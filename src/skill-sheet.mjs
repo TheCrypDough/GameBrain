@@ -1,3 +1,4 @@
+import { frameStrip } from './skill-frame-strip.mjs';
 import { measureSkill } from './skill-checks.mjs';
 
 import { bellListening } from './skill-hear.mjs';
@@ -34,6 +35,7 @@ if (sheet) {
     try {
       const {headline, basis, note} = measureSkill(sheet.dataset.role,read());
       result.replaceChildren(line('strong',headline), line('p',basis), line('p',note));
+      if (sheet.dataset.role==='trailer-and-shorts-producer') frameStrip(result,read());
       if (audio) stop=bellListening(audio,read());
     } catch (error) {
       result.replaceChildren(line('strong',error instanceof RangeError ? error.message : 'Check the entered values.'));

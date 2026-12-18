@@ -16,6 +16,26 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
 const editor = 'editor';
+const trailer = 'trailer-and-shorts-producer';
+const frameQuestion = 'A 10s museum spot at 24 fps. My approved shots are a map and a locked case. Hold the map first for 96 frames. Give just the picture ranges in frames and keep them adjacent.';
+
+test('the trailer worksheet rounds only once and numbers both sides of every join',()=>{
+  const r=measure(trailer);
+  assert.equal(r.headline,'240 frames · Last image 239 · Exclusive out 240');
+  assert.equal(r.basis,'Shot 1 · 0–95 (96f) / Shot 2 · 96–239 (144f)');
+  const fractional=measure(trailer,{fps:'24000/1001',lengths:'1 2 236',start:'1'});
+  assert.equal(fractional.basis,'Shot 1 · 1–1 (1f) / Shot 2 · 2–3 (2f) / Shot 3 · 4–239 (236f) / Shot 4 · 240–240 (1f)');
+  assert.match(fractional.note,/10\.01 seconds/u);
+  assert.equal(measure(trailer,{seconds:'0.125',fps:'20',lengths:'1'}).basis,'Shot 1 · 0–0 (1f) / Shot 2 · 1–1 (1f)');
+  assert.equal(measure(trailer,{seconds:'0.175',fps:'20',lengths:''}).basis,'Shot 1 · 0–3 (4f)');
+  assert.match(measure(trailer,{fps:'23.976',start:'100',lengths:'  '}).headline,/Last image 339/u);
+  assert.match(measure(trailer,{lengths:'1 '.repeat(11)}).basis,/Shot 12 · 11–239 \(229f\)/u);
+  for(const vals of [{lengths:'1 '.repeat(12)},{lengths:'0 3'}, {lengths:'120 120'},{lengths:'239 2'},
+    {lengths:'4, 5'}, {lengths:'-3'},{seconds:'0'}, {fps:'-30'},{fps:'30/0'},{seconds:'0.000001'},
+    {seconds:'0.0000001'}, {seconds:undefined},{seconds:'1e9'},{start:'-1'}]){
+    assert.throws(()=>measure(trailer,vals),RangeError);
+  }
+});
 const sync = 'lip-sync-timing-specialist';
 const analyst = 'campaign-analyst';
 const sample = id=>Object.fromEntries(checkSheet(id).fields.map(([key,,value])=>[key,value]));
@@ -164,22 +184,34 @@ async function makeStudio(t) {
     store.close();
     await rm(workspace,{recursive:true,force:true,maxRetries:3});
   });
-  async function ask(role,message) {
+  async function ask(role,message,expectedCalls=1) {
     thisRole=role;
     const id=randomUUID();
     missions.consultations.ask(project,role,{id, message, scopeId});
     assert.ok(await worker.tick());
     await runner.stop();
     assert.ok(await worker.tick());
-    assert.equal(jobs.length,1);
+    assert.equal(jobs.length,expectedCalls);
     const packet=jobs.shift();
     const row=missions.consultations.thread(project,role,1).messages.find(m=>m.id===id);
     assert.equal(row.run_state,'completed',row.last_error);
-    assert.ok(packet.messages[0].content.includes(roleSkill(role).steps[0]));
+    if(expectedCalls)assert.ok(packet.messages[0].content.includes(roleSkill(role).steps[0]));
     return {packet,row};
   }
   return {store,project,ask};
 }
+
+test('a private frame-only brief gets exact shot numbers without asking a model to count', async t=>{
+  const {ask}=await makeStudio(t);
+  const {packet,row}=await ask(trailer,frameQuestion,0);
+  assert.equal(packet,undefined);
+  assert.equal(row.shared_at,null);
+  assert.equal(row.answer,'Frames 0–95 · a map\nFrames 96–239 · a locked case');
+  assert.deepEqual(JSON.parse(row.skill_inputs),sample(trailer));
+  const after=await ask(trailer,frameQuestion);
+  assert.equal(after.row.skill_inputs,null);
+  assert.ok(after.packet.messages[0].content.includes(roleSkill(trailer).steps[0]));
+});
 
 test('real consultations store matching measurements privately and retain the open and short reply paths', async t=>{
   const {ask}=await makeStudio(t);
@@ -297,6 +329,37 @@ test('review and change the inferred values in a narrow Studio without dispatchi
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
       }
       assert.equal(store.missions.list(project).length,queueBefore);
+      const {row:cut}=await ask(trailer,frameQuestion,0);
+      const frameJobs=store.missions.list(project).length;
+      await page.goto(path+trailer);
+      assert.match(await page.locator('body').innerText(),/Studio counted the frames from this request/u);
+      await page.getByRole('button',{name:'Check or change these numbers'}).tap();
+      assert.match(await sheet.getByRole('status').innerText(),/96–239/u);
+      const strip=sheet.locator('.frame-strip');
+      const marker=strip.locator('strong');
+      assert.equal(await marker.innerText(),'Frame 95 · Shot 1 · 96 of 96');
+      await strip.getByRole('button',{name:'Next frame'}).tap();
+      assert.equal(await marker.innerText(),'Frame 96 · Shot 2 · 1 of 144');
+      await strip.getByRole('button',{name:'Back 1 frame'}).press('Enter');
+      assert.equal(await marker.innerText(),'Frame 95 · Shot 1 · 96 of 96');
+      assert.equal(await strip.locator('rect.selected').count(),1);
+      await strip.getByRole('button',{name:'Next shot'}).tap();
+      assert.ok(await strip.getByRole('button',{name:'Next shot'}).isDisabled());
+      await sheet.locator('[name="start"]').fill('1');
+      assert.equal(await strip.count(),0);
+      await sheet.locator('[name="lengths"]').fill('60 25');
+      await sheet.getByRole('button',{name:'Calculate'}).tap();
+      assert.match(await sheet.getByRole('status').innerText(),/Shot 3 · 86–240/u);
+      for (const width of [320,375,768,1280]){
+        await page.setViewportSize({width,height:812});
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      }
+      await page.setViewportSize({width:375,height:812});
+      await page.getByRole('button',{name:'Check or change these numbers'}).tap();
+      assert.equal(await sheet.locator('[name="start"]').inputValue(),'0');
+      assert.match(await sheet.getByRole('status').innerText(),/96–239/u);
+      assert.equal(store.missions.list(project).length,frameJobs);
+      assert.equal(store.missions.consultations.thread(project,trailer,1).messages.at(-1).answer,cut.answer);
       await page.goto(path+'dreamer');
       assert.equal(await sheet.count(),0);
       assert.deepEqual(requests,[]);

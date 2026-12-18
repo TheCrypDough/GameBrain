@@ -1,3 +1,4 @@
+import { countedCut } from './skill-checks.mjs';
 import { options } from './skill-choices.mjs';
 
 // A paper edit uses half-open ranges. Use true frame counts if the editor
@@ -172,4 +173,37 @@ export function footageReview(roleId,q,{guides,decisions,brief,limit,history}={}
   const locked=lockedEdit(q);
   const plan=locked?timing(locked):shortfall(q);
   if(plan)return {...plan,omitProject:true};
+}
+
+// A complete, two-shot order with a frame lock needs counting only.
+// Leave missing numbers, conflicting directions and creative briefs to
+// the specialist. Never infer frame counts or a rate from other messages.
+export function frameRequest(roleId, question) {
+  if (roleId!=='trailer-and-shorts-producer' || question.length>550) return;
+  const parts=question.trim().replace(/\s+/gu,' ').split(/[!?;]\s*|\.(?!\d)\s*/u).filter(Boolean);
+  if (parts.length!==4 || /\b(?:but|exclude|unless|instead|without|except|never|avoid|not|no|also|each|neither|both|only if|either|maybe|at least|up to|more than|less than|roughly|about)\b/iu.test(question)) return;
+  const ask=parts.find(p=> /^(?:give(?: me)? |show )?(?:just |only )?(?:the )?(?:(?:picture |shot )?ranges in frames|frame ranges)(?: only)?(?: and keep them adjacent)?(?:,? (?:starting (?:at|on) frame |from frame )([01]))?$/iu.test(p));
+  const duration=parts.find(p=> /^(?:i (?:need|want) |make |give me |plan |cut )?(?:an? |the )?\d/iu.test(p));
+  const hold=parts.find(p=> p!==ask && /^(?:hold|keep|show|put) /iu.test(p));
+  const timing=duration?.match(/^(?:i (?:need|want) |make |give me |plan |cut )?(?:an? |the )?(\d{1,3})(?:s|[ -]seconds?) (?:\p{L}{1,36} ){0,2}(?:cut|spot|clip|teaser|trailer|promo|short) at (\d{1,3}) ?fps$/iu);
+  const order=hold?.match(/^(?:hold|keep|show|put) (.+?) (?:in the )?(first|last) for (?:exactly )?(\d{1,6}) frames?$/iu);
+  if (!ask || !timing || !order || /\b(?:overlap|overlapping|variable|retimed|reversed|transition|dissolve|alternate|multiple|separate|each|per)\b/iu.test(duration)) return;
+  const rest=parts.filter(p=>p!==ask && p!==hold && p!==duration);
+  if (rest.length!==1) return;
+  const label=rest[0].replace(/^(?:(?:my|our|the) (?:approved |two )?(?:shots|clips) are|approved (?:shots|clips) ·) /iu,'Use only ');
+  const list=sources([label]);
+  if (!list || list.shots.length!==2 || list.requests.length || !Number(timing[1]) || !Number(timing[2])) return;
+  const selected=list.shots.find(s=>normalize(s)===normalize(order[1]));
+  if (!selected || !normalize(selected)) return;
+  const other=list.shots.find(s=>s!==selected);
+  if (!normalize(other)) return;
+  const first=order[2].toLowerCase()==='first';
+  const total=Number(timing[1])*Number(timing[2]);
+  const amount=Number(order[3]);
+  if (!amount || amount>=total) return;
+  const values={seconds:timing[1],fps:timing[2],start:ask.match(/frame ([01])$/iu)?.[1]??'0',lengths:String(first?amount:total-amount)};
+  const names=first?[selected,other]:[other,selected];
+  const cut=countedCut(values);
+  const answer=cut.shots.map(({first,out},i)=>'Frames '+first+'–'+(out-1n)+' · '+names[i]).join('\n');
+  return {answer,values};
 }

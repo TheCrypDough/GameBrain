@@ -145,6 +145,14 @@ If the material is missing, the question has multiple recipients or the conversa
 
 In **Team**, open the **Menu and HUD Specialist** and expand **Test captions against an optional hint**. Start with the translated line at 200%. End speech, restart it and try a long word on the handheld. A deferred hint stays available through **Read full hint**. Close it with Escape and check the Beacon control. If the caption alone needs more height, split the line in the actual sequence. Test again on the target device with real safe edges, font and controls.
 
+For the **Trailer and Shorts Producer**, open **Count frames across a cut**. Enter the duration, constant rate, starting frame and all lengths except the last. Leave the length box blank to count a single shot. This worksheet has room for twelve shots. It rounds the total once to a whole frame, with exact ties going to the even frame. Compare the actual duration when the requested length is fractional. The strip opens on the last image of the first shot. Advance one frame to check what comes next. The diagram assumes cuts with no gap or overlap. Verify your source lengths separately.
+
+Try this in a new conversation without a Canvas brief, guides or prior decisions.
+
+> A 10s museum spot at 24 fps. My approved shots are a map and a locked case. Hold the map first for 96 frames. Give just the picture ranges in frames and keep them adjacent.
+
+Studio can count this request directly. Frames 0–95 show the map and 96–239 show the case. Frame 240 is outside the cut. Open **Check or change these numbers** to change the start to 1. The map now ends on 96 and the case starts on 97. The saved answer stays the same. Other requests, including creative choices and follow-ups, stay with the specialist.
+
 For the **Trailer and Shorts Producer**, expand **Rehearse a two-shot vertical cut**. Set two descriptions, an opening shot and 2–60 whole seconds. Optionally pick a local still per shot and adjust the portrait crop. Scrub to either side of the cut. Choose **Hold timing**, move the cut, then switch between both timings. Changing the duration or opening resets that comparison. At 24 fps the cut frame is the first frame of the incoming shot. A mockup cannot confirm the length, motion or permitted use of actual footage.
 
 Enter both **Usable frames at 24 fps** values if you know the trimmed lengths. Use footage that already matches that rate. Leave both blank for a timing sketch. The exercise assumes one use of each shot at normal speed and a straight cut. Moving a cut spends a frame on one side and returns it on the other. **Move to frame** brings the split to the nearest feasible position. For two 96-frame shots, a 12-second cut needs 96 more frames. No change of split can supply them. This check uses the counts you enter. It never reads duration from a still.

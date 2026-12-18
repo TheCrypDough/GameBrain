@@ -8093,6 +8093,7 @@ export function specialistConversationPage(project, role, history, scope, guides
             <p class="prose">${e(message.body)}</p>
             ${opinionContext(base, message, e)}
             ${finished ? `<div class="review"><strong>${e(role.name)}</strong><p class="prose">${e(message.answer)}</p>
+              ${role.id==='trailer-and-shorts-producer' && message.skill_inputs ? '<p class="muted">Studio counted the frames from this request. Check the starting number and usable footage.</p>' : ''}
               ${message.skill_inputs && checkSheet(role.id) ? `<button type="button" hidden class="quiet" data-review-values="${e(message.skill_inputs)}">Check or change these numbers</button>` : ''}
               ${message.max_words ? `<p class="muted">${replyWords(message.answer)} of ${e(message.max_words)} ${message.max_words===1?'word':'words'}</p>` : ''}
               ${message.panel_id ? `<p><a class="action" href="${path}/${e(message.id)}/camera">Try both cameras in 3D</a></p>` : ''}
