@@ -99,8 +99,7 @@ import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
 import { subscriptionRegistry } from './subscriptions/registry.mjs';
 import { isSubscription, launchClients } from './subscriptions/host.mjs';
-import { confirmedModel, reviewAssignment } from './subscriptions/routing.mjs';
-import { clientAssignments } from './subscriptions/page.mjs';
+import { confirmedModel, reviewAssignment, clientAssignments, reviewedTeam, TeamModelsChanged } from './subscriptions/routing.mjs';
 import { providerPage } from './studio-pages.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
@@ -243,7 +242,7 @@ const cameraCrewScript = await readFile(new URL('./camera-crew-browser.js', impo
 const filmProgressScript = await readFile(new URL('./film-progress.js', import.meta.url), 'utf8');
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
-const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
+const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'story-bible.js', 'effect-players.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
@@ -2691,7 +2690,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (fields.suggestCrew !== undefined && (fields.suggestCrew !== 'yes' || fields.askTeam !== 'yes' ||
                 fields['role-project-lead'] !== 'yes' || Object.keys(fields).some(name=>![
-                  'id','brief','askTeam','suggestCrew','role-project-lead','scopeId','revisionId','source','clipId','positionMs'
+                  'id','brief','askTeam','suggestCrew','role-project-lead','model-project-lead','scopeId','revisionId','source','clipId','positionMs'
                 ].includes(name)))) {
               throw new StudioError('Ask the Project Lead to suggest a crew for this brief.');
             }
@@ -2705,6 +2704,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 throw new StudioError('Choose a team question or a new brief.');
               }
               const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo,
+                teamReceipt: reviewedTeam(fields),
                 question: fields.brief, requestId: fields.id, view: fields.revisionId ? fields : undefined,
                 suggestCrew: fields.suggestCrew === 'yes', handoffLead: fields.handoffLead, watchPlay: fields.watchPlay && {
                   film: fields.filmCue?.trim() || 'At the film cue', play: fields.playCue?.trim() || 'When the player acts'
@@ -2891,7 +2891,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (trial?.reply && (trial.recheck || trial.comparisonId)) trial.directions = await savedEdits(project, trial.reply.id, true, scene);
           const crew = !trial && selected && !view.assetId && store.missions.revisionCrew.resolve(projectId, selected.id, view.id);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
-            clients: clientAssignments(store.missions.consultations.routing(projectId)),
+            clients: clientAssignments(projectId, store.missions.consultations.routing(projectId)),
             crew, crewReply: crew && store.missions.revisionCrew.latest(projectId, selected.id, crew.key), missionDispatch,
             releaseStep: stepFor(selected?.id),
             checkIn,
@@ -7411,7 +7411,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             return page(response, specialistDirectory(project, (url.searchParams.get('q') ?? '').trim().slice(0, 120), {
               enabled: enabled && (runner.specialistTextConfigured ?? runner.localTextConfigured)!==false && typeof runner.validateTask==='function',
-              clients: clientAssignments(store.missions.consultations.routing(projectId)),
+              clients: clientAssignments(projectId, store.missions.consultations.routing(projectId)),
               scope, latest:store.latestRevision(projectId), history:store.missions.consultations.directoryHistory(projectId)
             }));
           }
@@ -8275,12 +8275,26 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (guide !== null && (kind !== 'brief' || !Object.hasOwn(creativeGuides, guide))) {
               throw new StudioError('Choose a guide for a project brief.');
             }
+            const clients = clientAssignments(projectId, store.missions.consultations.routing(projectId));
             return page(response, canvasQuestionPage(project, source, canConsultSpecialists(scope) ? scope : null,
-              guide, (runner.specialistTextConfigured ?? runner.localTextConfigured) !== false && typeof runner.validateTask === 'function'));
+              guide, (runner.specialistTextConfigured ?? runner.localTextConfigured) !== false && typeof runner.validateTask === 'function', clients));
           }
           if (method === 'POST') {
             const fields = await formData(request);
-            const question = await askCanvas(runner, store, projectId, fields, { kind, postId, requestId: fields.requestId, question: fields.question });
+            let question;
+            try {
+              question = await askCanvas(runner, store, projectId, fields, { kind, postId, requestId: fields.requestId,
+                question: fields.question, teamReceipt: reviewedTeam(fields),
+                checkSession() {
+                  if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+                } });
+            } catch (error) {
+              if (!(error instanceof TeamModelsChanged) || request.headers.accept === 'application/json') throw error;
+              const source = store.missions.canvasQuestionSource(projectId, kind, postId);
+              const guide = kind === 'brief' && Object.hasOwn(creativeGuides, fields.guide) ? fields.guide : null;
+              return page(response, canvasQuestionPage(project, source, scope, guide, true, error.models,
+                { fields, members: error.members, message: error.message }), error.status);
+            }
             if (request.headers.accept === 'application/json') return canvasReply(response, { ...question, nextId: randomUUID() }, 201);
             return redirect(response, `/studio/projects/${projectId}/missions/${question.id}`);
           }
@@ -8750,7 +8764,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (error instanceof StudioError) {
         if (error.status === 413) request.resume();
         if (request.headers.accept === 'application/json' && (request.url.startsWith('/studio/projects/') || request.url === '/studio/voice-draft')) {
-          return canvasReply(response, { error: error.message }, error.status);
+          return canvasReply(response, { error: error.message,
+            ...(error instanceof TeamModelsChanged && { teamModels: error.models }) }, error.status);
         }
         return page(response, errorPage(error.message, back), error.status);
       }

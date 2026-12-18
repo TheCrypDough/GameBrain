@@ -54,6 +54,14 @@ npm.cmd run start:subscriptions -- --claude-wsl=Ubuntu
 3. In **Missions** allow **Plan** for **Local specialist conversations** (the existing queue name). For a leadership review also enable Producer, Creative Director and Main Studio Agent. Assign every participating role or keep a working local default. With mission approval, review each draft. Scoped YOLO can send authorized Plan text automatically.
 4. Ask a specialist a question or bring a brief to the leads. Replies remain available in the project. Changing a role affects new tasks only. To stop using an account, clear its assignments, check pending missions, then remove that client from the host settings. Clearing assignments alone leaves queued tasks pinned. After a client upgrade, changed account, restore or model removal, refresh and review affected assignments. Draft a fresh task if its old selection is unavailable.
 
+### Review the recipients before sending
+
+In **Studio team** or **Canvas → Ask the team**, expand the subscription request count to see each role, service and model. It includes a handoff lead and the Main Studio Agent when comparing replies. One role can answer and then compare, which counts twice. This is an upper bound on the individual Plan turns for this question. Each client controls its own usage and billing.
+
+If another screen changes a participating role’s subscription choice before you send, Studio keeps the draft and shows the updated destinations. Choose **Use updated choices**, then send or draft separately. A question on a saved brief or handoff offers the same review without JavaScript. Changes to unrelated roles leave the question alone. Retrying an accepted question keeps its original mission.
+
+This check covers the team questions you compose. Automatic assignments and other Plan workflows still follow the project permissions you granted. To review future work before it starts, use mission approval.
+
 ### Check which model replied
 
 **Signed in** means the client listed models. **Has replied** means Studio received text from at least one currently listed model and completed its Plan task in this project. Open the account to see the time in UTC and use **View reply** to open the exact mission task. Expand **Available models** to check each one separately. Refreshing the list sends no test prompt.

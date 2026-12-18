@@ -7,11 +7,32 @@ const shortName = {codex:'ChatGPT',claude:'Claude Code',antigravity:'Google'};
 const stateText = {ready:'Signed in',unchecked:'Check sign-in',account:'Check account',login:'Sign in',missing:'Client missing',off:'Off'};
 export const clientName = provider => isSubscription(provider) ? providers[provider].name : undefined;
 
-// Only display names reach the two private crew pickers. Keep credentials,
-// account fingerprints and unavailable client metadata out of the lineup.
-export function clientAssignments({selected}) {
-  const labels=[...selected].filter(([,m])=>isSubscription(m.provider)).map(([id,m])=>[id,clientName(m.provider)]);
-  return labels.length?Object.fromEntries(labels):undefined;
+export function teamModelPanel(clients,base,e) {
+  return `<div class="crew-models" data-team-models="${e(JSON.stringify(clients??{}))}" hidden>
+    <details><summary></summary><ul></ul></details>
+    <small data-sharing>Assigned services can receive project text and earlier replies. <a href="${base}/providers" target="_blank" rel="noopener">Check models ↗</a></small>
+    <button type="button" hidden>Use updated choices</button>
+  </div>`;
+}
+
+// Saved posts also have a script-free composer. Submit the opaque keys
+// alongside the checkboxes. Only roles doing work count towards a change.
+export function questionModels(clients,base,review,e) {
+  const label=id=>{
+    const client=clients?.[id];
+    return client?`<small class="model-choice"> · ${e(client.service)} · ${e(client.model)}</small>`:'';
+  };
+  const keys=Object.entries(clients??{}).map(([id,client])=>
+    `<input type="hidden" name="model-${e(id)}" value="${e(client.key)}">`).join('');
+  const sharing=keys?`<p>Assigned services can receive project text and earlier replies.
+    <a href="${base}/providers" target="_blank" rel="noopener">Check models ↗</a></p>`:'';
+  if(!review) return {label,notice:keys+sharing};
+  const calls=review.members.filter(id=>clients[id]);
+  const choices=calls.length?`<ul>${calls.map(id=>`<li>${e(clients[id].name)}${label(id)}</li>`).join('')}</ul>`:
+    '<p>No subscription requests for these roles.</p>';
+  const notice=`${keys}<section class="crew-models" role="alert"><strong>${e(review.message)}</strong>
+    ${choices}${sharing}<label><input type="checkbox" required> Use updated choices</label></section>`;
+  return {label,notice};
 }
 
 function modelHistory(models,replies,base,e,utcTime) {

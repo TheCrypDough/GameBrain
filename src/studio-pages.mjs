@@ -65,7 +65,7 @@ import { opinionContext, opinionLink, opinionPreview, skillExercises } from './o
 import { practicePage, relatedPractice } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
 import { studioTeam } from './team-directory.mjs';
-import { providerContent, clientName, consent, privacy } from './subscriptions/page.mjs';
+import { providerContent, clientName, consent, privacy, questionModels } from './subscriptions/page.mjs';
 import { originNote } from './story-edit-page.mjs';
 import { continuityReport } from './story-check-page.mjs';
 import { inputMethods } from './control-measure.mjs';
@@ -4076,11 +4076,11 @@ function canvasReplyPlanLink(path, postId) {
 
 export { e, projectPath, layout, captionTrack, findingCaptureForm, formatPostTime, missionProgress, canvasQuestionLink, canvasReplyPlanLink };
 
-function teamComparison(scope) {
+function teamComparison(scope, selected) {
   const actions = scope.actions.filter(action => action !== 'plan');
   return actions.length ? `<label class="canvas-plan-focus">Mission comparison<select name="compareAction">
     <option value="">Let the Main Studio Agent choose both options</option>
-    ${actions.map(action => `<option value="${e(action)}">${e(actionLabels[action])} now or plan first</option>`).join('')}
+    ${actions.map(action => `<option value="${e(action)}"${action === selected ? ' selected' : ''}>${e(actionLabels[action])} now or plan first</option>`).join('')}
   </select><small>Each action needs an available worker in this project.</small></label>` : '';
 }
 
@@ -4123,20 +4123,23 @@ export function canvasReplyPlanPage(project, source, scope, group) {
     </section></div>`, 'studio');
 }
 
-export function canvasQuestionPage(project, source, scope, guideId, configured = true) {
+export function canvasQuestionPage(project, source, scope, guideId, configured = true, clients, review) {
   const back = projectPath(project.id);
   const path = canvasQuestionLink(back, source.kind, source.postId);
   const guide = guideId && creativeGuides[guideId];
+  const form = review?.fields;
+  const models = questionModels(clients, back, review, e);
+  const chosen = id => form?.['role-' + id] === 'yes';
   const gamePlan = guideId === 'game' && project.media === 'game' && source.canvasReference?.source !== 'Canvas note';
   const selected = role => guide ? guide.team.some(([id]) => id === role.id)
     : role.id === source.roleId || (source.playtest && role.id === 'gameplay-designer');
-  const recipients = roles => roles.filter(role => !guide || !selected(role)).map(role => `<label><input type="checkbox" name="role-${e(role.id)}" value="yes"${selected(role) ? ' checked' : ''}>
-    ${e(role.name)}</label>`).join('');
+  const recipients = roles => roles.filter(role => !guide || !selected(role)).map(role => `<label><input type="checkbox" name="role-${e(role.id)}" value="yes"${(form ? chosen(role.id) : selected(role)) ? ' checked' : ''}>
+    ${e(role.name)}${models.label(role.id)}</label>`).join('');
   const title = guide ? 'Plan with the team' : 'Ask specialists';
   const ready = scope && (!guide || configured);
   const team = guide && ready ? `<fieldset class="scope-actions guide-team"><legend>Suggested team</legend>
-    ${guide.team.map(([id, task]) => `<label><input type="checkbox" form="guided-question" name="role-${id}" value="yes" checked>
-      <span><strong>${e(findSpecialist(id).name)}</strong><small>${task}</small></span></label>`).join('')}</fieldset>` : '';
+    ${guide.team.map(([id, task]) => `<label><input type="checkbox" form="guided-question" name="role-${id}" value="yes"${!form || chosen(id) ? ' checked' : ''}>
+      <span><strong>${e(findSpecialist(id).name)}${models.label(id)}</strong><small>${task}</small></span></label>`).join('')}</fieldset>` : '';
   return layout(title, `<div class="hero${guide ? ' guide-hero' : ''}">${guide ? `<a class="back" href="${back}/canvas">← ${e(project.title)} · Canvas</a>` :
       `<a class="back" href="${back}#conversation">← Project conversation</a>`}
     <h1>${title}</h1>
@@ -4161,27 +4164,28 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
         ${guide.team.map(([id, task]) => `<p><strong>${e(findSpecialist(id).name)}</strong> · ${task}</p>`).join('')}` : ''}
       ${ready ? `<form method="post" action="${path}"${guide ? ' id="guided-question"' : ''}>
         <input type="hidden" name="scopeId" value="${e(scope.id)}">
-        <input type="hidden" name="requestId" value="${randomUUID()}">
-        ${area('question', 'Your question', specialistMessageLimit, guide?.question ?? (source.playtest ?
+        <input type="hidden" name="requestId" value="${e(form?.requestId ?? randomUUID())}">
+        ${area('question', 'Your question', specialistMessageLimit, form?.question ?? guide?.question ?? (source.playtest ?
           'Which choice or stopping point deserves attention? Recommend one change and a way to test it without making the game easier.' : ''))}
         ${guide ? `<input type="hidden" name="guide" value="${e(guideId)}">` : ''}
-        ${guide ? '<details><summary>Invite other specialists</summary>' : ''}
+        ${guide ? `<details${form ? ' open' : ''}><summary>Invite other specialists</summary>` : ''}
         <fieldset class="scope-actions"><legend>Project leadership</legend>${recipients(studioLeadership)}</fieldset>
-        <div class="canvas-roles">${specialistTeams.map(team => `<details${!guide && [team.lead, ...team.specialists].some(selected) ? ' open' : ''}>
+        <div class="canvas-roles">${specialistTeams.map(team => `<details${[team.lead, ...team.specialists].some(role => form ? chosen(role.id) : !guide && selected(role)) ? ' open' : ''}>
           <summary>${e(team.name)}</summary><div class="scope-actions">${recipients([team.lead, ...team.specialists])}</div></details>`).join('')}</div>
         ${guide ? `</details>
           <fieldset class="scope-actions"><legend>How the team works</legend>
-            <label><input type="checkbox" name="delegate" value="${guideId}"${guideId === 'audience' ? ' checked' : ''}>Let the ${e(findSpecialist(guide.lead).name)} assign the work</label>
+            <label><input type="checkbox" name="delegate" value="${guideId}"${(form ? form.delegate === guideId : guideId === 'audience') ? ' checked' : ''}>Let the ${e(findSpecialist(guide.lead).name)} assign the work${models.label(guide.lead)}</label>
             <small>This adds the lead automatically. Choose up to ${guidedCrewLimit} other specialists. Each gets an assignment in the order shown. After the first, each also sees up to ${specialistMessageLimit.toLocaleString('en-US')} characters of the previous reply. Leave unchecked for independent replies.</small>
           </fieldset>` : ''}
         ${canPlanCanvasReply(scope) ? `<fieldset class="scope-actions"><legend>After the team replies</legend>
-          <label><input type="checkbox" name="teamPlan" value="yes"${guide ? ' checked' : ''}>Ask the Main Studio Agent to compare replies</label>
+          <label><input type="checkbox" name="teamPlan" value="yes"${(form ? form.teamPlan === 'yes' : guide) ? ' checked' : ''}>Ask the Main Studio Agent to compare replies${models.label('main-studio-agent')}</label>
           <small>Choose 2 to ${maxMissionTasks - 1} people${guide ? ' for independent replies or 2 to ' + guidedCrewLimit + ' with a lead' : ''}. Once everyone replies, the agent weighs their advice and proposes two missions. You choose which to draft.</small>
         </fieldset><label class="canvas-plan-focus">Planning focus for the Main Studio Agent (optional)
-          <textarea name="focus" rows="3" maxlength="${debriefQuestionLimit}" placeholder="Compare a quick playtest with a deeper change to the scene.">${e(guide?.focus)}</textarea>
+          <textarea name="focus" rows="3" maxlength="${debriefQuestionLimit}" placeholder="Compare a quick playtest with a deeper change to the scene.">${e(form?.focus ?? guide?.focus)}</textarea>
         </label>${guideId === 'audience' ? '<p class="muted">Keep both suggested specialists and the planning focus to get two editable campaign ideas. Let the agent choose both options. Nothing is posted.</p>' :
           guideId === 'interactive' ? '<p class="muted">Keep the suggested focus and let the agent choose both options to get an editable opening with two paths. You choose the footage.</p>' :
-          guideId === 'film' || gamePlan ? `<p class="muted">Keep the suggested specialists and focus. Let the agent propose both options, then choose and run one plan to get ${guideId === 'film' ? 'two editable shots. You choose the footage.' : 'a first move to try. You can edit it before building.'}</p>` : ''}${teamComparison(scope)}` : `<p><a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent</a> to compare replies and propose two missions.</p>`}
+          guideId === 'film' || gamePlan ? `<p class="muted">Keep the suggested specialists and focus. Let the agent propose both options, then choose and run one plan to get ${guideId === 'film' ? 'two editable shots. You choose the footage.' : 'a first move to try. You can edit it before building.'}</p>` : ''}${teamComparison(scope, form?.compareAction)}` : `<p><a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent</a> to compare replies and propose two missions.</p>`}
+        ${models.notice}
         <p>${scope.mode === 'yolo' ? 'Scoped YOLO starts the selected replies. Replies appear in the shared project conversation.'
           : 'Review and approve the question before the selected specialists reply in the shared project conversation.'}</p>
         <button class="action">${scope.mode === 'yolo' ? 'Send Canvas question' : 'Draft Canvas question'}</button>

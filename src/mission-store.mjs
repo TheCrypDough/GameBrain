@@ -86,6 +86,7 @@ import { matchesResult } from './source-changes.mjs';
 import { checkCorrection, matchesSourcePlan, previewHashes, validateAssignments, validateSourceProposal } from './source-team.mjs';
 import { assignedReview, validateShortlist } from './source-coordinator.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
+import { verifyTeamModels } from './subscriptions/routing.mjs';
 import { isLocalVoice, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { soundSpecialist } from './earshot-runner.mjs';
 import { musicSpecialist } from './lyria-runner.mjs';
@@ -3732,7 +3733,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, suggestCrew, handoffLead, watchPlay, practice, clarification, continuity, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamReceipt, suggestCrew, handoffLead, watchPlay, practice, clarification, continuity, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -3915,6 +3916,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (existing) {
           if (existing.signature !== signature) throw new StudioError('Open a new Canvas question to change the post, question or recipients.', 409);
           return existing.id;
+        }
+        // An acknowledged retry returns the same mission even after a switch.
+        // For new questions check the exact recipients under the write lock.
+        if (teamReceipt !== undefined) {
+          const members = roles.map(role => role.id);
+          if (teamPlan) members.push(studioLead.guideRoleId);
+          verifyTeamModels(projectId, consultations.routing(projectId), members, teamReceipt);
         }
         // Agent availability was checked asynchronously. Recheck the exact
         // evidence and team under the write lock before saving any tasks.

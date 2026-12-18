@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { teamModelPanel } from './subscriptions/page.mjs';
 import { browserQaStep } from './browser-qa-plan.mjs';
 import { creativeGuides, guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
 import { soundDesignerId } from './effect-design.mjs';
@@ -217,7 +218,7 @@ export function workingPanel(projectId, working, selectedId) {
 }
 
 function teamPicker(chat, target, saved, clients) {
-  const destination = id => clients?.[id] ? ' · '+e(clients[id]) : '';
+  const destination = id => `<span data-service-for="${e(id)}" data-label="true"${clients?.[id]?'':' hidden'}>${clients?.[id]?' · '+e(clients[id].service):''}</span>`;
   const member = (role, group = '') => `<label data-terms="${e(roleTerms(role))}"><input type="checkbox" data-member="${e(role.id)}" data-group="${group}">${e(role.name)}${destination(role.id)}</label>`;
   return `<dialog class="lc-picker" aria-labelledby="lc-team-title" data-scope="${e(chat.scopeId)}" data-mode="${e(chat.mode)}"
       data-limit="${maxMissionTasks}" data-length="${specialistMessageLimit}" data-crew-limit="${guidedCrewLimit}">
@@ -244,7 +245,7 @@ function teamPicker(chat, target, saved, clients) {
     <button type="button" class="lc-arrange" data-arrange hidden>Set a lead and handoff order →</button>
     <section class="lc-order" aria-label="Handoff order" hidden>
       <label>Who assigns the work?
-        <select data-lead>${handoffLeads.map(lead => `<option value="${lead.id}">${e(lead.name)}${destination(lead.id)}</option>`).join('')}</select>
+        <select data-lead>${handoffLeads.map(lead => `<option value="${lead.id}" data-name="${e(lead.name)}">${e(lead.name)}${clients?.[lead.id]?' · '+e(clients[lead.id].service):''}</option>`).join('')}</select>
       </label>
       <p>Each person builds on the last reply. The final person gives you a test.</p>
       <label class="lc-split"><input type="checkbox" data-watch-play>Give separate film and gameplay advice</label>
@@ -929,8 +930,8 @@ export function liveCanvasPage(project, settings) {
               <a ${open} href="${base}/missions/${e(settings.checkIn.missionId)}">Original check-in</a>
               ${feed.chat ? '' : '<p>Enable local specialist planning to send a follow-up.</p>'}</details>
               ${feed.chat ? '<button type="button" data-resume-check hidden>Resume check-in</button>' : ''}` : ''}
-            <div class="lc-targets" hidden><div><span data-selected></span>
-              ${settings.clients?`<small>Assigned services can receive project text and earlier replies. <a ${open} href="${base}/providers">Check models ↗</a></small>`:''}
+            <div class="lc-targets" hidden><div><span data-previous-model>Previously selected · </span><span data-selected></span>
+              ${teamModelPanel(settings.clients,base,e)}
               <details data-recipients><summary>Recipients</summary><p></p></details></div>
               <button type="button" data-clear-team>Clear</button></div>
             <details class="lc-lead-cues" data-lead-cues hidden>
