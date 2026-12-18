@@ -1,3 +1,4 @@
+import { choiceReview } from './skill-choices.mjs';
 import { draftReview } from './skill-drafts.mjs';
 import { sourceReview } from './skill-sources.mjs';
 import { skillCalculation } from './skill-calculation.mjs';
@@ -240,7 +241,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const board = consultation?.panelId && panelPlan(consultation,input.projectDecisions);
     const shortLimit = consultation?.maxWords;
     const replyReview = method && consultation && !board
-      ? sourceReview(role, input.context.instructions, guides, shortLimit) ?? draftReview(role, input.context.instructions, shortLimit) : undefined;
+      ? sourceReview(role, input.context.instructions, guides, shortLimit) ??
+        choiceReview(role, input.context.instructions, {limit:shortLimit,guides,decisions:input.projectDecisions}) ??
+        draftReview(role, input.context.instructions, shortLimit) : undefined;
     // An unnamed screening can use the invitation brief without introducing
     // a working title or project description. Keep the other context intact.
     const consultationContext = consultation && { ...(!replyReview?.omitProject && {project:consultation.project}),
