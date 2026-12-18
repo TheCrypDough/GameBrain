@@ -4,6 +4,7 @@ import { screenReview } from './skill-screen.mjs';
 import { briefReview } from './skill-briefs.mjs';
 import { claimReview, replayAdvice, ruleReview } from './skill-replay-review.mjs';
 import { traceReview } from './skill-trace-review.mjs';
+import { secondOpinion } from './skill-opinion.mjs';
 import { choiceReview } from './skill-choices.mjs';
 import { draftReview } from './skill-drafts.mjs';
 import { sourceReview } from './skill-sources.mjs';
@@ -241,6 +242,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const guideReferences = input.specialistGuides ?? [];
     if ((guideReferences.length || work?.reference) && !loadReference) throw new Error('Library references are unavailable on this host.');
     const guides = await Promise.all(guideReferences.map(async guide => ({ title: guide.title, version: guide.label, text: await loadReference(guide) })));
+    if (consultation?.opinion) {
+      return secondOpinion({ role, method, input, guides, complete, completeAnswer, installedDigest });
+    }
     if (creator?.compare) return creator.compare({ digest:input.digest, complete, installedDigest, completeAnswer, guides,
       assignment:work.delegatedTask?.assignment });
     const guideContext = guides.length ? { guides } : {};

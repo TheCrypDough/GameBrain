@@ -8113,7 +8113,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             ...(collate && { priorReports: prior.toReversed().map(report =>
               ({ specialist: report.specialist, report: report.answer.slice(0, input.council ? 2000 : input.leadReview?.roundtable ? 400 : 900),
                 ...(report.nominee && { nominee: report.nominee }) })) }),
-            ...(input?.consultation && { specialistHistory: consultations.recentHandoffs(claim.mission_id) }) }] },
+            ...(input?.consultation && !input.consultation.opinion && { specialistHistory: consultations.recentHandoffs(claim.mission_id) }) }] },
         taskId: claim.id
       };
     },

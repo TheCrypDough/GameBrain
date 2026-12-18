@@ -1,3 +1,4 @@
+import { opinionFocusLimit, opinionOffer } from './skill-opinion.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
 import { pairOfCues, panelArtist, panelPlan, panelRequest } from './panel-pair.mjs';
@@ -82,7 +83,32 @@ export function createSpecialistConversations(db, write, { project, scope, creat
     return [older,...current.slice(0,-1)];
   }
 
+  // Only one finished exchange is eligible. Never search a conversation for
+  // "the latest reply", which can change while a creator is reading.
+  function opinionSource(projectId, reviewer, message, scopeId, settings, decisions) {
+    if (typeof message !== 'string' || !messageId.test(message)) throw new StudioError('Select one reply.');
+    const source = db.prepare(`SELECT c.id, c.mission_id AS missionId, c.role_id AS author,
+        c.body AS question, r.answer
+      ${replies} WHERE c.id = ? AND c.project_id = ? AND m.project_id = c.project_id
+        AND t.input ->> '$.consultation.roleId' = c.role_id
+        AND t.input -> '$.consultation.opinion' IS NULL AND t.agent_id = ? AND t.action = 'plan'
+        AND r.state = 'completed' AND length(trim(r.answer)) > 0`)
+      .get(message, projectId, specialistConsultant.id);
+    return opinionOffer({ projectId, reviewer, scopeId, source, settings, decisions });
+  }
+
   return {
+    previewOpinion(projectId, reviewer, message) {
+      const current = scope(projectId);
+      if (!canConsultSpecialists(current)) throw new StudioError('Allow Plan for a second opinion.', 409);
+      const settings = taskSettings(projectId, reviewer);
+      const decisions = projectDecisions.context(projectId);
+      const offer = opinionSource(projectId, reviewer, message, current.id, settings, decisions);
+      const { newer } = db.prepare(`SELECT COUNT(*) AS newer FROM specialist_message
+        WHERE project_id=? AND role_id=? AND rowid > (SELECT rowid FROM specialist_message WHERE id=?)`)
+        .get(projectId, offer.author, message);
+      return { offer, settings, decisions, page: Math.floor(newer / pageSize) + 1 };
+    },
     directoryHistory(projectId) {
       project(projectId);
       const activity = new Map(db.prepare(`SELECT role_id, COUNT(*) questions
@@ -153,18 +179,26 @@ export function createSpecialistConversations(db, write, { project, scope, creat
         db.prepare('INSERT INTO specialist_guide VALUES (?, ?, ?)').run(projectId, roleId, versionId);
       });
     },
-    ask(projectId, roleId, { id, message, scopeId, expectedModel, panel='' }) {
+    ask(projectId, roleId, { id, message, scopeId, expectedModel, panel='', reviewId, reviewStamp }) {
       const role = findSpecialist(roleId);
       if (!role) throw new StudioError('Specialist not found.', 404);
       if (typeof id !== 'string' || !messageId.test(id)) throw new StudioError('Refresh the conversation before sending a message.');
-      const body = required(message, 'Message', specialistMessageLimit);
-      const maxWords = requestedWords(body);
+      const review = reviewId !== undefined || reviewStamp !== undefined;
+      if (review && (panel || typeof reviewId !== 'string' || !messageId.test(reviewId) ||
+          typeof reviewStamp !== 'string' || !/^[0-9a-f]{64}$/u.test(reviewStamp))) {
+        throw new StudioError('Preview the selected reply before asking for a second opinion.');
+      }
+      const body = required(message, review ? 'Review focus' : 'Message', review ? opinionFocusLimit : specialistMessageLimit);
+      const maxWords = !review && requestedWords(body);
       return write(() => {
         const { title, media, description } = project(projectId);
-        const existing = db.prepare(`SELECT c.*, t.input ->> '$.consultation.panelRequest' AS panel
+        const existing = db.prepare(`SELECT c.*, t.input ->> '$.consultation.panelRequest' AS panel,
+            t.input ->> '$.consultation.opinion.id' AS review_id,
+            t.input ->> '$.consultation.opinion.stamp' AS review_stamp
           FROM specialist_message c JOIN mission_task t ON t.mission_id=c.mission_id AND t.position=1 WHERE c.id=?`).get(id);
         if (existing) {
-          if (existing.project_id !== projectId || existing.role_id !== roleId || existing.body !== body || (existing.panel ?? '')!==panel) {
+          if (existing.project_id !== projectId || existing.role_id !== roleId || existing.body !== body || (existing.panel ?? '')!==panel ||
+              (existing.review_id ?? undefined) !== reviewId || (existing.review_stamp ?? undefined) !== reviewStamp) {
             throw new StudioError('This message was already submitted. Start a new message to ask something different.', 409);
           }
           return { id, missionId: existing.mission_id };
@@ -180,12 +214,19 @@ export function createSpecialistConversations(db, write, { project, scope, creat
           throw new StudioError('The specialist model setting changed. Open the conversation before asking again.', 409);
         }
         const decisions = selectedDecisions(projectId, panel);
-        const panelId = panelRequest(roleId, body, panel, decisions, maxWords);
-        const missionId = create(projectId, { title: panelId ? 'Board the Film and Play cues' : `Consult ${role.name}`, briefId: brief?.id,
-          goal: `Get ${role.name} advice for the project.` });
+        const opinion = review ? opinionSource(projectId, roleId, reviewId, current.id, settings, decisions) : undefined;
+        if (opinion && opinion.stamp !== reviewStamp) {
+          throw new StudioError('The exchange or review settings changed. Open the original reply again.', 409);
+        }
+        const panelId = !opinion && panelRequest(roleId, body, panel, decisions, maxWords);
+        const author = opinion && findSpecialist(opinion.author);
+        const missionId = create(projectId, opinion
+          ? { title: `Second opinion from ${role.name}`, goal: `Check a reply from ${author.name} against the original question.` }
+          : { title: panelId ? 'Board the Film and Play cues' : `Consult ${role.name}`, briefId: brief?.id,
+            goal: `Get ${role.name} advice for the project.` });
         insertTask(missionId, 1, { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions: body },
           { workspace: current.workspace, ...settings, ...(decisions.length && { projectDecisions: decisions }),
-            consultation: { roleId, project: { title, media, description }, brief: brief?.body, ...(maxWords && {maxWords}),
+            consultation: opinion ? { roleId, opinion } : { roleId, project: { title, media, description }, brief: brief?.body, ...(maxWords && {maxWords}),
               ...(panel && {panelRequest:panel}), ...(panelId && {panelId}) } });
         db.prepare('INSERT INTO specialist_message (id, project_id, role_id, body, mission_id, created_at) VALUES (?, ?, ?, ?, ?, ?)')
           .run(id, projectId, roleId, body, missionId, new Date().toISOString());
@@ -199,7 +240,11 @@ export function createSpecialistConversations(db, write, { project, scope, creat
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset)) throw new StudioError('Choose a valid conversation page.');
       const messages = db.prepare(`
         SELECT c.*, m.state, m.scope_id, r.state AS run_state, r.answer, r.last_error, t.input ->> '$.consultation.maxWords' AS max_words,
-          t.input ->> '$.consultation.panelId' AS panel_id,
+          t.input ->> '$.consultation.panelId' AS panel_id, t.input ->> '$.consultation.opinion' AS opinion,
+          CASE WHEN t.input -> '$.consultation.opinion' IS NOT NULL THEN
+            (SELECT j.result -> '$.opinionEvidence' FROM local_job j WHERE j.id=r.delivery_id AND j.task_id=t.id
+              AND j.provider='ollama' AND j.status='completed' AND j.answer=r.answer AND r.state='completed')
+          END AS opinion_evidence,
           (SELECT j.result -> '$.skillInputs' FROM local_job j WHERE j.id=r.delivery_id AND j.task_id=t.id
             AND j.provider='ollama' AND j.status='completed' AND j.answer=r.answer AND r.state='completed') AS skill_inputs
         ${replies} WHERE c.project_id = ? AND c.role_id = ? ORDER BY c.rowid DESC LIMIT ? OFFSET ?
@@ -249,7 +294,7 @@ export function createSpecialistConversations(db, write, { project, scope, creat
     },
     byMission(missionId) {
       return db.prepare(`SELECT c.id,c.role_id,t.input ->> '$.consultation.panelId' AS panel_id,
-        t.input ->> '$.consultation.maxWords' AS max_words
+        t.input ->> '$.consultation.maxWords' AS max_words, t.input ->> '$.consultation.opinion' AS opinion
         FROM specialist_message c JOIN mission_task t ON t.mission_id=c.mission_id AND t.position=1
         WHERE c.mission_id=?`).get(missionId);
     },

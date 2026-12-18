@@ -99,7 +99,7 @@ import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model
 import { sceneRoles } from './scene-team.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
 import { radioPage } from './radio-film/page.mjs';
@@ -310,7 +310,7 @@ const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
 const gameDesignRoute = new RegExp(`^/studio/projects/(${uuid})/game-design(?:/([1-9][0-9]{0,14})(?:/(download|plan))?)?$`);
 const panelRoute = new RegExp(`^/studio/projects/(${uuid})/team/storyboard-artist/(${uuid})/camera(/stills|/kit|/blender|/blender/keep)?$`);
-const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing|control|delivery|issues|discussion))?)?$`);
+const teamRoute = new RegExp(`^/studio/projects/(${uuid})/team(?:/([a-z0-9-]{1,100})(?:/(${uuid})/share|/(guides|model|research|topic|release|timing|control|delivery|issues|discussion|opinion))?)?$`);
 const projectToolsRoute = new RegExp(`^/studio/projects/(${uuid})/tools(?:/(?:(suggest)|(${uuid})(?:/(review))?))?$`);
 const portraitRoute = new RegExp(`^/studio/projects/(${uuid})/characters/([a-z][a-z0-9-]{0,31})/studio(?:/(timing|screen|play|voice|sync|godot|comparison))?$`);
 const castingRoute = new RegExp(`^/studio/projects/(${uuid})/casting(?:/(${uuid})(?:/(timing))?)?$`);
@@ -7329,6 +7329,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const role = findSpecialist(roleId);
           if (!role) throw new StudioError('Specialist not found.', 404);
           const conversations = store.missions.consultations;
+          if (settings === 'opinion') {
+            if (method === 'GET' && url.searchParams.size === 1 && url.searchParams.has('reply')) {
+              const preview = conversations.previewOpinion(projectId, roleId, url.searchParams.get('reply'));
+              return page(response, specialistOpinionPage(project, role, scope, preview));
+            }
+            if (method !== 'POST' || url.search) throw new StudioError('Open one completed reply for review.');
+          }
           const [performance, duplicate] = url.searchParams.getAll('performance');
           const [crewSource,otherSource] = url.searchParams.getAll('crewSource');
           if (duplicate !== undefined) throw new StudioError('Open one timing review.');
@@ -7420,7 +7427,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST') {
             if (!enabled) throw new StudioError('Allow Plan for local specialist conversations in the project scope.', 409);
-            const fields = await formData(request);
+            const fields = settings === 'opinion'
+              ? await formData(request, 8192, ['id', 'message', 'reviewId', 'reviewStamp'])
+              : await formData(request);
+            if (settings !== 'opinion' && (fields.reviewId !== undefined || fields.reviewStamp !== undefined)) {
+              throw new StudioError('Open the second opinion preview first.');
+            }
             if (typeof runner.validateTask !== 'function') throw new StudioError('Start Studio with a configured local text model.', 409);
             runner.validateTask({ agentId: specialistConsultant.id, action: 'plan' }, { consultation: { roleId } });
             const selected = conversations.modelReference(projectId, roleId);
@@ -7435,6 +7447,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 throw new StudioError('The local specialist model is unavailable. Check the installed model and its settings.', 409);
               }
             }
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
             const { id } = conversations.ask(projectId, roleId, { ...fields, scopeId: scope.id, expectedModel: selected ?? null });
             return redirect(response, `${back}#message-${id}`);
           }
