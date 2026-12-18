@@ -7707,9 +7707,38 @@ export function specialistDirectory(project, query, context) {
   return layout('Studio team',studioTeam(project,query,context,e),'studio');
 }
 
+function traceWorksheet(role,sheet) {
+  const {columns,rows,tag}=sheet.trace;
+  return `<details hidden id="skill-check" class="panel" data-role="${e(role.id)}">
+    <summary>${e(sheet.title)}</summary>
+    <p class="trace-setup">${e(sheet.help)}</p>
+    <div class="trace-compare">
+      <div>
+        <table class="trace-fields">
+          <caption class="sr-only">${e(sheet.title)}</caption>
+          <thead><tr><th scope="col">Observation</th>${columns.map(c=>`<th scope="col">${e(c)}</th>`).join('')}</tr></thead>
+          <tbody>${rows.map(([name],i)=>`<tr>
+            <th scope="row">${e(name)}</th>
+            ${columns.map((_,j)=>{
+              const [key,full]=sheet.fields[i*2+j];
+              return `<td><input name="${key}" aria-label="${e(full)}" autocomplete="off" spellcheck="false"
+                maxlength="${tag?20:12}" inputmode="${tag?'text':'numeric'}" autocapitalize="off"></td>`;
+            }).join('')}
+          </tr>`).join('')}</tbody>
+        </table>
+        <div class="row"><button type="button" class="action" data-measure>Compare<span class="sr-only"> observations</span></button>
+          <button type="button" class="quiet" data-clear>Clear fields</button></div>
+      </div>
+      <div class="skill-result" role="status" aria-live="polite"></div>
+    </div>
+    <p class="muted">Your entries stay on this page. Nothing is sent or saved.</p>
+  </details>`;
+}
+
 function skillWorksheet(role) {
   const sheet = checkSheet(role.id);
   if (!sheet) return '';
+  if (sheet.trace) return traceWorksheet(role,sheet);
   return `<details hidden id="skill-check" class="panel" data-role="${e(role.id)}">
     <summary>${e(sheet.title)}</summary>
     <p>${e(sheet.help)}</p>

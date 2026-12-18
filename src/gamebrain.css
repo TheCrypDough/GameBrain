@@ -1234,6 +1234,19 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .skill-result:not(:empty) { border-inline-start:3px solid var(--accent); padding:4px 16px; margin:18px 0 0; line-height:1.55; white-space:pre-line; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .skill-result p { margin-block:.45rem; }
 .skill-result p:last-child { color:var(--muted); }
+.trace-setup { max-width:86ch; line-height:1.5; }
+.trace-compare { display:grid; grid-template-columns:minmax(0,1fr); align-items:start; }
+.trace-fields { border-collapse:collapse; margin-bottom:1rem; width:100%; table-layout:fixed; }
+.trace-fields th { overflow-wrap:anywhere; font-size:.94rem; line-height:1.35; text-align:start; font-weight:600; }
+.trace-fields thead th { font-size:.85rem; color:var(--muted); vertical-align:bottom; }
+.trace-fields th:first-child { width:42%; padding-inline-start:0; }
+.trace-fields :is(th,td) { padding:.45rem 0 .45rem .5rem; border-bottom:1px solid var(--rule); }
+.trace-fields input { width:100%; min-height:44px; min-width:0; font-size:1rem; padding:.55rem; font-variant-numeric:tabular-nums; }
+.trace-compare .skill-result:not(:empty) { padding-inline:12px 0; }
+@media (min-width:850px) {
+  .trace-compare { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); column-gap:3rem; }
+  .trace-compare .skill-result:not(:empty) { margin-top:0; padding-inline-start:1.35rem; }
+}
 .installed-skill .skill-columns { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,31ch),1fr)); gap:8px 26px; }
 .installed-skill h3 { font-size:1rem; margin:18px 0 5px; color:var(--accent); }
 .installed-skill p, .installed-skill li { max-width:68ch; line-height:1.55; margin-block:6px; }

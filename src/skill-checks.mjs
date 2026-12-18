@@ -1,3 +1,5 @@
+import { traceSheet, compareTrace } from './skill-traces.mjs';
+
 // The Studio page and the local specialist use the same arithmetic. Values
 // come from this one check. No project, global settings, media or network I/O.
 const edit = {
@@ -58,6 +60,7 @@ export function checkSheet(roleId) {
   if (roleId === 'editor') return edit;
   if (roleId === 'lip-sync-timing-specialist') return sync;
   if (roleId === 'campaign-analyst') return starts;
+  return traceSheet(roleId);
 }
 
 // Keep input integers comfortably within safe ranges, including sums and
@@ -214,6 +217,7 @@ export function measureSkill(roleId, data) {
     Object.keys(data).every(key=>spec.fields.some(([name])=>name===key)) &&
     Object.values(data).every(value=>typeof value==='string' && value.length <= 240),
     'Check the fields for this specialist.');
+  if (spec.trace) return compareTrace(spec.trace,data);
   if (spec === modifiers) return equipmentCheck(data);
   if (spec === recipe) return recipeCheck(data);
   if (spec === edit) return cueCheck(data);
