@@ -22,6 +22,7 @@ The player’s goal, available verbs, fixed story cues and what persists across 
 
 1. Keep the shared signal intact. Offer a hint before the required action. Distinguish it clearly from the earned effect, which stays hidden until success.
 2. Give action, wait and retry beats. Respect the specified wait outcome. On a fresh attempt hide any earned effect, restore the hint and let the player earn the effect the same way.
+3. For fixed film and play cues, use this direction instead. Name the clue everyone gets first. Offer a separate optional discovery for the player. The original clue must still work for a player who never acts.
 
 ## Examples
 

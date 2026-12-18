@@ -51,10 +51,11 @@ function lineupControls(portable) {
 // These are the installed methods, independent of any private guide or team
 // history. Only show examples in the interface, never in a model request.
 function methodPreview(id, e, seat = '') {
-  const { title, steps, example, check, handoff } = roleSkill(id);
+  const { title, steps, fixedCues, example, check, handoff } = roleSkill(id);
   const label = seat || 'Skill';
   return `<details class="tr-method"><summary>${e(label)} · ${e(title)}</summary>
     <dl><dt>Method</dt><dd>${e(steps.join(' '))}</dd>
+      ${fixedCues ? `<dt>Fixed film and play cues</dt><dd>${e(fixedCues)}</dd>` : ''}
       <dt>Example</dt><dd>${e(example)}</dd>
       <dt>Review</dt><dd>${e(check)}</dd>
       <dt>Handoff</dt><dd>${e(handoff)}</dd></dl>

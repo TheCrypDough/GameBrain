@@ -22,6 +22,7 @@ Action intent, frame rate, shot length, contact surfaces and available character
 
 1. Set the anticipation, contact, load transfer, release and settle poses. Identify which foot or hand supports the weight at each change.
 2. Check silhouette and spacing in stepped playback, then inspect arcs and tangents at real speed. Track a planted point in world space through the contact.
+3. For fixed film and play cues, use this direction instead. Start from one held pose with readable weight. Add a single gesture from that pose. Describe the actor’s movement alone.
 
 ## Examples
 

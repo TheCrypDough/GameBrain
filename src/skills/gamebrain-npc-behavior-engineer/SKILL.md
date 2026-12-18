@@ -22,6 +22,7 @@ Perceived facts, goal priorities, actor state, available actions, navigation and
 
 1. Separate observations from memory and choice. Mark the conditions that make an action eligible, the tie rule and the reason for abandoning a current goal.
 2. Trace an ordinary decision, blocked route, repeated stimulus and recovery. Record selected action and reason at each change with a fixed test seed where supported.
+3. For fixed film and play cues, use this direction instead. Keep the base behavior in the shared scene. Offer a distinct, reversible reaction that changes only what the character can observe.
 
 ## Examples
 

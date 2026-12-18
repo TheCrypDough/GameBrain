@@ -22,6 +22,7 @@ Garment layers, rest mesh scale, material intent, anchors, animated colliders, f
 
 1. Mark seams, attachments and collision clearances. Compare rest length against the same measured edges during a reach, reversal and return to rest.
 2. Evaluate a small baseline bake before a NeDO alternative. Match units, frame range and collider timing, then inspect penetration, stretch, jitter and recovery.
+3. For fixed film and play cues, use this direction instead. Anchor one fabric contact in the shared view. Let a free edge reveal motion without sliding through the body or another layer.
 
 ## Examples
 

@@ -166,7 +166,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (!role) throw new Error('This conversation has no matching specialist in the Studio roster.');
     const skillOwner = council ? councilSkillIds[council.seat] : assignment.id === specialistConsultant.id ? role.id
       : leadReviewTeam.find(member => member.id === assignment.id)?.guideRoleId;
-    const method = skillAdvice(input.specialistSkill, skillOwner, Boolean(consultation && !consultation.maxWords));
+    const method = skillAdvice(input.specialistSkill, skillOwner, Boolean(consultation && !consultation.maxWords),
+      Boolean(work?.creatorHandoff?.watchPlay));
     const marketingAdvice = work?.invitationReview ? invitationAdvice(work.invitationReview, role.name, input.context.reports)
       : work?.teaserReview ? teaserAdvice(work.teaserReview, role.name, input.context.previousReport)
       : work?.releaseObservation ? observationAdvice(work.releaseObservation, role.name, input.context.previousReport)

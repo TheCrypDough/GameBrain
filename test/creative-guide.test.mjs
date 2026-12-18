@@ -116,6 +116,13 @@ test('each role gets its own decision and cannot put a player instruction in the
     next:'Hold the wide shot across the scrape.',...changes
   }));
   assert.match(read({}).answer,/For Editor · Hold the wide shot/u);
+  assert.throws(()=>read({next:'Hold the voice onset until the player turns.'}),/shared cue/u);
+  const repair=sound.repair();
+  assert.deepEqual(repair.format.required,['next']);
+  assert.ok(!repair.guidance.includes('voice onset'));
+  const fixed=repair.read(JSON.stringify({next:'Bridge the cut with the same short pluck.'}));
+  assert.match(fixed.answer,/Let a single pluck/u);
+  assert.match(fixed.answer,/For Editor · Bridge the cut/u);
   for (const data of [
     {filmDirection:'Fade to silence only upon player turn.'},
     {filmDirection:'Let the note swell when I turn.'},
@@ -457,7 +464,8 @@ test('Scoped YOLO preserves order across a pause, rejects altered retries and ne
     const input = JSON.parse(task.input);
     const skill = roleSkill(input.specialistWork.roleId);
     assert.deepEqual(input.specialistSkill, skill.pin);
-    assert.ok(methods.at(index - result.tasks.length).includes(skill.steps[0]));
+    const paired=input.specialistWork.creatorHandoff?.watchPlay && skill.fixedCues;
+    assert.ok(methods.at(index - result.tasks.length).includes(paired || skill.steps[0]));
   }
   assert.deepEqual(packets.slice(1).map(p => p.delegatedTask.assignment), fullTeam.map(id => 'Decide ' + id));
   packets.length = 0;

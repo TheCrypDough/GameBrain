@@ -22,6 +22,7 @@ The event, protected dialogue, available length, listener position, repetition a
 
 1. Break the cue into attack, material texture and tail. Set the audible onset relative to the event and describe the simplest supported Earshot sound with duration and variation.
 2. Check the returned match and missing concepts. Listen in context at normal speed, then compare repeated triggers, silence before the transient, clipping and decay across cuts.
+3. For fixed film and play cues, use this direction instead. Keep shared speech audible in both versions. Shape its texture. For the extra clue use a different sound source. Hand over a sound to match, never an instruction to delay a line.
 
 ## Examples
 

@@ -22,6 +22,7 @@ Character intent, era, silhouette, movement range, weather and shot or gameplay 
 
 1. Start with the silhouette. Give a fastening point for each loose item, then a layer order and clearance at every moving joint.
 2. Use the requested actions as cloth tests. Watch for crossings in the extreme pose and fastest direction change, then check that the fabric settles back into place.
+3. For fixed film and play cues, use this direction instead. Keep the garment and fastening consistent. Choose one surface visible to everyone and a layer that only movement can expose.
 
 ## Examples
 

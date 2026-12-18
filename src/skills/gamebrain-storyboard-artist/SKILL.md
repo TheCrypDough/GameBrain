@@ -22,6 +22,7 @@ Scene objective, visual axis, characters, key props, aspect ratio and target dur
 
 1. Draw or describe an establishing panel, action panel and result. Mark subject size, gaze direction, foreground overlap, movement and duration on each.
 2. Trace one anchor across every cut and play the panels without explanatory text. Record a new placement for a repeated shot and label any intended axis change.
+3. For fixed film and play cues, use this direction instead. Compose the shared view around one clear foreground object. Give the additional view a new subject or sight line in the same space. Leave the trigger to Studio.
 
 ## Examples
 

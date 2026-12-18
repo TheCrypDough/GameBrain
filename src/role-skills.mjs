@@ -32,19 +32,19 @@ export function roleSkill(roleId) {
     return value;
   });
   const [purpose, inputs, method, example, check, recovery, limit, handoff] = sections;
-  const match = method.match(/^1\. ([^\n]+)\n2\. ([^\n]+)$/u);
+  const match = method.match(/^1\. ([^\n]+)\n2\. ([^\n]+)(?:\n3\. For fixed film and play cues, use this direction instead\. ([^\n]+))?$/u);
   if (!match || (!findSpecialist(peerId) && !seatIds.has(peerId)) || peerId === roleId) invalid();
   const sha256 = createHash('sha256').update(text).digest('hex');
   const pin = Object.freeze({ id, version, sha256 });
   const skill = Object.freeze({ roleId, pin, title, when: JSON.parse(description), purpose, inputs,
-    steps: Object.freeze(match.slice(1)), example, check, recovery, limit, peerId, handoff });
+    steps: Object.freeze(match.slice(1,3)), fixedCues: match[3], example, check, recovery, limit, peerId, handoff });
   cache.set(roleId, skill);
   return skill;
 }
 
 // No skill was attached to tasks created before this release. Replaying them
 // must not retroactively add instructions. New tasks bind the exact edition.
-export function skillAdvice(pin, roleId, detailed = false) {
+export function skillAdvice(pin, roleId, detailed = false, fixedCues = false) {
   if (pin === undefined) return '';
   const skill = roleSkill(roleId);
   if (!skill || !pin || !Object.keys(skill.pin).every(key => skill.pin[key] === pin[key])) {
@@ -52,6 +52,9 @@ export function skillAdvice(pin, roleId, detailed = false) {
   }
   // Keep fictional examples, suggested recipients and third-party manuals out
   // of model context. Only the creator's actual assignments determine routing.
+  if (fixedCues && skill.fixedCues) {
+    return ' For this paired cue only. ' + skill.fixedCues + ' Follow the creator’s constraints and required fields.';
+  }
   const method = skill.steps.join(' ');
   if (!detailed) return ' Apply this craft method when relevant. ' + method +
     ' Preserve the assigned scope, evidence limits, response format and creator’s constraints.';

@@ -22,6 +22,7 @@ The character’s immediate want, relationship, witnessed facts, location and cu
 
 1. Write one short line for each state in the speaker’s own voice. Use who has what and who actually saw the exchange. Keep who gives and who receives unchanged.
 2. Track the consequence in order. A refusal leaves a request unmet. A witnessed return restores the object to its owner. A repeat shows that the outcome lasted. An absent character has no new knowledge.
+3. For fixed film and play cues, use this direction instead. Use an outward sign of intent in the shared view and a distinct reaction to the player. Give the character only knowledge they witnessed.
 
 ## Examples
 

@@ -25,7 +25,7 @@ Permitted public work samples, audience fit, approved offer, access limits and d
 
 ## Examples
 
-A reviewer who studies sound design could compare two approved cue timings in a short mystery. Offer the listening question without asking for favorable coverage.
+A reviewer who studies sound design could compare two approved cue timings in a short mystery. Invite an honest response and leave the verdict entirely to the reviewer.
 
 ## Validation
 
@@ -37,7 +37,7 @@ If the connection depends only on follower count, replace it with a recent relev
 
 ## Limitations
 
-Use public professional context only. Do not contact anyone, issue keys, promise compensation or disclose private builds without authorization.
+Use public professional context only. Drafts stay private. Contact, access keys, compensation and disclosure of a private build each require explicit authorization.
 
 ## Handoff
 

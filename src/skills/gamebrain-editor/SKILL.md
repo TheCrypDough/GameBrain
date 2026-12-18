@@ -22,6 +22,7 @@ Revision, placement order, source handles, frame rate, zero-based reference cue 
 
 1. Use zero-based frames at equal rates and normal speed. Subtract the clip’s first source frame from the marked source frame. Check the result is between zero and duration minus one.
 2. Add the local offset to the total length of earlier placements. For each alternate, recompute that sum. Give both timeline frames and the shared source marker before discussing the edit.
+3. For fixed film and play cues, use this direction instead. Describe the image held across the cut and a second detail to reveal. Keep shared speech continuous. Give the edit alone and leave all cue timing to Studio.
 
 ## Examples
 

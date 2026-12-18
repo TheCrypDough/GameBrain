@@ -39,6 +39,14 @@ test('every named role and review seat owns a distinct, complete skill with an e
     assert.ok(advice.includes(steps[0]) && advice.includes(steps[1]) && !advice.includes(example));
     assert.ok(advice.length < 1200, roleId);
   }
+  const paired = skills.filter(skill=>skill.fixedCues);
+  assert.ok(paired.length >= 17);
+  for (const skill of paired) {
+    const method=skillAdvice(skill.pin,skill.roleId,false,true);
+    assert.ok(method.includes(skill.fixedCues));
+    assert.ok(!method.includes(skill.steps[0]) && !method.includes(skill.example));
+    assert.ok(!skillAdvice(skill.pin,skill.roleId,true).includes(skill.fixedCues));
+  }
   assert.equal(roleSkill('../editor'),undefined);
   assert.equal(roleSkill('constructor'),undefined);
 });

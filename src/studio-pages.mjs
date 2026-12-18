@@ -7711,6 +7711,7 @@ function specialistSkillPanel(base, role) {
     <div class="skill-columns"><div>
       <h3 id="skill-inputs">What to bring</h3><p>${e(skill.inputs)}</p>
       <h3>How it works</h3><ol>${skill.steps.map(step=>`<li>${e(step)}</li>`).join('')}</ol>
+      ${skill.fixedCues ? `<h3>When film and play cues are fixed</h3><p>${e(skill.fixedCues)}</p>` : ''}
       <h3>Example</h3><p>${e(skill.example)}</p>
     </div><div>
       <h3>What to check</h3><p>${e(skill.check)}</p>

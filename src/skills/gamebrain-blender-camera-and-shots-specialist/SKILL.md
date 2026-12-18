@@ -22,6 +22,7 @@ Approved panel, subject dimensions, sensor and lens assumptions, frame rate, asp
 
 1. Lock the brief’s duration, lens and stationary subjects. Use sideways camera translation for a parallax reveal. Rotating a camera in place cannot expose a surface hidden behind an edge.
 2. Compare opening, midpoint and end of the proxy pass at the stated duration. Describe exactly what is hidden at the start, starts to emerge and is visible at the end.
+3. For fixed film and play cues, use this direction instead. Choose a shared point of view and a second composition that uncovers one detail. Hold lens, subject and set scale constant.
 
 ## Examples
 

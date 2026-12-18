@@ -22,6 +22,7 @@ Character association, emotional turn, edit markers, dialogue space and possible
 
 1. Choose a short rhythmic or melodic identity and one element to transform. Mark where silence carries more meaning than an entrance.
 2. Place the theme against the current cut and an alternate timing or branch. Keep an audible link to the original while changing harmony, register or density.
+3. For fixed film and play cues, use this direction instead. Use the same musical phrase for both versions. Name the instrument or harmony the audience hears and the additional color that rewards action.
 
 ## Examples
 

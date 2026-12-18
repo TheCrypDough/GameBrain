@@ -22,6 +22,7 @@ Speakers, relationship, hidden intention, known facts and approximate time avail
 
 1. Write the unsaid request for each speaker. Use a concrete verb, interruption or silence to put that request under the spoken words.
 2. Read two versions aloud at the intended pace. Keep the turn where the listener changes tactics and trim facts both people already know.
+3. For fixed film and play cues, use this direction instead. Write a shared line and a separate optional reply. Keep the first line available regardless of any response.
 
 ## Examples
 

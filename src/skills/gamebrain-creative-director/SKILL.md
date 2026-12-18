@@ -22,6 +22,7 @@ The intended audience, the feeling before and after the beat and protected story
 
 1. Describe the precise change in audience belief. Use a visible or audible motif that can carry it without explanation.
 2. Compare two treatments by changing only one cue. Recommend the treatment that protects the turn and identify the strongest objection.
+3. For fixed film and play cues, use this direction instead. Keep the shared event available in both versions. Give each person a distinct way to reveal one additional detail. Keep the player’s choice intact.
 
 ## Examples
 

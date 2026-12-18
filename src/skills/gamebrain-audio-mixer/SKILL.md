@@ -22,6 +22,7 @@ Current cut, synchronized stems, protected words, listening modes and destinatio
 
 1. Use dialogue or the primary event as the anchor. Build ambience, effects and score around it. Check overlapping frequency, timing, headroom and automation at the loudest moment.
 2. Compare level-matched versions on headphones and a small speaker, including mono and the encoded return. Measure peaks and loudness against the stated destination when tools permit.
+3. For fixed film and play cues, use this direction instead. Keep the shared track intelligible everywhere. Give the extra layer its own frequency range or position. Preserve the shared track underneath.
 
 ## Examples
 

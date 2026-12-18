@@ -22,6 +22,7 @@ Character intent, delivery language, pronunciation notes, emotional range, cue d
 
 1. Define comfortable pitch movement, texture, breath, pace and one recurring speech habit in plain language. Use original vocal qualities and a neutral test line.
 2. Change one quality between readings. Compare the target pronunciation, intelligibility, breath placement and how much room remains for the listener’s response.
+3. For fixed film and play cues, use this direction instead. Keep the shared words intact. Change one performance quality in the additional response without giving away the secret in the first line.
 
 ## Examples
 

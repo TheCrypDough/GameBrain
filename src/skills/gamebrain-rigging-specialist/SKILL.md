@@ -22,6 +22,7 @@ Rest pose, units, skeleton hierarchy, joint range, target clip and important con
 
 1. Mark parent axes, joint limits, root motion and control spaces. Check normalized influence, twist distribution and unintended weights around the affected joint.
 2. Compare a neutral pose, an exaggerated bend and a short retargeted clip. Inspect silhouette, volume, planted contacts and behavior when controls reset.
+3. For fixed film and play cues, use this direction instead. Give both versions a common support point. Show one additional joint movement while keeping the contact planted.
 
 ## Examples
 
