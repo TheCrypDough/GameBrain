@@ -3,7 +3,7 @@ name: gamebrain-input-and-readability-specialist
 description: "Use when an input hint, text block or target must stay legible across a phone, monitor and distant display."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, ui-ux-accessibility, input-and-readability-specialist]
   handoff: accessibility-specialist
 ---
@@ -21,7 +21,7 @@ Viewport sizes, scale settings, viewing distance, active bindings, languages and
 ## Instructions
 
 1. Measure actual text and target bounds, spacing, contrast and occlusion at the intended size. Use the longest expected label and the largest supported text scale.
-2. Switch from touch to keyboard or controller mid-task, rotate or resize and reopen. Verify prompt, focus and hit area still match the bound action.
+2. Use keyboard navigation to track visible focus and activation separately from selection. For touch, check bounds, spacing and press feedback. Switch inputs mid-task over the hardest background and confirm the action fires once.
 
 ## Examples
 

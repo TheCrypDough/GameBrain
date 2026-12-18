@@ -3,7 +3,7 @@ name: gamebrain-casting-director
 description: "Use when a role needs a fair performance brief or a choice among authorized audition takes."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, audio-performance, casting-director]
   handoff: dialogue-performance-director
 ---
@@ -20,8 +20,8 @@ Character objective, scene partner, available audition material, permitted uses 
 
 ## Instructions
 
-1. Use one short side and two contrasting directions. Set observable criteria for intention, intelligibility, timing and response to direction before hearing takes.
-2. Compare authorized takes under the same playback conditions. Quote a time-located performance choice, explain a tradeoff and identify permissions still needed.
+1. Request an opt-in audition for a stated private use. Give both performers the same safe setup, short side, recording directions and second adjustment. Agree who can hear it, retention and withdrawal.
+2. Set observable criteria for intent, intelligibility, timing and response to direction before listening. Compare authorized takes under matched conditions. Until takes exist, describe the test and leave the choice open.
 
 ## Examples
 
@@ -29,7 +29,7 @@ Ask for a warm refusal and then a refusal hiding panic. Compare where each perfo
 
 ## Validation
 
-The recommendation cites evidence for each criterion and a reason another direction might favor a different take.
+Give each volunteer the same opportunity. Discuss only supplied performance evidence. Keep audition permission separate from production, promotion and synthetic voice use.
 
 ## Troubleshooting
 

@@ -3,7 +3,7 @@ name: gamebrain-producer-coordinator
 description: "Use when two departments must pass a build, shot, performance or revision between them."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, project-leadership, producer-coordinator]
   handoff: project-lead
 ---
@@ -20,8 +20,8 @@ Named contributors, producer and recipient needs, deliverable version and any ha
 
 ## Instructions
 
-1. Assign by role. Use the roughest existing object that can test the intended motion today. Name its maker, its receiver and what the receiver tries.
-2. Use visible contact, scale or alignment to decide whether to accept the sample. Send a mismatch back to its maker with a fallback. Use role names and the stated deadlines.
+1. Assign by role. Use a small stand-in to test the receiver’s actual task. Say what the maker supplies and what the receiver can test now.
+2. Give a visible or audible reason to return the sample, then name a fallback. The receiver judges their own test. Final craft decisions stay with the owning department. Use stated deadlines only.
 
 ## Examples
 
@@ -29,7 +29,7 @@ Editing sends a 24 fps cut and a frame-127 marker. Sound returns a short sync pr
 
 ## Validation
 
-The receiver can identify the right revision, run the check and name where a rejection goes without a meeting.
+Name the handoff, the receiving test and the later step still requiring final material. No invented owner names, dates or approvals.
 
 ## Troubleshooting
 

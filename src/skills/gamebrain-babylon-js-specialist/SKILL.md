@@ -3,7 +3,7 @@ name: gamebrain-babylon-js-specialist
 description: "Use when a Babylon.js scene switch leaves a stale camera, duplicate glTF content or growing memory."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, babylon-js-specialist]
   handoff: performance-qa-specialist
 ---
@@ -20,8 +20,8 @@ Engine and loader versions, active camera, scene owners, glTF dependencies and s
 
 ## Instructions
 
-1. Trace engine, scene, camera controls, render callback and imported asset container. Mark who can attach, reuse or dispose each resource.
-2. Switch scenes before and after loading finishes. Revisit the first scene and compare active meshes, camera input, observers and live resource counts.
+1. Keep camera sensitivity fixed. Log active camera identity, attached input handlers, observers and render callbacks per frame at startup and after recreation.
+2. Compare one identical input before and after a reload. Test a single suspected attachment by detaching that owner on disposal. Check late loads and reused engine or scene resources independently.
 
 ## Examples
 

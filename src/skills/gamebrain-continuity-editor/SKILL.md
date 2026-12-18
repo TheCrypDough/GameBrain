@@ -3,7 +3,7 @@ name: gamebrain-continuity-editor
 description: "Use when two adjacent shots disagree about movement, wardrobe, light, props or elapsed time."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, cinematics-editorial, continuity-editor]
   handoff: editor
 ---
@@ -20,8 +20,8 @@ Revision, exact outgoing and incoming placements, usable handles and story order
 
 ## Instructions
 
-1. Mark screen direction, eyelines, contact hand, prop state and key light in the final clear outgoing frame and first clear incoming frame.
-2. Trace the movement at normal speed and frame by frame. Prefer a short timing adjustment, matching action or motivated insert that preserves the intended emphasis.
+1. Use two rows per possible cut. At the last clear outgoing frame and first clear incoming frame record screen direction, eyeline, contact hand, prop state and light. Keep unseen details unknown.
+2. Trace the time and motion needed between rows. Compare each available take at real speed and frame by frame. Select a cut only when the intervening movement is credible and consistent with the story.
 
 ## Examples
 

@@ -58,8 +58,8 @@ export function skillAdvice(pin, roleId, detailed = false, fixedCues = false) {
   const method = skill.steps.join(' ');
   if (!detailed) return ' Apply this craft method when relevant. ' + method +
     ' Preserve the assigned scope, evidence limits, response format and creator’s constraints.';
-  return '\nCraft method for the question\n' + method +
-    '\nBefore answering, check silently. ' + skill.check + ' ' + skill.limit +
-    '\nAnswer the exact question first. Keep every condition and who owns each action. No invented facts, tools, events or results.' +
-    ' Use the project brief and creator’s guides over general advice. Write plainly in about 90 words.';
+  return '\nAnswer the creator’s exact question. Preserve constraints, roles and counts. Treat a reported bug as a failure. Allow hypothetical questions.' +
+    '\nUse the relevant parts of this method. ' + method +
+    '\nCheck silently. ' + skill.check + ' ' + skill.limit +
+    '\nIf a form or count is requested, give only that. Otherwise use about 75 words. Follow the owner’s approved guides. Never invent evidence, versions, measurements or citations.';
 }

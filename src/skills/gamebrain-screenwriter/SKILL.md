@@ -3,7 +3,7 @@ name: gamebrain-screenwriter
 description: "Use when a scene explains a feeling in words that could be shown through a decision."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, narrative-worlds, screenwriter]
   handoff: film-director
 ---
@@ -20,8 +20,8 @@ Who wants what, what stands in the way, the starting image and the required exit
 
 ## Instructions
 
-1. Set a concrete objective and a physical obstacle. Write the smallest action that shows the character changing tactics after new information.
-2. Read the scene with dialogue removed. Restore only words that pressure the other person or alter what the audience believes.
+1. Set one concrete objective and reveal a change in behavior through a physical action. Honor every restriction on words, labels, camera and duration.
+2. For silent scenes, use recognition through a habit, fit or gesture. For spoken scenes, keep only words that change the next choice. Deliver the scene directly.
 
 ## Examples
 
@@ -29,7 +29,7 @@ A courier rehearses a refusal. Seeing a child asleep on the parcel, she takes of
 
 ## Validation
 
-A silent viewer can identify the original intention, the turning detail and the new decision from the staging.
+A viewer can infer the recognition from the requested medium. Remove workarounds that depend on words, signs or dialogue the creator ruled out.
 
 ## Troubleshooting
 

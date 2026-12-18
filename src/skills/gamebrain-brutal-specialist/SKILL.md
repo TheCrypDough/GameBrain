@@ -3,7 +3,7 @@ name: gamebrain-brutal-specialist
 description: "Use when a BRUTAL C# game needs a reproducible path from project startup to a visible change."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, brutal-specialist]
   handoff: engineering-lead
 ---
@@ -21,7 +21,7 @@ Actual project and target framework, locked packages, chosen example, native bac
 ## Instructions
 
 1. Identify the framework entry point and selected runtime libraries from the project. Mark window creation, first update, draw submission and presentation separately.
-2. Compare a clean launch of the smallest matching sample with one changed object. Reopen outside the authoring host and record the earliest missing step.
+2. Use one frame ID through the entire path. Show an update change, a draw of a known visible shape and a completed presentation separately. Compare to the matching minimal sample and stop at the first missing event.
 
 ## Examples
 

@@ -3,7 +3,7 @@ name: gamebrain-3d-modeler
 description: "Use when a generated or hand-built model must move, shade and survive transfer to an engine."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, art-assets, 3d-modeler]
   handoff: rigging-specialist
 ---
@@ -20,8 +20,8 @@ Target dimensions, nearest camera, moving joints, source mesh and destination bu
 
 ## Instructions
 
-1. Check silhouette beside a scale reference, then inspect normals, disconnected surfaces, topology around bends, UV seams, pivot and local axes.
-2. Use a minimal round trip from Tripo or Blender to the intended destination. Compare the same pose, dimensions, material slots and draw cost before polishing.
+1. Set scale and local axes. Put each moving part’s pivot at its real attachment and test the extremes. Check silhouette, clearance, topology around bends and normals before surface detail.
+2. Export the simplest moving mockup to the intended destination. Reimport into a clean scene. Repeat the same motion and compare scale, pivot, axis and range at both ends.
 
 ## Examples
 

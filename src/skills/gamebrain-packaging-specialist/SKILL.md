@@ -3,7 +3,7 @@ name: gamebrain-packaging-specialist
 description: "Use when checking an unpacked game or film archive for missing dependencies or private files. Do not use for store submission."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, release-distribution, packaging-specialist]
   handoff: independent-evidence-reviewer
 ---
@@ -21,7 +21,7 @@ Approved inputs, destination, expected entry point, dependency list, permitted s
 ## Instructions
 
 1. Use an explicit inclusion list. Record relative path, size, content digest, dependency and license notice for required items. Flag secrets, absolute paths and personal notes for exclusion.
-2. Compare a clean unpack in a different location with the manifest. Start from the documented entry point with no access to the original project and inspect required media.
+2. Start a clean unpack away from the build machine. Trace the first failed file or library resolution and compare the requested path with the actual manifest, including case. Test a single corrected dependency and repeat on a second clean unpack.
 
 ## Examples
 

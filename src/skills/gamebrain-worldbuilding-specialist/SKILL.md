@@ -3,7 +3,7 @@ name: gamebrain-worldbuilding-specialist
 description: "Use when a fictional setting needs history and institutions that affect what people actually do."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, narrative-worlds, worldbuilding-specialist]
   handoff: character-development-specialist
 ---
@@ -20,8 +20,8 @@ Established geography, era, constraints, an ordinary occupation and disputed lor
 
 ## Instructions
 
-1. Set a rule with an origin and a cost. Trace who enforces it, who benefits and who has found a mundane exception.
-2. Follow an ordinary person through a day affected by the rule. Turn one consequence into a visible object or choice in the immediate scene.
+1. Use the supplied rule as binding. Trace who can observe what, who needs the information and what practical arrangement follows. Show a handoff in an ordinary task.
+2. Derive a visible custom or object from that arrangement. Remove the rule as a test. If the same task or custom makes equal sense without it, strengthen the causal connection.
 
 ## Examples
 

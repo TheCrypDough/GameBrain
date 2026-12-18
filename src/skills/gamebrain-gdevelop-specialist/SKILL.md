@@ -3,7 +3,7 @@ name: gamebrain-gdevelop-specialist
 description: "Use when a GDevelop interaction fires repeatedly or an object forgets state on a scene change."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, gdevelop-specialist]
   handoff: test-engineer
 ---
@@ -20,8 +20,8 @@ Project version, event order, object selections, behaviors, variable scopes and 
 
 ## Instructions
 
-1. Record which conditions remain true on successive frames and which represent a new event. Mark object, scene and global variables at each action.
-2. Compare a held overlap, a second instance, an exit and return, and a fresh start. Repeat in preview and export with the same input.
+1. Mark each overlapping instance separately. Award for the transition from outside to inside. Keep the count unchanged during a held overlap and clear the marker only on exit.
+2. Use a tiny event sheet to compare first contact, several held frames, another instance, exit, return and restart in preview and export. Name exact actions only when verified for the installed release.
 
 ## Examples
 

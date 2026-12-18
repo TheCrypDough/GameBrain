@@ -3,7 +3,7 @@ name: gamebrain-score-composer
 description: "Use when a scene or player choice needs a theme that can return with a different meaning."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, audio-performance, score-composer]
   handoff: music-specialist
 ---
@@ -20,8 +20,8 @@ Character association, emotional turn, edit markers, dialogue space and possible
 
 ## Instructions
 
-1. Choose a short rhythmic or melodic identity and one element to transform. Mark where silence carries more meaning than an entrance.
-2. Place the theme against the current cut and an alternate timing or branch. Keep an audible link to the original while changing harmony, register or density.
+1. Set the requested note count. Write every pitch with its octave and give the rhythm or relative lengths. Mark an entrance and a clear gap for speech.
+2. Keep one recognizable interval or rhythm. Change only one of harmony, register, articulation or density for the return. Show precisely which notes stay and what changes at the cue.
 3. For fixed film and play cues, use this direction instead. Use the same musical phrase for both versions. Name the instrument or harmony the audience hears and the additional color that rewards action.
 
 ## Examples

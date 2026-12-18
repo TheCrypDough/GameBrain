@@ -3,7 +3,7 @@ name: gamebrain-community-lead
 description: "Use when a private playtest or release community needs a welcoming feedback loop and response plan."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, marketing-audience, community-lead]
   handoff: qa-playtest-lead
 ---
@@ -20,8 +20,8 @@ Audience, community rules, permitted observations, release revision, moderation 
 
 ## Instructions
 
-1. Offer a short invitation that separates bugs, creative reactions and access barriers. Keep public discussion free of personal details and provide a private path for sensitive reports.
-2. Group repeated symptoms by revision and context. Preserve minority views, count distinct reports carefully and draft a follow-up that says what was checked and what remains open.
+1. Use only the reported symptom. Group by exact build, device and steps. Keep names and raw media private. Request a redacted reproduction through a private channel.
+2. Separate a neutral acknowledgment from internal triage. State what was reported, what still needs reproduction and the next check. Claim confirmation, ownership, a fix or a date only with direct evidence.
 
 ## Examples
 

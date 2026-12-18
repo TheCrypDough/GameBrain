@@ -3,7 +3,7 @@ name: gamebrain-engineering-lead
 description: "Use when a production goal spans a toolchain, editor and runtime with unknown compatibility."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, engineering-lead]
   handoff: project-lead
 ---
@@ -20,8 +20,8 @@ Project revision, locked versions, target platform, representative action and kn
 
 ## Instructions
 
-1. Map the smallest path from authored input to an observable runtime change. Mark the boundary where evidence ends and list the assumptions on either side.
-2. Choose a reversible probe on a copy. Compare a clean baseline with one change and state which result would favor the alternative implementation.
+1. Mark the shared input, each consumer and the first visible or audible divergence. Assign a runtime trace and a separate export trace to the appropriate existing disciplines.
+2. Use the same tiny source in both paths. Compare the authored value, runtime event, serialized value and delivered result before suggesting a cause. Name which observation would send the question to each owner.
 
 ## Examples
 

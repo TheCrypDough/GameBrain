@@ -3,7 +3,7 @@ name: gamebrain-growth-strategist
 description: "Use when a team must choose an acquisition or retention experiment from limited audience evidence."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, marketing-audience, growth-strategist]
   handoff: marketing-audience-lead
 ---
@@ -20,8 +20,8 @@ Measured baseline, audience, proposed change, observation window, available reso
 
 ## Instructions
 
-1. Rank ideas by the size of the observed bottleneck, expected learning and cost. Set one primary rate, an audience-quality guardrail and a stopping rule before recommending a test.
-2. Compare one change against the same eligible audience and window. State what would lead to keeping, dropping or rerunning it, including an inconclusive result.
+1. Use one change and a control for the same eligible audience and window. Define the directly linked numerator and denominator, a quality check and how the comparison ends.
+2. Keep unknown baseline, duration and sample size open until measured or agreed. Explain which result favors the change, which favors the control and which would remain inconclusive.
 
 ## Examples
 

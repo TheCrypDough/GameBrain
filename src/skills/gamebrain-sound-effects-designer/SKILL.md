@@ -3,7 +3,7 @@ name: gamebrain-sound-effects-designer
 description: "Use when a game action, interface or film beat needs a designed sound or an Earshot approximation."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, audio-performance, sound-effects-designer]
   handoff: audio-mixer
 ---
@@ -20,8 +20,8 @@ The event, protected dialogue, available length, listener position, repetition a
 
 ## Instructions
 
-1. Break the cue into attack, material texture and tail. Set the audible onset relative to the event and describe the simplest supported Earshot sound with duration and variation.
-2. Check the returned match and missing concepts. Listen in context at normal speed, then compare repeated triggers, silence before the transient, clipping and decay across cuts.
+1. Use the supplied recording when available. Separate the onset, material body and decay. Preserve a clear midrange attack before adding size or texture. For Earshot, describe one supported sound at a time.
+2. Match the requested number of changes. Compare the onset at equal playback level in the scene on the smallest speaker. Then check repeated triggers, silence before the transient, clipping and tail across a cut.
 3. For fixed film and play cues, use this direction instead. Keep shared speech audible in both versions. Shape its texture. For the extra clue use a different sound source. Hand over a sound to match, never an instruction to delay a line.
 
 ## Examples

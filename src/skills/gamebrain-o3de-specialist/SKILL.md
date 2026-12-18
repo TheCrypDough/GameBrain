@@ -3,7 +3,7 @@ name: gamebrain-o3de-specialist
 description: "Use when an Open 3D Engine entity works in the editor but a component or asset fails in the runtime."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, o3de-specialist]
   handoff: packaging-specialist
 ---
@@ -20,8 +20,8 @@ Engine and project versions, enabled Gems, platform, entity components, source a
 
 ## Instructions
 
-1. Map required and provided component services, Gem activation and runtime dependencies. Mark the Asset Processor result and product used by the target.
-2. Compare editor activation with standalone startup from a clean content set. Follow the first missing product, unresolved service or wrong level in the log.
+1. Mark the source prefab, instance overrides and resolved target entity ID on each component or activation. Compare remapped local references with external links before rebuilding.
+2. Use one original and one duplicate. Trigger each alone and record the actual receiver. Compare editor and standalone. Inspect Gem services and Asset Processor products if runtime configuration differs.
 
 ## Examples
 

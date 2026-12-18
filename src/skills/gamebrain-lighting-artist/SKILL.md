@@ -3,7 +3,7 @@ name: gamebrain-lighting-artist
 description: "Use when a subject loses separation, changes exposure or appears to switch light direction."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, technical-art, lighting-artist]
   handoff: continuity-editor
 ---
@@ -21,7 +21,7 @@ Camera positions, practical sources, story time, color transform and intended fo
 ## Instructions
 
 1. Draw the direction, height and color of the motivated key. Use fill to control shadow detail and place a separation light only where the scene supports it.
-2. Hold exposure and transform while comparing both angles, a grayscale thumbnail and highlights in motion. Identify which changes are motivated by the scene.
+2. Keep staging fixed. Compare the darkest and brightest moments plus the transition at one exposure and transform. Inspect the outline as a small grayscale frame and check protected details at full size.
 
 ## Examples
 

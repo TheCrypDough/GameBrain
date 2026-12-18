@@ -3,7 +3,7 @@ name: gamebrain-editor
 description: "Use when a change of edit timing could strengthen or spoil a reveal, reaction or interactive handoff."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, cinematics-editorial, editor]
   handoff: audio-mixer
 ---
@@ -30,7 +30,7 @@ At 24 fps, A runs 48 frames and B runs 72. Offset 7 in the second A lands at 127
 
 ## Validation
 
-The cue shifts by the same amount as its placement start. Verify that both versions mark the same source gesture and the sound bridge works at normal speed.
+Show the earlier lengths, the offset and the two start positions. Verify that each proposed timeline frame minus its own start gives the same source offset. Use the Studio cue check when available.
 
 ## Troubleshooting
 

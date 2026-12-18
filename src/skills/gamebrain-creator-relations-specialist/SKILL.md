@@ -3,7 +3,7 @@ name: gamebrain-creator-relations-specialist
 description: "Use when a creator or reviewer might be a good fit for a demo, interview or screening."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, marketing-audience, creator-relations-specialist]
   handoff: launch-producer
 ---
@@ -20,8 +20,8 @@ Permitted public work samples, audience fit, approved offer, access limits and d
 
 ## Instructions
 
-1. Match one concrete element of a creator’s public work to a moment in the project. Use a short draft explaining why the invitation is relevant and what participation involves.
-2. State the requested effort, optional timing, platform needs, any terms and a simple way to decline. Verify the asset and sharing scope before recommending outreach.
+1. Use the supplied reason this recipient might care. Write a personal invitation limited to the named recipient, preview length and private access. Leave their audience out.
+2. Make declining easy. Preserve any no-obligation terms. Keep promotion, public sharing, onward invitations, recording, deadlines and links out unless the creator specifically authorized them.
 
 ## Examples
 

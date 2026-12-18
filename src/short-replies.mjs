@@ -24,9 +24,10 @@ export function shortReplyPrompt(max) {
 
 // The first attempt can be incomplete or too long. Try once more against
 // identical context. An unapproved reply must never become an instruction.
-export async function shortReply({limit, request, complete, completeAnswer, installedDigest, board}) {
+export async function shortReply({limit, request, complete, completeAnswer, installedDigest, board, review}) {
   const [system, context] = request.messages;
   let correction = '';
+  const budget = limit ? shortReplyPrompt(limit) : 'Give a shorter complete answer.';
   for (let attempt=0;attempt<2;attempt++) {
     const result = await complete({ ...request, messages:[{...system,content:system.content+correction},context] });
     if (request.digest !== await installedDigest()) throw new Error('The approved model changed during the specialist reply.');
@@ -44,18 +45,36 @@ export async function shortReply({limit, request, complete, completeAnswer, inst
           correction = ' The last camera plan did not match the requested format. Pick only the listed values.';
           continue;
         }
+      } else if (review?.read) {
+        const answer=review.read(raw);
+        if (!answer) {
+          if (attempt) throw new Error('The specialist couldn’t keep the same speaker through all three lines.');
+          correction=' Check the owner and order again. '+review.guidance;
+          continue;
+        }
+        reply={status:'completed',answer};
       } else reply = {status:'completed',answer:raw.trim()};
       const {answer} = reply;
-      if (answer.length > 3600) correction = ' The last response was too long.';
+      const issue = review?.check(answer);
+      if (issue) {
+        if (attempt) {
+          // Use only studio-authored guidance. Never publish rejected prose.
+          const fallback=review.fallback;
+          if (fallback && (!limit || replyWords(fallback)<=limit)) return {status:'completed',answer:fallback};
+          throw new Error('The specialist could not meet a requested condition. '+issue);
+        }
+        correction = ' '+issue+(review.format?' Use only the requested JSON.':'');
+      } else if (answer.length > 3600) correction = ' The last response was too long.';
       else {
         const count = replyWords(answer);
-        if (count && count <= limit) return reply;
+        if (count && (!limit || count <= limit)) return reply;
         correction = ' The last response had '+count+' words.';
       }
     }
     correction += board ? ' Keep both cameras still. Use only the required JSON.' :
-      ' Start over with just the essentials. '+shortReplyPrompt(limit);
+      ' Start over with just the essentials. '+budget;
   }
   if (board) throw new Error('No complete pair of camera plans fit the brief. Check the reply length and try the artist again.');
+  if (!limit) throw new Error('No complete reply arrived after two attempts. Try a smaller question.');
   throw new Error('No complete reply fit the '+limit+'-word limit after two attempts. Try a smaller question or a higher limit.');
 }

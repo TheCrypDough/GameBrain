@@ -3,7 +3,7 @@ name: gamebrain-online-services-engineer
 description: "Use when a player loses connectivity during login, matchmaking, a checkpoint or reward confirmation."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, online-services-engineer]
   handoff: test-engineer
 ---
@@ -20,8 +20,8 @@ Session lifecycle, service dependencies, local queue rules, retry limits, offlin
 
 ## Instructions
 
-1. Map session identity, match membership and durable progress separately. Mark which service can confirm each result and how an interrupted request can be recognized.
-2. Walk a timeout before and after confirmation, a duplicate retry, a different account on return and offline startup. Bound retries and explain the visible recovery message.
+1. Use one durable operation ID scoped to account and result. Preserve it on every retry. The service must record acceptance atomically and return the existing outcome on a duplicate.
+2. Test timeouts before and after commit, lost acknowledgments, restart and a different account. Reconcile against the authoritative record. Bound retries, show pending status and verify exactly one accepted result.
 
 ## Examples
 

@@ -3,7 +3,7 @@ name: gamebrain-ios-release-specialist
 description: "Use when an iPhone or iPad release needs evidence beyond a simulator or phone-sized browser."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, release-distribution, ios-release-specialist]
   handoff: release-distribution-lead
 ---
@@ -21,7 +21,7 @@ Bundle identity, build number, distribution method, signing status, intended dev
 ## Instructions
 
 1. Identify the binary and authorized installation route. Mark signing, entitlements, capabilities and device-only checks separately from simulator observations.
-2. Trace cold launch, permission denial, safe areas, touch cancellation, audio interruption, suspension, return and relaunch with saved progress on each available device.
+2. Use a disposable save on an authorized physical device. Test interruption, suspension, termination at a write boundary and cold relaunch. Reopen and compare content against the last complete save or a complete new one. Record the device and build.
 
 ## Examples
 

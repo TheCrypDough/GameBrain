@@ -3,7 +3,7 @@ name: gamebrain-color-direction-specialist
 description: "Use when a sequence needs a color transition that stays legible on another display."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, creative-direction, color-direction-specialist]
   handoff: lighting-artist
 ---
@@ -21,7 +21,7 @@ The before and after beats, target displays, neutral reference and essential vis
 ## Instructions
 
 1. Map dominant, accent and reserved colors on either side of the beat. Keep one neutral anchor so a lighting change is distinguishable from a palette change.
-2. Compare small frames in grayscale and the intended display transform. Pair any essential hue change with a luminance, shape or motion cue.
+2. Use the same subject in each lighting state alongside its actual neighbors. Compare thumbnail and grayscale views under the intended transform. Give essential information a distinct shape or pattern as well as contrast.
 
 ## Examples
 

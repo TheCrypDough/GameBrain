@@ -3,7 +3,7 @@ name: gamebrain-performance-qa-specialist
 description: "Use when a game, scene import or video route needs defensible performance evidence."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, qa-playtest, performance-qa-specialist]
   handoff: technical-art-lead
 ---
@@ -20,8 +20,8 @@ Build and settings, target hardware, workload, sample boundary, instrumentation 
 
 ## Instructions
 
-1. Set a fixed route and capture window. Separate cold load, warm-up, steady play and repeat visits. Record frame times, peak memory and load duration with their units.
-2. Alternate baseline and changed runs under comparable conditions. Inspect slow frames and variation alongside a central value and record actual sample counts.
+1. Keep device, build and route fixed. Capture the individual frame durations around first use, an immediate repeat and another cold launch. Mark the event on each trace.
+2. Compare the worst frame and neighboring work against a warm control. Look for coincident load, allocation, compilation or simulation cost where observable. Request any missing measurements before naming hardware, a cause or a target.
 
 ## Examples
 

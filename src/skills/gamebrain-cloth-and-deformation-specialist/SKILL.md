@@ -3,7 +3,7 @@ name: gamebrain-cloth-and-deformation-specialist
 description: "Use when a moving garment clips, stretches or settles incorrectly and may need an offline cloth bake."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, environment-simulation, cloth-and-deformation-specialist]
   handoff: animator
 ---
@@ -20,8 +20,8 @@ Garment layers, rest mesh scale, material intent, anchors, animated colliders, f
 
 ## Instructions
 
-1. Mark seams, attachments and collision clearances. Compare rest length against the same measured edges during a reach, reversal and return to rest.
-2. Evaluate a small baseline bake before a NeDO alternative. Match units, frame range and collider timing, then inspect penetration, stretch, jitter and recovery.
+1. Mark the first failing contact, preceding motion and release. Use a short interval with lead-in for settling and time after release. Check units, collision shapes, attachments and timing before baking.
+2. Spend one bake on the suspected contact with one changed condition. Compare against the original at the same frames for gaps, penetration, stretch, jitter and recovery before expanding the range.
 3. For fixed film and play cues, use this direction instead. Anchor one fabric contact in the shared view. Let a free edge reveal motion without sliding through the body or another layer.
 
 ## Examples

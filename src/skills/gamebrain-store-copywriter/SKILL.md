@@ -3,7 +3,7 @@ name: gamebrain-store-copywriter
 description: "Use when a store listing, demo page or film description needs an accurate audience-facing promise."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, marketing-audience, store-copywriter]
   handoff: publishing-coordinator
 ---
@@ -20,8 +20,8 @@ Exact playable or watchable revision, intended store, audience, verified feature
 
 ## Instructions
 
-1. Open with an active sentence about the experience. Mark the scene, control or observed result that proves each claim and omit planned features from present-tense copy.
-2. Write a short headline and a compact description. Check platform, input, availability, language and accessibility statements against the chosen edition.
+1. Use one concrete verb for the supplied experience. Include only confirmed features and release status. Preserve unfinished or solo scope in the wording.
+2. Return only the requested copy in the exact number of sentences. Check each promise against the brief and remove any invented objective, outcome, feature, title or platform.
 
 ## Examples
 

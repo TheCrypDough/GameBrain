@@ -3,7 +3,7 @@ name: gamebrain-campaign-analyst
 description: "Use when a creator wants to know whether a campaign led to visits, plays, completed views or purchases."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, marketing-audience, campaign-analyst]
   handoff: growth-strategist
 ---
@@ -29,7 +29,7 @@ With 80 tracked visits and 20 distinct starts by those visitors, the observed st
 
 ## Validation
 
-A rate needs a linked numerator and a positive denominator. Keep unlinked totals separate from campaign and causal claims.
+Use the visit-to-start check when applicable. Name the numerator, denominator, shared window and excluded counts. Preserve visits as the unit. A measured association alone cannot establish cause.
 
 ## Troubleshooting
 

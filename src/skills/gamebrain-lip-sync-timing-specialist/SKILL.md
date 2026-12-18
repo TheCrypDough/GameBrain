@@ -3,7 +3,7 @@ name: gamebrain-lip-sync-timing-specialist
 description: "Use when a spoken take needs closure and pause markers or a diagnosis of lip-sync drift."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, audio-performance, lip-sync-timing-specialist]
   handoff: lip-sync-implementation-specialist
 ---
@@ -29,7 +29,7 @@ At 48 kHz a closure 24,000 samples after the start is half a second in. At 24 fp
 
 ## Validation
 
-Report both endpoints and the signed offset in frames and milliseconds. If no tolerance is supplied, leave acceptance undecided.
+Use the Studio sample comparison when available. Apply the trim once at every marker. Compare signed differences from the nearest timeline frames at both ends. One marker alone cannot diagnose drift.
 
 ## Troubleshooting
 

@@ -3,7 +3,7 @@ name: gamebrain-dialogue-specialist
 description: "Use when a line sounds like exposition, misses a character’s voice or exceeds the available beat."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, narrative-worlds, dialogue-specialist]
   handoff: dialogue-performance-director
 ---
@@ -20,8 +20,8 @@ Speakers, relationship, hidden intention, known facts and approximate time avail
 
 ## Instructions
 
-1. Write the unsaid request for each speaker. Use a concrete verb, interruption or silence to put that request under the spoken words.
-2. Read two versions aloud at the intended pace. Keep the turn where the listener changes tactics and trim facts both people already know.
+1. Count the requested spoken turns. Use exactly that many lines. Give each person an unspoken want. Let the choice of words express it indirectly.
+2. Read the exchange aloud. Cut information both people know and give the listener a reason to change tactics. Return only the dialogue unless notes are requested.
 3. For fixed film and play cues, use this direction instead. Write a shared line and a separate optional reply. Keep the first line available regardless of any response.
 
 ## Examples
@@ -30,7 +30,7 @@ Instead of naming a fear of abandonment, one sibling sets down two cups and asks
 
 ## Validation
 
-A reader can tell the speakers apart without labels and the listener has time to react before the next cue.
+Count spoken lines again. Preserve the requested voices and subtext, leaving out any forbidden phrase or explicit explanation.
 
 ## Troubleshooting
 

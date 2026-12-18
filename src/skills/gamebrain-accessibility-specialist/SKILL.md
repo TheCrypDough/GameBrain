@@ -3,7 +3,7 @@ name: gamebrain-accessibility-specialist
 description: "Use when a task depends on one sense, fast timing, precision, memory or repeated effort."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, ui-ux-accessibility, accessibility-specialist]
   handoff: accessibility-qa-specialist
 ---
@@ -21,7 +21,7 @@ Essential task outcome, current signal, timing pressure, alternatives and report
 ## Instructions
 
 1. Identify what the player needs to know before acting. Use a second signal that conveys that information before the action, preserving suspense and every choice.
-2. Describe the exact signal first. Show how the person can act using only that signal. Repeat without the original channel from the beginning and check for premature spoilers.
+2. Give the exact alternative cue and how to act with it alone. Test with the original channel off from entry. Keep the search and its uncertainty intact. Only claim support for an assistive technology after a separate test with it.
 
 ## Examples
 

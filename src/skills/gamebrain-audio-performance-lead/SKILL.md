@@ -3,7 +3,7 @@ name: gamebrain-audio-performance-lead
 description: "Use when performance, music and effects compete for attention around a cut or interaction."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, audio-performance, audio-performance-lead]
   handoff: audio-mixer
 ---
@@ -21,7 +21,7 @@ Scene intent, exact timeline or event, available stems, key words and listening 
 ## Instructions
 
 1. Name the sound that should carry the beat and the words or silences it must protect. Set entry, overlap and release points for supporting layers.
-2. Compare the full mix with one competing layer reduced at equal perceived level. Describe what first-time listeners should hear on headphones and a small speaker.
+2. Assign one change to the mixer. Keep the performance, timing and other layers fixed. Match perceived playback level across both versions. Ask fresh listeners to repeat the words and identify the hazard on headphones and a small speaker.
 
 ## Examples
 

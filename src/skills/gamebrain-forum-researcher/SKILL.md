@@ -3,7 +3,7 @@ name: gamebrain-forum-researcher
 description: "Use when a technical forum thread claims a workaround or fix but version coverage is unclear."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, forum-researcher]
   handoff: workarounds-and-fixes-specialist
 ---
@@ -20,8 +20,8 @@ Issue symptom, installed version, public thread, linked tracker items and target
 
 ## Instructions
 
-1. Build a short timeline from the original reproduction through any maintainer clarification, issue, patch and release. Mark the versions each step actually covers.
-2. Compare one independent confirmation and one conflicting case where available. Distinguish a merged patch from a distributed build containing it.
+1. Mark the original symptom, reported build and platform. Treat a solved label as a report only. Record a maintainer response, patch or release number only when supplied directly.
+2. Separate an accepted change from a shipped build containing it. Compare affected and unaffected cases on the target platform. When evidence is missing, give a reproduction plan with open fields.
 
 ## Examples
 

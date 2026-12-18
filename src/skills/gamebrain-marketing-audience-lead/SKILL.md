@@ -3,7 +3,7 @@ name: gamebrain-marketing-audience-lead
 description: "Use when a film or game needs an audience plan before launch or a stronger reason to keep promoting it."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, marketing-audience, marketing-audience-lead]
   handoff: launch-producer
 ---
@@ -20,8 +20,8 @@ Intended audience, actual material available now, promise, distribution permissi
 
 ## Instructions
 
-1. Pick a specific audience need and one moment that proves the work can meet it. Set a different question for early development, playable or watchable proof and launch.
-2. Choose an asset and channel suited to the current stage. Define a meaningful next action, baseline, observation window and decision for a disappointing result.
+1. Use one confirmed moment to make one specific promise. Name the audience action and what the creator can show today. Leave unbuilt features out of audience copy.
+2. Choose a private proof or public asset according to actual permissions. Ask one clear audience question. Define the next action and what a disappointing result would change without inventing a baseline.
 
 ## Examples
 

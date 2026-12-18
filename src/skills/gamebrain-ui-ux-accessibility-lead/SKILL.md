@@ -3,7 +3,7 @@ name: gamebrain-ui-ux-accessibility-lead
 description: "Use when one interface must communicate purpose, feedback and recovery across input methods."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, ui-ux-accessibility, ui-ux-accessibility-lead]
   handoff: accessibility-qa-specialist
 ---
@@ -20,8 +20,8 @@ Primary user goal, device and input list, current layout, interruptions and know
 
 ## Instructions
 
-1. Map the shortest route from entry to visible success. Mark the actions, status changes, recovery options and information needed before each commitment.
-2. Replay the same route without a pointer, with touch and with motion or sound reduced. Prioritize the first place a person can lose progress or control.
+1. Assign Design one visible or operable change where people lose the action. Keep the action, route and time window fixed. Assign QA the unchanged and proposed versions to compare.
+2. Have QA repeat the route with each requested input during the worst background or transition. Record whether they find, trigger and recover from the action in time. Give one observable condition for returning the design.
 
 ## Examples
 

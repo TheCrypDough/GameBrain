@@ -3,7 +3,7 @@ name: gamebrain-workarounds-and-fixes-specialist
 description: "Use when a team needs a practical workaround while the root fix or engine update remains uncertain."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, workarounds-and-fixes-specialist]
   handoff: independent-evidence-reviewer
 ---
@@ -20,8 +20,8 @@ Symptom, build and platform, smallest reproduction, passing control, source evid
 
 ## Instructions
 
-1. Rank confirmed remedies before provisional workarounds. Mark each option’s side effects, version scope, rollback and condition for removing it.
-2. Change one variable on a copy. Repeat the failing case and a neighboring behavior, then undo the change and compare the original symptom.
+1. Mark the visible cost and affected users of each workaround. Keep symptom relief separate from an actual fix. Treat compliance as unknown without a named criterion and a measured result.
+2. Change one variable on a copy. Repeat the failure and an adjacent usability task. Undo the change. Recommend a reversible choice with a condition for retiring it.
 
 ## Examples
 

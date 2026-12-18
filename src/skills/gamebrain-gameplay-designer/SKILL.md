@@ -3,7 +3,7 @@ name: gamebrain-gameplay-designer
 description: "Use when a player action needs an understandable consequence and a reason to retry."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, game-systems, gameplay-designer]
   handoff: playability-specialist
 ---
@@ -21,7 +21,7 @@ The player’s goal, available verbs, fixed story cues and what persists across 
 ## Instructions
 
 1. Keep the shared signal intact. Offer a hint before the required action. Distinguish it clearly from the earned effect, which stays hidden until success.
-2. Give action, wait and retry beats. Respect the specified wait outcome. On a fresh attempt hide any earned effect, restore the hint and let the player earn the effect the same way.
+2. Show the required action, its opposite and a retry. Explain exactly what stops when the condition ends. On a fresh attempt restore the hint and let the player earn the effect again.
 3. For fixed film and play cues, use this direction instead. Name the clue everyone gets first. Offer a separate optional discovery for the player. The original clue must still work for a player who never acts.
 
 ## Examples

@@ -3,7 +3,7 @@ name: gamebrain-voxel-specialist
 description: "Use when a block world needs a clear silhouette and consistent edits at chunk boundaries."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, art-assets, voxel-specialist]
   handoff: terrain-generation-specialist
 ---
@@ -20,8 +20,8 @@ Cell size, chunk extent, palette, view distance, edit rule and target device.
 
 ## Instructions
 
-1. Set a world-to-cell convention for positive and negative coordinates. Give shared faces a single visibility rule and identify the neighbors affected by an edit.
-2. Compare near and far silhouettes. Add and remove a cell on a face, edge and corner, then reload the adjacent chunk in the opposite order.
+1. For a shape problem, mark the cells that form the essential outline and negative spaces. Compare the source with each simplification from the same viewpoints at the smallest viewing size.
+2. Protect silhouette edges during merging. Compare backlit profiles at each detail transition. For a chunk seam, check the existing coordinate convention and neighbor visibility after an edit and reload.
 
 ## Examples
 

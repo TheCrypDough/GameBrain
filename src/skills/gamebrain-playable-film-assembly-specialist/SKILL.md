@@ -3,7 +3,7 @@ name: gamebrain-playable-film-assembly-specialist
 description: "Use when a film sequence gains an interactive moment, returning branch, timeout or replay path."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, cinematics-editorial, playable-film-assembly-specialist]
   handoff: test-engineer
 ---
@@ -20,8 +20,8 @@ Saved revision or proposed sequence, available clips, caption cues, decision win
 
 ## Instructions
 
-1. Trace the uninterrupted cut first. Mark the control window, the priority of simultaneous input and timeout, and separate expected outcomes for action, skip and waiting.
-2. Test both sides of each boundary and exactly on it. Check captions, audio cleanup and first rejoined frame after replay. For a plan alone list missing frames and use placeholders.
+1. Use a separate outcome row for completion, skip, deliberate waiting and timeout. Keep the intended result of each. Define which event wins when more than one occurs on the same frame.
+2. Test just before, on and after the boundary. Try competing inputs in both orders on that frame and replay the event. Exactly one outcome may commit. Check the rejoin, caption cleanup, sound and return of control.
 
 ## Examples
 

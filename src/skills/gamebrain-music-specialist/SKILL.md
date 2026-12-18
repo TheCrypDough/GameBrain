@@ -3,7 +3,7 @@ name: gamebrain-music-specialist
 description: "Use when a music cue needs stems, a timed ending or seamless transitions for an interactive scene."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, audio-performance, music-specialist]
   handoff: audio-mixer
 ---
@@ -20,8 +20,8 @@ Approved musical intent, tempo or duration, edit points, target playback format 
 
 ## Instructions
 
-1. Set section lengths from tempo and bar count or fixed picture time. Separate pulse, harmony, melody and tails so dialogue and transitions can change independently.
-2. Test two loop joins, an early exit and a return with the melody muted. Compare any supplied Google music or Eleven Music take against the same timing plan.
+1. Separate a one-time pickup, the repeated body, a clean exit and any tail. Mark the exact boundaries by beat or sample when known. Keep any introduction outside the repeated range.
+2. Test the first entry, two loop joins, early and late exits and a return. Listen for a missing beat, doubled pickup, click, cut decay or overlap with speech. Preserve separate stems for transitions.
 
 ## Examples
 

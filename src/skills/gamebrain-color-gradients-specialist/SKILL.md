@@ -3,7 +3,7 @@ name: gamebrain-color-gradients-specialist
 description: "Use when a gradient guides attention or conveys state and may band or lose contrast after export."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, art-assets, color-gradients-specialist]
   handoff: input-and-readability-specialist
 ---
@@ -21,7 +21,7 @@ Focal region, background values, overlay text, color space and target delivery f
 ## Instructions
 
 1. Set stops by visual function and choose an interpolation space appropriate to the renderer. Keep the brightest transition away from text unless the text is protected.
-2. Compare the master and delivered frame at native size. Sample intermediate values behind overlays and check dark ramps in motion and on a small screen.
+2. Compare one ramp at native size in the master, encoded film, imported texture and rendered frame separately. Check precision, compression, transform and interpolation at the first step where bands appear.
 
 ## Examples
 

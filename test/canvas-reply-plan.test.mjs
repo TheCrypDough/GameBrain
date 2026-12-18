@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { reachCanvasControl } from './fixtures/canvas-viewport.mjs';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -70,7 +71,7 @@ async function verifyReplyPlan(t, live, team = false, oneMission = false) {
   const webBuilds = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
   const { missions } = store;
   const source = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lantern Relay</title>' +
-    '<button id="pulse" style="touch-action:manipulation">Send pulse</button><output id="count">0</output><p id="status">Signal waiting.</p>' +
+    '<button id="pulse" style="touch-action:manipulation;min-height:44px;font-size:16px">Send pulse</button><output id="count">0</output><p id="status">Signal waiting.</p>' +
     '<script>let pulses = 0; document.querySelector("#pulse").onclick = () => { if (++pulses >= 1) document.querySelector("#status").textContent = "Lantern lit."; document.querySelector("#count").textContent = pulses; };</script>';
   await writeFile(join(workspace, 'scene.html'), source);
   await writeFile(join(workspace, 'export.mjs'), `import { copyFile } from 'node:fs/promises';
@@ -214,6 +215,18 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       await check(page);
     } finally { await browser.close(); }
   }
+  // Both the released game and the private preview use a sandboxed frame.
+  // Wait for the inner document as well as the frame's painted position.
+  // Keep the first real input measurable. Do not retry a missed tap.
+  async function waitingGame(page) {
+    const game = page.frameLocator('iframe');
+    const pulse = game.getByRole('button', { name: 'Send pulse' });
+    await game.getByText('Signal waiting.', { exact: true }).waitFor();
+    await reachCanvasControl(game.owner());
+    await reachCanvasControl(pulse);
+    assert.equal(await game.locator('#count').textContent(), '0');
+    return { game, pulse };
+  }
   const questionPath = base + '/conversation/question/brief/' + briefId;
   const questionFields = { scopeId, requestId: randomUUID(), question: precedingQuestion,
     ...(team && { 'role-gameplay-designer': 'yes', teamPlan: 'yes', focus, compareAction: 'build' }), 'role-qa-playtest-lead': 'yes' };
@@ -327,10 +340,16 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       assert.match(await buildOption.locator('summary').textContent(), /^Build · Portable engine worker/u);
       assert.match(await row.locator('[data-option="1"] summary').textContent(), /^Plan · /u);
       await page.locator('#lc-text').fill('Keep this unsent thought.');
-      await row.locator('[data-option="1"] summary').tap();
-      await buildOption.locator('summary').tap();
+      const planToggle = row.locator('[data-option="1"] summary');
+      const buildToggle = buildOption.locator('summary');
+      const draft = buildOption.getByRole('button', { name: 'Draft this mission' });
+      await reachCanvasControl(planToggle);
+      await planToggle.tap();
+      await reachCanvasControl(buildToggle);
+      await buildToggle.tap();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-      await buildOption.getByRole('button', { name: 'Draft this mission' }).tap();
+      await reachCanvasControl(draft);
+      await draft.tap();
       await page.getByText('Mission drafted for review.', { exact: false }).waitFor();
       const linked = buildOption.getByRole('link', { name: 'Open mission' });
       await linked.waitFor();
@@ -386,9 +405,10 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
     await withPhone(async page => {
       await page.goto(origin + '/releases/' + release + '/play');
-      const game = page.frameLocator('iframe');
-      await game.getByRole('button', { name: 'Send pulse' }).tap();
+      const { game, pulse } = await waitingGame(page);
+      await pulse.tap();
       await game.getByText('Lantern lit.', { exact: true }).waitFor();
+      assert.equal(await game.locator('#count').textContent(), '1');
     }, false);
   }
   if (!team || (live && !nativeSource)) return;
@@ -421,11 +441,14 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   let reviewPath;
   if (chrome) await withPhone(async page => {
     await page.goto(origin + base + '/canvas');
+    await page.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
     const option = page.locator(`[data-post="handoff-${planningTask.id}"] [data-option="${buildIndex}"]`);
-    await option.locator('summary').click();
-    const opened = page.waitForEvent('popup');
-    await option.getByRole('link', { name: 'Propose a code change' }).click();
-    const tab = await opened;
+    const toggle = option.locator('summary');
+    await reachCanvasControl(toggle);
+    await toggle.click();
+    const propose = option.getByRole('link', { name: 'Propose a code change' });
+    await reachCanvasControl(propose);
+    const [tab] = await Promise.all([page.waitForEvent('popup'), propose.click()]);
     await tab.getByRole('heading', { name: 'Propose a code change' }).waitFor();
     await tab.getByRole('heading', { name: 'Build · Portable engine worker' }).waitFor();
     assert.equal(tab.url(), origin + sourceLink);
@@ -548,12 +571,11 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     await withPhone(async page => {
       await page.goto(origin + previewPath);
       await page.getByRole('link', { name: 'Play staged change' }).click();
-      const game = page.frameLocator('iframe');
-      const tap = () => game.getByRole('button', { name: 'Send pulse' }).tap();
-      await tap();
+      const { game, pulse } = await waitingGame(page);
+      await pulse.tap();
       await game.locator('#count').filter({ hasText: /^1$/u }).waitFor();
       assert.equal(await game.locator('#status').textContent(), 'Signal waiting.');
-      await tap();
+      await pulse.tap();
       await game.locator('#count').filter({ hasText: /^2$/u }).waitFor();
       await game.getByText('Lantern lit.', { exact: true }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);

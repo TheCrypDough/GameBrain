@@ -3,7 +3,7 @@ name: gamebrain-asset-librarian
 description: "Use when a team wants an asset, a replacement or an explanation of where an existing version is used."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, art-assets, asset-librarian]
   handoff: asset-rights-specialist
 ---
@@ -20,8 +20,8 @@ The requested use, library entries, version identifiers, formats, dependencies a
 
 ## Instructions
 
-1. Search for a suitable existing revision by purpose, dimensions and content identity. Keep originals, derivatives and similarly named files distinct.
-2. Trace dependencies down to the selected variant and back to each known consumer. Check that a fresh workspace can open the pinned set.
+1. Give each source and derivative an immutable revision and a content digest. Keep the original bytes. A reused filename cannot identify a revision.
+2. Pin every dependent asset in the original consumer. Try a replacement only in a new revision. Reopen both independently, compare the exact bytes and check the previous use still resolves.
 
 ## Examples
 

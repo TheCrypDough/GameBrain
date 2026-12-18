@@ -3,7 +3,7 @@ name: gamebrain-character-development-specialist
 description: "Use when a character’s stated transformation is stronger than the evidence in the story."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, narrative-worlds, character-development-specialist]
   handoff: dialogue-specialist
 ---
@@ -21,7 +21,7 @@ A private need, public role, important relationship and two comparable pressure 
 ## Instructions
 
 1. Give the character a habitual defense and a cost for dropping it. Use the same temptation early and late with different stakes.
-2. Choose a physical act or omission that reveals change. Trace what the relationship gains or loses because of it.
+2. Use a later physical action that reverses the earlier defense while preserving the underlying motive. Show a personal cost. Leave reconciliation open unless the story has earned it.
 
 ## Examples
 

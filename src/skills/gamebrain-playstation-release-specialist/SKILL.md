@@ -3,7 +3,7 @@ name: gamebrain-playstation-release-specialist
 description: "Use when a PlayStation plan needs evidence for user changes, controller loss or resume."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, release-distribution, playstation-release-specialist]
   handoff: console-release-specialist
 ---
@@ -20,8 +20,8 @@ Target hardware generation, build, authorized guidance, test profiles and local 
 
 ## Instructions
 
-1. Map the active player, input owner, pending save and pause state before interruption. Mark every platform-specific expectation needing authorized confirmation.
-2. Compare controller disconnect, reassignment, user change and suspend during a reversible action. Inspect the first accepted input and save owner after return.
+1. Use only observed behavior on the recorded hardware. A controller on another host demonstrates that input path alone. Keep console support, packaging, performance, entitlement and certification unverified.
+2. Specify one check on an authorized target for the exact build. Include input ownership, suspension and recovery of the correct user’s save. Leave private requirements to authorized documentation.
 
 ## Examples
 

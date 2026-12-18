@@ -3,7 +3,7 @@ name: gamebrain-world-model-and-backdrop-specialist
 description: "Use when a backdrop or world-model exploration may drift during a camera move or playable return."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, technical-art, world-model-and-backdrop-specialist]
   handoff: terrain-generation-specialist
 ---
@@ -21,7 +21,7 @@ Authorized reference views, intended camera path, foreground interactions and th
 ## Instructions
 
 1. Mark near, middle and far anchors plus the horizon. Predict changes in occlusion and parallax for a small translation, a turn and the route back.
-2. Compare return views by landmark order, scale and continuity. Classify each region as stable geometry, distant backdrop or exploratory reference.
+2. Start with a near proxy for occlusion and parallax. Add geometry only where a flat layer visibly fails on the actual path. Keep stable distant material on the backdrop. Check the return view.
 
 ## Examples
 

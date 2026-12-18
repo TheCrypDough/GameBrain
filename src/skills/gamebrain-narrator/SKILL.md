@@ -3,7 +3,7 @@ name: gamebrain-narrator
 description: "Use when a voice-over must fit a picture sequence without describing what viewers can already see."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, audio-performance, narrator]
   handoff: voice-specialist
 ---
@@ -20,8 +20,8 @@ Scene purpose, timed gaps, protected dialogue and sound, narration point of view
 
 ## Instructions
 
-1. Mark the start and end of each usable gap. Subtract breathing and reaction space before drafting a single new idea per gap.
-2. Read aloud against picture at the intended pace. Drop visible facts and reserve the final word for the moment it changes the meaning of the image.
+1. Use one unseen fact, memory or implication that changes what the image means. Omit the visible action. Allow space for breaths and reaction.
+2. Read it aloud against the intended gap. Return only the requested spoken words in the requested sentence count. Remove shot labels, directions and explanations.
 
 ## Examples
 

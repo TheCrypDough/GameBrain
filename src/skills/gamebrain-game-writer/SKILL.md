@@ -3,7 +3,7 @@ name: gamebrain-game-writer
 description: "Use when a playable story beat needs distinct intentions, consequences and a coherent replay."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, narrative-worlds, game-writer]
   handoff: playable-film-assembly-specialist
 ---
@@ -20,8 +20,8 @@ The player’s knowledge, allowed actions, protected plot facts and rejoin point
 
 ## Instructions
 
-1. Write an immediate want and two actions that express different priorities. Keep the information available at the choice separate from its later outcome.
-2. Give each action a visible response and a remembered consequence. Trace waiting, skipping and returning as well as active selection.
+1. Give the player an action, an alternative and a consequence. Mark the essential information actually delivered before control changes.
+2. Track interruption, skip and return. Resume from the first unheard idea or use a short equivalent cue. Offer a voluntary replay. An already heard warning or granted reward stays complete.
 
 ## Examples
 

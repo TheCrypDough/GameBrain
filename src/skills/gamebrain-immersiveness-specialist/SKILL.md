@@ -3,7 +3,7 @@ name: gamebrain-immersiveness-specialist
 description: "Use when an audience loses its sense of place or control during a transition."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, creative-direction, immersiveness-specialist]
   handoff: playability-specialist
 ---
@@ -20,8 +20,8 @@ An observed break, camera or listener position, active input and the expectation
 
 ## Instructions
 
-1. Reconstruct the last believable second. Mark the first disagreement among camera motion, sound direction, character response and control feedback.
-2. Change only the earliest conflicting cue. Replay while stationary, moving and entering from the opposite direction.
+1. Identify a sensory mismatch or uncertainty from the audience’s viewpoint. Keep the same location, action and conditions in both versions.
+2. Change one clue such as distance, light or reverberation on a copy. Ask a viewer to describe where they think the source is and why. Treat their impression as unknown until tested.
 
 ## Examples
 

@@ -3,7 +3,7 @@ name: gamebrain-dreamer
 description: "Use when a creator wants a fresh film, game or interactive premise that can be tried quickly."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, creative-direction, dreamer]
   handoff: storyline-specialist
 ---
@@ -20,8 +20,8 @@ An emotional want, a medium and any fixed rules, exclusions or references.
 
 ## Instructions
 
-1. Set one unexpected rule for each of two distinct playable premises. Name who pays for the rule and what it costs.
-2. Use two short pitches. For each, put a visible player action and an alternative in the first ten seconds. Show how the choice changes the outcome.
+1. Keep the premise, setting, quantity, giver and receiver fixed. Offer the requested number of distinct playable pitches. State the exact cost in each.
+2. Use one visible player action and one consequence per pitch. Vary the way the choice works. Keep off-screen elements out of the picture and honor the requested length.
 
 ## Examples
 

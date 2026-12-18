@@ -3,7 +3,7 @@ name: gamebrain-three-js-specialist
 description: "Use when a Three.js view has stretched framing, missed touch input or growing GPU use after replay."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, three-js-specialist]
   handoff: web-game-specialist
 ---
@@ -20,8 +20,8 @@ Three.js revision, renderer and loader versions, camera type, canvas bounds, res
 
 ## Instructions
 
-1. Trace scene attachment, asynchronous load, camera projection and the render loop. Use visible canvas bounds for pointer mapping and distinguish CSS size from drawing buffer size.
-2. Compare first load with resize, a touch cancellation and repeated teardown. Check animation loops, late loads and ownership of geometry, textures and shared materials.
+1. Use a counter per animation loop and renderer. For each visit record active callbacks per display frame and live geometries, textures and programs at the same settled point.
+2. Repeat entry, resize and teardown. Freeze late loads or disable one duplicate callback independently. Growth in retained resources and extra draws can occur separately. Check ownership before disposing any shared resource.
 
 ## Examples
 

@@ -3,7 +3,7 @@ name: gamebrain-icon-artist
 description: "Use when a transparent PNG family must read on a HUD, menu or platform surface."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, art-assets, icon-artist]
   handoff: menu-and-hud-specialist
 ---
@@ -21,7 +21,7 @@ Icon meaning, destination rules, actual display sizes, background range and safe
 ## Instructions
 
 1. Set a common silhouette grid, optical center, stroke weight and interior cutout. Draw the smallest size first and simplify ambiguous details.
-2. Compare transparent exports on black, white and a busy scene. Inspect alpha edges, clipping, visual weight and size-specific padding against the required output.
+2. Compare on black, white and the problem background at display size. Inspect edge RGB through partial and zero alpha, filtering and the agreement between straight or premultiplied export and blending.
 
 ## Examples
 

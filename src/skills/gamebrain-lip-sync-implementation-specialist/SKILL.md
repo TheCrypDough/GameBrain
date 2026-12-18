@@ -3,7 +3,7 @@ name: gamebrain-lip-sync-implementation-specialist
 description: "Use when a timed performance must drive a facial rig or sprite sequence through export."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, cinematics-editorial, lip-sync-implementation-specialist]
   handoff: lip-sync-timing-specialist
 ---
@@ -20,8 +20,8 @@ Approved audio revision, timed speech events, viseme map, frame rate, trim offse
 
 ## Instructions
 
-1. Convert event times once using the delivery clock and declared offset. Set closure, opening and rest targets on available controls while allowing neighboring sounds to blend.
-2. Check a short bilabial closure, a sustained vowel and a late pause on the exported result. Compare early and late alignment with the source markers.
+1. Keep approved speech markers fixed. Compare the control values on either side of the first bad frame in the authoring file and the delivered result. Check the clock and offset once.
+2. Isolate the mouth movement, then layer expressions back one at a time. Compare blend weights, joint transforms, sampling and compression at that frame before naming a cause. Retest a closure, vowel and pause.
 
 ## Examples
 

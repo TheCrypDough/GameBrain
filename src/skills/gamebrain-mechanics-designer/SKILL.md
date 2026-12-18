@@ -3,7 +3,7 @@ name: gamebrain-mechanics-designer
 description: "Use when a game mechanic has ambiguous limits or two events can affect it at the same instant."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, game-systems, mechanics-designer]
   handoff: gameplay-systems-engineer
 ---
@@ -21,7 +21,7 @@ Initial state, allowed inputs, rule units and any values that must stay true.
 ## Instructions
 
 1. Set the precondition, event order, resulting state and player feedback for a valid move and a refused move.
-2. Walk the minimum, maximum, just beyond each limit and simultaneous events. Give each result a single unambiguous cause.
+2. Walk both edges of each limit. For simultaneous requests to one slot use a stable tie rule even when times match. Show one winner, a fair retry and the effect on both parties.
 
 ## Examples
 
