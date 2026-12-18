@@ -422,3 +422,19 @@ test('unsupported award records are withheld without contaminating the next answ
   assert.equal(thread(id).at(-1).run_state,'failed');
   assert.doesNotMatch(JSON.stringify(thread(id)),/Sol won|08:32/u);
 });
+
+test('the specialist selects an edit or a test without claiming to have inspected the material',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const trailer='trailer-and-shorts-producer';
+  const draft='Review this silent vertical cut at 24 fps for 5 seconds.\nFirst shot · A wave\nSecond shot · A footprint\nThe second shot begins at frame 60. Keep the order and use only these shots. Suggest another timing and a phone test.';
+  const result=await ask(trailer,draft,'{"lead":"second","hold":"even","check":"mystery"}','{"lead":"first","hold":"end","check":"framing"}');
+  assert.equal(calls.length,2);
+  assert.match(result.answer,/12 frames earlier.*\nSilent 9:16.*\nFrames 0–47 · A wave.*\nFrames 48–119 · A footprint/u);
+  assert.doesNotMatch(JSON.stringify(calls[1].messages),/ferryman|Pier/u);
+  assert.doesNotMatch(JSON.stringify(thread(trailer)),/"lead"|mystery/u);
+  const ui=await ask('menu-and-hud-specialist','A crafting tip covers a French caption on a small screen. It can wait. Give a layout fix.',
+    '{"layout":"defer","check":"translate"}');
+  assert.match(ui.answer,/full caption.*Wait until the dialogue/u);
+  assert.match(ui.answer,/longest translated text.*unbroken name/u);
+  assert.equal((await ask(trailer,'We need several versions for the project.','What are the approved sources?')).answer,'What are the approved sources?');
+});

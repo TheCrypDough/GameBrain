@@ -305,3 +305,133 @@ test('review and change the inferred values in a narrow Studio without dispatchi
       await new Promise(resolve=>app.close(resolve));
     }
   });
+
+test('hands-on checks preserve speech, frame edges and private drafts before any send',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM}, async t=>{
+    const {chromium}=await import('playwright-core');
+    const {store,project}=await makeStudio(t);
+    const key=randomUUID();
+    const app=createStudioServer({store,accessKey:key}).listen(0,'127.0.0.1');
+    let browser;
+    try {
+      await once(app,'listening');
+      const origin='http://127.0.0.1:'+app.address().port;
+      const path=origin+'/studio/projects/'+project+'/team/';
+      const response=await fetch(origin+'/studio/sign-in',{method:'POST',redirect:'manual',
+        headers:{Origin:origin},body:new URLSearchParams({key})});
+      const [name,value]=response.headers.get('set-cookie').split(';')[0].split('=');
+      browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+      const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+      await page.context().addCookies([{name,value,url:origin}]);
+      page.setDefaultTimeout(5000);
+      const unexpected=[],errors=[];
+      page.on('pageerror',e=>errors.push(e.message));
+      page.on('response',r=>{if(!r.ok())errors.push([r.status(),r.url()])});
+      page.on('request',r=>{if (r.method()!=='GET' || new URL(r.url()).origin!==origin)unexpected.push(r.url())});
+      const bench=page.locator('details[data-screen]');
+      const item=k=>bench.locator('[data-'+k+']');
+      const message=page.locator('textarea[name="message"]');
+      const open=async id=>{
+        await page.goto(path+id);
+        assert.deepEqual(errors,[]);
+        assert.ok(await bench.isVisible(), 'Practice did not load for '+id);
+        await bench.locator(':scope > summary').tap();
+      };
+      const fit=async()=>{
+        for(const width of [320,375,768,1280]){
+          await page.setViewportSize({width,height:812});
+          await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+          assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Width '+width);
+        }
+        await page.setViewportSize({width:375,height:812});
+      };
+      const queue=store.missions.list(project).length;
+      await open('menu-and-hud-specialist');
+      await bench.locator('[data-wait]').waitFor();
+      assert.equal(await item('map').isVisible(),false);
+      assert.equal(await item('words').textContent(),await item('caption').inputValue());
+      await item('light').tap();
+      await item('full').locator('summary').focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await item('full').locator('p').innerText(),await item('hint').inputValue());
+      await page.keyboard.press('Escape');
+      assert.equal(await item('full').evaluate(e=>!e.open&&e.querySelector('summary')===document.activeElement),true);
+      assert.equal(await item('light').getAttribute('aria-pressed'),'true');
+      await item('dialogue').tap();
+      assert.equal(await item('map').isVisible(),true);
+      await item('dialogue').tap();
+      await item('scale').selectOption('100%');
+      assert.ok(await item('map').isVisible());
+      assert.ok((await item('map').boundingBox()).y+(await item('map').boundingBox()).height<=(await item('words').boundingBox()).y);
+      await item('device').selectOption('wide');
+      await item('scale').selectOption('200%');
+      await item('caption').fill('É'.repeat(200));
+      assert.match(await item('room').textContent(),/Caption needs more room/u);
+      assert.equal((await item('words').textContent()).length,200);
+      await fit();
+      await item('reset').tap();
+      await item('prepare').tap();
+      const captionDraft=await message.inputValue();
+      assert.ok(captionDraft.includes('200%') && captionDraft.includes('fréquence'));
+      await item('hint').fill('A new hint.');
+      await item('prepare').tap();
+      assert.equal(await message.inputValue(),captionDraft);
+      await open('trailer-and-shorts-producer');
+      await fit();
+      const image=item('image').first();
+      await image.setInputFiles({name:'wrong.png',mimeType:'image/png',buffer:Buffer.from('<svg/>')});
+      await item('image-state').first().filter({hasText:'Choose a JPEG'}).waitFor();
+      const large=Buffer.from('89504e470d0a1a0a0000000d494844520000200000002000','hex');
+      await image.setInputFiles({name:'too-big.png',mimeType:'image/png',buffer:large});
+      await item('image-state').first().filter({hasText:'24 megapixels'}).waitFor();
+      const pixels=await page.evaluate(()=>{
+        const c=document.createElement('canvas');c.width=100;c.height=30;
+        const g=c.getContext('2d');g.fillStyle='red';g.fillRect(0,0,50,30);
+        g.fillStyle='blue';g.fillRect(50,0,50,30);
+        return c.toDataURL().split(',')[1];
+      });
+      await image.setInputFiles({name:'private-name.png',mimeType:'image/png',buffer:Buffer.from(pixels,'base64')});
+      await item('pan').first().waitFor();
+      const pixel=()=>bench.locator('canvas').evaluate(c=>Array.from(c.getContext('2d').getImageData(180,320,1,1).data));
+      await item('pan').first().focus();
+      await page.keyboard.press('Home');
+      assert.deepEqual(await pixel(),[255,0,0,255]);
+      await page.keyboard.press('End');
+      assert.deepEqual(await pixel(),[0,0,255,255]);
+      await item('duration').fill('5');
+      await item('split').fill('60');
+      await item('join').tap();
+      assert.equal(await item('shot').textContent(),'Shot B');
+      await item('scrub').fill('59');
+      assert.equal(await item('shot').textContent(),'Shot A');
+      await item('save').tap();
+      assert.ok(await item('swap').isDisabled());
+      await item('split').fill('52');
+      assert.equal(await item('swap').innerText(),'Use frame 60');
+      await item('swap').tap();
+      assert.equal(await item('split').inputValue(),'60');
+      assert.equal(await item('scrub').inputValue(),'0');
+      assert.equal(await item('swap').innerText(),'Use frame 52');
+      await item('order').selectOption('B');
+      assert.ok(await item('swap').isHidden());
+      await item('play').tap();
+      await bench.locator(':scope > summary').tap();
+      await page.waitForFunction(()=>document.querySelector('[data-play]').textContent==='Play cut');
+      await bench.locator(':scope > summary').tap();
+      await item('prepare').tap();
+      const cut=await message.inputValue();
+      assert.match(cut,/First shot · A light across the water.*\nSecond shot · An empty radio chair.*\nThe second shot begins at frame 60/u);
+      assert.doesNotMatch(cut,/private-name|base64/u);
+      await item('duration').fill('61');
+      assert.equal(await item('play').isDisabled(),true);
+      await item('reset').tap();
+      assert.equal(await item('pan').first().isVisible(),false);
+      assert.equal(await message.inputValue(),cut);
+      assert.deepEqual(unexpected,[]);
+      assert.deepEqual(errors,[]);
+      assert.equal(store.missions.list(project).length,queue);
+    }finally{
+      await browser?.close();
+      await new Promise(resolve=>app.close(resolve));
+    }
+  });

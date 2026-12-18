@@ -1,6 +1,10 @@
 import { measureSkill } from './skill-checks.mjs';
 
 import { bellListening } from './skill-hear.mjs';
+import { startPractice } from './screen-practice-player.mjs';
+
+const exercise=document.querySelector('details[data-screen]');
+if(exercise)startPractice(exercise,document.querySelector('.conversation-composer'));
 
 const sheet = document.getElementById('skill-check');
 if (sheet) {

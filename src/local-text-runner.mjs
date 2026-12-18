@@ -1,3 +1,4 @@
+import { screenReview } from './skill-screen.mjs';
 import { briefReview } from './skill-briefs.mjs';
 import { claimReview, replayAdvice, ruleReview } from './skill-replay-review.mjs';
 import { traceReview } from './skill-trace-review.mjs';
@@ -250,6 +251,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         traceReview(role.id, input.context.instructions, context) ??
         sourceReview(role, input.context.instructions, guides, shortLimit) ??
         choiceReview(role, input.context.instructions, context) ??
+        screenReview(role.id,input.context.instructions,context) ??
         briefReview(role.id,input.context.instructions,context) ??
         draftReview(role, input.context.instructions, shortLimit) : undefined;
     // A self-contained invitation or one-line draft can stand on its

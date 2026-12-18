@@ -58,6 +58,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { editorTarget, legacyUnrealPreview, previousEditors, previousUnityEditors, releaseReference } from './engine-releases.mjs';
 import { releaseSource } from './engine-release-reader.mjs';
 import { checkSheet } from './skill-checks.mjs';
+import { screenPractice } from './screen-practice.mjs';
 import { roleSkill } from './role-skills.mjs';
 import { practicePage } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
@@ -8066,6 +8067,7 @@ export function specialistConversationPage(project, role, history, scope, guides
     ${researchPanel(base, role, scope, performance, trackers, crew)}
     ${specialistSkillPanel(base, role)}
     ${skillWorksheet(role)}
+    ${screenPractice(role.id)}
     <script type="module" src="/skill-sheet.mjs"></script>
     ${guides ? specialistGuidePanel(path, guides) : ''}
     ${modelSelection ? specialistModelPanel(path, modelSelection) : ''}
