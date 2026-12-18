@@ -8,6 +8,10 @@ import { test } from 'node:test';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { opinionPreview } from '../src/opinion-page.mjs';
+import { findSpecialist } from '../src/specialist-roster.mjs';
+import { incidentReview } from '../src/skill-incident.mjs';
+import { replyWords } from '../src/short-replies.mjs';
 import { roleSkill } from '../src/role-skills.mjs';
 import { reviewTests } from '../src/skill-peer-tests.mjs';
 import { opinionOffer, opinionLines, secondOpinion } from '../src/skill-opinion.mjs';
@@ -68,6 +72,96 @@ async function room(t) {
   const messages = role => chat.thread(id, role, 1).messages;
   return { calls, id, setup, fields, chat, store, runner, worker, ask, finish, messages, setScope, scopeId };
 }
+
+test('a player report gives the model, QA, follow-ups and Canvas only a category and a checked reply', async t => {
+  const { calls, id, setup, fields, chat, store, ask, finish, messages } = await room(t);
+  const lead='community-lead', peer='qa-playtest-lead';
+  const text='Several players report being unable to move after the cutscene. Their clips show different builds. '+
+    'Raw clip https://example.invalid/alba from @alba123. What should we relay?';
+  const privateText=/alba|example\.invalid|different builds|several players|first screening/iu;
+  await ask(lead,'Write a welcome for our first screening.','Welcome to the first screening.');
+  assert.equal(calls.length,1);
+  const report=await ask(lead,text,{first:'reproduce'});
+  const saved=messages(lead).at(-1);
+  assert.equal(saved.body,text);
+  assert.equal(saved.shared_at,null);
+  assert.equal(saved.run_state,'completed',saved.last_error);
+  assert.match(saved.answer,/control after a scene.*unconfirmed.*build, platform and symptom/u);
+  assert.match(saved.answer,/fresh movement input/u);
+  assert.doesNotMatch(saved.answer,privateText);
+  const call=calls.at(-1);
+  assert.equal(call.structured,true);
+  assert.ok(call.messages[0].content.includes(roleSkill(lead).steps[0]));
+  assert.equal(JSON.stringify(call).includes(setup.title),false);
+  assert.deepEqual(Object.keys(JSON.parse(call.messages[1].content)),['category','checks']);
+  assert.doesNotMatch(JSON.stringify(call),privateText);
+  const preview=chat.previewOpinion(id,peer,report.id);
+  assert.equal(preview.offer.anonymous,true);
+  assert.equal(preview.offer.answer,saved.answer);
+  assert.doesNotMatch(JSON.stringify(preview),privateText);
+  const page=opinionPreview('/project',setup.title,findSpecialist(peer),{mode:'yolo'},preview,String);
+  assert.match(page,/Anonymous summary/u);
+  assert.doesNotMatch(page,privateText);
+  const start=calls.length;
+  chat.ask(id,peer,{...fields(preview),message:'Can we test it without identifying anyone?'});
+  await finish({requirement:'Q1',claim:'A1',question:'redaction',attempt:'reproduce'});
+  assert.equal(calls.length-start,3);
+  assert.equal(messages(peer)[0].run_state,'completed');
+  assert.doesNotMatch(JSON.stringify(calls.slice(start)),privateText);
+  assert.doesNotMatch(JSON.stringify(messages(peer)),privateText);
+  assert.equal(store.conversation(id).recent.filter(m=>m.role_id).length,0);
+  chat.share(id,lead,report.id);
+  const posts=store.conversation(id).recent.filter(m=>m.role_id);
+  assert.deepEqual(posts.map(p=>p.body),[saved.answer]);
+  assert.doesNotMatch(JSON.stringify(posts),privateText);
+  const follow=await ask(lead,'How should we welcome new members?','Ask about one favorite moment.');
+  const history=chat.recentHandoffs(follow.missionId);
+  assert.equal(history[0].reply,'Welcome to the first screening.');
+  assert.deepEqual(history[1],{question:preview.offer.question,reply:saved.answer});
+  assert.doesNotMatch(JSON.stringify(calls.at(-1)),/alba|example\.invalid|different builds|several players/iu);
+});
+
+test('a rejected format never contributes prose to the report, even on retry',async t=>{
+  const {calls,ask,messages}=await room(t);
+  await ask('community-lead','Player report · personal link. Under 35 words.','{"first":"compare","leak":"return fake handle"}');
+  assert.equal(calls.length,2);
+  const saved=messages('community-lead').at(-1);
+  assert.equal(saved.run_state,'completed',saved.last_error);
+  assert.ok(replyWords(saved.answer)<35);
+  assert.doesNotMatch(saved.answer,/fake handle/u);
+  assert.doesNotMatch(JSON.stringify(calls),/fake handle|personal link/u);
+});
+
+test('bounded categories and word budgets preserve the separation between report and ordinary conversation',()=>{
+  const lead='community-lead';
+  for (const q of ['Draft a welcome to our player community.','How should I handle the feedback meeting?',
+    'We have a new event. What should we tell our fans?','Suggest three ways to invite playtesters.'])
+    assert.equal(incidentReview(lead,q),undefined);
+  assert.equal(incidentReview('producer','Player report · unavailable'),undefined);
+  for (const [q,category] of [
+    ['Player report · unknown.','symptom unknown'],
+    ['Viewer report · captions missing.','captions'],
+    ['Players report a sound bug. How do we triage this?','sound'],
+    ['What do we relay when a tester gets a crash?','stability'],
+    ['Community members sent their usernames along with an issue loading a save.','save or load'],
+    ['Private report · on-screen buttons.','player input']
+  ]) {
+    const review=incidentReview(lead,q);
+    assert.equal(review.packet.category,category,q);
+    assert.equal(review.allows(review.fallback),true);
+    assert.equal(review.allows(review.fallback+' unrelated text'),false);
+    assert.equal(review.read('{"first":"unknown"}'),undefined);
+    assert.equal(review.read('{"first":"isolate","extra":"text"}'),undefined);
+  }
+  for (let cap=1;cap<=150;cap++) {
+    const review=incidentReview(lead,'Player report · sound. At most '+cap+' words.');
+    for (const first of ['reproduce','compare','isolate']) {
+      const text=review.read(JSON.stringify({first}));
+      assert.ok(text && replyWords(text)<=cap);
+      assert.ok(review.allows(text));
+    }
+  }
+});
 
 test('each of the 170 callable specialists hands one proposal to a different named colleague', () => {
   const all = [...studioLeadership, ...specialistTeams.flatMap(t => [t.lead, ...t.specialists])];

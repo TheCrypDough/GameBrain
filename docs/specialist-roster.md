@@ -105,7 +105,7 @@ These private exercises cover short, direct English requests. Attached guides, r
 
 ### Compare two observations
 
-The 22 engine specialists, including the custom engine role, and both Blender specialists have a worksheet in their private conversations. Open **Team**, choose a specialist and expand the comparison above the conversation. For a Godot signal, record one input at the same point on two visits. Enter each observed count and select **Compare observations**.
+The 22 engine specialists, both Blender specialists, the Animator and the Asset Import and Performance Specialist have worksheets in their private conversations. Open **Team**, choose a specialist and expand the comparison above the conversation. For a Godot signal, record one input at the same point on two visits. Enter each observed count and select **Compare observations**.
 
 | Observation | First visit | After reload |
 | --- | --- | --- |
@@ -118,6 +118,8 @@ Here the signal fires once on both visits. Check the receivers first. In the [te
 Leave missing measurements blank. Enter zero only for an observed absence. For a comparison of identities or visible states, use short matching labels, such as *open* and *closed*. The worksheet works in the browser with JavaScript. It never reads the project or sends or saves your entries.
 
 For a matching investigation, the specialist can choose one measurement to start with and one of three follow-up questions. Each role has its own set. Studio supplies the comparison. This keeps unverified commands and invented signal names out of the exercise. A labeled starter is available if two attempts cannot produce a valid selection. Project decisions, attached guides and a word limit keep the regular conversation. The agent cannot inspect an editor or establish a cause from this question. Use the project’s own build and a disposable copy for a real test.
+
+For a heavy lift, compare intended contact with the blocked pose. Mark a single contact through preparation, weight transfer and the settled hold. Repeat for the opposite foot and the load. For an expensive import, keep the build, view and device constant. On a copy change one import setting. Compare measured texture bytes, geometry bytes and submitted draw calls. Leave unmeasured cells blank. The worksheet never estimates savings from download size. Ask *How much VRAM could I save by halving texture dimensions?* Studio distinguishes base pixel count from measured memory. [Microsoft’s block compression diagrams](https://learn.microsoft.com/en-us/windows/win32/direct3d10/d3d10-graphics-programming-guide-resources-block-compression) show why the smallest mip levels can still occupy a whole block.
 
 ### Rehearsing a lost reply
 
@@ -162,6 +164,14 @@ The producer can keep those same limits when you prepare a question. For a separ
 For simple standalone questions like these, Studio preserves the named shots, a single fixed position and length, and an optional whole frame rate. It uses whole seconds when the rate is absent. Each range in seconds stops at the next boundary. A range in frames includes both listed frames. The specialist can choose a rhythm, order the free shots or suggest a shorter cut when the total is insufficient. Check other directions, fractional rates, mixed formats and source clearances separately. These exercises leave original edits and footage unchanged.
 
 **Draft a question** places text in an empty message box when conversations are available. An existing draft stays intact. Check the words before sending, including any pasted text. Stills and local paths stay out of the message. The producer can suggest another timing with the supplied order intact. For two approved shots without an assigned order, the producer can propose an opening and a split. The menu specialist can choose a pressure test and defer a nonurgent hint. These are private planning suggestions. Preview values are temporary and leave the project and the original media untouched.
+
+### Protect a player or viewer report
+
+Start a private message to the **Community Lead** with *Player report* or *Viewer report*. For example, *Player report. People lose control after skipping a scene. What should we give QA?* Leave out personal details, links and raw clips. Studio keeps your original message in the private project and its backups.
+
+For a marked report the local model gets a possible category and a choice of QA tests. Studio supplies the wording. Check the category, separate versions and fill in the exact symptom yourself before acting. The reply sends nothing. New follow-ups use the anonymous summary and the checked reply. A second opinion shows that summary before it goes to QA. Keep the review focus, guides and project decisions free of personal information too.
+
+Studio also recognizes some unmarked reports in English. Use the prefix to make the choice explicit. Other messages use normal conversation history. If an older reply cannot be verified, start a fresh marked report before requesting review or sharing it. Existing exchanges and copies already shared stay in place.
 
 ### Checking a private answer
 

@@ -28,7 +28,7 @@ function reviewMethod(method, e) {
 
 function reviewedExchange(base, source, e) {
   const author = findSpecialist(source.author);
-  return `<h3>Original question</h3><p class="prose">${e(source.question)}</p>
+  return `<h3>${source.anonymous?'Anonymous summary':'Original question'}</h3><p class="prose">${e(source.question)}</p>
     <h3>Proposed by ${e(author.name)}</h3><p class="prose">${e(source.answer)}</p>
     <p><a href="${base}/missions/${e(source.missionId)}">Original mission</a></p>
     <h3>What to check</h3><p>${e(source.check)}</p><p>${e(source.handoff)}</p>${reviewMethod(source.originalSafety, e)}`;
@@ -59,7 +59,7 @@ export function opinionContext(base, message, e) {
       const extra = Object.entries({ ...q, ...a })
         .filter(([id, text]) => mentions.has(id) && text !== (id.startsWith('Q') ? requirement : claim))
         .map(([id, text]) => `<p><b>${id.startsWith('Q') ? 'Question' : 'Reply'} · ${id}</b> · ${e(text)}</p>`);
-      lines = `<div class="opinion-lines">${passages(q, 'From your question', requirement)}
+      lines = `<div class="opinion-lines">${passages(q, source.anonymous?'From the anonymous summary':'From your question', requirement)}
         ${passages(a, 'Line under review', claim)}${extra.join('')}</div>`;
     }
   }
@@ -87,8 +87,9 @@ export function opinionPreview(base, title, role, scope, { offer, page, decision
   </div>
   <div class="opinion-pair">
     <section class="panel">
-      <div class="row"><h2>Original question</h2><a href="${base}/missions/${e(offer.missionId)}">Mission</a></div>
+      <div class="row"><h2>${offer.anonymous?'Anonymous summary':'Original question'}</h2><a href="${base}/missions/${e(offer.missionId)}">Mission</a></div>
       ${offer.answer.length + offer.question.length > 460 ? '<a href="#review-focus">Jump to review focus ↓</a>' : ''}
+      ${offer.anonymous?'<p>The original player report stays in your private conversation. Keep names and links out of your review focus.</p>':''}
       <p class="prose">${e(offer.question)}</p>
       <h3>${e(from.name)}</h3>
       <p class="prose">${e(offer.answer)}</p>

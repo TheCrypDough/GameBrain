@@ -14,6 +14,10 @@ const observations=(a,b)=>Object.fromEntries(a.flatMap((v,i)=>[['r'+i+'c0',Strin
 
 
 const examples=[
+  ['animator', "A porter lifts a crate but her feet slide as the box floats upward. What three poses should I inspect before adding secondary motion?"],
+  ['asset-import-and-performance-specialist', "The source boat is small on disk. After import it uses unexpected memory and draws many more parts. Give me a controlled investigation."],
+  ['animator', "How can I check the grip and foot plants as the worker hoists the bag?"],
+  ['asset-import-and-performance-specialist', "The imported bridge mesh is small on disk but VRAM grows. How should we compare it on the device?"],
   ['blender-build-specialist', "In Blender a duplicate of a hinged chest opens around the old chest’s hinge. How can I diagnose the build on a copy?"],
   ['blender-camera-and-shots-specialist', "The doorway has to hide an open safe in a two-second shot, then a small camera move should expose the door. Plan the proxy camera test."],
   ['unreal-specialist', "Our Unreal level sequence releases the camera correctly in the editor but a packaged build stays locked. I have no logs yet. What evidence should I collect?"],
@@ -47,7 +51,7 @@ const examples=[
   ['custom-engine-specialist', "The team sent me an internal engine snapshot with some build notes and no entry point. How far should I go before asking for help?"]
 ];
 
-test('each engine and both Blender roles can compare one targeted observation without claiming a run',()=>{
+test('the engine, Blender, animation and import roles can compare one targeted observation without claiming a run',()=>{
   const unique=new Set();
   for (const [id,brief] of examples) {
     assert.ok(findSpecialist(id));
@@ -81,7 +85,44 @@ test('each engine and both Blender roles can compare one targeted observation wi
     for (const prompt of [brief+' Give exact code.',brief+' Use the official manual.',brief+' Reply in one sentence.'])
       assert.equal(traceReview(id,prompt),undefined,prompt);
   }
-  assert.equal(unique.size,24);
+  assert.equal(unique.size,26);
+});
+
+test('contact and cost checks keep other formats, history and context on the normal path',()=>{
+  for (const [id,brief] of examples.slice(0,2)) {
+    for (const context of [{history:[{}]},{brief:'Keep the lift on the stairs.'}])
+      assert.equal(traceReview(id,brief,context),undefined);
+    assert.equal(traceReview(id,brief+' Give two checks.'),undefined);
+    assert.equal(traceReview(id,brief+' Cite sources.'),undefined);
+    assert.equal(traceReview(id,brief+' Calculate an estimate.'),undefined);
+  }
+  assert.equal(traceReview('animator','What should I consider for a forklift animation?'),undefined);
+  assert.equal(traceReview('asset-import-and-performance-specialist','How can I inspect our invoice for asset prices?'),undefined);
+});
+
+test('a dimension estimate separates base pixels from device memory',()=>{
+  const id='asset-import-and-performance-specialist';
+  for (const q of ['How much RAM could I save by halving texture dimensions?',
+    'If I halve just the width of the texture, what happens to VRAM?',
+    'What memory should I expect at half texture resolution?']) {
+    const check=traceReview(id,q);
+    for (const first of ['format','residency']) {
+      const text=check.read(JSON.stringify({first}));
+      assert.match(text,/one quarter.*75% fewer.*one side leaves half/u);
+      assert.match(text,/Actual RAM or VRAM savings are unknown/u);
+      assert.match(text,/mip level/u);
+    }
+    assert.equal(check.read('{"first":"format","result":"saved"}'),undefined);
+    assert.equal(traceReview(id,q,{guides:[{}]}),undefined);
+    assert.equal(traceReview(id,q,{history:[{}]}),undefined);
+    assert.equal(traceReview(id,q+' I need exact bytes.'),undefined);
+    assert.equal(traceReview(id,q+' Cite sources.'),undefined);
+  }
+  for (const q of ['Can I cut my texture memory in half by dropping a mip level?',
+    'How do I calculate the memory cost of an atlas with a new format?',
+    'What memory would I need if I double the width and halve the texture height?',
+    'Specify exact bytes for a 512 by 512 texture at half resolution.'])
+    assert.equal(traceReview(id,q),undefined);
 });
 
 test('a missing observation stays unknown, even when the other observation is a measured zero',()=>{

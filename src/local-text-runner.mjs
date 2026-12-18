@@ -3,6 +3,7 @@ import { provisionalTransfer } from './skill-handoff.mjs';
 import { screenReview } from './skill-screen.mjs';
 import { briefReview } from './skill-briefs.mjs';
 import { claimReview, replayAdvice, ruleReview } from './skill-replay-review.mjs';
+import { incidentReview } from './skill-incident.mjs';
 import { traceReview } from './skill-trace-review.mjs';
 import { secondOpinion } from './skill-opinion.mjs';
 import { choiceReview } from './skill-choices.mjs';
@@ -239,6 +240,16 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       : assignments ? simulation?.format ?? improvement?.format ?? comparison?.format ?? leadProposalFormat(assignments, review?.maxTasks)
       : launch?.channel ? (launch.revision.publicDetail ? launchQuestionFormat : launchCopyFormat)
         : narration ? narrationScriptFormat : toolResearch ? toolReviewFormat(toolResearch) : plansToolSearches ? toolSearchPlanFormat : null);
+    const incident = consultation && !consultation.opinion && !consultation.panelId &&
+      incidentReview(role.id,input.context.instructions);
+    if (incident) {
+      if (!method) throw new Error('Start a new player report with the current Community Lead skill.');
+      const request = { digest:input.digest, structured:true, format:incident.format, consultation:true, messages:[
+        {role:'system',content:'You are the Community Lead in GameBrain.'+method+'\n'+incident.guidance},
+        {role:'user',content:JSON.stringify(incident.packet)}
+      ] };
+      return shortReply({limit:consultation.maxWords,request,complete,completeAnswer,installedDigest,review:incident});
+    }
     const guideReferences = input.specialistGuides ?? [];
     if ((guideReferences.length || work?.reference) && !loadReference) throw new Error('Library references are unavailable on this host.');
     const guides = await Promise.all(guideReferences.map(async guide => ({ title: guide.title, version: guide.label, text: await loadReference(guide) })));

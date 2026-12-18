@@ -125,8 +125,8 @@ export function draftReview(role,question,limit) {
         a=>!/\b(?:here(?: you (?:go|are))?[.,! —-]+take|take (?:it|this) back|you (?:can['’]t|cannot) have|give (?:it|this) to you|it['’]s yours)\b/iu.test(a));
     }
   }
-  if (['narrator','store-copywriter'].includes(role.id) && drafts.test(question) &&
-      /\b(?:one|1|a single)\s+(?:short |brief )?sentence\b/iu.test(question)) {
+  if (['narrator','store-copywriter','community-lead'].includes(role.id) && drafts.test(question) &&
+      /\b(?:one|1|a single)\s+(?:(?:short|brief|warm|welcoming|friendly|concise)\s+){0,2}sentence\b/iu.test(question)) {
     rule('Return just one sentence. Omit any header, explanation or next step.',
       a=>!a.includes('\n') && [...sentence.segment(a)].length===1);
   }
