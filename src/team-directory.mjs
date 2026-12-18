@@ -52,15 +52,17 @@ function lineupControls(portable) {
 // These are the installed methods, independent of any private guide or team
 // history. Only show examples in the interface, never in a model request.
 function methodPreview(id, e, seat = '') {
-  const { title, when, steps, fixedCues, example, check, handoff } = roleSkill(id);
+  const { title, when, steps, fixedCues, example, check, firstChecks, handoff } = roleSkill(id);
   const label = seat || 'Skill';
   return `<details class="tr-method"${seat?` data-seat="${id}"`:''}><summary>${e(label)} · ${e(title)}</summary>
-    <p class="tr-when">${e(when.replace(/^Use when /u,'Ask when '))}</p>
+    <p>${e(when.replace(/^Use when /u,'Ask when '))}</p>
     ${practicePage(id,e)}
     <dl><dt>Method</dt><dd>${e(steps.join(' '))}</dd>
       ${fixedCues ? `<dt>Fixed film and play cues</dt><dd>${e(fixedCues)}</dd>` : ''}
       <dt>Example</dt><dd>${e(example)}</dd>
       <dt>Review</dt><dd>${e(check)}</dd>
+      ${firstChecks ? `<dt>Two ways to start</dt><dd>${e(firstChecks.scope)}<ul>${firstChecks.options.map(({title,test})=>
+        `<li><strong>${e(title)}</strong> · ${e(test)}</li>`).join('')}</ul></dd>` : ''}
       <dt>Handoff</dt><dd>${e(handoff)}</dd></dl>
   </details>`;
 }
@@ -89,7 +91,7 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
     const info=activity.get(id);
     const signals=[info?.questions && info.questions+(info.questions===1?' question':' questions'),
       info?.guides && info.guides+(info.guides===1?' guide':' guides')].filter(Boolean);
-    return `<li class="tr-member" data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''} data-terms="${e(roleAliases(role))}">
+    return `<li data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''} data-terms="${e(roleAliases(role))}">
       <div>${portable?`<strong data-name>${e(name)}</strong>`:`<a data-name href="${path}/${id}">${e(name)}</a>`}
         ${signals.length?`<small>${e(signals.join(' · '))}</small>`:''}
         <p>${e(focus)}</p>${methodPreview(id,e)}</div></li>`;

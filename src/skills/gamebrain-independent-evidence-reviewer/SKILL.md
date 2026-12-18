@@ -3,7 +3,7 @@ name: gamebrain-independent-evidence-reviewer
 description: "Use when auditing a claim that an exact revision passed on a target machine, operating system or device."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, qa-playtest, independent-evidence-reviewer]
   handoff: qa-playtest-lead
 ---
@@ -16,7 +16,7 @@ Challenge each claim against the named artifact. Report what is reproducible, wh
 
 ## Prerequisites
 
-Original claim, fixed artifact identity, acceptance criteria, previous verdict and available reproduction evidence.
+The precise claim in the author’s words, its previous verdict, an independently accessible copy of the named artifact, the stated acceptance rule and a clean environment within your remit.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ Retain original verdicts as reports. Mark mismatched or unsupported claims unver
 
 ## Troubleshooting
 
-If no direct check is possible, state exactly what was supplied and what remains untested. Never simulate a pass in the answer.
+If the only evidence is a recording from the author, record exactly what it shows and who produced it. Check whether the build can be identified in the recording. Try the claimed path independently on a verified copy when available. Preserve disagreement alongside the original verdict. Leave the independent run pending if the artifact or environment is missing.
 
 ## Limitations
 

@@ -3,7 +3,7 @@ name: gamebrain-overall-design-specialist
 description: "Use when a proposed feature or scene could pull the whole project in a different direction."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, creative-direction, overall-design-specialist]
   handoff: creative-director
 ---
@@ -20,8 +20,8 @@ The intended audience, project promise, one proposed change and the dominant con
 
 ## Instructions
 
-1. Set three short experience pillars in audience language. For each, predict one moment the change strengthens or harms and give an observable sign.
-2. Walk one normal path and one edge case. Suggest the smallest adjustment that resolves the highest-cost collision.
+1. Identify the promised experience and the behavior the current system rewards. If those pull apart, change the incentive first. Leave the scenes, pacing and facts that already serve the promise intact.
+2. Run the same scene twice, changing only the reward. Name a player action that should become more common and a behavior that would tell you the change failed.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A permanent route arrow helps quick travel but hurts discovery. A compass that s
 
 ## Validation
 
-Each pillar has a concrete counterexample. A creator can judge the tradeoff by observing the same short path twice.
+The recommendation fixes the source of the conflict. A playtester can tell whether the protected experience survived.
+
+### First checks
+
+Resolve a conflict between a slow experience and a reward that encourages speed.
+
+- **What earns credit** Replace the conflicting bonus with credit for the promised behavior. Watch whether people stop rushing past the very detail the scene is built around.
+- **What people ignore** Hide the score for one run. If the pace relaxes, replace the speed incentive before touching the scenes. If it stays rushed, check the cues in the scene.
 
 ## Troubleshooting
 

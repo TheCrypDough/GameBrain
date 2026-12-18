@@ -3,7 +3,7 @@ name: gamebrain-physics-engineer
 description: "Use when a collision, constraint or moving contact behaves differently across frame rates."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, engineering, physics-engineer]
   handoff: performance-qa-specialist
 ---
@@ -20,8 +20,8 @@ Units, time step, solver settings, collider layers, initial state and expected c
 
 ## Instructions
 
-1. Use a minimal scene with measured geometry, starting velocity, collision masks and step duration. Record positions before and after each simulation tick, contacts and the corresponding displayed frames. Mark unknown settings.
-2. Hold the simulation step and input fixed while varying only render cadence. A missing contact across a solid points toward simulation. A valid bounce between shown frames points toward presentation. Verify either with a trace.
+1. Trace the object and solid immediately before and after each physics step. Compare swept travel against thickness and record contacts, collision mode and displayed positions including interpolation. Leave the solver unnamed until verified.
+2. Repeat slowly. Then keep the original speed, physics step and inputs fixed and vary only the display cadence. A crossing without contact suggests a simulation miss. A recorded impact and rebound between shown frames suggests a display skip.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A suspended lamp passes through a wall only on a slow frame. Compare fixed-step 
 
 ## Validation
 
-The outcome stays within declared tolerances, no contact is silently missed and energy does not grow without a force or intended input.
+Align each displayed sample with its source simulation ticks. Identify the first disagreement and check it on the affected device without assuming the cause.
+
+### First checks
+
+Separate a missed physics collision from a visual frame skip.
+
+- **The crossing** Overlay the swept segment for the first physics step that spans the surface. If both endpoints clear the solid and no impact is logged, inspect the collision pair and continuous detection.
+- **The displayed frames** Overlay the two displayed poses around the suspected miss with every intervening physics pose. A bounce visible only in the physics trace points to presentation.
 
 ## Troubleshooting
 

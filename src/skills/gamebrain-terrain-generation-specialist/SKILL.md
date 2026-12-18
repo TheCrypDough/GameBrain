@@ -3,7 +3,7 @@ name: gamebrain-terrain-generation-specialist
 description: "Use when imported heights or procedural tiles must support drainage, traversal and consistent collision."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, environment-simulation, terrain-generation-specialist]
   handoff: city-generation-specialist
 ---
@@ -20,8 +20,8 @@ Height source and rights, sample spacing, world scale, vertical reference, tile 
 
 ## Instructions
 
-1. Set a shared sample grid and deterministic boundary rule. Apply large landforms before erosion and finer detail. Track drainage across the neighboring tiles.
-2. Compare shared edge samples and normals, then trace a downhill path and an in-engine crossing at two detail levels. Check collision against the visible surface.
+1. Use one origin and the same world units for both tile edges at runtime. Lock both to the same detail level and compare paired heights, normals and the collision surface along the boundary.
+2. Cross the same line both ways. Change just one neighbor’s detail level and repeat. Isolate a visible step from a collision-only bump. Check how the coarser boundary samples and stitches the shared edge.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A stream crosses two tiles. Generate the shared bank heights from world coordina
 
 ## Validation
 
-Runoff has a coherent route, required slopes remain usable and a crossing shows no gap, step or hidden collision wall.
+Each supported detail pairing keeps the rendered surface and the traversable height continuous across the seam.
+
+### First checks
+
+Separate mismatched terrain heights, collision and level-of-detail changes at a tile seam.
+
+- **The shared samples** Compare the two boundary rows before any simplification. A persistent vertical offset suggests a height origin or scale issue. Fix that before stitching.
+- **The detail switch** Freeze the observer at the join. Switch just the adjacent mesh to the next coarser level. A step that appears only then points to boundary sampling or stitching.
 
 ## Troubleshooting
 

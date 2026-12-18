@@ -3,7 +3,7 @@ name: gamebrain-growth-strategist
 description: "Use when a team must choose an acquisition or retention experiment from limited audience evidence."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, marketing-audience, growth-strategist]
   handoff: marketing-audience-lead
 ---
@@ -20,8 +20,8 @@ Measured baseline, audience, proposed change, observation window, available reso
 
 ## Instructions
 
-1. Use one change and a control for the same eligible audience and window. Define the directly linked numerator and denominator, a quality check and how the comparison ends.
-2. Keep unknown baseline, duration and sample size open until measured or agreed. Explain which result favors the change, which favors the control and which would remain inconclusive.
+1. Change one invitation in a controlled split. Keep the same material, eligible audience, placement, destination and observation window. Link each first action at the destination back to the assigned variant.
+2. Compare unique attributed starters divided by eligible exposed people in each group. Check for broken links or immediate exits. Keep unknown traffic, time and budget open. Decide when to stop before running the comparison.
 
 ## Examples
 
@@ -31,7 +31,14 @@ Try a clip that shows control passing to the viewer sooner. Compare qualified st
 
 ## Validation
 
-The numerator and denominator are explicit, the cost ceiling is respected and the decision remains possible even when traffic is too low for a conclusion.
+A gain with stable quality supports the new version. A drop favors the control. Sparse or ambiguous results stay inconclusive.
+
+### First checks
+
+Isolate invitation clarity in the gap between seeing a teaser and starting the game.
+
+- **The action words** Keep the current invitation as the control. On the other version state the actual next action plainly, such as ‘Start the game’. Use the same destination in both.
+- **The result of acting** Keep the current invitation as the control. In the other, promise what actually opens next. Compare starts per exposed person alongside clicks to detect a misleading invitation.
 
 ## Troubleshooting
 

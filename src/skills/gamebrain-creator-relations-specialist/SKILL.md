@@ -3,7 +3,7 @@ name: gamebrain-creator-relations-specialist
 description: "Use when drafting a personal preview offer for a particular reviewer, host, streamer or editorial contact."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, marketing-audience, creator-relations-specialist]
   handoff: launch-producer
 ---
@@ -16,12 +16,12 @@ Match a creator audience with a relevant demo or screening. Draft personalized o
 
 ## Prerequisites
 
-Permitted public work samples, audience fit, approved offer, access limits and disclosure needs.
+A verified public example of the recipient’s interests or a fit supplied by the creator, what is available privately, the actual time request and any approved disclosure or access terms.
 
 ## Instructions
 
-1. Use the supplied reason this recipient might care. Write a personal invitation limited to the named recipient, preview length and private access. Leave their audience out.
-2. Make declining easy. Preserve any no-obligation terms. Keep promotion, public sharing, onward invitations, recording, deadlines and links out unless the creator specifically authorized them.
+1. Write the invitation itself in the first person. Use only the supplied professional interest, offer, length and access terms. Omit unknown names, titles, signatures, history and links. Keep it addressed to one person.
+2. Ask whether they would like access. Make declining easy. Preserve privacy, independence and any no-obligation terms. Leave deadlines, onward sharing, recording, coverage and promotion out unless explicitly requested.
 
 ## Examples
 
@@ -31,11 +31,11 @@ Your piece on silent storytelling made me think of our opening scene. Would you 
 
 ## Validation
 
-The reason for contact is accurate and specific. The recipient can understand the offer without a private link, obligation or implied endorsement.
+The recipient can tell why this invitation fits, what is on offer and how to decline. It implies no endorsement, commitment or previous relationship.
 
 ## Troubleshooting
 
-If the connection depends only on follower count, replace it with a recent relevant work sample or drop the proposed match.
+When a pitch could go to anyone, connect one confirmed interest to one thing the recipient can inspect. If the only evidence is a follower count, drop the match. Remove guessed names, release dates, obligations and unapproved links. Read the draft from the recipient’s side. Can they decline, keep editorial independence and decide whether to receive access before anything is shared?
 
 ## Limitations
 

@@ -3,7 +3,7 @@ name: gamebrain-database-engineer
 description: "Use when a studio schema, saved project or asset reference needs a reversible change."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, engineering, database-engineer]
   handoff: independent-evidence-reviewer
 ---
@@ -20,8 +20,8 @@ Active storage contract, schema version, record relationships, content identitie
 
 ## Instructions
 
-1. Map stable identifiers, references and ownership separately from display names. Take a consistent snapshot of records and managed media. Account for config, workspaces and outstanding writes. Keep the original intact.
-2. Migrate a copy. Open the exact saved revision, compare media digests and check held work. Prove rollback by restoring the old data and assets together in a separate location and reopening offline with the prior reader.
+1. Keep the stable asset ID separate from its display name. Stop writes and dispatch. Export the database and managed files at one point, recording schema, saved revision, links, original hashes and held work. Preserve later edits separately.
+2. Restore and migrate a copy under a different root without access to original files. Open an old cut by ID and verify its linked bytes. Rehearse rollback by restoring both original records and media together with the old reader in isolation.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A Studio project uses a pinned attachment. A restored record that silently resol
 
 ## Validation
 
-The selected revision and attachment match their original identities. Reopening never starts held work and rollback preserves post-snapshot edits separately.
+Reopen the exact revision before and after rollback. Compare attachment digests and held tasks through restart. Reconcile later edits before a switch.
+
+### First checks
+
+Verify attachment links and rollback after a rename, migration or relocation.
+
+- **The renamed item** Resolve the old cut’s reference with the original display name unavailable. A successful lookup with identical bytes shows the link survived the rename.
+- **A broken link** On a disposable restore, withhold the target blob. Opening the revision should flag missing media. It must never silently choose a different file with the same name.
 
 ## Troubleshooting
 

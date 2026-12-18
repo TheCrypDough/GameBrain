@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { roleSkill } from '../src/role-skills.mjs';
+import { specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
+import { firstCheck, selectCheck } from '../src/skill-first-check.mjs';
+
+const members=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
+const roles=members.map(role=>roleSkill(role.id)).filter(skill=>skill.firstChecks);
+const question='A fast moving prop seems to pass through the floor. How do I tell whether the collision was actually missed?';
+const id='physics-engineer';
+
+test('the two checks are part of the individual pinned skill and keep its method intact',()=>{
+  const unique=new Set();
+  assert.equal(roles.length,44);
+  for(const skill of roles) {
+    const {scope,options}=skill.firstChecks;
+    assert.ok(scope.length>25 && Object.isFrozen(skill.firstChecks) && Object.isFrozen(options));
+    assert.equal(options.length,2);
+    const offer=firstCheck(skill.roleId,'What should I test first in this situation? '+scope);
+    assert.ok(offer,skill.roleId);
+    assert.deepEqual(offer.format.properties.test.enum,[...options.map(o=>o.title),'Answer separately']);
+    assert.deepEqual(offer.read('{"test":"Answer separately"}'),{custom:true});
+    for(const entry of options) {
+      assert.ok(Object.isFrozen(entry) && entry.test.length>50 && !unique.has(entry.test));
+      unique.add(entry.test);
+      const {answer}=offer.read(JSON.stringify({test:entry.title}));
+      assert.ok(answer.startsWith('First check · '+entry.title+'\n'+entry.test));
+      assert.ok(skill.steps.every(s=>answer.includes(s)));
+      assert.ok(!answer.includes(skill.example));
+      assert.ok(answer.length<1200);
+      assert.ok(!answer.includes(options.find(o=>o!==entry).test));
+    }
+  }
+});
+
+test('a constrained brief or a follow-up gets its own answer',()=>{
+  assert.ok(firstCheck(id,question));
+  for (const extra of [{guides:[{}]},{history:[{}]},{limit:120},{brief:'cue'},{decisions:[{}]}]) {
+    assert.equal(firstCheck(id,question,extra),undefined);
+  }
+  for (const prefix of ['Write a script. ','Use the previous decision. ','In two sentences. ',
+    'Show three examples. ','Only 15 words. ','Translate this. ','Give me a checklist. ',
+    'Use a table. ','Give another approach. ','No templates. ','Give a custom test. ',
+    'Include citations. ','Refer to https://example.org/help. ','Where is the file? ']) {
+    assert.equal(firstCheck(id,prefix+question),undefined,prefix);
+  }
+  for (const role of ['screenwriter','score-composer','unknown','audience-experience-judge'])
+    assert.equal(firstCheck(role,question),undefined);
+});
+
+test('refuse malformed choices, incomplete text, tool calls and a different model',async()=>{
+  const offer=firstCheck(id,question);
+  const request={digest:'a',messages:[{role:'system',content:'Study only.'},{role:'user',content:question}]};
+  const original=structuredClone(request);
+  const run=(content,update={},digest='a')=>selectCheck(offer,{request,
+    complete:async payload=>{
+      assert.equal(payload.format,offer.format);
+      assert.equal(payload.structured,true);
+      assert.equal(payload.messages[1].content,question);
+      assert.ok(payload.messages[0].content.includes(offer.guidance));
+      return {message:{role:'assistant',content},...update};
+    },
+    installedDigest:async()=>digest,completeAnswer:r=>r.message.content});
+  for(const value of ['{}','null','not json','[]','{"test":"made up"}','{"test":"The crossing","other":0}'])
+    await assert.rejects(run(value));
+  const pick='{"test":"The crossing"}';
+  await assert.rejects(run(pick,{truncated:true}));
+  await assert.rejects(run(pick,{message:{role:'assistant',content:pick,tool_calls:[{}]}}));
+  await assert.rejects(run(pick,{message:{role:'system',content:pick}}));
+  await assert.rejects(run(pick,{},'b'),/changed/u);
+  assert.equal(await run('{"test":"Answer separately"}'),undefined);
+  const answer=await run(pick);
+  assert.equal(answer.status,'completed');
+  assert.match(answer.answer,/swept segment/u);
+  assert.deepEqual(request,original);
+});
+
+test('similar subjects with different jobs remain ordinary questions',()=>{
+  const neighbors=[
+    ['project-lead',
+      'We have two editors sharing a project with deadlines a week apart. What belongs in a conflict-free handoff?'],
+    ['overall-design-specialist',
+      'Players love the speed bonus but the score panel overflows on a narrow screen. What should I keep visible?'],
+    ['color-direction-specialist',
+      'Three scenes span childhood to adulthood. How could I show age through a gradual change of palette without a caption?'],
+    ['immersiveness-specialist',
+      'A companion calls from outside an otherwise silent room. How can we make its absence meaningful to the player?'],
+    ['game-systems-lead',
+      'Runners can swap teams during the match. What should the score display do about past laps?'],
+    ['mechanics-designer',
+      'Only one actor can climb a ladder. How should I tune acceleration so I can land on the last rung?'],
+    ['progression-designer',
+      'Veterans already know all the abilities. What can I reward after the last level besides higher stats?'],
+    ['level-designer',
+      'Players can see the correct door and approach it easily. What should happen if it slams shut in the middle of a chase?'],
+    ['action-combat-designer',
+      'An enemy changes its intention when a friend falls. How could we show this with the enemy’s stance?'],
+    ['first-person-shooter-specialist',
+      'Eye strain gets worse in our toy paint game after walking for a while. What are some motion comfort tests?'],
+    ['3d-life-simulation-specialist',
+      'Neighbors in a small town forget any trust they built by the next day. How can friendship fade slowly?'],
+    ['sidescroller-specialist',
+      'A leftward jump works just fine, but the character art looks squashed. How do I keep a consistent silhouette on landing?'],
+    ['stealth-action-specialist',
+      'My sentries already remember noises correctly. How could their uniforms signal two opposed factions in low light?'],
+    ['game-writer',
+      'I need a conversation between a pilot and her aunt in a shopping queue. Give me the first thing each says.'],
+    ['quest-writer',
+      'Two rival factions have given the same job to the player. How do I let the player negotiate a truce?'],
+    ['narrative-continuity-specialist',
+      'The token stays in the same hands. Winter turns to summer in what appears to be a day. What should we flag?'],
+    ['free-asset-scout',
+      'We need footsteps from licensed recordings. What should we listen for when choosing among free sound libraries?'],
+    ['2d-artist',
+      'I only need a palette for two ferry companies. How do I suggest long-standing rivalry through shape and line?'],
+    ['texture-and-materials-artist',
+      'The metal surface tones look consistent in both programs but its scale seems wrong. How do I measure texel density?'],
+    ['makeup-designer',
+      'The final face never appears on screen. What should I plan for weathering a miner’s gloves and boots?'],
+    ['technical-art-lead',
+      'I need two artists to work on the same rig without breaking the file. How should we coordinate their changes?'],
+    ['vfx-artist',
+      'A water impact needs to feel heavy for a static title card. Give me a thumbnail idea for an empty lake.'],
+    ['rendering-and-shader-specialist',
+      'The surface is stable during play but a transparent window erases the sky when seen from inside. How do I debug draw order?'],
+    ['rigging-specialist',
+      'The wrist and prop are steady, but the elbow loses volume during a full bend. Which weights do I inspect?'],
+    ['world-model-and-backdrop-specialist',
+      'The camera is locked and nothing moves. How can we blend the horizon of a painted backdrop with a real sky?'],
+    ['environment-simulation-lead',
+      'The field direction agrees on both sides. What is a cheap way to choose which distant trees should animate?'],
+    ['terrain-generation-specialist',
+      'The edges are seamless but the whole terrain import is twice the correct width. What calibration points should I check?'],
+    ['cinematics-editorial-lead',
+      'All the interactive shots are locked. How can we improve the timing of the film credits without another camera setup?'],
+    ['cutaway-and-sequence-planner',
+      'The conversation has no insert. How do I establish which side of the room the off-screen speaker is on?'],
+    ['audio-performance-lead',
+      'The warning is now easy to hear. How should the actor communicate that the warning is a lie?'],
+    ['sound-effects-designer',
+      'We want to hear distant choir voices stretch into a steam whistle. What should I try with recordings of each?'],
+    ['onboarding-designer',
+      'New players learn release easily but cannot tell the online mode from the local mode. What should I show at startup?'],
+    ['accessibility-specialist',
+      'The clue is visible and audible. How do I let a player finish this sequence using a single switch?'],
+    ['npc-behavior-engineer',
+      'The porter gets to his destination easily. How can I make him show he remembers our previous conversation?'],
+    ['physics-engineer',
+      'Collisions always register. What should I test to keep a stalled pendulum from gaining energy while at rest?'],
+    ['database-engineer',
+      'I have several thousand shots with the same names. What index should I use for fast filtering by scene?'],
+    ['workarounds-and-fixes-specialist',
+      'We have two reports of a hard crash but neither can reproduce it. What facts would help us find the shared cause?'],
+    ['player-researcher',
+      'I have no participants yet. How do I recruit experienced musicians for a first rhythm game playtest?'],
+    ['linux-release-specialist',
+      'Omarchy loads the right revision and holds the correct tasks. How should I test my controller under Wayland?'],
+    ['macos-release-specialist',
+      'The distributed package is running fine. How should I investigate a cursor jump on the second monitor?'],
+    ['nintendo-switch-release-specialist',
+      'The cursor works during docking. How do I evaluate battery drain during a continuous handheld run?'],
+    ['publishing-coordinator',
+      'The approved build is the same. How should I organize the credit order for two translators and a studio?'],
+    ['launch-producer',
+      'The demo has been retired. What are the production dependencies for recording a live cast interview after launch?'],
+    ['growth-strategist',
+      'Our starts are great now. How can I measure who returns after a week without collecting names?']
+  ];
+  assert.deepEqual(new Set(neighbors.map(([id])=>id)),new Set(roles.map(s=>s.roleId)));
+  for(const [id,request] of neighbors)assert.equal(firstCheck(id,request),undefined,id);
+});

@@ -3,7 +3,7 @@ name: gamebrain-player-researcher
 description: "Use when planning a moderated session or interpreting a recorded playtest, skip, hesitation or exit."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, qa-playtest, player-researcher]
   handoff: qa-playtest-lead
 ---
@@ -20,8 +20,8 @@ Decision to inform, relevant audience, approved test material, participation con
 
 ## Instructions
 
-1. Separate the count of actions from the count of people who gave each explanation. Keep participant words distinct from your inference. Give a neutral task on the actual build.
-2. Ask one open follow-up after the action. Leave out all suspected causes and avoid prompting an unreported feeling. Look for a contrary observation and state who the sample misses.
+1. Keep two counts. How many people acted? How many gave each explanation? A single comment supports a hypothesis about that person. Others might have had a different goal. Recruit new participants beyond the original circle before drawing broader conclusions.
+2. Give each person a neutral task. Let them try it unaided and ask one open question afterward. Leave suggested causes, emotions and forced choices out. Look for an observation that would contradict your first interpretation.
 
 ## Examples
 
@@ -31,7 +31,14 @@ Three testers skip an opening. One mentions pace. Log three actions and one comm
 
 ## Validation
 
-A reader can separate the behavior from the explanation, see who was eligible and identify at least one competing interpretation.
+The report distinguishes observed behavior from motive. Another explanation remains possible and the follow-up lets the participant supply their own.
+
+### First checks
+
+Separate observed player behavior from a small sample’s opinions and ask a neutral follow-up.
+
+- **Expectation** After the action ask, “What did you expect to happen next?” Compare the answer with the next action, including cases that challenge the proposed reason.
+- **Recall** Ask, “What were you trying to do just then?” Compare spontaneous explanations from people who made different choices without describing your theory.
 
 ## Troubleshooting
 

@@ -3,7 +3,7 @@ name: gamebrain-accessibility-specialist
 description: "Use when designing an equivalent cue or control for a person who cannot use the original sound, image, gesture or time limit."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, ui-ux-accessibility, accessibility-specialist]
   handoff: accessibility-qa-specialist
 ---
@@ -16,12 +16,12 @@ Identify barriers and design alternatives for sensory, cognitive and motor acces
 
 ## Prerequisites
 
-Essential task outcome, current signal, timing pressure, alternatives and reported barriers.
+The essential information a person needs to act, the blocked sense or movement, response time, and what a successful alternative must let them decide independently.
 
 ## Instructions
 
-1. Identify the information needed to start the search. Offer that information at the same moment through a second channel. Show it from the initial view, before a turn, tap or guess.
-2. Write the cue and show how to enable it ahead of the obstacle. Keep direction, suspense and every choice. Reserve assistive technology claims for a separate test on that setup.
+1. Identify exactly what the cue gives away, including direction and timing. Write an equivalent signal in a second channel. Present it from the starting view at the same moment, before any search. Keep the hidden target and distance secret.
+2. Make the alternative available before the obstacle. Test with the original channel off. Ask which way to start and what remains to find. For nonvisual access supply an actual text or tactile route and test it separately.
 
 ## Examples
 
@@ -31,11 +31,18 @@ A whistle cues a search. At the same instant, pulse the left margin of the frame
 
 ## Validation
 
-The alternative supports the same outcome, timing intent and privacy. The person can find and change it without completing the blocked task first.
+The player gets the same starting information, retains the search and can change the setting without first solving the obstacle.
+
+### First checks
+
+Give an audio-only directional clue an equivalent silent cue without disclosing the target.
+
+- **A directional caption** Offer a short caption naming the sound and its original side at the exact onset. Remove it when the cue ends. Do not draw a line to the target.
+- **A signal at the edge** Show one brief shaped signal on the corresponding screen edge at the original onset. Use the side and shape together. Avoid relying on color or pointing at the object.
 
 ## Troubleshooting
 
-If the substitute becomes a spoiler or a second barrier, describe the actionable signal more narrowly and retest with the original channel unavailable.
+If a substitute gives away a puzzle, separate the alert from its solution. A vibration can mark that something moved while an edge symbol gives the same coarse direction as a rustle. Neither needs to identify the target. Let the person choose which channels to combine. Repeat the decision without sound, then without vibration, and compare the information available before acting.
 
 ## Limitations
 

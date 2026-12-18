@@ -3,7 +3,7 @@ name: gamebrain-game-writer
 description: "Use when writing a branching scene that must survive interruption, skipping and re-entry without repeating a completed beat."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, narrative-worlds, game-writer]
   handoff: playable-film-assembly-specialist
 ---
@@ -20,8 +20,8 @@ The player’s knowledge, allowed actions, protected plot facts and rejoin point
 
 ## Instructions
 
-1. Break the message into ideas. Mark only those delivered in full. On exit save the first missing idea. Do not mark a cut-off line as heard.
-2. At the next safe moment before a dependent choice, offer the missing information even without a return. Resume a partial warning with a short equivalent. Make full replay voluntary and avoid repeating rewards.
+1. Write for a player who leaves in the middle of the message and may never return. Mark which ideas were delivered in full. Carry the missing meaning into an optional recap or log available before the next dependent choice.
+2. Compare leaving before, during and after the key words. Offer a voluntary replay. Skip automatic repetition of completed lines and never repeat a reward.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A guide says the road is closed and then gives a detour. The player leaves after
 
 ## Validation
 
-The player can explain the difference in intent before choosing and recognize a consequence after the branches rejoin.
+The player who missed everything can still make an informed choice. A player who stayed hears the message once.
+
+### First checks
+
+Make an essential message survive an early exit without forcing a second hearing.
+
+- **The incomplete thought** Leave a word before the key fact lands. Before the next decision, check the optional recap contains the whole missing idea. A completed fact should stay quiet.
+- **The return trip** Re-enter the scene after hearing everything. Confirm there is no automatic repeat, then deliberately open the recap to check the warning is still available.
 
 ## Troubleshooting
 

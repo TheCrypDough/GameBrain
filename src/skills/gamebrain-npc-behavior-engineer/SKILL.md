@@ -3,7 +3,7 @@ name: gamebrain-npc-behavior-engineer
 description: "Use when an NPC repeats an unreachable goal, oscillates between states or needs a movement fallback after a route closes."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, engineering, npc-behavior-engineer]
   handoff: npc-writer
 ---
@@ -20,8 +20,8 @@ Perceived facts, goal priorities, actor state, available actions, navigation and
 
 ## Instructions
 
-1. Track progress toward a perceived goal. On repeated lack of progress, transition once to a reachable alternative or safe idle at the current location. Keep the blocked reason.
-2. Specify the observable event that permits replanning. A timer alone cannot prove a route opened. Test a persistent block and a cleared route. Avoid teleportation, repeated state changes and claims of a run.
+1. Track remaining path distance toward the perceived goal across successive movement attempts. If progress stops, flag the blocked link and leave the approach state once. Walk to a reachable waiting spot or stop safely in place.
+2. Stay there during a persistent block. Only replan after an observable change and a fresh path query shows the link is traversable. Recheck from the current position. A timer can schedule a query but cannot clear the block.
 3. For fixed film and play cues, use this direction instead. Keep the base behavior in the shared scene. Offer a distinct, reversible reaction that changes only what the character can observe.
 
 ## Examples
@@ -32,7 +32,14 @@ A trolley blocks the porter’s path. After a bounded attempt the porter waits a
 
 ## Validation
 
-The actor has a valid fallback, avoids rapid switching and never acts on information outside its perception or memory.
+Log state changes during a lasting obstruction and after removal. Look for a single fallback, no jumps or rapid retries and one recovery after confirmed clearance.
+
+### First checks
+
+Recover a simulated character from repeated failed navigation.
+
+- **The persistent block** Keep the route blocked through several checks. Verify the waiting animation continues without restarting the approach. Open the route and look for a single new path.
+- **A reachable fallback** Try a nearby waiting point. Close that point too and check that the character can wait safely in place until a route becomes available.
 
 ## Troubleshooting
 

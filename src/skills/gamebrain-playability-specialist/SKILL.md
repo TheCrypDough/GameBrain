@@ -3,7 +3,7 @@ name: gamebrain-playability-specialist
 description: "Use when measuring whether someone can discover an optional move or recover from a wrong turn without a hint."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, qa-playtest, playability-specialist]
   handoff: gameplay-designer
 ---
@@ -16,7 +16,7 @@ Check what a new player understands, attempts and can recover from. Separate aut
 
 ## Prerequisites
 
-The first-time goal, current build, initial device state, available assistance and intended lesson.
+A goal phrased without the solution, a recruit who has never seen the feature, the untouched starting state, device and a way to mark the first unprompted attempt.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ The notes preserve the player’s actual route and whether recovery was independ
 
 ## Troubleshooting
 
-If a leading prompt revealed the answer, discard that trial for discovery and use a neutral task with a new participant.
+If the observer gave a hint, separate that session from unaided discovery. With a fresh participant, read only the goal and remain silent through the first detour. Mark where they stopped, what they tried next and whether they recovered alone. Ask them to describe what they thought would happen. Keep a successful prompted retry out of the discovery count.
 
 ## Limitations
 

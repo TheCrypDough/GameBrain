@@ -3,7 +3,7 @@ name: gamebrain-game-systems-lead
 description: "Use when coordinating mechanics, progression and QA around a playable loop with costs, failure states and a route back."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, game-systems, game-systems-lead]
   handoff: gameplay-designer
 ---
@@ -20,8 +20,8 @@ One player goal, candidate rule, control constraints and the current way to retr
 
 ## Instructions
 
-1. Mark each step from input through cost and visible result to the next available move. Give mechanics the resource rule, progression the first safe lesson and QA the shortest path to failure.
-2. Spend the last resource before reaching the goal. Name the recovery action and replay it. Compare one rule change at a time and identify what would teach the player to choose differently.
+1. Give mechanics the exact input, resource cost and visible result. Give progression a route to the goal and have them count what remains after each move. Mark unknown quantities as questions.
+2. Give QA a separate run that spends the last resource too early. Try a recovery, then replay to the goal. If there is no recovery, propose one as a design option.
 
 ## Examples
 
@@ -31,7 +31,14 @@ Mechanics records how many charges each switch consumes. Progression introduces 
 
 ## Validation
 
-Both tests expose why the outcome changed and whether the next attempt can use that knowledge.
+Distinguish an achievable route from an exhausted state. Both checks use the same rules and starting resources.
+
+### First checks
+
+Split a test of limited resources and route completion among mechanics, progression and QA.
+
+- **An expensive detour** Try spending the resource on an optional activation first. If this strands the player, test a reversible action before changing the cost.
+- **The last useful move** Work backward from the final required action. Keep one run with just enough resource to finish and one that falls a single cost short.
 
 ## Troubleshooting
 
@@ -39,7 +46,7 @@ If players blame the controls, repeat with a visible input trace before changing
 
 ## Limitations
 
-A compelling rule on paper is a hypothesis until someone plays it.
+Introduce no new costs, turn limits or supplies as project facts.
 
 ## Handoff
 

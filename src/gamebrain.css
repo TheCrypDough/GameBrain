@@ -1338,6 +1338,10 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .conversation-posts, .canvas-missions { list-style: none; padding: 0; margin: 13px 0; }
 .conversation-posts { max-height: min(66vh, 700px); overflow-y: auto; overflow-wrap: anywhere; }
 .conversation-posts li, .canvas-missions li { border-top: 1px solid var(--rule); padding: 11px 0; }
+.motif-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:12px; margin:12px 0; }
+.motif-take { border:1px solid var(--rule); padding:12px; border-radius:12px; min-width:0; }
+.motif-take audio { display:block; width:100%; margin:8px 0 2px; }
+.motif-take a { display:inline-flex; align-items:center; min-height:44px; padding:0 8px; }
 .conversation-posts time { color: var(--muted); font: .78rem var(--mono); }
 .conversation-posts li:target { border-color: var(--accent); }
 .conversation-posts p, .canvas-missions p { margin: 5px 0; }

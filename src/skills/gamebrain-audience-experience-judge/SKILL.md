@@ -3,7 +3,7 @@ name: gamebrain-audience-experience-judge
 description: "Use when interpreting how a viewer or player experienced a specific revision using the permitted screening and playtest records."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, revision-review, audience-experience-judge]
   handoff: improvement-council
 ---
@@ -16,7 +16,7 @@ Judge clarity, pacing and the experience at the moment a viewer or player makes 
 
 ## Prerequisites
 
-The revision, shared review packet, rating criteria and any direct owner observations.
+The relevant audience question and anonymized screening or playtest notes linked to one revision. Include the task, exact moment, prior hints and what each person actually did or said.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ Each rating points to a permitted source for that criterion. A missing observati
 
 ## Troubleshooting
 
-If notes and a recorded check differ, identify the scene, device or action each actually covers and preserve the gap.
+When someone says a scene was clear but missed the intended choice, keep the quote beside their observed action. They may have understood the story and missed the interaction. Separate prompted from unaided readings and avoid turning a single reaction into an audience trend. Request one fresh observation at the disputed moment before extending a rating.
 
 ## Limitations
 

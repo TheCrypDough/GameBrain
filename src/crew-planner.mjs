@@ -29,7 +29,7 @@ async function plannerScript() {
     }]
   });
   try {
-    const {output} = await bundle.generate({format:'iife'});
+    const {output} = await bundle.generate({format:'iife',indent:false});
     if (output.length !== 1 || output[0].type !== 'chunk') throw new Error('The crew planner needs one local script.');
     return output[0].code.replace(/<\/script/giu, '<\\/script');
   } finally {
@@ -39,8 +39,13 @@ async function plannerScript() {
 
 async function render() {
   const [reset, team, script] = await Promise.all([read('crew-planner.css'),read('team-room.css'),plannerScript()]);
-  // Drop template indentation between blocks in the standalone download.
-  const directory = offlineTeam(e).replace(/>\n +</gu, '><');
+  // Keep every lesson readable without a script. In this static directory
+  // omit only HTML end tags closed implicitly by the next block or parent.
+  const directory = offlineTeam(e)
+    .replace(/>\s*\n\s*</gu,'><')
+    .replace(/<\/dt>(?=<dd>)|<\/dd>(?=<dt>|<\/dl>)/gu,'')
+    .replace(/<\/li>(?=<li\b|<\/ul>|<\/ol>)/gu,'')
+    .replace(/<\/p>(?=<(?:details|dl)\b|<\/(?:div|details)>)/gu,'');
   const style = reset + '\n' + team;
   const policy = `default-src 'none'; style-src ${digest(style)}; script-src ${digest(script)}; base-uri 'none'; form-action 'none'`;
   return `<!doctype html>

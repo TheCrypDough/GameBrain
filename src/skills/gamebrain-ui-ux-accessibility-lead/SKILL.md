@@ -3,7 +3,7 @@ name: gamebrain-ui-ux-accessibility-lead
 description: "Use when assigning the same interaction to design and accessibility testing across touch, keyboard, controller or assistive input."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, ui-ux-accessibility, ui-ux-accessibility-lead]
   handoff: accessibility-qa-specialist
 ---
@@ -16,7 +16,7 @@ Describe the interaction, the user’s feedback and a check across supported inp
 
 ## Prerequisites
 
-Primary user goal, device and input list, current layout, interruptions and known access needs.
+The decision a user must make, design mockups, required input modes, smallest supported viewport, expected focus return and any selections or draft text that must survive a layout change.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ Each path reaches the same meaningful result, announces changes appropriately an
 
 ## Troubleshooting
 
-If a comparison buries its decision below history, place the relevant change beside the action and keep the history available on demand.
+When a decision falls below a long history, sketch a narrow layout with the changed fact beside the action and a separate control for the full history. Assign the designer a reading order and the accessibility tester a traversal order. Have both open and dismiss history midway through a draft. Compare visible focus, retained draft and the control reached next.
 
 ## Limitations
 

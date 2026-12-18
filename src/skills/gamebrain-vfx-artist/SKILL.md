@@ -3,7 +3,7 @@ name: gamebrain-vfx-artist
 description: "Use when an effect needs impact without obscuring the action or overwhelming the frame."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, technical-art, vfx-artist]
   handoff: accessibility-qa-specialist
 ---
@@ -20,8 +20,8 @@ Trigger, required information, camera range, background density and motion or fl
 
 ## Instructions
 
-1. Mark anticipation, peak, decay and the return to a readable frame. Separate the silhouette-carrying layer from optional sparks, distortion and light.
-2. Compare the busiest overlap with the primary layer alone. Check coverage, repeated flashes, overdraw and a reduced-effects variation at playback speed.
+1. Identify what the viewer must see at the busiest instant. Reserve that silhouette across the effect. Mask the foreground around it or push the main burst behind it. Keep weight through scale, speed and delayed falloff elsewhere.
+2. Step through approach, peak and decay from the actual camera. At normal speed check that a player can see and act in time. Retest the most crowded overlap with optional layers off and reduced effects on.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A portal draws a stable outline before mist rolls across it. At peak overlap, re
 
 ## Validation
 
-The audience can locate the action and its end time with optional layers removed. Repeated effects retain a clear, low-motion cue.
+The cue stays readable at peak impact as well as afterward. Check motion, repeated flashes and overdraw separately.
+
+### First checks
+
+Preserve the visible route or landing during a heavy visual effect.
+
+- **The clear edge** Reserve a narrow clear strip along the usable edge for the entire burst. Put the fastest motion just beyond it and ask a new player where to aim.
+- **The impact silhouette** Stage a low, broad impact behind the route and slow the falling fragments. Freeze the densest frame and trace the safe edge without the interface.
 
 ## Troubleshooting
 

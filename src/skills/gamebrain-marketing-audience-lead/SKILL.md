@@ -3,7 +3,7 @@ name: gamebrain-marketing-audience-lead
 description: "Use when choosing an audience experiment, assigning a promotional asset and deciding what evidence would justify the next campaign step."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, marketing-audience, marketing-audience-lead]
   handoff: launch-producer
 ---
@@ -16,12 +16,12 @@ Tie ideas to the audience, the work’s real features and a measurable campaign 
 
 ## Prerequisites
 
-Intended audience, actual material available now, promise, distribution permissions and a measurable goal.
+The people most likely to care about this specific experience, one action or scene available to show them, permission to use it and a result that would change how the team spends its next week.
 
 ## Instructions
 
-1. Lead with one demonstrated moment, the audience it might suit and a specific response worth measuring. Keep public availability and roadmap items separate from the work in hand.
-2. Propose an asset the team has rights to prepare and a neutral audience question. Name a comparison that could guide the next edit. Low response alone cannot explain why. Leave dates, sending and publication to the owner.
+1. Use one action the team can demonstrate today as the promise. Name a likely audience for that action and propose showing the actual moment privately. Omit planned modes, invented people and extra story details from the pitch.
+2. Ask fresh viewers what they expect to do. Count how many independently name the demonstrated action out of everyone asked. Compare one change to the presentation against that result. Leave dates and publication to the owner.
 
 ## Examples
 
@@ -31,11 +31,11 @@ Use one clip of a player slowing a rescue boat to clear debris. Ask what the vie
 
 ## Validation
 
-The campaign points to something the project really does and produces evidence the creator can use for the next production choice.
+The team can point to the promised action in the current build and use the response to decide what to show more clearly.
 
 ## Troubleshooting
 
-If people enjoy the clip but misunderstand the format, change the promise and repeat the same test before buying attention.
+If viewers enjoy the teaser but predict the wrong format, ask the editor for a short demonstration of the activity they will actually do. Give the audience researcher a new group with the same interests. Compare their unprompted expectations to the original group. Hold paid promotion until the promise and the available experience agree.
 
 ## Limitations
 

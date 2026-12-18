@@ -32,7 +32,7 @@ input[type=search] { flex:1; }
 .cp-intro h2 { font-size:1.03rem; margin-bottom:5px; color:var(--mint); }
 .cp-intro p { line-height:1.5; font-size:.95rem; }
 .tr-dept li:first-child strong[data-name] { color:var(--accent); }
-.tr-member strong[data-name] { color:var(--paper); line-height:1.32; }
+[data-person] strong[data-name] { color:var(--paper); line-height:1.32; }
 .tr-room .tr-files button#team-file-save:not(:disabled) { color:#201809; background:var(--accent); border-color:var(--accent); }
 .tr-room .tr-files button#team-file-save:hover:not(:disabled) { background:#ffcd7d; }
 @media(max-width:930px) {

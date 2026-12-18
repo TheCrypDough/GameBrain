@@ -33,7 +33,7 @@ test('each example pairs two installed skills with different work', () => {
       tasks.add(work);
     }
   }
-  assert.equal(names.size,26);
+  assert.equal(names.size,30);
   assert.equal(pairs.size,situations.length);
   assert.equal(tasks.size,2*situations.length);
 });
@@ -321,5 +321,22 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
   await sample.locator('.skill-practice details summary').click();
   assert.ok(await sample.locator('ol').isVisible());
   assert.deepEqual(await sample.locator('li').allTextContents(),rolePractice('main-studio-agent').steps);
+  // Compare the parsed directory, including implicit HTML closing tags.
+  // Exact wording, practice and handoffs remain usable without JavaScript.
+  const cards=await plain.locator('.tr-method').evaluateAll(nodes=>nodes.map(card=>({
+    id:card.dataset.seat??card.closest('[data-person]').dataset.person,
+    first:card.querySelector(':scope > p').textContent,
+    lesson:[...card.querySelectorAll('.skill-practice ol > li')].map(li=>li.textContent),
+    handoff:card.querySelector('dl > dd:last-child').textContent,
+    tests:[...card.querySelectorAll('dl li')].map(li=>li.textContent)
+  })));
+  assert.deepEqual(new Set(cards.map(c=>c.id)),new Set([...roster,...Object.values(councilSkillIds)]));
+  for(const {id,first,lesson,handoff,tests} of cards){
+    const skill=roleSkill(id);
+    assert.equal(first,skill.when.replace(/^Use when /u,'Ask when '));
+    assert.deepEqual(lesson,rolePractice(id).steps);
+    assert.equal(handoff,skill.handoff);
+    assert.deepEqual(tests,skill.firstChecks?.options.map(o=>o.title+' · '+o.test)??[]);
+  }
   await plain.close();
 });

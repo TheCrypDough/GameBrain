@@ -3,7 +3,7 @@ name: gamebrain-2d-artist
 description: "Use when a layered sprite or animation sheet jitters, bleeds or loses clarity in motion."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, art-assets, 2d-artist]
   handoff: animator
 ---
@@ -20,8 +20,8 @@ Target sizes, art scale, frame order, pivot, sampling mode and intended motion.
 
 ## Instructions
 
-1. Keep a common origin and a named contact point across frames. Lay out trim rectangles, padding, edge extension and layer order for the target sampler.
-2. Inspect at native size and the smallest scaled view. Trace the contact point through the loop and test with a contrasting neighbor on the atlas.
+1. Keep the layered artwork and export on transparency. Inspect partially covered edge pixels for a baked background color. Match straight or premultiplied alpha to the renderer. Extend edge color under transparent padding for filtering.
+2. Composite the same artwork over each actual background at source size and the smallest displayed size. Compare edge coverage before and after resizing and atlas packing. Check padding and the shared origin across any frames.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A sleeping gull bobs while its feet stay anchored. The atlas leaves a protected 
 
 ## Validation
 
-Adjacent colors never leak, the feet stay planted and the loop returns without a one-frame shift.
+The outline stays clean at each size. No halo, neighboring pixels, color fringe or position jump appears.
+
+### First checks
+
+Prepare a transparent painted sprite for contrast and edge checks at several scales.
+
+- **A fringe** Place the transparent edge over flat black and flat white. If the fringe flips, inspect the saved edge color and blend mode before repainting.
+- **A size change** Compare a small hand-cleaned export to the automatically reduced one in the target renderer. If only the atlas version frays, isolate packing and filtering.
 
 ## Troubleshooting
 

@@ -1,3 +1,5 @@
+import { sceneForm } from './skill-scenes.mjs';
+
 // Keep hand-checkable constraints local to a creative draft. Never turn a
 // failed draft into instructions. Free-form advice goes through unchanged.
 const counts = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
@@ -91,8 +93,15 @@ function invitationReview(question,limit) {
     fallback:'Studio starter\n\n'+invites[0]+(oneLine?'':' Which image stays with you after the screen goes dark?')};
 }
 
-export function draftReview(role,question,limit) {
-  let form;
+export function draftReview(role,question,limit,context={}) {
+  let form=sceneForm(role.id,question,{...context,limit});
+  // A self-contained preview offer supplies its own terms. A working
+  // title and a private synopsis do not belong in that invitation.
+  const offer = role.id==='creator-relations-specialist' &&
+    /\b(?:offer|invite|invit\w*)\b/iu.test(question) &&
+    /\bprivate(?: [\p{L}\d-]+){0,3} (?:preview|viewing|screening|demo|showing)\b/iu.test(question) &&
+    !/\b(?:our|my|this|the) (?:project|game|story|film|title|movie|pitch)|\b(?:include|history|name|title|synopsis|guide|description|earlier|above|previous|prior)\b/iu.test(question) &&
+    !context.guides?.length&&!context.decisions?.length&&!context.history?.length&&!context.brief;
   const rules=[];
   const rule = (guidance,accept)=>rules.push({guidance,accept});
   if (['screenwriter','film-director','storyboard-artist'].includes(role.id) && noText.test(question) && drafts.test(question)) {
@@ -135,14 +144,18 @@ export function draftReview(role,question,limit) {
       a=>!/\b(?:hear (?:a|the|only)|listen (?:for|to)|whisper\w* (?:of|in|through|to)|sound of|creak\w*|music plays)\b/iu.test(a));
   }
   if (['social-media-specialist','community-lead','creator-relations-specialist','launch-producer'].includes(role.id)) {
+    if(offer)rule('Offer only what the question states. No names, titles, links, signatures or claims about the project. Include the recipient’s interest, keep the preview optional and ask for permission before sharing access.',
+      a=>!/https?:\/\/|www\.|[\w.+-]+@[\w.-]+|\[[^\]]*(?:link|name|date|title|url)[^\]]*\]/iu.test(a));
     const deadline=/\b(?:tonight|tomorrow|next (?:week|month)|within (?:the next )?(?:\d+|a few|one|two|three) (?:hours?|days?|weeks?)|(?:this|next|on|by) (?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/giu;
     const supplied=new Set(question.toLowerCase().match(deadline)??[]);
     rule('Use only timing commitments in the request. Keep unknown dates open.',
       a=>(a.toLowerCase().match(deadline)??[]).every(t=>supplied.has(t)));
   }
-  if (!rules.length) return;
+  if (!rules.length) return form;
   return {
     ...form,
+    ...(offer && {omitProject:true}),
+    allowFirstCheck:role.id==='launch-producer',
     guidance:[...rules.map(r=>r.guidance), form?.guidance].filter(Boolean).join(' '),
     check:answer=>rules.find(r=>!r.accept(answer))?.guidance
   };

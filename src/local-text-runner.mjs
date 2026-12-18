@@ -2,8 +2,11 @@ import { footageReview, frameRequest } from './skill-footage.mjs';
 import { provisionalTransfer } from './skill-handoff.mjs';
 import { screenReview } from './skill-screen.mjs';
 import { briefReview } from './skill-briefs.mjs';
+import { factReview } from './skill-facts.mjs';
+import { motifRequest } from './skill-motif.mjs';
 import { claimReview, replayAdvice, ruleReview } from './skill-replay-review.mjs';
 import { boundaryReview } from './skill-boundary.mjs';
+import { firstCheck, selectCheck } from './skill-first-check.mjs';
 import { incidentReview } from './skill-incident.mjs';
 import { traceReview } from './skill-trace-review.mjs';
 import { secondOpinion } from './skill-opinion.mjs';
@@ -274,13 +277,14 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         claimReview(role.id,input.context.instructions,context) ??
         boundaryReview(role.id, input.context.instructions, context) ??
         traceReview(role.id, input.context.instructions, context) ??
-        sourceReview(role, input.context.instructions, guides, shortLimit) ??
+        sourceReview(role, input.context.instructions, guides, shortLimit, context) ??
         choiceReview(role, input.context.instructions, context) ??
         provisionalTransfer(role.id,input.context.instructions,context) ??
         footageReview(role.id,input.context.instructions,context) ??
         screenReview(role.id,input.context.instructions,context) ??
+        factReview(role.id,input.context.instructions,context) ??
         briefReview(role.id,input.context.instructions,context) ??
-        draftReview(role, input.context.instructions, shortLimit) : undefined;
+        draftReview(role, input.context.instructions, shortLimit, context) : undefined;
     // When the owner supplies all material, keep the pitch and title
     // from adding fictional details to the draft or the shot list.
     const consultationContext = consultation && { ...(!replyReview?.omitProject && {project:consultation.project}),
@@ -563,7 +567,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ]
     };
     const calculation = method && consultation && !shortLimit && !board &&
-      (replayAdvice(role.id, consultationContext.question, {guides,decisions}) ??
+      (motifRequest(role.id,consultationContext.question,context) ??
+        replayAdvice(role.id, consultationContext.question, {guides,decisions}) ??
         skillCalculation(role.id, consultationContext.question));
     if (calculation) {
       const [system, user] = request.messages;
@@ -575,6 +580,13 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         throw new Error('A calculation needs a complete text handoff.');
       }
       return calculation.read(completeAnswer(result));
+    }
+    if (method && consultation && !board && (!replyReview || replyReview.allowFirstCheck)) {
+      const offer=firstCheck(role.id,input.context.instructions,context);
+      if(offer) {
+        const picked=await selectCheck(offer,{request,complete,completeAnswer,installedDigest});
+        if(picked && !replyReview?.check(picked.answer))return picked;
+      }
     }
     if (replyReview) request.messages[0].content+='\n'+replyReview.guidance;
     if (replyReview?.format) {

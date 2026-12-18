@@ -3,7 +3,7 @@ name: gamebrain-progression-designer
 description: "Use when unlock pacing may force grinding or let players skip an essential lesson."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, game-systems, progression-designer]
   handoff: player-researcher
 ---
@@ -20,8 +20,8 @@ The skill to learn, current unlock requirements, retry cost and known alternate 
 
 ## Instructions
 
-1. Use a small, forgiving task early on the main path. Let people retry without loss or a made-up limit. Test the same skill later in a different arrangement without help.
-2. Compare direct, exploring and interrupted routes. Identify where players can miss the lesson and how they can recover without a grind.
+1. Set two tasks before the high-stakes challenge. First, teach the missing action with immediate feedback and a cost-free retry. Then change the layout and require the player to apply it independently with the hints removed.
+2. Describe what you will observe on the second task. Check all routes, including shortcuts, for chances to reach the final challenge without showing the skill. Let a player return for help.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A ferryman opens the night crossing after one safe landing in fog. Missing the d
 
 ## Validation
 
-The shortcut still proves readiness. A failed attempt has a visible recovery cost and leaves unrelated progress intact.
+A player who merely copied the first solution must think again to solve the second.
+
+### First checks
+
+Reveal a missed prerequisite skill before a late game challenge.
+
+- **An early obstacle** Move one use of the missing action to a safe early room. Have the success state visibly open a route. Offer the same task from a different angle without the cue.
+- **A bypass** Follow the shortest valid route. Place a brief, reversible use of the skill just after the paths meet. A successful guess should face a different layout next.
 
 ## Troubleshooting
 

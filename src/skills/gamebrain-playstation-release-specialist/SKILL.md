@@ -3,7 +3,7 @@ name: gamebrain-playstation-release-specialist
 description: "Use when evaluating a PlayStation build for DualSense input ownership, local profile switching or wake from suspension."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, release-distribution, playstation-release-specialist]
   handoff: console-release-specialist
 ---
@@ -16,7 +16,7 @@ Plan PlayStation user switching, controller and resume tests. Flag requirements 
 
 ## Prerequisites
 
-Target hardware generation, build, authorized guidance, test profiles and local save model.
+Authorized PlayStation target, package revision, supported DualSense assignments, two disposable local profiles, an identifiable save for each and the precise pause or wake point.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ Input and progress remain associated with the intended user. Any unobserved path
 
 ## Troubleshooting
 
-If state crosses users, isolate the transition where identity changed and inspect pending writes before repeating on a clean authorized profile.
+If progress crosses profiles, pause with a write pending and record the active user and controller association at suspend, resume and first accepted input. On an authorized test system, reopen each disposable slot separately and compare its marker. Isolate the first wrong association. Hold the build for review without altering a real player’s data.
 
 ## Limitations
 

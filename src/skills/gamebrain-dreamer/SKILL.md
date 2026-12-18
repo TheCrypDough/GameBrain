@@ -3,7 +3,7 @@ name: gamebrain-dreamer
 description: "Use when a creator wants a fresh film, game or interactive premise that can be tried quickly."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, creative-direction, dreamer]
   handoff: storyline-specialist
 ---
@@ -20,8 +20,8 @@ An emotional want, a medium and any fixed rules, exclusions or references.
 
 ## Instructions
 
-1. Use the exact giver, receiver, price and setting in each pitch. Make the transfer visible through what each person can do afterward. Exclude every forbidden object, even as a prop.
-2. Deliver the requested number of short pitches with one action and its consequence apiece. Change the rule each time. Omit commentary, extra cost and mechanics outside the brief.
+1. Write each pitch as one short playable sentence. In it someone chooses an action, gains something and gives something up. Keep the precise people, exchange and place. Show what changes for each person.
+2. Give the exact number asked for. Change the rule between ideas. Before replying, remove every forbidden prop and its substitutes, extra scenes, headings and commentary.
 
 ## Examples
 
@@ -31,7 +31,7 @@ A postman can deliver tomorrow’s apologies today. Opening one seals his own mo
 
 ## Validation
 
-Someone can retell each premise from the visible action alone. The pitches would demand different scenes or player decisions.
+Each pitch fits one breath. A first-time player could say what to do and what it costs.
 
 ## Troubleshooting
 

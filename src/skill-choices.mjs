@@ -11,7 +11,7 @@ export function options(fields, guidance, render) {
   const properties=Object.fromEntries(required.map(k=>[k,fields[k]===null?{type:'string'}:{type:'string',enum:fields[k]}]));
   return {
     format:{type:'object',additionalProperties:false,required,properties},
-    guidance:guidance+' Choose only listed values. Return one JSON object.',
+    guidance:guidance+(required.every(k=>fields[k]===null)?'':' Choose only listed values.')+' Return one JSON object.',
     check:()=>undefined,
     failure:'Choose one of the available comparisons.',
     read(raw) {
@@ -100,6 +100,19 @@ function targets(direction) {
 const reads=/\b(?:two|2|a pair of)\s+(?:(?:different|contrasting|alternate|voice|short|spoken|vocal)\s+){0,2}(?:reads|readings|takes|deliveries|performances|versions)\b/iu;
 const quotes=/"([^"\n“”]{1,240})"|“([^"\n“”]{1,240})”/gu;
 
+// One emotional direction can support two playable intentions. Keep both
+// actors' words and the agreed subtext intact. Only the delivery of the
+// chosen word changes between recordings.
+function tactics(aim,delivery) {
+  if (!aim) return [];
+  const offers=/\b(?:peace|truce|apology|forgiveness|reconcil\w*|amends)\b/iu.test(aim);
+  const invite=offers?'Give the other person a way back in without demanding an answer.':
+    'Try to get the other person to act now.';
+  const confide=offers?'Risk letting them hear how much you want them to stay.':
+    'Let them see what you stand to lose, then leave the decision to them.';
+  return delivery==='lift'||delivery==='press'?[invite,confide]:[confide,invite];
+}
+
 function takes(question) {
   const found=[...question.matchAll(quotes)];
   if (found.length!==1 || !reads.test(question)) return;
@@ -119,12 +132,15 @@ function takes(question) {
   const render=({firstIntent,secondIntent,word,firstDelivery})=>{
     const [one,two]=given??[firstIntent,secondIntent];
     const focus=words.length===1?'': 'Focus on “'+word+'”. ';
-    return 'First take · '+one+'\n'+line+'\n'+focus+deliveries[firstDelivery]+
-      '\n\nSecond take · '+two+'\n'+line+'\n'+deliveries[contrast[firstDelivery]]+'\n\n'+check;
+    const [a,b]=tactics(one===two?one:undefined,firstDelivery);
+    return 'First take · '+one+'\n'+line+'\n'+focus+deliveries[firstDelivery]+(a?' '+a:'')+
+      '\n\nSecond take · '+two+'\n'+line+'\n'+deliveries[contrast[firstDelivery]]+(b?' '+b:'')+'\n\n'+check;
   };
   const review=options(fields,guidance,render);
   const first=given?.[0]??'your first intention',second=given?.[1]??'your second intention';
-  return {...review,fallback:'Studio starter · First take · '+first+'\n'+line+'\nGently lift the pitch on one word.\n\nSecond take · '+second+'\n'+line+'\nLet the pitch fall on that same word.\n\n'+check};
+  const [a,b]=tactics(first===second?first:undefined,'lift');
+  return {...review,fallback:'Studio starter · First take · '+first+'\n'+line+'\nGently lift the pitch on one word.'+(a?' '+a:'')+
+    '\n\nSecond take · '+second+'\n'+line+'\nLet the pitch fall on that same word.'+(b?' '+b:'')+'\n\n'+check};
 }
 
 export function choiceReview(role,question,{limit,guides,decisions}={}) {

@@ -3,7 +3,7 @@ name: gamebrain-technical-art-lead
 description: "Use when choosing a production technique or a cheaper visual substitute across real-time gameplay and offline shots."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, technical-art, technical-art-lead]
   handoff: rendering-and-shader-specialist
 ---
@@ -20,8 +20,8 @@ The must-read detail, nearest view, target hardware or render deadline and curre
 
 ## Instructions
 
-1. Name one visual property worth the cost. Ask for a comparison reel of the full effect, a proxy and the disabled control under identical conditions on the intended hardware.
-2. Request timing and peak memory from the same run. Keep a separate film option when it protects a close-up. If the target budget is missing, leave the decision open and request it. Never invent a cutoff.
+1. Keep the full-quality film shot as a visual reference. Set a separate gameplay test on target hardware. Replay full detail, a cheaper approximation and the disabled control at the same camera, timing, light and workload.
+2. Request matching frames, frame time in milliseconds and peak memory for each. Compare the cheaper look against the film detail worth preserving and the actual runtime budget. Leave the call open if a budget is missing.
 
 ## Examples
 
@@ -31,7 +31,14 @@ Use the same doorway at rest and in a sprint. Compare a refracting curtain, a ba
 
 ## Validation
 
-Both options have the same view, light and target output. The creator can see the loss and identify which cost is measured.
+A creator can see the image sacrifice and measured cost and choose different solutions for the film close-up and interactive view.
+
+### First checks
+
+Compare the visual value of a film effect against its measured cost during play.
+
+- **Layer overlap** Keep the outline while thinning overlapping layers on a copy. Compare graphics time in the busiest view and whether the same detail still reads in motion.
+- **A cheaper stand-in** Replace the expensive layer with a simpler surface that keeps the silhouette. If frame time barely changes, profile the surrounding scene before removing the effect.
 
 ## Troubleshooting
 

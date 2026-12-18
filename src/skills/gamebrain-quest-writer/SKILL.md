@@ -3,7 +3,7 @@ name: gamebrain-quest-writer
 description: "Use when a player can reach an objective before the hook or return after the giver has gone."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, narrative-worlds, quest-writer]
   handoff: gameplay-systems-engineer
 ---
@@ -20,8 +20,8 @@ Quest motive, required events, alternative evidence, possible world changes and 
 
 ## Instructions
 
-1. Use actual completion state before offering any objective. If already complete, acknowledge it immediately and omit the request on every later visit, even if the usual introduction never ran.
-2. Keep the claim record separate from the completed objective. On first contact allow one grant. On repeat visits remember the result without granting again. Test interruption between acknowledgement and delivery.
+1. Start with the world as the player left it. Check the objective before offering a job. When it is already done, have the character acknowledge that outcome on first meeting. Skip the original task and any repeated transfer.
+2. Keep separate records for completion and reward collection. Deliver any earned reward once, persist its claim and remember the result on later visits. Reopen between visits and retry an interrupted claim.
 
 ## Examples
 
@@ -31,7 +31,14 @@ Finding the missing skiff before reaching the harbor lets the player show its fl
 
 ## Validation
 
-No required evidence can become permanently inaccessible by accident. Returning with the same proof cannot grant a second reward.
+A player who did the work early receives credit without being asked to do it again. Repeated visits cannot pay twice.
+
+### First checks
+
+Handle an objective already completed before the quest giver’s first conversation.
+
+- **The first meeting** Arrive with the objective already complete and the reward unclaimed. The first line should recognize the deed. Leave before collecting and return to claim it once.
+- **The second visit** Reload immediately after collection. Look for a new acknowledgment of the consequence with no fresh request, item removal or repeated reward.
 
 ## Troubleshooting
 

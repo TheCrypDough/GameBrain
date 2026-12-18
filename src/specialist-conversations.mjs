@@ -1,4 +1,6 @@
 import { incidentReview } from './skill-incident.mjs';
+import { motifPlayback } from './skill-motif.mjs';
+import { scoreComposerId } from './score-sketch.mjs';
 import { opinionFocusLimit, opinionOffer } from './skill-opinion.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
@@ -257,6 +259,11 @@ export function createSpecialistConversations(db, write, { project, scope, creat
         ${replies} WHERE c.project_id = ? AND c.role_id = ? ORDER BY c.rowid DESC LIMIT ? OFFSET ?
       `).all(projectId, roleId, pageSize + 1, offset);
       const result = { page, messages: messages.slice(0, pageSize).reverse(), hasOlder: messages.length > pageSize };
+      if (roleId===scoreComposerId && !offset && !messages.length) {
+        result.offerMotif=!db.prepare('SELECT 1 FROM project_brief WHERE project_id=? LIMIT 1').get(projectId)
+          && !db.prepare('SELECT 1 FROM specialist_guide WHERE project_id=? AND role_id=? LIMIT 1').get(projectId,roleId)
+          && !projectDecisions.context(projectId).length;
+      }
       if (roleId===panelArtist) {
         result.panels = selectedDecisions(projectId,panel).filter(pairOfCues);
         if (panel!==undefined) {
@@ -275,6 +282,19 @@ export function createSpecialistConversations(db, write, { project, scope, creat
           AND r.state='completed' AND j.provider='ollama' AND j.status='completed' AND j.answer=r.answer
           AND j.result -> '$.panelPair' IS NOT NULL
         ORDER BY c.rowid DESC LIMIT 12`).all(projectId,panelArtist,specialistConsultant.id);
+    },
+    motif(projectId,id) {
+      const row=db.prepare(`SELECT c.body,r.answer,j.result -> '$.skillInputs' AS pick
+        ${replies}
+        JOIN local_job j ON j.id=r.delivery_id AND j.task_id=t.id
+        WHERE c.project_id=? AND c.role_id=? AND c.id=? AND m.project_id=c.project_id
+          AND t.agent_id=? AND t.action='plan' AND t.input ->> '$.consultation.roleId'=c.role_id
+          AND r.state='completed' AND j.provider='ollama' AND j.status='completed' AND j.answer=r.answer`)
+        .get(projectId,scoreComposerId,id,specialistConsultant.id);
+      if(!row?.pick)throw new StudioError('Choose a completed motif in this project.',404);
+      const score=motifPlayback(row.body,row.answer,row.pick);
+      if(!score)throw new StudioError('Check the original notes and instrument change.',409);
+      return score;
     },
     panelPair(projectId, id) {
       const row = db.prepare(`SELECT c.mission_id,t.input,r.answer,j.result -> '$.panelPair' AS pair,

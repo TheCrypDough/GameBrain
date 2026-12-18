@@ -3,7 +3,7 @@ name: gamebrain-world-model-and-backdrop-specialist
 description: "Use when a backdrop or world-model exploration may drift during a camera move or playable return."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, technical-art, world-model-and-backdrop-specialist]
   handoff: terrain-generation-specialist
 ---
@@ -20,8 +20,8 @@ Authorized reference views, intended camera path, foreground interactions and th
 
 ## Instructions
 
-1. Mark near, middle and far anchors plus the horizon. Treat stretching as a reported symptom. Use the actual permitted camera motion to test whether perspective, parallax or a newly visible surface is missing.
-2. Try a near occluder as a simple proxy. Compare it with the original view and a flat distant plate through the lean, turn and return. Add geometry only where the view exposes depth or reveals background.
+1. Build the foreground silhouette, walkable edges and newly exposed side and back surfaces in real geometry. Leave distant views with negligible parallax on a flat plate. Use separate collision for interactive surfaces.
+2. Move from the original view to both limits of travel and back. Check the horizon, relative movement and gaps where one object uncovers another. Build a crude depth proxy before committing to detail.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A gull sign stays above the shop during a pan but changes doors after a walk bac
 
 ## Validation
 
-The path preserves important entrances and usable depth. Essential interactions have independent collision and repeatable placement.
+The whole allowed camera path preserves contact, depth and sightlines. One convincing still is insufficient.
+
+### First checks
+
+Decide which parts of a flat generated view need real depth for a moving camera.
+
+- **A lateral move** Slide the camera sideways to the widest allowed offset without rotating it. Build out the near edges that reveal a gap or stretch the plate.
+- **The closest pass** Move to the nearest allowed viewpoint. Replace the plate where contact, occlusion or cross-screen motion must agree with an object the player can reach.
 
 ## Troubleshooting
 

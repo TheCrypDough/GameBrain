@@ -3,7 +3,7 @@ name: gamebrain-macos-release-specialist
 description: "Use when verifying a macOS app bundle, processor support, distribution ticket or Gatekeeper result on a clean Mac."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, release-distribution, macos-release-specialist]
   handoff: packaging-specialist
 ---
@@ -20,8 +20,8 @@ Bundle identity, supported macOS releases and architectures, distribution route,
 
 ## Instructions
 
-1. Record the distribution route and exact delivered bundle. Check signing separately from the notary result and ticket, where applicable. Consult current Apple guidance. Verify the processor, frameworks and resource paths.
-2. Plan a standard-user first launch on a clean Mac. Record system warnings. Test relocation, a denied permission and progress after restart. Keep unperformed hardware checks open.
+1. Identify the exact distributed artifact and intended route. For each supported OS and CPU, verify the included binaries and frameworks, signature and any required notarization and ticket using current Apple guidance.
+2. Run that package as an ordinary user on a clean Mac with system protections intact. Record warnings. Test denied access, relocation and a full restart. Reopen saved data from its intended user location outside the app bundle.
 
 ## Examples
 
@@ -31,7 +31,14 @@ A signed build runs beside its project. Record signature status and the notary r
 
 ## Validation
 
-The tested bundle launches from the new location, retains user data outside the app and has separate evidence for its distribution status.
+Report evidence for distribution and for each tested architecture separately. Keep every untested device, permission and launch path open.
+
+### First checks
+
+Plan clean-system acceptance of a distributed macOS package.
+
+- **The recipient’s copy** Start with the exact artifact as a recipient would receive it. Compare its digest before launching. Separate any operating system warning from a missing runtime dependency.
+- **The second launch** Run a fresh user profile through first launch and a save. Relocate the application, restart it and confirm the same profile can still reopen that save.
 
 ## Troubleshooting
 

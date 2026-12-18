@@ -3,7 +3,7 @@ name: gamebrain-accessibility-qa-specialist
 description: "Use when verifying a specific access claim against a build, device and assistive setup, including interruptions and recovery."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.0"
   tags: [gamebrain, qa-playtest, accessibility-qa-specialist]
   handoff: accessibility-specialist
 ---
@@ -16,7 +16,7 @@ Reproduce the same task with alternative controls, captioning and reduced motion
 
 ## Prerequisites
 
-Build, task, relevant access settings, supported devices or assistive tools and expected equivalent outcome.
+A build identifier, the promised accessible outcome, exact starting screen, assistive software and version, input device, settings, and any interruption that precedes the barrier.
 
 ## Instructions
 
@@ -35,7 +35,7 @@ Each claim has a reproducible result or an explicit gap. A single assisted attem
 
 ## Troubleshooting
 
-If the alternate path blocks, reduce to the first inaccessible control and record the shortest reproduction and a useful workaround if one exists.
+If a user cannot resume after a dialog closes, capture the focus target before opening, on entry, after dismissal and after one navigation command. Repeat with the stated assistive setup on a fresh session. File the first lost target, actual announcement and remaining route to completion. Identify a workaround separately and leave the original defect open.
 
 ## Limitations
 
