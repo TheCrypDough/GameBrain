@@ -820,7 +820,7 @@ test('a portable world carries the reviewed weather takes from the private playe
 
 test('start at sea, steer by the instruments and finish all three rescues offline', { timeout: 120_000 }, async t => {
   const title = 'Breakwater Rescue along the northern channels and the outer islands · '.repeat(2).slice(0, 120);
-  const { path, id, root, origin, store, post, send, cookie, launch } = await worldStudio(t, { title });
+  const { path, id, root, origin, store, post, send, cookie, launch } = await worldStudio(t, { title, record: true });
   const main = { ...environmentDefaults, keyframes: environmentDefaults.keyframes.map((frame, i) =>
     ({ ...frame, visibility: [1250, 170, 720, 1100][i], waveHeight: [.75, 1.6, .95, .5][i], rain: [0, 14, 7, 0][i] })) };
   const version = new URL(await post(path, { title: 'Breakwater Rescue', timeline: JSON.stringify(main) }), origin).searchParams.get('timeline');
@@ -848,12 +848,41 @@ test('start at sea, steer by the instruments and finish all three rescues offlin
   await player.getByRole('button', { name: 'Move forward' }).tap();
   await player.locator('#knots').filter({ hasText: /[1-9]/u }).waitFor();
   await player.getByText('Boat tools').tap();
+  const detail = player.getByRole('combobox', { name: 'Sea detail' });
+  await detail.selectOption('full');
+  const canvas = player.locator('#view canvas');
+  const original = await canvas.evaluate(el => el.clientWidth);
+  const full = player.locator('#view canvas[width="' + original + '"]');
+  const fast = player.locator('#view canvas[width="' + Math.floor(original * .65) + '"]');
+  await full.waitFor();
+  await detail.selectOption('fast');
+  await fast.waitFor();
+  assert.equal(await canvas.evaluate(el => el.getBoundingClientRect().width), original);
+  await player.getByRole('button', { name: 'Film shot' }).tap();
+  await player.locator('#camera-roll').waitFor();
+  await player.getByText(/Full sea detail for filming/u).waitFor();
+  await full.waitFor();
+  await player.locator('#shot-frame').selectOption('tall');
+  await player.locator('#shot-limit').selectOption('5');
+  await player.locator('#start-shot').tap();
+  await player.locator('#end-shot').waitFor();
+  // Check an actual gameplay frame after the dialog closes.
+  await canvas.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok()))));
+  assert.equal(await canvas.evaluate(el => el.width), original);
+  const preview = player.locator('#shot-preview');
+  await preview.waitFor();
+  await preview.evaluate(video => video.play());
+  assert.deepEqual(await preview.evaluate(video => [video.videoWidth, video.videoHeight]), [720, 1280]);
+  await player.locator('#close-shot').tap();
+  await fast.waitFor();
   await player.getByText('Boat sound off').tap();
   await player.getByText('Boat sound on').waitFor();
   await player.getByText('Bow view').tap();
   await player.getByText('Chase view').waitFor();
   await player.getByText('Leave boat').tap();
   await player.getByText('Fly over').waitFor();
+  await detail.waitFor({ state: 'hidden' });
+  await full.waitFor();
   await player.getByText('Sea rescue', { exact: true }).filter({ visible: true }).tap();
   await player.getByText('Boat tools').tap();
   await player.getByText('Boat sound off').waitFor();

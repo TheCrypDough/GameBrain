@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { promisify } from 'node:util';
 import { advanceLaunch, fitsChannel, guideRescue, launchHull, rescueRun } from '../src/environment/three/launch-physics.mjs';
 import { launchWake, wakeBed, wakeSide } from '../src/environment/three/launch-wake.mjs';
+import { seaDetail } from '../src/environment/three/sea-detail.mjs';
 import { environmentWaves, loadCoastalWaves, loadRegionalWater, sampleEnvironment, sampleRegionalDepth, sampleWater } from '../src/environment-sampler.mjs';
 import { environmentDefaults } from '../src/environment-kit.mjs';
 import { buildCoastalWaveField } from '../src/coastal-wave-field.mjs';
@@ -14,6 +15,39 @@ import { buildRegionalWater } from '../src/regional-water.mjs';
 
 const calm = { windEast: 0, windNorth: 0, currentEast: 0, currentNorth: 0 };
 const flat = () => 0;
+
+test('sea detail waits through short stalls, restores full camera quality, and never lowers a manual full view', () => {
+  const changes = [];
+  const renderer = { getPixelRatio: () => 1.25, setPixelRatio: n => changes.push(n) };
+  const menu = { value: 'auto', options: [{ text: 'Auto' }] };
+  const control = { hidden: true, querySelector: () => menu };
+  let resizes = 0;
+  const detail = seaDetail(renderer, () => resizes++, control);
+  assert.equal(detail(true, false, 0), 280);
+  assert.equal(control.hidden, false);
+  assert.equal(detail(true, false, 2600), 280);
+  for (let i = 1; i < 8; i++) assert.equal(detail(true, false, 2600 + i * 90), 280);
+  assert.deepEqual(changes, []);
+  assert.equal(detail(true, false, 3320), 128);
+  assert.match(menu.options[0].text, /faster/u);
+  assert.equal(detail(true, false, 3336), 128);
+  assert.equal(detail(true, true, 3352), 280);
+  assert.equal(detail(true, true, 3880), 280);
+  assert.equal(detail(true, false, 4000), 128);
+  assert.equal(detail(false, false, 4016), 280);
+  assert.equal(control.hidden, true);
+  assert.equal(menu.options[0].text, 'Auto');
+  assert.equal(detail(true, false, 4032), 280);
+  menu.value = 'full';
+  for (let i = 1; i <= 20; i++) assert.equal(detail(true, false, 4032 + i * 120), 280);
+  menu.value = 'fast';
+  assert.equal(detail(true, false, 7100), 128);
+  menu.value = 'auto';
+  assert.equal(detail(true, false, 7200), 280);
+  const fast = 1.25 * .65;
+  assert.deepEqual(changes, [fast, 1.25, fast, 1.25, fast, 1.25]);
+  assert.equal(resizes, changes.length);
+});
 
 test('six contacts give level trim, pitch in a swell and a bank into turns at different frame rates', () => {
   const run = hz => {

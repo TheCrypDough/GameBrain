@@ -115,7 +115,7 @@ export async function stageThreeEnvironment({ selection, libraryFiles, webBuilds
     const shaders = ['storm-clouds', 'water-surface', 'shore'];
     const modules = shaders.map(name => name + '.mjs');
     const version = await stageThreeFiles(output, [...['index.html', 'player.css', 'scene.mjs', 'landscape.mjs', 'flight-map.mjs', 'flight-course.mjs',
-      'flight-game.mjs', 'weather.mjs', 'live-cloth.mjs', 'garment-fitting.mjs', 'traffic.mjs', 'shot-camera.mjs',
+      'flight-game.mjs', 'weather.mjs', 'sea-detail.mjs', 'live-cloth.mjs', 'garment-fitting.mjs', 'traffic.mjs', 'shot-camera.mjs',
       'camera-move.mjs', 'camera-gltf.mjs', 'shot-path.mjs', 'launch-art.mjs', 'launch-physics.mjs', 'launch-wake.mjs',
       'launch-sound.mjs', 'pilot.mjs']
       .map(name => [new URL(name, template), name]), [new URL('./environment-sampler.mjs', import.meta.url), 'environment-sampler.mjs']], modules);

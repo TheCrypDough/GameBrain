@@ -99,8 +99,9 @@ body[data-pilot] .steer [data-held], body[data-pilot] #reset { background: var(-
 body[data-ride] :is(.steer, #position, #sea, #cloth-state, #view-mode, #cloth-view, #map-open) { display: none; }
 body[data-ride] .timeline { max-width: min(450px, 100%); margin-left: auto; }
 body[data-ride] #ride { background: var(--gold); color: #102324; }
-#angle { font-size: 12px; margin: 0; }
-#angle select, #shot-options select {
+#angle, #sea-detail { font-size: 12px; margin: 0; }
+#sea-detail[hidden] { display: none; }
+#angle select, #sea-detail select, #shot-options select {
   border: 1px solid #749691;
   border-radius: 6px;
   background: #123131;
@@ -109,6 +110,7 @@ body[data-ride] #ride { background: var(--gold); color: #102324; }
   padding-inline: 5px;
   font: inherit;
 }
+#sea-detail select { min-height: 42px; max-width: 100%; }
 [data-film], #review-shot { color: #b9ffea; }
 #camera-roll {
   background: #102526;

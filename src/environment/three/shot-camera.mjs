@@ -108,7 +108,9 @@ export function shotCamera(source, land, profile) {
       ? standalone ? 'Download this silent take before recording another.' :
         'Choose Preview camera take above the player, then Save to Library. A new recording replaces this take.'
       : inTrial() ? 'Recording starts the flight. Steer to begin. Only the game picture is recorded.'
-        : 'Recording plays the weather from here. Change your view as you go. Controls and sound stay out of the shot.');
+        : byId('sea-detail')?.hidden === false
+          ? 'Full sea detail for filming. Steer as you record. Controls and sound stay out of the shot.'
+          : 'Recording plays the weather from here. Change your view as you go. Controls and sound stay out of the shot.');
     if (!dialog.open) dialog.showModal();
     path.setup();
     if (error) note.textContent = error;
@@ -212,7 +214,7 @@ export function shotCamera(source, land, profile) {
     if (link.href) URL.revokeObjectURL(link.href);
   });
 
-  return { pose() {
+  return { get active() { return dialog.open || Boolean(session); }, pose() {
     const pose = path.frame(performance.now());
     if (pose) return { ...pose, aspect: canvas.width / canvas.height };
   }, frame() {
