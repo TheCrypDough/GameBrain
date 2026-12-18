@@ -980,8 +980,15 @@ test('a first play response stays on its exact comparison and only a selected re
     if (process.env.GAMEBRAIN_TEST_FFMPEG) {
       const testPlacement = async (text, positions) => {
         for (const [i, position] of positions.entries()) {
-          const frame = page.frameLocator('iframe.web-player').nth(i);
-          await frame.locator('#action').tap();
+          // The comparison page and each phone player can scroll independently.
+          // Settle both viewports before the touch and verify exactly one move.
+          const player = page.locator('iframe.web-player').nth(i);
+          await player.scrollIntoViewIfNeeded();
+          const frame = player.contentFrame();
+          const action = frame.locator('#action');
+          await action.scrollIntoViewIfNeeded();
+          await action.tap();
+          await frame.locator('#moves').filter({ hasText: /^1$/u }).waitFor({ state: 'attached' });
           await ready(frame);
           await frame.locator('#gb-skip').tap();
           await frame.getByText(text, { exact: true }).waitFor();
