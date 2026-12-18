@@ -237,7 +237,12 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const guideContext = guides.length ? { guides } : {};
     const board = consultation?.panelId && panelPlan(consultation,input.projectDecisions);
     const shortLimit = consultation?.maxWords;
-    const consultationContext = consultation && { project: consultation.project, ...guideContext, canvasBrief: consultation.brief,
+    const replyReview = method && consultation && !board
+      ? sourceReview(role, input.context.instructions, guides, shortLimit) ?? draftReview(role, input.context.instructions, shortLimit) : undefined;
+    // An unnamed screening can use the invitation brief without introducing
+    // a working title or project description. Keep the other context intact.
+    const consultationContext = consultation && { ...(!replyReview?.omitProject && {project:consultation.project}),
+      ...guideContext, canvasBrief: consultation.brief,
       history: input.context.specialistHistory, question: input.context.instructions,
       ...(board && {selectedDirection:board.direction}) };
     const reference = work?.reference && await loadReference(work.reference);
@@ -527,8 +532,6 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       }
       return calculation.read(completeAnswer(result));
     }
-    const replyReview = method && consultation && !board
-      ? sourceReview(role, consultationContext.question, guides) ?? draftReview(role, consultationContext.question) : undefined;
     if (replyReview) request.messages[0].content+='\n'+replyReview.guidance;
     if (replyReview?.format) {
       request.format=replyReview.format;

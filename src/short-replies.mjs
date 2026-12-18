@@ -28,6 +28,12 @@ export async function shortReply({limit, request, complete, completeAnswer, inst
   const [system, context] = request.messages;
   let correction = '';
   const budget = limit ? shortReplyPrompt(limit) : 'Give a shorter complete answer.';
+  const alternative = reason => {
+    // Only fixed Studio text can replace a twice-rejected answer.
+    const fallback=review.fallback;
+    if (fallback && (!limit || replyWords(fallback)<=limit)) return {status:'completed',answer:fallback};
+    throw new Error(reason);
+  };
   for (let attempt=0;attempt<2;attempt++) {
     const result = await complete({ ...request, messages:[{...system,content:system.content+correction},context] });
     if (request.digest !== await installedDigest()) throw new Error('The approved model changed during the specialist reply.');
@@ -48,8 +54,8 @@ export async function shortReply({limit, request, complete, completeAnswer, inst
       } else if (review?.read) {
         const answer=review.read(raw);
         if (!answer) {
-          if (attempt) throw new Error('The specialist couldn’t keep the same speaker through all three lines.');
-          correction=' Check the owner and order again. '+review.guidance;
+          if (attempt) return alternative(review.failure ?? 'The specialist couldn’t keep the same speaker through all three lines.');
+          correction=' The last draft did not match the requested form. '+review.guidance;
           continue;
         }
         reply={status:'completed',answer};
@@ -57,12 +63,7 @@ export async function shortReply({limit, request, complete, completeAnswer, inst
       const {answer} = reply;
       const issue = review?.check(answer);
       if (issue) {
-        if (attempt) {
-          // Use only studio-authored guidance. Never publish rejected prose.
-          const fallback=review.fallback;
-          if (fallback && (!limit || replyWords(fallback)<=limit)) return {status:'completed',answer:fallback};
-          throw new Error('The specialist could not meet a requested condition. '+issue);
-        }
+        if (attempt) return alternative('The specialist could not meet a requested condition. '+(review.failure??issue));
         correction = ' '+issue+(review.format?' Use only the requested JSON.':'');
       } else if (answer.length > 3600) correction = ' The last response was too long.';
       else {

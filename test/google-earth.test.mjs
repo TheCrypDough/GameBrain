@@ -182,3 +182,14 @@ assert not bpy.data.images and not bpy.data.movieclips
   }
   finally { reopened.close(); }
 });
+
+test('the Earth camera page links to independent elevation and city sources with or without Blender',async()=>{
+  const {earthCamerasPage}=await import('../src/studio-pages.mjs');
+  for (const ready of [true,false]) {
+    const html=earthCamerasPage({id:'film',title:'Coast'},ready,[]);
+    assert.match(html,/Don’t reconstruct models/u);
+    assert.match(html,/https:\/\/about\.google\/brand-resource-center\/products-and-services\/geo-guidelines\//u);
+    for(const page of ['terrain','city']) assert.ok(html.includes('href="/studio/projects/film/content/'+page+'"'));
+    assert.equal(html.includes('name="tracking"'),ready);
+  }
+});

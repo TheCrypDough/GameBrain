@@ -32,12 +32,75 @@ function handback(owner,nextDay) {
   return {format,guidance,read};
 }
 
-export function draftReview(role,question) {
+// For a single private invitation, keep the offer separate from the
+// original viewer question. The chosen line can only use a stated day.
+// More complex requests stay with the regular copywriter.
+const silentFilm = /\bsilent (?:film|movie|short|video)\b/iu;
+const privateShowing = /\b(?:private|invite[- ]only)\s+(?:preview|viewing|screening|invit(?:e|ation)|showing)\b/iu;
+const unknownDate = /\b(?:undated|(?:no|without|omit|leave out|avoid|skip|don['’]t mention)\b[^.!?\n]{0,42}\b(?:date|dates|time|schedule)|(?:date|time)\s+(?:(?:is|still) )?(?:unknown|open|undecided|not set|tbd))\b/iu;
+const weekday = /\bon ((?:mon|tues|wednes|thurs|fri|satur|sun)day)\b/iu;
+const calendar = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|(?:this|next|last)\s+(?:week|month|year|weekend|holiday)|(?:at|around|by)\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)|o['’]clock)\b/iu;
+const clock = /\b(?:today|tonight|tomorrow|noon|midnight|this (?:afternoon|evening|morning)|at (?:dusk|dawn|sunset|sunrise)|next (?:week|weekend|month|year)|(?:mon|tues|wednes|thurs|fri|satur|sun)day|tbd|tba|\d{1,2}(?::\d\d|\s*[ap]\.?m\.?|\s+o['’]clock))\b/iu;
+
+function invitationReview(question,limit) {
+  if (!privateShowing.test(question) || calendar.test(question) ||
+      /\b(?:not|without|avoid|no) (?:a |the )?private\b/iu.test(question) ||
+      /\b(?:two|three|several|multiple|variants?|options?|alternatives?|strategy|explain|include|link to|venue|title|project name|our name|project description|(?:do not|don['’]t) invite|translate|translation|write in)\b/iu.test(question)) return;
+  const open=unknownDate.test(question);
+  const day=weekday.exec(question);
+  if ((!open && !day) || (day && (open || /\b(?:not|except|exclude|skip|instead|avoid)\b/iu.test(question))) ||
+      clock.test(question.replace(weekday,''))) return;
+  const when=day?' on '+day[1]:'';
+  const invites=['Join us for a private preview of our silent film',
+    'You’re invited to a private preview of our silent film',
+    'Come to a private screening of our silent film',
+    'We’d love to have you at a private viewing of our silent film'].map(s=>s+when+'.');
+  const oneLine=(limit && limit<19) || /\b(?:(?:a )?(?:single|one|1) (?:short )?(?:line|sentence)|without (?:a )?question|no questions?|do not ask)\b/iu.test(question);
+  const properties={invitation:{type:'string',enum:invites}};
+  if (!oneLine) properties.viewerQuestion={type:'string'};
+  const fields=Object.keys(properties);
+  const format={type:'object',additionalProperties:false,required:fields,properties};
+  const guidance='Return JSON for one private post. Pick one listed invitation.'+(oneLine?' That is the whole post.':
+    ' Write a question for the viewer in at most twelve words. Ask which image or feeling stays with them. Use any feeling they were asked to consider. Address them as you. Stay open-ended. Do not introduce an object, place, name, title or time.');
+  const failure='Keep the invitation private. Omit new dates, times, links and story details.';
+  const check=answer=>{
+    if (oneLine) return invites.includes(answer)?undefined:failure;
+    const prefix=invites.find(line=>answer.startsWith(line+' '));
+    const ask=prefix && answer.slice(prefix.length+1);
+    if (!ask || !/^(?:after|once|what|which|how|when|where|did|does|is|can|could|do|would)\b[^?!.;:\n\r"“”()]*\?$/iu.test(ask) ||
+        calendar.test(ask) || clock.test(ask) || /[\p{N}@#\[\]{}<>/\\]|\b(?:my|mine|audio|sound\w*|hear\w*|listen\w*|voices?|music\w*|score|whisper\w*|noise\w*|echo\w*|rsvp|register|tickets?|free|premiere|stream|online|public|link|bio|click|download|hours?|minutes?)\b/iu.test(ask) ||
+        ask.length>82 || ask.split(/\s+/u).length>12) return failure;
+    // A question about an image can be open-ended. A specific subject
+    // should come from the brief, never from the project title.
+    const detail=/\b(?:the|a|an|this|that)\s+([\p{L}’-]+)/giu;
+    const general=/^(?:image|picture|shot|frame|scene|moment|feeling|detail|emotion|memory|screen|film|film’s|lights|end|story|opening|ending|first|last|final|most|one)$/iu;
+    const supplied=new Set(question.toLowerCase().match(/[\p{L}’-]+/gu));
+    for(const [,word] of ask.matchAll(detail)) {
+      if (!general.test(word) && !supplied.has(word.toLowerCase())) return failure;
+    }
+  };
+  const read=raw=>{
+    let obj;
+    try {obj=JSON.parse(raw);} catch {return;}
+    if (!obj || typeof obj!=='object' || Object.keys(obj).length!==fields.length || !invites.includes(obj.invitation)) return;
+    if (oneLine) return obj.invitation;
+    if (typeof obj.viewerQuestion!=='string'||!obj.viewerQuestion.trim().endsWith('?')) return;
+    return obj.invitation+' '+obj.viewerQuestion.trim();
+  };
+  return {format,guidance,read,check,failure,omitProject:true,
+    fallback:'Studio starter\n\n'+invites[0]+(oneLine?'':' Which image stays with you after the screen goes dark?')};
+}
+
+export function draftReview(role,question,limit) {
   let form;
   const rules=[];
   const rule = (guidance,accept)=>rules.push({guidance,accept});
   if (['screenwriter','film-director','storyboard-artist'].includes(role.id) && noText.test(question) && drafts.test(question)) {
     rule('Use only physical action and gesture. For recognition try a fit, a familiar movement or a matching shape. A viewer must understand from motion alone.', a=>!writing.test(a));
+  }
+  if (role.id==='social-media-specialist' && drafts.test(question) && silentFilm.test(question)) {
+    const invitation=invitationReview(question,limit);
+    if (invitation) return invitation;
   }
   if (role.id==='dialogue-specialist') {
     const raw = lines.exec(question)?.[1].toLowerCase();
@@ -67,7 +130,7 @@ export function draftReview(role,question) {
     rule('Return just one sentence. Omit any header, explanation or next step.',
       a=>!a.includes('\n') && [...sentence.segment(a)].length===1);
   }
-  if (role.id==='social-media-specialist' && drafts.test(question) && /\bsilent (?:film|movie|short|video)\b/iu.test(question)) {
+  if (role.id==='social-media-specialist' && drafts.test(question) && silentFilm.test(question)) {
     rule('Invite someone to a viewing with one concise visual idea and no auditory language. Keep the invitation within the stated audience.',
       a=>!/\b(?:hear (?:a|the|only)|listen (?:for|to)|whisper\w* (?:of|in|through|to)|sound of|creak\w*|music plays)\b/iu.test(a));
   }

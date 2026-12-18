@@ -165,3 +165,91 @@ test('a release suggestion cannot turn an explicit playback pass into a failure'
   const fact=sourceReview(findSpecialist('documentation-researcher'),'What manual would I start from?');
   assert.ok(fact.check('Look up the Ocean Road Developer Manual.'));
 });
+
+test('a private screening keeps an original invitation and viewer question without implying a schedule or a public link',async t=>{
+  const {calls,ask,thread}=await room(t);
+  const role='social-media-specialist';
+  const message='Draft a post for a private preview of our silent film. No public URL or release date.';
+  const invite='You’re invited to a private preview of our silent film.';
+  const viewerQuestion='After the lights come up, which image follows you home?';
+  const draft= (invitation,viewer=viewerQuestion)=>JSON.stringify({invitation,viewerQuestion:viewer});
+  const good=draft(invite);
+  const review=draftReview(findSpecialist(role),message);
+  assert.equal(review.read(good),invite+' '+viewerQuestion);
+  for(const bad of ['{}','not JSON',draft('Open to everyone!'),draft(invite,'See it on Monday.'),
+    draft(invite+'\nMore.'),draft(invite,' '),JSON.stringify({...JSON.parse(good),other:'press'})]) {
+    assert.equal(review.read(bad),undefined);
+  }
+  for(const phrase of ['at 8 PM', 'on Saturday', 'tonight', 'at midnight','Jan 5','on March fifth',
+    'with music', 'online','at https://example.org/film','RSVP here','[date]','for free']) {
+    assert.ok(review.check(invite.slice(0,-1)+' '+phrase+'. '+viewerQuestion),phrase);
+  }
+  for (const ask of ['What will you see at six?', 'Which scene draws you in on March fifth?',
+    'What are your thoughts on Friday?', 'Do you remember tomorrow’s meeting?']) assert.ok(review.check(invite+' '+ask),ask);
+  assert.ok(review.check(invite+' What did you see in the water scene?'));
+  const named=draftReview(findSpecialist(role),message+' The water scene comes last.');
+  assert.equal(named.check(invite+' What did you see in the water scene?'),undefined);
+  const day=draftReview(findSpecialist(role),'Write an invite for a private showing of a silent film on Friday.');
+  assert.ok(day.format.properties.invitation.enum.every(line=>line.endsWith('on Friday.')));
+  assert.equal(day.read(good),undefined);
+  assert.equal((await ask(role,message+' Under 16 words.',JSON.stringify({invitation:invite}))).answer,invite);
+  const old=draft(invite.slice(0,-1)+' at 7:15 pm.');
+  const reply=await ask(role,message,old,good);
+  assert.equal(reply.answer,invite+' '+viewerQuestion);
+  assert.equal(calls[0].structured,true);
+  assert.deepEqual(calls[0].format,review.format);
+  assert.equal(JSON.parse(calls[0].messages[1].content).project,undefined);
+  assert.equal(JSON.parse(calls[0].messages[1].content).question,message);
+  assert.deepEqual(calls[0].messages[1],calls[1].messages[1]);
+  assert.ok(!JSON.stringify(calls[1].messages).includes('7:15 pm'));
+  const draftOnly=await ask(role,message,old,old);
+  assert.match(draftOnly.answer,/^Studio starter\n\n/u);
+  assert.doesNotMatch(draftOnly.answer,/7:15|https?:|tonight/u);
+  assert.ok(thread(role).every(row=>!row.answer?.includes('7:15')));
+  const limited=await ask(role,message+' Under 6 words.',old,'{}');
+  assert.equal(thread(role).at(-1).run_state,'failed');
+  assert.doesNotMatch(limited.answer,/7:15|speaker|Studio starter/u);
+  for(const request of [
+    'Draft a post for the private preview of my silent film on Friday. No release date yet.',
+    'Compose three options for a private viewing of our silent short without dates.',
+    'Write a post for a public screening of the silent film. No date.',
+    'Write a public invitation for our silent movie. No private screening. No date.',
+    'Write a private invitation for our silent movie on May fifth. No time set.',
+    'Draft an invitation to a music festival. No date.'
+  ]) assert.equal(draftReview(findSpecialist(role),request)?.format,undefined);
+});
+
+test('a viewing reference cannot become a source of editable city and terrain assets',async t=>{
+  const {ask,calls}=await room(t);
+  const role='geospatial-mapping-specialist';
+  const message='What reference can I use for a walkable town in Google Earth?';
+  const review=sourceReview(findSpecialist(role),message);
+  const choices=q=>sourceReview(findSpecialist(role),q).format.properties.firstCheck.enum;
+  assert.deepEqual(choices(message),['registration','routes']);
+  assert.deepEqual(choices('Can I use Google Earth as a source for terrain?'),['registration','heights']);
+  assert.deepEqual(choices('May I extract a 3D model from Google Earth for my film shot?'),['registration','camera']);
+  assert.equal(review.read(JSON.stringify({firstCheck:'camera'})),undefined);
+  const good=JSON.stringify({firstCheck:'routes'});
+  const bad=JSON.stringify({firstCheck:'extract',text:'Everything is publicly licensed.'});
+  const result=await ask(role,message,bad,good);
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[0].messages[1],calls[1].messages[1]);
+  assert.doesNotMatch(JSON.stringify(calls[1]),/publicly licensed/u);
+  assert.match(result.answer,/Do not reconstruct/u);
+  assert.match(result.answer,/terrain/u);
+  assert.match(result.answer,/licensed GeoJSON/u);
+  assert.match(result.answer,/entrance/u);
+  assert.doesNotMatch(result.answer,/publicly licensed/u);
+  assert.notEqual(review.read(JSON.stringify({firstCheck:'heights'})),result.answer);
+  for(const value of [null,{firstCheck:'__proto__'},{firstCheck:'camera',bad:true},'registration',{}])
+    assert.equal(review.read(JSON.stringify(value)),undefined);
+  const fallback=await ask('terrain-generation-specialist',message,bad,bad);
+  assert.match(fallback.answer,/3DEP/u);
+  const short=await ask(role,message+' Under 12 words.','Extract geometry from the Earth view.','Use separately licensed building outlines and elevation data.');
+  assert.equal(short.answer,'Use separately licensed building outlines and elevation data.');
+  for (const q of ['Which focal length does my Earth Studio camera have?','Why do my terrain tiles disagree at the edge?',
+    'I already have my own terrain. How can I debug an offset when I use Google Earth Studio?']) {
+    assert.equal(sourceReview(findSpecialist(role),q)?.format,undefined);
+  }
+  assert.equal(sourceReview(findSpecialist('screenwriter'),message),undefined);
+});

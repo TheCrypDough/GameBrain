@@ -52,11 +52,53 @@ function releaseReview(question) {
   };
 }
 
-export function sourceReview(role, question, guides = []) {
+// Earth Studio can supply a shot path. The editable world has separate
+// inputs. A language model may select an alignment check, not invent a
+// license, extraction procedure, asset URL or successful import.
+const mappingRoles = new Set(['geospatial-mapping-specialist','terrain-generation-specialist',
+  'city-generation-specialist','environment-simulation-lead','world-model-and-backdrop-specialist']);
+const groundChecks = {
+  registration:'Record the map projection, elevation reference and units. Match three known points across the site. Check a fourth landmark separately and measure the error in metres.',
+  heights:'Compare one known elevation and the samples on both sides of a tile seam. Check the vertical reference and units before adding any offset.',
+  routes:'Trace a walking route from the street to an entrance. Inspect curb height, slope and collision on a small test block first.',
+  camera:'In Blender, check the lens, timing and first and last frames against your camera notes. Keep the shot separate from the editable map.'
+};
+const earthScope = 'Use Google Earth as a viewing reference. Do not reconstruct a 3D model or take textures from its imagery or output. '+
+  'For a shot, Content Studio imports Earth Studio camera tracking JSON into Blender. A camera path is separate from the terrain.';
+const separateLayers = 'Use elevation data with suitable rights for the ground, such as a USGS 3DEP tile where available. For buildings, supply separately licensed GeoJSON footprints or generate an original district. Check the source, permitted use and attribution for every layer.';
+const sourceQuestion = /\b(?:source\w*|references?|allowed|reuse|licen[cs]\w*|copy|extract\w*|capture\w*|derive\w*|reconstruct\w*|bring|scrape|obtain|take|rights|permission\w*|download)\b|\b(?:use|get|import|pull|build|make|create)\b[^.!?\n]{0,65}\b(?:google earth|earth studio)\b|\b(?:google earth|earth studio)\b[^.!?\n]{0,60}\b(?:use|get|import|pull|build|make|create)\b/iu;
+const planning = /\b(?:terrain|elevation|heights?|cities|city|buildings?|streets?|town|walkable|3d (?:map|model|mesh|scene|print)|landscape|footprints?|reconstruct\w*|mesh(?:es)?|texture\w*|extract\w*|geometry)\b/iu;
+function earthSourceReview(role,question) {
+  if (!mappingRoles.has(role.id) || !/\b(?:google earth|earth studio)\b/iu.test(question) ||
+      !planning.test(question) || !sourceQuestion.test(question)) return;
+  // Keep technical questions about existing inputs in the conversation.
+  if (/\b(?:debug|troubleshoot|diagnose|my own|already have|already imported|tile seam|wrong height|offset|my (?:geojson|dem|terrain|heightmap|mesh)|projection error)\b/iu.test(question) &&
+      !/\b(?:permission\w*|rights|extract\w*|copy|scrape|allowed|licen[cs]\w*)\b/iu.test(question)) return;
+  const values=['registration'];
+  if (/\b(?:terrain|elevation|landscape|mountains?|heights?|ground|hills?)\b/iu.test(question)) values.push('heights');
+  if (/\b(?:walk\w*|streets?|entrances?|cities|city|town|buildings?|footprints?|routes?)\b/iu.test(question)) values.push('routes');
+  if (/\b(?:shot|camera|lens|footage|video|film|blender|track\w*)\b/iu.test(question)) values.push('camera');
+  if (values.length===1) values.push('heights');
+  const format={type:'object',additionalProperties:false,required:['firstCheck'],
+    properties:{firstCheck:{type:'string',enum:values}}};
+  const guidance='Select one listed firstCheck. Prefer routes for walking, heights for terrain seams and camera for shot planning. Use registration for coordinate alignment. Return only JSON.';
+  return {format,guidance,check:()=>undefined,failure:'Choose an alignment check for the separate terrain or camera.',
+    read(raw){
+      let data;
+      try {data=JSON.parse(raw);} catch {return;}
+      if (!data || typeof data!=='object' || Object.keys(data).length!==1 || !values.includes(data.firstCheck)) return;
+      return earthScope+'\n\n'+separateLayers+'\n\n'+groundChecks[data.firstCheck];
+    },
+    fallback:earthScope+'\n\n'+separateLayers};
+}
+
+export function sourceReview(role, question, guides = [], limit) {
+  const earth=earthSourceReview(role,question);
+  if (earth && !limit) return earth;
   if (['release-distribution-lead','publishing-coordinator'].includes(role.id) &&
     /\b(?:send|share|preview|ship|publish|release|distribute)\w*\b/iu.test(question)) return releaseReview(question);
   const focus = subjects.get(role.id);
-  if (!focus && !researchReference(role)) return;
+  if (!focus && !researchReference(role) && !earth) return;
   // No previous assistant text, pinned filenames, examples or private project
   // metadata count as support for a new factual reference.
   const excerpts = [question, ...guides.map(g=>g.text)];
@@ -72,14 +114,17 @@ export function sourceReview(role, question, guides = []) {
   const guidance = 'This private question has no web search or running tools. Give advice or a plan. ' +
     'Use the project title only for the project. A manual title or patch name needs its own source. ' +
     'Cite a link, date or release only if written in this question or the attached guide text. Treat those references as supplied and unverified.' +
-    (focus ? ' '+focus : '');
+    (focus ? ' '+focus : '')+(earth?' '+earthScope+' '+separateLayers:'');
   const check = answer => {
+    if (earth && (!/\b(?:independent\w*|separate\w*|licen[cs]\w*|3DEP)\b/iu.test(answer) ||
+        /\b(?:extract\w*|capture\w*|download\w*|reconstruct\w*|trac(?:e|ing)|public(?:ly)? licensed)\b/iu.test(answer)))
+      return 'Choose independent sources. Keep Google Earth for viewing and use separate licensed data for terrain.';
     if (firsthand.test(answer)) return 'Describe a proposed check. You did not run a test, view media or visit a site.';
     if (references.some(pat=>unsupported(answer,pat))) return 'Drop unsupplied links, release numbers and dates. Say which source to request and how to test the claim.';
     if (focus && [titleClaim,credit,...directClaims].some(pat=>unsupported(answer,pat))) {
       return 'Omit unsupported credits, source labels and attributions. Give a specific search or comparison plan.';
     }
   };
-  const fallback = 'I couldn’t support a specific reference with the material supplied. Here is a way to check.\n\n'+roleSkill(role.id).steps.join(' ');
+  const fallback = earth ? earth.fallback : 'I couldn’t support a specific reference with the material supplied. Here is a way to check.\n\n'+roleSkill(role.id).steps.join(' ');
   return {guidance, check, fallback};
 }
