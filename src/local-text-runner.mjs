@@ -18,6 +18,8 @@ import { releaseGuard } from './skill-release.mjs';
 import { sourceReview } from './skill-sources.mjs';
 import { skillCalculation } from './skill-calculation.mjs';
 import { councilSkillIds, skillAdvice } from './role-skills.mjs';
+import { assertSubscriptionScope } from './subscriptions/registry.mjs';
+import { isSubscription, ProviderError } from './subscriptions/host.mjs';
 import { panelPlan } from './panel-pair.mjs';
 import { shortReplyPrompt, shortReply } from './short-replies.mjs';
 import { listeningTask } from './effect-review.mjs';
@@ -120,13 +122,28 @@ const roles = [
 ];
 export const localTextSpecialists = roles.map(({ id, name, actions }) => ({ id, name, actions }));
 
-export function createLocalTextRunner({ jobs, backend, visionBackend, roleBackends = new Map(), loadQaFrame, loadArtImage, loadReference, webBuilds, clock = Date.now }) {
+export function createLocalTextRunner({ jobs, backend, visionBackend, roleBackends = new Map(), subscriptions, loadQaFrame, loadArtImage, loadReference, webBuilds, clock = Date.now }) {
+  const localChoices = [...roleBackends].map(([id, selected]) => ({ id, provider: selected.provider, model: selected.model }));
+  if (localChoices.some(choice=>/^sub-[0-9a-f]{24}$/u.test(choice.id) || isSubscription(choice.provider)))
+    throw new Error('Use a distinct local name and provider for each local role model.');
+  const available = () => [...localChoices,...(subscriptions?.options() ?? [])];
   async function perform(job) {
     const input = job.input;
     const art = input.artInspection;
-    const selected = input.qaPlanning?.visual || art || input.editInspection ? visionBackend : input.modelOptionId ? roleBackends.get(input.modelOptionId) : backend;
+    const online = isSubscription(input.provider);
+    assertSubscriptionScope(input,job.action);
+    const selected = online ? subscriptions?.get(input.modelOptionId)
+      : input.qaPlanning?.visual || art || input.editInspection ? visionBackend : input.modelOptionId ? roleBackends.get(input.modelOptionId) : backend;
+    if (online && (!selected || selected.provider!==input.provider || selected.model!==input.model || selected.digest!==input.digest))
+      throw new ProviderError('changed');
     if (!selected) throw new Error('The approved local model is unavailable on this Studio host.');
-    const { provider, model, installedDigest, complete } = selected;
+    const { provider, model, installedDigest } = selected;
+    let submitted = false;
+    const complete = online ? async request => {
+      if (submitted) throw new ProviderError('repeat');
+      submitted = true;
+      return selected.complete(request);
+    } : selected.complete;
     const assignment = roles.find(item => item.id === input.agentId && item.actions.includes(job.action));
     if (!assignment || (input.provider ?? 'ollama') !== provider || input.model !== model || input.digest !== await installedDigest()) {
       throw new Error('The approved local model or assignment changed. Draft a new mission with the current specialist.');
@@ -754,12 +771,15 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
   const visionModelRef = async () => ({ provider: visionBackend.provider, model: visionBackend.model, digest: await visionBackend.installedDigest() });
   return {
     ...worker,
-    async ready() { await backend.installedDigest(); return true; },
+    async ready() { if (!backend) return false; await backend.installedDigest(); return true; },
+    hasDefault: Boolean(backend),
+    subscriptions,
     async defaultModel() {
       return { provider: backend.provider, model: backend.model, digest: await backend.installedDigest() };
     },
-    roleModelOptions: [...roleBackends].map(([id, selected]) => ({ id, provider: selected.provider, model: selected.model })),
+    get roleModelOptions() { return available(); },
     async roleModel(id) {
+      if (subscriptions?.get(id)) return subscriptions.verifyChoice(id);
       const selected = roleBackends.get(id);
       if (!selected) throw new Error('Choose a configured local model for this specialist.');
       const { model, provider } = selected;
@@ -786,6 +806,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         (request.input?.qaPlanning?.visual ? request.input.qaPlanning.modelRef : null);
       const chosen = visual ? null : request.input?.specialistModel;
       const modelRef = visual ?? (chosen && { modelOptionId: chosen.id, model: chosen.model, provider: chosen.provider, digest: chosen.digest });
+      if (!existing && !modelRef && !backend) throw new Error('Choose a text model for this role in Studio team before starting a mission.');
       const input = existing?.input ?? { agentId,
         ...(modelRef ?? { provider: backend.provider, model: backend.model, digest: await backend.installedDigest() }), context,
         leadReview: request.input?.leadReview, consultation: request.input?.consultation, council: request.input?.council,

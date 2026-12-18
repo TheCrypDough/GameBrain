@@ -47,7 +47,9 @@ import { canCheckDesktopRecipe, desktopRecipeStartupAssignment, desktopStartupMa
 import { androidStartupSpecialist, androidStartupTarget, canRunAndroidStartup } from './android-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
-import { councilSkillIds, roleSkill } from './role-skills.mjs';
+import { councilSkillIds, roleSkill, skillPlanningWork } from './role-skills.mjs';
+import { isSubscription, ProviderError } from './subscriptions/host.mjs';
+import { assertSubscriptionScope } from './subscriptions/registry.mjs';
 import { canConveneCouncil, councilScorePairs, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { selectedReply } from './crew-clarification.mjs';
@@ -185,8 +187,6 @@ export const missionSchema = `
   PRAGMA user_version = 2;
 `;
 
-const planningFields = new Set(['roleId', 'project', 'brief', 'gameDesign', 'reference', 'canvasSource', 'crew',
-  'creatorHandoff', 'leadPerspective', 'leadCues', 'delegatedTask', 'playtest']);
 const requestWindow = 23 * 60 * 60 * 1000;
 const leaseDuration = 60_000;
 const now = () => new Date().toISOString();
@@ -465,6 +465,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           WHEN 'openbot-ollama' THEN 'OpenBot transport / Ollama'
           WHEN 'openbot-omarchy' THEN 'OpenBot transport / Omarchy'
           WHEN 'openbot-lm-studio' THEN 'OpenBot transport / LM Studio'
+          WHEN 'codex' THEN 'ChatGPT / Codex'
+          WHEN 'claude' THEN 'Claude Code'
+          WHEN 'antigravity' THEN 'Google / Antigravity'
           ELSE 'Ollama'
         END AS model_provider,
         json_extract(j.result, '$.tuning') AS tuning_proposal, json_extract(j.result, '$.sourceChange') AS source_change, j.workspace AS proposal_workspace,
@@ -1099,7 +1102,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (data.consultation && !data.consultation.panelId) role = data.consultation.roleId;
       const work = data.specialistWork;
       if (work && !data.artInspection && !data.editInspection && !data.qaPlanning && !data.canvasReplyPlan &&
-          Object.keys(work).every(key => planningFields.has(key))) role = work.roleId;
+          skillPlanningWork(work)) role = work.roleId;
     }
     return roleSkill(role)?.pin;
   }
@@ -1107,6 +1110,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   function insertTask(missionId, position, input, metadata = null) {
     const specialistSkill = assignedSkill(input.agentId, metadata);
     const settings = specialistSkill ? { ...metadata, specialistSkill } : metadata;
+    const provider=settings?.specialistModel?.provider;
+    if (isSubscription(provider)) {
+      try { assertSubscriptionScope({...settings,provider}, input.action); }
+      catch (error) {
+        if (error instanceof ProviderError) throw new StudioError(error.message,409);
+        throw error;
+      }
+    }
     const id = randomUUID();
     db.prepare(`INSERT INTO mission_task (id, mission_id, position, specialist, agent_id, action, instructions, input)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)

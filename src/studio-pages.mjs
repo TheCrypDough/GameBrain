@@ -65,6 +65,7 @@ import { opinionContext, opinionLink, opinionPreview, skillExercises } from './o
 import { practicePage, relatedPractice } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
 import { studioTeam } from './team-directory.mjs';
+import { providerContent, clientName, consent, privacy } from './subscriptions/page.mjs';
 import { originNote } from './story-edit-page.mjs';
 import { continuityReport } from './story-check-page.mjs';
 import { inputMethods } from './control-measure.mjs';
@@ -7822,22 +7823,33 @@ function specialistGuidePanel(path, { active, available }) {
 }
 
 function specialistModelName({ provider, model }) {
+  if (clientName(provider)) return clientName(provider)+' · '+model;
   const throughOpenBot = provider.startsWith('openbot-');
   const type = throughOpenBot ? provider.slice('openbot-'.length) : provider;
   return `${throughOpenBot ? 'OpenBot / ' : ''}${modelTrialProviders[type] ?? type} · ${model}`;
 }
 
+export function providerPage(project,context) {
+  return layout('Providers & models',providerContent(project,context,specialistModelName,e),'studio');
+}
+
 function specialistModelPanel(path, selection) {
-  const { selected, options: available } = selection;
+  const { selected, options: available, stamp, requiresChoice } = selection;
   if (!available.length && !selected) return '';
-  const choices = { '': 'Studio default', ...Object.fromEntries(available.map(model => [model.id, specialistModelName(model)])) };
-  if (selected && !Object.hasOwn(choices, selected.id)) choices[selected.id] = `${specialistModelName(selected)} · unavailable`;
+  const choices = { '': requiresChoice?'Unassigned':'Studio default', ...Object.fromEntries(available.map(model => [model.id, specialistModelName(model)])) };
+  const missing=selected && !available.some(m=>m.id===selected.id && m.provider===selected.provider && m.model===selected.model);
+  if (missing) choices[selected.id] = `${specialistModelName(selected)} · unavailable`;
+  const online=available.some(m=>clientName(m.provider));
+  const providers=path.slice(0,path.lastIndexOf('/team/'))+'/providers';
   return `<details class="panel" id="specialist-model"${selected ? ' open' : ''}>
     <summary>Specialist model</summary>
-    ${selected ? `<p>${e(specialistModelName(selected))}</p><p class="muted">Model SHA-256 <code class="preview-hash">${e(selected.digest).replace(/([a-f0-9]{16})(?=[a-f0-9])/giu, '$1<wbr>')}</code></p>` : ''}
+    ${selected ? `<p>${e(specialistModelName(selected))}${missing?' · unavailable':''}</p><p class="muted">${clientName(selected.provider)?'Connection fingerprint':'Model SHA-256'} <code class="preview-hash">${e(selected.digest).replace(/([a-f0-9]{16})(?=[a-f0-9])/giu, '$1<wbr>')}</code></p>` : ''}
     <form method="post" action="${path}/model">
+      ${stamp?`<input type="hidden" name="stamp" value="${e(stamp)}">`:''}
       <label>Text model<select name="modelId">${options(choices, selected?.id ?? '')}</select></label>
-      <p class="muted">New questions and planning assignments use this selection.</p>
+      <p class="muted">New questions and planning assignments use this selection. <a href="${providers}">Providers &amp; models</a></p>
+      ${online?`<details${clientName(selected?.provider)?' open':''}><summary>What a subscription receives</summary><p>${privacy}</p></details>
+        <label class="provider-consent"><input type="checkbox" name="allow" value="yes">For a subscription only. ${consent}</label>`:''}
       <button class="quiet">Save specialist model</button>
     </form></details>`;
 }
@@ -8129,6 +8141,7 @@ export function specialistConversationPage(project, role, history, scope, guides
           return `<li id="${anchor}"><header class="row"><strong>You</strong>
             <time datetime="${e(message.created_at)}">${e(formatPostTime.format(new Date(message.created_at)))}</time></header>
             <p class="prose">${e(message.body)}</p>
+            ${message.model_name?`<p class="muted">Assigned to ${e(specialistModelName({provider:message.model_provider,model:message.model_name}))}</p>`:''}
             ${opinionContext(base, message, e)}
             ${finished ? `<div class="review"><strong>${e(role.name)}</strong><p class="prose">${e(message.answer)}</p>
               ${role.id==='score-composer' && message.skill_inputs ? listenToMotif(path,message) : ''}
@@ -8149,6 +8162,8 @@ export function specialistConversationPage(project, role, history, scope, guides
         ? `<p><a class="quiet" href="${path}">Refresh replies</a></p>` : ''}
       ${canConsultSpecialists(scope) ? `<form id="ask-specialist" class="conversation-composer" method="post" action="${path}">
         <input type="hidden" name="id" value="${randomUUID()}">
+        ${clientName(modelSelection?.selected?.provider)?`<input type="hidden" name="connection" value="${e(modelSelection.selected.digest)}">
+          <p class="provider-destination">This question goes to ${e(specialistModelName(modelSelection.selected))}. <a href="#specialist-model">Change</a></p>`:''}
         ${history.panels?.length ? `<div id="board-question">
           <label>Two storyboard panels<select name="panel">
             <option value="">Automatic for a pair request</option>

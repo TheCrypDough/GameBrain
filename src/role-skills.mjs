@@ -11,6 +11,11 @@ export const councilSkillIds = Object.freeze({
   improvement: 'improvement-council'
 });
 const seatIds = new Set(Object.values(councilSkillIds));
+const planningFields = new Set(['roleId', 'project', 'brief', 'gameDesign', 'reference', 'canvasSource', 'crew',
+  'creatorHandoff', 'leadPerspective', 'leadCues', 'delegatedTask', 'playtest']);
+export function skillPlanningWork(work) {
+  return Boolean(work?.roleId) && Object.keys(work).every(key=>planningFields.has(key));
+}
 const cache = new Map();
 const headings = ['Purpose', 'Prerequisites', 'Instructions', 'Examples', 'Validation', 'Troubleshooting', 'Limitations', 'Handoff'];
 

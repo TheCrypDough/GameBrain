@@ -13,9 +13,10 @@ import { desktopStartupSpecialist } from './desktop-startup.mjs';
 import { androidStartupSpecialist } from './android-startup.mjs';
 import { ffmpegSpecialist } from './film-runner.mjs';
 import { filmAssemblySpecialist } from './playable-film.mjs';
-import { roundtableSeat, studioLead } from './lead-review.mjs';
+import { leadReviewTeam, roundtableSeat, studioLead } from './lead-review.mjs';
 import { validateShortlist } from './source-coordinator.mjs';
 import { localTextSpecialists } from './local-text-runner.mjs';
+import { isSubscription, ProviderError } from './subscriptions/host.mjs';
 import { councilSeats, councilSpecialist } from './review-council.mjs';
 import { sourceSpecialist } from './source-review.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
@@ -258,7 +259,9 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
         ...(motionbricksReady ? [motionbricksSpecialist] : []),
         ...(nedoRunner ? [nedoSpecialist] : []),
         ...(genieReady ? [genieSpecialist] : []),
-        ...(localModel ? localTextSpecialists : []), ...(browserBuild ? [browserBuildSpecialist] : []), ...(browserQaReady ? [browserQaSpecialist] : []),
+        ...(localModel ? localTextSpecialists : localText?.subscriptions?.options().length
+          ? localTextSpecialists.filter(s=>s.id===specialistConsultant.id || leadReviewTeam.some(r=>r.id===s.id)) : []),
+        ...(browserBuild ? [browserBuildSpecialist] : []), ...(browserQaReady ? [browserQaSpecialist] : []),
         ...(modelTrial ? [modelTrialSpecialist] : []),
         ...(filmAssembly ? [filmAssemblySpecialist] : []),
         ...(desktopStartup ? [desktopStartupSpecialist] : []),
@@ -273,7 +276,10 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       return editor.draft(workspace, options);
     },
     browserBuildConfigured: Boolean(browserBuild),
-    localTextConfigured: Boolean(localText),
+    localTextConfigured: Boolean(localText && localText.hasDefault!==false),
+    get specialistTextConfigured() {
+      return Boolean(localText && (localText.hasDefault!==false || localText.roleModelOptions?.length));
+    },
     browserQaConfigured: Boolean(browserQa),
     playerConfigured: Boolean(browserQa?.canPlay && modelTrial),
     visionPlayer: localText?.canPlanCanvas && browserQa?.visionPlayer,
@@ -378,10 +384,17 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       catch { throw new StudioError('Start the local reader before drafting the clue review.', 409); }
     },
     specialistModelOptions() { return localText?.roleModelOptions ?? []; },
+    subscriptionClients() { return localText?.subscriptions?.status() ?? []; },
+    async refreshSubscription(provider) {
+      if (!isSubscription(provider) || !localText?.subscriptions) throw new StudioError('Choose an enabled client on the Studio host.');
+      try { await localText.subscriptions.refresh(provider); }
+      catch (error) { throw new StudioError(error instanceof ProviderError ? error.message : 'Check the client on this host.',409); }
+    },
+    needsRoleModel: localText?.hasDefault===false,
     async specialistModel(id) {
-      if (!localText?.roleModelOptions?.some(option => option.id === id)) throw new StudioError('Choose a configured local model for this specialist.');
+      if (!localText?.roleModelOptions?.some(option => option.id === id)) throw new StudioError('Choose a configured model for this specialist.');
       try { return await localText.roleModel(id); }
-      catch { throw new StudioError('Start the selected local model before saving this role setting.', 409); }
+      catch (error) { throw new StudioError(error instanceof ProviderError ? error.message : 'Start the selected local model before saving this role setting.',409); }
     },
     draftVoice(input, scriptSource) {
       if (!voice) throw new StudioError('Voice rendering is unavailable on this host.', 409);

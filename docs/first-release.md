@@ -3273,6 +3273,8 @@ At 390 CSS pixels, Windows Chrome added a guide to the NPC Writer from the Team 
 
 ### Specialist model selection
 
+For signed-in provider selection and current verification limits, use [Specialist accounts](production-connections.md#specialist-accounts). The local settings and measurements below describe the earlier local workflow.
+
 Each project can give a named specialist, department lead or studio leader its own configured local Ollama, LM Studio or Omarchy text model. New questions, named Plan assignments and leadership reviews capture the selected provider, model and fingerprint. The selection follows the Studio text transport setting. The worker checks the saved digest before sending the task. If the configured model changed, reopen the role setting before drafting new work. Review visual tasks through their selected vision worker.
 
 Windows Chrome at 390 CSS pixels selected a model for the NPC Writer. Two fixture model instances received the questions drafted for them, and an unbound role and another project used the Studio default. The test also covers a named assignment, the Producer’s leadership task, model drift before dispatch and persistence. Live inference from this role selection and native Omarchy verification remain open. [Specialist model tests](../test/specialist-conversations.test.mjs)

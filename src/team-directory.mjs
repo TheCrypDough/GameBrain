@@ -77,7 +77,7 @@ export function studioTeam(project, query, context, e) {
   return renderTeam(project, query, context, e);
 }
 
-function renderTeam(project, query, { scope, enabled, latest, history }, e) {
+function renderTeam(project, query, { scope, enabled, latest, history, clients }, e) {
   const portable=project===null;
   const base=portable?'':'/studio/projects/'+project.id;
   const path=portable?'#team-directory':base+'/team';
@@ -92,7 +92,7 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
     const {id,name,focus}=role;
     const info=activity.get(id);
     const aliases=roleAliases(role);
-    const signals=[info?.questions && info.questions+(info.questions===1?' question':' questions'),
+    const signals=[!portable && clients?.[id] && e(clients[id]), info?.questions && info.questions+(info.questions===1?' question':' questions'),
       info?.guides && info.guides+(info.guides===1?' guide':' guides')].filter(Boolean);
     return `<li data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''}${aliases?` data-terms="${e(aliases)}"`:''}>
       <div>${portable?`<b>${e(name)}</b>`:`<a data-name href="${path}/${id}">${e(name)}</a>`}
@@ -125,7 +125,8 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
     </div>${portable?`<div class="cp-intro"><h2>Plan a handoff offline</h2>
       <p>Try a starting team or choose your own crew. Follow their handoffs, then save the lineup to use in Studio.</p></div>`:`<nav aria-label="Project">
       <a href="${base}/canvas">Live Canvas</a>
-      <a href="${base}/characters">Characters</a>
+      <a href="${base}/providers">Providers &amp; models</a>
+      <a href="${base}/characters">Live characters</a>
       <a href="${base}/tools">Find open source tools</a>
       <a href="/studio/crew-planner.html" download>Download offline planner ↓</a>
     </nav>`}</header>
@@ -227,13 +228,13 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
             <label>Film cue<input name="filmCue" required maxlength="72" placeholder="At the second bell"></label>
             <label>Player action<input name="playCue" required maxlength="72" placeholder="Only when I look behind me"></label>
           </fieldset>
-          <p class="tr-disclosure">The brief and replies stay in the project conversation. Saved decisions and guides apply.</p>
+          <p class="tr-disclosure">${clients?`Roles with subscription models can send the brief, decisions, guides and earlier replies to their services. <a href="${base}/providers">Review assignments</a> before starting.`:'The project conversation records the brief and replies. Saved decisions and guides apply.'}</p>
           <div id="team-permission">${enabled?`<button id="team-send" type="submit" disabled>${auto?'Start crew now':'Draft mission'}</button>
             <small>${auto?'Scoped YOLO starts this planning mission immediately.':'Review the draft and approve it before anyone starts.'}</small>`:''}</div>
         </form>`}
         <p id="team-alert" role="status"></p>
         ${portable?'':`<div class="tr-setup" id="team-setup"${enabled?' hidden':''}>
-          <p><a href="${base}/missions?agents=1#scope" target="_blank" rel="noopener">Configure specialist conversations ↗</a> to send this brief using a local text model.</p>
+          <p><a href="${base}/missions?agents=1#scope" target="_blank" rel="noopener">Configure specialist conversations ↗</a> to send this brief using the assigned text models.</p>
           <button type="button" id="team-check" data-js hidden>Check permissions again</button>
         </div>`}
         ${recent?`<details class="tr-recent"><summary>Previous handoffs</summary><ol>${recent}</ol>

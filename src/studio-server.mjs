@@ -97,6 +97,11 @@ import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model
 import { sceneRoles } from './scene-team.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
+import { subscriptionRegistry } from './subscriptions/registry.mjs';
+import { isSubscription, launchClients } from './subscriptions/host.mjs';
+import { confirmedModel, reviewAssignment } from './subscriptions/routing.mjs';
+import { clientAssignments } from './subscriptions/page.mjs';
+import { providerPage } from './studio-pages.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
@@ -286,6 +291,7 @@ const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
 const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea(/rehearse)?$`);
 const teamDiscussionRoute = new RegExp(`^/studio/projects/(${uuid})/team-discussion$`);
+const providersRoute = new RegExp(`^/studio/projects/(${uuid})/providers(?:/(refresh|review|save))?$`);
 const storyEditorRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/story$`);
 const cinematicRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/cinematics(/returns)?$`);
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|experience|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
@@ -492,11 +498,15 @@ function scopedAssignments(runner, agents, scope, productionPipeline = false, ta
 }
 
 async function askCanvas(runner, store, projectId, fields, source, meeting) {
-  if (typeof runner.validateTask !== 'function' || runner.localTextConfigured === false) {
-    throw new StudioError('Start Studio with a configured local text model.', 409);
+  if (typeof runner.validateTask !== 'function' || (runner.specialistTextConfigured ?? runner.localTextConfigured) === false) {
+    throw new StudioError('Connect a text model in Studio team before asking the team.', 409);
   }
   const scope = meeting?.initial ?? store.missions.scope(projectId);
   const roleIds = Object.keys(fields).filter(name => name.startsWith('role-') && fields[name] === 'yes').map(name => name.slice(5));
+  if (runner.needsRoleModel) {
+    const missing=roleIds.find(id=>findSpecialist(id) && !store.missions.consultations.modelReference(projectId,id));
+    if (missing) throw new StudioError('Choose a model for the '+findSpecialist(missing).name+' in Studio team first.',409);
+  }
   const { scopeId, focus, compareAction, delegate } = fields;
   const teamPlan = fields.teamPlan === 'yes';
   const assignments = teamPlan && await canvasPlanAssignments(runner, scope, scopeId, roleIds);
@@ -2718,7 +2728,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method !== 'GET') throw new StudioError('Method not allowed.', 405);
           const scope = store.missions.scope(projectId);
-          const chatScope = canConsultSpecialists(scope) && runner.localTextConfigured !== false &&
+          const chatScope = canConsultSpecialists(scope) && (runner.specialistTextConfigured ?? runner.localTextConfigured) !== false &&
             typeof runner.validateTask === 'function' ? scope : null;
           const working = store.canvasVersions.state(projectId);
           const latest = working?.latest;
@@ -2881,6 +2891,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (trial?.reply && (trial.recheck || trial.comparisonId)) trial.directions = await savedEdits(project, trial.reply.id, true, scene);
           const crew = !trial && selected && !view.assetId && store.missions.revisionCrew.resolve(projectId, selected.id, view.id);
           return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
+            clients: clientAssignments(store.missions.consultations.routing(projectId)),
             crew, crewReply: crew && store.missions.revisionCrew.latest(projectId, selected.id, crew.key), missionDispatch,
             releaseStep: stepFor(selected?.id),
             checkIn,
@@ -7351,6 +7362,42 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Disposition','attachment; filename="GameBrain-Crew-planner.html"');
           return response.end(output);
         }
+        const providerTarget = path.match(providersRoute);
+        if (providerTarget) {
+          const [,projectId,step]=providerTarget;
+          const project=store.project(projectId);
+          const conversation=store.missions.consultations;
+          back='/studio/projects/'+projectId+'/providers';
+          const view=(review,saved=false)=>{
+            const clients=runner.subscriptionClients?.() ?? [];
+            return page(response,providerPage(project,{
+              clients:clients.length?clients:subscriptionRegistry([]).status(),
+              available:runner.specialistModelOptions?.()??[],routing:conversation.routing(projectId),
+              requiresChoice:runner.needsRoleModel || !runner.localTextConfigured,review,saved
+            }));
+          };
+          if (method==='GET' && !step) return view(undefined,url.searchParams.get('saved')==='1');
+          if (method!=='POST' || !step) throw new StudioError('Open the project’s model settings.',404);
+          const stillSignedIn=()=>{
+            if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
+          };
+          if (step==='refresh') {
+            const {provider}=await formData(request,256,['provider']);
+            if (!isSubscription(provider) || !runner.refreshSubscription) throw new StudioError('Choose an enabled client.');
+            stillSignedIn();
+            await runner.refreshSubscription(provider);
+            return redirect(response,back+'#client-'+provider);
+          }
+          const fields=await formData(request,1024,['group','modelId','stamp'],step==='review'?['replace']:['replace','allow','receipt']);
+          const routing=conversation.routing(projectId);
+          const review=reviewAssignment(fields,routing,runner.specialistModelOptions?.()??[]);
+          if (step==='review') return view(review);
+          if (review.receipt!==fields.receipt) throw new StudioError('Review the exact roles and model before saving.',409);
+          const model=await confirmedModel(runner,fields,routing);
+          stillSignedIn();
+          conversation.assignModels(projectId,review,model,fields.stamp);
+          return redirect(response,back+'?saved=1');
+        }
         const teamTarget = path.match(teamRoute);
         if (teamTarget) {
           const [, projectId, roleId, messageId, settings] = teamTarget;
@@ -7362,7 +7409,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && !roleId) {
             response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             return page(response, specialistDirectory(project, (url.searchParams.get('q') ?? '').trim().slice(0, 120), {
-              enabled: enabled && runner.localTextConfigured!==false && typeof runner.validateTask==='function',
+              enabled: enabled && (runner.specialistTextConfigured ?? runner.localTextConfigured)!==false && typeof runner.validateTask==='function',
+              clients: clientAssignments(store.missions.consultations.routing(projectId)),
               scope, latest:store.latestRevision(projectId), history:store.missions.consultations.directoryHistory(projectId)
             }));
           }
@@ -7372,6 +7420,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (settings === 'opinion') {
             if (method === 'GET' && url.searchParams.size === 1 && url.searchParams.has('reply')) {
               const preview = conversations.previewOpinion(projectId, roleId, url.searchParams.get('reply'));
+              if (isSubscription(preview.settings.specialistModel?.provider) ||
+                  !preview.settings.specialistModel && runner.needsRoleModel)
+                throw new StudioError('Second opinions use up to three local passes. Choose a local model for the reviewer in Studio team.',409);
               return page(response, specialistOpinionPage(project, role, scope, preview));
             }
             if (method !== 'POST' || url.search) throw new StudioError('Open one completed reply for review.');
@@ -7398,7 +7449,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               (enabled && researchReference(role) ? "; connect-src 'self'" : '') + (music ? "; media-src 'self'" : ''));
             return page(response, specialistConversationPage(project, role, history, scope, libraryFiles && {
               active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
-            }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [] },
+            }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [],
+              stamp:conversations.routing(projectId).stamp,requiresChoice:runner.needsRoleModel },
             voice, performance !== undefined ? store.missions.syncReviews.research(projectId, performance, roleId) : undefined,
             enabled ? issueSources(role,store.toolSearch,projectId) : [],
             crewSource && store.missions.researchFromCrew(projectId,crewSource,role)));
@@ -7456,11 +7508,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `${back}#specialist-guides`);
           }
           if (method === 'POST' && settings === 'model') {
-            const { modelId } = await formData(request);
-            if (modelId === undefined) throw new StudioError('Choose a local model or the Studio default.');
-            if (modelId && !runner.specialistModel) throw new StudioError('Configure local model choices on the Studio host.', 409);
-            const model = modelId ? await runner.specialistModel(modelId) : undefined;
-            conversations.changeModel(projectId, roleId, model);
+            const fields=await formData(request,1024,['modelId'],['stamp','allow']);
+            const routing=conversations.routing(projectId);
+            const model=await confirmedModel(runner,fields,routing);
+            if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
+            conversations.changeModel(projectId, roleId, model,routing.stamp);
             return redirect(response, `${back}#specialist-model`);
           }
           if (method === 'POST' && messageId) {
@@ -7478,6 +7530,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (typeof runner.validateTask !== 'function') throw new StudioError('Start Studio with a configured local text model.', 409);
             runner.validateTask({ agentId: specialistConsultant.id, action: 'plan' }, { consultation: { roleId } });
             const selected = conversations.modelReference(projectId, roleId);
+            if (isSubscription(selected?.provider) && (settings==='opinion' || fields.panel))
+              throw new StudioError('Choose a local model for second opinions and storyboard panel reviews.',409);
+            if (fields.connection!==(isSubscription(selected?.provider)?selected.digest:undefined))
+              throw new StudioError('The selected provider changed. Read the current destination before sending.',409);
+            if (!selected && runner.needsRoleModel)
+              throw new StudioError('Choose a model for this specialist before asking a question.',409);
             if (selected) {
               const current = await runner.specialistModel?.(selected.id).catch(() => null);
               if (current?.provider !== selected.provider || current?.model !== selected.model || current?.digest !== selected.digest) {
@@ -8217,7 +8275,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               throw new StudioError('Choose a guide for a project brief.');
             }
             return page(response, canvasQuestionPage(project, source, canConsultSpecialists(scope) ? scope : null,
-              guide, runner.localTextConfigured !== false && typeof runner.validateTask === 'function'));
+              guide, (runner.specialistTextConfigured ?? runner.localTextConfigured) !== false && typeof runner.validateTask === 'function'));
           }
           if (method === 'POST') {
             const fields = await formData(request);
@@ -8708,6 +8766,7 @@ function openingClip(fields) {
 }
 
 async function start() {
+  const subscriptions = subscriptionRegistry(process.argv[2]==='--subscriptions' ? launchClients(process.argv.slice(3)) : undefined);
   const { GAMEBRAIN_OMARCHY_MODEL: omarchyModel, GAMEBRAIN_OLLAMA_MODEL: ollamaModel, GAMEBRAIN_LM_STUDIO_MODEL: lmStudioModel,
     GAMEBRAIN_LOCAL_TEXT_TRANSPORT: localTransport = 'direct', GAMEBRAIN_MISSION_DISPATCH: dispatch } = process.env;
   const configuredModels = [omarchyModel, ollamaModel, lmStudioModel].filter(Boolean);
@@ -8751,6 +8810,7 @@ async function start() {
   const visionBackend = process.env.GAMEBRAIN_OLLAMA_VISION_MODEL ? createOllamaBackend({ vision: true,
     model: process.env.GAMEBRAIN_OLLAMA_VISION_MODEL, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN }) : undefined;
   const textBackend = modelBackend || visionBackend;
+  if (subscriptions.enabled) await subscriptions.refresh();
   const trialConfig = process.env.GAMEBRAIN_TRIAL_MODELS;
   const trialBackends = trialConfig ? readTrialModels(trialConfig, process.env.GAMEBRAIN_OLLAMA_ORIGIN, lmStudioOptions) : new Map();
   const roleConfig = process.env.GAMEBRAIN_ROLE_MODELS;
@@ -8759,9 +8819,9 @@ async function start() {
     { variable: 'GAMEBRAIN_ROLE_MODELS', minimum: 1, maximum: 8 }) : trialBackends;
   const textTransport = backend => localTransport === 'codex' ? createOpenBotTextBackend({ backend, scratchRoot: join(directory, 'codex-work') }) : backend;
   const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
-  const localText = textBackend && createLocalTextRunner({ jobs: store.ollamaJobs, loadReference, visionBackend, webBuilds,
+  const localText = (textBackend || subscriptions.enabled) && createLocalTextRunner({ jobs: store.ollamaJobs, loadReference, visionBackend, webBuilds,
     loadArtImage: libraryImageLoader(store.artDirection, libraryFiles),
-    loadQaFrame: workbenchFiles.readImage, backend: textTransport(textBackend),
+    loadQaFrame: workbenchFiles.readImage, backend: textBackend && textTransport(textBackend), subscriptions,
     roleBackends: new Map([...availableRoleBackends].map(([id, backend]) => [id, textTransport(backend)])) });
   const outputRoot = join(directory, 'editor-tests');
   const unity = process.env.GAMEBRAIN_UNITY_EDITOR ? createEditorTestRunner({ engine: 'unity', jobs: store.unityJobs,

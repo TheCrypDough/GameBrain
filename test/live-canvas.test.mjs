@@ -34,7 +34,7 @@ import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
-import { specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
+import { findSpecialist, specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
 import { StudioError } from '../src/studio-fields.mjs';
 import { e as escapeHTML } from '../src/studio-pages.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -4480,8 +4480,9 @@ test('Team downloads a project-free planner, previews a lineup and keeps the cur
       await offline.locator('#team-lead').selectOption(crew.lead);
       for (const role of crew.members) {
         const person=offline.locator('[data-person="'+role+'"]');
-        const label=await person.locator('[data-name]').textContent();
+        const label=findSpecialist(role).name;
         await offline.locator('#team-query').fill(label);
+        await person.getByText(label,{exact:true}).first().waitFor();
         await person.locator('[data-add]').tap();
       }
       await offline.locator('#team-files summary').tap();

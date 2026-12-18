@@ -15,6 +15,59 @@ Host and engine release observations were refreshed on December 17, 2026. The cr
 
 Release research above used first-party pages and metadata only; no editors were installed or upgraded. The release observations do not change pinned projects or promote preview projects. Keep saved originals, engine configuration, managed assets and recovery archives until migration and rollback have both passed.
 
+## Specialist accounts
+
+One Studio project can use different providers for different jobs. For example, give the Producer Claude Code, ask the Creative Director for a Gemini perspective in Antigravity, and have the Main Studio Agent use ChatGPT through Codex to bring both proposals back to you. Each role keeps its own instructions. GameBrain passes the relevant text between roles and records their individual model choices.
+
+### Start on the Studio host
+
+Choose accounts you are allowed to use for the project. Sign in locally with the official clients. Keep any personal and organization workspaces separate. Check usage, overages and data permissions before approving a subscription assignment. Use your usual Studio state directory and access key settings.
+
+| Account | Host client | What GameBrain checks |
+| --- | --- | --- |
+| [ChatGPT](https://developers.openai.com/codex/auth/) | `codex login` | The [Codex App Server](https://developers.openai.com/codex/app-server/) reports a ChatGPT account and visible GPT model IDs. Select GPT-6.1 Sol for high reasoning when your client offers it. |
+| [Claude](https://code.claude.com/docs/en/authentication) | `claude auth login` | [Claude Code](https://code.claude.com/docs/en/cli-reference) reports a first-party Claude subscription. GameBrain uses the model behind each alias. Review [plan usage for noninteractive Claude Code](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan). |
+| [Google Antigravity](https://antigravity.google/docs/install/?tab=cli) | `agy login` | The [standalone CLI](https://antigravity.google/docs/cli/reference/) must pass `agy login --status` and list Gemini IDs in `agy models`. Use a personal Google account. The editor alone, Gemini CLI and API keys do not supply this connection. |
+
+Run the commands in the GameBrain directory. The first lists models without requesting a generation. It returns a nonzero exit code if any enabled client needs attention. Other clients can still work. The second starts Studio on loopback.
+
+```sh
+npm run inspect:providers
+npm run start:subscriptions
+```
+
+On Windows with Claude Code installed for the default user in Ubuntu WSL, run these in PowerShell. This option uses the Linux user’s `~/.local/bin/claude`. The other clients stay on Windows.
+
+```powershell
+npm.cmd run inspect:providers -- --claude-wsl=Ubuntu
+npm.cmd run start:subscriptions -- --claude-wsl=Ubuntu
+```
+
+- The two subscription commands check all three clients unless you narrow `GAMEBRAIN_SUBSCRIPTIONS`, for example to `codex,claude`. Ordinary `npm start` checks none unless this setting is present. Omarchy services use the [Studio environment file](../ops/omarchy/studio.env.example). Sign in as the service user, keep its keyring accessible and use absolute executable paths if its PATH differs from your shell.
+- Override the search with `GAMEBRAIN_SUBSCRIPTION_CODEX`, `GAMEBRAIN_SUBSCRIPTION_CLAUDE` or `GAMEBRAIN_SUBSCRIPTION_ANTIGRAVITY`. Supply a native executable path without arguments. Windows requires an EXE and prefers Codex Desktop’s packaged executable when present on PATH. For a persistent Windows-to-WSL configuration set `GAMEBRAIN_CLAUDE_WSL=Ubuntu` and the Claude override to `/home/youruser/.local/bin/claude`.
+- Keep `GAMEBRAIN_LOCAL_TEXT_TRANSPORT` for local models. Selecting `codex` there routes the existing local model through OpenBot. Subscription selection is separate. No subscription is a default for unassigned roles.
+
+### Make a choice
+
+1. Open a private project and choose **Studio team → Providers & models**. Select an account status to check sign-in or refresh the model list. Use the same project on the same host to review the choices.
+2. Select the project leads, one department or all named roles. **Review assignments** names everyone affected. Previously selected roles are preserved unless you choose replacement. Check the destination before confirming. For a single exception open the role’s **Specialist model**.
+3. In **Missions** allow **Plan** for **Local specialist conversations** (the existing queue name). For a leadership review also enable Producer, Creative Director and Main Studio Agent. Assign every participating role or keep a working local default. With mission approval, review each draft. Scoped YOLO can send authorized Plan text automatically.
+4. Ask a specialist a question or bring a brief to the leads. Replies remain available in the project. Changing a role affects new tasks only. To stop using an account, clear its assignments, check pending missions, then remove that client from the host settings. Clearing assignments alone leaves queued tasks pinned. After a client upgrade, changed account, restore or model removal, refresh and review affected assignments. Draft a fresh task if its old selection is unavailable.
+
+### Sharing and limits
+
+An enabled model can receive the brief, project description, design and decisions, your question, relevant conversation, selected guide and reference text, earlier reports and the role’s instructions. A reply from one service can reach another when it forms part of a later task. Keep secrets and material restricted to one service out of this context. A role assignment allows future Plan text for that project. It does not grant permission to publish.
+
+Each supported specialist task can make **one** text request. A multi-role review uses one request per participating role. A rejected answer, interrupted turn or timeout can consume allowance. Check the client before trying again. GameBrain does not automatically buy credits, substitute another account, send a second correction request or switch to API-key billing. Extra usage already enabled in the provider account can still apply. Multi-pass second opinions, storyboard panel checks, file and vision inspections, the review council, live NPCs, editor actions and builds use their existing workflows. Some planning formats may need a local model if a follow-up would be necessary.
+
+The Studio host invokes each client in a fresh temporary directory with a restricted environment. Codex uses the embedded [OpenBot transport](../third_party/openbot-v0.1.11/README.md) and confirms the model and ChatGPT login on the read-only thread before sending its text. Claude Code runs in safe print mode without tools or persistent sessions. [Antigravity stream mode](https://antigravity.google/docs/cli/headless/) requests the sandbox, uses [tool deny rules](https://antigravity.google/docs/permissions/?tab=cli) and rejects unexpected tool events. The clients own their credentials, settings, logs and retention. Only the model name, provider, opaque choice ID and fingerprint enter the role setting. A fingerprint can detect only changes the client reports. A generic Antigravity sign-in response cannot distinguish accounts. Recheck the active Google account yourself after a switch.
+
+### Verification and sources
+
+[Provider rehearsals](../test/subscriptions.test.mjs) use simulated client events with the real Studio server, database and worker. They include a three-role review, queued model switches, consent and account changes, missing clients, unexpected tools, cross-project isolation and a phone-width browser check. The December 18 host checks reached ChatGPT through native Codex on Windows and Ubuntu WSL, opened a Windows read-only thread and read a signed-in Claude Code catalogue in WSL. The later Claude check required sign-in. No subscription generation was tested. A real Antigravity CLI, native Omarchy and physical phone checks remain open.
+
+The design follows the [T3 Code provider registry](https://github.com/pingdotgg/t3code/blob/1544d0c820194273e36ccf5ef0e55822c225e0eb/apps/server/src/provider/ProviderRegistry.ts), its [selection transitions](https://github.com/pingdotgg/t3code/blob/1544d0c820194273e36ccf5ef0e55822c225e0eb/packages/provider-core/src/server/selectionTransition.ts), and [OpenBot’s client status and routing](https://github.com/openbot-hub/openbot/tree/0964f21832d522f2fe2d0583e7a3c7ba8790de1e/src/backend/agent). These revisions were design references. GameBrain reuses its existing Apache-2.0 OpenBot v0.1.11 port. The [current OpenBot license](https://github.com/openbot-hub/openbot/blob/0964f21832d522f2fe2d0583e7a3c7ba8790de1e/LICENSE) is different.
+
 ## Creative connections
 
 | Connection | GameBrain operation | Remaining acceptance |
