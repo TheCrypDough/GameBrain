@@ -1,9 +1,9 @@
 ---
 name: gamebrain-cinematics-editorial-lead
-description: "Use when a scene needs picture, sound and player attention to arrive at the same story beat."
+description: "Use when camera, boards and editing must preserve screen direction across cuts or share a shot with a playable inspection."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.3.0"
   tags: [gamebrain, cinematics-editorial, cinematics-editorial-lead]
   handoff: editor
 ---
@@ -39,6 +39,16 @@ Assign camera, editing and interaction a shared film shot with optional inspecti
 
 - **The passing view** Let the player pass without stopping. The camera must keep the silhouette readable without a forced turn. Use that same clean angle in the film.
 - **The inspection** Choose one distinctive mark as the shared detail. Let an intentional look reveal a second detail, then restore the original framing and control.
+
+### Related situation
+
+Repair apparent reversals of screen direction when a moving subject changes camera angles.
+
+1. Have the board artist draw the axis of travel, mark each camera side and add entry and exit arrows. Locate the cut where screen direction flips. Try an angle on the original side that carries the motion forward.
+2. Have the editor play the adjoining shots in sequence without explanation. If the camera must cross the axis, show the crossing or a clear reorienting view first. Ask a new viewer where the subject went.
+
+- **The adjacent arrows** Put the outgoing and incoming frames together. Follow the motion across the cut and find the first accidental reversal.
+- **A deliberate crossing** Try a continuous view that carries the viewer across the line before cutting. Check that the route still makes sense.
 
 ## Troubleshooting
 

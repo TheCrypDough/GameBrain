@@ -62,7 +62,7 @@ import { screenPractice } from './screen-practice.mjs';
 import { spareSeat } from './cast/spare.mjs';
 import { roleSkill } from './role-skills.mjs';
 import { opinionContext, opinionLink, opinionPreview, skillExercises } from './opinion-page.mjs';
-import { practicePage } from './skill-practice.mjs';
+import { practicePage, relatedPractice } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
 import { studioTeam } from './team-directory.mjs';
 import { originNote } from './story-edit-page.mjs';
@@ -7784,10 +7784,13 @@ function specialistSkillPanel(base, role) {
       <h3>Example</h3><p>${e(skill.example)}</p>
     </div><div>
       <h3>What to check</h3><p>${e(skill.check)}</p>
-      ${skill.firstChecks ? `<h3>Two ways to start</h3>
-        <p>${e(skill.firstChecks.scope)}</p>
-        <ul>${skill.firstChecks.options.map(({title,test})=>`<li><strong>${e(title)}</strong> · ${e(test)}</li>`).join('')}</ul>
+      ${skill.firstChecks ? `${[skill.firstChecks,skill.relatedChecks].filter(Boolean).map(method=>
+        `<h3>${method.steps?'Another situation':'Two ways to start'}</h3>
+        <p>${e(method.scope)}</p>
+        ${method.steps?`<ol>${method.steps.map(step=>`<li>${e(step)}</li>`).join('')}</ol>`:''}
+        <ul>${method.options.map(({title,test})=>`<li><strong>${e(title)}</strong> · ${e(test)}</li>`).join('')}</ul>`).join('')}
         <p class="muted">For a matching first question, your specialist can choose one of these tests. You can ask for a different approach in a follow-up.</p>` : ''}
+      ${skill.relatedChecks ? relatedPractice(role.id,e) : ''}
       <h3>If it goes wrong</h3><p>${e(skill.recovery)}</p>
       <h3>Limits</h3><p>${e(skill.limit)}</p>
     </div></div>

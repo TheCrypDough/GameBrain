@@ -110,9 +110,9 @@ if (sheet) {
 
 // A practice case becomes a question only at the creator's request. A draft,
 // restored form or storyboard selection belongs to them and is never replaced.
-const practice = document.getElementById('practice-draft');
 const message = document.querySelector('.conversation-composer textarea[name="message"]');
-if (practice && message) {
+for (const practice of document.querySelectorAll('#practice-draft, #related-draft')) {
+  if (!message) continue;
   practice.hidden = false;
   const panels = message.form.querySelector('[name="panel"]');
   const status = practice.querySelector('[role="status"]');
@@ -131,8 +131,11 @@ if (practice && message) {
     reset();
     if (message.value) return focus(message);
     if (panels?.value && panels.value !== 'open') return focus(panels);
-    const setup = practice.closest('.skill-practice').querySelector('p').textContent;
-    message.value = 'Practice only. ' + setup + '\n\nWhat would you try first, and how could I tell if it worked?';
+    const setup = practice.id==='practice-draft'
+      ? practice.closest('.skill-practice').querySelector('p').textContent +
+        '\n\nWhat would you try first, and how could I tell if it worked?'
+      : practice.querySelector('p').textContent;
+    message.value = 'Practice only. ' + setup;
     message.dispatchEvent(new Event('input', { bubbles: true }));
     focus(message);
   });

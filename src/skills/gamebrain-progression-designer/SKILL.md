@@ -1,9 +1,9 @@
 ---
 name: gamebrain-progression-designer
-description: "Use when unlock pacing may force grinding or let players skip an essential lesson."
+description: "Use when players miss a prerequisite, stall at an unlock or earn progress at different rates over the same play time."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.3.0"
   tags: [gamebrain, game-systems, progression-designer]
   handoff: player-researcher
 ---
@@ -39,6 +39,16 @@ Reveal a missed prerequisite skill before a late game challenge.
 
 - **An early obstacle** Move one use of the missing action to a safe early room. Have the success state visibly open a route. Offer the same task from a different angle without the cue.
 - **A bypass** Follow the shortest valid route. Place a brief, reversible use of the skill just after the paths meet. A successful guess should face a different layout next.
+
+### Related situation
+
+Explain an unlock gap between players after comparable time spent earning progress.
+
+1. Compare equivalent starting saves and equal active play time. Trace each reward, purchase, loss, requirement and balance against the next unlock. Note failed attempts and time spent without earning.
+2. Find the first split. Separate a missed opportunity from higher costs or a hidden gate. Change one cause for a second run and compare time to unlock, checking the faster path too.
+
+- **First unequal reward** Compare the same completed action on both paths. Check eligibility, multipliers and any missed payout.
+- **Where the balance went** Start with equal earnings. Subtract costs in order and compare the remaining requirements at the gate.
 
 ## Troubleshooting
 

@@ -113,6 +113,33 @@ The Controls Designer, Rendering and Shader Specialist, Cloth and Deformation Sp
 
 In a fresh question the 2D Artist can distinguish a painted outline from an outline for the answer. The Audio & Performance Lead can interpret A/B as a listening comparison. An explicit format request, prior conversation, saved decisions or an attached guide still takes priority over a prepared test.
 
+### When the same specialist needs a different method
+
+Edition 1.3.0 updates 14 guides. Ten offer **Another situation** with a separate method and two starting tests. Open **Team**, choose the person, then open **Installed skill**. With planning enabled, use **Prepare this question** under the second situation to try a new example. You can edit it in the conversation. An existing draft stays in place. The offline crew planner shows both situations under the same person.
+
+Describe the symptom and ask what to compare. For example, a player who hears a shot when leaving a menu needs an input trace. A player struggling to hold the button needs a different answer. The suggested checks use the words in the request and can miss a paraphrase. For these ten specialists, naming, dialogue or caption requests and an effect described as deliberate can call for an original answer. An effect that is “not supposed to happen” can still be a fault. If the comparison does not fit, add **Give me a custom answer** or ask a follow-up. For a private makeup pickup, state any restrictions on performer images. The specialist can work from a chart with scene, placement, materials and access details.
+
+| Ask this specialist | For one kind of problem | For a different problem |
+| --- | --- | --- |
+| [NPC Behavior Engineer](../src/skills/gamebrain-npc-behavior-engineer/SKILL.md) | An actor keeps walking into a blocked passage | Two actors walk off with the same object |
+| Stealth-Action Specialist | A search follows a hidden player after contact breaks | A guard sees through a wall |
+| Progression Designer | A player missed a skill needed later | Two players earn very different progress in equal time |
+| Controls Designer | Movement accidentally triggers quick use | A held input fires again after a menu closes |
+| Sidescroller Specialist | A jump fails in one direction | A jump falls short on a faster display |
+| Level Designer | Players overlook an entrance | A tempting wrong turn traps newcomers |
+| Sound Effects Designer | An impact needs more weight | A sound disappears when other layers play |
+| [Cutaway and Sequence Planner](../src/skills/gamebrain-cutaway-and-sequence-planner/SKILL.md) | Preserve a spoken reply across an insert | Avoid repeating a gesture after an insert |
+| VFX Artist | A burst hides a landing | The effect conceals an expression |
+| Cinematics & Editorial Lead | A shot must work with and without an interaction | A chase seems to reverse direction between shots |
+
+For a game, ask the NPC Behavior Engineer “Two attendants both claim the only chair. How can I test who gets to sit down?” Check whether the losing character waits and whether the winner can leave without stranding the seat. For a film, ask the Cutaway and Sequence Planner “We cut away as a package changes hands. How do I match the frame where the package comes back into view?” Use an uninterrupted take to work out how far the gesture should have advanced.
+
+Open **Team → Compare two roles** to see why two people can work on the same problem. In **Who gets the last seat?**, the Gameplay Designer gives the player a choice while the NPC Behavior Engineer verifies a single claim. In **The courier changes direction**, the Cinematics & Editorial Lead preserves screen travel while the Continuity Editor checks the satchel and grip.
+
+Four other specialists cover more of the same job. The Casting Director separates performance from recording quality. The Makeup Designer works in story order. The Cloth and Deformation Specialist distinguishes skinning from simulation. The World Model and Backdrop Specialist compares relative movement across depth layers.
+
+These are suggestions for the first question. The model can choose to answer separately. A request with its own format can still use the relevant method without receiving the prepared answer. An existing project brief, earlier messages or a saved decision keep the ordinary conversation path. As with any changed skill, a queued job pinned to the earlier edition needs a new request. Previous answers stay as recorded.
+
 ### Ask about release readiness
 
 Ask the **Release & Distribution Lead** a first question such as *The desktop game passed a private test and the trailer has a new ending. Which can go on our public page?* Studio can let the lead choose which private check to put first. Compare the package with its install result and the new cut with its playback record. Check the creator’s decision for each exact version, audience and destination.

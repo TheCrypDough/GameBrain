@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { findSpecialist } from './specialist-roster.mjs';
+import { assignmentAdvice, matchesRelatedCheck } from './skill-first-check-topics.mjs';
 
 // These seats have a different evidence boundary from conversations. They
 // participate only in revision review and cannot be added to a creator's crew.
@@ -32,14 +33,26 @@ export function roleSkill(roleId) {
     return value;
   });
   const [purpose, inputs, method, examples, validation, recovery, limit, handoff] = sections;
-  const [check, comparisons, ...extra] = validation.split('\n\n### First checks\n\n');
-  if (!check || extra.length) invalid();
-  let firstChecks;
+  const [original, related, ...others] = validation.split('\n\n### Related situation\n\n');
+  const [check, comparisons, ...extra] = original.split('\n\n### First checks\n\n');
+  if (!check || extra.length || others.length || (related !== undefined && !comparisons)) invalid();
+  const parseChecks = (scope, choices) => {
+    const parts = choices?.match(/^- \*\*([^*\n]+)\*\* ([^\n]+)\n- \*\*([^*\n]+)\*\* ([^\n]+)$/u);
+    if (!scope || scope.includes('\n') || !parts || parts[1] === parts[3] || parts[2] === parts[4]) invalid();
+    const option = index => Object.freeze({ title: parts[index], test: parts[index + 1] });
+    return { scope, options: Object.freeze([option(1), option(3)]) };
+  };
+  let firstChecks, relatedChecks;
   if (comparisons !== undefined) {
-    const parts = comparisons.match(/^([^\n]+)\n\n- \*\*([^*\n]+)\*\* ([^\n]+)\n- \*\*([^*\n]+)\*\* ([^\n]+)$/u);
-    if (!parts || parts[2]===parts[4] || parts[3]===parts[5]) invalid();
-    const choice = index => Object.freeze({title:parts[index], test:parts[index+1]});
-    firstChecks=Object.freeze({scope:parts[1], options:Object.freeze([choice(2),choice(4)])});
+    const [scope, choices, ...rest] = comparisons.split('\n\n');
+    if (rest.length) invalid();
+    firstChecks = Object.freeze(parseChecks(scope, choices));
+  }
+  if (related !== undefined) {
+    const [scope, instructions, choices, ...rest] = related.split('\n\n');
+    const steps = instructions?.match(/^1\. ([^\n]+)\n2\. ([^\n]+)$/u);
+    if (!steps || rest.length || scope === firstChecks.scope) invalid();
+    relatedChecks = Object.freeze({ ...parseChecks(scope, choices), steps: Object.freeze(steps.slice(1)) });
   }
   const link = examples.match(/^([^\n]+)\n\n\[([^\n\]]+)\]\(references\/practice\.md\)$/u);
   if (!link) invalid();
@@ -49,7 +62,7 @@ export function roleSkill(roleId) {
   const sha256 = createHash('sha256').update(text).digest('hex');
   const pin = Object.freeze({ id, version, sha256 });
   const skill = Object.freeze({ roleId, pin, title, when: JSON.parse(description), purpose, inputs,
-    steps: Object.freeze(match.slice(1,3)), fixedCues: match[3], example, practiceTitle, check, firstChecks, recovery, limit, peerId, handoff });
+    steps: Object.freeze(match.slice(1,3)), fixedCues: match[3], example, practiceTitle, check, firstChecks, relatedChecks, recovery, limit, peerId, handoff });
   cache.set(roleId, skill);
   return skill;
 }
@@ -73,7 +86,7 @@ export function rolePractice(roleId) {
 
 // No skill was attached to tasks created before this release. Replaying them
 // must not retroactively add instructions. New tasks bind the exact edition.
-export function skillAdvice(pin, roleId, detailed = false, fixedCues = false) {
+export function skillAdvice(pin, roleId, detailed = false, fixedCues = false, question = '') {
   if (pin === undefined) return '';
   const skill = roleSkill(roleId);
   if (!skill || !pin || !Object.keys(skill.pin).every(key => skill.pin[key] === pin[key])) {
@@ -84,11 +97,15 @@ export function skillAdvice(pin, roleId, detailed = false, fixedCues = false) {
   if (fixedCues && skill.fixedCues) {
     return ' For this paired cue only. ' + skill.fixedCues + ' Follow the creator’s constraints and required fields.';
   }
-  const method = skill.steps.join(' ');
+  // Even a formatted reply that cannot offer a first test should use the
+  // relevant craft instructions. Never reuse the unrelated validation step.
+  const task = assignmentAdvice(roleId, question);
+  const related = !task && skill.relatedChecks && matchesRelatedCheck(roleId, question) ? skill.relatedChecks : null;
+  const method = task ?? (related ?? skill).steps.join(' ');
   if (!detailed) return ' Apply this craft method when relevant. ' + method +
     ' Preserve the assigned scope, evidence limits, response format and creator’s constraints.';
   return '\nAnswer the creator’s exact question. Preserve constraints, roles and counts. Treat a reported bug as a failure. Allow hypothetical questions.' +
     '\nUse the relevant parts of this method. ' + method +
-    '\nCheck silently. ' + skill.check + ' ' + skill.limit +
+    '\nCheck silently. ' + (task ? '' : (related?.scope ?? skill.check) + ' ') + skill.limit +
     '\nIf a form or count is requested, give only that. Otherwise use about 75 words. Follow the owner’s approved guides. Never invent evidence, versions, measurements or citations.';
 }

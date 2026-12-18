@@ -1,6 +1,28 @@
-// Each method depends on several facts being present together. A role or
-// one familiar noun is insufficient. These groups only decide whether to offer
-// a test. The specialist can still request a custom answer.
+// A particular deliverable or evidence restriction can change the whole
+// assignment. Keep the method in a free answer consistent with the test menu.
+const image=/\b(?:photo\w*|images?|pictures?|stills?|video|recordings?|filming|likeness)\b/iu;
+const unavailable=/\b(?:no|not|won['’]t|can['’]t|cannot|without|unavailable|avoid\w*|restrict\w*|declin\w*|refus\w*|forbid\w*|banned)\b/iu;
+const naming=/\b(?:what (?:can|could|should|would) (?:I|we|you) (?:call|name)|(?:suggest|propose|pick|give|need|want|find|choose|supply|offer|invent|provide|recommend|looking for) (?:[\w’-]+ ){0,4}(?:names?|titles?|labels?)|(?:one|two|three|four|five|\d+)[ -]word (?:name|title)|names? for)\b/iu;
+const rename=/(?:^|[.?!]\s+|\b(?:want to|help(?: me)?|need to|please) )rename\b/iu;
+const deliberate=/\b(?:intentional(?:ly)?|deliberate(?:ly)?|on purpose|by design|supposed to|meant to|want (?:it|this|that) to (?:stay|remain|happen)|keep (?:it|this|that) (?:as is|that way))\b/iu;
+const writing=/\b(?:punch ?lines?|one[- ]liners?|subtitles?|captions?|catchphrases?|quips?|epithets?|barks?|banter|taglines?)\b/iu;
+export function assignmentAdvice(role, question) {
+  if(!question)return;
+  if(role==='makeup-designer' && question.split(/[.!?;\n]/u).some(line=>image.test(line) && unavailable.test(line)))
+    return 'For a photo-free record, agree with the performer on access and retention. Use a private blank chart with a scene and story day. Record materials, placement on the performer’s own left or right, two landmarks, measurements and changes. Check the chart with the performer. Do not ask for a capture or an upload.';
+  if(!related.has(role))return;
+  if(naming.test(question) || rename.test(question))
+    return 'Answer the naming request. Respect the requested count, order, theme and any other requested details. Leave intentional choices intact. Avoid unsolicited troubleshooting, claims about testing and invented audience reactions.';
+  if(writing.test(question))
+    return 'When asked for text, write the requested words directly. Keep the supplied action and sound intact. For sound captions, name the sound and the change a listener hears using the creator’s terms. Preserve deliberate effects. Do not add a repair, a test or production notes to a creative draft.';
+  // “This is not supposed to happen” describes a fault.
+  const intent=question.replace(/\b(?:not|never|isn['’]t|wasn['’]t|aren['’]t|weren['’]t|far from) (?:an? )?(?:intentional(?:ly)?|deliberate(?:ly)?|on purpose|by design|supposed to|meant to)\b/giu,'');
+  if(deliberate.test(intent))
+    return 'Distinguish what the creator wants to keep from what they want to change. Preserve the deliberate effect. Give the requested creative detail or evaluation directly. Do not correct the intended behavior or claim testing or audience responses.';
+}
+
+// A role or one familiar noun is insufficient. These groups only decide
+// whether to offer a test. The specialist can still request a custom answer.
 const topics=new Map([
   ['controls-designer',[
     /\b(?:simultaneous\w*|together|same (?:tick|frame|update)|both|conflict\w*|at once)\b/iu,
@@ -24,14 +46,14 @@ const topics=new Map([
     /\b(?:film\w*|movie\w*|video\w*|encod\w*|render\w*)\b/iu
   ]],
   ['cloth-and-deformation-specialist',[
-    /\b(?:cloth\w*|garment\w*|sleeves?|skirts?|capes?|coats?|dresses|dress|jackets?|trousers|shirts?)\b/iu,
-    /\b(?:colli\w*|intersect\w*|penetrat\w*|through|clip\w*|overlap\w*)\b/iu,
-    /\b(?:bak\w*|simulat\w*|solver\w*|moving|motion|pose\w*)\b/iu
+    /\b(?:cloth\w*|garment\w*|sleeves?|skirts?|capes?|coats?|dresses|dress|jackets?|trousers|shirts?|collars?|straps?|scarves|belts?|fabric|skin\w*|weights?|drap\w*|garb|outfits?|cloth[- ]sim)\b/iu,
+    /\b(?:colli\w*|intersect\w*|penetrat\w*|through|clip\w*|overlap\w*|sink\w*|sunk|cuts? into)\b/iu,
+    /\b(?:bak\w*|simulat\w*|solver\w*|moving|motion|pose\w*|rig\w*|weights?|skin\w*|deform\w*)\b/iu
   ]],
   ['casting-director',[
     /\b(?:audition\w*|casting|volunteers?|performers?|readers?|actors?|candidates?)\b/iu,
     /\b(?:two|both|compar\w*|same|fair\w*|equal\w*|match\w*)\b/iu,
-    /\b(?:line\w*|words?|whisper\w*|voic\w*|vocal\w*|speak\w*|spoken|warning\w*|readings?|dialogue)\b/iu
+    /\b(?:line\w*|words?|whisper\w*|voic\w*|vocal\w*|speak\w*|spoken|warning\w*|read\w*|dialogue|mic\w*|loud\w*|quieter|audio)\b/iu
   ]],
   ['ui-ux-accessibility-lead',[
     /\b(?:hint\w*|button\w*|prompts?|controls?|skip|actions?|icon\w*)\b/iu,
@@ -122,7 +144,7 @@ const topics=new Map([
     /\b(?:fail\w*|miss\w*|unreliable|short|tracking|camera\w*|follow\w*|fall\w*)\b/iu
   ]],
   ['stealth-action-specialist',[
-    /\b(?:guard\w*|observer\w*|enemies|enemy|sentr\w*|patrol\w*|npc\w*)\b/iu,
+    /\b(?:guard\w*|observer\w*|enemies|enemy|sentr\w*|patrol\w*|npc\w*|lookouts?|watch\w*|monsters?)\b/iu,
     /\b(?:forget\w*|memor\w*|investigat\w*|search\w*|track\w*|alert\w*|pursu\w*|suspi\w*)\b/iu,
     /\b(?:cover|behind|hidden|unseen|hide\w*|hiding|los\w*|sight\w*|hear\w*|sound\w*|nois\w*|occlu\w*)\b/iu
   ]],
@@ -153,9 +175,9 @@ const topics=new Map([
     /\b(?:map\w*|pack\w*|channel\w*|mask\w*|slot\w*|export\w*|import\w*|texture\w*)\b/iu
   ]],
   ['makeup-designer',[
-    /\b(?:soot|stain\w*|scar\w*|marks?|smudge\w*|dirt|makeup|make-up|bruise\w*|paint)\b/iu,
-    /\b(?:faces?|facial|cheek\w*|skin|eye\w*|temple\w*|forehead\w*|jaw\w*|mouth|lips?|chin|nose|makeup|make-up)\b/iu,
-    /\b(?:jump\w*|disappear\w*|side\w*|light\w*|match\w*|continuity|mirro\w*|flip\w*|move\w*)\b/iu
+    /\b(?:soot|stain\w*|scar\w*|scrap\w*|cuts?|wounds?|injur\w*|marks?|smudge\w*|dirt|makeup|make-up|bruise\w*|paint)\b/iu,
+    /\b(?:faces?|facial|cheek\w*|skin|eye\w*|temple\w*|forehead\w*|jaw\w*|mouth|lips?|chin|nose|brows?|makeup|make-up)\b/iu,
+    /\b(?:jump\w*|disappear\w*|side\w*|light\w*|match\w*|continuity|mirro\w*|flip\w*|move\w*|story (?:day\w*|time)|pickup\w*|recreat\w*)\b/iu
   ]],
   ['technical-art-lead',[
     /\b(?:performance|cost\w*|frame[- ]?(?:rate|time)|fps|budget\w*|slow\w*|hitch\w*|expensive|stutter\w*)\b/iu,
@@ -177,8 +199,8 @@ const topics=new Map([
     /\b(?:slip\w*|slid\w*|pop\w*|jump\w*|shift\w*|snap\w*|offset\w*|misalign\w*|detach\w*)\b/iu
   ]],
   ['world-model-and-backdrop-specialist',[
-    /\b(?:lean\w*|sideways|parallax|strafe\w*|translation|moves?|moving|offset\w*|dolly|pan\w*|second view)\b/iu,
-    /\b(?:stretch\w*|smear\w*|distort\w*|expos\w*|gap\w*|depth|geometry|warp\w*|revea\w*|flat|plate\w*)\b/iu
+    /\b(?:lean\w*|sideways|parallax|strafe\w*|translation|moves?|moving|offset\w*|doll(?:y|ies)\w*|pan\w*|slid\w*|track\w*|second view)\b/iu,
+    /\b(?:stretch\w*|smear\w*|distort\w*|expos\w*|gap\w*|depth|geometry|warp\w*|revea\w*|flat|plate\w*|stuck|same speed|same rate|in step|cardboard|locked together)\b/iu
   ]],
   ['environment-simulation-lead',[
     /\b(?:seam\w*|tile\w*|boundar\w*|edge\w*|border\w*|join\w*|chunk\w*|next block)\b/iu,
@@ -274,8 +296,69 @@ const topics=new Map([
 export function matchesFirstCheck(role,question) {
   // An existing match between sound and picture can be context for a
   // separate visual delivery question. Require an actual timing problem.
+  if(role==='world-model-and-backdrop-specialist' &&
+     /\b(?:nothing moves|(?:static|locked|fixed|stationary) camera|camera (?:is |stays |remains )?(?:static|locked|fixed|stationary)|no camera move(?:ment)?)\b/iu.test(question))return false;
   if(role==='film-delivery-specialist') {
     question=question.replace(/\b(?:(?<!not |never |isn't |isn’t |wasn't |wasn’t )in (?:perfect )?sync|sync (?:is |looks )?(?:fine|good|correct|perfect)|synchroni[sz]ed|no (?:drift|delay|offset|sync issues?))\b/giu,'aligned');
   }
   return topics.get(role)?.every(pattern=>pattern.test(question))??false;
+}
+
+// A second problem needs its own method. Require several signs together so
+// a single term like "button" or "camera" cannot select a procedure.
+const related = new Map([
+  ['npc-behavior-engineer', [
+    /\b(?:both|together|same|contend\w*|compete\w*|two|duplicat\w*|other|another|reserved|nobody|no one|second|simultaneous\w*)\b/iu,
+    /\b(?:claim\w*|reserv\w*|carry\w*|carrie[sd]|took|taken|tak\w* the (?:last|only|same)|own\w*|grant\w*|occup\w*|handover|pick\w* up|grab\w*|collect\w*|sit\w*|use the (?:last|only)|using the (?:last|only))\b/iu,
+    /\b(?:exclusive|same|only|single|last|twice|double|once|together|reserved|both|duplicat\w*|abort\w*|cancel\w*|abandon\w*|interrupt\w*|quit\w*|depart\w*|wait\w*|unavailable|releas\w*|stuck|lost|dies?|died|stun\w*)\b/iu
+  ]],
+  ['stealth-action-specialist', [
+    /\b(?:guard\w*|observer\w*|enemies|enemy|sentr\w*|patrol\w*|npc\w*|lookouts?|watch\w*|monsters?)\b/iu,
+    /\b(?:hidden|cover|clos\w*|shut|behind|through|wall\w*|door\w*|occlu\w*|dark\w*|obstruct\w*|unseen|conceal\w*)\b/iu,
+    /\b(?:see(?:s|ing)?|saw|sight|combat|attack\w*|target\w*|spott?\w*|detect\w*|aim\w*|shoot\w*|fir(?:e[sd]?|ing)|recogniz\w*|locat\w*|know\w*|alert\w*|notice\w*|found)\b/iu
+  ]],
+  ['progression-designer', [
+    /\b(?:players?|profiles?|saves?|accounts?|veteran\w*|newcomer\w*|beginner\w*|cohorts?|paths?|routes?|tracks?|activities|missions?|quests?)\b/iu,
+    /\b(?:hours?|days?|nights?|sessions?|runs?|(?:play ?)?time|as long|same amount|grind\w*|rate\w*|pacing|slow\w*|fast\w*|lags?|barely|hardly|behind|uneven\w*)\b/iu,
+    /\b(?:unlock\w*|progress\w*|grind\w*|spen[dt]\w*|earning\w*|bought|afford\w*|saving|rewards?|currency|exp|xp|ranks?|levels?|cost\w*|gate\w*)\b/iu
+  ]],
+  ['controls-designer', [
+    /\b(?:menu\w*|inventor(?:y|ies)|maps?|focus|screens?|overlay\w*|ui|contexts?|paus\w*|dialog\w*)\b/iu,
+    /\b(?:press\w*|held|hold\w*|release\w*|button\w*|keys?|triggers?|axis|sticks?|bindings?)\b/iu,
+    /\b(?:leav\w*|exit\w*|clos\w*|resum\w*|regain\w*|switch\w*|return\w*|unpaus\w*|dismiss\w*|transition\w*|back)\b/iu
+  ]],
+  ['sidescroller-specialist', [
+    /\b(?:jump\w*|land\w*|ledges?|leaps?|platform\w*|apex|takeoff|airborne|arc)\b/iu,
+    /\b(?:frame ?rates?|render rates?|\d*\s?(?:fps|hz)|refresh\w*|tick rates?|(?:un)?capped|vsync|display\w*|monitors?|slower device|faster device)\b/iu,
+    /\b(?:differ\w*|fall\w*|miss\w*|overshoot\w*|short\w*|long\w*|fail\w*|chang\w*|fast\w*|slow\w*|unreliab\w*|inconsistent\w*|lower|higher|hits?|collid\w*|clears?|crash\w*)\b/iu
+  ]],
+  ['level-designer', [
+    /\b(?:player\w*|visitor\w*|newcomer\w*|testers?|people|everyone|nobody|beginners?)\b/iu,
+    /\b(?:dead ends?|deto\w*|wrong\w*|lost|backtrack\w*|mislead\w*|distract\w*|stuck|confus\w*|wander\w*|follow\w*|bait\w*)\b/iu,
+    /\b(?:door\w*|path\w*|turn\w*|route\w*|stair\w*|junctions?|fork\w*|branch\w*|walk\w*|exit\w*|corridor\w*|hall\w*|entrance\w*|dead ends?|intersection\w*|passage\w*|circles?|loops?|cross\w*|bridges?|roads?|trails?|tunnels?)\b/iu
+  ]],
+  ['sound-effects-designer', [
+    /\b(?:sound\w*|sfx|effects?|recording\w*|snap\w*|thud\w*|hit\w*|click\w*|clink\w*|impact\w*|footstep\w*|attack\w*|onset\w*|listen\w*|hear\w*)\b/iu,
+    /\b(?:disappear\w*|drown\w*|bur(?:ied|y\w*)|lost|lose\w*|mask\w*|vanish\w*|inaudible|quieter|covered|hard to hear|can.t hear|swallow\w*)\b/iu,
+    /\b(?:mix\w*|alone|solo|isolat\w*|layer\w*|while|when|under|beneath|against|over|once|as soon as|competing|behind)\b/iu
+  ]],
+  ['cutaway-and-sequence-planner', [
+    /\b(?:insert\w*|cutaway\w*|reaction\w*|cut(?:s|ting)? (?:away|to)|next shot|look away)\b/iu,
+    /\b(?:gestur\w*|hands?|arms?|feet|foot|head|body|leg\w*|grip\w*|mov\w*|actions?|prop\w*|object\w*|lift\w*|reach\w*|step\w*|motion\w*|carrying|pass\w*)\b/iu,
+    /\b(?:return\w*|back|repea\w*|teleport\w*|jump\w*|frame\w*|match\w*|tim\w*|landing|continuity|skip\w*|cut\w*|seamless\w*)\b/iu
+  ]],
+  ['vfx-artist', [
+    /\b(?:effects?|vfx|sparks?|mist|dust|particles?|smoke|spray|burst\w*|debris|splash\w*|impact\w*|flam\w*|fire\w*|torch\w*|lightning|flare\w*|glow\w*|fog)\b/iu,
+    /\b(?:mask\w*|hid\w*|obscur\w*|cover\w*|block\w*|visib\w*|clear\w*|see|conceal\w*|(?:un)?read\w*|lose\w*|lost|disappear\w*|bury\w*|buried)\b/iu,
+    /\b(?:face\w*|perform\w*|actor\w*|eyes?|gesture\w*|hand\w*|finger\w*|expression\w*|dancer\w*|lips?|mouth\w*)\b/iu
+  ]],
+  ['cinematics-editorial-lead', [
+    /\b(?:shots?|cuts?|angles?|boards?|camera\w*|edit\w*|framing|axis|line of action)\b/iu,
+    /\b(?:screen direction|revers\w*|doubl\w* back|turn\w* around|axis|cross\w* the line|wrong way|flip\w*|opposite|(?:go\w*|head\w*|run\w*|walk\w*|driv\w*|row\w*|mov\w*|travel\w*) back|changed direction|switched sides?|backward\w*)\b/iu,
+    /\b(?:subject\w*|left|right|travel\w*|mov\w*|chase\w*|screen|direct\w*|motion|exit\w*|enter\w*|leav\w*)\b/iu
+  ]]
+]);
+
+export function matchesRelatedCheck(role,question) {
+  return related.get(role)?.every(pattern=>pattern.test(question)) ?? false;
 }

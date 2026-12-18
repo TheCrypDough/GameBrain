@@ -3,8 +3,20 @@ import { rolePractice } from './role-skills.mjs';
 // Only the private role page offers an external link. Nothing is fetched when
 // a lesson opens. The selected project may use a different engine release.
 const manuals = new Map([
+  ['npc-behavior-engineer', ['Epic · Smart Object slot claims','https://dev.epicgames.com/documentation/unreal-engine/smart-objects-in-unreal-engine---overview']],
+  ['stealth-action-specialist', ['Epic · Debugging AI sight and hearing','https://dev.epicgames.com/documentation/en-us/unreal-engine/ai-debugging-in-unreal-engine']],
+  ['progression-designer', ['Unity Analytics · Progression funnels','https://docs.unity.com/en-us/analytics/funnels/funnels']],
+  ['sidescroller-specialist', ['Godot · Physics ticks and displayed frames','https://docs.godotengine.org/en/stable/tutorials/physics/interpolation/physics_interpolation_introduction.html']],
+  ['level-designer', ['Games User Research · Observing player choices','https://gamesuserresearch.com/choose-the-right-playtest-method/']],
+  ['sound-effects-designer', ['Xbox · Clarity of important audio cues','https://learn.microsoft.com/en-us/xbox/accessibility/xbox-accessibility-guidelines/105']],
+  ['casting-director', ['Spotlight · Casting directors on self-tapes','https://www.spotlight.com/news-and-advice/the-essentials/self-taping-tips-from-casting-directors/']],
+  ['makeup-designer', ['ScreenSkills · Hair and make-up continuity','https://www.screenskills.com/skills-checklists/scripted-film-and-tv/hair-make-up-and-prosthetics-department/hair-and-make-up-artist-skills/']],
+  ['cutaway-and-sequence-planner', ['Learn About Film · Matching action across cuts','https://learnaboutfilm.com/film-language/sequence/']],
+  ['vfx-artist', ['Epic Developer Community · Particle opacity','https://dev.epicgames.com/community/learning/tutorials/VEvX/unreal-engine-niagara-examples-pack-smoke-and-fire-sprites-material']],
+  ['cinematics-editorial-lead', ['Learn About Film · Direction and eyelines','https://learnaboutfilm.com/film-language/sequence/180-degree-rule/']],
+  ['world-model-and-backdrop-specialist', ['Adobe · Parallax and depth layers','https://helpx.adobe.com/ph_fil/after-effects/how-to/animate-picture.html']],
   ['controls-designer', ['Unity Input System 1.14 · Interactions','https://docs.unity3d.com/Packages/com.unity.inputsystem@1.14/manual/Interactions.html']],
-  ['cloth-and-deformation-specialist', ['Blender 5.0 · Cloth collisions','https://docs.blender.org/manual/en/5.0/physics/cloth/settings/collisions.html']],
+  ['cloth-and-deformation-specialist', ['Blender 5.3 · Cloth collisions','https://docs.blender.org/manual/en/5.3/physics/cloth/settings/collisions.html']],
   ['environment-simulation-lead', ['Blender 5.0 · Force fields','https://docs.blender.org/manual/en/5.0/physics/forces/force_fields/introduction.html']],
   ['color-gradients-specialist', ['Blender 5.0 · Dithering','https://docs.blender.org/manual/en/5.0/render/output/properties/post_processing.html']],
   ['city-generation-specialist', ['SUMO · Vehicle types and routes','https://sumo.dlr.de/docs/Definition_of_Vehicles%2C_Vehicle_Types%2C_and_Routes.html']],
@@ -38,10 +50,32 @@ const manuals = new Map([
   ['blender-camera-and-shots-specialist', ['Blender · Cameras','https://docs.blender.org/manual/en/latest/render/cameras.html']]
 ]);
 
+const related = new Map([
+  ['npc-behavior-engineer', 'Two porters both grab the only available cart. How could I find out which one owns it and release it if that job is interrupted?'],
+  ['stealth-action-specialist', 'A patrol aims at the player through a closed gate when a bottle breaks nearby. What should I record to separate sight from sound?'],
+  ['progression-designer', 'Two players spend an hour fishing. Only one can afford the next boat. How should I compare their rewards and costs?'],
+  ['controls-designer', 'A held button that closes a shop menu makes my character roll. How do I stop that without losing the next press?'],
+  ['sidescroller-specialist', 'Our jump clears a platform at 60 fps but falls short at 30 fps. Which traces would tell us what changed?'],
+  ['level-designer', 'First-time visitors follow the wrong path past a mural. What change could I test without rebuilding the junction?'],
+  ['sound-effects-designer', 'The latch click disappears under a passing bus. How can I hear what masks the sound and keep the impact clear?'],
+  ['cutaway-and-sequence-planner', 'An insert of the clock interrupts a hand lifting a glass. The glass jumps up on the return. Which frames should I match?'],
+  ['vfx-artist', 'A cloud of dust hides the actor’s expression in the close shot. What could I compare while keeping the performance fixed?'],
+  ['cinematics-editorial-lead', 'The car appears to reverse screen direction on the next shot. What should the board artist mark and the editor replay?']
+]);
+
+export function relatedPractice(roleId, e) {
+  const question = related.get(roleId);
+  return question ? `<div hidden id="related-draft">
+    <p>${e(question)}</p>
+    <button type="button" class="quiet">Prepare this question</button>
+    <p class="muted" role="status">You can edit the question before sending.</p>
+  </div>` : '';
+}
+
 export function practicePage(roleId, e, { conversation = false } = {}) {
   const { title, setup, steps } = rolePractice(roleId);
   const manual = conversation && manuals.get(roleId);
-  const source = manual ? `<p class="muted">Check your version against the reference.
+  const source = manual ? `<p class="muted">Compare this reference with your project and tool version.
     <a href="${e(manual[1])}" target="_blank" rel="noreferrer">${e(manual[0])} ↗</a></p>`
     : conversation && roleId === 'custom-engine-specialist' ? '<p class="muted">Check the project’s own build notes for this revision.</p>' : '';
   return `<details class="skill-practice"><summary>Try it · ${e(title)}</summary><p>${e(setup)}</p><details><summary>Example</summary><ol>${steps.map(s => `<li>${e(s)}</li>`).join('')}</ol></details>${source}${conversation ? `

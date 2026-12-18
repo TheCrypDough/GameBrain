@@ -52,7 +52,7 @@ function lineupControls(portable) {
 // These are the installed methods, independent of any private guide or team
 // history. Only show examples in the interface, never in a model request.
 function methodPreview(id, e, seat = '') {
-  const { title, when, steps, fixedCues, example, check, firstChecks, handoff } = roleSkill(id);
+  const { title, when, steps, fixedCues, example, check, firstChecks, relatedChecks, handoff } = roleSkill(id);
   const label = seat || 'Skill';
   return `<details class="tr-method"${seat?` data-seat="${id}"`:''}><summary>${e(label)} · ${e(title)}</summary>
     <p>${e(when.replace(/^Use when /u,'Ask when '))}</p>
@@ -61,8 +61,10 @@ function methodPreview(id, e, seat = '') {
       ${fixedCues ? `<dt>Fixed film and play cues</dt><dd>${e(fixedCues)}</dd>` : ''}
       <dt>Example</dt><dd>${e(example)}</dd>
       <dt>Review</dt><dd>${e(check)}</dd>
-      ${firstChecks ? `<dt>Two ways to start</dt><dd>${e(firstChecks.scope)}<ul>${firstChecks.options.map(({title,test})=>
-        `<li><b>${e(title)}</b> · ${e(test)}</li>`).join('')}</ul></dd>` : ''}
+      ${[firstChecks, relatedChecks].filter(Boolean).map(method=>
+        `<dt>${method.steps?'Another situation':'Two ways to start'}</dt>
+        <dd>${e(method.scope)}${method.steps?`<p>${e(method.steps.join(' '))}</p>`:''}<ul>${method.options.map(({title,test})=>
+            `<li><b>${e(title)}</b> · ${e(test)}</li>`).join('')}</ul></dd>`).join('')}
       <dt>Handoff</dt><dd>${e(handoff)}</dd></dl>
   </details>`;
 }

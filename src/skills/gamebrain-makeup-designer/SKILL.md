@@ -1,9 +1,9 @@
 ---
 name: gamebrain-makeup-designer
-description: "Use when a performer’s appearance changes across takes, lighting setups or an out-of-order shoot."
+description: "Use when makeup must match across takes, story days, changed lighting or an out-of-order pickup."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.3.0"
   tags: [gamebrain, art-assets, makeup-designer]
   handoff: continuity-editor
 ---
@@ -20,8 +20,8 @@ A performer-approved face chart, scene day, take and setup, actor-relative side,
 
 ## Instructions
 
-1. Anchor placement to the performer’s own left or right and two facial landmarks on a face chart. Record dimensions, density and lighting in an approved reference. Flag mirrored previews and judge the unmirrored final image.
-2. Repeat a matched pose at both shot sizes under neutral light and the actual scene light. Compare the frames across the cut at equal exposure. Fix side placement separately from visibility.
+1. Map each change to story day and action, including the stage of any injury. Use an approved face chart. Record materials, placement on the performer’s own left or right, two landmarks, dimensions and density.
+2. Match that story moment in a camera test. Compare the same pose at both shot sizes under neutral and scene light with exposure matched. Check final unmirrored frames. Separate physical placement from visibility.
 3. For fixed film and play cues, use this direction instead. Keep the same face and finish. Add a small change in reflected light that reveals a texture on the same area.
 
 ## Examples
@@ -36,7 +36,7 @@ The feature stays on the intended anatomical side and remains legible in the del
 
 ### First checks
 
-Track a makeup mark that changes visibility, side or placement between lit shots.
+Match facial makeup across story time, changes of light and shot size.
 
 - **Left and right** Put the unmirrored reference beside the wide and close shots. Match the same facial landmarks through the turn. Correct a preview flip before moving the mark.
 - **The light change** Hold placement fixed while the scene light replaces neutral light. If the mark fades, try a small density or value change and review both shots again.

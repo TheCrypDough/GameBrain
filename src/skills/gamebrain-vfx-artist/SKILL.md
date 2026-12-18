@@ -1,9 +1,9 @@
 ---
 name: gamebrain-vfx-artist
-description: "Use when an effect needs impact without obscuring the action or overwhelming the frame."
+description: "Use when an effect hides a playable route, an impact cue or an important part of a performance on camera."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.3.0"
   tags: [gamebrain, technical-art, vfx-artist]
   handoff: accessibility-qa-specialist
 ---
@@ -39,6 +39,16 @@ Preserve the visible route or landing during a heavy visual effect.
 
 - **The clear edge** Reserve a narrow clear strip along the usable edge for the entire burst. Put the fastest motion just beyond it and ask a new player where to aim.
 - **The impact silhouette** Stage a low, broad impact behind the route and slow the falling fragments. Freeze the densest frame and trace the safe edge without the interface.
+
+### Related situation
+
+Read a performer’s face or gesture through a foreground effect during a shot.
+
+1. Mark the performance detail and the frames where it matters. Keep camera, exposure, performance and effect timing identical. Make one alternate with a single change, such as less particle opacity over that detail.
+2. Compare both versions through the motion at full speed. Inspect the peak and edges in the close and wide views. Check the expression or gesture still reads and the effect keeps its apparent source, scale and energy.
+
+- **The busiest frame** Blink between the original and a lighter overlap at peak coverage. Watch the full gesture to check what survives.
+- **The scale change** Carry the adjustment across the adjacent angles. Check that the effect keeps its weight without hiding the smaller detail.
 
 ## Troubleshooting
 

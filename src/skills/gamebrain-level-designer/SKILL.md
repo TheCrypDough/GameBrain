@@ -1,9 +1,9 @@
 ---
 name: gamebrain-level-designer
-description: "Use when a new play space needs a meaningful route, a challenge and a path back."
+description: "Use when first-time players miss an entrance or follow a misleading route at a junction."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.3.0"
   tags: [gamebrain, game-systems, level-designer]
   handoff: map-designer
 ---
@@ -39,6 +39,16 @@ Improve a missed entrance using a movable prop and light while keeping the desti
 
 - **Clear the view** Move the prop off the approach line, then aim the light across the first usable edge. Test the prop move on its own before combining them.
 - **Lead the eye** Let the prop frame the entrance from the decision point. Rake the light across the first step. Check that its brightest spot leads inside the route.
+
+### Related situation
+
+Investigate new players choosing a wrong turn and getting stuck in a dead end.
+
+1. Watch a first-time player approach without hints. Mark their first turn, what they were facing, where they hesitate and how they find their way back. Ask what they expected only after the attempt.
+2. Keep routes and goal fixed. Change one cue at the choice point, such as a misleading highlight. Compare first choices and time to recover with fresh players. Leave a clear way back even if they take the detour.
+
+- **A false invitation** Weaken one cue that attracts players away from the goal. Check whether the intended path becomes readable.
+- **The return route** Face back from the wrong branch. Test one recognizable landmark visible on entry and on the way out.
 
 ## Troubleshooting
 

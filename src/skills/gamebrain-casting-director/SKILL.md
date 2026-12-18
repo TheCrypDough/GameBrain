@@ -1,9 +1,9 @@
 ---
 name: gamebrain-casting-director
-description: "Use when a role needs a fair performance brief or a choice among authorized audition takes."
+description: "Use when comparing authorized auditions fairly across equipment, direction, loudness or acting choices."
 metadata:
   author: GameBrain
-  version: "1.2.1"
+  version: "1.3.0"
   tags: [gamebrain, audio-performance, casting-director]
   handoff: dialogue-performance-director
 ---
@@ -20,8 +20,8 @@ Character objective, scene partner, available audition material, permitted uses 
 
 ## Instructions
 
-1. Get opt-in consent for the stated audience, private use, retention and withdrawal. Offer both volunteers the same safe setup, short side and change of direction.
-2. Before listening choose a test for intent, timing and clarity. Compare matched takes. Ask listeners to repeat what they heard without hints. Leave the choice open without evidence.
+1. Get opt-in consent for audience, private use, retention and withdrawal. Offer the same short side, safe setup and direction. Match listening level. If room or mic differences obscure the acting, offer an equivalent re-read.
+2. Choose intent, timing and clarity criteria first. Compare both performances, give the same playable adjustment and compare again. Check listener recall without hints. Leave the choice open without evidence.
 
 ## Examples
 
@@ -35,7 +35,7 @@ Give each volunteer the same opportunity. Discuss only supplied performance evid
 
 ### First checks
 
-Compare two volunteers in a private audition using the same line and vocal direction.
+Compare two actors fairly on the same line and voice direction in a private audition.
 
 - **Before recording** Describe who can hear the takes and when they will be deleted. Let each reader decline or stop. If a vocal demand feels uncomfortable, change it for both.
 - **What reaches a listener** Match listening level and shuffle the two recordings. Ask a fresh listener to repeat the line, then describe the intent. Note which sounds dropped out and where.

@@ -1,9 +1,9 @@
 ---
 name: gamebrain-world-model-and-backdrop-specialist
-description: "Use when a backdrop or world-model exploration may drift during a camera move or playable return."
+description: "Use when a background looks flat on a moving camera or a playable view reveals holes in a generated backdrop."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.3.0"
   tags: [gamebrain, technical-art, world-model-and-backdrop-specialist]
   handoff: terrain-generation-specialist
 ---
@@ -20,8 +20,8 @@ Authorized reference views, intended camera path, foreground interactions and th
 
 ## Instructions
 
-1. Build the foreground silhouette, walkable edges and newly exposed side and back surfaces in real geometry. Leave distant views with negligible parallax on a flat plate. Use separate collision for interactive surfaces.
-2. Move from the original view to both limits of travel and back. Check the horizon, relative movement and gaps where one object uncovers another. Build a crude depth proxy before committing to detail.
+1. Repeat the same camera move. Test a rough foreground proxy against a distant plate. A lateral move should shift nearer edges farther across the image than distant ones. Reserve flat art for negligible parallax.
+2. Use real geometry for close silhouettes, walkable edges and exposed sides or backs. Keep collision separate. Replay the entire move to both limits and back. Check relative travel, horizon and gaps where surfaces appear.
 
 ## Examples
 
@@ -35,7 +35,7 @@ The whole allowed camera path preserves contact, depth and sightlines. One convi
 
 ### First checks
 
-Decide which parts of a flat generated view need real depth for a moving camera.
+Test the depth of flat scenery behind foreground objects during a moving camera shot.
 
 - **A lateral move** Slide the camera sideways to the widest allowed offset without rotating it. Build out the near edges that reveal a gap or stretch the plate.
 - **The closest pass** Move to the nearest allowed viewpoint. Replace the plate where contact, occlusion or cross-screen motion must agree with an object the player can reach.

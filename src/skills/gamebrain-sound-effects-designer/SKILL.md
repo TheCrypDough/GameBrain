@@ -1,9 +1,9 @@
 ---
 name: gamebrain-sound-effects-designer
-description: "Use when shaping an original impact, environmental effect or interface sound from recordings, layers or an Earshot sketch."
+description: "Use when shaping an impact, environmental or interface sound from layers, a recording or an Earshot sketch, or when a mix masks it."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.3.0"
   tags: [gamebrain, audio-performance, sound-effects-designer]
   handoff: audio-mixer
 ---
@@ -40,6 +40,16 @@ Adapt a dry impact recording to a heavier damp surface while retaining a phone-r
 
 - **Three layers** Sharpen the leading tick slightly, tuck a slower copy under the body and damp the bright ring at the end. Listen for one coherent hit.
 - **A shorter ring** Strengthen the short midrange onset, add one low wooden resonance and shorten the high tail for dampness. Leave room for the next cue.
+
+### Related situation
+
+Recover an effect that sounds clear alone but disappears in the mix.
+
+1. Loop the exact event at fixed gain. Hear it solo, in context and with just the suspected competitor muted. Mark whether the attack disappears under another onset or its body is masked by sustained sound.
+2. Keep the competing bed steady. Try one change to the effect, such as a shorter, clearer attack in a less crowded band. Match playback levels and compare in the full mix, quietly and on a small speaker.
+
+- **A buried attack** Listen to the first instant on its own and against the surrounding layer. Compare an alternate transient in place.
+- **A masked body** Leave the onset alone. Test one small tonal change to the effect’s body. Check the original material still reads under the bed.
 
 ## Troubleshooting
 

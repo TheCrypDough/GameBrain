@@ -4,6 +4,7 @@ import { mkdtemp, realpath, rm, readdir, readFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { firstCheck } from '../src/skill-first-check.mjs';
 import { test } from 'node:test';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -69,6 +70,18 @@ test('every named role and review seat owns a distinct, complete skill with an e
 
 test('practice stays offline and a private lesson can offer a matching link on request',()=>{
   const domains=new Map([
+    ['npc-behavior-engineer','dev.epicgames.com'],
+    ['stealth-action-specialist','dev.epicgames.com'],
+    ['progression-designer','docs.unity.com'],
+    ['sidescroller-specialist','docs.godotengine.org'],
+    ['level-designer','gamesuserresearch.com'],
+    ['sound-effects-designer','learn.microsoft.com'],
+    ['casting-director','www.spotlight.com'],
+    ['makeup-designer','www.screenskills.com'],
+    ['cutaway-and-sequence-planner','learnaboutfilm.com'],
+    ['vfx-artist','dev.epicgames.com'],
+    ['cinematics-editorial-lead','learnaboutfilm.com'],
+    ['world-model-and-backdrop-specialist','helpx.adobe.com'],
     ['controls-designer','docs.unity3d.com'],
     ['cloth-and-deformation-specialist','docs.blender.org'],
     ['environment-simulation-lead','docs.blender.org'],
@@ -118,8 +131,10 @@ test('each Studio conversation delivers its own skill through the real mission q
   const {missions} = store;
   const requests = [];
   const backend = { provider: 'ollama', model: 'fixture:skills', async installedDigest(){return 'a'.repeat(64);},
-    async complete({messages}) {
+    async complete({messages,format}) {
       requests.push(messages);
+      const test=format?.properties?.test?.enum?.[0];
+      if(test) return {complete:true,message:{role:'assistant',content:JSON.stringify({test})}};
       return {complete:true,message:{role:'assistant',content:'Check one changed detail against the saved version.'}};
     }};
   const runner = createProductionRunner({openBot:{async listAgents(){return [];}},
@@ -151,6 +166,32 @@ test('each Studio conversation delivers its own skill through the real mission q
     assert.ok(![practice.setup,...practice.steps].some(s=>system.content.includes(s)));
     assert.equal(JSON.parse(user.content).question,message);
     assert.equal(requests.length,0);
+  }
+  const different=store.createProject({title:'Return Trip',media:'game',creator:'Studio',description:'Two people, one seat.'});
+  const otherScope=missions.saveScope(different,{workspace,mode:'yolo',agentIds:[specialistConsultant.id],actions:['plan']});
+  for (const skill of all.filter(s=>s.relatedChecks)) {
+    const {roleId,pin,relatedChecks:other}=skill;
+    const situation='What should I test first in this situation? '+other.scope;
+    const ask=async message=>{
+      missions.consultations.ask(different,roleId,{id:randomUUID(),message,scopeId:otherScope});
+      for(let i=0;i<2;i++){
+        assert.equal(await worker.tick(),true);
+        await runner.stop();
+      }
+      assert.equal(requests.length,1);
+      const [system]=requests.shift();
+      assert.ok(system.content.includes(skillAdvice(pin,roleId,true,false,message)),roleId);
+      assert.ok(!system.content.includes(skill.steps[0]));
+      assert.ok(!system.content.includes(skill.example));
+      const reply=missions.consultations.thread(different,roleId,1).messages.at(-1);
+      assert.equal(reply.run_state,'completed',roleId);
+      assert.equal(reply.shared_at,null);
+      return reply.answer;
+    };
+    const chosen=await ask(situation);
+    assert.equal(chosen,firstCheck(roleId,situation).read(JSON.stringify({test:other.options[0].title})).answer);
+    const follow=await ask(situation+' Give the result as a table.');
+    assert.equal(follow,'Check one changed detail against the saved version.');
   }
 });
 
@@ -265,6 +306,28 @@ test('the signed-in specialist shows the local reference and can follow a handof
       const value=await question.inputValue();
       assert.ok(value.startsWith('Practice only.'));
       assert.ok(rolePractice(role).steps.every(line=>!value.includes(line)));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+    for (const role of roles.filter(r=>roleSkill(r.id).relatedChecks)) {
+      const other=roleSkill(role.id).relatedChecks;
+      await page.goto(team+role.id);
+      await skill.locator('> summary').tap();
+      const practice=skill.locator('#related-draft');
+      const question=page.locator('.conversation-composer [name=message]');
+      const prepare=practice.getByRole('button',{name:'Prepare this question'});
+      const expected='Practice only. '+await practice.locator('p').first().innerText();
+      await prepare.tap();
+      assert.equal(await question.inputValue(),expected);
+      const offer=firstCheck(role.id,expected);
+      assert.equal(offer?.format.properties.test.enum[0],other.options[0].title,role.id);
+      await question.fill('Do not replace the creator’s draft.');
+      await prepare.tap();
+      assert.equal(await question.inputValue(),'Do not replace the creator’s draft.');
+      assert.match(await practice.locator('[role=status]').innerText(),/in progress/u);
+      await question.fill('');
+      const visible=await skill.innerText();
+      for (const part of [other.scope,...other.steps,...other.options.flatMap(o=>[o.title,o.test])])
+        assert.ok(visible.includes(part),role.id);
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     }
     assert.deepEqual(writes,[]);
