@@ -29,3 +29,28 @@ export function fitStill(width,height,position=50) {
   const w=Math.min(width,height*9/16), h=Math.min(height,width*16/9);
   return {left:(width-w)*position/100,top:(height-h)*position/100,width:w,height:h};
 }
+
+// Each source is used once, at its original speed. Because the split is
+// the first frame of the second image, moving it one tick later spends
+// one more frame from the first source and releases one from the second.
+export function cutSupply(seconds,cut,first,second) {
+  const {total}=cutFrames(seconds,cut);
+  if(![first,second].every(n=>Number.isSafeInteger(n)&&n>=1&&n<=999999)){
+    throw new RangeError('Use 1 to 999999 whole frames per shot, or leave both lengths blank.');
+  }
+  const min=Math.max(1,total-second), max=Math.min(total-1,first);
+  const missing=Math.max(0,total-first-second);
+  const nearest=missing?null:Math.min(max,Math.max(min,cut));
+  return {min,max,missing,nearest};
+}
+
+export function frameCount(n){
+  return n+(n===1?' frame':' frames');
+}
+
+export function supplyNote(seconds,cut,first,second) {
+  const {min,max,nearest,missing}=cutSupply(seconds,cut,first,second);
+  if(missing)return 'The two shots supply '+frameCount(first+second)+' of '+cutLength(seconds)+'. Short by '+frameCount(missing)+(missing%cutRate===0?' ('+missing/cutRate+'s)':'')+'. Moving the cut cannot fill the gap. Shorten the teaser or find more approved footage.';
+  const range=min===max?'Only a cut at frame '+min+' fits.':'Cut between frames '+min+' and '+max+', inclusive.';
+  return (nearest===cut?'This timing fits. ':'Move the cut '+frameCount(Math.abs(nearest-cut))+(nearest<cut?' earlier. ':' later. '))+range;
+}

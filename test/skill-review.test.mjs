@@ -507,3 +507,25 @@ test('a private handoff suggestion carries no delivery or approval and the next 
   assert.equal(follow.answer,'Do we have clearance for the next rehearsal?');
   assert.match(JSON.stringify(calls[0].messages),/shadow edge/u);
 });
+
+test('a fixed source list keeps its own clock and no material from the project pitch',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const role='trailer-and-shorts-producer';
+  const q='Cut a silent 12-second teaser from three fixed shots. Kite, string, paper. I want the kite last for 2 seconds. Give me only the timed shots.';
+  const result=await ask(role,q,
+    '{"lead":"ferry","emphasis":"even","test":"crop"}',
+    '{"lead":"paper","emphasis":"even","test":"crop"}');
+  assert.equal(result.answer,'0–5s · paper\n5–10s · string\n10–12s · Kite');
+  assert.equal(calls.length,2);
+  assert.doesNotMatch(JSON.stringify(calls[1].messages),/ferry|Pier/u);
+  assert.doesNotMatch(JSON.stringify(thread(role)),/emphasis|ferry/u);
+});
+
+test('a pair of short inputs produces a shortage decision instead of an impossible film plan',async t=>{
+  const {ask}=await room(t);
+  const result=await ask('trailer-and-shorts-producer',
+    'I have four seconds of fog and four seconds of glass. I want a silent 12-second promo from those. No repeats, holds or speed changes. Is that possible?',
+    '{"proposal":"extend"}');
+  assert.match(result.answer,/^No\. .*8 seconds.*short by 4 seconds.*4 seconds of additional usable material/u);
+  assert.doesNotMatch(result.answer,/^Yes|replay|repeat|stretch/iu);
+});
