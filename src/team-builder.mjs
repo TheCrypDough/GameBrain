@@ -1,3 +1,4 @@
+import { situations } from './crew-situations.mjs';
 import { crewWalk } from './crew-walk.mjs';
 import { roleSearch } from './crew-search.mjs';
 import { lineupFiles } from './crew-file.mjs';
@@ -27,7 +28,11 @@ function compareRoles(groups, members, name, include) {
     choices.set(card.dataset.seat, { name:label + ' (review only)', card });
   }
   const roles = [...choices].sort((a,b) => a[1].name.localeCompare(b[1].name));
-  const selects = [...byId('team-compare').querySelectorAll('select')];
+  const compare = byId('team-compare');
+  const selects = [...compare.querySelectorAll('.tr-pair select')];
+  const problem = byId('team-problem');
+  const examples = new Map(situations.map(row => [row[1] + '+' + row[2], row]));
+  for (const [key, [label]] of examples) problem.add(new Option(label, key));
   const syncAction = select => {
     const button = select.closest('section').querySelector('button');
     const action = members.get(select.value)?.querySelector('[data-add]');
@@ -39,8 +44,9 @@ function compareRoles(groups, members, name, include) {
     button.setAttribute('aria-label', button.textContent + ' · ' + name(select.value));
   };
   const render = select => {
-    const {card} = choices.get(select.value);
-    const out = select.closest('section').querySelector('[aria-live]');
+    const {card, name:label} = choices.get(select.value);
+    const out = select.closest('section').querySelector('.tr-reference');
+    out.parentElement.querySelector('summary').setAttribute('aria-label', 'Handoff and practice · ' + label);
     const handoff = document.createElement('p');
     handoff.textContent = card.querySelector('dd:last-child').textContent;
     const practice = card.querySelector('.skill-practice').cloneNode(true);
@@ -49,9 +55,17 @@ function compareRoles(groups, members, name, include) {
     syncAction(select);
   };
   const distinguish = () => {
+    const [a,b] = selects.map(s => s.value);
+    const key = examples.has(a+'+'+b) ? a+'+'+b : b+'+'+a;
+    const pair = examples.get(key);
+    problem.value = pair ? key : '';
     for (const select of selects) {
       const other = selects.find(s => s !== select);
       for (const option of select.options) option.disabled = option.value === other.value;
+      const task = select.closest('section').querySelector('.tr-task');
+      select.closest('section').querySelector('.tr-work').open = !pair;
+      task.hidden = !pair;
+      task.textContent = pair ? pair[select.value === pair[1] ? 3 : 4] : '';
     }
   };
   for (const [index,select] of selects.entries()) {
@@ -66,8 +80,25 @@ function compareRoles(groups, members, name, include) {
     select.onchange = () => { distinguish(); render(select); };
     render(select);
   }
+  const pick = key => {
+    const [,a,b] = examples.get(key);
+    selects[0].value = a;
+    selects[1].value = b;
+    distinguish();
+    selects.forEach(render);
+  };
+  problem.onchange = () => pick(problem.value);
   distinguish();
-  return () => selects.forEach(syncAction);
+  // Only a published pair can be opened by a link. Never edit the lineup.
+  const fromLink = () => {
+    const key = location.hash.slice('#compare-'.length);
+    if (!location.hash.startsWith('#compare-') || !examples.has(key)) return;
+    pick(key);
+    compare.open = true;
+    compare.scrollIntoView({ block:'start' });
+  };
+  window.addEventListener('hashchange', fromLink);
+  return {sync:()=>selects.forEach(syncAction),fromLink};
 }
 
 export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
@@ -95,9 +126,10 @@ export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
     row.append(controls);
     const titles = ['.tr-method > summary','.skill-practice > summary']
       .map(s=>row.querySelector(s).textContent.split(' · ').slice(1).join(' '));
-    row.dataset.terms += ' ' + [row.querySelector('p').textContent, ...titles].join(' ');
+    const department = row.closest('.tr-dept')?.querySelector('summary span') ?? heads.querySelector('h2');
+    row.dataset.terms += ' ' + [name(id), department.textContent, row.querySelector('p').textContent, ...titles].join(' ');
   }
-  const syncComparison = compareRoles(groups, members, name, id => {
+  const comparison = compareRoles(groups, members, name, id => {
     if (canEdit() && !chosen.includes(id)) toggleRole(id);
   });
   const researchRoles=[...members.keys()].filter(id=>members.get(id).hasAttribute('data-research'))
@@ -185,7 +217,7 @@ export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
       add.setAttribute('aria-pressed',String(included));
       add.disabled=!included && count>=limit;
     }
-    syncComparison();
+    comparison.sync();
     order.replaceChildren();
     const fields=byId('team-people');
     fields.replaceChildren();
@@ -303,5 +335,6 @@ export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
   for(const node of room.querySelectorAll('[data-js]')) node.hidden=false;
   filter();
   paint();
+  comparison.fromLink();
   return { paint, count:()=>chosen.length };
 }

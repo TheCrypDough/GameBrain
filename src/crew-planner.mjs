@@ -5,7 +5,7 @@ import { e } from './studio-pages.mjs';
 
 // The download contains the shipped roster and its editor only. Keep
 // project requests, briefs and permission handling out of the bundle.
-const modules = new Set(['team-builder.mjs', 'crew-search.mjs', 'crew-file.mjs', 'crew-walk.mjs']);
+const modules = new Set(['team-builder.mjs', 'crew-situations.mjs', 'crew-search.mjs', 'crew-file.mjs', 'crew-walk.mjs']);
 const read = async path => (await readFile(new URL(path,import.meta.url),'utf8')).replaceAll('\r\n','\n');
 const digest = text => "'sha256-" + createHash('sha256').update(text).digest('base64') + "'";
 

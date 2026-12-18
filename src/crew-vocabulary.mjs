@@ -162,7 +162,12 @@ const related = {
 };
 
 export function roleTerms(role) {
-  return [...titles(role), related[role.id] ?? '',engineReference(role) ? 'game engine' : ''].join(' ').trim();
+  return [role.name, roleAliases(role)].join(' ').trim();
+}
+
+// The directory already carries the name in each role heading.
+export function roleAliases(role) {
+  return [...titles(role).slice(1), related[role.id] ?? '',engineReference(role) ? 'game engine' : ''].join(' ').trim();
 }
 
 const phrases = [...roster,...leads,...councils].map(role => [role.id,titles(role).map(normalized)]);
