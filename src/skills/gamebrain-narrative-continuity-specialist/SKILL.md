@@ -3,7 +3,7 @@ name: gamebrain-narrative-continuity-specialist
 description: "Use when a line, prop or decision seems inconsistent across scenes, edits or branches."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, narrative-worlds, narrative-continuity-specialist]
   handoff: continuity-editor
 ---
@@ -20,8 +20,8 @@ Exact story revision, route, placement, disputed fact and the last confirmed sou
 
 ## Instructions
 
-1. Build separate timelines for world truth, each character’s knowledge and audience exposure. Mark the first opportunity to learn the fact on each route.
-2. Test skipped reveals, repeated shots and reordered placements. Propose the smallest repair at the earliest unsupported inference.
+1. Mark world truth, each character’s knowledge and audience exposure separately. For an object, track possession and location after every exchange. Identify the first unsupported state.
+2. Preserve the fixed order and completed actions. Propose a visible intervening event that earns the change or correct the later depiction. Keep any repair separate from established facts.
 
 ## Examples
 

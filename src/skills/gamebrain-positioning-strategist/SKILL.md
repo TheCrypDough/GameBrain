@@ -3,7 +3,7 @@ name: gamebrain-positioning-strategist
 description: "Use when the project needs a clear reason for a particular audience to choose it."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, marketing-audience, positioning-strategist]
   handoff: store-copywriter
 ---
@@ -20,8 +20,8 @@ Audience need, current build or cut, comparable experiences and one distinctive 
 
 ## Instructions
 
-1. Write a plain promise that names the experience and the action or feeling that makes it distinct. Use a second line to point directly to its proof.
-2. Compare two wordings against the same clip. Ask a fresh viewer to explain the format and what they expect to do or see before revealing the intended answer.
+1. Use the demonstrated choice and its simultaneous sensory detail as the promise. Preserve the order and overlap. Leave the outcome and any unknown timing off the page.
+2. Give concise wording that signals whether people watch, act or both. Check it against the same excerpt. Ask a new viewer what they expect to do before showing the result.
 
 ## Examples
 

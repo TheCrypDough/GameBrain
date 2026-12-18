@@ -3,7 +3,7 @@ name: gamebrain-storyline-specialist
 description: "Use when a game or film has strong moments but the ending does not follow from earlier choices."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, narrative-worlds, storyline-specialist]
   handoff: narrative-worlds-lead
 ---
@@ -20,8 +20,8 @@ Beginning and ending conditions, major choices, fixed events and possible branch
 
 ## Instructions
 
-1. Map the disruption, decision, cost, reversal, climax and payoff. Mark the earlier choice that makes each later event possible.
-2. Remove a major decision in a thought experiment. Rewrite a dependent beat if the same outcome still arrives by coincidence.
+1. Mark the earlier event that creates the problem and the smallest decision that can still resolve it. Use existing people, objects and rules before adding anything.
+2. Show the action, cost and later payoff. Remove the decision as a test. If success still happens by accident, revise it. Keep fixed events and stated restrictions intact.
 
 ## Examples
 

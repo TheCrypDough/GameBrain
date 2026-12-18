@@ -3,7 +3,7 @@ name: gamebrain-unreal-specialist
 description: "Use when an Unreal Blueprint or C++ change works in the editor but may disappear after cooking."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, unreal-specialist]
   handoff: packaging-specialist
 ---
@@ -20,8 +20,8 @@ Project engine association and exact version, target, startup map, enabled plugi
 
 ## Instructions
 
-1. Use the project’s matching Unreal documentation. Follow the placed actor from its map and class defaults through runtime initialization, asset references and target-specific modules.
-2. Compare a clean editor play with a private cooked build from the intended entry map. Inspect missing packages, plugin target support and the first divergent event.
+1. Use the actual Unreal build and entry map. Compare the same sequence in editor play and a private cooked build. Log the first difference at the same playback position.
+2. For control handoffs, capture the playback end or interruption, active camera, view target, controller, input mode and pending transitions together. For missing content check cook logs, references and target modules before changing assets.
 
 ## Examples
 

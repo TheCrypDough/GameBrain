@@ -3,7 +3,7 @@ name: gamebrain-cinematics-editorial-lead
 description: "Use when a scene needs picture, sound and player attention to arrive at the same story beat."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, cinematics-editorial, cinematics-editorial-lead]
   handoff: editor
 ---
@@ -20,8 +20,8 @@ Protected beat, ordered shot placements, frame rate, available media and any poi
 
 ## Instructions
 
-1. Name what the audience should notice first. Mark the picture event, audio cue and action window against a single zero-based timeline.
-2. Choose one timing difference to audition. Review the lead-in and recovery on each route and specify what a viewer should be able to explain.
+1. Use one shared beat. Assign camera the readable framing and sight line, editing the minimum readable hold and return, and interaction the action window and bypass.
+2. Trace what a viewer notices and what a player can miss by walking past. Give each craft a visible acceptance check. Keep timing relative until an edit or frame count is supplied.
 
 ## Examples
 

@@ -3,7 +3,7 @@ name: gamebrain-editor-automation-specialist
 description: "Use when a creator wants repeatable editor work without damaging unrelated scene objects."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, editor-automation-specialist]
   handoff: test-engineer
 ---
@@ -20,8 +20,8 @@ Exact editor version, isolated working copy, object identities, desired before a
 
 ## Instructions
 
-1. Resolve object identities, parent hierarchy and shared references before editing. Mark the smallest property changes, expected diff and objects that must remain untouched.
-2. Define a dry preview, one approved mutation, a second invocation, undo and a clean reopen. Compare object counts and unrelated properties at each stage.
+1. Resolve identities, hierarchy and shared references. Keep the shared source intact. For a subset, prefer an instance override or a separate copy assigned only to the chosen objects.
+2. Show a dry preview listing affected and protected IDs. Compare one approved edit, repeat, undo and clean reopen. Check references and the unchanged objects as well as appearance.
 
 ## Examples
 

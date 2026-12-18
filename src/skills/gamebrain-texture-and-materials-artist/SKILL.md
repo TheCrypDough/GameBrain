@@ -3,7 +3,7 @@ name: gamebrain-texture-and-materials-artist
 description: "Use when a PBR material looks wrong after tiling or transfer between tools."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, art-assets, texture-and-materials-artist]
   handoff: lighting-artist
 ---
@@ -20,8 +20,8 @@ Asset origin, physical dimensions, UV coverage, target renderer, channel layout 
 
 ## Instructions
 
-1. Map base color, normal, roughness, metalness and height to the target slots. Use the documented color transform for color and the correct data interpretation for non-color maps.
-2. Compare texel density against a known object. Rotate a grazing light over a tiled patch to check normal orientation, channel packing, seams and highlight width.
+1. Trace the affected property from the original file into the shader. For packed masks view each channel alone. Check the actual channel, linear data import and whether the target expects roughness or its inverse.
+2. Use one test object under the same grazing light. Compare a known constant against the isolated map, then restore the packed version. Change only one binding or interpretation at a time.
 
 ## Examples
 

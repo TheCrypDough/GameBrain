@@ -3,7 +3,7 @@ name: gamebrain-narrative-worlds-lead
 description: "Use when a world rule or character choice must hold across a film cut, playable branch and later scene."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, narrative-worlds, narrative-worlds-lead]
   handoff: narrative-continuity-specialist
 ---
@@ -20,8 +20,8 @@ Creator-approved facts, the current story revision, the affected characters and 
 
 ## Instructions
 
-1. Separate established facts from proposals. Mark what the audience and each character can know before and after the disputed beat.
-2. Trace one choice through its immediate cost and later echo in each medium. Identify the smallest detail that must survive every route.
+1. Mark the exact established rule and the proposed exception. Preserve the agreed facts across media. Offer a version that satisfies the new need through a different visible cause.
+2. Assign a writer the explanation and a designer the behavior to test on each route. Keep any change to the rule a separate proposal for the creator. Check later scenes for consequences.
 
 ## Examples
 

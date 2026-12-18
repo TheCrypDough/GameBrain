@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
+import { draftReview } from '../src/skill-drafts.mjs';
+import { sourceReview } from '../src/skill-sources.mjs';
+import { findSpecialist, specialistConsultant } from '../src/specialist-roster.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+
+test('a reply can reuse a precise supplied reference without claiming to have inspected it',()=>{
+  const check = sourceReview(findSpecialist('forum-researcher'),
+    'The example report at https://example.org/thread?a=12 mentions v3.10. Is it evidence?',
+    [{title:'v2.1',version:'2025',text:'Release notes for v2.5.7, dated 2024-01-02.'}]).check;
+  assert.equal(check('The supplied report mentions v3.10. Compare it with v2.5.7 from 2024-01-02.'),undefined);
+  assert.equal(check('Use https://example.org/thread?a=12 as a lead.'),undefined);
+  for (const reply of ['Compare v3.1 with v2.5.7.', 'Read https://example.org/thread?a=1.',
+    'I inspected https://example.org/thread?a=12.', 'See example.org/other.',
+    'The maintainer confirmed the fix.', 'Prefer v2.1.', 'Checked in 2025.', 'The update shipped in 2024-01-03.'])
+    assert.ok(check(reply),reply);
+  assert.ok(sourceReview(findSpecialist('unity-specialist'),'An action fires twice.').check('This is a bug in Unity 6.2.'));
+  assert.ok(sourceReview(findSpecialist('asset-rights-specialist'),'Free download').check('Attribution is required.'));
+  assert.ok(sourceReview(findSpecialist('inspiration-researcher'),'I need a study.').check('Directed by Someone.'));
+  assert.equal(sourceReview(findSpecialist('screenwriter'),'Write a scene set in 2011.'),undefined);
+});
+
+async function room(t) {
+  const workspace=await realpath(await mkdtemp(join(tmpdir(),'gamebrain-skills-')));
+  const store=openStudio(':memory:');
+  const {missions}=store;
+  const calls=[], drafts=[];
+  let digest='c'.repeat(64);
+  const backend={provider:'ollama',model:'fixture:editor',async installedDigest(){return digest;},
+    async complete(request) {
+      calls.push(structuredClone(request));
+      const draft=drafts.shift();
+      if (typeof draft==='object') digest=draft.digest;
+      return {complete:true,message:{role:'assistant',content:draft?.content??draft}};
+    }};
+  const runner=createProductionRunner({openBot:{async listAgents(){return [];}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})});
+  const worker=createMissionWorker({missions,runner,interval:0});
+  const project=store.createProject({title:'Pier',media:'film',creator:'Studio',description:'A ferryman.'});
+  const scopeId=missions.saveScope(project,{workspace,mode:'yolo',agentIds:[specialistConsultant.id],actions:['plan']});
+  t.after(async()=>{await runner.stop();store.close();await rm(workspace,{recursive:true,force:true});});
+  async function ask(roleId,message,...replies) {
+    calls.length=0;
+    drafts.push(...replies);
+    const {missionId}=missions.consultations.ask(project,roleId,{id:randomUUID(),message,scopeId});
+    assert.ok(await worker.tick());
+    await runner.stop();
+    assert.ok(await worker.tick());
+    assert.equal(drafts.length,0);
+    return missions.details(project,missionId).tasks[0];
+  }
+  const thread=roleId=>missions.consultations.thread(project,roleId,1).messages;
+  return {ask,calls,thread};
+}
+
+test('the retry sees just the same question and feedback, with no rejected text or promotion of earlier proposals to sources',async t=>{
+  const {calls,ask,thread}=await room(t);
+  const role='documentation-researcher';
+  const bad='Do this later at https://example.org/unsupplied for v8.6.1.';
+  const final='Read the manual for the installed editor and compare on a copy.';
+  const a=await ask(role,'Is this supported?',bad,final);
+  assert.equal(a.answer,final);
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[0].messages[1],calls[1].messages[1]);
+  assert.ok(!JSON.stringify(calls[1]).includes('unsupplied for v8.6.1'));
+  assert.ok(!JSON.stringify(thread(role)).includes('example.org'));
+  const b=await ask(role,'A colleague mentioned v2.1. Which guide?', 'Look for the supplied v2.1 manual.');
+  assert.match(b.answer,/v2\.1/u);
+  const c=await ask(role,'What is our current version?', 'It is v2.1.',bad);
+  assert.equal(calls.length,2);
+  assert.match(c.answer,/couldn’t support/u);
+  assert.doesNotMatch(c.answer,/example\.org|v2\.1/u);
+  const d=await ask(role,'Source? Under 4 words.',bad,'Evidence missing.');
+  assert.equal(d.answer,'Evidence missing.');
+  const e=await ask(role,'Source? Under 4 words.',bad,bad);
+  assert.equal(thread(role).at(-1).run_state,'failed');
+  assert.match(e.last_error??e.answer,/requested condition/u);
+  assert.doesNotMatch(e.answer??'',/example\.org/u);
+  const f=await ask(role,'Which edition?',bad,{digest:'d'.repeat(64),content:'Manual missing.'});
+  assert.equal(thread(role).at(-1).run_state,'failed');
+  assert.match(f.last_error??f.answer,/approved model changed/u);
+});
+
+test('a creative constraint belongs to the requested form, speaker and medium',()=>{
+  const review=(role,message)=>draftReview(findSpecialist(role),message);
+  const scene=review('screenwriter','Write two shots without written labels.');
+  assert.ok(scene.check('A luggage tag rests in her palm.'));
+  assert.ok(scene.check('He reads the initials.'));
+  assert.equal(scene.check('The thumb of his glove fits perfectly into the mark on the handle.'),undefined);
+  assert.equal(review('screenwriter','Write a scene about a name painted on a boat.'),undefined);
+  const lines=review('dialogue-specialist','Write three brief lines with no direct apology.');
+  assert.ok(lines.check('First\nSecond'));
+  assert.ok(lines.check('Wait.\nSorry.\nWhy?'));
+  assert.equal(lines.check('Wait.\nThe last one left.\nI brought my own.'),undefined);
+  const request=review('npc-writer','Jo asks for her hat. Sam returns it. Give Jo a line.');
+  assert.ok(request.check('Here. Take it back.'));
+  assert.equal(request.check('Now I have both hands free. Thank you.'),undefined);
+  assert.equal(review('npc-writer','Jo asks for her hat. Sam returns it. Give Sam a line.'),undefined);
+  const post=review('social-media-specialist','Draft a post for my silent film on Friday.');
+  assert.ok(post.check('Join us tonight.'));
+  assert.ok(post.check('Listen for the quiet.'));
+  assert.equal(post.check('Come to the harbor on Friday.'),undefined);
+  const copy=review('store-copywriter','Write a single short sentence about a deep space courier.');
+  assert.ok(copy.check('Catch your ship. Another route awaits.'));
+  assert.equal(copy.check('Make the last delivery before the air runs out.'),undefined);
+});
+
+test('private review never grants a release and a corrected draft is the only candidate for sharing',async t=>{
+  const {calls,ask,thread}=await room(t);
+  const role='release-distribution-lead';
+  const message='Our film was reviewed. May I send it to a reporter?';
+  const claim='You can send the film. It was approved for release.';
+  const check='Check the exact version, playback and permission to share with the reporter.';
+  assert.equal((await ask(role,message,claim,check)).answer,check);
+  assert.equal(calls.length,2);
+  const fallback=await ask(role,message,claim,claim);
+  assert.match(fallback.answer,/couldn’t verify a send decision/u);
+  assert.ok(!JSON.stringify(thread(role)).includes(claim));
+  const scene='The pilot runs her fingers along a familiar dent. She stops.';
+  const response=await ask('screenwriter','Write the moment of recognition. No dialogue or written labels.',
+    'She reads her name on a label.',scene);
+  assert.equal(response.answer,scene);
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].messages[1].content,calls[1].messages[1].content);
+  assert.doesNotMatch(JSON.stringify(calls[1]),/She reads her name/u);
+});
+
+test('the same NPC asks, receives and remembers without putting words into the visitor’s mouth',async t=>{
+  const {calls,ask,thread}=await room(t);
+  const role='npc-writer';
+  const scene='Kim asks for their scarf. The visitor refuses and later returns it. Give Kim one line at refusal, one at return and one a day later.';
+  const good={
+    iStillNeedIt:'Then what am I meant to wear?',
+    iJustGotItBack:'Thank you. My ears are freezing.',
+    iRememberTheReturn:'Still warm from yesterday.'
+  };
+  const shape=draftReview(findSpecialist(role),scene);
+  const a=await ask(role,scene,JSON.stringify({...good,iJustGotItBack:'He gave it to her.'}),JSON.stringify(good));
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].structured,true);
+  assert.deepEqual(calls[0].format,shape.format);
+  assert.deepEqual(calls[0].messages[1],calls[1].messages[1]);
+  assert.equal(a.answer,Object.values(good).join('\n'));
+  assert.equal(thread(role).at(-1).answer,a.answer);
+  for (const data of [null,{}, {...good,other:'invented'}, {...good,iJustGotItBack:good.iStillNeedIt},
+    {...good,iRememberTheReturn:'Still missing.'}, {...good,iJustGotItBack:'I remember\none more line.'}]) {
+    assert.equal(shape.read(JSON.stringify(data)),undefined);
+  }
+  assert.equal(draftReview(findSpecialist(role),scene.replace('Give Kim','Give Eric')),undefined);
+  assert.equal(draftReview(findSpecialist(role),scene+' It was lost again.')?.format,undefined);
+});
+
+test('a release suggestion cannot turn an explicit playback pass into a failure',()=>{
+  const r=sourceReview(findSpecialist('release-distribution-lead'),'Playback passed. Can we share?');
+  assert.ok(r.check('The file did not pass playback.'));
+  assert.equal(r.check('The playback passed. Check the approved audience.'),undefined);
+  const fact=sourceReview(findSpecialist('documentation-researcher'),'What manual would I start from?');
+  assert.ok(fact.check('Look up the Ocean Road Developer Manual.'));
+});

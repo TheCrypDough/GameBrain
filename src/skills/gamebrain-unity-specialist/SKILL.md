@@ -3,7 +3,7 @@ name: gamebrain-unity-specialist
 description: "Use when a Unity scene, component or material behaves differently in Play Mode and the built player."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, unity-specialist]
   handoff: test-engineer
 ---
@@ -20,8 +20,8 @@ Editor revision, package lock, active render pipeline, scene list, prefab overri
 
 ## Instructions
 
-1. Compare the prefab asset with the scene instance and runtime initialization. Mark overrides, assembly or platform conditions and the pipeline active for the target quality level.
-2. Follow one object through activation, scene reload and clean player startup. Compare the first differing log, material or callback against Play Mode.
+1. Use the settings and version recorded in the project. Log object and scene identity, static state, activation, subscription, unsubscription and invocation on entry, exit and return.
+2. Compare a fresh player launch with the first and second Play Mode entries. Change one reload option on a copy. Count live instances and calls per input before proposing a change.
 
 ## Examples
 
@@ -29,7 +29,7 @@ A lantern looks normal in the editor but loses its shader in a mobile build. Che
 
 ## Validation
 
-The built player opens the expected scene and restores the intended object state on reload without duplicate listeners or missing materials.
+Separate duplicate objects from repeated subscriptions on one object. Never infer an exact editor version, default or callback order without project evidence.
 
 ## Troubleshooting
 

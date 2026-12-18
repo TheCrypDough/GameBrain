@@ -3,7 +3,7 @@ name: gamebrain-platform-integration-specialist
 description: "Use when a game or playable movie needs the same core behavior on different platforms."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, release-distribution, platform-integration-specialist]
   handoff: engineering-lead
 ---
@@ -21,7 +21,7 @@ Common feature, project runtime, target devices, input, storage and service requ
 ## Instructions
 
 1. Map each target’s runtime, input, storage, identity and service adapters to a concrete feature. Mark native behavior, tested substitute, planned integration and missing support separately.
-2. Use a minimal route that starts, performs an action, saves, suspends and returns. Disable one optional service and check the promised fallback.
+2. Use a persistent operation ID tied to the active account. Check offline play, retry, duplicate confirmation and account change. Reconcile one authoritative result before clearing a pending entry. Verify fallback without the service.
 
 ## Examples
 

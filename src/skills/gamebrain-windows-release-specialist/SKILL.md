@@ -3,7 +3,7 @@ name: gamebrain-windows-release-specialist
 description: "Use when a Windows package needs a clean launch, runtime dependency or save-path diagnosis."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, release-distribution, windows-release-specialist]
   handoff: packaging-specialist
 ---
@@ -21,7 +21,7 @@ Package digest, CPU architecture, Windows build, runtime dependencies, launch en
 ## Instructions
 
 1. Map the executable to its packaged libraries, assets and working directory. Use an isolated standard-user profile without the editor or development tools on the path.
-2. Compare a shortcut launch with a path containing spaces, display scaling, controller reconnect, save, normal close and relaunch after moving the package.
+2. Compare the same version and action as a regular user and in the reported working case. Record the resolved writable location, first failed operation and error before assigning a cause. Verify a new save survives relaunch.
 
 ## Examples
 

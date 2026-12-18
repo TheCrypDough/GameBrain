@@ -3,7 +3,7 @@ name: gamebrain-npc-behavior-engineer
 description: "Use when a non-player character stalls, changes goals repeatedly or ignores a known event."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, npc-behavior-engineer]
   handoff: npc-writer
 ---
@@ -20,8 +20,8 @@ Perceived facts, goal priorities, actor state, available actions, navigation and
 
 ## Instructions
 
-1. Separate observations from memory and choice. Mark the conditions that make an action eligible, the tie rule and the reason for abandoning a current goal.
-2. Trace an ordinary decision, blocked route, repeated stimulus and recovery. Record selected action and reason at each change with a fixed test seed where supported.
+1. Use observable progress and failed route attempts to abandon a blocked goal. Keep a last reachable point and a reason for stopping. Replan once conditions change.
+2. Trace an alternate valid route, a bounded wait and a safe fallback when no route exists. Verify recovery after the blockage clears and a stable idle state while it persists. Tune bounds from observation.
 3. For fixed film and play cues, use this direction instead. Keep the base behavior in the shared scene. Offer a distinct, reversible reaction that changes only what the character can observe.
 
 ## Examples

@@ -3,7 +3,7 @@ name: gamebrain-trailer-and-shorts-producer
 description: "Use when an approved scene needs a trailer or short cut for a specific screen and audience."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, marketing-audience, trailer-and-shorts-producer]
   handoff: social-media-specialist
 ---
@@ -20,8 +20,8 @@ Cleared source revision, available timecodes, audience promise, channel duration
 
 ## Instructions
 
-1. Choose a hook that raises a question, a shot that proves the format and a payoff that protects the main reveal. Mark source ranges, captions, sound entry and final action.
-2. Compare the opening with and without audio. Reframe for vertical screens, preserve essential controls and name the retention moment that would test the hook.
+1. Use only the named source clips. Assign a proposed duration to each within the requested total. Preserve the unresolved question. Keep unseen people, inserts, sound and extra events out.
+2. Describe an opening, cut and ending using those same sources. Check the opening without audio and the crop in the target format. Mark any uncertain source coverage as a check before the edit.
 
 ## Examples
 

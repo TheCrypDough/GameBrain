@@ -3,7 +3,7 @@ name: gamebrain-sidescroller-specialist
 description: "Use when a side-scrolling jump or chase hides its destination, especially on a narrow screen."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, game-systems, sidescroller-specialist]
   handoff: level-designer
 ---
@@ -20,8 +20,8 @@ Movement speed, jump envelope, camera bounds, viewport sizes and foreground laye
 
 ## Instructions
 
-1. Plot takeoff, apex, earliest and farthest landing at slow and full speed. Set camera lead from the time a player needs to see and react.
-2. Replay a direction reversal near each screen edge and inspect the smallest view with foreground layers on and off.
+1. Compare the same move facing each direction in world coordinates. Use a fixed camera, then re-enable tracking. Separate any change in trajectory from a visibility issue.
+2. Check takeoff, apex, collision margins and landing from both approaches. Test the same action at two display rates. Preserve a readable landing and recovery route.
 
 ## Examples
 

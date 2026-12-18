@@ -3,7 +3,7 @@ name: gamebrain-inspiration-researcher
 description: "Use when a creator brings creative references and needs transferable techniques for an original piece."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, creative-direction, inspiration-researcher]
   handoff: concept-artist
 ---
@@ -20,8 +20,8 @@ A source the creator can access, a target feeling and the intended medium.
 
 ## Instructions
 
-1. Mark one exact shot, interaction or phrase per available reference. Credit its maker and split observed technique from your interpretation of its effect.
-2. Change subject, setting and staging. Test whether the effect still holds when only the underlying timing or composition survives.
+1. Use a source only when the creator supplies an identifiable work or an inspected reference. With none available, give search terms and a shot or interaction to look for. Label ideas as proposals.
+2. Separate observation, interpretation and invention. Build an original study by changing the subject, setting and action while keeping only the useful principle.
 
 ## Examples
 
@@ -29,7 +29,7 @@ Study how a pause before a final footstep creates doubt. Try a stalled departure
 
 ## Validation
 
-A reader can locate each observation and identify three concrete differences between the study and the proposed work.
+Every credited creator, year, title and observation comes from supplied evidence. Without that evidence, deliver a research plan and an original study.
 
 ## Troubleshooting
 

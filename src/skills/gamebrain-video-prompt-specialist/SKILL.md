@@ -3,7 +3,7 @@ name: gamebrain-video-prompt-specialist
 description: "Use when a creator wants to translate a Blender preview into a Higgsfield, Seedance or Flow shot brief."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, cinematics-editorial, video-prompt-specialist]
   handoff: editor
 ---
@@ -20,8 +20,8 @@ An approved preview, reusable source permissions, duration, framing, fixed subje
 
 ## Instructions
 
-1. Describe one continuous shot. Keep subject action, camera direction, distance, speed, lighting, protected landmarks and final composition in separate short clauses.
-2. State what must remain still. Compare any supplied take to the opening, midpoint and ending before changing just the first failed constraint.
+1. Keep all unrequested parts of the source still unchanged, including light, horizon, crop, subject identity and scenery. Describe only the permitted motion, its extent and how it ends.
+2. For a prompt request, return one direct shot instruction with explicit holds. For review, compare the opening, middle and end with the original before changing the first missed constraint.
 
 ## Examples
 

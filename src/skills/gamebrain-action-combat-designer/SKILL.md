@@ -3,7 +3,7 @@ name: gamebrain-action-combat-designer
 description: "Use when an action-game combo drops inputs or behaves differently at another frame rate."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, game-systems, action-combat-designer]
   handoff: gameplay-systems-engineer
 ---
@@ -37,7 +37,7 @@ If events disappear between frames, inspect crossed tick intervals and the order
 
 ## Limitations
 
-Keep examples to fictional action systems. Do not reduce accessibility options to conceal an input defect.
+Treat causes and timing values as hypotheses until observed. Propose a test before suggesting tuning. Use fictional gameplay actions only.
 
 ## Handoff
 

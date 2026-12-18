@@ -59,6 +59,16 @@ The four studio leaders, thirteen department heads and 153 specialists each have
 
 [Studio’s reader](../src/role-skills.mjs) loads an exact role from this collection. It can never search a creator’s workspace or a global skills folder. New conversation and planning tasks pin the role, version and content digest. Direct advice uses the method, validation and limits. A short response, lead, crew or judge gets the compact method and its own task instructions. When film and play cues are fixed, 17 roles have an alternative instruction for that situation. For example, the Editor keeps the shared track continuous instead of recalculating the cue position. The creator’s brief and selected project guides take precedence. The fictional example and suggested recipient stay outside the prompt. A skill cannot grant access, change a project, add a teammate, claim an engine qualification or authorize release.
 
+### Checking a private answer
+
+New private requests can ask for a draft directly. For example, ask for three lines of dialogue with an implied apology, or one line each at refusal, return and a later visit from the character who asked for the item back. For some explicit requests in English, Studio checks the form, line count, speaker or an exclusion such as readable labels. A retry receives the original brief and the missed condition. It never gets the rejected draft. These checks can miss a contradiction or flag valid phrasing. Read the work before using it.
+
+In private advice, research and platform specialists can flag unsupported dates, versions, credits and links. They can reuse references in the current question and the selected guide text. An earlier model suggestion by itself supplies no evidence. If two drafts still lack support, Studio gives a way to investigate or leaves the request unfinished. Use the dedicated research workflow to check a real source. A passing text check establishes neither accuracy nor a live connection.
+
+For release advice keep the exact artifact, its runtime or playback result, creative review and permitted recipients separate. The private conversation can prepare checks. It cannot distribute work. For timing, campaign rates, crafting and equipment there are also [editable checks](first-release.md#check-the-numbers-in-a-reply).
+
+### Field references and maintenance
+
 Nine [additional manuals](../third_party/skill-references/README.md) are available to read in the matching specialist panels. Studio escapes the text. It never runs examples or supplies these third-party files as instructions to a model.
 
 To maintain this collection, change the file for the intended role, preserve the section order, update its version for a new edition and test the behavior on a fresh scenario. The [roster tests](../test/role-skills.test.mjs) verify all 170 conversation routes, three review identities and pinned references. A static quality score checks the document. Check answers separately against evidence and a real task before relying on a method.

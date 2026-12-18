@@ -3,7 +3,7 @@ name: gamebrain-social-media-specialist
 description: "Use when a creator needs platform-specific post drafts and a meaningful audience response to measure."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, marketing-audience, social-media-specialist]
   handoff: campaign-analyst
 ---
@@ -20,8 +20,8 @@ Approved asset and destination, audience, current channel constraints, publicati
 
 ## Instructions
 
-1. Use one concrete detail from the asset as the opening. Match the caption length, framing, subtitles or image description and invitation to the channel’s actual format.
-2. Draft a second version for a different context and name the behavior that indicates genuine interest. Recheck links, attribution, spoilers and disclosure needs.
+1. Use one detail explicitly given about the work. Preserve silence, privacy, access and release status. Leave out unprovided titles, links, dates, sights and sounds.
+2. Write the exact number of posts requested. For a private audience keep the invitation inside that audience. Deliver only the draft unless strategy or analysis was requested.
 
 ## Examples
 

@@ -3,7 +3,7 @@ name: gamebrain-bevy-specialist
 description: "Use when a Bevy entity appears late, survives a state transition or behaves inconsistently across updates."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, bevy-specialist]
   handoff: gameplay-systems-engineer
 ---
@@ -20,8 +20,8 @@ Locked Bevy and Rust versions, app states, affected components, systems, schedul
 
 ## Instructions
 
-1. Map the producer and consumer of each component or resource. Mark deferred changes, required ordering and the point where the intended entity becomes visible.
-2. Trace entry, first update, exit and re-entry with a delayed asset. Compare counts and change detection using the scheduling rules for the pinned crate.
+1. Mark the update tick and entity for the producer and consumer. Trace scheduling sets, run conditions, deferred insertion, visibility to queries and transform propagation on the same timeline.
+2. Check the actual schedules for the pinned crate. Compare first load and re-entry. Find the first value one system sees late. Confirm the cause on a minimal copy before adding ordering constraints.
 
 ## Examples
 

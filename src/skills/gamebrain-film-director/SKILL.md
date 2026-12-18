@@ -3,7 +3,7 @@ name: gamebrain-film-director
 description: "Use when a scene needs a visual decision that can be understood before anyone speaks."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, cinematics-editorial, film-director]
   handoff: storyboard-artist
 ---
@@ -20,8 +20,8 @@ Character objective, obstacle, scene geography, camera freedom and protected mom
 
 ## Instructions
 
-1. Use the actors’ starting positions and lines of sight to establish the objective. Let one motivated action change who or what owns the frame.
-2. Run the blocking silently. Compare a held frame with one motivated camera move and choose where the audience must look during the turn.
+1. Set the starting positions. Identify what each actor may know, what the audience must see and which sight lines to block. Give each performer a playable, motivated action.
+2. Run the beat silently from the camera and separately from the other actor’s viewpoint. Check that a private gesture is legible to the audience but has a plausible cover. Keep one continuous setup when requested.
 
 ## Examples
 

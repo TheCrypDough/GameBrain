@@ -3,7 +3,7 @@ name: gamebrain-phaser-specialist
 description: "Use when a Phaser game doubles input, loses a loaded asset or behaves differently on the second play."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, phaser-specialist]
   handoff: web-game-specialist
 ---
@@ -21,7 +21,7 @@ Phaser version, scene keys, loader sequence, physics plugin, event owners and re
 ## Instructions
 
 1. Trace preload, create, update, shutdown and next start. Mark which listeners, timers and physics bodies belong to the scene and which belong to the game.
-2. Restart twice with one held pointer, then release and press again. Compare active handlers, contacts and animation starts against the first clean scene.
+2. Restart twice with fresh input. Count calls by owner and callback identity. On a copy detach just the suspect scene registration at shutdown and verify other listeners still work.
 
 ## Examples
 

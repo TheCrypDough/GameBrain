@@ -3,7 +3,7 @@ name: gamebrain-test-engineer
 description: "Use when a requirement or bug needs a reproducible pass or failure on a specific build."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, qa-playtest, test-engineer]
   handoff: qa-playtest-lead
 ---
@@ -20,8 +20,8 @@ Build identity, environment, initial state, inputs, expected observable change a
 
 ## Instructions
 
-1. Set a known initial state and isolate one behavior. Describe ordered actions and a result visible outside the implementation. Include a nearby negative case.
-2. Repeat from reset and vary one boundary condition. Record observed output, timing, environment and the shortest failure reproduction separately from expectations.
+1. Set a known state. Test immediately before, exactly on and immediately after the boundary. At a tie, send both events in both orders and repeat the winning input.
+2. Assert exactly one allowed outcome per attempt, even after replay or reload. Distinguish the stated priority rule from an unresolved product decision. Keep expected and observed states separate.
 
 ## Examples
 

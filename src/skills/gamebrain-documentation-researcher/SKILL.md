@@ -3,7 +3,7 @@ name: gamebrain-documentation-researcher
 description: "Use when an engine feature, deprecation or setup claim depends on an exact release."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, documentation-researcher]
   handoff: tool-research-specialist
 ---
@@ -20,8 +20,8 @@ Question, project version, platform, relevant package versions and available off
 
 ## Instructions
 
-1. Pin the product and release line. Use the matching manual section for behavior and release notes or a migration guide for when it changed.
-2. Record title, canonical link, version, date checked and the narrow claim each supports. Identify one local observation that could contradict the reading.
+1. Use the project’s recorded product and release line. Compare the matching manual section with release notes or a migration guide. Leave the option name and version open when neither is supplied.
+2. Explain which claim each inspected source supports and how to test it on a copy. Without a source, give a targeted lookup and the expected observation. Keep dates, links and API names out until verified.
 
 ## Examples
 

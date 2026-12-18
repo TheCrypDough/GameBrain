@@ -3,7 +3,7 @@ name: gamebrain-live-ai-character-engineer
 description: "Use when a game needs a conversational NPC that can respond online and still work offline."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, live-ai-character-engineer]
   handoff: npc-behavior-engineer
 ---
@@ -20,8 +20,8 @@ Approved persona, allowed lore at this point, player-visible facts, consent, lat
 
 ## Instructions
 
-1. Set three boundaries for each turn. Private context stays outside the model. Only the authorized game system may grant an item or change state. A fallback or scene change closes the turn for good.
-2. Discard all late speech and actions from a closed turn. At a deadline tie, accept only one winner. Test both orders and ensure secrets remain outside requests and replies.
+1. Keep private knowledge outside every model packet and utterance. Give a turn its scene and identity. Only the owning game system can validate an action or grant a reward.
+2. A timeout, fallback or scene change closes the turn. Drop every late line and action without replaying it. Test both arrival orders, a tie and a return to the old room. At most one authorized result survives.
 
 ## Examples
 
@@ -29,7 +29,7 @@ A shopkeeper can describe the ferry if she saw it. She cannot reveal a secret ro
 
 ## Validation
 
-Replaying a delayed result after fallback yields exactly one audible response, zero extra actions and zero private material in the request.
+An expired turn stays closed even if its text sounds useful. Verify no grant, flag, late speech or private disclosure, and start any new turn with public context only.
 
 ## Troubleshooting
 

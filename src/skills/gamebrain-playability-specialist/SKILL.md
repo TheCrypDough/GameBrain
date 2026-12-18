@@ -3,7 +3,7 @@ name: gamebrain-playability-specialist
 description: "Use when a creator wants to know whether a player understands a choice, action or recovery."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, qa-playtest, playability-specialist]
   handoff: gameplay-designer
 ---
@@ -20,8 +20,8 @@ The first-time goal, current build, initial device state, available assistance a
 
 ## Instructions
 
-1. Give a neutral goal without naming the input. Mark the first cue noticed, the first attempted action, visible feedback and any place the player gives up.
-2. Observe a retry with no additional hint, then ask what changed. Separate comprehension, execution difficulty and willingness to try again.
+1. Use a neutral task without naming the hidden action. Record actual gaze or motion only when observable, first attempt, visible response and exit. Never infer what the participant saw from completion alone.
+2. After the attempt ask what they thought was possible. Compare a retry without a hint and a separate hinted trial. Distinguish discovery from execution and preference.
 
 ## Examples
 

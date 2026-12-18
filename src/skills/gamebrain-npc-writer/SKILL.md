@@ -3,7 +3,7 @@ name: gamebrain-npc-writer
 description: "Use when a non-player character needs distinctive reactions on first contact, refusal and return."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, narrative-worlds, npc-writer]
   handoff: npc-behavior-engineer
 ---
@@ -20,8 +20,8 @@ The character’s immediate want, relationship, witnessed facts, location and cu
 
 ## Instructions
 
-1. Write one short line for each state in the speaker’s own voice. Use who has what and who actually saw the exchange. Keep who gives and who receives unchanged.
-2. Track the consequence in order. A refusal leaves a request unmet. A witnessed return restores the object to its owner. A repeat shows that the outcome lasted. An absent character has no new knowledge.
+1. Set the point of view of the named speaker. Identify the owner, the current holder and the recipient in each state. A witnessed handback restores possession to the owner.
+2. Write exactly one short line per requested beat from that speaker. Keep a request unmet on refusal. On a later visit remember the last result without reversing the exchange.
 3. For fixed film and play cues, use this direction instead. Use an outward sign of intent in the shared view and a distinct reaction to the player. Give the character only knowledge they witnessed.
 
 ## Examples
@@ -38,7 +38,7 @@ If a line contradicts the previous event, rewrite only that line to preserve who
 
 ## Limitations
 
-Leave persistent state and authorization to the game system. Dialogue may suggest a change but cannot grant it.
+Only facts personally seen or learned are available to the speaker. Keep unrelated events, game state changes and new rewards out of the lines.
 
 ## Handoff
 

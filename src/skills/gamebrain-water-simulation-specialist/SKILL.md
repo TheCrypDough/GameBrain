@@ -3,7 +3,7 @@ name: gamebrain-water-simulation-specialist
 description: "Use when boats, shorelines or swimmers disagree with the apparent height, flow or rhythm of water."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, environment-simulation, water-simulation-specialist]
   handoff: physics-engineer
 ---
@@ -21,7 +21,7 @@ Water type, units, depth, wave and current direction, object dimensions, clock a
 ## Instructions
 
 1. Rising before a crest can be normal. Use the time when the object is highest and the time when the broad water surface is highest at that same location.
-2. Measure only the difference between those peak times on a common clock. Hide small surface ripples in the same recording and retest. Matching peaks weaken a phase-error diagnosis.
+2. Measure that difference on a common clock. Matching peaks weaken a phase-error diagnosis. Keep buoy settings fixed while isolating foam or ripples. Compare the visible tail with and without that layer before assigning a cause.
 
 ## Examples
 

@@ -3,7 +3,7 @@ name: gamebrain-release-distribution-lead
 description: "Use when a game, film or playable film has multiple delivery targets and uneven evidence."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, release-distribution, release-distribution-lead]
   handoff: publishing-coordinator
 ---
@@ -20,8 +20,8 @@ Pinned candidate, destinations, intended audience, rights evidence, recovery pat
 
 ## Instructions
 
-1. Set one row per destination and version with package identity, required access, runtime or playback proof and unresolved restrictions. Separate creative approval from technical readiness.
-2. Identify the earliest missing check that could change the recommendation. Name who can verify it, how to withdraw or recover and the last known good artifact.
+1. Use only the named artifacts. For each exact revision record three independent facts. What ran, what was reviewed and who may receive it for this use. A private build or a review alone grants no sharing permission.
+2. Name the earliest gap and a responsible verifier for each item. Hold anything missing playback or launch proof, recipient access or owner authorization. Give a withdrawal plan for items actually cleared.
 
 ## Examples
 

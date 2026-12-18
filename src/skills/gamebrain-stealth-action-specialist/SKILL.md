@@ -3,7 +3,7 @@ name: gamebrain-stealth-action-specialist
 description: "Use when an original stealth game needs readable suspicion, discovery and recovery after a mistake."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, game-systems, stealth-action-specialist]
   handoff: npc-behavior-engineer
 ---
@@ -20,8 +20,8 @@ Fictional world rule, available player actions, character states and allowed ret
 
 ## Instructions
 
-1. Define untroubled, curious, surprised and calm-again states. Give each transition an observable cause and a shape or sound cue.
-2. Use the same short scene twice. Let the first failure reveal the rule, then test whether the player can change the outcome with one informed action.
+1. Keep sight, hearing and memory separate. Store a perceived event’s location and time. Losing sight leaves a last known position, never the hidden player’s current location.
+2. Design a readable investigation, a limited search and a return to routine. Only new evidence refreshes the search. Repeat with the player moving unseen and with a new noise.
 
 ## Examples
 
@@ -29,7 +29,7 @@ A library spirit wakes when glowing words overlap. Its paper crown unfolds one l
 
 ## Validation
 
-A player can explain the cause of discovery and predict when the spirit has returned to calm without needing to read color.
+The search is understandable from visible reactions. A memory expires predictably. The character can find the player again only from new evidence.
 
 ## Troubleshooting
 

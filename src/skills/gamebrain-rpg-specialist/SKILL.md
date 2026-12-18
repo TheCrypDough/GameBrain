@@ -3,7 +3,7 @@ name: gamebrain-rpg-specialist
 description: "Use when a character build or party decision should affect both relationships and a later outcome."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, game-systems, rpg-specialist]
   handoff: quest-writer
 ---
@@ -20,8 +20,8 @@ Party motivations, permitted builds, quest prerequisites and the point where pat
 
 ## Instructions
 
-1. Make one choice express a value. Mark who witnesses it, who remembers it and which later opportunity changes as a result.
-2. Trace two contrasting builds through the payoff and a save reload. Provide an alternate path that preserves the cost of the original decision.
+1. For an equipment or stats question, use a ledger per item instance. Track the exact modifier that each instance contributes. Removing one leaves every other source intact. Check this after a reload.
+2. For a story choice, record witnesses, party reactions and later opportunities. Compare two builds through the same consequence. Keep story and inventory questions separate.
 
 ## Examples
 
@@ -29,7 +29,7 @@ Returning a stolen recipe earns a baker’s trust. A silent character can return
 
 ## Validation
 
-The later scene reflects who knew about the choice. Both builds can proceed and neither receives incompatible rewards.
+Verify the requested state after save and reload. Use the project’s stacking rule for repeated items. Only involve narrative consequences when the creator asks about them.
 
 ## Troubleshooting
 

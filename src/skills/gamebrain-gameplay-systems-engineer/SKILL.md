@@ -3,7 +3,7 @@ name: gamebrain-gameplay-systems-engineer
 description: "Use when a game event affects multiple systems or resets incorrectly after a transition."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, gameplay-systems-engineer]
   handoff: test-engineer
 ---
@@ -20,8 +20,8 @@ Rule, event source, authoritative state, observers, persistence needs and reset 
 
 ## Instructions
 
-1. Assign one writer to the state. Set preconditions, event order, refusal behavior and the information observers receive after a valid change.
-2. Trace a normal event, duplicate event, level transition, save and reload, then a clean restart. Distinguish stored facts from derived presentation.
+1. Set one authority for input ownership. List allowed actions in each mode. An exclusive pause captures input, freezes underlying actions and remembers the previous owner.
+2. Define priority for simultaneous events. Consume the transition input once, clear stale edges and require a fresh action after resume. Test pause during a transition, repeated events and restoring a paused state.
 
 ## Examples
 

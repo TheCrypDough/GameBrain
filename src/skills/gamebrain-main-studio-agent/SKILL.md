@@ -3,7 +3,7 @@ name: gamebrain-main-studio-agent
 description: "Use when a creator has competing ideas for a film, game or playable scene and needs a starting point."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, project-leadership, main-studio-agent]
   handoff: project-lead
 ---
@@ -20,8 +20,8 @@ The creator’s intended feeling, fixed choices and any active brief.
 
 ## Instructions
 
-1. Keep the creator’s settled choices fixed. Isolate the one undecided audience experience. Identify who can change it and who can test it.
-2. Recommend one small reversible comparison. Explain the tradeoff in plain language and name what the creator will see or do to judge it.
+1. Set the creator’s hard constraints aside as fixed. Turn the remaining disagreement into a choice between two experiences. Brief one maker and one observer.
+2. Compare an A and B version changing only the disputed decision. Give the creator a quick way to notice the difference and decide. Remove any suggestion that breaks a fixed constraint.
 
 ## Examples
 

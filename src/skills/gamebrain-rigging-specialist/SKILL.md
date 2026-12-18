@@ -3,7 +3,7 @@ name: gamebrain-rigging-specialist
 description: "Use when a character deforms poorly, slips on contact or needs an animation retarget."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, technical-art, rigging-specialist]
   handoff: animator
 ---
@@ -20,8 +20,8 @@ Rest pose, units, skeleton hierarchy, joint range, target clip and important con
 
 ## Instructions
 
-1. Mark parent axes, joint limits, root motion and control spaces. Check normalized influence, twist distribution and unintended weights around the affected joint.
-2. Compare a neutral pose, an exaggerated bend and a short retargeted clip. Inspect silhouette, volume, planted contacts and behavior when controls reset.
+1. At a control switch, use the same frame and space to compare the driven joint, target and attached prop before and after. Trace parent transforms, offsets, constraint weights and rotation order.
+2. Match the incoming control to the outgoing pose before changing influence. Repeat in reverse and scrub adjacent frames. For deformation faults also check skin weights, twist and volume at joint limits.
 3. For fixed film and play cues, use this direction instead. Give both versions a common support point. Show one additional joint movement while keeping the contact planted.
 
 ## Examples

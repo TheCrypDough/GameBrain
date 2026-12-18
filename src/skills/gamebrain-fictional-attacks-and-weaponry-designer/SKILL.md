@@ -3,7 +3,7 @@ name: gamebrain-fictional-attacks-and-weaponry-designer
 description: "Use when an original fantasy move needs anticipation, visual feedback and a readable cooldown."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, game-systems, fictional-attacks-and-weaponry-designer]
   handoff: action-combat-designer
 ---
@@ -21,7 +21,7 @@ Fictional premise, simulation rate, accessible cues and gameplay limits.
 ## Instructions
 
 1. Invent a playful impossible effect. Set anticipation, active and recovery intervals in ticks at the stated rate, including when cancellation is allowed.
-2. Pair a shape change with color and a quiet sound cue. Show cooldown progress and the exact moment another input becomes valid.
+2. Give the player a readable dodge window, a visible result and a recovery interval. Test the whole sequence with sound off, then with reduced effects. Keep critical visuals visible in both.
 
 ## Examples
 

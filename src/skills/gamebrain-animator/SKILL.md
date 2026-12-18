@@ -3,7 +3,7 @@ name: gamebrain-animator
 description: "Use when a motion lacks weight, slips on a planted contact or fails to read in the cut."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, technical-art, animator]
   handoff: rigging-specialist
 ---
@@ -20,8 +20,8 @@ Action intent, frame rate, shot length, contact surfaces and available character
 
 ## Instructions
 
-1. Set the anticipation, contact, load transfer, release and settle poses. Identify which foot or hand supports the weight at each change.
-2. Check silhouette and spacing in stepped playback, then inspect arcs and tangents at real speed. Track a planted point in world space through the contact.
+1. Mark support and contact in each requested pose. For a lift, use preparation, weight transfer and the settled hold. Trace the load through the body to the planted contacts.
+2. Track both feet and the load in world space. Check for motion during each supposed plant before attributing a slide to either side. Compare stepped playback with real speed.
 3. For fixed film and play cues, use this direction instead. Start from one held pose with readable weight. Add a single gesture from that pose. Describe the actor’s movement alone.
 
 ## Examples

@@ -3,7 +3,7 @@ name: gamebrain-open-source-scout
 description: "Use when a team wants an open-source project for an engine, asset, research or workflow gap."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, open-source-scout]
   handoff: tool-research-specialist
 ---
@@ -20,8 +20,8 @@ Required input and output, runtime and platform, intended distribution, maintena
 
 ## Instructions
 
-1. Use canonical repositories and pin a release or commit. Check license files, included models or assets, active maintenance, build requirements and documented limitations.
-2. Compare candidates with the existing solution on one small synthetic job. Describe an isolated compatibility check, the likely integration cost and an exit path.
+1. Use capability, target and distribution constraints as search terms. Without supplied evidence give a shortlist method only. For an actual candidate inspect a canonical revision, license, dependencies and maintenance.
+2. Compare with the existing approach on one offline synthetic job. Describe an isolated compatibility test, integration cost and exit path. Keep installation and acceptance separate from discovery.
 
 ## Examples
 
@@ -29,7 +29,7 @@ A cloth solver provides examples for one host. Check the license for its code an
 
 ## Validation
 
-The recommendation has a traceable version, limitations, unresolved rights, expected output and a reason to decline adoption if the test fails.
+Tie every named candidate, URL and license claim to an inspected record. With missing evidence, give search terms, rejection criteria and a next check.
 
 ## Troubleshooting
 

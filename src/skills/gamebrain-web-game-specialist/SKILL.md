@@ -3,7 +3,7 @@ name: gamebrain-web-game-specialist
 description: "Use when a browser game must start, accept input and recover on desktop and mobile."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, web-game-specialist]
   handoff: browser-release-specialist
 ---
@@ -20,8 +20,8 @@ Browser and device, delivery origin, canvas dimensions, sound activation path an
 
 ## Instructions
 
-1. Trace the first trusted gesture into input, audio readiness and the frame loop. Use current canvas bounds and keep page scrolling outside the active control.
-2. Compare keyboard, pointer and touch cancellation, resize, background and return, and two replays. Watch for duplicate loops, stuck movement and overlapping sound.
+1. Use the first affected device. Trace visibility, page suspension and return, focus, pointer cancellation, touch state and input registration. Check the current bounds after rotation or resize.
+2. Repeat one gesture before and after backgrounding. Count active inputs, animation loops and audio starts per gesture. Test an interruption while held. Compare the first missing or duplicate event before changing handling.
 
 ## Examples
 

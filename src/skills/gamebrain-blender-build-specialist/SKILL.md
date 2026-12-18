@@ -3,7 +3,7 @@ name: gamebrain-blender-build-specialist
 description: "Use when a Blender build must reopen or export with the same scale, materials and organization."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, technical-art, blender-build-specialist]
   handoff: asset-import-and-performance-specialist
 ---
@@ -20,8 +20,8 @@ Blender version, scene units, destination axes, required objects, source assets 
 
 ## Instructions
 
-1. Group source, working, render and export objects in named collections. Keep one dimensioned reference and identify linked data, textures, modifiers and dependencies.
-2. Specify a selected-object export and clean reopen or reimport. Compare bounds, pivots, transforms, normals, material slots, actions and external file availability.
+1. On a copy, mark the object’s origin, local axes and parent chain. Inspect linked data, constraints, drivers and modifier targets for references to another instance.
+2. Change a single dependency. Test the same movement on the duplicate and the source. Reopen a clean copy and confirm the pivot, external files and animation survive a round trip. Use version-checked controls.
 
 ## Examples
 

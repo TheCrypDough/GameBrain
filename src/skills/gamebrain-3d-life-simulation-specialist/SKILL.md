@@ -3,7 +3,7 @@ name: gamebrain-3d-life-simulation-specialist
 description: "Use when a simulated household must react believably to competing needs, shared objects and interrupted routines."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, game-systems, 3d-life-simulation-specialist]
   handoff: npc-behavior-engineer
 ---
@@ -20,8 +20,8 @@ One household, resident priorities, relationships, object availability and simul
 
 ## Instructions
 
-1. Set a routine with preconditions, a claimed object, duration and a visible need change. Decide which event can interrupt and how the claim is released.
-2. Walk a second resident through the interruption. Recompute a reachable next task after cancellation, time acceleration and save or resume.
+1. Use one valid claim per resource, with a holder, expiry and a fair queue. Release on completion, cancellation, loss of reachability or stale ownership. Recheck claims on load.
+2. Trace both residents and an urgent need through the conflict. Offer a fallback while waiting. Test simultaneous requests, an interrupted owner, time acceleration and save or resume. Prove the next resident can make progress.
 
 ## Examples
 

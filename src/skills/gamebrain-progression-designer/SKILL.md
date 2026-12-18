@@ -3,7 +3,7 @@ name: gamebrain-progression-designer
 description: "Use when unlock pacing may force grinding or let players skip an essential lesson."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, game-systems, progression-designer]
   handoff: player-researcher
 ---
@@ -20,8 +20,8 @@ The skill to learn, current unlock requirements, retry cost and known alternate 
 
 ## Instructions
 
-1. Pair each unlock with a demonstration of the skill it enables. Count successful actions, repeated chores and waiting separately.
-2. Run a novice setback path and an expert shortcut on paper. Keep a recovery route that teaches the missed skill without repeating mastered work.
+1. Introduce the required skill early with a small, forgiving task. Use a later situation to see whether the player can apply it without a hint.
+2. Compare direct, exploring and interrupted routes. Identify where players can miss the lesson and how they can recover without a grind.
 
 ## Examples
 

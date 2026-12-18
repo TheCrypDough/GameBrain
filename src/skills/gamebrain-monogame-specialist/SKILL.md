@@ -3,7 +3,7 @@ name: gamebrain-monogame-specialist
 description: "Use when a MonoGame input or animation changes with frame rate, resolution or target platform."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, engineering, monogame-specialist]
   handoff: input-and-readability-specialist
 ---
@@ -21,7 +21,7 @@ Framework and content builder versions, pipeline configuration, time-step settin
 ## Instructions
 
 1. Map the content asset to its built name and load point. Keep edge-triggered input and simulation in the update path and identify any state changed by drawing.
-2. Compare one press, a held press and a delayed frame at two display sizes. Check coordinate conversion and continuity when updates occur without a draw.
+2. Use a frame ID to count updates per draw. Log elapsed time consumed, input edges and displacement in each update and before and after drawing. Compare one delayed frame to an uninterrupted run of the same elapsed time.
 
 ## Examples
 

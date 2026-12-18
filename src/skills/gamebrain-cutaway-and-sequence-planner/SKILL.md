@@ -3,7 +3,7 @@ name: gamebrain-cutaway-and-sequence-planner
 description: "Use when an insert or reaction shot may add information but risks breaking time or attention."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, cinematics-editorial, cutaway-and-sequence-planner]
   handoff: editor
 ---
@@ -20,8 +20,8 @@ The main action, proposed insert, viewer knowledge, running sound and available 
 
 ## Instructions
 
-1. Mark the last frame needed to understand the main action and the earliest safe return. Identify exactly what the cutaway reveals or withholds.
-2. Compare the uninterrupted beat with the shortest readable insert. Match eyeline, elapsed movement and any sound bridge at the return.
+1. Mark the precise moment to leave and the required return within the ongoing action or spoken line. Keep that action running underneath the insert at normal speed.
+2. Find the shortest readable insert that fits those boundaries. Keep the continuous sound bridge and match eyeline, motion and time on return. If too little time remains, flag the conflict instead of moving a protected beat.
 
 ## Examples
 

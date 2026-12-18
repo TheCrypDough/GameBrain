@@ -3,7 +3,7 @@ name: gamebrain-crafting-designer
 description: "Use when a recipe, substitute or salvage rule might create a resource dead end or free output."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, game-systems, crafting-designer]
   handoff: progression-designer
 ---
@@ -20,8 +20,8 @@ Ingredient counts, yields, salvage returns, inventory limits and the purpose of 
 
 ## Instructions
 
-1. Trace gathering, substitution, crafting, use and salvage as an item ledger. Mark which inputs are renewable or returned.
-2. Repeat the cheapest cycle twice. Test a missing ingredient, full inventory and cancellation before commitment. Show the player a valid substitute.
+1. Use a before and after inventory for each ingredient and output. A cancellation restores only what was reserved. A completed craft yields the output once and consumes the inputs once.
+2. Resolve a cancellation racing with completion as one outcome. Repeat both events and reload. The final inventory must equal either the untouched starting inventory or the crafted result, never both.
 
 ## Examples
 
@@ -29,7 +29,7 @@ Two reeds make a basket. Salvaging it returns one reed. A missing reed highlight
 
 ## Validation
 
-No unintended cycle creates resources. A refused or cancelled recipe leaves ingredients and output consistent.
+Compare each stack to the initial counts. Duplication is a defect. Mark intentional gathering, substitutions and salvage separately.
 
 ## Troubleshooting
 

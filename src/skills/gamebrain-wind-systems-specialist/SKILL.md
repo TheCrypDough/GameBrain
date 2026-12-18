@@ -3,7 +3,7 @@ name: gamebrain-wind-systems-specialist
 description: "Use when cloth, foliage, waves or particles disagree on wind direction, strength or timing."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, environment-simulation, wind-systems-specialist]
   handoff: foliage-physics-specialist
 ---
@@ -20,8 +20,8 @@ World axes, direction convention, prevailing flow, gust path, clock, shelters an
 
 ## Instructions
 
-1. Define the direction the air moves toward in world space. Mark gust onset at two separated landmarks and the attenuation expected behind a barrier.
-2. Give each material a response delay, motion limit and settling behavior. Compare flexible and stiff objects at the same point, then across the shelter boundary.
+1. Use two identical exposed probes separated along the direction of travel. Mark the first threshold crossing on the same clock at each point. A travelling front reaches the downwind probe later.
+2. Compare measured delay with distance along the wind divided by speed. Simultaneous onset is suspect if the expected delay exceeds one frame. Isolate field arrival before comparing material lag, shelter or settling.
 
 ## Examples
 
@@ -29,7 +29,7 @@ A west-to-east gust lifts a near flag before a distant branch. Under the eaves a
 
 ## Validation
 
-Direction and arrival order stay consistent across cuts and rates. Variation follows exposure and stiffness without random reversals.
+Moving the downstream probe farther along the same path should increase the travel delay. Compare that delay separately from the response of a particular material.
 
 ## Troubleshooting
 

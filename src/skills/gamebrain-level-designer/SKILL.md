@@ -3,7 +3,7 @@ name: gamebrain-level-designer
 description: "Use when a new play space needs a meaningful route, a challenge and a path back."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, game-systems, level-designer]
   handoff: map-designer
 ---
@@ -21,7 +21,7 @@ Movement envelope, start and goal, intended pace and the action being taught.
 ## Instructions
 
 1. Set a visible landmark at the first choice. Sketch approach, challenge, safe recovery and return in travel time or player-sized units.
-2. Walk from spawn and from the worst likely miss. Change one sightline or route length before adding signs or decoration.
+2. Use one permitted change first. Walk from spawn and from the easiest place to get lost. Count unaided turns toward the goal. Restore the baseline before comparing an alternative.
 
 ## Examples
 

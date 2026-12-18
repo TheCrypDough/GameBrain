@@ -3,7 +3,7 @@ name: gamebrain-technical-art-lead
 description: "Use when a demanding visual idea must survive a real production budget."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, technical-art, technical-art-lead]
   handoff: rendering-and-shader-specialist
 ---
@@ -20,8 +20,8 @@ The must-read detail, nearest view, target hardware or render deadline and curre
 
 ## Instructions
 
-1. Define one acceptance image and one motion test. Set separate limits for working memory, frame or render time and iteration cost using known constraints.
-2. Compare a simple proxy with one higher-cost method in the same scene. Name the missing visual property that would justify the expense.
+1. Use an agreed still and a repeatable movement. Measure the feature on, off and replaced by a proxy on the same target. Record frame time and memory under matched conditions.
+2. Compare the property the proxy loses with its measured savings. Separate film and interactive budgets. Leave the threshold open when the team has supplied none.
 
 ## Examples
 

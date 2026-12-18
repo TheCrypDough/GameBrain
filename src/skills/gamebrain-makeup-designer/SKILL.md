@@ -3,7 +3,7 @@ name: gamebrain-makeup-designer
 description: "Use when a performer’s appearance changes across takes, lighting setups or an out-of-order shoot."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, art-assets, makeup-designer]
   handoff: continuity-editor
 ---
@@ -20,8 +20,8 @@ Approved character look, story order, lighting references, camera distances and 
 
 ## Instructions
 
-1. Mark persistent features and timed changes on a face chart by scene. Record placement, intensity and the story event that changes each detail.
-2. Compare a neutral expression and the widest performance under close and wide framing. Check the previous and following story moments in the same light.
+1. Mark left and right on the performer’s own face chart. Anchor placement, scale and density to stable features. Keep a neutral reference and label mirrored previews.
+2. Repeat the same pose under neutral and scene light, wide and close. Compare both sides of the cut at equal exposure. Separate a placement change from a loss of contrast.
 3. For fixed film and play cues, use this direction instead. Keep the same face and finish. Add a small change in reflected light that reveals a texture on the same area.
 
 ## Examples

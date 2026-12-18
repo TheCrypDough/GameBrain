@@ -3,7 +3,7 @@ name: gamebrain-art-assets-lead
 description: "Use when a production needs a reusable asset with a clear visual target and import budget."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.0.1"
   tags: [gamebrain, art-assets, art-assets-lead]
   handoff: asset-librarian
 ---
@@ -20,8 +20,8 @@ Approved visual anchors, closest view, motion, target medium and available sourc
 
 ## Instructions
 
-1. Mark the feature that must read first, the next detail worth the cost and what can be omitted. State scale, viewing distance and the target platform.
-2. Specify a proxy, expected maps or layers, naming, rights evidence and a comparison in the real composition. Assign unresolved budget and source checks.
+1. Mark the feature that must read first at the smallest required size. Assign each maker a concrete return at that size. Use silhouettes before materials.
+2. Place both returns on one contact sheet in the real composition. Ask an unbriefed viewer to identify them. Request missing scale or budget information before setting a technical limit.
 
 ## Examples
 
