@@ -110,6 +110,9 @@ test('a creative constraint belongs to the requested form, speaker and medium',(
   assert.ok(post.check('Join us tonight.'));
   assert.ok(post.check('Listen for the quiet.'));
   assert.equal(post.check('Come to the harbor on Friday.'),undefined);
+  const welcome=review('community-lead','Write one warm sentence welcoming someone to a private screening.');
+  assert.ok(welcome.check('Welcome to our screening. We saved you a seat.'));
+  assert.equal(welcome.check('Welcome to our screening!'),undefined);
   const copy=review('store-copywriter','Write a single short sentence about a deep space courier.');
   assert.ok(copy.check('Catch your ship. Another route awaits.'));
   assert.equal(copy.check('Make the last delivery before the air runs out.'),undefined);

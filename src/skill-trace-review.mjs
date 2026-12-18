@@ -1,8 +1,13 @@
+import { options } from './skill-choices.mjs';
 import { traceSheet } from './skill-traces.mjs';
 
 // Each comparison has a specific scope. Both the subject and the symptom
 // must fit, and the creator must be asking for an investigation.
 const subjects=new Map([
+  ['animator', [/\b(?:lift\w*|hoist\w*|pick\w* up|rais(?:e|ing|ed|es)|heavy)\b/iu,
+    /\b(?:poses?|suppor\w*|planted|feet|foot|weight|slide\w*|sliding|float\w*|grip|load|contact\w*)\b/iu]],
+  ['asset-import-and-performance-specialist', [/\b(?:import\w*|runtime|asset\w*|model\w*|mesh\w*|textures?|materials?)\b/iu,
+    /\b(?:memory|vram|resident|draws?|draw calls?|footprint|ram|cost|disk|bytes)\b/iu]],
   ['unity-specialist', [/\b(?:scenes?|reload|play mode|objects?|subscriptions?)\b/iu,
     /\b(?:twice|double\w*|duplicat\w*|second|every (?:visit|entry)|repeat\w*|more than once)\b/iu]],
   ['unreal-specialist', [/\b(?:sequenc\w*|cutscene|cinematic)\b/iu,
@@ -56,13 +61,45 @@ const subjects=new Map([
 const investigate=/\b(?:diagnos\w*|trace\w*|log|inspect\w*|check\w*|compare|record\w*|evidence|what (?:to |should |would |do )|isolate|test\w*|where (?:would|do|should|can)|how (?:far|should|would|can|do)|distinguish|before (?:changing|editing|adding)|facts?|investigat\w*)\b/iu;
 const other=/\b(?:translate|write (?:me |the |a )?(?:code|script|test|patch)|implement\w*|fix (?:it|this)|explain why|what does|how (?:does|many|much)|define|review my|api|snippets?|exact (?:script|code|method|command\w*)|official|links?|sources?|manuals?|cite|citation\w*|release notes|guide|as above|earlier (?:plan|answer)|already|my (?:logs?|results?)|(?:log|trace|test) (?:output|results?|shows?)|step[- ]by[- ]step|(?:one|two|three|a single|\d+) (?:word|sentence|line|bullet|step)s?|json|markdown)\b|https?:|[<>{}`=]/iu;
 
+// The number of samples and the bytes actually allocated are different
+// questions. Keep an estimate conditional even when a target is supplied.
+function textureScale(question) {
+  if (!/\btextures?\b/iu.test(question) || !/\b(?:halv\w*|half)\b/iu.test(question) ||
+      !/\b(?:dimensions?|sides?|width|height|resolution)\b/iu.test(question) ||
+      !/\b(?:memory|bytes|ram|vram)\b/iu.test(question) ||
+      /\d|\b(?:double|instead|except|don['’]t|never|not|without|specified|exact|code|official|sources?|guide|links?|cite|scripts?|sentences?|bullets?|lines?|words?|json|tutorial)\b/iu.test(question)) return;
+  const basis='For a 2D texture, width × height gives the base pixel count. Halving both evenly leaves one quarter of the pixels (75% fewer). Halving only one side leaves half. '+
+    'That ratio also applies to tightly packed base bytes at the same uncompressed format. Actual RAM or VRAM savings are unknown.';
+  const checks={
+    format:'Check the device format, block dimensions and padding. Compare actual allocated bytes at each resident mip level.',
+    residency:'Compare which mip levels are resident, their device formats and the number of CPU and GPU copies. Record actual allocations.'
+  };
+  const render=({first})=>basis+'\n\nOn a copy change only the dimensions. Use the same device, build settings and view. '+
+    checks[first]+' Inspect the image at the same distance.';
+  return {...options({first:Object.keys(checks)},'Choose a test to separate pixel count from actual storage. Only Studio estimates base pixels.',render),
+    fallback:render({first:'residency'})};
+}
+
 // The adviser selects a measurement and the question that will distinguish
 // two outcomes. Restrict both to the selected role. A question can invent a
 // signal, a method name or a cause as easily as an instruction can.
-export function traceReview(roleId,question,{guides,decisions,limit}={}) {
+export function traceReview(roleId,question,{guides,decisions,limit,history,brief}={}) {
   const domain=subjects.get(roleId);
-  if (!domain || limit || guides?.length || decisions?.length || question.length>800 ||
-      !investigate.test(question) || other.test(question) || !domain.every(p=>p.test(question))) return;
+  if (!domain || limit || guides?.length || decisions?.length || question.length>800) return;
+  const asset=roleId==='asset-import-and-performance-specialist';
+  const firstQuestion=asset || roleId==='animator';
+  if (firstQuestion && (brief || history?.length)) return;
+  const custom=/\b(?:(?:\d+|one|two|four|five|six|only one) (?:poses?|tests?|items?|causes?|options?|reasons?|checks?|measurements?)|tutorial|dialogue|design|storyboard|invoices?|price|budget breakdown|convert|estimate|calculate|costs? in)\b/iu;
+  // “Our source model” describes the asset. A request for sources or a
+  // manual still needs an open answer with references.
+  const request=asset
+    ? question.replace(/\b(?:the|our|my|this|original) source (?=\p{L})/giu,'original ') : question;
+  if (asset) {
+    const estimate=textureScale(request);
+    if (estimate) return estimate;
+  }
+  if (firstQuestion && custom.test(request)) return;
+  if (!investigate.test(question) || other.test(request) || !domain.every(p=>p.test(question))) return;
   const {title,trace:{columns,setup,rows}}=traceSheet(roleId);
   const names=rows.map(([label])=>label);
   const questions=rows.map(row=>row[2]);

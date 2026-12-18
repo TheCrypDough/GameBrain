@@ -8121,6 +8121,7 @@ export function specialistConversationPage(project, role, history, scope, guides
           </details>
           <p class="muted">Choose a decision or ask for “one panel each for Film and Play”. You set both triggers. The artist chooses framing, focus and movement. Choose Open reply for other advice.</p>
         </div>` : ''}
+        ${role.id==='community-lead'?'<p>Start with “Player report” to give the model only a symptom category and possible tests. Studio keeps your full message in the private project. Leave names, links and original clips out.</p>':''}
         ${area('message', `Message for ${e(role.name)}`, specialistMessageLimit, history.selected
           ? 'Give one panel each for Film and Play. Keep my triggers and show me two ways to frame the moment.' : '')}
         <p class="muted">For a short reply, end with a separate sentence like “Under 35 words.”</p>

@@ -1,3 +1,4 @@
+import { incidentReview } from './skill-incident.mjs';
 import { opinionFocusLimit, opinionOffer } from './skill-opinion.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
@@ -94,6 +95,12 @@ export function createSpecialistConversations(db, write, { project, scope, creat
         AND t.input -> '$.consultation.opinion' IS NULL AND t.agent_id = ? AND t.action = 'plan'
         AND r.state = 'completed' AND length(trim(r.answer)) > 0`)
       .get(message, projectId, specialistConsultant.id);
+    const report = source && incidentReview(source.author,source.question);
+    if (report) {
+      if (!report.allows(source.answer)) throw new StudioError('Start a fresh player report to share an anonymous check with QA.',409);
+      source.question = report.summary;
+      source.anonymous = true;
+    }
     return opinionOffer({ projectId, reviewer, scopeId, source, settings, decisions });
   }
 
@@ -300,19 +307,25 @@ export function createSpecialistConversations(db, write, { project, scope, creat
     },
     recentHandoffs(missionId) {
       return db.prepare(`
-        SELECT c.body, r.answer ${replies}
+        SELECT c.role_id, c.body, r.answer ${replies}
         JOIN specialist_message current ON current.project_id = c.project_id AND current.role_id = c.role_id
         WHERE current.mission_id = ? AND c.rowid < current.rowid AND r.state = 'completed' AND r.answer IS NOT NULL
         ORDER BY c.rowid DESC LIMIT 3
-      `).all(missionId).reverse().map(({ body, answer }) => ({ question: body.slice(0, 800), reply: answer.slice(0, 900) }));
+      `).all(missionId).reverse().flatMap(({ role_id, body, answer }) => {
+        const report = incidentReview(role_id,body);
+        if (report) return report.allows(answer) ? [{question:report.summary,reply:answer}] : [];
+        return [{question:body.slice(0,800),reply:answer.slice(0,900)}];
+      });
     },
     share(projectId, roleId, id) {
       return write(() => {
         const reply = db.prepare(`
-          SELECT c.id, c.shared_at, r.state, r.answer ${replies} WHERE c.project_id = ? AND c.role_id = ? AND c.id = ?
+          SELECT c.id, c.body, c.shared_at, r.state, r.answer ${replies} WHERE c.project_id = ? AND c.role_id = ? AND c.id = ?
         `).get(projectId, roleId, id);
         if (!reply) throw new StudioError('Message not found in this specialist conversation.', 404);
         if (reply.state !== 'completed' || !reply.answer) throw new StudioError('Wait for a completed reply before sharing it to Canvas.', 409);
+        const report = incidentReview(roleId,reply.body);
+        if (report && !report.allows(reply.answer)) throw new StudioError('Start a fresh player report before sharing this advice.',409);
         if (reply.shared_at === null) db.prepare('UPDATE specialist_message SET shared_at = ? WHERE id = ?').run(Date.now(), id);
       });
     }

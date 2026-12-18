@@ -246,6 +246,26 @@ record('blender-camera-and-shots-specialist', 'Check a reveal at three frames', 
       'Which required details are completely visible inside the final crop?']
   ], true);
 
+record('animator', 'See where a lift loses weight', ['Intended contact', 'Blocked pose'],
+  'Track both planted feet and the load in world space. Compare the intended contact with the blocked pose at three moments. Use labels like planted, sliding or airborne. Step through the holds, then play at speed before adding secondary motion.', [
+    ['Preparation · brace and grip', 'Mark each planted foot and the hand contact before the lift. Lower the hips into the brace while the object still rests on its support.',
+      'Can you see the effort begin before the load leaves its support?'],
+    ['Weight transfer · break contact', 'Find the instant the load leaves its support. Follow its weight through the grip, torso and hips to the planted foot. Track sliding across adjacent frames.',
+      'Which contact moves first, and does the foot stay planted until its weight comes off?'],
+    ['Settled hold · regain balance', 'Track the load as it slows and the body absorbs it. Check each supposed plant through the hold and keep the grip attached.',
+      'Where does the combined weight settle relative to the support underfoot?']
+  ], true);
+
+record('asset-import-and-performance-specialist', 'Measure the cost of an import', ['Original import', 'One setting changed'],
+  'File size alone cannot tell you runtime cost. On a copy, change one import setting. Keep the same asset revision, build settings, device, camera and scene. Measure at the same point after a cold load. Repeat on warm return and after unload. Compare appearance and request the target budget.', [
+    ['Resident texture bytes', 'Read resident texture memory on the device. Record decoded format, dimensions, masks and mip levels separately from the compressed file.',
+      'Which mip levels and texture copies are resident in each run?'],
+    ['Resident geometry bytes', 'Inspect imported mesh buffers. Record visible parts, triangle counts, split vertices and extra mesh copies. Check collision memory separately.',
+      'Does the import duplicate geometry or keep additional detail levels in memory?'],
+    ['Submitted draw calls', 'Compare the same frame and passes. Count material slots and visible parts separately. Inspect batching and shadow passes before attributing a draw to a part.',
+      'Which parts, material splits or passes account for any extra draws?']
+  ]);
+
 export function traceSheet(roleId) {
   const table=comparisons.get(roleId);
   if (!table) return;
