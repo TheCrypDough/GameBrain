@@ -16,7 +16,7 @@ Write speakable lines and subtext that fit the established character voice.
 
 ## Prerequisites
 
-What each speaker wants from the exchange, what each avoids saying, shared history, who holds the leverage, and the number of lines or seconds available.
+What each speaker wants from the exchange, what each avoids saying, shared history, who needs an answer most and how many lines or seconds you have.
 
 ## Instructions
 
