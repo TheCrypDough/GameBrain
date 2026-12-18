@@ -1,9 +1,9 @@
 ---
 name: gamebrain-sidescroller-specialist
-description: "Use when a side-scrolling jump or chase hides its destination, especially on a narrow screen."
+description: "Use when a side-scrolling jump behaves differently across frame rates, travel directions or tracking camera settings."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.3.0"
   tags: [gamebrain, game-systems, sidescroller-specialist]
   handoff: level-designer
 ---
@@ -39,6 +39,16 @@ Distinguish one-sided jump failures from a side-scrolling camera or movement err
 
 - **The takeoff point** Mark both launches at mirrored world positions. If the first mismatch is already in the launch velocity, keep the camera locked while checking input and motion.
 - **The first clear view** Freeze both runs at the last frame when the player could still adjust. If just one landing is hidden, mirror the camera lead and repeat the test.
+
+### Related situation
+
+Compare different jump distances or landing results at two display rates.
+
+1. Fix the start position, velocity, ledge and collision shape. Send the same press and release on the same physics ticks. Hold the simulation step fixed and change only the render rate.
+2. Compare world position, velocity and contacts by tick from launch through landing. At the first mismatch inspect input sampling, movement and collision order. If the paths agree, check camera tracking and interpolation.
+
+- **First different tick** Mark takeoff, apex and first contact in both traces. Check whether a shorter run already differed at launch.
+- **Movement or picture** Freeze the camera and overlay both paths at equal simulation times. Check what the display shows between matching ticks.
 
 ## Troubleshooting
 

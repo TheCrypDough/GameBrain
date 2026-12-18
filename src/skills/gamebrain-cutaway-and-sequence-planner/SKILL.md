@@ -1,9 +1,9 @@
 ---
 name: gamebrain-cutaway-and-sequence-planner
-description: "Use when an insert or reaction shot may add information but risks breaking time or attention."
+description: "Use when an insert or reaction has to preserve the timing of a reply, gesture or prop moving out of sight."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.3.0"
   tags: [gamebrain, cinematics-editorial, cutaway-and-sequence-planner]
   handoff: editor
 ---
@@ -39,6 +39,16 @@ Plan a motivated insert with a protected return point during a spoken reply.
 
 - **The sound bridge** Lay down the uncut reply first. Mark the return on that waveform, then cover only the preceding picture. A glance toward the insert can motivate the departure.
 - **The matching gesture** Start a visible hand movement before leaving the argument. Match its expected position when returning during the reply. Do not restart the gesture.
+
+### Related situation
+
+Match an action or prop across an insert without replaying part of the movement.
+
+1. Keep a continuous take as the clock. Mark the last frame before the insert and the first frame back. Replace exactly the insert’s duration. Record hand position, grip, prop visibility, screen side and direction at both boundaries.
+2. Choose a return matching that phase of the uninterrupted move. Trim the insert or slip the return to remove repeats or jumps. Play through at speed with continuous sound and check that the eye can follow the object.
+
+- **A repeated gesture** Compare the return frame with the uninterrupted action at the same time. Look for a grip or limb moving backward.
+- **A missing beat** Find the exact instant the object changes hands or disappears. Keep that instant visible if viewers need it to follow the action.
 
 ## Troubleshooting
 

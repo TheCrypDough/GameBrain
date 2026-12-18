@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { roleSkill } from '../src/role-skills.mjs';
+import { roleSkill, skillAdvice } from '../src/role-skills.mjs';
 import { specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
 import { firstCheck, selectCheck } from '../src/skill-first-check.mjs';
 
@@ -247,4 +247,69 @@ test('a subject can name the source or guide without asking for a citation',()=>
   ])assert.equal(firstCheck('film-delivery-specialist',question),undefined);
   assert.equal(firstCheck('documentation-researcher',
     'Give me a guide for the previous version. How should I migrate each import setting?'),undefined);
+});
+
+test('a second problem has its own method and stays separate from the original checks',()=>{
+  const twice=roles.filter(s=>s.relatedChecks);
+  assert.equal(twice.length,10);
+  const seen=new Set();
+  for(const {roleId,pin,steps,check,example,firstChecks,relatedChecks:related} of twice) {
+    assert.equal(pin.version,'1.3.0');
+    assert.equal(related.options.length,2);
+    assert.ok([related,related.options,related.steps,...related.options].every(Object.isFrozen));
+    const request='What should I test first in this situation? '+related.scope;
+    const offer=firstCheck(roleId,request);
+    assert.ok(offer,roleId);
+    const tests=related.options.map(o=>o.title);
+    assert.deepEqual(offer.format.properties.test.enum,[...tests,'Answer separately']);
+    const advice=skillAdvice(pin,roleId,true,false,request);
+    assert.ok(advice.length<1200 && !advice.includes(check));
+    assert.ok(related.steps.every(s=>advice.includes(s)));
+    assert.ok(!steps.some(s=>advice.includes(s)));
+    assert.ok(!advice.includes(example));
+    assert.deepEqual(offer.read('{"test":"Answer separately"}'),{custom:true});
+    for(const choice of related.options) {
+      assert.ok(choice.test.length>50 && !seen.has(choice.test));
+      seen.add(choice.test);
+      const {answer}=offer.read(JSON.stringify({test:choice.title}));
+      assert.equal(answer,'First check · '+choice.title+'\n'+choice.test+'\n\n'+related.steps.join('\n\n'));
+      assert.ok(answer.length<1200);
+      assert.ok(!steps.some(s=>answer.includes(s)));
+      assert.ok(!firstChecks.options.some(o=>offer.guidance.includes(o.test)));
+    }
+    for(const ctx of [{limit:60},{brief:'Fixed cue'},{guides:[{}]},{decisions:[{}]},{history:[{}]}])
+      assert.equal(firstCheck(roleId,request,ctx),undefined);
+    for(const extra of [' Use a table.',' Give me a different test.',' Include citations.',' Write a scene.'])
+      assert.equal(firstCheck(roleId,request+extra),undefined);
+  }
+});
+
+test('ordinary phrasing can reach a related problem without capturing adjacent work',()=>{
+  const pairs=[
+    ['npc-behavior-engineer',
+     'Only one ticket remains and two bots both claim it. What trace would explain the duplicate?',
+     'The two bots both take cover near the same rock. What would make this look less mechanical?'],
+    ['controls-designer',
+     'I keep a key down to dismiss a dialog. How can I keep it from activating a second binding?',
+     'I want to hold a key for less time to open a menu. What should I check with players?'],
+    ['sound-effects-designer',
+     'My footsteps get buried under music. Which comparison should I listen to?',
+     'What would make these two footsteps sound like bare feet on tile?'],
+    ['vfx-artist',
+     'Our ash particles hide the hands as they meet. Which adjustment do we test first?',
+     'I want extra particles on a bare stage. Which shapes suggest cold ash?'],
+    ['cinematics-editorial-lead',
+     'The runner flips direction on screen in a second shot. How would we fix that cut?',
+     'Which camera height should the board team try for the last shot of a runner?']
+  ];
+  for(const [id,question,other] of pairs){
+    const skill=roleSkill(id);
+    assert.equal(firstCheck(id,question)?.format.properties.test.enum[0],skill.relatedChecks.options[0].title,id);
+    assert.equal(firstCheck(id,other),undefined,id);
+  }
+  const setting='Two actors read the same line from a dining table. How can I compare them fairly?';
+  assert.ok(firstCheck('casting-director',setting));
+  assert.equal(firstCheck('casting-director',setting+' Use a table.'),undefined);
+  assert.equal(firstCheck('world-model-and-backdrop-specialist',
+    'The camera is locked and nothing moves in our flat landscape. How should we match the horizon?'),undefined);
 });

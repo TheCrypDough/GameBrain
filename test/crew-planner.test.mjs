@@ -64,7 +64,13 @@ test('portable lineups only carry active roster names in order, with one separat
 test('the offline planner includes a fixed directory, two protected inline resources and no project client',async()=>{
   const [html,second]=await Promise.all([crewPlanner(),crewPlanner()]);
   assert.ok(html===second);
-  assert.ok(Buffer.byteLength(html)<440000);
+  // Keep the original directory's size limit. Ten additional, script-free
+  // examples have a separate allowance of less than 900 bytes each on average.
+  const extra=html.match(/<dt>Another situation<dd>[\s\S]*?(?=<dt>Handoff<dd>)/gu)??[];
+  assert.equal(extra.length,10);
+  const expansion=Buffer.byteLength(extra.join(''));
+  assert.ok(expansion<9000);
+  assert.ok(Buffer.byteLength(html)-expansion<440000);
   assert.equal((html.match(/class="tr-method"/gu)??[]).length,people.length+3);
   assert.equal((html.match(/class="skill-practice"/gu)??[]).length,people.length+3);
   assert.ok(html.includes('Audition a cut against a sound cue'));
@@ -328,15 +334,18 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
     first:card.querySelector(':scope > p').textContent,
     lesson:[...card.querySelectorAll('.skill-practice ol > li')].map(li=>li.textContent),
     handoff:card.querySelector('dl > dd:last-child').textContent,
+    other:card.querySelector('dl dd > p')?.textContent,
     tests:[...card.querySelectorAll('dl li')].map(li=>li.textContent)
   })));
   assert.deepEqual(new Set(cards.map(c=>c.id)),new Set([...roster,...Object.values(councilSkillIds)]));
-  for(const {id,first,lesson,handoff,tests} of cards){
+  for(const {id,first,lesson,handoff,other,tests} of cards){
     const skill=roleSkill(id);
     assert.equal(first,skill.when.replace(/^Use when /u,'Ask when '));
     assert.deepEqual(lesson,rolePractice(id).steps);
     assert.equal(handoff,skill.handoff);
-    assert.deepEqual(tests,skill.firstChecks?.options.map(o=>o.title+' · '+o.test)??[]);
+    assert.equal(other,skill.relatedChecks?.steps.join(' '));
+    assert.deepEqual(tests,[skill.firstChecks,skill.relatedChecks].filter(Boolean)
+      .flatMap(method=>method.options.map(o=>o.title+' · '+o.test)));
   }
   await plain.close();
 });

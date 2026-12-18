@@ -1,9 +1,9 @@
 ---
 name: gamebrain-npc-behavior-engineer
-description: "Use when an NPC repeats an unreachable goal, oscillates between states or needs a movement fallback after a route closes."
+description: "Use when an NPC repeats an unreachable goal, needs a route fallback or competes for a single available object or job."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.3.0"
   tags: [gamebrain, engineering, npc-behavior-engineer]
   handoff: npc-writer
 ---
@@ -40,6 +40,16 @@ Recover a simulated character from repeated failed navigation.
 
 - **The persistent block** Keep the route blocked through several checks. Verify the waiting animation continues without restarting the approach. Open the route and look for a single new path.
 - **A reachable fallback** Try a nearby waiting point. Close that point too and check that the character can wait safely in place until a route becomes available.
+
+### Related situation
+
+Resolve two characters claiming the same object or a task left reserved by a departing actor.
+
+1. Give each interaction a unique claim. Have one authority grant a free slot to one actor before use or pickup. Log the tick, actor, grant and release. The other actor should wait or choose a different task.
+2. On interruption release only the matching claim. Replay simultaneous requests in both orders. Check for one owner, one visible result and a clean handover, even if an old completion arrives late.
+
+- **Competing requests** Start two candidates on one free slot in the same tick. Compare the winning claim with the animation and both inventories.
+- **A cancelled job** Interrupt the owner. Let a second actor take over. Deliver the old release again and check the new actor keeps control.
 
 ## Troubleshooting
 

@@ -1,9 +1,9 @@
 ---
 name: gamebrain-controls-designer
-description: "Use when a move must work with keyboard, controller and touch without colliding with other controls."
+description: "Use when controls conflict, a held input crosses a menu transition or movement accidentally triggers an action."
 metadata:
   author: GameBrain
-  version: "1.2.1"
+  version: "1.3.0"
   tags: [gamebrain, game-systems, controls-designer]
   handoff: gameplay-systems-engineer
 ---
@@ -39,6 +39,16 @@ Stop accidental actions from simultaneous stick and button input without losing 
 
 - **An input conflict** Log motion and button edges in the same update in both orders. Reserve steering for movement. A stick motion alone must never confirm the other action.
 - **A stale press** Press a dedicated action while active, lose focus before release and return. Clear any armed state on focus loss. The next deliberate press must work once.
+
+### Related situation
+
+Stop a held button from firing a second action when a menu closes or play resumes.
+
+1. Log press, release, focus, active input context and action dispatch on one timeline. Mark the transition. Identify which context accepted the original press and whether the new one saw it as fresh.
+2. Consume the transition input. Keep its new binding inactive until release, or neutral for an axis. Check that the next deliberate press produces exactly one action and other controls still work.
+
+- **The crossing press** Hold through the switch. Compare with releasing before it. Check that neither path starts an action on return.
+- **Rearming** Return while holding, then release without pressing again. Check for no extra action on release and one response on the next press.
 
 ## Troubleshooting
 
