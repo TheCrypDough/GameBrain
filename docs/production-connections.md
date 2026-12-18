@@ -54,6 +54,14 @@ npm.cmd run start:subscriptions -- --claude-wsl=Ubuntu
 3. In **Missions** allow **Plan** for **Local specialist conversations** (the existing queue name). For a leadership review also enable Producer, Creative Director and Main Studio Agent. Assign every participating role or keep a working local default. With mission approval, review each draft. Scoped YOLO can send authorized Plan text automatically.
 4. Ask a specialist a question or bring a brief to the leads. Replies remain available in the project. Changing a role affects new tasks only. To stop using an account, clear its assignments, check pending missions, then remove that client from the host settings. Clearing assignments alone leaves queued tasks pinned. After a client upgrade, changed account, restore or model removal, refresh and review affected assignments. Draft a fresh task if its old selection is unavailable.
 
+### Check which model replied
+
+**Signed in** means the client listed models. **Has replied** means Studio received text from at least one currently listed model and completed its Plan task in this project. Open the account to see the time in UTC and use **View reply** to open the exact mission task. Expand **Available models** to check each one separately. Refreshing the list sends no test prompt.
+
+The record is historical. It cannot tell you whether a future request will succeed or how much allowance remains. The status follows the model, client version, host configuration and account information the client can report. Switching to another client or model leaves the original mission in place. A changed fingerprint hides the old link in the account view. Google may report the same sign-in status for different profiles. Confirm the intended account in Antigravity before sending.
+
+Studio stores a confirmation flag with the existing job result. It does not add a second copy of the prompt or reply. Queued tasks, local calculations, rejected completions and older jobs without that flag cannot produce a confirmation. A failed turn may still use provider allowance.
+
 ### Sharing and limits
 
 An enabled model can receive the brief, project description, design and decisions, your question, relevant conversation, selected guide and reference text, earlier reports and the role’s instructions. A reply from one service can reach another when it forms part of a later task. Keep secrets and material restricted to one service out of this context. A role assignment allows future Plan text for that project. It does not grant permission to publish.
@@ -64,7 +72,7 @@ The Studio host invokes each client in a fresh temporary directory with a restri
 
 ### Verification and sources
 
-[Provider rehearsals](../test/subscriptions.test.mjs) use simulated client events with the real Studio server, database and worker. They include a three-role review, queued model switches, consent and account changes, missing clients, unexpected tools, cross-project isolation and a phone-width browser check. The December 18 host checks reached ChatGPT through native Codex on Windows and Ubuntu WSL, opened a Windows read-only thread and read a signed-in Claude Code catalogue in WSL. The later Claude check required sign-in. No subscription generation was tested. A real Antigravity CLI, native Omarchy and physical phone checks remain open.
+[Provider rehearsals](../test/subscriptions.test.mjs) use simulated client events with the real Studio server, database and worker. They include a three-role review, queued model switches, consent and account changes, missing clients, unexpected tools, cross-project isolation, reopening SQLite, accepted reply history and a phone-width browser check. The December 18 host checks reached ChatGPT through native Codex on Windows and Ubuntu WSL, opened a Windows read-only thread and read a signed-in Claude Code catalogue in WSL. The later Claude check required sign-in. No subscription generation was tested. A real Antigravity CLI, native Omarchy and physical phone checks remain open.
 
 The design follows the [T3 Code provider registry](https://github.com/pingdotgg/t3code/blob/1544d0c820194273e36ccf5ef0e55822c225e0eb/apps/server/src/provider/ProviderRegistry.ts), its [selection transitions](https://github.com/pingdotgg/t3code/blob/1544d0c820194273e36ccf5ef0e55822c225e0eb/packages/provider-core/src/server/selectionTransition.ts), and [OpenBot’s client status and routing](https://github.com/openbot-hub/openbot/tree/0964f21832d522f2fe2d0583e7a3c7ba8790de1e/src/backend/agent). These revisions were design references. GameBrain reuses its existing Apache-2.0 OpenBot v0.1.11 port. The [current OpenBot license](https://github.com/openbot-hub/openbot/blob/0964f21832d522f2fe2d0583e7a3c7ba8790de1e/LICENSE) is different.
 

@@ -86,6 +86,7 @@ export function subscriptionRegistry(clients=hostClients(), host=withHost) {
     status() {
       return Object.entries(providers).map(([kind,info])=>({
         kind,...info,...(status.get(kind)??{code:enabled.has(kind)?'unchecked':'off'}),
+        ...(enabled.get(kind)?.wsl && {inWsl:true}),
         models:options().filter(o=>o.provider===kind)
       }));
     },
