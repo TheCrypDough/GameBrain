@@ -3279,6 +3279,8 @@ For an existing game, open a passing step-based browser report in Workbench. Cho
 | Measured | 1.8 s | 1.8 s |
 | Story | 3.5 s | 3.5 s |
 
+If Chromium stops sending frames between moves, the recorder checks the game view during the existing pause. This can preserve a change that would disappear on the next tap. A busy machine can still miss fast action.
+
 Studio offers paces that leave room under 25 seconds. Actual page and assertion delays also count. Capture buffers up to 48 MiB of compressed frames. A failed test keeps its screenshot and report. Only a pass can produce a silent H.264 MP4, limited to 32 MiB. A recording problem leaves the test result intact and the report offers a fresh attempt. Watch the clip before using it. A passing test does not evaluate how well the footage tells the story.
 
 1. Select **Watch playtest and review report** in the mission. Watch or download the MP4.
