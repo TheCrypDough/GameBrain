@@ -215,6 +215,18 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       await check(page);
     } finally { await browser.close(); }
   }
+  // Both the released game and the private preview use a sandboxed frame.
+  // Wait for the inner document as well as the frame's painted position.
+  // Keep the first real input measurable. Do not retry a missed tap.
+  async function waitingGame(page) {
+    const game = page.frameLocator('iframe');
+    const pulse = game.getByRole('button', { name: 'Send pulse' });
+    await game.getByText('Signal waiting.', { exact: true }).waitFor();
+    await reachCanvasControl(game.owner());
+    await reachCanvasControl(pulse);
+    assert.equal(await game.locator('#count').textContent(), '0');
+    return { game, pulse };
+  }
   const questionPath = base + '/conversation/question/brief/' + briefId;
   const questionFields = { scopeId, requestId: randomUUID(), question: precedingQuestion,
     ...(team && { 'role-gameplay-designer': 'yes', teamPlan: 'yes', focus, compareAction: 'build' }), 'role-qa-playtest-lead': 'yes' };
@@ -393,11 +405,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
     await withPhone(async page => {
       await page.goto(origin + '/releases/' + release + '/play');
-      const game = page.frameLocator('iframe');
-      const pulse = game.getByRole('button', { name: 'Send pulse' });
-      await game.getByText('Signal waiting.', { exact: true }).waitFor();
-      await reachCanvasControl(game.owner());
-      assert.equal(await game.locator('#count').textContent(), '0');
+      const { game, pulse } = await waitingGame(page);
       await pulse.tap();
       await game.getByText('Lantern lit.', { exact: true }).waitFor();
       assert.equal(await game.locator('#count').textContent(), '1');
@@ -563,12 +571,11 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     await withPhone(async page => {
       await page.goto(origin + previewPath);
       await page.getByRole('link', { name: 'Play staged change' }).click();
-      const game = page.frameLocator('iframe');
-      const tap = () => game.getByRole('button', { name: 'Send pulse' }).tap();
-      await tap();
+      const { game, pulse } = await waitingGame(page);
+      await pulse.tap();
       await game.locator('#count').filter({ hasText: /^1$/u }).waitFor();
       assert.equal(await game.locator('#status').textContent(), 'Signal waiting.');
-      await tap();
+      await pulse.tap();
       await game.locator('#count').filter({ hasText: /^2$/u }).waitFor();
       await game.getByText('Lantern lit.', { exact: true }).waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
