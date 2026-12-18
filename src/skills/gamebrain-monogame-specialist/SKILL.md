@@ -3,7 +3,7 @@ name: gamebrain-monogame-specialist
 description: "Use when a MonoGame input or animation changes with frame rate, resolution or target platform."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, monogame-specialist]
   handoff: input-and-readability-specialist
 ---
@@ -20,12 +20,14 @@ Framework and content builder versions, pipeline configuration, time-step settin
 
 ## Instructions
 
-1. Map the content asset to its built name and load point. Keep edge-triggered input and simulation in the update path and identify any state changed by drawing.
-2. Use a frame ID to count updates per draw. Log elapsed time consumed, input edges and displacement in each update and before and after drawing. Compare one delayed frame to an uninterrupted run of the same elapsed time.
+1. Use draw boundaries to count simulation updates between pictures. For each update log consumed time, input edges and displacement. Record the same state immediately before and after drawing. Map content issues separately to built assets.
+2. Compare one deliberately delayed frame to a steady run over equal elapsed time. Extra normal steps suggest catch-up. A larger single step or motion inside draw needs a different probe. Check input is consumed once.
 
 ## Examples
 
 A postcard advances twice after a slow frame. Compare previous and current button states per update and inspect any second increment in drawing.
+
+[Separate simulation catch-up from drawing](references/practice.md)
 
 ## Validation
 

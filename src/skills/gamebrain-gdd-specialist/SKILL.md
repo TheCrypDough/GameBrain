@@ -3,7 +3,7 @@ name: gamebrain-gdd-specialist
 description: "Use when a design document needs an approved change tied to a small playable milestone."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, gdd-specialist]
   handoff: game-systems-lead
 ---
@@ -26,6 +26,8 @@ The latest approved decision, affected system, constraints and target build.
 ## Examples
 
 Given an empty lamp, picking up one cell lights the next marker. A second pickup at capacity stays in the world. Inventory sorting is out of scope.
+
+[Turn a design paragraph into an acceptance test](references/practice.md)
 
 ## Validation
 

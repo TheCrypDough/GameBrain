@@ -3,7 +3,7 @@ name: gamebrain-platform-integration-specialist
 description: "Use when a game or playable movie needs the same core behavior on different platforms."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, platform-integration-specialist]
   handoff: engineering-lead
 ---
@@ -26,6 +26,8 @@ Common feature, project runtime, target devices, input, storage and service requ
 ## Examples
 
 The same turn gesture maps to touch drag and controller look. Both store the resulting story choice while an offline platform defers synchronization.
+
+[Reconcile an offline achievement](references/practice.md)
 
 ## Validation
 

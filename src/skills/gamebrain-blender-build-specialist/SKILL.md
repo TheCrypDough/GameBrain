@@ -3,7 +3,7 @@ name: gamebrain-blender-build-specialist
 description: "Use when a Blender build must reopen or export with the same scale, materials and organization."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, technical-art, blender-build-specialist]
   handoff: asset-import-and-performance-specialist
 ---
@@ -26,6 +26,8 @@ Blender version, scene units, destination axes, required objects, source assets 
 ## Examples
 
 A door rotates around its hinge in Blender. Import it beside a two-meter reference and verify that the exported pivot still opens it in place.
+
+[Find the pivot driving a duplicate](references/practice.md)
 
 ## Validation
 

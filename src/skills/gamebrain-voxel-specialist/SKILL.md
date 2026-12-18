@@ -3,7 +3,7 @@ name: gamebrain-voxel-specialist
 description: "Use when a block world needs a clear silhouette and consistent edits at chunk boundaries."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, art-assets, voxel-specialist]
   handoff: terrain-generation-specialist
 ---
@@ -26,6 +26,8 @@ Cell size, chunk extent, palette, view distance, edit rule and target device.
 ## Examples
 
 Removing the final solid cell on a boundary exposes the neighbor’s side. Rebuilding only the edited chunk leaves a hole until the second mesh updates.
+
+[Edit a voxel at a four-chunk corner](references/practice.md)
 
 ## Validation
 

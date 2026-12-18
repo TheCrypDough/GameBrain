@@ -1,9 +1,9 @@
 ---
 name: gamebrain-narrative-continuity-specialist
-description: "Use when a line, prop or decision seems inconsistent across scenes, edits or branches."
+description: "Use when auditing who knows a secret, who holds a prop or which earlier branch makes a later event possible."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, narrative-worlds, narrative-continuity-specialist]
   handoff: continuity-editor
 ---
@@ -20,12 +20,14 @@ Exact story revision, route, placement, disputed fact and the last confirmed sou
 
 ## Instructions
 
-1. Mark world truth, each character’s knowledge and audience exposure separately. For an object, track possession and location after every exchange. Identify the first unsupported state.
-2. Preserve the fixed order and completed actions. Propose a visible intervening event that earns the change or correct the later depiction. Keep any repair separate from established facts.
+1. List the ordered moments and established facts. Track location and ownership before and after each exchange separately from what characters know or the audience saw. Mark the first unsupported state.
+2. Treat a completed action as fixed. Offer a visible return between the two moments or correct the later depiction. Never undo the first exchange in secret. Keep proposed repairs outside the story until accepted.
 
 ## Examples
 
-A note is read only in the cellar route. Move a reference to its signature into that route or give the other speaker an independent clue.
+A passenger hands over the last token. A later shot puts it back in her palm. Mark the first unsupported frame. Propose an exchange on the platform or empty the palm. Preserve the completed handoff until an author approves a change.
+
+[Audit two versions of the same promise](references/practice.md)
 
 ## Validation
 

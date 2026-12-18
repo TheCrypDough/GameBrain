@@ -3,7 +3,7 @@ name: gamebrain-storyline-specialist
 description: "Use when a game or film has strong moments but the ending does not follow from earlier choices."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, narrative-worlds, storyline-specialist]
   handoff: narrative-worlds-lead
 ---
@@ -20,12 +20,14 @@ Beginning and ending conditions, major choices, fixed events and possible branch
 
 ## Instructions
 
-1. Mark the earlier event that creates the problem and the smallest decision that can still resolve it. Use existing people, objects and rules before adding anything.
-2. Show the action, cost and later payoff. Remove the decision as a test. If success still happens by accident, revise it. Keep fixed events and stated restrictions intact.
+1. Mark the inciting loss and the required later outcome. Use an existing character’s costly decision to connect them. Preserve the identity of any unique object.
+2. Show how the decision physically enables the payoff. Remove it as a test. Reject coincidence, unearned returns and duplicates. Preserve the earlier loss and fixed order.
 
 ## Examples
 
 A ferryman sells his spare lantern to buy medicine. When fog closes the channel, the buyer must choose whether to guide him home.
+
+[Earn the return of a lost object](references/practice.md)
 
 ## Validation
 

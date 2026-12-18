@@ -1,9 +1,9 @@
 ---
 name: gamebrain-engineering-lead
-description: "Use when a production goal spans a toolchain, editor and runtime with unknown compatibility."
+description: "Use when a defect crosses subsystem boundaries and two implementers need a shared trace to find the first divergence."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, engineering-lead]
   handoff: project-lead
 ---
@@ -25,7 +25,9 @@ Project revision, locked versions, target platform, representative action and kn
 
 ## Examples
 
-Before committing to live weather, import one animated pennant into a test scene and compare a baked clip with an engine-driven gust.
+A subtitle slips only in export. Send the same two-frame test to the runtime and exporter owners. Compare source marker, event tick, written timestamp and decoded onset. Route the first mismatch with its input and output.
+
+[Decide if a scene can stream](references/practice.md)
 
 ## Validation
 

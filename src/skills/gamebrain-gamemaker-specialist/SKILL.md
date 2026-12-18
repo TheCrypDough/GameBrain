@@ -3,7 +3,7 @@ name: gamebrain-gamemaker-specialist
 description: "Use when a GameMaker object duplicates, vanishes or collides inconsistently during a room change."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, engineering, gamemaker-specialist]
   handoff: gameplay-systems-engineer
 ---
@@ -20,12 +20,14 @@ GameMaker runtime version, target runner, affected objects, room order, event co
 
 ## Instructions
 
-1. Map creation, room entry, step and collision events for the relevant instances. Mark which values belong to an instance and which persist globally.
-2. Leave and re-enter a room from a clean start and after a saved transition. Compare instance identity, collision masks and creation order on the selected runner.
+1. Mark room, instance, creation, persistence and collision at each step. Compare one press released before entry with a held input across the boundary. Count transitions per physical action.
+2. Enter from a clean start and after loading a save. Identify which instances persist, which are created on arrival and whether a destination overlaps the next trigger. Confirm actual GML event names.
 
 ## Examples
 
 A persistent ferry follows the player into a room that places another ferry. Count both instance sources before changing the interaction event.
+
+[Follow a single press across two rooms](references/practice.md)
 
 ## Validation
 

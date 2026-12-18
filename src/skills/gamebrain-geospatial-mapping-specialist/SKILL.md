@@ -3,7 +3,7 @@ name: gamebrain-geospatial-mapping-specialist
 description: "Use when a real location, Earth Studio shot or map reference needs an editable terrain or city counterpart."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, environment-simulation, geospatial-mapping-specialist]
   handoff: terrain-generation-specialist
 ---
@@ -20,12 +20,14 @@ Area of interest, source edition, permitted uses, horizontal reference system, h
 
 ## Instructions
 
-1. Record the reference imagery and editable data separately. Mark a local origin and at least three spread-out control points with known coordinates and elevations where available.
-2. Transform the points into local units. Compare horizontal and vertical differences at an independent landmark and trace the source of any offset.
+1. Keep Google Earth as a viewing reference and the camera path as shot data. Use independent permitted elevation and building outlines for an editable world. Check each layer’s rights and credits.
+2. Record the horizontal reference, height datum, origin and units. Match three well-separated control points and measure east, north and height error at a fourth. Leave unverified permissions and precision open.
 
 ## Examples
 
 Use a bridge and two quay corners for alignment. Check a fourth pier against the intended water level before extending the coast.
+
+[Fit a camera to separately sourced ground](references/practice.md)
 
 ## Validation
 

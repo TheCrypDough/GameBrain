@@ -3,7 +3,7 @@ name: gamebrain-steam-release-specialist
 description: "Use when a game or demo is being prepared for Steam and the intended package must match store claims."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, steam-release-specialist]
   handoff: publishing-coordinator
 ---
@@ -20,12 +20,14 @@ Approved build, supported operating systems, controller claims, launch settings,
 
 ## Instructions
 
-1. Map each target to its intended package, launch executable, content depot and private branch where known. Mark every account-only check that lacks evidence.
-2. Compare clean install, launch through the intended client, controller prompts, saves, updates and the demo-to-full boundary. Verify store footage against this revision.
+1. Use only the authorized private Steam candidate. Identify it by the supplied build, package, depot and launch configuration. Mark missing names and account checks open. An approved trailer proves nothing about installation.
+2. Compare a clean client install with an upgrade from the prior candidate. Launch through the client, check controls, reopen a known save and compare content on each target. Flag gaps before considering release timing.
 
 ## Examples
 
 A trailer promises controller-only play. Trace title, settings, first mission and exit without a mouse before supporting that claim for the tested build.
+
+[Separate a trailer from a playable purchase](references/practice.md)
 
 ## Validation
 

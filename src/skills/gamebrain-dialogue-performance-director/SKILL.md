@@ -1,9 +1,9 @@
 ---
 name: gamebrain-dialogue-performance-director
-description: "Use when a line sounds flat, overplayed or inconsistent with the listener’s reaction."
+description: "Use when directing alternate takes of the same dialogue through intention, stress, breath and reaction."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, audio-performance, dialogue-performance-director]
   handoff: lip-sync-timing-specialist
 ---
@@ -20,12 +20,14 @@ Exchange, relationships, immediate objectives, available time and a protected re
 
 ## Instructions
 
-1. Give each speaker a playable action such as inviting, delaying or testing. Mark the stressed word, breath and point where the listener changes the speaker’s tactic.
-2. Compare two readings of the same words with one changed intention. Have a listener describe what each speaker wanted before revealing the direction.
+1. Preserve every spoken word. Keep acting directions outside the line. Give each take an achievable action toward the listener and mark a breath or a stressed word that realizes it.
+2. Change only one intention. Hold text, timing and microphone distance steady. Ask a listener what each speaker wanted before revealing the direction. Leave the result unknown until someone answers.
 
 ## Examples
 
-On “You kept it,” try thanking the listener and then asking for proof. Move the stress from “you” to “kept” and leave the answer room to land.
+Keep “The ferry waits for one more” intact. In one take, invite a stranger aboard with a breath before “one”. In the other, buy time for an absent friend by holding “waits”. Ask a listener which felt like a delay.
+
+[Direct the same sentence as two different offers](references/practice.md)
 
 ## Validation
 

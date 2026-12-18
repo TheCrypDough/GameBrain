@@ -1,9 +1,9 @@
 ---
 name: gamebrain-qa-playtest-lead
-description: "Use when a game build, film cut or interactive release needs a risk-based review."
+description: "Use when triaging incoming defects and assigning a limited test window to the most consequential failure."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, qa-playtest, qa-playtest-lead]
   handoff: independent-evidence-reviewer
 ---
@@ -25,7 +25,9 @@ Exact artifact and revision, audience promise, changed paths, available environm
 
 ## Examples
 
-A new edit shortens the choice window. Check the exact boundary automatically and have a fresh player describe when control becomes available.
+Two people encounter a locked exit. One notices a costume seam. Reserve the first run for the exit and repeat after loading the last checkpoint. Stop the preview if escape still fails. Queue the costume check after recovery.
+
+[Schedule a short test window around lost progress](references/practice.md)
 
 ## Validation
 

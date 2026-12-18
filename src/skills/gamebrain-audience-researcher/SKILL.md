@@ -1,9 +1,9 @@
 ---
 name: gamebrain-audience-researcher
-description: "Use when a creator needs evidence about who might play, watch or recommend an early concept."
+description: "Use when sizing demand for an unfinished concept, identifying likely customers or testing whether a new format serves the same audience."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, marketing-audience, audience-researcher]
   handoff: positioning-strategist
 ---
@@ -20,16 +20,18 @@ Proposed audience, available feedback, one creative promise, access permissions 
 
 ## Instructions
 
-1. Group consenting or permitted public observations by the situation people describe and what they already choose. Keep observed behavior distinct from stated interest.
-2. Write one competing audience hypothesis and a neutral question about a recent real choice. Identify a behavior that would weaken the initial assumption.
+1. Identify what people actually chose, how they were recruited and what remains unknown. Keep watching, buying, recommending and playing distinct. Interest in a short cannot establish demand for a longer game.
+2. Name a rival market explanation. Propose two concrete offers and a voluntary choice that could favor either, then name who is missing from the sample.
 
 ## Examples
 
-Instead of asking whether a playable mystery sounds exciting, ask what someone did after the last film that left them with an unanswered question.
+Five festival viewers liked a short. One hypothesis is an appetite for a longer mystery. Another is that a complete story fit their commute. Offer both durations to a broader group and track which sample they choose to start.
+
+[Separate affection for the subject from willingness to play](references/practice.md)
 
 ## Validation
 
-The audience description points to actual situations, a source and a plausible alternative explanation. Missing or biased samples remain visible.
+The recommendation has a specific market decision, a contrary signal and a sampling limit. Never infer the size of a market from a few positive responses.
 
 ## Troubleshooting
 

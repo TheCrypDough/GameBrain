@@ -3,7 +3,7 @@ name: gamebrain-film-delivery-specialist
 description: "Use when a film, short or noninteractive cut needs final technical and editorial checks."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, film-delivery-specialist]
   handoff: publishing-coordinator
 ---
@@ -20,12 +20,14 @@ Approved cut identity, destination specification, picture rate and dimensions, a
 
 ## Instructions
 
-1. Compare the exported file with the approved timeline. Mark frame count, duration, aspect, color intent, audio layout, language tracks, captions and opening and closing credits.
-2. Inspect the first image and last audible tail, a fast transition and early and late sync landmarks in a second player. Check captions after any change of frame rate.
+1. Use the approved timeline and exact encoded deliverable. Compare real durations, frame counts, display geometry, color, audio and caption tracks. Keep unmeasured sync offsets open.
+2. Measure sound minus picture at matching early, middle and late cues in the master, export and a second player. A constant offset differs from accumulating drift. Check the last sound, credits and captions before acceptance.
 
 ## Examples
 
 A film ends on a fading bell. Compare the encoded file’s last picture, final caption and tail to the approved cut before accepting a shorter encode.
+
+[Separate a fixed offset from growing drift](references/practice.md)
 
 ## Validation
 

@@ -1,9 +1,9 @@
 ---
 name: gamebrain-narrative-worlds-lead
-description: "Use when a world rule or character choice must hold across a film cut, playable branch and later scene."
+description: "Use when reconciling an established law of a fictional world with a requested exception across film and game routes."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, narrative-worlds, narrative-worlds-lead]
   handoff: narrative-continuity-specialist
 ---
@@ -20,12 +20,14 @@ Creator-approved facts, the current story revision, the affected characters and 
 
 ## Instructions
 
-1. Mark the exact established rule and the proposed exception. Preserve the agreed facts across media. Offer a version that satisfies the new need through a different visible cause.
-2. Assign a writer the explanation and a designer the behavior to test on each route. Keep any change to the rule a separate proposal for the creator. Check later scenes for consequences.
+1. Record the established rule and the new dramatic need separately. Identify what remains impossible. Find a different physical cause for the desired effect that respects the rule.
+2. Assign an explanation to the writer and a playable response to the designer. Check later dependencies and keep any change to canon for a separate creator decision.
 
 ## Examples
 
-The keeper knows the tower is empty. A viewer may miss the empty chair, so her return cannot depend on the viewer having noticed it.
+A bell can ring only in rain. The dry scene still needs a warning. Let the caretaker wave the existing bell rope where the crowd can see it. Assign the pantomime to the writer and the visibility test to the designer.
+
+[Honor a world rule while changing the spectacle](references/practice.md)
 
 ## Validation
 

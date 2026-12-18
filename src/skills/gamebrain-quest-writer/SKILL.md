@@ -3,7 +3,7 @@ name: gamebrain-quest-writer
 description: "Use when a player can reach an objective before the hook or return after the giver has gone."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, narrative-worlds, quest-writer]
   handoff: gameplay-systems-engineer
 ---
@@ -20,12 +20,14 @@ Quest motive, required events, alternative evidence, possible world changes and 
 
 ## Instructions
 
-1. Use the actual chronology. Read flags for discoveries and completed actions before presenting an objective. Credit an early completion on first contact, even if the usual introduction never played.
-2. Check arrival, refusal, interruption, turn-in and repeated visits. Offer a meaningful response for each. Store the reward claim separately and let only one grant succeed.
+1. Use actual completion state before offering any objective. If already complete, acknowledge it immediately and omit the request on every later visit, even if the usual introduction never ran.
+2. Keep the claim record separate from the completed objective. On first contact allow one grant. On repeat visits remember the result without granting again. Test interruption between acknowledgement and delivery.
 
 ## Examples
 
 Finding the missing skiff before reaching the harbor lets the player show its flag to the clerk if the captain has left.
+
+[Honor a quest completed before the introduction](references/practice.md)
 
 ## Validation
 

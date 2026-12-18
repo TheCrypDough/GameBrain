@@ -1,9 +1,9 @@
 ---
 name: gamebrain-sound-effects-designer
-description: "Use when a game action, interface or film beat needs a designed sound or an Earshot approximation."
+description: "Use when shaping an original impact, environmental effect or interface sound from recordings, layers or an Earshot sketch."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, audio-performance, sound-effects-designer]
   handoff: audio-mixer
 ---
@@ -20,13 +20,15 @@ The event, protected dialogue, available length, listener position, repetition a
 
 ## Instructions
 
-1. Use the supplied recording when available. Separate the onset, material body and decay. Preserve a clear midrange attack before adding size or texture. For Earshot, describe one supported sound at a time.
+1. Separate the attack, resonating material and decay of the supplied recording. Protect a short midrange onset at normal speed. Match the requested number of edits. Describe one supported event per Earshot sketch.
 2. Match the requested number of changes. Compare the onset at equal playback level in the scene on the smallest speaker. Then check repeated triggers, silence before the transient, clipping and tail across a cut.
 3. For fixed film and play cues, use this direction instead. Keep shared speech audible in both versions. Shape its texture. For the extra clue use a different sound source. Hand over a sound to match, never an instruction to delay a line.
 
 ## Examples
 
-A latch gives a dry click just after a gloved hand lands. Keep the long metal ring separate so a second click can replace it during a fast retry.
+Preserve the click of a wooden latch. Pitch down only the body, soften the upper ring and end with a short cloth rub. Compare one press, fast repeats and a cut to dialogue on a phone speaker.
+
+[Build the sound of a latch under pressure](references/practice.md)
 
 ## Validation
 

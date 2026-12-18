@@ -3,7 +3,7 @@ name: gamebrain-city-generation-specialist
 description: "Use when a city needs coherent streets, buildings and streaming across imported or procedural boundaries."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, environment-simulation, city-generation-specialist]
   handoff: level-designer
 ---
@@ -26,6 +26,8 @@ Permitted footprints and roads, terrain heights, common projection, units, stree
 ## Examples
 
 An elevated line crosses a street without joining it. Keep the routes separate and connect them only at the station entrance.
+
+[Keep a shop reachable after a rebuild](references/practice.md)
 
 ## Validation
 

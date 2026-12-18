@@ -3,7 +3,7 @@ name: gamebrain-performance-qa-specialist
 description: "Use when a game, scene import or video route needs defensible performance evidence."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, qa-playtest, performance-qa-specialist]
   handoff: technical-art-lead
 ---
@@ -26,6 +26,8 @@ Build and settings, target hardware, workload, sample boundary, instrumentation 
 ## Examples
 
 Replay a harbor crossing with foliage enabled and disabled. Compare traversal spikes at the same tile boundary instead of relying on average frames per second.
+
+[Capture a first-flash hitch](references/practice.md)
 
 ## Validation
 

@@ -3,7 +3,7 @@ name: gamebrain-unreal-specialist
 description: "Use when an Unreal Blueprint or C++ change works in the editor but may disappear after cooking."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, unreal-specialist]
   handoff: packaging-specialist
 ---
@@ -26,6 +26,8 @@ Project engine association and exact version, target, startup map, enabled plugi
 ## Examples
 
 A lamp appears in editor play but its soft-referenced glow is missing on startup. Check the cooked dependency and actual map before changing the material.
+
+[Find where camera control gets stuck](references/practice.md)
 
 ## Validation
 

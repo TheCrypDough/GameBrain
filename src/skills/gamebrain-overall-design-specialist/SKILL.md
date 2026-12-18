@@ -3,7 +3,7 @@ name: gamebrain-overall-design-specialist
 description: "Use when a proposed feature or scene could pull the whole project in a different direction."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, creative-direction, overall-design-specialist]
   handoff: creative-director
 ---
@@ -26,6 +26,8 @@ The intended audience, project promise, one proposed change and the dominant con
 ## Examples
 
 A permanent route arrow helps quick travel but hurts discovery. A compass that settles only when the player stops restores a reason to look around.
+
+[Make a feature earn its place](references/practice.md)
 
 ## Validation
 

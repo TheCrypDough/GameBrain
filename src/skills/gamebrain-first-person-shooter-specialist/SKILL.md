@@ -3,7 +3,7 @@ name: gamebrain-first-person-shooter-specialist
 description: "Use when a first-person game needs more legible aiming feedback, movement or camera response."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, first-person-shooter-specialist]
   handoff: input-and-readability-specialist
 ---
@@ -20,12 +20,14 @@ Device, field-of-view convention, display shape, input method and comfort settin
 
 ## Instructions
 
-1. Use one fixed scene. Compare the center of the view with the actual start of the game effect. Mark the first blocker along each path. Separate camera feedback from simulated contact.
+1. In a fixed game scene draw two debug paths. Use the center of the view for one and the simulated effect origin for the other. Mark each first contact without changing collision or aiming.
 2. Try the same action close to cover and in open space. For tracking issues vary only sensitivity or view motion. Compare the animation, input and simulated result without guessing latency.
 
 ## Examples
 
 A paint-star wand lights a floating target. Disable camera shake while leaving the star outline and confirmation sound intact.
+
+[Find a mismatch between reticle and paint](references/practice.md)
 
 ## Validation
 

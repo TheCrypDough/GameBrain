@@ -3,7 +3,7 @@ name: gamebrain-online-services-engineer
 description: "Use when a player loses connectivity during login, matchmaking, a checkpoint or reward confirmation."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, online-services-engineer]
   handoff: test-engineer
 ---
@@ -26,6 +26,8 @@ Session lifecycle, service dependencies, local queue rules, retry limits, offlin
 ## Examples
 
 A checkpoint saves locally while the session expires. On return, reconcile its original operation once for the same player and hold it if a different player signs in.
+
+[Recover a reward after a timeout](references/practice.md)
 
 ## Validation
 

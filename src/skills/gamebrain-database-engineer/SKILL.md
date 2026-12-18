@@ -3,7 +3,7 @@ name: gamebrain-database-engineer
 description: "Use when a studio schema, saved project or asset reference needs a reversible change."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, engineering, database-engineer]
   handoff: independent-evidence-reviewer
 ---
@@ -20,12 +20,14 @@ Active storage contract, schema version, record relationships, content identitie
 
 ## Instructions
 
-1. Map ownership, uniqueness and reference invariants. Use a consistent snapshot of records and managed media, and keep workspace files and configuration separately accounted for.
-2. Rehearse migration on a copy, verify a known record, exact revision, media bytes and outstanding work state, then restore to a different location and reopen offline.
+1. Map stable identifiers, references and ownership separately from display names. Take a consistent snapshot of records and managed media. Account for config, workspaces and outstanding writes. Keep the original intact.
+2. Migrate a copy. Open the exact saved revision, compare media digests and check held work. Prove rollback by restoring the old data and assets together in a separate location and reopening offline with the prior reader.
 
 ## Examples
 
 A Studio project uses a pinned attachment. A restored record that silently resolves to a newer file fails even if the title still appears.
+
+[Rename a take without changing a cut](references/practice.md)
 
 ## Validation
 

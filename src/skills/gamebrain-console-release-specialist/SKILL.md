@@ -1,9 +1,9 @@
 ---
 name: gamebrain-console-release-specialist
-description: "Use when one game is proposed for several consoles with different access and hardware requirements."
+description: "Use when planning a multi-console hardware test matrix, access prerequisites and common launch scenarios."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, console-release-specialist]
   handoff: release-distribution-lead
 ---
@@ -25,7 +25,9 @@ Target family and generation, intended mode, available authorized materials, inp
 
 ## Examples
 
-A portable menu test catches a missing focus state. The platform-specific user switch and save recovery still need their own build and device evidence.
+Carry the same save, suspend and resume scenario to each approved console team. Label a desktop controller trial separately. Leave an unavailable console blank and identify the authorized team that could run it.
+
+[Separate portable evidence from hardware qualification](references/practice.md)
 
 ## Validation
 

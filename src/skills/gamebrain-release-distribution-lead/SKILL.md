@@ -1,9 +1,9 @@
 ---
 name: gamebrain-release-distribution-lead
-description: "Use when a game, film or playable film has multiple delivery targets and uneven evidence."
+description: "Use when deciding which candidate can move to the next delivery check and which version still needs a launch, playback or access review."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, release-distribution-lead]
   handoff: publishing-coordinator
 ---
@@ -20,16 +20,18 @@ Pinned candidate, destinations, intended audience, rights evidence, recovery pat
 
 ## Instructions
 
-1. Use only the named artifacts. For each exact revision record three independent facts. What ran, what was reviewed and who may receive it for this use. A private build or a review alone grants no sharing permission.
-2. Name the earliest gap and a responsible verifier for each item. Hold anything missing playback or launch proof, recipient access or owner authorization. Give a withdrawal plan for items actually cleared.
+1. Use a separate row for each named file. Distinguish unreported, failed and passed tests. Preserve reported playback. Ask who reviewed those exact bytes and which recipients the owner cleared.
+2. Give each held item its earliest missing check and a verifier. A private link alone grants no distribution right. Discuss recall only for a delivery that actually happened.
 
 ## Examples
 
-A browser cut has a verified local replay. The same story on iOS still needs a signed build and a named-device run, so keep its status separate.
+A reviewed film has no playback record. A browser build runs privately. The desktop package has no test result. Request a screening, confirm the intended browser guests and ask QA for a clean launch. Keep all three private while recipient permission is open.
+
+[Build a release decision for a split audience](references/practice.md)
 
 ## Validation
 
-Every status refers to the same reviewed artifact and states whether it is assembled, tested, approved, delivered or actually available.
+Every recommendation names one item and a concrete condition that could change the decision. Keep clearance, review and delivery distinct.
 
 ## Troubleshooting
 

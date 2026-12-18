@@ -3,7 +3,7 @@ name: gamebrain-wind-systems-specialist
 description: "Use when cloth, foliage, waves or particles disagree on wind direction, strength or timing."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, environment-simulation, wind-systems-specialist]
   handoff: foliage-physics-specialist
 ---
@@ -20,12 +20,14 @@ World axes, direction convention, prevailing flow, gust path, clock, shelters an
 
 ## Instructions
 
-1. Use two identical exposed probes separated along the direction of travel. Mark the first threshold crossing on the same clock at each point. A travelling front reaches the downwind probe later.
-2. Compare measured delay with distance along the wind divided by speed. Simultaneous onset is suspect if the expected delay exceeds one frame. Isolate field arrival before comparing material lag, shelter or settling.
+1. Place identical exposed probes along the direction of travel. Use separation along the wind divided by front speed for expected seconds. Multiply by the frame rate for expected frames.
+2. Record observed delay separately as downwind onset frame minus upwind onset frame using one threshold and clock. If both move together despite a resolvable expected gap, inspect field propagation before cloth response.
 
 ## Examples
 
 A west-to-east gust lifts a near flag before a distant branch. Under the eaves a hanging cord moves less and stops sooner.
+
+[Measure travel time independently of fabric lag](references/practice.md)
 
 ## Validation
 

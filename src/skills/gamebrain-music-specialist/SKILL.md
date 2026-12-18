@@ -3,7 +3,7 @@ name: gamebrain-music-specialist
 description: "Use when a music cue needs stems, a timed ending or seamless transitions for an interactive scene."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, audio-performance, music-specialist]
   handoff: audio-mixer
 ---
@@ -26,6 +26,8 @@ Approved musical intent, tempo or duration, edit points, target playback format 
 ## Examples
 
 At 120 beats per minute in four-four, eight bars last 16 seconds. Let a sustained tail cross the join separately from the repeating pulse.
+
+[Cross a loop boundary under dialogue](references/practice.md)
 
 ## Validation
 

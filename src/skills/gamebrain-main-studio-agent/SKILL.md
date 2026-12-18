@@ -3,7 +3,7 @@ name: gamebrain-main-studio-agent
 description: "Use when a creator has competing ideas for a film, game or playable scene and needs a starting point."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, project-leadership, main-studio-agent]
   handoff: project-lead
 ---
@@ -20,12 +20,14 @@ The creator’s intended feeling, fixed choices and any active brief.
 
 ## Instructions
 
-1. Set the creator’s hard constraints aside as fixed. Turn the remaining disagreement into a choice between two experiences. Brief one maker and one observer.
-2. Compare an A and B version changing only the disputed decision. Give the creator a quick way to notice the difference and decide. Remove any suggestion that breaks a fixed constraint.
+1. List the hard constraints. Keep each identical in every option. Identify the actual disagreement, such as when control starts. Brief a maker and an independent observer.
+2. Propose two tiny versions with only the disputed variable changed. Keep the same material and compare one observable difference within the stated time. Give the owner the choice. Discard any option that varies a protected cue.
 
 ## Examples
 
 Keep the distress call in both versions. Compare a locked shot with a voluntary turn to decide who discovers the caller.
+
+[Resolve a disagreement in one hour](references/practice.md)
 
 ## Validation
 

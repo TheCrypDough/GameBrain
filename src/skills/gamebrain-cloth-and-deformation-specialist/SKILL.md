@@ -3,7 +3,7 @@ name: gamebrain-cloth-and-deformation-specialist
 description: "Use when a moving garment clips, stretches or settles incorrectly and may need an offline cloth bake."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, environment-simulation, cloth-and-deformation-specialist]
   handoff: animator
 ---
@@ -27,6 +27,8 @@ Garment layers, rest mesh scale, material intent, anchors, animated colliders, f
 ## Examples
 
 A coat hem catches the thigh on a turn. Compare the same frames with corrected inner clearance and one changed solver setting.
+
+[Separate cloth collision from animation timing](references/practice.md)
 
 ## Validation
 

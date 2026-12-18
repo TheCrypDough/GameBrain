@@ -3,7 +3,7 @@ name: gamebrain-input-and-readability-specialist
 description: "Use when an input hint, text block or target must stay legible across a phone, monitor and distant display."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, ui-ux-accessibility, input-and-readability-specialist]
   handoff: accessibility-specialist
 ---
@@ -20,12 +20,14 @@ Viewport sizes, scale settings, viewing distance, active bindings, languages and
 
 ## Instructions
 
-1. Measure actual text and target bounds, spacing, contrast and occlusion at the intended size. Use the longest expected label and the largest supported text scale.
-2. Use keyboard navigation to track visible focus and activation separately from selection. For touch, check bounds, spacing and press feedback. Switch inputs mid-task over the hardest background and confirm the action fires once.
+1. Use the same control and states on the easiest and hardest backgrounds. Measure actual target bounds, spacing, occlusion and contrast at maximum text size. Leave missing device measurements open.
+2. Trace keyboard focus separately from selection through one activation. Check touch bounds and press feedback without hover. Switch inputs mid-task and confirm the indicator remains visible and the action fires once.
 
 ## Examples
 
 A remapped “Look back” button gains a long controller name. Wrap the text without moving the active hit region under another control.
+
+[Find focus in a whiteout](references/practice.md)
 
 ## Validation
 

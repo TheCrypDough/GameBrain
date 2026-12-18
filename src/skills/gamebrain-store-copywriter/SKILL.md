@@ -3,7 +3,7 @@ name: gamebrain-store-copywriter
 description: "Use when a store listing, demo page or film description needs an accurate audience-facing promise."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, marketing-audience, store-copywriter]
   handoff: publishing-coordinator
 ---
@@ -20,12 +20,14 @@ Exact playable or watchable revision, intended store, audience, verified feature
 
 ## Instructions
 
-1. Use one concrete verb for the supplied experience. Include only confirmed features and release status. Preserve unfinished or solo scope in the wording.
-2. Return only the requested copy in the exact number of sentences. Check each promise against the brief and remove any invented objective, outcome, feature, title or platform.
+1. Use the supplied action as the main verb. Keep the play mode and current availability explicit. Solo play describes the experience. Only mention team size if supplied.
+2. Return just the requested number of sentences. Trace each noun and promise to the brief. Cut invented features, plots, goals, titles, rewards, release claims and extra explanation before replying.
 
 ## Examples
 
 “Stand the midnight watch and decide where to look.” Support it with the actual turn control. A film-only edition needs a different verb.
+
+[Describe the thing a player does](references/practice.md)
 
 ## Validation
 

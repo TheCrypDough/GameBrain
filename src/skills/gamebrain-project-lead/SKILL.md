@@ -1,9 +1,9 @@
 ---
 name: gamebrain-project-lead
-description: "Use when a project has several possible tasks and the next milestone depends on current evidence."
+description: "Use when choosing the next milestone, identifying a blocking dependency or reducing scope without losing the main creative question."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, project-leadership, project-lead]
   handoff: producer-coordinator
 ---
@@ -20,12 +20,14 @@ A project revision, accepted work, open questions and available contributors.
 
 ## Instructions
 
-1. Trace one desired outcome backwards through its dependencies. Mark each link observed, reported or unknown against the current revision.
-2. Pick the earliest unresolved dependency that a contributor can test now. Give a stop condition and a fallback using available material.
+1. Name the decision that will unlock the next milestone. Trace only its real dependencies. Mark inputs ready, reported or missing. Pick the earliest unanswered question that can be tested with material in hand.
+2. Describe the smallest demonstration, a neutral observation and the next action under either result. Avoid inventing a quota, deadline or pass threshold. Leave unrelated approvals open.
 
 ## Examples
 
-The final sea mix is missing, but a click at the intended frame can still test the player’s turn window.
+A rough cut has an approved warning but unfinished costumes. Screen it with stand-ins and ask what danger the listener expects. Proceed with blocking if the danger reads. Revisit the delivery if it does not. Keep wardrobe approval open.
+
+[Decide which milestone can safely move](references/practice.md)
 
 ## Validation
 

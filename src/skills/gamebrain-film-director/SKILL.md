@@ -1,9 +1,9 @@
 ---
 name: gamebrain-film-director
-description: "Use when a scene needs a visual decision that can be understood before anyone speaks."
+description: "Use when blocking actors, controlling who knows a secret or placing the camera to show a gesture one performer must miss."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, cinematics-editorial, film-director]
   handoff: storyboard-artist
 ---
@@ -20,12 +20,14 @@ Character objective, obstacle, scene geography, camera freedom and protected mom
 
 ## Instructions
 
-1. Set the starting positions. Identify what each actor may know, what the audience must see and which sight lines to block. Give each performer a playable, motivated action.
-2. Run the beat silently from the camera and separately from the other actor’s viewpoint. Check that a private gesture is legible to the audience but has a plausible cover. Keep one continuous setup when requested.
+1. Place each performer and the camera. Name the physical evidence the audience needs, how it differs from a valid reference, and the exact obstruction that keeps a witness from seeing it.
+2. Give each actor an intention and a timed movement. Check the view from both marks with sound off. Use one continuous setup if requested. Avoid explaining a secret a viewer cannot see.
 
 ## Examples
 
-A porter steps between a traveler and the last train. When he sees her ticket, he quietly lifts her bag onto the carriage.
+Stage the courier facing the window. As she signs, the inspector folds two tickets together. The camera sees that the punched holes disagree. He covers the holes with his thumb, hands one back and smiles before she turns.
+
+[Give two actors different views of one action](references/practice.md)
 
 ## Validation
 

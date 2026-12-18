@@ -3,7 +3,7 @@ name: gamebrain-concept-artist
 description: "Use when a character, location or prop needs distinct concepts that can survive production."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, art-assets, concept-artist]
   handoff: 3d-modeler
 ---
@@ -26,6 +26,8 @@ Creative intent, framing, scale reference and the part the audience must recogni
 ## Examples
 
 Three ferry kiosks lean, squat or stand on stilts. The stilt version frames the missing boat through its legs beside a person for scale.
+
+[Find a silhouette with a job](references/practice.md)
 
 ## Validation
 

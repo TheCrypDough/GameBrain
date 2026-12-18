@@ -3,7 +3,7 @@ name: gamebrain-cutaway-and-sequence-planner
 description: "Use when an insert or reaction shot may add information but risks breaking time or attention."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, cinematics-editorial, cutaway-and-sequence-planner]
   handoff: editor
 ---
@@ -20,12 +20,14 @@ The main action, proposed insert, viewer knowledge, running sound and available 
 
 ## Instructions
 
-1. Mark the precise moment to leave and the required return within the ongoing action or spoken line. Keep that action running underneath the insert at normal speed.
-2. Find the shortest readable insert that fits those boundaries. Keep the continuous sound bridge and match eyeline, motion and time on return. If too little time remains, flag the conflict instead of moving a protected beat.
+1. Mark an eyeline or action to motivate the insert. Pin the departure and required return to the supplied words or frames. Keep the reply audible and the action advancing at normal speed during the cutaway.
+2. Use a return word or pause from the actual take. If none is provided, ask for the transcript or choose a relative beat. Match gaze, motion and elapsed time. Flag an insert that cannot fit without moving the protected return.
 
 ## Examples
 
 A hand begins to turn a key. The insert reveals an empty hook. On return the key has moved only as far as the elapsed sound allows.
+
+[Return on a word, mid-reply](references/practice.md)
 
 ## Validation
 

@@ -1,9 +1,9 @@
 ---
 name: gamebrain-audio-mixer
-description: "Use when a scene needs clear words, balanced layers or consistent sound across playback devices."
+description: "Use when a mix masks speech, changes in mono, overloads after encoding or loses detail on a particular speaker."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, audio-performance, audio-mixer]
   handoff: film-delivery-specialist
 ---
@@ -26,7 +26,9 @@ Current cut, synchronized stems, protected words, listening modes and destinatio
 
 ## Examples
 
-A low radio hiss masks the first word. Dip the hiss through that syllable and preserve a brief directional click after it so the turn still reads.
+In a dialogue stem the final consonant survives. Duplicate the mix. In the alternate, dip only the motor during the last syllable. Level-match the encoded files, shuffle the labels and compare blind transcriptions on the phone and headphones.
+
+[Locate a consonant lost only in the delivery file](references/practice.md)
 
 ## Validation
 

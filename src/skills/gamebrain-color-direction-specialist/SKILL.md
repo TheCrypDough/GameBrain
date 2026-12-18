@@ -3,7 +3,7 @@ name: gamebrain-color-direction-specialist
 description: "Use when a sequence needs a color transition that stays legible on another display."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, creative-direction, color-direction-specialist]
   handoff: lighting-artist
 ---
@@ -21,11 +21,13 @@ The before and after beats, target displays, neutral reference and essential vis
 ## Instructions
 
 1. Map dominant, accent and reserved colors on either side of the beat. Keep one neutral anchor so a lighting change is distinguishable from a palette change.
-2. Use the same subject in each lighting state alongside its actual neighbors. Compare thumbnail and grayscale views under the intended transform. Give essential information a distinct shape or pattern as well as contrast.
+2. Keep the subject beside its actual neighbors in each lighting state. Include one specific shape or pattern that carries the warning even when hues merge. Compare thumbnail and grayscale views under the intended transform.
 
 ## Examples
 
 Warm windows turn cold when the power fails. One steady rectangle of daylight and a stopping fan preserve the beat in grayscale.
+
+[Keep a warning legible as the light changes](references/practice.md)
 
 ## Validation
 

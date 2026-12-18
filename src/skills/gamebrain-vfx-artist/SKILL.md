@@ -3,7 +3,7 @@ name: gamebrain-vfx-artist
 description: "Use when an effect needs impact without obscuring the action or overwhelming the frame."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, technical-art, vfx-artist]
   handoff: accessibility-qa-specialist
 ---
@@ -26,6 +26,8 @@ Trigger, required information, camera range, background density and motion or fl
 ## Examples
 
 A portal draws a stable outline before mist rolls across it. At peak overlap, remove decorative streaks first to protect the exit shape.
+
+[Preserve the first flash in a crowded effect](references/practice.md)
 
 ## Validation
 

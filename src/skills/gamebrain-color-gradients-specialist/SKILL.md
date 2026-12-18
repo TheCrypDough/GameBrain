@@ -3,7 +3,7 @@ name: gamebrain-color-gradients-specialist
 description: "Use when a gradient guides attention or conveys state and may band or lose contrast after export."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, art-assets, color-gradients-specialist]
   handoff: input-and-readability-specialist
 ---
@@ -26,6 +26,8 @@ Focal region, background values, overlay text, color space and target delivery f
 ## Examples
 
 A dawn sky behind subtitles develops stripes after compression. Test a smoother ramp and subtle dither on a short encoded sample.
+
+[Find the first visible band in a dawn sky](references/practice.md)
 
 ## Validation
 

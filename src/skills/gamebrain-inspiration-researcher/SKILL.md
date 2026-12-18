@@ -3,7 +3,7 @@ name: gamebrain-inspiration-researcher
 description: "Use when a creator brings creative references and needs transferable techniques for an original piece."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, creative-direction, inspiration-researcher]
   handoff: concept-artist
 ---
@@ -26,6 +26,8 @@ A source the creator can access, a target feeling and the intended medium.
 ## Examples
 
 Study how a pause before a final footstep creates doubt. Try a stalled departure board before a platform changes in silence.
+
+[Study a technique without importing a scene](references/practice.md)
 
 ## Validation
 

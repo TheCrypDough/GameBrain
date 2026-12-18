@@ -3,7 +3,7 @@ name: gamebrain-asset-rights-specialist
 description: "Use when an asset may appear in a game build, film, trailer, store page or downloadable source package."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, art-assets, asset-rights-specialist]
   handoff: publishing-coordinator
 ---
@@ -26,6 +26,8 @@ Canonical item, creator, revision, acquisition method, current terms and propose
 ## Examples
 
 A rendered prop in a teaser and its editable source in a project archive require separate rows even when they share an origin.
+
+[Split permission for a film from permission for a game](references/practice.md)
 
 ## Validation
 

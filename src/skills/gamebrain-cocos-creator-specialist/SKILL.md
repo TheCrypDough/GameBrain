@@ -3,7 +3,7 @@ name: gamebrain-cocos-creator-specialist
 description: "Use when a Cocos Creator prefab activates twice or loses a bundled asset after moving between scenes."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, cocos-creator-specialist]
   handoff: test-engineer
 ---
@@ -20,12 +20,14 @@ Creator version, build platform, prefab overrides, asset bundle, node hierarchy 
 
 ## Instructions
 
-1. Trace instantiation, activation, listener registration and asset completion against the node’s parent state. Mark the lifetime of persistent and scene-owned objects.
-2. Use the same node ID through pool return and reuse. Count listeners, active animation events and actual calls at every activation. Compare with a new instance before proposing a cause.
+1. Mark one persistent node ID and give each reuse its own generation. Trace the actual order of parent activation, enable, listener add and removal, animation cues, delayed loads, disable and pool return.
+2. Compare first use, reuse and a fresh node. Count active listeners, cue emissions and handler calls separately. Retained registrations, extra cues and late completions are hypotheses. Name APIs only from verified project evidence.
 
 ## Examples
 
 A ferry button is disabled during a transition. On return, one tap must reach the replacement node once even if a prior texture request finishes late.
+
+[Trace an event on a reused node](references/practice.md)
 
 ## Validation
 

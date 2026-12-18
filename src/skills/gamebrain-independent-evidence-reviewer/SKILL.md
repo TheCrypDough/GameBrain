@@ -1,9 +1,9 @@
 ---
 name: gamebrain-independent-evidence-reviewer
-description: "Use when a reported success needs independent confirmation or a precise list of missing proof."
+description: "Use when auditing a claim that an exact revision passed on a target machine, operating system or device."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, qa-playtest, independent-evidence-reviewer]
   handoff: qa-playtest-lead
 ---
@@ -20,12 +20,14 @@ Original claim, fixed artifact identity, acceptance criteria, previous verdict a
 
 ## Instructions
 
-1. Use separate headings for observed evidence and reported claims. Only the exact artifact, build and environment actually checked belong under observed evidence.
-2. Give a verdict per requested target. A desktop viewport leaves native mobile unverified. A WSL run leaves native Linux unverified. A different build cannot qualify this one. Name the required retest.
+1. Distinguish a reported verdict from independently observed evidence. Match revision, target, environment and test procedure. Keep the original claim visible, even where it conflicts with the available proof.
+2. State a verdict per target. Desktop emulation leaves physical mobile open. WSL leaves native Omarchy open. Request the missing run on the named device. Never add a minimum OS or version.
 
 ## Examples
 
-A packaged game launches in a browser. A separate offline restart with a missing asset distinguishes a self-contained build from one relying on a developer server.
+A desktop browser run supports the desktop result. The phone still needs the same build, physical device, actual OS, repeated steps and captured outcome. Preserve the tester’s original statement in the record.
+
+[Audit a cross-device claim](references/practice.md)
 
 ## Validation
 

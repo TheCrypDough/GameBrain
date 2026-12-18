@@ -1,9 +1,9 @@
 ---
 name: gamebrain-player-researcher
-description: "Use when a team needs evidence about why players or viewers behaved a certain way."
+description: "Use when planning a moderated session or interpreting a recorded playtest, skip, hesitation or exit."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, qa-playtest, player-researcher]
   handoff: qa-playtest-lead
 ---
@@ -20,12 +20,14 @@ Decision to inform, relevant audience, approved test material, participation con
 
 ## Instructions
 
-1. Write one falsifiable expectation and a neutral task. Keep the first prompt free of the expected action and reserve interpretation questions until after the attempt.
-2. Record behavior, the person’s own words and your interpretation separately. Ask what they remember and what led to their choice. Leave the suspected cause out of the question. Seek an exception and keep sample limits visible.
+1. Separate the count of actions from the count of people who gave each explanation. Keep participant words distinct from your inference. Give a neutral task on the actual build.
+2. Ask one open follow-up after the action. Leave out all suspected causes and avoid prompting an unreported feeling. Look for a contrary observation and state who the sample misses.
 
 ## Examples
 
-After a participant waits through the interactive cue, ask “What did you expect next?” before mentioning the option to turn.
+Three testers skip an opening. One mentions pace. Log three actions and one comment. After a new participant makes a choice, ask “What were you expecting at that point?” Record pauses before offering an explanation.
+
+[Debrief a skip without planting a reason](references/practice.md)
 
 ## Validation
 

@@ -1,9 +1,9 @@
 ---
 name: gamebrain-npc-behavior-engineer
-description: "Use when a non-player character stalls, changes goals repeatedly or ignores a known event."
+description: "Use when an NPC repeats an unreachable goal, oscillates between states or needs a movement fallback after a route closes."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, npc-behavior-engineer]
   handoff: npc-writer
 ---
@@ -20,13 +20,15 @@ Perceived facts, goal priorities, actor state, available actions, navigation and
 
 ## Instructions
 
-1. Use observable progress and failed route attempts to abandon a blocked goal. Keep a last reachable point and a reason for stopping. Replan once conditions change.
-2. Trace an alternate valid route, a bounded wait and a safe fallback when no route exists. Verify recovery after the blockage clears and a stable idle state while it persists. Tune bounds from observation.
+1. Track progress toward a perceived goal. On repeated lack of progress, transition once to a reachable alternative or safe idle at the current location. Keep the blocked reason.
+2. Specify the observable event that permits replanning. A timer alone cannot prove a route opened. Test a persistent block and a cleared route. Avoid teleportation, repeated state changes and claims of a run.
 3. For fixed film and play cues, use this direction instead. Keep the base behavior in the shared scene. Offer a distinct, reversible reaction that changes only what the character can observe.
 
 ## Examples
 
-A ferryman wants shelter but the cabin door is blocked. He chooses the awning and rechecks the door only when the obstacle changes or a timer expires.
+A trolley blocks the porter’s path. After a bounded attempt the porter waits at the last reachable point and sets down the luggage. Replan only when the trolley moves or a new path becomes reachable.
+
+[Make a porter recover when the route is blocked](references/practice.md)
 
 ## Validation
 

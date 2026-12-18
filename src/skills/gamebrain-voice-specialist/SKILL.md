@@ -3,7 +3,7 @@ name: gamebrain-voice-specialist
 description: "Use when a project needs a repeatable voice profile and contrasting readings for a character."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, audio-performance, voice-specialist]
   handoff: dialogue-performance-director
 ---
@@ -27,6 +27,8 @@ Character intent, delivery language, pronunciation notes, emotional range, cue d
 ## Examples
 
 Read “I saved you the last oar” with a steady low register, then with a small lift on “last.” Keep the words, pace and room identical.
+
+[Separate two unseen operators](references/practice.md)
 
 ## Validation
 

@@ -3,7 +3,7 @@ name: gamebrain-encounter-designer
 description: "Use when a game encounter feels unclear, exhausting or empty between its major beats."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, encounter-designer]
   handoff: playability-specialist
 ---
@@ -26,6 +26,8 @@ Player verbs, approach direction, available space, recovery cost and intended te
 ## Examples
 
 One floating bell rings before its tiles disappear. The next room alternates two bells with a permanent rest tile between them.
+
+[Leave a route out of pressure](references/practice.md)
 
 ## Validation
 

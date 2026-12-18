@@ -3,7 +3,7 @@ name: gamebrain-continuity-editor
 description: "Use when two adjacent shots disagree about movement, wardrobe, light, props or elapsed time."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, cinematics-editorial, continuity-editor]
   handoff: editor
 ---
@@ -26,6 +26,8 @@ Revision, exact outgoing and incoming placements, usable handles and story order
 ## Examples
 
 A glove changes hands between two angles. Trim to the moment both hands overlap the rail, then check the full gesture without pausing.
+
+[Find where a prop changes hands](references/practice.md)
 
 ## Validation
 

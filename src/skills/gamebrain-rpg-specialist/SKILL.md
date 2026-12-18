@@ -3,7 +3,7 @@ name: gamebrain-rpg-specialist
 description: "Use when a character build or party decision should affect both relationships and a later outcome."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, rpg-specialist]
   handoff: quest-writer
 ---
@@ -26,6 +26,8 @@ Party motivations, permitted builds, quest prerequisites and the point where pat
 ## Examples
 
 Returning a stolen recipe earns a baker’s trust. A silent character can return it anonymously and receive bread later without gaining public credit.
+
+[Make a choice survive the chapter break](references/practice.md)
 
 ## Validation
 

@@ -31,15 +31,35 @@ export function roleSkill(roleId) {
     if (!part.startsWith(prefix) || !value.trim()) invalid();
     return value;
   });
-  const [purpose, inputs, method, example, check, recovery, limit, handoff] = sections;
+  const [purpose, inputs, method, examples, check, recovery, limit, handoff] = sections;
+  const link = examples.match(/^([^\n]+)\n\n\[([^\n\]]+)\]\(references\/practice\.md\)$/u);
+  if (!link) invalid();
+  const [, example, practiceTitle] = link;
   const match = method.match(/^1\. ([^\n]+)\n2\. ([^\n]+)(?:\n3\. For fixed film and play cues, use this direction instead\. ([^\n]+))?$/u);
   if (!match || (!findSpecialist(peerId) && !seatIds.has(peerId)) || peerId === roleId) invalid();
   const sha256 = createHash('sha256').update(text).digest('hex');
   const pin = Object.freeze({ id, version, sha256 });
   const skill = Object.freeze({ roleId, pin, title, when: JSON.parse(description), purpose, inputs,
-    steps: Object.freeze(match.slice(1,3)), fixedCues: match[3], example, check, recovery, limit, peerId, handoff });
+    steps: Object.freeze(match.slice(1,3)), fixedCues: match[3], example, practiceTitle, check, recovery, limit, peerId, handoff });
   cache.set(roleId, skill);
   return skill;
+}
+
+// These lessons are for reading. Running a mission never loads practice data.
+const lessons = new Map();
+export function rolePractice(roleId) {
+  const skill = roleSkill(roleId);
+  if (!skill) return undefined;
+  if (lessons.has(roleId)) return lessons.get(roleId);
+  const url = new URL(`./skills/${skill.pin.id}/references/practice.md`, import.meta.url);
+  const text = readFileSync(url, 'utf8').replaceAll('\r\n', '\n');
+  const parts = text.match(/^# ([^\n]+)\n\n([^\n]+)\n\n1\. ([^\n]+)\n2\. ([^\n]+)\n?$/u);
+  if (!parts || parts[1] !== skill.practiceTitle || Buffer.byteLength(text) > 1024) {
+    throw new Error(`Check the practice page for ${roleId}.`);
+  }
+  const lesson = Object.freeze({ title: parts[1], setup: parts[2], steps: Object.freeze(parts.slice(3)) });
+  lessons.set(roleId, lesson);
+  return lesson;
 }
 
 // No skill was attached to tasks created before this release. Replaying them

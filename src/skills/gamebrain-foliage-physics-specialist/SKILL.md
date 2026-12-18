@@ -3,7 +3,7 @@ name: gamebrain-foliage-physics-specialist
 description: "Use when plants slide, move in lockstep or pop when a player brushes past a level-of-detail boundary."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, environment-simulation, foliage-physics-specialist]
   handoff: performance-qa-specialist
 ---
@@ -26,6 +26,8 @@ Plant scale and stiffness, root anchors, wind field, contact radius, view distan
 ## Examples
 
 Reeds bend around a boot, spring back once and rejoin the moving wind pattern. Far reeds retain the broad sway without per-leaf movement.
+
+[Keep a trunk rooted while a crown moves](references/practice.md)
 
 ## Validation
 

@@ -3,7 +3,7 @@ name: gamebrain-growth-strategist
 description: "Use when a team must choose an acquisition or retention experiment from limited audience evidence."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, marketing-audience, growth-strategist]
   handoff: marketing-audience-lead
 ---
@@ -26,6 +26,8 @@ Measured baseline, audience, proposed change, observation window, available reso
 ## Examples
 
 Try a clip that shows control passing to the viewer sooner. Compare qualified starts per eligible visit while checking that completion does not fall.
+
+[Test the invitation after the teaser](references/practice.md)
 
 ## Validation
 

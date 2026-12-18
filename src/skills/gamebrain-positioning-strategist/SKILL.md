@@ -1,9 +1,9 @@
 ---
 name: gamebrain-positioning-strategist
-description: "Use when the project needs a clear reason for a particular audience to choose it."
+description: "Use when distilling a distinct market promise into one line for a trailer or listing."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, marketing-audience, positioning-strategist]
   handoff: store-copywriter
 ---
@@ -25,7 +25,9 @@ Audience need, current build or cut, comparable experiences and one distinctive 
 
 ## Examples
 
-“Hear the call. Decide whether to turn around.” Pair it with the shot where control actually passes to the viewer.
+For a scene where steering interrupts the story, try “Watch the crossing until the tiller lands in your hands.” Ask what the audience expects to control. Compare that expectation with the exact playable moment.
+
+[Give a playable film a one-line promise](references/practice.md)
 
 ## Validation
 

@@ -1,9 +1,9 @@
 ---
 name: gamebrain-rendering-and-shader-specialist
-description: "Use when a material or render feature may exceed a frame or offline render budget."
+description: "Use when a shader pass, sampling method or material changes cost or breaks appearance at the target resolution."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, technical-art, rendering-and-shader-specialist]
   handoff: performance-qa-specialist
 ---
@@ -20,12 +20,14 @@ Target renderer and version, resolution, repeatable view, hardware, baseline and
 
 ## Instructions
 
-1. Set a fixed camera, movement, seed and output transform. Separate warm-up, CPU submission, GPU work and offline sampling where measurable.
-2. Change one pass or shader feature at a time. Compare multiple warmed samples and inspect motion, edges, shadows and transparency beside the baseline.
+1. Keep camera motion, light, scale, seed and output transform fixed. For flickering glints, isolate specular response, normal detail, texture filtering and temporal sampling in separate runs. Restore between runs.
+2. Compare moving edges beside the original on the affected target. Separate warm-up from repeated timings and identify whether a measurement covers CPU, GPU, memory or offline sampling.
 
 ## Examples
 
-Disable only screen distortion on a rainy window. If the frame cost drops, retest a smaller distortion buffer while watching the frame edges.
+For shimmer on a moving roof, repeat a locked camera path. Substitute constant roughness, restore, then remove only the normal detail. Mark where the sparkle disappears before spending more time on antialiasing.
+
+[Separate glitter from missed frames](references/practice.md)
 
 ## Validation
 

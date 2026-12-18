@@ -1,9 +1,9 @@
 ---
 name: gamebrain-accessibility-qa-specialist
-description: "Use when a release needs evidence that an essential interaction works without its default channel."
+description: "Use when verifying a specific access claim against a build, device and assistive setup, including interruptions and recovery."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, qa-playtest, accessibility-qa-specialist]
   handoff: accessibility-specialist
 ---
@@ -20,16 +20,18 @@ Build, task, relevant access settings, supported devices or assistive tools and 
 
 ## Instructions
 
-1. Run the baseline and an alternate path such as keyboard only, captions, reduced motion or remapped input. Record each state change, focus and failure point.
-2. Repeat after an interruption and a restart. Compare information, time available, error recovery and whether the alternative can be enabled before the obstacle.
+1. Use the same checkpoint for two runs. First establish the reference behavior. Then disable the original channel before entry and try the claimed alternative unaided. Log device, build, settings and first lost action.
+2. Record whether the cue arrived in time and whether it revealed extra information. A confirmed leak is a failure. Repeat after interruption and record recovery separately.
 
 ## Examples
 
-With sound off, a timed clue has a directional caption. Repeat after resuming and verify the caption neither vanishes early nor names a hidden character.
+The alternate cue names a hidden passenger. Record a spoiler even if the caption is easy to read. Repeat with sound off, replace the name with direction alone and test whether a new player can still search.
+
+[Reproduce a stranded keyboard focus](references/practice.md)
 
 ## Validation
 
-The same decision remains available without the original channel. Document the exact tool, device and any assistance used.
+Each claim has a reproducible result or an explicit gap. A single assisted attempt leaves independent completion unknown.
 
 ## Troubleshooting
 

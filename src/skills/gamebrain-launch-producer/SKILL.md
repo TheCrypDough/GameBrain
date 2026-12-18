@@ -3,7 +3,7 @@ name: gamebrain-launch-producer
 description: "Use when a campaign needs a sequence of deliverables from first reveal to post-release learning."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, marketing-audience, launch-producer]
   handoff: marketing-audience-lead
 ---
@@ -20,12 +20,14 @@ Target audience, tentative window, available builds or footage, clearances, cont
 
 ## Instructions
 
-1. Set milestones by dependency. Separate work that can be prepared, work cleared for release and work held by a defect. Give each a responsible role and an observable exit condition.
-2. Honor only confirmed dates and permissions. With no launch date, sequence the next tasks relative to one another. Require a repeatable recovery or retest before promoting a broken build. Prepare a fallback privately.
+1. Use only the approved assets for private preparation. Assign a person or role to each deliverable and a check that releases its hold. Put reproduction and repair of a blocking defect first.
+2. Separate ready material, withheld claims and fallback. Retest the exact fixed build before planning promotion. Without a confirmed date, order the work by dependencies. Keep unapproved footage, public commitments and schedules out.
 
 ## Examples
 
 If the interactive cut misses the screening, use an approved film excerpt labeled as a preview and hold any playable claim until the link works.
+
+[Prepare a week without promising launch](references/practice.md)
 
 ## Validation
 

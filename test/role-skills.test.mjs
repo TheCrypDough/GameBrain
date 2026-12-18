@@ -10,7 +10,8 @@ import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { skillReference } from '../src/skill-references.mjs';
 import { councilSeats } from '../src/review-council.mjs';
-import { councilSkillIds, roleSkill, skillAdvice } from '../src/role-skills.mjs';
+import { practicePage } from '../src/skill-practice.mjs';
+import { councilSkillIds, rolePractice, roleSkill, skillAdvice } from '../src/role-skills.mjs';
 import { specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -28,17 +29,32 @@ test('every named role and review seat owns a distinct, complete skill with an e
     assert.equal(new Set(skills.map(s => s[key])).size, ids.length, key);
   }
   for (const roleId of ids) {
-    const {pin, steps, peerId, example} = roleSkill(roleId);
+    const {pin, steps, peerId, example, practiceTitle} = roleSkill(roleId);
     assert.equal(pin.id, 'gamebrain-' + roleId);
     assert.ok(ids.includes(peerId) && peerId !== roleId);
     const dir = new URL(pin.id + '/', folder);
-    assert.deepEqual(await readdir(dir), ['SKILL.md']);
+    assert.deepEqual((await readdir(dir)).sort(), ['SKILL.md','references']);
+    assert.deepEqual(await readdir(new URL('references/', dir)), ['practice.md']);
+    const exercise=rolePractice(roleId);
+    assert.equal(exercise.title,practiceTitle);
+    assert.ok(Object.isFrozen(exercise) && Object.isFrozen(exercise.steps));
+    assert.equal(exercise.steps.length,2);
+    assert.ok(exercise.setup.length>30 && exercise.steps.every(s=>s.length>40));
     const document = (await readFile(new URL('SKILL.md',dir),'utf8')).replaceAll('\r\n','\n');
     assert.equal(createHash('sha256').update(document).digest('hex'),pin.sha256);
     const advice = skillAdvice(pin,roleId,true);
     assert.ok(advice.includes(steps[0]) && advice.includes(steps[1]) && !advice.includes(example));
+    for(const extra of [practiceTitle,exercise.setup,...exercise.steps]) {
+      assert.ok(!advice.includes(extra),roleId);
+      assert.ok(!skillAdvice(pin,roleId,false,true).includes(extra),roleId);
+    }
     assert.ok(advice.length < 1200, roleId);
   }
+  const exercises=ids.map(rolePractice);
+  for (const select of [s=>s.title,s=>s.setup,s=>s.steps[0],s=>s.steps[1]]) {
+    assert.equal(new Set(exercises.map(select)).size,ids.length);
+  }
+  for (const id of ['../editor','constructor','gamebrain-editor',null,undefined]) assert.equal(rolePractice(id),undefined);
   const paired = skills.filter(skill=>skill.fixedCues);
   assert.ok(paired.length >= 17);
   for (const skill of paired) {
@@ -49,6 +65,26 @@ test('every named role and review seat owns a distinct, complete skill with an e
   }
   assert.equal(roleSkill('../editor'),undefined);
   assert.equal(roleSkill('constructor'),undefined);
+});
+
+test('practice has an offline walkthrough and engine reading opens only on request',()=>{
+  const links=[];
+  for(const id of ids) {
+    const markup=practicePage(id,String);
+    assert.ok(markup.includes(rolePractice(id).setup));
+    assert.doesNotMatch(markup,/\bhref=|<script|<button|<form|<img/u);
+    const panel=practicePage(id,String,{conversation:true});
+    for (const [,href] of panel.matchAll(/<a href="([^"]+)" target="_blank" rel="noreferrer">/gu)) {
+      assert.equal(new URL(href).protocol,'https:');
+      links.push(id);
+    }
+  }
+  assert.equal(new Set(links).size,23);
+  assert.equal(links.length,23);
+  for (const role of ['unity-specialist','godot-specialist','unreal-specialist','blender-camera-and-shots-specialist','blender-build-specialist']) {
+    assert.ok(links.includes(role));
+  }
+  assert.ok(!links.includes('custom-engine-specialist'));
 });
 
 test('a queued plan cannot substitute a different role, changed edition or content', () => {
@@ -96,6 +132,8 @@ test('each Studio conversation delivers its own skill through the real mission q
     assert.ok(system?.content.includes(skill.check),roleId);
     assert.deepEqual(all.filter(s=>system.content.includes(s.steps[0])).map(s=>s.roleId),[roleId]);
     assert.ok(!system.content.includes(skill.example));
+    const practice=rolePractice(roleId);
+    assert.ok(![practice.setup,...practice.steps].some(s=>system.content.includes(s)));
     assert.equal(JSON.parse(user.content).question,message);
     assert.equal(requests.length,0);
   }
@@ -172,6 +210,9 @@ test('the signed-in specialist shows the local reference and can follow a handof
     const skill=page.locator('#installed-skill');
     await skill.locator('> summary').tap();
     assert.ok((await skill.innerText()).includes(roleSkill('blender-camera-and-shots-specialist').example));
+    await skill.locator('.skill-practice > summary').tap();
+    assert.equal(await page.locator('#practice-draft').isVisible(),false);
+    assert.match(await skill.locator('.skill-practice a').getAttribute('href'),/^https:\/\/docs\.blender\.org\//u);
     await skill.locator('.skill-source > summary').tap();
     await skill.locator('.skill-source details').first().locator('summary').tap();
     assert.match(await skill.innerText(), /camera-cinematography/u);
@@ -180,6 +221,34 @@ test('the signed-in specialist shows the local reference and can follow a handof
     await page.waitForURL(team+'video-prompt-specialist#skill-inputs');
     await skill.locator('#skill-inputs').waitFor();
     assert.ok(await skill.evaluate(el=>el.open));
+    const root = await realpath(await mkdtemp(join(tmpdir(),'gamebrain-practice-')));
+    t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+    const writes=[];
+    page.on('request',request=>{if(request.method()!=='GET')writes.push(request.method());});
+    for (const mode of ['mission','yolo']) {
+      store.missions.saveScope(project,{workspace:root,mode,agentIds:[specialistConsultant.id],actions:['plan']});
+      const role = mode==='mission' ? 'editor' : 'unity-specialist';
+      await page.goto(team+role);
+      await skill.locator('> summary').tap();
+      await skill.locator('.skill-practice > summary').tap();
+      const question=page.locator('.conversation-composer [name=message]');
+      const button=page.getByRole('button',{name:'Prepare a practice question'});
+      await button.tap();
+      assert.ok((await question.inputValue()).includes(rolePractice(role).setup));
+      assert.ok(await question.evaluate(field=>document.activeElement===field));
+      const custom='Keep my own wording even after I try the example.';
+      await question.fill(custom);
+      await button.tap();
+      assert.equal(await question.inputValue(),custom);
+      assert.match(await page.locator('#practice-draft [role=status]').innerText(),/in progress/u);
+      await question.fill('');
+      await button.press('Enter');
+      const value=await question.inputValue();
+      assert.ok(value.startsWith('Practice only.'));
+      assert.ok(rolePractice(role).steps.every(line=>!value.includes(line)));
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+    assert.deepEqual(writes,[]);
     assert.deepEqual(external,[]);
     assert.deepEqual(store.missions.list(project),[]);
   });

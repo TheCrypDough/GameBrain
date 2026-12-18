@@ -3,7 +3,7 @@ name: gamebrain-workarounds-and-fixes-specialist
 description: "Use when a team needs a practical workaround while the root fix or engine update remains uncertain."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, workarounds-and-fixes-specialist]
   handoff: independent-evidence-reviewer
 ---
@@ -20,12 +20,14 @@ Symptom, build and platform, smallest reproduction, passing control, source evid
 
 ## Instructions
 
-1. Mark the visible cost and affected users of each workaround. Keep symptom relief separate from an actual fix. Treat compliance as unknown without a named criterion and a measured result.
-2. Change one variable on a copy. Repeat the failure and an adjacent usability task. Undo the change. Recommend a reversible choice with a condition for retiring it.
+1. Mark the reported symptom and observable cost of relief. Leave affected devices and numerical thresholds open unless supplied. Preserve the original setting and the smallest failing case for rollback.
+2. Change one variable on a copy. Repeat the failure and the task that got harder, using the original content. Undo and recheck both. Hold a workaround that prevents a required action. Name a condition for retiring it.
 
 ## Examples
 
 A temporary texture setting removes flicker on one device. Record its visual cost, reproduce the original after undo and retest when the engine changes.
+
+[Measure the price of a workaround](references/practice.md)
 
 ## Validation
 

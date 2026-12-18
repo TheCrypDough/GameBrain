@@ -3,7 +3,7 @@ name: gamebrain-npc-writer
 description: "Use when a non-player character needs distinctive reactions on first contact, refusal and return."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, narrative-worlds, npc-writer]
   handoff: npc-behavior-engineer
 ---
@@ -27,6 +27,8 @@ The character’s immediate want, relationship, witnessed facts, location and cu
 ## Examples
 
 A baker wants a borrowed tray back. First visit, “Mind the blue one.” After its return, “Two rolls. You remembered.” A stranger still gets the first line.
+
+[Remember who gave a keepsake back](references/practice.md)
 
 ## Validation
 

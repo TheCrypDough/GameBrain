@@ -1,9 +1,9 @@
 ---
 name: gamebrain-lip-sync-timing-specialist
-description: "Use when a spoken take needs closure and pause markers or a diagnosis of lip-sync drift."
+description: "Use when converting speech samples, waveform landmarks and trims into frame numbers or measuring offset versus drift."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, audio-performance, lip-sync-timing-specialist]
   handoff: lip-sync-implementation-specialist
 ---
@@ -25,7 +25,9 @@ Exact take, source sample rate, edit offset, delivery frame rate and reference p
 
 ## Examples
 
-At 48 kHz a closure 24,000 samples after the start is half a second in. At 24 fps that is frame 12 before adding the placement offset.
+At 48 kHz and 24 fps, each frame spans 2,000 samples. After a 6,000-sample trim, a closure at 14,000 lands four frames into the clip. Check another closure near the end before shifting the take.
+
+[Measure a shift at both ends of a take](references/practice.md)
 
 ## Validation
 

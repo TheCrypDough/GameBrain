@@ -1,9 +1,9 @@
 ---
 name: gamebrain-screenwriter
-description: "Use when a scene explains a feeling in words that could be shown through a decision."
+description: "Use when writing action lines, an exchange or a silent scene whose ending depends on a character making a choice."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, narrative-worlds, screenwriter]
   handoff: film-director
 ---
@@ -20,12 +20,14 @@ Who wants what, what stands in the way, the starting image and the required exit
 
 ## Instructions
 
-1. Set one concrete objective and reveal a change in behavior through a physical action. Honor every restriction on words, labels, camera and duration.
-2. For silent scenes, use recognition through a habit, fit or gesture. For spoken scenes, keep only words that change the next choice. Deliver the scene directly.
+1. Write the scene directly. Keep the named props, cast, duration and restrictions. Start with an errand or need. Make recognition visible through a practiced motion using the same object.
+2. End with an action that contradicts the original plan. For silent work, let a habit or physical fit carry the turn. For spoken work, keep lines that change the next choice.
 
 ## Examples
 
-A courier rehearses a refusal. Seeing a child asleep on the parcel, she takes off her wet coat and waits on the step.
+A night cleaner sweeps a discarded harmonica toward the bin. Her thumb settles into a worn groove. She pockets it, then kneels to sift the dust for its case.
+
+[Write the turn without a word](references/practice.md)
 
 ## Validation
 

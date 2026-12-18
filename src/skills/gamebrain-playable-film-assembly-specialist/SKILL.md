@@ -3,7 +3,7 @@ name: gamebrain-playable-film-assembly-specialist
 description: "Use when a film sequence gains an interactive moment, returning branch, timeout or replay path."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, cinematics-editorial, playable-film-assembly-specialist]
   handoff: test-engineer
 ---
@@ -26,6 +26,8 @@ Saved revision or proposed sequence, available clips, caption cues, decision win
 ## Examples
 
 A radio says “Wait” on every route. Only looking back reveals a second set. A timeout leaves the view ahead and replay clears the discovery.
+
+[Keep the quiet ending intact](references/practice.md)
 
 ## Validation
 

@@ -3,7 +3,7 @@ name: gamebrain-bevy-specialist
 description: "Use when a Bevy entity appears late, survives a state transition or behaves inconsistently across updates."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, bevy-specialist]
   handoff: gameplay-systems-engineer
 ---
@@ -26,6 +26,8 @@ Locked Bevy and Rust versions, app states, affected components, systems, schedul
 ## Examples
 
 A loading screen disappears before the ferry exists. Separate the asset-ready signal from the spawn and check when the camera query can see it.
+
+[Separate a delayed command from a late camera](references/practice.md)
 
 ## Validation
 

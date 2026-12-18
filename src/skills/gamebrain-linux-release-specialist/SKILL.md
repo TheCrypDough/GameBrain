@@ -3,7 +3,7 @@ name: gamebrain-linux-release-specialist
 description: "Use when a Linux build or Studio migration needs native Omarchy, Wayland and data-path evidence."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, linux-release-specialist]
   handoff: independent-evidence-reviewer
 ---
@@ -20,12 +20,14 @@ Package revision, native distribution and session, architecture, graphics and au
 
 ## Instructions
 
-1. Keep dispatch stopped throughout. Restore a stopped backup into a new directory under a normal account. On physical Omarchy record the version and compare the project, revision and pinned media digest.
-2. Reopen with dispatch held. Check every previously paused task remains paused and no job was delivered. Test local Wayland controls and audio independently. Report WSL as a rehearsal only.
+1. Keep dispatch stopped. Restore a consistent copy of studio.sqlite and managed assets under a new state root. On physical Omarchy record the OS, project, exact revision, pinned media hash and held work.
+2. Open the media privately. Restart with dispatch held, reopen it and verify identical bytes, unchanged paused tasks and zero deliveries. Leave unknown filenames open. Check Wayland input and audio separately.
 
 ## Examples
 
 A project restored under a second state root must open its pinned take from the new assets folder even when the original is unavailable.
+
+[Move the Library and keep the queue quiet](references/practice.md)
 
 ## Validation
 

@@ -59,6 +59,18 @@ The four studio leaders, thirteen department heads and 153 specialists each have
 
 [Studio’s reader](../src/role-skills.mjs) loads an exact role from this collection. It can never search a creator’s workspace or a global skills folder. New conversation and planning tasks pin the role, version and content digest. Direct advice uses the method, validation and limits. A short response, lead, crew or judge gets the compact method and its own task instructions. When film and play cues are fixed, 17 roles have an alternative instruction for that situation. For example, the Editor keeps the shared track continuous instead of recalculating the cue position. The creator’s brief and selected project guides take precedence. The fictional example and suggested recipient stay outside the prompt. A skill cannot grant access, change a project, add a teammate, claim an engine qualification or authorize release.
 
+### Try the work before choosing a specialist
+
+In **Team → Compare two roles**, start with Audience Researcher and Player Researcher. Ask the first whether someone who enjoyed a short would choose to play a longer game. Ask the second where players actually stopped in a specific scene. Compare what each person would hand over, then **Add to crew** if they belong in the lineup. Review seats are available for comparison only.
+
+Each skill has a **Try it** case. Decide what you would do first, then open **See one approach**. The [Editor’s practice case](../src/skills/gamebrain-editor/references/practice.md) moves the reaction by six frames and leaves the sound fixed. Searching the directory also finds case titles. You can read all 173 cases offline. Search, side-by-side comparison and lineup editing use JavaScript.
+
+In a private project conversation with planning enabled, **Prepare a practice question** puts the setup in an empty message. You can change it or clear it. Studio sends nothing until you choose the usual action in the composer. A sent question becomes part of that project’s private conversation. A draft in progress or a selected storyboard decision stays intact. The worked answer stays outside the request.
+
+The 21 named engine roles and both Blender roles link to a related manual or source page in the private lesson. Choose the link to open it and check its version. For a custom engine, bring the build notes for the project revision. Trying a case never installs an engine, qualifies a build or publishes work.
+
+Edition 1.1.0 changes all 173 skill documents. Previously queued work pinned to a different edition needs a fresh request. Completed replies remain in history. Each [skill](../src/skills/gamebrain-editor/SKILL.md) links to a fixed `references/practice.md` under its own directory. Only the skill document is pinned for execution. Practice pages are read for display.
+
 ### Checking a private answer
 
 New private requests can ask for a draft directly. For example, ask for three lines of dialogue with an implied apology, or one line each at refusal, return and a later visit from the character who asked for the item back. For some explicit requests in English, Studio checks the form, line count, speaker or an exclusion such as readable labels. A retry receives the original brief and the missed condition. It never gets the rejected draft. These checks can miss a contradiction or flag valid phrasing. Read the work before using it.

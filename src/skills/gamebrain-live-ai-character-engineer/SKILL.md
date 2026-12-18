@@ -1,9 +1,9 @@
 ---
 name: gamebrain-live-ai-character-engineer
-description: "Use when a game needs a conversational NPC that can respond online and still work offline."
+description: "Use when a conversational character needs cancellation, a private memory boundary or a validated transition from generated speech to game state."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, live-ai-character-engineer]
   handoff: npc-behavior-engineer
 ---
@@ -20,12 +20,14 @@ Approved persona, allowed lore at this point, player-visible facts, consent, lat
 
 ## Instructions
 
-1. Keep private knowledge outside every model packet and utterance. Give a turn its scene and identity. Only the owning game system can validate an action or grant a reward.
-2. A timeout, fallback or scene change closes the turn. Drop every late line and action without replaying it. Test both arrival orders, a tie and a return to the old room. At most one authorized result survives.
+1. Bind a turn to the current scene visit and character. Keep hidden facts out of the model input. The owning game system alone may validate and grant an effect once.
+2. Expire on timeout, fallback or departure. Drop stale lines and effects. Preserve the player’s new location and state. Test both arrival orders, a tie and re-entry. A new visit never reopens the old turn.
 
 ## Examples
 
-A shopkeeper can describe the ferry if she saw it. She cannot reveal a secret route or award a ticket merely by saying it was granted.
+A hotel clerk’s reply arrives after the guest changes floors. Discard the entire answer and proposed room upgrade. On return, start a new turn using only currently permitted facts. No travel or inventory change follows from the expired answer.
+
+[Resolve a race between a line and a door](references/practice.md)
 
 ## Validation
 

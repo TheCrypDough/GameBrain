@@ -1,9 +1,9 @@
 ---
 name: gamebrain-windows-release-specialist
-description: "Use when a Windows package needs a clean launch, runtime dependency or save-path diagnosis."
+description: "Use when an installed Windows executable depends on editor libraries, an administrator profile or an unwritable save location."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, windows-release-specialist]
   handoff: packaging-specialist
 ---
@@ -25,7 +25,9 @@ Package digest, CPU architecture, Windows build, runtime dependencies, launch en
 
 ## Examples
 
-A local build reads sound from the source tree. Launch the extracted copy from another working directory and identify the first missing relative dependency.
+An installed game launches but progress vanishes. Reproduce as a standard user. Trace the resolved save path and actual write result, then relaunch from the shortcut. Keep the administrator run as a separate comparison.
+
+[Find a save that only works elevated](references/practice.md)
 
 ## Validation
 
