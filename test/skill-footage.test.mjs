@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cutSupply, supplyNote } from '../src/skill-cut.mjs';
-import { footageReview, lockedEdit, availableTime, timeEdit } from '../src/skill-footage.mjs';
+import { frameRequest, footageReview, lockedEdit, availableTime, timeEdit } from '../src/skill-footage.mjs';
 import { screenReview } from '../src/skill-screen.mjs';
 
 const role='trailer-and-shorts-producer';
@@ -125,4 +125,52 @@ test('uncertain source names, fractions, directions and earlier context get a no
   for (const context of [{limit:40},{guides:['guide']},{decisions:['locked']},{history:[{}]},{brief:'New details'}])
     assert.equal(footageReview(role,triple,context),undefined);
   assert.equal(footageReview('editor',triple),undefined);
+});
+
+test('an unambiguous two-shot picture list spends every locked and remaining frame once',()=>{
+  const examples = [
+    "A 10s museum spot at 24 fps. My approved shots are a map and a locked case. Hold the map first for 96 frames. Give just the picture ranges in frames and keep them adjacent.",
+    "Make a 5-second launch trailer at 25 fps. Use just a lamp and a staircase. Put the lamp last for 17 frames. Give me only the frame ranges from frame 1.",
+    "Make an 8-second short at 24fps. Our clips are rain and fog. Show fog first for 32 frames. Frame ranges.",
+    "Make a 6-second trailer at 48 fps. Use only a fishing net and an old ticket. Keep the fishing net first for exactly 100 frames. Show picture ranges in frames."
+  ];
+  const results = [
+    ['Frames 0–95 · a map\nFrames 96–239 · a locked case','96','0'],
+    ['Frames 1–108 · a staircase\nFrames 109–125 · a lamp','108','1'],
+    ['Frames 0–31 · fog\nFrames 32–191 · rain','32','0'],
+    ['Frames 0–99 · a fishing net\nFrames 100–287 · an old ticket','100','0']
+  ];
+  for (const [i,q] of examples.entries()) {
+    const {answer,values}=frameRequest(role,q);
+    assert.deepEqual([answer,values.lengths,values.start], results[i]);
+    assert.equal(frameRequest('editor',q),undefined);
+  }
+  const q=examples[0];
+  for (const extra of [q+' Add a title.', q+' It starts on 12.',q+' Actually hold the case first.',
+    q.replace('24 fps','24.5 fps'),q.replace('10s','about 10s'),q.replace('10s','10s retimed'),
+    q.replace('map first','gear first'), q.replace('a locked case','the map'),q.replace('96 frames','96 seconds'),
+    q.replace('96 frames','0 frames'),q.replace('96 frames','240 frames'),q.replace('96 frames','241 frames'),
+    q.replace('96 frames','96 frames each'),q.replace('a map and','a map or'),q.replace('a map and','a lamp, a map and'),
+    q.replace('Hold','Never hold'),q.replace('just the picture ranges','a plan'),q.replace('24 fps','0 fps')]){
+    assert.equal(frameRequest(role,extra),undefined,extra);
+  }
+});
+
+test('a frame lock stays exact at both edges and under one-based numbering',()=>{
+  for(const rate of [1,2,12,23,24,25,30,48,60,120,240])
+  for(const seconds of [1,5,10,29,119,590]){
+    const frames=rate*seconds;
+    if(frames<2)continue;
+    for(const start of [0,1])for(const n of new Set([1,Math.floor(frames/2),frames-1])){
+      for(const last of [false,true]){
+        const q='Make a '+seconds+'-second launch trailer at '+rate+' fps. My approved shots are a buoy and a dock. '+
+          'Hold the dock '+(last?'last':'first')+' for '+n+' frames. Give only the frame ranges from frame '+start+'.';
+        const split=start+(last?frames-n:n);
+        const {answer,values}=frameRequest(role,q);
+        assert.deepEqual(values,{seconds:String(seconds),fps:String(rate),start:String(start),lengths:String(split-start)});
+        const names=last?['a buoy','a dock']:['a dock','a buoy'];
+        assert.equal(answer,'Frames '+start+'–'+(split-1)+' · '+names[0]+'\nFrames '+split+'–'+(start+frames-1)+' · '+names[1]);
+      }
+    }
+  }
 });

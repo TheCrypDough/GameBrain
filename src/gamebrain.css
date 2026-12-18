@@ -2044,3 +2044,13 @@ textarea { resize: vertical; }
   .opinion-pair .panel { padding:14px; }
   .opinion-pair .prose { font-size:.96rem; }
 }
+
+.frame-strip { display:grid; gap:8px; margin:.85rem 0; min-width:0; }
+.frame-strip svg { border-radius:4px; overflow:hidden; display:block; }
+.frame-strip rect { fill:currentColor; opacity:.3; stroke-width:1px; stroke:currentColor; }
+.frame-strip rect.selected { fill:var(--accent); opacity:1; stroke:none; }
+.frame-strip line { stroke:var(--canvas); stroke-width:3px; }
+.frame-buttons { display:grid; gap:6px; grid-template-columns:repeat(auto-fit,minmax(min(100%,124px),1fr)); }
+.frame-buttons button { color:inherit; min-height:44px; font-size:.92rem; background:none; border:1px solid currentColor; padding:6px; border-radius:6px; cursor:pointer; }
+.frame-buttons button[aria-disabled=true] { cursor:default; opacity:.64; border-style:dashed; }
+.frame-buttons button[aria-disabled=false]:hover { text-decoration:underline; }

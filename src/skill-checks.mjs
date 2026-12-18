@@ -14,6 +14,16 @@ const edit = {
     ['change', 'Change to this shot’s start in frames · optional', '-2', 'Use −2 for two frames earlier or +2 for two frames later. Keep the same source in point.']
   ]
 };
+const timingSheet = {
+  title: 'Count frames across a cut',
+  help: 'Use one constant rate with no gaps or overlap. Enter each shot length except the last. The last gets all remaining frames. Check source lengths before you cut.',
+  fields: [
+    ['seconds', 'Target duration in seconds', '10', 'Use up to six decimal places.'],
+    ['fps', 'Timeline frames per second', '24', 'For a fractional rate use the exact ratio, such as 24000/1001.'],
+    ['start', 'First frame number', '0', 'Use 1 if your editor starts at frame 1.'],
+    ['lengths', 'Earlier shot lengths in frames · optional', '96', 'Separate up to 11 lengths with spaces. Leave blank for one shot.']
+  ]
+};
 const sync = {
   title: 'Compare speech to the picture',
   help: 'Use constant speed and zero-based positions. Enter one to six matching landmarks in order, separated by spaces. Use an exact rate such as 24000/1001 when needed.',
@@ -59,6 +69,7 @@ export function checkSheet(roleId) {
   if (roleId === 'rpg-specialist') return modifiers;
   if (roleId === 'crafting-designer') return recipe;
   if (roleId === 'editor') return edit;
+  if (roleId === 'trailer-and-shorts-producer') return timingSheet;
   if (roleId === 'lip-sync-timing-specialist') return sync;
   if (roleId === 'campaign-analyst') return starts;
   return replaySheet(roleId) ?? traceSheet(roleId);
@@ -105,6 +116,46 @@ function display(top, bottom) {
   const value = String(rounded / 1000n);
   const fraction = String(rounded % 1000n).padStart(3,'0').replace(/0+$/u,'');
   return (top < 0n ? '−' : '') + value + (fraction ? '.' + fraction : '');
+}
+
+// Work in half-open intervals. The displayed last image is one before
+// each out point. Round once for the entire edit, never once per shot.
+export function countedCut(data) {
+  const seconds = /^(\d{1,12})(?:\.(\d{1,6}))?$/u.exec(String(data.seconds ?? '').trim());
+  demand(seconds, 'Enter seconds with up to six decimal places.');
+  const fraction = seconds[2] ?? '';
+  const units = BigInt(seconds[1] + fraction);
+  demand(units>0n, 'Enter a positive duration.');
+  const [top, bottom] = fpsRatio(data.fps);
+  const exact = units * top;
+  const divisor = bottom * 10n ** BigInt(fraction.length);
+  const total = nearest(exact,divisor);
+  demand(total>0n, 'The requested cut rounds to zero frames at this rate.');
+  const start = BigInt(count(data.start,'first frame number'));
+  const lengths = String(data.lengths ?? '').trim()
+    ? positions(data.lengths,'earlier shot lengths',11).map(n=>BigInt(n)) : [];
+  demand(lengths.every(n=>n>0n), 'Every earlier shot needs at least one frame.');
+  const used = lengths.reduce((sum,n)=>sum+n,0n);
+  demand(used<total, `The cut has ${total} frames and earlier shots use ${used}. Leave at least one frame for the last shot.`);
+  let cursor = start;
+  const shots = [...lengths,total-used].map(n=>{
+    const first = cursor;
+    cursor += n;
+    return { first, out:cursor, length:n };
+  });
+  return { shots, total, exact:exact===total*divisor, duration:display(total*bottom,top) };
+}
+function timingCheck(data) {
+  const {shots,total,exact,duration} = countedCut(data);
+  const end = shots.at(-1).out;
+  const basis = shots.map(({first,out,length},i)=>
+    `Shot ${i+1} · ${first}–${out-1n} (${length}f)`).join(' / ');
+  const rounded = exact ? '' : ` Nearest whole frame, with ties to even. Actual duration is about ${duration} seconds.`;
+  return {
+    headline: `${total} frames · Last image ${end-1n} · Exclusive out ${end}`,
+    basis,
+    note: `${data.seconds.trim()} seconds × ${data.fps.trim()} fps.${rounded} Both ends shown for each shot are included. Count the last frame minus the first plus one.`
+  };
 }
 
 function cueCheck(data) {
@@ -225,6 +276,7 @@ export function measureSkill(roleId, data) {
   if (spec === modifiers) return equipmentCheck(data);
   if (spec === recipe) return recipeCheck(data);
   if (spec === edit) return cueCheck(data);
+  if (spec === timingSheet) return timingCheck(data);
   if (spec === sync) return syncCheck(data);
   return startCheck(data);
 }
