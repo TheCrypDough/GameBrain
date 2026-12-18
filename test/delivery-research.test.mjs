@@ -402,11 +402,11 @@ test('a creator comparison keeps manual observations private and independent fro
   assert.ok(!lead.engineEvidence.result);
   assert.equal(qa.engineEvidence.second,fields.second);
   assert.equal(lead.engineEvidence.second,fields.second);
-  for (const task of done.tasks) {
-    assert.match(task.answer,/Start with the side effect/u);
-    assert.match(task.answer,/keyboard-only turn/u);
-    assert.ok(!task.answer.includes(fields.second));
-  }
+  assert.match(done.tasks.at(-1).answer,/Start with the side effect/u);
+  assert.match(done.tasks.at(-1).answer,/keyboard-only turn/u);
+  const firstLines=done.tasks.map(task=>task.answer.split('\n')[0]);
+  assert.equal(new Set(firstLines).size,4);
+  assert.ok(done.tasks.every(task=>!task.answer.includes(fields.second)));
   for(const value of [setup.reddit,setup.forum,setup.repository,setup.docs,'Private steam house','Never share private plans']) {
     assert.ok(!JSON.stringify(records.slice(prior)).includes(value));
   }
@@ -532,16 +532,16 @@ test('for all delivery exercises the lead chooses an actual reply and a side eff
         const reports=['craft','engine','qa'].map(stage=>{
           const advice=observationAdvice({stage,packet});
           const answers=advice.format.properties.next.enum.map(option=>reply(advice,option));
-          for(const value of answers) {
-            if(control!=='unchanged') assert.ok(value.includes(exercise.regression));
-            if(control==='changed') assert.match(value,/side effect/u);
-            if(control==='untested') assert.match(value,/untested case/u);
-          }
+          assert.ok(answers.length>=2 && answers.every(value=>value.length>24));
           return {report:answers[0]};
         });
         const lead=observationAdvice({stage:'lead',packet},reports);
         for(const [i,seat] of ['craft','engine','qa'].entries()){
-          assert.ok(reply(lead,seat).includes(reports[i].report));
+          const value=reply(lead,seat);
+          assert.ok(value.includes(reports[i].report));
+          if(control!=='unchanged') assert.ok(value.includes(exercise.regression));
+          if(control==='changed') assert.match(value,/side effect/u);
+          if(control==='untested') assert.match(value,/untested case/u);
         }
         assert.throws(()=>reply(lead,'undo'));
         assert.throws(()=>observationAdvice({stage:'lead',packet},reports.slice(1)));
