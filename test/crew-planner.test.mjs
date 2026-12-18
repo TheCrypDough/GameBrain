@@ -33,7 +33,7 @@ test('each example pairs two installed skills with different work', () => {
       tasks.add(work);
     }
   }
-  assert.equal(names.size,30);
+  assert.equal(names.size,34);
   assert.equal(pairs.size,situations.length);
   assert.equal(tasks.size,2*situations.length);
 });

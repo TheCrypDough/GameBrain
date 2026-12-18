@@ -3,7 +3,7 @@ name: gamebrain-city-generation-specialist
 description: "Use when a city needs coherent streets, buildings and streaming across imported or procedural boundaries."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, environment-simulation, city-generation-specialist]
   handoff: level-designer
 ---
@@ -20,8 +20,8 @@ Permitted footprints and roads, terrain heights, common projection, units, stree
 
 ## Instructions
 
-1. Build a connected street graph before filling parcels. Mark real crossings, bridges, entrances and dead ends. Label surveyed, inferred and invented heights separately.
-2. Trace a pedestrian path and a supported vehicle route across a tile boundary. Stream adjacent blocks in both orders and inspect doors, terrain contact and duplicate geometry.
+1. Trace a legal approach to each doorway or drop-off. Sweep the actual vehicle footprint through turns, checking clearance and grades. Trace the pedestrian route separately.
+2. Mark the first blocked segment. Retest the repair and reload adjacent tiles in both orders. Distinguish surveyed, inferred and fictional heights.
 
 ## Examples
 

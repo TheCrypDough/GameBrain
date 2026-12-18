@@ -11,7 +11,7 @@ const id='physics-engineer';
 
 test('the two checks are part of the individual pinned skill and keep its method intact',()=>{
   const unique=new Set();
-  assert.equal(roles.length,44);
+  assert.equal(roles.length,56);
   for(const skill of roles) {
     const {scope,options}=skill.firstChecks;
     assert.ok(scope.length>25 && Object.isFrozen(skill.firstChecks) && Object.isFrozen(options));
@@ -77,6 +77,30 @@ test('refuse malformed choices, incomplete text, tool calls and a different mode
 
 test('similar subjects with different jobs remain ordinary questions',()=>{
   const neighbors=[
+    ['controls-designer',
+      'The steering is reliable with both sticks. How do I display the new movement binding in a controls menu?'],
+    ['map-designer',
+      'Our map routes everyone to the right platform. What should distinguish safe and dangerous territory at a glance?'],
+    ['encounter-designer',
+      'One patrol is too easy to outrun. What should I vary to keep the chase fun without increasing the patrol speed?'],
+    ['color-gradients-specialist',
+      'The gradient in our trailer is smooth. How do I pick a palette for a cold sky as the story progresses?'],
+    ['cloth-and-deformation-specialist',
+      'The cloth looks fine in the bake. How should I simplify it for a distant crowd without changing the silhouette?'],
+    ['casting-director',
+      'An actor has agreed to perform a physical stunt. What kind of safety specialist belongs in the rehearsal?'],
+    ['ui-ux-accessibility-lead',
+      'The overlay is clear on both displays. How can I test if vibration feedback identifies the wrong button?'],
+    ['engineering-lead',
+      'When a menu freezes after a checkpoint, how should I divide investigation between rendering and game logic?'],
+    ['documentation-researcher',
+      'How should we organize links to the current tutorials for a beginner who has never opened the editor?'],
+    ['forum-researcher',
+      'There are hundreds of posts about our update. What should I record when summarizing feedback about art direction?'],
+    ['ios-release-specialist',
+      'We support iPhone and iPad. How should a pause menu rearrange itself across rotation and different safe areas?'],
+    ['film-delivery-specialist',
+      'We have sharp text in the final film but the credits crop on a television. What should the delivery team check?'],
     ['project-lead',
       'We have two editors sharing a project with deadlines a week apart. What belongs in a conflict-free handoff?'],
     ['overall-design-specialist',
@@ -168,4 +192,59 @@ test('similar subjects with different jobs remain ordinary questions',()=>{
   ];
   assert.deepEqual(new Set(neighbors.map(([id])=>id)),new Set(roles.map(s=>s.roleId)));
   for(const [id,request] of neighbors)assert.equal(firstCheck(id,request),undefined,id);
+});
+
+test('artists and audio leads distinguish a visual edge or mix comparison from instructions about output',()=>{
+  const sound='The last syllable of the voice gets buried under a cymbal. How would you divide an A/B test across the mix team?';
+  const art='My transparent sprite shows a jagged outline after scaling down. How should I test its edges at both sizes?';
+  for(const [role,issue,exceptions] of [
+    ['audio-performance-lead',sound,['Listen to files A/B.','Use mix/A.wav.', 'Answer in JSON.','See https://example.test/ab.']],
+    ['2d-artist',art,['Give a clean outline of the tests.','Outline your method.','Draw three alternatives.','Answer as a table.']]
+  ]) {
+    const available=firstCheck(role,issue);
+    assert.ok(available?.format);
+    for(const constraint of exceptions)assert.equal(firstCheck(role,issue+' '+constraint),undefined,constraint);
+    for(const context of [{brief:'The character is underwater.'},{limit:80},{history:[{}]},{guides:[{}]},{decisions:[{}]}])
+      assert.equal(firstCheck(role,issue,context),undefined);
+  }
+});
+
+test('a test about a route, aim or a reference does not swallow an instruction about format',()=>{
+  for (const [id,question,extra] of [
+    ['map-designer','How do I guide the player to a map goal on a different floor at the same location?', 'Use our guide.'],
+    ['first-person-shooter-specialist','The cursor is clear but foam clips the column. Which rays should we draw?', 'Draw both as a diagram.'],
+    ['documentation-researcher','How can we verify a setting that changed versions in a tutorial without guessing the API?', 'List the API names.'],
+    ['forum-researcher','How do we check if a fix on a forum after a patch applies to another platform?', 'Show a patch.']
+  ]){
+    assert.ok(firstCheck(id,question),id);
+    assert.equal(firstCheck(id,question+' '+extra),undefined,id);
+  }
+  const offer=firstCheck('rigging-specialist','A foot slips when I switch constraints. How can I keep the plant?');
+  for(const test of offer.format.properties.test.enum.slice(0,2)){
+    const {answer}=offer.read(JSON.stringify({test}));
+    assert.doesNotMatch(answer,/wrist/iu);
+    assert.match(answer,/joint/u);
+  }
+});
+
+test('a subject can name the source or guide without asking for a citation',()=>{
+  for(const [role,question] of [
+    ['engineering-lead','An event arrives late in the game. How do we compare the source timeline and serialized tick?'],
+    ['documentation-researcher','A guide for an older version mentions an import switch that went missing. Which build should I check?'],
+    ['forum-researcher','The forum mentions a hotfix for a different renderer. What should I verify in our build?'],
+    ['ios-release-specialist','How should I check that a physical iPad recovers after an interruption during a save?'],
+    ['film-delivery-specialist','Our dialogue is late in the exported movie. How do we check for drift in the review app?'],
+    ['film-delivery-specialist','The picture and sound are not in sync in our final film. What should I check first?'],
+  ]){
+    assert.ok(firstCheck(role,question),role);
+    assert.equal(firstCheck(role,question+' Provide the official source.'),undefined);
+    assert.equal(firstCheck(role,question,{history:[{}]}),undefined);
+  }
+  for(const question of [
+    'The audio is in sync. What can I compare for a missing shadow detail in the export?',
+    'The sound is in perfect sync. What could have caused the film to look so flat?',
+    'Our sync is fine in the player. How can I test a crop in the final deliverable?'
+  ])assert.equal(firstCheck('film-delivery-specialist',question),undefined);
+  assert.equal(firstCheck('documentation-researcher',
+    'Give me a guide for the previous version. How should I migrate each import setting?'),undefined);
 });

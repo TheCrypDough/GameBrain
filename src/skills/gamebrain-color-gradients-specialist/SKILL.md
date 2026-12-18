@@ -3,7 +3,7 @@ name: gamebrain-color-gradients-specialist
 description: "Use when a gradient guides attention or conveys state and may band or lose contrast after export."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, art-assets, color-gradients-specialist]
   handoff: input-and-readability-specialist
 ---
@@ -20,8 +20,8 @@ Focal region, background values, overlay text, color space and target delivery f
 
 ## Instructions
 
-1. Set stops by visual function and choose an interpolation space appropriate to the renderer. Keep the brightest transition away from text unless the text is protected.
-2. Compare one ramp at native size in the master, encoded film, imported texture and rendered frame separately. Check precision, compression, transform and interpolation at the first step where bands appear.
+1. Keep the brightest change clear of text. Match the display and scale. Compare the same crop through each intermediate stage to the encoded film and imported game texture.
+2. Mark the first visible band on each path. Change one of precision, compression, interpolation or output transform per test. Recheck delivery against the smooth master before repainting.
 
 ## Examples
 
@@ -32,6 +32,13 @@ A dawn sky behind subtitles develops stripes after compression. Test a smoother 
 ## Validation
 
 The intended focal path survives export without visible steps or a low-contrast patch where information appears.
+
+### First checks
+
+Trace visible gradient bands or stripes across the master, game and encoded film.
+
+- **The first step** Place the same crop from the master, the intermediate export and the decoded video side by side. If the first step appears after encoding, compare bit depth and compression.
+- **The game path** View the original ramp and imported texture at the same size with post effects off. Compare import precision first. Restore the display transform separately.
 
 ## Troubleshooting
 

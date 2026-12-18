@@ -3,7 +3,7 @@ name: gamebrain-rigging-specialist
 description: "Use when a character deforms poorly, slips on contact or needs an animation retarget."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, technical-art, rigging-specialist]
   handoff: animator
 ---
@@ -36,10 +36,10 @@ Both directions preserve the intended pose at the switch without a snap, scale c
 
 ### First checks
 
-Find a wrist or prop jump during a switch between free and constrained animation.
+Find a joint or contact jump during a switch between free and constrained animation.
 
-- **The incoming target** Snap a duplicate target to the outgoing wrist pose including its offset. If the jump goes away, repair the match before changing any animation keys.
-- **The attachment** Keep the wrist fixed across the switch on a copy. If the prop still moves, compare its parent inverse and constraint weights on each side of the handoff.
+- **The incoming target** Snap a duplicate target to the outgoing joint pose including its offset. If the jump goes away, repair the match before changing any animation keys.
+- **The attachment** Keep the affected joint fixed across the switch on a copy. If the contact still moves, compare parent transforms and constraint weights at the handoff.
 
 ## Troubleshooting
 

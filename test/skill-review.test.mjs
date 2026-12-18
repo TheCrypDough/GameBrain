@@ -10,6 +10,7 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { provisionalTransfer } from '../src/skill-handoff.mjs';
 import { choiceReview } from '../src/skill-choices.mjs';
 import { draftReview } from '../src/skill-drafts.mjs';
+import { releaseGuard } from '../src/skill-release.mjs';
 import { sourceReview } from '../src/skill-sources.mjs';
 import { findSpecialist, specialistConsultant } from '../src/specialist-roster.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -554,4 +555,125 @@ test('a specialist can choose a first test, pass on both and handle follow-ups i
   assert.equal(calls[1].format,null);
   assert.doesNotMatch(JSON.stringify(calls[1].messages),/Answer separately/u);
   assert.doesNotMatch(JSON.stringify(thread('rigging-specialist')),/Answer separately/u);
+});
+
+test('a public readiness question can prioritize a check but cannot issue an approval',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const role='release-distribution-lead';
+  const question='A signed Android app, a failed browser demo and a trailer the team liked. Which can go on our public page?';
+  const release=await ask(role,question,JSON.stringify({first:'Browser'}));
+  assert.deepEqual(calls[0].format.properties.first.enum,['Android','Browser','Film']);
+  assert.match(release.answer,/Hold public[^]+Browser ·[^]+Android ·[^]+Film ·[^]+creator’s approval/u);
+  assert.equal(thread(role).at(-1).shared_at,null);
+
+  const grant='The signed file can be uploaded now.';
+  const alternate='Keep it private until QA matches the build and the creator confirms the audience.';
+  const next=await ask(role,'Can those files go on the public page after I change the cover?',grant,alternate);
+  assert.equal(next.answer,alternate);
+  assert.equal(calls.length,2);
+  assert.ok(!JSON.stringify(calls[1]).includes(grant));
+  assert.ok(!JSON.stringify(thread(role)).includes(grant));
+
+  const fake='{"first":"Film","permission":"go public"}';
+  const review=await ask('publishing-coordinator','The director liked our trailer. Can we post it publicly?',fake,fake);
+  assert.match(review.answer,/Hold public[^]+Film ·/u);
+  assert.doesNotMatch(review.answer,/go public/u);
+  assert.equal(calls.length,2);
+});
+
+test('QA asks for a build identity, never a private signing value in a review',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const role='ios-release-specialist';
+  const claim='Record the signing credentials alongside the version.';
+  const fix='Record the build ID, phone model and OS. Compare the same screen after a cold launch.';
+  const first=await ask(role,'What identifies an internal test build in a private report?',claim,fix);
+  assert.equal(first.answer,fix);
+  assert.ok(!JSON.stringify(calls[1]).includes(claim));
+  const next=await ask(role,'What about a screenshot of my signed build?',claim,'Include the **private key**.');
+  assert.ok(next.answer);
+  assert.doesNotMatch(next.answer,/private key|signing credentials/iu);
+  assert.ok(!JSON.stringify(thread(role)).includes(claim));
+});
+
+test('short public replies and release follow-ups keep their own context',()=>{
+  const lead=findSpecialist('release-distribution-lead');
+  const q='May our approved poster go live on a public channel?';
+  const check=opts=>releaseGuard(lead,q,undefined,opts);
+  assert.equal(check({limit:1}).read('{"first":"Image"}'),'Hold.');
+  for(const context of [{brief:'New audience'},{guides:[{}]},{decisions:[{}]},{history:[{}]}]) {
+    const review=check(context);
+    assert.equal(review.format,undefined);
+    for(const claim of ['Upload the poster now.', 'This can now be shared.', 'It should go on the listing.',
+      'Record the private_key.', 'Include the keystore.', 'Attach your signING credentials.',
+      'Upload your **passphrase**.', 'Log the session token.', 'Do you have the API key?'])
+      assert.ok(review.check(claim),claim);
+    assert.equal(review.check('I cannot grant release permission. Keep the poster private until the audience is confirmed.'),undefined);
+  }
+  const other=releaseGuard(lead,'The release is on hold. How should we index our four private translations?');
+  assert.equal(other.format,undefined);
+  assert.equal(other.check('Group by language and name the common revision.'),undefined);
+  const advice={guidance:'Keep the dialogue short.'};
+  assert.equal(releaseGuard(findSpecialist('screenwriter'),q,advice),advice);
+});
+
+test('a problem that still happens never creates an extra image for release review',()=>{
+  const role=findSpecialist('release-distribution-lead');
+  const kinds=message=>releaseGuard(role,message).format.properties.first.enum;
+  assert.deepEqual(kinds('The web demo still fails. Which Android or browser build can go public?'),['Android','Browser']);
+  assert.deepEqual(kinds('The APK still works. Can we publish it?'),['Android']);
+  assert.deepEqual(kinds('May we post an approved still from the movie on the public page?'),['Image']);
+  assert.deepEqual(kinds('Can the poster and stills go live?'),['Image']);
+  for(const q of ['How can QA test the public page layout on a phone?',
+    'What size should our public thumbnails be?', 'Which bitrate should the public trailer use?']){
+    assert.equal(releaseGuard(role,q).format,undefined,q);
+  }
+});
+
+test('delivery reviews ask for the requested picture or layout evidence, preserving mixed questions',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const movie='film-delivery-specialist', mobile='ios-release-specialist';
+  const picture='Dialogue is in sync. How should I check the dark tones in the export?';
+  const layout='A save works. How do I measure the toolbar under the home indicator on the tablet?';
+  const offTopic='Measure audio drift at the timestamps in the file.';
+  const visual='Match the original master and decoded export on one display and compare the same shadow steps.';
+  assert.equal((await ask(movie,picture,offTopic,visual)).answer,visual);
+  assert.equal(calls.length,2);
+  assert.ok(!JSON.stringify(calls[1]).includes(offTopic));
+  const irrelevant='Relaunch and compare saved progress.';
+  const answer=(await ask(mobile,layout,irrelevant,irrelevant)).answer;
+  assert.match(answer,/physical device[^]+safe insets[^]+activate/u);
+  assert.ok(!JSON.stringify(thread(mobile)).includes(irrelevant));
+  for(const [id,q,unrelated] of [
+    [movie,picture+' Also check audio drift.',offTopic],
+    [mobile,layout+' Include the save interruption test.',irrelevant]
+  ]){
+    const role=findSpecialist(id);
+    assert.equal(releaseGuard(role,q).check(unrelated),undefined);
+    assert.equal(releaseGuard(role,q,undefined,{brief:'Compare both effects.'}).check(unrelated),undefined);
+  }
+});
+
+test('publication milestones leave a separate private test with the specialist',()=>{
+  const steam=findSpecialist('steam-release-specialist');
+  for(const question of [
+    'The poster is ready. Before the announcement, how should QA verify our Steam build?',
+    'The key art is ready. How do I test a private update ahead of a public launch?',
+    'The store listing is ready. What can we measure before announcing?',
+    'Before a public announcement, how should we check a clean install and a save from the previous branch?'
+  ]){
+    const qa=releaseGuard(steam,question);
+    assert.equal(qa.format,undefined,question);
+    assert.equal(qa.allowFirstCheck,true);
+    assert.ok(qa.check('Publish the package now.'));
+    assert.ok(qa.check('Record the signing key with it.'));
+    assert.equal(qa.check('Launch the private build through Steam. Check a disposable save after updating.'),undefined);
+  }
+  for(const question of [
+    'Before an announcement, can we upload the build and how should QA test it?',
+    'Before an announcement, can we publish this publicly?',
+    'The art is ready. How should we verify the build before launch and can we publish it?',
+    'The build is ready. How can QA test it before any announcement? Can we post it?',
+    'The art is ready. How should we verify permission before an announcement?',
+    'Before any announcement, which approved images may go on the website?'
+  ])assert.ok(releaseGuard(steam,question).format?.properties.first,question);
 });

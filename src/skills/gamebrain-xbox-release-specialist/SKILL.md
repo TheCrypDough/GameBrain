@@ -3,7 +3,7 @@ name: gamebrain-xbox-release-specialist
 description: "Use when an Xbox game needs a recovery plan for profile changes, controller reassignment or interrupted synchronization."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, release-distribution, xbox-release-specialist]
   handoff: console-release-specialist
 ---
@@ -20,8 +20,8 @@ Named target, test profiles, authorized build evidence, save identifiers and exp
 
 ## Instructions
 
-1. Trace active profile, input ownership, local progress and pending synchronization separately. Mark when a reconnect or reassignment can change identity.
-2. Compare offline progress, controller reassignment and reconnect under the original and a different profile. Check a conflicting newer save using synthetic records.
+1. Use disposable profiles in private. Pair each player with their own save and controller. Disconnect one profile while the other uploads. Track pending sync, progress and first input on return. Require isolated saves and recovery.
+2. Test peripherals separately. For a headset, reconnect during a scene. Check the output route, dialogue continuity and return to the intended device. Leave platform acceptance open.
 
 ## Examples
 

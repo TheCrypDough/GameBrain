@@ -3,7 +3,7 @@ name: gamebrain-film-delivery-specialist
 description: "Use when a film, short or noninteractive cut needs final technical and editorial checks."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, release-distribution, film-delivery-specialist]
   handoff: publishing-coordinator
 ---
@@ -20,8 +20,8 @@ Approved cut identity, destination specification, picture rate and dimensions, a
 
 ## Instructions
 
-1. Use the approved timeline and exact encoded deliverable. Compare real durations, frame counts, display geometry, color, audio and caption tracks. Keep unmeasured sync offsets open.
-2. Measure sound minus picture at matching early, middle and late cues in the master, export and a second player. A constant offset differs from accumulating drift. Check the last sound, credits and captions before acceptance.
+1. Compare the approved edit and exact file at matched cues. For picture loss compare the same crop on one display with matched range and color transform. Mark the frame where distinct shadow or highlight steps merge.
+2. For sync, compare sound minus picture on three matching cues near start, middle and end. Measure the timeline, file timestamps and two players. Separate fixed delay from growing drift. A rate label alone proves neither.
 
 ## Examples
 
@@ -32,6 +32,13 @@ A film ends on a fading bell. Compare the encoded file’s last picture, final c
 ## Validation
 
 The deliverable opens independently, matches the intended revision and preserves the decisive beats, legible captions and complete credits.
+
+### First checks
+
+Test a delivered film for sound drift or offset between the file and playback.
+
+- **The file** Decode the exact delivery. For three matching cues subtract the approved sound offset from the file offset. A changing difference warrants checking timestamps and rate conversions.
+- **The player** Play the same bytes in two players on the same output. Compare all three cues after a fresh start and after seeking. If only one drifts, keep the master unchanged and inspect that playback path.
 
 ## Troubleshooting
 

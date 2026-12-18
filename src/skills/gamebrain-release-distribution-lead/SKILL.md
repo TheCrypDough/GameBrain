@@ -3,7 +3,7 @@ name: gamebrain-release-distribution-lead
 description: "Use when deciding which candidate can move to the next delivery check and which version still needs a launch, playback or access review."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, release-distribution, release-distribution-lead]
   handoff: publishing-coordinator
 ---
@@ -20,8 +20,8 @@ One row per destination with artifact ID, intended audience, entitlement, rights
 
 ## Instructions
 
-1. Use a separate row for each named file. Distinguish unreported, failed and passed tests. Preserve reported playback. Ask who reviewed those exact bytes and which recipients the owner cleared.
-2. Give each held item its earliest missing check and a verifier. A private link alone grants no distribution right. Discuss recall only for a delivery that actually happened.
+1. Give each named file its own verdict and next test. Keep untested and failed distinct. A signature, private link or favorable review cannot grant permission.
+2. Assign a verifier for each gap. Before release confirm the exact tested bytes, audience, destination and creator approval separately. Keep unapproved items private.
 
 ## Examples
 

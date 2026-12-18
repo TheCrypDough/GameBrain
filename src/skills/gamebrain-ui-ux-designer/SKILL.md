@@ -3,7 +3,7 @@ name: gamebrain-ui-ux-designer
 description: "Use when designing a navigation path, labeling a control or making cancel, undo and return preserve a work in progress."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, ui-ux-accessibility, ui-ux-designer]
   handoff: onboarding-designer
 ---
@@ -20,8 +20,8 @@ User goal in their words, starting screen, current task state and expected compl
 
 ## Instructions
 
-1. Write the shortest path from the current state to the desired outcome. Label the action by its effect. Distinguish a view switch, saving a draft and discarding work.
-2. Specify what survives cancellation, an invalid entry and a return trip. Keep unsaved changes, focus and place. Propose a first-time user test and leave the outcome unknown.
+1. Name the shortest control path. Separate Preview from Apply. Back restores the unfinished edit, original media, focus and playhead. Keep drafts through errors.
+2. Ask a novice to predict the result, try the control and return unaided. Check for lost edits. Leave confusion unknown until someone observes the attempt.
 
 ## Examples
 

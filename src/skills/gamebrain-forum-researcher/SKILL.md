@@ -3,7 +3,7 @@ name: gamebrain-forum-researcher
 description: "Use when a technical forum thread claims a workaround or fix but version coverage is unclear."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, engineering, forum-researcher]
   handoff: workarounds-and-fixes-specialist
 ---
@@ -20,8 +20,8 @@ Issue symptom, installed version, public thread, linked tracker items and target
 
 ## Instructions
 
-1. Mark the original symptom, reported build and platform. Treat a solved label as a report only. Record a maintainer response, patch or release number only when supplied directly.
-2. Separate an accepted change from a shipped build containing it. Compare affected and unaffected cases on the target platform. When evidence is missing, give a reproduction plan with open fields.
+1. Record the public thread link, symptom, build and platform. Leave missing details unknown. A solved label is a report. Find the exact patch or mark it unconfirmed.
+2. Look for a released build containing that change. Match the target platform and renderer. Reproduce with and without the fix before marking it verified.
 
 ## Examples
 
@@ -32,6 +32,13 @@ A maintainer closed a camera bug after merging a change. The project still uses 
 ## Validation
 
 A reader can locate the primary issue, identify the first supported release or an explicit gap and reproduce the remaining question.
+
+### First checks
+
+Check whether a fix reported on a forum applies to a different platform.
+
+- **The patch trail** Ask for the thread and the maintainer’s change record. Mark which release and target each actually mentions. A merged change can still be absent from the installed build.
+- **The smallest replay** Use the same input and scene on the target. Compare a build before the change to one containing it. Count the symptom in both and note any difference in settings.
 
 ## Troubleshooting
 

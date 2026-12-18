@@ -3,7 +3,7 @@ name: gamebrain-engineering-lead
 description: "Use when a defect crosses subsystem boundaries and two implementers need a shared trace to find the first divergence."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, engineering, engineering-lead]
   handoff: project-lead
 ---
@@ -20,8 +20,8 @@ Project revision, locked versions, target platform, representative action and kn
 
 ## Instructions
 
-1. Mark the shared input, each consumer and the first visible or audible divergence. Assign a runtime trace and a separate export trace to the appropriate existing disciplines.
-2. Use the same tiny source in both paths. Compare the authored value, runtime event, serialized value and delivered result before suggesting a cause. Name which observation would send the question to each owner.
+1. Run one minimal scene across the pipeline. For timing, track one cue on one clock. Engineering records scheduling and dispatch. Match the stored value to import, then check presentation.
+2. Assign the first mismatch to its owner. Repeat the same load and unload for cumulative faults. For memory, compare retained objects after settling and trace the surviving reference.
 
 ## Examples
 
@@ -32,6 +32,13 @@ A subtitle slips only in export. Send the same two-frame test to the runtime and
 ## Validation
 
 The probe distinguishes the competing approaches and includes a specific target check, expected change and return to baseline.
+
+### First checks
+
+Trace the same timing marker through a runtime and an export before assigning a bug.
+
+- **The stored value** Freeze one revision. Convert the source, serialized value and imported value to the same units, origin and rate. An import difference can resemble an export error.
+- **The playback event** On one revision compare the scheduled event, its actual callback and the presented frame. If only the last one differs, inspect presentation delay.
 
 ## Troubleshooting
 

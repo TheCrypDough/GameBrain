@@ -62,7 +62,7 @@ function methodPreview(id, e, seat = '') {
       <dt>Example</dt><dd>${e(example)}</dd>
       <dt>Review</dt><dd>${e(check)}</dd>
       ${firstChecks ? `<dt>Two ways to start</dt><dd>${e(firstChecks.scope)}<ul>${firstChecks.options.map(({title,test})=>
-        `<li><strong>${e(title)}</strong> · ${e(test)}</li>`).join('')}</ul></dd>` : ''}
+        `<li><b>${e(title)}</b> · ${e(test)}</li>`).join('')}</ul></dd>` : ''}
       <dt>Handoff</dt><dd>${e(handoff)}</dd></dl>
   </details>`;
 }
@@ -89,10 +89,11 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
   function member(role) {
     const {id,name,focus}=role;
     const info=activity.get(id);
+    const aliases=roleAliases(role);
     const signals=[info?.questions && info.questions+(info.questions===1?' question':' questions'),
       info?.guides && info.guides+(info.guides===1?' guide':' guides')].filter(Boolean);
-    return `<li data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''} data-terms="${e(roleAliases(role))}">
-      <div>${portable?`<strong data-name>${e(name)}</strong>`:`<a data-name href="${path}/${id}">${e(name)}</a>`}
+    return `<li data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''}${aliases?` data-terms="${e(aliases)}"`:''}>
+      <div>${portable?`<b>${e(name)}</b>`:`<a data-name href="${path}/${id}">${e(name)}</a>`}
         ${signals.length?`<small>${e(signals.join(' · '))}</small>`:''}
         <p>${e(focus)}</p>${methodPreview(id,e)}</div></li>`;
   }

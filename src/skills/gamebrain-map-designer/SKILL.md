@@ -3,7 +3,7 @@ name: gamebrain-map-designer
 description: "Use when a map must preserve direction, scale and reachable destinations across zoom or fast travel."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, game-systems, map-designer]
   handoff: level-designer
 ---
@@ -20,8 +20,8 @@ The walkable graph, floor boundaries, cardinal reference, label priorities, zoom
 
 ## Instructions
 
-1. Group information by navigational decision at each scale. Use distinct shapes for routes, closed boundaries, current heading and known destinations.
-2. Trace a route out and back through a zoom change and a rotated arrival. Align the first visible landmark with the map marker.
+1. Show heading, floor and distinct route shapes at each scale. For a goal on another level, point first to a reachable connection. Update after crossing.
+2. Walk from the wrong level to the goal and back. Change zoom and check the first visible landmark after each turn or level change.
 
 ## Examples
 
@@ -32,6 +32,13 @@ A ferry arrival faces inland. The heading wedge points at the clock tower while 
 ## Validation
 
 A player can name the next reachable junction after travel with labels hidden and again using an accessible alternative.
+
+### First checks
+
+Help players reach a map objective when two floors share the same position.
+
+- **One floor off** Stand directly under the goal. Show the current and target levels separately. Point along the walkable route to the first useful lift, ramp or stair.
+- **The handoff** Approach the level change from both directions. Check when the map switches floors and when the next direction becomes usable.
 
 ## Troubleshooting
 

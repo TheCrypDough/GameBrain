@@ -3,7 +3,7 @@ name: gamebrain-linux-release-specialist
 description: "Use when a Linux build or Studio migration needs native Omarchy, Wayland and data-path evidence."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, release-distribution, linux-release-specialist]
   handoff: independent-evidence-reviewer
 ---
@@ -20,8 +20,8 @@ Package revision, native distribution and session, architecture, graphics and au
 
 ## Instructions
 
-1. Keep dispatch stopped. Restore studio.sqlite and its managed assets together under a fresh state root on physical Omarchy. Record the OS, path, revision, pinned Library item and expected digest with the original paused task states and delivery count.
-2. Open the saved revision and its attachment privately, compare bytes, then fully quit and restart Studio with dispatch held. Reopen from the new path. Compare the same digest, held work and deliveries again. Exercise Wayland controls and audio separately.
+1. Keep workers stopped. Restore studio.sqlite and assets together on Linux with the old root unavailable. Record OS, path, revision, pinned Library item, paused jobs and delivery count. Hash the restored attachment against its original digest.
+2. Open the revision and attachment privately. Quit fully and reopen from the new path. Verify bytes, held jobs and deliveries both times. Test Wayland and audio separately. Verify Omarchy claims on physical Omarchy.
 
 ## Examples
 
@@ -35,7 +35,7 @@ The exact attachment opens without the old root. Paused work stays paused across
 
 ### First checks
 
-Verify a relocated native Omarchy restore with Library attachments and paused work.
+Verify a relocated Linux Studio restore with Library attachments and held work.
 
 - **The offline attachment** Make the previous root unavailable to the rehearsal copy. The known revision must still load the same media locally. Record original and restored hashes side by side.
 - **The cold restart** With workers held, quit the rehearsal copy completely. Restart just that copy and compare task IDs, state and delivery history before opening the project.

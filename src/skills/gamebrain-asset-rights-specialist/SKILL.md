@@ -3,7 +3,7 @@ name: gamebrain-asset-rights-specialist
 description: "Use when an asset may appear in a game build, film, trailer, store page or downloadable source package."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, art-assets, asset-rights-specialist]
   handoff: publishing-coordinator
 ---
@@ -20,8 +20,8 @@ Canonical item, creator, revision, acquisition method, current terms and propose
 
 ## Instructions
 
-1. Set one row per requested use. Separate access, incorporation in a finished work, raw redistribution and any identity restrictions. Conflicting terms leave each affected use on hold.
-2. Quote only supplied terms. When unclear, request the original license for the exact file and written clarification from the rights holder. Leave missing dates, attribution and permissions unknown.
+1. Match the exact asset and version to the original terms. Keep the dated source and permission record. If labels disagree, leave priority open.
+2. Separate sale of finished work from sharing source files. Hold each uncertain use independently. Obtain written clarification for that file and use from the rights holder or replace it with a cleared asset.
 
 ## Examples
 

@@ -3,7 +3,7 @@ name: gamebrain-cloth-and-deformation-specialist
 description: "Use when a moving garment clips, stretches or settles incorrectly and may need an offline cloth bake."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, environment-simulation, cloth-and-deformation-specialist]
   handoff: animator
 ---
@@ -20,8 +20,8 @@ Garment layers, rest mesh scale, material intent, anchors, animated colliders, f
 
 ## Instructions
 
-1. Mark the first failing contact, preceding motion and release. Use a short interval with lead-in for settling and time after release. Check units, collision shapes, attachments and timing before baking.
-2. Spend one bake on the suspected contact with one changed condition. Compare against the original at the same frames for gaps, penetration, stretch, jitter and recovery before expanding the range.
+1. Find the first contact in the original motion. Inspect real colliders, scale, timing and any attachments. Pick one likely cause and change only that condition.
+2. Bake a short interval from before contact through release, allowing settling time. Compare the same poses for clipping, gaps, jitter, stretch and recovery before expanding.
 3. For fixed film and play cues, use this direction instead. Anchor one fabric contact in the shared view. Let a free edge reveal motion without sliding through the body or another layer.
 
 ## Examples
@@ -33,6 +33,13 @@ A coat hem catches the thigh on a turn. Compare the same frames with corrected i
 ## Validation
 
 Contact begins on the expected frame, anchors hold, layers stay ordered and the exported motion replays without a jump at the first or last sample.
+
+### First checks
+
+Choose a short cloth bake to isolate clothing passing through a moving collider.
+
+- **Missing contact** Scrub to the first overlap. Show the simulated surface and collision shapes. If the body has moved beyond its proxy, fix that alignment on a copy before spending the bake.
+- **Between samples** If the shapes line up in each pose, check travel per solver step against collision distance. Try a tighter step on a short copy while keeping the garment and motion fixed.
 
 ## Troubleshooting
 

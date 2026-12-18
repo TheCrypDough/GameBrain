@@ -3,7 +3,7 @@ name: gamebrain-growth-strategist
 description: "Use when a team must choose an acquisition or retention experiment from limited audience evidence."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, marketing-audience, growth-strategist]
   handoff: marketing-audience-lead
 ---
@@ -20,8 +20,8 @@ Measured baseline, audience, proposed change, observation window, available reso
 
 ## Instructions
 
-1. Change one invitation in a controlled split. Keep the same material, eligible audience, placement, destination and observation window. Link each first action at the destination back to the assigned variant.
-2. Compare unique attributed starters divided by eligible exposed people in each group. Check for broken links or immediate exits. Keep unknown traffic, time and budget open. Decide when to stop before running the comparison.
+1. Randomly split eligible viewers. Show one invitation per person and change nothing else. Keep the same material, eligible audience, placement, destination and observation window. Credit the assigned version only on action at the destination. A click alone cannot prove an open or a start.
+2. Per version, divide unique people taking that action by eligible viewers shown the invitation. Check for broken links or immediate exits. Set the window and stop rule before seeing results. Keep unknown sample sizes and thresholds open.
 
 ## Examples
 
@@ -35,10 +35,10 @@ A gain with stable quality supports the new version. A drop favors the control. 
 
 ### First checks
 
-Isolate invitation clarity in the gap between seeing a teaser and starting the game.
+Test whether changing invitation wording helps more viewers open a sample or start a game.
 
-- **The action words** Keep the current invitation as the control. On the other version state the actual next action plainly, such as ‘Start the game’. Use the same destination in both.
-- **The result of acting** Keep the current invitation as the control. In the other, promise what actually opens next. Compare starts per exposed person alongside clicks to detect a misleading invitation.
+- **Button wording** Compare the current words with a direct invitation to open or play. Keep the destination fixed. Count actual starts for each version.
+- **Views without starts** Keep the original as the control. Test an invitation that says what will open. Verify that the first useful action can be linked to the right group.
 
 ## Troubleshooting
 

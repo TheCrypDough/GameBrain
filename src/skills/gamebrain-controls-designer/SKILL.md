@@ -3,7 +3,7 @@ name: gamebrain-controls-designer
 description: "Use when a move must work with keyboard, controller and touch without colliding with other controls."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, game-systems, controls-designer]
   handoff: gameplay-systems-engineer
 ---
@@ -20,8 +20,8 @@ Action intent, supported devices, focus states, handedness and conflicting gestu
 
 ## Instructions
 
-1. Use distinct physical inputs for continuous motion and a deliberate quick action. Mark which event arms, confirms and cancels that action. Keep an accessible remap that cannot conflict with either stick.
-2. Try each stick alone and together, a simultaneous press and flick, a deliberate quick use, menu entry and a focus change. On cancellation clear pending inputs. Movement alone must never trigger a use.
+1. Preserve all movement bindings. Move quick use to a dedicated, remappable input. Define what arms, confirms or cancels one use. Resolve simultaneous events before dispatch.
+2. Try a press and flick together on each stick. Motion must not fire. Trigger one intentional use, interrupt another with focus loss and verify no stale event on return.
 
 ## Examples
 
@@ -32,6 +32,13 @@ A drag turns the view. Releasing outside the pad or opening pause ends the drag.
 ## Validation
 
 Every supported device can start, finish and cancel the move once. Resuming never repeats the stored press.
+
+### First checks
+
+Stop accidental actions from simultaneous stick and button input without losing quick use.
+
+- **An input conflict** Log motion and button edges in the same update in both orders. Reserve steering for movement. A stick motion alone must never confirm the other action.
+- **A stale press** Press a dedicated action while active, lose focus before release and return. Clear any armed state on focus loss. The next deliberate press must work once.
 
 ## Troubleshooting
 

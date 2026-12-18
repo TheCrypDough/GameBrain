@@ -3,7 +3,7 @@ name: gamebrain-narrative-worlds-lead
 description: "Use when reconciling an established law of a fictional world with a requested exception across film and game routes."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, narrative-worlds, narrative-worlds-lead]
   handoff: narrative-continuity-specialist
 ---
@@ -20,8 +20,8 @@ Creator-approved facts, the current story revision, the affected characters and 
 
 ## Instructions
 
-1. Record the established rule and the new dramatic need separately. Identify what remains impossible. Find a different physical cause for the desired effect that respects the rule.
-2. Assign an explanation to the writer and a playable response to the designer. Check later dependencies and keep any change to canon for a separate creator decision.
+1. Keep the established rule. Name what it forbids. Offer a different physical cause for the dramatic effect that works at the requested place and time.
+2. Give the writer a visible clue and the designer a playable response to that same cause. Test a skipped clue. Any change to canon needs a new creator decision.
 
 ## Examples
 

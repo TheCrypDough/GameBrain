@@ -3,7 +3,7 @@ name: gamebrain-encounter-designer
 description: "Use when a game encounter feels unclear, exhausting or empty between its major beats."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, game-systems, encounter-designer]
   handoff: playability-specialist
 ---
@@ -20,8 +20,8 @@ Player verbs, approach direction, available space, recovery cost and intended te
 
 ## Instructions
 
-1. Mark entry, the first readable cue for each threat, the earliest hazard and the safe route out. Let the player read one new rule before facing combined pressures.
-2. Use one change in spacing or onset that leaves a fair first attempt. Test from the worst legal starting position. Check for a visible route to recover after missing a cue.
+1. Find the last threat players miss. Keep the exit open long enough to see each threat and act. Try delaying just the hazard that closes the route.
+2. Place a newcomer at the least favorable legal entry. Watch the first choice. Can they see both the danger and a reachable recovery route in time?
 
 ## Examples
 
@@ -32,6 +32,13 @@ One floating bell rings before its tiles disappear. The next room alternates two
 ## Validation
 
 A newcomer can describe the first warning and identify a reachable recovery point during the busiest beat.
+
+### First checks
+
+Test the timing when players miss a second threat before a route closes.
+
+- **The last safe instant** Mark the final moment a player can change course. Compare it to when the last danger first becomes readable with every other threat present.
+- **One change** Hold opponents, paths and damage fixed. Delay only the moment the exit becomes unsafe. Does the player now react to the last danger before committing?
 
 ## Troubleshooting
 

@@ -12,6 +12,7 @@ import { traceReview } from './skill-trace-review.mjs';
 import { secondOpinion } from './skill-opinion.mjs';
 import { choiceReview } from './skill-choices.mjs';
 import { draftReview } from './skill-drafts.mjs';
+import { releaseGuard } from './skill-release.mjs';
 import { sourceReview } from './skill-sources.mjs';
 import { skillCalculation } from './skill-calculation.mjs';
 import { councilSkillIds, skillAdvice } from './role-skills.mjs';
@@ -272,7 +273,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       const cut = frameRequest(role.id, input.context.instructions);
       if (cut) return { status:'completed', answer:cut.answer, data:{ skillInputs:cut.values } };
     }
-    const replyReview = method && consultation && !board
+    const baseReview = method && consultation && !board
       ? ruleReview(role.id,input.context.instructions,context) ??
         claimReview(role.id,input.context.instructions,context) ??
         boundaryReview(role.id, input.context.instructions, context) ??
@@ -287,6 +288,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         draftReview(role, input.context.instructions, shortLimit, context) : undefined;
     // When the owner supplies all material, keep the pitch and title
     // from adding fictional details to the draft or the shot list.
+    const replyReview = method && consultation && !board
+      ? releaseGuard(role,input.context.instructions,baseReview,context) : baseReview;
     const consultationContext = consultation && { ...(!replyReview?.omitProject && {project:consultation.project}),
       ...guideContext, canvasBrief: consultation.brief,
       history: input.context.specialistHistory, question: input.context.instructions,
