@@ -14,7 +14,7 @@ function reviewChoices(source, e, standalone = false, methods = '') {
   const intro = standalone
     ? 'Use these on your own or ask for a second opinion on a completed reply. Opening this list sends nothing.'
     : 'Studio supplies these checks. If the reviewer sees different concerns in the brief and reply, each gets its own test.';
-  return `<details class="review-options"><summary>${title}${methods ? ' and both methods' : ''}</summary>
+  return `<details class="review-options"><summary>${title}</summary>
     <p>${intro}</p>
     <ol>${source.tests.map(t => `<li><strong>${e(t.question)}</strong> ${e(t.attempt)}</li>`).join('')}</ol>${methods}
   </details>`;
@@ -107,7 +107,7 @@ export function opinionPreview(base, title, role, scope, { offer, page, decision
           ${decisions.length ? `<h3>Current project decisions</h3>${decisions.map(d =>
             `<p class="prose"><strong>${e(d.title)}</strong> · ${e(d.outcome)}\n${e(d.direction)}\n${e(d.rationale)}</p>`).join('')}` : '<p>No project decisions attached.</p>'}
         </details>
-        <p class="muted">Up to three local passes · You decide what works</p>
+        <p class="muted">Up to 3 local passes · You decide</p>
         <div class="row"><button class="action">${scope.mode === 'yolo' ? 'Ask now' : 'Draft for approval'}</button>
           <a class="quiet" href="${back}">Cancel</a></div>
       </form>
