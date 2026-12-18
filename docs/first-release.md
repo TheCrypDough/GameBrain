@@ -3088,6 +3088,16 @@ New open planning assignments pin the [selected specialist’s method](specialis
 
 For a short private reply, end your question with a separate sentence such as **Under 35 words.** or **At most 50 words.** The first allows 34 words and the second allows 50. Studio saves that limit with the question and counts the entire answer, including labels. The supported maximum is 150 words. If the first draft runs long, the same local model can try once more. Only a complete answer within the limit is available to share. Instructions about a character’s lines or the size of a particular panel stay in the creative brief.
 
+#### Check the numbers in a reply
+
+On a specialist’s page you can try a calculation before sending a message. The Editor follows one cue through two cuts. Lip Sync compares source samples with exported frames. The Campaign Analyst checks how many tracked visits led to a first start. The RPG Specialist compares two stacking rules and the Crafting Designer checks cancellation against completion.
+
+For example, enter **48 72** as the earlier shot lengths, then **60**, **36** and **67** for the in point, length and cue. A change of **−2** moves your listening point from frame **127** to **125**. The gesture is still seven frames into the shot. Count frames from zero.
+
+In a new private conversation the selected local model can pick values from a matching question in English. Studio does the arithmetic. Choose **Check or change these numbers** to inspect what it read. Correct any mismatch before using the result. Equipment and crafting replies use clearly marked examples. Type your actual values in the worksheet. A missing link between a visit and a start leaves the rate unknown. Short replies and camera boards use their own formats.
+
+Changes to a worksheet stay on this page. They send no message, spend no credits and leave saved replies alone.
+
 #### Board one moment for film and play
 
 Save a decision with the intended triggers on separate lines. For example, use **Film · At the second bell** and **Play · Only when I turn**. Add any staging notes below them. In **Project decisions**, select **Ask for Film and Play panels**. This opens the Storyboard Artist’s question form. Review the wording before sending.
