@@ -2058,3 +2058,13 @@ textarea { resize: vertical; }
 .frame-buttons button { color:inherit; min-height:44px; font-size:.92rem; background:none; border:1px solid currentColor; padding:6px; border-radius:6px; cursor:pointer; }
 .frame-buttons button[aria-disabled=true] { cursor:default; opacity:.64; border-style:dashed; }
 .frame-buttons button[aria-disabled=false]:hover { text-decoration:underline; }
+
+.story-transfer { overflow-wrap:anywhere; }
+.story-transfer h1 { margin-block:16px; }
+.story-transfer .transfer-views { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); gap:18px 30px; margin-block:25px; }
+.transfer-views > div { border-top:1px solid var(--rule); padding-top:16px; }
+.transfer-views p, .story-transfer .review p { max-width:70ch; margin-top:10px; }
+.transfer-views .muted { font-size:.93rem; margin-top:10px; }
+.transfer-views summary { cursor:pointer; padding-block:12px; min-height:44px; color:var(--accent); }
+.story-transfer .transfer-confirm { display:flex; gap:10px; min-height:44px; margin:19px 0; font-size:1rem; line-height:1.52; }
+.story-transfer .transfer-confirm input { flex:none; width:20px; height:20px; min-height:20px; margin-top:3px; accent-color:var(--accent); }

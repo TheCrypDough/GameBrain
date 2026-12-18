@@ -984,3 +984,209 @@ test('the existing silent and scored games still reproduce their original files 
   assert.equal(hash(keyGame),'8c9b4db1c5a8bbfc3dc65a4ba11a96d0c9bb8d835af79db6ecdc2b50d84ccb71');
   assert.equal(hash(silent),'ab3b277fbd58c7d8e2e35b8afb543b3a3240f7edaea93229b3ca6fc0a00ff202');
 });
+
+test('an accepted fact follows only its saved placement after reordering, with a fresh review and an unchanged source',async t=>{
+  const {store,project,other,base,storyboard,shots,mission,url,plan,fact,send,book,checks,missions,file,stop,detail}=await shotPlan(t);
+  const path=base+'/bible/carry/'+fact.id;
+  const version=book.read(project).latest;
+  const earlier=book.read(project,version);
+  const history=missions.list(project).map(m=>m.id);
+  assert.match(book.compare(project,fact.id).reason,/no later version/u);
+  const third=randomUUID();
+  store.storyboards.update(project,storyboard,'add',third,{expected:'3',title:'Exit',picture:'One wake in the dark.',notes:'Last bell.'});
+  store.storyboards.update(project,storyboard,'up',shots[1],{expected:'4'});
+  const offer=book.compare(project,fact.id);
+  const target='board/'+storyboard+'/5/'+shots[1];
+  assert.equal(offer.source.before,'Shot 1 · Repeated view');
+  assert.equal(offer.latest.before,null);
+  assert.equal(offer.latest.after,'Shot 2 · Repeated view');
+  assert.equal(offer.target.key,target);
+  assert.ok(!offer.reason);
+  const fields={token:offer.token,requestId:randomUUID(),confirm:'yes'};
+  assert.notEqual((await send(path,undefined,true)).status,200);
+  assert.ok((await send(path,fields,true)).status>=400);
+  assert.ok((await send(path.replace(project,other),fields)).status>=400);
+  for (const extra of [{confirm:'no'},{token:'0'.repeat(64)},{where:'project'},{medium:'film'},{topic:'character'}]) {
+    assert.ok((await send(path,{...fields,...extra})).status>=400);
+  }
+  assert.equal((await send(path+'?branch=anything',fields)).status,400);
+  assert.deepEqual(book.read(project),earlier);
+  const receipt=await send(path,fields);
+  assert.equal(receipt.status,303,(await receipt.text()).slice(-360));
+  assert.equal(receipt.headers.get('location'),base+'/bible?v='+(version+1)+'#fact-'+fields.requestId);
+  assert.equal((await send(path,fields)).headers.get('location'),receipt.headers.get('location'));
+  assert.equal((await send(path,{...fields,requestId:randomUUID()})).status,409);
+  assert.match(book.compare(project,fact.id).reason,/already applies/u);
+  const current=book.read(project);
+  assert.equal(current.latest,version+1);
+  assert.equal(current.facts.length,2);
+  const saved=current.facts[0];
+  assert.equal(saved.id,fields.requestId);
+  assert.deepEqual(current.facts[1],fact);
+  assert.deepEqual(book.read(project,version).facts,earlier.facts);
+  assert.equal(saved.place.key,target);
+  assert.equal(saved.direction,fact.direction);
+  assert.equal(saved.decision,fact.decision);
+  assert.equal(saved.medium,fact.medium);
+  assert.equal(saved.topic,fact.topic);
+  assert.ok(!JSON.stringify(saved).includes(fact.id));
+  assert.deepEqual(book.page(project).origins.get(saved.id),{id:fact.id,version:fact.version});
+  assert.deepEqual(missions.list(project).map(m=>m.id),history);
+  assert.match(detail(mission).storyCheck.destination.reason,/newer version/u);
+  assert.equal((await send(url,{token:plan.token,line:proposal})).status,409);
+  const next=checks.offer(project,{target,medium:'film'});
+  assert.deepEqual(next.options.map(o=>o.id),[saved.id]);
+  assert.deepEqual(checks.offer(project,{target:fact.place.key,medium:'film'}).options.map(o=>o.id),[fact.id]);
+  assert.equal(store.storyboards.get(project,storyboard).shots[0].id,shots[1]);
+  await stop();
+  const restored=openStudio(file);
+  try {
+    assert.deepEqual(restored.storyBible.read(project),current);
+    assert.equal(restored.storyBible.page(project).origins.get(saved.id).id,fact.id);
+    assert.equal(restored.storyBible.carry(project,fact.id,fields),saved.version);
+    assert.deepEqual(restored.missions.list(project).map(m=>m.id),history);
+  } finally { restored.close(); }
+});
+
+test('a carry comparison rejects a changed board, removed or replaced placement and retired or respecified source',async t=>{
+  const {store,book,project,base,send,file}=await setup(t,localModel());
+  const {id,shots,keys}=board(store,project);
+  const fact=keep(store,project,'world',rule,{where:keys[1],medium:'film'});
+  const update=(op,version,fields={})=>store.storyboards.update(project,id,op,shots[1],{...fields,expected:String(version)});
+  const transfer=token=>({token,requestId:randomUUID(),confirm:'yes'});
+  const path=base+'/bible/carry/'+fact.id;
+  update('up',3);
+  const first=book.compare(project,fact.id);
+  update('down',4);
+  assert.equal((await send(path,transfer(first.token))).status,409);
+  const second=book.compare(project,fact.id);
+  keep(store,project,'sound',signal);
+  assert.equal((await send(path,transfer(second.token))).status,409);
+  const current=book.compare(project,fact.id);
+  const fields={title:'Repeated view',picture:original,notes:'Private sound note'};
+  update('remove',5);
+  assert.match(book.compare(project,fact.id).reason,/removed/u);
+  update('add',6,fields);
+  assert.match(book.compare(project,fact.id).reason,/removed/u);
+  assert.equal((await send(path,transfer(current.token))).status,409);
+  const elsewhere=keep(store,project,'picture',rule,{where:'board/'+id+'/7/'+shots[1]});
+  const here=()=>book.compare(project,elsewhere.id);
+  update('save',7,{...fields,notes:'One extra sound cue'});
+  assert.match(here().reason,/changed/u);
+  update('save',8,fields);
+  assert.match(here().reason,/changed/u);
+  const pinned=keep(store,project,'picture',rule,{where:'board/'+id+'/9/'+shots[1]});
+  update('up',9);
+  const db=new DatabaseSync(file);
+  try {
+    const row=db.prepare('SELECT content FROM storyboard_version WHERE storyboard_id=? AND version=10').get(id);
+    const content=JSON.parse(row.content);
+    content.shots.push(content.shots[0]);
+    const edit=db.prepare('UPDATE storyboard_version SET content=? WHERE storyboard_id=? AND version=10');
+    edit.run(JSON.stringify(content),id);
+    assert.match(book.compare(project,pinned.id).reason,/More than one/u);
+    edit.run(row.content,id);
+  } finally {db.close();}
+  const proposal=book.compare(project,pinned.id);
+  assert.ok(proposal.token);
+  book.save(project,{requestId:randomUUID(),version:String(book.read(project).version),entry:pinned.id,action:'retire'});
+  assert.throws(()=>book.carry(project,pinned.id,transfer(proposal.token)));
+  const active=keep(store,project,'picture',rule,{where:'board/'+id+'/9/'+shots[1]});
+  const pending=book.compare(project,active.id);
+  book.save(project,{requestId:randomUUID(),version:String(book.read(project).version),entry:active.id,action:'keep',
+    decision:active.decision,medium:'play',topic:active.topic,where:active.place.key});
+  assert.throws(()=>book.carry(project,active.id,transfer(pending.token)));
+  assert.ok(book.compare(project,active.id).token);
+  assert.equal(book.compare(project,active.id).fact.medium,'play');
+  const global=keep(store,project,'character','The lighthouse keeper is awake.');
+  assert.throws(()=>book.compare(project,global.id));
+});
+
+test('a phone creator sees the cut on both sides and chooses a fresh film review without passing a handoff to play',
+ {skip:!chrome},async t=>{
+  const calls=[];
+  const {store,book,project,base,origin,checks,scope,missions,open,detail,approve,finish}=await setup(t,localModel(calls));
+  const {id,shots,keys}=board(store,project);
+  const fact=keep(store,project,'world',rule,{where:keys[1],medium:'film'});
+  store.storyboards.update(project,id,'up',shots[1],{expected:'3'});
+  const target='board/'+id+'/4/'+shots[1];
+  scope();
+  const page=await open(375);
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  page.context().on('request',r=>{if(!r.url().startsWith(origin+'/')) errors.push(r.url());});
+  await page.goto(origin+base+'/bible');
+  await page.getByRole('link',{name:'Compare with the latest shot'}).tap();
+  await page.getByText('Does the fact still fit?').waitFor();
+  const compare=page.locator('.story-transfer');
+  assert.match(await compare.innerText(),/Shot 2 · Repeated view/u);
+  assert.match(await compare.innerText(),/Shot 1 · Repeated view/u);
+  assert.match(await compare.innerText(),/Film only/u);
+  assert.match(await compare.innerText(),/The lead-in changed\. The following shot changed\./u);
+  const neighbor=compare.locator('details').last();
+  await neighbor.locator('summary').tap();
+  assert.match(await neighbor.innerText(),/Private sound note/u);
+  assert.ok(!(await compare.innerText()).includes('Private answer rationale'));
+  for (const [width,height] of [[320,700],[844,390],[1280,810],[375,812]]) {
+    await page.setViewportSize({width,height});
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  }
+  const save=compare.getByRole('button',{name:'Keep on version 4'});
+  await save.tap();
+  assert.equal(book.read(project).version,1);
+  assert.equal(missions.list(project).length,0);
+  await compare.getByRole('checkbox').check();
+  await save.tap();
+  await page.waitForURL(url=>url.searchParams.get('v')==='2');
+  const copied=book.read(project).facts[0];
+  assert.ok(page.url().endsWith('#fact-'+copied.id));
+  assert.equal((await page.getByText(/Original fact · Bible v1/u).getAttribute('href')),base+'/bible?v=1#fact-'+fact.id);
+  assert.equal(missions.list(project).length,0);
+  assert.deepEqual(checks.offer(project,{target,medium:'play'}).options,[]);
+  const link=page.locator('#fact-'+copied.id).getByRole('link',{name:'Check here'});
+  await link.tap();
+  await page.waitForURL(url=>url.searchParams.get('target')===target);
+  assert.equal(await page.locator('[name="fact-'+fact.id+'"]').count(),0);
+  const slot=page.locator('[name="fact-'+copied.id+'"]');
+  await slot.check();
+  const form=page.locator('form:has([name=scene])');
+  await form.locator('[name=scene]').fill(original);
+  await form.locator('button').last().tap();
+  await page.waitForURL(origin+base+'/missions/*');
+  const mission=page.url().split('/').at(-1);
+  assert.equal(detail(mission).state,'draft');
+  assert.equal((await approve(mission)).status,303);
+  assert.ok((await finish(mission)).complete);
+  assert.ok(calls.length>=4);
+  assert.ok(!JSON.stringify(calls).includes(fact.id));
+  assert.deepEqual(errors,[]);
+});
+
+test('changes next to a fact are visible even under matching titles, while format drift and superseded decisions stop reuse',async t=>{
+  const {store,book,project}=await setup(t,localModel());
+  const {id,shots,keys}=board(store,project);
+  const fact=keep(store,project,'world',rule,{where:keys[1]});
+  const compare=()=>book.compare(project,fact.id);
+  const sequence=(n,format)=>store.storyboards.update(project,id,'sequence','',{
+    expected:String(n),title:'Harbor',intent:'Do we hear the boats?',format});
+  store.storyboards.update(project,id,'save',shots[0],{
+    expected:'3',title:'Repeated view',picture:original,notes:'One horn instead of three.'});
+  sequence(4,'landscape');
+  const review=compare();
+  assert.equal(review.source.before,review.latest.before);
+  assert.deepEqual(review.changes,['The lead-in changed.','The sequence has a new intent.']);
+  assert.equal(review.latest.previous.notes,'One horn instead of three.');
+  sequence(5,'portrait');
+  sequence(6,'landscape');
+  assert.match(compare().reason,/format changed/u);
+  const request={requestId:randomUUID(),token:review.token,confirm:'yes'};
+  assert.throws(()=>book.carry(project,fact.id,request));
+  const current=keep(store,project,'world',rule,{where:'board/'+id+'/7/'+shots[1]});
+  store.storyboards.update(project,id,'up',shots[1],{expected:'7'});
+  const {token}=book.compare(project,current.id);
+  store.projectDecisions.record(project,{id:randomUUID(),outcome:'accepted',supersedes:current.decision,
+    title:'A window opens',direction:'The shutters come up at the second horn.',rationale:'Change of timing.'});
+  assert.throws(()=>book.carry(project,current.id,{...request,token}));
+  assert.throws(()=>book.compare(project,current.id));
+  assert.equal(book.read(project).latest,2);
+});

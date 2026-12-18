@@ -2923,6 +2923,14 @@ Each check can produce one private copy. The comparison keeps the original and t
 
 In a local OpenBot rehearsal, the Screenwriter used sound to count the boats behind shutters. The Game Writer kept the door closed when the player kept the key. The second reading still raised a wording question. These were text suggestions from a local Qwen model. [Storage, privacy and touch checks](../test/story-continuity.test.mjs)
 
+##### Keep one fact after a shot moves
+
+In the **Story bible**, an earlier shot can offer **Compare with the latest shot**. Check the neighboring shots, sequence intent and what is still true in the new order. A harbor shot can move from second to first. Another appearance of the same image stays separate.
+
+If the scene, branch and film or play scope still fit, confirm and choose **Keep on version**. Studio creates a separate fact at that placement using the same accepted decision. Follow **Original fact** to inspect the old scope. **Check here** starts a fresh continuity review. A later decision change still affects both entries. Retiring one entry leaves the other alone.
+
+The placement must survive every saved version of the same storyboard without a change to its picture instructions, sound, media, trims, staging or format. A missing or ambiguous shot stops the comparison. If the creative direction changes, review that work and choose the appropriate scope in the ordinary fact editor. A cut never inherits a prior review or a release decision. Director’s exchange stays separate. [Continuity tests](../test/story-continuity.test.mjs)
+
 ### Production roundtable
 
 In Scoped YOLO, the owner can ask the roundtable to start one recommendation based on the brief. GameBrain saves the configured local build and test commands, registered tools and source fingerprint before convening. The Main Studio Agent receives assignment names and actions, and GameBrain starts the selected option with the saved inputs. The handoff and source proposal are recorded together. Pausing or changing scope before that handoff leaves the options available to review. The worker checks the same saved inputs before executing, and a completed package can enter private revision review.
