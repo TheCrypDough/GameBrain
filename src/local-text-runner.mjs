@@ -1,3 +1,4 @@
+import { provisionalTransfer } from './skill-handoff.mjs';
 import { screenReview } from './skill-screen.mjs';
 import { briefReview } from './skill-briefs.mjs';
 import { claimReview, replayAdvice, ruleReview } from './skill-replay-review.mjs';
@@ -251,6 +252,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         traceReview(role.id, input.context.instructions, context) ??
         sourceReview(role, input.context.instructions, guides, shortLimit) ??
         choiceReview(role, input.context.instructions, context) ??
+        provisionalTransfer(role.id,input.context.instructions,{...context,history:input.context.specialistHistory}) ??
         screenReview(role.id,input.context.instructions,context) ??
         briefReview(role.id,input.context.instructions,context) ??
         draftReview(role, input.context.instructions, shortLimit) : undefined;
