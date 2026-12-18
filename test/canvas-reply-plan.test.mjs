@@ -71,7 +71,7 @@ async function verifyReplyPlan(t, live, team = false, oneMission = false) {
   const webBuilds = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
   const { missions } = store;
   const source = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lantern Relay</title>' +
-    '<button id="pulse" style="touch-action:manipulation">Send pulse</button><output id="count">0</output><p id="status">Signal waiting.</p>' +
+    '<button id="pulse" style="touch-action:manipulation;min-height:44px;font-size:16px">Send pulse</button><output id="count">0</output><p id="status">Signal waiting.</p>' +
     '<script>let pulses = 0; document.querySelector("#pulse").onclick = () => { if (++pulses >= 1) document.querySelector("#status").textContent = "Lantern lit."; document.querySelector("#count").textContent = pulses; };</script>';
   await writeFile(join(workspace, 'scene.html'), source);
   await writeFile(join(workspace, 'export.mjs'), `import { copyFile } from 'node:fs/promises';
@@ -328,10 +328,16 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       assert.match(await buildOption.locator('summary').textContent(), /^Build · Portable engine worker/u);
       assert.match(await row.locator('[data-option="1"] summary').textContent(), /^Plan · /u);
       await page.locator('#lc-text').fill('Keep this unsent thought.');
-      await row.locator('[data-option="1"] summary').tap();
-      await buildOption.locator('summary').tap();
+      const planToggle = row.locator('[data-option="1"] summary');
+      const buildToggle = buildOption.locator('summary');
+      const draft = buildOption.getByRole('button', { name: 'Draft this mission' });
+      await reachCanvasControl(planToggle);
+      await planToggle.tap();
+      await reachCanvasControl(buildToggle);
+      await buildToggle.tap();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-      await buildOption.getByRole('button', { name: 'Draft this mission' }).tap();
+      await reachCanvasControl(draft);
+      await draft.tap();
       await page.getByText('Mission drafted for review.', { exact: false }).waitFor();
       const linked = buildOption.getByRole('link', { name: 'Open mission' });
       await linked.waitFor();
@@ -388,8 +394,13 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     await withPhone(async page => {
       await page.goto(origin + '/releases/' + release + '/play');
       const game = page.frameLocator('iframe');
-      await game.getByRole('button', { name: 'Send pulse' }).tap();
+      const pulse = game.getByRole('button', { name: 'Send pulse' });
+      await game.getByText('Signal waiting.', { exact: true }).waitFor();
+      await reachCanvasControl(game.owner());
+      assert.equal(await game.locator('#count').textContent(), '0');
+      await pulse.tap();
       await game.getByText('Lantern lit.', { exact: true }).waitFor();
+      assert.equal(await game.locator('#count').textContent(), '1');
     }, false);
   }
   if (!team || (live && !nativeSource)) return;
@@ -422,6 +433,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   let reviewPath;
   if (chrome) await withPhone(async page => {
     await page.goto(origin + base + '/canvas');
+    await page.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
     const option = page.locator(`[data-post="handoff-${planningTask.id}"] [data-option="${buildIndex}"]`);
     const toggle = option.locator('summary');
     await reachCanvasControl(toggle);
