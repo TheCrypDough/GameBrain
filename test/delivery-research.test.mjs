@@ -238,6 +238,20 @@ test('a guide lookup checks fixed public terms and offers an authored note, neve
   assert.equal(read,false);
 });
 
+test('the Android controller check requests English while the creator keeps the public manual',async()=>{
+  const role=findSpecialist('android-release-specialist');
+  const url='https://developer.android.com/games/sdk/game-controller';
+  for(const type of ['text/html','text/markdown']){
+    const note=await readDeliveryReference(role.id,async (address,options)=>{
+      assert.equal(address,url+'?hl=en');
+      assert.equal(options.redirect,'error');
+      assert.equal(options.credentials,'omit');
+      return response(deliveryReference(role).anchors.join(' '),type+'; charset=utf-8');
+    });
+    assert.equal(note.source,url);
+  }
+});
+
 test('manuals retain their expected terms at each delivery destination',{
   skip:process.env.GAMEBRAIN_TEST_DELIVERY_GUIDES!=='1',timeout:140000
 },async t=>{
