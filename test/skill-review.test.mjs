@@ -629,6 +629,69 @@ test('a problem that still happens never creates an extra image for release revi
   }
 });
 
+test('a missing date leaves the campaign and delivery questions with their own specialists',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const problem='Our teaser is ready but the playable build stops at the first jump on a portable console. There is no public launch date. What would you do first in your role?';
+  const producer='launch-producer', delivery='release-distribution-lead';
+  const promise='We can announce the game now.';
+  const alternative='Have QA repeat that jump on the fixed portable build. Prepare a private undated teaser draft without the demo promise.';
+  const evidence='Keep both private. Verify playback of the exact teaser independently of the broken build. Have QA retest the jump on the portable console. Require creator consent for each audience and destination.';
+  assert.equal((await ask(producer,problem,promise,alternative)).answer,alternative);
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].format,null);
+  assert.match(calls[0].messages[0].content,/Own the campaign/u);
+  assert.ok(!JSON.stringify(calls[1]).includes(promise));
+  assert.ok(!JSON.stringify(thread(producer)).includes(promise));
+  assert.equal((await ask(delivery,problem,evidence)).answer,evidence);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].format,null);
+  assert.match(calls[0].messages[0].content,/Own delivery/u);
+
+  const role=findSpecialist(delivery);
+  for(const question of [
+    'The demo runs fine now but our trailer freezes on a phone. No announcement has been made. How would you handle this?',
+    'Our poster is ready and the demo crash is fixed. What should we verify first without a public release date?'
+  ]) {
+    const review=releaseGuard(role,question);
+    assert.equal(review.format,undefined);
+    assert.equal(review.allowFirstCheck,false);
+    assert.match(review.guidance,/Match a failure only to the named item/u);
+    assert.doesNotMatch(review.fallback,/is broken|still fails|still crashes/iu);
+    assert.ok(review.check('Post a trailer now.'));
+    assert.equal(review.check('Retest both files privately and confirm audience permission.'),undefined);
+  }
+  for(const context of [{history:[{}]},{guides:[{}]},{decisions:[{}]},{brief:'The second pass'},{limit:18}])
+    assert.doesNotMatch(releaseGuard(role,problem,undefined,context).guidance,/Own delivery/u);
+  const prior={guidance:'Keep the maker’s draft.',check:()=>undefined,format:{type:'object'}};
+  assert.deepEqual(releaseGuard(role,problem,prior).format,prior.format);
+  assert.equal(releaseGuard(role,problem,prior).guidance,prior.guidance);
+  assert.doesNotMatch(releaseGuard(role,'The demo still hangs. What is next?').guidance,/Own delivery/u);
+});
+
+test('a public request keeps both promotional and playable checks despite an unknown schedule',()=>{
+  const lead=findSpecialist('release-distribution-lead');
+  const producer=findSpecialist('launch-producer');
+  for(const [target,kind] of [['portable console','Handheld'],['Steam Deck','Handheld'],['handheld','Handheld'],
+    ['Xbox','Console'],['console','Console'],['target device','Playable']]){
+    const question='The trailer looks good but the demo freezes on the '+target+'. We have no public date. Can we post the trailer?';
+    for(const role of [lead,producer]){
+      const result=releaseGuard(role,question);
+      assert.deepEqual(result.format.properties.first.enum,['Film',kind]);
+      const answer=result.read(JSON.stringify({first:kind}));
+      assert.ok(answer.indexOf(kind+' ·')<answer.indexOf('Film ·'));
+      assert.match(answer,/Hold public sharing[^]+creator’s approval[^]+destination and audience/u);
+      assert.equal(answer.includes('undated fallback'),role===producer);
+      assert.equal(releaseGuard(role,question,undefined,{limit:1}).fallback,'Hold.');
+    }
+  }
+  const question='We have no public date. The teaser is ready. Can I share the demo?';
+  assert.ok(releaseGuard(lead,question).format);
+  const still='We have no public launch date. The poster is ready. May I publish it?';
+  assert.deepEqual(releaseGuard(lead,still).format.properties.first.enum,['Image']);
+  assert.deepEqual(releaseGuard(lead,'Can we post the trailer publicly if it plays on a handheld?').format.properties.first.enum,['Film']);
+  assert.deepEqual(releaseGuard(lead,'Our trailer is playable on a handheld. Can it go on the public page?').format.properties.first.enum,['Film']);
+});
+
 test('delivery reviews ask for the requested picture or layout evidence, preserving mixed questions',async t=>{
   const {ask,calls,thread}=await room(t);
   const movie='film-delivery-specialist', mobile='ios-release-specialist';

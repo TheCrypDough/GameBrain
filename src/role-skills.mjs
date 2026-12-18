@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { findSpecialist } from './specialist-roster.mjs';
+import { departmentNominees, findSpecialist } from './specialist-roster.mjs';
 import { assignmentAdvice, matchesRelatedCheck } from './skill-first-check-topics.mjs';
 
 // These seats have a different evidence boundary from conversations. They
@@ -89,6 +89,18 @@ export function rolePractice(roleId) {
   return lesson;
 }
 
+// A creator can give several specialists the same problem. The role's own
+// purpose is part of the signed-off guide. Keep examples and other agents'
+// methods out of the prompt, including when the specialist is a team lead.
+function contribution(skill,question) {
+  if (!/\b(?:(?:in|from|for|within) your (?:own )?(?:role|department|discipline|field|part of the \w+|area of expertise)|your (?:contribution|first move|responsibility|specialty|perspective)|what (?:would|could|can|will) you (?:personally |actually )?(?:contribute|take on|deliver|bring to|take charge of))\b/iu.test(question))return '';
+  const lead=departmentNominees(skill.roleId).length>0;
+  return '\nStay within your role. '+skill.purpose+
+    (lead?' Set the priority across your team. Say what evidence would change that decision.':
+      ' Give a concrete piece of your own work on this problem. Show the change and how someone could tell whether it worked.')+
+    ' Lead with that contribution. Skip the general team plan, job title and introductions. Keep the creator’s requested form and facts.';
+}
+
 // No skill was attached to tasks created before this release. Replaying them
 // must not retroactively add instructions. New tasks bind the exact edition.
 export function skillAdvice(pin, roleId, detailed = false, fixedCues = false, question = '') {
@@ -112,5 +124,6 @@ export function skillAdvice(pin, roleId, detailed = false, fixedCues = false, qu
   return '\nAnswer the creator’s exact question. Preserve constraints, roles and counts. Treat a reported bug as a failure. Allow hypothetical questions.' +
     '\nUse the relevant parts of this method. ' + method +
     '\nCheck silently. ' + (task ? '' : (related?.scope ?? skill.check) + ' ') + skill.limit +
-    '\nIf a form or count is requested, give only that. Otherwise use about 75 words. Follow the owner’s approved guides. Never invent evidence, versions, measurements or citations.';
+    '\nIf a form or count is requested, give only that. Otherwise use about 75 words. Follow the owner’s approved guides. Never invent evidence, versions, measurements or citations.' +
+    (task ? '' : contribution(skill,question));
 }

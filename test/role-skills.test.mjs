@@ -20,6 +20,28 @@ import { openStudio } from '../src/studio-store.mjs';
 const roles = [...studioLeadership, ...specialistTeams.flatMap(t => [t.lead, ...t.specialists])];
 const ids = [...roles.map(r => r.id), ...Object.values(councilSkillIds)];
 
+test('shared questions use each specialist’s purpose without sending a second guide',()=>{
+  const message='The audience misses the last cue. What would you contribute as a first step?';
+  for(const role of roles){
+    const skill=roleSkill(role.id);
+    const advice=skillAdvice(skill.pin,role.id,true,false,message);
+    assert.ok(advice.includes(skill.purpose),role.id);
+    const lead=specialistTeams.some(t=>t.lead.id===role.id);
+    assert.equal(advice.includes('Set the priority across your team.'),lead,role.id);
+    assert.equal(advice.includes('Give a concrete piece of your own work'),!lead,role.id);
+    assert.ok(!advice.includes(skill.example));
+    assert.equal(skillAdvice(skill.pin,role.id,false,false,message),skillAdvice(skill.pin,role.id,false));
+    assert.equal(skillAdvice(skill.pin,role.id,true,false,'Describe the role of the camera in this part of the film.'),skillAdvice(skill.pin,role.id,true));
+  }
+  const writing=roleSkill('screenwriter'), director=roleSkill('film-director');
+  for(const q of ['What would you try from your department?', 'How could you solve this in your part of the film?', 'What is your first move?']){
+    const answer=skillAdvice(writing.pin,writing.roleId,true,false,q);
+    assert.ok(answer.includes(writing.purpose));
+    assert.ok(!answer.includes(director.purpose));
+    assert.ok(!answer.includes(director.steps[0]));
+  }
+});
+
 test('every named role and review seat owns a distinct, complete skill with an existing handoff', async () => {
   const folder = new URL('../src/skills/', import.meta.url);
   assert.deepEqual(Object.keys(councilSkillIds), Object.keys(councilSeats));
