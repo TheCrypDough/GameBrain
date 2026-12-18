@@ -45,6 +45,7 @@ async function render() {
     .replace(/>\s*\n\s*</gu,'><')
     .replace(/<\/dt>(?=<dd>)|<\/dd>(?=<dt>|<\/dl>)/gu,'')
     .replace(/<\/li>(?=<li\b|<\/ul>|<\/ol>)/gu,'')
+    .replace(/<\/option>(?=<option\b|<optgroup\b|<\/optgroup>|<\/select>)/gu,'')
     .replace(/<\/p>(?=<(?:details|dl)\b|<\/(?:div|details)>)/gu,'');
   const style = reset + '\n' + team;
   const policy = `default-src 'none'; style-src ${digest(style)}; script-src ${digest(script)}; base-uri 'none'; form-action 'none'`;
