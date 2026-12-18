@@ -101,11 +101,11 @@ In **Team**, open a private conversation with one of these three specialists. Yo
 
 | Ask | Try | Watch for |
 | --- | --- | --- |
-| MMORPG Specialist | Four people qualified for one lantern each. One has a receipt. Start with 4 eligible, 1 delivered and 0 confirmed missing. | The other three still need checking. A lost reply cannot earn a second lantern. Read a receipt by event occurrence and player. |
+| MMORPG Specialist | Four people qualified for one lantern each. One has a receipt. Start with 4 eligible, 1 per person, 1 delivered and 0 confirmed missing. Try 2 per person next. | The other three still need checking. One receipt accounts for that player’s full amount. A lost reply cannot earn a second lantern. Read a receipt by event occurrence and player. |
 | Online Services Engineer | Submit 860 points. Try zero retries, then two. Change the value under the same ID after acceptance. | A dropped request can stay pending. A dropped reply may hide an accepted score. A conflicting score must leave the receipt intact. |
 | Multiplayer Engineer | Give A and B delays of 85 and 30 ms. Let two copies arrive after B reconnects. Select **Listen as B**, then **Try without history**. | Compare the middle beat. Restoring the last event number leaves silence between two live strikes. Losing it lets an old copy ring again. Captions describe the expected sound. |
 
-A matching retry question can include editable examples. In a simple single-group payout Studio can also read a stated number of eligible players and explicit delivery evidence. Check those values and the assumed one-per-person rule. An attached guide, saved project decision or short answer limit keeps the ordinary conversation. These are local exercises with synthetic values. A server and two real clients need their own measurements.
+A matching retry question can include editable examples. In a simple single-group payout Studio can also read a stated number of eligible players and explicit delivery evidence. Check those values and the amount due per player. Use this only if everyone earns the same amount and each receipt covers it in full. An attached guide, saved project decision or short answer limit keeps the ordinary conversation. These are local exercises with synthetic values. A server and two real clients need their own measurements.
 
 ### Checking a private answer
 

@@ -9,12 +9,9 @@ const request=/[?]|\b(?:test|check|how|what|verify|specify|compare|prevent|sugge
 function choicesFor(sheet,q) {
   if (!request.test(q) || !interrupted.test(q) || outside.test(q)) return;
   if (sheet===awardSheet) {
-    const amount=q.match(/\b(?:qualif(?:y|ied) for|earn(?:ed)?|receives?|gets?) (\w+)\b(?! (?:retries|attempts|requests|replies)\b)/iu) ??
-      q.match(/\b(\w+) \w+ (?:apiece|each|per player)\b/iu);
-    if (amount && count(amount[1])>=0 && count(amount[1])!==1) return;
     if (!/\b(?:qualif\w+|earn(?:ed)?|complet\w*|finish\w*)\b/iu.test(q) ||
         !/\b(?:rewards?|grants?|payouts?|deliver\w*|awards?|loot|earn\w*|claim\w*|owed)\b/iu.test(q) ||
-        /\b(?:rank\w*|split\w*|shar(?:e|ing) (?:one|a single)|variable|differ\w*|proportional|partial|bonus\w*|random\w*|unequal|odds|chance|rolls?|tiers?|exclude\w*|except|only|ineligible|late (?:arrival\w*|join\w*)|not all|multiple|eligible if)\b/iu.test(q)) return;
+        /\b(?:rank\w*|split\w*|shar(?:e|ing) (?:one|a single)|variable|differ\w*|proportional|partial|bonus\w*|random\w*|unequal|odds|chance|rolls?|tiers?|exclude\w*|except|only|ineligible|late (?:arrival\w*|join\w*)|not all|multiple|eligible if|pool\w*|shared (?:prize|rewards?|loot)|in total|between them|per (?:group|team|party)|altogether|fees?|penalt\w*)\b/iu.test(q)) return;
     return {
       eligibility:'Compare the list of eligible players at completion with the list of receipts. A reconnect adds nobody.',
       pending:'For the returning player, read the delivery record before retrying. A timeout alone leaves delivery unknown.',
@@ -47,9 +44,20 @@ const count=text=>/^\d{1,4}$/u.test(text)?Number(text):words.indexOf(text.toLowe
 const group=/^(\d{1,4}|[a-z]+) (?:eligible )?(?:(?:crew|team|party|raid|guild) members|players|friends|people|members|participants|heroes|sailors) (?:all )?(?:qualify|qualified|completed?|finish(?:ed)?|earn(?:ed)?)\b/iu;
 const delivered=/(?:^|[.!?]\s+)(?:the )?server (?:has )?(?:record(?:s|ed)|confirm(?:s|ed)|commit(?:s|ted)) (?:a|one) (?:successful )?(?:grant|delivery|reward|payout) (?:to|for) (?:one (?:of them|member|player|participant)|the (?:last|returning|disconnected)|the (\w+))\b(?: (?:member|player|friend|participant))?(?=[.,!?]|$)/iu;
 const paidMembers=/\b(\w+) (?:distinct )?(?:players|members|participants) (?:have |were |are )?(?:received|paid|confirmed paid|got|have receipts)\b/iu;
-function awardInputs(q) {
+// A receipt is for one complete grant. Never assume a pool can be split
+// equally, or interpret retry counts and group size as individual amounts.
+function perPlayer(q) {
+  const explicit=q.match(/\b(an?|one|\d+|[a-z]+) (?:(?:gold|silver|bronze|rare|special) )?\w+ (?:each|apiece|per (?:eligible )?(?:player|person|participant|member))\b/iu);
+  const declared=q.match(/\b(?:qualif(?:y|ied) for|earn(?:ed)?|(?:receive|get)(?:s)?) (\w+)\b(?! (?:retries|attempts|requests|replies)\b)/iu);
+  const raw=explicit?.[1]??declared?.[1];
+  if (!raw || /^an?$/iu.test(raw)) return 1;
+  const quantity=count(raw);
+  if (quantity<1 || quantity>1000 || (quantity>1 && !explicit)) return;
+  return quantity;
+}
+function awardInputs(q,units) {
   const found=group.exec(q);
-  if (!found || /\b(?:but|unless|if|others?|more|fewer|additional|another|groups?|and \w+ (?:more |other )?(?:players?|friends?|members?|participants?))\b/iu.test(q)) return;
+  if (!found || /\b(?:but|unless|if(?! it worked\b)|others?|more|fewer|additional|another|groups|and \w+ (?:more |other )?(?:players?|friends?|members?|participants?))\b/iu.test(q)) return;
   const n=count(found[1]);
   if (n<1 || n>1000) return;
   const recorded=delivered.exec(q);
@@ -59,10 +67,10 @@ function awardInputs(q) {
     const position='first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth'.split(' ').indexOf(recorded[1].toLowerCase())+1;
     if (!position || position>n) return;
   }
-  if (!recorded && !receipts && /\b(?:paid|credited|delivered|recorded|approved|granted|got|received|confirmed|receipts?|had|owes|missing)\b/iu.test(q)) return;
+  if (!recorded && !receipts && /\b(?:paid|credited|(?<!being )delivered|recorded|approved|granted|got|received|confirmed|receipts?|had|owes|missing)\b/iu.test(q)) return;
   const paid=receipts?count(receipts[1]):recorded?1:0;
   if (paid<0 || paid>n) return;
-  return {eligible:String(n),paid:String(paid),open:'0'};
+  return {eligible:String(n),units:String(units),paid:String(paid),open:'0'};
 }
 
 export function replayAdvice(roleId,question,{guides,decisions}={}) {
@@ -71,6 +79,9 @@ export function replayAdvice(roleId,question,{guides,decisions}={}) {
   const q=question.trim().replace(/\s+/gu,' ').replace(/^practice only\. /iu,'');
   const choices=choicesFor(sheet,q);
   if (!choices) return;
+  const units=sheet===awardSheet?perPlayer(q):1;
+  if (!units || sheet===awardSheet && /(?:\d[.,]\d|\b(?:half|plus|minus|instead|mixed|lost eligibility|and (?:an?|\d+|one|two|three|four|five|six) (?:tokens?|gems?|medals?|coins?|prizes?|rewards?))\b)/iu.test(q)) return;
+  const supplied=sheet===awardSheet && awardInputs(q,units);
   const options=Object.keys(choices);
   const format={type:'object',required:['test'],additionalProperties:false,properties:{test:{type:'string',enum:options}}};
   const guidance='Select the most useful first check for this question. The studio will show both outcomes of a retry as a local exercise. '+
@@ -79,14 +90,14 @@ export function replayAdvice(roleId,question,{guides,decisions}={}) {
     let parsed;
     try {parsed=JSON.parse(raw);} catch { /* Leave the adviser selection empty. */ }
     const valid=typeof parsed?.test==='string' && Object.keys(parsed).length===1 && options.includes(parsed.test);
-    const supplied=sheet===awardSheet && awardInputs(q);
     const values=supplied || Object.fromEntries(sheet.fields.map(([name,,sample])=>[name,sample]));
+    if (sheet===awardSheet && !supplied) values.units=String(units);
     if (sheet===resultSheet && /\b(?:rewards?|grants?|awards?)\b/iu.test(q)) {
       Object.assign(values,{score:'1',alternate:'2'});
     }
     const {headline,basis,note}=measureSkill(roleId,values);
-    const scope=supplied?'Assuming one reward each, counting only the receipts I could identify.' :
-      sheet===awardSheet?'Example only · four eligible players, one confirmed delivery, one reward each.' :
+    const scope=supplied?'Assuming one complete delivery per player, counting only receipts I could identify.' :
+      sheet===awardSheet?'Example only · four eligible players, one confirmed delivery.' :
       sheet===bellSheet?'Example only · first arrival through 250 ms wins. A wins a tie.' :
       'Example only · one result per run. Change the points to try your case.';
     const first=valid?choices[parsed.test]:'Studio exercise · no first check selected.';

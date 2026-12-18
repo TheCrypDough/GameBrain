@@ -1,11 +1,12 @@
 // Local examples only. The simulation does not open a connection or touch a game save.
 export const awardSheet = {
   title:'Who is still owed a reward?',
-  help:'One event, one reward per eligible player. Use the server record for each player. Leave both counts at zero if you have no receipts yet.',
+  help:'One event, the same amount per player. Count complete deliveries by player. Keep both delivery counts at zero if you have no evidence yet.',
   fields:[
     ['eligible','Players who earned it','4'],
-    ['paid','Confirmed delivered','1','Include a delivery even if its reply went missing.'],
-    ['open','Confirmed undelivered','0','Count only cases you checked. Leave anyone else out of both totals.']
+    ['units','Rewards per player','1','One receipt covers the full amount.'],
+    ['paid','Players confirmed delivered','1','Include a delivery even if its reply went missing.'],
+    ['open','Players confirmed undelivered','0','Count only cases you checked. Leave anyone else out of both totals.']
   ]
 };
 export const resultSheet = {
@@ -40,16 +41,17 @@ function value(field,label,max,min=0) {
 
 export function awardCheck(data) {
   const n=value(data.eligible,'eligible players',1000,1);
+  const units=value(data.units,'rewards per player',1000,1);
   const paid=value(data.paid,'deliveries',n);
   const open=value(data.open,'confirmed gaps',n);
   if (open+paid>n) throw new RangeError('Check the totals. Count each eligible player in at most one group.');
   const unknown=n-paid-open;
   return {
-    headline:`${n} earned in total · one per eligible player, 0 extra on reconnect.`,
-    basis:`${paid} confirmed delivered · ${open} confirmed missing · ${unknown} to check.\n`+
-      (unknown ? `Read the missing records before paying anyone again. The number still owed could be ${open} to ${open+unknown}.` :
-        open ? 'Deliver only the confirmed gaps, once each.' : 'Everyone has theirs. Return the saved receipts.'),
-    note:'Keep completion separate from delivery. Use one key per event occurrence and player. If the request never arrived, reconcile a missing grant once. If only the reply was lost, return the same receipt. Save the grant and receipt together. After two returns, reopen each inventory and check for exactly one reward.'
+    headline:`${n*units} earned in total · ${n} ${n===1?'player':'players'} × ${units} each. 0 extra on reconnect.`,
+    basis:`By player · ${paid} confirmed delivered · ${open} confirmed missing · ${unknown} to check.\n`+
+      (unknown ? `Read the missing records before paying anyone again. Rewards still owed could range from ${open*units} to ${(open+unknown)*units}.` :
+        open ? `Deliver only the confirmed gaps, once each. ${open*units} ${open*units===1?'reward remains':'rewards remain'}.` : 'Everyone has theirs. Return the saved receipts.'),
+    note:'Keep completion separate from delivery. Use one key per event occurrence and player. If the request never arrived, reconcile a missing grant once. If only the reply was lost, return the same receipt. Save the grant and receipt together. Return twice and reopen each inventory. Check that each person kept the full amount exactly once.'
   };
 }
 
@@ -62,7 +64,7 @@ export function resultCheck(data) {
   const recovery=copies ? `1 row at ${score}. The first retry writes it. Repeat receipts · ${copies-1}.` :
     '0 rows. Show pending and reconcile with the server.';
   return {
-    headline:`One result worth ${score} points · matching retries received · ${copies}.`,
+    headline:`${score} ${score===1?'point':'points'} submitted · ${copies} matching ${copies===1?'retry':'retries'} received.`,
     basis:`Request lost before commit · ${recovery}\nReply lost after commit · 1 row at ${score}. All retries return its receipt.\n`+
       (alternate===score ? 'Same points, same ID after acceptance · return that receipt again.' :
         `Changed value of ${alternate} after acceptance · reject the conflict and keep ${score}.`),
@@ -98,7 +100,7 @@ export function bellCheck(data) {
   const count=phase=>['A','B'].map(p=>starts[p].filter(i=>i===phase).length).join(' / ');
   return {
     headline:winner?`${winner} wins at ${first} ms · one strike, one start per listener.`:'Both requests arrive late. No strike in this window.',
-    basis:`Sound starts on A / B\nFirst window · ${count(0)}\nAfter B returns${winner?` and each gets ${copies} old copies`:''} · ${count(1)}\nFresh strike · ${count(2)}`,
+    basis:`Sound starts on A / B\nFirst window · ${count(0)}\nRejoin${winner?` (${copies} old ${copies===1?'copy':'copies'})`:''} · ${count(1)}\nFresh strike · ${count(2)}`,
     note:'Let one server accept at most one request per bell and window. Log both request IDs and the accepted event ID. Restore the last event number silently. In a real test, compare server decisions with actual sound starts on both devices. Try a lost reply and reverse the delays.'
   };
 }

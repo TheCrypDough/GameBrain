@@ -31,10 +31,10 @@ test('earned, delivered, missing and still unknown are separate in a group payou
 
 test('receipt evidence is scoped to one occurrence, even on two returns',()=>{
   const a=replayAdvice(party,crossing).read('{"test":"pending"}');
-  assert.deepEqual(a.data.skillInputs,{eligible:'3',paid:'0',open:'0'});
+  assert.deepEqual(a.data.skillInputs,{eligible:'3',units:'1',paid:'0',open:'0'});
   assert.match(a.answer,/3 to check/u);
   const b=replayAdvice(party,lanterns).read('{"test":"committed"}');
-  assert.deepEqual(b.data.skillInputs,{eligible:'4',paid:'1',open:'0'});
+  assert.deepEqual(b.data.skillInputs,{eligible:'4',units:'1',paid:'1',open:'0'});
   assert.match(b.answer,/owed nothing more/u);
   assert.match(b.answer,/4 earned in total/u);
   assert.match(b.answer,/event occurrence and player/u);
@@ -45,11 +45,28 @@ test('receipt evidence is scoped to one occurrence, even on two returns',()=>{
     assert.match(check.answer,/7 to check/u);
   }
   const five='Five players qualify for a reward each. Three players have receipts. Two disconnect. How many are owed?';
-  assert.deepEqual(replayAdvice(party,five).read('{"test":"pending"}').data.skillInputs,{eligible:'5',paid:'3',open:'0'});
+  assert.deepEqual(replayAdvice(party,five).read('{"test":"pending"}').data.skillInputs,{eligible:'5',units:'1',paid:'3',open:'0'});
   for (const q of [lanterns.replace('fourth','fifth'),'Our party completed a quest but one disconnected. What rewards should a player keep on reconnect?',
     'If seven players qualify and one disconnects, how do I track the rewards?']) {
     assert.match(replayAdvice(party,q).read('{"test":"pending"}').answer,/Example only/u);
   }
+});
+
+test('a lost reply changes neither the quantity per person nor evidence of a full delivery',()=>{
+  for (const [q,expected] of [
+    ['Three players qualify for two medals each. One disconnects at payout. How many medals should the team get?',[3,2,6]],
+    ['5 players earn 12 badges apiece. One returns twice after a reward timeout. Who gets what?',[5,12,60]],
+    ['Eight friends finish a raid for 3 tokens per player. A reward times out, what should we check?',[8,3,24]]
+  ]) {
+    const answer=replayAdvice(party,q).read('{"test":"pending"}');
+    const [n,u,total]=expected;
+    assert.deepEqual(answer.data.skillInputs,{eligible:String(n),units:String(u),paid:'0',open:'0'});
+    assert.ok(answer.answer.includes(total+' earned in total'));
+    assert.ok(answer.answer.includes('from 0 to '+total+'.'));
+    assert.match(answer.answer,/0 extra on reconnect/u);
+  }
+  assert.match(check(party,{units:'3',paid:'2',open:'1'}).basis,/from 3 to 6/u);
+  assert.throws(()=>check(party,{units:'0'}),RangeError);
 });
 
 test('the model chooses a test, never the number of rewards, the score or a command',()=>{
@@ -72,15 +89,18 @@ test('the model chooses a test, never the number of rewards, the score or a comm
     }
   }
   for (const [id,q] of [[party,'Who should earn what on reconnect if two players split one reward?'],
-    [party,'Three people qualify for two rewards each and one disconnects. How many are owed?'],
+    [party,'Three people qualify for two rewards in total and one disconnects. How many are owed?'],
+    [party,'Three people qualify for two medals and three gems each and one disconnects. How many are owed?'],
     [party,lanterns+' Real money.'],[party,crossing+' What about variable payouts?'],
     [service,'What is a good score for this leaderboard?'],[clients,'Could you compose music for two bells?'],
     ['sound-effects-designer',bell],[party,score],[service,bell],[clients,crossing]]) {
     assert.equal(replayAdvice(id,q),undefined);
   }
   for (const id of [party,clients,service]) {
-    const q='Practice only. '+rolePractice(id).setup+' What would you try first?';
-    assert.ok(replayAdvice(id,q),id);
+    const q='Practice only. '+rolePractice(id).setup+'\n\nWhat would you try first, and how could I tell if it worked?';
+    const review=replayAdvice(id,q);
+    assert.ok(review,id);
+    if (id===party) assert.equal(review.read('{"test":"pending"}').data.skillInputs.eligible,'3');
   }
 });
 
