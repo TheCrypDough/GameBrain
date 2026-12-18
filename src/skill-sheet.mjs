@@ -1,7 +1,7 @@
 import { frameStrip } from './skill-frame-strip.mjs';
-import { measureSkill } from './skill-checks.mjs';
+import { checkSheet, measureSkill } from './skill-checks.mjs';
 
-import { bellListening } from './skill-hear.mjs';
+import { bellListening, deliveryListening } from './skill-hear.mjs';
 import { startPractice } from './screen-practice-player.mjs';
 import { practiceNote } from './cast/spare-notes.mjs';
 
@@ -12,7 +12,7 @@ const sheet = document.getElementById('skill-check');
 if (sheet) {
   const inputs = [...sheet.querySelectorAll('input')];
   const result = sheet.querySelector('.skill-result');
-  const audio = sheet.querySelector('[data-bell]');
+  const audio = sheet.querySelector('[data-bell], [data-delivery-listen]');
   let stop;
   if (audio) {
     window.addEventListener('pagehide',()=>stop?.());
@@ -34,10 +34,10 @@ if (sheet) {
   function calculate() {
     resetResult();
     try {
-      const {headline, basis, note} = measureSkill(sheet.dataset.role,read());
+      const {headline, basis, note, comparisons} = measureSkill(sheet.dataset.role,read());
       result.replaceChildren(line('strong',headline), line('p',basis), line('p',note));
       if (sheet.dataset.role==='trailer-and-shorts-producer') frameStrip(result,read());
-      if (audio) stop=bellListening(audio,read());
+      if (audio) stop=comparisons ? deliveryListening(audio,comparisons) : bellListening(audio,read());
     } catch (error) {
       result.replaceChildren(line('strong',error instanceof RangeError ? error.message : 'Check the entered values.'));
     }
@@ -47,7 +47,8 @@ if (sheet) {
     result.scrollIntoView({block:'nearest'});
   }
   sheet.querySelector('[data-measure]').addEventListener('click',showResult);
-  sheet.addEventListener('input',resetResult);
+  // Switching the comparison player must leave the readings and result intact.
+  for (const input of inputs) input.addEventListener('input',resetResult);
   sheet.addEventListener('keydown',event=>{
     if (event.key === 'Enter' && !event.isComposing && inputs.includes(event.target)) showResult();
   });
@@ -69,6 +70,40 @@ if (sheet) {
       result.scrollIntoView({block:'center'});
     });
     button.hidden=false;
+  }
+  // Never replace values reopened from chat, restored by the browser or
+  // entered by hand. Buttons can switch among untouched examples.
+  const practiceValues = sheet.querySelector('[data-check-examples]');
+  if (practiceValues) {
+    const buttons = [...practiceValues.querySelectorAll('button[data-sample]')];
+    const status = practiceValues.querySelector('[role=status]');
+    const empty = status.textContent;
+    const examples = checkSheet(sheet.dataset.role).examples.sets;
+    let displayed;
+    function mark(active) {
+      displayed = active;
+      buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===active)));
+      status.textContent = active===undefined ? empty : 'Example · '+examples[active][0]+'. Change any value and calculate again.';
+    }
+    for (const [i,button] of buttons.entries()) {
+      button.addEventListener('click',()=>{
+        const previous = examples[displayed]?.[1];
+        if (inputs.some(input=>input.value !== (previous?.[input.name] ?? ''))) {
+          mark();
+          status.textContent = 'Your values are still here. Choose Clear fields before trying an example.';
+          return;
+        }
+        for (const input of inputs) input.value=examples[i][1][input.name];
+        mark(i);
+        showResult();
+      });
+    }
+    for (const input of inputs) input.addEventListener('input',()=>mark());
+    sheet.querySelector('[data-clear]').addEventListener('click',()=>mark());
+    for(const button of document.querySelectorAll('[data-review-values]')) {
+      button.addEventListener('click',()=>mark());
+    }
+    window.addEventListener('pageshow',()=>mark());
   }
   sheet.hidden=false;
 }

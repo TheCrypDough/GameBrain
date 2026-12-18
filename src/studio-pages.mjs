@@ -7747,6 +7747,12 @@ function skillWorksheet(role) {
   return `<details hidden id="skill-check" class="panel" data-role="${e(role.id)}">
     <summary>${e(sheet.title)}</summary>
     <p>${e(sheet.help)}</p>
+    ${sheet.examples ? `<details data-check-examples><summary>Try an example</summary>
+      <p>${e(sheet.examples.note)}</p>
+      <div class="row">${sheet.examples.sets.map(([label],i)=>
+        `<button type="button" class="quiet" data-sample="${i}" aria-pressed="false">${e(label)}</button>`).join('')}</div>
+      <p class="muted" role="status">These use invented numbers. Clear your own values before trying an example.</p>
+    </details>` : ''}
     <div class="skill-measures">
       ${sheet.fields.map(([key,label,example,hint])=>`<label>${e(label)}
         <input name="${e(key)}" autocomplete="off" maxlength="240" placeholder="e.g. ${e(example)}">
@@ -7756,6 +7762,7 @@ function skillWorksheet(role) {
       <button type="button" class="quiet" data-clear>Clear fields</button></div>
     <div class="skill-result" role="status" aria-live="polite"></div>
     ${role.id==='multiplayer-engineer' ? '<div data-bell></div>' : ''}
+    ${role.id==='film-delivery-specialist' ? '<div data-delivery-listen></div>' : ''}
     <p class="muted">Calculate here without sending a message. Changing a value leaves saved replies and the project untouched.</p>
   </details>`;
 }

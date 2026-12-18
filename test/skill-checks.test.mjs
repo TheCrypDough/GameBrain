@@ -9,7 +9,9 @@ import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { skillCalculation } from '../src/skill-calculation.mjs';
-import { checkSheet, measureSkill } from '../src/skill-checks.mjs';
+import { execFileSync } from 'node:child_process';
+import { cueComparison } from '../src/skill-hear.mjs';
+import { checkSheet, deliveryRequest, measureSkill } from '../src/skill-checks.mjs';
 import { roleSkill } from '../src/role-skills.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -256,6 +258,7 @@ test('review and change the inferred values in a narrow Studio without dispatchi
       const checks=[
         [editor,question,'change','-5',/81 now and frame 76/u],
         [sync,syncQuestion,'frames','105 195',/line up/u],
+        [delivery,deliveryQuestion,'file','10 10 10',/In playback, the offset moves in one direction/u,0],
         [analyst,traffic,'linked','0',/^0%/u],
         ['rpg-specialist','How should I track the bonus when I remove the second item?','bonuses','7 4',/21 → 14/u],
         ['crafting-designer','Can I cancel a crafting recipe at the last tick?','stock','4',/4 units and no output/u],
@@ -264,8 +267,8 @@ test('review and change the inferred values in a narrow Studio without dispatchi
         ['multiplayer-engineer','Two clients touch the same bell at once. Everyone should hear one strike. How do we test this with latency and a reconnect?','a','21',/A wins at 21 ms/u]
       ];
       const sheet=page.locator('#skill-check');
-      for (const [role,q,field,input,expected] of checks) {
-        const {row}=await ask(role,q);
+      for (const [role,q,field,input,expected,expectedCalls=1] of checks) {
+        const {row}=await ask(role,q,expectedCalls);
         const before=store.missions.list(project).length;
         await page.goto(path+role);
         await page.getByRole('button',{name:'Check or change these numbers'}).tap();
@@ -273,6 +276,56 @@ test('review and change the inferred values in a narrow Studio without dispatchi
         assert.ok(row.answer.includes(await result.locator('strong').innerText()));
         const value=sheet.locator(`[name="${field}"]`);
         assert.equal(await value.inputValue(),JSON.parse(row.skill_inputs)[field]);
+        if (role===delivery) {
+          const examples=sheet.locator('[data-check-examples]');
+          await examples.locator('summary').tap();
+          const pattern=examples.getByRole('button',{name:'Growing offset'});
+          await pattern.tap();
+          assert.match(await examples.getByRole('status').innerText(),/Your values/u);
+          assert.equal(await value.inputValue(),'10 30 50');
+          await sheet.getByRole('button',{name:'Clear fields'}).tap();
+          const labels=['match the approved cut','35 ms later','one direction','unevenly','Only Player B'];
+          const samples=examples.locator('button');
+          assert.equal(await samples.count(),labels.length);
+          for(const [i,phrase] of labels.entries()){
+            await samples.nth(i).tap();
+            assert.ok((await result.innerText()).includes(phrase),phrase);
+            assert.equal(await examples.locator('button[aria-pressed="true"]').count(),1);
+            assert.equal(await samples.nth(i).getAttribute('aria-pressed'),'true');
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+          }
+          const audio=sheet.locator('[data-delivery-listen]');
+          const source=audio.getByRole('combobox',{name:'Compare timing'});
+          const wider=audio.getByRole('button').last();
+          assert.equal(await source.locator('option').count(),3);
+          assert.ok(await wider.isDisabled());
+          await source.selectOption('2');
+          assert.equal(await samples.last().getAttribute('aria-pressed'),'true');
+          assert.match(await result.innerText(),/Only Player B/u);
+          assert.ok(await wider.isEnabled());
+          assert.match(await audio.getByRole('status').innerText(),/Player B minus file · 0\s+\+20\s+\+40 ms/u);
+          await wider.tap();
+          assert.equal(await wider.innerText(),'Stop listening');
+          await source.selectOption('0');
+          assert.ok(await wider.isDisabled());
+          assert.equal(await wider.innerText(),'Hear gaps at 5×');
+          const normal=audio.getByRole('button',{name:'Hear timing'});
+          await normal.tap();
+          await audio.getByRole('button',{name:'Stop listening'}).tap();
+          assert.equal(await normal.count(),1);
+          await value.fill('-401 100 -5');
+          assert.equal(await source.count(),0);
+          await sheet.locator('[data-measure]').tap();
+          assert.ok(await normal.isDisabled());
+          assert.match(await audio.getByRole('status').innerText(),/exceeds 400 ms/u);
+          await value.fill('0 5 0');
+          await pattern.tap();
+          assert.equal(await value.inputValue(),'0 5 0');
+          assert.equal(await examples.locator('button[aria-pressed="true"]').count(),0);
+          assert.equal(await result.textContent(),'');
+          await page.getByRole('button',{name:'Check or change these numbers'}).tap();
+          assert.equal(await value.inputValue(),'10 30 50');
+        }
         await value.fill(input);
         assert.equal(await result.textContent(),'');
         await sheet.getByRole('button',{name:'Calculate'}).tap();
@@ -520,3 +573,171 @@ test('hands-on checks preserve speech, frame edges and private drafts before any
       await new Promise(resolve=>app.close(resolve));
     }
   });
+
+const delivery='film-delivery-specialist';
+const deliveryQuestion='Compare sync in ms. Master 10 10 10. File 10 30 50. Player A 10 30 50. Player B 10 30 50.';
+
+test('film delivery preserves deliberate offsets, measures each cue once and isolates playback',()=>{
+  const match=measureSkill(delivery,{master:'100/75 200/210 330/330',file:'−25 10 0'});
+  assert.match(match.headline,/match the approved cut/u);
+  assert.match(match.basis,/File minus master · 0  0  0 ms · match/u);
+  assert.match(match.note,/three|sampled/u);
+  assert.match(match.note,/two players/u);
+  const drift=measure(delivery);
+  assert.match(drift.headline,/encoded file.+one direction/u);
+  assert.match(drift.basis,/0  \+20  \+40 ms/u);
+  assert.match(drift.note,/Possible drift/u);
+  const early=measureSkill(delivery,{master:'10.562 +6.009 -5',file:'10.561 6.008 -5.001'});
+  assert.match(early.headline,/0\.001 ms earlier/u);
+  assert.match(early.basis,/-0\.001  -0\.001  -0\.001 ms/u);
+  const reverse=measureSkill(delivery,{master:'100/100 200/200 300/300',file:'10 0 -10'});
+  assert.match(reverse.headline,/one direction/u);
+  const cut=measureSkill(delivery,{master:'-3 5 0',file:'-3 7 0'});
+  assert.match(cut.headline,/unevenly/u);
+  assert.match(cut.note,/nearby cuts/u);
+  const alone=measureSkill(delivery,{master:'1 0 1',file:'1 0 1',playerA:'1 0 1',playerB:'10 9 10'});
+  assert.match(alone.headline,/playback.+9 ms later/u);
+  assert.match(alone.note,/Only Player B/u);
+  const separate=measureSkill(delivery,{master:'0 0 0',file:'0 0 0',playerA:'0 2 5',playerB:'5 5 5'});
+  assert.match(separate.headline,/different ways/u);
+  const both=measure(delivery,{playerA:'10 10 10',playerB:'10 10 10'});
+  assert.match(both.headline,/encoded file/u);
+  assert.match(both.note,/Playback also/u);
+});
+
+test('mixed units, out-of-order slates and impossible cue sets are refused',()=>{
+  for(const bad of ['','20 ms 30 50','0 10','1e2 0 0','0.0001 0 0','1 2 3 4','1/1 0 4/4',
+    '1/1 1/2 2/3','0/2 1/1 2/3','0/1 2/2 3/3/4','9999999999 0 0','NaN 0 0','0 1/2 3']){
+    for(const key of ['master','file','playerA','playerB']){
+      if(bad===''&&key.startsWith('player'))continue;
+      assert.throws(()=>measure(delivery,{[key]:bad}),RangeError,key+' · '+bad);
+    }
+  }
+  assert.throws(()=>measureSkill(delivery,{file:'0 0 0'}),RangeError);
+  assert.throws(()=>measure(delivery,{slates:'0 0 0'}),RangeError);
+  assert.throws(()=>measure(delivery,{file:' '.repeat(241)}),RangeError);
+});
+
+test('only complete labelled comparisons can become editable delivery measurements',()=>{
+  const precise=deliveryRequest(delivery,'Check sync in milliseconds.\nMaster 100/105 200/205 300/305\nFile: 120/125 240/245 300/305');
+  assert.match(precise.answer,/match the approved cut/u);
+  assert.deepEqual(precise.values,{master:'100/105 200/205 300/305',file:'120/125 240/245 300/305',playerA:'',playerB:''});
+  assert.equal(deliveryRequest('editor',deliveryQuestion),undefined);
+  for(const q of ['Measure sync in seconds. Master 2 3 4. File 5 6 7.',
+    'Check sync in ms. File 1 2 3.',deliveryQuestion+' File 1 2 3.',deliveryQuestion+' Also change my master.',
+    deliveryQuestion+' Keep the previous decision.',deliveryQuestion+' Show only a table.',
+    'Estimate playback timing from my 24 fps file.', 'Compare sync in ms. Master 0 0 0. File 2 3 4 frames.']){
+      assert.equal(deliveryRequest(delivery,q),undefined,q);
+  }
+  const incomplete=deliveryRequest(delivery,'Check sync in ms. Master 1 2. File 3 4 5.');
+  assert.equal(incomplete.values,undefined);
+  assert.match(incomplete.answer,/three offsets/u);
+});
+
+test('a first private delivery check records its inputs and a follow-up stays in conversation', async t=>{
+  const {ask}=await makeStudio(t);
+  const {packet,row}=await ask(delivery,deliveryQuestion,0);
+  assert.equal(packet,undefined);
+  assert.equal(row.shared_at,null);
+  assert.equal(row.answer,deliveryRequest(delivery,deliveryQuestion).answer);
+  assert.deepEqual(JSON.parse(row.skill_inputs),sample(delivery));
+  const after=await ask(delivery,deliveryQuestion);
+  assert.equal(after.row.skill_inputs,null);
+  assert.ok(after.packet.messages[0].content.includes(roleSkill(delivery).steps[0]));
+});
+
+test('incomplete delivery clocks explain the missing values without fabricating a measurement',async t=>{
+  const {ask}=await makeStudio(t);
+  const {row}=await ask(delivery,'Check sync in ms. Master 0 0 0. File 0 10.',0);
+  assert.match(row.answer,/three offsets/u);
+  assert.equal(row.shared_at,null);
+  assert.equal(row.skill_inputs,null);
+});
+
+function clockReadings(offsets) {
+  // A slate flashes on three frames. Each corresponding tap begins at a
+  // known sample. Decode both tracks to find the cues again after muxing.
+  const times=[250,1000,1750];
+  const samples=Buffer.alloc(48000*2*2.25);
+  for(let j=0;j<times.length;j++){
+    const start=(times[j]+offsets[j])*48;
+    for(let i=0;i<480;i++)samples.writeInt16LE(Math.round(20000*Math.cos(2*Math.PI*i/48)),(start+i)*2);
+  }
+  const run=(program,args,input)=>execFileSync(program,['-v','error',...args],{input,timeout:15000,windowsHide:true});
+  const clip=run('ffmpeg',['-f','lavfi','-i','color=black:s=64x36:r=24:d=2.25',
+    '-f','s16le','-ar','48000','-ac','1','-i','pipe:0',
+    '-vf',"drawbox=color=white:t=fill:enable='eq(n,6)+eq(n,24)+eq(n,42)'",
+    '-threads','1','-c:v','ffv1','-c:a','flac','-f','matroska','pipe:1'],samples);
+  const info=JSON.parse(run('ffprobe',['-show_streams','-show_frames','-of','json','pipe:0'],clip));
+  const video=info.frames.filter(f=>f.media_type==='video');
+  const audio=info.frames.filter(f=>f.media_type==='audio');
+  assert.equal(info.streams.find(s=>s.codec_type==='video').r_frame_rate,'24/1');
+  const frames=run('ffmpeg',['-i','pipe:0','-an','-pix_fmt','gray','-f','rawvideo','pipe:1'],clip);
+  assert.equal(video.length*64*36,frames.length);
+  const picture=video.flatMap((f,i)=>frames[64*36*i]>200?[Math.round(Number(f.pts_time)*1000)]:[]);
+  assert.deepEqual(picture,times);
+  const decoded=run('ffmpeg',['-i','pipe:0','-vn','-f','s16le','pipe:1'],clip);
+  let at=0,last=-480;
+  const sound=[];
+  for(const block of audio){
+    const base=Number(block.pts_time)*1000;
+    for(let i=0;i<block.nb_samples;i++) {
+      const tap=decoded.readInt16LE(at)!==0;at+=2;
+      if(tap){
+        if(at-last>480)sound.push(Math.round(base+i/48));
+        last=at;
+      }
+    }
+  }
+  assert.equal(at,decoded.length);
+  assert.deepEqual(sound,times.map((t,i)=>t+offsets[i]));
+  return picture.map((p,i)=>p+'/'+sound[i]).join(' ');
+}
+
+test('decoded flash and tap times separate a fixed delay from drift at the same nominal rate',
+  {skip:!process.env.GAMEBRAIN_TEST_FFMPEG},()=>{
+    const master=clockReadings([10,10,10]);
+    for(const [delays,pattern,offsets] of [
+      [[45,45,45],/35 ms later/u,'+35  +35  +35'],
+      [[10,30,50],/one direction/u,'0  +20  +40'],
+      [[-10,10,-10],/unevenly/u,'-20  0  -20']
+    ]){
+      const file=clockReadings(delays);
+      const output=measureSkill(delivery,{master,file});
+      assert.match(output.headline,pattern);
+      assert.ok(output.basis.includes('File minus master · '+offsets+' ms'));
+    }
+  });
+
+test('the audio example uses the reported differences and keeps both taps in their own cue',()=>{
+  const offsets=measureSkill(delivery,{master:'0 5 10',file:'-80 25 90',playerB:'-80 25 90'}).comparisons;
+  assert.deepEqual(offsets.map(row=>row.name),['File','Player B']);
+  assert.deepEqual(offsets[0].values,[-80000,20000,80000]);
+  assert.deepEqual(offsets[1].values,[0,0,0]);
+  const rate=48000;
+  const sample=cueComparison(offsets[0].values);
+  const enlarged=cueComparison(offsets[0].values,5);
+  assert.equal(enlarged.length,3*rate);
+  const start=(buffer,i,ms)=>{
+    const n=rate*(i+.5)+Math.round(rate*ms/1000);
+    return buffer.subarray(n,n+32);
+  };
+  const low=start(enlarged,0,0);
+  const high=start(enlarged,0,-400);
+  assert.ok(high[1]>0&&low[1]>0&&high[1]>low[1]);
+  for(const [i,ms] of [-80,20,80].entries()){
+    assert.deepEqual(start(enlarged,i,ms*5),high);
+    const actual=start(sample,i,ms);
+    // At a short offset the higher tap overlaps the ring of the lower one.
+    const reference=start(enlarged,i,ms);
+    assert.ok(actual.every((n,k)=>Math.abs(n-reference[k]-high[k])<1e-7));
+    assert.deepEqual(start(enlarged,i,0),low);
+    assert.ok(enlarged.subarray(i*rate,i*rate+4000).every(n=>n===0));
+  }
+  const together=cueComparison(offsets[1].values);
+  assert.ok(together.every(n=>Math.abs(n)<.51));
+  assert.ok(Math.abs(together[rate/2+1]-low[1]-high[1])<1e-7);
+  assert.deepEqual(start(cueComparison([70001,-70001,1]),0,70),high);
+  for (const [values,scale] of [[[1,2],1],[[0,,2],1],[[0,0,NaN],1],[[0,1.1,2],1],[[1,-400001,0],1],[[0,0,80001],5],[[0,0,0],-1]])
+    assert.throws(()=>cueComparison(values,scale),RangeError);
+});
