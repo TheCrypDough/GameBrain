@@ -111,7 +111,7 @@ import { openPassage } from './story-passages.mjs';
 import { savedPath, storyEditPage } from './story-edit-page.mjs';
 import { storyCheckPage } from './story-check-page.mjs';
 import { selectedReply, clarifyQuestion, clarifyKeys } from './crew-clarification.mjs';
-import { storyBiblePage } from './story-bible-page.mjs';
+import { carryFactPage, storyBiblePage } from './story-bible-page.mjs';
 import { privateComparison } from './cast/input-view.mjs';
 import { bellFile, bellPage, listeningScene } from './cast/gust.mjs';
 import { spareSeat, spareFile, sparePage } from './cast/spare.mjs';
@@ -301,6 +301,7 @@ const spotlightStudioRoute = new RegExp(`^/studio/spotlight(?:/(${uuid})(?:/(ent
 const guestReviewRoute = new RegExp(`^/studio/projects/(${uuid})/guest-review$`);
 const clarifyRoute = new RegExp(`^/studio/projects/(${uuid})/missions/(${uuid})/clarify/(${uuid})$`);
 const storyChangeRoute = new RegExp(`^/studio/projects/(${uuid})/missions/(${uuid})/story-change$`);
+const carryFactRoute = new RegExp(`^/studio/projects/(${uuid})/bible/carry/(${uuid})$`);
 const continuityRoute = new RegExp(`^/studio/projects/(${uuid})/bible/check$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|bible|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|public-dialogue|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
 const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/question/(brief|handoff)/(${uuid})$`);
@@ -1802,6 +1803,18 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const result=game?await edits.saveGame(projectId,missionId,fields,webBuilds,checkSession):
             edits.saveShot(projectId,missionId,fields);
           return redirect(response,savedPath(base,{...result,shot:report.check.place.key.split('/')[3]}));
+        }
+        const carry = path.match(carryFactRoute);
+        if (carry) {
+          const [,projectId,entryId]=carry;
+          back=`/studio/projects/${projectId}/bible`;
+          if (url.search) throw new StudioError('Open the comparison from the current story bible.');
+          if (method==='GET') return page(response,carryFactPage(store.storyBible.compare(projectId,entryId)));
+          if (method!=='POST') throw new StudioError('Open the shot comparison first.',405);
+          const fields=await formData(request,2048,['requestId','token','confirm']);
+          if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
+          const version=store.storyBible.carry(projectId,entryId,fields);
+          return redirect(response,`${back}?v=${version}#fact-${fields.requestId}`);
         }
         const continuity = path.match(continuityRoute);
         if (continuity) {

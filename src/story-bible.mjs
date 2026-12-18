@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { compareFact } from './story-carry.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
 
 // A change selects an accepted decision, never a copy of an agent reply.
@@ -85,7 +86,7 @@ export function createStoryBible(db,write,project) {
         AND t.version>c.version AND t.version<=?) ORDER BY c.version DESC`).all(id,version,version);
     return rows.map(row=>{
       if (sourceHash(row)!==row.source_hash) throw changed();
-      const saved=JSON.parse(row.place);
+      const { carriedFrom, ...saved }=JSON.parse(row.place);
       return {id:row.entry_id, decision:row.decision_id, version:row.version,
         title:row.title, direction:row.direction, topic:row.topic, medium:row.medium,
         place:saved, replacedBy:row.replaced_by};
@@ -117,13 +118,48 @@ export function createStoryBible(db,write,project) {
     return { project:owner,version,latest,change:changes,facts:entries(id,version) };
   }
 
+  const placement = (id,key)=>place(id,key,'');
+  const compare = (id,entry)=>compareFact(db,read(id),entry,placement);
+
+  function carry(id,entry,{requestId,token,confirm}) {
+    project(id);
+    if (!uuid.test(entry) || !uuid.test(requestId) || !/^[0-9a-f]{64}$/u.test(token) || confirm!=='yes') throw changed();
+    const digest=hash(['carry',id,entry,requestId,token]);
+    return write(()=>{
+      const prior=db.prepare('SELECT request_hash,version FROM story_bible_change WHERE id=?').get(requestId);
+      if (prior) {
+        if (prior.request_hash!==digest) throw changed();
+        return prior.version;
+      }
+      const offer=compare(id,entry);
+      if (!offer.target || offer.token!==token) throw changed();
+      const {fact,target,version}=offer;
+      const record=decision(id,fact.decision);
+      // The original entry and all of its reviews stay on that version.
+      // Keep the origin on the new entry for history, outside the scope
+      // sent to a specialist or included in the next continuity packet.
+      const location={...target, carriedFrom:{id:fact.id,version:fact.version}};
+      db.prepare(`INSERT INTO story_bible_change
+        (id,project_id,version,entry_id,decision_id,action,topic,medium,place,source_hash,request_hash,created_at)
+        VALUES(?,?,?,?,?,'keep',?,?,?,?,?,?)`).run(requestId,id,version+1,requestId,fact.decision,
+          fact.topic,fact.medium,JSON.stringify(location),sourceHash(record),digest,new Date().toISOString());
+      return version+1;
+    });
+  }
+
   return {
-    read,
-    placement:(id,key)=>place(id,key,''),
+    read, placement, compare, carry,
     page(id,{v,decision:pick,focus,edit}={}) {
       if (v!==undefined && !/^[1-9]\d{0,9}$/u.test(v)) throw missing();
       const current=read(id,v===undefined?head(id):Number(v));
+      const origins=new Map(db.prepare(`SELECT entry_id,place FROM story_bible_change
+        WHERE project_id=? AND version<=? AND entry_id=id AND json_type(place,'$.carriedFrom')='object'`)
+        .all(id,current.version).map(row=>[row.entry_id,JSON.parse(row.place).carriedFrom]));
+      current.origins=origins;
       if (current.version!==current.latest) return current;
+      current.latestBoard=new Map(db.prepare(`SELECT b.id,max(v.version) AS latest FROM storyboard b
+        JOIN storyboard_version v ON v.storyboard_id=b.id WHERE b.project_id=? GROUP BY b.id`)
+        .all(id).map(row=>[row.id,row.latest]));
       const selected=edit && current.facts.find(item=>item.id===edit && !item.replacedBy);
       if (edit && !selected) throw missing();
       const decisions=db.prepare(recent+' ORDER BY d.rowid DESC LIMIT 24').all(id);

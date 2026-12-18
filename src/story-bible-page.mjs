@@ -43,15 +43,58 @@ function editor(base,path,model) {
     </form></section>`;
 }
 
+export function carryFactPage(offer) {
+  const {project,fact,target,latest,reason}=offer;
+  const base=projectPath(project.id);
+  const path=base+'/bible';
+  const back=path+'#fact-'+fact.id;
+  const around=(label,neighbor)=>neighbor
+    ? `<details><summary>${e(label)}</summary><p>${e(neighbor.picture)}</p>${neighbor.notes?`<p>${e(neighbor.notes)}</p>`:''}</details>`
+    : e(label);
+  const shot=(title,place,item)=>`<div><h3>${title}</h3><p>${placeLabel(base,place)}</p>
+    <p>${e(item.intent)}</p>
+    <div class="muted">${around(item.before?'Before · '+item.before:'Opening shot',item.previous)}</div>
+    <div class="muted">${around(item.after?'After · '+item.after:'Last shot',item.next)}</div></div>`;
+  return layout('Review a story fact',`<div class="story-bible story-transfer">
+    <a class="back" href="${back}">← Story bible</a>
+    <h1>Does the fact still fit?</h1>
+    <p class="fact-kicker">${e(factTopics[fact.topic])} <span>${e(factMedia[fact.medium])}</span></p>
+    <h2>${e(fact.title)}</h2><p class="prose">${e(fact.direction)}</p>
+    <p><a href="${source(base,fact.decision)}">Read the accepted decision</a></p>
+    ${reason?`<section class="review"><h2>Check the shot first</h2><p>${e(reason)}</p>
+      <p>${placeLabel(base,fact.place)}</p><a href="${back}">Return to this fact</a></section>`:
+    `${offer.changes.length?`<p><strong>${e(offer.changes.join(" "))}</strong></p>`:""}
+    <div class="transfer-views">${shot('Original placement',fact.place,offer.source)}${shot('Latest placement',target,latest)}</div>
+    <section class="review"><h2>Still the same shot</h2>
+      <p class="prose">${e(latest.shot.picture)}</p>
+      ${latest.shot.notes?`<p>Sound or transition · ${e(latest.shot.notes)}</p>`:''}
+      <p>This shot kept its identity and details. Read the surrounding shots and check that this is still the right scene and story branch.</p>
+      <p>The original fact stays in place. This creates a separate entry for this version only. Reviews and approvals stay with the earlier cut.</p>
+      <form action="${path}/carry/${e(fact.id)}" method="post">
+        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <input type="hidden" name="token" value="${e(offer.token)}">
+        <label class="transfer-confirm"><input type="checkbox" required name="confirm" value="yes">
+          I want this fact on the latest placement for the same scene, branch and format (${e(factMedia[fact.medium])}).</label>
+        <div class="row"><button class="action">Keep on version ${latest.version}</button><a href="${back}">Leave it here</a></div>
+      </form>
+    </section>`}
+  </div>`,'studio');
+}
+
 function card(base,path,model,fact) {
   const live = model.version===model.latest;
   const scope = placeLabel(base,fact.place);
   const stale = fact.replacedBy;
+  const origin = model.origins?.get(fact.id);
+  const [kind,id,version] = fact.place.key.split('/');
+  const newer = kind==='board' && model.latestBoard?.get(id)>Number(version);
   return `<li class="fact-item" id="fact-${e(fact.id)}" data-medium="${e(fact.medium)}">
     <p class="fact-kicker">${e(factTopics[fact.topic])} <span>${e(factMedia[fact.medium])}</span></p>
     <h3>${e(fact.title)}</h3>
     <p class="prose">${e(fact.direction)}</p>
     <p class="fact-place">${scope}</p>
+    ${origin?`<p><a href="${path}?v=${e(origin.version)}#fact-${e(origin.id)}">Original fact · Bible v${e(origin.version)}</a></p>`:''}
+    ${live&&!stale&&newer?`<p><a href="${path}/carry/${e(fact.id)}">Compare with the latest shot</a></p>`:''}
     ${stale ? `<p><strong>${live?'Needs review':'Source later revised'}</strong> · <a href="${source(base,stale)}">Read the revision</a></p>` : ''}
     <div class="row fact-tools"><a href="${source(base,fact.decision)}">Source decision</a>
       ${live&&!stale?`<a href="${path}/check?medium=${fact.medium==='both'?(model.project.media==='game'?'play':'film'):fact.medium}&amp;target=${encodeURIComponent(storyTarget(fact.place))}">Check here</a>
