@@ -11,6 +11,7 @@ import { provisionalTransfer } from '../src/skill-handoff.mjs';
 import { choiceReview } from '../src/skill-choices.mjs';
 import { draftReview } from '../src/skill-drafts.mjs';
 import { releaseGuard } from '../src/skill-release.mjs';
+import { contributionReview } from '../src/skill-contributions.mjs';
 import { sourceReview } from '../src/skill-sources.mjs';
 import { findSpecialist, specialistConsultant } from '../src/specialist-roster.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -627,6 +628,50 @@ test('a problem that still happens never creates an extra image for release revi
     'What size should our public thumbnails be?', 'Which bitrate should the public trailer use?']){
     assert.equal(releaseGuard(role,q).format,undefined,q);
   }
+});
+
+test('a text specialist can propose the evidence to collect without claiming a run',async t=>{
+  const {calls,ask,thread}=await room(t);
+  const id='accessibility-qa-specialist';
+  const q='The region selector jumps to the wrong day. What would you contribute?';
+  const falseResult='I **tested** the region selector. It works on screen readers now.';
+  const proposal='Start at the same day on a fresh profile. Switch the region and record the first changed focus target. Repeat with a screen reader and note whether focus recovers.';
+  const reply=await ask(id,q,falseResult,proposal);
+  assert.equal(reply.answer,proposal);
+  assert.equal(calls.length,2);
+  assert.match(calls[0].messages[0].content,/Reproduce the barrier/u);
+  assert.doesNotMatch(calls[0].messages[0].content,/Propose an alternative way/u);
+  assert.match(calls[1].messages[0].content,/Give a proposal only/u);
+  assert.ok(!JSON.stringify(calls[1]).includes(falseResult));
+  assert.ok(!JSON.stringify(thread(id)).includes(falseResult));
+  assert.deepEqual(calls[0].messages[1],calls[1].messages[1]);
+  const designer='accessibility-specialist';
+  assert.equal((await ask(designer,q,'Show the selected day by combining a shape and a label.')).answer,'Show the selected day by combining a shape and a label.');
+  assert.match(calls[0].messages[0].content,/Propose an alternative way/u);
+  assert.doesNotMatch(calls[0].messages[0].content,/Reproduce the barrier/u);
+});
+
+test('role requests preserve drafts, evidence, custom forms and earlier checks',()=>{
+  const id=findSpecialist('test-engineer');
+  const q='Our last saved photo disappears after quitting. What would you contribute?';
+  const rule={guidance:'Retain the filename.',check:s=>s==='Discard it.'?'Keep it.':undefined,allowFirstCheck:false};
+  const check=contributionReview(id,q,rule);
+  assert.equal(check.allowFirstCheck,false);
+  assert.equal(check.check('Discard it.'),'Keep it.');
+  for(const s of ['I ran a check and found a repeatable failure.','We’ve verified the save.','It worked. Verified with invited guests.',
+    'New measurements were **observed** at frame 22.','I implemented the change.','I have already tested it.'])
+    assert.match(check.check(s),/Give a proposal only/u,s);
+  for(const s of ['I would try the saved file after quitting.','If I ran this on both targets, I would compare the filenames.','You said I tested it.',
+    'Ask the editor whether the saved file was verified on a phone.','The creator reported a failure. Retest the new version.'])
+    assert.equal(check.check(s),undefined,s);
+  const typed={...rule,format:{type:'object'}};
+  assert.equal(contributionReview(id,q,typed),typed);
+  for(const opt of [{limit:5},{guides:[{}]},{history:[{}]},{brief:'A different task'},{decisions:[{}]}])
+    assert.equal(contributionReview(id,q,rule,opt),rule);
+  for(const request of ['What did you test?','In your role, write a dialogue exchange.','From your role, give two options.',
+    'In your role, what is the first move? Answer in three words.'])
+    assert.equal(contributionReview(id,request,rule),rule);
+  assert.equal(contributionReview(findSpecialist('screenwriter'),q).check('I tested the camera, she says.'),undefined);
 });
 
 test('a missing date leaves the campaign and delivery questions with their own specialists',async t=>{

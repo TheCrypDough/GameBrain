@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { departmentNominees, findSpecialist } from './specialist-roster.mjs';
+import { asksForContribution } from './skill-contributions.mjs';
 import { assignmentAdvice, matchesRelatedCheck } from './skill-first-check-topics.mjs';
 
 // These seats have a different evidence boundary from conversations. They
@@ -93,7 +94,7 @@ export function rolePractice(roleId) {
 // purpose is part of the signed-off guide. Keep examples and other agents'
 // methods out of the prompt, including when the specialist is a team lead.
 function contribution(skill,question) {
-  if (!/\b(?:(?:in|from|for|within) your (?:own )?(?:role|department|discipline|field|part of the \w+|area of expertise)|your (?:contribution|first move|responsibility|specialty|perspective)|what (?:would|could|can|will) you (?:personally |actually )?(?:contribute|take on|deliver|bring to|take charge of))\b/iu.test(question))return '';
+  if (!asksForContribution(question))return '';
   const lead=departmentNominees(skill.roleId).length>0;
   return '\nStay within your role. '+skill.purpose+
     (lead?' Set the priority across your team. Say what evidence would change that decision.':
