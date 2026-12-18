@@ -36,6 +36,26 @@ const sync = {
     ['frames', 'Matching frames in the export', '108 198']
   ]
 };
+const deliverySheet = {
+  title:'Find where sound slips out of sync',
+  help:'Match three cues in order near the start, middle and end. Enter sound time minus picture time in milliseconds. Positive means late. You can also enter picture/sound clock readings for each cue, such as 1000/1020 for 20 ms late. Keep both clocks on the same timebase. For a first message, try “Compare sync in ms. Master 10 10 10. File 10 30 50.”',
+  examples:{
+    note:'Follow a tap at the start, middle and end. The master places each tap 10 ms after its flash except in the first example, where two taps lead the picture. Compare each file with its master, then each player with the file.',
+    sets:[
+      ['Intentional lead',{master:'-12 10 -5',file:'-12 10 -5',playerA:'-12 10 -5',playerB:'-12 10 -5'}],
+      ['Fixed delay',{master:'10 10 10',file:'45 45 45',playerA:'45 45 45',playerB:'45 45 45'}],
+      ['Growing offset',{master:'10 10 10',file:'10 30 50',playerA:'10 30 50',playerB:'10 30 50'}],
+      ['One cut',{master:'10 10 10',file:'10 -30 10',playerA:'10 -30 10',playerB:'10 -30 10'}],
+      ['One player',{master:'10 10 10',file:'10 10 10',playerA:'10 10 10',playerB:'10 30 50'}]
+    ]
+  },
+  fields: [
+    ['master','Approved cut · three offsets','10 10 10','Keep intentional timing in the master. A sound may deliberately lead the picture.'],
+    ['file','Encoded file · same cues','10 30 50','Use the timestamps in the file. A frame rate label cannot measure an offset.'],
+    ['playerA','Player A · optional','10 30 50','Measure the same file as played, using a common capture clock.'],
+    ['playerB','Player B · optional','10 30 50','Try a second independent player on the same file.']
+  ]
+};
 const starts = {
   title: 'Check the visit-to-start rate',
   help: 'Use one reporting window. Count a visit once and include only first starts linked to those visits. Blank means unknown.',
@@ -71,6 +91,7 @@ export function checkSheet(roleId) {
   if (roleId === 'editor') return edit;
   if (roleId === 'trailer-and-shorts-producer') return timingSheet;
   if (roleId === 'lip-sync-timing-specialist') return sync;
+  if (roleId === 'film-delivery-specialist') return deliverySheet;
   if (roleId === 'campaign-analyst') return starts;
   return replaySheet(roleId) ?? traceSheet(roleId);
 }
@@ -278,5 +299,101 @@ export function measureSkill(roleId, data) {
   if (spec === edit) return cueCheck(data);
   if (spec === timingSheet) return timingCheck(data);
   if (spec === sync) return syncCheck(data);
+  if (spec === deliverySheet) return compareDelivery(data);
   return startCheck(data);
+}
+
+// Keep signed microseconds until display. Player measurements describe
+// playback of the encoded file. An offset in the approved cut is intentional
+// for this comparison, even if the timing varies from one beat to the next.
+function compareDelivery(data) {
+  const parse=(row,name)=>{
+    const fields=String(row??'').trim().replaceAll('−','-').split(/\s+/u);
+    const clock=fields[0].includes('/');
+    const fail=`Check ${name}. Enter three offsets in ms or three picture/sound pairs. Use spaces between cues and up to three decimal places per reading.`;
+    demand(fields.length===3,fail);
+    const millis=text=>{
+      demand(/^[+-]?\d{1,9}(?:\.\d{1,3})?$/u.test(text),fail);
+      return Math.round(Number(text)*1000);
+    };
+    let picture=-Infinity,sound=-Infinity;
+    return fields.map(item=>{
+      if(!clock)return millis(item);
+      const pair=item.split('/');
+      demand(pair.length===2,fail);
+      const [p,s]=pair.map(millis);
+      demand(p>picture && s>sound,`Check cue order for ${name}. Picture and sound readings must each increase.`);
+      picture=p;
+      sound=s;
+      return s-p;
+    });
+  };
+  const master=parse(data.master,'the approved cut'),file=parse(data.file,'the encoded file');
+  const ms=values=>values.map(n=>(n>0?'+':'')+String(n/1000)).join('  ')+' ms';
+  const compare=(name,signals,reference,from)=>{
+    const values=signals.map((n,i)=>n-reference[i]);
+    const [a,b,c]=values;
+    const same=a===b && b===c;
+    const shape=same?(a===0?'match':'fixed shift'):(a<b && b<c || a>b && b>c)?'steady direction':'mixed changes';
+    return {name,values,shape,line:`${name} minus ${from} · ${ms(values)} · ${shape}`};
+  };
+  const encoded=compare('File',file,master,'master');
+  const players=[];
+  for (const [key,name] of [['playerA','Player A'],['playerB','Player B']]) {
+    if(data[key]?.trim())players.push(compare(name,parse(data[key],name),file,'file'));
+  }
+  const changed=players.filter(p=>p.shape!=='match');
+  const first=encoded.shape!=='match'?encoded:changed[0];
+  const basis=['Master · '+ms(master),'File · '+ms(file),encoded.line,...players.map(p=>p.line)].join('\n');
+  let headline='The three file offsets match the approved cut.';
+  let note='The sampled cues alone cannot prove the whole film is in sync.';
+  const disagreement=changed.length===2 && changed[0].values.some((n,i)=>n!==changed[1].values[i]);
+  if(first && first!==encoded && disagreement) {
+    headline='Both players depart from the file in different ways.';
+    note='Check each player and capture path separately before changing the file.';
+  } else if(first) {
+    const place=first===encoded?'In the encoded file':'In playback';
+    if(first.shape==='fixed shift'){
+      headline=`${place}, sound shifts ${Math.abs(first.values[0])/1000} ms ${first.values[0]>0?'later':'earlier'}.`;
+      note='Compare the first audio and video timestamps. Check a fixed delay before changing the playback rate.';
+    } else if(first.shape==='steady direction') {
+      headline=`${place}, the offset moves in one direction.`;
+      note='Possible drift. Check the presentation clocks, speed and sample rate. Measure another cue before assuming a rate error.';
+    } else {
+      headline=`${place}, the timing changes unevenly.`;
+      note='Check nearby cuts and ensure each mark identifies the same event. A single delay cannot account for all three values.';
+    }
+  }
+  if(first===encoded && changed.length)note+=' Playback also departs from the file. Isolate that change separately.';
+  if(players.length<2)note+=' Compare the same file in two players before assigning the cause.';
+  else if(changed.length===1)note+=' Only '+changed[0].name+' differs from the file. Recheck that playback and capture path.';
+  return {headline,basis,note,comparisons:[encoded,...players]};
+}
+
+
+// Act on one explicitly labelled measurement. Questions about causes,
+// follow-ups, uncertain units or additional work still go to the specialist.
+export function deliveryRequest(roleId, question) {
+  if(roleId!=='film-delivery-specialist'||question.length>640)return;
+  const parts=question.trim().split(/[;\n]+|\.(?=\s|$)/u).map(s=>s.trim()).filter(Boolean);
+  if(!/^(?:check|compare|measure) (?:sound |audio )?sync in (?:ms|milliseconds)$/iu.test(parts[0]))return;
+  const names={master:'master',file:'file','player a':'playerA','player b':'playerB'};
+  const values={master:'',file:'',playerA:'',playerB:''};
+  const used=new Set();
+  for(const part of parts.slice(1)){
+    const m=/^(master|file|player [ab])\s*:?\s+([+\-−.0-9/ \t]+)$/iu.exec(part);
+    if(!m || !m[2].trim())return;
+    const key=names[m[1].toLowerCase()];
+    if(used.has(key))return;
+    used.add(key);
+    values[key]=m[2].trim().replace(/[ \t]+/gu,' ');
+  }
+  if(!values.master||!values.file)return;
+  try{
+    const {headline,basis,note}=measureSkill(roleId,values);
+    return {answer:headline+'\n\n'+basis+'\n\n'+note,values};
+  }catch(error){
+    if(!(error instanceof RangeError))throw error;
+    return {answer:error.message};
+  }
 }

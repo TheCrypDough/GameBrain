@@ -198,6 +198,20 @@ For simple standalone questions like these, Studio preserves the named shots, a 
 
 **Draft a question** places text in an empty message box when conversations are available. An existing draft stays intact. Check the words before sending, including any pasted text. Stills and local paths stay out of the message. The producer can suggest another timing with the supplied order intact. For two approved shots without an assigned order, the producer can propose an opening and a split. The menu specialist can choose a pressure test and defer a nonurgent hint. These are private planning suggestions. Preview values are temporary and leave the project and the original media untouched.
 
+### Find a sync change before retiming the film
+
+In **Team → Film Delivery Specialist**, open **Find where sound slips out of sync**. **Try an example → Growing offset** starts with a flash and tap that belong 10 milliseconds apart. The encoded file adds 0 ms at the start, 20 ms in the middle and 40 ms at the end. Both players agree with the file. Check the export clocks before moving the track. Now choose **One player**. The file matches the master. Inspect the second player and its capture setup.
+
+Choose **File vs cut** or a player against the file. Select **Hear timing** to hear a pair of taps for each cue. The low tap is the reference. If the higher tap comes first, the changed sound is early. A chord means the timings coincide. Select **Hear gaps at 5×** to magnify a small difference. The numbers stay at their measured values. For gaps over 400 ms, read the offsets directly. The demonstration synthesizes both taps in one audio buffer. It cannot measure device latency.
+
+Use **Clear fields** for your own test. Choose three unmistakable actions with short sounds. Measure the same actions in the approved cut, the encoded file and, if available, playback of that exact file. At each mark subtract the picture time from the sound time in milliseconds. A negative offset means early sound. A row can instead contain three picture/sound pairs such as `250/260 1000/1010 1750/1760`. Use one timebase per recording. Check the accuracy of your capture setup before acting on small differences.
+
+You can also start a private conversation with this message.
+
+> Compare sync in ms. Master 10 10 10. File 10 30 50. Player A 10 30 50. Player B 10 30 50.
+
+On a first request without saved direction, a brief, attached guides or a length limit, Studio can compute this comparison directly. Choose **Check or change these numbers** to try a correction locally. For a follow-up, ask what other evidence would distinguish a bad cut from a capture problem. This check uses your readings. It cannot inspect media or verify delivery.
+
 ### Protect a player or viewer report
 
 Start a private message to the **Community Lead** with *Player report* or *Viewer report*. For example, *Player report. People lose control after skipping a scene. What should we give QA?* Leave out personal details, links and raw clips. Studio keeps your original message in the private project and its backups.

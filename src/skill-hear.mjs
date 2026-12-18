@@ -91,3 +91,107 @@ export function bellListening(box,data) {
   box.replaceChildren(buttons,output);
   return ()=>{stop(); output.textContent=prompt;};
 }
+
+// Three fixed one-second windows. The lower sound marks the reference and
+// the higher sound marks the difference. Render both into one buffer so the
+// comparison is independent of timers, screen refresh and output latency.
+const cueRate=48000;
+export function cueComparison(offsets,scale=1) {
+  if(![1,5].includes(scale) || !Array.isArray(offsets) || offsets.length!==3 ||
+      !Array.from(offsets).every(n=>Number.isSafeInteger(n)&&Math.abs(n)*scale<=400000)) {
+    throw new RangeError('Keep the illustrated difference within 400 ms per cue.');
+  }
+  const clip=new Float32Array(3*cueRate);
+  function tap(at,freq) {
+    const length=cueRate*.055;
+    for(let i=0;i<length;i++){
+      const t=i/cueRate;
+      const envelope=Math.min(1,i/48)*Math.exp(-100*t)*(1-i/length);
+      const phase=2*Math.PI*freq*t;
+      clip[at+i]+=.21*envelope*(Math.sin(phase)+.2*Math.sin(2.72*phase));
+    }
+  }
+  for(const [i,n] of offsets.entries()){
+    const center=(i+.5)*cueRate;
+    tap(center,420);
+    tap(center+Math.round(n*scale*cueRate/1e6),1180);
+  }
+  return clip;
+}
+
+export function deliveryListening(box,comparisons) {
+  const add=(tag,text)=>{
+    const node=document.createElement(tag);
+    node.textContent=text;
+    return node;
+  };
+  const guide=add('p','Listen to three pairs of taps, one per cue. The low tap marks the reference. A higher tap before it means earlier sound, after it means later sound. A match sounds like a single chord.');
+  const row=add('div','');
+  row.className='row';
+  const select=add('select','');
+  select.setAttribute('aria-label','Compare timing');
+  const output=add('p','');
+  output.setAttribute('role','status');
+  for(const [i,item] of comparisons.entries()){
+    const option=add('option',i?item.name+' vs file':'File vs cut');
+    option.value=String(i);
+    select.append(option);
+  }
+  row.append(select);
+  let active;
+  const buttons=[];
+  const current=()=>comparisons[select.selectedIndex];
+  function stop(){
+    const last=active;
+    active=undefined;
+    if(last)last.context.close().catch(()=>{});
+    const item=current();
+    for(const [button,scale] of buttons){
+      button.textContent=button.dataset.title;
+      button.disabled=item.values.some(n=>Math.abs(n)*scale>400000) ||
+        (scale===5 && item.values.every(n=>!n));
+    }
+    output.textContent=item.line+'.'+(buttons[0][0].disabled?
+      ' A difference exceeds 400 ms. Use the numbers to compare these cues.':'');
+  }
+  async function listen(button,scale){
+    const pause=active?.button===button;
+    stop();
+    if(pause)return;
+    const item=current();
+    let run;
+    try{
+      const samples=cueComparison(item.values,scale);
+      const context=new AudioContext();
+      active=run={context,button};
+      button.textContent='Stop listening';
+      output.textContent=scale===1?'Playing the measured differences.':'Playing gaps five times wider. The numbers stay at their measured values.';
+      await context.resume();
+      if(active!==run)return;
+      const buffer=context.createBuffer(1,samples.length,cueRate);
+      buffer.copyToChannel(samples,0);
+      const source=context.createBufferSource();
+      source.buffer=buffer;
+      source.connect(context.destination);
+      source.onended=()=>{if(active===run)stop();};
+      source.start();
+    }catch{
+      if(run && active!==run)return;
+      stop();
+      output.textContent='Playback unavailable. '+item.line+'.';
+    }
+  }
+  for (const [scale,title] of [[1,'Hear timing'],[5,'Hear gaps at 5×']]){
+    const button=add('button',title);
+    button.type='button';
+    button.className='quiet';
+    button.dataset.title=title;
+    button.addEventListener('click',()=>listen(button,scale));
+    row.append(button);
+    buttons.push([button,scale]);
+  }
+  select.addEventListener('change',stop);
+  box.replaceChildren(guide,row,output);
+  stop();
+  return stop;
+}

@@ -3108,6 +3108,8 @@ For example, enter **48 72** as the earlier shot lengths, then **60**, **36** an
 
 In a new private conversation the selected local model can pick values from a matching question in English. Studio does the arithmetic. Choose **Check or change these numbers** to inspect what it read. Correct any mismatch before using the result. Equipment and crafting replies use clearly marked examples. Type your actual values in the worksheet. A missing link between a visit and a start leaves the rate unknown. Short replies and camera boards use their own formats.
 
+The [Film Delivery Specialist](specialist-roster.md#find-a-sync-change-before-retiming-the-film) traces sound through the approved cut, encoded file and two players. Try **Growing offset**. Select **File vs cut** and **Hear gaps at 5×**. The higher tap starts alongside the lower one and falls behind on later cues. Switch to **Player A vs file** to hear what a match sounds like. In a new private conversation without attached direction, Studio can also compare three explicitly labelled sync readings per row directly. Playback illustrates the measurements you enter.
+
 Changes to a worksheet stay on this page. They send no message, spend no credits and leave saved replies alone.
 
 #### Board one moment for film and play

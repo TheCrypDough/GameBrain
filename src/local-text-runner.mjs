@@ -1,4 +1,5 @@
 import { footageReview, frameRequest } from './skill-footage.mjs';
+import { deliveryRequest } from './skill-checks.mjs';
 import { provisionalTransfer } from './skill-handoff.mjs';
 import { screenReview } from './skill-screen.mjs';
 import { briefReview } from './skill-briefs.mjs';
@@ -272,6 +273,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         !context.history?.length && !context.decisions?.length) {
       const cut = frameRequest(role.id, input.context.instructions);
       if (cut) return { status:'completed', answer:cut.answer, data:{ skillInputs:cut.values } };
+      const delivery = deliveryRequest(role.id, input.context.instructions);
+      if (delivery) return { status:'completed', answer:delivery.answer,
+        ...(delivery.values && { data:{ skillInputs:delivery.values } }) };
     }
     const baseReview = method && consultation && !board
       ? ruleReview(role.id,input.context.instructions,context) ??
