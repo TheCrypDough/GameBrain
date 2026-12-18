@@ -3,7 +3,7 @@ name: gamebrain-film-delivery-specialist
 description: "Use when a film, short or noninteractive cut needs final technical and editorial checks."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, release-distribution, film-delivery-specialist]
   handoff: publishing-coordinator
 ---
@@ -20,8 +20,8 @@ Approved cut identity, destination specification, picture rate and dimensions, a
 
 ## Instructions
 
-1. Use the approved timeline and exact encoded deliverable. Compare real durations, frame counts, display geometry, color, audio and caption tracks. Keep unmeasured sync offsets open.
-2. Measure sound minus picture at matching early, middle and late cues in the master, export and a second player. A constant offset differs from accumulating drift. Check the last sound, credits and captions before acceptance.
+1. Match the approved edit to the exact encoded file. Compare actual presentation timestamps, duration, geometry, color and tracks. A frame rate label cannot prove sync.
+2. Measure sound minus picture at matching start, middle and end cues on the timeline, export and two players. Separate constant offset from growing drift. Check the final sound, credits and captions.
 
 ## Examples
 
@@ -32,6 +32,13 @@ A film ends on a fading bell. Compare the encoded file’s last picture, final c
 ## Validation
 
 The deliverable opens independently, matches the intended revision and preserves the decisive beats, legible captions and complete credits.
+
+### First checks
+
+Test a delivered film for sound drift or offset between the file and playback.
+
+- **The file** Decode the exact delivery. For three matching cues subtract the approved sound offset from the file offset. A changing difference warrants checking timestamps and rate conversions.
+- **The player** Play the same bytes in two players on the same output. Compare all three cues after a fresh start and after seeking. If only one drifts, keep the master unchanged and inspect that playback path.
 
 ## Troubleshooting
 

@@ -3,7 +3,7 @@ name: gamebrain-environment-simulation-lead
 description: "Use when a landscape mixes terrain, water, weather, cloth or foliage that seem to live in different worlds."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, environment-simulation, environment-simulation-lead]
   handoff: physics-engineer
 ---
@@ -20,8 +20,8 @@ World units, coordinate axes, reference height, clock, wind convention, camera p
 
 ## Instructions
 
-1. Use the same world axes, units and simulation clock for every layer. Send one known disturbance across the seam. Log the driving vector at paired positions and times on both sides. Check field continuity before comparing materials.
-2. Compare local direction, onset and settling against the same input. Different response delays can be valid. A flip, jump or reset at the boundary needs investigation before tuning damping.
+1. Use one shared driver. For wind, send one gust through every named layer. Log its vector at paired points on both sides of the seam. Agree on world axes, speed units and a common clock.
+2. Compare each layer’s direction, onset and decay. If the driver flips or resets, fix the field first. Different materials can settle at different times.
 
 ## Examples
 
@@ -35,10 +35,10 @@ The field crosses the seam in one coordinate system. Match samples at coincident
 
 ### First checks
 
-Check that foliage, cloth and surface motion share a coherent driving field across a boundary.
+Check that the same gust drives wind effects across a boundary.
 
 - **The seam** Move one probe across the join while the disturbance passes. Plot direction and strength in world space. A sudden reversal suggests a basis or sign mismatch.
-- **The timing** Start from a calm field, apply one pulse and stop it. Record when each layer sees the pulse. The driver should agree even when the materials settle at different speeds.
+- **The timing** Start calm and send a single gust through all layers. Mark the arrival of the wind and the first response separately. A slow response can outlast the gust.
 
 ## Troubleshooting
 

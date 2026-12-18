@@ -3,7 +3,7 @@ name: gamebrain-art-assets-lead
 description: "Use when coordinating illustrators, modelers and material artists around a shared silhouette, scale and visual approval target."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, art-assets, art-assets-lead]
   handoff: asset-librarian
 ---
@@ -20,8 +20,8 @@ Approved visual anchors, closest view, motion, target medium and available sourc
 
 ## Instructions
 
-1. Use only supplied dimensions and budgets. Request missing limits. Mark the one feature that must read first at the smallest required size. Give each contributor a separate silhouette or mask to return at that scale.
-2. Put both returns on a contact sheet in the intended composition. Ask an unbriefed viewer to identify them. Name what to change if the shape fails before adding material, color or detail.
+1. Agree which feature must read first and request missing size limits. Ask Illustration for a flat silhouette and 3D for a view of the blocked-out mesh at the same angle.
+2. Match crop, size and background in a blind comparison at the smallest intended scale. Ask viewers what they see. Fix the outline before adding detail.
 
 ## Examples
 

@@ -3,7 +3,7 @@ name: gamebrain-rendering-and-shader-specialist
 description: "Use when a shader pass, sampling method or material changes cost or breaks appearance at the target resolution."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, technical-art, rendering-and-shader-specialist]
   handoff: performance-qa-specialist
 ---
@@ -20,8 +20,8 @@ Target renderer and version, resolution, repeatable view, hardware, baseline and
 
 ## Instructions
 
-1. Record a baseline on the affected hardware. Keep the same camera path, light, scale, seed and resolution. Compare a constant roughness, a flat normal map, a filter change and a temporal sampling change in separate replays.
-2. Restore the baseline between runs. Compare the first unstable highlight across frames and against the reference device. A change that suppresses the symptom identifies a contributor to test further.
+1. Record a baseline on the affected hardware. Keep the same camera path, light, scale, seed and resolution. Test separately with flat normals, fixed roughness, a new filter, different temporal sampling and reflections off.
+2. Restore the baseline between runs. Compare the first unstable highlight across frames and on a reference device if available. A change that suppresses the symptom identifies a contributor to test further.
 
 ## Examples
 
@@ -35,7 +35,7 @@ Tie every observation to a single changed setting on a named device. Leave cause
 
 ### First checks
 
-Isolate a moving surface shimmer that differs across devices.
+Isolate moving shimmer in surface detail or reflections.
 
 - **Fine surface detail** Compare one copy with the fine normal layer flattened. If that alone quiets the sparkle, check normal filtering at the problem distance.
 - **The sampling history** Repeat the camera move with only temporal accumulation changed. If the glint trails across frames, inspect the motion data and history rejection.

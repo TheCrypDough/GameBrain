@@ -3,7 +3,7 @@ name: gamebrain-weather-systems-specialist
 description: "Use when a storm, fog bank or change of light must develop consistently through a playable route or sequence."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, environment-simulation, weather-systems-specialist]
   handoff: wind-systems-specialist
 ---
@@ -20,8 +20,8 @@ Starting and ending conditions, clock, shot or route, shelter locations, visibil
 
 ## Instructions
 
-1. Set onset, peak, clearance and lingering changes for wind, precipitation, visibility, wetness and sound. Separate instantaneous cues from accumulated effects.
-2. Replay entry into shelter, exit and return after a time jump. Compare the same landmarks, ground response and accessible navigation cues at each stage.
+1. Time wind, sky, precipitation and sound separately. Accumulate surface wetness while rain falls. Let it drain and dry gradually after rain ends, independently of cloud cover.
+2. Compare one landmark at peak, clearing and later. Test shelter and return after a time jump. Check visibility and any navigation cues.
 
 ## Examples
 

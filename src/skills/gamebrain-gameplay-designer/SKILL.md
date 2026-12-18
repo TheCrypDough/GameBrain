@@ -3,7 +3,7 @@ name: gamebrain-gameplay-designer
 description: "Use when shaping the feedback, timing and retry loop that connect a player’s input to an earned outcome."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, game-systems, gameplay-designer]
   handoff: playability-specialist
 ---
@@ -20,8 +20,8 @@ A playable verb, a target, the starting state, the success condition, a cost of 
 
 ## Instructions
 
-1. Keep the shared signal intact. Offer a hint before the required action. Distinguish it clearly from the earned effect, which stays hidden until success.
-2. Show the required action, its opposite and a retry. Explain exactly what stops when the condition ends. On a fresh attempt restore the hint and let the player earn the effect again.
+1. Give a hint before the required action. Use motion, shape or sound if words are out. Show a distinct response to the opposite behavior. Reserve the earned effect for success.
+2. Name what stops on interruption. Let the player try again without a restart. Watch a newcomer discover the rule twice without coaching.
 3. For fixed film and play cues, use this direction instead. Name the clue everyone gets first. Offer a separate optional discovery for the player. The original clue must still work for a player who never acts.
 
 ## Examples
@@ -32,7 +32,7 @@ While the ferryman moves, a seabird tracks him from its post. At rest it hops ab
 
 ## Validation
 
-Compare the same action on both attempts. It must still work on retry. Waiting never triggers a gated reveal. A learner can notice the hint without already succeeding.
+If the rule is stillness, compare a stop with continued movement. For other rules, waiting alone must never trigger a reveal.
 
 ## Troubleshooting
 

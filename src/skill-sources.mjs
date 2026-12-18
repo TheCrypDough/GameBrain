@@ -31,12 +31,27 @@ const directClaims = [
 ];
 const titleClaim = /\b(?:author|attribution|reference|source|item|title|creator|checked on|date checked|license|publisher)\s*:\s*[^\n]+/giu;
 const credit = /\b(?:created|authored|published|released|made|directed|written|maintained|designed|uploaded)\s+by\s+[\p{L}\p{N}_-]+/giu;
+const rightsConclusion=/\b(?:violates?|illegal|unauthori[sz]ed|infring\w*|prohibited|forbidden|(?:you|we) (?:may|can) (?:share|sell|distribute|include|use)|(?:use|sharing|redistribution) is (?:not )?(?:allowed|permitted)|(?:terms|licen[cs]e) (?:do(?:es)? not )?(?:permit\w*|allow\w*))\b/iu;
 const firsthand = /\b(?:I|we)\s+(?:have\s+)?(?:visited|downloaded|verified|browsed|inspected|tested|ran|confirmed|reviewed|watched|found)\b/iu;
 
 // A reviewed film, running build and authorized send are independent.
 // Release advice can identify the next check. It cannot grant distribution.
 const claim = /\b(?:(?:you|we)\s+(?:can|may|should)\s+(?:now\s+)?(?:send|share|publish|ship|distribute|release)|(?:is|are|already|was|has been)\s+(?:already\s+)?(?:verified|approved|cleared|authorized|ready to (?:share|send|publish|ship)|tested and approved)|approved for (?:release|distribution|sharing)|(?:go ahead|proceed) (?:and|with)|permission (?:is )?granted)\b/iu;
 const asserting = /\b(?:decided|meets? (?:all )?(?:quality|certification) standards|passed (?:review|certification|qa)|can be (?:sent|distributed|released)|can distribute)\b/iu;
+// If the model twice confuses review with permission, still give the
+// creator the right private check for each kind of work they mentioned.
+// Only fixed labels go into the fallback, never a file name or a URL.
+function releaseChecks(question) {
+  const next=[];
+  if(/\b(?:web|browser|webgl|html5)\b/iu.test(question))
+    next.push('Browser · Have QA open the exact build with a fresh private session and try the first interaction.');
+  if(/\b(?:installer\w*|package\w*|desktop|windows|linux|macos)\b/iu.test(question))
+    next.push('Package · Have QA check the exact download, clean install and first launch on its target.');
+  if(/\b(?:films?|movies?|videos?|trailers?|cuts?)\b/iu.test(question))
+    next.push('Film · Have the editor match the exact file to its playback record, including sound and captions.');
+  return next.length?'\n\n'+next.join('\n')+'\n\n':' ';
+}
+
 function releaseReview(question) {
   const played = /\b(?:passed (?:the )?playback|playback (?:passed|worked))\b/iu.test(question);
   const reversal = /\b(?:failed playback|playback (?:failed|was not tested|unverified)|(?:did not|didn['’]t|has not) pass playback|no playback proof)\b/iu;
@@ -50,7 +65,7 @@ function releaseReview(question) {
     guidance:'Prepare a checklist. Treat unreported tests as unknown. Use only the reported facts. A private, reviewed or working item alone does not establish permission. Avoid a send decision.'+preserve,
     check,
     allowFirstCheck:!played && !/\b(?:playback|screening|recipients?|access|invites?|can we|who may|send|share)\b/iu.test(question),
-    fallback:'I couldn’t verify a send decision.'+preserve+' For each exact file, check the recipient and the creator’s permission separately from review. Confirm the playback or launch evidence matches that file. Keep any item missing a check private.'
+    fallback:'I couldn’t verify a send decision.'+preserve+releaseChecks(question)+'For each exact file, check the recipient and the creator’s permission separately from review. Confirm the playback or launch evidence matches that file. Keep any item missing a check private.'
   };
 }
 
@@ -141,6 +156,8 @@ export function sourceReview(role, question, guides = [], limit, context={}) {
     if (earth && (!/\b(?:independent\w*|separate\w*|licen[cs]\w*|3DEP)\b/iu.test(answer) ||
         /\b(?:extract\w*|capture\w*|download\w*|reconstruct\w*|trac(?:e|ing)|public(?:ly)? licensed)\b/iu.test(answer)))
       return 'Choose independent sources. Keep Google Earth for viewing and use separate licensed data for terrain.';
+    if (role.id==='asset-rights-specialist' && rightsConclusion.test(answer))
+      return 'Leave disputed uses on hold. Ask for separate evidence for distribution in a finished work and distribution of the raw files. Omit legal conclusions.';
     if (firsthand.test(answer)) return 'Describe a proposed check. You did not run a test, view media or visit a site.';
     if (references.some(pat=>unsupported(answer,pat))) return 'Drop unsupplied links, release numbers and dates. Say which source to request and how to test the claim.';
     if (focus && [titleClaim,credit,...directClaims].some(pat=>unsupported(answer,pat))) {

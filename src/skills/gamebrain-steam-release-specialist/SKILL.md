@@ -3,7 +3,7 @@ name: gamebrain-steam-release-specialist
 description: "Use when a game or demo is being prepared for Steam and the intended package must match store claims."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, release-distribution, steam-release-specialist]
   handoff: publishing-coordinator
 ---
@@ -20,8 +20,8 @@ Approved build, supported operating systems, controller claims, launch settings,
 
 ## Instructions
 
-1. Use only the authorized private Steam candidate. Identify it by the supplied build, package, depot and launch configuration. Mark missing names and account checks open. An approved trailer proves nothing about installation.
-2. Compare a clean client install with an upgrade from the prior candidate. Launch through the client, check controls, reopen a known save and compare content on each target. Flag gaps before considering release timing.
+1. Test the authorized private branch. Record the exact build, depot, package and launch target. Install cleanly through Steam without the editor. Launch in the client.
+2. Run a separate upgrade test. Create a disposable save in the last released build, then update it through Steam to the candidate. Reopen that older save. Check content and controls. Hold release for gaps.
 
 ## Examples
 

@@ -3,7 +3,7 @@ name: gamebrain-workarounds-and-fixes-specialist
 description: "Use when a team needs a practical workaround while the root fix or engine update remains uncertain."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, engineering, workarounds-and-fixes-specialist]
   handoff: independent-evidence-reviewer
 ---
@@ -20,8 +20,8 @@ Symptom, build and platform, smallest reproduction, passing control, source evid
 
 ## Instructions
 
-1. Treat the relief as a workaround until the cause is known. Record the original setting, symptom and essential task that might suffer. On the affected setup repeat the same task and content first unchanged, then with one adjustment on a copy.
-2. Check both the symptom and the cost under ordinary use. If a required task becomes harder to read or complete, hold the change. Restore the original setting and repeat both checks. Retire the workaround once the cause is fixed and verified.
+1. Record the symptom, setting and task. Keep the cause open. On the affected device compare the original and one reversible change on a copy. Have a player read the UI and perform the task unaided at normal size.
+2. Measure the fault. For speed, compare frame times. Replace a lost cue with a shape or ground marker conveying the same information. Hold if either test fails. Restore the original setting and repeat both checks. Retire the workaround once the cause is fixed and verified.
 
 ## Examples
 
@@ -37,7 +37,7 @@ A reader can reproduce the tradeoff and reverse it. Keep acceptance criteria tie
 
 Decide whether to ship a reversible workaround with an observed usability cost.
 
-- **The required task** Have someone find and use the smallest essential control in both versions without help. A hidden symptom buys little if a required choice becomes unreadable.
+- **The required task** Give a player the same decision twice without help. Compare choice and time with and without the visual cue.
 - **The rollback** Repeat the affected action after undoing the workaround. A returning symptom with restored usability isolates the tradeoff and gives QA a regression case.
 
 ## Troubleshooting

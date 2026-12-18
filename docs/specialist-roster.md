@@ -85,7 +85,7 @@ In **Team → Compare two roles**, start with Audience Researcher and Player Res
 
 Use **Compare by problem** to see both jobs on the same example. For **A latecomer claims a raid prize**, the MMORPG Specialist sets eligibility. The Multiplayer Engineer checks that a retry never pays twice. For **One actor must miss a handoff**, the Screenwriter motivates the distraction and the Film Director checks sightlines. Choose any pair manually to compare other jobs. Opening a comparison leaves the lineup, search and brief alone.
 
-Each skill has a **Try it** case. Decide what you would do first, then open **See one approach**. The [Editor’s practice case](../src/skills/gamebrain-editor/references/practice.md) moves the reaction by six frames and leaves the sound fixed. Searching the directory also finds case titles. You can read all 173 cases offline. Search, side-by-side comparison and lineup editing use JavaScript.
+Each skill has a **Try it** case. Decide what you would do first, then open **Example**. The [Editor’s practice case](../src/skills/gamebrain-editor/references/practice.md) moves the reaction by six frames and leaves the sound fixed. Searching the directory also finds case titles. You can read all 173 cases offline. Search, side-by-side comparison and lineup editing use JavaScript.
 
 In a private project conversation with planning enabled, **Prepare a practice question** puts the setup in an empty message. You can change it or clear it. Studio sends nothing until you choose the usual action in the composer. A sent question becomes part of that project’s private conversation. A draft in progress or a selected storyboard decision stays intact. The worked answer stays outside the request.
 
@@ -101,9 +101,17 @@ Edition 1.1.1 revises the [MMORPG Specialist](../src/skills/gamebrain-mmorpg-spe
 
 Edition 1.2.0 revises 79 of the 173 guides. Open **Installed skill** to see the version for a particular person. A new request uses the current edition. A pending request tied to a changed guide needs a fresh question. Saved answers keep their original wording.
 
-In 44 guides, **Two ways to start** gives the specialist two possible first checks. For example, ask the [Makeup Designer](../src/skills/gamebrain-makeup-designer/SKILL.md) why a mark on an actor’s cheek changes sides in a close shot and disappears under a blue lamp. A mirrored preview can explain the change of side. To check visibility, hold the pose and exposure steady and compare neutral light with the light used in the scene. Use both if you see both problems.
+In 56 guides, **Two ways to start** gives the specialist two possible first checks. For example, ask the [Makeup Designer](../src/skills/gamebrain-makeup-designer/SKILL.md) why a mark on an actor’s cheek changes sides in a close shot and disappears under a blue lamp. A mirrored preview can explain the change of side. To check visibility, hold the pose and exposure steady and compare neutral light with the light used in the scene. Use both if you see both problems.
 
 A matching first question can get **First check** followed by the selected test and the specialist’s method. The model chooses whether to use a test or answer separately. A suggested test has not been run. Ask a follow-up with your observations to discuss the actual result. A conversation with a project brief, saved decisions, attached guides, earlier exchanges or an explicit word limit keeps the regular reply path for these tests.
+
+Edition 1.2.1 changes 34 guides across game design, art, engineering, film, marketing and release. For a game where staying still is the action, ask the Gameplay Designer how a newcomer can discover the rule without words. For a shared world, ask the Environment & Simulation Lead to compare the same wind change on both sides of a tile boundary. A shared input can produce different settling times in leaves, fabric and water.
+
+Twelve more roles have first checks. For example, the Film Delivery Specialist can help separate an error in a file from drift in one player. The Rigging Specialist now uses the affected joint for any contact point, including a planted foot.
+
+The Controls Designer, Rendering and Shader Specialist, Cloth and Deformation Specialist, Color Gradients Specialist, Environment & Simulation Lead, City Generation Specialist, UI/UX & Accessibility Lead, Steam Release Specialist, iOS Release Specialist and Film Delivery Specialist now offer related reading under **Try it**. The links open on request in the private conversation. The offline copy keeps the exercise and example and uses no external links. Check the version and target before applying an example.
+
+In a fresh question the 2D Artist can distinguish a painted outline from an outline for the answer. The Audio & Performance Lead can interpret A/B as a listening comparison. An explicit format request, prior conversation, saved decisions or an attached guide still takes priority over a prepared test.
 
 ### Drafting and auditioning
 

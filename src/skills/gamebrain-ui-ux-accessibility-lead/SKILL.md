@@ -3,7 +3,7 @@ name: gamebrain-ui-ux-accessibility-lead
 description: "Use when assigning the same interaction to design and accessibility testing across touch, keyboard, controller or assistive input."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, ui-ux-accessibility, ui-ux-accessibility-lead]
   handoff: accessibility-qa-specialist
 ---
@@ -20,8 +20,8 @@ The decision a user must make, design mockups, required input modes, smallest su
 
 ## Instructions
 
-1. Assign Design an operable control and persistent contrasting backing at the hardest transition. Keep the action, time window and alternative input routes available. State who checks each change.
-2. Give QA a timed replay on the brightest and darkest frames with every requested input. Record discovery, activation and recovery. Return the design if anyone loses the action before the window closes.
+1. Design owns visibility and operation. Keep a contrasting backing through the hardest transition. Preserve the full action window and every input path.
+2. Give QA a timed replay at peak brightness and darkest frame. Test each requested input separately. Can a newcomer find, activate and recover before the action expires?
 
 ## Examples
 
@@ -32,6 +32,13 @@ For a skip control over a white fade, give Design a solid backing and a persiste
 ## Validation
 
 Each path reaches the same meaningful result, announces changes appropriately and offers a reachable escape without discarding work.
+
+### First checks
+
+Test a visible hint through a fade with touch and controller input.
+
+- **The hardest frame** Stop on the frame where the background most closely matches the hint. Compare a contrasting backing there, then replay at full speed to check the opportunity to act.
+- **The last usable moment** Try each input near the end of the window. Can the player finish the action once and recover control in the expected place?
 
 ## Troubleshooting
 

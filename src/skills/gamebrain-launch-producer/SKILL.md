@@ -3,7 +3,7 @@ name: gamebrain-launch-producer
 description: "Use when a campaign needs a sequence of deliverables from first reveal to post-release learning."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, marketing-audience, launch-producer]
   handoff: marketing-audience-lead
 ---
@@ -20,8 +20,8 @@ Target audience, tentative window, available builds or footage, clearances, cont
 
 ## Instructions
 
-1. Prepare only already approved material in private. Give an owner and a readiness check for each item. Assign engineering the smallest reliable reproduction of a blocker and QA the same path on the exact repaired build.
-2. Hold affected claims and release dates until the fix and regression checks pass. Keep a private fallback if the issue persists. Order the work by dependency. Leave unconfirmed dates and unapproved assets out.
+1. Prepare only already approved material in private. Give an owner and a readiness check for each item. Engineering records the fault. QA repeats the failing path on the fix. For links, test the file and access as the intended viewer.
+2. Hold affected claims and release dates until the fix and regression checks pass. Keep a private fallback. Only the creator can approve the exact file and destination. Leave drafts unscheduled.
 
 ## Examples
 
@@ -35,10 +35,10 @@ Every release claim points to reviewed evidence on the right revision. A delayed
 
 ### First checks
 
-Plan private launch preparation with an approved teaser while a defect blocks release.
+Prepare an approved trailer privately while a defect blocks release.
 
-- **The failing path** Have engineering record the failing path and conditions. QA replays the same path plus a nearby case on the fixed revision. Marketing can prepare the approved teaser privately in parallel.
-- **A private package** Give marketing the approved teaser and a checklist of supported claims. Leave the release date and demo link out. Have QA return the tested build identity and replay evidence.
+- **The failing path** Have engineering record the failing path and conditions. QA replays the same path plus a nearby case on the fixed revision. Marketing can prepare the approved material privately in parallel.
+- **A private package** Give marketing the approved file and a checklist of supported claims. Leave the release date and demo link out. Have QA return the tested revision and replay evidence.
 
 ## Troubleshooting
 

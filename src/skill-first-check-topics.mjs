@@ -2,6 +2,71 @@
 // one familiar noun is insufficient. These groups only decide whether to offer
 // a test. The specialist can still request a custom answer.
 const topics=new Map([
+  ['controls-designer',[
+    /\b(?:simultaneous\w*|together|same (?:tick|frame|update)|both|conflict\w*|at once)\b/iu,
+    /\b(?:sticks?|buttons?|press\w*|flick\w*|binding\w*|inputs?)\b/iu,
+    /\b(?:accident\w*|unwanted|wrong|inadvertent\w*|unintended|fire\w*|trigger\w*|quick use|misfire\w*)\b/iu
+  ]],
+  ['map-designer',[
+    /\b(?:map\w*|waypoint\w*|marker\w*|icon\w*|objectives?|navigation|mini-?map\w*)\b/iu,
+    /\b(?:decks?|floors?|levels?|stor(?:e?ys?|ies)|upstairs|downstairs|above|below|vertical\w*)\b/iu,
+    /\b(?:wrong|same|shar\w*|confus\w*|overlap\w*|mislead\w*|other|different|stack\w*)\b/iu
+  ]],
+  ['encounter-designer',[
+    /\b(?:threat\w*|opponents?|foe\w*|pursuer\w*|enemies|enemy|attack\w*|danger\w*)\b/iu,
+    /\b(?:miss\w*|never|before|at once|together|overwhelm\w*|too late|in time|cannot see|can.t see)\b/iu,
+    /\b(?:second|both|several|two|multiple|another|last)\b/iu
+  ]],
+  ['color-gradients-specialist',[
+    /\b(?:bands?|banding|strip\w*|posteriz\w*|gradient\w*|steps?|blocky)\b/iu,
+    /\b(?:master|original|working|smooth\w*|uncompressed|source)\b/iu,
+    /\b(?:game\w*|import\w*|texture\w*|engine\w*)\b/iu,
+    /\b(?:film\w*|movie\w*|video\w*|encod\w*|render\w*)\b/iu
+  ]],
+  ['cloth-and-deformation-specialist',[
+    /\b(?:cloth\w*|garment\w*|sleeves?|skirts?|capes?|coats?|dresses|dress|jackets?|trousers|shirts?)\b/iu,
+    /\b(?:colli\w*|intersect\w*|penetrat\w*|through|clip\w*|overlap\w*)\b/iu,
+    /\b(?:bak\w*|simulat\w*|solver\w*|moving|motion|pose\w*)\b/iu
+  ]],
+  ['casting-director',[
+    /\b(?:audition\w*|casting|volunteers?|performers?|readers?|actors?|candidates?)\b/iu,
+    /\b(?:two|both|compar\w*|same|fair\w*|equal\w*|match\w*)\b/iu,
+    /\b(?:line\w*|words?|whisper\w*|voic\w*|vocal\w*|speak\w*|spoken|warning\w*|readings?|dialogue)\b/iu
+  ]],
+  ['ui-ux-accessibility-lead',[
+    /\b(?:hint\w*|button\w*|prompts?|controls?|skip|actions?|icon\w*)\b/iu,
+    /\b(?:fade\w*|bright\w*|transition\w*|white|dark\w*|flash\w*|contrast)\b/iu,
+    /\b(?:touch\w*|screen\w*|taps?)\b/iu,
+    /\b(?:pad\w*|controller\w*|gamepad\w*|keyboard\w*)\b/iu
+  ]],
+  ['engineering-lead',[
+    /\b(?:cue\w*|markers?|events?|timing|timed|sync\w*|frame\w*)\b/iu,
+    /\b(?:runtime|game\w*|player\w*|engine\w*|logic)\b/iu,
+    /\b(?:export\w*|serializ\w*|encoder\w*)\b/iu,
+    /\b(?:late|early|different|drift\w*|trace|mismatch\w*|bug\w*|wrong|diverg\w*|before|off|disagree\w*)\b/iu
+  ]],
+  ['documentation-researcher',[
+    /\b(?:tutorial\w*|docs?|documentation|guide\w*|instructions?|reference\w*)\b/iu,
+    /\b(?:old\w*|earlier|older|previous|outdated|chang\w*|migrat\w*|updat\w*|obsolete|different)\b/iu,
+    /\b(?:ver(?:sion)?s?|build\w*|release\w*|upgrade\w*)\b/iu,
+    /\b(?:settings?|options?|toggles?|parameters?|features?|flag\w*)\b/iu
+  ]],
+  ['forum-researcher',[
+    /\b(?:forum\w*|reddit|thread\w*|community|posts?)\b/iu,
+    /\b(?:solve\w*|patch\w*|fix\w*|resolv\w*|disappear\w*)\b/iu,
+    /\b(?:platform\w*|target\w*|renderer\w*|build\w*|systems?|devices?)\b/iu,
+    /\b(?:different|differ\w*|other|another|same|appl\w*|mismatch\w*|cross[- ]platform)\b/iu
+  ]],
+  ['ios-release-specialist',[
+    /\b(?:iphone\w*|ios|physical phone|apple device\w*)\b/iu,
+    /\b(?:sav\w*|writ\w*|checkpoint\w*|commit\w*|progress)\b/iu,
+    /\b(?:interrup\w*|call\w*|resum\w*|background\w*|half[- ]\w*|partial\w*|suspend\w*)\b/iu
+  ]],
+  ['film-delivery-specialist',[
+    /\b(?:drift\w*|sync\w*|offset\w*|delay\w*|slip\w*|out of time|late|earl\w*)\b/iu,
+    /\b(?:film\w*|movie\w*|export\w*|deliver\w*|encod\w*|final|master\w*)\b/iu,
+    /\b(?:sound\w*|audio\w*|sync\w*|lip\w*|play(?:er\w*|back)|voice\w*)\b/iu
+  ]],
   ['project-lead',[
     /\b(?:approv\w+|ready|finished|available)\b/iu,
     /\b(?:late|delayed|missing|unfinished|blocked|wait\w*)\b/iu,
@@ -24,11 +89,11 @@ const topics=new Map([
   ]],
   ['game-systems-lead',[
     /\b(?:cost\w*|only|last|drain\w*|resource\w*|spend\w*|deplet\w*|consum\w*|scarce|limited)\b/iu,
-    /\b(?:progression|qa|mechanics|teams?|split|assign\w*|departments?)\b/iu
+    /\b(?:progression|qa|mechanics|ownership|owners?|who (?:should |will )?owns?|assign\w*|teams?|split|divid\w*|departments?)\b/iu
   ]],
   ['mechanics-designer',[
-    /\b(?:same (?:tick|frame|time|instant)|simultaneous\w*|concurren\w*|at once|tied?|ties|tie[- ]break\w*)\b/iu,
-    /\b(?:claim\w*|request\w*|slots?|capacity|spots?|seats?|spaces?|place|room|remaining|only one|last one|fit|reserv\w*)\b/iu
+    /\b(?:same (?:simulation )?(?:tick|frame|step|update|time|instant)|simultaneous\w*|concurren\w*|at once|tied?|ties|tie[- ]break\w*)\b/iu,
+    /\b(?:claim\w*|request\w*|slots?|capacity|spots?|seats?|spaces?|place|room|remaining|only one|last one|fit|winner|wins|reserv\w*)\b/iu
   ]],
   ['progression-designer',[
     /\b(?:learn\w*|practice|teach\w*|know\w*|prerequisite\w*|skill\w*|master\w*)\b/iu,
@@ -62,7 +127,7 @@ const topics=new Map([
     /\b(?:cover|behind|hidden|unseen|hide\w*|hiding|los\w*|sight\w*|hear\w*|sound\w*|nois\w*|occlu\w*)\b/iu
   ]],
   ['game-writer',[
-    /\b(?:warning\w*|messag\w*|speech|dialogue|spoken|clue\w*|conversation\w*|line\w*)\b/iu,
+    /\b(?:warning\w*|messag\w*|briefings?|instructions?|speech|dialogue|spoken|clue\w*|conversation\w*|line\w*)\b/iu,
     /\b(?:leav\w*|exit\w*|walk\w* away|interrupt\w*|skip\w*|miss\w*|abandon\w*|cut short)\b/iu
   ]],
   ['quest-writer',[
@@ -107,17 +172,17 @@ const topics=new Map([
     /\b(?:motion|mov\w*|pan\w*|device\w*|handheld\w*|desktop\w*|hardware|camera\w*|mobile|phones?)\b/iu
   ]],
   ['rigging-specialist',[
-    /\b(?:wrist\w*|hand\w*|prop\w*|grip\w*|contact\w*)\b/iu,
+    /\b(?:wrist\w*|hand\w*|prop\w*|grip\w*|foot|feet|heel\w*|ankle\w*|contact\w*)\b/iu,
     /\b(?:switch\w*|swap\w*|constraint\w*|ik|fk|transfer\w*|parent\w*|target\w*)\b/iu,
-    /\b(?:slip\w*|pop\w*|jump\w*|shift\w*|snap\w*|offset\w*|misalign\w*|detach\w*)\b/iu
+    /\b(?:slip\w*|slid\w*|pop\w*|jump\w*|shift\w*|snap\w*|offset\w*|misalign\w*|detach\w*)\b/iu
   ]],
   ['world-model-and-backdrop-specialist',[
     /\b(?:lean\w*|sideways|parallax|strafe\w*|translation|moves?|moving|offset\w*|dolly|pan\w*|second view)\b/iu,
     /\b(?:stretch\w*|smear\w*|distort\w*|expos\w*|gap\w*|depth|geometry|warp\w*|revea\w*|flat|plate\w*)\b/iu
   ]],
   ['environment-simulation-lead',[
-    /\b(?:seam\w*|tile\w*|boundar\w*|edge\w*|border\w*|join\w*|chunk\w*)\b/iu,
-    /\b(?:wind\w*|gust\w*|field\w*|grass\w*|foliage|flags?|cloth|trees?|ripple\w*|water|waves?)\b/iu
+    /\b(?:seam\w*|tile\w*|boundar\w*|edge\w*|border\w*|join\w*|chunk\w*|next block)\b/iu,
+    /\b(?:wind\w*|gust\w*|field\w*|grass\w*|foliage|flags?|cloth|trees?|ripple\w*|water|waves?|ribbons?|leaves|reeds?)\b/iu
   ]],
   ['terrain-generation-specialist',[
     /\b(?:terrain|tile\w*|landscape\w*|height\w*|lod|detail|mountain\w*|ground)\b/iu,
@@ -125,7 +190,7 @@ const topics=new Map([
     /\b(?:mismatch\w*|differ\w*|collision\w*|step\w*|bump\w*|crack\w*|gap\w*|ridge\w*|height\w*|lod|detail\w*|stitch\w*|shift\w*|split\w*)\b/iu
   ]],
   ['cinematics-editorial-lead',[
-    /\b(?:film\w*|movie\w*|viewer\w*|cinematic\w*|audience\w*|watch\w*)\b/iu,
+    /\b(?:film\w*|movie\w*|shorts?|viewer\w*|cinematic\w*|audience\w*|watch\w*)\b/iu,
     /\b(?:interact\w*|play\w*|inspect\w*|walk\w*|pass\w*|bypass\w*|skip\w*)\b/iu,
     /\b(?:camera\w*|edit\w*|frame\w*|shots?|composition)\b/iu,
     /\b(?:look\w*|inspect\w*|pass\w*|walk\w*|approach\w*|bypass\w*|optional\w*|miss\w*|skip\w*|stop\w*|examine\w*)\b/iu
@@ -171,12 +236,12 @@ const topics=new Map([
     /\b(?:ship\w*|cost\w*|worse|hard\w*|unusable|read\w*|trade.?off\w*|accept\w*|regress\w*|rollback)\b/iu
   ]],
   ['player-researcher',[
-    /\b(?:said|told|thought|reported|felt|say\w*|opinion\w*|think\w*|feedback|claim\w*)\b/iu,
+    /\b(?:said|told|thought|reported|felt|mention\w*|wrote|comment\w*|say\w*|opinion\w*|think\w*|feedback|claim\w*)\b/iu,
     /\b(?:infer\w*|conclu\w*|ask\w*|question\w*|assume|follow.?up\w*|test\w*|interview\w*)\b/iu
   ]],
   ['linux-release-specialist',[
     /\b(?:omarchy|linux|workstation\w*|migration|native)\b/iu,
-    /\b(?:paused|held|pending|dispatch\w*|jobs?|tasks?|mission\w*|queue\w*)\b/iu,
+    /\b(?:paused|held|pending|suspend\w*|dispatch\w*|jobs?|tasks?|mission\w*|queue\w*)\b/iu,
     /\b(?:restor\w*|moves?|moving|relocat\w*|recover\w*|migrat\w*|cutover|backups?)\b/iu
   ]],
   ['macos-release-specialist',[
@@ -194,9 +259,9 @@ const topics=new Map([
     /\b(?:build\w*|artifacts?|packages?|versions?|cuts?|files?|trailers?|assets?|teasers?|footage)\b/iu
   ]],
   ['launch-producer',[
-    /\b(?:launch\w*|demo\w*|release\w*|build\w*|campaign\w*)\b/iu,
-    /\b(?:teasers?|trailers?)\b/iu,
-    /\b(?:block\w*|fail\w*|broken|crash\w*|bug\w*|unstable|defect\w*|unplayable)\b/iu,
+    /\b(?:launch\w*|demo\w*|release\w*|build\w*|campaign\w*|preview\w*|download\w*)\b/iu,
+    /\b(?:teasers?|trailers?|posters?|stills?|clips?|footage)\b/iu,
+    /\b(?:block\w*|fail\w*|broken|unavailable|under repair|repair\w*|crash\w*|bug\w*|unstable|defect\w*|unplayable)\b/iu,
     /\b(?:approv\w*|signed off|cleared)\b/iu
   ]],
   ['growth-strategist',[

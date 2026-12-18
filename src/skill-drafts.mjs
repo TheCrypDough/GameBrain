@@ -4,8 +4,8 @@ import { sceneForm } from './skill-scenes.mjs';
 // failed draft into instructions. Free-form advice goes through unchanged.
 const counts = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
 const lines = /\b(?:write|give|draft|exactly|in)\s+(\w+)\s+(?:(?:spoken|short|brief|dialogue)\s+){0,2}lines?\b/iu;
-const noText = /\b(?:no|without|avoid|omit)\b[^.!?\n]{0,28}\b(?:written (?:words|text|labels)|labels|on[- ]screen text|lettering)\b/iu;
-const writing = /\b(?:tags?|labels?|initials?|monograms?|signatures?|inscriptions?|lettering|written|handwrit\w+|engraved (?:name|letters)|text (?:reads?|says?)|(?:his|her|their|a) name)\b/iu;
+const noText = /\b(?:no|without|avoid|omit)\b[^.!?\n]{0,28}\b(?:written (?:words|text|labels)|labels|on[- ]screen text|lettering|written tags?)\b/iu;
+const writing = /\b(?:tags?|labels?|captions?|initials?|monograms?|signatures?|inscriptions?|lettering|written|handwrit\w+|engraved (?:name|letters)|text (?:reads?|says?)|(?:his|her|their|a) name)\b/iu;
 const drafts = /\b(?:write|rewrite|draft|give|compose|script)\b/iu;
 const sentence = new Intl.Segmenter('en',{granularity:'sentence'});
 
@@ -104,8 +104,13 @@ export function draftReview(role,question,limit,context={}) {
     !context.guides?.length&&!context.decisions?.length&&!context.history?.length&&!context.brief;
   const rules=[];
   const rule = (guidance,accept)=>rules.push({guidance,accept});
-  if (['screenwriter','film-director','storyboard-artist'].includes(role.id) && noText.test(question) && drafts.test(question)) {
-    rule('Use only physical action and gesture. For recognition try a fit, a familiar movement or a matching shape. A viewer must understand from motion alone.', a=>!writing.test(a));
+  if (['screenwriter','film-director','storyboard-artist'].includes(role.id) &&
+      (drafts.test(question) || form || /\b(?:stage|show|direct|block)\b/iu.test(question))) {
+    if (noText.test(question)) {
+      rule('Make every clue visible through physical contact alone. Prove it with a gesture someone could perform in total darkness. Use only unlettered surfaces.', a=>!writing.test(a));
+    } else if (/\b(?:no|without|avoid|omit) (?:any )?captions?\b/iu.test(question)) {
+      rule('Omit captions.',a=>!/\bcaptions?\b/iu.test(a));
+    }
   }
   if (role.id==='social-media-specialist' && drafts.test(question) && silentFilm.test(question)) {
     const invitation=invitationReview(question,limit);
@@ -118,7 +123,7 @@ export function draftReview(role,question,limit,context={}) {
       rule('Write exactly '+count+' spoken lines. Put each on its own line. Omit labels outside the dialogue, stage notes and analysis.',
         a=>a.trim().split(/\r?\n/u).filter(line=>line.trim()).length===count);
     }
-    if (/\b(?:without|no|avoid)\s+(?:a )?(?:direct |explicit )?apolog\w*/iu.test(question)) {
+    if (/\b(?:without|no|avoid)\s+(?:a )?(?:direct |explicit )?apolog\w*|\b(?:neither (?:speaker )?may use|(?:do not|don't) use|without(?: using)?) (?:the )?word (?:sorry|apologies)\b/iu.test(question)) {
       rule('Imply regret indirectly. Keep explicit apologies out of the spoken words.',a=>!/\b(?:sorry|apologize|apologise|apologies)\b/iu.test(a));
     }
   }

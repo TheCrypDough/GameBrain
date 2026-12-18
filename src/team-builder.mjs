@@ -103,7 +103,7 @@ function compareRoles(groups, members, name, include) {
 
 export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
   const members=new Map([...groups.querySelectorAll('[data-person]')].map(li=>[li.dataset.person,li]));
-  const name=id=>members.get(id).querySelector('[data-name]').textContent;
+  const name=id=>members.get(id).querySelector(':scope > div > :is([data-name], b)').textContent;
   const sections=[...groups.querySelectorAll('details.tr-dept')];
   const heads=groups.querySelector('.tr-heads');
   const councils=groups.querySelector('.tr-councils');
@@ -127,7 +127,7 @@ export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
     const titles = ['.tr-method > summary','.skill-practice > summary']
       .map(s=>row.querySelector(s).textContent.split(' · ').slice(1).join(' '));
     const department = row.closest('.tr-dept')?.querySelector('summary span') ?? heads.querySelector('h2');
-    row.dataset.terms += ' ' + [name(id), department.textContent, row.querySelector('p').textContent, ...titles].join(' ');
+    row.dataset.terms = (row.dataset.terms ?? '') + ' ' + [name(id), department.textContent, row.querySelector('p').textContent, ...titles].join(' ');
   }
   const comparison = compareRoles(groups, members, name, id => {
     if (canEdit() && !chosen.includes(id)) toggleRole(id);

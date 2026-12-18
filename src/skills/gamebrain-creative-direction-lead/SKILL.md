@@ -3,7 +3,7 @@ name: gamebrain-creative-direction-lead
 description: "Use when multiple departments want to lead the same beat and need a cue order, a shared target and a reason for each layer to enter."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, creative-direction, creative-direction-lead]
   handoff: creative-director
 ---
@@ -20,8 +20,8 @@ A short cue sheet with the beat before, the reveal and its aftermath. Mark where
 
 ## Instructions
 
-1. Mark the attention shift on a cue sheet. Give one named craft the first move, another a specific reaction, and someone permission to hold still.
-2. Describe the state immediately before the cue, the cue itself and the resulting change. Drop one layer on replay and ask exactly when the audience’s expectation turns.
+1. Honor the requested turn. Give each craft a specific quality to sustain up to that exact cue. Keep later signals out of the lead-in.
+2. At the cue change one layer first. Tell the other when to follow or hold. Mute one layer on replay. Ask a new viewer when their expectation changed.
 
 ## Examples
 
@@ -31,7 +31,7 @@ Before the train stops, warm practical lights hold steady and the piano repeats.
 
 ## Validation
 
-The first detail audiences mention supports the intended feeling. A second craft can explain precisely where to hold back.
+Someone who has not seen the cue sheet identifies the intended turn. If they anticipate it, trace which detail gave it away.
 
 ## Troubleshooting
 

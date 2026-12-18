@@ -3,6 +3,16 @@ import { rolePractice } from './role-skills.mjs';
 // Only the private role page offers an external link. Nothing is fetched when
 // a lesson opens. The selected project may use a different engine release.
 const manuals = new Map([
+  ['controls-designer', ['Unity Input System 1.14 · Interactions','https://docs.unity3d.com/Packages/com.unity.inputsystem@1.14/manual/Interactions.html']],
+  ['cloth-and-deformation-specialist', ['Blender 5.0 · Cloth collisions','https://docs.blender.org/manual/en/5.0/physics/cloth/settings/collisions.html']],
+  ['environment-simulation-lead', ['Blender 5.0 · Force fields','https://docs.blender.org/manual/en/5.0/physics/forces/force_fields/introduction.html']],
+  ['color-gradients-specialist', ['Blender 5.0 · Dithering','https://docs.blender.org/manual/en/5.0/render/output/properties/post_processing.html']],
+  ['city-generation-specialist', ['SUMO · Vehicle types and routes','https://sumo.dlr.de/docs/Definition_of_Vehicles%2C_Vehicle_Types%2C_and_Routes.html']],
+  ['ui-ux-accessibility-lead', ['W3C · Non-text contrast','https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast']],
+  ['rendering-and-shader-specialist', ['Unreal Engine · Temporal Super Resolution','https://dev.epicgames.com/documentation/unreal-engine/temporal-super-resolution-in-unreal-engine']],
+  ['steam-release-specialist', ['Steamworks · Private branches','https://partner.steamgames.com/doc/store/application/branches']],
+  ['ios-release-specialist', ['Apple · Simulators and physical devices','https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices']],
+  ['film-delivery-specialist', ['FFprobe · Streams, packets and frames','https://ffmpeg.org/ffprobe.html']],
   ['unity-specialist', ['Unity 6.0 · Domain reload','https://docs.unity3d.com/6000.0/Documentation/Manual/domain-reloading.html']],
   ['unreal-specialist', ['Unreal Engine · Camera cuts','https://dev.epicgames.com/documentation/unreal-engine/creating-camera-cuts-using-sequencer-in-unreal-engine']],
   ['godot-specialist', ['Godot · Signal connections','https://docs.godotengine.org/en/stable/classes/class_signal.html']],
@@ -34,7 +44,7 @@ export function practicePage(roleId, e, { conversation = false } = {}) {
   const source = manual ? `<p class="muted">Check your version against the reference.
     <a href="${e(manual[1])}" target="_blank" rel="noreferrer">${e(manual[0])} ↗</a></p>`
     : conversation && roleId === 'custom-engine-specialist' ? '<p class="muted">Check the project’s own build notes for this revision.</p>' : '';
-  return `<details class="skill-practice"><summary>Try it · ${e(title)}</summary><p>${e(setup)}</p><details><summary>See one approach</summary><ol>${steps.map(s => `<li>${e(s)}</li>`).join('')}</ol></details>${source}${conversation ? `
+  return `<details class="skill-practice"><summary>Try it · ${e(title)}</summary><p>${e(setup)}</p><details><summary>Example</summary><ol>${steps.map(s => `<li>${e(s)}</li>`).join('')}</ol></details>${source}${conversation ? `
     <div hidden id="practice-draft"><button type="button" class="quiet">Prepare a practice question</button>
       <p role="status" class="muted">Edit it in your conversation before sending. Your current draft stays safe.</p>
     </div>` : ''}</details>`;

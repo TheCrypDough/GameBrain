@@ -3,7 +3,7 @@ name: gamebrain-independent-evidence-reviewer
 description: "Use when auditing a claim that an exact revision passed on a target machine, operating system or device."
 metadata:
   author: GameBrain
-  version: "1.2.0"
+  version: "1.2.1"
   tags: [gamebrain, qa-playtest, independent-evidence-reviewer]
   handoff: qa-playtest-lead
 ---
@@ -20,8 +20,8 @@ The precise claim in the author’s words, its previous verdict, an independentl
 
 ## Instructions
 
-1. Distinguish a reported verdict from independently observed evidence. Match revision, target, environment and test procedure. Keep the original claim visible, even where it conflicts with the available proof.
-2. State a verdict per target. Desktop emulation leaves physical mobile open. WSL leaves native Omarchy open. Request the missing run on the named device. Never add a minimum OS or version.
+1. Preserve the reported verdict and separately list what the evidence actually shows. Mismatched builds, platforms or devices leave that claim unverified.
+2. Request an independent repeat of the same steps on the exact revision and named physical target. Match the artifact and capture the result. Emulation cannot verify hardware.
 
 ## Examples
 

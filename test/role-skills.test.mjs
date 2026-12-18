@@ -67,7 +67,19 @@ test('every named role and review seat owns a distinct, complete skill with an e
   assert.equal(roleSkill('constructor'),undefined);
 });
 
-test('practice has an offline walkthrough and engine reading opens only on request',()=>{
+test('practice stays offline and a private lesson can offer a matching link on request',()=>{
+  const domains=new Map([
+    ['controls-designer','docs.unity3d.com'],
+    ['cloth-and-deformation-specialist','docs.blender.org'],
+    ['environment-simulation-lead','docs.blender.org'],
+    ['color-gradients-specialist','docs.blender.org'],
+    ['city-generation-specialist','sumo.dlr.de'],
+    ['ui-ux-accessibility-lead','www.w3.org'],
+    ['rendering-and-shader-specialist','dev.epicgames.com'],
+    ['steam-release-specialist','partner.steamgames.com'],
+    ['ios-release-specialist','developer.apple.com'],
+    ['film-delivery-specialist','ffmpeg.org']
+  ]);
   const links=[];
   for(const id of ids) {
     const markup=practicePage(id,String);
@@ -76,11 +88,14 @@ test('practice has an offline walkthrough and engine reading opens only on reque
     const panel=practicePage(id,String,{conversation:true});
     for (const [,href] of panel.matchAll(/<a href="([^"]+)" target="_blank" rel="noreferrer">/gu)) {
       assert.equal(new URL(href).protocol,'https:');
+      if(domains.has(id))assert.equal(new URL(href).hostname,domains.get(id));
+      if(domains.has(id))assert.equal(new URL(href).search,'');
       links.push(id);
     }
   }
-  assert.equal(new Set(links).size,23);
-  assert.equal(links.length,23);
+  assert.equal(new Set(links).size,23+domains.size);
+  assert.equal(links.length,23+domains.size);
+  for(const role of domains.keys())assert.ok(links.includes(role),role);
   for (const role of ['unity-specialist','godot-specialist','unreal-specialist','blender-camera-and-shots-specialist','blender-build-specialist']) {
     assert.ok(links.includes(role));
   }

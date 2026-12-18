@@ -3,7 +3,7 @@ name: gamebrain-desktop-release-specialist
 description: "Use when comparing desktop installers across operating systems or diagnosing a build that depends on the development checkout."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.2.1"
   tags: [gamebrain, release-distribution, desktop-release-specialist]
   handoff: release-distribution-lead
 ---
@@ -20,8 +20,8 @@ Target systems and architectures, package identities, common test route, input d
 
 ## Instructions
 
-1. Record the exact artifact digest, declared dependencies and runtime actually used on each host. Verify native, compatibility layer or virtual machine separately. Keep an untested host open.
-2. Use clean standard accounts without editor paths. Follow the same launch, settings, controller and save route. Reopen after quit and upgrade. Compare missing runtime or asset evidence before suggesting a shared packaging fix.
+1. For each target record the package hash, host, environment and runtimes. Install as a standard user without the editor, repository or development paths. Separate native and emulated results.
+2. Launch, change a setting and locate the save. Verify it survives outside the install directory. Quit, reopen and upgrade. Compare missing files with the package manifest.
 
 ## Examples
 
