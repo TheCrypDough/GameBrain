@@ -1,9 +1,9 @@
 ---
 name: gamebrain-accessibility-specialist
-description: "Use when a task depends on one sense, fast timing, precision, memory or repeated effort."
+description: "Use when designing an equivalent cue or control for a person who cannot use the original sound, image, gesture or time limit."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, ui-ux-accessibility, accessibility-specialist]
   handoff: accessibility-qa-specialist
 ---
@@ -20,12 +20,14 @@ Essential task outcome, current signal, timing pressure, alternatives and report
 
 ## Instructions
 
-1. Identify what the player needs to know before acting. Use a second signal that conveys that information before the action, preserving suspense and every choice.
-2. Give the exact alternative cue and how to act with it alone. Test with the original channel off from entry. Keep the search and its uncertainty intact. Only claim support for an assistive technology after a separate test with it.
+1. Identify the information needed to start the search. Offer that information at the same moment through a second channel. Show it from the initial view, before a turn, tap or guess.
+2. Write the cue and show how to enable it ahead of the obstacle. Keep direction, suspense and every choice. Reserve assistive technology claims for a separate test on that setup.
 
 ## Examples
 
-A sound behind the player gains a directional caption. It conveys the direction of the sound while leaving the hidden object undisclosed until the player turns.
+A whistle cues a search. At the same instant, pulse the left margin of the frame once and offer a descriptive caption such as “Whistle to the left”. Keep the caller, distance and hiding place unknown.
+
+[Translate a vibration without giving away the lock](references/practice.md)
 
 ## Validation
 

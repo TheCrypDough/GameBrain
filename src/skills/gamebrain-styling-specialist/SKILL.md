@@ -3,7 +3,7 @@ name: gamebrain-styling-specialist
 description: "Use when a character, prop or environment looks as if it belongs to another production."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, creative-direction, styling-specialist]
   handoff: art-assets-lead
 ---
@@ -26,6 +26,8 @@ Two approved anchors, the suspect asset and the framing or gameplay distance.
 ## Examples
 
 Rivet heads repeat the rounded windows of a ferry. Keep a jagged pharmacy sign as the only angular interruption on deck.
+
+[Turn a style reference into repeatable choices](references/practice.md)
 
 ## Validation
 

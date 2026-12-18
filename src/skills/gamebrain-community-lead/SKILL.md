@@ -3,7 +3,7 @@ name: gamebrain-community-lead
 description: "Use when a private playtest or release community needs a welcoming feedback loop and response plan."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, marketing-audience, community-lead]
   handoff: qa-playtest-lead
 ---
@@ -20,12 +20,14 @@ Audience, community rules, permitted observations, release revision, moderation 
 
 ## Instructions
 
-1. Use only the reported symptom. Group by exact build, device and steps. Keep names and raw media private. Request a redacted reproduction through a private channel.
-2. Separate a neutral acknowledgment from internal triage. State what was reported, what still needs reproduction and the next check. Claim confirmation, ownership, a fix or a date only with direct evidence.
+1. Use the exact reported symptom and split evidence by build. Mark missing details unknown. Omit all usernames, quotes identifying a person and raw clips. Ask privately for the smallest redacted reproduction.
+2. Give internal QA a repeatable next check. In any acknowledgment distinguish a report from confirmation. Only claim an investigation, assigned owner, cause, fix or date with explicit evidence.
 
 ## Examples
 
 Three people describe a silent cue. Two used the same device after resume and one watched with captions only. Separate the playback problem from caption clarity.
+
+[Route reports without naming players](references/practice.md)
 
 ## Validation
 

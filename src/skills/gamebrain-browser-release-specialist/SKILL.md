@@ -3,7 +3,7 @@ name: gamebrain-browser-release-specialist
 description: "Use when a web game or interactive screening must start without the development server or cached assets."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, browser-release-specialist]
   handoff: packaging-specialist
 ---
@@ -26,6 +26,8 @@ Exact archive, entry file, public path assumption, required headers, supported b
 ## Examples
 
 A movie starts at the site root but fails from a share subfolder. Trace the first absolute asset URL and verify the relative path in the packed copy.
+
+[Test a ZIP below a site folder](references/practice.md)
 
 ## Validation
 

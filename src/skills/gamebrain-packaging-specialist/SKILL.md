@@ -3,7 +3,7 @@ name: gamebrain-packaging-specialist
 description: "Use when checking an unpacked game or film archive for missing dependencies or private files. Do not use for store submission."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, packaging-specialist]
   handoff: independent-evidence-reviewer
 ---
@@ -26,6 +26,8 @@ Approved inputs, destination, expected entry point, dependency list, permitted s
 ## Examples
 
 A playable film launches from its archive but finds captions only in the editor workspace. Add the approved caption track and verify its relative reference.
+
+[Locate an asset outside the archive](references/practice.md)
 
 ## Validation
 

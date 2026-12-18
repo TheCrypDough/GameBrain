@@ -3,7 +3,7 @@ name: gamebrain-physics-engineer
 description: "Use when a collision, constraint or moving contact behaves differently across frame rates."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, engineering, physics-engineer]
   handoff: performance-qa-specialist
 ---
@@ -20,12 +20,14 @@ Units, time step, solver settings, collider layers, initial state and expected c
 
 ## Instructions
 
-1. Set a small reproducible scene with one moving body and a clear reference. Record integration rate, render interpolation, layer masks and the constrained degrees of freedom.
-2. Replay the same timed input at two render rates with a fixed simulation step and a controlled delay. Compare position, contact order, penetration and settling time.
+1. Use a minimal scene with measured geometry, starting velocity, collision masks and step duration. Record positions before and after each simulation tick, contacts and the corresponding displayed frames. Mark unknown settings.
+2. Hold the simulation step and input fixed while varying only render cadence. A missing contact across a solid points toward simulation. A valid bounce between shown frames points toward presentation. Verify either with a trace.
 
 ## Examples
 
 A suspended lamp passes through a wall only on a slow frame. Compare fixed-step motion with the rendered pose and verify the expected layer pair.
+
+[Watch the solver and the picture separately](references/practice.md)
 
 ## Validation
 

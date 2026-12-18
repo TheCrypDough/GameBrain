@@ -3,7 +3,7 @@ name: gamebrain-documentation-researcher
 description: "Use when an engine feature, deprecation or setup claim depends on an exact release."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, documentation-researcher]
   handoff: tool-research-specialist
 ---
@@ -20,12 +20,14 @@ Question, project version, platform, relevant package versions and available off
 
 ## Instructions
 
-1. Use the project’s recorded product and release line. Compare the matching manual section with release notes or a migration guide. Leave the option name and version open when neither is supplied.
-2. Explain which claim each inspected source supports and how to test it on a copy. Without a source, give a targeted lookup and the expected observation. Keep dates, links and API names out until verified.
+1. Use the exact installed release. Find the option in its own manual and compare the older section with a versioned change or migration note. Keep dates, APIs, names and links open until directly verified.
+2. On a copy export a tiny unchanged scene with and without the option. Compare the actual before and after files and exact errors. A failed export alone leaves the cause open. State which source or observation would settle it.
 
 ## Examples
 
 A signal example targets a newer engine. Find the corresponding section for the exported project and check whether the parameter exists there.
+
+[Verify an export switch that moved](references/practice.md)
 
 ## Validation
 

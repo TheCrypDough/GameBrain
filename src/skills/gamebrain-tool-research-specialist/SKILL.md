@@ -1,9 +1,9 @@
 ---
 name: gamebrain-tool-research-specialist
-description: "Use when a new tool or service might solve a specific production problem."
+description: "Use when comparing a production tool or service against the current workflow for cost, privacy, portability and quality."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, engineering, tool-research-specialist]
   handoff: engineering-lead
 ---
@@ -20,12 +20,14 @@ The missing capability, host, data sensitivity, expected output, budget and exis
 
 ## Instructions
 
-1. Set a minimum acceptance task with one neutral sample. Compare the current method and candidates by documented inputs, output fidelity, portability, cost and data handling.
-2. Separate current manual claims from a successful trial. Name one reversible local test and the particular outcome that would change the recommendation.
+1. Use a tiny neutral file that exposes a measurable failure. Specify which results to compare against the current workflow. Respect any local-only restriction before shortlisting.
+2. Compare documented file support, round-trip fidelity, privacy, cost and reversibility. Label a capability as unverified until an approved trial produces a result. If no sources are supplied, propose criteria without naming products.
 
 ## Examples
 
-Two tools claim rig export. Compare a small original elbow bend, root motion and joint names after import into the same target version.
+For hand capture, use a synthetic local clip of a fist closing on a cylinder. Compare fingertip gaps, penetration, wrist jitter and retained joint names after export. Reject candidates that require uploading the sample when transfer is disallowed.
+
+[Compare glove cleanup without uploads](references/practice.md)
 
 ## Validation
 

@@ -3,7 +3,7 @@ name: gamebrain-gameplay-systems-engineer
 description: "Use when a game event affects multiple systems or resets incorrectly after a transition."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, gameplay-systems-engineer]
   handoff: test-engineer
 ---
@@ -20,12 +20,14 @@ Rule, event source, authoritative state, observers, persistence needs and reset 
 
 ## Instructions
 
-1. Set one authority for input ownership. List allowed actions in each mode. An exclusive pause captures input, freezes underlying actions and remembers the previous owner.
-2. Define priority for simultaneous events. Consume the transition input once, clear stale edges and require a fresh action after resume. Test pause during a transition, repeated events and restoring a paused state.
+1. Set one input owner per mode. Map which actions it accepts. On pause, save the active owner and freeze underlying actions. On resume, restore that exact owner if valid, including an interrupted cinematic.
+2. Consume a transition event once and wait for a fresh edge before another action. Trace simultaneous presses, a pause near completion, retries and reload. Define a safe owner if the interrupted mode has finished.
 
 ## Examples
 
 A key opens a gate once. The gate state is saved while the opening sound plays only on the first valid transition. Reload displays the open gate silently.
+
+[Resume inside a scene](references/practice.md)
 
 ## Validation
 

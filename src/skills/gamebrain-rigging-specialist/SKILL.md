@@ -3,7 +3,7 @@ name: gamebrain-rigging-specialist
 description: "Use when a character deforms poorly, slips on contact or needs an animation retarget."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, technical-art, rigging-specialist]
   handoff: animator
 ---
@@ -27,6 +27,8 @@ Rest pose, units, skeleton hierarchy, joint range, target clip and important con
 ## Examples
 
 A wrist folds during a reach. Separate forearm twist from the wrist hinge and inspect the same sleeve with the hand rotated both ways.
+
+[Keep an elbow stable under load](references/practice.md)
 
 ## Validation
 

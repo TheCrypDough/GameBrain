@@ -1,9 +1,9 @@
 ---
 name: gamebrain-lip-sync-implementation-specialist
-description: "Use when a timed performance must drive a facial rig or sprite sequence through export."
+description: "Use when diagnosing a jaw snap, a lost blend shape or facial deformation after retargeting, baking or compression."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, cinematics-editorial, lip-sync-implementation-specialist]
   handoff: lip-sync-timing-specialist
 ---
@@ -25,7 +25,9 @@ Approved audio revision, timed speech events, viseme map, frame rate, trim offse
 
 ## Examples
 
-A mouth closes for the start of “map” before opening into the vowel. Keep the final closure visible even when a smile control is active.
+The mouth closes on time in both versions. Mute the smile layer on a duplicate rig. Compare jaw rotation and lip seal across the first bad export frame. Bring back cheek and lip controls separately before changing the bake.
+
+[Isolate a lip seal broken by a smile](references/practice.md)
 
 ## Validation
 

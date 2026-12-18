@@ -3,7 +3,7 @@ name: gamebrain-map-designer
 description: "Use when a map must preserve direction, scale and reachable destinations across zoom or fast travel."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, map-designer]
   handoff: level-designer
 ---
@@ -26,6 +26,8 @@ Level routes, orientation convention, discovery state, map scales and arrival he
 ## Examples
 
 A ferry arrival faces inland. The heading wedge points at the clock tower while the shoreline stays west on a north-up map.
+
+[Preserve orientation through a fast crossing](references/practice.md)
 
 ## Validation
 

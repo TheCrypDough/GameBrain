@@ -3,7 +3,7 @@ name: gamebrain-storyboard-artist
 description: "Use when a proposed camera sequence needs clear geography, staging and transitions before production."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, cinematics-editorial, storyboard-artist]
   handoff: blender-camera-and-shots-specialist
 ---
@@ -27,6 +27,8 @@ Scene objective, visual axis, characters, key props, aspect ratio and target dur
 ## Examples
 
 A sailor looks screen right. The next panel places the blinking buoy on the right third. Returning to the sailor reveals her hand over the lamp.
+
+[Make the handoff read in silhouette](references/practice.md)
 
 ## Validation
 

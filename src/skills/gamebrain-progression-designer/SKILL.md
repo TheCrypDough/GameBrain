@@ -3,7 +3,7 @@ name: gamebrain-progression-designer
 description: "Use when unlock pacing may force grinding or let players skip an essential lesson."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, progression-designer]
   handoff: player-researcher
 ---
@@ -20,12 +20,14 @@ The skill to learn, current unlock requirements, retry cost and known alternate 
 
 ## Instructions
 
-1. Introduce the required skill early with a small, forgiving task. Use a later situation to see whether the player can apply it without a hint.
+1. Use a small, forgiving task early on the main path. Let people retry without loss or a made-up limit. Test the same skill later in a different arrangement without help.
 2. Compare direct, exploring and interrupted routes. Identify where players can miss the lesson and how they can recover without a grind.
 
 ## Examples
 
 A ferryman opens the night crossing after one safe landing in fog. Missing the dock offers an immediate sheltered retry.
+
+[Teach the rotation before the final puzzle](references/practice.md)
 
 ## Validation
 

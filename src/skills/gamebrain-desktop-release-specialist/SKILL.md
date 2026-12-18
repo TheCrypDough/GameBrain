@@ -1,9 +1,9 @@
 ---
 name: gamebrain-desktop-release-specialist
-description: "Use when a Windows, macOS or Linux package must work away from its development environment."
+description: "Use when comparing desktop installers across operating systems or diagnosing a build that depends on the development checkout."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, desktop-release-specialist]
   handoff: release-distribution-lead
 ---
@@ -20,12 +20,14 @@ Target systems and architectures, package identities, common test route, input d
 
 ## Instructions
 
-1. Use the same route on each host. Compare clean launch, writable user data, window and display changes, controller switching, restart and update recovery.
-2. Record package-specific requirements and observed failures separately. Distinguish native, compatibility-layer and virtualized runs before recommending a common fix.
+1. Record the exact artifact digest, declared dependencies and runtime actually used on each host. Verify native, compatibility layer or virtual machine separately. Keep an untested host open.
+2. Use clean standard accounts without editor paths. Follow the same launch, settings, controller and save route. Reopen after quit and upgrade. Compare missing runtime or asset evidence before suggesting a shared packaging fix.
 
 ## Examples
 
-One package writes saves beside the executable. Compare a normal user launch from a read-only install location and check where the next session looks.
+Give each desktop maintainer the same sample save. On a clean profile start outside the checkout, open the save, resize, quit and reopen. Compare broken steps by host and record native, virtual or compatibility-layer execution separately.
+
+[Prove a desktop package travels](references/practice.md)
 
 ## Validation
 

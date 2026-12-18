@@ -1,9 +1,9 @@
 ---
 name: gamebrain-macos-release-specialist
-description: "Use when a macOS application must open on the intended architecture outside its build machine."
+description: "Use when verifying a macOS app bundle, processor support, distribution ticket or Gatekeeper result on a clean Mac."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, macos-release-specialist]
   handoff: packaging-specialist
 ---
@@ -20,12 +20,14 @@ Bundle identity, supported macOS releases and architectures, distribution route,
 
 ## Instructions
 
-1. Map executable architectures, bundled frameworks and resources. Mark which signing, verification and notarization steps the chosen route actually needs using current Apple guidance.
-2. Compare a fresh normal-user launch, movement of the app bundle, permission denial, fullscreen return and saved-state recovery on the supported hardware.
+1. Record the distribution route and exact delivered bundle. Check signing separately from the notary result and ticket, where applicable. Consult current Apple guidance. Verify the processor, frameworks and resource paths.
+2. Plan a standard-user first launch on a clean Mac. Record system warnings. Test relocation, a denied permission and progress after restart. Keep unperformed hardware checks open.
 
 ## Examples
 
-An app finds its first movie only when launched from a development folder. Check that the resource is in the bundle and resolved relative to it.
+A signed build runs beside its project. Record signature status and the notary result separately. Use a clean test Mac for the package the audience would receive. Record any first-launch warning without bypassing it.
+
+[Reopen a delivered Mac bundle after a move](references/practice.md)
 
 ## Validation
 

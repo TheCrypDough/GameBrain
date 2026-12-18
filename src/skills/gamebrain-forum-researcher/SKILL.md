@@ -3,7 +3,7 @@ name: gamebrain-forum-researcher
 description: "Use when a technical forum thread claims a workaround or fix but version coverage is unclear."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, forum-researcher]
   handoff: workarounds-and-fixes-specialist
 ---
@@ -26,6 +26,8 @@ Issue symptom, installed version, public thread, linked tracker items and target
 ## Examples
 
 A maintainer closed a camera bug after merging a change. The project still uses an older maintenance build, so the local symptom needs its own replay.
+
+[Follow a solved thread back to a release](references/practice.md)
 
 ## Validation
 

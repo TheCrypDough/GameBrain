@@ -3,7 +3,7 @@ name: gamebrain-2d-artist
 description: "Use when a layered sprite or animation sheet jitters, bleeds or loses clarity in motion."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, art-assets, 2d-artist]
   handoff: animator
 ---
@@ -26,6 +26,8 @@ Target sizes, art scale, frame order, pivot, sampling mode and intended motion.
 ## Examples
 
 A sleeping gull bobs while its feet stay anchored. The atlas leaves a protected border between the white wing and a dark buoy.
+
+[Stop a looping sprite from drifting](references/practice.md)
 
 ## Validation
 

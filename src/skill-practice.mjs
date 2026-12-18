@@ -1,0 +1,41 @@
+import { rolePractice } from './role-skills.mjs';
+
+// Only the private role page offers an external link. Nothing is fetched when
+// a lesson opens. The selected project may use a different engine release.
+const manuals = new Map([
+  ['unity-specialist', ['Unity 6.0 · Domain reload','https://docs.unity3d.com/6000.0/Documentation/Manual/domain-reloading.html']],
+  ['unreal-specialist', ['Unreal Engine · Camera cuts','https://dev.epicgames.com/documentation/unreal-engine/creating-camera-cuts-using-sequencer-in-unreal-engine']],
+  ['godot-specialist', ['Godot · Signal connections','https://docs.godotengine.org/en/stable/classes/class_signal.html']],
+  ['three-js-specialist', ['Three.js · Disposing of objects','https://threejs.org/manual/pages/how-to-dispose-of-objects.html']],
+  ['bevy-specialist', ['Bevy · Applying deferred changes','https://docs.rs/bevy/latest/bevy/ecs/schedule/struct.ApplyDeferred.html']],
+  ['brutal-specialist', ['BRUTAL · Framework source','https://github.com/ahwootech/BRUTAL']],
+  ['phaser-specialist', ['Phaser · Keyboard input','https://docs.phaser.io/api-documentation/class/input-keyboard-keyboardplugin']],
+  ['gamemaker-specialist', ['GameMaker · Key press edges','https://manual.gamemaker.io/monthly/en/GameMaker_Language/GML_Reference/Game_Input/Keyboard_Input/keyboard_check_pressed.htm']],
+  ['construct-specialist', ['Construct 3 · Event selection','https://www.construct.net/en/make-games/manuals/construct-3/project-primitives/events/how-events-work']],
+  ['defold-specialist', ['Defold · Input focus and dispatch','https://defold.com/manuals/input/']],
+  ['gdevelop-specialist', ['GDevelop · Trigger conditions','https://wiki.gdevelop.io/gdevelop5/all-features/advanced-conditions/']],
+  ['playcanvas-specialist', ['PlayCanvas · Asset registry','https://developer.playcanvas.com/user-manual/assets/asset-registry/']],
+  ['babylon-js-specialist', ['Babylon.js · Camera input controls','https://doc.babylonjs.com/features/featuresDeepDive/cameras/customizingCameraInputs/']],
+  ['roblox-studio-specialist', ['Roblox Studio · Scoring','https://create.roblox.com/docs/tutorials/use-case-tutorials/scripting/basic-scripting/score-points']],
+  ['ren-py-specialist', ['Ren’Py · Persistent data','https://www.renpy.org/doc/html/persistent.html']],
+  ['cocos-creator-specialist', ['Cocos Creator 3.8 · Event listeners','https://docs.cocos.com/creator/3.8/manual/en/engine/event/event-emit.html']],
+  ['monogame-specialist', ['MonoGame · Game loop','https://docs.monogame.net/articles/getting_to_know/whatis/game_loop/index.html']],
+  ['uefn-specialist', ['UEFN · Device event subscriptions','https://dev.epicgames.com/documentation/fortnite/coding-device-interactions-in-verse?lang=en-US']],
+  ['o3de-specialist', ['O3DE · Prefab overrides','https://docs.o3de.org/docs/learning-guide/tutorials/entities-and-prefabs/override-a-prefab/']],
+  ['web-game-specialist', ['MDN · Page visibility','https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API']],
+  ['rpg-maker-specialist', ['RPG Maker MZ · Event pages','https://rpgmakerofficial.com/product/MZ_help-en/01_09_03.html']],
+  ['blender-build-specialist', ['Blender 5.0 · Object origin','https://docs.blender.org/manual/en/5.0/scene_layout/object/origin.html']],
+  ['blender-camera-and-shots-specialist', ['Blender · Cameras','https://docs.blender.org/manual/en/latest/render/cameras.html']]
+]);
+
+export function practicePage(roleId, e, { conversation = false } = {}) {
+  const { title, setup, steps } = rolePractice(roleId);
+  const manual = conversation && manuals.get(roleId);
+  const source = manual ? `<p class="muted">Check your version against the reference.
+    <a href="${e(manual[1])}" target="_blank" rel="noreferrer">${e(manual[0])} ↗</a></p>`
+    : conversation && roleId === 'custom-engine-specialist' ? '<p class="muted">Check the project’s own build notes for this revision.</p>' : '';
+  return `<details class="skill-practice"><summary>Try it · ${e(title)}</summary><p>${e(setup)}</p><details><summary>See one approach</summary><ol>${steps.map(s => `<li>${e(s)}</li>`).join('')}</ol></details>${source}${conversation ? `
+    <div hidden id="practice-draft"><button type="button" class="quiet">Prepare a practice question</button>
+      <p role="status" class="muted">Edit it in your conversation before sending. Your current draft stays safe.</p>
+    </div>` : ''}</details>`;
+}

@@ -3,7 +3,7 @@ name: gamebrain-dreamer
 description: "Use when a creator wants a fresh film, game or interactive premise that can be tried quickly."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, creative-direction, dreamer]
   handoff: storyline-specialist
 ---
@@ -20,12 +20,14 @@ An emotional want, a medium and any fixed rules, exclusions or references.
 
 ## Instructions
 
-1. Keep the premise, setting, quantity, giver and receiver fixed. Offer the requested number of distinct playable pitches. State the exact cost in each.
-2. Use one visible player action and one consequence per pitch. Vary the way the choice works. Keep off-screen elements out of the picture and honor the requested length.
+1. Use the exact giver, receiver, price and setting in each pitch. Make the transfer visible through what each person can do afterward. Exclude every forbidden object, even as a prop.
+2. Deliver the requested number of short pitches with one action and its consequence apiece. Change the rule each time. Omit commentary, extra cost and mechanics outside the brief.
 
 ## Examples
 
 A postman can deliver tomorrow’s apologies today. Opening one seals his own mouth until the intended recipient forgives him.
+
+[Give a passenger the hour you lose](references/practice.md)
 
 ## Validation
 

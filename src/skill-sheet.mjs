@@ -48,3 +48,37 @@ if (sheet) {
   }
   sheet.hidden=false;
 }
+
+// A practice case becomes a question only at the creator's request. A draft,
+// restored form or storyboard selection belongs to them and is never replaced.
+const practice = document.getElementById('practice-draft');
+const message = document.querySelector('.conversation-composer textarea[name="message"]');
+if (practice && message) {
+  practice.hidden = false;
+  const panels = message.form.querySelector('[name="panel"]');
+  const status = practice.querySelector('[role="status"]');
+  const reset = () => {
+    status.textContent = message.value
+      ? 'There’s a message in progress. Send it or clear it before trying the case.'
+      : panels?.value && panels.value !== 'open'
+        ? 'A storyboard decision is selected. Choose Open reply to try the case.'
+        : 'Prepare an editable question. You decide whether to send it.';
+  };
+  const focus = field => {
+    field.focus({ preventScroll: true });
+    field.scrollIntoView({ block: 'center' });
+  };
+  practice.querySelector('button').addEventListener('click', () => {
+    reset();
+    if (message.value) return focus(message);
+    if (panels?.value && panels.value !== 'open') return focus(panels);
+    const setup = practice.closest('.skill-practice').querySelector('p').textContent;
+    message.value = 'Practice only. ' + setup + '\n\nWhat would you try first, and how could I tell if it worked?';
+    message.dispatchEvent(new Event('input', { bubbles: true }));
+    focus(message);
+  });
+  message.addEventListener('input', reset);
+  panels?.addEventListener('change', reset);
+  window.addEventListener('pageshow', reset);
+  reset();
+}

@@ -1,9 +1,9 @@
 ---
 name: gamebrain-creative-director
-description: "Use when creative alternatives compete for emphasis in a scene, interaction or campaign."
+description: "Use when choosing between rival treatments for the emotional promise of a game, film or campaign."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, project-leadership, creative-director]
   handoff: creative-direction-lead
 ---
@@ -20,13 +20,15 @@ The intended audience, the feeling before and after the beat and protected story
 
 ## Instructions
 
-1. Describe the precise change in audience belief. Use a visible or audible motif that can carry it without explanation.
-2. Compare two treatments by changing only one cue. Recommend the treatment that protects the turn and identify the strongest objection.
+1. Name the audience’s belief at entry and the new belief at exit. Give two contrasting readings of one existing motif. Honor all fixed dialogue, camera and timing choices.
+2. Pick a treatment. Defend the feeling it protects, name its strongest objection and state what a first-time audience response would need to show to reverse the choice.
 3. For fixed film and play cues, use this direction instead. Keep the shared event available in both versions. Give each person a distinct way to reveal one additional detail. Keep the player’s choice intact.
 
 ## Examples
 
-For relief turning to dread, leave the rescue light steady in both cuts. In one, make its answering pulse come from inside the room.
+A found key looks like salvation. In one take a second, identical key taps against the owner’s neck. In another the key casts a second shadow. Favor the tap if the audience suspects a second person without needing a supernatural explanation.
+
+[Test whether a familiar image can change meaning](references/practice.md)
 
 ## Validation
 

@@ -3,7 +3,7 @@ name: gamebrain-ren-py-specialist
 description: "Use when a Ren’Py script revision changes a choice, label or save-dependent scene."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, engineering, ren-py-specialist]
   handoff: narrative-continuity-specialist
 ---
@@ -20,12 +20,14 @@ Ren’Py version, script revisions, labels, route variables, dialogue layout and
 
 ## Instructions
 
-1. Trace the choice, variable change, label entry and return. Mark which state belongs to this playthrough and which persists between games.
-2. Compare a new game, rollback through the choice, save and reload, and a copy of an older save. Inspect long lines, character names and choice placement.
+1. Track the exact story variable behind a line. Distinguish playthrough state from persistent data across games. A choice undone by rollback may need to lose its effect. Check the intended rule.
+2. Use a disposable profile to compare the branch taken directly, a rollback through the choice and loading a pre-choice save. Note which operation first changes the next line. Preserve gallery progress and copies of older saves.
 
 ## Examples
 
 A passenger trusts the player on one route. Rolling back and choosing a different reply should remove that trust without deleting unrelated gallery progress.
+
+[Separate story memory from persistent data](references/practice.md)
 
 ## Validation
 

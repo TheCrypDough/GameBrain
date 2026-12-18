@@ -3,7 +3,7 @@ name: gamebrain-o3de-specialist
 description: "Use when an Open 3D Engine entity works in the editor but a component or asset fails in the runtime."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, o3de-specialist]
   handoff: packaging-specialist
 ---
@@ -26,6 +26,8 @@ Engine and project versions, enabled Gems, platform, entity components, source a
 ## Examples
 
 A door appears in the editor but its interaction is absent at runtime. Check the runtime Gem and processed prefab product before changing the mesh.
+
+[Follow the target of a prefab copy](references/practice.md)
 
 ## Validation
 

@@ -3,7 +3,7 @@ name: gamebrain-monsters-and-enemies-designer
 description: "Use when a fictional creature needs a recognizable silhouette, motivation and distinct behavior at play distance."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, monsters-and-enemies-designer]
   handoff: animator
 ---
@@ -26,6 +26,8 @@ Its habitat, narrative purpose, camera scale and the reactions available to the 
 ## Examples
 
 A shy book moth folds like a bookmark at rest. Its pages fan out before it steals light and curl inward when startled.
+
+[Give a creature an observable motive](references/practice.md)
 
 ## Validation
 

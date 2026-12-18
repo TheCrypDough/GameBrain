@@ -3,7 +3,7 @@ name: gamebrain-terrain-generation-specialist
 description: "Use when imported heights or procedural tiles must support drainage, traversal and consistent collision."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, environment-simulation, terrain-generation-specialist]
   handoff: city-generation-specialist
 ---
@@ -26,6 +26,8 @@ Height source and rights, sample spacing, world scale, vertical reference, tile 
 ## Examples
 
 A stream crosses two tiles. Generate the shared bank heights from world coordinates and walk the join after unloading and reloading its neighbor.
+
+[Save the pass across a tile seam](references/practice.md)
 
 ## Validation
 

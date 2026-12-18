@@ -3,7 +3,7 @@ name: gamebrain-multiplayer-engineer
 description: "Use when multiple players can change the same object or return to a session after interruption."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, multiplayer-engineer]
   handoff: online-services-engineer
 ---
@@ -20,12 +20,14 @@ Authority model, player identities, shared and private state, expected ordering 
 
 ## Instructions
 
-1. Use one authority for each contested event. Resolve exact ties with a stable secondary rule. Identify the accepted event separately from the individual requests. Apply its presentation at most once per client.
-2. Trace simultaneous requests, delayed duplicates, prediction, lost acknowledgment and reconnect. Compare both clients with the authority. A restored snapshot already including the result must not replay its one-time effect.
+1. Use a single authority to settle concurrent requests with a deterministic tie rule. Give one accepted event a stable ID. Trace it separately from request IDs to one presentation on each client.
+2. Test simultaneous input with delay, duplicates, lost acknowledgments and reconnect. Compare authority, both client logs and actual output counts. After restoring current state, old events must stay silent. Confirm a new one still plays.
 
 ## Examples
 
 Two players take the last ferry seat. The shared seat has one occupant and the other client recovers its pending action after reconnecting.
+
+[Hear one strike on two clients](references/practice.md)
 
 ## Validation
 

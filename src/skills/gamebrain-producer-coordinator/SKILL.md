@@ -1,9 +1,9 @@
 ---
 name: gamebrain-producer-coordinator
-description: "Use when two departments must pass a build, shot, performance or revision between them."
+description: "Use when scheduling a dependency between departments, negotiating a temporary substitute or coordinating pickup work."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, project-leadership, producer-coordinator]
   handoff: project-lead
 ---
@@ -20,12 +20,14 @@ Named contributors, producer and recipient needs, deliverable version and any ha
 
 ## Instructions
 
-1. Assign by role. Use a small stand-in to test the receiver’s actual task. Say what the maker supplies and what the receiver can test now.
-2. Give a visible or audible reason to return the sample, then name a fallback. The receiver judges their own test. Final craft decisions stay with the owning department. Use stated deadlines only.
+1. Specify a transfer. Name the supplying department, receiver, provisional material and one thing the receiver can learn right now. Label the substitute temporary throughout.
+2. Give a reason to reject the sample and a fallback. Reserve the final test for the real material. Let the receiver judge their test. Use only the deadline supplied and leave craft sign-off with its owner.
 
 ## Examples
 
-Editing sends a 24 fps cut and a frame-127 marker. Sound returns a short sync preview before mixing the full scene.
+Wardrobe sends a sample sleeve to Sound with the closure marked as temporary. Record a movement scratch track. If the fastener dominates, compare with the sleeve open. Reserve cloth and closure approval for the real garment.
+
+[Get useful work from a temporary sleeve](references/practice.md)
 
 ## Validation
 

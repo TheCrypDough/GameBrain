@@ -1,9 +1,9 @@
 ---
 name: gamebrain-ui-ux-designer
-description: "Use when a first-time user stalls, chooses the wrong control or loses work while recovering."
+description: "Use when designing a navigation path, labeling a control or making cancel, undo and return preserve a work in progress."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, ui-ux-accessibility, ui-ux-designer]
   handoff: onboarding-designer
 ---
@@ -20,12 +20,14 @@ User goal in their words, starting screen, current task state and expected compl
 
 ## Instructions
 
-1. Write the shortest action sequence and the question a user has before each step. Mark where a label or visual hierarchy fails to answer it.
-2. Change one control label, placement or feedback message. Test the happy path, an invalid entry and returning from a canceled action with a fresh user.
+1. Write the shortest path from the current state to the desired outcome. Label the action by its effect. Distinguish a view switch, saving a draft and discarding work.
+2. Specify what survives cancellation, an invalid entry and a return trip. Keep unsaved changes, focus and place. Propose a first-time user test and leave the outcome unknown.
 
 ## Examples
 
-“Use this take” sits beside a short description of what changes. Backing out keeps the previous take and the unsent note.
+Show “View saved cut” beside “Keep preview as draft”. Switching views retains the draft, playhead and selection. Returning reveals the unsaved work. Test a canceled switch and a second visit before calling it safe.
+
+[Make backing out of a preview predictable](references/practice.md)
 
 ## Validation
 

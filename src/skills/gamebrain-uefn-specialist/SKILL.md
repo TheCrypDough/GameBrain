@@ -3,7 +3,7 @@ name: gamebrain-uefn-specialist
 description: "Use when a UEFN island uses devices or Verse events that may repeat, fail to reset or exceed budgets."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, engineering, uefn-specialist]
   handoff: multiplayer-engineer
 ---
@@ -20,12 +20,14 @@ Editor revision, authorized private test island, device links, Verse subscriptio
 
 ## Instructions
 
-1. Trace a player action through the device event, Verse handler and resulting state. Mark what belongs to a player, round or entire session.
-2. Compare first entry, two players activating together, a round reset and a late arrival. Inspect memory evidence for the same island version.
+1. Trace one player action through a UEFN device, Verse event, subscription and resulting state. Label disposable players A and B. Keep personal and account details out of the trace.
+2. Compare first entry with a new round, simultaneous activation and late arrival. Count callbacks and awards separately. Check memory only against the same private island version.
 
 ## Examples
 
 An original lantern puzzle lights once on activation. Each new round clears the shared lamps while preserving only the approved session progress.
+
+[Trace one device across rounds](references/practice.md)
 
 ## Validation
 

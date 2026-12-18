@@ -3,7 +3,7 @@ name: gamebrain-campaign-analyst
 description: "Use when a creator wants to know whether a campaign led to visits, plays, completed views or purchases."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, marketing-audience, campaign-analyst]
   handoff: growth-strategist
 ---
@@ -26,6 +26,8 @@ Campaign and content identifiers, permitted aggregate counts, event definitions,
 ## Examples
 
 With 80 tracked visits and 20 distinct starts by those visitors, the observed start rate is 25 percent. Purchases from another source cannot be inferred.
+
+[Count starts without claiming purchases](references/practice.md)
 
 ## Validation
 

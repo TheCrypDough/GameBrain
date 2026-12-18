@@ -1,9 +1,9 @@
 ---
 name: gamebrain-blender-camera-and-shots-specialist
-description: "Use when a Blender camera shot needs stable framing before final art or video generation."
+description: "Use when setting a Blender render camera, testing sight lines, staging parallax or recording a lens and movement for a shot."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, cinematics-editorial, blender-camera-and-shots-specialist]
   handoff: video-prompt-specialist
 ---
@@ -26,7 +26,9 @@ Approved panel, subject dimensions, sensor and lens assumptions, frame rate, asp
 
 ## Examples
 
-Move sideways past a window frame to reveal the empty chair. Keep the lens fixed so the changing overlap comes from camera travel.
+Block a pier post and a distant boat with two boxes. Keep the lens fixed. Slide the camera sideways just far enough that the boat clears the post. Inspect the first unobstructed frame, then the final silhouette.
+
+[Prove an occlusion and reveal](references/practice.md)
 
 ## Validation
 

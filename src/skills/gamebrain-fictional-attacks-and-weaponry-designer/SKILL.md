@@ -3,7 +3,7 @@ name: gamebrain-fictional-attacks-and-weaponry-designer
 description: "Use when an original fantasy move needs anticipation, visual feedback and a readable cooldown."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, fictional-attacks-and-weaponry-designer]
   handoff: action-combat-designer
 ---
@@ -26,6 +26,8 @@ Fictional premise, simulation rate, accessible cues and gameplay limits.
 ## Examples
 
 At 60 ticks per second a bubble wand swells for 12 ticks, floats a cloud for 6 and rests for 30. A ring closes when ready.
+
+[Telegraph a fictional echo ring](references/practice.md)
 
 ## Validation
 

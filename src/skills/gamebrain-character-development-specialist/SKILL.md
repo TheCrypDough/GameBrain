@@ -3,7 +3,7 @@ name: gamebrain-character-development-specialist
 description: "Use when a character’s stated transformation is stronger than the evidence in the story."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, narrative-worlds, character-development-specialist]
   handoff: dialogue-specialist
 ---
@@ -20,12 +20,14 @@ A private need, public role, important relationship and two comparable pressure 
 
 ## Instructions
 
-1. Give the character a habitual defense and a cost for dropping it. Use the same temptation early and late with different stakes.
-2. Use a later physical action that reverses the earlier defense while preserving the underlying motive. Show a personal cost. Leave reconciliation open unless the story has earned it.
+1. Use the original temptation twice. Identify what the character still wants to protect and what the old defense cost. Increase the personal stakes on the second occasion.
+2. Show a physical action that rejects the old defense under the same pressure. Make the sacrifice visible and avoid a speech. Let the injured party decide whether trust returns.
 
 ## Examples
 
 A host counts every guest’s spoon before clearing the table. Later he leaves his own place set for the stranger who stole one.
+
+[Show growth under the original pressure](references/practice.md)
 
 ## Validation
 

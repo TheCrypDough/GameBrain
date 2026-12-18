@@ -3,7 +3,7 @@ name: gamebrain-test-engineer
 description: "Use when a requirement or bug needs a reproducible pass or failure on a specific build."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, qa-playtest, test-engineer]
   handoff: qa-playtest-lead
 ---
@@ -20,12 +20,14 @@ Build identity, environment, initial state, inputs, expected observable change a
 
 ## Instructions
 
-1. Set a known state. Test immediately before, exactly on and immediately after the boundary. At a tie, send both events in both orders and repeat the winning input.
-2. Assert exactly one allowed outcome per attempt, even after replay or reload. Distinguish the stated priority rule from an unresolved product decision. Keep expected and observed states separate.
+1. Start each attempt from the same clean state. Test a tick early, a tick late and the exact boundary with both arrival orders. Choose one winner under the stated rule. If priority is missing, keep the tie winner open.
+2. Assert one committed ending and one set of effects on every attempt. Repeat the losing event, duplicate the winner and reload. Neither can create a second outcome. Keep expected behavior separate from observed results.
 
 ## Examples
 
 For a 36-frame placement, a note at offset 35 is valid. Offset 36 must be rejected without creating a note or moving the current one.
+
+[Keep a regression test sensitive to the wrong result](references/practice.md)
 
 ## Validation
 

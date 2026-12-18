@@ -17,12 +17,89 @@ const status=byId('team-alert');
 const jump=byId('team-jump');
 const limit=Number(room.dataset.limit);
 
+// Compare the same role cards whether or not a search currently shows them.
+// Seats can be studied here but cannot be added to the crew.
+function compareRoles(groups, members, name, include) {
+  const choices = new Map([...members].map(([id, row]) => [id,
+    { name:name(id), card:row.querySelector('.tr-method') }]));
+  for (const card of groups.querySelectorAll('[data-seat]')) {
+    const label = card.querySelector('summary').textContent.split(' · ')[0];
+    choices.set(card.dataset.seat, { name:label + ' (review only)', card });
+  }
+  const roles = [...choices].sort((a,b) => a[1].name.localeCompare(b[1].name));
+  const selects = [...byId('team-compare').querySelectorAll('select')];
+  const syncAction = select => {
+    const button = select.closest('section').querySelector('button');
+    const action = members.get(select.value)?.querySelector('[data-add]');
+    button.hidden = !action;
+    if (!action) return;
+    const added = action.getAttribute('aria-pressed') === 'true';
+    button.textContent = action.hidden ? 'Leading' : added ? 'In crew' : action.disabled ? 'Crew full' : 'Add to crew';
+    button.disabled = action.hidden || action.disabled || added;
+    button.setAttribute('aria-label', button.textContent + ' · ' + name(select.value));
+  };
+  const render = select => {
+    const {card} = choices.get(select.value);
+    const out = select.closest('section').querySelector('[aria-live]');
+    const handoff = document.createElement('p');
+    handoff.textContent = card.querySelector('dd:last-child').textContent;
+    const practice = card.querySelector('.skill-practice').cloneNode(true);
+    for (const el of [practice,...practice.querySelectorAll('details')]) el.open = false;
+    out.replaceChildren(card.querySelector('.tr-when').cloneNode(true), handoff, practice);
+    syncAction(select);
+  };
+  const distinguish = () => {
+    for (const select of selects) {
+      const other = selects.find(s => s !== select);
+      for (const option of select.options) option.disabled = option.value === other.value;
+    }
+  };
+  for (const [index,select] of selects.entries()) {
+    for (const [id,role] of roles) select.add(new Option(role.name, id));
+    select.value = index ? 'player-researcher' : 'audience-researcher';
+    const add = select.closest('section').querySelector('button');
+    add.onclick = () => {
+      if (!members.has(select.value) || add.disabled) return;
+      include(select.value);
+      if (add.disabled) select.focus({preventScroll:true});
+    };
+    select.onchange = () => { distinguish(); render(select); };
+    render(select);
+  }
+  distinguish();
+  return () => selects.forEach(syncAction);
+}
+
 export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
   const members=new Map([...groups.querySelectorAll('[data-person]')].map(li=>[li.dataset.person,li]));
   const name=id=>members.get(id).querySelector('[data-name]').textContent;
   const sections=[...groups.querySelectorAll('details.tr-dept')];
   const heads=groups.querySelector('.tr-heads');
   const councils=groups.querySelector('.tr-councils');
+  const leaders = new Set([...lead.options].map(option => option.value));
+  // List items inside the worked examples are not directory members.
+  for (const [id,row] of members) {
+    const controls = document.createElement('div');
+    controls.className = 'tr-select';
+    if (leaders.has(id)) {
+      const promote = document.createElement('button');
+      promote.type = 'button';
+      promote.dataset.lead = '';
+      promote.setAttribute('aria-label', 'Make ' + name(id) + ' the lead');
+      controls.append(promote);
+    }
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.dataset.add = '';
+    controls.append(add);
+    row.append(controls);
+    const titles = ['.tr-method > summary','.skill-practice > summary']
+      .map(s=>row.querySelector(s).textContent.split(' · ').slice(1).join(' '));
+    row.dataset.terms += ' ' + [row.querySelector('p').textContent, ...titles].join(' ');
+  }
+  const syncComparison = compareRoles(groups, members, name, id => {
+    if (canEdit() && !chosen.includes(id)) toggleRole(id);
+  });
   const researchRoles=[...members.keys()].filter(id=>members.get(id).hasAttribute('data-research'))
     .sort((a,b)=>name(a).localeCompare(name(b)));
   const walk=crewWalk(members,name);
@@ -33,7 +110,7 @@ export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
   let wasSearching=false;
   let open=[];
   const fileCount=lineupFiles({
-    people:members, leaders:new Set([...lead.options].map(option=>option.value)), name, limit,
+    people:members, leaders, name, limit,
     current:()=>canEdit()?{lead:lead.value,members:chosen}:null,
     use:lineup=>{
       lead.value=lineup.lead;
@@ -54,13 +131,13 @@ export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
     const show=row=>matches(row.dataset.terms);
     let total=0;
     for (const row of members.values()) row.hidden=!show(row);
-    heads.hidden=!heads.querySelector('li:not([hidden])');
+    heads.hidden=!heads.querySelector('[data-person]:not([hidden])');
     councils.hidden=!show(councils);
     for (const group of sections) {
-      const shown=group.querySelectorAll('li:not([hidden])').length;
+      const shown=group.querySelectorAll('[data-person]:not([hidden])').length;
       group.hidden=shown===0;
-      if (shown) group.querySelector('li').hidden=false;
-      group.querySelector('.tr-count').textContent=group.querySelectorAll('li:not([hidden])').length;
+      if (shown) group.querySelector('[data-person]').hidden=false;
+      group.querySelector('.tr-count').textContent=group.querySelectorAll('[data-person]:not([hidden])').length;
       if (value) group.open=shown>0;
       else if(wasSearching) group.open=open.includes(group);
     }
@@ -108,6 +185,7 @@ export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
       add.setAttribute('aria-pressed',String(included));
       add.disabled=!included && count>=limit;
     }
+    syncComparison();
     order.replaceChildren();
     const fields=byId('team-people');
     fields.replaceChildren();
@@ -145,10 +223,14 @@ export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
   }
 
   groups.addEventListener('click',event=>{
-    const button=event.target.closest('button');
+    const button=event.target.closest('button[data-lead],button[data-add]');
     if(!button || !canEdit()) return;
     const id=button.closest('[data-person]').dataset.person;
     if(button.hasAttribute('data-lead')) return promote(id);
+    toggleRole(id);
+  });
+
+  function toggleRole(id) {
     if(chosen.includes(id)) {
       chosen=chosen.filter(value=>value!==id);
       paint('Removed '+name(id)+'.');
@@ -156,7 +238,7 @@ export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
       chosen.push(id);
       paint(name(id)+' will go '+(chosen.length===1?'first':'next')+'.');
     }
-  });
+  }
   lead.onchange=()=>promote(lead.value);
   function updatePreset() {
     const ids=preset.selectedOptions[0]?.dataset.ids?.split(',') ?? [];

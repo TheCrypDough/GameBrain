@@ -3,7 +3,7 @@ name: gamebrain-icon-artist
 description: "Use when a transparent PNG family must read on a HUD, menu or platform surface."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, art-assets, icon-artist]
   handoff: menu-and-hud-specialist
 ---
@@ -20,12 +20,14 @@ Icon meaning, destination rules, actual display sizes, background range and safe
 
 ## Instructions
 
-1. Set a common silhouette grid, optical center, stroke weight and interior cutout. Draw the smallest size first and simplify ambiguous details.
-2. Compare on black, white and the problem background at display size. Inspect edge RGB through partial and zero alpha, filtering and the agreement between straight or premultiplied export and blending.
+1. Use the stated icon size and compare the PNG edge on black, white and the reported background. Look at RGB separately from alpha. Zero alpha is invisible at that texel. Partial coverage contributes color.
+2. Compare the source grid with the filtered result. Check unexpected matte RGB, neighboring transparent pixels, padding and straight versus premultiplied blending. Change one factor per test and keep cutouts visible.
 
 ## Examples
 
 A compass needle reads at 64 pixels but fills its north gap at 16. Widen the gap on the small version and inspect the edge over snow.
+
+[Trace a pale fringe on a transparent PNG](references/practice.md)
 
 ## Validation
 

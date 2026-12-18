@@ -1,9 +1,9 @@
 ---
 name: gamebrain-construct-specialist
-description: "Use when a Construct event updates the wrong objects or repeats unexpectedly in a new layout."
+description: "Use when tracing Construct event sheet selection, picked instances, family conditions or subevents on a layout."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, engineering, construct-specialist]
   handoff: test-engineer
 ---
@@ -20,12 +20,14 @@ Construct version, layout, included event sheets, families, trigger and instance
 
 ## Instructions
 
-1. Trace conditions and actions in execution order. Mark the instances still selected after each condition and at each subevent or loop.
-2. Compare one object with two similar objects, then leave and reopen the layout. Check the same input in preview and private export.
+1. Trace the selected object type and instance IDs through every condition, subevent, loop and action. Distinguish the triggering object from the one the action affects.
+2. Run the same event with one target and with three distinct targets. Activate one and verify two remain unchanged. Repeat after layout re-entry and compare preview with private export.
 
 ## Examples
 
-Touching one chest opens every lid. Track whether the selected chest is still paired with its own lid where the action runs.
+Collect one of three scattered tokens. Keep the two distant IDs visible in the trace. If a parent event picks one and its sibling action removes all three, inspect the first condition where selection is lost.
+
+[Trace which instances the action changes](references/practice.md)
 
 ## Validation
 

@@ -3,7 +3,7 @@ name: gamebrain-cinematics-editorial-lead
 description: "Use when a scene needs picture, sound and player attention to arrive at the same story beat."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, cinematics-editorial, cinematics-editorial-lead]
   handoff: editor
 ---
@@ -26,6 +26,8 @@ Protected beat, ordered shot placements, frame rate, available media and any poi
 ## Examples
 
 Keep the distress word in both versions. Open the turn window after the word in one version and during the tail in the other.
+
+[Agree on a cut everyone can review](references/practice.md)
 
 ## Validation
 

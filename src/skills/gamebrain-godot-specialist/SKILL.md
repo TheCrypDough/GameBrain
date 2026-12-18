@@ -3,7 +3,7 @@ name: gamebrain-godot-specialist
 description: "Use when a Godot scene, resource or signal changes behavior between editor play and an export."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, godot-specialist]
   handoff: test-engineer
 ---
@@ -20,12 +20,14 @@ Godot version and language, main scene, export preset, matching templates, proje
 
 ## Instructions
 
-1. Use scene tree paths and unique instance identities. Log node entry, exit and disposal, persistent autoloads, the emitter and receiver at connection and delivery. Verify API spellings in the project’s manual.
+1. Log node paths, instance identity, tree entry, exit, disposal and surviving autoloads. Distinguish a lifecycle callback from a signal. Use plain language until names are verified in the matching manual.
 2. Repeat one input after leaving and re-entering. Count emitters, live connections and transitions per emission. Compare a fresh private export from the configured main scene when available.
 
 ## Examples
 
 A bell rings twice after a restart. Compare the persistent bus connection count before exit and after the replacement scene becomes ready.
+
+[Follow a signal across scene visits](references/practice.md)
 
 ## Validation
 

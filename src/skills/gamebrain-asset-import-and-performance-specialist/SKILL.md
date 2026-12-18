@@ -3,7 +3,7 @@ name: gamebrain-asset-import-and-performance-specialist
 description: "Use when a model, scene or texture set looks correct in the authoring tool but may be expensive in the player."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, technical-art, asset-import-and-performance-specialist]
   handoff: performance-qa-specialist
 ---
@@ -20,12 +20,14 @@ Pinned asset version, target device, import settings, representative scene and p
 
 ## Instructions
 
-1. Set a clean baseline. Record imported geometry, material count, texture dimensions and formats, mip levels, load boundary and collision settings.
-2. Compare cold load, warm revisit and repeated unloads against a single changed asset. Check visual quality from the nearest and farthest required views.
+1. Use a fixed view and a clean runtime. Separate file bytes from resident meshes, decoded texture formats, mip levels and collision memory. Count submitted draws, material slots and visible parts separately.
+2. Compare cold load, warm return and unload. Change one import setting on a copy and compare memory, draw count and appearance with baseline. Request the target budget instead of assuming a limit.
 
 ## Examples
 
 A harbor crate imports four separate surface maps. Compare a packed version using the same view and inspect edge quality after the first mip transition.
+
+[Explain why a small download occupies more memory](references/practice.md)
 
 ## Validation
 

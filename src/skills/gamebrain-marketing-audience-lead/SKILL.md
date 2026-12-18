@@ -1,9 +1,9 @@
 ---
 name: gamebrain-marketing-audience-lead
-description: "Use when a film or game needs an audience plan before launch or a stronger reason to keep promoting it."
+description: "Use when choosing an audience experiment, assigning a promotional asset and deciding what evidence would justify the next campaign step."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, marketing-audience, marketing-audience-lead]
   handoff: launch-producer
 ---
@@ -20,12 +20,14 @@ Intended audience, actual material available now, promise, distribution permissi
 
 ## Instructions
 
-1. Use one confirmed moment to make one specific promise. Name the audience action and what the creator can show today. Leave unbuilt features out of audience copy.
-2. Choose a private proof or public asset according to actual permissions. Ask one clear audience question. Define the next action and what a disappointing result would change without inventing a baseline.
+1. Lead with one demonstrated moment, the audience it might suit and a specific response worth measuring. Keep public availability and roadmap items separate from the work in hand.
+2. Propose an asset the team has rights to prepare and a neutral audience question. Name a comparison that could guide the next edit. Low response alone cannot explain why. Leave dates, sending and publication to the owner.
 
 ## Examples
 
-A mystery audience sees two private edits of the same radio scene. Compare who wants to try the turn themselves before investing in a trailer.
+Use one clip of a player slowing a rescue boat to clear debris. Ask what the viewer thinks they control. If they describe a speed challenge, try another opening frame. Keep the proposed co-op feature out of the pitch.
+
+[Plan the first test of the campaign promise](references/practice.md)
 
 ## Validation
 

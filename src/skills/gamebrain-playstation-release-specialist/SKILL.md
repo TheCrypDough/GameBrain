@@ -1,9 +1,9 @@
 ---
 name: gamebrain-playstation-release-specialist
-description: "Use when a PlayStation plan needs evidence for user changes, controller loss or resume."
+description: "Use when evaluating a PlayStation build for DualSense input ownership, local profile switching or wake from suspension."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, playstation-release-specialist]
   handoff: console-release-specialist
 ---
@@ -25,7 +25,9 @@ Target hardware generation, build, authorized guidance, test profiles and local 
 
 ## Examples
 
-A player opens the chart and suspends. A different user returning must not silently overwrite the first user’s route or private preferences.
+A DualSense works on a desktop. Record just the desktop result. On authorized PlayStation hardware, start as one test user, interrupt the session, reconnect under a different local profile and check whose progress can resume.
+
+[Follow controller ownership through an interruption](references/practice.md)
 
 ## Validation
 

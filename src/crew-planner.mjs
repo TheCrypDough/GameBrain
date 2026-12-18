@@ -39,6 +39,8 @@ async function plannerScript() {
 
 async function render() {
   const [reset, team, script] = await Promise.all([read('crew-planner.css'),read('team-room.css'),plannerScript()]);
+  // Drop template indentation between blocks in the standalone download.
+  const directory = offlineTeam(e).replace(/>\n +</gu, '><');
   const style = reset + '\n' + team;
   const policy = `default-src 'none'; style-src ${digest(style)}; script-src ${digest(script)}; base-uri 'none'; form-action 'none'`;
   return `<!doctype html>
@@ -51,7 +53,7 @@ async function render() {
 <style>${style}</style>
 </head>
 <body>
-<main>${offlineTeam(e)}</main>
+<main>${directory}</main>
 <script>${script}</script>
 </body></html>`;
 }

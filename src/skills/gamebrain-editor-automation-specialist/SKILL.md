@@ -3,7 +3,7 @@ name: gamebrain-editor-automation-specialist
 description: "Use when a creator wants repeatable editor work without damaging unrelated scene objects."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, editor-automation-specialist]
   handoff: test-engineer
 ---
@@ -26,6 +26,8 @@ Exact editor version, isolated working copy, object identities, desired before a
 ## Examples
 
 Reposition two lamps identified by stable scene IDs. A third lamp with the same display name stays fixed and a second run makes no additional move.
+
+[Move only selected lights](references/practice.md)
 
 ## Validation
 

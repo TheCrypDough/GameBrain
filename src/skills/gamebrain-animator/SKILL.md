@@ -3,7 +3,7 @@ name: gamebrain-animator
 description: "Use when a motion lacks weight, slips on a planted contact or fails to read in the cut."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, technical-art, animator]
   handoff: rigging-specialist
 ---
@@ -27,6 +27,8 @@ Action intent, frame rate, shot length, contact surfaces and available character
 ## Examples
 
 A courier lifts a suitcase. The shoulder drops before the bag leaves the floor and the free foot steps only after the weight shifts.
+
+[Put weight into a handoff](references/practice.md)
 
 ## Validation
 

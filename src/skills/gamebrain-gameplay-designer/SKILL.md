@@ -1,9 +1,9 @@
 ---
 name: gamebrain-gameplay-designer
-description: "Use when a player action needs an understandable consequence and a reason to retry."
+description: "Use when shaping the feedback, timing and retry loop that connect a player’s input to an earned outcome."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, gameplay-designer]
   handoff: playability-specialist
 ---
@@ -26,7 +26,9 @@ The player’s goal, available verbs, fixed story cues and what persists across 
 
 ## Examples
 
-Everyone hears the radio. Looking behind reveals a second glow. Waiting preserves the view ahead and leaves the radio on.
+While the ferryman moves, a seabird tracks him from its post. At rest it hops aboard. A new step sends it back to the post. Test waiting, moving and stopping again from a clean start.
+
+[Prototype a stop-and-go follower](references/practice.md)
 
 ## Validation
 

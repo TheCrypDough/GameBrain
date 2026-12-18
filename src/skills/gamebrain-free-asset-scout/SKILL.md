@@ -1,9 +1,9 @@
 ---
 name: gamebrain-free-asset-scout
-description: "Use when a project needs credible free textures, models or environment lighting for a specific use."
+description: "Use when finding no-cost materials, HDRIs, models or texture maps and recording source terms before an asset enters the Library."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, art-assets, free-asset-scout]
   handoff: asset-librarian
 ---
@@ -20,12 +20,14 @@ Target composition, real scale, channel or format needs, size budget and intende
 
 ## Instructions
 
-1. Use search words for material, scale and intended use. Check the library, then the original publisher. Without an inspected item, give search terms and acceptance tests only.
-2. Check tiling, scale, maps, resolution and seams against the intended shot. Request a record of the exact page, author, file variant and use terms before importing.
+1. Use precise search terms for material, finish, scale, tiling and available maps. Start with the studio library and original publisher. Without a supplied item, omit author, date and rights claims.
+2. Explain how to compare a repeated sample and seam at the actual camera distance. Inspect relief, highlights, texel scale and color spaces. Request the full item record and permitted uses before importing.
 
 ## Examples
 
-For a close pier shot compare wet timber with dry planks under the same lamp. Request the smallest variant that still resolves the grain.
+Search for coarse damp stone, seamless, real-world scale and roughness. Repeat the surface on adjoining planes under a low moving light. Check scale, baked highlights and seams. Ask for the original page and exact download variant.
+
+[Screen a free surface at close range](references/practice.md)
 
 ## Validation
 

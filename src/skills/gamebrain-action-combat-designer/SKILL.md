@@ -3,7 +3,7 @@ name: gamebrain-action-combat-designer
 description: "Use when an action-game combo drops inputs or behaves differently at another frame rate."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, action-combat-designer]
   handoff: gameplay-systems-engineer
 ---
@@ -20,12 +20,14 @@ Simulation tick rate, animation events, fictional move states, input buffer and 
 
 ## Instructions
 
-1. Mark start, active, recovery, cancellation and the last buffered input tick. Separate simulation time from the rate at which poses are drawn.
-2. Replay just before, on and just after each transition at two display rates. Check a wider timing assist with the same pending input.
+1. Mark the last visible action pose, first cancellable tick, first accepted input and first repeated response on one timeline. Keep unknown durations open. Compare simulation ticks with presentation frames.
+2. Run one input just before, at and after readiness. If the pose ends early, test a recovery hold or earlier return of control on separate copies. Keep the pending input and verify one action at two display rates.
 
 ## Examples
 
 A queued star spin becomes valid at tick 30. A press on tick 29 should trigger one spin on 30 if the buffer is still open.
+
+[Align the ready pose and the next input](references/practice.md)
 
 ## Validation
 

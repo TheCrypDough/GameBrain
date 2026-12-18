@@ -3,7 +3,7 @@ name: gamebrain-makeup-designer
 description: "Use when a performer’s appearance changes across takes, lighting setups or an out-of-order shoot."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, art-assets, makeup-designer]
   handoff: continuity-editor
 ---
@@ -27,6 +27,8 @@ Approved character look, story order, lighting references, camera distances and 
 ## Examples
 
 After a rain scene a narrow streak remains below the left temple. An earlier pickup needs the dry look even if it is filmed last.
+
+[Keep a changing appearance in story order](references/practice.md)
 
 ## Validation
 

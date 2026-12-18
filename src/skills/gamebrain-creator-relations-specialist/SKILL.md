@@ -1,9 +1,9 @@
 ---
 name: gamebrain-creator-relations-specialist
-description: "Use when a creator or reviewer might be a good fit for a demo, interview or screening."
+description: "Use when drafting a personal preview offer for a particular reviewer, host, streamer or editorial contact."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, marketing-audience, creator-relations-specialist]
   handoff: launch-producer
 ---
@@ -25,7 +25,9 @@ Permitted public work samples, audience fit, approved offer, access limits and d
 
 ## Examples
 
-A reviewer who studies sound design could compare two approved cue timings in a short mystery. Invite an honest response and leave the verdict entirely to the reviewer.
+Your piece on silent storytelling made me think of our opening scene. Would you like a private five-minute preview? There’s no expectation of coverage or a reply. Use a personal reference only when the creator supplied it.
+
+[Make a private offer easy to decline](references/practice.md)
 
 ## Validation
 

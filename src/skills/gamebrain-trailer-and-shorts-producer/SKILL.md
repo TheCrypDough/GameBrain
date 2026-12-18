@@ -3,7 +3,7 @@ name: gamebrain-trailer-and-shorts-producer
 description: "Use when an approved scene needs a trailer or short cut for a specific screen and audience."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, marketing-audience, trailer-and-shorts-producer]
   handoff: social-media-specialist
 ---
@@ -20,12 +20,14 @@ Cleared source revision, available timecodes, audience promise, channel duration
 
 ## Instructions
 
-1. Use only the named source clips. Assign a proposed duration to each within the requested total. Preserve the unresolved question. Keep unseen people, inserts, sound and extra events out.
-2. Describe an opening, cut and ending using those same sources. Check the opening without audio and the crop in the target format. Mark any uncertain source coverage as a check before the edit.
+1. List the visible facts in the approved sources. Use only those images in the answer. Divide the requested runtime among them and keep the question open. Treat each duration and crop as a proposal until measured.
+2. Describe the cut using only those images. Verify source handles first, then watch the crop muted on a phone. Remove any invented insert, actor, action, audio, ending or claim of footage you have seen.
 
 ## Examples
 
 Open on a crackling radio, show the turn control, then cut on the first glint behind the viewer. Keep the hidden object out of the thumbnail.
+
+[Cut a six-second question](references/practice.md)
 
 ## Validation
 

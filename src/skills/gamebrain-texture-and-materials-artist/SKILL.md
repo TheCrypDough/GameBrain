@@ -3,7 +3,7 @@ name: gamebrain-texture-and-materials-artist
 description: "Use when a PBR material looks wrong after tiling or transfer between tools."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, art-assets, texture-and-materials-artist]
   handoff: lighting-artist
 ---
@@ -26,6 +26,8 @@ Asset origin, physical dimensions, UV coverage, target renderer, channel layout 
 ## Examples
 
 A Poly Haven plank repeats twice across a door. Align the grain to the board width, then check whether raised grain turns into grooves in the engine.
+
+[Distinguish surface relief from baked light](references/practice.md)
 
 ## Validation
 

@@ -1,9 +1,9 @@
 ---
 name: gamebrain-dialogue-specialist
-description: "Use when a line sounds like exposition, misses a character’s voice or exceeds the available beat."
+description: "Use when rewriting the actual words in a conversation to sharpen opposing wants, subtext or distinct voices."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, narrative-worlds, dialogue-specialist]
   handoff: dialogue-performance-director
 ---
@@ -20,13 +20,15 @@ Speakers, relationship, hidden intention, known facts and approximate time avail
 
 ## Instructions
 
-1. Count the requested spoken turns. Use exactly that many lines. Give each person an unspoken want. Let the choice of words express it indirectly.
-2. Read the exchange aloud. Cut information both people know and give the listener a reason to change tactics. Return only the dialogue unless notes are requested.
+1. Give each speaker a private want. Put concrete evidence of each want in the spoken words while keeping the hidden meaning implicit. Keep restricted phrases out of the exchange.
+2. Make one person change tactics because of what they heard. Remove facts both already know. Count the exact requested lines and return only the dialogue unless notes were requested.
 3. For fixed film and play cues, use this direction instead. Write a shared line and a separate optional reply. Keep the first line available regardless of any response.
 
 ## Examples
 
-Instead of naming a fear of abandonment, one sibling sets down two cups and asks, “Still taking sugar?” The other leaves the door open.
+At a ticket window one character needs an alibi and the clerk needs a signature. “You remember me from Tuesday.” “I remember the ink. Put your name here.”
+
+[Write two needs into four lines](references/practice.md)
 
 ## Validation
 

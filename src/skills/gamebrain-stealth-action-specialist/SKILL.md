@@ -3,7 +3,7 @@ name: gamebrain-stealth-action-specialist
 description: "Use when an original stealth game needs readable suspicion, discovery and recovery after a mistake."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, stealth-action-specialist]
   handoff: npc-behavior-engineer
 ---
@@ -20,12 +20,14 @@ Fictional world rule, available player actions, character states and allowed ret
 
 ## Instructions
 
-1. Keep sight, hearing and memory separate. Store a perceived event’s location and time. Losing sight leaves a last known position, never the hidden player’s current location.
-2. Design a readable investigation, a limited search and a return to routine. Only new evidence refreshes the search. Repeat with the player moving unseen and with a new noise.
+1. Keep the identity, location and time of the last perceived sound distinct from sight. On losing contact, investigate the old clue. Never update an unseen player’s position without a new stimulus.
+2. Show a readable search and a return to routine. Use an observed search limit or leave its length for tuning. Compare movement behind cover with a genuinely new noise. Avoid inventing a duration.
 
 ## Examples
 
 A library spirit wakes when glowing words overlap. Its paper crown unfolds one leaf at a time, then folds again as the words drift apart.
+
+[Keep a search honest behind cover](references/practice.md)
 
 ## Validation
 

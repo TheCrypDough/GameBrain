@@ -3,7 +3,7 @@ name: gamebrain-brutal-specialist
 description: "Use when a BRUTAL C# game needs a reproducible path from project startup to a visible change."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, brutal-specialist]
   handoff: engineering-lead
 ---
@@ -20,12 +20,14 @@ Actual project and target framework, locked packages, chosen example, native bac
 
 ## Instructions
 
-1. Identify the framework entry point and selected runtime libraries from the project. Mark window creation, first update, draw submission and presentation separately.
-2. Use one frame ID through the entire path. Show an update change, a draw of a known visible shape and a completed presentation separately. Compare to the matching minimal sample and stop at the first missing event.
+1. Ask for the actual C# entry point, target framework and graphics backend. Use plain descriptions of events. Never supply a method name, version or example command without a matching project record.
+2. Use one frame ID for update, a visible draw, command submission and presentation. Trace each transition separately. Stop at the first missing marker. A submitted draw can still reach the wrong target.
 
 ## Examples
 
 A marker moves in update logs but the display stays still. Compare the transform used by the next draw with the state at update exit.
+
+[Trace one frame through BRUTAL](references/practice.md)
 
 ## Validation
 

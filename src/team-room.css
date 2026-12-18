@@ -46,9 +46,9 @@
 .tr-dept[open] > summary,.tr-dept > summary:hover { color:var(--accent); }
 .tr-count { margin-left:auto; font:500 .89rem var(--mono); color:var(--muted); }
 .tr-dept ul { margin:0 0 26px 7px; }
-.tr-dept li { padding-left:18px; border-left:2px solid #4a5049; }
-.tr-dept li:first-child { border-left-color:var(--accent); }
-.tr-dept li:first-child a { color:var(--accent); }
+.tr-dept .tr-member { padding-left:18px; border-left:2px solid #4a5049; }
+.tr-dept .tr-member:first-child { border-left-color:var(--accent); }
+.tr-dept .tr-member:first-child a { color:var(--accent); }
 .tr-councils { padding:6px 0 28px; border-block:1px solid var(--rule); }
 .tr-councils p { color:var(--muted); margin-bottom:13px; max-width:62ch; }
 .tr-desk { border-left:1px solid var(--rule); padding-left:clamp(20px,2.4vw,36px); scroll-margin-top:16px; }
@@ -115,7 +115,7 @@
   .tr-head p span { padding:0; }
   .tr-member { flex-wrap:wrap; gap:9px; padding-block:14px; }
   .tr-select button { min-height:44px; }
-  .tr-dept li { padding-left:12px; }
+  .tr-dept .tr-member { padding-left:12px; }
   .tr-dept > summary { gap:8px; }
 }
 
@@ -151,3 +151,18 @@
 .tr-tour-steps { display:flex; gap:8px; justify-content:space-between; flex-wrap:wrap; }
 .tr-tour button { min-height:44px; }
 .tr-tour small { color:var(--muted); display:block; margin-top:9px; font-size:.85rem; }
+
+.tr-room .skill-practice { line-height:1.5; overflow-wrap:anywhere; }
+.tr-room .skill-practice summary, #team-compare > summary { cursor:pointer; min-height:44px; padding-block:10px; color:var(--mint); font-size:.94rem; font-weight:600; }
+.tr-room .skill-practice summary:hover, #team-compare > summary:hover { text-decoration:underline; }
+.tr-room .skill-practice details summary { color:var(--accent); }
+.tr-room .skill-practice ol { font-size:.94rem; margin:4px 0 15px; padding-inline-start:1.45em; }
+.tr-room .skill-practice li + li { margin-top:10px; }
+.tr-room .tr-method .tr-when { color:var(--ink); margin-bottom:5px; }
+#team-compare { margin-top:4px; border-block:1px solid var(--rule); }
+#team-compare p { font-size:.94rem; color:var(--muted); margin-block:7px 12px; line-height:1.5; }
+#team-compare .tr-when { color:var(--ink); }
+.tr-pair { display:grid; gap:14px 24px; grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr)); padding:8px 0 14px; }
+.tr-pair section { overflow-wrap:anywhere; }
+.tr-pair select { display:block; width:100%; max-width:100%; margin-block:6px 14px; min-height:44px; font-size:1rem; text-overflow:ellipsis; }
+.tr-pair label { color:var(--accent); }

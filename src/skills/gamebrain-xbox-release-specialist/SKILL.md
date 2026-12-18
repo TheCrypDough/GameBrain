@@ -3,7 +3,7 @@ name: gamebrain-xbox-release-specialist
 description: "Use when an Xbox game needs a recovery plan for profile changes, controller reassignment or interrupted synchronization."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, xbox-release-specialist]
   handoff: console-release-specialist
 ---
@@ -26,6 +26,8 @@ Named target, test profiles, authorized build evidence, save identifiers and exp
 ## Examples
 
 One test player finishes a crossing offline. Another signs in before synchronization. Keep the first route isolated until its owner returns.
+
+[Keep two profiles separate on sign-out](references/practice.md)
 
 ## Validation
 

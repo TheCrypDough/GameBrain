@@ -1,9 +1,9 @@
 ---
 name: gamebrain-audio-performance-lead
-description: "Use when performance, music and effects compete for attention around a cut or interaction."
+description: "Use when assigning dramatic priority to a performance, score, ambience and effects that share a cue."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, audio-performance, audio-performance-lead]
   handoff: audio-mixer
 ---
@@ -20,12 +20,14 @@ Scene intent, exact timeline or event, available stems, key words and listening 
 
 ## Instructions
 
-1. Name the sound that should carry the beat and the words or silences it must protect. Set entry, overlap and release points for supporting layers.
-2. Assign one change to the mixer. Keep the performance, timing and other layers fixed. Match perceived playback level across both versions. Ask fresh listeners to repeat the words and identify the hazard on headphones and a small speaker.
+1. Mark the critical syllable or silence on the supplied take. When the line or time is missing, request it. Use the creator’s description until then. Give one craft the foreground and cue the others relative to that mark.
+2. Brief the mixer on one change on a copy. Hold delivery, sync and the remaining stems steady. Ask fresh listeners at matched loudness to repeat the warning and name the danger on headphones and a small speaker.
 
 ## Examples
 
-During the whispered call the engine hum narrows. The answering click waits until the final consonant and moves behind the listener only on a turn.
+An actor calls out as a horn begins. Mark the actual word on the selected take before deciding how long to hold back the brass. Ask the composer to leave that space and the mixer to compare the final syllable with the original.
+
+[Decide what to protect at a crowded interruption](references/practice.md)
 
 ## Validation
 

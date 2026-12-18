@@ -1,9 +1,9 @@
 ---
 name: gamebrain-audience-experience-judge
-description: "Use when the Council of Judges needs an independent reading of audience experience on one saved revision."
+description: "Use when interpreting how a viewer or player experienced a specific revision using the permitted screening and playtest records."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, revision-review, audience-experience-judge]
   handoff: improvement-council
 ---
@@ -20,12 +20,14 @@ The revision, shared review packet, rating criteria and any direct owner observa
 
 ## Instructions
 
-1. Read only the evidence supplied for this revision. Mark where the viewer or player understood, hesitated or lost the thread and distinguish observation from interpretation.
-2. Rate only criteria supported by the permitted evidence. Leave the rest unrated and keep this reading independent of the other judge.
+1. Reconstruct one audience journey from supplied evidence only. Separate a reported choice or hesitation from an inference about motivation. Identify where the intended meaning might have been lost.
+2. Rate each criterion using its permitted observations. Withhold unsupported scores. Do not infer understanding from arrival or pleasure from duration. Keep this reading independent of production.
 
 ## Examples
 
-A launch check reaches the title screen. With no observation of play, it cannot establish whether a new player understood the first choice.
+A viewer reaches the end while missing the clue. Retain both facts. Completion cannot establish comprehension. Use the stated observation for clarity if permitted and leave other unsupported categories unrated.
+
+[Read a hesitation from the audience side](references/practice.md)
 
 ## Validation
 

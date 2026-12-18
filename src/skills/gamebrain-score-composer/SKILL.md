@@ -3,7 +3,7 @@ name: gamebrain-score-composer
 description: "Use when a scene or player choice needs a theme that can return with a different meaning."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, audio-performance, score-composer]
   handoff: music-specialist
 ---
@@ -20,13 +20,15 @@ Character association, emotional turn, edit markers, dialogue space and possible
 
 ## Instructions
 
-1. Set the requested note count. Write every pitch with its octave and give the rhythm or relative lengths. Mark an entrance and a clear gap for speech.
-2. Keep one recognizable interval or rhythm. Change only one of harmony, register, articulation or density for the return. Show precisely which notes stay and what changes at the cue.
+1. Use the requested note count. Give every pitch with octave and duration, an entrance and a real rest for speech. Keep the idea original.
+2. Repeat the exact pitches and rhythm for a recognizable return unless asked to vary them. Change one other property such as articulation or harmony at the given cue. Show the repeated notes and state the single difference.
 3. For fixed film and play cues, use this direction instead. Use the same musical phrase for both versions. Name the instrument or harmony the audience hears and the additional color that rewards action.
 
 ## Examples
 
 A rising two-note ferry call returns with its second note missing when nobody answers. On the rescue route the response completes it.
+
+[Keep three notes recognizable](references/practice.md)
 
 ## Validation
 

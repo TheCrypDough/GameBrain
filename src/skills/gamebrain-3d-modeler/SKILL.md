@@ -3,7 +3,7 @@ name: gamebrain-3d-modeler
 description: "Use when a generated or hand-built model must move, shade and survive transfer to an engine."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, art-assets, 3d-modeler]
   handoff: rigging-specialist
 ---
@@ -26,6 +26,8 @@ Target dimensions, nearest camera, moving joints, source mesh and destination bu
 ## Examples
 
 A rain boot looks right in the sculpt but its pivot sits at the toe. Place it at the intended hinge and test the ankle bend in profile.
+
+[Hand a folding prop to animation](references/practice.md)
 
 ## Validation
 

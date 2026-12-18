@@ -1,9 +1,9 @@
 ---
 name: gamebrain-creative-direction-lead
-description: "Use when a visual, musical and interaction team need one creative priority for the same beat."
+description: "Use when multiple departments want to lead the same beat and need a cue order, a shared target and a reason for each layer to enter."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, creative-direction, creative-direction-lead]
   handoff: creative-director
 ---
@@ -20,12 +20,14 @@ The director’s intent, available senses and the audience’s point of attentio
 
 ## Instructions
 
-1. Set one change in the audience’s attention as the target. Give the primary cue to one craft and assign the others a supporting or silent role.
-2. Describe the beat before, during and after the cue. Remove one layer in review to see whether the message changes.
+1. Mark the attention shift on a cue sheet. Give one named craft the first move, another a specific reaction, and someone permission to hold still.
+2. Describe the state immediately before the cue, the cue itself and the resulting change. Drop one layer on replay and ask exactly when the audience’s expectation turns.
 
 ## Examples
 
-For a hesitant welcome, the host opens the door a crack. Music stays quiet while the light reveals a second place setting.
+Before the train stops, warm practical lights hold steady and the piano repeats. At the destination change the board moves first. Let the piano lose one note only after the letters settle. Compare with the piano muted.
+
+[Conduct a three-department cue rehearsal](references/practice.md)
 
 ## Validation
 

@@ -3,7 +3,7 @@ name: gamebrain-debugging-specialist
 description: "Use when a bug report has a symptom but the cause is uncertain."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, engineering, debugging-specialist]
   handoff: workarounds-and-fixes-specialist
 ---
@@ -20,12 +20,14 @@ Observed behavior, expected result, exact revision, environment and the last kno
 
 ## Instructions
 
-1. Reduce to the shortest reproducible sequence while keeping a passing comparison. Mark the first divergence and rank two plausible causes by current evidence.
-2. For each cause predict a different outcome of one cheap probe. Specify what would rule it out and which regression case should stay after repair.
+1. Mark the exact occurrence, order and initial state in the report. Keep the first affected action in both trials. Start twice from the same point and vary just the suspected trigger. Record what a passing run looks like.
+2. Compare the event order at the first divergence. Give two plausible causes with distinct predictions, a cheap check that could disprove each and the failing sequence to keep as a regression test.
 
 ## Examples
 
 Audio doubles only on replay. Count playback requests before and after reset. One request with two voices points downstream of the event handler.
+
+[Catch the first action after a menu](references/practice.md)
 
 ## Validation
 

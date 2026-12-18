@@ -3,7 +3,7 @@ name: gamebrain-unity-specialist
 description: "Use when a Unity scene, component or material behaves differently in Play Mode and the built player."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, unity-specialist]
   handoff: test-engineer
 ---
@@ -20,12 +20,14 @@ Editor revision, package lock, active render pipeline, scene list, prefab overri
 
 ## Instructions
 
-1. Use the settings and version recorded in the project. Log object and scene identity, static state, activation, subscription, unsubscription and invocation on entry, exit and return.
-2. Compare a fresh player launch with the first and second Play Mode entries. Change one reload option on a copy. Count live instances and calls per input before proposing a change.
+1. Read the project’s Unity version and current domain and scene reload choices. Log object and scene identity, persisted static state, activation and each handler’s registration, removal and call without editing those choices.
+2. Compare scene exit and return, two Play Mode sessions and a fresh player. Count live owners and calls for one input. A repeated owner and two different instances need different tests. Only then vary one reload setting on a copy.
 
 ## Examples
 
 A lantern looks normal in the editor but loses its shader in a mobile build. Check the active pipeline and included shader variant before replacing textures.
+
+[Separate extra objects from extra listeners](references/practice.md)
 
 ## Validation
 

@@ -1,9 +1,9 @@
 ---
 name: gamebrain-open-source-scout
-description: "Use when a team wants an open-source project for an engine, asset, research or workflow gap."
+description: "Use when screening open-source code for a versioned integration, compatible licensing, maintainers and a reversible exit."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, open-source-scout]
   handoff: tool-research-specialist
 ---
@@ -25,7 +25,9 @@ Required input and output, runtime and platform, intended distribution, maintena
 
 ## Examples
 
-A cloth solver provides examples for one host. Check the license for its code and weights separately and propose one garment test against the current bake.
+For a pathfinding component, check the source at an exact revision and review redistribution obligations. On a tiny offline map close the only route, reopen it and compare with the existing solver. Keep unreviewed install scripts out of the project.
+
+[Shortlist a route finder before installing it](references/practice.md)
 
 ## Validation
 

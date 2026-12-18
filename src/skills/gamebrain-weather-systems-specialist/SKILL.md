@@ -3,7 +3,7 @@ name: gamebrain-weather-systems-specialist
 description: "Use when a storm, fog bank or change of light must develop consistently through a playable route or sequence."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, environment-simulation, weather-systems-specialist]
   handoff: wind-systems-specialist
 ---
@@ -26,6 +26,8 @@ Starting and ending conditions, clock, shot or route, shelter locations, visibil
 ## Examples
 
 Spray reaches the pier before rain. Inside the shed drops stop, the roof remains audible and the coat stays wet after the sky clears.
+
+[Carry a storm across an edit](references/practice.md)
 
 ## Validation
 

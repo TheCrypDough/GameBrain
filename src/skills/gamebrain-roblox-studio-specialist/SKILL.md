@@ -3,7 +3,7 @@ name: gamebrain-roblox-studio-specialist
 description: "Use when a Roblox interaction must replicate reliably across players and character respawns."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, engineering, roblox-studio-specialist]
   handoff: multiplayer-engineer
 ---
@@ -20,12 +20,14 @@ Place revision, Luau scripts, event ownership, intended public state, client fee
 
 ## Instructions
 
-1. Separate immediate local presentation from server-owned world changes. Set a valid request condition, shared result and visible response for the second player.
-2. In a private Studio test, compare two clients acting at once, then respawn one and join late. Observe server state and both views independently.
+1. Use a private server with two test clients and distinct starting scores. Record both server-side player records, the shared object and each client’s display before and after one valid claim. Set the expected recipient.
+2. Compare simultaneous claims, a duplicate request, respawn and a late join. If only the views change together, inspect presentation. If both server records change, trace the award target. Keep score and health separate.
 
 ## Examples
 
 Two players ring the same festival bell in the same moment. The shared counter changes once and both hear the agreed response.
+
+[Follow one award from server to clients](references/practice.md)
 
 ## Validation
 

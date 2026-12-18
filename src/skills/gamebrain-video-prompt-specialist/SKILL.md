@@ -1,9 +1,9 @@
 ---
 name: gamebrain-video-prompt-specialist
-description: "Use when a creator wants to translate a Blender preview into a Higgsfield, Seedance or Flow shot brief."
+description: "Use when drafting a constrained motion prompt from an approved still or animatic for Higgsfield, Seedance or Flow."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, cinematics-editorial, video-prompt-specialist]
   handoff: editor
 ---
@@ -25,7 +25,9 @@ An approved preview, reusable source permissions, duration, framing, fixed subje
 
 ## Examples
 
-A seated keeper stays still while the camera slides left for four seconds. A red door clears her shoulder at midpoint and fills the final right third.
+Hold the original crop, horizon, light and all objects still. Let only the loose corner of the paper lift once, curl toward the window and settle back into its original fold. Keep the camera locked throughout.
+
+[Separate a camera instruction from an action](references/practice.md)
 
 ## Validation
 

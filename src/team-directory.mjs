@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { councilSkillIds, roleSkill } from './role-skills.mjs';
+import { practicePage } from './skill-practice.mjs';
 import { roleSearch } from './crew-search.mjs';
 import { roleTerms } from './crew-vocabulary.mjs';
 import { guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
@@ -51,9 +52,11 @@ function lineupControls(portable) {
 // These are the installed methods, independent of any private guide or team
 // history. Only show examples in the interface, never in a model request.
 function methodPreview(id, e, seat = '') {
-  const { title, steps, fixedCues, example, check, handoff } = roleSkill(id);
+  const { title, when, steps, fixedCues, example, check, handoff } = roleSkill(id);
   const label = seat || 'Skill';
-  return `<details class="tr-method"><summary>${e(label)} · ${e(title)}</summary>
+  return `<details class="tr-method"${seat?` data-seat="${id}"`:''}><summary>${e(label)} · ${e(title)}</summary>
+    <p class="tr-when">${e(when.replace(/^Use when /u,'Ask when '))}</p>
+    ${practicePage(id,e)}
     <dl><dt>Method</dt><dd>${e(steps.join(' '))}</dd>
       ${fixedCues ? `<dt>Fixed film and play cues</dt><dd>${e(fixedCues)}</dd>` : ''}
       <dt>Example</dt><dd>${e(example)}</dd>
@@ -76,25 +79,20 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
   const path=portable?'#team-directory':base+'/team';
   const searching=Boolean(query);
   const matches=roleSearch(query);
-  const leads=new Set(handoffLeads.map(person=>person.id));
-  const terms=role=>[roleTerms(role),role.team,role.focus,roleSkill(role.id).title].join(' ');
+  const keywords=role=>[roleTerms(role),role.team].join(' ');
+  const terms=role=>[keywords(role),role.focus,roleSkill(role.id).title,roleSkill(role.id).practiceTitle].join(' ');
   const visible=role=>matches(terms(role));
   const auto=scope?.mode==='yolo';
   const activity=history.activity;
   function member(role) {
     const {id,name,focus}=role;
-    const lead=leads.has(id);
     const info=activity.get(id);
     const signals=[info?.questions && info.questions+(info.questions===1?' question':' questions'),
       info?.guides && info.guides+(info.guides===1?' guide':' guides')].filter(Boolean);
-    return `<li class="tr-member" data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''} data-terms="${e(terms(role))}">
+    return `<li class="tr-member" data-person="${id}"${engineReference(role)?' data-research="engine"':deliveryReference(role)?' data-research="delivery"':''} data-terms="${e(keywords(role))}">
       <div>${portable?`<strong data-name>${e(name)}</strong>`:`<a data-name href="${path}/${id}">${e(name)}</a>`}
         ${signals.length?`<small>${e(signals.join(' · '))}</small>`:''}
-        <p>${e(focus)}</p>${methodPreview(id,e)}</div>
-      <div class="tr-select" data-js hidden>
-        ${lead?`<button type="button" data-lead aria-label="Make ${e(name)} the lead">Lead</button>`:''}
-        <button type="button" data-add aria-label="Add ${e(name)}" aria-pressed="false">Add</button>
-      </div></li>`;
+        <p>${e(focus)}</p>${methodPreview(id,e)}</div></li>`;
   }
   const heads = studioLeadership.filter(visible);
   const groups = specialistTeams.map(({lead,name,specialists})=>{
@@ -135,6 +133,12 @@ function renderTeam(project, query, { scope, enabled, latest, history }, e) {
           <div class="tr-hints">${hints.map(label=>`<a href="${portable?path:path+'?q='+encodeURIComponent(label)}" data-filter="${e(label)}">${e(label)}</a>`).join('')}
           <a href="${path}" data-filter="" id="team-clear"${searching?'':' hidden'}>Clear</a></div>
         </form>
+        <details id="team-compare" data-js hidden>
+          <summary>Compare two roles</summary>
+          <p>See when to ask each person and what they pass along. You can try either example here without changing your crew.</p>
+          <div class="tr-pair">${['First role','Second role'].map(label=>`<section><label>${label}
+            <select autocomplete="off"></select></label><div aria-live="polite"></div><button type="button" hidden>Add to crew</button></section>`).join('')}</div>
+        </details>
         <div class="tr-bar">
           <p id="team-count" role="status"></p>
           <a class="tr-jump" href="#team-brief" id="team-jump" data-js hidden>Choose a starting team</a>

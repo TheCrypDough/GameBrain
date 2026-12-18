@@ -1989,3 +1989,11 @@ textarea { resize: vertical; }
 .crew-change .row a, .crew-change summary { line-height:1.5; padding:10px 0; }
 .crew-change > details { margin:10px 0; }
 .crew-change .crew-pair > div { min-width:0; }
+
+.installed-skill .skill-practice { margin-block:14px 6px; max-width:70ch; border-block:1px solid var(--rule); padding-block:3px; overflow-wrap:anywhere; }
+.installed-skill .skill-practice summary { padding-block:11px; min-height:44px; color:var(--accent); line-height:1.45; }
+.installed-skill .skill-practice > summary { font-weight:650; }
+.installed-skill .skill-practice a { color:var(--accent); }
+#practice-draft { margin-block:14px; }
+#practice-draft [role=status] { font-size:.92rem; }
+#practice-draft[hidden] { display:none; }

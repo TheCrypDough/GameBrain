@@ -3,7 +3,7 @@ name: gamebrain-nintendo-switch-release-specialist
 description: "Use when a Nintendo Switch game changes view or controls during handheld, docked or suspended play."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, nintendo-switch-release-specialist]
   handoff: console-release-specialist
 ---
@@ -26,6 +26,8 @@ Target model and supported modes, private build, allowed controllers, readable U
 ## Examples
 
 With an inventory item focused, change display mode and controller. The item stays visible and one confirm press makes exactly one selection.
+
+[Recover a cursor across docking](references/practice.md)
 
 ## Validation
 

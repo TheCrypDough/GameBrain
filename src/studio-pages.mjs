@@ -59,6 +59,7 @@ import { editorTarget, legacyUnrealPreview, previousEditors, previousUnityEditor
 import { releaseSource } from './engine-release-reader.mjs';
 import { checkSheet } from './skill-checks.mjs';
 import { roleSkill } from './role-skills.mjs';
+import { practicePage } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
 import { studioTeam } from './team-directory.mjs';
 import { originNote } from './story-edit-page.mjs';
@@ -7721,7 +7722,7 @@ function skillWorksheet(role) {
       <button type="button" class="quiet" data-clear>Clear fields</button></div>
     <div class="skill-result" role="status" aria-live="polite"></div>
     <p class="muted">Calculate here without sending a message. Changing a value leaves saved replies and the project untouched.</p>
-  </details><script type="module" src="/skill-sheet.mjs"></script>`;
+  </details>`;
 }
 
 function specialistSkillPanel(base, role) {
@@ -7731,6 +7732,8 @@ function specialistSkillPanel(base, role) {
   return `<details class="panel installed-skill" id="installed-skill">
     <summary>Installed skill · ${e(skill.title)}</summary>
     <p class="muted">Version ${e(skill.pin.version)} · New questions use this method automatically. Your brief and guides take priority.</p>
+    <p><strong>When to ask</strong> · ${e(skill.when.replace(/^Use when /u, 'Ask when '))}</p>
+    ${practicePage(role.id, e, { conversation: true })}
     <div class="skill-columns"><div>
       <h3 id="skill-inputs">What to bring</h3><p>${e(skill.inputs)}</p>
       <h3>How it works</h3><ol>${skill.steps.map(step=>`<li>${e(step)}</li>`).join('')}</ol>
@@ -8033,6 +8036,7 @@ export function specialistConversationPage(project, role, history, scope, guides
     ${researchPanel(base, role, scope, performance, trackers, crew)}
     ${specialistSkillPanel(base, role)}
     ${skillWorksheet(role)}
+    <script type="module" src="/skill-sheet.mjs"></script>
     ${guides ? specialistGuidePanel(path, guides) : ''}
     ${modelSelection ? specialistModelPanel(path, modelSelection) : ''}
     <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>

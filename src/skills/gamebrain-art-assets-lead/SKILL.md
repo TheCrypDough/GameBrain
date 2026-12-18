@@ -1,9 +1,9 @@
 ---
 name: gamebrain-art-assets-lead
-description: "Use when a production needs a reusable asset with a clear visual target and import budget."
+description: "Use when coordinating illustrators, modelers and material artists around a shared silhouette, scale and visual approval target."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, art-assets, art-assets-lead]
   handoff: asset-librarian
 ---
@@ -20,12 +20,14 @@ Approved visual anchors, closest view, motion, target medium and available sourc
 
 ## Instructions
 
-1. Mark the feature that must read first at the smallest required size. Assign each maker a concrete return at that size. Use silhouettes before materials.
-2. Place both returns on one contact sheet in the real composition. Ask an unbriefed viewer to identify them. Request missing scale or budget information before setting a technical limit.
+1. Use only supplied dimensions and budgets. Request missing limits. Mark the one feature that must read first at the smallest required size. Give each contributor a separate silhouette or mask to return at that scale.
+2. Put both returns on a contact sheet in the intended composition. Ask an unbriefed viewer to identify them. Name what to change if the shape fails before adding material, color or detail.
 
 ## Examples
 
-A dock lantern needs a recognizable hood at gameplay distance and a removable glass insert for a close shot. Test the same outline in both.
+An illustrator supplies a solid black hook silhouette. The modeler returns front and oblique masks at the smallest intended size. Composite both over the inventory slot. Check the gap under the hook before assigning textures.
+
+[Compare a drawing with a model at inventory scale](references/practice.md)
 
 ## Validation
 

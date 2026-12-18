@@ -1,9 +1,9 @@
 ---
 name: gamebrain-game-writer
-description: "Use when a playable story beat needs distinct intentions, consequences and a coherent replay."
+description: "Use when writing a branching scene that must survive interruption, skipping and re-entry without repeating a completed beat."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, narrative-worlds, game-writer]
   handoff: playable-film-assembly-specialist
 ---
@@ -20,12 +20,14 @@ The player’s knowledge, allowed actions, protected plot facts and rejoin point
 
 ## Instructions
 
-1. Give the player an action, an alternative and a consequence. Mark the essential information actually delivered before control changes.
-2. Track interruption, skip and return. Resume from the first unheard idea or use a short equivalent cue. Offer a voluntary replay. An already heard warning or granted reward stays complete.
+1. Break the message into ideas. Mark only those delivered in full. On exit save the first missing idea. Do not mark a cut-off line as heard.
+2. At the next safe moment before a dependent choice, offer the missing information even without a return. Resume a partial warning with a short equivalent. Make full replay voluntary and avoid repeating rewards.
 
 ## Examples
 
-A passenger asks who rang the bell. Returning the bell invites a confession. Keeping it lets the player summon help later. Silence leaves both uncertain.
+A guide says the road is closed and then gives a detour. The player leaves after the first fact. On return, offer the detour alone. Keep a full replay voluntary. Deliver any essential cue before the next dependent choice.
+
+[Recover an interrupted warning at the next decision](references/practice.md)
 
 ## Validation
 

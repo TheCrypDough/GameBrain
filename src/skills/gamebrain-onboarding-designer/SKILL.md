@@ -1,9 +1,9 @@
 ---
 name: gamebrain-onboarding-designer
-description: "Use when a newcomer needs to learn a tool or move without a long tutorial."
+description: "Use when teaching a new action through a safe first attempt, a recoverable mistake and a second chance without prompts."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, ui-ux-accessibility, onboarding-designer]
   handoff: player-researcher
 ---
@@ -25,7 +25,9 @@ One unfamiliar action, safe practice state, supported input methods and a later 
 
 ## Examples
 
-A camera view invites the player to look behind for a light. At the next sound, let them decide whether to turn without another overlay.
+The first winch holds a weight over padding. Tightening the rope compresses a spring. Letting go opens a latch. Leave the next latch unmarked and let the player retry from the same foothold.
+
+[Teach a signal through its effect](references/practice.md)
 
 ## Validation
 

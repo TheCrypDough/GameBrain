@@ -3,7 +3,7 @@ name: gamebrain-world-model-and-backdrop-specialist
 description: "Use when a backdrop or world-model exploration may drift during a camera move or playable return."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, technical-art, world-model-and-backdrop-specialist]
   handoff: terrain-generation-specialist
 ---
@@ -20,12 +20,14 @@ Authorized reference views, intended camera path, foreground interactions and th
 
 ## Instructions
 
-1. Mark near, middle and far anchors plus the horizon. Predict changes in occlusion and parallax for a small translation, a turn and the route back.
-2. Start with a near proxy for occlusion and parallax. Add geometry only where a flat layer visibly fails on the actual path. Keep stable distant material on the backdrop. Check the return view.
+1. Mark near, middle and far anchors plus the horizon. Treat stretching as a reported symptom. Use the actual permitted camera motion to test whether perspective, parallax or a newly visible surface is missing.
+2. Try a near occluder as a simple proxy. Compare it with the original view and a flat distant plate through the lean, turn and return. Add geometry only where the view exposes depth or reveals background.
 
 ## Examples
 
 A gull sign stays above the shop during a pan but changes doors after a walk back. Build the shopfront as fixed geometry and retain the skyline as reference.
+
+[Let a camera lean around a quay](references/practice.md)
 
 ## Validation
 

@@ -3,7 +3,7 @@ name: gamebrain-sidescroller-specialist
 description: "Use when a side-scrolling jump or chase hides its destination, especially on a narrow screen."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, sidescroller-specialist]
   handoff: level-designer
 ---
@@ -26,6 +26,8 @@ Movement speed, jump envelope, camera bounds, viewport sizes and foreground laye
 ## Examples
 
 A hanging banner covers the landing only at full speed. Lift it above the arc and hold the camera lead until the character settles.
+
+[Keep the landing visible during a reversal](references/practice.md)
 
 ## Validation
 

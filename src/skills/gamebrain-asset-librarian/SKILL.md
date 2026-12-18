@@ -3,7 +3,7 @@ name: gamebrain-asset-librarian
 description: "Use when a team wants an asset, a replacement or an explanation of where an existing version is used."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, art-assets, asset-librarian]
   handoff: asset-rights-specialist
 ---
@@ -26,6 +26,8 @@ The requested use, library entries, version identifiers, formats, dependencies a
 ## Examples
 
 Two objects share a filename. The night shot uses the version with a painted glass map while the inventory icon uses an older silhouette.
+
+[Recover the exact poster used in a cut](references/practice.md)
 
 ## Validation
 

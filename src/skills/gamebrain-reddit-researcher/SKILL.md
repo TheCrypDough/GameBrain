@@ -3,7 +3,7 @@ name: gamebrain-reddit-researcher
 description: "Use when a game-development problem has conflicting public Reddit reports and few official details."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, engineering, reddit-researcher]
   handoff: debugging-specialist
 ---
@@ -26,6 +26,8 @@ Specific symptom, engine version, target and permitted public posts or excerpts.
 ## Examples
 
 Two reports mention silent audio after resume. One switched output devices. Repeat with and without the switch on the same test build.
+
+[Weigh a popular fix for stutter](references/practice.md)
 
 ## Validation
 

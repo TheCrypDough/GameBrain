@@ -3,7 +3,7 @@ name: gamebrain-android-release-specialist
 description: "Use when an Android app must launch on target hardware and be packaged for the intended distribution route."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, release-distribution, android-release-specialist]
   handoff: release-distribution-lead
 ---
@@ -20,12 +20,14 @@ Package name, version code, signing evidence, supported architectures, API range
 
 ## Instructions
 
-1. Distinguish the installable APK or split set from the submission bundle. Mark required native libraries, permissions, density resources and delivery assumptions for the chosen device.
-2. Compare cold start, denied optional permission, system back, background return, process recreation and upgrade from a known prior build on an isolated test profile.
+1. Record the installed release package and variant, device model and OS. Use the same test profile and output route for a debug comparison. Ask only for minimal redacted evidence related to the symptom.
+2. Trace cold start, background, return and process recreation. For playback compare audio focus, player state, volume and route at each boundary. Leave microphone access out of output-only testing. Verify the first action and saved progress.
 
 ## Examples
 
 A local APK loads the first level. Verify the intended split set also includes its native library and large level data before claiming bundle readiness.
+
+[Trace missing sound on return](references/practice.md)
 
 ## Validation
 

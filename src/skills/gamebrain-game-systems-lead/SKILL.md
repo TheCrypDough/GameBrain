@@ -1,9 +1,9 @@
 ---
 name: gamebrain-game-systems-lead
-description: "Use when a mechanic looks promising but the team cannot say what a player will do differently."
+description: "Use when coordinating mechanics, progression and QA around a playable loop with costs, failure states and a route back."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, game-systems-lead]
   handoff: gameplay-designer
 ---
@@ -20,12 +20,14 @@ One player goal, candidate rule, control constraints and the current way to retr
 
 ## Instructions
 
-1. Describe the choice before explaining the system. Map the input, rule, visible consequence and route back to the next choice.
-2. Keep one change in the comparison. Assign the immediate cost to mechanics, the learnable sequence to progression and the shortest failure route to QA. Trace repeated use to exhaustion and require a way back.
+1. Mark each step from input through cost and visible result to the next available move. Give mechanics the resource rule, progression the first safe lesson and QA the shortest path to failure.
+2. Spend the last resource before reaching the goal. Name the recovery action and replay it. Compare one rule change at a time and identify what would teach the player to choose differently.
 
 ## Examples
 
-A lantern relights only when carried slowly. Compare continuous dimming with a sudden blackout on the same short path.
+Mechanics records how many charges each switch consumes. Progression introduces a safe recharge. QA deliberately spends the last charge before the final gate and verifies the player can recover without discarding the run.
+
+[Trace a loop all the way to exhaustion](references/practice.md)
 
 ## Validation
 

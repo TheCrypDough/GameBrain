@@ -1,9 +1,9 @@
 ---
 name: gamebrain-gdevelop-specialist
-description: "Use when a GDevelop interaction fires repeatedly or an object forgets state on a scene change."
+description: "Use when a GDevelop event should fire once per contact, reset on exit or track two overlapping instances independently."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, gdevelop-specialist]
   handoff: test-engineer
 ---
@@ -20,12 +20,14 @@ Project version, event order, object selections, behaviors, variable scopes and 
 
 ## Instructions
 
-1. Mark each overlapping instance separately. Award for the transition from outside to inside. Keep the count unchanged during a held overlap and clear the marker only on exit.
-2. Use a tiny event sheet to compare first contact, several held frames, another instance, exit, return and restart in preview and export. Name exact actions only when verified for the installed release.
+1. Use a separate inside marker per interacting pair. Award on the outside-to-inside transition only. A held overlap keeps the marker and score. Reset only that pair on exit, even if another overlap continues.
+2. In a tiny event sheet test first entry, held frames, a second instance, leaving only one, re-entry and scene restart. Compare preview and export. Keep unverified condition names out of the plan.
 
 ## Examples
 
-Standing on a dock adds fare every frame. Track first contact and the event that should allow another fare after leaving.
+Walk into a pad and stay. One chime should play. Enter a second pad while keeping one foot on the first. Only the second chime should sound. Leave and re-enter that pad to earn another.
+
+[Distinguish entering a trigger from remaining inside](references/practice.md)
 
 ## Validation
 

@@ -3,7 +3,7 @@ name: gamebrain-casting-director
 description: "Use when a role needs a fair performance brief or a choice among authorized audition takes."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, audio-performance, casting-director]
   handoff: dialogue-performance-director
 ---
@@ -26,6 +26,8 @@ Character objective, scene partner, available audition material, permitted uses 
 ## Examples
 
 Ask for a warm refusal and then a refusal hiding panic. Compare where each performer lets the listener hear the change on the same line.
+
+[Hear restraint under pressure](references/practice.md)
 
 ## Validation
 

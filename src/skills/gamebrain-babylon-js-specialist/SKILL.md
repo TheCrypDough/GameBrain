@@ -3,7 +3,7 @@ name: gamebrain-babylon-js-specialist
 description: "Use when a Babylon.js scene switch leaves a stale camera, duplicate glTF content or growing memory."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, engineering, babylon-js-specialist]
   handoff: performance-qa-specialist
 ---
@@ -26,6 +26,8 @@ Engine and loader versions, active camera, scene owners, glTF dependencies and s
 ## Examples
 
 A delayed boat import completes after leaving the harbor. Keep its result out of the new scene and release resources owned only by the abandoned load.
+
+[Count camera handlers before and after reload](references/practice.md)
 
 ## Validation
 

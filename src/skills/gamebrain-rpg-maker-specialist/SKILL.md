@@ -3,7 +3,7 @@ name: gamebrain-rpg-maker-specialist
 description: "Use when an RPG Maker event changes page unexpectedly or behaves differently in an older save."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, engineering, rpg-maker-specialist]
   handoff: quest-writer
 ---
@@ -20,12 +20,14 @@ Exact edition, plugin order, affected map and event, switches, self switches, va
 
 ## Instructions
 
-1. Trace the active event page using the edition’s conditions and priority. Mark which switches or plugin hooks can change it during interaction.
-2. Compare first entry, repeated action, map exit and return, then a copy of an earlier save. Inspect the chosen page and reward state after each step.
+1. Use the recorded edition, map and event identity. Trace the active page, its conditions and priority, the exact self switch and reward count before and after opening. Mark resets from parallel events or plugins as possibilities.
+2. Check again on immediate interaction, map exit and return, then save after the action and cold reload that copy. Find the first page or switch change before editing a trigger or adding a plugin.
 
 ## Examples
 
 A ferry clerk gives a pass once. Returning to the dock should show the departure page even when the player loaded an earlier map save.
+
+[Find which event page became active](references/practice.md)
 
 ## Validation
 

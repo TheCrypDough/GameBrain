@@ -1,9 +1,9 @@
 ---
 name: gamebrain-playability-specialist
-description: "Use when a creator wants to know whether a player understands a choice, action or recovery."
+description: "Use when measuring whether someone can discover an optional move or recover from a wrong turn without a hint."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, qa-playtest, playability-specialist]
   handoff: gameplay-designer
 ---
@@ -20,12 +20,14 @@ The first-time goal, current build, initial device state, available assistance a
 
 ## Instructions
 
-1. Use a neutral task without naming the hidden action. Record actual gaze or motion only when observable, first attempt, visible response and exit. Never infer what the participant saw from completion alone.
-2. After the attempt ask what they thought was possible. Compare a retry without a hint and a separate hinted trial. Distinguish discovery from execution and preference.
+1. Propose a first-run observation sheet. Leave all results blank until a person tries it. Give an outcome to seek without naming the optional input. Record actual motion, first attempt and recovery.
+2. Ask what seemed possible after the run. Separate discovering an option from executing or preferring it. Follow with an unaided retry and a distinct hinted trial. Never supply a hypothetical participant quote as evidence.
 
 ## Examples
 
-A player hears a sound behind them. Observe whether they turn, inspect the radio or wait before asking what they thought the sound meant.
+Offer a visitor the controls and the goal “Reach the ferry”. Mark the first junction, actual path and requests for help. At the end ask what routes seemed open. Compare an unprompted retry with a separate hinted attempt.
+
+[Find out why an optional path goes unused](references/practice.md)
 
 ## Validation
 

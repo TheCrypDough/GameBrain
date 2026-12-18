@@ -3,7 +3,7 @@ name: gamebrain-crafting-designer
 description: "Use when a recipe, substitute or salvage rule might create a resource dead end or free output."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, game-systems, crafting-designer]
   handoff: progression-designer
 ---
@@ -26,6 +26,8 @@ Ingredient counts, yields, salvage returns, inventory limits and the purpose of 
 ## Examples
 
 Two reeds make a basket. Salvaging it returns one reed. A missing reed highlights a permitted strip of bark and shows its cost.
+
+[Catch an accidental crafting surplus](references/practice.md)
 
 ## Validation
 

@@ -3,7 +3,7 @@ name: gamebrain-editor
 description: "Use when a change of edit timing could strengthen or spoil a reveal, reaction or interactive handoff."
 metadata:
   author: GameBrain
-  version: "1.0.1"
+  version: "1.1.0"
   tags: [gamebrain, cinematics-editorial, editor]
   handoff: audio-mixer
 ---
@@ -27,6 +27,8 @@ Revision, placement order, source handles, frame rate, zero-based reference cue 
 ## Examples
 
 At 24 fps, A runs 48 frames and B runs 72. Offset 7 in the second A lands at 127. A note belongs to this occurrence and revision alone.
+
+[Hear the cut before choosing it](references/practice.md)
 
 ## Validation
 

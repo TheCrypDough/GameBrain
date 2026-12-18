@@ -1,9 +1,9 @@
 ---
 name: gamebrain-production-evidence-judge
-description: "Use when the Council of Judges needs an independent assessment of technical and craft evidence."
+description: "Use when a council seat must judge workmanship, stability or access from admissible build and inspection evidence."
 metadata:
   author: GameBrain
-  version: "1.0.0"
+  version: "1.1.0"
   tags: [gamebrain, revision-review, production-evidence-judge]
   handoff: improvement-council
 ---
@@ -20,12 +20,14 @@ Exact revision, artifact checks, recorded QA paths, owner observations and avail
 
 ## Instructions
 
-1. Match each observation to the artifact and path it covers. Keep file presence, startup, interaction, continuity and accessible use distinct.
-2. Rate only what the allowed evidence establishes for that criterion. Mark unsupported areas unrated, even when a neighboring check succeeded.
+1. Map each allowed observation to a revision, a test path and a criterion. Separate installation, startup, sustained operation, visual inspection and assistive setup.
+2. Choose an allowed score only where the evidence bears on that criterion. Mark unsupported entries unrated. Name the missing observation without drawing conclusions from the other judge.
 
 ## Examples
 
-A verified caption file proves that the track exists. Without playback or a relevant recorded check it cannot establish timing or reading comfort.
+A packaged game opens to its title screen. That supports a startup observation. The controls, branch transitions and captions still have no direct test. Leave their ratings open.
+
+[Decide which claim a trace supports](references/practice.md)
 
 ## Validation
 
