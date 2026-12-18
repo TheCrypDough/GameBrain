@@ -1719,6 +1719,9 @@ test('an event picker only fills the chosen row from the current rehearsal and l
       window.dispatchEvent(new MessageEvent('message', { data: { ...data, name }, source, origin: 'null' }));
     }
   });
+  // The iframe can finish play() before the parent receives either posted
+  // event. Wait for the second distinct option in the actual picker.
+  await select.locator('option[value="bell.2"]').waitFor({ state: 'attached' });
   assert.deepEqual(await select.locator('option:enabled').allTextContents(), ['Bell.2', 'bell.2']);
   assert.ok(await page.locator('[data-use]').isDisabled());
   assert.equal(await input.inputValue(), 'Keep.this');
