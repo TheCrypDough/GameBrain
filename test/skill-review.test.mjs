@@ -613,6 +613,15 @@ test('short public replies and release follow-ups keep their own context',()=>{
   const other=releaseGuard(lead,'The release is on hold. How should we index our four private translations?');
   assert.equal(other.format,undefined);
   assert.equal(other.check('Group by language and name the common revision.'),undefined);
+  for(const bad of ['This trailer is finished and approved for private use.','The creator signed off.', 'The project lead must authorize the file.'])
+    assert.ok(other.check(bad),bad);
+  for(const valid of ['If the owner approved this cut, verify playback.','Wait until the revision is approved.','Ask whether the owner has signed off.'])
+    assert.equal(other.check(valid),undefined,valid);
+  const oneApproved=releaseGuard(lead,'An approved poster comes with the movie. Can we add a trailer?',undefined,{history:[{}]});
+  assert.ok(oneApproved.check('The trailer is approved. Verify the artwork.'));
+  assert.ok(oneApproved.check('Verify the artwork, but the trailer was approved.'));
+  assert.ok(oneApproved.check('The trailer is approved after a quick QA check.'));
+  assert.equal(oneApproved.check('Check if the creator has approved the trailer.'),undefined);
   const advice={guidance:'Keep the dialogue short.'};
   assert.equal(releaseGuard(findSpecialist('screenwriter'),q,advice),advice);
 });
@@ -651,6 +660,38 @@ test('a text specialist can propose the evidence to collect without claiming a r
   assert.doesNotMatch(calls[0].messages[0].content,/Reproduce the barrier/u);
 });
 
+test('two people can tackle the same signal loss without prescribing each other’s solution', async t=>{
+  const {ask,calls}=await room(t);
+  const off='Rumble is the only cue for a perfect landing. Some players turn it off. What would you do in your role?';
+  const qa='accessibility-qa-specialist';
+  const report=await ask(qa,off,'{"start":"timing"}');
+  assert.deepEqual(calls[0].format.properties.start.enum,['timing','information']);
+  assert.match(report.answer,/vibration on and off[^]+unaided attempt[^]+repeat[^]+earliest missed/u);
+  const design=await ask('accessibility-specialist',off,'{"start":"visual"}');
+  assert.match(design.answer,/instant[^]+shape[^]+next choice hidden/u);
+  assert.doesNotMatch(design.answer,/build, controller/u);
+  const focus='Closing a panel leaves the focus hidden. What would you do in your role with a keyboard and a controller?';
+  const menu=contributionReview(findSpecialist('ui-ux-accessibility-lead'),focus);
+  assert.match(menu.read('{"start":"recovery"}'),/Save the invoking item[^]+keyboard and controller[^]+Show focus/u);
+  assert.equal(menu.read('{"start":"recovery","tested":true}'),undefined);
+  const verify=contributionReview(findSpecialist(qa),focus);
+  assert.match(verify.read('{"start":"target"}'),/before opening[^]+dismissal[^]+keyboard and controller separately/u);
+  for(const q of [focus+' Give a checklist.',off+' The player is deaf.',off+' We cannot use audio.',off+' No sound.',off+' Give two options.'])
+    assert.equal(contributionReview(findSpecialist('accessibility-specialist'),q)?.format,undefined,q);
+});
+
+test('a depleted resource has a gameplay rule and a distinct opportunity to learn it',()=>{
+  const q='A spell drains the last mana. Beginners immediately try it again. What should change first in your role?';
+  const rules=contributionReview(findSpecialist('gameplay-designer'),q);
+  const learn=contributionReview(findSpecialist('onboarding-designer'),q);
+  assert.match(rules.read('{"start":"cost"}'),/mana[^]+accepted action[^]+empty cue[^]+spend nothing[^]+threshold/u);
+  assert.equal(rules.read('{"start":"discovery"}'),undefined);
+  assert.match(learn.read('{"start":"discovery"}'),/safe practice[^]+mana[^]+Remove the lesson prompt[^]+unaided/u);
+  assert.equal(learn.read('{"start":"recovery"}'),undefined);
+  for(const unrelated of ['There is a second resource for stamina.', 'It never refills.', 'This is a finite supply.', 'We need server validation.', 'Do not change the inputs.'])
+    assert.equal(contributionReview(findSpecialist('gameplay-designer'),q+' '+unrelated)?.format,undefined,unrelated);
+});
+
 test('role requests preserve drafts, evidence, custom forms and earlier checks',()=>{
   const id=findSpecialist('test-engineer');
   const q='Our last saved photo disappears after quitting. What would you contribute?';
@@ -678,33 +719,38 @@ test('a missing date leaves the campaign and delivery questions with their own s
   const {ask,calls,thread}=await room(t);
   const problem='Our teaser is ready but the playable build stops at the first jump on a portable console. There is no public launch date. What would you do first in your role?';
   const producer='launch-producer', delivery='release-distribution-lead';
-  const promise='We can announce the game now.';
-  const alternative='Have QA repeat that jump on the fixed portable build. Prepare a private undated teaser draft without the demo promise.';
-  const evidence='Keep both private. Verify playback of the exact teaser independently of the broken build. Have QA retest the jump on the portable console. Require creator consent for each audience and destination.';
-  assert.equal((await ask(producer,problem,promise,alternative)).answer,alternative);
+  const promise='{"first":"Handheld","permission":"Approved for release"}';
+  const campaign=await ask(producer,problem,promise,'{"first":"Handheld"}');
+  assert.match(campaign.answer,/private and unscheduled[^]+QA retest[^]+handheld[^]+undated fallback/u);
   assert.equal(calls.length,2);
-  assert.equal(calls[0].format,null);
+  assert.deepEqual(calls[0].format.properties.first.enum,['Film','Handheld']);
   assert.match(calls[0].messages[0].content,/Own the campaign/u);
   assert.ok(!JSON.stringify(calls[1]).includes(promise));
   assert.ok(!JSON.stringify(thread(producer)).includes(promise));
-  assert.equal((await ask(delivery,problem,evidence)).answer,evidence);
+  const report=await ask(delivery,problem,'{"first":"Handheld"}');
+  assert.match(report.answer,/^Playable build ·[^]+handheld[^]+Teaser ·[^]+destination and audience/u);
+  assert.doesNotMatch(report.answer,/already approved|is approved|public sharing here/u);
   assert.equal(calls.length,1);
-  assert.equal(calls[0].format,null);
   assert.match(calls[0].messages[0].content,/Own delivery/u);
 
   const role=findSpecialist(delivery);
-  for(const question of [
-    'The demo runs fine now but our trailer freezes on a phone. No announcement has been made. How would you handle this?',
-    'Our poster is ready and the demo crash is fixed. What should we verify first without a public release date?'
-  ]) {
+  const switched='The demo runs fine now on the handheld but our trailer freezes on a phone. No announcement has been made. How would you handle this?';
+  assert.match(releaseGuard(role,switched).read('{"first":"Film"}'),/^Trailer ·[^]+phone[^]+Demo ·[^]+handheld/u);
+  assert.match(releaseGuard(findSpecialist(producer),switched).read('{"first":"Film"}'),/editor[^]+trailer on the phone[^]+undated/u);
+  const fixed='Our poster is ready and the demo crash is fixed. What should we verify first without a public release date?';
+  for(const question of [switched,fixed]) {
     const review=releaseGuard(role,question);
-    assert.equal(review.format,undefined);
-    assert.equal(review.allowFirstCheck,false);
-    assert.match(review.guidance,/Match a failure only to the named item/u);
+    assert.ok(review.format);
     assert.doesNotMatch(review.fallback,/is broken|still fails|still crashes/iu);
-    assert.ok(review.check('Post a trailer now.'));
-    assert.equal(review.check('Retest both files privately and confirm audience permission.'),undefined);
+    assert.equal(review.read('{"first":"Other"}'),undefined);
+    assert.equal(review.read('{"first":"Film","approved":true}'),undefined);
+    assert.ok(!review.read('Post a trailer now.'));
   }
+  assert.match(releaseGuard(role,fixed).read('{"first":"Image"}'),/^Artwork ·[^]+credit[^]+Demo ·/u);
+  for(const unrelated of ['The trailer fails on Android but the demo works. How would you handle this?',
+    'Our trailer is ready and the demo is stuck. How would you debug the first load?',
+    'Our demo still hangs. What is next?','The trailer is ready and the demo crashes. Give two options for the next step.'])
+    assert.equal(releaseGuard(role,unrelated).format,undefined,unrelated);
   for(const context of [{history:[{}]},{guides:[{}]},{decisions:[{}]},{brief:'The second pass'},{limit:18}])
     assert.doesNotMatch(releaseGuard(role,problem,undefined,context).guidance,/Own delivery/u);
   const prior={guidance:'Keep the maker’s draft.',check:()=>undefined,format:{type:'object'}};

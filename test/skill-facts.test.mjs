@@ -6,6 +6,29 @@ const resource='Draft a design spec. Power the mine or start the train using one
 const campaign='We have a slow cooking game, but team play is an idea. What can this campaign promise?';
 const moment='The main choice is deciding whether to close the door while the choir sings. How do we position this interactive film?';
 
+test('the positioning specialist can frame a single playable action without changing it',()=>{
+  const id='positioning-strategist';
+  const setup='In our playable movie, the viewer can dim the house lights.';
+  const end=' What would you contribute first from your role?';
+  const q=setup+' Our audience likes theater.'+end;
+  const review=factReview(id,q);
+  assert.equal(review.omitProject,true);
+  assert.match(review.read('{"lead":"invitation"}'),/^“Will you dim the house lights\?”/u);
+  assert.match(review.read('{"lead":"statement"}'),/^“You can dim the house lights\.”/u);
+  assert.match(factReview(id,'Our game lets players close a gate. What can you contribute?').read('{"lead":"statement"}'),/^“You can close a gate\.”/u);
+  assert.equal(review.read('{"lead":"statement","newFeature":"Voice activation"}'),undefined);
+  for(const other of [
+    'Our planned game lets players close a gate.'+end,
+    setup+' Our game also lets players control the score.'+end,
+    setup+' This is a future goal.'+end,setup+' What else would you test in your role?',
+    setup+' What would you contribute? Write three versions.',
+    'Our game lets players open a gate if they pay.'+end,
+    'Our interactive short lets viewers see an ending. This is unverified.'+end
+  ])assert.equal(factReview(id,other),undefined,other);
+  for(const context of [{limit:5},{guides:[{}]},{decisions:[{}]},{history:[{}]},{brief:'Only the labels'}])
+    assert.equal(factReview(id,q,context),undefined);
+});
+
 test('one switch keeps both first moves legal and rejects spending the same switch twice',()=>{
   const plan=factReview('gdd-specialist',resource);
   assert.ok(plan.omitProject);

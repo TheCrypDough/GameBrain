@@ -336,6 +336,8 @@ export function matchesFirstCheck(role,question) {
   if(role==='film-delivery-specialist') {
     question=question.replace(/\b(?:(?<!not |never |isn't |isn’t |wasn't |wasn’t )in (?:perfect )?sync|sync (?:is |looks )?(?:fine|good|correct|perfect)|synchroni[sz]ed|no (?:drift|delay|offset|sync issues?))\b/giu,'aligned');
   }
+  if(role==='game-writer' && /\b(?:tutorials?|lessons?)\b/iu.test(question) &&
+      /\binterrupt\w*\b/iu.test(question) && /\b(?:miss\w* how|forget\w* how|miss\w* what|lose\w* track of)\b/iu.test(question))return true;
   return topics.get(role)?.every(pattern=>pattern.test(question))??false;
 }
 

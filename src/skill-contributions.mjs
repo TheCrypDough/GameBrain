@@ -1,3 +1,5 @@
+import { options } from './skill-choices.mjs';
+
 // Responsibilities that often cross a department boundary. Keep these
 // independent of the particular scene. A role can contribute its own work
 // without implicitly taking charge of the rest of the project.
@@ -52,10 +54,74 @@ function claimsExecution(answer) {
   });
 }
 
+// For a short, single request about a lost control or signal, offer a pair
+// of checks. The agent chooses the first variable. Studio keeps the control
+// condition fixed. Custom requests still go through the normal conversation.
+function singleCheck(id,q){
+  if(q.split('?').length>2 || /["“”#<>=;:\n]|\b(?:why|source\w*|settings? for|private|prototype|links?|version|manual|examples?|story|history|intentional\w*|on purpose|deliberate\w*|meant to|want (?:it|them) to|keep it|ignore|instead|cannot use|(?:blind|deaf|hearing|vision|flashing|non-?visual|noisy|mute\w*|silent)|without (?:any |using )?(?:sound|audio|visual\w*|graphics|light\w*|hints?)|change (?:only|nothing)|no (?:changes|tests|flashes|sound|audio|graphics)|do not|don['’]t|avoid|except|limit|must|only give|just give|list|tutorial text|options?|compare|campaign|timing diagram|feedback on)\b/iu.test(q))return;
+
+  const check=(choices,finish)=>{
+    const list=Object.keys(choices);
+    return {...options({start:list},'Pick the most informative first test for the reported problem. No tests have run.\n'+
+      list.map(name=>name+' · '+choices[name]).join('\n'),({start})=>choices[start]+'\n\n'+finish),
+      omitProject:true};
+  };
+
+  const qa=id==='accessibility-qa-specialist';
+  if((qa||id==='accessibility-specialist') &&
+      /\b(?:haptics?|rumble|vibrat\w*)\b/iu.test(q) &&
+      /\b(?:off|disable\w*|turn\w* off|without|alone|only|miss\w*|lose[sd]?|lost)\b/iu.test(q) &&
+      /\b(?:cue\w*|tell\w*|signals?|moment|confirm\w*|tim\w*|feel\w*|buzz\w*|feedback|indicat\w*)\b/iu.test(q)){
+    if(qa)return check({
+      timing:'Mark when the action resolves and when a player can first tell. Compare those two moments with vibration on and off.',
+      information:'Write down precisely what the vibration tells the player. Check whether a substitute preserves that information without revealing a later choice.'
+    },'From one checkpoint disable vibration before entry. Record the first unaided attempt, then reset and repeat. Log the build, controller, setting, earliest missed cue, next action and any extra clues. If no alternative exists, report that barrier.');
+    return check({
+      visual:'At the exact instant the vibration would start, change the shape of the current indicator briefly. Keep the feedback visible without relying on color.',
+      audio:'Play one short, distinct confirmation tone at the same instant as the original vibration. Keep pitch independent of the next action.'
+    },'Offer the cue independently of vibration. Indicate only the event the player just triggered. Leave the next choice hidden. Check whether the player can identify that moment with vibration off.');
+  }
+  if((qa||id==='ui-ux-accessibility-lead') &&
+      /\b(?:focus|selection|highlight\w*)\b/iu.test(q) &&
+      /\b(?:modal|dialog\w*|pop[- ]?up|overlay|panel)\b/iu.test(q) &&
+      /\b(?:clos\w*|dismiss\w*|return\w*|vanish\w*|disappear\w*|hidden|lost)\b/iu.test(q) &&
+      /\b(?:controller|gamepad|d-pad)\b/iu.test(q) && /\b(?:keyboard|tab key)\b/iu.test(q)){
+    return qa?check({
+      target:'Trace the actual focus target. Look for a hidden item or a selection still trapped inside the dismissed panel.',
+      visibility:'Compare the platform focus trace with the visible highlight to distinguish a lost selection from a drawing fault.'
+    },'Start on a known item. Record focus before opening, inside, on dismissal and after one move. Repeat from the same item with keyboard and controller separately. Record build, input, first difference and whether recovery needed help.'):
+      check({
+        return:'Define dismissal as a return to the visible control that opened the dialog.',
+        recovery:'Save the invoking item. If it disappears, choose the nearest enabled item in the original group and announce the change.'
+      },'Assign the menu owner one rule for keyboard and controller. Return to the invoking item if available, otherwise a visible, enabled neighbor. Show focus immediately. Ask QA to move and activate once on each input without reopening the panel.');
+  }
+
+  if(/\b(?:there is no|no (?:recovery|rest|refill|regen\w*)|can.t|cannot|can not|never|doesn.t|not|irreversible|permanent\w*|finite|one[- ]use|limited supply|collectible\w*|pick-?ups?|tokens?|batteries|pay\w*|refund\w*|multiplayer|network|server|timer|equation)\b/iu.test(q))return;
+  const resources=new Set(q.toLowerCase().match(/\b(?:stamina|energy|fuel|mana|oxygen|breath|charge)\b/gu));
+  if(resources.size!==1)return;
+  const [resource]=resources;
+  if(['gameplay-designer','onboarding-designer'].includes(id) &&
+      /\b(?:deplet\w*|uses? up|empt\w*|out of|last|spen[dt]\w*|exhaust\w*|drain\w*)\b/iu.test(q) &&
+      /\b(?:repeat\w*|retry|twice|again|immediately|second|too soon|right away)\b/iu.test(q)){
+    return id==='gameplay-designer'?check({
+      cost:'Charge '+resource+' only for an accepted action. Preview its cost on the meter and mark the minimum needed for another use.',
+      recovery:'Show the next affordable point on the '+resource+' meter. Give an unmistakable ready signal as the refill crosses that point.'
+    },'Spend the indicated amount once. Below that threshold, acknowledge the input with an empty cue and spend nothing. Allow the next use only when enough has returned. Try just below and at the threshold.'):
+      check({
+        discovery:'Place a safe practice space before the hazard. Let a newcomer spend the last '+resource+' and try again there without penalty.',
+        recognition:'Introduce a harmless practice obstacle. Show the '+resource+' refill after a use, then let the player discover when another attempt becomes possible.'
+      },'Let the player see an empty attempt, wait for the ready cue and succeed safely. Remove the lesson prompt. At a later obstacle, observe whether they wait for a refill unaided.');
+  }
+}
+
 export function contributionReview(role,question,review,context={}) {
   const {limit,brief,history,guides,decisions}=context;
   if (limit || brief || history?.length || guides?.length || decisions?.length || review?.format ||
       !asksForContribution(question))return review;
+  if(!review){
+    const offer=singleCheck(role.id,question);
+    if(offer)return offer;
+  }
   const instruction=deliverables.get(role.id);
   const writing=['screenwriter','dialogue-specialist','game-writer'].includes(role.id);
   const guidance=[

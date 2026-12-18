@@ -128,7 +128,28 @@ function campaign(q) {
       '\n\nShow the clip without explaining it. Ask what they expect to do. Record how many describe the demonstrated activity out of everyone asked. If a different feature comes up, revise the opening and try it with fresh viewers.');
 }
 
+// A first pitch can name a demonstrated action. Never let the model replace
+// the verb with a new control or invent what happens after the choice.
+function playerPromise(q) {
+  const parts=q.split(/[.!]\s+/u);
+  const request=parts.pop();
+  if(parts.length<1||parts.length>2||
+     !/^(?:in your role,? )?what (?:would|could|can) you (?:contribute|say|propose|lead with|do)(?: first)?(?: (?:in|from) your role)?\?$/iu.test(request))return;
+  const premise=parts.join('. ');
+  if(!/\b(?:films?|movies?|experience|playable|interactive|shorts?|games?)\b/iu.test(premise) ||
+     uncertain.test(premise) || /\b(?:later|once|if|although|except|only|but|before|after|requires?|ignore|imagine|suppose|conditional|perhaps|possibly|eventually|claim\w*|unbuilt|unverified|unfinished|unavailable|idea|goal|pitch|roadmap|draft|wish|hope|target|mockup|imagined|false)\b/iu.test(premise))return;
+  const action=/^(?:(?:in|during) (?:a|an|the|our) [a-z -]{2,55},? )?(?:(?:the|a|each) (?:player|viewer|visitor) can|(?:players|viewers|visitors) can|(?:a|an|the|our) [a-z -]{2,55} lets (?:players|viewers|visitors|families)) ([a-z][a-z ’'-]{2,65})$/iu;
+  const shown=action.exec(parts[0])?.[1];
+  if(!shown || (premise.match(/\b(?:can|lets)\b/giu)??[]).length!==1 ||
+     /\b(?:can|let|make|tell|guarantee|promise|offer|generate|write|ask|include)\b/iu.test(shown) ||
+     !/^[a-z]+ (?:an? |the )?[a-z'-]+(?: [a-z'-]+){0,5}$/u.test(shown))return;
+  return fixed({lead:['invitation','statement']},'Choose whether the audience should hear a question or a direct statement. The creator supplies the exact action.',
+    ({lead})=>'“'+(lead==='invitation'?'Will you '+shown+'?':'You can '+shown+'.')+'”\n\nShow a fresh viewer the moment before that choice. Ask what they expect to control. Remove any implication the current version cannot demonstrate. Keep this draft private.');
+}
+
 function positioning(q) {
+  const promise=playerPromise(q);
+  if(promise)return promise;
   if(!/\b(?:position\w*|sell|introduce|pitch|promote)\b/iu.test(q) ||
     /\b(?:always|before|after|must|should not|do not|don.t|no longer|new|also|instead|replace|spoiler warning|teaser|trailer|explain|length|time limit|deadline|version|other|both|two|title|ending is)\b/iu.test(q))return;
   const fact=/(?:^|[.!?]\s+)(?:our|the) (?:strongest |best |main |key |central )?(?:moment|choice|hook|interaction) is (?:choosing|deciding) (?:whether )?to ([a-z][a-z '’-]{1,48}) while ((?:an? |the )[a-z][a-z '’-]{2,55})[.?!]/iu.exec(q);

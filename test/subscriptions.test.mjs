@@ -404,6 +404,25 @@ test('a local game crew can delegate one role to a subscription without automati
   assert.equal(questions.length,0);
 });
 
+test('a rejected claim of execution never triggers a second subscription turn',async t=>{
+  const {one,base,choose,question,save,tick,conversations,questions,state}=await studio(t);
+  for(const [kind,role] of [['codex','test-engineer'],['claude','accessibility-qa-specialist'],['antigravity','audio-mixer']]){
+    const target=base+'/team/'+role;
+    await choose(target,kind);
+    state.reply='I tested it on the workstation. The result is excellent.';
+    const before=questions.length;
+    await save(target,question(kind,'The menu goes silent after a switch. What would you contribute?'));
+    await tick();
+    const last=conversations.thread(one,role,1).messages.at(-1);
+    assert.equal(last.run_state,'failed',role);
+    assert.match(last.answer,/follow-up generation/u);
+    assert.equal(last.shared_at,null);
+    assert.ok(!last.answer.includes(state.reply));
+    assert.equal(questions.length,before+1);
+    assert.equal(questions.at(-1).kind,kind);
+  }
+});
+
 test('queued film questions retain their original client, later turns switch and account drift stops dispatch',async t=>{
   const {one,writer,send,choose,question,save,tick,conversations,questions,workspace,state,missions}=await studio(t);
   const body={id:randomUUID(),message:'How would you show that someone secretly boarded the last ferry?'};

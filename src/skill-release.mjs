@@ -29,28 +29,58 @@ function withoutSchedule(question) {
   return /\b(?:publish|post|announc\w*|ship|upload|list|release|distribut\w*|share|send|go (?:live|out|up))\b/iu.test(request)?question:request;
 }
 
-// Keep the two responsibilities separate even when both agents see the same
-// copy. Never infer which item failed just from the presence of a device.
-function mixedRelease(role,question) {
+// A simple scheduling question needs two distinct work products. The model
+// orders the available tests. It cannot create an approval or change a
+// reported outcome. Keep ambiguous briefs on the ordinary conversation path.
+function privateReview(role,question) {
   if(!['launch-producer','release-distribution-lead'].includes(role.id) ||
      !promotion.test(question) || !playItem.test(question) ||
-     !/\b(?:next|first|your role|how (?:should|do|would)|what (?:should|do|would)|prioritiz\w*|plan)\b/iu.test(question))return;
-  const producer=role.id==='launch-producer';
-  const guidance=producer?
-    'Own the campaign. Name what is blocked and give QA the retest on the correct target. Prepare an alternative message in private without a date or coverage promise. Say what lets the creator reconsider the schedule.':
-    'Own delivery. Separate the exact playable build from the promotional asset. For each, distinguish reported results, missing evidence and the next test. Name the target. Require the creator’s permission for each exact destination and audience.';
-  const caution='Keep the work private. Match a failure only to the named item. Treat a reported fix as a reason to verify. Keep it distinct from an open fault. Preserve the affected device. Do not name a release date or invent results.';
-  const fallback=producer?
-    'Keep the campaign private and unscheduled. Ask QA to retest the exact affected item on its target. Prepare an undated fallback without the unverified claim. Wait for the creator to review the result.':
-    'Keep both items private. Match each asset to its own revision and target, verify playback separately from the build test and record any missing evidence. Confirm creator approval for each destination and audience.';
-  return {guidance:guidance+' '+caution,fallback};
+     !/\b(?:next|first|your role|how (?:should|do|would)|what (?:should|do|would)|prioriti[sz]\w*)\b/iu.test(question) ||
+     /\b(?:fix (?:the|this)|repair|crash log|debug|code|translate|explain|summari[sz]e|whose|what size|why|two (?:ideas|options)|ask me|only|instead)\b/iu.test(question) ||
+     question.split('?').length>2)return;
+  const checks=itemsToReview(question);
+  const media=checks.filter(([,kind])=>kind==='Film'||kind==='Image');
+  const builds=checks.filter(([,kind])=>!['Access','Image','Film','Candidate'].includes(kind));
+  if(checks.length!==2 || media.length!==1 || builds.length!==1)return;
+  const [,kind]=media[0], [,platform]=builds[0];
+  const focus=question.split(/[.!?,;\n]|\b(?:while|and|but|whereas)\b/iu);
+  const buildContext=focus.filter(s=>playItem.test(s)).join(' ');
+  if(platform!=='Playable' && !itemsToReview(buildContext).some(([,name])=>name===platform))return;
+  const target=platform==='Handheld'&&/\bsteam deck\b/iu.test(buildContext)?'on the Steam Deck':({
+    Browser:'in the target browser',Android:'on the Android device','Apple mobile':'on the Apple device',
+    Console:'on the console',Handheld:'on the handheld',Desktop:'on the desktop',Playable:'on the target device'
+  })[platform];
+  if(!target)return;
+  const art=kind==='Image';
+  const asset=art?'artwork':/\bteaser\b/iu.test(question)?'teaser':/\btrailer\b/iu.test(question)?'trailer':'clip';
+  const game=/\bdemo\b/iu.test(question)?'demo':'playable build';
+  const mobile=focus.some(part=>promotion.test(part)&&/\bphones?\b/iu.test(part))?' on the phone':'';
+  const campaign=role.id==='launch-producer';
+  const direction=campaign?'Own the campaign.':'Own delivery.';
+  const guidance=direction+' Prioritize the item with an outstanding fault. A reported fix calls for a regression test. If both items need review, put the weakest evidence first. A finished asset does not prove approval.';
+  const render=({first})=>{
+    const playback=art?'Ask the rights reviewer to match the exact artwork to its permitted use and credit.':
+      'Have the editor play the exact '+asset+mobile+' and check picture, sound and captions against the master.';
+    const build='Have QA retest the exact '+game+' '+target+'. Repeat the reported action and record the revision and result, including any fix.';
+    if(campaign){
+      return 'Keep the campaign private and unscheduled. '+(first===kind?playback:build)+
+        '\n\nPrepare an undated fallback without the unverified claim. Use only cleared material. If the check fails, send the fault back for correction and retest. Bring the result to the creator before making any promise.';
+    }
+    const delivery=asset[0].toUpperCase()+asset.slice(1)+' · '+playback;
+    const playable=game[0].toUpperCase()+game.slice(1)+' · '+build;
+    return (first===kind?[delivery,playable]:[playable,delivery]).join('\n')+
+      '\n\nKeep both private. Distinguish reported results from missing checks. Verify the creator’s approval of each exact file for its destination and audience separately.';
+  };
+  return {...options({first:checks.map(([,name])=>name)},guidance,render),
+    fallback:campaign?'Keep the campaign private and unscheduled. Ask QA to retest the exact candidate '+target+'. Prepare an undated fallback without a release promise.':
+      'Keep both private. Check the exact '+asset+' independently of the '+game+' '+target+'. Verify the creator’s approval for each destination and audience.'};
 }
 const portableTargets=[
   [/\b(?:hand[- ]?helds?|steam decks?)\b/iu, 'Handheld', 'Have QA retest the exact game build on the affected handheld. Record the steps and results for any reported failure.'],
   [/\b(?:(?:home )?consoles?|playstations?|xbox|nintendo switch)\b/iu, 'Console', 'Have QA test the exact build and controls on the target console. Keep any reported failure open until reproduced and retested.'],
 ];
 
-function audienceReview(role,question,limit) {
+function itemsToReview(question) {
   const items=question.replace(/\b(stills?|images?|photos?) from (?:an? |the |our |my |this )?(?:trailer|film|movie|video|cut)\b/giu,'$1');
   const checks=formats.filter(([test])=>test.test(items));
   if(playItem.test(items)) {
@@ -60,6 +90,11 @@ function audienceReview(role,question,limit) {
       checks.push([null,'Playable','Have QA repeat the reported behavior with the exact build on the intended device. Keep each open failure separate from untested items.']);
   }
   if(!checks.length)checks.push([null,'Candidate','Have QA match private playback or launch evidence to the exact version and its intended destination.']);
+  return checks;
+}
+
+function audienceReview(role,question,limit) {
+  const checks=itemsToReview(question);
   const instructions='Choose the item with the most urgent missing evidence. Give a known failure priority over an untested item. No approval can be inferred.';
   const render=({first})=>{
     const header=role.id==='launch-producer'?
@@ -94,6 +129,19 @@ const signingData=/\b(?:pass(?:words?|phrases?)|credentials?|(?:signing|private|
 const clearance=/\b(?:(?:can|may|should|could) (?:now |safely |also )?(?:be (?:uploaded|shared|posted|published|added|listed|released|distributed)|go (?:live|on|up)|appear (?:on|in)|(?:publish|upload|send|share|distribute|post|ship|announce|release) (?:the|this|these|it|them))|(?:ready|cleared|authorized|approved|safe) (?:for|to) (?:public\w*|distribution|publ\w*|ship|launch|release|posting|share)|meets all criteria|permission (?:is )?granted)\b/iu;
 const verdict=/(?:^|[.!?\n] +|^[-*\d. ]+)(?:go ahead(?: and)? |(?:you|we) (?:can|may|should) (?:now )?)?(?:publish|post|announce|ship|release|upload|send|share) (?:this|the|it|these|them|that|those|an?|your|our)\b/imu;
 
+// A review may propose a check. A model must never promote a team member to
+// final approver or report a permission it has not received.
+const substitute=/\b(?:project lead|producer|coordinator|reviewer|qa|director|agent) (?:must|will|can|may|should|has to) (?:finally )?(?:authori[sz]e|approve|grant permission|sign off on)\b/iu;
+function inventsApproval(answer){
+  if(substitute.test(answer))return true;
+  const approval=/\b(?:is|are|was|were|been|previously|already|and) (?:already )?(?:approved|authori[sz]ed|cleared)\b|\b(?:creator|owner) (?:has |already )?(?:approved|authori[sz]ed|signed off)\b/iu;
+  return answer.split(/[.!?\n;]|\bbut\b/iu).some(part=>{
+    const result=approval.exec(part);
+    if(!result)return false;
+    return !/\b(?:if|until|once|unless|after|check|confirm|verify|ask|ensure|whether|when|assuming|no|never)\b/iu.test(part.slice(0,result.index));
+  });
+}
+
 export function releaseGuard(role,question,review,context={}) {
   if(role.team!=='Release & Distribution' && role.id!=='launch-producer')return review;
   const {limit,brief,guides,history,decisions}=context;
@@ -111,23 +159,26 @@ export function releaseGuard(role,question,review,context={}) {
   const direct=asksForClearance(withoutSchedule(question));
   if(direct && !brief && !guides?.length && !history?.length && !decisions?.length &&
       question.length<=510 && !separateWork.test(question))return audienceReview(role,question,limit);
-  const plan=!direct && !limit && !brief && !history?.length && !guides?.length && !decisions?.length &&
-    !review?.format && question.length<=510 && !separateWork.test(question) && !signingData.test(question) &&
-    mixedRelease(role,question);
+  if(!direct && !limit && !brief && !history?.length && !guides?.length && !decisions?.length &&
+      !review?.format && question.length<=510 && !separateWork.test(question) && !signingData.test(question)){
+    const plan=privateReview(role,question);
+    if(plan)return plan;
+  }
 
   const safe='Use a nonsecret build ID, device and OS for QA. Leave all signing and sign-in material out of reports and messages.';
   const caution='Give only a private verification step. No advice here can clear an item for release.';
   const warning='Keep private signing and sign-in material out of messages, screenshots and reports. Identify the build by version or ID.';
   const fallback=direct?'Keep each item private. Check the evidence and creator approval separately for this file and audience.':
-    signingData.test(question)?safe:review?.fallback??plan?.fallback??safe+' '+caution;
+    signingData.test(question)?safe:review?.fallback??safe+' '+caution;
   return {
     ...review,
-    allowFirstCheck:!plan && !direct && (review?review.allowFirstCheck:true),
-    guidance:[review?.guidance,plan?.guidance,signingData.test(question)||/\bsign(?:ed|ing)\b/iu.test(question)?warning:'',direct?caution:''].filter(Boolean).join(' '),
+    allowFirstCheck:!direct && (review?review.allowFirstCheck:true),
+    guidance:[review?.guidance,signingData.test(question)||/\bsign(?:ed|ing)\b/iu.test(question)?warning:'',direct?caution:''].filter(Boolean).join(' '),
     check(answer) {
       const plain=answer.normalize('NFKC').replace(/[*~\u200b-\u200d]/gu,'').replace(/[_ \t]+/gu,' ');
       if(signingData.test(plain.replace(/\s+/gu,' ')))return warning;
-      if(clearance.test(plain)||((direct||plan||audience.test(plain))&&verdict.test(plain)))return caution;
+      if(inventsApproval(plain))return 'The creator owns final permission for each file, audience and destination. Describe how to confirm it without assuming it was granted.';
+      if(clearance.test(plain)||((direct||audience.test(plain))&&verdict.test(plain)))return caution;
       return review?.check?.(answer);
     },
     fallback
