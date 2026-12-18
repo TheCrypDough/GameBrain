@@ -199,7 +199,9 @@ export function createSpecialistConversations(db, write, { project, scope, creat
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset)) throw new StudioError('Choose a valid conversation page.');
       const messages = db.prepare(`
         SELECT c.*, m.state, m.scope_id, r.state AS run_state, r.answer, r.last_error, t.input ->> '$.consultation.maxWords' AS max_words,
-          t.input ->> '$.consultation.panelId' AS panel_id
+          t.input ->> '$.consultation.panelId' AS panel_id,
+          (SELECT j.result -> '$.skillInputs' FROM local_job j WHERE j.id=r.delivery_id AND j.task_id=t.id
+            AND j.provider='ollama' AND j.status='completed' AND j.answer=r.answer AND r.state='completed') AS skill_inputs
         ${replies} WHERE c.project_id = ? AND c.role_id = ? ORDER BY c.rowid DESC LIMIT ? OFFSET ?
       `).all(projectId, roleId, pageSize + 1, offset);
       const result = { page, messages: messages.slice(0, pageSize).reverse(), hasOlder: messages.length > pageSize };

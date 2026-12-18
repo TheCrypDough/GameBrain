@@ -57,6 +57,7 @@ import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { editorTarget, legacyUnrealPreview, previousEditors, previousUnityEditors, releaseReference } from './engine-releases.mjs';
 import { releaseSource } from './engine-release-reader.mjs';
+import { checkSheet } from './skill-checks.mjs';
 import { roleSkill } from './role-skills.mjs';
 import { skillReference } from './skill-references.mjs';
 import { studioTeam } from './team-directory.mjs';
@@ -7701,6 +7702,24 @@ export function specialistDirectory(project, query, context) {
   return layout('Studio team',studioTeam(project,query,context,e),'studio');
 }
 
+function skillWorksheet(role) {
+  const sheet = checkSheet(role.id);
+  if (!sheet) return '';
+  return `<details hidden id="skill-check" class="panel" data-role="${e(role.id)}">
+    <summary>${e(sheet.title)}</summary>
+    <p>${e(sheet.help)}</p>
+    <div class="skill-measures">
+      ${sheet.fields.map(([key,label,example,hint])=>`<label>${e(label)}
+        <input name="${e(key)}" autocomplete="off" maxlength="240" placeholder="e.g. ${e(example)}">
+        ${hint ? `<small>${e(hint)}</small>` : ''}</label>`).join('')}
+    </div>
+    <div class="row"><button type="button" class="action" data-measure>Calculate</button>
+      <button type="button" class="quiet" data-clear>Clear fields</button></div>
+    <div class="skill-result" role="status" aria-live="polite"></div>
+    <p class="muted">Calculate here without sending a message. Changing a value leaves saved replies and the project untouched.</p>
+  </details><script type="module" src="/skill-sheet.mjs"></script>`;
+}
+
 function specialistSkillPanel(base, role) {
   const skill = roleSkill(role.id);
   const next = findSpecialist(skill.peerId);
@@ -8009,6 +8028,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
     ${researchPanel(base, role, scope, performance, trackers, crew)}
     ${specialistSkillPanel(base, role)}
+    ${skillWorksheet(role)}
     ${guides ? specialistGuidePanel(path, guides) : ''}
     ${modelSelection ? specialistModelPanel(path, modelSelection) : ''}
     <section class="panel" aria-labelledby="specialist-conversation"><h2 id="specialist-conversation">Conversation</h2>
@@ -8026,6 +8046,7 @@ export function specialistConversationPage(project, role, history, scope, guides
             <time datetime="${e(message.created_at)}">${e(formatPostTime.format(new Date(message.created_at)))}</time></header>
             <p class="prose">${e(message.body)}</p>
             ${finished ? `<div class="review"><strong>${e(role.name)}</strong><p class="prose">${e(message.answer)}</p>
+              ${message.skill_inputs && checkSheet(role.id) ? `<button type="button" hidden class="quiet" data-review-values="${e(message.skill_inputs)}">Check or change these numbers</button>` : ''}
               ${message.max_words ? `<p class="muted">${replyWords(message.answer)} of ${e(message.max_words)} ${message.max_words===1?'word':'words'}</p>` : ''}
               ${message.panel_id ? `<p><a class="action" href="${path}/${e(message.id)}/camera">Try both cameras in 3D</a></p>` : ''}
               ${message.shared_at === null ? `<form method="post" action="${path}/${e(message.id)}/share">

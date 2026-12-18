@@ -1,3 +1,4 @@
+import { skillCalculation } from './skill-calculation.mjs';
 import { councilSkillIds, skillAdvice } from './role-skills.mjs';
 import { panelPlan } from './panel-pair.mjs';
 import { shortReplyPrompt, shortReply } from './short-replies.mjs';
@@ -509,6 +510,19 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           ...(image && { images: [image.toString('base64')] }) }
       ]
     };
+    const calculation = method && consultation && !shortLimit && !board &&
+      skillCalculation(role.id, consultationContext.question);
+    if (calculation) {
+      const [system, user] = request.messages;
+      const result = await complete({ ...request, format:calculation.format, structured:true, messages:[
+        {role:'system',content:system.content+'\n'+calculation.guidance},user
+      ]});
+      if (input.digest !== await installedDigest()) throw new Error('The approved model changed during the check.');
+      if (result?.message?.function_call || result?.message?.tool_calls?.length || result?.truncated) {
+        throw new Error('A calculation needs a complete text handoff.');
+      }
+      return calculation.read(completeAnswer(result));
+    }
     if (board || shortLimit) {
       if (board) {
         request.format=board.format;
