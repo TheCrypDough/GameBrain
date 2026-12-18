@@ -1,5 +1,6 @@
 import { footageReview, frameRequest } from './skill-footage.mjs';
-import { deliveryRequest } from './skill-checks.mjs';
+import { deliveryRequest, firstAttemptRequest } from './skill-checks.mjs';
+import { observationReview } from './skill-observation-review.mjs';
 import { provisionalTransfer } from './skill-handoff.mjs';
 import { screenReview } from './skill-screen.mjs';
 import { briefReview } from './skill-briefs.mjs';
@@ -273,9 +274,10 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         !context.history?.length && !context.decisions?.length) {
       const cut = frameRequest(role.id, input.context.instructions);
       if (cut) return { status:'completed', answer:cut.answer, data:{ skillInputs:cut.values } };
-      const delivery = deliveryRequest(role.id, input.context.instructions);
-      if (delivery) return { status:'completed', answer:delivery.answer,
-        ...(delivery.values && { data:{ skillInputs:delivery.values } }) };
+      const measurement = deliveryRequest(role.id, input.context.instructions) ??
+        firstAttemptRequest(role.id, input.context.instructions);
+      if (measurement) return { status:'completed', answer:measurement.answer,
+        ...(measurement.values && { data:{ skillInputs:measurement.values } }) };
     }
     const baseReview = method && consultation && !board
       ? ruleReview(role.id,input.context.instructions,context) ??
@@ -289,7 +291,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         screenReview(role.id,input.context.instructions,context) ??
         factReview(role.id,input.context.instructions,context) ??
         briefReview(role.id,input.context.instructions,context) ??
-        draftReview(role, input.context.instructions, shortLimit, context) : undefined;
+        draftReview(role, input.context.instructions, shortLimit, context) ??
+        observationReview(role.id, input.context.instructions, context) : undefined;
     // When the owner supplies all material, keep the pitch and title
     // from adding fictional details to the draft or the shot list.
     const replyReview = method && consultation && !board
@@ -589,7 +592,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       return calculation.read(completeAnswer(result));
     }
     if (method && consultation && !board && (!replyReview || replyReview.allowFirstCheck)) {
-      const offer=firstCheck(role.id,input.context.instructions,context);
+      const offer=replyReview?.offer ?? firstCheck(role.id,input.context.instructions,context);
       if(offer) {
         const picked=await selectCheck(offer,{request,complete,completeAnswer,installedDigest});
         if(picked && !replyReview?.check(picked.answer))return picked;

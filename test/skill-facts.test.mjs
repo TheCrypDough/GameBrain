@@ -65,3 +65,32 @@ test('qualifiers and complex direction keep the creator’s ordinary conversatio
     moment.replace('sings','might sing'),moment.replace('the door','the door or jump')])
     assert.equal(factReview('positioning-strategist',q),undefined,q);
 });
+
+test('a demonstrated action in a separate sentence keeps the planned feature out of the pitch',()=>{
+  const lead='marketing-audience-lead';
+  const q='The demo shows people carving a trail through snow. A companion wolf exists only in our plans. What should the first campaign show, and how could we tell if it got through?';
+  const clip='Our cut shows a diver repairing a cable. A new ending is only a proposal. How would you test the trailer promise?';
+  for(const [prompt,moment,unbuilt] of [[q,'People carving a trail through snow','wolf'],[clip,'A diver repairing a cable','ending']]){
+    const plan=factReview(lead,prompt);
+    assert.ok(plan?.omitProject);
+    for(const emphasis of ['cause','intent']){
+      const reply=plan.read(JSON.stringify({emphasis}));
+      assert.ok(reply.includes(moment+'.'));
+      assert.ok(!reply.includes(unbuilt));
+      assert.doesNotMatch(reply,/playable|can try|sales|published|%/u);
+      assert.match(reply,/privately.*\n\n.*out of everyone asked/u);
+    }
+  }
+  for(const prompt of [q.replace('shows','could show'),q.replace('shows','does not show'),
+    q.replace('shows people','shows no one'),q.replace('carving','pretending to carve'),
+    q.replace('shows people','shows a prototype of people'),q.replace('carving','planning on carving'),
+    q.replace('snow','snow and a wolf'),q.replace('shows people','shows a sketch of people'),
+    q.replace('exists only in our plans','is now in the build'),q.replace('first campaign','full campaign'),
+    q.replace('What should','Send a post. What should'),q.replace('got through?','got through? Write a tagline.'),
+    clip.replace('How would you test the trailer promise?','Draft a 30-second trailer outline.'),
+    clip.replace('How would you test the trailer promise?','What should we promise about the ending?'),
+    'The demo shows a bicycle. A boat is only a plan. How do we set a marketing budget?'])
+    assert.equal(factReview(lead,prompt),undefined,prompt);
+  for(const context of [{brief:'Another cut'}, {limit:15},{history:[{}]},{decisions:[{}]},{guides:[{}]}])
+    assert.equal(factReview(lead,q,context),undefined);
+});

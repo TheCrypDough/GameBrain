@@ -37,20 +37,37 @@ function sharedResource(q) {
     });
 }
 
-// A short noun phrase is the only demonstrated feature. Leave planned modes,
-// release timing and numeric success targets out of the public promise.
-function campaign(q) {
+// A promise needs a demonstrable event. A second sentence can describe a
+// future feature, but it never supplies words for the pitch.
+function shownMoment(q) {
+  const parts=q.split(/\.\s+/u);
+  if(parts.length!==3)return;
+  const [now,later,request]=parts;
+  const shown=/^(?:our|the|this) (?:demo|clip|cut|film|footage|trailer) (?:shows|features|depicts) ([a-z][a-z '’-]{2,85})$/iu.exec(now)?.[1];
+  if(!shown || !/^[a-z][a-z '’-]{1,55} (?:is|are|remains?|exists?) (?:still (?:(?:only|just) )?|(?:only|just) )(?:in (?:our |the )?plans|on (?:our |the )?roadmap|(?:a |an )?(?:plan|proposal|idea|concept|design note))$/iu.test(later))return;
+  const pitch=/^what (?:can|could|should) (?:our|the|this) (?:first |initial )?(?:marketing )?(?:campaign|pitch|trailer) (?:show|promise|highlight|lead with)(?:,? and how (?:can|could|should|would|do) (?:we|you|I) (?:test|tell|check|measure|know)\b[ a-z'-]{0,34})?\?$/iu;
+  const test=/^how (?:can|could|should|would|do) (?:I|we|you) (?:measure|test|check) (?:what )?(?:the|our|this) (?:first )?(?:campaign|trailer|pitch) (?:actually )?(?:promises?|communicates?|shows?)\?$/iu;
+  if(!pitch.test(request) && !test.test(request))return;
+  return shown;
+}
+
+function simplePremise(q) {
   if(!/\b(?:marketing|promise|pitch|campaign|promote)\b/iu.test(q))return;
   const fact=/(?:^|[.!?]\s+)(?:we can (?:show|demonstrate)|we have|our demo (?:shows|has)) ((?:a|an|the) [a-z][a-z -]{2,66})[, ]+but [a-z -]{2,45} (?:is|are|remains?) (?:only |just )?(?:an? )?(?:plan|design note|concept|prototype idea|idea|on the roadmap|planned|proposal|unbuilt|unconfirmed)[.!?]/iu.exec(q)?.[1];
   if(!fact||/\b(?:not|no|don.t|without|avoid|could|might|will|also|and|or|yet|if|claim|new|release|date|spend|price|channel|social|send|full|strategy|budget|launch|today|age|post|trailer)\b/iu.test(q))return;
-  if(/\bshould\b/iu.test(fact))return;
+  return fact;
+}
+
+function campaign(q) {
+  const fact=shownMoment(q) ?? simplePremise(q);
+  if(!fact || /\b(?:should|not|nobody|no|never|pretend\w*|wish\w*|unfinished|planned|plans?|planning|expect\w*|concept\w*|prototype\w*|ideas?|mock\w*|sketch\w*|placeholders?|might|could|would|may|will|without|except|and|or|unless|if|propos\w*|notional|maybe|perhaps|promise\w*|set to|hop\w+ to|don['’]t|can['’]t|isn['’]t)\b/iu.test(fact))return;
   const takes={
     cause:'Start just before one decision and let its visible result play. Can someone explain what caused the change?',
     intent:'Start on the visible goal, then show the first move toward it. Can someone tell you what they would try next?'
   };
   return fixed({emphasis:Object.keys(takes)},
     'Choose cause to make the consequence clear, or intent to make the goal clear. The unbuilt idea stays out of the promise.',
-    ({emphasis})=>'Lead with the experience people can try · “'+fact[0].toUpperCase()+fact.slice(1)+
+    ({emphasis})=>'Lead with the demonstrated moment · “'+fact[0].toUpperCase()+fact.slice(1)+
       '.” Keep the planned feature out of the campaign.\n\nTest the demonstration privately with people drawn to that experience. '+takes[emphasis]+
       '\n\nShow the clip without explaining it. Ask what they expect to do. Record how many describe the demonstrated activity out of everyone asked. If a different feature comes up, revise the opening and try it with fresh viewers.');
 }
@@ -75,6 +92,11 @@ function positioning(q) {
 const roles=new Map([['gdd-specialist',sharedResource],['marketing-audience-lead',campaign],['positioning-strategist',positioning]]);
 export function factReview(roleId,question,{limit,guides,brief,decisions,history}={}) {
   if(!roles.has(roleId)||limit||brief||guides?.length||decisions?.length||history?.length||
-    question.length>360||standalone.test(question)||question.split('?').length>2)return;
+    question.length>360||question.split('?').length>2)return;
+  // “Only a plan” describes evidence. “Only a headline” specifies a form.
+  const instructions=roleId==='marketing-audience-lead'
+    ? question.replace(/\bonly (an? (?:plan|proposal|idea|concept|design note))(?=[.!?])/giu,'$1')
+    : question;
+  if(standalone.test(instructions))return;
   return roles.get(roleId)(question.trim());
 }
