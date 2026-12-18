@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,6 +8,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { researchReply } from '../fixtures/engine-investigation.mjs';
 import { deliveryReference, deliveryRoles, readDeliveryReference } from '../src/delivery-research.mjs';
+import { deliveryExercise } from '../src/delivery-exercises.mjs';
+import { observationAdvice, otherChecks, trialImpressions } from '../src/delivery-reports.mjs';
 import { engineStudy, researchCrew } from '../src/engine-research.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -25,7 +28,7 @@ const setup={version:'4.8', target:'Windows',problem:'One press on the controlle
   reddit:'A player reported a double turn on a different build.',
   repository:'An input sample uses a single event listener.'};
 const godot=findSpecialist('godot-specialist');
-const invoke=p=>p.order?{order:'reverse'}:p.weakestSource?{weakestSource:p.weakestSource.enum[0],nextCheck:'isolate'}:
+const invoke=p=>p.next?{next:p.next.enum.at(-1)}:p.order?{order:'reverse'}:p.weakestSource?{weakestSource:p.weakestSource.enum[0],nextCheck:'isolate'}:
   p.startWith?{startWith:p.startWith.enum[0],focus:p.focus.enum[0],question:'Does the camera turn once with the layout disabled?'}:
     researchReply(p);
 
@@ -141,7 +144,7 @@ async function studio(t,deliveryRequest) {
     await page.context().addCookies([{name,value,url:origin}]);
     return page;
   }
-  return {store,missions,records,project,base,origin,scope,send,detail,run,open};
+  return {store,missions,records,project,base,origin,scope,send,detail,run,open,worker,file:join(root,'studio.sqlite')};
 }
 
 test('one approved investigation hands separate sources to the delivery and engine specialists, then a fix and independent check',async t=>{
@@ -353,4 +356,199 @@ test('on a phone the creator moves between a delivery lineup, an engine problem 
   assert.equal(await page.locator('#evidence a').getAttribute('href'),base+'/team/'+film);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(errors,[]);
+});
+
+test('a creator comparison keeps manual observations private and independent from source and worker reports',async t=>{
+  const {base,scope,send,detail,run,records,project,missions}=await studio(t);
+  const scopeId=scope();
+  const study=await send(base+'/team/godot-specialist/research',{scopeId,requestId:randomUUID(),...setup,delivery:steam,deliveryCheck:'input'});
+  const path=study.headers.get('location');
+  const sourceId=path.split('/').at(-1);
+  const report=path+'/delivery-report';
+  const fields={scopeId,requestId:randomUUID(),route:'simulator',original:'One press turned twice.',trial:'One press turned once.',
+    impression:'better',control:'changed',second:'Wave no longer works on the other button.',stamp:'f'.repeat(64)};
+  assert.equal((await send(report,fields)).status,409);
+  assert.equal((await send(path+'/authorize',{mode:'mission',reviewed:detail(sourceId).reviewKey})).status,303);
+  const source=await run(sourceId);
+  const offer=missions.researchOptions(project,sourceId);
+  assert.ok(offer.delivery.stamp);
+  assert.deepEqual(offer.delivery.history,[]);
+  assert.equal((await send(report,fields)).status,409);
+  fields.stamp=offer.delivery.stamp;
+  assert.ok((await send(report,fields,true)).status>=400);
+  for(const invalid of [{route:'constructor'},{control:'confirmed'},{trial:'  '},{second:'x'.repeat(221)},{original:'x'.repeat(321)},{impression:'certified'},{issue:'no'}]) {
+    assert.equal((await send(report,{...fields,...invalid})).status,400);
+  }
+  const draft=await send(report,fields);
+  assert.equal(draft.status,303,(await draft.text()).slice(-241));
+  const review=draft.headers.get('location');
+  const id=review.split('/').at(-1);
+  assert.equal((await send(report,fields)).headers.get('location'),review);
+  assert.equal((await send(report,{...fields,trial:'A different result.'})).status,409);
+  assert.deepEqual(detail(id).tasks.map(row=>row.specialist),['Steam Release Specialist','Godot Specialist','QA & Playtest Lead','Project Lead']);
+  assert.equal(detail(id).state,'draft');
+  const prior=records.length;
+  const preview=await (await send(review)).text();
+  assert.match(preview,/One press turned twice/u);
+  assert.ok(!preview.includes(setup.reddit));
+  assert.equal((await send(review+'/authorize',{mode:'mission',reviewed:detail(id).reviewKey})).status,303);
+  const done=await run(id);
+  assert.equal(records.length,prior+4);
+  const [craft,engine,qa,lead]=records.slice(prior);
+  assert.ok(!craft.specialistReports?.length && !qa.specialistReports?.length);
+  assert.equal(engine.specialistReports[0].report,done.tasks[0].answer);
+  assert.equal(lead.specialistReports.length,3);
+  assert.ok(lead.engineEvidence.setting.includes('simulator'));
+  assert.ok(!lead.engineEvidence.result);
+  assert.equal(qa.engineEvidence.second,fields.second);
+  assert.equal(lead.engineEvidence.second,fields.second);
+  assert.match(done.tasks.at(-1).answer,/Start with the side effect/u);
+  assert.match(done.tasks.at(-1).answer,/keyboard-only turn/u);
+  const firstLines=done.tasks.map(task=>task.answer.split('\n')[0]);
+  assert.equal(new Set(firstLines).size,4);
+  assert.ok(done.tasks.every(task=>!task.answer.includes(fields.second)));
+  for(const value of [setup.reddit,setup.forum,setup.repository,setup.docs,'Private steam house','Never share private plans']) {
+    assert.ok(!JSON.stringify(records.slice(prior)).includes(value));
+  }
+  assert.match(done.tasks.at(-1).answer,/Keep the original while the problem is unresolved/u);
+  assert.equal(missions.researchOptions(project,sourceId).delivery.history[0].id,id);
+  assert.equal(missions.researchOptions(project,id).observation.account.route,'simulator');
+  assert.deepEqual(detail(sourceId),source);
+  assert.equal((await send(review+'/delivery-report',{...fields,requestId:randomUUID()})).status,409);
+  scope('yolo');
+  assert.equal((await send(report,{...fields,requestId:randomUUID()})).status,409);
+});
+
+test('another project, a changed test order or a substituted exercise cannot start this review',async t=>{
+  const {store,scope,base,send,run,detail,project,missions,records,file,worker}=await studio(t);
+  const scopeId=scope();
+  const investigation=await send(base+'/team/'+film+'/research',{...setup,version:'Ferry 1',target:'Headphones',
+    problem:'Does the horn match the fade?',deliveryCheck:'sync',requestId:randomUUID(),scopeId});
+  const path=investigation.headers.get('location');
+  const sourceId=path.split('/').at(-1);
+  const approve=(route,id)=>send(route+'/authorize',{mode:'mission',reviewed:detail(id).reviewKey});
+  assert.equal((await approve(path,sourceId)).status,303);
+  const source=await run(sourceId);
+  const before=records.length;
+  const offer=missions.researchOptions(project,sourceId).delivery;
+  const report=path+'/delivery-report';
+  const form={scopeId,requestId:randomUUID(),stamp:offer.stamp,route:'file',original:'Six frames early.',
+    trial:'Starts together. Last horn lands two frames early.',impression:'better',control:'untested'};
+  const second=store.createProject({title:'Another project',description:'Separate',creator:'Owner',media:'game'});
+  const otherScope=missions.saveScope(second,{workspace:join(file,'..'),mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']});
+  assert.ok((await send(report.replace(project,second),{...form,scopeId:otherScope})).status>=400);
+  assert.deepEqual(missions.list(second),[]);
+  const draft=await send(report,form);
+  assert.equal(draft.status,303,(await draft.text()).slice(-297));
+  const review=draft.headers.get('location');
+  const id=review.split('/').at(-1);
+  const last=detail(id).tasks.at(-1);
+  const db=new DatabaseSync(file);
+  try {
+    const convert=db.prepare('UPDATE mission_task SET input=? WHERE id=?');
+    const changed=JSON.parse(last.input);
+    changed.engineResearch.observation.exercise.step='Rewrite the original.';
+    convert.run(JSON.stringify(changed),last.id);
+    assert.equal((await approve(review,id)).status,409);
+    assert.equal(detail(id).state,'draft');
+    convert.run(last.input,last.id);
+    assert.equal((await approve(review,id)).status,303);
+    assert.equal(db.prepare("UPDATE local_job SET result=json_set(result,'$.deliveryTest.order','fresh') WHERE task_id=?")
+      .run(source.tasks.at(-2).id).changes,1);
+    assert.ok(!missions.researchOptions(project,sourceId).delivery);
+    assert.equal((await send(report,{...form,requestId:randomUUID()})).status,409);
+    assert.ok(await worker.tick());
+    assert.equal(detail(id).tasks[0].run_state,'failed');
+    assert.match(detail(id).tasks[0].last_error,/original investigation/u);
+    assert.equal(records.length,before);
+  } finally { db.close(); }
+});
+
+
+test('a film observation survives a phone reload, tells QA what changed and never becomes a measured run', {skip:!chrome},async t=>{
+  const {origin,base,scope,open,send,detail,run,records,missions,project}=await studio(t);
+  const fields={scopeId:scope('yolo'),requestId:randomUUID(),version:'H.264 export',target:'Portrait player',
+    docs:'Use the 24 fps source.',problem:'Why is the final bell early?',reddit:'',forum:'',repository:''};
+  const response=await send(base+'/team/'+film+'/research',fields);
+  assert.equal(response.status,303);
+  const path=response.headers.get('location');
+  const id=path.split('/').at(-1);
+  const done=await run(id);
+  assert.equal(done.engineStudy.deliveryCheck,undefined);
+  assert.match(done.tasks.at(-2).answer,/master untouched/u);
+  const start=records.length;
+  const page=await open(375);
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  page.context().on('request',r=>{if(!r.url().startsWith(origin+'/')) errors.push(r.url());});
+  await page.goto(origin+path+'#target-report');
+  const panel=page.locator('#target-report');
+  await panel.getByText('Tell the team what happened').tap();
+  await panel.locator('[name=route]').selectOption('file');
+  await panel.locator('[name=original]').fill('Bell starts <two frames> early near the pier.');
+  await panel.locator('[name=trial]').fill('The last cue and the first cue now agree.');
+  await panel.locator('[name=impression]').selectOption('better');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await panel.getByRole('button',{name:'Ask about this comparison now'}).tap();
+  await page.waitForURL(url=>url.pathname!==path);
+  const review=new URL(page.url()).pathname.split('/').at(-1);
+  const compared=await run(review);
+  assert.equal(compared.tasks.length,3);
+  assert.equal(records.length,start+3);
+  assert.ok(!records[start+1].specialistReports?.length);
+  assert.equal(records.at(-1).specialistReports.length,2);
+  assert.equal(records.at(-1).engineEvidence.otherCheck,'I have not checked yet');
+  await page.reload();
+  const reviewPanel=page.locator('#evidence');
+  assert.match(await reviewPanel.innerText(),/Bell starts <two frames> early/u);
+  assert.match(await reviewPanel.innerText(),/Next check · QA/u);
+  assert.match(await reviewPanel.innerText(),/Check the untested case/u);
+  for(const [width,height] of [[320,700],[844,390],[1024,768],[375,812]]) {
+    await page.setViewportSize({width,height});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  assert.ok(await reviewPanel.locator('.trial-next').isVisible());
+  assert.ok(await reviewPanel.locator('.trial-next').evaluate(el=>el.compareDocumentPosition(el.parentElement.querySelector('dl'))&Node.DOCUMENT_POSITION_FOLLOWING));
+  assert.equal(await page.locator('[action$="/trial"],[action$="/evidence"]').count(),0);
+  assert.deepEqual(missions.researchOptions(project,id).records,[]);
+  assert.ok(!missions.researchOptions(project,review).review);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await reviewPanel.getByText(/Return to the test/u).tap();
+  await panel.locator('a[href*="'+review+'"]').waitFor();
+  assert.match(await panel.innerText(),/The last cue and the first cue now agree/u);
+  assert.equal(detail(review).complete,true);
+  assert.deepEqual(errors,[]);
+});
+
+test('for all delivery exercises the lead chooses an actual reply and a side effect takes priority over a better first result',()=>{
+  let cases=0;
+  const reply=(advice,key)=>advice.read(JSON.stringify({next:key})).answer;
+  for (const role of deliveryRoles) {
+    const {product,checks}=deliveryReference(role);
+    for(const key of Object.keys(checks)) {
+      const exercise=deliveryExercise(product,key);
+      for(const [control,otherCheck] of Object.entries(otherChecks)) {
+        const packet={product,engine:'Example game or film',withEngine:true,exercise,otherCheck,impression:trialImpressions.better};
+        const reports=['craft','engine','qa'].map(stage=>{
+          const advice=observationAdvice({stage,packet});
+          const answers=advice.format.properties.next.enum.map(option=>reply(advice,option));
+          assert.ok(answers.length>=2 && answers.every(value=>value.length>24));
+          return {report:answers[0]};
+        });
+        const lead=observationAdvice({stage:'lead',packet},reports);
+        for(const [i,seat] of ['craft','engine','qa'].entries()){
+          const value=reply(lead,seat);
+          assert.ok(value.includes(reports[i].report));
+          if(control!=='unchanged') assert.ok(value.includes(exercise.regression));
+          if(control==='changed') assert.match(value,/side effect/u);
+          if(control==='untested') assert.match(value,/untested case/u);
+        }
+        assert.throws(()=>reply(lead,'undo'));
+        assert.throws(()=>observationAdvice({stage:'lead',packet},reports.slice(1)));
+        assert.throws(()=>observationAdvice({stage:'lead',packet},[...reports.slice(0,2),{report:'Approved.'}]));
+        cases++;
+      }
+    }
+  }
+  assert.equal(cases,99);
 });

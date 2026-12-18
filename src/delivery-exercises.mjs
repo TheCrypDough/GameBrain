@@ -192,6 +192,25 @@ const checks = {
   }
 };
 
+export const deliveryOrders = {
+  once: 'Start with the unchanged version, then change one condition on your test copy.',
+  reverse: 'Repeat in reverse order to test whether the first run changes the second.',
+  fresh: 'Use a fresh start for each comparison to rule out state left by a previous run.'
+};
+
+export function deliveryInstructions(test, order) {
+  if (!Object.hasOwn(deliveryOrders, order)) throw new StudioError('Choose an available comparison order.', 409);
+  return [
+    'Proposed experiment · Not run',
+    'Before testing · Record the current settings. Keep the original and work on a separate copy.',
+    'Try · ' + test.step,
+    'Order · ' + deliveryOrders[order],
+    'Watch for · ' + test.watch,
+    'Undo · Reopen the unchanged copy and restore the exact settings you recorded before the test.',
+    'Regression check · ' + test.regression
+  ].join('\n');
+}
+
 export function deliveryExercise(product, key) {
   if (!Object.hasOwn(checks, product) || !Object.hasOwn(checks[product], key)) {
     throw new StudioError('Choose an available delivery check.', 409);

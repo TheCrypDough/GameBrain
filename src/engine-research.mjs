@@ -1,4 +1,5 @@
 import { engineReference, findSpecialist } from './specialist-roster.mjs';
+import { observationAdvice } from './delivery-reports.mjs';
 import { deliveryReference, researchReference, filmDeliveryStudy } from './delivery-research.mjs';
 import { controlExercise } from './control-reference.mjs';
 import { releaseReference } from './engine-releases.mjs';
@@ -276,6 +277,7 @@ function experiments({ result, earlierResult, change, engine, markedFrame, fresh
 }
 
 export function evidenceAdvice({ stage, packet }, reports = []) {
+  if (packet?.type === 'creator-comparison') return observationAdvice({ stage, packet }, reports);
   const options = experiments(packet);
   const label = option => option.step + '\n' + option.watch;
   const lead = stage === 'lead';

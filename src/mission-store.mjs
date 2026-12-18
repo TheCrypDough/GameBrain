@@ -107,6 +107,7 @@ import { toolQuestionLimit, toolResearchRoleId, toolSearchPlanLimit } from './to
 import { fromCrew } from './crew-research.mjs';
 import { deliveryReference, deliveryAssessment } from './delivery-research.mjs';
 import { engineStudy, evidenceCrew, researchCrew } from './engine-research.mjs';
+import { deliveryReports } from './delivery-reports.mjs';
 import { researchRecords } from './research-evidence.mjs';
 import { inputCrew } from './control-feedback.mjs';
 import { createStoryChecks } from './story-checks.mjs';
@@ -233,6 +234,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   const scores = scoreMissions({db,write,scope,mission,tasks,experimentWork,create,insertTask,startReady,batchIdPattern});
   const effects = effectMissions({ db, write, scope, create, insertTask, experimentWork, startReady, content, batchIdPattern });
   const measurements = researchRecords(db);
+  const reports = deliveryReports(db, scope);
   const trials = researchTrials({ db, scope, measurements, content, create, insertTask, startReady });
 
   function cameraLesson(projectId) {
@@ -2410,6 +2412,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkStudy(projectId, { engineResearch: source, specialistWork }) {
     const study = specialistWork?.engineStudy;
+    if (source?.observation) return reports.verify(projectId, { engineResearch: source, specialistWork });
     if (source?.crewSource !== undefined) {
       const role = findSpecialist(study?.roleId);
       const origin = source.crewSource;
@@ -2432,7 +2435,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return verified.measurement;
   }
 
-  function startResearch(projectId, { requestId, scopeId, performanceReview, crewSource }, validateTask, study, crew, review) {
+  function startResearch(projectId, { requestId, scopeId, performanceReview, crewSource }, validateTask, study, crew, { review, observation } = {}) {
     const current = scope(projectId);
     if (!batchIdPattern.test(requestId ?? '') || !canConsultSpecialists(current) || current.id !== scopeId) {
       throw new StudioError('Reopen the specialist under the current planning permissions.', 409);
@@ -2441,23 +2444,24 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       WHERE m.project_id = ? AND t.position = 1 AND t.input ->> '$.engineResearch.requestId' = ?`).get(projectId, requestId);
     let origin;
     if (crewSource !== undefined) {
-      if (performanceReview !== undefined || review) throw new StudioError('Use one study source.');
+      if (performanceReview !== undefined || review || observation) throw new StudioError('Use one study source.');
       const {taskId,missionId}=fromCrew(db,projectId,crewSource,findSpecialist(study.roleId));
       origin={taskId,missionId};
     }
     const reference = { requestId, scopeId, ...(performanceReview && { performanceReview }), ...(origin && { crewSource:origin }) };
+    if (observation) reference.observation = observation;
     const request = { ...reference, study, ...(review && { review }) };
     if (prior) {
       if (isDeepStrictEqual(JSON.parse(prior.input).engineResearch, request)) return prior.id;
       throw new StudioError('This research request changed. Start a new one.', 409);
     }
-    const id = create(projectId, { title: (review ? 'Review results · ' : 'Investigate · ') + study.engine, goal: study.problem });
+    const id = create(projectId, { title: (observation ? 'Compare a trial · ' : review ? 'Review results · ' : 'Investigate · ') + study.engine, goal: study.problem });
     crew.forEach(({ role, stage, sources, instructions, packet }, index) => {
       const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan', instructions };
       const input = experimentWork(projectId, role, current);
       input.engineResearch = index ? reference : request;
       if (performanceReview || origin || study.delivery || deliveryReference(findSpecialist(study.roleId))) delete input.specialistWork.project.title;
-      if (review) input.specialistWork.engineEvidence = { stage, packet };
+      if (review || observation) input.specialistWork.engineEvidence = { stage, packet };
       else input.specialistWork.engineStudy = { ...study, stage, sources: sources ?? study.sources };
       validateTask(task, input);
       insertTask(id, index + 1, task, input);
@@ -4234,6 +4238,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       const steps = tasks(missionId);
       const first = steps[0]?.input && JSON.parse(steps[0].input);
       const research = first?.engineResearch;
+      if (research?.observation) return { observation: research.observation };
       if (research?.review) return { review: research.review, offer: trials.offer(projectId, missionId) };
       if (research && !steps.every(step => step.run_state === 'completed')) return;
       const repeat = research?.performanceReview && syncReviews.offer(projectId, missionId);
@@ -4246,11 +4251,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
         WHERE m.project_id = ? AND t.input ->> '$.engineResearch.review.sourceId' = ?
         ORDER BY m.rowid DESC LIMIT 8`).all(projectId, missionId);
-      return { records, discussions, ...(trial && { trial }), ...(repeat && { repeat }) };
+      const study = research?.study;
+      const delivery = study && (study.delivery || deliveryReference(findSpecialist(study.roleId))) && reports.offer(projectId, missionId);
+      return { records, discussions, ...(delivery && { delivery }), ...(trial && { trial }), ...(repeat && { repeat }) };
     },
     draftResearchTrial(projectId, missionId, fields, validateTask) {
       mission(projectId, missionId);
       return write(() => trials.draft(projectId, missionId, fields, validateTask));
+    },
+    draftDeliveryReport(projectId, missionId, fields, validateTask) {
+      return write(() => {
+        const { observation, study, crew } = reports.prepare(projectId, missionId, fields);
+        return startResearch(projectId, fields, validateTask, study, crew, { observation });
+      });
     },
     draftEvidenceReview(projectId, missionId, fields, validateTask) {
       return write(() => {
@@ -4258,7 +4271,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const steps = tasks(missionId);
         const first = steps[0]?.input && JSON.parse(steps[0].input);
         const research = first?.engineResearch;
-        if (research && (research.review || !steps.every(step => step.run_state === 'completed') || fields.problem)) {
+        if (research && (research.review || research.observation || !steps.every(step => step.run_state === 'completed') || fields.problem)) {
           throw new StudioError('Return to the finished investigation to review its results.', 409);
         }
         const selected = measurements.selection(projectId, research?.study, { ...fields, trial: Boolean(first?.researchTrial) });
@@ -4270,7 +4283,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(selected.run.editorChannel && { editorChannel: selected.run.editorChannel }),
           problem: required(fields.problem, 'Question', 600) };
         const crew = evidenceCrew(study, selected, research && steps.at(-2).answer, research && steps.at(-1).answer);
-        return startResearch(projectId, fields, validateTask, study, crew, { sourceId: missionId, ...selected });
+        return startResearch(projectId, fields, validateTask, study, crew, { review: { sourceId: missionId, ...selected } });
       });
     },
     draftToolReview(projectId, searchId, { candidates, question, availableWorkers, scopeId }, validateTask) {
@@ -7586,7 +7599,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const measured = checkStudy(claim.project_id, input);
           if (measured) input.specialistWork.engineStudy.importResult = measured;
         }
-        catch { return { blockedReason: input.engineResearch.crewSource
+        catch { return { blockedReason: input.engineResearch.observation
+          ? 'Reopen the delivery comparison and check the original investigation and permissions.'
+          : input.engineResearch.crewSource
           ? 'Recheck the Project Lead suggestion and current planning access.'
           : 'Recheck the measured import, pinned model, recording and planning access.' }; }
       }

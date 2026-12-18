@@ -263,6 +263,17 @@ async function signalOnce(frame) {
   await frame.locator('output').filter({ hasText: /^1$/u }).waitFor();
 }
 
+// Wait for the initial Canvas update before aiming into the game. Check
+// that the single input landed separately from checking it survives edits.
+async function startDesktopSignal(desktop, player) {
+  await desktop.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
+  await player.owner().scrollIntoViewIfNeeded();
+  await desktop.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await player.getByRole('button', { name: 'Signal' }).click();
+  await player.locator('output', { hasText: /^1$/u }).waitFor();
+  assert.equal(await player.locator('output').textContent(), '1', 'Establish a played move before changing the project.');
+}
+
 async function checkDirectionBuild({ store, project, other, root, base, origin, page, request, post, run, complete, worker,
   details, path, chosenPlan, revisionId, packets }) {
   const workspace = join(root, 'engine');
@@ -2634,13 +2645,7 @@ test('Keep and restore across two screens preserve play and chat, including a co
   await desktop.goto(origin + path);
   await phone.goto(origin + path + '?revision=' + first);
   const player = desktop.frameLocator('iframe');
-  await desktop.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
-  // The first feed paints the version controls above the embedded game.
-  // Let the frame settle before aiming the single click at the game.
-  await desktop.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await player.getByText('Signal').click();
-  await player.locator('output', { hasText: /^1$/u }).waitFor();
-  assert.equal(await player.locator('output').textContent(), '1', 'Establish a played move before changing the working version.');
+  await startDesktopSignal(desktop, player);
   await desktop.locator('#lc-text').fill('Still composing');
   await phone.locator('[data-state]', { hasText: /^Live$/u }).waitFor();
   await tap('Keep this version');
@@ -2762,7 +2767,7 @@ test('chat, findings, specialist drafts and new revisions leave an active game a
   await phone.goto(origin + path);
   assert.ok((await phone.locator('iframe').boundingBox()).height > 500);
   const player = desktop.frameLocator('iframe');
-  await player.getByText('Signal').click();
+  await startDesktopSignal(desktop, player);
   await phone.locator('#lc-text').fill('Draft on my phone');
   await phone.getByText('Preview ↑').tap();
   await phone.getByText('Chat ↓').tap();
@@ -4248,9 +4253,7 @@ test('mobile group chat selects every lead or individual roles and continues a l
     assert.equal(store.missions.list(project).length, 1);
     await desktop.goto(origin + path);
     const player = desktop.frameLocator('iframe');
-    await desktop.locator('iframe').scrollIntoViewIfNeeded();
-    await player.getByText('Signal').click();
-    assert.equal(await player.locator('output').textContent(), '1');
+    await startDesktopSignal(desktop, player);
     await desktop.locator('#lc-text').fill('Which flags need shelter?');
     await desktop.locator('[data-address]').click();
     await desktop.getByRole('searchbox').fill('wind');

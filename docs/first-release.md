@@ -3159,6 +3159,18 @@ For a film, choose **Film Delivery Specialist**. Mark the cues near the beginnin
 The team can read notes from manuals, Reddit, forums, issue threads and public projects. Access to current partner requirements, real hardware tests and submission remain separate from research. [Delivery checks](../test/delivery-research.test.mjs) · [Public sources](reference-study.md#delivery-guides)
 
 
+#### Bring a test back to the team
+
+A finished platform or film delivery investigation offers **Compare a trial**. Try the exercise on a separate copy and keep your original settings. You can use this path even if Studio has no build worker for your engine.
+
+Open **Tell the team what happened**. Choose where you tried it and describe the original and trial separately. The suggested second check looks for a side effect. Use **I have not checked yet** if you skipped it. If something else changed, describe it in the optional notes. When you report a side effect or a missing check, the team looks at that case first. Keep private identifiers, partner details and logs out of your notes.
+
+For example, one button press may turn the camera twice in the original Steam layout and once in the trial. Check the keyboard turn too. For film, mark a matching sound and picture near the opening and end of both exports. An early cue at both ends suggests a different test from a cue that starts together and drifts later.
+
+Approve the comparison review, or use **Ask about this comparison now** under Scoped YOLO. The delivery specialist reads your account. When the original investigation also involved an engine or Blender specialist, that person sees the first reading and can suggest how to separate the export from playback. QA reads your account independently. The Project Lead chooses a next check from their replies. Each review stays linked to that investigation.
+
+Studio passes the question, setup, selected exercise and observations to the local team. The source excerpts remain in the investigation. These are creator observations. The workflow cannot turn a simulator into evidence of hardware testing, certify an export or authorize a release. A Studio measurement has its own review below. [Delivery and observation tests](../test/delivery-research.test.mjs)
+
 #### Review a measured result
 
 Open the mission that recorded a result and choose **Ask the team about a result**. You can start here with no external sources. If you began with a research question, return to its finished mission and open **Check the proposal against a run**. Studio offers recent results for the same project, specialist, version and platform. Choose the run you mean. A Godot release such as 4.8 can match its official stable build. A preview, different patch or custom binary needs its own exact version. A Linux host receipt alone cannot establish native Omarchy compatibility.
