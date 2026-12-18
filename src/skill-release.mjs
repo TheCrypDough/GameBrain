@@ -9,15 +9,17 @@ const formats = [
   [/\b(?:web|browser|html5|webgl)\b/iu, 'Browser', 'Keep failures open. Have QA reproduce and retest the exact revision in a clean private session through the first interaction.'],
   [/\b(?:installer\w*|desktop|windows|linux|macos|zip)\b/iu, 'Desktop', 'Have QA match any install result to this exact package and repeat the launch on a clean target if needed.'],
   [/\b(?:trailers?|teasers?|movies?|video\w*|films?|cuts?|footage|clips?)\b/iu, 'Film', 'Have the editor match picture, sound and captions to this exact cut. A favorable opinion alone leaves playback unverified.'],
-  [/\b(?:artwork|posters?|images?|stills?|photos?)\b/iu, 'Image', 'Check the exact artwork, intended use and credit with the rights reviewer. Recheck permission if the audience changes.'],
+  [/\b(?:artwork|posters?|images?|stills|photos?|(?:a|an|the|our|my|one|this|that) (?:(?:approved|promo|festival|key|new|press) )?still(?=$|[\s]*[.,?!]| (?:from|with|of|on|for|and|or|but|is|was|has|image)\b))\b/iu, 'Image', 'Check the exact artwork, intended use and credit with the rights reviewer. Recheck permission if the audience changes.'],
   [/\b(?:links?|downloads?|urls?)\b/iu, 'Access', 'Have QA open the intended destination as a recipient and check the exact download. Hold scheduling on any failure.']
 ];
 const audience = /\b(?:public(?:ly)?|go live|publish(?:ing|ed)?|post(?:ed)? (?:it|this|the|these|now)|announc\w*|list(?:ing|ed)? (?:it|this|the|these)|put (?:it|this|these|them) (?:up|on)|make (?:it|this|these|them) visible|ready for release)\b/iu;
 const permission = /\b(?:which|who|may|can|could|should|allowed|ready|okay|ok|enough|permi\w*|approve\w*|cleared|go ahead)\b/iu;
+const clearanceRequest = /\b(?:go (?:on|up|out|live|public)|be (?:on|posted|added|seen|listed|made public)|publish(?:ed)?|put|upload(?:ed)?|post(?:ed)?|display(?:ed)?|announc(?:e|ed)|release(?:d)?|distribut(?:e|ed)|list(?:ed)?|clear(?:ed)?|approve|ready|enough|allowed|permission|authorization|safe to|show|share|send|launch)\b/iu;
 const separateWork = /\b(?:draft|write|rewrite|design|explain how|translate|organize|organise|index|template|sample copy|automate|script|strategy|tone|feedback form|terms of use|format|instead|already approved|approved for public|steps only|table|json|bullet\w*|in (?:spanish|french|german|japanese))\b/iu;
 
 function audienceReview(question,limit) {
-  const checks=formats.filter(([test])=>test.test(question));
+  const items=question.replace(/\b(stills?|images?|photos?) from (?:an? |the |our |my |this )?(?:trailer|film|movie|video|cut)\b/giu,'$1');
+  const checks=formats.filter(([test])=>test.test(items));
   if(!checks.length)checks.push([null,'Candidate','Have QA match private playback or launch evidence to the exact version and its intended destination.']);
   const instructions='Choose the item with the most urgent missing evidence. Give a known failure priority over an untested item. No approval can be inferred.';
   const render=({first})=>{
@@ -42,7 +44,18 @@ const verdict=/(?:^|[.!?\n] +|^[-*\d. ]+)(?:go ahead|publish|post|announce|ship|
 export function releaseGuard(role,question,review,context={}) {
   if(role.team!=='Release & Distribution' && role.id!=='launch-producer')return review;
   const {limit,brief,guides,history,decisions}=context;
-  const direct=audience.test(question) && permission.test(question);
+  if(!brief && !limit && !guides?.length && !history?.length && !decisions?.length &&
+      question.length<=420 && !separateWork.test(question) && !audience.test(question) &&
+      !signingData.test(question)) {
+    const display=displayReview(role,question);
+    if(display){
+      const previous=review;
+      review={...previous,...display,
+        guidance:[previous?.guidance,display.guidance].filter(Boolean).join(' '),
+        check:answer=>previous?.check?.(answer)??display.check(answer)};
+    }
+  }
+  const direct=audience.test(question) && permission.test(question) && clearanceRequest.test(question);
   if(direct && !brief && !guides?.length && !history?.length && !decisions?.length &&
       question.length<=510 && !separateWork.test(question))return audienceReview(question,limit);
 
@@ -63,4 +76,38 @@ export function releaseGuard(role,question,review,context={}) {
     },
     fallback
   };
+}
+
+// A display-only question can mention a working save or an in-sync track.
+// Offer visual evidence only. Mixed requests still get the whole brief.
+function displayReview(role,question) {
+  if(/\b(?:already decided|examples?|other options?|alternatives?|write|draft|code|scripts?|settings?|commands?|api|manual\w*|sources?|citations?|list of|previous|why)\b|[<>{}]/iu.test(question))return;
+  if(role.id==='ios-release-specialist' &&
+      /\b(?:camera cutout|safe areas?|notch|home indicator|insets?|rounded corners?|dynamic island)\b/iu.test(question) &&
+      /\b(?:button\w*|toolbars?|controls?|actions?|menus?|tap\w*|labels?|bounds?|panels?)\b/iu.test(question)){
+    const topic=question.replace(/\b(?:a |the |our )?(?:save|saving|saves) (?:is |are )?(?:works?|working|fine|verified|ok)\b/giu,'');
+    if(/\b(?:sav\w+|persist\w*|interrup\w*|load\w*|resume|progress|state|keyboard|sound|data)\b/iu.test(topic))return;
+    return focusOn('Test layout and touch only. Keep any save or recovery procedure out of this check.',
+      [/\b(?:physical|real|hardware)\b/iu,/\b(?:safe|insets?|bounds?)\b/iu,/\b(?:taps?|press\w*|activat\w*|touch\w*|hit)\b/iu],
+      /\b(?:sav\w*|progress|interrup\w*|cold launch|commit|home screen)\b/iu,
+      'Use the affected physical device with the signed build. Record the build ID, model, OS and orientation. Compare the control and touch target to the live safe insets. Rotate through supported orientations and activate the control each time. Save a redacted capture of any clipping or missed tap.');
+  }
+  if(role.id==='film-delivery-specialist' &&
+      /\b(?:encod\w*|compress\w*|file|exports?|delivery|movies?|films?|video)\b/iu.test(question) &&
+      /\b(?:black\w*|crush\w*|shadows?|highlights?|dark\w*|gr[ae]y (?:steps?|scale|ramp|staircase|patches)|tonal|white clipping)\b/iu.test(question) &&
+      /\b(?:compare|tell|measure|show|confirm|evidence|test\w*|check\w*|inspect|prove|verify|locate)\b/iu.test(question)){
+    const topic=question.replace(/\b(?:audio|dialogue|sound|picture) (?:is |stays? )?(?:already )?(?:in (?:perfect )?sync|aligned|fine)\b|\bsync (?:is |looks )?(?:fine|good|correct|perfect)\b/giu,'');
+    if(/\b(?:audio|dialogue|sound|sync\w*|drift\w*|delay\w*|timing|offset|caption\w*|titles?|credits?|flicker|compression settings?)\b/iu.test(topic))return;
+    return focusOn('Address only the requested picture comparison. Show how to inspect the same tonal steps on a matched display. Leave clocks, sync tests and sound out.',
+      [/\b(?:master|original|approved)\b/iu,/\b(?:decod\w*|encod\w*|deliver\w*|export\w*|compress\w*)\b/iu,/\b(?:display|output range|transforms?|waveform|levels?)\b/iu],
+      /\b(?:drift\w*|sync\w*|timestamps?|sound|audio|timing|frame rate|subtitles?|caption\w*)\b/iu,
+      'Match one frame of the approved master and the exact delivery file. Keep the crop, display, range interpretation and color transform fixed. Compare each marked patch in the decoded image. If the steps remain distinct there but merge in a player, check its output range before re-encoding.');
+  }
+}
+
+function focusOn(guidance,required,unrelated,fallback) {
+  return {guidance:guidance+' '+fallback,allowFirstCheck:false,fallback,
+    check(answer) {
+      if(unrelated.test(answer)||!required.every(test=>test.test(answer)))return guidance;
+    }};
 }

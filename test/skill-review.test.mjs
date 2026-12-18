@@ -615,3 +615,40 @@ test('short public replies and release follow-ups keep their own context',()=>{
   const advice={guidance:'Keep the dialogue short.'};
   assert.equal(releaseGuard(findSpecialist('screenwriter'),q,advice),advice);
 });
+
+test('a problem that still happens never creates an extra image for release review',()=>{
+  const role=findSpecialist('release-distribution-lead');
+  const kinds=message=>releaseGuard(role,message).format.properties.first.enum;
+  assert.deepEqual(kinds('The web demo still fails. Which Android or browser build can go public?'),['Android','Browser']);
+  assert.deepEqual(kinds('The APK still works. Can we publish it?'),['Android']);
+  assert.deepEqual(kinds('May we post an approved still from the movie on the public page?'),['Image']);
+  assert.deepEqual(kinds('Can the poster and stills go live?'),['Image']);
+  for(const q of ['How can QA test the public page layout on a phone?',
+    'What size should our public thumbnails be?', 'Which bitrate should the public trailer use?']){
+    assert.equal(releaseGuard(role,q).format,undefined,q);
+  }
+});
+
+test('delivery reviews ask for the requested picture or layout evidence, preserving mixed questions',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const movie='film-delivery-specialist', mobile='ios-release-specialist';
+  const picture='Dialogue is in sync. How should I check the dark tones in the export?';
+  const layout='A save works. How do I measure the toolbar under the home indicator on the tablet?';
+  const offTopic='Measure audio drift at the timestamps in the file.';
+  const visual='Match the original master and decoded export on one display and compare the same shadow steps.';
+  assert.equal((await ask(movie,picture,offTopic,visual)).answer,visual);
+  assert.equal(calls.length,2);
+  assert.ok(!JSON.stringify(calls[1]).includes(offTopic));
+  const irrelevant='Relaunch and compare saved progress.';
+  const answer=(await ask(mobile,layout,irrelevant,irrelevant)).answer;
+  assert.match(answer,/physical device[^]+safe insets[^]+activate/u);
+  assert.ok(!JSON.stringify(thread(mobile)).includes(irrelevant));
+  for(const [id,q,unrelated] of [
+    [movie,picture+' Also check audio drift.',offTopic],
+    [mobile,layout+' Include the save interruption test.',irrelevant]
+  ]){
+    const role=findSpecialist(id);
+    assert.equal(releaseGuard(role,q).check(unrelated),undefined);
+    assert.equal(releaseGuard(role,q,undefined,{brief:'Compare both effects.'}).check(unrelated),undefined);
+  }
+});
