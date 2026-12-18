@@ -95,7 +95,7 @@ const requests=[
 ];
 
 test('starting lineups use real specialists and keep their lead separate',()=>{
-  assert.equal(lineups.length,6);
+  assert.equal(lineups.length,7);
   for(const [title,lead,...roles] of lineups){
     assert.ok(handoffLeads.includes(findSpecialist(lead)),title);
     assert.ok(roles.length>=2 && roles.length<=guidedCrewLimit,title);

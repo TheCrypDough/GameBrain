@@ -1570,10 +1570,19 @@ test('a creator can carry an experiment into a private game edit and compare it 
   const candidate = updated.prototype.revisionId;
   async function testTwoTaps(tab, expected) {
     const player = tab.frameLocator('iframe.web-player');
+    const signal = player.locator('#action');
+    // Finish positioning the new revision before injecting either touch.
+    // A later comparison can start at a different scroll position.
+    await tab.locator('iframe.web-player').scrollIntoViewIfNeeded();
+    await signal.scrollIntoViewIfNeeded();
+    assert.equal(await player.locator('#moves').innerText(), '0');
+    const box = await signal.boundingBox();
+    const { width, height } = tab.viewportSize();
+    assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height);
     // Keep both taps back to back. Touch injection may resolve before the
     // iframe handles the second click. Check the independent move counter
     // before comparing the pulse, even for the one-dot original.
-    for (let i = 0; i < 2; i++) await player.locator('#action').tap();
+    for (let i = 0; i < 2; i++) await signal.tap();
     await player.locator('#moves').filter({ hasText: /^2$/u }).waitFor({ state: 'attached', timeout: 3000 });
     assert.equal(await player.locator('#pulse').innerText(), expected);
   }

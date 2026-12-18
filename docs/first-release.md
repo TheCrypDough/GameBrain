@@ -2729,7 +2729,7 @@ Schema 109 adds a private link to the original reply. It leaves existing decisio
 
 Open **Team** in a project. You can start before you have a game build or footage. Search by name, craft or department. Open a name for a private conversation. The directory shows counts of that person's questions and attached guides in this project.
 
-Use a starting team for a first game loop, a short film, a playable scene, a living character, an engine problem or a launch plan. Or choose **Add** beside two to six people across departments. A separate lead assigns their work. If you promote someone already in the order, the old lead takes their place. Move people up or down to decide whose idea each person receives.
+Use a starting team for a first game loop, a short film, a playable scene, a living character, an engine problem, platform or film delivery, or a launch plan. Or choose **Add** beside two to six people across departments. A separate lead assigns their work. If you promote someone already in the order, the old lead takes their place. Move people up or down to decide whose idea each person receives.
 
 For a playable scene, try *The ferry returns empty. What should the sound give away about the violin?* Turn on **Separate film and player cues**. Enter *At the second bell* and *Only when I turn*. The Storyboard Artist frames the image. The Gameplay Designer describes feedback, the Sound Effects Designer proposes a sound for each version and the Editor gives you a cut and a test. These are suggestions until you try them.
 
@@ -3143,6 +3143,21 @@ Starting from [a crew suggestion](#ask-the-project-lead-to-suggest-a-crew) opens
 5. You can also extract a post from a saved public Discourse or Reddit JSON thread on this device. Check the excerpt for personal details. The file stays on the device. Review the text that will go into the project before submitting it.
 6. Compare each reader’s selected passage with your full note. In a regular study Studio shows the exact selection and a question from that researcher. Check any version hints, especially for custom builds or links. A date or a link alone needs a passage. The engine specialist proposes what to investigate. The fixes specialist suggests a change, what to watch for, how to undo it and what to retest. Studio flags unfamiliar function calls in that proposal. It cannot check whether the right object gets the call.
 7. Compare the experiment with the independent review, then test it. In the [North Sound camera example](../fixtures/film/north-sound/README.md#test-a-camera-cut-in-godot), resetting the camera sounded plausible. Real Godot positions showed the camera still crossed the pier. Resetting the node it followed made an instant cut while preserving the walk. That result belongs to this particular setup.
+
+#### Investigate delivery on a device or in a film player
+
+For a first conversation, go to **Team → Platform or film delivery**. Choose the specialist, then **Use** to adjust the lineup. The Release & Distribution Lead coordinates the research roles and fixes specialist. A planning question brings advice without contacting a publisher.
+
+For a study with evidence, choose **Review sources**. You can also start from a specialist's conversation or from the Project Lead's crew suggestion. Give the build or export version, target setup, expected behavior and what happened. Share only public information and your own observations. Leave out credentials, private identifiers, restricted console materials and partner reports.
+
+For an engine or Blender study, **Invite a delivery specialist** adds one person before the engine specialist. For example, ask Steam and Godot why one controller press turns the camera twice. The Steam specialist can propose comparing input layouts. The Godot specialist receives that check alongside each researcher's finding. The fixes specialist proposes a change and a rollback. The independent reviewer names a weak source and a test. Compare their suggestions on the exact target.
+
+Open **Reference and tests** to see three checks for this destination. Use **Focus for this study** to request one, or leave the choice to the specialist. A Steam input study can concentrate on double input. A film sync study compares two visible cues. Save the original settings before testing on a copy. Studio includes a reminder to restore those exact settings. **Check guide** looks for the expected terms on one fixed public page. Review Studio's dated summary before choosing **Add note to sources**. It never passes the raw page to a model. A changed page needs a manual excerpt. Adding a second guide leaves your existing notes in place. Only notes in the form go to the mission.
+
+For a film, choose **Film Delivery Specialist**. Mark the cues near the beginning and end of the cut, then check them again in the exported file at the intended frame rate. YouTube's guidance is one example. Use your destination's specifications for other releases.
+
+The team can read notes from manuals, Reddit, forums, issue threads and public projects. Access to current partner requirements, real hardware tests and submission remain separate from research. [Delivery checks](../test/delivery-research.test.mjs) · [Public sources](reference-study.md#delivery-guides)
+
 
 #### Review a measured result
 

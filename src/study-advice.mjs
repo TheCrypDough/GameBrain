@@ -1,6 +1,8 @@
 import { choice, StudioError } from './studio-fields.mjs';
 import { namedVersions } from './engine-mentions.mjs';
 import { findSpecialist } from './specialist-roster.mjs';
+import { deliveryExercise } from './delivery-exercises.mjs';
+import { deliveryReference, deliveryLine, filmDeliveryStudy } from './delivery-research.mjs';
 import { researchSources } from './engine-research.mjs';
 
 // The creator supplies the only source text. Readers select a real passage
@@ -28,6 +30,29 @@ const gaps = {
   }
 };
 
+const filmGaps = {
+  'documentation-researcher': {
+    build: 'Which export preset and playback format does this guidance cover?',
+    method: 'Was the master encoded using these settings?',
+    context: 'Does this guidance concern the master, the export or playback after delivery?'
+  },
+  'forum-researcher': {
+    authority: gaps['forum-researcher'].authority,
+    steps: 'Can you reproduce the report with a short extract from the master?',
+    setup: 'Did the reporter use the same frame rate, export settings and player?'
+  },
+  'reddit-researcher': {
+    setup: 'Can you match the poster’s player, device and display settings?',
+    example: 'Which timecode and cue would let another viewer check the symptom?',
+    contrary: 'Does the same file play correctly for someone else? Compare their setup.'
+  },
+  'open-source-scout': {
+    support: 'Can this project handle the container, codec and frame rate of the export?',
+    license: gaps['open-source-scout'].license,
+    dependencies: 'Which codecs or versions of the media tools does the example need?'
+  }
+};
+
 const select = options => ({ type: 'string', enum: Object.keys(options) });
 const schema = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const cleanVersion = value => value.trim().toLowerCase().replace(/^v(?=\d)/u, '');
@@ -48,6 +73,7 @@ function mentionedVersions(study, note) {
 }
 
 export function noteScope(study, note) {
+  if (study.roleId === 'film-delivery-specialist') return 'Compare the note with the master, export settings and target player.';
   const mentioned = mentionedVersions(study, note);
   if (!mentioned.length) return 'Check the build. No version was recognized next to the product name.';
   const others = mentioned.filter(v => cleanVersion(study.version) !== cleanVersion(v));
@@ -81,7 +107,7 @@ function readNote(study, roleId) {
   const entries = Object.entries(study.sources);
   const [label, note] = entries[0] ?? [];
   const assigned = Object.values(researchSources).find(([name]) => name === label)?.[1];
-  const options = gaps[roleId];
+  const options = (filmDeliveryStudy(study) ? filmGaps : gaps)[roleId];
   if (entries.length !== 1 || !options || assigned !== roleId) throw new StudioError('Choose the assigned source reader.');
   const candidates = passages(note);
   const scope = noteScope(study, note);
@@ -125,28 +151,65 @@ function studyScope(study) {
   return Object.fromEntries(Object.entries(study.sources).map(([key, note]) => [key, noteScope(study, note)]));
 }
 
-function assess(study) {
+function assess(study, roleId) {
+  const delivery = deliveryReference(findSpecialist(roleId));
+  const options = delivery && study.deliveryCheck
+    ? { [study.deliveryCheck]: delivery.checks[study.deliveryCheck] } : delivery?.checks ?? focus;
+  const prompt = delivery
+    ? 'Choose one proposed check involving ' + delivery.product + ' that most directly tests the creator’s problem. Prefer a matching input, sync or display check over a generic build check. Do not assume access to physical hardware or private partner information. '
+    : study.delivery ? 'Consider the delivery specialist’s proposed check. Distinguish an engine change from a platform setting. ' : '';
   const scopes = studyScope(study);
   return {
-    format: schema({ startWith: select(study.sources), focus: select(focus), question: idea }),
-    guidance: cautious + 'Use the source readers’ checks. Pick a starting source and the strongest way to test the problem. ' +
+    format: schema({ startWith: select(study.sources), focus: select(options), question: idea }),
+    guidance: cautious + prompt + 'Use the source readers’ checks. Pick a starting source and the strongest way to test the problem. ' +
       'Ask one short technical question beginning with Does, Could or What. Do not cite anyone, give a verdict or assert a fix. ' +
-      'Checks ' + JSON.stringify(focus),
+      'Checks ' + JSON.stringify(options),
     material: { versionHints: scopes },
     read(answer) {
       const result = JSON.parse(answer);
       const key = choice(result?.startWith, study.sources, 'starting source');
-      const check = choice(result?.focus, focus, 'investigation');
+      const check = choice(result?.focus, options, 'investigation');
       const question = proposal(result?.question, '');
       const ask = /^(?:does|could|what)\b[^?!]+\?$/iu.test(question);
       return { status: 'completed', answer: 'Start with ' + researchSources[key][0] + ' · ' + scopes[key] + '\n' +
-        focus[check] + (ask ? '\n' + question : '') };
+        (delivery ? deliveryLine(delivery, check) : options[check]) + (ask ? '\n' + question : ''),
+        ...(delivery && { data: { deliveryFocus: check } }) };
     }
   };
 }
 
 const callsIn = text => [...text.matchAll(/\b([a-z_][a-z_0-9]*)\(/giu)].map(match => match[1]);
+const deliveryOrders = {
+  once: 'Start with the unchanged version, then change one condition on your test copy.',
+  reverse: 'Repeat in reverse order to test whether the first run changes the second.',
+  fresh: 'Use a fresh start for each comparison to rule out state left by a previous run.'
+};
+
+function deliveryExperiment(profile, key) {
+  const test = deliveryExercise(profile.product, key);
+  return {
+    format: schema({ order: select(deliveryOrders) }),
+    guidance: cautious + 'The delivery specialist chose a check. Choose the best order for a reversible test. ' +
+      'Use the symptom and notes to decide what could contaminate the comparison. Order options ' + JSON.stringify(deliveryOrders),
+    material: { test },
+    read(answer) {
+      const order = choice(JSON.parse(answer)?.order, deliveryOrders, 'comparison order');
+      return { status: 'completed', data: { deliveryTest: { key, order } }, answer: [
+        'Proposed experiment · Not run',
+        'Before testing · Record the current settings. Keep the original and work on a separate copy.',
+        'Try · ' + test.step,
+        'Order · ' + deliveryOrders[order],
+        'Watch for · ' + test.watch,
+        'Undo · Reopen the unchanged copy and restore the exact settings you recorded before the test.',
+        'Regression check · ' + test.regression
+      ].join('\n') };
+    }
+  };
+}
+
 function experiment(study) {
+  const delivery = deliveryReference(findSpecialist(study.delivery ?? study.roleId));
+  if (delivery) return deliveryExperiment(delivery, study.deliveryCheck);
   const calls = new Set(Object.values(study.sources).flatMap(callsIn));
   const suggestions = [...calls].slice(0, 12).map(call => call + '()');
   const note = Object.values(passages(study.sources.docs ?? '')).find(s => callsIn(s).length && !/^https?:/iu.test(s));
@@ -160,7 +223,7 @@ function experiment(study) {
   const keys = Object.keys(steps);
   return {
     format: schema(Object.fromEntries(keys.map(key => [key, idea]))),
-    guidance: cautious + 'Design one reversible experiment using the engine specialist’s question. ' +
+    guidance: cautious + 'Design one reversible experiment using the specialist’s question. ' +
       'Write four plain sentences, at most 22 words per step. Begin change with an action verb. Identify the affected object and timing. A function name alone is incomplete. Predict a visible difference. ' +
       (study.handoff ? 'Use the proposed transition check as a starting point. Keep observed input separate from intended behavior. ' +
         'Name the before and after actions. The regression should protect the original action during the cut. Do not claim you observed playback. ' : '') +
@@ -291,7 +354,8 @@ export function studyAdvice(study, roleId) {
   if (study.stage === 'control-result') return controlAdvice(study, roleId);
   if (study.stage === 'handoff') return reviewHandoff(study, roleId);
   if (study.stage === 'source') return readNote(study, roleId);
-  if (study.stage === 'engine' && roleId === study.roleId) return assess(study);
+  if (study.stage === 'delivery' && study.delivery === roleId && deliveryReference(findSpecialist(roleId))) return assess(study,roleId);
+  if (study.stage === 'engine' && roleId === study.roleId) return assess(study,roleId);
   if (study.stage === 'experiment' && roleId === 'workarounds-and-fixes-specialist') return experiment(study);
   throw new StudioError('Check the engine investigation and assignment.');
 }

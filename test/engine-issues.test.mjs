@@ -211,7 +211,11 @@ test('only a current project can look up its trackers and only chosen passages e
       await add.tap();
       const posted = new URLSearchParams((await outgoing).postData());
       assert.equal(posted.get('forum').replaceAll('\r\n','\n'), included);
-      assert.equal(posted.size, 9);
+      assert.deepEqual([...posted.keys()].sort(), [
+        'delivery','docs','forum','problem','reddit','repository','requestId','scopeId','target','version'
+      ]);
+      assert.equal(posted.get('delivery'), '');
+      assert.equal(posted.has('deliveryCheck'), false);
       assert.doesNotMatch(posted.toString(), /Test.again|private-author|Slower|private-username|keywords|tracker/u);
       await page.waitForURL('**/missions/*');
       const tasks = store.missions.details(one,page.url().split('/').at(-1)).tasks;

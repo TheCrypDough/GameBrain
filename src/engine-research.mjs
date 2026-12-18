@@ -1,4 +1,5 @@
 import { engineReference, findSpecialist } from './specialist-roster.mjs';
+import { deliveryReference, researchReference, filmDeliveryStudy } from './delivery-research.mjs';
 import { controlExercise } from './control-reference.mjs';
 import { releaseReference } from './engine-releases.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
@@ -44,14 +45,26 @@ export const researchFields = ['requestId', 'scopeId', 'version', 'target', 'pro
 
 // Only a repeatable test can settle compatibility. The reviewer selects
 // the weakest source and the next check, never a pass or fail verdict.
-const checks = {
+const engineChecks = {
   reproduce: 'Record the smallest failing example before making any change. Repeat from a clean start.',
   isolate: 'Repeat the same steps with only the suspected setting changed. Compare the logs and undo the change.',
   version: 'Compare a clean project on the reported version with the target version. Keep platform and inputs fixed.',
   regression: 'Run the original case and a previously working case before and after the proposed fix. Verify rollback.'
 };
 
+const filmChecks = {
+  reproduce: 'Mark the cue and timecode on the master. Repeat the same passage in the export on the intended player.',
+  isolate: 'Change one export setting on a copy. Compare the same two cues on the same player.',
+  version: 'Keep the export file fixed. Compare playback on the reported player version and the target version.',
+  regression: 'Recheck the original problem and one unaffected shot on both files. Keep the earlier export.'
+};
+
 export function independentReview(study) {
+  const film = filmDeliveryStudy(study);
+  const checks = film ? filmChecks : engineChecks;
+  const compatibility = film
+    ? 'Check tool and codec support with a short test export. The project note alone cannot establish compatibility.'
+    : 'Plugin compatibility remains unverified. Check the version matrix and run a minimal project.';
   const select = values => ({ type: 'string', enum: Object.keys(values) });
   return {
     format: { type: 'object', properties: { weakestSource: select(study.sources), nextCheck: select(checks) },
@@ -62,13 +75,23 @@ export function independentReview(study) {
       const check = choice(report?.nextCheck, checks, 'verification step');
       return { status: 'completed', answer: 'Needs verification · ' + researchSources[source][0] + '\n' +
         checks[check] + '\nTarget · ' + study.engine + ' ' + study.version + ' · ' + study.target +
-        (study.sources.repository ? '\nPlugin compatibility remains unverified. Check the version matrix and run a minimal project.' : '') };
+        (study.sources.repository ? '\n' + compatibility : '') };
     }
   };
 }
 
 export function engineStudy(role, fields) {
-  if (!engineReference(role)) throw new StudioError('Choose an engine specialist for this research.', 409);
+  const reference = researchReference(role);
+  if (!reference) throw new StudioError('Choose an engine specialist or delivery specialist for this research.', 409);
+  const partner = fields.delivery && findSpecialist(fields.delivery);
+  if (fields.delivery && (!engineReference(role) || !deliveryReference(partner) || fields.performanceReview !== undefined)) {
+    throw new StudioError('Choose a delivery specialist to work with your engine team.');
+  }
+  const check = fields.deliveryCheck;
+  const destination = deliveryReference(partner || role);
+  if (check && (typeof check !== 'string' || !destination || !Object.hasOwn(destination.checks, check))) {
+    throw new StudioError('Choose a check for this delivery specialist.');
+  }
   // Browsers serialize textarea line endings as CRLF. Match the length
   // shown in the editor and preserve the same study on a form retry.
   const notes = value => typeof value === 'string' ? value.replace(/\r\n?/gu, '\n') : '';
@@ -85,12 +108,12 @@ export function engineStudy(role, fields) {
     }
   }
   const engine = role.id === 'custom-engine-specialist' ? required(fields.engineName, 'Engine', 80)
-    : engineReference(role).product ?? role.name.replace(/ Specialist$/u, '');
+    : reference.product ?? role.name.replace(/ Specialist$/u, '');
   const release = role.id !== 'custom-engine-specialist' && releaseReference(engine);
   if (fields.editorChannel && (role.id !== 'unreal-specialist' || !['stable', 'preview'].includes(fields.editorChannel))) {
     throw new StudioError('Choose a supported Unreal target channel.');
   }
-  return { roleId: role.id, engine, ...(handoff && { handoff }), version: required(fields.version, 'Version', 80), ...(release && { release }),
+  return { roleId: role.id, engine, ...(partner && { delivery: partner.id }), ...(check && { deliveryCheck: check }), ...(handoff && { handoff }), version: required(fields.version, 'Version', 80), ...(release && { release }),
     ...(fields.editorChannel && { editorChannel: fields.editorChannel }),
     target: required(fields.target, 'Target platform', 100), problem: required(notes(fields.problem), 'Question', 600), sources };
 }
@@ -104,9 +127,18 @@ export function researchCrew(study) {
     readers.push({ role: findSpecialist(study.handoff.roleId), stage: 'handoff', sources: {},
       instructions: 'Independently propose one transition test for this target and what to measure. No playback has been observed.' });
   }
+  const specialist = findSpecialist(study.roleId);
+  if (study.delivery) {
+    const partner = findSpecialist(study.delivery);
+    if (!deliveryReference(partner) || !engineReference(specialist)) throw new StudioError('Check the delivery assignment.');
+    readers.push({ role: partner, stage: 'delivery',
+      instructions: 'Compare the reports. Pick a delivery check and a question for the engine specialist.' });
+  }
   return [...readers,
-    { role: findSpecialist(study.roleId), stage: 'engine', instructions: 'Compare the source reports against the exact target. Identify conflicts and the smallest check that would resolve them.' },
-    { role: findSpecialist('workarounds-and-fixes-specialist'), stage: 'experiment', instructions: 'Turn the engine assessment into one reversible experiment with expected behavior, rollback and a regression test.' },
+    { role: specialist, stage: 'engine', instructions: deliveryReference(specialist)
+      ? 'Compare the reports. Select a practical test on the intended device or export and identify the biggest unknown.'
+      : 'Compare the source reports against the exact target. Identify conflicts and the smallest check that would resolve them.' },
+    { role: findSpecialist('workarounds-and-fixes-specialist'), stage: 'experiment', instructions: 'Turn the assessment into one reversible experiment with expected behavior, rollback and a regression test.' },
     { role: findSpecialist('independent-evidence-reviewer'), stage: 'review', instructions: 'Check the proposed experiment against the sources. Identify unsupported claims and what the creator still needs to test.' }
   ];
 }

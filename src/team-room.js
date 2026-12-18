@@ -48,10 +48,9 @@ function setup(groups) {
   const sections=[...groups.querySelectorAll('details.tr-dept')];
   const heads=groups.querySelector('.tr-heads');
   const councils=groups.querySelector('.tr-councils');
-  for(const id of [...members.keys()].filter(id=>members.get(id).hasAttribute('data-research'))
-    .sort((a,b)=>name(a).localeCompare(name(b)))) {
-    platform.add(new Option(name(id),id));
-  }
+  const researchRoles=[...members.keys()].filter(id=>members.get(id).hasAttribute('data-research'))
+    .sort((a,b)=>name(a).localeCompare(name(b)));
+  let researchSeat;
   let previous=lead.value;
   let chosen=[];
   let wasSearching=false;
@@ -168,7 +167,15 @@ function setup(groups) {
   lead.onchange=()=>promote(lead.value);
   function updatePreset() {
     const ids=preset.selectedOptions[0]?.dataset.ids?.split(',') ?? [];
-    engine.hidden=!(preset.value.startsWith('idea-') && ids.includes('custom-engine-specialist'));
+    const next=preset.value.startsWith('idea-') && ids.find(id=>id==='custom-engine-specialist'||id==='steam-release-specialist');
+    if(next!==researchSeat) {
+      researchSeat=next;
+      platform.options.length=1;
+      if(next) for(const id of researchRoles) {
+        if(members.get(id).dataset.research===members.get(next).dataset.research) platform.add(new Option(name(id),id));
+      }
+    }
+    engine.hidden=!researchSeat;
     load.disabled=!ids.length || (!engine.hidden && !platform.value);
     study.hidden=!platform.value;
     if(platform.value) {
@@ -181,7 +188,7 @@ function setup(groups) {
   load.onclick=()=>{
     const [id,...ids]=preset.selectedOptions[0].dataset.ids.split(',');
     lead.value=id;
-    chosen=ids.map(person=>!engine.hidden && person==='custom-engine-specialist'?platform.value:person);
+    chosen=ids.map(person=>!engine.hidden && person===researchSeat?platform.value:person);
     paint(name(id)+' will lead '+ids.length+' people. You can edit the order.');
   };
 

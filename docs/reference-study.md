@@ -61,3 +61,23 @@ For GameBrain, turn these observations into a project that can move from the lea
 - **Sound.** The [Earshot skill](https://github.com/Leonxlnx/earshot/tree/7a7f7c5c70d4a763a1eca4b3666af7c77e313f97/skills/earshot) informs the Sound Effects Designer’s cue plan. [Local sound effects](first-release.md#local-sound-effects-with-earshot) use the separately installed make command. Audition the actual match, check any missing words and set the cue against a cut or a game event.
 - **Film.** [Thomas Lundström’s Blender workflow](https://higgsfield.ai/@thomas_lundstrom/blogs/how-i-direct-ai-video-in-blender-with-seedance-2-5-free-setup-every-prompt-and-asset), [his preview chapter list](https://www.youtube.com/watch?v=mx1yjt4k73o) and [description of low-resolution previews](https://www.linkedin.com/posts/thomas-lundstr%C3%B6m-01bb0a105_aivideo-blender-claudeai-activity-7492851667110019073-YPOI) inform the camera and video handoff. Establish timing and framing in a cheap preview first. [Joey’s prompting collection](https://higgsfield.ai/@joeysnoisygroup/blogs/all-my-claude-skills-for-better-prompting) and [companion video description](https://www.youtube.com/watch?v=5dWgZDka3Ww) are research leads for directing repeatable shots.
 - **Character performance.** [Joey’s voice workflow](https://www.youtube.com/watch?v=r2K2ZvJio7I) and the [community production guide](https://github.com/A0339x/ai-film-pipeline) suggest carrying one character direction through multiple shots. Our [local auditions](first-release.md#character-voice-auditions) compare one original line and let the creator carry a choice to the next line using [eSpeak NG controls](https://github.com/espeak-ng/espeak-ng/blob/master/src/espeak-ng.1.ronn). The linked blog pages exposed titles only. The video evidence here is published descriptions and chapters. No third-party prompts, skills or voice packs were imported.
+
+## Delivery guides
+
+The [delivery research team](first-release.md#investigate-delivery-on-a-device-or-in-a-film-player) starts with one fixed reference per specialist. The following links were checked on December 17, 2026. A guide can inform a test. It cannot show what happened on a particular device or establish a release approval.
+
+| Specialist | Public reference | First question to isolate |
+| --- | --- | --- |
+| Steam | [Steam Input](https://partner.steamgames.com/doc/features/steam_controller) | Does the same press reach an action binding and a legacy binding? |
+| Android | [Game Controller Library](https://developer.android.com/games/sdk/game-controller) | Does a reconnect change the controller layout? |
+| iOS | [Game Controller](https://developer.apple.com/documentation/gamecontroller) | Which device or virtual controller supplied the input? |
+| Browser | [MDN Gamepad API](https://developer.mozilla.org/en-US/docs/Web/API/Gamepad_API/Using_the_Gamepad_API) | What does a focused page receive on the first press? |
+| Linux | [XDG base directories](https://specifications.freedesktop.org/basedir/latest/) | Which state directory does the application use after a move? |
+| Xbox | [Microsoft GameInput](https://learn.microsoft.com/en-us/gaming/gdk/docs/features/common/input/overviews/input-overview?view=gdk-2610) | Can we identify the input device before comparing PC and console runs? |
+| Windows | [XInput](https://learn.microsoft.com/en-us/windows/win32/xinput/getting-started-with-xinput) | Does the same player retain the same controller index? |
+| macOS | [Apple distribution guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution) | What happens at first launch on a second Mac? |
+| PlayStation | [DualSense pairing](https://www.playstation.com/en-us/support/hardware/dualsense-controller-support/) | Does the problem occur before or after pairing? |
+| Nintendo Switch | [Nintendo development process](https://developer.nintendo.com/the-process) | Which steps still need Nintendo review? |
+| Film delivery | [YouTube encoding settings](https://support.google.com/youtube/answer/1722171?hl=en) | Did the frame rate change between the source and upload file? |
+
+The Apple readers use the Markdown versions linked by the publisher. The host checks for expected terms on a fixed HTTPS page and returns a short Studio note. A moved or changed page needs manual review. Read the current documentation for your product version and keep restricted information outside the notes.
