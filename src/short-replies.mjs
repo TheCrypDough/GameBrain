@@ -1,11 +1,32 @@
-// Only the creator's last standalone instruction can set a limit. A line of
-// dialogue, a guide, an example or a constraint on each item is not a budget
-// for the whole answer. Store the interpreted limit with the original question.
+// Recognize a budget only in the creator's final standalone instruction.
+// Quoted dialogue, earlier examples and per-item limits do not set it.
+const small = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const tens = ['', '', 'twenty','thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+function quantity(raw) {
+  if (/^[1-9]\d{0,2}$/u.test(raw)) return Number(raw);
+  const text=raw.toLowerCase().replace(/\s+/gu,' ');
+  const hundreds=text.match(/^(?:one|a) hundred(?: (?:and )?(.+))?$/u);
+  if (hundreds && !hundreds[1]) return 100;
+  const [first,second,extra]=(hundreds?.[1]??text).split(/[ -]/u);
+  if (extra!==undefined) return;
+  const unit=small.indexOf(first);
+  if (unit>0 && second===undefined) return (hundreds?100:0)+unit;
+  const decade=tens.indexOf(first);
+  const ones=second===undefined?0:small.indexOf(second);
+  if (decade<2 || ones>9 || (second!==undefined && ones<1)) return;
+  return (hundreds?100:0)+decade*10+ones;
+}
 export function requestedWords(message) {
-  const final = /(?:^|[.!?]\s+|\n)\s*(?:(?:reply|answer|respond)\s+(?:in|with)\s+)?(?:(under|fewer than|at most|no more than)\s+([1-9]\d{0,2})\s+words?|([1-9]\d{0,2})\s+words?\s+(?:max(?:imum)?|or fewer))[.!]?\s*$/iu.exec(message);
-  if (!final) return;
-  const max = Number(final[2] ?? final[3]) - (/^(?:under|fewer than)$/iu.test(final[1]) ? 1 : 0);
-  if (max >= 1 && max <= 150) return max;
+  const final=message.trim().split(/(?:[.!?]\s+|\r?\n)/u).at(-1).trim().replace(/[ \t]+/gu,' ');
+  if (final.length>100) return;
+  const spec=final.replace(/^(?:(?:reply|answer|respond)\s+(?:in|with)|keep (?:your|the) (?:answer|reply|response))\s+/iu,'');
+  const cap=/^(under|fewer than|at most|no more than)\s+([a-z0-9 -]+?)\s+words?[.!]?$/iu.exec(spec);
+  const after=!cap && /^([a-z0-9 -]+?)\s+words?\s+(?:max(?:imum)?|or fewer)[.!]?$/iu.exec(spec);
+  if (!cap && !after) return;
+  const value=quantity(cap?.[2]??after[1]);
+  if (!value) return;
+  const max=value-(cap && /^(?:under|fewer than)$/iu.test(cap[1])?1:0);
+  if (max>=1 && max<=150) return max;
 }
 
 const words = new Intl.Segmenter('en',{ granularity:'word' });

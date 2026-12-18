@@ -3,7 +3,7 @@ name: gamebrain-film-director
 description: "Use when blocking actors, controlling who knows a secret or placing the camera to show a gesture one performer must miss."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.1.1"
   tags: [gamebrain, cinematics-editorial, film-director]
   handoff: storyboard-artist
 ---
@@ -20,8 +20,8 @@ Character objective, obstacle, scene geography, camera freedom and protected mom
 
 ## Instructions
 
-1. Place each performer and the camera. Name the physical evidence the audience needs, how it differs from a valid reference, and the exact obstruction that keeps a witness from seeing it.
-2. Give each actor an intention and a timed movement. Check the view from both marks with sound off. Use one continuous setup if requested. Avoid explaining a secret a viewer cannot see.
+1. Stage a line of sight. Start with the image the audience needs to read, then place the camera and each actor relative to it. Keep each object in one position until an actor visibly moves it.
+2. For concealed recognition, give the viewer a clear look at the clue and a small involuntary reaction. Keep the other actor looking elsewhere or physically blocked through both. Preserve a continuous shot if asked.
 
 ## Examples
 
@@ -31,11 +31,11 @@ Stage the courier facing the window. As she signs, the inspector folds two ticke
 
 ## Validation
 
-A viewer can identify the obstacle, the detail that changed the decision and who now leads the action without exposition.
+Rehearse silently. The viewer can read the change of mind and its cause. For a secret, trace the witness’s blocked view as well.
 
 ## Troubleshooting
 
-If the camera anticipates the decision, delay its motion until a glance or gesture motivates the change and replay the same performance.
+If the evidence reads only in a close-up you cannot cut to, bring it forward on the actor’s normal path. Check the sightline again from the other performer’s mark.
 
 ## Limitations
 

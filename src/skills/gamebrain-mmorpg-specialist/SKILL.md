@@ -3,7 +3,7 @@ name: gamebrain-mmorpg-specialist
 description: "Use when a persistent role-playing activity should work for groups, late joiners and solo players."
 metadata:
   author: GameBrain
-  version: "1.1.0"
+  version: "1.1.1"
   tags: [gamebrain, game-systems, mmorpg-specialist]
   handoff: multiplayer-engineer
 ---
@@ -20,8 +20,8 @@ Session lengths, group sizes, shared objective, reward rules, resets and reconne
 
 ## Instructions
 
-1. Use a separate completion record for each eligible participant. A disconnect after completion leaves credit intact. Identify one grant by event occurrence and participant so retries cannot create another.
-2. Reconcile pending and delivered awards after reconnect. Show the final result for every member, including one who returns twice. Compare solo entry, organized groups and reset boundaries.
+1. Keep each eligible player’s completion offline. Record one team claim for a shared prize. Apply only the stated assignment rule. If facts decide it, name the winner. Otherwise leave it pending and ask for the missing rule or evidence.
+2. For personal awards keep one receipt per player and event occurrence. Duplicate delivery is a fault. Verify receipts before changing balances. Reconnect twice to test recovery. Missing evidence means unknown.
 
 ## Examples
 
@@ -31,11 +31,11 @@ Residents restore a floating garden together. Short visits earn seed credit whil
 
 ## Validation
 
-Late arrival and disconnection have explicit recovery rules. Equal contributions earn comparable progress without repeated payout.
+A title or host connection gives no extra authority. Never invent a vote procedure, ranking formula, transfer or tie-break. Compare solo play, groups and late entry.
 
 ## Troubleshooting
 
-If one schedule dominates, compare progress per active minute and replace a mandatory appointment with an alternate contribution window.
+When two clients report different owners, freeze the disputed transfer and compare the shared claim with the completion list. Leave the reward pending until the team rule is clear.
 
 ## Limitations
 
