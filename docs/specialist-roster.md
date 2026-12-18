@@ -1,6 +1,6 @@
 # GameBrain specialist roster
 
-The owner directs four studio leaders and thirteen departments. As of December 17, 2026, the Team directory includes 153 craft specialists and 13 department leads alongside those four leaders. Every craft has a distinct assignment and review focus. Engine coverage includes 21 named workflows and a custom engine specialist. A specialist can advise on a platform before a build worker has been qualified there.
+The owner directs four studio leaders and thirteen departments. As of December 18, 2026, the Team directory includes 153 craft specialists and 13 department leads alongside those four leaders. Every craft has a distinct assignment and review focus. Engine coverage includes 21 named workflows and a custom engine specialist. A specialist can advise on a platform before a build worker has been qualified there.
 
 ## Studio organization
 
@@ -96,6 +96,23 @@ The 21 named engine roles and both Blender roles link to a related manual or sou
 Edition 1.1.0 changes all 173 skill documents. Previously queued work pinned to a different edition needs a fresh request. Completed replies remain in history. Each [skill](../src/skills/gamebrain-editor/SKILL.md) links to a fixed `references/practice.md` under its own directory. Only the skill document is pinned for execution. Practice pages are read for display.
 
 Edition 1.1.1 revises the [MMORPG Specialist](../src/skills/gamebrain-mmorpg-specialist/SKILL.md), [Film Director](../src/skills/gamebrain-film-director/SKILL.md) and [Menu and HUD Specialist](../src/skills/gamebrain-menu-and-hud-specialist/SKILL.md). Ask how a shared claim survives a disconnect, how the audience sees a clue that a second actor misses, or where an optional tip should go when large captions need the space. Earlier editions of these three roles also need a fresh request for pending work.
+
+### Choosing a first test
+
+Edition 1.2.0 revises 79 of the 173 guides. Open **Installed skill** to see the version for a particular person. A new request uses the current edition. A pending request tied to a changed guide needs a fresh question. Saved answers keep their original wording.
+
+In 44 guides, **Two ways to start** gives the specialist two possible first checks. For example, ask the [Makeup Designer](../src/skills/gamebrain-makeup-designer/SKILL.md) why a mark on an actor’s cheek changes sides in a close shot and disappears under a blue lamp. A mirrored preview can explain the change of side. To check visibility, hold the pose and exposure steady and compare neutral light with the light used in the scene. Use both if you see both problems.
+
+A matching first question can get **First check** followed by the selected test and the specialist’s method. The model chooses whether to use a test or answer separately. A suggested test has not been run. Ask a follow-up with your observations to discuss the actual result. A conversation with a project brief, saved decisions, attached guides, earlier exchanges or an explicit word limit keeps the regular reply path for these tests.
+
+### Drafting and auditioning
+
+- To compare a moment without a cut, name the emotional turn and ask the Creative Director when a visible gesture should happen. Rehearse it on either side of the same cue. Ask the Film Director to check what the camera sees and what another performer can miss.
+- For short original writing, give the Screenwriter a physical action, the time available and an exit image. The model writes the beats. Play them in real time and check that someone can understand the change without your explanation. For dialogue, say what each person wants and how many lines to write.
+- In a fresh Score Composer conversation with Plan enabled, open **Hear one melody on two instruments**. **Try this question** fills an empty message. Edit the location and feeling, then decide whether to send it. The local model can choose two to five pitches, one rhythm and two sounds. Hear the same notes twice in 3/4 at 120 beats per minute. The second bar leaves room for speech. Save WAV for playback or MIDI to edit the notes. A different MIDI instrument can ring longer.
+- For a specific instrument, tempo or key, a project with attached direction or a follow-up, expect written advice. Use **Compose a score sketch** for the longer project workflow.
+
+The short exercises recognize a limited set of English requests. The studio can preserve a line, a note count or a reference to a file. A creator still needs to judge whether the turn feels earned and the result fits the current project.
 
 ### Rehearsing a choice
 
@@ -209,6 +226,19 @@ For release advice keep the exact artifact, its runtime or playback result, crea
 Nine [additional manuals](../third_party/skill-references/README.md) are available to read in the matching specialist panels. Studio escapes the text. It never runs examples or supplies these third-party files as instructions to a model.
 
 To maintain this collection, change the file for the intended role, preserve the section order, update its version for a new edition and test the behavior on a fresh scenario. The [roster tests](../test/role-skills.test.mjs) verify all 170 conversation routes, three review identities and pinned references. A static quality score checks the document. Check answers separately against evidence and a real task before relying on a method.
+
+### Check an evaluation run
+
+Keep evaluation reports outside Studio and outside the repository. Use an empty directory for each run. For the current Markdown-only collection, [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator) 1.3.0 needs a working text model and embedding model for the internal comparison. Check your provider settings before submitting material. With both endpoints set to local models, run these commands from the repository root. Replace REPORT_DIRECTORY with the same fresh path on both lines.
+
+```text
+skillevaluator validate src/skills --tiers 1,2 --profile default --skip dependency --workers 2 -c -r json -o REPORT_DIRECTORY
+node ops/verify-skill-evaluation.mjs REPORT_DIRECTORY
+```
+
+The [verifier](../ops/verify-skill-evaluation.mjs) reads local reports without contacting either model. A successful evaluator exit can include skipped work. Look for one completed report for each installed directory, thirteen distinct checks per role and evidence for both files in each internal comparison. If any check is missing or a group review failed, correct the cause and rerun in a new directory. Revisit this profile before adding code or dependencies to a skill.
+
+Read the warning totals by check. Compare the report digest with your saved value to detect changed report bytes. Record the source commit and any local changes alongside it. This digest alone cannot link a report to a commit or establish authorship. Cross-role similarity, writing rubrics, publication readiness and the quality of agent replies are separate questions.
 
 ## Genre lenses
 
