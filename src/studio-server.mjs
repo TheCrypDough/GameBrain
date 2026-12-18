@@ -6,8 +6,6 @@ import { join, resolve } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { screenExercise } from './screen-practice.mjs';
-import { checkSheet } from './skill-checks.mjs';
 import { blenderModelSpecialist, createBlenderModelRunner } from './blender-model-runner.mjs';
 import { createKimodoRunner, kimodoDraft, kimodoSpecialist } from './kimodo-runner.mjs';
 import { createMotionBricksRunner, motionbricksDraft, motionbricksSpecialist } from './motionbricks-runner.mjs';
@@ -116,6 +114,7 @@ import { selectedReply, clarifyQuestion, clarifyKeys } from './crew-clarificatio
 import { storyBiblePage } from './story-bible-page.mjs';
 import { privateComparison } from './cast/input-view.mjs';
 import { bellFile, bellPage, listeningScene } from './cast/gust.mjs';
+import { spareSeat, spareFile, sparePage } from './cast/spare.mjs';
 import { exerciseCrew, exerciseForm, returnKeys, returnQuestion } from './cast/gust-return.mjs';
 import { openScene } from './cast/play-page.mjs';
 import { openReadings } from './cast/readings-page.mjs';
@@ -305,6 +304,7 @@ const storyChangeRoute = new RegExp(`^/studio/projects/(${uuid})/missions/(${uui
 const continuityRoute = new RegExp(`^/studio/projects/(${uuid})/bible/check$`);
 const studioRoute = new RegExp(`^/studio/projects/(${uuid})(?:/(withdraw|revisions|conversation|decisions|bible|assets|web-import|release-history)(?:/(${uuid})/(review|publish|destination|web-download|public-dialogue|release-details|listing-preview|release-cover|release-draft|discard-release-draft|desktop-startup|android-startup|google-play-test))?)?$`);
 const canvasQuestionRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/question/(brief|handoff)/(${uuid})$`);
+const spareRoute = new RegExp(`^/studio/projects/(${uuid})/team/([a-z-]+)/spare-set$`);
 const bellRoute = new RegExp(`^/studio(?:/projects/(${uuid})/missions/(${uuid}))?/second-bell$`);
 const releaseCheckInRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/release-check$`);
 const canvasReplyPlanRoute = new RegExp(`^/studio/projects/(${uuid})/conversation/plan/(${uuid})$`);
@@ -1843,6 +1843,30 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const {fields,source} = clarifyQuestion(store.missions.details(projectId,missionId),postId,data);
           const result = await askCanvas(runner,store,projectId,fields,{...source,checkSession});
           return redirect(response,`/studio/projects/${projectId}/missions/${result.id}`);
+        }
+        const spare = path.match(spareRoute);
+        if (spare || path === '/studio/spare-set') {
+          const check = () => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.',401);
+          };
+          if (spare) {
+            if (method !== 'GET') throw new StudioError('Open the exercise to download it.',405);
+            const [,projectId,role] = spare;
+            store.project(projectId);
+            if (!spareSeat(role)) throw new StudioError('Choose a member of the rehearsal crew.',404);
+            const html = await sparePage(projectId,role,canConsultSpecialists(store.missions.scope(projectId)));
+            check();
+            response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+            return page(response,html);
+          }
+          if (method !== 'POST') throw new StudioError('Download from the rehearsal page.',405);
+          await formData(request,128,[]);
+          check();
+          const file = await spareFile();
+          check();
+          response.setHeader('Content-Type','text/html; charset=utf-8');
+          response.setHeader('Content-Disposition','attachment; filename="the-spare-set.html"');
+          return response.end(file);
         }
         const bell = path.match(bellRoute);
         if (bell) {
@@ -7350,10 +7374,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             const history = conversations.thread(projectId, roleId, Number(url.searchParams.get('page') ?? 1),panel);
             const voice = enabled && enableDictation(response);
-            if (enabled && !voice && researchReference(role)) response.setHeader('Content-Security-Policy',
-              response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
-            else if (!voice && (checkSheet(roleId) || screenExercise(roleId))) response.setHeader('Content-Security-Policy',
-              response.getHeader('Content-Security-Policy') + "; script-src 'self'");
+            // Every specialist has a practice page, including roles without
+            // a calculator, research provider or dictation model.
+            if (!voice) response.setHeader('Content-Security-Policy',
+              response.getHeader('Content-Security-Policy') + "; script-src 'self'" +
+              (enabled && researchReference(role) ? "; connect-src 'self'" : ''));
             return page(response, specialistConversationPage(project, role, history, scope, libraryFiles && {
               active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
             }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [] },

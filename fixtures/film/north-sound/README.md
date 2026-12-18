@@ -66,3 +66,17 @@ godot --headless --fixed-fps 60 --path fixtures/film/north-sound/pier --script r
 Read the `PIER` line in order. Each `walk` row should have five intermediate positions and end at 1. In the first two `cut` rows five samples cross the gap. In the third all six positions should equal 41. Remove the reset after moving the target to bring back the sweep. Resetting the camera alone has no effect here because it reads the same interpolated target each frame.
 
 This measures transforms on a synthetic rig. Rendered pixels, other camera hierarchies and your game need their own checks. See the [Godot 4.8 interpolation guide](https://docs.godotengine.org/en/4.8/tutorials/physics/interpolation/physics_interpolation_quick_start_guide.html) and [interpolated transforms](https://docs.godotengine.org/en/4.8/classes/class_node3d.html#class-node3d-method-get-global-transform-interpolated).
+
+## Watch and play The Spare Set
+
+In a private project's team, open **Film Director** and choose **The Spare Set · Watch or play**. Watch once. Play it again, turn around and describe what changed. Try staying at the window. Do the two sounds tell a different story when you see their source? Try with captions and the sound off. At the end, **Review with the crew** offers eight different practice questions. These describe your settings. You supply what you actually noticed.
+
+The Watch version holds on the desk for 336 frames at 24 fps. Play accepts one choice on frames 96 through 191. The radio speaks at frame 60 and the answer starts at 254 in both. **No time limit** holds at 191. A timeout and choosing to stay have different records even though they show the same view. A reduced-motion turn cuts instead of panning.
+
+**Download offline scene** saves one HTML file containing the performance, player and questions. Use a browser with WebGL 2. To also make a 720p film and matching WebVTT captions, run the following from the repository root with dependencies installed, FFmpeg on the path and `GAMEBRAIN_TEST_CHROMIUM` pointing to Chrome or Chromium. Choose a new output directory.
+
+```sh
+node fixtures/film/north-sound/spare-set.mjs north-sound-export
+```
+
+The [radio performance](../../../src/cast/spare-wait.wav) is the one retained source recording. It is the original synthetic line “Wait.” in a 24 kHz mono PCM WAV. It keeps the offline player and the film in sync. To audition it again, use the [local Kokoro setup](../../../docs/first-release.md#local-kokoro-cast) with `af_bella` at speed `0.80`, including the full stop. The exact take is pinned in the scene test. See the [Apache 2.0 model card](https://huggingface.co/hexgrad/Kokoro-82M). The rain, score, set, lighting and camera are built in [the scene modules](../../../src/cast/spare-stage.mjs). No external artwork, project data or account goes into the export.

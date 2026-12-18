@@ -59,6 +59,7 @@ import { editorTarget, legacyUnrealPreview, previousEditors, previousUnityEditor
 import { releaseSource } from './engine-release-reader.mjs';
 import { checkSheet } from './skill-checks.mjs';
 import { screenPractice } from './screen-practice.mjs';
+import { spareSeat } from './cast/spare.mjs';
 import { roleSkill } from './role-skills.mjs';
 import { opinionContext, opinionLink, opinionPreview, skillExercises } from './opinion-page.mjs';
 import { practicePage } from './skill-practice.mjs';
@@ -8074,6 +8075,10 @@ export function specialistConversationPage(project, role, history, scope, guides
     ${specialistSkillPanel(base, role)}
     ${skillWorksheet(role)}
     ${screenPractice(role.id)}
+    ${spareSeat(role.id)?`<div class="panel" data-spare-role="${e(role.id)}">
+      <a href="${path}/spare-set" target="_blank" rel="noopener">The Spare Set · Watch or play</a>
+      <p class="muted">Try a 14-second scene in a new tab. Finish once to prepare a practice question for this crew.</p>
+      <p id="spare-return" role="status" hidden></p></div>`:''}
     <script type="module" src="/skill-sheet.mjs"></script>
     ${guides ? specialistGuidePanel(path, guides) : ''}
     ${modelSelection ? specialistModelPanel(path, modelSelection) : ''}
