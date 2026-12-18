@@ -592,7 +592,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       return calculation.read(completeAnswer(result));
     }
     if (method && consultation && !board && (!replyReview || replyReview.allowFirstCheck)) {
-      const offer=replyReview?.offer ?? firstCheck(role.id,input.context.instructions,context);
+      const offer=replyReview?.offer ?? firstCheck(role.id,input.context.instructions,context) ?? replyReview?.nextStudy;
       if(offer) {
         const picked=await selectCheck(offer,{request,complete,completeAnswer,installedDigest});
         if(picked && !replyReview?.check(picked.answer))return picked;

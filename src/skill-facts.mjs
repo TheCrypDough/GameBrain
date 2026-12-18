@@ -41,13 +41,19 @@ function sharedResource(q) {
 // future feature, but it never supplies words for the pitch.
 function shownMoment(q) {
   const parts=q.split(/\.\s+/u);
+  if(parts.length===4 && /^(?:we(?:['’]re| are)|I(?:['’]m| am)) (?:cutting|making|planning|preparing|editing) (?:a|the|our|my) (?:clip|teaser|trailer|promo|ad)$/iu.test(parts[0]))parts.shift();
   if(parts.length!==3)return;
   const [now,later,request]=parts;
-  const shown=/^(?:our|the|this) (?:demo|clip|cut|film|footage|trailer) (?:shows|features|depicts) ([a-z][a-z '’-]{2,85})$/iu.exec(now)?.[1];
-  if(!shown || !/^[a-z][a-z '’-]{1,55} (?:is|are|remains?|exists?) (?:still (?:(?:only|just) )?|(?:only|just) )(?:in (?:our |the )?plans|on (?:our |the )?roadmap|(?:a |an )?(?:plan|proposal|idea|concept|design note))$/iu.test(later))return;
+  const shown=/^(?:(?:our|the|this) (?:demo|clip|cut|film|footage|trailer) (?:shows|features|depicts)|(?:our|my|the) (?:only |available |recorded )?(?:clip|footage|shot|recording) (?:is|shows)|(?:we|i|our team) (?:already )?(?:recorded|filmed|captured|shot)|(?:the (?:only )?(?:thing|clip|shot|footage) )?(?:we|i) can (?:screen|show|play)(?: today| now)? is) ([a-z][a-z '’-]{2,85})$/iu.exec(now)?.[1];
+  const planned=/^[a-z][a-z '’-]{1,55} (?:is|are|remains?|exists?) (?:still (?:(?:only|just) )?|(?:only|just) )(?:in (?:our |the )?plans|on (?:our |the )?roadmap|(?:a |an )?(?:plan|proposal|idea|concept|design note))$/iu;
+  const paperwork=/^[a-z][a-z '’-]{1,55} (?:is|are|remains?|appears?|exists?) (?:still |only |just )?(?:in|on) (?:a |the |our |my )?(?:pitch deck|storyboard|wish list|design notes?|roadmap|concept art|plans?)(?: somewhere)?$/iu;
+  if(!shown||(!planned.test(later)&&!paperwork.test(later)))return;
   const pitch=/^what (?:can|could|should) (?:our|the|this) (?:first |initial )?(?:marketing )?(?:campaign|pitch|trailer) (?:show|promise|highlight|lead with)(?:,? and how (?:can|could|should|would|do) (?:we|you|I) (?:test|tell|check|measure|know)\b[ a-z'-]{0,34})?\?$/iu;
   const test=/^how (?:can|could|should|would|do) (?:I|we|you) (?:measure|test|check) (?:what )?(?:the|our|this) (?:first )?(?:campaign|trailer|pitch) (?:actually )?(?:promises?|communicates?|shows?)\?$/iu;
-  if(!pitch.test(request) && !test.test(request))return;
+  const clip=/^what (?:exactly )?(?:do|can|could|should|would) (?:we|you|I) (?:show|include|lead with) in (?:a|an|our|my|the|this) (?:(?:launch|announcement|first|promotion(?:al)?) )?(?:promo|clip|trailer|preview|teaser|ad)\?$/iu;
+  const teaser=/^what (?:can|could|should|would) (?:we|you|I) (?:(?:safely|honestly|actually) )?(?:tease|show|promise|highlight)(?: (?:here|now|today|in the teaser))?\?$/iu;
+  const introduction=/^how (?:do|could|can|should|would) (?:i|we|you) (?:introduce|present|frame|show) (?:this|it|the clip|the footage) (?:privately|(?:at|for) a private (?:viewing|showing|screening|preview))\?$/iu;
+  if(![pitch,test,clip,teaser,introduction].some(pattern=>pattern.test(request)))return;
   return shown;
 }
 
@@ -61,6 +67,24 @@ function simplePremise(q) {
 function campaign(q) {
   const fact=shownMoment(q) ?? simplePremise(q);
   if(!fact || /\b(?:should|not|nobody|no|never|pretend\w*|wish\w*|unfinished|planned|plans?|planning|expect\w*|concept\w*|prototype\w*|ideas?|mock\w*|sketch\w*|placeholders?|might|could|would|may|will|without|except|and|or|unless|if|propos\w*|notional|maybe|perhaps|promise\w*|set to|hop\w+ to|don['’]t|can['’]t|isn['’]t)\b/iu.test(fact))return;
+  if(/\b(?:privately|private (?:viewing|showing|screening|preview))\b/iu.test(q)){
+    const intro={
+      viewing:'I’d like to show you this early footage privately. What do you notice first?',
+      meaning:'Here’s a private first look. Tell me what you think happened when the clip ends.'
+    };
+    return fixed({focus:Object.keys(intro)},'Pick a viewing invitation for a first impression or meaning for an interpretation. Only the confirmed footage can be shown.',
+      ({focus})=>'Private introduction · “'+intro[focus]+'”\n\nShow only the material you described · “'+fact+'”. Stop at the end of that recording. Leave proposed shots, sound and features out. Ask the viewer for their reading before sharing your intentions.');
+  }
+  if(/\b(?:film|filmed|shot|captured|recorded|footage|clip|cut|announcement|teaser|trailer)\b/iu.test(q)){
+    const edit={
+      cause:'Begin just before the action. Stay with it long enough to show what visibly changes.',
+      intent:'Start at the first frame where the goal reads. Carry the action through to its visible result.'
+    };
+    return fixed({emphasis:Object.keys(edit)},'For the recorded action, pick cause for its consequence or intent for its goal. Keep plans out.',
+      ({emphasis})=>'Lead with the demonstrated moment · “'+fact[0].toUpperCase()+fact.slice(1)+
+        '.” Keep the planned feature out of the clip.\n\n'+edit[emphasis]+
+        ' Use only what is visible in the available footage. Show the cut privately without explaining it.\n\nAsk “What just happened?” Count who describes the demonstrated action out of everyone asked. If viewers expect an unshown feature, check the cut and wording before using it.');
+  }
   const takes={
     cause:'Start just before one decision and let its visible result play. Can someone explain what caused the change?',
     intent:'Start on the visible goal, then show the first move toward it. Can someone tell you what they would try next?'
@@ -89,10 +113,35 @@ function positioning(q) {
     ({lead})=>'“'+lines[lead]+'”\n\nShow the decision itself. Cut the preview before the result. Ask a new viewer what they control and what continues either way. Keep the line only if both are clear.');
 }
 
+// A private line for concept art is a writing task. Keep the project
+// backstory and the campaign worksheet out of this reply.
+function privateConcept(q){
+  if(!/\b(?:sketch(?:es)?|drawings?|concept art|storyboards?)\b/iu.test(q)||
+    !/\b(?:private|privately|internal)\b/iu.test(q)||
+    !/\b(?:one|a single|1) (?:[a-z-]+ ){0,2}(?:line|sentence|caption|invitation|tagline)\b/iu.test(q)||
+    !/\b(?:no|without|no usable|do not have|don['’]t have) (?:a |any )?(?:finished |working |playable )?(?:recording|video|clip|footage|build|demo|game)\b/iu.test(q)||
+    /\b(?:only if|unless|posted|publish\w*|share it|also|quote|words?|translate|in (?:english|french|german|spanish|japanese|italian|portuguese)|together with|instructions?|previous|project|must|include|then|history|explain|alternative\w*|json|markdown)\b|[“”"@<>{}\n]/iu.test(q))return;
+  const medium=/\b(?:we|i) (?:only |just )?(?:have|made|prepared|drew) (?:a few |some |a |one )?((?:pencil )?sketch(?:es)?|drawings?|concept art|storyboards?)\b/iu.exec(q)?.[1].toLowerCase();
+  if(!medium||/\b(?:lost|missing|permission|cannot use|unavailable|unapproved|private notes|not (?:ours|mine)|tone|style|funny|puns?|rhyme\w*|names?|named|mention|using|exact)\b/iu.test(q))return;
+  const genre=/\b(?:a|the|my|our|this) (sci-fi|science fiction|fantasy|mystery|comedy|adventure|horror|western|drama) (?:concept|idea|project|film|game)\b/iu.exec(q)?.[1].toLowerCase();
+  const idea=genre ? 'our '+genre+' concept' : 'the idea';
+  const lines={
+    invitation:'Join me for a private first look at '+idea+' through the '+medium+'.',
+    process:'A private look at the '+medium+' behind '+idea+'.'
+  };
+  return fixed({focus:Object.keys(lines)},
+    'Select invitation to speak directly to a guest or process to foreground the art. No visual content has been verified.',
+    ({focus})=>lines[focus]);
+}
+
 const roles=new Map([['gdd-specialist',sharedResource],['marketing-audience-lead',campaign],['positioning-strategist',positioning]]);
 export function factReview(roleId,question,{limit,guides,brief,decisions,history}={}) {
   if(!roles.has(roleId)||limit||brief||guides?.length||decisions?.length||history?.length||
     question.length>360||question.split('?').length>2)return;
+  if(roleId==='marketing-audience-lead'){
+    const line=privateConcept(question);
+    if(line)return line;
+  }
   // “Only a plan” describes evidence. “Only a headline” specifies a form.
   const instructions=roleId==='marketing-audience-lead'
     ? question.replace(/\bonly (an? (?:plan|proposal|idea|concept|design note))(?=[.!?])/giu,'$1')

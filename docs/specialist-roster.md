@@ -206,7 +206,9 @@ A specialist can choose a specific test or answer separately. In a film about tr
 
 If you only have the same returning players for two labels, ask the Player Researcher how to compare them. Record each person’s performance on both, vary the order and look for practice effects. [Experimental design guidance](https://opentextbc.ca/researchmethods/chapter/experimental-design/) explains why order matters. For testing a move you already taught, ask the Playability Specialist about execution. Cue the move explicitly and count successful executions per player. Keep both kinds of evidence out of the first-attempt comparison.
 
-For a short English question about a study, Studio can ask the specialist to revise unsupported figures once. A target is a proposal. When there are no numbers in the question, a twice-rejected answer can give way to a labeled Studio test plan. This check recognizes some numerical patterns. Verify every observation against your own records.
+For a short English study question the specialist can choose a test, or decline it and answer normally. The model sees the entire proposed procedure. Studio supplies fixed wording for selected tests. It can also ask for one correction to an open answer with unsupported numbers. A target is a proposal. For a simple first-attempt study with no numbers, a labeled test plan can replace a second unsupported claim. These checks recognize certain patterns. Verify observations against your own records.
+
+For an announcement, separate the recorded moment from any proposed feature. Try *We filmed a baker slicing a loaf. A parade is in the pitch deck. What exactly would you show in our announcement clip?* The Marketing & Audience Lead can choose an emphasis while Studio keeps the demonstration to the recorded action. A private invitation for early drawings without footage can use the stated medium and genre. Neither response verifies the files or releases anything.
 
 ### Rehearsing a lost reply
 

@@ -94,3 +94,59 @@ test('a demonstrated action in a separate sentence keeps the planned feature out
   for(const context of [{brief:'Another cut'}, {limit:15},{history:[{}]},{decisions:[{}]},{guides:[{}]}])
     assert.equal(factReview(lead,q,context),undefined);
 });
+
+test('a recorded scene and a planning document support different claims',()=>{
+  const role='marketing-audience-lead';
+  const text='We filmed a baker slicing a loaf. A parade is in the pitch deck. What exactly would you show in our announcement clip?';
+  const review=factReview(role,text);
+  assert.ok(review);
+  assert.doesNotMatch(review.guidance,/parade|baker/iu);
+  for(const emphasis of ['intent','cause']){
+    const answer=review.read(JSON.stringify({emphasis}));
+    assert.match(answer,/A baker slicing a loaf.*\n\n.*available footage.*\n\n.*What just happened/u);
+    assert.doesNotMatch(answer,/parade|pitch deck|playable|player|control/iu);
+  }
+  for(const prompt of [text.replace('filmed','hope to film'),text.replace('filmed','did not film'),
+    text.replace('filmed','filmed a sketch of'),text.replace('slicing','planning on slicing'),
+    text.replace('pitch deck','final cut'),text.replace('loaf','loaf or a parade'),
+    text.replace('announcement clip','storyboard'),text+' Include ticket prices.'])
+    assert.equal(factReview(role,prompt),undefined,prompt);
+});
+
+test('a private line about sketches is short and makes no claims about a build',()=>{
+  const role='marketing-audience-lead';
+  const q='I have drawings but no usable footage. Give me one line for a private look.';
+  const review=factReview(role,q);
+  assert.ok(review?.omitProject);
+  for(const focus of ['invitation','process']){
+    const line=review.read(JSON.stringify({focus}));
+    assert.match(line,/private[^.]*drawings\b[^.]*\.$/iu);
+    assert.doesNotMatch(line,/\n|[!?]|trailer|viewer|film|crowd|blue|light|research/iu);
+  }
+  assert.equal(review.read('{"focus":"process","extra":"Add a cracked moon."}'),undefined);
+  assert.equal(review.read('{"focus":"Why not a demo?"}'),undefined);
+  assert.equal(factReview(role,q.replace('I have drawings','I have no drawings')),undefined);
+  const concept=factReview(role,'I have pencil sketches but no recording. Give me one honest line for a private look at a sci-fi concept.');
+  assert.match(concept.read('{"focus":"invitation"}'),/sci-fi concept.*pencil sketches/u);
+  for(const prompt of [q.replace('no usable','some'),q.replace('private','public'),q.replace('one line','five lines'),
+    q+' Also give me a survey.',q+' Include two words.',q+' Write in French.'])
+    assert.equal(factReview(role,prompt),undefined,prompt);
+  const film='We are making a teaser. Our only footage is a shadow on the pier. A boat is on the wish list. What can we safely tease?';
+  const shot=factReview(role,film).read('{"emphasis":"cause"}');
+  assert.match(shot,/A shadow on the pier/u);
+  assert.doesNotMatch(shot,/boat|available demo|playable/u);
+  for(const replaced of ['no footage','footage might be','only footage is not'])
+    assert.equal(factReview(role,film.replace('only footage is',replaced)),undefined);
+});
+
+test('a private introduction does not add an unrecorded event or a made-up soundtrack',()=>{
+  const q='The only thing we can screen is a rowboat nearing a jetty. A festival remains only an idea. How should we introduce it privately?';
+  const plan=factReview('marketing-audience-lead',q);
+  assert.ok(plan?.omitProject);
+  for(const focus of ['viewing','meaning']){
+    const [intro,notes]=plan.read(JSON.stringify({focus})).split('\n\n');
+    assert.match(intro,/private/iu);
+    assert.match(notes,/a rowboat nearing a jetty/u);
+    assert.doesNotMatch(intro+' '+notes,/festival|dock(?:s|ed)|splash|music|crowd/iu);
+  }
+});

@@ -19,6 +19,9 @@ export function assignmentAdvice(role, question) {
       /\b(?:ideas?|possibilities|suggestions?|directions?|concepts?)\b/iu.test(question)&&
       !/\b(?:test\w*|compare|check|measure|verify|prove|record|evaluate|fix|improve|feedback|evidence)\b/iu.test(question))
     return 'Suggest distinct sounds the creator could place in this space. Give each a source, a position and a change the player can hear. Preserve intentional effects and the requested count. Leave out tests, route corrections and claims about what players did.';
+  if(role==='level-designer' && /\b(?:want|meant|designed|supposed|intend\w*)\b[^.!?]{0,75}\bto (?:mislead|fool|draw|lure|deceive|trick|distract|confuse|hide|misdirect|tempt)\b/iu.test(question)&&
+      !/\b(?:don['’]t|do not|never|no longer|unwanted|instead|stop|avoid|fix|remove)\b/iu.test(question))
+    return 'Preserve the requested misdirection. Give the requested creative detail directly. When asked for one placement and one change, name one precise location and describe only one effect on the specified source. No added voices, props or changes to lighting. Do not solve the decoy, run a navigation test or invent results.';
   if(!related.has(role))return;
   if(naming.test(question) || rename.test(question))
     return 'Answer the naming request. Respect the requested count, order, theme and any other requested details. Leave intentional choices intact. Avoid unsolicited troubleshooting, claims about testing and invented audience reactions.';

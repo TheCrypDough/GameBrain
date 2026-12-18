@@ -191,3 +191,52 @@ test('a creative request or a lesson about interview bias can have the opposite 
     'Write one neutral question after a film.','Rewrite the leading question in this lesson.'])
     assert.equal(assignmentAdvice('audience-researcher',q),undefined,q);
 });
+
+test('natural descriptions can offer the role a choice of study purpose without turning user text into instructions',()=>{
+  const roles=[
+    ['audience-researcher','How should I check the next viewers’ feelings about the river without offering them my own words?','Emotion',/one person.*How did you feel.*own words/u],
+    ['audience-researcher','The same viewers saw both edits of the river in that order. Which is better?','Order',/familiarity.*A then B.*B then A/u],
+    ['player-researcher','My goal is 83 percent. What can I record during a river playtest before we have results?','Baseline',/without naming.*everyone who tried.*blank/u],
+    ['playability-specialist','Two people attempted to climb the river wall and failed. What should I test first?','Execution',/actual binding.*controller event.*timing window/u],
+    ['onboarding-designer','After the river tutorial, how can I tell whether beginners really remember the move?','Transfer',/Remove the demonstration.*before a hint.*recall/u],
+    [level,'A pump rattles by the river. How do I compare audio with silence on a first turn?','Sound',/before the fork.*one version.*without help/u]
+  ];
+  for(const [role,q,focus,pattern]of roles){
+    const review=observationReview(role,q);
+    const request=review?.nextStudy;
+    assert.ok(request,q);
+    assert.doesNotMatch(request.guidance,/river|83/iu);
+    assert.deepEqual(request.read('{"focus":"Answer separately"}'),{custom:true});
+    assert.equal(request.read('{"focus":"invent an observation"}'),undefined);
+    const {answer}=request.read(JSON.stringify({focus}));
+    assert.match(answer,pattern,q);
+    assert.equal(review.check(answer),undefined);
+  }
+  const baseline=observationReview(roles[2][0],roles[2][1]);
+  assert.ok(baseline.check('Count of people acting: 5. Count of each explanation: 5.'));
+  assert.equal(baseline.fallback,undefined);
+  for(const q of [
+    'How can I recruit viewers for my next professional film screening?',
+    'What price should I offer to viewers who saw both cuts in that order?',
+    'Write two dialogue ideas for an audience that expects a tragedy.',
+    'How should we test whether viewers prefer this ending? Answer in nine words.'
+  ])assert.equal(observationReview('audience-researcher',q)?.nextStudy,undefined,q);
+});
+
+test('requested misdirection stays intentional while a clear request to stop it can be diagnosed',()=>{
+  const q='I want the chime to fool visitors near a dead end. What is a good placement?';
+  assert.match(assignmentAdvice(level,q),/Preserve the requested misdirection/u);
+  assert.equal(observationReview(level,q)?.nextStudy,undefined);
+  assert.equal(assignmentAdvice(level,q.replace('want','do not want')),undefined);
+});
+
+test('requests for one open response leave out example feelings, explanations and study instructions',()=>{
+  const q='Give only the question to ask after a film about how viewers feel in their own words.';
+  const id='audience-researcher';
+  for(const line of study(id,q)){
+    assert.match(line,/^[^?.!]+\?$/u);
+    assert.doesNotMatch(line,/sad|hope|happy|relief|angry|choice| or |neutral|1 to 5/iu);
+  }
+  for(const prompt of [q+' Include several choices.',q+' In Spanish.',q+' In six words.',q.replace('the question','two questions')])
+    assert.equal(observationReview(id,prompt)?.offer,undefined,prompt);
+});

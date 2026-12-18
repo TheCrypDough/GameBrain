@@ -1,5 +1,5 @@
 import { checkSheet } from './skill-checks.mjs';
-import { debriefOffer, separateStudy, studyOffer } from './skill-study.mjs';
+import { debriefOffer, purposeOffer, separateStudy, studyOffer } from './skill-study.mjs';
 
 // Only advise on first attempts and unaided readings. A pitch, a scene,
 // a requested output format or work with project evidence needs its own reply.
@@ -19,7 +19,7 @@ const metricKey=s=>s.toLowerCase().replace(/per ?cent/u,'%').replace(/(?:out )?o
 const sample=/\b\d+ (?:test )?(?:sessions?|players?|participants?|respondents?|visitors?|viewers?|people|attempts?|runs?)\b/giu;
 // A template can quietly fill an unknown cell with zero. A claimed
 // improvement from logs also needs evidence even without a percentage.
-const tally=/\b(?:people (?:acted|responded)|explanations? given|gave (?:an? )?explanation|observed successes|unprompted (?:successes|mentions)|people who acted)\s*[:=·]\s*\d+\b/giu;
+const tally=/\b(?:count of (?:people|players|viewers|participants) (?:acting|answering|responding)|people (?:acted|responded)|explanations? given|gave (?:an? )?explanation|observed successes|unprompted (?:successes|mentions)|people who acted)\s*[:=·]\s*\d+\b/giu;
 const fabricated=/\b(?:(?:verified|proved|confirmed) (?:by|in|from|through|via) (?:the |our |actual |player |audience |test |real[- ]time )*(?:logs?|data|measurements?|records?)|(?:logs?|(?:test |post[- ](?:test|change|observation) )?data) (?:showed|shows?|confirm\w*|prove\w*)|(?:increased|decreased|reduced|improved)\b[^.!?\n]{0,84} in (?:our |the )?post[- ](?:test|change|observation) data)\b/iu;
 function evidence(question) {
   const known=new Set();
@@ -52,16 +52,24 @@ export function observationReview(roleId,question,{limit,brief,guides,decisions,
   const debrief=debriefOffer(roleId,question.trim());
   if(debrief)return {omitProject:true,allowFirstCheck:true,offer:debrief,
     guidance:'Ask only one open question. Do not add story details or suggest an interpretation.',check:()=>undefined};
-  if(other.test(question.replace(/\b(?:instead of|without (?:any )?instructions?)\b/giu,''))||!study.test(question)||!participants.test(question))return;
+  if(other.test(question.replace(/\b(?:instead of|without (?:any )?instructions?|(?:my|our|their|these|those|the same) (?:own |two |three )?words)\b/giu,'')))return;
+  const purpose=purposeOffer(roleId,question);
+  const standard=study.test(question)&&participants.test(question);
+  if(!standard&&!purpose)return;
   const paired=separateStudy(roleId,question);
-  if(!paired&&/\b(?:deliberate\w*|on purpose|intentional\w*|same (?:players?|people|group|participants?)|returning|repeat (?:testers?|visitors?|viewers?)|execution alone|already (?:taught|learned|trained)|leading question|first[- ]try is (?:done|over)|only have|within.subjects?)\b/iu.test(question))return;
+  if(!paired&&!(purpose&&roleId==='audience-researcher')&&/\b(?:deliberate\w*|on purpose|intentional\w*|same (?:players?|people|group|participants?)|returning|repeat (?:testers?|visitors?|viewers?)|execution alone|already (?:taught|learned|trained)|leading question|first[- ]try is (?:done|over)|only have|within.subjects?)\b/iu.test(question))return;
+  const focused=paired??(standard?studyOffer(roleId,question):undefined);
   const unsupported=evidence(question);
   const plan=paired?'Respect the requested participants and prior training. Measure only what that design permits.':'Give a proposed test. '+task+
     ' Give an exact neutral instruction or open question without naming the intended action or answer. For a comparison, randomly assign fresh participants to one version each. Vary only the requested detail. Name what stays fixed. Compare counts out of everyone in each group. Separate what happened from what people said afterward. Answer the creator’s specific question first.';
   const correction='Treat targets as proposals. Use only observations supplied by the creator. Leave missing results blank. Do not claim that a test happened or invent counts, percentages, interviews or logs.';
-  return {omitProject:true,allowFirstCheck:true,offer:paired??studyOffer(roleId,question),guidance:plan+' '+correction,
+  // The role can decline a wider choice without being steered back to
+  // uncoached first attempts or being forced into the same plan on a retry.
+  const broad=!!purpose&&!focused;
+  return {omitProject:true,allowFirstCheck:true,offer:focused,nextStudy:purpose,
+    guidance:(broad?'Respect prior exposure and the kind of evidence requested. Give only the requested advice. ':plan+' ')+correction,
     check:answer=>unsupported(answer) ? correction : undefined,
-    failure:'The reply included unsupported test results. Ask for an observation plan or enter your counts in Compare first attempts.',
-    ...(!paired&&!/\d/u.test(question)&&{fallback:'Studio test plan · '+task+
+    failure:'The reply included unsupported test results. Ask for a test plan without reporting a finding.',
+    ...(!paired&&!broad&&!/\d/u.test(question)&&{fallback:'Studio test plan · '+task+
       '\n\nGive everyone the same neutral goal without hints. For a comparison, randomly assign each new person to one version. Change only the detail being tested. Record first attempts before asking for comments. Compare counts out of everyone in each group. Leave the results blank until you have observations.'})};
 }

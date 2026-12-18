@@ -125,6 +125,14 @@ export function studyOffer(roleId,q) {
 
 // Keep a request for a single debrief line out of the longer study plan.
 export function debriefOffer(roleId,q){
+  if(roleId==='audience-researcher'&&
+    /\b(?:(?:one|a single) (?:open |neutral )?question|(?:just|only) (?:the|a) question|question only)\b/iu.test(q)&&
+    /\b(?:feel\w*|emotion\w*)\b/iu.test(q)&&/\b(?:film|scene|shot|clip|cut|movie|video|screening)\b/iu.test(q)&&
+    !/\b(?:leading|biased|translate|in (?:english|french|german|spanish|japanese|italian|portuguese)|(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+) words?|words? (?:maximum|or fewer)|answers?|instead|add|also|explain|name|history|must|choice\w*|multiple|yes or no|before|previous|mention|include|write in|about the|instructions?)\b|[“”"@<>{}\n]/iu.test(q))
+    return offer('Supply only a short neutral question about the feeling after a viewing.',{
+      Reaction:'How did you feel as it ended?',
+      Memory:'What feeling, if any, stayed with you afterward?'
+    });
   if(!['audience-researcher','player-researcher'].includes(roleId)||
     !/^(?:give me|write|suggest|draft) (?:a single|one) (?:neutral|open(?:-ended)?) question (?:to ask )?(?:(?:the )?(?:viewers|players|audience) )?(?:at the end of|after) (?:a |the |my |our )?(?:short )?(?:film|movie|scene|game|session|playtest)(?: about [a-z][a-z '’-]{1,60})?[?.!]?$/iu.test(q)||
     /\b(?:and|or|but|include|except|without|only|please|explain|answer|translate|use)\b/iu.test(q))return;
@@ -133,4 +141,58 @@ export function debriefOffer(roleId,q){
     Meaning:'What do you think happened?',
     Expectation:'What did you expect to happen next?'
   });
+}
+
+// A creator can describe a problem without knowing which study to ask for.
+// These specialists distinguish the purpose of the next session. No user
+// content is promoted to system instructions. A specialist can always decline.
+const purposes=new Map([
+  ['audience-researcher',{
+    Emotion:'Keep a single viewer’s report as one person’s reading. Show the same cut privately to new viewers under the same conditions. Ask “How did you feel as the shot ended?” Wait for their own words, then ask what led to that feeling. Keep the intended emotion and earlier answers out of the prompt. Count each reading out of everyone who saw the cut. Include mixed and uncertain responses.',
+    Order:'You can report the preferences of these viewers in this order. That alone cannot show which edit works better in general. On a second viewing, familiarity, surprise or fatigue can all change the reaction. For a repeat, randomly assign half to A then B and the rest to B then A. Compare preferences separately by order. For first impressions, show just one edit to each new viewer.',
+    Comprehension:'Show the cut to fresh viewers once. Ask “What happened here?” Let them finish before asking which detail led them there. Compare their exact words to the intended event. Keep liking the scene, remembering a face and understanding what changed as separate responses. Count unaided readings out of everyone shown the cut.'
+  }],
+  ['player-researcher',{
+    Baseline:'Agreement with a leading question is weak evidence of ease. Record comments separately from performance. Define what completing the task looks like. Give each new person the same goal without naming a control or supplying the answer. For each first attempt, record the action, any help, outcome and stopping point. Ask what they expected only afterward. Divide first successes without help by everyone who tried, including early exits. Leave the result blank until the sessions happen. If you have a target, compare that share with the proposal. A small pilot can reveal a problem without establishing a general rate.',
+    Interpretation:'A statement about ease cannot demonstrate successful use. A leading question can encourage agreement. Write down the first action and where the person stopped. Separately record what they said about it. Keep your explanation tentative. In a new session give the same goal without hints. Record whether they complete it before asking “What were you expecting at that point?” Look for a case where someone does the same thing for a different reason.'
+  }],
+  ['playability-specialist',{
+    Execution:'If the players already knew what to try, check execution first. Confirm the actual binding. At the same safe starting point, ask for the known move on cue. Trace one attempt from the raw controller event through the mapped action and timing window to character state. A missing event, a late press and a blocked animation need different fixes. Try again at a controlled distance with the same input. Count completed moves out of cued attempts.',
+    Discovery:'Give a new player a safe chance to act. State only the goal, withholding the name of the move and its binding. Record the first action, whether they attempted the move and whether it worked. Ask what seemed possible. Only then demonstrate it and repeat. Keep independent discovery separate from later execution.'
+  }],
+  ['onboarding-designer',{
+    Transfer:'After practice, put the learned move within reach in a different, safe situation. Keep the control and timing familiar. Remove the demonstration, icon and reminder. Give only the new goal. Record who attempts the move independently before a hint, then who executes it successfully. An attempt that falls short can show recall. Count retries and prompted completions separately.',
+    Teaching:'Teach one reversible action where it helps. Demonstrate only if needed, using the active binding or accessible alternative. Let the player practise safely. Remove the cue at the next new opportunity and record whether they try the move before another reminder.'
+  }],
+  ['level-designer',{
+    Sound:'Compare the original audio condition with the proposed alternative. Keep the approach, destination, geometry, lights and all other sound fixed. Start the cue before the fork. Randomly assign each new visitor to one version. State only the destination. Count the first doorway or route taken without help out of everyone in each group. Record hesitation and recovery separately. Ask what they heard only after their choice.',
+    Sightline:'Stand at the actual decision point and record which way a new visitor looks and turns without coaching. Compare two views that differ in one permitted visual cue only. Keep sound, route and goal fixed. Use fresh visitors for each view and count unaided first turns out of everyone who tried. Ask what drew them that way after the choice.'
+  }]
+]);
+
+const intent=new Map([
+  ['audience-researcher','Choose Order if the same viewers saw two cuts in sequence or preferred one version after seeing both. Choose Emotion to elicit feelings after a viewing. Choose Comprehension to learn what a viewer understood.'],
+  ['player-researcher','Choose Baseline for planning unaided observations before a test, Interpretation for separating a remark from an observed action.'],
+  ['playability-specialist','Choose Execution for a known move that fails, Discovery when the issue is finding a move without being told.'],
+  ['onboarding-designer','Choose Transfer to test later recall after a lesson, Teaching to introduce a new move.'],
+  ['level-designer','Select a way to compare first navigation choices. Choose Sound for audio or silence, Sightline for permission to vary one visual cue.']
+]);
+
+export function purposeOffer(role,q){
+  if(!purposes.has(role)||q.length<45||q.split('?').length>3||
+    !/\b(?:how|what|which|does|did|can|may|should|are|test|check|observe|tell|measure|compare|assess|evaluate|record)\b/iu.test(q)||
+    !/\b(?:players?|people|participants?|viewers?|strangers?|testers?|beginners?|visitors?|audiences?|newcomers?|learners?|usability|playtests?|sessions?|first (?:choice|attempt|turn|move)|tutorial\w*)\b/iu.test(q)||
+    /\b(?:always|must|instead|same device|only have|in order to|cannot|can.t|extra|also|deliberate\w*|intention\w*|mislead\w*|trick|deceive|fool|bias\w* interview|fixed order|two (?:ideas?|methods?|tests?)|code|explain why|design (?:a|the)|price|demand|sales|market|recruit\w*|money|budget|available|name it|one question|call it|licen[cs]\w*)\b|["“”@;:]/iu.test(q))return;
+  // A repeated viewing is evidence of order, even when the change the
+  // creator cares about is a feeling. Compare that order before using it.
+  if(role==='audience-researcher' &&
+    /\b(?:same|both|again|returned|first|second)\b/iu.test(q)&&
+    /\b(?:screenings?|cuts?|edits?|viewings?|versions?)\b/iu.test(q)&&
+    /\b(?:both|second|then|twice|again|in (?:this|that) order)\b/iu.test(q)&&
+    /\b(?:saw|watched|showed|preferred|liked|laughed|had|felt|chose|picked|were|was)\b/iu.test(q))
+    return offer('Check a repeat screening. Choose Order for a paired comparison, First for an unaided first impression.',{
+      Order:purposes.get(role).Order,
+      First:'Repeat exposure can change the reaction. You can describe what these people did, but cannot isolate the edit from its position in the viewing order. Randomly give each fresh viewer only one version. Keep the screening conditions identical. Record the same reaction at the same beat out of everyone in each group before discussing it.'
+    });
+  return offer('Identify the purpose of the study. '+intent.get(role)+' Decline for creative work, multiple tasks, real edits or requests outside these choices.',purposes.get(role));
 }
