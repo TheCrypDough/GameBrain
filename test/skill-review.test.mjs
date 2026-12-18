@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
+import { choiceReview } from '../src/skill-choices.mjs';
 import { draftReview } from '../src/skill-drafts.mjs';
 import { sourceReview } from '../src/skill-sources.mjs';
 import { findSpecialist, specialistConsultant } from '../src/specialist-roster.mjs';
@@ -254,4 +255,86 @@ test('a viewing reference cannot become a source of editable city and terrain as
     assert.equal(sourceReview(findSpecialist(role),q)?.format,undefined);
   }
   assert.equal(sourceReview(findSpecialist('screenwriter'),message),undefined);
+});
+
+test('a lead can change when control starts without changing the approved scene or inventing a competing cue',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const role='main-studio-agent';
+  const prompt='A film opening or letting the audience steer right away? The signal must stay silent. We have forty minutes. Which should we try?';
+  const b=await ask(role,prompt,'{"first":"watch","observe":"discovery","extra":"Try wind chimes."}','{"first":"play","observe":"initiative"}');
+  assert.equal(calls.length,2);
+  assert.ok(calls[0].structured);
+  assert.deepEqual(calls[0].messages[1],calls[1].messages[1]);
+  assert.deepEqual(calls[0].format.required,['first','observe']);
+  assert.match(b.answer,/^Start here · Immediate control.*steer.*\nCompare · Guided opening/u);
+  assert.match(b.answer,/Keep in both\n“The signal must stay silent\.”/u);
+  assert.match(b.answer,/within forty minutes/u);
+  assert.match(b.answer,/when each person first tries to steer/u);
+  assert.doesNotMatch(JSON.stringify([calls[1],thread(role)]),/chimes/u);
+  const q='Compare showing a shot or letting the viewer move the camera immediately. Keep the voice and title unchanged.';
+  for (const id of ['creative-director','project-lead']) {
+    const review=choiceReview(findSpecialist(id),q);
+    assert.equal(review.read('{"first":"watch","observe":["discovery"]}'),undefined);
+    assert.equal(review.read('{"first":"watch","observe":"constructor"}'),undefined);
+    const a=review.read('{"first":"watch","observe":"discovery"}');
+    assert.match(a,/^Start here · Guided opening/u);
+    assert.match(a,/move the camera/u);
+    assert.match(a,/Keep the voice and title unchanged\./u);
+    assert.match(a,/What did you notice first/u);
+  }
+  const fallback=await ask(role,prompt,'{"first":"play"}','{"first":"play"}');
+  assert.match(fallback.answer,/^Studio starter/u);
+  assert.match(fallback.answer,/signal must stay silent/u);
+});
+
+test('the actor receives the original line twice and the two actions in their original order',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const role='dialogue-performance-director';
+  const q='Direct two takes of “Leave the light on.” Keep the wording and let one feel like a request and one like a threat.';
+  const r=await ask(role,q,'{"word":"surprise","firstDelivery":"lift"}','{"word":"light","firstDelivery":"lift"}');
+  assert.deepEqual(calls[0].format.properties.word.enum,['Leave','the','light','on']);
+  assert.deepEqual(calls[0].format.required,['word','firstDelivery']);
+  assert.match(r.answer,/First take · a request\n“Leave the light on\.”\nFocus on “light”\..*pitch rise/u);
+  assert.match(r.answer,/Second take · a threat\n“Leave the light on\.”\nLet the pitch fall/u);
+  assert.match(r.answer,/without labels.*speaker want/u);
+  assert.doesNotMatch(JSON.stringify(thread(role)),/surprise/u);
+  const same=await ask(role,'The line “Don’t wait.” should play as a peace offering. Direct two takes.',
+    '{"word":"Don’t","firstDelivery":"press"}');
+  assert.equal(same.answer.match(/a peace offering\n“Don’t wait\.”/gu).length,2);
+  assert.match(same.answer,/more weight[^]+quieter/u);
+  const oneWord=await ask('voice-specialist','Give two readings of "Go." as a dare and a plea.','{}','{}');
+  assert.match(oneWord.answer,/^Studio starter.*a dare\n"Go\."[^]+a plea\n"Go\."/u);
+});
+
+test('a guide, an accepted decision, a constrained format or an unrelated question keep the ordinary conversation',()=>{
+  const lead=findSpecialist('main-studio-agent'),voice=findSpecialist('voice-specialist');
+  const q='Compare watching the opening shot or letting the player drive immediately.';
+  const v='Give two reads of “Take cover.” One is a warning and the other is a plea.';
+  for (const [role,question] of [[lead,q],[voice,v]]) {
+    assert.ok(choiceReview(role,question));
+    for (const opt of [{guides:[{text:'Keep the existing performance.'}]},{decisions:[{id:123}]},{limit:22}])
+      assert.equal(choiceReview(role,question,opt),undefined);
+    assert.equal(choiceReview(findSpecialist('screenwriter'),question),undefined);
+    assert.equal(choiceReview(role,question+' Respond in one sentence.'),undefined);
+  }
+  for (const prompt of [
+    'Our opening shot lets the player walk immediately. Should we use a cut or a dissolve?',
+    'An opening shot for the game. Should we move the light or the flag?',
+    'Should we use a film or cinematic for the opening of the game?',
+    q+' The camera is locked.',
+    q+' The sound is not yet approved.',
+    q+' I already decided.',
+    'Write code to let a player drive immediately or after the opening shot.'
+  ]) assert.equal(choiceReview(lead,prompt),undefined,prompt);
+  for (const prompt of [
+    'Direct two takes without a line.',
+    'Give two readings of “Stay” and “Go”.',
+    'Give two readings of “Stay” with different accents. Change the wording.',
+    'Rewrite “Stay” into two versions.',
+    'Suggest two takes of "Stay." Keep the same pitch.',
+    'Direct two takes of “Stay”. Use a slower pace.'
+  ]) assert.equal(choiceReview(voice,prompt),undefined,prompt);
+  const directing=choiceReview(voice,'Two takes of "We wait." please.');
+  assert.equal(directing.read('{"word":"wait","firstDelivery":"lift"}'),undefined);
+  assert.match(directing.read('{"word":"wait","firstDelivery":"settle","firstIntent":"warn","secondIntent":"confide"}'),/warn\n"We wait\."[^]+confide\n"We wait\."/u);
 });
