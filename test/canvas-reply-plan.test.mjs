@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { reachCanvasControl } from './fixtures/canvas-viewport.mjs';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
@@ -422,10 +423,12 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   if (chrome) await withPhone(async page => {
     await page.goto(origin + base + '/canvas');
     const option = page.locator(`[data-post="handoff-${planningTask.id}"] [data-option="${buildIndex}"]`);
-    await option.locator('summary').click();
-    const opened = page.waitForEvent('popup');
-    await option.getByRole('link', { name: 'Propose a code change' }).click();
-    const tab = await opened;
+    const toggle = option.locator('summary');
+    await reachCanvasControl(toggle);
+    await toggle.click();
+    const propose = option.getByRole('link', { name: 'Propose a code change' });
+    await reachCanvasControl(propose);
+    const [tab] = await Promise.all([page.waitForEvent('popup'), propose.click()]);
     await tab.getByRole('heading', { name: 'Propose a code change' }).waitFor();
     await tab.getByRole('heading', { name: 'Build · Portable engine worker' }).waitFor();
     assert.equal(tab.url(), origin + sourceLink);

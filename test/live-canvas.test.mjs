@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { reachCanvasControl } from './fixtures/canvas-viewport.mjs';
 import { researchReply } from '../fixtures/engine-investigation.mjs';
 import { exec, execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -2635,11 +2636,7 @@ test('Keep and restore across two screens preserve play and chat, including a co
   const desktop = await page(1350), phone = await page(390);
   const tap = async name => {
     const button = phone.getByRole('button', { name, exact: true });
-    // Let the viewport paint the new scroll position before sending a touch past the game iframe.
-    await button.evaluate(async el => {
-      el.scrollIntoView({ block: 'center', behavior: 'instant' });
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    });
+    await reachCanvasControl(button);
     await button.tap();
   };
   await desktop.goto(origin + path);
@@ -4129,6 +4126,7 @@ test('cross-department handoff on a phone keeps its draft, order and open game w
   await player.waitFor();
   await player.evaluate(el=>el.dataset.playing='same');
   await field.fill(draft);
+  await reachCanvasControl(open);
   await open.tap();
   for (const name of [names[0], names[2], names[1]]) {
     await roster.fill(name);
@@ -4146,6 +4144,7 @@ test('cross-department handoff on a phone keeps its draft, order and open game w
   await apply.tap();
   assert.equal(await field.inputValue(),draft);
   assert.equal(await send.textContent(),'Draft handoff · 4');
+  await reachCanvasControl(open);
   await open.tap();
   assert.deepEqual(await arranged.allTextContents(),names);
   await dialog.locator('[data-roster]').tap();
@@ -4161,6 +4160,7 @@ test('cross-department handoff on a phone keeps its draft, order and open game w
   assert.equal(mission.state,'draft');
   assert.equal(await field.inputValue(),'');
   await field.fill('How about climbing onto the boat?');
+  await reachCanvasControl(reuse);
   await reuse.tap();
   assert.equal(await lead.inputValue(),'technical-art-lead');
   assert.ok(await dialog.locator('[data-watch-play]').isChecked());
