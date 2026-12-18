@@ -1,0 +1,63 @@
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { offlineTeam } from './team-directory.mjs';
+import { e } from './studio-pages.mjs';
+
+// The download contains the shipped roster and its editor only. Keep
+// project requests, briefs and permission handling out of the bundle.
+const modules = new Set(['team-builder.mjs', 'crew-search.mjs', 'crew-file.mjs', 'crew-walk.mjs']);
+const read = async path => (await readFile(new URL(path,import.meta.url),'utf8')).replaceAll('\r\n','\n');
+const digest = text => "'sha256-" + createHash('sha256').update(text).digest('base64') + "'";
+
+async function plannerScript() {
+  const { rollup } = await import('@rollup/wasm-node');
+  const bundle = await rollup({
+    input: 'planner',
+    plugins: [{
+      name: 'roster',
+      resolveId(source) {
+        if (source === 'planner') return source;
+        const id = source.replace(/^\.\//u,'');
+        if (!modules.has(id)) throw new Error('Unexpected crew planner module.');
+        return id;
+      },
+      load(id) {
+        return id === 'planner'
+          ? "import { buildTeam } from './team-builder.mjs'; buildTeam(document.getElementById('team-groups'));"
+          : read(id);
+      }
+    }]
+  });
+  try {
+    const {output} = await bundle.generate({format:'iife'});
+    if (output.length !== 1 || output[0].type !== 'chunk') throw new Error('The crew planner needs one local script.');
+    return output[0].code.replace(/<\/script/giu, '<\\/script');
+  } finally {
+    await bundle.close();
+  }
+}
+
+async function render() {
+  const [reset, team, script] = await Promise.all([read('crew-planner.css'),read('team-room.css'),plannerScript()]);
+  const style = reset + '\n' + team;
+  const policy = `default-src 'none'; style-src ${digest(style)}; script-src ${digest(script)}; base-uri 'none'; form-action 'none'`;
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${policy}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crew planner · GameBrain</title>
+<style>${style}</style>
+</head>
+<body>
+<main>${offlineTeam(e)}</main>
+<script>${script}</script>
+</body></html>`;
+}
+
+let planner;
+export function crewPlanner() {
+  planner ??= render().catch(error => { planner = undefined; throw error; });
+  return planner;
+}

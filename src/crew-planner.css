@@ -1,0 +1,41 @@
+/* The downloaded planner is intentionally self-contained. */
+:root {
+  color-scheme: dark;
+  --canvas: #141514;
+  --panel: #1c1e1b;
+  --ink: #f5f1e7;
+  --muted: #bbb9ae;
+  --rule: #3a3c34;
+  --accent: #f3bf67;
+  --danger: #ffad9f;
+  --mono: "IBM Plex Mono", Consolas, monospace;
+  font-family: "Geist", Inter, system-ui, sans-serif;
+  background: var(--canvas);
+  color: var(--ink);
+}
+*, *::before, *::after { box-sizing: border-box; }
+body, p, h1, h2, h3 { margin: 0; }
+body { line-height: 1.5; }
+main { width:min(1200px, 100% - clamp(32px,8vw,96px)); margin:auto; padding-bottom:54px; }
+h1, h2, h3 { line-height:1.18; text-wrap:balance; }
+a { color: inherit; text-underline-offset:.24em; }
+a:hover { color:var(--accent); }
+button, input, select { font: inherit; }
+button, select, summary { cursor: pointer; }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+label { display:block; font-weight:620; }
+input, select { width:100%; color:var(--ink); background:#10110f; border:1px solid #686b60; border-radius:5px; padding:9px 10px; }
+input[type=search] { flex:1; }
+.tr-room .cp-brand { display:flex; align-items:center; gap:10px; font-weight:740; color:var(--mint); }
+.tr-room .cp-brand span { width:24px; height:17px; display:inline-block; background:linear-gradient(90deg,currentColor 25%, transparent 25% 37.5%, currentColor 37.5% 62.5%, transparent 62.5% 75%,currentColor 75%); transform:skew(-20deg); }
+.cp-intro { max-width:43ch; }
+.cp-intro h2 { font-size:1.03rem; margin-bottom:5px; color:var(--mint); }
+.cp-intro p { line-height:1.5; font-size:.95rem; }
+.tr-dept li:first-child strong[data-name] { color:var(--accent); }
+.tr-member strong[data-name] { color:var(--paper); line-height:1.32; }
+.tr-room .tr-files button#team-file-save:not(:disabled) { color:#201809; background:var(--accent); border-color:var(--accent); }
+.tr-room .tr-files button#team-file-save:hover:not(:disabled) { background:#ffcd7d; }
+@media(max-width:930px) {
+  .cp-intro { max-width:65ch; }
+  .cp-intro h2 { margin-top:6px; }
+}
