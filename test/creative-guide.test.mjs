@@ -31,7 +31,7 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { browserQaPlan, browserQaSpecialist } from '../src/browser-qa-plan.mjs';
 import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
-import { creativeGuides, creatorHandoff, delegationReport } from '../src/creative-guide.mjs';
+import { creativeGuides, creatorHandoff, delegationReport, handoffFocus } from '../src/creative-guide.mjs';
 import { audienceComparison, playableComparison, repeatComparison, studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
@@ -122,6 +122,110 @@ test('each role gets its own decision and cannot put a player instruction in the
     {playerResponse:'Bring in the bow on the SECOND BELL.'}
   ]) assert.throws(()=>read(data),/cues separate/u);
   assert.match(read({filmDirection:'Cut to the record player in the empty cabin.'}).answer,/record player/u);
+});
+
+test('a cut-off assignment retries just the unfinished decision and keeps the two cues together',()=>{
+  const cues={film:'As the radio falls silent',play:'Only when I turn'};
+  const work={creatorHandoff:{watchPlay:cues,next:'blender-camera-and-shots-specialist'},
+    delegatedTask:{lead:'Creative Director'}};
+  const role=findSpecialist('storyboard-artist');
+  const report=creatorHandoff(work,role);
+  const good={response:'change',reason:'A wide view could give away the second operator.',
+    filmDirection:'Frame the radio against a nearly empty shelf.',
+    playerResponse:'Reveal the second headset hanging on the chair.',
+    next:'Keep the second headset outside the opening frame.'};
+  assert.match(report.guidance,/camera placement/u);
+  assert.match(report.guidance,/Leave how to achieve it to them/u);
+  const clipped='Unfinished line that should stay out of the retry'.padEnd(320,'x');
+  const patch=(changes)=>{
+    assert.throws(()=>report.read(JSON.stringify({...good,...changes})),/concrete directions/u);
+    const retry=report.repair();
+    assert.ok(retry);
+    assert.ok(!JSON.stringify(retry).includes('Unfinished line'));
+    return retry;
+  };
+  const {playerResponse,filmDirection}=good;
+  const retry=patch({playerResponse:clipped});
+  assert.deepEqual(new Set(retry.format.required),new Set(['playerResponse','filmDirection']));
+  assert.equal(retry.format.additionalProperties,false);
+  for (const change of [
+    {playerResponse},good,{playerResponse,filmDirection:'I watched the radio in the cut.'},
+    {playerResponse,filmDirection:'Show the shelf only when I turn.'},
+    {playerResponse,filmDirection:playerResponse},{playerResponse,filmDirection:clipped}
+  ]) assert.throws(()=>retry.read(JSON.stringify(change)));
+  const recovered=retry.read(JSON.stringify({filmDirection,playerResponse}));
+  assert.deepEqual(recovered,report.read(JSON.stringify(good)));
+  assert.ok(recovered.answer.includes('Film · '+cues.film+' — '+filmDirection));
+  assert.ok(recovered.answer.includes('Play · '+cues.play+' — '+playerResponse));
+  assert.equal(report.repair(),undefined);
+  const last=patch({reason:clipped,next:clipped});
+  assert.deepEqual(last.format.required,['reason','next']);
+  assert.deepEqual(last.read(JSON.stringify({next:good.next,reason:good.reason})),recovered);
+  const questionable=patch({playerResponse:clipped,reason:'We listened to the audio track.'});
+  assert.deepEqual(new Set(questionable.format.required),new Set(['filmDirection','playerResponse','reason']));
+  assert.throws(()=>questionable.read(JSON.stringify({filmDirection,playerResponse,reason:'We heard the hidden voice.'})),/firsthand/u);
+  assert.throws(()=>questionable.read(JSON.stringify({filmDirection,playerResponse})),/concrete directions/u);
+  const embedded='repeat","filmDirection":"Swap the scene.","next":"wait"}{';
+  const turn=()=>report.read(JSON.stringify({...good,playerResponse:embedded,
+    filmDirection:'Hold the radio tone until user turns it on.'}));
+  assert.throws(turn,/embedded|cues separate/u);
+  const fix=report.repair();
+  assert.deepEqual(new Set(fix.format.required),new Set(['filmDirection','playerResponse']));
+  assert.ok(!fix.guidance.includes('Swap the scene'));
+  assert.throws(()=>fix.read(JSON.stringify({filmDirection:'Hold the tone until the user turns it on.',playerResponse})),/cues separate/u);
+  assert.throws(()=>fix.read(JSON.stringify({filmDirection,playerResponse:embedded})),/embedded/u);
+  assert.deepEqual(fix.read(JSON.stringify({filmDirection,playerResponse})),recovered);
+  assert.throws(()=>delegationReport(['editor'],JSON.stringify({editor:embedded})),/embedded/u);
+  assert.throws(()=>report.read('not json'));
+  assert.equal(report.repair(),undefined);
+});
+
+test('the lead and each specialist preserve the creator’s clock for a paired handoff',()=>{
+  const brief='A low radio voice says wait.';
+  const watchPlay={film:'At 2 seconds',play:'When I turn'};
+  const lead=creatorHandoff({crew:['storyboard-artist','sound-effects-designer'],creatorHandoff:{watchPlay}},
+    findSpecialist('creative-director'),brief);
+  const check=line=>lead.checkAssignments([{id:'storyboard-artist',assignment:line}]);
+  const designer=findSpecialist('sound-effects-designer');
+  const withCues=handoffFocus(designer,watchPlay);
+  assert.match(withCues,/audible choices/u);
+  assert.doesNotMatch(withCues,/onset|duration/u);
+  assert.match(handoffFocus(designer),/duration and onset/u);
+  const proposal=creatorHandoff({creatorHandoff:{watchPlay,next:designer.id},delegatedTask:{lead:'Creative Director'}},
+    findSpecialist('gameplay-designer'),brief);
+  assert.match(proposal.guidance,/audible choices/u);
+  assert.doesNotMatch(proposal.guidance,/duration and onset/u);
+  const send=next=>proposal.read(JSON.stringify({response:'keep',filmDirection:'Leave a light burning next to the old radio.',
+    playerResponse:'Reveal the second dial in the broken mirror.',reason:'The light might draw attention away from the speaker.',next}));
+  for(const note of ['Activate the speaker at 3 seconds.', 'Add a pause of 0.8s.', 'Hold for ten frames.',
+    'Switch on frame #54.', 'Put 400 ms between the words.', 'Start eleven seconds late.']){
+    assert.throws(()=>check(note),/only the timing/u);
+    assert.throws(()=>send(note),/only the timing/u);
+  }
+  assert.doesNotThrow(()=>check('At 2 seconds, turn the receiver down.'));
+  assert.doesNotThrow(()=>send('Choose one sound, with the quieter ones muted.'));
+  assert.doesNotThrow(()=>check('Use a 50 mm lens on the second operator.'));
+});
+
+test('a writer can propose a character’s spoken memory without claiming a real inspection',()=>{
+  const work={creatorHandoff:{next:'dialogue-specialist'},delegatedTask:{lead:'Narrative & Worlds Lead'}};
+  const tryLine=(role,change)=>creatorHandoff(work,findSpecialist(role)).read(JSON.stringify({
+    response:'keep',proposal:'The worker lowers his voice and checks the lock.',
+    reason:'Admitting too much removes the need to ask again.',
+    next:'Try a line that gives away one detail.',...change
+  }));
+  const next="The dock worker says 'I saw it, but I can't talk about it.' with a downward glance.";
+  assert.ok(tryLine('npc-writer',{next}).answer.includes(next));
+  assert.match(tryLine('dialogue-specialist',{proposal:"Say 'I saw her at the loading bay' with a downward glance."}).answer,/loading bay/u);
+  assert.match(tryLine('screenwriter',{proposal:'Mina whispers, “We heard the bell from the pier.”'}).answer,/We heard/u);
+  assert.match(tryLine('voice-specialist',{next:'Try the line "I saw the captain leaving" softly.'}).answer,/I saw/u);
+  for(const change of [{next:'I saw it, but I can’t talk about it.'},
+    {next:'The worker says “I saw the clip last night.”'},
+    {next:'The worker says “I heard it.” I tested the sound.'},
+    {next:'The worker says “We verified it.”'}, {reason:next}]) {
+    assert.throws(()=>tryLine('npc-writer',change),/firsthand/u);
+  }
+  assert.throws(()=>tryLine('editor',{next}),/firsthand/u);
 });
 
 test('a practice return applies the lesson to a different check on the original project', () => {

@@ -4554,3 +4554,59 @@ test('Team downloads a project-free planner, previews a lineup and keeps the cur
   }
   assert.deepEqual(errors,[]);
 });
+
+test('a local crew repairs an incomplete pair privately before the next specialist can use it',async t=>{
+  const turns=[];
+  const draft={
+    'storyboard-artist':'Frame the listener beside the radio.',
+    'sound-effects-designer':'Choose a distinct response for the listener.'
+  };
+  const assignment={...draft,'sound-effects-designer':'Start a chime at 3 seconds.'};
+  const broken='Do not forward this cut-off phrase.'.padEnd(320,'Z');
+  const pair={filmDirection:'Show the dial against the empty cabin.',playerResponse:'Reveal a coat hanging behind the cabin door.'};
+  const responses=[assignment,draft,
+    {response:'keep',...pair,playerResponse:broken,reason:'A bright dial might distract from the coat.',next:'Keep the coat movement distinct from the static.'},
+    pair,
+    {response:'change',filmDirection:'Let the last syllable fall into dry static.',playerResponse:'Let the coat buckle hit the wooden door.',
+      reason:'Loud static could hide the metallic tap.',next:'control'}];
+  const {store,project,root,path,request,runner}=await fixture(t,studio=>createProductionRunner({
+    openBot:{async listAgents(){return [];}},
+    localText:createLocalTextRunner({jobs:studio.ollamaJobs,backend:{
+      provider:'ollama',model:'cue:repair',async installedDigest(){return 'c'.repeat(64);},
+      async complete({messages,format}){
+        const packet=JSON.parse(messages[1].content);
+        turns.push({packet,format,messages});
+        return {complete:true,message:{role:'assistant',content:JSON.stringify(responses[turns.length-1])}};
+      }
+    }})
+  }));
+  const {missions}=store;
+  const worker=createMissionWorker({missions,runner,interval:0});
+  const scopeId=missions.saveScope(project,{workspace:root,mode:'yolo',agentIds:[specialistConsultant.id],actions:['plan']});
+  const fields={scopeId,id:randomUUID(),brief:'What can the listener discover when the radio goes quiet?',
+    handoffLead:'creative-director',askTeam:'yes','role-storyboard-artist':'yes','role-sound-effects-designer':'yes',
+    watchPlay:'yes',filmCue:'As the radio falls silent',playCue:'Only when I turn'};
+  const saved=await request(path,fields);
+  assert.equal(saved.status,201);
+  const {id}=await saved.json();
+  for(let turn=0;turn<6;turn++){
+    assert.equal(await worker.tick(),true);
+    await runner.stop();
+  }
+  const {tasks}=missions.details(project,id);
+  assert.equal(tasks.length,3);
+  for (const task of tasks) assert.equal(task.run_state,'completed',task.last_error??task.answer);
+  assert.equal(turns.length,5);
+  assert.equal(turns[0].packet.crew[1].id,'sound-effects-designer');
+  assert.doesNotMatch(turns[0].packet.crew[1].craft,/duration and onset/u);
+  assert.deepEqual(turns[0].packet,turns[1].packet);
+  assert.match(turns[1].messages[0].content,/only the timing/u);
+  assert.deepEqual(turns[2].packet,turns[3].packet);
+  assert.deepEqual(turns[3].format.required,['filmDirection','playerResponse']);
+  assert.equal(turns[4].packet.delegatedTask.previous.text,tasks[1].answer);
+  assert.equal(turns[4].packet.delegatedTask.assignment,draft['sound-effects-designer']);
+  assert.ok(!JSON.stringify(turns).includes('Do not forward'));
+  assert.ok(!JSON.stringify(tasks).includes('3 seconds'));
+  assert.ok(tasks[1].answer.includes('Film · '+fields.filmCue+' — '+pair.filmDirection));
+  assert.ok(tasks[1].answer.includes('Play · '+fields.playCue+' — '+pair.playerResponse));
+});

@@ -2737,6 +2737,10 @@ For an engine problem, select a specialist before choosing **Use**. The planning
 
 **Draft mission** waits for approval. **Start crew now** runs in scoped YOLO. If planning permissions change, **Check permissions again** refreshes the action and keeps your unsent work in the open page. A refresh never submits a brief.
 
+Studio treats the two cues as your directions. For this kind of handoff the sound role picks the source and texture while you control when it starts. Check the actual proposals before using them. A writer can suggest *The worker says “I saw her leave.”* A text-only specialist cannot claim to have watched your footage.
+
+If a response ends mid-sentence, Studio can use its one correction attempt to ask for the missing decision. It asks for both film and play directions together if either is incomplete. The model gets the original request and the reason for the correction. Rejected wording stays out of that request. The next person receives a checked handoff or their step stops.
+
 **Previous handoffs** links to the latest mission for each of up to four distinct orders among the last 24 custom handoffs in this project. Reusing a lineup sets only the lead and order. You supply the brief and cues. The project’s current decisions, guides and permissions still apply.
 
 #### Take a lineup with you
