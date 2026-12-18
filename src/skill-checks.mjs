@@ -66,6 +66,35 @@ const starts = {
   ]
 };
 
+// Keep the observation specific to the role. A correct first turn, an
+// unaided control discovery and a viewer's first reading are different events.
+const observationSheets = new Map([
+  ['level-designer','Count first turns toward the intended route. Keep the same goal and approach. Ask about the choice after the attempt.'],
+  ['player-researcher','Define a visible action before testing. Count who did it. Keep what they told you afterward in a separate record.'],
+  ['playability-specialist','Count who discovered the action unaided. Keep hinted retries, successful execution and preference separate.'],
+  ['onboarding-designer','Count who applies the lesson on the first try in a new situation. Keep practice runs and later hints separate.'],
+  ['audience-researcher','Show each viewer one cut. Ask the same open question and count who mentions the chosen detail without prompting.'],
+  ['marketing-audience-lead','Count who describes the demonstrated action after one private viewing. Keep planned features, purchases and sales forecasts separate.']
+].map(([id,task])=>[id,{
+  title:'Compare first attempts', observation:task,
+  help:task+' Change one thing. Use fresh, comparable groups and the same counting rule. Include everyone who tried, even when nobody succeeded.',
+  examples:{
+    note:'Try these fictional counts, then clear them to enter your own. One private question can use “Compare first attempts. Original 3 of 10. Variant 8 of 20.”',
+    sets:[
+      ['Different group sizes',{original:'3',originalTotal:'10',variant:'8',variantTotal:'20'}],
+      ['Same rate',{original:'2',originalTotal:'5',variant:'6',variantTotal:'15'}],
+      ['More hits, lower rate',{original:'4',originalTotal:'5',variant:'6',variantTotal:'10'}],
+      ['Starting at zero',{original:'0',originalTotal:'10',variant:'2',variantTotal:'10'}]
+    ]
+  },
+  fields:[
+    ['original','Original · met the criterion','3'],
+    ['originalTotal','Original · everyone tested','10'],
+    ['variant','Variant · met the criterion','8'],
+    ['variantTotal','Variant · everyone tested','20']
+  ]
+}]));
+
 const modifiers = {
   title: 'Check an equipment bonus',
   help: 'Enter the base stat and the flat contribution from each equipped item, in order. Use spaces between whole numbers. Count identical copies as separate items. This compares additive and strongest-only rules.',
@@ -93,7 +122,7 @@ export function checkSheet(roleId) {
   if (roleId === 'lip-sync-timing-specialist') return sync;
   if (roleId === 'film-delivery-specialist') return deliverySheet;
   if (roleId === 'campaign-analyst') return starts;
-  return replaySheet(roleId) ?? traceSheet(roleId);
+  return observationSheets.get(roleId) ?? replaySheet(roleId) ?? traceSheet(roleId);
 }
 
 // Keep input integers comfortably within safe ranges, including sums and
@@ -284,12 +313,41 @@ function recipeCheck(data) {
   };
 }
 
+// Compare the unrounded fractions. Multiplying two valid counts can exceed
+// Number's safe integer range. A tiny difference cannot be reported as a tie.
+function observedShare(hits,total) {
+  const units = (hits * 20000n + total) / (2n * total);
+  if (hits && !units) return 'less than 0.01';
+  if (hits < total && units === 10000n) return 'over 99.99';
+  return String(Number(units) / 100);
+}
+
+function compareAttempts(data) {
+  const group = (key,label) => {
+    const hits = BigInt(count(data[key],label+' count'));
+    const total = BigInt(count(data[key+'Total'],label+' group size'));
+    demand(total > 0n, label+' needs at least one person. A group of zero has no rate.');
+    demand(hits <= total, label+' cannot have more first successes than people tested.');
+    return {hits,total,summary:label+' · '+hits+' of '+total+' ('+observedShare(hits,total)+'%)'};
+  };
+  const a=group('original','Original'), b=group('variant','Variant');
+  const delta = b.hits*a.total - a.hits*b.total;
+  const distance = observedShare(delta<0n ? -delta : delta, a.total*b.total);
+  const headline = delta===0n ? 'Both groups had the same observed rate.' :
+    'The variant was '+distance+' percentage point'+(distance==='1'?'':'s')+(delta>0n?' higher.':' lower.');
+  return {
+    headline, basis:a.summary+' / '+b.summary,
+    note:'These counts describe these two groups. Check the same task, comparable participants and one change before drawing conclusions. The difference alone cannot establish a cause.'
+  };
+}
+
 export function measureSkill(roleId, data) {
   const spec = checkSheet(roleId);
   demand(spec && data && typeof data === 'object' && !Array.isArray(data) &&
     Object.keys(data).every(key=>spec.fields.some(([name])=>name===key)) &&
     Object.values(data).every(value=>typeof value==='string' && value.length <= 240),
     'Check the fields for this specialist.');
+  if (observationSheets.has(roleId)) return compareAttempts(data);
   if (spec === awardSheet) return awardCheck(data);
   if (spec === resultSheet) return resultCheck(data);
   if (spec === bellSheet) return bellCheck(data);
@@ -389,6 +447,28 @@ export function deliveryRequest(roleId, question) {
     values[key]=m[2].trim().replace(/[ \t]+/gu,' ');
   }
   if(!values.master||!values.file)return;
+  return measurement(roleId,values);
+}
+
+// Only a complete, labelled pair is a measurement request. Do not mine
+// guesses, percentages, release figures or story details for participants.
+export function firstAttemptRequest(roleId, question) {
+  if (!observationSheets.has(roleId) || question.length>240) return;
+  const parts=question.trim().split(/[;\n]+|\.(?=\s|$)/u).map(p=>p.trim()).filter(Boolean);
+  if(parts.length!==3 || !/^compare first attempts$/iu.test(parts[0]))return;
+  const values={};
+  for(const part of parts.slice(1)){
+    const match=/^(original|variant)\s*:?\s+([−+\d,.-]+)\s+of\s+([−+\d,.-]+)$/iu.exec(part);
+    if(!match)return;
+    const key=match[1].toLowerCase();
+    if(Object.hasOwn(values,key))return;
+    values[key]=match[2];
+    values[key+'Total']=match[3];
+  }
+  return measurement(roleId,values);
+}
+
+function measurement(roleId,values) {
   try{
     const {headline,basis,note}=measureSkill(roleId,values);
     return {answer:headline+'\n\n'+basis+'\n\n'+note,values};

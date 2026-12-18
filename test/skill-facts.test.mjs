@@ -65,3 +65,117 @@ test('qualifiers and complex direction keep the creator’s ordinary conversatio
     moment.replace('sings','might sing'),moment.replace('the door','the door or jump')])
     assert.equal(factReview('positioning-strategist',q),undefined,q);
 });
+
+test('a demonstrated action in a separate sentence keeps the planned feature out of the pitch',()=>{
+  const lead='marketing-audience-lead';
+  const q='The demo shows people carving a trail through snow. A companion wolf exists only in our plans. What should the first campaign show, and how could we tell if it got through?';
+  const clip='Our cut shows a diver repairing a cable. A new ending is only a proposal. How would you test the trailer promise?';
+  for(const [prompt,moment,unbuilt] of [[q,'People carving a trail through snow','wolf'],[clip,'A diver repairing a cable','ending']]){
+    const plan=factReview(lead,prompt);
+    assert.ok(plan?.omitProject);
+    for(const emphasis of ['cause','intent']){
+      const reply=plan.read(JSON.stringify({emphasis}));
+      assert.ok(reply.includes(moment+'.'));
+      assert.ok(!reply.includes(unbuilt));
+      assert.doesNotMatch(reply,/playable|can try|sales|published|%/u);
+      assert.match(reply,/privately.*\n\n.*out of everyone asked/u);
+    }
+  }
+  for(const prompt of [q.replace('shows','could show'),q.replace('shows','does not show'),
+    q.replace('shows people','shows no one'),q.replace('carving','pretending to carve'),
+    q.replace('shows people','shows a prototype of people'),q.replace('carving','planning on carving'),
+    q.replace('snow','snow and a wolf'),q.replace('shows people','shows a sketch of people'),
+    q.replace('exists only in our plans','is now in the build'),q.replace('first campaign','full campaign'),
+    q.replace('What should','Send a post. What should'),q.replace('got through?','got through? Write a tagline.'),
+    clip.replace('How would you test the trailer promise?','Draft a 30-second trailer outline.'),
+    clip.replace('How would you test the trailer promise?','What should we promise about the ending?'),
+    'The demo shows a bicycle. A boat is only a plan. How do we set a marketing budget?'])
+    assert.equal(factReview(lead,prompt),undefined,prompt);
+  for(const context of [{brief:'Another cut'}, {limit:15},{history:[{}]},{decisions:[{}]},{guides:[{}]}])
+    assert.equal(factReview(lead,q,context),undefined);
+});
+
+test('a recorded scene and a planning document support different claims',()=>{
+  const role='marketing-audience-lead';
+  const text='We filmed a baker slicing a loaf. A parade is in the pitch deck. What exactly would you show in our announcement clip?';
+  const review=factReview(role,text);
+  assert.ok(review);
+  assert.doesNotMatch(review.guidance,/parade|baker/iu);
+  for(const emphasis of ['intent','cause']){
+    const answer=review.read(JSON.stringify({emphasis}));
+    assert.match(answer,/A baker slicing a loaf.*\n\n.*available footage.*\n\n.*What just happened/u);
+    assert.doesNotMatch(answer,/parade|pitch deck|playable|player|control/iu);
+  }
+  for(const prompt of [text.replace('filmed','hope to film'),text.replace('filmed','did not film'),
+    text.replace('filmed','filmed a sketch of'),text.replace('slicing','planning on slicing'),
+    text.replace('pitch deck','final cut'),text.replace('loaf','loaf or a parade'),
+    text.replace('announcement clip','storyboard'),text+' Include ticket prices.'])
+    assert.equal(factReview(role,prompt),undefined,prompt);
+});
+
+test('a private line about sketches is short and makes no claims about a build',()=>{
+  const role='marketing-audience-lead';
+  const q='I have drawings but no usable footage. Give me one line for a private look.';
+  const review=factReview(role,q);
+  assert.ok(review?.omitProject);
+  for(const focus of ['invitation','process']){
+    const line=review.read(JSON.stringify({focus}));
+    assert.match(line,/private[^.]*drawings\b[^.]*\.$/iu);
+    assert.doesNotMatch(line,/\n|[!?]|trailer|viewer|film|crowd|blue|light|research/iu);
+  }
+  assert.equal(review.read('{"focus":"process","extra":"Add a cracked moon."}'),undefined);
+  assert.equal(review.read('{"focus":"Why not a demo?"}'),undefined);
+  assert.equal(factReview(role,q.replace('I have drawings','I have no drawings')),undefined);
+  const concept=factReview(role,'I have pencil sketches but no recording. Give me one honest line for a private look at a sci-fi concept.');
+  assert.match(concept.read('{"focus":"invitation"}'),/sci-fi concept.*pencil sketches/u);
+  for(const prompt of [q.replace('no usable','some'),q.replace('private','public'),q.replace('one line','five lines'),
+    q+' Also give me a survey.',q+' Include two words.',q+' Write in French.'])
+    assert.equal(factReview(role,prompt),undefined,prompt);
+  const film='We are making a teaser. Our only footage is a shadow on the pier. A boat is on the wish list. What can we safely tease?';
+  const shot=factReview(role,film).read('{"emphasis":"cause"}');
+  assert.match(shot,/A shadow on the pier/u);
+  assert.doesNotMatch(shot,/boat|available demo|playable/u);
+  for(const replaced of ['no footage','footage might be','only footage is not'])
+    assert.equal(factReview(role,film.replace('only footage is',replaced)),undefined);
+});
+
+test('a private introduction does not add an unrecorded event or a made-up soundtrack',()=>{
+  const q='The only thing we can screen is a rowboat nearing a jetty. A festival remains only an idea. How should we introduce it privately?';
+  const plan=factReview('marketing-audience-lead',q);
+  assert.ok(plan?.omitProject);
+  for(const focus of ['viewing','meaning']){
+    const [intro,notes]=plan.read(JSON.stringify({focus})).split('\n\n');
+    assert.match(intro,/private/iu);
+    assert.match(notes,/a rowboat nearing a jetty/u);
+    assert.doesNotMatch(intro+' '+notes,/festival|dock(?:s|ed)|splash|music|crowd/iu);
+  }
+});
+
+test('budgeted headlines use only the named subject and count every framing word',()=>{
+  const role='marketing-audience-lead';
+  const lead='The cut shows an eclipse sequence. A rescue is on our roadmap. ';
+  const direct='Write a three-word headline about the sequence.';
+  const q=lead+direct;
+  for(const [count,spec]of [[2,'two'],[3,'3'],[4,'four'],[5,'five']]){
+    const plan=factReview(role,q.replace('three-word',spec+' word'));
+    assert.equal(plan?.omitProject,true);
+    assert.doesNotMatch(plan.guidance,/rescue|eclipse/iu);
+    for(const frame of plan.format.properties.frame.enum){
+      const line=plan.read(JSON.stringify({frame}));
+      assert.match(line,/Eclipse Sequence/u);
+      assert.equal(line.split(/\s+/u).length,count);
+      assert.doesNotMatch(line,/rescue|roadmap|release|playable|[0-9\n]/iu);
+    }
+    assert.equal(plan.read('{"frame":"rescue"}'),undefined);
+    assert.equal(plan.read('{"frame":"label","append":"coming soon"}'),undefined);
+  }
+  for(const invalid of [q.replace('the sequence','the rescue'),q.replace('an eclipse','no eclipse'),
+    q.replace('an eclipse','an imagined eclipse or storm'),q.replace('an eclipse','a planned eclipse'),
+    q.replace('three-word','one-word'),q.replace('three-word','three-sentence'),
+    q.replace('headline','headlines'),q+' Include two dates.',q+' Explain the edit.',
+    lead+'Write a three-word title for a different sequence.',lead+'Translate a three-word headline about the sequence.'])
+    assert.equal(factReview(role,invalid),undefined,invalid);
+  for(const context of [{history:[{}]},{guides:[{}]},{decisions:[{}]},{brief:'a route'},{limit:4}])
+    assert.equal(factReview(role,q,context),undefined);
+  assert.equal(factReview('audience-researcher',q),undefined);
+});

@@ -11,7 +11,7 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { skillCalculation } from '../src/skill-calculation.mjs';
 import { execFileSync } from 'node:child_process';
 import { cueComparison } from '../src/skill-hear.mjs';
-import { checkSheet, deliveryRequest, measureSkill } from '../src/skill-checks.mjs';
+import { checkSheet, deliveryRequest, firstAttemptRequest, measureSkill } from '../src/skill-checks.mjs';
 import { roleSkill } from '../src/role-skills.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
@@ -163,7 +163,7 @@ test('a specialist can select only submitted numbers and a correction is visible
   assert.equal(skillCalculation(editor,syncQuestion),undefined);
 });
 
-async function makeStudio(t) {
+async function makeStudio(t,focus) {
   const workspace=await realpath(await mkdtemp(join(tmpdir(),'gamebrain-measure-')));
   const store=openStudio(':memory:');
   const {missions}=store;
@@ -173,7 +173,7 @@ async function makeStudio(t) {
   const backend={ provider:'ollama',model:'test:check',async installedDigest(){return 'a'.repeat(64);},
     async complete({messages,format,structured}) {
       jobs.push({messages,format,structured});
-      const reply={ [editor]:picked,[analyst]:links,[sync]:landmarks,'rpg-specialist':{test:'source'},'crafting-designer':{test:'reservation'},
+      const reply=format?.properties?.focus ? {focus} : { [editor]:picked,[analyst]:links,[sync]:landmarks,'rpg-specialist':{test:'source'},'crafting-designer':{test:'reservation'},
         'mmorpg-specialist':{test:'committed'},'online-services-engineer':{test:'restart'},'multiplayer-engineer':{test:'restore'} }[thisRole];
       return {complete:true,message:{role:'assistant',content:format ? JSON.stringify(reply) : 'A small test.'}};
     }};
@@ -194,11 +194,11 @@ async function makeStudio(t) {
     await runner.stop();
     assert.ok(await worker.tick());
     assert.equal(jobs.length,expectedCalls);
-    const packet=jobs.shift();
+    const [packet,...retries]=jobs.splice(0);
     const row=missions.consultations.thread(project,role,1).messages.find(m=>m.id===id);
     assert.equal(row.run_state,'completed',row.last_error);
     if(expectedCalls)assert.ok(packet.messages[0].content.includes(roleSkill(role).steps[0]));
-    return {packet,row};
+    return {packet,row,retries};
   }
   return {store,project,ask};
 }
@@ -256,6 +256,8 @@ test('review and change the inferred values in a narrow Studio without dispatchi
         if (req.method()!=='GET' || new URL(req.url()).origin!==origin) requests.push(req.url());
       });
       const checks=[
+        ['level-designer',attemptQuestion,'variant','4',/10 percentage points lower/u,0],
+        ['audience-researcher',attemptQuestion,'variantTotal','8',/70 percentage points higher/u,0],
         [editor,question,'change','-5',/81 now and frame 76/u],
         [sync,syncQuestion,'frames','105 195',/line up/u],
         [delivery,deliveryQuestion,'file','10 10 10',/In playback, the offset moves in one direction/u,0],
@@ -276,6 +278,32 @@ test('review and change the inferred values in a narrow Studio without dispatchi
         assert.ok(row.answer.includes(await result.locator('strong').innerText()));
         const value=sheet.locator(`[name="${field}"]`);
         assert.equal(await value.inputValue(),JSON.parse(row.skill_inputs)[field]);
+        if (attemptRoles.includes(role)) {
+          const trial=sheet.locator('[data-check-examples]');
+          await trial.locator('summary').tap();
+          const choices=trial.locator('button');
+          await choices.first().tap();
+          assert.match(await trial.getByRole('status').innerText(),/Your values/u);
+          assert.equal(await value.inputValue(),JSON.parse(row.skill_inputs)[field]);
+          await sheet.getByRole('button',{name:'Clear fields'}).tap();
+          const expected=['10 percentage points higher','same observed rate','20 percentage points lower','20 percentage points higher'];
+          assert.equal(await choices.count(),expected.length);
+          for(const [i,phrase]of expected.entries()){
+            await choices.nth(i).tap();
+            assert.ok((await result.innerText()).includes(phrase));
+          }
+          await value.fill('17');
+          await choices.first().tap();
+          assert.equal(await value.inputValue(),'17');
+          assert.equal(await result.textContent(),'');
+          await page.getByRole('button',{name:'Check or change these numbers'}).tap();
+          assert.equal(await value.inputValue(),JSON.parse(row.skill_inputs)[field]);
+          for(const width of [320,375,768,1280]){
+            await page.setViewportSize({width,height:812});
+            assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+          }
+          await page.setViewportSize({width:375,height:812});
+        }
         if (role===delivery) {
           const examples=sheet.locator('[data-check-examples]');
           await examples.locator('summary').tap();
@@ -740,4 +768,102 @@ test('the audio example uses the reported differences and keeps both taps in the
   assert.deepEqual(start(cueComparison([70001,-70001,1]),0,70),high);
   for (const [values,scale] of [[[1,2],1],[[0,,2],1],[[0,0,NaN],1],[[0,1.1,2],1],[[1,-400001,0],1],[[0,0,80001],5],[[0,0,0],-1]])
     assert.throws(()=>cueComparison(values,scale),RangeError);
+});
+
+const attemptRoles=['level-designer','player-researcher','playability-specialist','onboarding-designer','audience-researcher','marketing-audience-lead'];
+const attemptQuestion='Compare first attempts. Original 3 of 10. Variant 8 of 20.';
+test('first attempts compare exact shares across different groups, including measured zeros',()=>{
+  const help=new Set();
+  for(const role of attemptRoles) {
+    const sheet=checkSheet(role);
+    assert.equal(sheet.title,'Compare first attempts');
+    help.add(sheet.help);
+    const basic=measure(role);
+    assert.equal(basic.headline,'The variant was 10 percentage points higher.');
+    assert.equal(basic.basis,'Original · 3 of 10 (30%) / Variant · 8 of 20 (40%)');
+    assert.match(basic.note,/cannot establish a cause/u);
+    for(const [i,pattern] of [/10 percentage points higher/,/same observed rate/,/20 percentage points lower/,/20 percentage points higher/].entries())
+      assert.match(measureSkill(role,sheet.examples.sets[i][1]).headline,pattern);
+  }
+  assert.equal(help.size,attemptRoles.length);
+  const id=attemptRoles[0];
+  assert.equal(measure(id,{original:'1',originalTotal:'2',variant:'49',variantTotal:'100'}).headline,
+    'The variant was 1 percentage point lower.');
+  assert.match(measure(id,{original:'8',originalTotal:'12',variant:'5',variantTotal:'10'}).headline,/16.67 percentage points lower/);
+  assert.match(measure(id,{original:'1,001',originalTotal:'1,001'}).basis,/100%/);
+  const big={original:'999999999997',originalTotal:'999999999998',variant:'999999999998',variantTotal:'999999999999'};
+  const small=measure(id,big);
+  assert.match(small.basis,/over 99.99%/);
+  assert.match(small.headline,/less than 0.01 percentage points higher/);
+  for(const patch of [{originalTotal:'0'},{original:'11'},{original:'3.0'},{variant:'-5'},
+    {variant:'021,'},{variant:'0%'},{original:''},{originalTotal:' '},{variantTotal:'0'},
+    {variant:'21'},{variant:'4 of 5'},{variantTotal:'1234567890123'},{name:'someone'}])
+    assert.throws(()=>measure(id,patch),RangeError);
+});
+
+test('counting requires two labelled groups and consumes no prose, targets or extra question',()=>{
+  const id='player-researcher';
+  const check=firstAttemptRequest(id,'Compare first attempts;\nVariant: 13 of 20; Original: 12 of 20.');
+  assert.match(check.answer,/5 percentage points higher/);
+  assert.equal(check.values.variant,'13');
+  for(const q of ['Compare first attempts. Original 3 of 10.',attemptQuestion+' Also draft a newsletter.',
+    'Only count the goals. Original 3 of 10. Variant 8 of 20.',attemptQuestion+' Keep it short.',
+    'Compare first attempts. Original 3 of 10. Original 5 of 15.',
+    'Compare first attempts. Original 3 of 10. Variant target 8 of 20.',
+    'Compare first attempts. Original 3 of 10. Variant 8 of 20 viewers.'])
+    assert.equal(firstAttemptRequest(id,q),undefined,q);
+  assert.equal(firstAttemptRequest('editor',attemptQuestion),undefined);
+  for(const q of [attemptQuestion.replace('3 of 10','3 of 0'),attemptQuestion.replace('8 of 20','21 of 20'),
+    attemptQuestion.replace('3 of 10','-3 of 10')]) {
+    const invalid=firstAttemptRequest(id,q);
+    assert.ok(invalid.answer && !invalid.values);
+    assert.doesNotMatch(invalid.answer,/%/u);
+  }
+});
+
+test('only direct first messages save the two groups and no model gets the counts on that path', async t=>{
+  const {ask}=await makeStudio(t);
+  for(const id of attemptRoles) {
+    const {packet,row}=await ask(id,attemptQuestion,0);
+    assert.equal(packet,undefined);
+    assert.equal(row.shared_at,null);
+    assert.deepEqual(JSON.parse(row.skill_inputs),sample(id));
+    assert.equal(row.answer,firstAttemptRequest(id,attemptQuestion).answer);
+    const next=await ask(id,attemptQuestion);
+    assert.equal(next.row.skill_inputs,null);
+  }
+});
+
+test('the private model can pick the study, decline it or answer a follow-up normally',async t=>{
+  const question='I want viewers to distrust the messenger. How can we compare the two opening shots?';
+  const role='audience-researcher';
+  const {ask}=await makeStudio(t,'Meaning');
+  const {packet,row}=await ask(role,question);
+  assert.equal(packet.structured,true);
+  assert.deepEqual(packet.format.properties.focus.enum,['Meaning','Expectation','Answer separately']);
+  assert.match(row.answer,/What do you think is happening here\?/u);
+  assert.match(row.answer,/For the observer only.*distrust the messenger/u);
+  assert.equal(row.skill_inputs,null);
+  assert.equal(row.shared_at,null);
+  assert.equal((await ask(role,question)).packet.format,null);
+
+  const decline=await makeStudio(t,'Answer separately');
+  const ordinary=await decline.ask(role,question,2);
+  assert.equal(ordinary.row.answer,'A small test.');
+  assert.equal(ordinary.retries.length,1);
+  assert.equal(ordinary.retries[0].format,null);
+  assert.doesNotMatch(JSON.stringify(ordinary.retries[0].messages),/Answer separately/u);
+});
+
+test('observed rates agree with direct division for every pair of groups up to eighteen people',()=>{
+  for(let a=1;a<=18;a++)for(let b=1;b<=18;b++)for(let x=0;x<=a;x++)for(let y=0;y<=b;y++){
+    const {headline}=measureSkill('level-designer',{original:String(x),originalTotal:String(a),variant:String(y),variantTotal:String(b)});
+    const diff=100*y/b-100*x/a;
+    if(Math.abs(diff)<1e-10)assert.match(headline,/same observed rate/u);
+    else{
+      const result=/^The variant was ([0-9.]+) percentage points? (higher|lower)\.$/u.exec(headline);
+      assert.equal(result[2],diff>0?'higher':'lower');
+      assert.ok(Math.abs(Number(result[1])-Math.abs(diff))<=.00500000001);
+    }
+  }
 });

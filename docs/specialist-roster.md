@@ -181,6 +181,35 @@ For a matching investigation, the specialist can choose one measurement to start
 
 For a heavy lift, compare intended contact with the blocked pose. Mark a single contact through preparation, weight transfer and the settled hold. Repeat for the opposite foot and the load. For an expensive import, keep the build, view and device constant. On a copy change one import setting. Compare measured texture bytes, geometry bytes and submitted draw calls. Leave unmeasured cells blank. The worksheet never estimates savings from download size. Ask *How much VRAM could I save by halving texture dimensions?* Studio distinguishes base pixel count from measured memory. [Microsoft’s block compression diagrams](https://learn.microsoft.com/en-us/windows/win32/direct3d10/d3d10-graphics-programming-guide-resources-block-compression) show why the smallest mip levels can still occupy a whole block.
 
+### Comparing first attempts in a game or film
+
+Open **Team**, choose a specialist and expand **Compare first attempts**. Try **More hits, lower rate**. Four people out of five succeeded in the original. Six out of ten succeeded in the variant. The second group had more successes and a rate 20 percentage points lower. Choose **Clear fields** before entering your own counts. A blank means unknown. Zero successes is valid when somebody tried.
+
+| Ask | Decide what counts before the test |
+| --- | --- |
+| Level Designer | Who takes the intended first turn from the same approach? |
+| Player Researcher | Who performs a specific action before you ask about it? Record comments separately. |
+| Playability Specialist | Who discovers the move unaided? Keep hinted execution separate. |
+| Onboarding Designer | Who applies the lesson on a first try somewhere new? |
+| Audience Researcher | After one cut, who mentions the intended detail in answer to an open question? |
+| Marketing & Audience Lead | After one private viewing, who describes the demonstrated activity? Leave proposed features out of the pitch. |
+
+For a film, try *What do you think happened?* before naming a suspect. For a game, give a goal that leaves the route open. [Moderated testing guidance](https://www.gov.uk/service-manual/user-research/using-moderated-usability-testing) explains how to avoid prompting the answer. For a comparison, change one thing, randomly assign fresh participants to each version and include everyone who tried. The [guide to comparative studies](https://www.gov.uk/guidance/ab-testing-comparative-studies) covers planning and interpreting a test. This worksheet reports the observed difference. It cannot establish the cause or predict sales.
+
+The worksheet runs locally. Editing it changes no messages. To save a comparison in a private conversation, start with this exact form and replace the four numbers.
+
+> Compare first attempts. Original 3 of 10. Variant 8 of 20.
+
+In a new conversation with a local specialist and no brief, guides, decisions or reply limit, Studio handles that form without asking the model. Use **Check or change these numbers** on the saved reply to try a different count. Extra requests and follow-ups use the normal conversation.
+
+A specialist can choose a specific test or answer separately. In a film about trust, *What do you think is happening here?* leaves the character out of the viewer’s question. Keep the intended reading in your own observer notes. Count who actually expresses trust. Simply remembering a character’s name measures something else.
+
+If you only have the same returning players for two labels, ask the Player Researcher how to compare them. Record each person’s performance on both, vary the order and look for practice effects. [Experimental design guidance](https://opentextbc.ca/researchmethods/chapter/experimental-design/) explains why order matters. For testing a move you already taught, ask the Playability Specialist about execution. Cue the move explicitly and count successful executions per player. Keep both kinds of evidence out of the first-attempt comparison.
+
+For a short English study question the specialist can choose a test, or decline it and answer normally. The model sees the entire proposed procedure. Studio supplies fixed wording for selected tests. It can also ask for one correction to an open answer with unsupported numbers. A target is a proposal. For a simple first-attempt study with no numbers, a labeled test plan can replace a second unsupported claim. These checks recognize certain patterns. Verify observations against your own records.
+
+For an announcement, separate the recorded moment from any proposed feature. Try *We filmed a baker slicing a loaf. A parade is in the pitch deck. What exactly would you show in our announcement clip?* The Marketing & Audience Lead can choose an emphasis while Studio keeps the demonstration to the recorded action. A private invitation for early drawings without footage can use the stated medium and genre. Neither response verifies the files or releases anything.
+
 ### Rehearsing a lost reply
 
 In **Team**, open a private conversation with one of these three specialists. You can run the exercise by hand without a model. Expand the worksheet above the conversation, enter the numbers and choose **Calculate**. Try the specialist’s own **Try it** question to get a suggested starting check with a local model.

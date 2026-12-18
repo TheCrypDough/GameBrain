@@ -10,6 +10,18 @@ export function assignmentAdvice(role, question) {
   if(!question)return;
   if(role==='makeup-designer' && question.split(/[.!?;\n]/u).some(line=>image.test(line) && unavailable.test(line)))
     return 'For a photo-free record, agree with the performer on access and retention. Use a private blank chart with a scene and story day. Record materials, placement on the performer’s own left or right, two landmarks, measurements and changes. Check the chart with the performer. Do not ask for a capture or an upload.';
+  if((role==='audience-researcher'||role==='player-researcher') &&
+    /\b(?:leading|biased|loaded)\s+(?:interview )?question\b/iu.test(question) &&
+    /\b(?:lesson|teaching|training|counterexample|bad (?:example|interview\w*))\b/iu.test(question)&&
+    !/\b(?:avoid|fix|remove|neutral|rewrite|without|prevent|do not)\b/iu.test(question))
+    return 'For a lesson on poor interviewing, make the requested flaw visible in the example. A leading question suggests a preferred answer, such as asking whether a scene was brilliant. Give the requested question to put to a viewer or player. Avoid a survey plan or a question about interviewing. Keep any critique or rewrite to what was requested.';
+  if(role==='level-designer' && /\b(?:sounds?|soundscape\w*|ambien(?:t|ce)|audio|acoustic\w*)\b/iu.test(question)&&
+      /\b(?:ideas?|possibilities|suggestions?|directions?|concepts?)\b/iu.test(question)&&
+      !/\b(?:test\w*|compare|check|measure|verify|prove|record|evaluate|fix|improve|feedback|evidence)\b/iu.test(question))
+    return 'Suggest distinct sounds the creator could place in this space. Give each a source, a position and a change the player can hear. Preserve intentional effects and the requested count. Leave out tests, route corrections and claims about what players did.';
+  if(role==='level-designer' && /\b(?:want|meant|designed|supposed|intend\w*)\b[^.!?]{0,75}\bto (?:mislead|fool|draw|lure|deceive|trick|distract|confuse|hide|misdirect|tempt)\b/iu.test(question)&&
+      !/\b(?:don['’]t|do not|never|no longer|unwanted|instead|stop|avoid|fix|remove)\b/iu.test(question))
+    return 'Preserve the requested misdirection. Give the requested creative detail directly. When asked for one placement and one change, name one precise location and describe only one effect on the specified source. No added voices, props or changes to lighting. Do not solve the decoy, run a navigation test or invent results.';
   if(!related.has(role))return;
   if(naming.test(question) || rename.test(question))
     return 'Answer the naming request. Respect the requested count, order, theme and any other requested details. Leave intentional choices intact. Avoid unsolicited troubleshooting, claims about testing and invented audience reactions.';
