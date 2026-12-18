@@ -7372,6 +7372,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const clients=runner.subscriptionClients?.() ?? [];
             return page(response,providerPage(project,{
               clients:clients.length?clients:subscriptionRegistry([]).status(),
+              replies:clients.some(client=>client.models.length)?conversation.subscriptionReplies(projectId):undefined,
               available:runner.specialistModelOptions?.()??[],routing:conversation.routing(projectId),
               requiresChoice:runner.needsRoleModel || !runner.localTextConfigured,review,saved
             }));

@@ -157,6 +157,23 @@ export function createSpecialistConversations(db, write, { project, scope, creat
       project(projectId);
       return modelRouting(projectId, db);
     },
+    // This history belongs to the private project. A task's assignment or a
+    // completed local calculation alone says nothing about provider access.
+    subscriptionReplies(projectId) {
+      project(projectId);
+      const rows=db.prepare(`SELECT digest, missionId, taskId, answered FROM (
+        SELECT j.input ->> '$.digest' AS digest, m.id AS missionId, t.id AS taskId, r.updated_at AS answered,
+          row_number() OVER (PARTITION BY j.input ->> '$.digest' ORDER BY r.updated_at DESC, t.id) AS ordinal
+        FROM mission m JOIN mission_task t ON t.mission_id=m.id AND t.action='plan'
+        JOIN mission_run r ON r.task_id=t.id AND r.state='completed'
+        -- Let SQLite look up each delivery by ID after narrowing to this project.
+        CROSS JOIN local_job j ON j.id=r.delivery_id AND j.task_id=t.id AND j.status='completed' AND j.provider='ollama'
+        WHERE m.project_id=? AND json_type(j.result,'$.subscriptionReply')='true'
+          AND j.input ->> '$.provider' IN ('codex','claude','antigravity')
+          AND j.input ->> '$.digest'=t.input ->> '$.specialistModel.digest'
+      ) WHERE ordinal=1`).all(projectId);
+      return new Map(rows.map(({digest,...detail})=>[digest,detail]));
+    },
     assignModels(projectId, review, model, stamp) {
       return write(() => {
         project(projectId);

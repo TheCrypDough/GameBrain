@@ -138,13 +138,26 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (online && (!selected || selected.provider!==input.provider || selected.model!==input.model || selected.digest!==input.digest))
       throw new ProviderError('changed');
     if (!selected) throw new Error('The approved local model is unavailable on this Studio host.');
-    const { provider, model, installedDigest } = selected;
-    let submitted = false;
-    const complete = online ? async request => {
+    if (!online) return answerJob(job, selected);
+
+    // Some approved jobs use only a local calculation. Keep those out of
+    // provider history, even though the task pins a subscription model.
+    let submitted = false, returned = false;
+    const result = await answerJob(job, { ...selected, async complete(request) {
       if (submitted) throw new ProviderError('repeat');
       submitted = true;
-      return selected.complete(request);
-    } : selected.complete;
+      const reply = await selected.complete(request);
+      returned = true;
+      return reply;
+    } });
+    if (!returned || result.status !== 'completed') return result;
+    return { ...result, data:{ ...result.data, subscriptionReply:true } };
+  }
+
+  async function answerJob(job, selected) {
+    const input = job.input;
+    const art = input.artInspection;
+    const { provider, model, installedDigest, complete } = selected;
     const assignment = roles.find(item => item.id === input.agentId && item.actions.includes(job.action));
     if (!assignment || (input.provider ?? 'ollama') !== provider || input.model !== model || input.digest !== await installedDigest()) {
       throw new Error('The approved local model or assignment changed. Draft a new mission with the current specialist.');

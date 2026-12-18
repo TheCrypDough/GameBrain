@@ -14,21 +14,36 @@ export function clientAssignments({selected}) {
   return labels.length?Object.fromEntries(labels):undefined;
 }
 
-function badge(client,base,e) {
+function modelHistory(models,replies,base,e,utcTime) {
+  const links=models.map(({model,digest})=>{
+    const reply=replies.get(digest);
+    if(!reply)return {model};
+    const href=base+'/missions/'+encodeURIComponent(reply.missionId)+'#task-'+encodeURIComponent(reply.taskId);
+    return {model,when:reply.answered,link:`<a href="${e(href)}" aria-label="View reply from ${e(model)}">View reply</a>`};
+  });
+  const last=links.filter(x=>x.link).sort((a,b)=>b.when-a.when)[0];
+  const status=last?`<div class="provider-history"><strong>Last confirmed reply</strong>
+      <code>${e(last.model)}</code>${utcTime(new Date(last.when).toISOString())}${last.link}</div>`:
+    '<p class="muted">No confirmed reply in this project yet.</p>';
+  return status+`<details><summary>Available models</summary><ul>${links.map(({model,link})=>
+      `<li><code>${e(model)}</code> · ${link??'No confirmed reply'}</li>`).join('')}</ul></details>`;
+}
+
+function badge(client,base,e,utcTime,replies) {
   const {kind,name,version,code,login,url,models}=client;
   return `<article class="panel client" id="client-${kind}">
     <div class="row"><h3>${e(name)}</h3>
       <strong class="provider-state${code==='ready'?' ready':''}">${stateText[code]??'Check client'}</strong></div>
     ${code==='ready'?`<p>${models.length} ${models.length===1?'model':'models'} · v${e(version)}</p>
-      <details><summary>Available models</summary><ul>${models.map(m=>`<li><code>${e(m.model)}</code></li>`).join('')}</ul></details>`
+      ${modelHistory(models,replies,base,e,utcTime)}`
       :`<p>${code==='off'?'Enable this client on the Studio host to check its sign-in.':e(messages[code]??'Check the client on this host.')}</p>
-        <p><a href="${url}" rel="noreferrer">Set up on the host ↗</a> · <code>${e(login)}</code></p>`}
+        <p><a href="${url}" rel="noreferrer">Set up on the host ↗</a> · ${client.inWsl?'In WSL · ':''}<code>${e(login)}</code></p>`}
     ${code!=='off'?`<form method="post" action="${base}/providers/refresh"><input type="hidden" name="provider" value="${kind}">
       <button class="quiet" aria-label="Refresh ${e(name)}">Refresh models</button></form>`:''}
   </article>`;
 }
 
-export function providerContent(project,{clients,available,routing,requiresChoice,review,saved},nameOf,e) {
+export function providerContent(project,{clients,available,routing,requiresChoice,review,saved,replies=new Map()},nameOf,e,utcTime) {
   const base='/studio/projects/'+project.id;
   const {selected,stamp}=routing;
   const online=clients.some(c=>c.models.length);
@@ -83,16 +98,20 @@ export function providerContent(project,{clients,available,routing,requiresChoic
       <p>${selected.size?`${onlineCount} on subscriptions · ${selected.size-onlineCount} on selected local models · `:''}${allRoles.length-selected.size} ${selected.size?'':'roles '}${requiresChoice?'unassigned':'on Studio default'}</p>
     </header>
     <div class="provider-strip">${clients.map(({kind,code,models})=>`<a href="#client-${kind}"><strong>${shortName[kind]}</strong>
-      <span class="provider-state${code==='ready'?' ready':''}">${code==='ready'?models.length+(models.length===1?' model':' models'):stateText[code]??'Check client'}</span></a>`).join('')}</div>
+      <span class="provider-state${code==='ready'?' ready':''}">${code==='ready'?models.length+(models.length===1?' model':' models'):stateText[code]??'Check client'}</span>
+      ${code==='ready'?`<span class="provider-proof">${models.some(m=>replies.has(m.digest))?'Has replied':'No reply yet'}</span>`:''}</a>`).join('')}</div>
     ${saved?'<p role="status" class="provider-saved">Assignments saved for new tasks. Existing missions are unchanged.</p>':''}
     <div class="provider-grid">${action}
       <section class="panel" id="assignments"><h2>Current assignments</h2>
         <p>Open a team to change one role.</p>${assignments}</section>
     <section class="provider-clients"><h2>Accounts on the Studio host</h2>
       <p>Sign in through the official clients. Refreshing models sends no question.</p>
-      <div class="provider-cards">${clients.map(c=>badge(c,base,e)).join('')}</div>
+      <p class="muted">View the last Plan reply recorded for each model in this project. Local calculations and older tasks without a provider record are excluded.</p>
+      <div class="provider-cards">${clients.map(c=>badge(c,base,e,utcTime,replies)).join('')}</div>
+      ${clients.some(c=>c.kind==='antigravity'&&c.code==='ready')?'<p>Check which Google account is active before sending. Antigravity may report the same sign-in status after an account switch.</p>':''}
       ${clients.some(c=>c.code==='off')?`<details><summary>Enable clients on this computer</summary>
-        <p>Start with <code>npm run start:subscriptions</code> in the GameBrain folder. To limit which clients Studio checks, set <code>GAMEBRAIN_SUBSCRIPTIONS</code> to a list such as <code>codex,claude</code> on the host.</p></details>`:''}
+        <p>In the GameBrain folder, use <code>npm run start:subscriptions</code> on Linux or <code>npm.cmd run start:subscriptions</code> in Windows PowerShell. To limit which clients Studio checks, set <code>GAMEBRAIN_SUBSCRIPTIONS</code> to a list such as <code>codex,claude</code> on the host.</p>
+        <p>If Claude Code is installed in Ubuntu on Windows, use <code>npm.cmd run start:subscriptions -- --claude-wsl=Ubuntu</code> and sign in to Claude Code inside Ubuntu.</p></details>`:''}
       <p>${online?privacy+' ':''}GameBrain never asks for your provider passwords or API keys. If a client goes offline, its assignments stop. Review any enabled extra usage in the official account settings.</p>
       <p class="muted">Each supported Plan task can send one text request. Second opinions, panel reviews, file inspections and the review council need local models. Builds and publishing keep their own workflows.</p>
     </section>

@@ -7830,7 +7830,7 @@ function specialistModelName({ provider, model }) {
 }
 
 export function providerPage(project,context) {
-  return layout('Providers & models',providerContent(project,context,specialistModelName,e),'studio');
+  return layout('Providers & models',providerContent(project,context,specialistModelName,e,utcTime),'studio');
 }
 
 function specialistModelPanel(path, selection) {

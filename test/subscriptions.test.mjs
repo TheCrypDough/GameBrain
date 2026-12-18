@@ -148,6 +148,16 @@ test('native clients are opt-in and their child environment excludes API billing
   }
 });
 
+test('the account view identifies a WSL client without exposing the workstation profile',async()=>{
+  const registry=subscriptionRegistry([{kind:'claude',wsl:{distro:'Ubuntu',user:'vaultuser',file:'/home/vaultuser/.local/bin/claude'}}],
+    async()=>{throw new ProviderError('login')});
+  await registry.refresh();
+  const info=registry.status();
+  assert.equal(info.find(c=>c.kind==='claude').inWsl,true);
+  assert.doesNotMatch(json(info),/vaultuser|Ubuntu|\.local/u);
+  assert.equal(info.find(c=>c.kind==='codex').inWsl,undefined);
+});
+
 test('account checks are independent, skip hidden models, expose no account details and never generate text',async()=>{
   const {registry,state,questions}=lab();
   await registry.refresh();
@@ -220,11 +230,11 @@ test('each CLI gets one text request on stdin and rejects errors, tools and chan
   }
 });
 
-async function studio(t,{backend,media='film'}={}) {
+async function studio(t,{backend,media='film',database=':memory:'}={}) {
   const workspace=await realpath(await mkdtemp(join(tmpdir(),'gb-provider-check-')));
   const {registry,state,questions}=lab();
   await registry.refresh();
-  const store=openStudio(':memory:');
+  const store=openStudio(database);
   const {missions}=store;
   const conversations=missions.consultations;
   const localText=createLocalTextRunner({jobs:store.ollamaJobs,subscriptions:registry,backend});
@@ -318,8 +328,99 @@ test('Studio checks permissions and pins individual and team choices to the righ
   assert.equal(questions.length,0);
 });
 
+test('only an accepted model reply gives this project a link to the exact task', async t=>{
+  const {get,save,send,question,choose,writer,base,page,one,two,conversations,tick,state,questions,registry,store}=await studio(t);
+  const read=async (path=page)=>(await send(path)).text();
+  const empty=async (path=page)=>{
+    const html=await read(path);
+    assert.match(html,/No confirmed reply in this project/u);
+    assert.doesNotMatch(html,/Last confirmed reply|View reply|Has replied/u);
+  };
+  await empty();
+  const path=base+'/team/player-researcher';
+  await choose(path,'codex');
+  const sum='Compare first attempts. Original 12 of 20. Variant 13 of 20.';
+  await save(path,question('codex',sum));
+  await tick();
+  const last=role=>conversations.thread(one,role,1).messages.at(-1);
+  assert.match(last('player-researcher').answer,/5 percentage points higher/u);
+  assert.equal(questions.length,0);
+  await empty();
+
+  const model=get('codex');
+  await choose(writer,'codex');
+  const ask='What happens if a passenger is found on the launch?';
+  await save(writer,question('codex',ask));
+  await choose(writer,'claude');
+  await empty();
+  await tick();
+  const first=last('screenwriter');
+  const task=store.missions.details(one,first.mission_id).tasks[0];
+  const href=base+'/missions/'+first.mission_id+'#task-'+task.id;
+  const html=await read();
+  assert.ok(html.includes('href="'+href+'"'));
+  assert.match(html,/Last confirmed reply[^]+gpt-6\.1-sol[^]+UTC/u);
+  assert.match(html,/gpt-other<\/code> · No confirmed reply/u);
+  for(const text of [ask,model.digest,first.answer,'test@example.invalid']) assert.ok(!html.includes(text));
+  await empty('/studio/projects/'+two+'/providers');
+
+  const original=state.account;
+  state.account='elsewhere@example.invalid';
+  await registry.refresh('codex');
+  await empty();
+  state.account=original;
+  await registry.refresh('codex');
+  assert.ok((await read()).includes(href));
+  const originalVersion=state.version;
+  state.version='1.7.0';
+  await registry.refresh('codex');
+  await empty();
+  state.version=originalVersion;
+  await registry.refresh('codex');
+  assert.ok((await read()).includes(href));
+  assert.equal(questions.length,1);
+  await choose(writer,'codex');
+  await save(writer,question('codex','How does the lead character notice a stowaway?'));
+  await tick();
+  const later=last('screenwriter');
+  const updated=await read();
+  assert.ok(!updated.includes(href));
+  assert.ok(updated.includes('/missions/'+later.mission_id+'#task-'));
+  assert.equal(questions.length,2);
+});
+
+test('the last provider reply survives reopening the database with only task references and time in the history',async t=>{
+  const root=await realpath(await mkdtemp(join(tmpdir(),'gb-provider-history-')));
+  const database=join(root,'studio.sqlite');
+  try {
+    let one,two,expected;
+    await t.test('finish a real project task with the simulated Gemini client',async run=>{
+      const s=await studio(run,{database});
+      ({one,two}=s);
+      await s.choose(s.writer,'antigravity');
+      await s.save(s.writer,s.question('antigravity','How can the audience tell this launch is empty?'));
+      await s.tick();
+      const replies=s.conversations.subscriptionReplies(one);
+      assert.equal(replies.size,1);
+      expected=replies.get(s.get('antigravity').digest);
+      assert.deepEqual(Object.keys(expected).sort(),['answered','missionId','taskId']);
+      assert.ok(Number.isSafeInteger(expected.answered));
+    });
+    const store=openStudio(database);
+    try {
+      const {registry,questions}=lab();
+      await registry.refresh();
+      const same=registry.options().find(item=>item.provider==='antigravity');
+      const history=store.missions.consultations.subscriptionReplies(one);
+      assert.deepEqual(history.get(same.digest),expected);
+      assert.equal(store.missions.consultations.subscriptionReplies(two).size,0);
+      assert.equal(questions.length,0);
+    } finally { store.close(); }
+  } finally { await rm(root,{recursive:true,force:true,maxRetries:3}); }
+});
+
 test('a producer, creative director and studio lead exchange text across three pinned clients and leave the decision to the creator',async t=>{
-  const {base,one,choose,tick,questions,scopeId,missions,store,state,workspace}=await studio(t);
+  const {base,one,choose,tick,questions,scopeId,missions,store,state,workspace,page,send}=await studio(t);
   const routes=['claude','antigravity','codex'];
   for (const [index,role] of leadReviewTeam.entries()) await choose(base+'/team/'+role.guideRoleId,routes[index]);
   const briefId=store.postBrief(one,{id:randomUUID(),brief:'Make the missing passenger clear before the boat lands.'});
@@ -346,6 +447,10 @@ test('a producer, creative director and studio lead exchange text across three p
   const last=decision.tasks.at(-1);
   assert.equal(JSON.parse(last.lead_proposal).options.length,2);
   assert.deepEqual(JSON.parse(last.proposal_missions),{});
+  const models=await (await send(page)).text();
+  assert.equal(models.match(/Last confirmed reply/gu)?.length,3);
+  for(const task of decision.tasks) assert.ok(models.includes('/missions/'+review+'#task-'+task.id));
+  for(const text of replies) assert.ok(!models.includes(text));
 });
 
 test('Canvas can ask a named game crew with subscriptions alone and flags an unassigned role before dispatch',async t=>{
@@ -405,7 +510,7 @@ test('a local game crew can delegate one role to a subscription without automati
 });
 
 test('a rejected claim of execution never triggers a second subscription turn',async t=>{
-  const {one,base,choose,question,save,tick,conversations,questions,state}=await studio(t);
+  const {one,base,choose,question,save,tick,conversations,questions,state,send,page}=await studio(t);
   for(const [kind,role] of [['codex','test-engineer'],['claude','accessibility-qa-specialist'],['antigravity','audio-mixer']]){
     const target=base+'/team/'+role;
     await choose(target,kind);
@@ -420,6 +525,7 @@ test('a rejected claim of execution never triggers a second subscription turn',a
     assert.ok(!last.answer.includes(state.reply));
     assert.equal(questions.length,before+1);
     assert.equal(questions.at(-1).kind,kind);
+    assert.doesNotMatch(await (await send(page)).text(),/View reply|Last confirmed reply/u);
   }
 });
 
@@ -520,6 +626,21 @@ test('an owner can review a department and pick a different model for a single r
   await tick();
   await ui.reload();
   assert.match(await ui.locator('body').innerText(),/Assigned to Claude Code/u);
+  await ui.goto(origin+page+'#client-claude');
+  const client=ui.locator('#client-claude');
+  assert.match(await ui.locator('.provider-strip a[href="#client-claude"]').innerText(),/Has replied/u);
+  assert.match(await ui.locator('.provider-strip a[href="#client-codex"]').innerText(),/No reply yet/u);
+  for(const width of [320,375,768,1280]){
+    await ui.setViewportSize({width,height:812});await fits();
+    assert.equal(await client.locator('.provider-history time').count(),1);
+    assert.match(await client.innerText(),/Last confirmed reply[^]*claude-sonnet-example/u);
+  }
+  await ui.setViewportSize({width:375,height:812});
+  await client.locator('.provider-history a').tap();
+  await ui.waitForURL(url=>url.pathname.startsWith(base+'/missions/')&&url.hash.startsWith('#task-'));
+  const anchor=new URL(ui.url()).hash;
+  await ui.locator(anchor).waitFor();
+  assert.match(await ui.locator(anchor).innerText(),/latch to click/u);
   await ui.goto(origin+base+'/team');
   assert.match(await ui.locator('[data-person="screenwriter"]').textContent(),/Claude Code/u);
   assert.match(await ui.locator('.tr-disclosure').last().textContent(),/subscription models/u);
