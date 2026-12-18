@@ -11,6 +11,7 @@ import { provisionalTransfer } from '../src/skill-handoff.mjs';
 import { choiceReview } from '../src/skill-choices.mjs';
 import { draftReview } from '../src/skill-drafts.mjs';
 import { releaseGuard } from '../src/skill-release.mjs';
+import { contributionReview } from '../src/skill-contributions.mjs';
 import { sourceReview } from '../src/skill-sources.mjs';
 import { findSpecialist, specialistConsultant } from '../src/specialist-roster.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -612,6 +613,15 @@ test('short public replies and release follow-ups keep their own context',()=>{
   const other=releaseGuard(lead,'The release is on hold. How should we index our four private translations?');
   assert.equal(other.format,undefined);
   assert.equal(other.check('Group by language and name the common revision.'),undefined);
+  for(const bad of ['This trailer is finished and approved for private use.','The creator signed off.', 'The project lead must authorize the file.'])
+    assert.ok(other.check(bad),bad);
+  for(const valid of ['If the owner approved this cut, verify playback.','Wait until the revision is approved.','Ask whether the owner has signed off.'])
+    assert.equal(other.check(valid),undefined,valid);
+  const oneApproved=releaseGuard(lead,'An approved poster comes with the movie. Can we add a trailer?',undefined,{history:[{}]});
+  assert.ok(oneApproved.check('The trailer is approved. Verify the artwork.'));
+  assert.ok(oneApproved.check('Verify the artwork, but the trailer was approved.'));
+  assert.ok(oneApproved.check('The trailer is approved after a quick QA check.'));
+  assert.equal(oneApproved.check('Check if the creator has approved the trailer.'),undefined);
   const advice={guidance:'Keep the dialogue short.'};
   assert.equal(releaseGuard(findSpecialist('screenwriter'),q,advice),advice);
 });
@@ -627,6 +637,210 @@ test('a problem that still happens never creates an extra image for release revi
     'What size should our public thumbnails be?', 'Which bitrate should the public trailer use?']){
     assert.equal(releaseGuard(role,q).format,undefined,q);
   }
+});
+
+test('a text specialist can propose the evidence to collect without claiming a run',async t=>{
+  const {calls,ask,thread}=await room(t);
+  const id='accessibility-qa-specialist';
+  const q='The region selector jumps to the wrong day. What would you contribute?';
+  const falseResult='I **tested** the region selector. It works on screen readers now.';
+  const proposal='Start at the same day on a fresh profile. Switch the region and record the first changed focus target. Repeat with a screen reader and note whether focus recovers.';
+  const reply=await ask(id,q,falseResult,proposal);
+  assert.equal(reply.answer,proposal);
+  assert.equal(calls.length,2);
+  assert.match(calls[0].messages[0].content,/Reproduce the barrier/u);
+  assert.doesNotMatch(calls[0].messages[0].content,/Propose an alternative way/u);
+  assert.match(calls[1].messages[0].content,/Give a proposal only/u);
+  assert.ok(!JSON.stringify(calls[1]).includes(falseResult));
+  assert.ok(!JSON.stringify(thread(id)).includes(falseResult));
+  assert.deepEqual(calls[0].messages[1],calls[1].messages[1]);
+  const designer='accessibility-specialist';
+  assert.equal((await ask(designer,q,'Show the selected day by combining a shape and a label.')).answer,'Show the selected day by combining a shape and a label.');
+  assert.match(calls[0].messages[0].content,/Propose an alternative way/u);
+  assert.doesNotMatch(calls[0].messages[0].content,/Reproduce the barrier/u);
+});
+
+test('two people can tackle the same signal loss without prescribing each other’s solution', async t=>{
+  const {ask,calls}=await room(t);
+  const off='Rumble is the only cue for a perfect landing. Some players turn it off. What would you do in your role?';
+  const qa='accessibility-qa-specialist';
+  const report=await ask(qa,off,'{"start":"timing"}');
+  assert.deepEqual(calls[0].format.properties.start.enum,['timing','information']);
+  assert.match(report.answer,/vibration on and off[^]+unaided attempt[^]+repeat[^]+earliest missed/u);
+  const design=await ask('accessibility-specialist',off,'{"start":"visual"}');
+  assert.match(design.answer,/instant[^]+shape[^]+next choice hidden/u);
+  assert.doesNotMatch(design.answer,/build, controller/u);
+  const focus='Closing a panel leaves the focus hidden. What would you do in your role with a keyboard and a controller?';
+  const menu=contributionReview(findSpecialist('ui-ux-accessibility-lead'),focus);
+  assert.match(menu.read('{"start":"recovery"}'),/Save the invoking item[^]+keyboard and controller[^]+Show focus/u);
+  assert.equal(menu.read('{"start":"recovery","tested":true}'),undefined);
+  const verify=contributionReview(findSpecialist(qa),focus);
+  assert.match(verify.read('{"start":"target"}'),/before opening[^]+dismissal[^]+keyboard and controller separately/u);
+  for(const q of [focus+' Give a checklist.',off+' The player is deaf.',off+' We cannot use audio.',off+' No sound.',off+' Give two options.'])
+    assert.equal(contributionReview(findSpecialist('accessibility-specialist'),q)?.format,undefined,q);
+});
+
+test('a named resource keeps its practice task when a new player also triggers the general study',async t=>{
+  const {ask,calls}=await room(t);
+  const q='A boost uses up the last fuel. New players try it again right away. What would you contribute?';
+  const reply=await ask('onboarding-designer',q,'{"start":"recognition"}');
+  assert.match(reply.answer,/fuel refill[^]+ready cue[^]+later obstacle[^]+unaided/u);
+  assert.deepEqual(calls[0].format.properties.start.enum,['discovery','recognition']);
+  assert.equal(calls.length,1);
+  const rule=await ask('gameplay-designer',q,'{"start":"cost"}');
+  assert.match(rule.answer,/fuel[^]+minimum[^]+spend nothing/u);
+  assert.doesNotMatch(rule.answer,/practice space|lesson prompt/u);
+});
+
+test('a depleted resource has a gameplay rule and a distinct opportunity to learn it',()=>{
+  const q='A spell drains the last mana. Beginners immediately try it again. What should change first in your role?';
+  const rules=contributionReview(findSpecialist('gameplay-designer'),q);
+  const learn=contributionReview(findSpecialist('onboarding-designer'),q);
+  assert.match(rules.read('{"start":"cost"}'),/mana[^]+accepted action[^]+empty cue[^]+spend nothing[^]+threshold/u);
+  assert.equal(rules.read('{"start":"discovery"}'),undefined);
+  assert.match(learn.read('{"start":"discovery"}'),/safe practice[^]+mana[^]+Remove the lesson prompt[^]+unaided/u);
+  assert.equal(learn.read('{"start":"recovery"}'),undefined);
+  for(const unrelated of ['There is a second resource for stamina.', 'It never refills.', 'This is a finite supply.', 'We need server validation.', 'Do not change the inputs.'])
+    assert.equal(contributionReview(findSpecialist('gameplay-designer'),q+' '+unrelated)?.format,undefined,unrelated);
+});
+
+test('role requests preserve drafts, evidence, custom forms and earlier checks',()=>{
+  const id=findSpecialist('test-engineer');
+  const q='Our last saved photo disappears after quitting. What would you contribute?';
+  const rule={guidance:'Retain the filename.',check:s=>s==='Discard it.'?'Keep it.':undefined,allowFirstCheck:false};
+  const check=contributionReview(id,q,rule);
+  assert.equal(check.allowFirstCheck,false);
+  assert.equal(check.check('Discard it.'),'Keep it.');
+  for(const s of ['I ran a check and found a repeatable failure.','We’ve verified the save.','It worked. Verified with invited guests.',
+    'New measurements were **observed** at frame 22.','I implemented the change.','I have already tested it.'])
+    assert.match(check.check(s),/Give a proposal only/u,s);
+  for(const s of ['I would try the saved file after quitting.','If I ran this on both targets, I would compare the filenames.','You said I tested it.',
+    'Ask the editor whether the saved file was verified on a phone.','The creator reported a failure. Retest the new version.'])
+    assert.equal(check.check(s),undefined,s);
+  const typed={...rule,format:{type:'object'}};
+  assert.equal(contributionReview(id,q,typed),typed);
+  for(const opt of [{limit:5},{guides:[{}]},{history:[{}]},{brief:'A different task'},{decisions:[{}]}])
+    assert.equal(contributionReview(id,q,rule,opt),rule);
+  for(const request of ['What did you test?','In your role, write a dialogue exchange.','From your role, give two options.',
+    'In your role, what is the first move? Answer in three words.'])
+    assert.equal(contributionReview(id,request,rule),rule);
+  assert.equal(contributionReview(findSpecialist('screenwriter'),q).check('I tested the camera, she says.'),undefined);
+});
+
+test('a missing date leaves the campaign and delivery questions with their own specialists',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const problem='Our teaser is ready but the playable build stops at the first jump on a portable console. There is no public launch date. What would you do first in your role?';
+  const producer='launch-producer', delivery='release-distribution-lead';
+  const promise='{"first":"Handheld","permission":"Approved for release"}';
+  const campaign=await ask(producer,problem,promise,'{"first":"Handheld"}');
+  assert.match(campaign.answer,/private and unscheduled[^]+QA retest[^]+handheld[^]+undated fallback/u);
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[0].format.properties.first.enum,['Film','Handheld']);
+  assert.match(calls[0].messages[0].content,/Own the campaign/u);
+  assert.ok(!JSON.stringify(calls[1]).includes(promise));
+  assert.ok(!JSON.stringify(thread(producer)).includes(promise));
+  const report=await ask(delivery,problem,'{"first":"Handheld"}');
+  assert.match(report.answer,/^Playable build ·[^]+handheld[^]+Teaser ·[^]+destination and audience/u);
+  assert.doesNotMatch(report.answer,/already approved|is approved|public sharing here/u);
+  assert.equal(calls.length,1);
+  assert.match(calls[0].messages[0].content,/Own delivery/u);
+
+  const role=findSpecialist(delivery);
+  const switched='The demo runs fine now on the handheld but our trailer freezes on a phone. No announcement has been made. How would you handle this?';
+  assert.match(releaseGuard(role,switched).read('{"first":"Film"}'),/^Trailer ·[^]+phone[^]+Demo ·[^]+handheld/u);
+  assert.match(releaseGuard(findSpecialist(producer),switched).read('{"first":"Film"}'),/editor[^]+trailer on the phone[^]+undated/u);
+  const fixed='Our poster is ready and the demo crash is fixed. What should we verify first without a public release date?';
+  for(const question of [switched,fixed]) {
+    const review=releaseGuard(role,question);
+    assert.ok(review.format);
+    assert.doesNotMatch(review.fallback,/is broken|still fails|still crashes/iu);
+    assert.equal(review.read('{"first":"Other"}'),undefined);
+    assert.equal(review.read('{"first":"Film","approved":true}'),undefined);
+    assert.ok(!review.read('Post a trailer now.'));
+  }
+  assert.match(releaseGuard(role,fixed).read('{"first":"Image"}'),/^Artwork ·[^]+credit[^]+Demo ·/u);
+  for(const unrelated of ['The trailer fails on Android but the demo works. How would you handle this?',
+    'Our trailer is ready and the demo is stuck. How would you debug the first load?',
+    'Our demo still hangs. What is next?','The trailer is ready and the demo crashes. Give two options for the next step.'])
+    assert.equal(releaseGuard(role,unrelated).format,undefined,unrelated);
+  for(const context of [{history:[{}]},{guides:[{}]},{decisions:[{}]},{brief:'The second pass'},{limit:18}])
+    assert.doesNotMatch(releaseGuard(role,problem,undefined,context).guidance,/Own delivery/u);
+  const prior={guidance:'Keep the maker’s draft.',check:()=>undefined,format:{type:'object'}};
+  assert.deepEqual(releaseGuard(role,problem,prior).format,prior.format);
+  assert.equal(releaseGuard(role,problem,prior).guidance,prior.guidance);
+  assert.doesNotMatch(releaseGuard(role,'The demo still hangs. What is next?').guidance,/Own delivery/u);
+});
+
+test('a file with a reported problem stays first even if either specialist picks the other asset',()=>{
+  const producer=findSpecialist('launch-producer'),lead=findSpecialist('release-distribution-lead');
+  for(const [request,pick,focus,second] of [
+    ['The film clip plays privately, but the web demo crashes at startup.', 'Film', /QA retest[^]+target browser/u,/editor/u],
+    ['Our poster has approval. Our Android demo stops responding after a tap.', 'Image', /QA retest[^]+Android device/u,/rights reviewer/u],
+    ['The trailer is broken on phones while the demo now runs on handhelds.', 'Handheld', /editor[^]+trailer on the phone/u,/QA retest/u],
+    ['We fixed the console demo and it no longer hangs. The trailer has no captions yet.', 'Console', /editor[^]+captions/u,/QA retest/u],
+    ['The Steam Deck demo freezes, but the teaser plays.', 'Film', /QA retest[^]+Steam Deck/u,/editor/u],
+    ['A handheld demo works. Our clip is missing subtitles.', 'Handheld', /editor[^]+subtitles/u,/QA retest/u]
+  ]){
+    for(const role of [producer,lead]){
+      const review=releaseGuard(role,request+' What is your next move?');
+      const reply=review.read(JSON.stringify({first:pick}));
+      for(const answer of [reply,review.fallback]){
+        assert.match(answer,focus,request);
+        assert.ok(answer.search(second)<0||answer.search(focus)<answer.search(second),request);
+        assert.doesNotMatch(answer,/still (?:fails|hangs|crashes)|is approved/u);
+        if(role===producer)assert.match(answer,/private and unscheduled[^]+undated fallback/u);
+        else assert.match(answer,/approval[^]+destination and audience/u);
+      }
+    }
+  }
+  const publicCase='Our playable preview freezes on the Steam Deck but the trailer looks fine. Which files can go on the public page?';
+  for(const role of [producer,lead]){
+    const review=releaseGuard(role,publicCase);
+    for(const answer of [review.read('{"first":"Film"}'),review.fallback]){
+      assert.match(answer,/Hold public sharing[^]+Handheld ·[^]+Film ·[^]+approval/u);
+    }
+  }
+});
+
+test('when a problem is fixed, conditional or shared, preserve the model’s ordering and check both items',()=>{
+  const lead=findSpecialist('release-distribution-lead');
+  for(const question of [
+    'The web demo no longer crashes and the trailer plays.',
+    'The web demo crash is fixed. The trailer looks good.',
+    'The web demo has never frozen. The trailer is ready.',
+    'The web demo crashes and our trailer is broken.',
+    'If the web demo crashes, we still have the trailer.',
+    'The web demo does not freeze. We have a trailer.',
+    'Both the web demo and trailer freeze.'
+  ]){
+    const review=releaseGuard(lead,question+' How should we proceed?');
+    assert.match(review.read('{"first":"Film"}'),/^Trailer ·[^]+Demo ·/u,question);
+    assert.match(review.read('{"first":"Browser"}'),/^Demo ·[^]+Trailer ·/u,question);
+  }
+});
+
+test('a public request keeps both promotional and playable checks despite an unknown schedule',()=>{
+  const lead=findSpecialist('release-distribution-lead');
+  const producer=findSpecialist('launch-producer');
+  for(const [target,kind] of [['portable console','Handheld'],['Steam Deck','Handheld'],['handheld','Handheld'],
+    ['Xbox','Console'],['console','Console'],['target device','Playable']]){
+    const question='The trailer looks good but the demo freezes on the '+target+'. We have no public date. Can we post the trailer?';
+    for(const role of [lead,producer]){
+      const result=releaseGuard(role,question);
+      assert.deepEqual(result.format.properties.first.enum,['Film',kind]);
+      const answer=result.read(JSON.stringify({first:kind}));
+      assert.ok(answer.indexOf(kind+' ·')<answer.indexOf('Film ·'));
+      assert.match(answer,/Hold public sharing[^]+creator’s approval[^]+destination and audience/u);
+      assert.equal(answer.includes('undated fallback'),role===producer);
+      assert.equal(releaseGuard(role,question,undefined,{limit:1}).fallback,'Hold.');
+    }
+  }
+  const question='We have no public date. The teaser is ready. Can I share the demo?';
+  assert.ok(releaseGuard(lead,question).format);
+  const still='We have no public launch date. The poster is ready. May I publish it?';
+  assert.deepEqual(releaseGuard(lead,still).format.properties.first.enum,['Image']);
+  assert.deepEqual(releaseGuard(lead,'Can we post the trailer publicly if it plays on a handheld?').format.properties.first.enum,['Film']);
+  assert.deepEqual(releaseGuard(lead,'Our trailer is playable on a handheld. Can it go on the public page?').format.properties.first.enum,['Film']);
 });
 
 test('delivery reviews ask for the requested picture or layout evidence, preserving mixed questions',async t=>{
