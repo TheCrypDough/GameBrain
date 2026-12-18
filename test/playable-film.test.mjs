@@ -44,6 +44,17 @@ const story = [
   { id: 's3', label: 'The echo carries', color: '0x4c3270', pitch: '490', caption: 'The echo reaches the ridge.' }
 ];
 
+// Change only the direct choice and prove the negative control is armed
+// for both the standalone build and the frozen screening.
+function misroutedChoice(content) {
+  const script=content.toString();
+  const target=/^([ \t]*)playScene\(id\);[ \t]*\r?$/gmu;
+  assert.equal([...script.matchAll(target)].length,1,'Find exactly one manual scene transition');
+  const broken=script.replace(target,"$1playScene(id === 's3' ? 's2' : id);");
+  assert.notEqual(broken,script);
+  return Buffer.from(broken);
+}
+
 const checkModel = process.env.GAMEBRAIN_TEST_CHROMIUM && process.env.GAMEBRAIN_TEST_FILM_RECHECK_OPENBOT;
 // The interactive run includes branch retests, the comparison, a frozen screening
 // and teaser export. Leave room for encoding when other browser tests run beside it.
@@ -169,7 +180,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
         player.content = Buffer.from(broken);
       }
       const selected = misrouteScreening ? files.map(file => file.path !== 'player.js' ? file : {
-        ...file, content: Buffer.from(file.content.toString().replace('() => playScene(id)', "() => playScene(id === 's3' ? 's2' : id)"))
+        ...file, content: misroutedChoice(file.content)
       }) : files;
       return webBuilds.assemble(selected, save);
     } } });
@@ -604,9 +615,7 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
     const files = await Promise.all(build.files.map(async ({ path }) => {
       const content = await readFile(join(webStore, build.id, path));
       if (path !== 'player.js') return { path, content };
-      const script = content.toString().replace('() => playScene(id)', "() => playScene(id === 's3' ? 's2' : id)");
-      assert.notEqual(script, content.toString());
-      return { path, content: Buffer.from(script) };
+      return { path, content: misroutedChoice(content) };
     }));
     const brokenRevision = await webBuilds.assemble(files, saved =>
       store.addRevision(project, { label: 'Wrong destination', destination: 'browser', notes: 'One choice plays the wrong ending.' },
