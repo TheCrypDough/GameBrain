@@ -240,3 +240,16 @@ test('requests for one open response leave out example feelings, explanations an
   for(const prompt of [q+' Include several choices.',q+' In Spanish.',q+' In six words.',q.replace('the question','two questions')])
     assert.equal(observationReview(id,prompt)?.offer,undefined,prompt);
 });
+
+test('repeat screenings preserve the observed reaction through a change in order',()=>{
+  const q='Both screenings had the same people. They laughed during the second cut. Did that edit cause the reaction?';
+  const review=observationReview('audience-researcher',q);
+  const test=review.nextStudy;
+  for(const focus of ['Order','First']){
+    const {answer}=test.read(JSON.stringify({focus}));
+    assert.match(answer,/same (?:response|reaction) at the (?:corresponding moment|same beat)/u);
+    assert.doesNotMatch(answer,/report (?:the|their) preferences|count (?:likes|preferences)|preferred/u);
+    assert.match(answer,focus==='Order'?/A then B.*B then A/u:/fresh viewer/u);
+    assert.equal(review.check(answer),undefined);
+  }
+});

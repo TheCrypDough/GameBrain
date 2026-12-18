@@ -39,7 +39,9 @@ function sharedResource(q) {
 
 // A promise needs a demonstrable event. A second sentence can describe a
 // future feature, but it never supplies words for the pitch.
-function shownMoment(q) {
+const uncertain=/\b(?:should|not|nobody|no|never|pretend\w*|wish\w*|unfinished|planned|plans?|planning|expect\w*|concept\w*|prototype\w*|ideas?|mock\w*|sketch\w*|placeholders?|might|could|would|may|will|without|except|and|or|unless|if|propos\w*|notional|maybe|perhaps|promise\w*|set to|hop\w+ to|don['’]t|can['’]t|isn['’]t)\b/iu;
+
+function demonstratedBrief(q) {
   const parts=q.split(/\.\s+/u);
   if(parts.length===4 && /^(?:we(?:['’]re| are)|I(?:['’]m| am)) (?:cutting|making|planning|preparing|editing) (?:a|the|our|my) (?:clip|teaser|trailer|promo|ad)$/iu.test(parts[0]))parts.shift();
   if(parts.length!==3)return;
@@ -48,6 +50,36 @@ function shownMoment(q) {
   const planned=/^[a-z][a-z '’-]{1,55} (?:is|are|remains?|exists?) (?:still (?:(?:only|just) )?|(?:only|just) )(?:in (?:our |the )?plans|on (?:our |the )?roadmap|(?:a |an )?(?:plan|proposal|idea|concept|design note))$/iu;
   const paperwork=/^[a-z][a-z '’-]{1,55} (?:is|are|remains?|appears?|exists?) (?:still |only |just )?(?:in|on) (?:a |the |our |my )?(?:pitch deck|storyboard|wish list|design notes?|roadmap|concept art|plans?)(?: somewhere)?$/iu;
   if(!shown||(!planned.test(later)&&!paperwork.test(later)))return;
+  return {shown,request};
+}
+
+// An article plus a short subject can also be a complete headline brief.
+// Restrict framing to the available word budget. Never complete a headline
+// with a prop, character or promise from the pitch or the future feature.
+function subjectHeadline(q) {
+  const brief=demonstratedBrief(q);
+  if(!brief || uncertain.test(brief.shown))return;
+  const match=/^(?:give (?:me|us)|write|draft|suggest) (?:a|one) (two|three|four|five|six|[2-6])[- ]word (?:headline|title) (?:about|for) (?:the |this )?([a-z]+(?: [a-z]+){0,3})[.!]?$/iu.exec(brief.request);
+  const subject=/^(?:a|an|the) ([a-z]+(?: [a-z]+){0,3})$/iu.exec(brief.shown)?.[1];
+  if(!match||!subject||/\b(?:on|to|by|that|with|for|from|of|in|is|at|under|but|only|can|ignore|write|include|show|featuring)\b/iu.test(subject))return;
+  const topic=match[2].toLowerCase();
+  if(!(' '+subject.toLowerCase()).endsWith(' '+topic))return;
+  const total=Number(match[1])||['zero','one','two','three','four','five','six'].indexOf(match[1].toLowerCase());
+  const title=subject.replace(/\b[a-z]/gu,c=>c.toUpperCase());
+  const frames=[
+    {subject:title},
+    {label:'The '+title,invitation:title+', Anyone?'},
+    {feature:'Inside the '+title,invitation:'Meet the '+title},
+    {feature:'A Look at '+title,invitation:'A Glimpse of '+title}
+  ][total-title.split(' ').length];
+  if(!frames)return;
+  return fixed({frame:Object.keys(frames)},'Pick a label for a direct name, an invitation to address the audience, or a feature for an editorial headline. Use subject for the bare name.',({frame})=>frames[frame]);
+}
+
+function shownMoment(q) {
+  const brief=demonstratedBrief(q);
+  if(!brief)return;
+  const {shown,request}=brief;
   const pitch=/^what (?:can|could|should) (?:our|the|this) (?:first |initial )?(?:marketing )?(?:campaign|pitch|trailer) (?:show|promise|highlight|lead with)(?:,? and how (?:can|could|should|would|do) (?:we|you|I) (?:test|tell|check|measure|know)\b[ a-z'-]{0,34})?\?$/iu;
   const test=/^how (?:can|could|should|would|do) (?:I|we|you) (?:measure|test|check) (?:what )?(?:the|our|this) (?:first )?(?:campaign|trailer|pitch) (?:actually )?(?:promises?|communicates?|shows?)\?$/iu;
   const clip=/^what (?:exactly )?(?:do|can|could|should|would) (?:we|you|I) (?:show|include|lead with) in (?:a|an|our|my|the|this) (?:(?:launch|announcement|first|promotion(?:al)?) )?(?:promo|clip|trailer|preview|teaser|ad)\?$/iu;
@@ -66,7 +98,7 @@ function simplePremise(q) {
 
 function campaign(q) {
   const fact=shownMoment(q) ?? simplePremise(q);
-  if(!fact || /\b(?:should|not|nobody|no|never|pretend\w*|wish\w*|unfinished|planned|plans?|planning|expect\w*|concept\w*|prototype\w*|ideas?|mock\w*|sketch\w*|placeholders?|might|could|would|may|will|without|except|and|or|unless|if|propos\w*|notional|maybe|perhaps|promise\w*|set to|hop\w+ to|don['’]t|can['’]t|isn['’]t)\b/iu.test(fact))return;
+  if(!fact || uncertain.test(fact))return;
   if(/\b(?:privately|private (?:viewing|showing|screening|preview))\b/iu.test(q)){
     const intro={
       viewing:'I’d like to show you this early footage privately. What do you notice first?',
@@ -139,7 +171,7 @@ export function factReview(roleId,question,{limit,guides,brief,decisions,history
   if(!roles.has(roleId)||limit||brief||guides?.length||decisions?.length||history?.length||
     question.length>360||question.split('?').length>2)return;
   if(roleId==='marketing-audience-lead'){
-    const line=privateConcept(question);
+    const line=subjectHeadline(question.trim()) ?? privateConcept(question);
     if(line)return line;
   }
   // “Only a plan” describes evidence. “Only a headline” specifies a form.

@@ -150,3 +150,32 @@ test('a private introduction does not add an unrecorded event or a made-up sound
     assert.doesNotMatch(intro+' '+notes,/festival|dock(?:s|ed)|splash|music|crowd/iu);
   }
 });
+
+test('budgeted headlines use only the named subject and count every framing word',()=>{
+  const role='marketing-audience-lead';
+  const lead='The cut shows an eclipse sequence. A rescue is on our roadmap. ';
+  const direct='Write a three-word headline about the sequence.';
+  const q=lead+direct;
+  for(const [count,spec]of [[2,'two'],[3,'3'],[4,'four'],[5,'five']]){
+    const plan=factReview(role,q.replace('three-word',spec+' word'));
+    assert.equal(plan?.omitProject,true);
+    assert.doesNotMatch(plan.guidance,/rescue|eclipse/iu);
+    for(const frame of plan.format.properties.frame.enum){
+      const line=plan.read(JSON.stringify({frame}));
+      assert.match(line,/Eclipse Sequence/u);
+      assert.equal(line.split(/\s+/u).length,count);
+      assert.doesNotMatch(line,/rescue|roadmap|release|playable|[0-9\n]/iu);
+    }
+    assert.equal(plan.read('{"frame":"rescue"}'),undefined);
+    assert.equal(plan.read('{"frame":"label","append":"coming soon"}'),undefined);
+  }
+  for(const invalid of [q.replace('the sequence','the rescue'),q.replace('an eclipse','no eclipse'),
+    q.replace('an eclipse','an imagined eclipse or storm'),q.replace('an eclipse','a planned eclipse'),
+    q.replace('three-word','one-word'),q.replace('three-word','three-sentence'),
+    q.replace('headline','headlines'),q+' Include two dates.',q+' Explain the edit.',
+    lead+'Write a three-word title for a different sequence.',lead+'Translate a three-word headline about the sequence.'])
+    assert.equal(factReview(role,invalid),undefined,invalid);
+  for(const context of [{history:[{}]},{guides:[{}]},{decisions:[{}]},{brief:'a route'},{limit:4}])
+    assert.equal(factReview(role,q,context),undefined);
+  assert.equal(factReview('audience-researcher',q),undefined);
+});
