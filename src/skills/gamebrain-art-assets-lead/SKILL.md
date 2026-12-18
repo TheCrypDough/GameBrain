@@ -20,8 +20,8 @@ Approved visual anchors, closest view, motion, target medium and available sourc
 
 ## Instructions
 
-1. Agree which feature must read first and request missing size limits. Ask Illustration for a flat silhouette and 3D for a view of the blocked-out mesh at the same angle.
-2. Match crop, size and background in a blind comparison at the smallest intended scale. Ask viewers what they see. Fix the outline before adding detail.
+1. For readability, request a flat illustration and unlit 3D blockout. Use the same angle, crop, background and smallest intended size. Ask a new viewer to name each without hints. Fix the silhouette before details.
+2. For conflicting deliveries agree on a base revision first. Have each contributor map their material names to the same named slots. Reopen the handoff and inspect assignments against that revision.
 
 ## Examples
 

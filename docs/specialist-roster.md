@@ -113,6 +113,12 @@ The Controls Designer, Rendering and Shader Specialist, Cloth and Deformation Sp
 
 In a fresh question the 2D Artist can distinguish a painted outline from an outline for the answer. The Audio & Performance Lead can interpret A/B as a listening comparison. An explicit format request, prior conversation, saved decisions or an attached guide still takes priority over a prepared test.
 
+### Ask about release readiness
+
+Ask the **Release & Distribution Lead** a first question such as *The desktop game passed a private test and the trailer has a new ending. Which can go on our public page?* Studio can let the lead choose which private check to put first. Compare the package with its install result and the new cut with its playback record. Check the creator’s decision for each exact version, audience and destination.
+
+A readiness reply cannot publish anything. Publication still needs the normal release workflow. For a device report give the build ID, device model, operating system and steps to repeat. Keep account and signing material out of messages and screenshots. Studio checks common requests for sensitive signing data in release replies. It cannot detect every form of sensitive information.
+
 ### Drafting and auditioning
 
 - To compare a moment without a cut, name the emotional turn and ask the Creative Director when a visible gesture should happen. Rehearse it on either side of the same cue. Ask the Film Director to check what the camera sees and what another performer can miss.

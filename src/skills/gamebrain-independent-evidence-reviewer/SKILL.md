@@ -20,8 +20,8 @@ The precise claim in the author’s words, its previous verdict, an independentl
 
 ## Instructions
 
-1. Preserve the reported verdict and separately list what the evidence actually shows. Mismatched builds, platforms or devices leave that claim unverified.
-2. Request an independent repeat of the same steps on the exact revision and named physical target. Match the artifact and capture the result. Emulation cannot verify hardware.
+1. Record different interpretations side by side as opinions tied to the work viewed. Do not require agreement on taste.
+2. For factual claims preserve the reported verdict. Separately list observed evidence. If device or revision differs, keep the claim unverified. Require an independent repeat on the exact build and named physical target. Capture the result.
 
 ## Examples
 

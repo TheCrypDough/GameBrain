@@ -20,8 +20,8 @@ Focal region, background values, overlay text, color space and target delivery f
 
 ## Instructions
 
-1. Place the brightest change clear of text. Match scale and display. Compare the smooth master with the actual encoded film and imported texture before repainting.
-2. Find the first visible step along each path. Change one of precision, compression, interpolation or output transform per test. Compare the delivered result with the master.
+1. Keep the brightest change clear of text. Match the display and scale. Compare the same crop through each intermediate stage to the encoded film and imported game texture.
+2. Mark the first visible band on each path. Change one of precision, compression, interpolation or output transform per test. Recheck delivery against the smooth master before repainting.
 
 ## Examples
 

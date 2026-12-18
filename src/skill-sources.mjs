@@ -31,7 +31,7 @@ const directClaims = [
 ];
 const titleClaim = /\b(?:author|attribution|reference|source|item|title|creator|checked on|date checked|license|publisher)\s*:\s*[^\n]+/giu;
 const credit = /\b(?:created|authored|published|released|made|directed|written|maintained|designed|uploaded)\s+by\s+[\p{L}\p{N}_-]+/giu;
-const rightsConclusion=/\b(?:violates?|illegal|unauthori[sz]ed|infring\w*|prohibited|forbidden|(?:you|we) (?:may|can) (?:share|sell|distribute|include|use)|(?:use|sharing|redistribution) is (?:not )?(?:allowed|permitted)|(?:terms|licen[cs]e) (?:do(?:es)? not )?(?:permit\w*|allow\w*))\b/iu;
+const rightsConclusion=/\b(?:overrides?|takes? precedence|supersedes?|violates?|illegal|unauthori[sz]ed|infring\w*|prohibited|forbidden|(?:you|we) (?:may|can) (?:share|sell|distribute|include|use)|(?:use|sharing|redistribution) is (?:not )?(?:allowed|permitted)|(?:terms|licen[cs]e) (?:do(?:es)? not )?(?:permit\w*|allow\w*))\b/iu;
 const firsthand = /\b(?:I|we)\s+(?:have\s+)?(?:visited|downloaded|verified|browsed|inspected|tested|ran|confirmed|reviewed|watched|found)\b/iu;
 
 // A reviewed film, running build and authorized send are independent.

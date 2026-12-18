@@ -20,8 +20,8 @@ Approved cut identity, destination specification, picture rate and dimensions, a
 
 ## Instructions
 
-1. Match the approved edit to the exact encoded file. Compare actual presentation timestamps, duration, geometry, color and tracks. A frame rate label cannot prove sync.
-2. Measure sound minus picture at matching start, middle and end cues on the timeline, export and two players. Separate constant offset from growing drift. Check the final sound, credits and captions.
+1. Compare the approved edit and exact file at matched cues. For picture loss compare the same crop on one display with matched range and color transform. Mark the frame where distinct shadow or highlight steps merge.
+2. For sync, compare sound minus picture on three matching cues near start, middle and end. Measure the timeline, file timestamps and two players. Separate fixed delay from growing drift. A rate label alone proves neither.
 
 ## Examples
 

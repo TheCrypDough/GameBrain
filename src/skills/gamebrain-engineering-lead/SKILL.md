@@ -20,8 +20,8 @@ Project revision, locked versions, target platform, representative action and kn
 
 ## Instructions
 
-1. Trace one shared cue on a common clock. Assign Engineering the source and runtime events. Ask the exporter owner for the serialized value and the timing after import.
-2. Compare the same minimal scene at each boundary. Give the first mismatch to the owner of that step. If all values agree, check playback timing before changing logic.
+1. Run one minimal scene across the pipeline. For timing, track one cue on one clock. Engineering records scheduling and dispatch. Match the stored value to import, then check presentation.
+2. Assign the first mismatch to its owner. Repeat the same load and unload for cumulative faults. For memory, compare retained objects after settling and trace the surviving reference.
 
 ## Examples
 

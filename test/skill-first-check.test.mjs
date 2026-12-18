@@ -226,3 +226,25 @@ test('a test about a route, aim or a reference does not swallow an instruction a
     assert.match(answer,/joint/u);
   }
 });
+
+test('a subject can name the source or guide without asking for a citation',()=>{
+  for(const [role,question] of [
+    ['engineering-lead','An event arrives late in the game. How do we compare the source timeline and serialized tick?'],
+    ['documentation-researcher','A guide for an older version mentions an import switch that went missing. Which build should I check?'],
+    ['forum-researcher','The forum mentions a hotfix for a different renderer. What should I verify in our build?'],
+    ['ios-release-specialist','How should I check that a physical iPad recovers after an interruption during a save?'],
+    ['film-delivery-specialist','Our dialogue is late in the exported movie. How do we check for drift in the review app?'],
+    ['film-delivery-specialist','The picture and sound are not in sync in our final film. What should I check first?'],
+  ]){
+    assert.ok(firstCheck(role,question),role);
+    assert.equal(firstCheck(role,question+' Provide the official source.'),undefined);
+    assert.equal(firstCheck(role,question,{history:[{}]}),undefined);
+  }
+  for(const question of [
+    'The audio is in sync. What can I compare for a missing shadow detail in the export?',
+    'The sound is in perfect sync. What could have caused the film to look so flat?',
+    'Our sync is fine in the player. How can I test a crop in the final deliverable?'
+  ])assert.equal(firstCheck('film-delivery-specialist',question),undefined);
+  assert.equal(firstCheck('documentation-researcher',
+    'Give me a guide for the previous version. How should I migrate each import setting?'),undefined);
+});

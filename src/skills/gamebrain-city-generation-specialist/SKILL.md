@@ -20,8 +20,8 @@ Permitted footprints and roads, terrain heights, common projection, units, stree
 
 ## Instructions
 
-1. Trace from a legal entry to each doorway or drop-off. Sweep the actual vehicle footprint through turns and check clearance and grades. Trace the pedestrian route separately.
-2. Flag the first blocked segment, retest the repair and reload adjacent tiles in both orders. Distinguish surveyed, inferred and fictional heights.
+1. Trace a legal approach to each doorway or drop-off. Sweep the actual vehicle footprint through turns, checking clearance and grades. Trace the pedestrian route separately.
+2. Mark the first blocked segment. Retest the repair and reload adjacent tiles in both orders. Distinguish surveyed, inferred and fictional heights.
 
 ## Examples
 

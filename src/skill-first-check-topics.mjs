@@ -10,16 +10,16 @@ const topics=new Map([
   ['map-designer',[
     /\b(?:map\w*|waypoint\w*|marker\w*|icon\w*|objectives?|navigation|mini-?map\w*)\b/iu,
     /\b(?:decks?|floors?|levels?|stor(?:e?ys?|ies)|upstairs|downstairs|above|below|vertical\w*)\b/iu,
-    /\b(?:wrong|same|shar\w*|confus\w*|overlap\w*|mislead\w*|other|different|stack\w*)\b/iu
+    /\b(?:wrong|same|identical|shar\w*|confus\w*|overlap\w*|mislead\w*|other|different|stack\w*)\b/iu
   ]],
   ['encounter-designer',[
-    /\b(?:threat\w*|opponents?|foe\w*|pursuer\w*|enemies|enemy|attack\w*|danger\w*)\b/iu,
+    /\b(?:threat\w*|opponents?|foe\w*|creatures?|bats?|guards?|monsters?|pursuer\w*|enemies|enemy|attack\w*|danger\w*)\b/iu,
     /\b(?:miss\w*|never|before|at once|together|overwhelm\w*|too late|in time|cannot see|can.t see)\b/iu,
-    /\b(?:second|both|several|two|multiple|another|last)\b/iu
+    /\b(?:second|both|several|two|multiple|another|last|either)\b/iu
   ]],
   ['color-gradients-specialist',[
     /\b(?:bands?|banding|strip\w*|posteriz\w*|gradient\w*|steps?|blocky)\b/iu,
-    /\b(?:master|original|working|smooth\w*|uncompressed|source)\b/iu,
+    /\b(?:master|original|working|painting|artwork|smooth\w*|uncompressed|source)\b/iu,
     /\b(?:game\w*|import\w*|texture\w*|engine\w*)\b/iu,
     /\b(?:film\w*|movie\w*|video\w*|encod\w*|render\w*)\b/iu
   ]],
@@ -35,7 +35,7 @@ const topics=new Map([
   ]],
   ['ui-ux-accessibility-lead',[
     /\b(?:hint\w*|button\w*|prompts?|controls?|skip|actions?|icon\w*)\b/iu,
-    /\b(?:fade\w*|bright\w*|transition\w*|white|dark\w*|flash\w*|contrast)\b/iu,
+    /\b(?:fade\w*|fading|crossfade\w*|dissolv\w*|bright\w*|transition\w*|white|dark\w*|flash\w*|contrast)\b/iu,
     /\b(?:touch\w*|screen\w*|taps?)\b/iu,
     /\b(?:pad\w*|controller\w*|gamepad\w*|keyboard\w*)\b/iu
   ]],
@@ -46,26 +46,26 @@ const topics=new Map([
     /\b(?:late|early|different|drift\w*|trace|mismatch\w*|bug\w*|wrong|diverg\w*|before|off|disagree\w*)\b/iu
   ]],
   ['documentation-researcher',[
-    /\b(?:tutorial\w*|docs?|documentation|guide\w*|instructions?|reference\w*)\b/iu,
+    /\b(?:tutorial\w*|docs?|documentation|manuals?|guide\w*|instructions?|reference\w*)\b/iu,
     /\b(?:old\w*|earlier|older|previous|outdated|chang\w*|migrat\w*|updat\w*|obsolete|different)\b/iu,
     /\b(?:ver(?:sion)?s?|build\w*|release\w*|upgrade\w*)\b/iu,
-    /\b(?:settings?|options?|toggles?|parameters?|features?|flag\w*)\b/iu
+    /\b(?:settings?|options?|toggles?|parameters?|features?|switch(?:es)?|flag\w*)\b/iu
   ]],
   ['forum-researcher',[
     /\b(?:forum\w*|reddit|thread\w*|community|posts?)\b/iu,
-    /\b(?:solve\w*|patch\w*|fix\w*|resolv\w*|disappear\w*)\b/iu,
+    /\b(?:solve\w*|hotfix\w*|patch\w*|fix\w*|resolv\w*|disappear\w*)\b/iu,
     /\b(?:platform\w*|target\w*|renderer\w*|build\w*|systems?|devices?)\b/iu,
     /\b(?:different|differ\w*|other|another|same|appl\w*|mismatch\w*|cross[- ]platform)\b/iu
   ]],
   ['ios-release-specialist',[
-    /\b(?:iphone\w*|ios|physical phone|apple device\w*)\b/iu,
+    /\b(?:iphone\w*|ipad\w*|ios|physical phone|apple device\w*)\b/iu,
     /\b(?:sav\w*|writ\w*|checkpoint\w*|commit\w*|progress)\b/iu,
     /\b(?:interrup\w*|call\w*|resum\w*|background\w*|half[- ]\w*|partial\w*|suspend\w*)\b/iu
   ]],
   ['film-delivery-specialist',[
-    /\b(?:drift\w*|sync\w*|offset\w*|delay\w*|slip\w*|out of time|late|earl\w*)\b/iu,
-    /\b(?:film\w*|movie\w*|export\w*|deliver\w*|encod\w*|final|master\w*)\b/iu,
-    /\b(?:sound\w*|audio\w*|sync\w*|lip\w*|play(?:er\w*|back)|voice\w*)\b/iu
+    /\b(?:drift\w*|sync\w*|offset\w*|delay\w*|slip\w*|leads?|lags?|out of time|late|earl\w*)\b/iu,
+    /\b(?:film\w*|movie\w*|export\w*|deliver\w*|encod\w*|final|master\w*|conver(?:ted|sion))\b/iu,
+    /\b(?:sound\w*|audio\w*|dialogue|speech|sync\w*|lip\w*|play(?:er\w*|back)|voice\w*)\b/iu
   ]],
   ['project-lead',[
     /\b(?:approv\w+|ready|finished|available)\b/iu,
@@ -169,7 +169,7 @@ const topics=new Map([
   ]],
   ['rendering-and-shader-specialist',[
     /\b(?:shimm\w*|glint\w*|spark\w*|flicker\w*|crawl\w*|unstable|alias\w*|glitter\w*)\b/iu,
-    /\b(?:motion|mov\w*|pan\w*|device\w*|handheld\w*|desktop\w*|hardware|camera\w*|mobile|phones?)\b/iu
+    /\b(?:motion|mov\w*|pan\w*|device\w*|handheld\w*|desktop\w*|hardware|laptops?|tracking shots?|camera\w*|mobile|phones?)\b/iu
   ]],
   ['rigging-specialist',[
     /\b(?:wrist\w*|hand\w*|prop\w*|grip\w*|foot|feet|heel\w*|ankle\w*|contact\w*)\b/iu,
@@ -272,5 +272,10 @@ const topics=new Map([
 ]);
 
 export function matchesFirstCheck(role,question) {
+  // An existing match between sound and picture can be context for a
+  // separate visual delivery question. Require an actual timing problem.
+  if(role==='film-delivery-specialist') {
+    question=question.replace(/\b(?:(?<!not |never |isn't |isn’t |wasn't |wasn’t )in (?:perfect )?sync|sync (?:is |looks )?(?:fine|good|correct|perfect)|synchroni[sz]ed|no (?:drift|delay|offset|sync issues?))\b/giu,'aligned');
+  }
   return topics.get(role)?.every(pattern=>pattern.test(question))??false;
 }

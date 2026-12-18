@@ -20,8 +20,8 @@ Target systems and architectures, package identities, common test route, input d
 
 ## Instructions
 
-1. For each target record the package hash, host, environment and runtimes. Install as a standard user without the editor, repository or development paths. Separate native and emulated results.
-2. Launch, change a setting and locate the save. Verify it survives outside the install directory. Quit, reopen and upgrade. Compare missing files with the package manifest.
+1. Run the exact package per target on a clean standard account without developer tools. Record the hash, runtimes and missing files against the manifest. Keep emulated and untested hosts separate.
+2. Launch, change settings and save outside the install folder. Quit, reopen and upgrade. For retained input issues, compare stored mappings and the same keys across layout changes with a fresh profile as control.
 
 ## Examples
 

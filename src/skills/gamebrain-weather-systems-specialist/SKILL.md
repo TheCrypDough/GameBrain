@@ -20,7 +20,7 @@ Starting and ending conditions, clock, shot or route, shelter locations, visibil
 
 ## Instructions
 
-1. Time wind, sky, precipitation and sound separately. Accumulate surface wetness while rain falls. Let it drain and dry gradually after rain ends, independently of cloud cover.
+1. Set separate timings for wind, clouds, precipitation and sound. Build up surface wetness during rain. Clear the sky independently. Let trapped water drain or evaporate after rainfall ends.
 2. Compare one landmark at peak, clearing and later. Test shelter and return after a time jump. Check visibility and any navigation cues.
 
 ## Examples

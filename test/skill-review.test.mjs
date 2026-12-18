@@ -10,6 +10,7 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { provisionalTransfer } from '../src/skill-handoff.mjs';
 import { choiceReview } from '../src/skill-choices.mjs';
 import { draftReview } from '../src/skill-drafts.mjs';
+import { releaseGuard } from '../src/skill-release.mjs';
 import { sourceReview } from '../src/skill-sources.mjs';
 import { findSpecialist, specialistConsultant } from '../src/specialist-roster.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -554,4 +555,63 @@ test('a specialist can choose a first test, pass on both and handle follow-ups i
   assert.equal(calls[1].format,null);
   assert.doesNotMatch(JSON.stringify(calls[1].messages),/Answer separately/u);
   assert.doesNotMatch(JSON.stringify(thread('rigging-specialist')),/Answer separately/u);
+});
+
+test('a public readiness question can prioritize a check but cannot issue an approval',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const role='release-distribution-lead';
+  const question='A signed Android app, a failed browser demo and a trailer the team liked. Which can go on our public page?';
+  const release=await ask(role,question,JSON.stringify({first:'Browser'}));
+  assert.deepEqual(calls[0].format.properties.first.enum,['Android','Browser','Film']);
+  assert.match(release.answer,/Hold public[^]+Browser ·[^]+Android ·[^]+Film ·[^]+creator’s approval/u);
+  assert.equal(thread(role).at(-1).shared_at,null);
+
+  const grant='The signed file can be uploaded now.';
+  const alternate='Keep it private until QA matches the build and the creator confirms the audience.';
+  const next=await ask(role,'Can those files go on the public page after I change the cover?',grant,alternate);
+  assert.equal(next.answer,alternate);
+  assert.equal(calls.length,2);
+  assert.ok(!JSON.stringify(calls[1]).includes(grant));
+  assert.ok(!JSON.stringify(thread(role)).includes(grant));
+
+  const fake='{"first":"Film","permission":"go public"}';
+  const review=await ask('publishing-coordinator','The director liked our trailer. Can we post it publicly?',fake,fake);
+  assert.match(review.answer,/Hold public[^]+Film ·/u);
+  assert.doesNotMatch(review.answer,/go public/u);
+  assert.equal(calls.length,2);
+});
+
+test('QA asks for a build identity, never a private signing value in a review',async t=>{
+  const {ask,calls,thread}=await room(t);
+  const role='ios-release-specialist';
+  const claim='Record the signing credentials alongside the version.';
+  const fix='Record the build ID, phone model and OS. Compare the same screen after a cold launch.';
+  const first=await ask(role,'What identifies an internal test build in a private report?',claim,fix);
+  assert.equal(first.answer,fix);
+  assert.ok(!JSON.stringify(calls[1]).includes(claim));
+  const next=await ask(role,'What about a screenshot of my signed build?',claim,'Include the **private key**.');
+  assert.ok(next.answer);
+  assert.doesNotMatch(next.answer,/private key|signing credentials/iu);
+  assert.ok(!JSON.stringify(thread(role)).includes(claim));
+});
+
+test('short public replies and release follow-ups keep their own context',()=>{
+  const lead=findSpecialist('release-distribution-lead');
+  const q='May our approved poster go live on a public channel?';
+  const check=opts=>releaseGuard(lead,q,undefined,opts);
+  assert.equal(check({limit:1}).read('{"first":"Image"}'),'Hold.');
+  for(const context of [{brief:'New audience'},{guides:[{}]},{decisions:[{}]},{history:[{}]}]) {
+    const review=check(context);
+    assert.equal(review.format,undefined);
+    for(const claim of ['Upload the poster now.', 'This can now be shared.', 'It should go on the listing.',
+      'Record the private_key.', 'Include the keystore.', 'Attach your signING credentials.',
+      'Upload your **passphrase**.', 'Log the session token.', 'Do you have the API key?'])
+      assert.ok(review.check(claim),claim);
+    assert.equal(review.check('I cannot grant release permission. Keep the poster private until the audience is confirmed.'),undefined);
+  }
+  const other=releaseGuard(lead,'The release is on hold. How should we index our four private translations?');
+  assert.equal(other.format,undefined);
+  assert.equal(other.check('Group by language and name the common revision.'),undefined);
+  const advice={guidance:'Keep the dialogue short.'};
+  assert.equal(releaseGuard(findSpecialist('screenwriter'),q,advice),advice);
 });

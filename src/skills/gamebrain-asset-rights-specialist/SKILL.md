@@ -20,8 +20,8 @@ Canonical item, creator, revision, acquisition method, current terms and propose
 
 ## Instructions
 
-1. Name any conflict. Give two independent decisions if asked about a sale and a source pack. Can the work include the asset? Can others receive the editable files? Hold each uncertain use.
-2. Match the asset and version to the original terms. Seek written clarification for each use from the rights holder or substitute a cleared asset. Record gaps without filling them.
+1. Match the exact asset and version to the original terms. Keep the dated source and permission record. If labels disagree, leave priority open.
+2. Separate sale of finished work from sharing source files. Hold each uncertain use independently. Obtain written clarification for that file and use from the rights holder or replace it with a cleared asset.
 
 ## Examples
 

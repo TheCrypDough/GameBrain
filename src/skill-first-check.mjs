@@ -12,18 +12,27 @@ const customReply='Answer separately';
 // A term can describe the problem itself. Keep explicit requests for
 // code, guides, diagrams, links, paths and output formats on their own route.
 function formatRequest(roleId,question) {
+  if(roleId==='engineering-lead')
+    return question.replace(/\bthe source (sequence|timeline|scene|project|cue|event|marker)\b/giu,'the original $1');
+  if(roleId==='launch-producer')
+    return question.replace(/\bthe (?:download )?link (?:is |was )?(?:being repaired|broken|failing|unavailable|down)\b/giu,'delivery failed');
   if(roleId==='map-designer')
-    return question.replace(/\bguide (?:the |a )?(?:player|character)s? (?:to|toward|through|past|across|from)\b/giu,'direct players');
+    return question.replace(/\bguide (?:the |a )?(?:player|character)s? (?:to|toward|through|past|across|from)\b/giu,'direct players')
+      .replace(/\b(?:floor|level|mezzanine|deck|lobby|balcony|basement) instead of (?:the )?(?:floor|level|mezzanine|deck|lobby|balcony|basement)\b/giu,'the wrong level');
   if(roleId==='first-person-shooter-specialist')
-    return question.replace(/\b(what|which) (?:two |both )?(paths?|lines?|rays?) (?:should|do|can) (?:we|I) draw\b/giu,'$1 $2 should I trace');
-  if(roleId==='documentation-researcher')
-    return question.replace(/\bwithout (?:inventing|making up|guessing) (?:an? |the )?API\b/giu,'without guessing');
+    return question.replace(/\b(what|which) (?:two |both )?(paths?|lines?|rays?) (?:should|do|can) (?:we|I) draw\b/giu,'$1 $2 should I trace')
+      .replace(/\b(traces?|paths?|rays?) (?:tell|show) (?:me|us) why\b/giu,'$1 reveal the cause');
+  if(roleId==='documentation-researcher' && !/\b(?:prepare|make|draft|give|supply|provide|create|write|compose)\b[^.!?]{0,30}\bguide\b/iu.test(question))
+    return question.replace(/\b(?:my|our|the|this) manual (?:explains?|describes?|shows?|lists?|says?|mentions?)\b/giu,'the docs show')
+      .replace(/\bwithout (?:inventing|making up|guessing) (?:an? |the )?API\b/giu,'without guessing')
+      .replace(/\b(?:a|the|this|an old|an older) guide (?:for (?:an? |the )?(?:older|earlier|previous|outdated) |lists?\b|says?\b|shows?\b|mentions?\b|describes?\b|has |used )/giu,'a tutorial ');
   if(roleId==='forum-researcher')
     return question.replace(/\b(?:after|before|since|following) (?:an? |the )?patch\b/giu,'after a fix');
   if(roleId==='audio-performance-lead' && !/\b(?:paths?|folders?|files?|director(?:y|ies))\b/iu.test(question))
     return question.replace(/(^|\s)A\/B(?=$|[\s,.!?])/giu,'$1comparison');
   if(roleId==='2d-artist' && !/\b(?:outline (?:of|the|your|a|my|our|how|which|what|steps)|(?:as|give|send|provide|make) (?:me )?(?:a |an )?(?:\w+ )?outline)\b/iu.test(question))
-    return question.replace(/\b(dark|black|light|white|bright|thin|thick|faint|pale|colored|coloured|clean|sharp|blurry|pixelated|ragged|jagged) outline\b/giu,'$1 edge');
+    return question.replace(/\bcheck the source (?:and|at)\b/giu,'check the original artwork and')
+      .replace(/\b(dark|black|light|white|bright|thin|thick|faint|pale|colored|coloured|clean|sharp|blurry|pixelated|ragged|jagged) outline\b/giu,'$1 edge');
   return question;
 }
 

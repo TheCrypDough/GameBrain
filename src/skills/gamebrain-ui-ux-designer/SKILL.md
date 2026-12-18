@@ -20,8 +20,8 @@ User goal in their words, starting screen, current task state and expected compl
 
 ## Instructions
 
-1. Describe the shortest path. Name each control by its effect. For previews separate applying from viewing. Back returns to the prior draft and position.
-2. Preserve focus, position and draft through cancel and errors. Ask a novice to predict the result and return unaided. Check for lost edits before claiming success.
+1. Name the shortest control path. Separate Preview from Apply. Back restores the unfinished edit, original media, focus and playhead. Keep drafts through errors.
+2. Ask a novice to predict the result, try the control and return unaided. Check for lost edits. Leave confusion unknown until someone observes the attempt.
 
 ## Examples
 

@@ -20,8 +20,8 @@ Named target, test profiles, authorized build evidence, save identifiers and exp
 
 ## Instructions
 
-1. In a private test, pair each test profile with a controller and save. During a write interrupt one profile. Track input, local progress and pending sync.
-2. Reconnect under each identity. Check isolation, first input and recovery from a newer conflicting save. Keep platform acceptance open.
+1. Use disposable profiles in private. Pair each player with their own save and controller. Disconnect one profile while the other uploads. Track pending sync, progress and first input on return. Require isolated saves and recovery.
+2. Test peripherals separately. For a headset, reconnect during a scene. Check the output route, dialogue continuity and return to the intended device. Leave platform acceptance open.
 
 ## Examples
 
