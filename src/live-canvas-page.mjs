@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { teamModelPanel } from './subscriptions/page.mjs';
+import { teamModelPanel, replyService } from './subscriptions/page.mjs';
 import { browserQaStep } from './browser-qa-plan.mjs';
 import { creativeGuides, guidedCrewLimit, handoffLeads } from './creative-guide.mjs';
 import { soundDesignerId } from './effect-design.mjs';
@@ -82,6 +82,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
   return `<li data-post="${e(post.kind)}-${id}" class="${handoff ? 'from-team' : 'from-owner'}">
     <div class="lc-by"><strong>${e(post.author)}</strong>
       <time datetime="${e(post.created_at)}">${e(formatPostTime.format(new Date(post.created_at)))}</time></div>
+    ${replyService(post,e)}
     ${post.note_revision ? `<a class="lc-reference" href="${base}/canvas?note=${id}">${e(post.note_label)}${post.note_ms === null ? '' : ' · ' + stamp(post.note_ms)}</a>` : ''}
     ${post.canvas_recipients ? `<p>${post.canvas_crew ? 'Handoff' : 'To'} ${e(JSON.parse(post.canvas_recipients).join(post.canvas_crew ? ' → ' : ', '))}</p>` : ''}
     ${questionContext(base, post)}

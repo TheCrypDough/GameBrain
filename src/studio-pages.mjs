@@ -65,7 +65,7 @@ import { opinionContext, opinionLink, opinionPreview, skillExercises } from './o
 import { practicePage, relatedPractice } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
 import { studioTeam } from './team-directory.mjs';
-import { providerContent, clientName, consent, privacy, questionModels } from './subscriptions/page.mjs';
+import { providerContent, replyService, clientName, consent, privacy, questionModels } from './subscriptions/page.mjs';
 import { originNote } from './story-edit-page.mjs';
 import { continuityReport } from './story-check-page.mjs';
 import { inputMethods } from './control-measure.mjs';
@@ -4254,6 +4254,7 @@ function projectCanvas(path, conversation, missions, revision, { workingHistory,
         const handoff = post.kind === 'handoff';
         return `<li id="${e(post.kind)}-${e(post.id)}"><header class="row">
           <strong>${e(post.author)}</strong><time datetime="${e(post.created_at)}">${e(formatPostTime.format(new Date(post.created_at)))}</time></header>
+          ${replyService(post,e)}
           ${post.role_id ? `<a href="${path}/team/${e(post.role_id)}#message-${e(post.message_id)}">Shared specialist reply</a>`
             : handoff ? `<a href="${path}/missions/${e(post.mission_id)}#task-${e(post.id)}">Mission handoff · ${e(post.mission_title)}</a>` : ''}
           ${post.canvas_recipients ? `<p class="muted">Asked ${e(JSON.parse(post.canvas_recipients).join(', '))}</p>` : ''}

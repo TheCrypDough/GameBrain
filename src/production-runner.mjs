@@ -385,6 +385,15 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     specialistModelOptions() { return localText?.roleModelOptions ?? []; },
     subscriptionClients() { return localText?.subscriptions?.status() ?? []; },
+    async subscriptionLimits(provider,choice) {
+      if (!isSubscription(provider) || !localText?.subscriptions) throw new StudioError('Choose an enabled client on the Studio host.');
+      try { return await localText.subscriptions.limits(provider,choice); }
+      catch (error) {
+        if (error instanceof ProviderError && ['changed','missing','account','login','busy','limits'].includes(error.code))
+          throw new StudioError(error.message,409);
+        return {kind:provider,windows:[]};
+      }
+    },
     async refreshSubscription(provider) {
       if (!isSubscription(provider) || !localText?.subscriptions) throw new StudioError('Choose an enabled client on the Studio host.');
       try { await localText.subscriptions.refresh(provider); }

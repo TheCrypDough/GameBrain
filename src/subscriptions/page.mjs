@@ -1,11 +1,21 @@
 import { allRoles, groupsByModel, teams } from './routing.mjs';
 import { isSubscription, messages, providers } from './host.mjs';
+import { supportsLimits } from './limits.mjs';
 
 export const consent = 'I allow this service to receive future Plan text for the selected roles in this project, including automatic assignments.';
 export const privacy = 'The service can receive questions, project briefs, design notes, decisions, relevant history, guide and reference text, and other crew replies. Its account limits, data handling and any enabled extra usage apply.';
 const shortName = {codex:'ChatGPT',claude:'Claude Code',antigravity:'Google'};
 const stateText = {ready:'Signed in',unchecked:'Check sign-in',account:'Check account',login:'Sign in',missing:'Client missing',off:'Off'};
 export const clientName = provider => isSubscription(provider) ? providers[provider].name : undefined;
+
+// This is a historical receipt. A later assignment tells us nothing about
+// who answered an earlier question.
+export function replyService(post,e) {
+  if (post.kind!=='handoff' || !post.reply_service) return '';
+  const {provider,model}=JSON.parse(post.reply_service);
+  const service=clientName(provider);
+  return service && model ? `<small class="reply-service">Via ${e(service)} · <code>${e(model)}</code></small>` : '';
+}
 
 export function teamModelPanel(clients,base,e) {
   return `<div class="crew-models" data-team-models="${e(JSON.stringify(clients??{}))}" hidden>
@@ -50,13 +60,47 @@ function modelHistory(models,replies,base,e,utcTime) {
       `<li><code>${e(model)}</code> · ${link??'No confirmed reply'}</li>`).join('')}</ul></details>`;
 }
 
-function badge(client,base,e,utcTime,replies) {
+function spanLabel(minutes) {
+  const unit=minutes%1440===0?'day':minutes%60===0?'hour':'minute';
+  const amount=minutes/(unit==='day'?1440:unit==='hour'?60:1);
+  return amount+' '+unit+(amount===1?'':'s');
+}
+
+function allowance(client,base,e,utcTime,limits) {
+  const {kind,name,inWsl,version,models}=client;
+  if (kind==='claude') return `<p>Check your limits with <code>/usage</code> inside Claude Code${inWsl?' in WSL':''}.</p>`;
+  const google=kind==='antigravity';
+  const help=google?'Use <code>/usage</code> inside Antigravity CLI.':'Use <code>/status</code> inside Codex.';
+  if (!supportsLimits(kind,version)) return '<p>'+help+'</p>';
+  const summary=limits?.kind!==kind?'':
+    limits.reached?`<p>Codex reports a limit has been reached. ${help} Checked ${utcTime(new Date(limits.at).toISOString())}.</p>`:
+    !limits.windows.length?'<p>No plan limits returned. '+help+'</p>':
+    `<div class="plan-snapshot">
+      <strong>${google?'Gemini':'Codex'} limits</strong>
+      ${limits.windows.map(({minutes,left,resetsAt})=>{
+        const percent=left>0 && left<1?'&lt;1':left<100 && left>99?'&gt;99':Math.round(left);
+        return `<div><span>${spanLabel(minutes)}</span> <strong>${percent}% left</strong>
+          <meter aria-label="${spanLabel(minutes)} remaining" min="0" max="100" value="${left}"></meter>
+          <span class="plan-reset">${resetsAt?'Resets '+utcTime(new Date(resetsAt).toISOString()):'Reset time unavailable'}</span></div>`;
+      }).join('')}
+      <small>Checked ${utcTime(new Date(limits.at).toISOString())}. Other limits may apply.</small>
+    </div>`;
+  return `<form method="post" class="plan-limits" action="${base}/providers/limits#client-${kind}">
+      <input type="hidden" name="provider" value="${kind}">
+      <input type="hidden" name="choice" value="${e(models[0].id)}">
+      <button class="quiet" aria-label="Check plan limits for ${e(name)}">Check plan limits</button>
+      <div role="status" data-limits>${summary}</div>
+    </form>`;
+}
+
+function badge(client,base,e,utcTime,replies,limits) {
   const {kind,name,version,code,login,url,models}=client;
   return `<article class="panel client" id="client-${kind}">
     <div class="row"><h3>${e(name)}</h3>
       <strong class="provider-state${code==='ready'?' ready':''}">${stateText[code]??'Check client'}</strong></div>
     ${code==='ready'?`<p>${models.length} ${models.length===1?'model':'models'} · v${e(version)}</p>
-      ${modelHistory(models,replies,base,e,utcTime)}`
+      ${modelHistory(models,replies,base,e,utcTime)}
+      ${allowance(client,base,e,utcTime,limits)}`
       :`<p>${code==='off'?'Enable this client on the Studio host to check its sign-in.':e(messages[code]??'Check the client on this host.')}</p>
         <p><a href="${url}" rel="noreferrer">Set up on the host ↗</a> · ${client.inWsl?'In WSL · ':''}<code>${e(login)}</code></p>`}
     ${code!=='off'?`<form method="post" action="${base}/providers/refresh"><input type="hidden" name="provider" value="${kind}">
@@ -64,7 +108,7 @@ function badge(client,base,e,utcTime,replies) {
   </article>`;
 }
 
-export function providerContent(project,{clients,available,routing,requiresChoice,review,saved,replies=new Map()},nameOf,e,utcTime) {
+export function providerContent(project,{clients,available,routing,requiresChoice,review,saved,limits,replies=new Map()},nameOf,e,utcTime) {
   const base='/studio/projects/'+project.id;
   const {selected,stamp}=routing;
   const online=clients.some(c=>c.models.length);
@@ -141,8 +185,10 @@ export function providerContent(project,{clients,available,routing,requiresChoic
     <section class="provider-clients"><h2>Accounts on the Studio host</h2>
       <p>Sign in through the official clients. Refreshing models sends no question.</p>
       <p class="muted">View the last Plan reply recorded for each model in this project. Local calculations and older tasks without a provider record are excluded.</p>
-      <div class="provider-cards">${clients.map(c=>badge(c,base,e,utcTime,replies)).join('')}</div>
-      ${clients.some(c=>c.kind==='antigravity'&&c.code==='ready')?'<p>Check which Google account is active before sending. Antigravity may report the same sign-in status after an account switch.</p>':''}
+      <div class="provider-cards">${clients.map(c=>badge(c,base,e,utcTime,replies,limits)).join('')}</div>
+      ${clients.some(c=>c.code==='ready'&&supportsLimits(c.kind,c.version))?`<p class="muted">Check limits to read the current plan through the official client. Only this page shows the result. This sends no project text and reserves no usage.</p>
+        <script type="module" src="/provider-limits.js"></script>`:''}
+      ${clients.some(c=>c.kind==='antigravity'&&c.code==='ready')?'<p>Check which Google account is active before sending. Antigravity may report the same sign-in status after an account switch. Studio asks the CLI to keep extra AI credits off for its requests.</p>':''}
       ${clients.some(c=>c.code==='off')?`<details><summary>Enable clients on this computer</summary>
         <p>In the GameBrain folder, use <code>npm run start:subscriptions</code> on Linux or <code>npm.cmd run start:subscriptions</code> in Windows PowerShell. To limit which clients Studio checks, set <code>GAMEBRAIN_SUBSCRIPTIONS</code> to a list such as <code>codex,claude</code> on the host.</p>
         <p>If Claude Code is installed in Ubuntu on Windows, use <code>npm.cmd run start:subscriptions -- --claude-wsl=Ubuntu</code> and sign in to Claude Code inside Ubuntu.</p></details>`:''}

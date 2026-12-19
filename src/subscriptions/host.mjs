@@ -21,6 +21,7 @@ export const messages = Object.freeze({
   login: 'Sign in through the official client on the Studio host. Then refresh models.',
   account: 'Choose the subscription account in the client. API keys and other billing routes are unavailable here.',
   models: 'The client did not list any supported models. Check your plan and client version.',
+  limits: 'Check plan limits in the signed-in client on the Studio host.',
   changed: 'The account, client or model changed. Refresh models and review the selection before starting a new mission.',
   scope: 'This connection supports approved specialist text plans only. Choose a local model for other work.',
   timeout: 'The client timed out. Check usage in the client before trying a new mission.',

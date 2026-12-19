@@ -99,6 +99,7 @@ import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
 import { subscriptionRegistry } from './subscriptions/registry.mjs';
 import { isSubscription, launchClients } from './subscriptions/host.mjs';
+import { supportsLimits } from './subscriptions/limits.mjs';
 import { confirmedModel, reviewAssignment, clientAssignments, reviewedTeam, TeamModelsChanged } from './subscriptions/routing.mjs';
 import { providerPage } from './studio-pages.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
@@ -243,7 +244,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
-  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'story-bible.js', 'effect-players.js'].map(async file =>
+  'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'story-bible.js', 'effect-players.js', 'provider-limits.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
@@ -290,7 +291,7 @@ const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
 const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea(/rehearse)?$`);
 const teamDiscussionRoute = new RegExp(`^/studio/projects/(${uuid})/team-discussion$`);
-const providersRoute = new RegExp(`^/studio/projects/(${uuid})/providers(?:/(refresh|review|save))?$`);
+const providersRoute = new RegExp(`^/studio/projects/(${uuid})/providers(?:/(refresh|limits|review|save))?$`);
 const storyEditorRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/story$`);
 const cinematicRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/cinematics(/returns)?$`);
 const releaseRoute = new RegExp(`^/releases/(${uuid})(?:/(feedback|activity|experience|vote|rating|report|export|play|download|cover|watch(?:/media|/captions)?))?$`);
@@ -7368,13 +7369,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project=store.project(projectId);
           const conversation=store.missions.consultations;
           back='/studio/projects/'+projectId+'/providers';
-          const view=(review,saved=false)=>{
+          const view=(review,saved=false,limits)=>{
             const clients=runner.subscriptionClients?.() ?? [];
+            if (clients.some(client=>client.code==='ready' && supportsLimits(client.kind,client.version))) {
+              response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
+            }
             return page(response,providerPage(project,{
               clients:clients.length?clients:subscriptionRegistry([]).status(),
               replies:clients.some(client=>client.models.length)?conversation.subscriptionReplies(projectId):undefined,
               available:runner.specialistModelOptions?.()??[],routing:conversation.routing(projectId),
-              requiresChoice:runner.needsRoleModel || !runner.localTextConfigured,review,saved
+              requiresChoice:runner.needsRoleModel || !runner.localTextConfigured,review,saved,limits
             }));
           };
           if (method==='GET' && !step) return view(undefined,url.searchParams.get('saved')==='1');
@@ -7388,6 +7392,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             stillSignedIn();
             await runner.refreshSubscription(provider);
             return redirect(response,back+'#client-'+provider);
+          }
+          if (step==='limits') {
+            const {provider,choice}=await formData(request,256,['provider','choice']);
+            if (!isSubscription(provider) || !runner.subscriptionLimits) throw new StudioError('Choose an enabled client.');
+            stillSignedIn();
+            const limits=await runner.subscriptionLimits(provider,choice);
+            stillSignedIn();
+            return view(undefined,false,limits);
           }
           const fields=await formData(request,1024,['group','modelId','stamp'],step==='review'?['replace']:['replace','allow','receipt']);
           const routing=conversation.routing(projectId);

@@ -1,4 +1,5 @@
 import { ProviderError, verify, fingerprint } from './host.mjs';
+import { codexLimitReached, codexWindows, geminiWindows, supportsLimits } from './limits.mjs';
 import { startReadOnlySession, textTurn } from '../openbot-source/read-only-session.mjs';
 
 const executionTime = 150_000;
@@ -38,11 +39,17 @@ async function codexAccount(session) {
 
 // Reuse the bounded OpenBot stdio transport for account and catalogue requests.
 // These have no thread, no prompt, no login flow and no token refresh request.
-async function codexInfo({open}) {
+async function codexRead({open},read) {
   const session = open(codexFlags);
   try {
     await session.request('initialize',{clientInfo:{name:'gamebrain',title:'GameBrain',version:'0.1.0'}});
     session.notify('initialized');
+    return await read(session);
+  } finally { await session.stop(); }
+}
+
+async function codexInfo(io) {
+  return codexRead(io,async session=>{
     const account = await codexAccount(session);
     const models = [];
     let cursor;
@@ -57,7 +64,7 @@ async function codexInfo({open}) {
     }
     verify(!cursor,'models');
     return subscription('codex',account,models);
-  } finally { await session.stop(); }
+  });
 }
 
 async function codexTurn({open,cwd}, model, prompt, identity) {
@@ -117,11 +124,13 @@ async function claudeTurn({run},model,prompt) {
   return end.result;
 }
 
+// Override the session only. Leave the creator's saved CLI settings alone.
 const agySettings = JSON.stringify({agentMode:'',toolPermission:'request-review',
+  modelProvider:'',useG1Credits:false,allowNonWorkspaceAccess:false,
   permissions:{deny:['read_file','write_file','read_url','execute_url',
   'command','mcp'].map(action=>action+'(*)')}});
 
-async function antigravityInfo({run}) {
+async function googleAccount(run) {
   // login --status checks the client's cached Google sign-in, without opening
   // a browser. Never fall back to the IDE launcher or to the Gemini CLI.
   const status = withoutColour(await run(['login','--status']).catch(e=>{
@@ -129,9 +138,14 @@ async function antigravityInfo({run}) {
     throw e;
   }));
   verify(!/\b(?:api[ -]?key|vertex|service account|enterprise|not (?:logged|signed) in)\b/iu.test(status),'account');
+  return [status];
+}
+
+async function antigravityInfo({run}) {
+  const account = await googleAccount(run);
   const raw = withoutColour(await run(['models']));
   const models = [...raw.matchAll(/(?:^|[\s|│(])((?:gemini-)[A-Za-z0-9.-]+)(?=$|[\s|│),])/gmu)].map(m=>m[1]);
-  return subscription('antigravity',[status],models);
+  return subscription('antigravity',account,models);
 }
 
 async function antigravityTurn({run},model,prompt) {
@@ -155,11 +169,39 @@ async function antigravityTurn({run},model,prompt) {
 const readers={codex:codexInfo,claude:claudeInfo,antigravity:antigravityInfo};
 const writers={codex:codexTurn,claude:claudeTurn,antigravity:antigravityTurn};
 
-export async function discover(kind,io) {
+const stampFor = (kind,io,version,identity) => fingerprint([kind,io.host,version,identity]);
+async function clientVersion(io) {
   const version = withoutColour(await io.run(['--version'])).match(/\b\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?\b/iu)?.[0];
   verify(version,'models');
+  return version;
+}
+
+export async function discover(kind,io) {
+  const version = await clientVersion(io);
   const {identity,models} = await readers[kind](io);
-  return {version,models,identity,stamp:fingerprint([kind,io.host,version,identity])};
+  return {version,models,identity,stamp:stampFor(kind,io,version,identity)};
+}
+
+// No thread, turn, credit operation or history read. An account switch can
+// happen outside Studio during the read. Discard the numbers on any change
+// visible to the client, without ever storing a raw account response.
+export async function readLimits(kind,io,stamp,expectedVersion) {
+  const version=await clientVersion(io);
+  const check=account=>verify(stampFor(kind,io,version,fingerprint([kind,...account]))===stamp,'changed');
+  verify(version===expectedVersion,'changed');
+  verify(supportsLimits(kind,version),'limits');
+  if (kind==='codex') return codexRead(io,async session=>{
+    check(await codexAccount(session));
+    const reply=await session.request('account/rateLimits/read',{});
+    check(await codexAccount(session));
+    const at=Date.now();
+    return {kind,at,reached:codexLimitReached(reply),windows:codexWindows(reply,at)};
+  });
+  check(await googleAccount(io.run));
+  const reply=parse(await io.run(['usage','--json']));
+  check(await googleAccount(io.run));
+  const at=Date.now();
+  return {kind,at,windows:geminiWindows(reply,at)};
 }
 
 export async function submit(kind,io,model,{messages,format},identity) {

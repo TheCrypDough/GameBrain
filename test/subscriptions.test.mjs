@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { clientEnvironment, hostClients, launchClients, ProviderError } from '../src/subscriptions/host.mjs';
 import { subscriptionRegistry, assertSubscriptionScope } from '../src/subscriptions/registry.mjs';
+import { codexWindows, geminiWindows, supportsLimits } from '../src/subscriptions/limits.mjs';
 import { allRoles } from '../src/subscriptions/routing.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -24,6 +25,21 @@ function lab() {
   const state={account:'test@example.invalid',version:'1.5.32',extra:true,problem:null};
   const calls=[],questions=[];
   const clients=Object.keys(modelIds).map(kind=>({kind}));
+  async function usage(kind) {
+    state.readings??=[];
+    state.readings.push(kind);
+    if (state.pause) await state.pause();
+    if (state.replace) state.account='second@example.invalid';
+    if (state.offline) throw new ProviderError('failed');
+    const secret='hidden-credit-data';
+    if (kind==='codex') return {rateLimits:{limitId:'other',limitName:secret},rateLimitsByLimitId:{
+      codex:{rateLimitReachedType:state.blocked?secret:null,primary:{usedPercent:24,windowDurationMins:300,resetsAt:Math.floor(Date.now()/1000)+300},
+        secondary:{usedPercent:100,windowDurationMins:10080},credits:{balance:secret}}}};
+    return json({status:'SUCCESS',response:secret,num_turns:0,command:{name:'usage',data:{groups:[
+      {name:secret,buckets:[{id:'gemini-5h',remaining_fraction:.65,reset_time:new Date(Date.now()+60000).toISOString()},
+        {id:'gemini-weekly',remaining_fraction:.008,reset_time:'1970-01-01T00:00:00Z'}]},
+      {buckets:[{id:'3p-5h',remaining_fraction:.99}]}]}}});
+  }
   const host=async ({kind},fn)=>{
     const model=modelIds[kind];
     const auth={email:state.account,subscriptionType:'team',apiProvider:'firstParty'};
@@ -38,6 +54,10 @@ function lab() {
           if (method==='account/read') {
             assert.equal(data.refreshToken,false);
             return {account:{type:state.api?'apiKey':'chatgpt',email:selected&&state.swap?'another@example.invalid':state.account,planType:'plus'}};
+          }
+          if (method==='account/rateLimits/read') {
+            assert.deepEqual(data,{});
+            return usage(kind);
           }
           if (method==='thread/start') {
             assert.equal(data.ephemeral,true);
@@ -73,6 +93,12 @@ function lab() {
         if (args[0]==='--version') {
           if (state.missing===kind) throw new ProviderError('missing');
           return kind+' '+state.version;
+        }
+        if (args[0]==='usage') {
+          assert.equal(kind,'antigravity');
+          assert.deepEqual(args,['usage','--json']);
+          assert.equal(input,undefined);
+          return usage(kind);
         }
         if (args.includes('auth')) return json({...auth,loggedIn:true,authMethod:state.api?'api_key':'claude.ai'});
         if (args.includes('login')) {
@@ -207,6 +233,9 @@ test('each CLI gets one text request on stdin and rejects errors, tools and chan
       const settings=JSON.parse(args[args.indexOf('--settings')+1]);
       assert.equal(settings.toolPermission,'request-review');
       assert.equal(settings.agentMode,'');
+      assert.equal(settings.useG1Credits,false);
+      assert.equal(settings.modelProvider,'');
+      assert.equal(settings.allowNonWorkspaceAccess,false);
       assert.ok(args.includes('--sandbox'));
       assert.ok(settings.permissions.deny.includes('command(*)')&&settings.permissions.deny.includes('mcp(*)'));
     }
@@ -262,6 +291,7 @@ async function studio(t,{backend,media='film',database=':memory:'}={}) {
     headers:{Origin:origin,Cookie:cookie},redirect:'manual'});
   assert.equal((await send(page)).headers.get('location'),'/studio/sign-in');
   assert.equal((await send(page+'/refresh',{provider:'codex'})).status,401);
+  assert.equal((await send(page+'/limits',{provider:'codex',choice:'x'})).status,401);
   cookie=(await send('/studio/sign-in',{key:accessKey})).headers.get('set-cookie').split(';')[0];
   const stamp=()=>conversations.routing(one).stamp;
   const get=kind=>registry.options().find(v=>v.provider===kind);
@@ -279,6 +309,196 @@ async function studio(t,{backend,media='film',database=':memory:'}={}) {
   return {workspace,registry,conversations,missions,scopeId,store,runner,origin,cookie,one,two,base,page,writer,director,get,save,choose,
     send,question,tick,questions,state,stamp};
 }
+
+test('the plan display distinguishes missing data, a used-up window and an unknown reset',()=>{
+  assert.equal(supportsLimits('antigravity','1.5.21'),false);
+  assert.equal(supportsLimits('antigravity','1.5.22'),true);
+  assert.equal(supportsLimits('antigravity','1.5.22-rc.1'),false);
+  assert.equal(supportsLimits('claude','2.2.0'),false);
+  const now=Date.parse('2026-01-01T00:00:00Z');
+  const future=now+14_000;
+  const codex=(entry={},pool={})=>codexWindows({rateLimits:{primary:{
+    windowDurationMins:300,usedPercent:32,resetsAt:future/1000,...entry},...pool}},now);
+  const google=(buckets,extra={})=>geminiWindows({status:'SUCCESS',command:{
+    name:'usage',data:{groups:[{buckets}]}},...extra},now);
+  const bucket={id:'gemini-5h',window:'5h',remaining_fraction:.68,reset_time:new Date(future).toISOString()};
+  assert.deepEqual(codex(),[{minutes:300,left:68,resetsAt:future}]);
+  assert.deepEqual(google([bucket]),codex());
+  assert.deepEqual(codex({usedPercent:100,resetsAt:0}),[{minutes:300,left:0,resetsAt:null}]);
+  assert.deepEqual(google([{...bucket,remaining_fraction:0,reset_time:'1970-01-01T00:00:00Z'}]),codex({usedPercent:100,resetsAt:0}));
+  assert.deepEqual(codex({resetsAt:1e18}),[{minutes:300,left:68,resetsAt:null}]);
+  assert.deepEqual(codex({},{limitId:'unrelated'}),[]);
+  assert.deepEqual(codex({},{rateLimitReachedType:'other'}),[]);
+  assert.deepEqual(codex({windowDurationMins:0}),[]);
+  assert.deepEqual(google([{...bucket,id:'3p-5h'}]),[]);
+  assert.deepEqual(google([{...bucket,window:'weekly'}]),[]);
+  assert.deepEqual(google([bucket,bucket]),[]);
+  assert.deepEqual(google([bucket],{num_turns:1}),[]);
+  assert.deepEqual(google([bucket],{status:'FAILURE'}),[]);
+  assert.deepEqual(google([bucket],{command:{name:'generate'}}),[]);
+  for (const value of [-1,101,NaN,Infinity,'2',{},null,[],true,undefined]) {
+    assert.deepEqual(codex({usedPercent:value}),[]);
+    assert.deepEqual(google([{...bucket,remaining_fraction:value}]),[]);
+  }
+});
+
+test('an account switch during a lookup also stops a waiting task before any text is sent',async()=>{
+  for (const kind of ['codex','antigravity']) {
+    const {registry,state,questions}=lab();
+    await registry.refresh();
+    const picked=registry.options().find(v=>v.provider===kind);
+    const route=registry.get(picked.id);
+    const release=Promise.withResolvers();
+    const reading=Promise.withResolvers();
+    state.pause=()=>{reading.resolve();return release.promise};
+    const waiting=registry.limits(kind,picked.id);
+    await reading.promise;
+    const stopped=assert.rejects(route.complete(payload(route)),/changed/u);
+    try {
+      await assert.rejects(registry.refresh(kind),/turn in progress/u);
+      assert.deepEqual(questions,[]);
+      await assert.rejects(registry.limits(kind,picked.id),/turn in progress/u);
+      await registry.refresh('claude');
+      state.replace=true;
+    } finally { release.resolve(); }
+    await assert.rejects(waiting,/changed/u);
+    await stopped;
+    assert.deepEqual(state.readings,[kind]);
+    assert.equal(registry.get(picked.id),undefined);
+    assert.equal(registry.status().find(v=>v.kind===kind).code,'changed');
+    assert.ok(registry.status().find(v=>v.kind==='claude').models.length);
+    assert.deepEqual(questions,[]);
+  }
+});
+
+test('an approved task waits for a plan check and revalidates the original model once',async()=>{
+  for (const kind of ['codex','antigravity']) {
+    const {registry,state,questions}=lab();
+    await registry.refresh();
+    const picked=registry.options().find(v=>v.provider===kind);
+    const route=registry.get(picked.id);
+    const release=Promise.withResolvers();
+    const reading=Promise.withResolvers();
+    state.pause=()=>{reading.resolve();return release.promise};
+    const waiting=registry.limits(kind,picked.id);
+    await reading.promise;
+    const turn=route.complete(payload(route));
+    try {
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.deepEqual(questions,[]);
+    } finally { release.resolve(); }
+    assert.equal((await waiting).windows.length,2);
+    assert.match((await turn).message.content,/latch/u);
+    assert.deepEqual(questions.map(q=>q.selected),[picked.model]);
+  }
+});
+
+test('a private limits check leaves neither a cached account snapshot nor a project change',async t=>{
+  const {registry,send,page,get,stamp,questions,state}=await studio(t);
+  const before=stamp(),initial=json(registry.status());
+  const lookup=(provider,choice=get(provider)?.id)=>send(page+'/limits',{provider,choice});
+  const initialPage=await (await send(page)).text();
+  assert.match(initialPage,/\/usage<\/code> inside Claude Code/u);
+  assert.equal((await lookup('claude')).status,409);
+  assert.equal((await lookup('not-a-client','bogus')).status,400);
+  assert.equal((await lookup('codex',get('antigravity').id)).status,409);
+  assert.equal((await lookup('codex','invalid')).status,409);
+  assert.equal((await send(page+'/limits',{provider:'codex',choice:get('codex').id,command:'x'})).status,400);
+  assert.equal(state.readings,undefined);
+  for (const kind of ['codex','antigravity']) {
+    const reply=await lookup(kind);
+    assert.equal(reply.status,200);
+    assert.match(reply.headers.get('cache-control'),/no-store/u);
+    const html=await reply.text();
+    assert.match(html,kind==='codex'?/76% left/u:/65% left/u);
+    assert.match(html,kind==='codex'?/>0% left/u:/&lt;1% left/u);
+    assert.match(html,/Reset time unavailable/u);
+    assert.doesNotMatch(html,/hidden-credit|example\.invalid|1970|99% left/u);
+    assert.doesNotMatch(html,kind==='codex'?/65% left/u:/76% left/u);
+  }
+  assert.deepEqual(state.readings,['codex','antigravity']);
+  assert.equal(json(registry.status()),initial);
+  assert.equal((await (await send(page)).text()),initialPage);
+  state.offline=true;
+  assert.match(await (await lookup('codex')).text(),/No plan limits returned/u);
+  assert.equal(json(registry.status()),initial);
+  state.offline=false;
+  state.blocked=true;
+  const held=await (await lookup('codex')).text();
+  assert.match(held,/limit has been reached/u);
+  assert.doesNotMatch(held,/hidden-credit|76% left|No plan limits returned/u);
+  state.blocked=false;
+  state.version='1.5.19';
+  const previous=get('antigravity').id;
+  assert.equal((await lookup('antigravity',previous)).status,409);
+  await registry.refresh('antigravity');
+  assert.equal((await lookup('antigravity',previous)).status,409);
+  assert.doesNotMatch(await (await send(page)).text(),/Check plan limits for Google/u);
+  assert.deepEqual(state.readings,['codex','antigravity','codex','codex']);
+  assert.deepEqual(questions,[]);
+  assert.equal(stamp(),before);
+});
+
+test('creators can compare live plan windows on a phone and keep an unsaved assignment',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {origin,cookie,page,questions,get,state,stamp}=await studio(t);
+  const before=stamp();
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const outside=[],errors=[];
+  for (const javaScriptEnabled of [true,false]) {
+    const ui=await browser.newPage({viewport:{width:320,height:812},hasTouch:true,javaScriptEnabled});
+    ui.setDefaultTimeout(5000);
+    await ui.context().addCookies([{name:cookie.split('=')[0],value:cookie.split('=')[1],url:origin}]);
+    ui.on('pageerror',e=>errors.push(e.message));
+    await ui.route('**/*',route=>{
+      if (new URL(route.request().url()).origin===origin) return route.continue();
+      outside.push(route.request().url());return route.abort();
+    });
+    await ui.goto(origin+page);
+    assert.equal(await ui.locator('meter').count(),0);
+    const group=ui.locator('#assign [name=group]');
+    const selection=ui.locator('#assign [name=modelId]');
+    const model=get('antigravity').id;
+    await group.selectOption('leadership');
+    await selection.selectOption(model);
+    for (const kind of ['codex','antigravity']) {
+      const section=ui.locator('#client-'+kind);
+      const request=section.getByRole('button',{name:/Check plan limits/u});
+      await request.tap();
+      await section.locator('meter').first().waitFor();
+      assert.equal(await section.locator('meter').count(),2);
+      assert.match(await section.innerText(),kind==='codex'?/76% left/u:/65% left/u);
+      if (javaScriptEnabled) {
+        assert.equal(ui.url(),origin+page);
+        assert.equal(await group.inputValue(),'leadership');
+        assert.equal(await selection.inputValue(),model);
+      }
+    }
+    assert.equal(await ui.locator('meter').count(),javaScriptEnabled?4:2);
+    for(const width of [320,375,768,1280]) {
+      await ui.setViewportSize({width,height:812});
+      assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
+    }
+    if (javaScriptEnabled) {
+      const client=ui.locator('#client-codex');
+      state.offline=true;
+      await client.getByRole('button',{name:/Check plan limits/u}).tap();
+      await client.getByText(/No plan limits returned/u).waitFor();
+      assert.equal(await client.locator('meter').count(),0);
+      assert.equal(await ui.locator('#client-antigravity meter').count(),2);
+      assert.equal(await selection.inputValue(),model);
+      state.offline=false;
+    }
+    await ui.close();
+  }
+  assert.deepEqual(state.readings,['codex','antigravity','codex','codex','antigravity']);
+  assert.deepEqual(outside,[]);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(questions,[]);
+  assert.equal(stamp(),before);
+});
 
 test('Studio checks permissions and pins individual and team choices to the right project, including leadership',async t=>{
   const {registry,runner,base,one,two,conversations,save,choose,send,page,stamp,writer,get,questions,scopeId,missions,store}=await studio(t);
@@ -543,6 +763,49 @@ test('a producer, creative director and studio lead exchange text across three p
   assert.equal(models.match(/Last confirmed reply/gu)?.length,3);
   for(const task of decision.tasks) assert.ok(models.includes('/missions/'+review+'#task-'+task.id));
   for(const text of replies) assert.ok(!models.includes(text));
+  for (const html of [await (await send(base)).text(), (await (await send(base+'/canvas/feed')).json()).posts]) {
+    assert.equal(html.match(/class="reply-service"/gu)?.length,3);
+    for (const name of Object.values(modelIds)) assert.ok(html.includes('<code>'+name+'</code>'));
+  }
+  for (const {packet} of questions) for (const name of Object.values(modelIds)) assert.ok(!packet.includes(name));
+});
+
+test('a confirmed model label follows a private reply only after sharing, through later switches and a calculation',async t=>{
+  const {one,two,base,store,choose,send,writer,save,tick,conversations,state,questions,question,registry}=await studio(t);
+  const shared=async()=>[await (await send(base)).text(),await (await send(base+'/canvas')).text(),
+    (await (await send(base+'/canvas/feed')).json()).posts];
+  const visible=post=>post.includes('class="reply-service"');
+  const latest=role=>conversations.thread(one,role,1).messages.at(-1);
+  await choose(writer,'codex');
+  state.reply='Keep the rip in the sleeve out of sight until the rain starts.';
+  await save(writer,question('codex','Show how the crossing went wrong.'));
+  await choose(writer,'claude');
+  await tick();
+  const note=latest('screenwriter');
+  assert.equal(note.run_state,'completed',note.answer);
+  for (const html of await shared()) {
+    assert.equal(visible(html),false);
+    assert.ok(!html.includes(state.reply));
+  }
+  await save(writer+'/'+note.id+'/share',{});
+  const analysis=base+'/team/player-researcher';
+  await choose(analysis,'codex');
+  await save(analysis,question('codex','Compare first attempts. Original 12 of 20. Variant 13 of 20.'));
+  await tick();
+  await save(analysis+'/'+latest('player-researcher').id+'/share',{});
+  assert.equal(questions.length,1);
+  state.missing='codex';
+  await registry.refresh('codex');
+  assert.equal(store.conversation(two).recent.length,0);
+  assert.doesNotMatch(await (await send('/studio/projects/'+two)).text(),/class="reply-service"/u);
+  for (const html of await shared()) {
+    assert.ok(html.includes(state.reply));
+    assert.ok(html.includes('5 percentage points higher'));
+    assert.equal(html.match(/class="reply-service"/gu)?.length,1);
+    assert.ok(html.includes('Via ChatGPT · Codex · <code>'+modelIds.codex+'</code>'));
+    assert.doesNotMatch(html,/Via Claude Code|test@example|hidden-credit-data/u);
+  }
+  assert.equal(questions.length,1);
 });
 
 const modelFields=html=>Object.fromEntries(Array.from(html.matchAll(/name="(model-[a-z0-9-]+)" value="([0-9a-f]{32})"/gu),match=>[match[1],match[2]]));
@@ -675,6 +938,13 @@ test('Canvas can ask a named game crew with subscriptions alone and flags an una
   assert.ok(decision.complete,decision.tasks.map(x=>x.answer).join(' / '));
   assert.deepEqual(questions.map(x=>x.kind),['claude','antigravity']);
   assert.ok(questions[0].packet.includes(form.question));
+  await choose(base+'/team/level-designer','codex');
+  for (const html of [await (await send(base)).text(), (await (await send(base+'/canvas/feed')).json()).posts]) {
+    assert.equal(html.match(/class="reply-service"/gu)?.length,2);
+    assert.ok(html.includes('Via Claude Code · <code>'+modelIds.claude+'</code>'));
+    assert.ok(html.includes('Via Google · Antigravity · <code>'+modelIds.antigravity+'</code>'));
+    assert.ok(!html.includes('Via ChatGPT'));
+  }
 });
 
 test('a local game crew can delegate one role to a subscription without automatic fallback in either direction',async t=>{
