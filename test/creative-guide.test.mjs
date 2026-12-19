@@ -872,6 +872,7 @@ test('the selected author gets the lead’s instruction without turning crew cre
   for (const changed of [
     { words: 'an envelope' }, { reason: '<b>Look up</b>' },
     { rewrittenSentence: 'A Narrative Continuity Specialist holds a torn envelope.' },
+    { rewrittenSentence: 'The Project Lead points to a torn envelope.' },
     { rewrittenSentence: 'She holds <i>a torn envelope</i>.' },
     { rewrittenSentence: 'Put a torn envelope in rehearsal.scene.' }
   ]) assert.throws(() => request.read(JSON.stringify({ ...reply, ...changed })));
@@ -889,6 +890,21 @@ test('the selected author gets the lead’s instruction without turning crew cre
   assert.equal(use('The gardener touches {E} on the envelope.').data.rehearsalAdvice.field, 'scene');
   assert.throws(() => use('The gardener touches {E} in {field}.'), /plain story/u);
   assert.throws(() => use('Replace seed under the {E} symbol.'), /winning button/u);
+});
+
+test('a film brief keeps a complete thought when a decoder cuts off the last line', () => {
+  const earlier = { name: 'Editor', advice: { field: 'seconds', label: '3 seconds', value: '3' } };
+  const lead = rehearsalRequest({ roleId: 'project-lead',
+    rehearsalReview: { kind: 'film', seconds: '4', setting: '5 seconds', earlier } });
+  assert.ok(lead.format.properties.direction.maxLength > 200);
+  const read = direction => lead.read(JSON.stringify({ direction })).data.rehearsalAdvice.direction;
+  const first = 'Hold for 5 seconds to let the audience read the sign.';
+  assert.equal(read(first), first);
+  assert.throws(() => read('Set rehearsal.setting to 5 seconds.'), /plain story/u);
+  assert.equal(read((first + ' Keep moving ').padEnd(200, 'x')), first);
+  assert.equal(read(('Show the next train. ' + 'Keep moving '.repeat(25)).slice(0, 315)), 'Show the next train.');
+  assert.throws(() => read('Hold on the sign as the train'.padEnd(200, 'x')), /short sentence/u);
+  assert.throws(() => read('Hold for the sign'.padEnd(210, 'x') + '.'), /200/u);
 });
 
 test('a revised setback gets the mistake and its cost while keeping the winning move private', () => {
@@ -1874,7 +1890,12 @@ test('OpenBot and a loaded LM Studio model revise the selected game and film tri
       assert.doesNotMatch(revised.steps[0].advice.direction, /[{}]|continuity specialist|project lead|<\w/iu);
       assert.match(proposal.value, /^(?:the )?ferryman\b/iu);
       assert.doesNotMatch(proposal.value, /ring back|continuity specialist|project lead|<\w|\brehearsal\./iu);
-    } else assert.equal(proposal.value, seconds);
+    } else {
+      assert.equal(proposal.value, seconds);
+      const direction = revised.steps[0].advice.direction;
+      assert.ok(direction.includes(seconds + ' seconds'), direction);
+      assert.match(direction, /[.?!。？！]$/u);
+    }
     const save = await post(path, { ...saved, trialMission: revised.id, trialOption: 'B',
       ...(game ? { label: 'Kept clue', scene1: proposal.value, sha256: store.revisionWebBuild(project, revision).build.files[0].sha256 }
         : { intent: 'timing', seconds0: seconds }) });
