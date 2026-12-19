@@ -1,0 +1,39 @@
+name: Studio Linux rehearsal
+on:
+  push:
+    branches:
+      - codex/verify-studio-linux-40bf1d9a
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.18.1
+          package-manager-cache: false
+      - name: Confirm the tested source
+        run: |
+          test "$(git rev-parse 'HEAD:src')" = '7d54254782629cce0647e510bcce4d7938b177f5'
+          test "$(git rev-parse 'HEAD:test')" = 'da5784de1474e497d50b1e593f541f96d7ae5dca'
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prepare headless film and game tools
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update -qq
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 install -y --no-install-recommends ffmpeg espeak-ng libxkbcommon-x11-0 libxxf86vm1 libxi6 libxrender1 libgl1 libegl1
+          echo "GAMEBRAIN_TEST_CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          echo 'GAMEBRAIN_TEST_FFMPEG=1' >> "$GITHUB_ENV"
+          echo 'GAMEBRAIN_TEST_VITE=1' >> "$GITHUB_ENV"
+      - name: Check the runtime and host
+        run: |
+          "$GAMEBRAIN_TEST_CHROMIUM" --version
+          node --test --test-concurrency=2 test/studio-service.test.mjs test/omarchy-model.test.mjs
+      - name: Exercise the creator workflow
+        run: |
+          node --test --test-concurrency=2 test/skill-first-check.test.mjs test/crew-planner.test.mjs test/crew-research.test.mjs test/crew-suggestions.test.mjs test/crew-vocabulary.test.mjs test/role-skills.test.mjs test/specialist-conversations.test.mjs test/openbot-text.test.mjs test/skill-review.test.mjs test/subscriptions.test.mjs test/lead-review.test.mjs test/missions.test.mjs test/model-trial.test.mjs test/canvas-questions.test.mjs test/live-canvas.test.mjs test/studio.test.mjs test/studio-recovery.test.mjs test/lm-studio-model.test.mjs test/ollama-runner.test.mjs test/skill-opinion.test.mjs test/canvas-reply-plan.test.mjs test/skill-checks.test.mjs test/creative-guide.test.mjs test/cue-rehearsal.test.mjs test/story-continuity.test.mjs test/film-feedback.test.mjs test/story-project.test.mjs test/content.test.mjs test/screen-practice.test.mjs test/review-council.test.mjs test/source-team.test.mjs test/source-review.test.mjs test/playable-cut.test.mjs test/control-check.test.mjs test/library.test.mjs test/story-bible.test.mjs test/marketing.test.mjs test/project-announcements.test.mjs test/skill-evaluation.test.mjs test/workbench.test.mjs
