@@ -832,13 +832,80 @@ test('a revised clue keeps exact words once, without copying placeholders or the
   const moment = { kind: 'game', advance: 'Ring back', scene: 'The ferry rings.', words: 'a raised lantern',
     earlier: { name: 'Narrative Continuity Specialist', advice: { field: 'scene', value: 'The ferryman cups his ear.' } } };
   const read = rewrittenSentence => rehearsalRequest({ roleId: 'narrative-continuity-specialist', rehearsalReview: moment })
-    .read(JSON.stringify({ rewrittenSentence, reason: 'A visual clue.' })).data.rehearsalAdvice.value;
+    .read(JSON.stringify({ words: moment.words, rewrittenSentence, reason: 'A visual clue.' })).data.rehearsalAdvice.value;
   for (const value of ['a raised lantern', 'The ferry has a raised Lantern.', 'Look for a raised lantern or a raised lantern.',
     'Ring back under a raised lantern.', 'The light glows faintly.']) assert.throws(() => read(value));
   const sentence = 'The ferryman holds a raised lantern in the fog.';
   assert.equal(read(sentence), sentence);
   const consequence = rehearsalRequest({ roleId: 'gameplay-designer', rehearsalReview: { kind: 'game', advance: 'Ring back' } });
   for (const value of ['consequence', 'Ring back']) assert.throws(() => consequence.read(JSON.stringify({ value, reason: 'Test.' })));
+});
+
+test('the selected author gets the lead’s instruction without turning crew credits or controls into the story', () => {
+  const originalGoal = 'The gardener suspects we took the last seed.';
+  const observation = 'Keep a torn envelope in her hand.';
+  const words = 'a torn envelope';
+  const value = 'The gardener looks into the empty drawer.';
+  const earlier = { name: 'Narrative Continuity Specialist', originalGoal,
+    advice: { field: 'scene', value, label: value, reason: 'The reader needs a clue.' } };
+  const moment = { kind: 'game', index: 0, objective: 'Enter the greenhouse.', scene: 'The gardener waits.',
+    advance: 'Replace seed', mistake: 'Duck', setback: 'The shutters close.', sound: 'Wind', observation, words, earlier };
+  const lead = rehearsalRequest({ roleId: 'project-lead', rehearsalReview: moment });
+  const direction = 'Let the gardener hold the envelope in the light.';
+  assert.doesNotMatch(JSON.stringify(lead.rewrite), /Continuity Specialist|Replace seed/u);
+  for (const direction of ["gardener','gesture':'points'}", 'The Flower Continuity Specialist nods.']) {
+    assert.throws(() => lead.read(JSON.stringify({ direction })), /plain story/u);
+  }
+  const handoff = lead.read(JSON.stringify({ direction })).answer;
+  assert.match(handoff, /Revision brief for Narrative Continuity Specialist/u);
+  assert.throws(() => lead.read(JSON.stringify({ direction: 'Tell them to replace seed.' })), /winning move/u);
+  const work = { roleId: 'narrative-continuity-specialist', rehearsalReview: moment };
+  const request = rehearsalRequest(work, handoff);
+  assert.deepEqual(request.rewrite, { priorHandoff: direction, creatorRequest: observation, rehearsal: {
+    kind: 'game', index: 0, objective: moment.objective, scene: moment.scene,
+    earlier: { originalGoal, advice: { value, field: 'scene' } }, observation, words } });
+  assert.equal(rehearsalRequest(work, 'Unrelated message.').rewrite.priorHandoff, undefined);
+  assert.deepEqual(request.format.properties.words.enum, [words]);
+  const rewrittenSentence = 'The gardener holds a torn envelope against the glass.';
+  const reason = 'She could be looking for the missing seed.';
+  const reply = { words, rewrittenSentence, reason };
+  for (const changed of [
+    { words: 'an envelope' }, { reason: '<b>Look up</b>' },
+    { rewrittenSentence: 'A Narrative Continuity Specialist holds a torn envelope.' },
+    { rewrittenSentence: 'She holds <i>a torn envelope</i>.' },
+    { rewrittenSentence: 'Put a torn envelope in rehearsal.scene.' }
+  ]) assert.throws(() => request.read(JSON.stringify({ ...reply, ...changed })));
+  assert.equal(request.read(JSON.stringify(reply)).data.rehearsalAdvice.value, rewrittenSentence);
+  const repair = request.repair();
+  const corrected = { exactPhrase: words, sentenceContainingExactPhrase: rewrittenSentence, reason };
+  assert.deepEqual(repair.format.properties.exactPhrase.enum, [words]);
+  for (const changed of [{ exactPhrase: 'a torn Envelope' }, { sentenceContainingExactPhrase: 'The gardener waits.' },
+    { sentenceContainingExactPhrase: 'Replace seed with a torn envelope.' }]) {
+    assert.throws(() => repair.read(JSON.stringify({ ...corrected, ...changed })));
+  }
+  assert.deepEqual(repair.read(JSON.stringify(corrected)), request.read(JSON.stringify(reply)));
+  const token = rehearsalRequest({ ...work, rehearsalReview: { ...moment, words: '{E}' } }, handoff);
+  const use = value => token.read(JSON.stringify({ words: '{E}', rewrittenSentence: value, reason }));
+  assert.equal(use('The gardener touches {E} on the envelope.').data.rehearsalAdvice.field, 'scene');
+  assert.throws(() => use('The gardener touches {E} in {field}.'), /plain story/u);
+  assert.throws(() => use('Replace seed under the {E} symbol.'), /winning button/u);
+});
+
+test('a revised setback gets the mistake and its cost while keeping the winning move private', () => {
+  const words = 'the last step';
+  const earlier = { name: 'Gameplay Designer', originalGoal: 'Leave me another chance.',
+    advice: { field: 'setback', value: 'Your boot slips.' } };
+  const moment = { kind: 'game', earlier, scene: 'The stone stair twists.', advance: 'Take rope',
+    mistake: 'Jump', setback: 'You slide back down.', words };
+  const request = rehearsalRequest({ roleId: 'gameplay-designer', rehearsalReview: moment });
+  assert.equal(request.rewrite.rehearsal.mistake, moment.mistake);
+  assert.equal(request.rewrite.rehearsal.setback, moment.setback);
+  assert.doesNotMatch(JSON.stringify(request.rewrite), /Take rope|Gameplay Designer/u);
+  const retry = request.repair();
+  const revise = sentenceContainingExactPhrase => retry.read(JSON.stringify({
+    exactPhrase: words, sentenceContainingExactPhrase, reason: 'There is still a chance to climb.' }));
+  assert.throws(() => revise('You can never try again after the last step.'), /can try/u);
+  assert.equal(revise('You land on the last step and slide back down.').data.rehearsalAdvice.field, 'setback');
 });
 
 async function savedRehearsal(kind, post, store) {
@@ -1042,7 +1109,7 @@ function replayFixture() {
       const { rehearsal, alternatives, priorHandoff } = JSON.parse(request.messages[1].content);
       const game = rehearsal.kind === 'game';
       const first = game ? 'The ferryman cups his ear.' : 'Halfway in';
-      const next = game ? { rewrittenSentence: 'The ferryman waits with a raised lantern above the rail.' } : { value: 'At the start' };
+      const next = game ? { words: rehearsal.words, rewrittenSentence: 'The ferryman waits with a raised lantern above the rail.' } : { value: 'At the start' };
       const option = game ? (priorHandoff ? (rehearsal.production ? 'A wave swallows the reply.' : 'The boat sails past.') : first) :
         (priorHandoff ? (rehearsal.production ? 'At the start' : first) : rehearsal.kept ? '5 seconds' : '3 seconds');
       const result = rehearsal.verdict ? (request.format.properties.direction ?
@@ -1130,12 +1197,22 @@ test('a trial observation returns to its author through the Project Lead and pro
       } else await post(action, { id, intent: 'approve', reviewed: pending.reviewKey });
     }
     await finish(project, id);
-    const earlier = packets[0].rehearsal.earlier;
+    const earlier = packets[2].rehearsal.earlier;
     assert.equal(earlier.name, owner);
     assert.equal(earlier.advice.value, game ? 'The ferryman cups his ear.' : 'middle');
     assert.equal(earlier.check, 'Is the signal clear?');
     assert.equal(packets[0].rehearsal.observation, observation);
     assert.match(packets[1].priorHandoff, /Keep the signal/u);
+    if (game) {
+      assert.equal(packets[0].rehearsal.earlier.advice.value, earlier.advice.value);
+      assert.equal(packets[0].rehearsal.earlier.originalGoal, earlier.originalGoal);
+      assert.doesNotMatch(JSON.stringify(packets[0]), /Narrative Continuity Specialist|Ring back/u);
+      assert.ok(packets.every(p => !Object.hasOwn(p.rehearsal, 'advance')));
+      assert.equal(packets[1].priorHandoff, 'Keep the signal and bring the invitation forward.');
+      assert.equal(packets[1].rehearsal.words, keep);
+      assert.equal(packets[1].rehearsal.earlier.advice.value, earlier.advice.value);
+      assert.doesNotMatch(JSON.stringify(packets[1]), /Narrative Continuity Specialist|Ring back|Revision brief for/u);
+    }
     assert.deepEqual(packets[2].alternatives.map(item => item.specialist), ['Project Lead', owner]);
     assert.doesNotMatch(JSON.stringify(packets), /secret|Unsaved private ending/u);
     const thread = await (await send(base + '?crewNote=' + id)).text();
@@ -1794,8 +1871,9 @@ test('OpenBot and a loaded LM Studio model revise the selected game and film tri
     assert.ok(!JSON.stringify(packets).includes('secret'));
     if (game) {
       assert.ok(proposal.value.includes('a raised lantern'));
-      assert.match(proposal.value, /ferryman|ferry|dock|boat|pier/iu);
-      assert.doesNotMatch(proposal.value, /ring back/iu);
+      assert.doesNotMatch(revised.steps[0].advice.direction, /[{}]|continuity specialist|project lead|<\w/iu);
+      assert.match(proposal.value, /^(?:the )?ferryman\b/iu);
+      assert.doesNotMatch(proposal.value, /ring back|continuity specialist|project lead|<\w|\brehearsal\./iu);
     } else assert.equal(proposal.value, seconds);
     const save = await post(path, { ...saved, trialMission: revised.id, trialOption: 'B',
       ...(game ? { label: 'Kept clue', scene1: proposal.value, sha256: store.revisionWebBuild(project, revision).build.files[0].sha256 }
