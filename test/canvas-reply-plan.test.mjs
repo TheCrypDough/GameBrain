@@ -23,6 +23,7 @@ import { createOllamaBackend } from '../src/ollama-runner.mjs';
 import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
+import { exactCueReview } from '../src/skill-contributions.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -44,8 +45,24 @@ test('long advice stops at a sentence, word or grapheme without changing the ful
   cut('1234a\u0301bc', 5, '1234');
 });
 test('Canvas advice becomes a separately approved mission and playable release', t => verifyReplyPlan(t));
+test('QA keeps a filmmaker’s exact caption separate from a proposed viewing test', () => {
+  const question = 'Keep the exact on-screen caption “Wait…  Éva!” on the second cut and describe a check with the sound off.';
+  const review = exactCueReview('qa-playtest-lead', question);
+  const test = 'Mute playback and pause at the second cut to check the message.';
+  const read = check => review.read(JSON.stringify({ check }));
+  assert.equal(read(test), 'Keep the wording “Wait…  Éva!” ' + test);
+  assert.equal(review.check(read(test)), undefined);
+  for (const fabrication of ['Mission goal achieved.', 'I tested the second cut.', 'The caption passed.'])
+    assert.match(review.check(read(fabrication)), /Propose a test/u);
+  for (const invalid of ['{', '{}', 'null', '{"check":true}', '{"check":"A partial check"}', '{"check":"A complete check.","pass":true}'])
+    assert.equal(review.read(invalid), undefined);
+  for (const different of ['Do not ' + question, question + ' Compare two alternatives.', question + ' Then use “Go”.',
+    'Use the exact message “Please test” in a dialogue.', 'Keep the exact label "" and test again.'])
+    assert.equal(exactCueReview('qa-playtest-lead', different), undefined);
+  assert.equal(exactCueReview('screenwriter', question), undefined);
+});
 test('a creator can compare exactly one build with one planning task from a single reply',
-  t => verifyReplyPlan(t, { compare: true }));
+  t => verifyReplyPlan(t, { compare: true, checkCue: true }));
 test('A shared Canvas team plan compares independent replies and carries both into the approved browser build',
   t => verifyReplyPlan(t, { team: true }));
 test('A team can propose, stage and test a Canvas change in one pausable Scoped YOLO mission',
@@ -93,7 +110,7 @@ for (const team of [false, true]) {
 test('OpenBot LM Studio · one specialist with an explicit build comparison',
   { skip: !canvasModel, timeout: 420_000 }, t => verifyReplyPlan(t, { connect: canvasBackend, compare: true }));
 
-async function verifyReplyPlan(t, { connect, team = false, oneMission = false, long = false, compare = team } = {}) {
+async function verifyReplyPlan(t, { connect, team = false, oneMission = false, long = false, compare = team, checkCue = false } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-canvas-reply-plan-')));
   const workspace = join(root, 'project');
   const state = join(root, 'studio');
@@ -121,6 +138,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     ? 'Keep the existing “Lantern lit.” text exactly. In the first option, assign one Build task to the portable browser worker. Quote “Lantern lit.” in that task as the expected result of sending a pulse. Export the current game unchanged. In the second option, ask the QA & Playtest Lead to plan a playtest with sound off.'
     : 'Keep the cue readable with audio muted.';
   const planned = [];
+  let attempts = 0;
   const backend = {
     provider: live?.provider ?? 'ollama', model: live?.model ?? 'reply-plan:fixture',
     installedDigest: live?.installedDigest ?? (async () => 'a'.repeat(64)),
@@ -133,6 +151,11 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
         assert.match(messages[0].content, team ? /team replies as advisory evidence/u : /Canvas reply as advisory evidence/u);
       }
       if (live) return live.complete(request);
+      if (checkCue && !packet.assignments) {
+        assert.deepEqual(format.required, ['check']);
+        const check = ++attempts === 1 ? 'We confirmed the cue.' : 'Mute audio, press Send pulse and look for the message.';
+        return { complete: true, message: { role: 'assistant', content: JSON.stringify({ check }) } };
+      }
       if (packet.shortlist) {
         assert.equal(packet.suggestedOption.title, 'Build · Portable engine worker');
         assert.equal(packet.canvasReply.focus, focus);
@@ -237,7 +260,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const scopeId = missions.saveScope(project, scope);
   const brief = 'The player learns the beacon route by sending a pulse.';
   const briefId = store.postBrief(project, { id: randomUUID(), brief });
-  const precedingQuestion = team ? 'The existing game displays "Lantern lit." after Send pulse. How can a player recognize that cue with no sound? Include the exact message in one short recommendation from your role.' : live
+  const precedingQuestion = team ? 'The existing game displays "Lantern lit." after Send pulse. How can a player recognize that cue with no sound? Include the exact message in one short recommendation from your role.' : live || checkCue
     ? 'Recommend the exact visible acknowledgement "Lantern lit." after Send pulse, then describe one way to test it with audio muted. Keep the answer to two short sentences.'
     : 'What makes the visual signal clear to a first-time player?';
   async function withPhone(check, signedIn = true) {
@@ -301,7 +324,10 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const replies = missions.details(project, replyMissionId).tasks.filter(task => task.agent_id === specialistConsultant.id);
   const reply = replies.find(task => task.specialist === 'QA & Playtest Lead');
   assert.equal(reply.run_state, 'completed', reply.last_error ?? reply.answer);
-  if (live && !team) assert.match(reply.answer, /lantern lit\./iu);
+  if (checkCue) {
+    assert.equal(attempts, 2);
+    assert.equal(reply.answer, 'Keep the wording “Lantern lit.” Mute audio, press Send pulse and look for the message.');
+  } else if (live && !team) assert.match(reply.answer, /Lantern lit\./u);
   else if (live) assert.equal(replies.length, 2);
   else if (long) assert.ok(reply.answer.startsWith(advice) && reply.answer.endsWith('END OF THE PRIVATE REPLY.'));
   else assert.equal(reply.answer, advice);

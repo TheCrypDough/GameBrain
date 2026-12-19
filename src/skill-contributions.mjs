@@ -54,6 +54,37 @@ function claimsExecution(answer) {
   });
 }
 
+// Quoted screen text is a creator decision. Let the QA lead design the
+// experiment, but keep the literal (including case and stops) out of retyping.
+export function exactCueReview(role, question) {
+  if (role !== 'qa-playtest-lead' || !question || question.length > 500) return;
+  const cue = /^(?:please\s+)?(?:recommend|keep|use|show|preserve) (?:the )?exact (?:(?:visible|on[- ]screen) )?(?:acknowledg(?:e)?ment|message|cue|caption|label|text|wording) (?:"([^"“”\n\r]{1,120})"|“([^"“”\n\r]{1,120})”)([^"“”\n\r]*)$/iu.exec(question.trim());
+  if (!cue || !/\b(?:test|check|verify|playtest)\b/iu.test(cue[3]) ||
+      /\b(?:not|never|instead|avoid|without testing|rewrite|translate|compare|replace|alternatives?|json|code|script|table|list|steps|tests|checks)\b/iu.test(cue[3])) return;
+  const literal = cue[1] ?? cue[2];
+  if (!literal.trim()) return;
+  const opening = 'Keep the wording “' + literal + '”' + (/[.!?…。！？]$/u.test(literal) ? '' : '.');
+  return {
+    format: { type: 'object', additionalProperties: false, required: ['check'],
+      properties: { check: { type: 'string', minLength: 10, maxLength: 260 } } },
+    guidance: 'Studio displays the creator’s exact text separately. Return JSON with just check. Give one short instruction to the creator for a future test. Include the requested conditions, action and observable result. Refer to the wording as “the message” without restating it. No claims about results, headings or markup.',
+    failure: 'Ask the QA lead for one proposed check without a claim that it passed.',
+    read(raw) {
+      let result;
+      try { result = JSON.parse(raw); } catch { return; }
+      if (typeof result?.check !== 'string' || Object.keys(result).length !== 1) return;
+      const check = result.check.trim();
+      if (check.length < 10 || check.length > 260 || /[\r\n<>{}*]/u.test(check) || !/[.!?。！？]$/u.test(check)) return;
+      return opening + ' ' + check;
+    },
+    check(answer) {
+      const check = answer.slice(opening.length + 1);
+      if (claimsExecution(check) || /\b(?:achieved|accomplished|passed|succeeded|successfully|completed|was tested|has been verified)\b/iu.test(check))
+        return 'Propose a test. You have not seen it run.';
+    }
+  };
+}
+
 // For a short, single request about a lost control or signal, offer a pair
 // of checks. The agent chooses the first variable. Studio keeps the control
 // condition fixed. Custom requests still go through the normal conversation.

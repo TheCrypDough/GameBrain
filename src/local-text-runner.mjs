@@ -15,7 +15,7 @@ import { secondOpinion } from './skill-opinion.mjs';
 import { choiceReview } from './skill-choices.mjs';
 import { draftReview } from './skill-drafts.mjs';
 import { releaseGuard } from './skill-release.mjs';
-import { contributionReview } from './skill-contributions.mjs';
+import { contributionReview, exactCueReview } from './skill-contributions.mjs';
 import { sourceReview } from './skill-sources.mjs';
 import { skillCalculation } from './skill-calculation.mjs';
 import { councilSkillIds, skillAdvice } from './role-skills.mjs';
@@ -339,7 +339,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const replyReview = method && consultation && !board
       ? releaseGuard(role,input.context.instructions,
           contributionReview(role,input.context.instructions,baseReview,context),context)
-      : baseReview;
+      : canvasSource && !format && !work.delegatedTask && !creator && !work.editorialReview
+        ? exactCueReview(role.id, input.context.goal) : baseReview;
     const consultationContext = consultation && { ...(!replyReview?.omitProject && {project:consultation.project}),
       ...guideContext, canvasBrief: consultation.brief,
       history: input.context.specialistHistory, question: input.context.instructions,
