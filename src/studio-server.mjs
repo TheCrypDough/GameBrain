@@ -7382,6 +7382,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project=store.project(projectId);
           const conversation=store.missions.consultations;
           back='/studio/projects/'+projectId+'/providers';
+          const modelPage=url.searchParams.get('modelPage');
           const view=(review,saved=false,limits)=>{
             const clients=runner.subscriptionClients?.() ?? [];
             if (clients.some(client=>client.code==='ready' && supportsLimits(client.kind,client.version))) {
@@ -7390,6 +7391,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response,providerPage(project,{
               clients:clients.length?clients:subscriptionRegistry([]).status(),
               replies:clients.some(client=>client.models.length)?conversation.subscriptionReplies(projectId):undefined,
+              work:conversation.savedModelTasks(projectId,review?.changes.map(role=>role.id),modelPage),
               available:runner.specialistModelOptions?.()??[],routing:conversation.routing(projectId),
               requiresChoice:runner.needsRoleModel || !runner.localTextConfigured,review,saved,limits
             }));
@@ -7476,7 +7478,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, specialistConversationPage(project, role, history, scope, libraryFiles && {
               active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
             }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [],
-              stamp:conversations.routing(projectId).stamp,requiresChoice:runner.needsRoleModel },
+              work:conversations.savedModelTasks(projectId,[roleId],url.searchParams.get('modelPage')),
+              roleId,historyPage:history.page,stamp:conversations.routing(projectId).stamp,requiresChoice:runner.needsRoleModel },
             voice, performance !== undefined ? store.missions.syncReviews.research(projectId, performance, roleId) : undefined,
             enabled ? issueSources(role,store.toolSearch,projectId) : [],
             crewSource && store.missions.researchFromCrew(projectId,crewSource,role)));

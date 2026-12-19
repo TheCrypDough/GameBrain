@@ -65,7 +65,7 @@ import { opinionContext, opinionLink, opinionPreview, skillExercises } from './o
 import { practicePage, relatedPractice } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
 import { studioTeam } from './team-directory.mjs';
-import { providerContent, draftDestinations, replyService, clientName, consent, privacy, questionModels } from './subscriptions/page.mjs';
+import { providerContent, savedModelTasks, draftDestinations, replyService, clientName, consent, privacy, questionModels } from './subscriptions/page.mjs';
 import { originNote } from './story-edit-page.mjs';
 import { continuityReport } from './story-check-page.mjs';
 import { inputMethods } from './control-measure.mjs';
@@ -7852,15 +7852,18 @@ export function providerPage(project,context) {
 }
 
 function specialistModelPanel(path, selection) {
-  const { selected, options: available, stamp, requiresChoice } = selection;
-  if (!available.length && !selected) return '';
+  const { selected, options: available, stamp, requiresChoice, work, roleId, historyPage } = selection;
+  if (!available.length && !selected && !work?.total && !work?.opened) return '';
   const choices = { '': requiresChoice?'Unassigned':'Studio default', ...Object.fromEntries(available.map(model => [model.id, specialistModelName(model)])) };
   const missing=selected && !available.some(m=>m.id===selected.id && m.provider===selected.provider && m.model===selected.model);
   if (missing) choices[selected.id] = `${specialistModelName(selected)} · unavailable`;
   const online=available.some(m=>clientName(m.provider));
-  const providers=path.slice(0,path.lastIndexOf('/team/'))+'/providers';
-  return `<details class="panel" id="specialist-model"${selected ? ' open' : ''}>
+  const base=path.slice(0,path.lastIndexOf('/team/'));
+  const providers=base+'/providers';
+  return `<details class="panel" id="specialist-model"${selected || work?.opened || work?.total ? ' open' : ''}>
     <summary>Specialist model</summary>
+    ${savedModelTasks(base,work,available,new Map([[roleId,selected]]),specialistModelName,e,utcTime,
+      {rolePath:path+'?page='+historyPage+'&amp;'})}
     ${selected ? `<p>${e(specialistModelName(selected))}${missing?' · unavailable':''}</p><p class="muted">${clientName(selected.provider)?'Connection fingerprint':'Model SHA-256'} <code class="preview-hash">${e(selected.digest).replace(/([a-f0-9]{16})(?=[a-f0-9])/giu, '$1<wbr>')}</code></p>` : ''}
     <form method="post" action="${path}/model">
       ${stamp?`<input type="hidden" name="stamp" value="${e(stamp)}">`:''}
