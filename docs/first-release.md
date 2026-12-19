@@ -2884,6 +2884,20 @@ On December 6, 2026, a separate Ubuntu 24.04 run used Ollama 0.17.0 with `qwen2.
 
 For a live rehearsal, run `node --test test/canvas-reply-plan.test.mjs` with `GAMEBRAIN_TEST_CANVAS_REPLY_MODEL` set to an installed Ollama model and `GAMEBRAIN_TEST_CHROMIUM` set to a Chrome or Chromium executable. Set `GAMEBRAIN_OLLAMA_ORIGIN` if Ollama listens on a different loopback port. The test creates a temporary Studio with an original browser fixture. It checks that the two local model calls used the recorded model digest and that the build stayed in draft until separately authorized.
 
+**What the lead reads.** Each selected reply contributes up to 1,600 characters, with a combined budget of 6,400 for a group. If a reply is longer, Studio prefers a complete sentence, then a word. The planning page shows the same excerpt the lead receives and links to the full reply. If a group leaves less room for your selected speaker, you can also preview the longer individual excerpt. Put any essential condition in **Planning focus**. Your original discussion stays intact.
+
+**Choosing the size of a plan.** With Plan and Build in scope, select **Build now or plan first** under **Mission comparison** to get one existing build task alongside one planning task. This works from a single reply and a group discussion. Other permitted actions are available when their workers are ready. Leaving the comparison on its default lets the lead choose the number of tasks in each option. Choosing an action here never runs it.
+
+When a reason, goal, tradeoff or task instruction reaches its character limit without a closing mark, Studio requests one shorter plan from the same local model. A second incomplete result leaves the work unassigned. A subscription cannot use this retry. Review the wording and assignments before accepting either option.
+
+To exercise the same workflow with OpenBot and local inference, set `GAMEBRAIN_TEST_CANVAS_LM_STUDIO` to a loaded LM Studio model ID, `GAMEBRAIN_TEST_CODEX_EXECUTABLE` to the native Codex executable and `GAMEBRAIN_TEST_CHROMIUM` to Chrome or Chromium. Use `GAMEBRAIN_LM_STUDIO_ORIGIN` for a different loopback address. Run the following in the repository.
+
+```sh
+node --test --test-concurrency=1 --test-name-pattern="OpenBot LM Studio ·" test/live-canvas.test.mjs test/canvas-reply-plan.test.mjs
+```
+
+This opens temporary projects for two conversations, an open-ended comparison, an explicit comparison from one reply and a plan from two specialists. It uses the installed local model through the OpenBot transport. The release stays inside the test Studio.
+
 ### Project decisions
 
 The creator can record the accepted direction or rejected alternative for a project and why they chose it. Saving a new version keeps the earlier decision visible in history. Studio freezes up to eight recent current decisions when drafting a lead review, named local specialist task or specialist question. The reviewed version follows a chosen roundtable proposal into its mission, including a Scoped YOLO handoff. The mission page exposes its original snapshot. [Lead review verification](../test/lead-review.test.mjs) · [Specialist thread verification](../test/specialist-conversations.test.mjs)

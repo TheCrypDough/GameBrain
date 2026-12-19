@@ -81,7 +81,7 @@ import { momentPath } from './scene-teaser.mjs';
 import { moderationActions, reportCategories, reportLimit } from './moderation-store.mjs';
 import { spotlightNoteLimit } from './spotlight-store.mjs';
 import { briefLimit, destinations, feedbackKinds, feedbackLimits, mediaTypes } from './studio-store.mjs';
-import { actionLabels, productionActions } from './dispatch-task.mjs';
+import { actionLabels, adviceExcerpt, productionActions } from './dispatch-task.mjs';
 import { canConveneCouncil, councilBases, councilNotesLimit, councilRubric, councilSeats, councilScoreLine, councilScorePairs } from './review-council.mjs';
 import { comparisonLimits, comparisonVerdicts, cueChecks, cueVerdicts, sceneChange, sceneCheck } from './revision-comparison.mjs';
 import { noteLimit } from './live-canvas.mjs';
@@ -4102,12 +4102,18 @@ function teamAdvice(back, { source, team }, selectedId) {
 export function canvasReplyPlanPage(project, source, scope, group) {
   const back = projectPath(project.id);
   const path = canvasReplyPlanLink(back, source.postId);
+  const single = adviceExcerpt(source.body, specialistMessageLimit);
+  const selected = group?.team.replies.find(reply => reply.postId === source.postId);
+  const original = back + '/missions/' + e(source.missionId) + '#task-' + e(source.postId);
   return layout('Plan from this reply', `<div class="hero"><a class="back" href="${back}#conversation">← Project conversation</a>
     <h1>Plan from this reply</h1></div><div class="detail-grid studio-grid">
     <section class="panel">${group ? teamAdvice(back, group, source.postId) : `<h2>${e(source.author)}’s reply</h2>
       ${source.previousQuestion ? `<p class="muted prose">${e(source.previousQuestion)}</p>` : ''}
-      <p class="prose">${e(source.body)}</p>
-      <a href="${back}/missions/${e(source.missionId)}#task-${e(source.postId)}">Open original handoff</a>`}
+      <p class="prose">${e(single.body)}</p>
+      <a href="${original}">${single.excerpt ? 'Excerpt · Read full reply' : 'Open original handoff'}</a>`}
+      ${selected && selected.body !== single.body ? `<details><summary>When using only ${e(source.author)}</summary>
+        <p class="prose">${e(single.body)}</p>
+        <a href="${original}">${single.excerpt ? 'Excerpt · Read full reply' : 'Open original handoff'}</a></details>` : ''}
     </section><section class="panel"><h2>Mission options</h2>
       ${scope ? `<form method="post" action="${path}">
         <input type="hidden" name="scopeId" value="${e(scope.id)}">
@@ -4115,7 +4121,8 @@ export function canvasReplyPlanPage(project, source, scope, group) {
         ${group ? `<fieldset class="scope-actions"><legend>Advice to use</legend>
           <label><input type="radio" name="teamPlan" value="no" checked>Only ${e(source.author)}</label>
           <label><input type="radio" name="teamPlan" value="yes">Compare all ${group.team.replies.length} replies</label>
-        </fieldset>${teamComparison(scope)}` : ''}
+        </fieldset>` : ''}
+        ${teamComparison(scope)}
         <label>Planning focus <span class="muted">optional</span><textarea name="focus" maxlength="${debriefQuestionLimit}" rows="3"></textarea></label>
         <p>The Main Studio Agent will propose two options using assignments in the current scope. Your chosen mission starts as a separate draft.</p>
         <button class="action">${scope.mode === 'yolo' ? 'Request mission options' : 'Draft planning review'}</button>

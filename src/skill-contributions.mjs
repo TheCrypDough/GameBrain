@@ -54,6 +54,34 @@ function claimsExecution(answer) {
   });
 }
 
+// Keep a single quoted cue, its trigger and the listening condition under
+// creator control. The QA lead chooses the most informative observation.
+// Leave custom test requirements, revisions and alternatives open-ended.
+export function exactCueReview(role, question) {
+  if (role !== 'qa-playtest-lead' || !question || question.length > 500) return;
+  const cue = /^(?:please\s+)?(?:recommend|keep|use|show|preserve) (?:the )?exact (?:(?:visible|on[- ]screen) )?(?:acknowledg(?:e)?ment|message|cue|caption|label|text|wording) (?:"([^"“”\n\r]{1,120})"|“([^"“”\n\r]{1,120})”)([^"“”\n\r]*)$/iu.exec(question.trim());
+  if (!cue) return;
+  const literal = cue[1] ?? cue[2];
+  const request = cue[3].trim().replace(/\. (?:keep the answer to|use|in) two (?:short )?sentences\.?$/iu, '.');
+  const test = /\b(?:test|check|verify|playtest)(?: (?:it|this))?( (?:with (?:the )?(?:audio|sound) (?:off|muted)|without (?:audio|sound)|on mute))?[.?!]?$/iu.exec(request);
+  if (!literal.trim() || !test) return;
+  const when = request.slice(0, test.index).trim()
+    .replace(/\b(?:describe|suggest|give|propose|explain) (?:a|one|how)(?: way to| to)?$/iu, '').trim()
+    .replace(/\b(?:then|and)$/iu, '').trim().replace(/[,.;]$/u, '');
+  if (when && (!/^(?:after|at|on|as|before|when|during|once) [^.,;!?]{1,64}$/iu.test(when) ||
+      /\b(?:and|or|not|never|don['’]t|instead|then|avoid|rewrite|replace|ignore|compare|check|test)\b/iu.test(when))) return;
+  const start = when ? when[0].toUpperCase() + when.slice(1) + ', show ' : 'Show ';
+  const expected = start + '“' + literal + '”' + (/[.!?…。！？]$/u.test(literal) ? '' : '.');
+  const tests = {
+    wording: 'pause as the message appears and compare every character, including punctuation.',
+    timing: 'step through the change and note the first frame where the full message is visible.',
+    readability: 'ask someone watching for the first time to read the message aloud without a hint.'
+  };
+  return options({ check: Object.keys(tests) },
+    'Choose the best first check for this cue. Pick wording for an exact match, timing for a delayed cue or readability for a missed message.',
+    ({ check }) => expected + ' ' + (test[1] ? 'With sound off, ' + tests[check] : tests[check][0].toUpperCase() + tests[check].slice(1)));
+}
+
 // For a short, single request about a lost control or signal, offer a pair
 // of checks. The agent chooses the first variable. Studio keeps the control
 // condition fixed. Custom requests still go through the normal conversation.
