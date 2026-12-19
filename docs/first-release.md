@@ -2898,6 +2898,14 @@ node --test --test-concurrency=1 --test-name-pattern="OpenBot LM Studio ·" test
 
 This opens temporary projects for two conversations, an open-ended comparison, an explicit comparison from one reply and a plan from two specialists. It uses the installed local model through the OpenBot transport. The release stays inside the test Studio.
 
+To check a live switch, also set `GAMEBRAIN_TEST_CANVAS_SECOND_OLLAMA` to a local Ollama model tag. Set `GAMEBRAIN_OLLAMA_ORIGIN` only if Ollama is on a different loopback address. The test assigns the Gameplay Designer to Ollama, queues a group question, then switches that designer to LM Studio. It checks the saved task link, verifies the model used by each person, opens the approved export, and asks the designer a new question. The first answer keeps its original model. The second uses the new selection.
+
+```sh
+node --test --test-name-pattern="OpenBot mixed crew" test/canvas-reply-plan.test.mjs
+```
+
+The browser check taps **Send pulse** and reads **Lantern lit.** in the existing game. Comments about other effects are advice and need their own implementation and playtest.
+
 ### Project decisions
 
 The creator can record the accepted direction or rejected alternative for a project and why they chose it. Saving a new version keeps the earlier decision visible in history. Studio freezes up to eight recent current decisions when drafting a lead review, named local specialist task or specialist question. The reviewed version follows a chosen roundtable proposal into its mission, including a Scoped YOLO handoff. The mission page exposes its original snapshot. [Lead review verification](../test/lead-review.test.mjs) · [Specialist thread verification](../test/specialist-conversations.test.mjs)

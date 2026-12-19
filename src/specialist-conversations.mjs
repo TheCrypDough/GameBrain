@@ -182,6 +182,46 @@ export function createSpecialistConversations(db, write, { project, scope, creat
       ) WHERE ordinal=1`).all(projectId);
       return new Map(rows.map(({digest,...detail})=>[digest,detail]));
     },
+    // Use the task's original role and model, even after connections or
+    // assignments change. No message, mission title or account goes to the view.
+    savedModelTasks(projectId,roles,requestedPage) {
+      project(projectId);
+      const page=Number(requestedPage??1);
+      const size=6;
+      const offset=(page-1)*size;
+      if (!Number.isSafeInteger(page) || page<1 || !Number.isSafeInteger(offset)) {
+        throw new StudioError('Choose a valid page of earlier tasks.');
+      }
+      const rows=db.prepare(`WITH work AS (
+        SELECT m.id AS missionId, t.id AS taskId, m.created_at AS created,m.rowid AS sequence, t.position,
+          m.state AS missionState, s.active, r.state AS runState,
+          CASE WHEN json_type(t.input,'$.consultation')='object' THEN 'Direct question'
+            WHEN json_type(t.input,'$.canvasTeamReview')='object'
+              OR json_type(t.input,'$.canvasReplyRequest')='object' THEN 'Canvas comparison'
+            WHEN json_type(t.input,'$.canvasQuestion')='object' THEN 'Team question'
+            WHEN json_type(t.input,'$.leadReview')='object' THEN 'Lead review'
+            ELSE 'Mission assignment' END AS kind,
+          coalesce(substr(t.input ->> '$.specialistSkill.id',length('gamebrain-')+1),t.input ->> '$.consultation.roleId',
+            t.input ->> '$.specialistWork.roleId',t.input ->> '$.leadReview.roleId') AS roleId,
+          t.input ->> '$.specialistModel.id' AS optionId,
+          t.input ->> '$.specialistModel.provider' AS provider, t.input ->> '$.specialistModel.model' AS model,
+          t.input ->> '$.specialistModel.digest' AS digest
+        FROM mission m JOIN mission_task t ON t.mission_id=m.id
+        LEFT JOIN mission_run r ON r.task_id=t.id
+        LEFT JOIN execution_scope s ON s.id=m.scope_id AND s.project_id=m.project_id
+        WHERE m.project_id=? AND t.action='plan' AND json_type(t.input,'$.specialistModel')='object'
+          AND (r.task_id IS NULL OR r.state IN ('sending','queued','starting','running','uncertain'))
+      )
+      SELECT work.*,count(*) OVER () AS total FROM work
+      WHERE (? IS NULL OR roleId IN (SELECT value FROM json_each(?)))
+      ORDER BY sequence DESC, position LIMIT ? OFFSET ?`).all(projectId,roles?1:null,JSON.stringify(roles??[]),size,offset);
+      return {page,opened:requestedPage!=null,total:rows[0]?.total??0,hasMore:offset+rows.length<(rows[0]?.total??0),
+        tasks:rows.map(({roleId,missionId,taskId,created,kind,missionState,runState,active,provider,model,optionId,digest},index)=>({
+          missionId,taskId,roleId,created,kind,ordinal:offset+index+1,role:findSpecialist(roleId)?.name??'Specialist',
+          state:runState??(missionState==='draft'?'draft':!active?'changed':missionState),
+          choice:{id:optionId,provider,model,digest}
+        }))};
+    },
     assignModels(projectId, review, model, stamp) {
       return write(() => {
         project(projectId);

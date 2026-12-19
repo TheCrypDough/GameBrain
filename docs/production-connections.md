@@ -60,6 +60,10 @@ For example, you might give the screenwriter a different model and then move the
 
 Only roles explicitly assigned to that choice in this project will move. An unavailable model remains selectable as a starting point. If a client reports a changed account or version, you may see the same model name twice. Each entry shows the first role in that group. Check the full list on the review screen. Other choices, roles using the Studio default and existing missions stay as they are. Refresh your client and review the model on a new task if a queued job lost access.
 
+Before switching, check the existing Plan tasks in **Review assignments**. The list covers the roles that would change. The main **Providers & models** screen covers the project and **Specialist model** covers one person. Each link opens the task in its original mission. A draft can still use its saved model when you approve it later. A paused mission keeps its choices. A request that already left Studio cannot be recalled.
+
+The list includes unfinished Plan tasks with a saved model, even after you clear the role. **Earlier choice** means the role now has a different selection. **Unavailable** means Studio no longer lists that particular connection. If a task looks unfamiliar, open its mission before starting new work. Checking the list never sends the question.
+
 ### Review the recipients before sending
 
 In **Studio team** or **Canvas → Ask the team**, expand the subscription request count to see each role, service and model. It includes a handoff lead and the Main Studio Agent when comparing replies. One role can answer and then compare, which counts twice. This is an upper bound on the individual Plan turns for this question. Each client controls its own usage and billing.
