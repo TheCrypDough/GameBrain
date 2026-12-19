@@ -10,6 +10,16 @@ import { canConsultSpecialists, findSpecialist, specialistConsultant } from './s
 import { required, StudioError } from './studio-fields.mjs';
 import { modelRouting, updateRouting } from './subscriptions/routing.mjs';
 
+// Both account history and a shared reply can identify a service only
+// from an accepted Plan result tied to that exact task, model and account.
+// t is the task, r the completed run and j its local queue delivery.
+export const confirmedPlanSql = `t.action='plan' AND r.state='completed' AND j.status='completed'
+  AND json_type(j.result,'$.subscriptionReply')='true'
+  AND j.input ->> '$.provider' IN ('codex','claude','antigravity')
+  AND j.input ->> '$.provider'=t.input ->> '$.specialistModel.provider'
+  AND j.input ->> '$.model'=t.input ->> '$.specialistModel.model'
+  AND j.input ->> '$.digest'=t.input ->> '$.specialistModel.digest'`;
+
 export const specialistConversationSchema = `
   CREATE TABLE specialist_message (
     id TEXT PRIMARY KEY,
@@ -164,13 +174,11 @@ export function createSpecialistConversations(db, write, { project, scope, creat
       const rows=db.prepare(`SELECT digest, missionId, taskId, answered FROM (
         SELECT j.input ->> '$.digest' AS digest, m.id AS missionId, t.id AS taskId, r.updated_at AS answered,
           row_number() OVER (PARTITION BY j.input ->> '$.digest' ORDER BY r.updated_at DESC, t.id) AS ordinal
-        FROM mission m JOIN mission_task t ON t.mission_id=m.id AND t.action='plan'
-        JOIN mission_run r ON r.task_id=t.id AND r.state='completed'
+        FROM mission m JOIN mission_task t ON t.mission_id=m.id
+        JOIN mission_run r ON r.task_id=t.id
         -- Let SQLite look up each delivery by ID after narrowing to this project.
-        CROSS JOIN local_job j ON j.id=r.delivery_id AND j.task_id=t.id AND j.status='completed' AND j.provider='ollama'
-        WHERE m.project_id=? AND json_type(j.result,'$.subscriptionReply')='true'
-          AND j.input ->> '$.provider' IN ('codex','claude','antigravity')
-          AND j.input ->> '$.digest'=t.input ->> '$.specialistModel.digest'
+        CROSS JOIN local_job j ON j.id=r.delivery_id AND j.task_id=t.id AND j.provider='ollama'
+        WHERE m.project_id=? AND ${confirmedPlanSql}
       ) WHERE ordinal=1`).all(projectId);
       return new Map(rows.map(({digest,...detail})=>[digest,detail]));
     },

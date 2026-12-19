@@ -1,5 +1,6 @@
 import { hostClients, withHost, fingerprint, isSubscription, ProviderError, messages, providers, verify } from './host.mjs';
-import { discover, submit } from './clients.mjs';
+import { discover, readLimits, submit } from './clients.mjs';
+import { supportsLimits } from './limits.mjs';
 import { skillPlanningWork } from '../role-skills.mjs';
 
 // The browser sees only a catalogue. Neither a browser request nor a project
@@ -9,6 +10,7 @@ export function subscriptionRegistry(clients=hostClients(), host=withHost) {
   const status = new Map();
   const routes = new Map();
   const loading = new Map();
+  const reading = new Map();
   const active = new Set();
 
   function report(kind,state,items=[]) {
@@ -35,28 +37,48 @@ export function subscriptionRegistry(clients=hostClients(), host=withHost) {
     // A result belongs to this account, binary revision and model. Reopening
     // a browser, refreshing the list or changing a future assignment cannot
     // repoint work that was already in the queue.
+    async function use(work) {
+      verify(!active.has(provider) && !loading.has(provider),'busy');
+      verify(routes.get(id)?.digest===digest,'changed');
+      active.add(provider);
+      try {
+        return await host(client,work);
+      } catch (error) {
+        if (error instanceof ProviderError && ['missing','account','changed','login','models'].includes(error.code))
+          report(provider,{code:error.code});
+        throw error;
+      } finally {
+        active.delete(provider);
+      }
+    }
     const route = {id,provider,model,digest,version,
       async installedDigest() {
         verify(routes.get(id)?.digest===digest,'changed');
         return digest;
       },
-      async complete(request) {
-        verify(!active.has(provider) && !loading.has(provider),'busy');
-        verify(request.digest===digest && routes.get(id)?.digest===digest,'changed');
-        active.add(provider);
+      async limits() {
+        verify(supportsLimits(provider,version),'limits');
+        verify(!reading.has(provider),'busy');
+        const done=Promise.withResolvers();
+        reading.set(provider,done.promise);
         try {
-          return await host(client,async io=>{
-            const latest = await discover(provider,io);
-            verify(latest.stamp===stamp && latest.models.includes(model),'changed');
-            return submit(provider,io,model,request,latest.identity);
-          });
-        } catch (error) {
-          if (error instanceof ProviderError && ['missing','account','changed','login','models'].includes(error.code))
-            report(provider,{code:error.code});
-          throw error;
+          return await use(io=>readLimits(provider,io,stamp,version));
         } finally {
-          active.delete(provider);
+          reading.delete(provider);
+          done.resolve();
         }
+      },
+      async complete(request) {
+        verify(request.digest===digest,'changed');
+        // A creator checking an account must not fail an approved task.
+        // Wait only for metadata, then check the original choice again.
+        const pending=reading.get(provider) ?? loading.get(provider);
+        if (pending) await pending;
+        return use(async io=>{
+          const latest = await discover(provider,io);
+          verify(latest.stamp===stamp && latest.models.includes(model),'changed');
+          return submit(provider,io,model,request,latest.identity);
+        });
       }
     };
     return Object.freeze(route);
@@ -95,6 +117,11 @@ export function subscriptionRegistry(clients=hostClients(), host=withHost) {
       else for (const id of enabled.keys()) await refreshOne(id);
     },
     get(id) { return routes.get(id); },
+    async limits(kind,id) {
+      const route=routes.get(id);
+      verify(route && route.provider===kind,'changed');
+      return route.limits();
+    },
     async verifyChoice(id) {
       const picked = routes.get(id);
       verify(picked,'changed');

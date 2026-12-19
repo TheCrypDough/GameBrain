@@ -70,11 +70,23 @@ This check covers the team questions you compose. Automatic assignments and othe
 
 ### Check which model replied
 
+A reply posted to your project conversation or live Canvas shows which service and model answered. Switching roles later leaves that credit on its original reply, even if the service goes offline. Private messages stay in the specialist’s thread until you share one. Studio omits the credit for local calculations, rejected turns and legacy messages without a recorded reply.
+
 **Signed in** means the client listed models. **Has replied** means Studio received text from at least one currently listed model and completed its Plan task in this project. Open the account to see the time in UTC and use **View reply** to open the exact mission task. Expand **Available models** to check each one separately. Refreshing the list sends no test prompt.
 
 The record is historical. It cannot tell you whether a future request will succeed or how much allowance remains. The status follows the model, client version, host configuration and account information the client can report. Switching to another client or model leaves the original mission in place. A changed fingerprint hides the old link in the account view. Google may report the same sign-in status for different profiles. Confirm the intended account in Antigravity before sending.
 
 Studio stores a confirmation flag with the existing job result. It does not add a second copy of the prompt or reply. Queued tasks, local calculations, rejected completions and older jobs without that flag cannot produce a confirmation. A failed turn may still use provider allowance.
+
+### Check the plan before choosing a team
+
+Open **Studio team → Providers & models → Accounts on the Studio host**. On a signed-in Codex or supported Antigravity card, choose **Check plan limits**. The result shows the percentage left in each reported time window, the check time and the next reset when available. Times are UTC. With JavaScript enabled you can put the two readings side by side without losing an unfinished selection. With scripts off, each check opens a fresh settings page.
+
+- ChatGPT uses the general Codex pool from the [official app server](https://developers.openai.com/codex/app-server/#rate-limits). Model-specific and workspace limits may also apply. Use `/status` in Codex for details.
+- For Gemini, GameBrain reads [Antigravity CLI usage](https://antigravity.google/docs/cli/commands/usage/) on stable 1.5.22 or later. It shows only the Gemini group. On older clients use `/usage` in the CLI. GameBrain requests `useG1Credits: false` and the default account provider for its own generation sessions using [temporary settings](https://antigravity.google/docs/cli/reference/). Your saved settings stay in place. Check your own account before relying on a spending limit.
+- For Claude Code run [`/usage`](https://code.claude.com/docs/en/costs) inside the signed-in client. On a WSL connection, do this inside that distribution.
+
+These checks are optional. They send no project content or generation request. A read cannot reserve capacity, redeem credits or change a role. A usage reading stays on the page and is absent from the Studio database, public site and exports. Other devices can consume the same allowance. Recheck before a large mission and after a change of account.
 
 ### Sharing and limits
 
@@ -85,6 +97,8 @@ Each supported specialist task can make **one** text request. A multi-role revie
 The Studio host invokes each client in a fresh temporary directory with a restricted environment. Codex uses the embedded [OpenBot transport](../third_party/openbot-v0.1.11/README.md) and confirms the model and ChatGPT login on the read-only thread before sending its text. Claude Code runs in safe print mode without tools or persistent sessions. [Antigravity stream mode](https://antigravity.google/docs/cli/headless/) requests the sandbox, uses [tool deny rules](https://antigravity.google/docs/permissions/?tab=cli) and rejects unexpected tool events. The clients own their credentials, settings, logs and retention. Only the model name, provider, opaque choice ID and fingerprint enter the role setting. A fingerprint can detect only changes the client reports. A generic Antigravity sign-in response cannot distinguish accounts. Recheck the active Google account yourself after a switch.
 
 ### Verification and sources
+
+The quota display uses the official client commands above. [T3 Code’s Antigravity usage reader](https://github.com/pingdotgg/t3code/blob/1544d0c820194273e36ccf5ef0e55822c225e0eb/apps/server/src/provider/antigravityUsageLimits.ts) informed the choice of Gemini quota groups. GameBrain reads them on demand and discards the raw reply. An account check in progress delays a waiting specialist turn until the account and model can be checked again. A change the client reports stops the task before its text is sent.
 
 [Provider rehearsals](../test/subscriptions.test.mjs) use simulated client events with the real Studio server, database and worker. They include a three-role review, queued model switches, consent and account changes, missing clients, unexpected tools, cross-project isolation, reopening SQLite, accepted reply history and a phone-width browser check. The December 18 host checks reached ChatGPT through native Codex on Windows and Ubuntu WSL, opened a Windows read-only thread and read a signed-in Claude Code catalogue in WSL. The later Claude check required sign-in. No subscription generation was tested. A real Antigravity CLI, native Omarchy and physical phone checks remain open.
 
