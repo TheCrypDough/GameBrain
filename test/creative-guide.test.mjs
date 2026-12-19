@@ -902,7 +902,23 @@ test('a film brief keeps a complete thought when a decoder cuts off the last lin
   assert.equal(read(first), first);
   assert.throws(() => read('Set rehearsal.setting to 5 seconds.'), /plain story/u);
   assert.equal(read((first + ' Keep moving ').padEnd(200, 'x')), first);
-  assert.equal(read(('Show the next train. ' + 'Keep moving '.repeat(25)).slice(0, 315)), 'Show the next train.');
+  assert.equal(read(('Show the train for 5 seconds. ' + 'Keep moving '.repeat(25)).slice(0, 315)), 'Show the train for 5 seconds.');
+  for (const text of ['Extend', 'Extend.', '5 seconds.', 'Hold for 15 seconds.', 'Hold for 1.5 seconds.',
+    'Try 5 seconds or 5 seconds.', 'Try 5 seconds to check the']) assert.throws(() => read(text), /film setting/u);
+  const retry = lead.repair();
+  assert.throws(() => retry.read(JSON.stringify({ direction: 'Hold for 5 seconds.' })), /complete film/u);
+  for (const direction of retry.format.properties.direction.enum) {
+    assert.match(direction, /5 seconds/u);
+    assert.equal(retry.read(JSON.stringify({ direction })).data.rehearsalAdvice.direction, direction);
+  }
+  for (const [field, setting] of [['sound', 'Bell and strings'], ['cue', 'Last 0.75 s']]) {
+    const edit = { name: 'Sound Effects Designer', advice: { field, label: 'A', value: 'before' } };
+    const redo = rehearsalRequest({ roleId: 'project-lead',
+      rehearsalReview: { kind: 'film', setting, earlier: edit } }).repair();
+    for (const direction of redo.format.properties.direction.enum) {
+      assert.ok(redo.read(JSON.stringify({ direction })).data.rehearsalAdvice.direction.includes(setting));
+    }
+  }
   assert.throws(() => read('Hold on the sign as the train'.padEnd(200, 'x')), /short sentence/u);
   assert.throws(() => read('Hold for the sign'.padEnd(210, 'x') + '.'), /200/u);
 });
@@ -1137,7 +1153,8 @@ function replayFixture() {
         alternatives ? { pick: 'B', check: rehearsal.kept ?
         (game ? 'Does the next beat still feel rushed?' : request.format.properties.check.enum?.[0] ?? rehearsal.kept.check) :
         rehearsal.earlier ? 'When do you first expect a reply?' : 'Is the signal clear?' } :
-        rehearsal.earlier && !priorHandoff ? { direction: 'Keep the signal and bring the invitation forward.' } :
+        rehearsal.earlier && !priorHandoff ? { direction: game ? 'Keep the signal and bring the invitation forward.' :
+          'Keep the signal at the start so viewers hear the invitation earlier.' } :
           { ...(rehearsal.earlier ? next : { value: option }), reason: request.format.properties.reason.enum?.[0] ?? 'Give the audience time to respond.' };
       return { complete: true, message: { role: 'assistant', content: JSON.stringify(result) } };
     } };
