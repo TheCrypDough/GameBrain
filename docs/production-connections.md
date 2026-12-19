@@ -68,6 +68,16 @@ If another screen changes a participating role’s subscription choice before yo
 
 This check covers the team questions you compose. Automatic assignments and other Plan workflows still follow the project permissions you granted. To review future work before it starts, use mission approval.
 
+### Compare the team’s advice
+
+Ask two specialists a text question and select **Ask the Main Studio Agent to compare replies**. Your lead can use another client. The lead sees the question, the source text, the team’s replies or excerpts, and your planning focus. You get two choices and decide what happens next.
+
+For a new comparison later, open **Plan from this reply**. Choose one reply or the full team if available. Check the service and model on the form. A change from another device pauses submission and preserves your focus and selection. Only the lead receives this comparison request.
+
+**Draft this mission** creates a separate draft even with Scoped YOLO. If all its tasks are named specialist Plan assignments, those roles can use their selected subscriptions. Check the destinations and maximum request count by the start button. Drafting alone sends nothing. A later model switch leaves the draft on its saved choices.
+
+The Studio checks the latest model list before scheduling a new question. Refresh the account if it goes offline. A client can still change or run out of allowance between turns. Studio will stop an affected turn without trying a different service. If Studio detects that a comparison ended mid-sentence at a field limit, it holds the proposal without an additional subscription request. Use local models for plans tied to revision evidence, experiments, media, or mixed lists of tool work and specialist handoffs.
+
 ### Check which model replied
 
 A reply posted to your project conversation or live Canvas shows which service and model answered. Switching roles later leaves that credit on its original reply, even if the service goes offline. Private messages stay in the specialist’s thread until you share one. Studio omits the credit for local calculations, rejected turns and legacy messages without a recorded reply.

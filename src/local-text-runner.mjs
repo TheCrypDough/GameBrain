@@ -859,6 +859,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         specialistSkill: request.input?.specialistSkill,
         qaPlanning: request.input?.qaPlanning, artInspection: request.input?.artInspection, editInspection: request.input?.editInspection,
         projectDecisions: request.input?.projectDecisions, sourceCoordination: request.input?.sourceCoordination,
+        canvasTextUse: request.input?.canvasTextUse,
         productionDebrief: request.input?.productionDebrief, canvasReplyPlan: request.input?.canvasReplyPlan };
       return worker.queue({ ...request, input });
     }

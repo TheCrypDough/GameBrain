@@ -49,7 +49,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { councilSkillIds, roleSkill, skillPlanningWork } from './role-skills.mjs';
 import { isSubscription, ProviderError } from './subscriptions/host.mjs';
-import { assertSubscriptionScope } from './subscriptions/registry.mjs';
+import { assertSubscriptionScope, canvasTextSource } from './subscriptions/registry.mjs';
 import { canConveneCouncil, councilScorePairs, councilSeats, councilSpecialist } from './review-council.mjs';
 import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { selectedReply } from './crew-clarification.mjs';
@@ -1102,7 +1102,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     } else if (agentId === specialistConsultant.id) {
       if (data.consultation && !data.consultation.panelId) role = data.consultation.roleId;
       const work = data.specialistWork;
-      if (work && !data.artInspection && !data.editInspection && !data.qaPlanning && !data.canvasReplyPlan &&
+      if (work && !data.artInspection && !data.editInspection && !data.qaPlanning && (!data.canvasReplyPlan || data.canvasTextUse === 'assignment') &&
           skillPlanningWork(work)) role = work.roleId;
     }
     return roleSkill(role)?.pin;
@@ -1113,7 +1113,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const settings = specialistSkill ? { ...metadata, specialistSkill } : metadata;
     const provider=settings?.specialistModel?.provider;
     if (isSubscription(provider)) {
-      try { assertSubscriptionScope({...settings,provider}, input.action); }
+      try { assertSubscriptionScope({...settings,provider,agentId:input.agentId}, input.action); }
       catch (error) {
         if (error instanceof ProviderError) throw new StudioError(error.message,409);
         throw error;
@@ -1309,8 +1309,14 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     const id = create(projectId, { briefId, title: selected.title, goal: selected.goal });
     let position = 1;
+    // These plans always open as a new draft, even under Scoped YOLO.
+    // Keep builds and editor results out of a provider's prior handoff.
+    const textOnly = canvasReplyPlan && selected.tasks.every(step =>
+      step.action === 'plan' && step.agentId === specialistConsultant.id && step.roleId);
     for (const [taskIndex, task] of selected.tasks.entries()) {
-      const input = { ...inputs[taskIndex], ...(designVersion && { gameDesignVersion: designVersion }),
+      const namedPlan = textOnly && isSubscription(inputs[taskIndex].specialistModel?.provider);
+      const input = { ...inputs[taskIndex], ...(namedPlan && { canvasTextUse: 'assignment' }),
+        ...(designVersion && { gameDesignVersion: designVersion }),
         ...(decisions?.length && { projectDecisions: decisions }), ...(debrief && { productionDebrief: debrief }),
         ...(canvasReplyPlan && { canvasReplyPlan: { ...canvasReplyPlan,
           ...(selected.filmOpening && { filmOpening: selected.filmOpening }),
@@ -2762,7 +2768,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return { source: specialistWork.canvasSource, team: { missionId, question: rows[0].goal, replies } };
   }
 
-  function addCanvasPlanner(projectId, current, id, position, source, assignments, metadata, validateTask, compareAction) {
+  function addCanvasPlanner(projectId, current, id, position, source, assignments, metadata, validateTask, compareAction, teamReceipt) {
     // The unchanged guided prompt requests one planning task per option.
     // Custom briefs and explicit action comparisons retain their normal scope.
     const singlePlan = metadata.canvasTeamReview?.singlePlan;
@@ -2780,7 +2786,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const privateReview = source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId;
     const gameDesignVersion = !privateReview && gameDesign.latest(projectId);
     const decisions = privateReview ? [] : projectDecisions.context(projectId);
-    const input = { workspace: current.workspace, ...consultations.taskSettings(projectId, studioLead.guideRoleId),
+    const settings = consultations.taskSettings(projectId, studioLead.guideRoleId);
+    const online = isSubscription(settings.specialistModel?.provider);
+    if (online && (!teamReceipt || !canvasTextSource(source) || metadata.canvasTeamReview?.productionKind)) {
+      throw new StudioError('Review the Main Studio Agent for a text question or choose a local model for this comparison.', 409);
+    }
+    const input = { workspace: current.workspace, ...settings, ...(online && { canvasTextUse: 'comparison' }),
       ...(decisions.length && { projectDecisions: decisions }), ...metadata,
       leadReview: { project: privateReview ? { title, media } : { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
         ...(singlePlan && { maxTasks: 1 }),
@@ -4139,7 +4150,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               ...(singlePlan && { singlePlan }), ...(playable && { playable }), ...(audiencePlan && { audiencePlan }),
               ...(productionKind && { productionKind }),
               ...(cueDelay && { cueDelay }) } },
-            validateTask, compareAction);
+            validateTask, compareAction, teamReceipt);
         }
         if (idea?.secondary) {
           db.prepare('UPDATE paired_idea SET plan_mission = ? WHERE project_id = ?').run(id, projectId);
@@ -4225,7 +4236,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     impressionDiscussion(projectId, reviewId) {
       return comparisonCheckMissions(projectId, reviewId, 'specialistWork.canvasSource', 'impressionId')[0]?.id;
     },
-    draftCanvasReplyPlan(projectId, { postId, scopeId, requestId, focus, assignments, teamPlan, compareAction = '' }, validateTask) {
+    draftCanvasReplyPlan(projectId, { postId, scopeId, requestId, focus, assignments, teamPlan, teamReceipt, compareAction = '' }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas reply before asking for a plan.');
       const goal = focus?.trim() ? required(focus, 'Planning focus', debriefQuestionLimit) :
         teamPlan ? 'Compare the team’s advice and propose two ways to answer the original question. Recommend one and explain how to test it.' :
@@ -4246,6 +4257,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (existing.signature !== signature) throw new StudioError('Open a new planning request to change the reply or focus.', 409);
           return existing.id;
         }
+        verifyTeamModels(projectId, consultations.routing(projectId), [studioLead.guideRoleId], teamReceipt);
         const source = canvasQuestionSource(projectId, 'handoff', postId);
         const group = teamPlan && canvasTeamSource(projectId, source.missionId, postId);
         if (teamPlan && !group) throw new StudioError('Choose a Canvas question with at least two specialists and all replies complete.', 409);
@@ -4254,7 +4266,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         addCanvasPlanner(projectId, current, id, 1, plan.source, assignments, {
           canvasReplyRequest: { id: requestId, signature, scopeId },
           canvasReplyPlan: { focus: goal, ...plan }
-        }, validateTask, compareAction);
+        }, validateTask, compareAction, teamReceipt);
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });

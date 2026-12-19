@@ -65,7 +65,7 @@ import { opinionContext, opinionLink, opinionPreview, skillExercises } from './o
 import { practicePage, relatedPractice } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
 import { studioTeam } from './team-directory.mjs';
-import { providerContent, replyService, clientName, consent, privacy, questionModels } from './subscriptions/page.mjs';
+import { providerContent, draftDestinations, replyService, clientName, consent, privacy, questionModels } from './subscriptions/page.mjs';
 import { originNote } from './story-edit-page.mjs';
 import { continuityReport } from './story-check-page.mjs';
 import { inputMethods } from './control-measure.mjs';
@@ -4099,9 +4099,14 @@ function teamAdvice(back, { source, team }, selectedId) {
     <a href="${path}">Open Canvas question</a></details>`;
 }
 
-export function canvasReplyPlanPage(project, source, scope, group) {
+export function canvasReplyPlanPage(project, source, scope, group, clients, review) {
   const back = projectPath(project.id);
   const path = canvasReplyPlanLink(back, source.postId);
+  const form = review?.fields;
+  const id = 'main-studio-agent';
+  const lead = clients?.[id];
+  const models = questionModels(lead ? { [id]: lead } : {}, back, review, e);
+  const together = form?.teamPlan === 'yes';
   const single = adviceExcerpt(source.body, specialistMessageLimit);
   const selected = group?.team.replies.find(reply => reply.postId === source.postId);
   const original = back + '/missions/' + e(source.missionId) + '#task-' + e(source.postId);
@@ -4117,14 +4122,15 @@ export function canvasReplyPlanPage(project, source, scope, group) {
     </section><section class="panel"><h2>Mission options</h2>
       ${scope ? `<form method="post" action="${path}">
         <input type="hidden" name="scopeId" value="${e(scope.id)}">
-        <input type="hidden" name="requestId" value="${randomUUID()}">
+        <input type="hidden" name="requestId" value="${e(form?.requestId ?? randomUUID())}">
         ${group ? `<fieldset class="scope-actions"><legend>Advice to use</legend>
-          <label><input type="radio" name="teamPlan" value="no" checked>Only ${e(source.author)}</label>
-          <label><input type="radio" name="teamPlan" value="yes">Compare all ${group.team.replies.length} replies</label>
+          <label><input type="radio" name="teamPlan" value="no"${!together ? ' checked' : ''}>Only ${e(source.author)}</label>
+          <label><input type="radio" name="teamPlan" value="yes"${together ? ' checked' : ''}>Compare all ${group.team.replies.length} replies</label>
         </fieldset>` : ''}
-        ${teamComparison(scope)}
-        <label>Planning focus <span class="muted">optional</span><textarea name="focus" maxlength="${debriefQuestionLimit}" rows="3"></textarea></label>
-        <p>The Main Studio Agent will propose two options using assignments in the current scope. Your chosen mission starts as a separate draft.</p>
+        ${teamComparison(scope, form?.compareAction)}
+        <label>Planning focus <span class="muted">optional</span><textarea name="focus" maxlength="${debriefQuestionLimit}" rows="3">${e(form?.focus ?? '')}</textarea></label>
+        ${models.notice}
+        <p>The Main Studio Agent${models.label(id)} will propose two options using assignments in the current scope. Your chosen mission starts as a separate draft.</p>
         <button class="action">${scope.mode === 'yolo' ? 'Request mission options' : 'Draft planning review'}</button>
       </form>` : `<a href="${back}/missions?agents=1#scope">Allow Plan for the Main Studio Agent in Missions</a>`}
     </section></div>`, 'studio');
@@ -9055,7 +9061,7 @@ function taskCard(task, mission, path, scope, { previousCrew, canSaveDocuments, 
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}
     ${task.network_editor_test ? mappedEditorReceipt(JSON.parse(task.network_editor_test)) : ''}
     ${edit?.specialistModel && !edit.artInspection ? `<details class="review"><summary>${e(specialistModelName(edit.specialistModel))}</summary>
-      <p>Model SHA-256 <code class="preview-hash">${e(edit.specialistModel.digest)}</code></p></details>`
+      <p>${clientName(edit.specialistModel.provider) ? 'Connection fingerprint' : 'Model SHA-256'} <code class="preview-hash">${e(edit.specialistModel.digest)}</code></p></details>`
       : task.local_model && !edit?.modelTrial ? `<p class="muted">${e(task.model_provider)} local model ${e(task.local_model)} · <code>${e(task.model_digest.slice(0, 12))}</code></p>` : ''}
     ${task.council_judgment ? councilRatings(JSON.parse(task.council_judgment))
       : task.answer ? `<div class="review"><h4>Specialist report</h4><p class="prose">${e(task.answer)}</p>
@@ -10247,6 +10253,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
         : mission.state === 'draft' && toolPlanScopeChanged ? '<p class="error">The scope changed after this tool search plan was drafted. Open the brief to start another plan.</p>'
         : scope && mission.state === 'draft' ? `<p>${e(modes[scope.mode])}</p>
         <p class="muted">${e(scope.workspace)}</p>
+        ${draftDestinations(mission.tasks, e)}
         <form class="review" method="post" action="${path}/authorize">
           <input type="hidden" name="mode" value="${e(scope.mode)}"><input type="hidden" name="reviewed" value="${e(mission.reviewKey)}">
           ${mission.voiceCredits ? `<fieldset class="scope-actions"><legend>Provider approval</legend>

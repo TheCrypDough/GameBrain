@@ -17,6 +17,23 @@ export function replyService(post,e) {
   return service && model ? `<small class="reply-service">Via ${e(service)} · <code>${e(model)}</code></small>` : '';
 }
 
+// Only the pinned choices in the draft can receive these turns. The
+// directory may already point to a different model on another device.
+export function draftDestinations(tasks, e) {
+  const rows = [];
+  for (const task of tasks) {
+    if (task.action !== 'plan' || !task.input) continue;
+    const route = JSON.parse(task.input)?.specialistModel;
+    const service = clientName(route?.provider);
+    if (service) rows.push(`<li>${e(task.specialist)} · ${e(service)} · ${e(route.model)}</li>`);
+  }
+  if (!rows.length) return '';
+  return `<section class="crew-models" aria-label="Subscription destinations">
+    <strong>Up to ${rows.length} subscription request${rows.length === 1 ? '' : 's'}</strong>
+    <ul>${rows.join('')}</ul><small>Starting this draft can send project text and earlier replies to these services.
+    Model changes in Studio team apply to future drafts.</small></section>`;
+}
+
 export function teamModelPanel(clients,base,e) {
   return `<div class="crew-models" data-team-models="${e(JSON.stringify(clients??{}))}" hidden>
     <details><summary></summary><ul></ul></details>
