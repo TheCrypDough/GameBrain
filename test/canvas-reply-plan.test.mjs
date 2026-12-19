@@ -48,16 +48,19 @@ test('Canvas advice becomes a separately approved mission and playable release',
 test('QA keeps a filmmaker’s exact caption separate from a proposed viewing test', () => {
   const question = 'Keep the exact on-screen caption “Wait…  Éva!” on the second cut and describe a check with the sound off.';
   const review = exactCueReview('qa-playtest-lead', question);
-  const test = 'Mute playback and pause at the second cut to check the message.';
   const read = check => review.read(JSON.stringify({ check }));
-  assert.equal(read(test), 'Keep the wording “Wait…  Éva!” ' + test);
-  assert.equal(review.check(read(test)), undefined);
-  for (const fabrication of ['Mission goal achieved.', 'I tested the second cut.', 'The caption passed.'])
-    assert.match(review.check(read(fabrication)), /Propose a test/u);
+  assert.equal(read('wording'), 'On the second cut, show “Wait…  Éva!” With sound off, pause as the message appears and compare every character, including punctuation.');
+  assert.match(read('timing'), /With sound off, step through the change/u);
+  assert.match(read('readability'), /With sound off, ask someone watching/u);
+  for (const fabrication of ['Mission goal achieved.', 'I tested the second cut.', 'The caption passed.', 'Listen for the sound.'])
+    assert.equal(read(fabrication), undefined);
+  assert.equal(exactCueReview('qa-playtest-lead', 'Use the exact label “OPEN” and test it.').read('{"check":"wording"}'),
+    'Show “OPEN”. Pause as the message appears and compare every character, including punctuation.');
   for (const invalid of ['{', '{}', 'null', '{"check":true}', '{"check":"A partial check"}', '{"check":"A complete check.","pass":true}'])
     assert.equal(review.read(invalid), undefined);
   for (const different of ['Do not ' + question, question + ' Compare two alternatives.', question + ' Then use “Go”.',
-    'Use the exact message “Please test” in a dialogue.', 'Keep the exact label "" and test again.'])
+    'Use the exact message “Please test” in a dialogue.', 'Keep the exact label "" and test again.',
+    'Show the exact cue “Saved” after Save and do not test.', 'Keep the exact label “Go” and test with a controller.'])
     assert.equal(exactCueReview('qa-playtest-lead', different), undefined);
   assert.equal(exactCueReview('screenwriter', question), undefined);
 });
@@ -153,7 +156,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       if (live) return live.complete(request);
       if (checkCue && !packet.assignments) {
         assert.deepEqual(format.required, ['check']);
-        const check = ++attempts === 1 ? 'We confirmed the cue.' : 'Mute audio, press Send pulse and look for the message.';
+        const check = ++attempts === 1 ? 'We confirmed the cue.' : 'wording';
         return { complete: true, message: { role: 'assistant', content: JSON.stringify({ check }) } };
       }
       if (packet.shortlist) {
@@ -326,8 +329,8 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   assert.equal(reply.run_state, 'completed', reply.last_error ?? reply.answer);
   if (checkCue) {
     assert.equal(attempts, 2);
-    assert.equal(reply.answer, 'Keep the wording “Lantern lit.” Mute audio, press Send pulse and look for the message.');
-  } else if (live && !team) assert.match(reply.answer, /Lantern lit\./u);
+    assert.equal(reply.answer, 'After Send pulse, show “Lantern lit.” With sound off, pause as the message appears and compare every character, including punctuation.');
+  } else if (live && !team) assert.match(reply.answer, /^After Send pulse, show “Lantern lit\.” With sound off, (?:pause|step|ask)\b/u);
   else if (live) assert.equal(replies.length, 2);
   else if (long) assert.ok(reply.answer.startsWith(advice) && reply.answer.endsWith('END OF THE PRIVATE REPLY.'));
   else assert.equal(reply.answer, advice);
