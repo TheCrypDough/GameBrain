@@ -1,4 +1,4 @@
-import { allRoles, teams } from './routing.mjs';
+import { allRoles, groupsByModel, teams } from './routing.mjs';
 import { isSubscription, messages, providers } from './host.mjs';
 
 export const consent = 'I allow this service to receive future Plan text for the selected roles in this project, including automatic assignments.';
@@ -70,12 +70,21 @@ export function providerContent(project,{clients,available,routing,requiresChoic
   const online=clients.some(c=>c.models.length);
   const onlineCount=[...selected.values()].filter(m=>isSubscription(m.provider)).length;
   const groups=[...teams,{id:'all',name:'All named roles',roles:allRoles}];
+  const listed=choice=>available.some(x=>x.id===choice.id && x.provider===choice.provider && x.model===choice.model &&
+    (!x.digest || x.digest===choice.digest));
+  const current=groupsByModel(routing);
+  const title=group=>{
+    if (!group.source) return group.name;
+    const [first,...others]=group.roles;
+    const who=others.length?first.name+' + '+others.length:first.name;
+    return (listed(group.source)?'':'Unavailable · ')+nameOf(group.source)+' · '+who;
+  };
   const assignments=teams.map(group=>{
     const count=group.roles.filter(role=>selected.has(role.id)).length;
     return `<details><summary>${e(group.name)} <span class="muted">· ${count} of ${group.roles.length}</span></summary>
       <ul class="provider-list">${group.roles.map(({id,name})=>{
         const choice=selected.get(id);
-        const missing=choice&&!available.some(x=>x.id===choice.id&&x.provider===choice.provider&&x.model===choice.model);
+        const missing=choice&&!listed(choice);
         return `<li><a href="${base}/team/${id}#specialist-model">${e(name)}</a>
           <span>${choice?e(nameOf(choice)):requiresChoice?'Unassigned':'Studio default'}${missing?' · unavailable':''}</span></li>`;
       }).join('')}</ul></details>`;
@@ -85,8 +94,8 @@ export function providerContent(project,{clients,available,routing,requiresChoic
   const defaults=requiresChoice?'Clear assignment':'Studio default';
   const action=review?`<section class="panel provider-form" id="confirm">
       <h2>Review assignments</h2>
-      <p><strong>${e(review.group.name)}</strong> · ${review.changes.length} ${review.changes.length===1?'role':'roles'} will change.</p>
-      <p class="provider-destination">${review.option?e(nameOf(review.option)):defaults}</p>
+      <p><strong>${review.group.source?'From ':''}${e(title(review.group))}</strong> · ${review.changes.length} ${review.changes.length===1?'role':'roles'} will change.</p>
+      <p class="provider-destination">${review.group.source && (review.option || !requiresChoice)?'To ':''}${review.option?e(nameOf(review.option)):defaults}</p>
       <details open><summary>Included roles</summary><p>${review.changes.map(r=>e(r.name)).join(', ')}</p></details>
       <p>Only future assignments change. Queued work keeps its original selection.</p>
       <form method="post" action="${base}/providers/save">
@@ -99,16 +108,20 @@ export function providerContent(project,{clients,available,routing,requiresChoic
         <label class="provider-consent"><input type="checkbox" name="allow" value="yes" required>${consent}</label>`:''}
       <div class="row"><button class="action">Confirm assignments</button><a href="${base}/providers">Cancel</a></div></form></section>`
     :`<section class="panel provider-form" id="assign"><h2>Assign a model</h2>
-      <p>Pick a team below or <a href="${base}/team">choose one specialist</a>.</p>
+      <p>Pick a team${current.length?', switch everyone using one model':''} or <a href="${base}/team">choose one specialist</a>.</p>
       ${available.length||selected.size?`<form method="post" action="${base}/providers/review#confirm">
       <input type="hidden" name="stamp" value="${stamp}">
-      <label>Team<select required name="group"><option value="">Choose a team</option>${groups.map(group=>
-        `<option value="${group.id}">${e(group.name)} · ${group.roles.length}</option>`).join('')}</select></label>
+      <label>${current.length?'Team or current model':'Team'}<select required name="group">
+        <option value="">${current.length?'Choose who to change':'Choose a team'}</option>
+        ${current.length?`<optgroup label="By current model">${current.map(group=>
+          `<option value="${e(group.id)}">${e(title(group))}</option>`).join('')}</optgroup>`:''}
+        <optgroup label="By team">${groups.map(group=>
+          `<option value="${group.id}">${e(group.name)} · ${group.roles.length}</option>`).join('')}</optgroup></select></label>
       <label>Text model<select name="modelId"><option disabled selected value="_">Choose a model</option>
       ${selected.size?`<option value="">${defaults}</option>`:''}
       ${menu('Local',available.filter(c=>!isSubscription(c.provider)))}
       ${clients.map(c=>menu(c.name,c.models)).join('')}</select></label>
-      ${selected.size?'<label class="provider-consent"><input type="checkbox" name="replace" value="yes">Replace existing choices for this team</label>':''}
+      ${selected.size?'<label class="provider-consent"><input type="checkbox" name="replace" value="yes">Replace existing choices for the selected roles</label>':''}
       <button class="action">Review assignments</button></form>`
         :'<p class="muted">Check a client below to see model choices.</p>'}
       <p class="muted">Changes apply to new work in this project. Queued tasks keep their original model.</p>
