@@ -54,6 +54,12 @@ npm.cmd run start:subscriptions -- --claude-wsl=Ubuntu
 3. In **Missions** allow **Plan** for **Local specialist conversations** (the existing queue name). For a leadership review also enable Producer, Creative Director and Main Studio Agent. Assign every participating role or keep a working local default. With mission approval, review each draft. Scoped YOLO can send authorized Plan text automatically.
 4. Ask a specialist a question or bring a brief to the leads. Replies remain available in the project. Changing a role affects new tasks only. To stop using an account, clear its assignments, check pending missions, then remove that client from the host settings. Clearing assignments alone leaves queued tasks pinned. After a client upgrade, changed account, restore or model removal, refresh and review affected assignments. Draft a fresh task if its old selection is unavailable.
 
+### Switch everyone using one model
+
+For example, you might give the screenwriter a different model and then move the rest of the team to a new one. Open **Studio team → Providers & models**. Under **By current model**, pick the old choice. Choose the new text model and check **Replace existing choices**. Review the names before confirming.
+
+Only roles explicitly assigned to that choice in this project will move. An unavailable model remains selectable as a starting point. If a client reports a changed account or version, you may see the same model name twice. Each entry shows the first role in that group. Check the full list on the review screen. Other choices, roles using the Studio default and existing missions stay as they are. Refresh your client and review the model on a new task if a queued job lost access.
+
 ### Review the recipients before sending
 
 In **Studio team** or **Canvas → Ask the team**, expand the subscription request count to see each role, service and model. It includes a handoff lead and the Main Studio Agent when comparing replies. One role can answer and then compare, which counts twice. This is an upper bound on the individual Plan turns for this question. Each client controls its own usage and billing.

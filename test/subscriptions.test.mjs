@@ -328,6 +328,98 @@ test('Studio checks permissions and pins individual and team choices to the righ
   assert.equal(questions.length,0);
 });
 
+test('switching one model isolates an older account with the same name and leaves its queued request pinned', async t=>{
+  const {base,one,two,writer,director,page,get,send,save,choose,question,stamp,state,registry,
+    questions,tick,conversations}=await studio(t);
+  const before=get('codex');
+  await choose(writer,'codex');
+  await choose(director,'codex');
+  await save(writer,question('codex','What could make her lower the flag?'));
+  state.account='second-profile@example.invalid';
+  await registry.refresh();
+  const second=get('codex');
+  assert.equal(second.model,before.model);
+  assert.notEqual(second.id,before.id);
+  await choose(base+'/team/producer-coordinator','codex');
+  const current=async()=>{
+    const html=await (await send(page)).text();
+    assert.doesNotMatch(html,/second-profile|test@example/iu);
+    assert.ok(!html.includes(before.digest) && !html.includes(second.digest));
+    const groups=[...html.matchAll(/<option value="(using-[a-z0-9-]+)">([^<]+)<\/option>/gu)];
+    assert.equal(groups.filter(([, ,label])=>label.includes(second.model)).length,2);
+    return groups.find(([, ,label])=>label.startsWith('Unavailable') && label.includes(second.model))[1];
+  };
+  const propose=async()=>{
+    const group=await current();
+    const fields={stamp:stamp(),group,modelId:get('claude').id};
+    const preview=x=>send(page+'/review',{...fields,...x});
+    assert.equal((await preview({})).status,409);
+    assert.equal((await preview({group:'using-unknown',replace:'yes'})).status,400);
+    const review=await preview({replace:'yes'});
+    assert.equal(review.status,200);
+    const body=(await review.text()).split('id="confirm">')[1].split('</section>')[0];
+    assert.match(body,/From Unavailable · ChatGPT[^]*2 roles will change[^]*To Claude Code/u);
+    assert.match(body,/Film Director/u);
+    assert.match(body,/Screenwriter/u);
+    assert.doesNotMatch(body,/Producer|Project Lead/u);
+    return {...fields,replace:'yes',receipt:body.match(/name="receipt" value="([0-9a-f]{64})"/u)[1]};
+  };
+  const stale=await propose();
+  await choose(base+'/team/project-lead','antigravity');
+  assert.equal((await send(page+'/save',{...stale,allow:'yes'})).status,409);
+  const review=await propose();
+  assert.equal((await send(page+'/save',review)).status,409);
+  assert.equal((await send(page+'/save',{...review,modelId:second.id,allow:'yes'})).status,409);
+  const model=id=>conversations.modelReference(one,id);
+  assert.equal(model('screenwriter').digest,before.digest);
+  await save(page+'/save',{...review,allow:'yes'});
+  assert.equal(model('screenwriter').digest,get('claude').digest);
+  assert.equal(model('film-director').digest,get('claude').digest);
+  assert.equal(model('producer-coordinator').digest,second.digest);
+  assert.equal(model('project-lead').digest,get('antigravity').digest);
+  assert.equal(conversations.routing(one).selected.size,4);
+  assert.equal(conversations.routing(two).selected.size,0);
+  await tick();
+  const job=conversations.thread(one,'screenwriter',1).messages.at(-1);
+  assert.equal(job.run_state,'failed');
+  assert.equal(questions.length,0);
+  await save(writer,question('claude','Suggest a new prop for the captain.'));
+  await tick();
+  assert.deepEqual(questions.map(q=>q.kind),['claude']);
+});
+
+test('a current-model selection can reconnect the same label and clear only those roles with no automatic requests', async t=>{
+  const {one,page,writer,director,send,save,choose,get,stamp,registry,state,questions,conversations}=await studio(t);
+  await choose(writer,'claude');
+  await choose(director,'antigravity');
+  const pinned=conversations.modelReference(one,'screenwriter');
+  const untouched=conversations.modelReference(one,'film-director');
+  state.version='1.5.36';
+  await registry.refresh('claude');
+  const latest=get('claude');
+  assert.equal(pinned.model,latest.model);
+  assert.notEqual(latest.digest,pinned.digest);
+  const assign=async modelId=>{
+    const fields={stamp:stamp(),group:'using-screenwriter',modelId,replace:'yes'};
+    const response=await send(page+'/review',fields);
+    assert.equal(response.status,200);
+    const body=await response.text();
+    assert.match(body,/1 role will change/u);
+    return {...fields,receipt:body.match(/name="receipt" value="([0-9a-f]{64})"/u)[1]};
+  };
+  const move=await assign(latest.id);
+  assert.equal((await send(page+'/save',move)).status,409);
+  await save(page+'/save',{...move,allow:'yes'});
+  assert.equal(conversations.modelReference(one,'screenwriter').digest,latest.digest);
+  const clear=await assign('');
+  assert.equal((await send(page+'/save',{...clear,group:'using-film-director'})).status,409);
+  await save(page+'/save',clear);
+  assert.equal(conversations.modelReference(one,'screenwriter'),undefined);
+  assert.deepEqual(conversations.modelReference(one,'film-director'),untouched);
+  assert.equal((await send(page+'/review',{stamp:stamp(),group:'using-screenwriter',modelId:'',replace:'yes'})).status,400);
+  assert.equal(questions.length,0);
+});
+
 test('only an accepted model reply gives this project a link to the exact task', async t=>{
   const {get,save,send,question,choose,writer,base,page,one,two,conversations,tick,state,questions,registry,store}=await studio(t);
   const read=async (path=page)=>(await send(path)).text();
@@ -906,6 +998,28 @@ test('an owner can review a department and pick a different model for a single r
   await ui.locator('[data-apply]').tap();
   await ui.locator('.lc-targets').waitFor();
   assert.match(await ui.locator('.lc-targets').innerText(),/Claude Code[^]*Assigned services/u);
+  await fits();
+  await ui.goto(origin+page);
+  const group=area.locator('[name=group]');
+  const source=group.locator('optgroup[label="By current model"] option').filter({hasText:'ChatGPT'});
+  assert.equal(await source.count(),1);
+  await group.selectOption(await source.getAttribute('value'));
+  await area.locator('[name=modelId]').selectOption(get('antigravity').id);
+  await area.getByRole('checkbox').check();
+  await fits();
+  await area.getByRole('button',{name:'Review assignments'}).tap();
+  await review.waitFor();
+  assert.match(await review.innerText(),/From ChatGPT[^]*4 roles will change[^]*To Google/u);
+  assert.doesNotMatch(await review.innerText(),/Screenwriter/u);
+  for(const width of [320,375,768,1280]){
+    await ui.setViewportSize({width,height:812});await fits();
+  }
+  await ui.setViewportSize({width:375,height:812});
+  await review.getByRole('checkbox').check();
+  await review.getByRole('button',{name:'Confirm assignments'}).tap();
+  await ui.waitForURL(origin+page+'?saved=1');
+  assert.equal(conversations.modelReference(one,'screenwriter').provider,'claude');
+  assert.equal(conversations.modelReference(one,'producer-coordinator').provider,'antigravity');
   await fits();
   assert.equal(questions.length,1);
   assert.deepEqual(outside,[]);

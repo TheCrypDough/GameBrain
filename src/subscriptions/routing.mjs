@@ -9,12 +9,30 @@ export const teams = [
 ];
 export const allRoles=teams.flatMap(t=>t.roles);
 
+// Include explicit selections even if a client went offline. Two accounts
+// can show the same model name. Keep their pinned references separate.
+// The group's first member identifies it only within the reviewed snapshot.
+export function groupsByModel({selected}) {
+  const groups=new Map();
+  for(const role of allRoles) {
+    const source=selected.get(role.id);
+    if (!source) continue;
+    const {id,provider,model,digest}=source;
+    const key=JSON.stringify([id,provider,model,digest]);
+    if (!groups.has(key)) groups.set(key,{id:'using-'+role.id,source,roles:[]});
+    groups.get(key).roles.push(role);
+  }
+  return [...groups.values()];
+}
+
 // Group assignment snapshots today's named roles. Adding someone to the roster
 // in a future release never grants that person permission to send a prompt.
 export function reviewAssignment(fields, routing, choices) {
   if (fields.stamp!==routing.stamp) throw new StudioError('Assignments changed. Review the current team before saving.',409);
-  const group=fields.group==='all'?{id:'all',name:'All named roles',roles:allRoles}:teams.find(t=>t.id===fields.group);
-  if (!group) throw new StudioError('Choose the project leads, a department or the full crew.');
+  const group=fields.group==='all'?{id:'all',name:'All named roles',roles:allRoles}
+    :teams.find(t=>t.id===fields.group) ?? groupsByModel(routing).find(g=>g.id===fields.group);
+  if (!group) throw new StudioError('Choose a team or a current model.');
+  if (group.source && fields.replace!=='yes') throw new StudioError('Select Replace existing choices to switch everyone using this model.',409);
   const option=choices.find(o=>o.id===fields.modelId);
   if (fields.modelId!=='' && !option) throw new StudioError('Refresh the available models before assigning a team.',409);
   const replace=fields.replace==='yes';
