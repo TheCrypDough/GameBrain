@@ -35,7 +35,7 @@ import { canRunGodotPackagedCheck, createGodotRunner, godotSpecialist } from './
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
 import { draftGodotPackageCheck, godotPackageLogLine } from './godot-package-check.mjs';
 import { draftGodotWeb } from './godot-web.mjs';
-import { canConveneLeads, canPlanCanvasReply, leadScopeMessage, leadReviewTeam, nominatedAssignments, projectLeadId, reviewAssignments, reviewTeam, studioLead } from './lead-review.mjs';
+import { canConveneLeads, canPlanCanvasReply, leadScopeMessage, leadReviewTeam, nominatedAssignments, PlannerUnavailable, projectLeadId, reviewAssignments, reviewTeam, studioLead } from './lead-review.mjs';
 import { assetKinds, createLibraryFiles, libraryImageLoader, libraryReferenceLoader } from './library-files.mjs';
 import { createLocalTextRunner } from './local-text-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
@@ -495,6 +495,16 @@ function scopedAssignments(runner, agents, scope, productionPipeline = false, ta
       throw error;
     }
   });
+}
+
+function reviewPlanningDraft(error, request, conversations, projectId, fields) {
+  if (request.headers.accept === 'application/json') throw error;
+  if (error instanceof TeamModelsChanged) {
+    return { clients: error.models, review: { fields, members: error.members, message: error.message } };
+  }
+  if (!(error instanceof PlannerUnavailable)) throw error;
+  return { clients: clientAssignments(projectId, conversations.routing(projectId)),
+    review: { fields, message: error.message } };
 }
 
 async function askCanvas(runner, store, projectId, fields, source, meeting) {
@@ -8297,9 +8307,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                 (task, input) => runner.validateTask(task, input));
               return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
             } catch (error) {
-              if (!(error instanceof TeamModelsChanged) || request.headers.accept === 'application/json') throw error;
-              return page(response, canvasReplyPlanPage(project, source, scope, group, error.models,
-                { fields, members: error.members, message: error.message }), error.status);
+              const { clients, review } = reviewPlanningDraft(error, request, store.missions.consultations, projectId, fields);
+              return page(response, canvasReplyPlanPage(project, source, scope, group, clients, review), error.status);
             }
           }
         }
@@ -8329,11 +8338,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                   if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
                 } });
             } catch (error) {
-              if (!(error instanceof TeamModelsChanged) || request.headers.accept === 'application/json') throw error;
+              const { clients, review } = reviewPlanningDraft(error, request, store.missions.consultations, projectId, fields);
               const source = store.missions.canvasQuestionSource(projectId, kind, postId);
               const guide = kind === 'brief' && Object.hasOwn(creativeGuides, fields.guide) ? fields.guide : null;
-              return page(response, canvasQuestionPage(project, source, scope, guide, true, error.models,
-                { fields, members: error.members, message: error.message }), error.status);
+              return page(response, canvasQuestionPage(project, source, scope, guide, true, clients, review), error.status);
             }
             if (request.headers.accept === 'application/json') return canvasReply(response, { ...question, nextId: randomUUID() }, 201);
             return redirect(response, `/studio/projects/${projectId}/missions/${question.id}`);

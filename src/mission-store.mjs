@@ -46,7 +46,7 @@ import { canCheckDesktopRecipe, desktopRecipeStartupAssignment, desktopStartupMa
   portableStartupProfile, prepareDesktopStartup, runtimeStartupIdentity } from './desktop-startup.mjs';
 import { androidStartupSpecialist, androidStartupTarget, canRunAndroidStartup } from './android-startup.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
-import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, nominatedAssignments, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
+import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, nominatedAssignments, requestedPlanner, projectLeadId, reviewTeam, studioLead } from './lead-review.mjs';
 import { councilSkillIds, roleSkill, skillPlanningWork } from './role-skills.mjs';
 import { isSubscription, ProviderError } from './subscriptions/host.mjs';
 import { assertSubscriptionScope, canvasTextSource } from './subscriptions/registry.mjs';
@@ -2768,7 +2768,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     return { source: specialistWork.canvasSource, team: { missionId, question: rows[0].goal, replies } };
   }
 
-  function addCanvasPlanner(projectId, current, id, position, source, assignments, metadata, validateTask, compareAction, teamReceipt) {
+  function addCanvasPlanner(projectId, current, id, position, source, assignments, metadata, validateTask, compareAction, teamReceipt, planningFocus) {
     // The unchanged guided prompt requests one planning task per option.
     // Custom briefs and explicit action comparisons retain their normal scope.
     const singlePlan = metadata.canvasTeamReview?.singlePlan;
@@ -2781,6 +2781,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ![compareAction, 'plan'].every(action => assignments.some(item => item.actions.includes(action))))) {
       throw new StudioError('Choose an available project action and allow a planner, or let the Main Studio Agent choose both options.', 409);
     }
+    const planner = compareAction && requestedPlanner(assignments, planningFocus);
+    if (planner) assignments = planner.choices;
     const brief = source.briefId && projectBrief(projectId, source.briefId);
     const { title, media, description } = requireProject(projectId);
     const privateReview = source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId;
@@ -2808,6 +2810,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ? 'Weigh the team replies against the creator’s question and focus. Explain where the advice agrees or conflicts. Recommend one of two distinct scoped missions. Give each an observable test and a tradeoff.'
         : 'Use the creator’s focus and the selected specialist reply to propose two scoped missions. Give each option an observable outcome and say what evidence the creator should review.' };
     if (compareAction) task.instructions += ` Option 1 (actNow) uses one ${compareAction} assignment on existing material. Option 2 (planFirst) uses one plan assignment. Recommend 1 or 2.`;
+    if (planner) task.instructions += ` The creator chose the ${planner.role.name} for the planning option.`;
     validateTask(task, input);
     insertTask(id, position, task, input);
   }
@@ -4150,7 +4153,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               ...(singlePlan && { singlePlan }), ...(playable && { playable }), ...(audiencePlan && { audiencePlan }),
               ...(productionKind && { productionKind }),
               ...(cueDelay && { cueDelay }) } },
-            validateTask, compareAction, teamReceipt);
+            validateTask, compareAction, teamReceipt, planningFocus);
         }
         if (idea?.secondary) {
           db.prepare('UPDATE paired_idea SET plan_mission = ? WHERE project_id = ?').run(id, projectId);
@@ -4266,7 +4269,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         addCanvasPlanner(projectId, current, id, 1, plan.source, assignments, {
           canvasReplyRequest: { id: requestId, signature, scopeId },
           canvasReplyPlan: { focus: goal, ...plan }
-        }, validateTask, compareAction, teamReceipt);
+        }, validateTask, compareAction, teamReceipt, focus);
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });

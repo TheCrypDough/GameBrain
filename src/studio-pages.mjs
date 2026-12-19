@@ -4081,7 +4081,7 @@ function teamComparison(scope, selected) {
   return actions.length ? `<label class="canvas-plan-focus">Mission comparison<select name="compareAction">
     <option value="">Let the Main Studio Agent choose both options</option>
     ${actions.map(action => `<option value="${e(action)}"${action === selected ? ' selected' : ''}>${e(actionLabels[action])} now or plan first</option>`).join('')}
-  </select><small>Each action needs an available worker in this project.</small></label>` : '';
+  </select><small>Each action needs an worker. To pick the planner for an action, end the focus with “Ask the [role] to plan…” using their full role name.</small></label>` : '';
 }
 
 function teamAdvice(back, { source, team }, selectedId) {

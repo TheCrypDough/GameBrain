@@ -1,5 +1,5 @@
 import { actionLabels, productionActions } from './dispatch-task.mjs';
-import { required } from './studio-fields.mjs';
+import { required, StudioError } from './studio-fields.mjs';
 import { cueLine, returnAnchors, returnSounds } from './transition-cues.mjs';
 import { reportDecision } from './report-investigation.mjs';
 import { replayLesson, replayMethods } from './replay-coach.mjs';
@@ -55,6 +55,37 @@ export function leadScopeMessage(roundtable) {
   return roundtable
     ? 'Allow Plan for the Producer, Creative Director, Main Studio Agent and Local specialist conversations in the project scope.'
     : 'Allow Plan for the Producer, Creative Director and Main Studio Agent in the project scope.';
+}
+
+export class PlannerUnavailable extends StudioError {
+  constructor(role) {
+    super('The ' + role.name + ' is unavailable for this plan. Check the crew, model and scope or change the planning focus.', 409);
+  }
+}
+
+const plannersByName = new Map([...studioLeadership, ...specialistTeams.flatMap(team => [team.lead, ...team.specialists])]
+  .map(role => [role.name.toLowerCase(), role]));
+// A creator can end a planning focus with an explicit assignment. Resolve
+// only a direct request to a named role. No source post or other agent's
+// message can nominate a model or widen the set of available workers.
+export function requestedPlanner(assignments, focus) {
+  if (typeof focus !== 'string') return;
+  const text = focus.trim().replace(/"[^"]*"|“[^”]*”/gu, '…');
+  if (/["“”]/u.test(text) || text.match(/\bask\b/giu)?.length !== 1) return;
+  const request = /(?:^|[.!?]\s+|\n)(?:(?:for|in) (?:the )?(?:second option|option 2|planning option),\s+)?(?:please )?ask (?:the )?(.{1,80}?) to plan(?: [^.!?\n]*)?\.?$/iu.exec(text);
+  if (!request || /\b(?:instead|unless|either|maybe|or|except|if)\b/iu.test(request[0])) return;
+  const key = request[1].trim().replace(/\s+/gu,' ').toLowerCase();
+  const role = plannersByName.get(key) ?? findSpecialist(leadReviewTeam.find(lead => lead.name.toLowerCase() === key)?.guideRoleId);
+  if (!role) return;
+  const eligible = assignments.filter(entry => entry.actions.includes('plan') &&
+    (entry.roleId ?? leadReviewTeam.find(lead => lead.id === entry.agentId)?.guideRoleId) === role.id);
+  const selected = eligible.find(entry => entry.roleId) ?? eligible[0];
+  if (!selected) throw new PlannerUnavailable(role);
+  return { role, choices: assignments.flatMap(entry => {
+    if (entry === selected || !entry.actions.includes('plan')) return [entry];
+    const actions = entry.actions.filter(operation => operation !== 'plan');
+    return actions.length ? [{ ...entry, actions }] : [];
+  }) };
 }
 
 export function nominatedAssignments(assignments, nominations) {

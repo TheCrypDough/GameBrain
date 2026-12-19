@@ -54,6 +54,7 @@ export function questionModels(clients,base,review,e) {
   const sharing=keys?`<p>Assigned services can receive project text and earlier replies.
     <a href="${base}/providers" target="_blank" rel="noopener">Check models ↗</a></p>`:'';
   if(!review) return {label,notice:keys+sharing};
+  if(!review.members) return {label,notice:keys+`<section class="crew-models" role="alert"><strong>${e(review.message)}</strong></section>`+sharing};
   const calls=review.members.filter(id=>clients[id]);
   const choices=calls.length?`<ul>${calls.map(id=>`<li>${e(clients[id].name)}${label(id)}</li>`).join('')}</ul>`:
     '<p>No subscription requests for these roles.</p>';
