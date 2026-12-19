@@ -4121,7 +4121,8 @@ export function canvasReplyPlanPage(project, source, scope, group) {
         ${group ? `<fieldset class="scope-actions"><legend>Advice to use</legend>
           <label><input type="radio" name="teamPlan" value="no" checked>Only ${e(source.author)}</label>
           <label><input type="radio" name="teamPlan" value="yes">Compare all ${group.team.replies.length} replies</label>
-        </fieldset>${teamComparison(scope)}` : ''}
+        </fieldset>` : ''}
+        ${teamComparison(scope)}
         <label>Planning focus <span class="muted">optional</span><textarea name="focus" maxlength="${debriefQuestionLimit}" rows="3"></textarea></label>
         <p>The Main Studio Agent will propose two options using assignments in the current scope. Your chosen mission starts as a separate draft.</p>
         <button class="action">${scope.mode === 'yolo' ? 'Request mission options' : 'Draft planning review'}</button>

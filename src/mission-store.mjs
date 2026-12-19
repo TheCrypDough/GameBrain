@@ -4235,7 +4235,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (current?.id !== scopeId || !canPlanCanvasReply(current)) {
           throw new StudioError('Reopen the Canvas reply and allow Plan for the Main Studio Agent.', 409);
         }
-        const signature = createHash('sha256').update(JSON.stringify([postId, scopeId, goal, ...(teamPlan ? ['team', compareAction] : [])])).digest('hex');
+        // Preserve previous request IDs for the default comparison. One
+        // reply can now use the same explicit action choice as a team.
+        const comparison = teamPlan ? ['team', compareAction] : compareAction ? ['single', compareAction] : [];
+        const signature = createHash('sha256').update(JSON.stringify([postId, scopeId, goal, ...comparison])).digest('hex');
         const existing = db.prepare(`SELECT m.id, json_extract(t.input, '$.canvasReplyRequest.signature') AS signature
           FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
           WHERE m.project_id = ? AND json_extract(t.input, '$.canvasReplyRequest.id') = ?`).get(projectId, requestId);
@@ -4251,7 +4254,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         addCanvasPlanner(projectId, current, id, 1, plan.source, assignments, {
           canvasReplyRequest: { id: requestId, signature, scopeId },
           canvasReplyPlan: { focus: goal, ...plan }
-        }, validateTask, teamPlan && compareAction);
+        }, validateTask, compareAction);
         if (current.mode === 'yolo') startReady(id, current);
         return id;
       });

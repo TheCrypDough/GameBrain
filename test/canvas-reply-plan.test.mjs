@@ -44,6 +44,8 @@ test('long advice stops at a sentence, word or grapheme without changing the ful
   cut('1234a\u0301bc', 5, '1234');
 });
 test('Canvas advice becomes a separately approved mission and playable release', t => verifyReplyPlan(t));
+test('a creator can compare exactly one build with one planning task from a single reply',
+  t => verifyReplyPlan(t, { compare: true }));
 test('A shared Canvas team plan compares independent replies and carries both into the approved browser build',
   t => verifyReplyPlan(t, { team: true }));
 test('A team can propose, stage and test a Canvas change in one pausable Scoped YOLO mission',
@@ -88,8 +90,10 @@ for (const team of [false, true]) {
   test('OpenBot LM Studio · plan from ' + (team ? 'two specialists' : 'one specialist') + ' and play the approved export',
     { skip: !canvasModel, timeout: 420_000 }, t => verifyReplyPlan(t, { connect: canvasBackend, team }));
 }
+test('OpenBot LM Studio · one specialist with an explicit build comparison',
+  { skip: !canvasModel, timeout: 420_000 }, t => verifyReplyPlan(t, { connect: canvasBackend, compare: true }));
 
-async function verifyReplyPlan(t, { connect, team = false, oneMission = false, long = false } = {}) {
+async function verifyReplyPlan(t, { connect, team = false, oneMission = false, long = false, compare = team } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-canvas-reply-plan-')));
   const workspace = join(root, 'project');
   const state = join(root, 'studio');
@@ -150,14 +154,14 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
           instructions: 'Build the approved browser export with the lantern cue.' };
         const planFirst = { title: 'Review the cue first', goal: 'Describe a reproducible playtest from the reply.',
           tradeoff: 'Plan the proof before using build capacity.', assignment: qa.number, instructions: 'Write one check with audio muted.' };
-        if (team) {
+        if (compare) {
           assert.deepEqual(format.properties.actNow.properties.assignment.enum, [portable.number]);
           assert.ok(!format.properties.planFirst.properties.assignment.enum.includes(portable.number));
         }
         if (long === 'instructions') actNow.instructions = 'Watch for the signal after'.padEnd(320, 'b');
         content = JSON.stringify({ recommendation: 1, rationale: long === 'rationale' && planned.length === 1
           ? 'An unfinished rationale'.padEnd(320, 'a') : 'Use a silent visual cue in the existing playable export.',
-          ...(team ? { actNow, planFirst } : { options: [actNow, planFirst].map(({ assignment, instructions, ...item }, index) =>
+          ...(compare ? { actNow, planFirst } : { options: [actNow, planFirst].map(({ assignment, instructions, ...item }, index) =>
             ({ ...item, tasks: [{ assignment, action: index ? 'plan' : 'build', instructions }] })) }) });
       }
       return { complete: true, message: { role: 'assistant', content } };
@@ -313,7 +317,11 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   assert.equal((await send(planRoute, {}, false)).status, 401);
   assert.equal((await send(planRoute, { scopeId: randomUUID(), requestId: randomUUID(), focus })).status, 409);
 
-  const fields = { scopeId, requestId: randomUUID(), focus };
+  const fields = { scopeId, requestId: randomUUID(), focus, ...(compare && { compareAction: 'build' }) };
+  if (!team && compare) {
+    assert.equal((await send(planRoute, { ...fields, compareAction: 'render' })).status, 409);
+    assert.equal((await send(planRoute, { ...fields, compareAction: 'plan' })).status, 409);
+  }
   let planPath;
   if (team) {
     planPath = questionLocation;
@@ -330,6 +338,9 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       await page.goto(origin + base);
       await page.getByRole('link', { name: 'Plan from this reply' }).click();
       await page.getByText(chosen.body, { exact: true }).waitFor();
+      const choice = page.getByRole('combobox', { name: /Mission comparison/u });
+      assert.equal(await choice.inputValue(), '');
+      if (compare) await choice.selectOption({ label: 'Build now or plan first' });
       await page.getByLabel('Planning focus').fill(focus);
       fields.requestId = await page.locator('input[name=requestId]').inputValue();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -341,6 +352,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const planId = planPath.split('/').at(-1);
   if (!team) {
     assert.equal((await post(planRoute, fields)).get('location'), planPath);
+    assert.equal((await send(planRoute, { ...fields, compareAction: compare ? '' : 'build' })).status, 409);
     assert.equal((await send(planRoute, { ...fields, focus: 'Changed focus' })).status, 409);
   }
   assert.equal(missions.details(project, planId).state, 'ready');
@@ -380,7 +392,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const buildIndex = proposal.options.findIndex(candidate => candidate.tasks.length === 1
     && candidate.tasks[0].agentId === portableSpecialist.id && candidate.tasks[0].action === 'build');
   assert.ok(buildIndex >= 0, JSON.stringify(proposal.options));
-  if (team) assert.deepEqual(proposal.options.map(option => option.tasks.map(task => task.action)), [['build'], ['plan']]);
+  if (compare) assert.deepEqual(proposal.options.map(option => option.tasks.map(task => task.action)), [['build'], ['plan']]);
   if (live) {
     for (const task of [...replies, planningTask]) {
       assert.equal(task.local_model, live.model);
@@ -438,7 +450,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   assert.deepEqual(await repeat.json(), { id: workId, existing: true });
   const work = missions.details(project, workId);
   assert.equal(work.state, 'draft');
-  if (team) assert.equal(work.title, 'Build · Portable engine worker');
+  if (compare) assert.equal(work.title, 'Build · Portable engine worker');
   assert.equal(work.proposal.mission_id, planId);
   if (team) {
     assert.equal(work.canvasReplyPlan.source.postId, briefId);
