@@ -10,7 +10,7 @@ import { screeningReport } from './first-screening.mjs';
 import { impressionSource } from './impression-advice.mjs';
 import { releaseObservation } from './release-guide.mjs';
 import { outcomeBrief, outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
-import { productionActions } from './dispatch-task.mjs';
+import { adviceExcerpt, productionActions } from './dispatch-task.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { kimodoSpecialist } from './kimodo-runner.mjs';
@@ -2758,7 +2758,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const limit = Math.min(specialistMessageLimit, Math.floor(6400 / rows.length));
     const replies = rows.map(row => ({ postId: row.id, author: row.specialist, roleId: JSON.parse(row.input).specialistWork.roleId,
       ...(row.replay_edit && { replayEdit: JSON.parse(row.replay_edit) }),
-      body: row.answer.slice(0, limit), excerpt: row.answer.length > limit }));
+      ...adviceExcerpt(row.answer, limit) }));
     return { source: specialistWork.canvasSource, team: { missionId, question: rows[0].goal, replies } };
   }
 
@@ -4246,8 +4246,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const source = canvasQuestionSource(projectId, 'handoff', postId);
         const group = teamPlan && canvasTeamSource(projectId, source.missionId, postId);
         if (teamPlan && !group) throw new StudioError('Choose a Canvas question with at least two specialists and all replies complete.', 409);
-        const plan = group || { source: { ...source, body: source.body.slice(0, specialistMessageLimit),
-          excerpt: source.body.length > specialistMessageLimit } };
+        const plan = group || { source: { ...source, ...adviceExcerpt(source.body, specialistMessageLimit) } };
         const id = create(projectId, { briefId: source.briefId, title: teamPlan ? 'Plan from team replies' : 'Plan from Canvas reply', goal });
         addCanvasPlanner(projectId, current, id, 1, plan.source, assignments, {
           canvasReplyRequest: { id: requestId, signature, scopeId },

@@ -4,8 +4,35 @@ export const productionActions = Object.freeze(['plan', 'build', 'test', 'improv
 export const actionLabels = Object.freeze(Object.fromEntries(productionActions.map(action =>
   [action, action === 'prepare-marketing' ? 'Prepare marketing assets' : action[0].toUpperCase() + action.slice(1)])));
 
+// Use the same prefix in the planning preview and in the lead's packet.
+// Keep the original answer and the per-role and whole-team budgets intact.
+const graphemes = new Intl.Segmenter('und', { granularity: 'grapheme' });
+export function adviceExcerpt(answer, limit) {
+  if (answer.length <= limit) return { body: answer, excerpt: false };
+  const prefix = answer.slice(0, limit);
+  // Prefer the last finished sentence. Avoid a decimal point or half a
+  // quoted sentence at the boundary. Some scripts do not use word spaces.
+  const endings = prefix.matchAll(/(?:[.!?]+|[。！？]+)["”’')\]»*_]*/gu);
+  let end = 0;
+  for (const mark of endings) {
+    const next = mark.index + mark[0].length;
+    if (/\s/u.test(answer[next]) || /^[。！？]/u.test(mark[0])) end = next;
+  }
+  if (!end) {
+    // A note or list may have no punctuation. Keep complete words first.
+    if (/\s/u.test(answer[limit])) end = limit;
+    else end = prefix.search(/\s+\S*$/u);
+    if (end <= 0) {
+      // A long unbroken string can contain composite glyphs and emoji.
+      end = graphemes.segment(answer).containing(limit).index;
+    }
+  }
+  return { body: answer.slice(0, end).trimEnd(), excerpt: true };
+}
+
 export function canvasAdvice({ source, focus, team, filmOpening }) {
   return { author: source.author, precedingQuestion: source.previousQuestion,
+    ...(!team && source.excerpt && { sourceExcerpt: true }),
     ...(filmOpening && { filmOpening }),
     ...(team && { question: team.question, sourceExcerpt: source.excerpt, replies: team.replies.map(({ author, body, excerpt }) =>
       ({ author, text: body, excerpt })) }), text: source.body, focus };

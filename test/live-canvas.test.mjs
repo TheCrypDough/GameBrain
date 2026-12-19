@@ -31,6 +31,7 @@ import { createModelTrial, modelTrialSpecialist } from '../src/model-trial.mjs';
 import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { createOllamaBackend, createOllamaRunner } from '../src/ollama-runner.mjs';
 import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
+import { canvasBackend, canvasModel } from './fixtures/canvas-model.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
 import { createReviewMedia } from '../src/review-media.mjs';
@@ -2412,13 +2413,23 @@ test('a preferred game revision keeps its playtest, launch team, press materials
 });
 
 const liveModel = process.env.GAMEBRAIN_TEST_CANVAS_MODEL;
-test('installed local specialists answer on Canvas and a third role follows up on a shared reply',
-  { skip: !liveModel, timeout: 450000 }, async t => {
+for (const [client, enabled, textRunner] of [
+  ['Ollama', liveModel, (jobs, root, clock) => createOllamaRunner({ jobs, model: liveModel, clock })],
+  ['OpenBot LM Studio', canvasModel, (jobs, root, clock) => createLocalTextRunner({ jobs, backend: canvasBackend(root), clock })]
+]) {
+  const connect = clock => (studio, directory) => createProductionRunner({
+    localText: textRunner(studio.ollamaJobs, directory, clock), openBot: { async listAgents() { return []; } }
+  });
+  test(client + ' · installed local specialists answer on Canvas and a third role follows up on a shared reply',
+    { skip: !enabled, timeout: 450000 }, t => answerOnCanvas(t, connect));
+  test(client + ' · installed leads read a versioned Canvas note and return two options to the same thread',
+    { skip: !enabled, timeout: 450000 }, t => compareOnCanvas(t, connect));
+}
+
+async function answerOnCanvas(t, connect) {
   let now = Date.now();
   const clock = () => now;
-  const { store, project, root, request, path, build, runner } = await fixture(t, studio =>
-    createProductionRunner({ localText: createOllamaRunner({ jobs: studio.ollamaJobs, model: liveModel, clock }),
-      openBot: { async listAgents() { return []; } } }));
+  const { store, project, root, request, path, build, runner } = await fixture(t, connect(clock));
   const worker = createMissionWorker({ missions: store.missions, runner, clock });
   const revisionId = await build();
   const scopeId = store.missions.saveScope(project, { workspace: root, mode: 'yolo', agentIds: [specialistConsultant.id], actions: ['plan'] });
@@ -2450,15 +2461,12 @@ test('installed local specialists answer on Canvas and a third role follows up o
     assert.equal(JSON.parse(follow.input).specialistWork.canvasSource.body, replies[0].answer.slice(0, 1600));
     assert.deepEqual(store.catalog(), []);
   } finally { await worker.stop(); await runner.stop(); }
-});
+}
 
-test('installed leads read a versioned Canvas note and return two options to the same thread',
-  { skip: !liveModel, timeout: 450000 }, async t => {
+async function compareOnCanvas(t, connect) {
   let now = Date.now();
   const clock = () => now;
-  const { store, project, root, request, path, base, build, runner } = await fixture(t, studio =>
-    createProductionRunner({ localText: createOllamaRunner({ jobs: studio.ollamaJobs, model: liveModel, clock }),
-      openBot: { async listAgents() { return []; } } }));
+  const { store, project, root, request, path, base, build, runner } = await fixture(t, connect(clock));
   const worker = createMissionWorker({ missions: store.missions, runner, clock });
   try {
     const revisionId = await build();
@@ -2491,7 +2499,7 @@ test('installed leads read a versioned Canvas note and return two options to the
     assert.match(feed.queue, /3 of 3 tasks complete/u);
     assert.deepEqual(store.catalog(), []);
   } finally { await worker.stop(); await runner.stop(); }
-});
+}
 
 test('upgrades an existing conversation and keeps historical notes with their original revisions', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'gamebrain-note-migration-'));

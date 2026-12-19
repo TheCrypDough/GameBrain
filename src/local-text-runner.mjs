@@ -88,6 +88,15 @@ function completeAnswer(completion) {
   return answer;
 }
 
+// Structured decoders can close valid JSON in the middle of a word.
+// Never silently trim the instructions a creator may later authorize.
+function clippedPlan({ rationale, options }) {
+  const clipped = (text, limit) => text.length === limit && !/[.!?。？！]["'”’)]?$/u.test(text);
+  return clipped(rationale, 320) || options.some(option =>
+    clipped(option.goal, 380) || clipped(option.tradeoff, 300) ||
+    option.tasks.some(task => clipped(task.instructions, 320)));
+}
+
 const narrationScriptFormat = { type: 'object', additionalProperties: false, required: ['script'],
   properties: { script: { type: 'string', minLength: 1, maxLength: voiceScriptLimit } } };
 
@@ -611,6 +620,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           ...(image && { images: [image.toString('base64')] }) }
       ]
     };
+    const planningFromReply = canvasPlan && assignments && (!comparison || review?.compareAction);
+    if (planningFromReply) request.messages[0].content +=
+      ' Treat an excerpt as partial advice. Never fill in its missing ending. Write one complete sentence under 24 words each for rationale, goal, tradeoff and task instructions.';
     const calculation = method && consultation && !shortLimit && !board &&
       (motifRequest(role.id,consultationContext.question,context) ??
         replayAdvice(role.id, consultationContext.question, {guides,decisions}) ??
@@ -771,6 +783,21 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (judging) return judgment(council.packet, answer);
     if (simulation) return simulation.proposal(answer);
     if (improvement) return improvement.proposal(answer);
+    if (planningFromReply) {
+      const parse = comparison?.proposal ?? (text => leadProposal(assignments, text, role.name, review?.maxTasks, review?.distinctAssignments));
+      const first = parse(answer);
+      if (!clippedPlan(first.data.leadProposal)) return first;
+      const incomplete = new Error('A mission option ended at the text limit. Request a shorter plan.');
+      if (isSubscription(provider) || input.digest !== await installedDigest()) throw incomplete;
+      const [prompt, context] = request.messages;
+      const next = await complete({ ...request, messages: [
+        { ...prompt, content: prompt.content + ' A field was cut short. Use fewer than 15 words per sentence. Keep any required wording intact.' },
+        context] });
+      if (next?.truncated || next?.message?.function_call || input.digest !== await installedDigest()) throw incomplete;
+      const repaired = parse(completeAnswer(next));
+      if (clippedPlan(repaired.data.leadProposal)) throw incomplete;
+      return repaired;
+    }
     if (comparison) return comparison.proposal(answer);
     if (nominees.length) return departmentAdvice(review.roleId, answer);
     if (assignments) return leadProposal(assignments, answer, role.name, review?.maxTasks, review?.distinctAssignments);
