@@ -218,6 +218,14 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     return entry.runner;
   }
 
+  // Inspect only the latest catalogue. The authenticated client verifies
+  // the exact account and model again before accepting any project text.
+  function roleModelAvailable(choice) {
+    if (!choice) return localText?.hasDefault !== false;
+    return localText?.roleModelOptions?.some(item => item.id === choice.id &&
+      item.provider === choice.provider && item.model === choice.model && (!item.digest || item.digest === choice.digest)) ?? false;
+  }
+
   return {
     canBuildAndroid: Boolean(godot?.canBuildAndroid),
     canCheckAndroid: Boolean(godot?.canCheckAndroid),
@@ -444,7 +452,14 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
       if (!await higgsfield?.ready()) throw new StudioError('Higgsfield footage is unavailable on this host.', 409);
       return higgsfield.draft(input);
     },
-    validateTask(fields, input) { runnerFor(fields.agentId, fields.action, input); },
+    roleModelAvailable,
+    validateTask(fields, input) {
+      runnerFor(fields.agentId, fields.action, input);
+      const named = fields.roleId && fields.roleId === input?.specialistWork?.roleId;
+      if ((named || input?.canvasQuestion || input?.canvasReplyRequest) && !roleModelAvailable(input.specialistModel)) {
+        throw new StudioError('Check the model for the ' + fields.specialist + ' in Studio team. Refresh the account or choose an available model.', 409);
+      }
+    },
     queue(request) { return runnerFor(request.agentId, request.action, request.input).queue(request); },
     async delivery(agentId, deliveryId) {
       return local.has(agentId) || agentId?.startsWith(buildWorkerPrefix)

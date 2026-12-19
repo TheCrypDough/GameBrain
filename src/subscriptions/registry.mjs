@@ -2,6 +2,8 @@ import { hostClients, withHost, fingerprint, isSubscription, ProviderError, mess
 import { discover, readLimits, submit } from './clients.mjs';
 import { supportsLimits } from './limits.mjs';
 import { skillPlanningWork } from '../role-skills.mjs';
+import { studioLead } from '../lead-review.mjs';
+import { specialistConsultant } from '../specialist-roster.mjs';
 
 // The browser sees only a catalogue. Neither a browser request nor a project
 // file can supply an executable, a credential, an endpoint or a launch flag.
@@ -133,6 +135,38 @@ export function subscriptionRegistry(clients=hostClients(), host=withHost) {
   };
 }
 
+// A signed-in client can compare the approved discussion or take a
+// named text assignment in a separately authorized draft. Never route
+// legacy Canvas work, revision evidence or media via these permissions.
+const sourceFields = new Set(['kind','postId','missionId','briefId','author','body','roleId','previousQuestion','excerpt','crewProposal']);
+export function canvasTextSource(source) {
+  return ['brief','handoff','direct'].includes(source?.kind) && typeof source.body === 'string' &&
+    typeof source.author === 'string' && Object.entries(source).every(([key,value]) =>
+      value == null || sourceFields.has(key) && ['boolean','string'].includes(typeof value));
+}
+
+function approvedCanvasText(input) {
+  const { canvasReplyPlan: plan, leadReview: lead, specialistWork: work, canvasTextUse } = input;
+  if (!plan && !input.canvasTeamReview && !canvasTextUse) return true;
+  if (canvasTextUse === 'comparison') {
+    if (input.agentId !== studioLead.id || input.specialistSkill.id !== 'gamebrain-' + studioLead.guideRoleId ||
+        !lead?.assignments?.length || lead.canvasReference || lead.returnEvent || lead.returnLabels || lead.cueDelay) return false;
+    // Drafting precedes the team replies. Check them again at dispatch.
+    if (!plan) return Boolean(input.canvasTeamReview);
+  } else if (canvasTextUse === 'assignment') {
+    if (!plan || input.agentId !== specialistConsultant.id || !work?.roleId ||
+        input.specialistSkill.id !== 'gamebrain-' + work.roleId ||
+        Object.keys(work).some(key => !['roleId','brief','project','gameDesign'].includes(key))) return false;
+  } else return false;
+  if (!canvasTextSource(plan.source) || typeof plan.focus !== 'string' ||
+      Object.keys(plan).some(key => !['source','focus','team'].includes(key))) return false;
+  if (!plan.team) return plan.source.kind === 'handoff';
+  const { question, replies } = plan.team;
+  return typeof question === 'string' && Array.isArray(replies) && replies.length >= 2 &&
+    replies.every(reply => typeof reply?.author === 'string' && typeof reply.body === 'string' &&
+      typeof reply.excerpt === 'boolean' && !reply.replayEdit);
+}
+
 export function assertSubscriptionScope(input, action) {
   if (!isSubscription(input.provider)) return;
   // Do not widen a text assignment to an editor, inspection, build, council,
@@ -144,5 +178,5 @@ export function assertSubscriptionScope(input, action) {
     (!specialistWork || skillPlanningWork(specialistWork)) &&
     (!leadReview || !leadReview.experiment && !leadReview.playable && !leadReview.audiencePlan) &&
     !input.qaPlanning && !input.artInspection && !input.editInspection && !input.council &&
-    !input.sourceCoordination && !input.productionDebrief && !input.canvasReplyPlan,'scope');
+    !input.sourceCoordination && !input.productionDebrief && approvedCanvasText(input),'scope');
 }

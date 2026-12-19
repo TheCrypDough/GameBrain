@@ -855,6 +855,279 @@ test('another device can change a specialist without rerouting or duplicating a 
   assert.ok(!questions[0].packet.includes(changed));
 });
 
+test('a subscription accepts only the reviewed Canvas text for its named role',()=>{
+  const lead=leadReviewTeam.find(role=>role.guideRoleId==='main-studio-agent');
+  const roleId='editor';
+  const source={kind:'handoff',author:'Editor',body:'Cut to the now empty ramp.',excerpt:false};
+  const canvasReplyPlan={source,focus:'Where should the camera be?'};
+  const leadReview={assignments:[{number:1,actions:['plan']}]};
+  const approved={provider:'codex',agentId:lead.id,canvasTextUse:'comparison',specialistSkill:roleSkill(lead.guideRoleId).pin,
+    canvasReplyPlan,leadReview};
+  const assignment={provider:'antigravity',agentId:specialistConsultant.id,specialistSkill:roleSkill(roleId).pin,canvasReplyPlan,
+    specialistWork:{roleId},canvasTextUse:'assignment'};
+  for(const task of [approved,assignment]) {
+    assert.doesNotThrow(()=>assertSubscriptionScope(task,'plan'));
+    for (const action of ['build','test','render','improve']) assert.throws(()=>assertSubscriptionScope(task,action),ProviderError);
+    const blocked=[
+      {canvasTextUse:undefined}, {canvasTextUse:'other'}, {specialistSkill:roleSkill('screenwriter').pin},
+      {agentId:'not-a-planner'}, {sourceCoordination:{}},{editInspection:{}},{council:{}},{productionDebrief:{}},
+      {canvasReplyPlan:{...canvasReplyPlan,productionKind:'film'}},
+      {canvasReplyPlan:{...canvasReplyPlan,source:{...source,canvasReference:{label:'Private'}}}},
+      {canvasReplyPlan:{...canvasReplyPlan,source:{...source,playtest:{}}}},
+      {canvasReplyPlan:{...canvasReplyPlan,team:{replies:[source]}}},
+      {canvasReplyPlan:{...canvasReplyPlan,team:{question:'Which one?',replies:[source,{...source,replayEdit:{}}]}}}
+    ];
+    for(const change of blocked) assert.throws(()=>assertSubscriptionScope({...task,...change},'plan'),ProviderError);
+  }
+  assert.throws(()=>assertSubscriptionScope({...approved,leadReview:{...leadReview,canvasReference:{}}},'plan'),ProviderError);
+  assert.throws(()=>assertSubscriptionScope({...assignment,specialistWork:{roleId,reference:{}}},'plan'),ProviderError);
+});
+
+test('an unavailable assignment stops new Canvas work before anyone starts',async t=>{
+  const {base,one,store,registry,choose,scopeId,send,save,questions,missions,state}=await studio(t,{media:'game'});
+  const note=store.postBrief(one,{id:randomUUID(),brief:'A bridge ahead.'});
+  const path=base+'/conversation/question/brief/'+note;
+  await choose(base+'/team/level-designer','claude');
+  await choose(base+'/team/gameplay-designer','antigravity');
+  const fields={scopeId,requestId:randomUUID(),teamPlan:'yes',question:'Can we see the bridge?',
+    'role-level-designer':'yes','role-gameplay-designer':'yes'};
+  const fresh=async()=>({...fields,...modelFields(await (await send(path)).text())});
+  const missing=await send(path,await fresh());
+  assert.equal(missing.status,409);
+  assert.match(await missing.text(),/Main Studio Agent/u);
+  assert.equal(missions.list(one).length,0);
+  await choose(base+'/team/main-studio-agent','codex');
+  const form=await fresh();
+  const id=await save(path,form);
+  for(const [kind,role] of [['antigravity','Gameplay Designer'],['codex','Main Studio Agent']]) {
+    state.missing=kind;
+    await registry.refresh(kind);
+    assert.equal(await save(path,form),id);
+    const stale=await send(path,{...form,requestId:randomUUID()});
+    assert.equal(stale.status,409);
+    assert.ok((await stale.text()).includes(role));
+    assert.equal(questions.length,0);
+    assert.equal(missions.list(one).length,1);
+    state.missing=null;
+    await registry.refresh(kind);
+  }
+  assert.equal(missions.details(one,id.split('/').at(-1)).tasks.length,3);
+});
+
+test('Studio respects a named Producer when the Studio also has a local default',async t=>{
+  const backend={model:'local',provider:'ollama',async installedDigest(){return 'b'.repeat(64);},async complete(){throw new Error('Unexpected local turn');}};
+  const {base,one,store,scopeId,save,send,choose,state,registry,missions}=await studio(t,{backend});
+  const note=store.postBrief(one,{id:randomUUID(),brief:'Cross the bridge before sundown.'});
+  const path=base+'/conversation/question/brief/'+note;
+  await choose(base+'/team/producer-coordinator','claude');
+  const fields=modelFields(await (await send(path)).text());
+  const assignment=async()=>{
+    const url=await save(path,{scopeId,requestId:randomUUID(),question:'How do we show how late it is?',teamPlan:'yes',
+      'role-editor':'yes','role-screenwriter':'yes',...fields});
+    return JSON.parse(missions.details(one,url.split('/').at(-1)).tasks.at(-1).input).leadReview.assignments;
+  };
+  const producer=leadReviewTeam.find(role=>role.guideRoleId==='producer-coordinator');
+  const current=await assignment();
+  assert.ok(current.some(a=>a.roleId===producer.guideRoleId));
+  assert.ok(!current.some(a=>a.agentId===producer.id));
+  state.missing='claude';
+  await registry.refresh('claude');
+  const later=await assignment();
+  assert.ok(!later.some(a=>a.agentId===producer.id || a.roleId===producer.guideRoleId));
+});
+
+test('a clipped subscription comparison offers no choices and uses no extra request',async t=>{
+  const {base,one,store,scopeId,save,send,tick,choose,state,missions,questions}=await studio(t);
+  const note=store.postBrief(one,{id:randomUUID(),brief:'Two passengers argue about the missing ticket.'});
+  const path=base+'/conversation/question/brief/'+note;
+  await choose(base+'/team/editor','codex');
+  await choose(base+'/team/screenwriter','claude');
+  await choose(base+'/team/main-studio-agent','antigravity');
+  const fields=modelFields(await (await send(path)).text());
+  const url=await save(path,{scopeId,requestId:randomUUID(),teamPlan:'yes',question:'How should we end the argument?',
+    'role-editor':'yes','role-screenwriter':'yes',...fields});
+  await tick();
+  await tick();
+  const tasks=[{assignment:1,action:'plan',instructions:'Choose the strongest last line.'}];
+  state.reply=json({recommendation:1,rationale:'The missing ticket belongs to'.padEnd(320,'x'),options:[
+    {title:'The ticket',goal:'Reveal the number.',tradeoff:'Needs a closeup.',tasks},
+    {title:'The guard',goal:'Stay on the guard.',tradeoff:'Leaves a mystery.',tasks}
+  ]});
+  await tick();
+  const last=missions.details(one,url.split('/').at(-1)).tasks.at(-1);
+  assert.equal(questions.length,3);
+  assert.equal(last.run_state,'failed');
+  assert.match(last.answer,/ended at the text limit/u);
+  assert.equal(last.lead_proposal,null);
+});
+
+test('two game specialists and a lead compare answers across clients and hand off a separate draft',async t=>{
+  const {base,one,choose,tick,questions,scopeId,missions,store,state,workspace,send,save}=await studio(t,{media:'game'});
+  const note=store.postBrief(one,{id:randomUUID(),brief:'A player needs to find a bridge in the fog.'});
+  const path=base+'/conversation/question/brief/'+note;
+  await choose(base+'/team/level-designer','claude');
+  await choose(base+'/team/gameplay-designer','antigravity');
+  await choose(base+'/team/main-studio-agent','codex');
+  const fields={scopeId,requestId:randomUUID(),question:'Where would each specialist put a signal?',teamPlan:'yes',focus:'Give two ways to play without the sound.',
+    'role-level-designer':'yes','role-gameplay-designer':'yes'};
+  const form=modelFields(await (await send(path)).text());
+  assert.deepEqual(Object.keys(form).sort(),['model-gameplay-designer','model-level-designer','model-main-studio-agent']);
+  const url=await save(path,{...fields,...form});
+  const id=url.split('/').at(-1);
+  const plans=missions.details(one,id).tasks;
+  const input=JSON.parse(plans.at(-1).input);
+  const tasks=[{assignment:input.leadReview.assignments[0].number,action:'plan',instructions:'Plan the crossing with sound off.'}];
+  const replies=['Use a tall post before the bridge.', 'Change the cursor when the player approaches the post.',
+    json({recommendation:1,rationale:'The post works at a distance.',options:[
+      {title:'The post',goal:'Signal from afar.',tradeoff:'May interfere with the fog.',tasks},
+      {title:'The pointer',goal:'Signal a nearby crossing.',tradeoff:'Less time to react.',tasks}
+    ]})];
+  for(const reply of replies){state.reply=reply;await tick();}
+  const result=missions.details(one,id);
+  assert.equal(result.complete,true);
+  assert.deepEqual(questions.map(q=>q.kind),['claude','antigravity','codex']);
+  assert.equal(JSON.parse(result.tasks.at(-1).lead_proposal).options.length,2);
+  assert.deepEqual(JSON.parse(result.tasks.at(-1).proposal_missions),{});
+  const pathForReply = base+'/conversation/plan/'+result.tasks[0].id;
+  const view = await (await send(pathForReply)).text();
+  const receipt = modelFields(view);
+  assert.deepEqual(Object.keys(receipt),['model-main-studio-agent']);
+  assert.match(view,/ChatGPT · Codex/u);
+  const focus='Hold the frame after the ferry passes.';
+  const fieldsForGroup={scopeId,requestId:randomUUID(),teamPlan:'yes',focus,...receipt};
+  await choose(base+'/team/main-studio-agent','antigravity');
+  const stale=await send(pathForReply,fieldsForGroup);
+  assert.equal(stale.status,409);
+  const changed=await stale.text();
+  assert.match(changed,/Use updated choices/u);
+  assert.match(changed,/Google · Antigravity/u);
+  assert.ok(changed.includes(focus));
+  assert.ok(changed.includes(fieldsForGroup.requestId));
+  assert.match(changed,/name="teamPlan" value="yes" checked/u);
+  assert.equal(questions.length,3);
+  const accepted={...fieldsForGroup,...modelFields(changed)};
+  const review=await save(pathForReply,accepted);
+  await choose(base+'/team/main-studio-agent','claude');
+  assert.equal(await save(pathForReply,accepted),review);
+  await tick();
+  const repeat=missions.details(one,review.split('/').at(-1));
+  assert.equal(repeat.complete,true,repeat.tasks[0].answer);
+  assert.equal(questions.at(-1).kind,'antigravity');
+  assert.ok(questions.at(-1).packet.includes(focus));
+  assert.ok(questions.at(-1).packet.includes(replies[0]) && questions.at(-1).packet.includes(replies[1]));
+  const current=modelFields(await (await send(pathForReply)).text());
+  const solo=await save(pathForReply,{...current,requestId:randomUUID(),scopeId,focus});
+  await tick();
+  const last=missions.details(one,solo.split('/').at(-1));
+  assert.equal(last.complete,true,last.tasks[0].answer);
+  assert.equal(questions.at(-1).kind,'claude');
+  assert.ok(questions.at(-1).packet.includes(replies[0]) && !questions.at(-1).packet.includes(replies[1]));
+  assert.equal(questions.length,5);
+  const taskId=result.tasks.at(-1).id;
+  const choosePlan=url+'/tasks/'+taskId+'/proposal';
+  const followUp=await save(choosePlan,{option:'0'});
+  assert.equal(await save(choosePlan,{option:'0'}),followUp);
+  const lookup=()=>missions.details(one,followUp.split('/').at(-1));
+  const draft=lookup();
+  assert.equal(draft.state,'draft');
+  assert.equal(questions.length,5);
+  assert.equal(draft.tasks[0].specialist,'Level Designer');
+  assert.deepEqual(input.leadReview.assignments.map(a=>a.roleId),['level-designer','gameplay-designer']);
+  const reviewPage=await (await send(followUp)).text();
+  assert.ok(reviewPage.includes('Claude Code') && reviewPage.includes('Connection fingerprint'));
+  assert.match(reviewPage,/Up to 1 subscription request/u);
+  assert.match(reviewPage,/Level Designer · Claude Code/u);
+  assert.ok(reviewPage.indexOf('aria-label="Subscription destinations"') < reviewPage.indexOf('Mark ready to dispatch'));
+  const denied=await send(followUp+'/authorize',{mode:'yolo',reviewed:result.reviewKey});
+  assert.equal(denied.status,409);
+  assert.equal(questions.length,5);
+  await choose(base+'/team/level-designer','antigravity');
+  await save(followUp+'/authorize',{mode:'yolo',reviewed:draft.reviewKey});
+  state.reply='Place a post before the bridge and test the sightline in fog.';
+  await tick();
+  const complete=lookup();
+  assert.equal(complete.complete,true,complete.tasks[0].answer);
+  assert.equal(questions.length,6);
+  assert.equal(questions.at(-1).kind,'claude');
+  assert.ok(questions.at(-1).packet.includes(replies[0]) && questions.at(-1).packet.includes(replies[1]));
+  for(const {packet} of questions) {
+    assert.ok(!packet.includes(workspace));
+    assert.ok(!packet.includes(one));
+    for(const receipt of [form,current,accepted]) assert.ok(!packet.includes(receipt['model-main-studio-agent']));
+  }
+});
+
+test('film planning on a phone keeps a comparison through a model switch and names the next destination',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:55000},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {origin,cookie,base,one,store,missions,scopeId,save,send,tick,choose,director,state,questions}=await studio(t);
+  const id=store.postBrief(one,{id:randomUUID(),brief:'Hide the guard’s identity until the ferry lands.'});
+  const ask=base+'/conversation/question/brief/'+id;
+  const lead=base+'/team/main-studio-agent';
+  await choose(director,'claude');
+  await choose(base+'/team/editor','antigravity');
+  await choose(lead,'codex');
+  const choices=modelFields(await (await send(ask)).text());
+  const replies=await save(ask,{scopeId,requestId:randomUUID(),question:'What should the last frame show?',
+    'role-film-director':'yes','role-editor':'yes',...choices});
+  state.reply='Hold on the shadow.';
+  await tick();
+  state.reply='Cut to the ramp.';
+  await tick();
+  const first=missions.details(one,replies.split('/').at(-1)).tasks[0];
+  const path=origin+base+'/conversation/plan/'+first.id;
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:760},javaScriptEnabled:false});
+  ui.setDefaultTimeout(6000);
+  await ui.context().addCookies([{name:cookie.split('=')[0],value:cookie.split('=')[1],url:origin}]);
+  await ui.goto(path);
+  const fits=async()=>assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  await fits();
+  const f=ui.locator('[name=focus]');
+  const askBoth=ui.locator('[name=teamPlan][value=yes]');
+  const button=ui.getByRole('button',{name:'Request mission options'});
+  const note='When do we see the face? </textarea><b>Keep my words</b>';
+  await askBoth.check();
+  await f.fill(note);
+  const request=await ui.locator('[name=requestId]').inputValue();
+  await choose(lead,'claude');
+  const response=ui.waitForResponse(r=>r.url()===path && r.request().method()==='POST');
+  await button.click();
+  assert.equal((await response).status(),409);
+  assert.equal(await f.inputValue(),note);
+  assert.ok(await askBoth.isChecked());
+  assert.equal(await ui.locator('[name=requestId]').inputValue(),request);
+  assert.equal(await ui.getByText('Keep my words',{exact:true}).count(),0);
+  const review=ui.locator('.crew-models[role=alert]');
+  assert.equal(await review.locator('li').count(),1);
+  assert.match(await review.innerText(),/Main studio agent\s+· Claude Code/u);
+  await fits();
+  await review.getByRole('checkbox').check();
+  await button.click();
+  await ui.waitForURL(origin+base+'/missions/*');
+  const result=()=>missions.details(one,ui.url().split('/').at(-1));
+  const task=result().tasks[0];
+  const assignment=JSON.parse(task.input).leadReview.assignments.find(a=>a.roleId==='editor').number;
+  const tasks=[{assignment,action:'plan',instructions:'Plan a cut to the ramp.'}];
+  state.reply=json({recommendation:1,rationale:'See the empty landing first.',options:[
+    {title:'The ramp',goal:'See the arrival.',tradeoff:'No face yet.',tasks},
+    {title:'The face',goal:'Reveal the guard.',tradeoff:'Less suspense.',tasks}
+  ]});
+  await tick();
+  assert.equal(result().complete,true,result().tasks[0].answer);
+  const draft=await save(new URL(ui.url()).pathname+'/tasks/'+task.id+'/proposal',{option:'0'});
+  await ui.goto(origin+draft);
+  const recipients=ui.getByRole('region',{name:'Subscription destinations'});
+  assert.match(await recipients.innerText(),/Editor · Google · Antigravity/u);
+  for(const width of [320,375,1280]) {
+    await ui.setViewportSize({width,height:812});
+    await fits();
+  }
+  assert.equal(questions.length,3);
+  assert.equal(result().state,'draft');
+});
+
 test('handoff and comparison validate both extra leads under the mission lock',async t=>{
   const {base,one,choose,send,save,scopeId,missions,questions}=await studio(t,{media:'game'});
   const path=base+'/canvas';

@@ -35,7 +35,7 @@ import { canRunGodotPackagedCheck, createGodotRunner, godotSpecialist } from './
 import { draftGodotScenePlacement } from './godot-scene-placement.mjs';
 import { draftGodotPackageCheck, godotPackageLogLine } from './godot-package-check.mjs';
 import { draftGodotWeb } from './godot-web.mjs';
-import { canConveneLeads, canPlanCanvasReply, leadScopeMessage, nominatedAssignments, projectLeadId, reviewAssignments, reviewTeam, studioLead } from './lead-review.mjs';
+import { canConveneLeads, canPlanCanvasReply, leadScopeMessage, leadReviewTeam, nominatedAssignments, projectLeadId, reviewAssignments, reviewTeam, studioLead } from './lead-review.mjs';
 import { assetKinds, createLibraryFiles, libraryImageLoader, libraryReferenceLoader } from './library-files.mjs';
 import { createLocalTextRunner } from './local-text-runner.mjs';
 import { marketingChannels } from './marketing-store.mjs';
@@ -504,12 +504,13 @@ async function askCanvas(runner, store, projectId, fields, source, meeting) {
   const scope = meeting?.initial ?? store.missions.scope(projectId);
   const roleIds = Object.keys(fields).filter(name => name.startsWith('role-') && fields[name] === 'yes').map(name => name.slice(5));
   if (runner.needsRoleModel) {
-    const missing=roleIds.find(id=>findSpecialist(id) && !store.missions.consultations.modelReference(projectId,id));
+    const requested = source.handoffLead ? [...roleIds, source.handoffLead] : roleIds;
+    const missing=requested.find(id=>findSpecialist(id) && !store.missions.consultations.modelReference(projectId,id));
     if (missing) throw new StudioError('Choose a model for the '+findSpecialist(missing).name+' in Studio team first.',409);
   }
   const { scopeId, focus, compareAction, delegate } = fields;
   const teamPlan = fields.teamPlan === 'yes';
-  const assignments = teamPlan && await canvasPlanAssignments(runner, scope, scopeId, roleIds);
+  const assignments = teamPlan && await canvasPlanAssignments(runner, scope, scopeId, roleIds, store, projectId);
   source.checkSession?.();
   if (meeting) {
     meeting.checkSession();
@@ -549,15 +550,27 @@ function askTransitionTeam(runner, store, projectId, fields, revisionId, event, 
     question: required(question, 'Transition question and action', 600), view: { revisionId, source: 'web' } });
 }
 
-async function canvasPlanAssignments(runner, scope, scopeId, roleIds) {
+async function canvasPlanAssignments(runner, scope, scopeId, roleIds, store, projectId) {
   if (!canPlanCanvasReply(scope) || scope.id !== scopeId) throw new StudioError('Reopen Canvas and allow Plan for the Main Studio Agent.', 409);
+  const current = id => store.missions.consultations.modelReference(projectId, id);
+  const ready = id => {
+    const selected = current(id);
+    return runner.roleModelAvailable?.(selected) ?? (!runner.needsRoleModel || Boolean(selected));
+  };
   const agents = await runner.listAgents?.().catch(() => []) ?? [];
   if (!Array.isArray(agents) || !agents.some(agent => agent?.id === studioLead.id) || typeof runner.validateTask !== 'function') {
-    throw new StudioError('Start the configured local model for the Main Studio Agent.', 409);
+    throw new StudioError('Connect the Main Studio Agent to a text model in Studio team.', 409);
   }
-  const assignments = await scopedAssignments(runner, agents, scope);
+  // The generic producer and director jobs use the local default. When a
+  // role has a specific model, offer only the named assignment for it.
+  const named = leadReviewTeam.filter(role => role !== studioLead &&
+    (runner.needsRoleModel || current(role.guideRoleId)));
+  const workers = agents.filter(agent => !named.some(role => role.id === agent.id));
+  const assignments = await scopedAssignments(runner, workers, scope);
+  const available = [...roleIds, projectLeadId,
+    ...named.filter(role => scope.agents.includes(role.id)).map(role => role.guideRoleId)];
   return canConsultSpecialists(scope) && agents.some(agent => agent?.id === specialistConsultant.id)
-    ? nominatedAssignments(assignments, [...roleIds, projectLeadId]) : assignments;
+    ? nominatedAssignments(assignments, available.filter(ready)) : assignments;
 }
 
 function selectedMatrixWorkers(fields) {
@@ -8265,14 +8278,26 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const scope = store.missions.scope(projectId);
           const source = store.missions.canvasQuestionSource(projectId, 'handoff', postId);
           const group = store.missions.canvasTeamSource(projectId, source.missionId, postId);
-          if (method === 'GET') return page(response, canvasReplyPlanPage(project, source, canPlanCanvasReply(scope) ? scope : null, group));
+          if (method === 'GET') {
+            const models = clientAssignments(projectId, store.missions.consultations.routing(projectId));
+            return page(response, canvasReplyPlanPage(project, source, canPlanCanvasReply(scope) ? scope : null, group, models));
+          }
           if (method === 'POST') {
-            const { scopeId, requestId, focus, teamPlan, compareAction } = await formData(request);
+            const fields = await formData(request);
+            const { scopeId, requestId, focus, teamPlan, compareAction } = fields;
             const roles = teamPlan === 'yes' && group ? group.team.replies.map(reply => reply.roleId) : [source.roleId];
-            const assignments = await canvasPlanAssignments(runner, scope, scopeId, roles);
-            const id = store.missions.draftCanvasReplyPlan(projectId, { postId, scopeId, requestId, focus, assignments, compareAction, teamPlan: teamPlan === 'yes' },
-              (task, input) => runner.validateTask(task, input));
-            return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+            const assignments = await canvasPlanAssignments(runner, scope, scopeId, roles, store, projectId);
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            try {
+              const id = store.missions.draftCanvasReplyPlan(projectId, { postId, scopeId, requestId, focus, assignments,
+                teamReceipt: reviewedTeam(fields), compareAction, teamPlan: teamPlan === 'yes' },
+                (task, input) => runner.validateTask(task, input));
+              return redirect(response, `/studio/projects/${projectId}/missions/${id}`);
+            } catch (error) {
+              if (!(error instanceof TeamModelsChanged) || request.headers.accept === 'application/json') throw error;
+              return page(response, canvasReplyPlanPage(project, source, scope, group, error.models,
+                { fields, members: error.members, message: error.message }), error.status);
+            }
           }
         }
         const canvasQuestion = path.match(canvasQuestionRoute);
