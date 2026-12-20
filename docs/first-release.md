@@ -4018,3 +4018,17 @@ Try this private brief.
 7. **Give another agent a brief** downloads a local JSON file. **Exercise only** contains the format, version, general exercise, checks and roles. **Include my creative brief** adds the entire vision and the selected piece’s fields, which can mention other work. Inspect the file before sharing. Neither packet bundles project files, test notes, provider settings or messages.
 
 Schema 118 adds production history, piece identities, linked projects and observations to the Studio database. [Production tests](../test/production.test.mjs) exercise the 117 upgrade, retry and conflict handling, cross-project checks, exact evidence, private exports and browser handoff to the team. Real headset, phone, native engine, large-population and store validation require their own evidence.
+
+## Shared world
+
+Open **Try a two-boat game** in the private tour, **Shared world** in a game project or the link in a game’s production plan. The sunken observatory is an original, small cooperative game. A solo creator can try both boats. A private host can also accept two signed-in Studio windows. This exercises shared state and rejoining, while a mass population, a public lobby, moderation, deployment and device performance need separate work.
+
+1. Name both beacons, choose the light and change the map number. Keep that number when comparing versions. Save the game, then start a voyage. The server records moves as you play. Starting again creates another voyage on the same version.
+2. Choose **Kite**. Open a second window on the same trusted machine and choose **Petrel**. There is no public room or reduced-permission guest login. Only a trusted Studio user should sign in.
+3. Sail west in one window and east in the other. Light both beacons. The lost dome rises. Either boat can sail there, collect the chart and return to port. Seven moves leaves no room for a mistake. Ten allows a meeting at the observatory where the boats can exchange the chart. Passing the chart once and sending one flare per boat are free.
+4. Play with the labeled actions or click the map. With focus outside a control, press 1–4 to select port, west, east or dome. Space performs a local action when available. Try the overhead view, pause motion or use the chart. The game starts silent.
+5. Leave one helm. Rejoin from a fresh window. Both should see the same tide, beacons and cargo. An idle connection gives up control after 18 seconds without a heartbeat. A host restart clears control and preserves the log. A conflicting turn must be reviewed against the latest state. The same request cannot spend a second move.
+6. Scrub the voyage log. The other skipper can still move. Choose **Return to latest** to resume. Finish, then **Review with crew** on Canvas to ask about a specific route, a reconnect and one change to try. Keep the draft private or choose who receives it.
+7. On the saved game, **Make solo build** turns that version into a separate private revision. Download its HTML and open it without a network. The local player controls both boats. It includes the saved title, beacon names and settings. The design and voyage logs stay separate. Release approval and web downloads for the public remain under the project’s controls.
+
+Schema 119 keeps saved worlds, their voyages and linked browser builds. [Rule, server and browser tests](../test/harbor.test.mjs) cover 500 map seeds, competing clients, recovery, playback and the offline victory. [Tour checks](../test/first-session.test.mjs) cover sign-in and reopening the project.

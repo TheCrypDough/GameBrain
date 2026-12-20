@@ -23,6 +23,7 @@ import { attachReference } from './references/review.mjs';
 import { attachEdit } from './edits/review.mjs';
 import { attachStudioWork } from './creative-review.mjs';
 import { recordingEditSchema } from './edits/store.mjs';
+import { harborSchema,harborWorlds } from './harbor/store.mjs';
 import { productions, productionSchema } from './production/store.mjs';
 import { frameSchema } from './frames/store.mjs';
 import { creativeReviewSchema } from './creative-review.mjs';
@@ -285,7 +286,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 118;
+export const studioSchemaVersion = 119;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -439,6 +440,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 115) db.exec(recordingEditSchema);
       if (version <= 116) db.exec(creativeReviewSchema + frameSchema);
       if (version <= 117) db.exec(productionSchema);
+      if (version <= 118) db.exec(harborSchema);
     });
   } catch (error) {
     db.close();
@@ -1215,6 +1217,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     studioIdea,
     production,
+    harbor:harborWorlds(db,write,project,insertRevision),
     pairIdea(projectId, { briefId, direction }) {
       return write(() => {
         const idea = studioIdea(projectId);

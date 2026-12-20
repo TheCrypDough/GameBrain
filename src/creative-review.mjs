@@ -1,5 +1,6 @@
 import { StudioError } from './studio-fields.mjs';
 import { productionReview } from './production/review.mjs';
+import { harborReview } from './harbor/review.mjs';
 import { sheetReview } from './frames/review.mjs';
 
 // A private discussion keeps the source version that the creator actually
@@ -17,6 +18,12 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  voyage:{
+    label:'Shared world',
+    reference:`SELECT w.version FROM harbor_world w JOIN harbor_round r ON r.world_id=w.id
+      WHERE w.project_id=? AND r.id=? AND r.status IN ('home','flooded')`,
+    view:(store,project,id)=>harborReview(store.harbor.round(project,id))
+  },
   delivery:{
     label:'Production plan',
     reference:'SELECT p.version FROM production_output o JOIN production_plan p ON p.id=o.plan_id WHERE p.project_id=? AND o.id=?',

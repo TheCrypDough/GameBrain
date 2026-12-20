@@ -25,6 +25,7 @@ import { shotRoles } from './shot-direction.mjs';
 import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
 import { editPage } from './edits/page.mjs';
+import { harborContent } from './harbor/page.mjs';
 import { planPage } from './production/page.mjs';
 import { sheetPage } from './frames/page.mjs';
 import { castCrew } from './cast/crew.mjs';
@@ -855,6 +856,7 @@ function tourIntro(media) {
         <h2>Breakwater</h2>
         <p>Bring three crews home. Steer through the swell, then move a raft and compare the next run.</p>
         <button class="quiet">Play the rescue</button>
+        <button class="quiet" formaction="/studio/tour/harbor">Try a two-boat game</button>
       </form>
       <form action="/studio/tour/wick" method="post">
         <span class="tour-kicker">${media?'FILM &nbsp; / &nbsp; 12 SECONDS':'ANIMATION &nbsp; / &nbsp; 16 POSES'}</span>
@@ -870,7 +872,7 @@ function tourIntro(media) {
         <a class="quiet" href="#organization">Explore departments</a>
       </div>
     </div>
-    <p class="tour-info">Private tour · Breakwater and Special delivery save separate example projects here.
+    <p class="tour-info">Private tour · Each example saves a separate project here.
       Automatic missions are off. Use Guide whenever you get stuck.</p>
   </section>`;
 }
@@ -1020,6 +1022,10 @@ function libraryForm(path, hasTitle) {
 
 export function cameraMovesPage(view) {
   return layout('Camera moves',moveEditor(view,e),'studio');
+}
+
+export function harborPage(view) {
+  return layout('Shared world',harborContent(view,e),'studio');
 }
 
 export function productionPage(view) {
@@ -4577,6 +4583,7 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
       ${conversation.guestReview?.link ?? ''}
       ${idea ? `<a class="quiet" href="${path}/idea">Idea and team</a>` : ''}
       <a class="quiet" href="${path}/production">Production plan</a>
+      ${project.media==='game'?`<a class="quiet" href="${path}/harbor">Shared world</a>`:''}
       ${productionOrigin?`<a class="quiet" href="/studio/projects/${productionOrigin.owner}/production/${productionOrigin.plan}/${productionOrigin.output}">Original production · v${productionOrigin.version}</a>`:''}
       <a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
       <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/tools">Project tools</a><a class="quiet" href="${path}/workbench">Workbench</a>

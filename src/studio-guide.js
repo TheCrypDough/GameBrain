@@ -72,6 +72,14 @@
     ['Direct the courier', 'Check the courier’s landing. With local media tools, review all four shots and make a film cut. The sprite exercise lets you change the poses.', '.tour-intro form[action$="/wick"] button'],
     ['Choose your crew', 'Find a designer to make one change and a tester to check it. In tour mode you direct the work. Automatic assignments stay off.', '.tour-intro a[href="#organization"]'],
     ['Pitch the whole idea', 'Describe your audience, the experience you want and where you want them to play or watch. Keep the big ambition in your brief.', '#idea-brief']]);
+  if (find('[data-harbor] [data-settings]')) add('Make a shared world', [
+    ['Choose the light', 'Choose a starting challenge. Map number changes the shore. Light changes the mood. Try the same map at dusk and midnight.', '[data-blueprint]'],
+    ['Test one change', 'Seven moves rewards a perfect solo trip. Ten gives two boats room to make a mistake. Save a version before sailing.', '[name="tide"]'],
+    ['Try both formats', 'A voyage lets two trusted Studio windows play together. A solo build makes a separate private revision with both boats on one device.', '.hb-panel, [data-blueprint] button.action']]);
+  else if (find('[data-harbor]')) add('Bring the star chart home', [
+    ['Take a boat', 'Choose Kite or Petrel. Pick a beacon on the chart, or press its named control. Light it before sailing away.', '.hb-players'],
+    ['Play together', 'Only signed-in Studio windows can take a helm. The other boat can light the second beacon. Both boats share the same moves.', '[data-run-tools]'],
+    ['Return to port', 'Once both beacons shine, sail to the observatory, recover the chart and take it to port. Use the voyage log to replay a turn.', '[data-objective]']]);
   if (find('[data-planner]')) add('Plan one idea across formats', [
     ['Keep the whole idea', 'Describe the world and everything you want to make. Suggest missing pieces checks your words locally. Add any custom format by hand.', '#pp-vision'],
     ['Pick the first test', 'Select a piece. Try one district with two players or cut a single turning point. Each piece can have its own team and test.', '[data-lineup]'],

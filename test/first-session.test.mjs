@@ -121,3 +121,25 @@ test('an agent can tour a playable film on a phone, make a new draft and return 
   await ui.waitForURL(origin+saved);
   assert.deepEqual(errors,[]);
 });
+
+test('the shared harbor tour starts one signed-in project and waits for the creator to save a game',async t=>{
+  const {enter,send,store}=await sample(t);
+  const url='/studio/tour/harbor';
+  assert.equal((await send(url,{})).status,401);
+  await enter();
+  const enterHarbor=async()=>{
+    const response=await send(url,{});
+    assert.equal(response.status,303);
+    return response.headers.get('location');
+  };
+  const path=await enterHarbor();
+  assert.match(path,/\/harbor$/);
+  assert.equal(path,await enterHarbor());
+  const response=await send(path);
+  assert.equal(response.status,200);
+  assert.match(await response.text(),/data-blueprint/);
+  assert.equal(store.projects().length,1);
+  const key=path.split('/')[3];
+  assert.equal(store.harbor.history(key).length,0);
+  assert.equal(store.missions.list(key,4).length,0);
+});

@@ -220,6 +220,9 @@ test('private Studio gate covers planning, links, log and opt-in agent handoff. 
   const html=await (await send(url)).text();
   assert.match(html,/Private ambitions/);
   assert.doesNotMatch(html,/<script>window/);
+  const edit=await (await send(url+'/edit')).text();
+  assert.match(edit,/<form inert data-planner/);
+  assert.match(edit,/data-field="kind">[^<]*<option[^]*<option value="film" selected>Film<\/option>/);
   assert.equal((await send(url.replace(home,foreign))).status,404);
   assert.equal((await send(url+'/packet')).status,405);
   assert.equal((await send(url+'/packet',{scope:'typo'})).status,400);
