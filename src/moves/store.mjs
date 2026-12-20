@@ -27,6 +27,9 @@ export const moveSchema=`
     version_id TEXT NOT NULL UNIQUE REFERENCES library_version(id),
     PRIMARY KEY(move,kind)
   ) STRICT;
+  PRAGMA user_version = 113;
+`;
+export const cameraDiscussionSchema=`
   CREATE TABLE IF NOT EXISTS camera_discussion (
     brief_id TEXT UNIQUE REFERENCES project_brief(id),
     mission_id TEXT UNIQUE REFERENCES mission(id),
@@ -34,7 +37,7 @@ export const moveSchema=`
     frame INTEGER NOT NULL CHECK(frame BETWEEN 0 AND 719),
     CHECK((brief_id IS NULL) <> (mission_id IS NULL))
   ) STRICT;
-  PRAGMA user_version = 113;
+  PRAGMA user_version = 114;
 `;
 const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/u;
 const changed=()=>new StudioError('A newer camera move exists. Review the latest version or save a copy.',409);

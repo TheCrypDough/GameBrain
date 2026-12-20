@@ -17,7 +17,7 @@ import { artDirectionSchema, artReplacementSchema, createArtDirectionStore } fro
 import { createGameDesignStore, gameDesignSchema } from './game-design-store.mjs';
 import { createStoryEdits, storyEditSchema } from './story-edits.mjs';
 import { createStoryBible, storyBibleSchema } from './story-bible.mjs';
-import { moveSchema, attachCamera } from './moves/store.mjs';
+import { moveSchema, cameraDiscussionSchema, attachCamera } from './moves/store.mjs';
 import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
 import { automaticToolSearchSchema, createToolSearchStore, toolSearchSchema } from './tool-search.mjs';
@@ -277,7 +277,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 113;
+export const studioSchemaVersion = 114;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -426,6 +426,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 110) db.exec(storyBibleSchema);
       if (version <= 111) db.exec(storyEditSchema);
       if (version <= 112) db.exec(moveSchema);
+      if (version <= 113) db.exec(cameraDiscussionSchema);
     });
   } catch (error) {
     db.close();

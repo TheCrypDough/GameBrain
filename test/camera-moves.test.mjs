@@ -482,6 +482,28 @@ test('schema 112 upgrades in place, retaining existing work and accepting privat
   }finally{upgraded.close()}
 });
 
+test('schema 113 retains private motion and earlier posts when adding frame conversations', async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-move-link-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const path=join(dir,'studio.sqlite');
+  const first=openStudio(path),id=project(first,'film');
+  const take=first.library.moves.save(id,attempt());
+  first.postBrief(id,{id:randomUUID(),brief:'Hold the lantern.'});
+  first.close();
+  const old=new DatabaseSync(path);
+  try {old.exec('DROP TABLE camera_discussion; PRAGMA user_version=113;')}
+  finally {old.close()}
+  const upgraded=openStudio(path);
+  try {
+    assert.equal(upgraded.library.moves.get(id,take.id).stamp,take.stamp);
+    assert.equal(upgraded.conversation(id).recent[0].body,'Hold the lantern.');
+    const note=upgraded.postBrief(id,{id:randomUUID(),brief:'Enter at frame zero.'},undefined,undefined,
+      {camera:{move:take.id,frame:0}});
+    const post=upgraded.conversation(id).recent.find(row=>row.id===note);
+    assert.deepEqual([post.camera_move,post.camera_version,post.camera_frame],[take.id,1,0]);
+  } finally {upgraded.close()}
+});
+
 test('a key can move in time without corrupting the original, and invalid intervals and coincident cameras are refused',()=>{
   const move=newMove('follow');
   const inserted=insertKey(move,71);
