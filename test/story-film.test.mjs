@@ -207,6 +207,14 @@ test('schema 120 upgrades in place. A print reopens with its pinned film, take a
     assert.equal(again.print.versionId,film.versionId);
     assert.equal(again.print.boardVersion,2);
     assert.equal(again.board.id,board.id);
+    const edits=final.library.edits;
+    const input={title:'Story pass',main:film.versionId,from:0,to:72,fps:24,format:'landscape'};
+    const print=edits.save(p,{...input,id:randomUUID()});
+    assert.deepEqual(edits.shots.sourcePlan(p,print),[0,9,26,43]);
+    const pass=edits.shots.prepare(p,print.id,{id:randomUUID(),stamp:print.stamp,mode:'plan',from:'9',to:'44'});
+    assert.deepEqual(pass.cuts,[{frame:26,basis:'Film plan'},{frame:43,basis:'Film plan'}]);
+    const converted=edits.save(p,{...input,id:randomUUID(),fps:30});
+    assert.equal(edits.shots.sourcePlan(p,converted),null);
     assert.ok(studioSchemaVersion>=121);
   }finally{final.close()}
 });

@@ -179,6 +179,23 @@ export function compare(container,before,current,stop){
     movies[index].currentTime=begin;
     play(index,ticket);
   }
+  const join=container.querySelector('[data-play-join=A]');
+  if(join){
+    const from=Number(join.dataset.start),to=Number(join.dataset.end);
+    const lastCommon=clockAt(before,from-1);
+    const start=sourceAt(before,Math.max(0,lastCommon-fps+1));
+    for(const [index,button] of [...container.querySelectorAll('[data-play-join]')].entries()){
+      button.onclick=()=>{
+        const ticket=++request,position=clockAt(edits[index],start);
+        pause();stop();
+        if(position===null){msg.textContent='This lead-in is absent. Choose a different source frame.';return}
+        last=index;anchor=start;begin=position/fps;
+        movies[index].currentTime=begin;
+        msg.textContent=`${index?'B · Removed':'A · Original'} · Source frames ${from}–${to-1}. Starting on frame ${start}.`;
+        play(index,ticket);
+      };
+    }
+  }
   container.querySelector('[data-a]').onclick=()=>switchTo(0);
   container.querySelector('[data-b]').onclick=()=>switchTo(1);
 }

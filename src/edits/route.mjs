@@ -18,10 +18,11 @@ export async function serveRecordingEdit([,projectId,words,id,action],tools){
     const priorId=saved?.parent||saved?.origin_id;
     const previous=priorId?edits.open(projectId,priorId):null;
     const copies=id?edits.copies(projectId,id):[];
+    const shotCopy=id?edits.shots.origin(projectId,saved):null;
     const decisions=id?edits.decisions(projectId,id):[];
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; media-src 'self'; connect-src 'self'");
-    return page(response,render({project,pins,source,saved,previous,history,copies,decisions,latest:edits.list(projectId),
+    return page(response,render({project,pins,source,saved,previous,history,copies,decisions,shotCopy,latest:edits.list(projectId),
       canRender:!!recordingEditor,canSpeak:!!recordingEditor?.transcribe,next:randomUUID()}));
   }
   if(request.method==='POST'){

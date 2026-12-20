@@ -1,5 +1,6 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { StudioError,required,choice } from '../studio-fields.mjs';
+import { shotReviews } from '../shot-review/store.mjs';
 import { compileEdit,changedRanges,suggestWindows } from './timeline.mjs';
 
 export const recordingEditSchema=`
@@ -140,7 +141,7 @@ export function recordingEdits(db,write,project,saveVersion,pinVersion){
       WHERE e.project_id=? AND b.origin_id=? AND e.id=e.family ORDER BY b.candidate,e.rowid`).all(projectId,id);
   }
   return {
-    open,ready,copies,
+    open,ready,copies,shots:shotReviews(db,write,{ready,open,insert}),
     save(projectId,fields){return write(()=>insert(projectId,fields))},
     candidates(projectId,id,stamp){
       return write(()=>{

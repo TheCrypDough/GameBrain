@@ -24,6 +24,7 @@ import { audioCueKinds, blenderFormats, cutFormats, maxAudioCues } from './conte
 import { shotRoles } from './shot-direction.mjs';
 import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
+import { shotContent } from './shot-review/page.mjs';
 import { editPage } from './edits/page.mjs';
 import { auditionContent } from './auditions/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
@@ -1046,6 +1047,10 @@ export function productionPage(view) {
 
 export function frameSheetPage(view) {
   return layout('Panels and sprites',sheetPage(view,e),'studio');
+}
+
+export function sourceShotPage(view) {
+  return layout('Shot review',shotContent(view,e),'studio');
 }
 
 export function editRecordingsPage(view) {

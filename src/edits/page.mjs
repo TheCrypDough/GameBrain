@@ -40,11 +40,19 @@ function printReview(view,base,e) {
     <div class="ed-flex"><h2>${s.output?'Review the render':'Make the movie'}</h2>
       <span>Saved v${s.version} · ${frames(s.edit)}</span></div>
     <p class="ed-dirty" hidden>These actions are for the saved version. Save your changes or <a href="${path}#print">reopen v${s.version}</a>.</p>
+    <p><a href="${path}/shots" data-shots>Review shots</a> · Study the primary picture and try a new join.</p>
+    ${view.shotCopy?`<p data-source-review>
+      <a href="${base}/${view.shotCopy.edit}/shots/${view.shotCopy.scan}#frame-${view.shotCopy.frame}">Back to the source join</a>
+      · This copy removes source frames ${view.shotCopy.from}–${view.shotCopy.to-1}.
+      ${previous?.output?'':' <a href="'+base+'/'+view.shotCopy.edit+'#print">Render A</a> to compare both versions.'}
+    </p>`:''}
     <a data-discuss-edit href="${base.slice(0,-'/content/recordings'.length)}/canvas?recordingEdit=${s.id}">Review timing with Editing and Sound →</a>
     ${s.output?`<div class="ed-players">${previous?.output?show(previous):''}${show(s)}</div>
       ${previous?.output?`<div class="ed-flex" data-ab><button type="button" class="quiet" data-a>Play A</button>
           <button type="button" class="quiet" data-b>Play B</button>
           <label><input type="checkbox" data-loop> Loop three seconds</label>
+          ${view.shotCopy?`<button type="button" class="quiet" data-play-join="A" data-start="${view.shotCopy.from}" data-end="${view.shotCopy.to}">Replay A at join</button>
+            <button type="button" class="quiet" data-play-join="B">Replay B at join</button>`:''}
           <span data-note role="status">Switch at the same source frame to compare.</span></div>`:''}
       <p><a href="/studio/library/assets/${s.output.asset_id}#version-${s.output.id}">Open MP4 in Library</a>
         · ${s.receipt.width} × ${s.receipt.height} · ${s.receipt.fps} fps · Stereo</p>`:''}
