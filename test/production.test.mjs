@@ -1,0 +1,323 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync,rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { openStudio,studioSchemaVersion } from '../src/studio-store.mjs';
+import { studioWorkReview } from '../src/creative-review.mjs';
+import { suggestOutputs,guideFor,formats,firstOutput } from '../src/production/plan.mjs';
+import { findSpecialist } from '../src/specialist-roster.mjs';
+
+const concept='A hyperrealistic ocean MMORPG for Steam on Windows in Unreal Engine 5.9. An AR companion on iOS and Android. A feature film and 6-second ads.';
+const game={title:'Harbor',media:'game',creator:'Studio',description:concept};
+const setup=t=>{
+  const store=openStudio(':memory:');
+  t.after(()=>store.close());
+  const project=store.createProject(game),other=store.createProject({...game,media:'film'});
+  return {store,plans:store.production,project,other};
+};
+const input=(overrides={})=>({id:randomUUID(),parent:null,vision:concept,outputs:suggestOutputs(concept,'game'),...overrides});
+const status=code=>error=>error.status===code;
+
+test('one ambition, separate build, device, and distribution decisions. Any format has an actionable team',()=>{
+  const rows=suggestOutputs(concept,'game');
+  assert.deepEqual(rows.map(r=>r.kind),['mmo','ar','film','ad']);
+  assert.match(rows[0].tool,/Unreal Engine 5\.9/);
+  assert.match(rows[0].target,/Windows/);
+  assert.doesNotMatch(rows[0].target,/iOS|Steam/);
+  assert.match(rows[0].channel,/Steam/);
+  assert.match(rows[1].target,/iOS/);
+  assert.match(rows[1].target,/Android/);
+  const packed=suggestOutputs('An MMORPG in Unity 6 for Steam on PC and an AR companion on iPhone, a feature film for cinemas and an ad for TV.','content');
+  assert.deepEqual(packed.map(o=>[o.kind,o.target,o.tool]),[
+    ['mmo','PC','Unity 6'],['ar','iPhone',''],['film','cinemas',''],['ad','TV','']
+  ]);
+  assert.equal(suggestOutputs('Couch multiplayer game for two on Linux','game')[0].kind,'game');
+  assert.equal(suggestOutputs('One Unrealistic dream game','game')[0].tool,'');
+  assert.equal(suggestOutputs('An AR game for Android and iOS.','film').length,1);
+  assert.doesNotMatch(rows[1].tool,/Unreal/);
+  assert.equal(rows[2].tool,'');
+  assert.deepEqual(suggestOutputs('An interactive movie','film').map(r=>r.kind),['interactive']);
+  assert.deepEqual(suggestOutputs('A standalone feature film for cinemas','game').map(r=>r.kind),['film']);
+  assert.deepEqual(suggestOutputs('A single screen platformer in Godot 4.8.','game').map(r=>r.kind),['game']);
+  assert.deepEqual(suggestOutputs('An ad for a game.','content').map(r=>r.kind),['ad']);
+  assert.deepEqual(suggestOutputs('Glass music','content').map(r=>r.kind),['other']);
+  assert.ok(guideFor(rows[0]).crew.includes('mmorpg-specialist'));
+  assert.ok(guideFor(rows[0]).crew.includes('unreal-specialist'));
+  assert.ok(guideFor(rows[0]).roles.includes('steam-release-specialist'));
+  assert.ok(guideFor(rows[1]).roles.includes('ios-release-specialist'));
+  for(const kind of Object.keys(formats)){
+    const guide=guideFor(firstOutput(kind));
+    assert.ok(guide.crew.length>=2&&guide.crew.length<=4);
+    assert.ok(guide.checks.length>=3);
+    for(const role of [...guide.crew,...guide.roles]) assert.ok(findSpecialist(role),role);
+  }
+});
+
+test('the original vision, private output versions, and a linked game keep separate histories and survive retries',t=>{
+  const {store,plans,project,other}=setup(t);
+  const idea=store.exploreIdea({requestId:randomUUID(),brief:concept});
+  assert.equal(plans.start(idea).vision,concept);
+  const raw=input();
+  raw.outputs[0].name='Hidden pitch';
+  raw.outputs[0].test='A player leaves, then comes back.';
+  const a=plans.save(idea,raw);
+  assert.deepEqual(plans.save(idea,raw),a);
+  assert.throws(()=>plans.save(project,raw),status(409));
+  assert.throws(()=>plans.save(idea,{...raw,vision:'different'}),status(409));
+  assert.throws(()=>plans.save(idea,input()),status(409));
+  const line=a.outputs[0];
+  assert.throws(()=>plans.open(other,a.id),status(404));
+  assert.throws(()=>plans.output(project,line.id),status(404));
+  assert.throws(()=>plans.separate(other,line.id),status(404));
+  const child=plans.separate(idea,line.id);
+  assert.equal(plans.separate(idea,line.id),child);
+  assert.equal(store.project(child).media,'game');
+  assert.doesNotMatch(JSON.stringify(store.project(child)),/Hidden pitch|ocean|Steam|player/);
+  assert.equal(plans.origin(child).output,line.id);
+  assert.equal(plans.open(idea,a.id).outputs[0].project,child);
+  const b=plans.save(idea,input({parent:a.id,outputs:[{...raw.outputs[0],source:line.id,tool:'Tide 🦊 0.1',target:'Handmade cabinet',channel:'Arcade floor'}]}));
+  assert.equal(b.outputs[0].project,child);
+  assert.equal(b.version,2);
+  assert.equal(guideFor(b.outputs[0]).crew.includes('custom-engine-specialist'),true);
+  assert.equal(plans.open(idea,a.id).outputs[0].test,raw.outputs[0].test);
+  assert.equal(plans.latest(idea).outputs.length,1);
+  assert.equal(plans.history(idea).length,2);
+  assert.throws(()=>plans.save(idea,input({parent:b.id,outputs:[{...raw.outputs[1],source:line.id}]})),status(409));
+  assert.throws(()=>plans.separate(idea,a.outputs[2].id),status(409));
+  assert.throws(()=>plans.save(other,input({outputs:[{...raw.outputs[1],source:line.id}]})),status(409));
+  assert.throws(()=>plans.save(idea,input({parent:b.id,outputs:[{...raw.outputs[2],source:b.outputs[0].id}]})),status(409));
+  assert.equal(store.studioIdea(idea).direction,null);
+  assert.equal(store.missions.list(idea,4).length,0);
+});
+
+test('a saved test references a specific version, target and evidence. No observation publishes or approves a revision',t=>{
+  const {store,plans,project,other}=setup(t);
+  const a=plans.save(project,input()),line=a.outputs[0];
+  const check={id:randomUUID(),stage:'device',result:'revise',where:'Windows · local · client 1',
+    proof:'external',label:'Build 93',observed:'Reconnect failed.',keep:'Wet rocks',next:'Retry after joining a different region.'};
+  const save=(fields={})=>plans.record(project,line.id,{...check,...fields});
+  assert.throws(()=>save({proof:'revision',label:randomUUID()}),status(404));
+  assert.throws(()=>plans.record(other,line.id,check),status(404));
+  assert.throws(()=>save({stage:'released'}),status(400));
+  assert.throws(()=>save({observed:''}),status(400));
+  save();
+  save();
+  assert.throws(()=>save({result:'pass'}),status(409));
+  const saved=plans.output(project,line.id);
+  assert.equal(saved.notes.length,1);
+  assert.deepEqual(plans.latest(project).outputs[0].last,{stage:'device',result:'revise'});
+  assert.equal(saved.notes[0].stage,'device');
+  assert.equal(saved.notes[0].observed,check.observed);
+  const b=plans.save(project,input({parent:a.id}));
+  assert.equal(plans.output(project,b.outputs[0].id).notes.length,0);
+  assert.throws(()=>save({id:randomUUID()}),status(409));
+  const review=studioWorkReview(store,project,'delivery.'+line.id);
+  assert.equal(review.version,1);
+  assert.match(review.question,/reconnect/i);
+  assert.doesNotMatch(review.question,/Wet rocks|Build 93|ocean|Reconnect failed|Windows/);
+  assert.equal(plans.export(project,line.id,false).vision,undefined);
+  assert.doesNotMatch(JSON.stringify(plans.export(project,line.id,false)),/Wet rocks|Build 93|ocean|Reconnect failed|Windows/);
+  const full=plans.export(project,line.id,true);
+  assert.equal(full.vision,concept);
+  assert.equal(full.output.target,line.target);
+  assert.doesNotMatch(JSON.stringify(full),/Wet rocks|Build 93|Reconnect failed|AR companion on iOS[^"]*".*AR companion on iOS/);
+  assert.equal(store.projectDetails(project).revisions.length,0);
+});
+
+test('strict limits, hostile shapes and duplicate lines cannot change any plan',t=>{
+  const {plans,project}=setup(t);
+  const row=firstOutput('game');
+  for(const outputs of [null,[],[null],Array(25).fill(row),[{...row,kind:'constructor'}],[{...row,tool:'x'.repeat(1000)}],
+    [{...row,project:randomUUID()}],[{...row,name:' '}],[{...row,test:'\u0000'}]]){
+    assert.throws(()=>plans.save(project,input({outputs})),status(400));
+  }
+  assert.equal(plans.latest(project),null);
+  const a=plans.save(project,input()),spec={...row,source:a.outputs[0].id};
+  assert.throws(()=>plans.save(project,input({parent:a.id,outputs:[spec,spec]})),status(400));
+  assert.equal(plans.history(project).length,1);
+});
+
+test('schema 117 upgrades, persists and reopens private production decisions',t=>{
+  const root=mkdtempSync(join(tmpdir(),'gb-production-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const path=join(root,'studio.sqlite');
+  const original=openStudio(path);
+  const id=original.createProject(game);
+  original.close();
+  const db=new DatabaseSync(path);
+  db.exec('DROP TABLE production_observation; DROP TABLE production_project; DROP TABLE production_output; DROP TABLE production_plan; PRAGMA user_version=117;');
+  db.close();
+  const store=openStudio(path);
+  const saved=store.production.save(id,input());
+  store.close();
+  const next=openStudio(path);
+  try{assert.deepEqual(next.production.latest(id),saved)}finally{next.close()}
+  const version=new DatabaseSync(path);
+  try{assert.equal(version.prepare('PRAGMA user_version').get().user_version,studioSchemaVersion)}finally{version.close()}
+});
+
+import { once } from 'node:events';
+import { chromium } from 'playwright-core';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { specialistConsultant } from '../src/specialist-roster.mjs';
+
+test('use an exact pinned asset or linked revision. A removed pin cannot be added to a later observation',t=>{
+  const {store,plans,project,other}=setup(t);
+  const line=plans.save(project,input()).outputs[0];
+  const child=plans.separate(project,line.id);
+  const revision={label:'Draft',notes:'First look',destination:'browser',url:'https://example.com/rehearsal'};
+  const foreign=store.addRevision(other,revision),build=store.addRevision(child,revision);
+  const file=store.library.save(null,{title:'Sky',label:'First',credit:'Us',rights:'Owned privately'},
+    {id:randomUUID(),kind:'image',filename:'original.png',preview:'image/png',size:128,sha256:'a'.repeat(64)});
+  store.library.pin(project,file.assetId,file.versionId);
+  const note={stage:'first',result:'pass',where:'Bench A',observed:'Expected color',keep:'',next:''};
+  const log=(proof,label)=>plans.record(project,line.id,{...note,id:randomUUID(),proof,label});
+  assert.equal(plans.sources(project,line.id).revision[0].id,build);
+  assert.throws(()=>log('revision',foreign),status(404));
+  log('revision',build);
+  log('asset',file.versionId);
+  store.library.unpin(project,file.versionId);
+  assert.throws(()=>log('asset',file.versionId),status(404));
+  const [asset,saved]=plans.output(project,line.id).notes;
+  assert.equal(asset.evidence.sha256,'a'.repeat(64));
+  assert.equal(saved.evidence.project,child);
+  assert.equal(saved.evidence.listed,0);
+});
+
+async function serverFor(t){
+  const ctx=setup(t),{store,project,other}=ctx;
+  const key=randomUUID();
+  const server=createStudioServer({store,accessKey:key,runner:{validateTask(){}}}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(async()=>{
+    const done=once(server,'close');server.close();server.closeAllConnections();await done;
+  });
+  const origin='http://127.0.0.1:'+server.address().port,base='/studio/projects/'+project;
+  const home=base+'/production',foreign='/studio/projects/'+other+'/production';
+  let cookie='';
+  function send(path,fields,auth=true,from=origin){
+    return fetch(origin+path,{headers:{cookie:auth?cookie:'',Origin:from},redirect:'manual',
+      ...(fields!==undefined?{method:'POST',body:new URLSearchParams(fields)}:{})});
+  }
+  cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
+  return {...ctx,send,origin,home,base,foreign,key};
+}
+test('private Studio gate covers planning, links, log and opt-in agent handoff. No public metadata is changed',async t=>{
+  const {home,send,plans,project,store,base,foreign}=await serverFor(t);
+  const p=input({vision:'Private ambitions & <script>window.canary=true</script>'});
+  const fields={data:JSON.stringify(p),focus:'2'};
+  assert.equal((await send(home,undefined,false)).status,303);
+  assert.equal((await send(home,fields,false)).status,401);
+  assert.equal((await send(home,fields,true,'https://wrong.invalid')).status,403);
+  assert.equal((await send(home,{...fields,focus:'9'})).status,400);
+  assert.equal((await send(home,{...fields,data:'{'})).status,400);
+  assert.equal((await send(home,fields)).status,200);
+  const saved=plans.latest(project),url=home+'/'+p.id+'/'+saved.outputs[2].id;
+  assert.equal((await (await send(home,fields)).json()).url,url);
+  const html=await (await send(url)).text();
+  assert.match(html,/Private ambitions/);
+  assert.doesNotMatch(html,/<script>window/);
+  assert.equal((await send(url.replace(home,foreign))).status,404);
+  assert.equal((await send(url+'/packet')).status,405);
+  assert.equal((await send(url+'/packet',{scope:'typo'})).status,400);
+  assert.equal((await send(url+'/packet',{scope:'creative'},false)).status,401);
+  const neutral=await send(url+'/packet',{scope:'exercise'});
+  assert.match(neutral.headers.get('content-disposition'),/attachment/);
+  assert.doesNotMatch(await neutral.text(),/ambitions|Steam|Windows/);
+  assert.equal((await (await send(url+'/packet',{scope:'creative'})).json()).vision,p.vision);
+  const otherurl=url.replace(saved.outputs[2].id,saved.outputs[0].id);
+  const subj='delivery.'+saved.outputs[0].id;
+  const post={studioWork:subj,id:randomUUID(),brief:'Review the reconnection test'};
+  assert.equal((await send(base+'/canvas',post)).status,303);
+  assert.equal((await send(base+'/canvas',{...post,studioWork:'delivery.'+saved.outputs[1].id})).status,409);
+  const receipt=await send(otherurl+'/project',{create:'yes'});
+  assert.equal(receipt.status,303);
+  const linked=await (await send(receipt.headers.get('location'))).text();
+  assert.ok(linked.includes(otherurl));
+  assert.doesNotMatch(linked,/Private ambitions/);
+  assert.equal(store.missions.list(project,3).length,0);
+  assert.doesNotMatch(await (await send('/',undefined,false)).text(),/Private ambitions/);
+});
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('phone through desktop. Direct a test, bring the right team to Canvas, link a film and edit a new version', {skip:!chrome},async t=>{
+  const {origin,base,key,home,store,plans,project}=await serverFor(t);
+  const root=mkdtempSync(join(tmpdir(),'gb-plan-scope-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  store.missions.saveScope(project,{mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id],workspace:root});
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:760}}),one=selector=>ui.locator(selector);
+  ui.setDefaultTimeout(6000);
+  const errors=[];
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.on('request',req=>{if(!req.url().startsWith(origin+'/'))errors.push('Unexpected external request')});
+  const fits=()=>ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(origin+base);
+  await one('a[href="'+home+'"]').first().click();
+  await one('.pp-lineup button').first().waitFor();
+  assert.equal(await one('.pp-lineup button').count(),4);
+  assert.equal(await fits(),true);
+  await one('[data-field="name"]').fill('Private harbor');
+  await one('[data-intent] summary').click();
+  await one('[data-field="test"]').fill('Private reunion');
+  await one('[data-add]').click();
+  await one('[data-field="kind"]').selectOption('other');
+  await one('[data-field="name"]').fill('An exhibit');
+  await one('[data-before]').click();
+  await one('.pp-lineup button').first().click();
+  await one('[data-save]').click();
+  await one('[data-pp-crew]').waitFor();
+  const saved=plans.latest(project);
+  assert.equal(saved.outputs[3].kind,'other');
+  assert.equal(await one('.pp-focus').innerText(),'Private reunion');
+  const first=ui.url();
+  assert.ok(await fits());
+  await one('[data-pp-crew] .action').click();
+  await one('[data-reference-crew]').click();
+  assert.doesNotMatch(await one('#lc-text').inputValue(),/Private|harbor|reunion|ocean/i);
+  assert.deepEqual(await one('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort()),
+    ['mmorpg-specialist','multiplayer-engineer','online-services-engineer','unreal-specialist']);
+  assert.equal(store.missions.list(project,4).length,0);
+  await ui.goto(first);
+  await one('[data-pp-crew] .action').click();
+  await one('[data-share-piece] summary').click();
+  await one('[data-use-piece]').check();
+  await one('[data-reference-crew]').click();
+  const prompt=await one('#lc-text').inputValue();
+  assert.match(prompt,/Private reunion/);
+  assert.match(prompt,/Unreal Engine 5.9/);
+  assert.doesNotMatch(prompt,/Private harbor|ocean|Android/);
+  assert.equal(store.missions.list(project,4).length,0);
+  await ui.goto(first);
+  await one('[data-observe] summary').click();
+  for(const [key,value] of Object.entries({where:'phone',label:'Drift test',observed:'Motion is clear',keep:'Torch',next:'Check lighting'}))
+    await one('[data-observe] [name="'+key+'"]').fill(value);
+  await one('[data-observe] button').click();
+  await one('.pp-result').waitFor();
+  assert.match(await one('.pp-result').innerText(),/Drift test/);
+  assert.match(await one('.pp-last').innerText(),/Needs a change/);
+  assert.ok(await fits());
+  await one('.pp-lineup a').nth(2).click();
+  await one('[data-build] button').click();
+  await one('a[href^="'+home+'/"]').first().click();
+  assert.equal(await one('.pp-title').innerText(),'Film');
+  await ui.setViewportSize({width:1440,height:950});
+  await one('a[href$="/edit"]').click();
+  assert.equal(await one('[data-field="kind"]').inputValue(),'film');
+  await one('[data-field="name"]').fill('A voyage');
+  await one('[data-save]').click();
+  await one('[data-pp-crew]').waitFor();
+  assert.equal(await one('.pp-title').innerText(),'A voyage');
+  assert.ok(await fits());
+  assert.equal(plans.latest(project).version,2);
+  await one('.pp-history summary').click();
+  await one('.pp-history a').last().click();
+  await one('.pp-result').waitFor();
+  assert.equal(await one('[data-observe]').count(),0);
+  assert.deepEqual(errors,[]);
+});

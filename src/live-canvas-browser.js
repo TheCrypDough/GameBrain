@@ -696,7 +696,15 @@ if(reviewDraft){
   reviewDraft.hidden=false;
   reviewDraft.onclick=()=>{
     const text=compose.elements.brief;
-    const {question:draft,moveCrew,referenceCrew}=reviewDraft.dataset;
+    const {question,moveCrew,referenceCrew}=reviewDraft.dataset;
+    const custom=find('[data-use-piece]')?.checked;
+    const draft=custom?find('[data-piece-text]').value.trim():question;
+    if(custom&&(!draft||draft.length>text.maxLength)){
+      find('[data-share-piece]').open=true;
+      find('[data-piece-info]').textContent='Keep this draft between 1 and '+text.maxLength+' characters. It has '+draft.length+'.';
+      find('[data-piece-text]').focus();
+      return;
+    }
     if(text.value||text.disabled||text.readOnly||draft.length>text.maxLength||compose.getAttribute('aria-busy')==='true'||
       team&&!team.forReview((moveCrew||referenceCrew).split(','))){
       notice(result,'Finish your current draft or clear its recipients first. Nothing changed.');

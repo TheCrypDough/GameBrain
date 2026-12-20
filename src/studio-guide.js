@@ -72,6 +72,16 @@
     ['Direct the courier', 'Check the courier’s landing. With local media tools, review all four shots and make a film cut. The sprite exercise lets you change the poses.', '.tour-intro form[action$="/wick"] button'],
     ['Choose your crew', 'Find a designer to make one change and a tester to check it. In tour mode you direct the work. Automatic assignments stay off.', '.tour-intro a[href="#organization"]'],
     ['Pitch the whole idea', 'Describe your audience, the experience you want and where you want them to play or watch. Keep the big ambition in your brief.', '#idea-brief']]);
+  if (find('[data-planner]')) add('Plan one idea across formats', [
+    ['Keep the whole idea', 'Describe the world and everything you want to make. Suggest missing pieces checks your words locally. Add any custom format by hand.', '#pp-vision'],
+    ['Pick the first test', 'Select a piece. Try one district with two players or cut a single turning point. Each piece can have its own team and test.', '[data-lineup]'],
+    ['Separate tools and destinations', 'Unreal is an engine, a phone is a device and Steam is a store. Leave unknowns open. Use Duplicate to compare two targets.', '[data-field="tool"]'],
+    ['Give the crew a moment', 'Name one action and what changes. Save the plan to prepare a crew question, open the right tools and record evidence.', '[data-intent]']]);
+  else if (find('[data-production]')) add('Make and test a piece', [
+    ['Choose one piece', 'Keep the whole vision in view. Start with the piece that tells you whether the experience works.', '.pp-lineup'],
+    ['Ask for a review', 'Draft a question in Canvas, choose the specialists and inspect the words before sending. Saving a plan never calls a model.', '[data-pp-crew]'],
+    ['Try it', 'Use this project or create a linked one for its own release. Build the smallest complete example.', '[data-build]'],
+    ['Record evidence', 'Name the target and version. Keep a strength, choose one change and repeat the same test. A passing test does not publish the work.', '#observations']]);
   if (find('[data-sheet-room]')) add('Separate panels or animate a sprite', [
     ['Pick a source', 'Try Wick for a four-action sprite. A pinned video can become separate shots or supply frames for an effect.', '[data-source]'],
     ['Check the edges', 'Choose the grid. Confirm the first and last cell. If part of a neighbor shows, adjust the gaps and margins before you render.', '[data-trim]'],

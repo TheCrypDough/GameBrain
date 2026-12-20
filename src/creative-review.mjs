@@ -1,4 +1,5 @@
 import { StudioError } from './studio-fields.mjs';
+import { productionReview } from './production/review.mjs';
 import { sheetReview } from './frames/review.mjs';
 
 // A private discussion keeps the source version that the creator actually
@@ -16,6 +17,11 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  delivery:{
+    label:'Production plan',
+    reference:'SELECT p.version FROM production_output o JOIN production_plan p ON p.id=o.plan_id WHERE p.project_id=? AND o.id=?',
+    view:(store,project,id)=>productionReview(store.production.output(project,id))
+  },
   sheet:{
     label:'Frame sheet',
     reference:'SELECT version FROM frame_sheet WHERE project_id=? AND id=?',

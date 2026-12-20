@@ -111,6 +111,11 @@ details.lc-crew { padding-block: 0 4px; }
 .lc [data-latest], .lc [data-unread] { color: var(--accent); }
 .lc-screen { background: #0c0e0e; }
 .lc-motion { padding:14px; }
+.lc-motion [data-share-piece] { margin-bottom:12px; }
+.lc-motion [data-share-piece] :is(summary,label) { padding:8px 0; }
+.lc-motion [data-share-piece] textarea { display:block; width:100%; font-size:1rem; }
+.lc-motion [data-share-piece] input { width:auto; }
+.lc-motion [data-share-piece] label { display:block; margin:0; }
 .lc-motion canvas { display:block; width:100%; max-height:45dvh; object-fit:contain; }
 .lc-motion p { margin:10px 0; overflow-wrap:anywhere; }
 .lc-scenes { border-top:2px solid var(--mint); padding:10px 15px; font-size:.93rem; }

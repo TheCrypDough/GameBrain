@@ -583,3 +583,11 @@ A mission that replays the exact startup assertion from a Workbench finding on a
 ### Packaged Android check
 
 A check of a signed debug APK on a dedicated Android emulator. The app process must emit the startup marker and a recorded exact log line. A repair uses the same check, emulator identity, application ID and debug signing certificate. A passing APK can enter private revision review.
+
+### Production plan
+
+A private version of the creator’s vision with an ordered set of pieces. A piece names an experience, the tools, the target devices and the distribution channels. One piece can have its own linked project when a separate format or release needs one. The link follows that piece into later plans. A duplicate starts independently.
+
+### Production observation
+
+A creator’s report of a test on one piece in one plan version. It names the setting and source, what happened, a strength to keep and a change to try. A Library version can supply the exact file digest. A Studio revision can show its current GameBrain listing status. A manual receipt records the creator’s observation. Review, permissions and release stay separate.
