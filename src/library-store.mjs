@@ -417,6 +417,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     moves: cameraLibrary(db,write,project,saveVersion,pinVersion),
     edits: recordingEdits(db,write,project,saveVersion,pinVersion),
     sheets: frameSheets(db,write,project,saveVersion,pinVersion),
+    savePlaytestTrailer(projectId, plan, file) {
+      if (!db.isTransaction) throw new Error('Save the trailer and its cut list together.');
+      if (file.kind !== 'video' || file.preview !== 'video/mp4') throw new StudioError('Check the rendered video.', 409);
+      const pin = saveVersion(null, { title: plan.title + ' · Trailer', label: plan.format + ' · ' + plan.cards.hook,
+        tool: 'GameBrain · Playtest trailer', rights: 'Private edit. Check claims, credits, footage, voice and music rights before release.' }, file);
+      pinVersion(projectId, pin.versionId);
+      return pin;
+    },
     saveMethod(projectId,title,file){
       if(!db.isTransaction)throw new Error('Keep the guide and its two trials together.');
       if(file.kind!=='document'||file.filename!=='studio-method.txt')throw new StudioError('Check the guide.',409);

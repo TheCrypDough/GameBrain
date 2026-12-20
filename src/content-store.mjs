@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { maxBlenderFrames } from './blender-runner.mjs';
 import { filmQualities } from './blender-film.mjs';
+import { playtestTrack } from './playtest-trailers/store.mjs';
 import { captionText, captionTextLimit, parseCaptions, verifyCaptions } from './captions.mjs';
 import { captionRows } from './edits/timeline.mjs';
 import { cutKey, keptPanels, reviewKey } from './frames/store.mjs';
@@ -1145,7 +1146,7 @@ export function createContentStore(db, write, project, storyboards, library, can
         JOIN project_library_version p ON p.version_id = v.id AND p.project_id = m.project_id
         ${finishedInProject} AND j.provider = 'ffmpeg' AND COALESCE(${renderedCut}, json_extract(j.input, '$.promo.cutId')) IS NOT NULL
           AND v.id = ? AND v.sha256 = json_extract(j.result, '$.preview.sha256')`).get(projectId, versionId);
-      if (!source?.track) return null;
+      if (!source?.track) return playtestTrack(db, projectId, versionId);
       const track = JSON.parse(source.track);
       verifyCaptions(track);
       return { ...track, renderId: source.id };

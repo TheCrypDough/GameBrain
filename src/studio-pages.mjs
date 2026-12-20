@@ -27,6 +27,7 @@ import { referencePage } from './references/page.mjs';
 import { shotContent } from './shot-review/page.mjs';
 import { editPage } from './edits/page.mjs';
 import { auditionContent } from './auditions/page.mjs';
+import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
 import { harborContent } from './harbor/page.mjs';
@@ -1060,6 +1061,10 @@ export function characterTestPage(view) {
   return layout('Character test',auditionContent(view,e),'studio');
 }
 
+export function playtestTrailerPage(view) {
+  return layout('Playtest trailer', playtestTrailer(view, e), 'studio');
+}
+
 export function launchClipPage(view){
   return layout('Launch clip',motionPage(view,e),'studio');
 }
@@ -1329,6 +1334,7 @@ function assetVersion(asset, version, projects, pins) {
         <input type="hidden" name="versionId" value="${e(version.id)}">
         <label>Cut format<select name="format">${options(cutFormats)}</select></label>
         <button class="action">Open as editable cut</button>
+        <a href="${projectPath(version.gameplay_project_id)}/playtest-trailers/new/${e(version.id)}">Make a trailer</a>
         <a href="${projectPath(version.gameplay_project_id)}/marketing/announcement?trailer=${e(version.id)}">Use as announcement trailer</a>
       </form>` : ''}` : ''}
     <dl class="asset-metadata">
@@ -2963,7 +2969,8 @@ export function gameplayPage(project, revision, clips, configured) {
       : '<p class="panel">Enable the local FFmpeg worker to save gameplay footage.</p>'}
     ${clips.length ? `<section class="panel"><h2>Recent footage</h2><ul class="index">${clips.map(clip => `<li>
       <a href="${assetPath(clip.asset_id)}#version-${e(clip.version_id)}">${e(clip.title)}</a>
-      <p class="muted">${clip.duration.toFixed(2)} s · <a href="${base}/review-rounds?source=clip-${e(clip.version_id)}">Review this recording</a></p></li>`).join('')}</ul></section>` : ''}`, 'studio');
+      <p class="muted">${clip.duration.toFixed(2)} s · <a href="${base}/review-rounds?source=clip-${e(clip.version_id)}">Review this recording</a>
+        · <a href="${base}/playtest-trailers/new/${e(clip.version_id)}">Make a trailer</a></p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
 function flightOutcome(result) {
@@ -7407,7 +7414,7 @@ export function announcementEditPage({ project, version, draft, published, follo
       ${track ? `<br>Captions · ${e(track.label)} (${e(track.language)})` : ''}</figcaption>
     <video class="review-video" controls playsinline preload="metadata" aria-label="${label}"
       src="${assetPath(asset.asset_id)}/versions/${e(asset.version_id)}/preview">${track ? captionTrack(track,
-        `${projectPath(project.id)}/content/renders/${e(track.renderId)}/captions`) : ''}</video></figure>`;
+        `${projectPath(project.id)}/${track.playtest ? 'playtest-trailers' : 'content/renders'}/${e(track.renderId)}/captions`) : ''}</video></figure>`;
   const trailerMissing = draft?.trailerId && !teaser;
   const differs = JSON.stringify(draft) !== JSON.stringify(published);
   const versionInput = `<input type="hidden" name="version" value="${e(version)}">`;

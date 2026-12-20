@@ -210,6 +210,9 @@ import { stageUnrealEnvironment } from './environment-unreal.mjs';
 import { downloadTarget } from './engine-releases.mjs';
 import { maxLandscapeTiles } from './environment-landscape.mjs';
 import { createSomaIntake } from './soma-motion.mjs';
+import { trailerRoute, serveTrailer } from './playtest-trailers/route.mjs';
+import { createTrailerPrinter } from './playtest-trailers/print.mjs';
+import { playtestTrailerPage } from './studio-pages.mjs';
 import { createGameplayIntake } from './gameplay-footage.mjs';
 import { createPlaytestFootage } from './playtest-footage.mjs';
 import { createAndroidBundles } from './android-bundle.mjs';
@@ -267,6 +270,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./crew-review/review.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./review-rounds/rounds.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./floor/floor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./playtest-trailers/trailer.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./motion/launch.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
@@ -296,7 +300,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'references/editor.js','references/plan.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/monitor.js','shot-review/client.mjs',
   'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
-  'floor/client.mjs','crew-review/filter.js','review-rounds/player.js',
+  'floor/client.mjs','crew-review/filter.js','review-rounds/player.js', 'playtest-trailers/client.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
@@ -937,7 +941,7 @@ function canConveneDesktopStartup(runner, scope) {
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(),
-  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, sheetWorker, filmPrinter, tour = false }) {
+  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, sheetWorker, filmPrinter, trailerPrinter, tour = false }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -4090,6 +4094,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (fields.source !== source.manifestSha256) throw new StudioError('Reopen the teaser form to review the exact source.', 409);
           const id = store.missions.draftRender(projectId, draftPlayableTeaser(projectId, revisionId, fields, source), fields);
           return redirect(response, `${projectBase}/missions/${id}`);
+        }
+        const playtestTrailer = path.match(trailerRoute);
+        if (playtestTrailer) {
+          back = '/studio/projects/' + playtestTrailer[1] + (playtestTrailer[2] ? '' : '/playtest-trailers/' + playtestTrailer[3]);
+          return await serveTrailer(playtestTrailer, { store, request, response, formData, redirect, page, serveCaptions,
+            libraryFiles, printer: trailerPrinter, render: playtestTrailerPage, check() {
+              if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+            } });
         }
         const gameplayTarget = path.match(gameplayRoute);
         if (gameplayTarget) {
@@ -9299,6 +9311,7 @@ export async function startStudio({ tour = false } = {}) {
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, tour,
+    trailerPrinter: ffmpeg && createTrailerPrinter({ libraryFiles, scratchRoot: join(directory, 'render-work') }),
     recordingEditor:createRecordingEditor({libraryFiles,encode:!!ffmpeg,speech:localSpeechModel(),scratchRoot:join(directory,'render-work')}),
     filmPrinter:createFilmPrinter({enabled:!!ffmpeg,browser:ffmpeg&&filmBrowser(),scratchRoot:join(directory,'render-work')}),
     sheetWorker:createSheetWorker({libraryFiles,encode:!!ffmpeg,scratchRoot:join(directory,'render-work')}),
