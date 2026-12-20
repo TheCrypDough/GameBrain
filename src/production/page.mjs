@@ -62,8 +62,8 @@ function linksFor(kind,media){
   const shots=['/content/storyboards','Storyboards'],recordings=['/content/recordings','Edit recordings'];
   const frames=['/content/frames','Panels and sprites'],launch=['/marketing','Marketing'];
   const base=[['/content','Content Studio'],['/tools','Project tools']];
-  if(kind==='mmo')return [...(media==='game'?[design]:[]),['/content/terrain','Terrain'],['/content/city','City districts'],weather,...base];
-  if(mediaFor(kind)==='game')return [...(media==='game'?[design]:[]),frames,weather,['/content/models','Blender models'],...base];
+  if(kind==='mmo')return [...(media==='game'?[['/harbor','Shared world'],design]:[]),['/content/terrain','Terrain'],['/content/city','City districts'],weather,...base];
+  if(mediaFor(kind)==='game')return [...(media==='game'?[design,['/harbor','Shared world']]:[]),frames,weather,['/content/models','Blender models'],...base];
   if(kind==='interactive')return [...(media==='film'?[['/content/playable-film','Playable film']]:[]),shots,['/content/moves','Camera moves'],...base];
   if(mediaFor(kind)==='film')return [shots,['/content/references','Shot references'],['/content/moves','Camera moves'],recordings,...base];
   return [recordings,shots,frames,launch,...base];

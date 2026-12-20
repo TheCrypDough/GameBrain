@@ -591,3 +591,7 @@ A private version of the creator’s vision with an ordered set of pieces. A pie
 ### Production observation
 
 A creator’s report of a test on one piece in one plan version. It names the setting and source, what happened, a strength to keep and a change to try. A Library version can supply the exact file digest. A Studio revision can show its current GameBrain listing status. A manual receipt records the creator’s observation. Review, permissions and release stay separate.
+
+### Shared world
+
+A private game exercise with two persistent boat positions and one server-controlled tide. Each saved version fixes the map, light, titles and turn limit. A voyage holds the ordered actions on that version. A helm gives a signed-in Studio window temporary control of one boat. The game can also become a separate solo browser revision with both boats controlled locally.
