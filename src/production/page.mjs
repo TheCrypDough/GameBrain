@@ -1,7 +1,7 @@
 import { findSpecialist,specialistTeams } from '../specialist-roster.mjs';
 import { caption,formats,guideFor,keys,limits,mediaFor,stages,verdicts,visionLimit } from './plan.mjs';
 
-const options=items=>Object.entries(items).map(([key,name])=>`<option value="${key}">${name}</option>`).join('');
+const options=(items,selected)=>Object.entries(items).map(([key,name])=>`<option value="${key}"${selected===key?' selected':''}>${name}</option>`).join('');
 const url=row=>row.plan+'/'+row.id;
 const projectLabel={game:'game',film:'film',content:'content'};
 const labels={
@@ -16,17 +16,18 @@ const descriptions={
 };
 
 function editorForm({base,editor,saved,project,focus},e){
+  const item=editor.outputs[focus];
   const field=key=>{
     const attrs=`data-field="${key}" maxlength="${limits[key]}" placeholder="${descriptions[key]||''}"`;
     const input=['name','tool','target','channel'].includes(key)?
-      `<input ${attrs}${key==='name'?' required':''}>`:`<textarea rows="2" ${attrs}></textarea>`;
+      `<input ${attrs} value="${e(item[key])}"${key==='name'?' required':''}>`:`<textarea rows="2" ${attrs}>${e(item[key])}</textarea>`;
     return `<label>${labels[key]}${input}</label>`;
   };
   const names=Object.fromEntries(specialistTeams.flatMap(team=>team.specialists.map(s=>[s.id,s.name])));
   const linked=saved?.outputs.filter(r=>r.project).map(r=>r.id)||[];
-  return `<form data-planner data-focus="${focus}" data-names="${e(JSON.stringify(names))}" action="${base}" data-initial="${e(JSON.stringify(editor))}" data-media="${project.media}" data-linked="${e(JSON.stringify(linked))}">
+  return `<form inert data-planner data-focus="${focus}" data-names="${e(JSON.stringify(names))}" action="${base}" data-initial="${e(JSON.stringify(editor))}" data-media="${project.media}" data-linked="${e(JSON.stringify(linked))}">
     <section class="pp-vision"><label for="pp-vision">What do you want to make?</label>
-    <textarea required id="pp-vision" rows="3" maxlength="${visionLimit}" placeholder="An ocean rescue game, a film about its lighthouse keeper and a trailer"></textarea>
+    <textarea required id="pp-vision" rows="3" maxlength="${visionLimit}" placeholder="An ocean rescue game, a film about its lighthouse keeper and a trailer">${e(editor.vision)}</textarea>
     <div class="pp-between"><p>Local suggestions look for formats you mention. Change any of them.</p>
       <button type="button" data-suggest class="quiet">Suggest missing pieces</button></div></section>
     <div class="pp-columns"><aside class="pp-rail" aria-label="Plan order">
@@ -36,12 +37,12 @@ function editorForm({base,editor,saved,project,focus},e){
         <button class="quiet" type="button" data-add>Add</button></div>
       <p class="pp-info">Try one row per version that needs its own crew or test.</p>
     </aside><section class="pp-body" aria-label="Edit a piece">
-      <div class="pp-between"><h2 data-ordinal tabindex="-1">First piece</h2>
+      <div class="pp-between"><h2 data-ordinal tabindex="-1">Piece ${String(focus+1).padStart(2,'0')}</h2>
       <div class="pp-row pp-order">
         <button type="button" data-before>Earlier</button><button type="button" data-after>Later</button>
         <button type="button" data-copy>Duplicate</button><button type="button" data-remove>Remove</button>
       </div></div>
-      <div class="pp-fields"><label>Format<select data-field="kind">${options(formats)}</select></label>${field('name')}</div>
+      <div class="pp-fields"><label>Format<select data-field="kind">${options(formats,item.kind)}</select></label>${field('name')}</div>
       <div class="pp-prompt"><strong data-first></strong><p data-people></p></div>
       ${field('tool')}
       <div class="pp-fields">${field('target')}${field('channel')}</div>

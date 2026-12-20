@@ -143,4 +143,5 @@ function edit(form){
     save.textContent='Try saving again';
   };
   show(Number(form.dataset.focus),false);
+  form.inert=false;
 }
