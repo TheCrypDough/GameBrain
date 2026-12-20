@@ -4140,3 +4140,14 @@ Use **Crew responsibility → Check now** on an active mission. Play the verifie
 4. Compare the results. Does a proposal repeat the error, invent an unsupported change or offer a test you can actually perform? Save one private review per pair. An uncertain answer needs another pass. The next creative decision stays yours.
 
 Only the approved brief, observation and correction travel as project material alongside fixed instructions and the role method. Keep secrets out of all three. Files, guide documents, history, hidden decisions and rehearsal answers are excluded. A later check or new brief retires earlier work for new requests. Replacing the mission scope blocks the old approval. Requests already in flight may finish. Open earlier briefs from the responsibility to see their original results. Practice replies and completed model replies stay labeled separately.
+
+### Check crew choices
+
+In **Missions → Check crew choices**, practice staffing one game or film task. The examples work without an account and do not affect your project results. Try the crafting question first, then compare it with the line of dialogue sent to a subscription model in the fictional example.
+
+- Use the local filter to find a department, role or technique. Choose the person you would ask or defer to a human if several crafts fit.
+- Decide how closely you would review the work. A focused check means testing one claim. Use full review if a request might need more oversight.
+- For a completed task, add the reason and confirm once. The expected choices become a private record for this exact task. Then inspect Studio’s suggestion and the seven questions behind its review depth. A yes or an uncertainty sends the recommendation to full review.
+- **Read the report** opens the original task. Track disagreements in the project totals. Look especially for cases where you wanted closer review. Examples stay separate.
+
+The comparison uses the same role vocabulary as the team planner and can recognize a distinctive phrase in an installed method description. It can miss synonyms, ambiguous wording or unstated implications. It does not run the selected method, train a model, approve an action or change future routing. Existing safeguards still apply. The original mission remains authoritative.

@@ -629,3 +629,7 @@ One local agreement per mission. The owner approves a brief, names a lead, choos
 ### Two-lead handoff
 
 An immutable private brief tied to a verified responsibility. The approved outcome, one owner observation and one correction are the complete project context for two independent proposals. An owner rehearsal and a real two-task planning mission have separate replies and reviews. A later brief, a new check or an inactive responsibility retires the handoff for new requests. A queued request keeps its selected role, method and model assignment. Only the creator judges the proposals. Neither judgment can change story decisions or apply edits.
+
+### Crew choice comparison
+
+A private teaching exercise under Missions. For each completed task a creator can record one expected method or a decision to defer, the desired review depth and a reason. The creator commits this expectation before seeing the recommendation. Studio compares a local rule against the approval, task type, context and model evidence available at the time. The role suggestion uses only the task instruction. The original assignee and answer stay out of the suggestion. Practice examples are disposable and never affect the recorded counts. A focused check in an exercise confers no permission or operational change.

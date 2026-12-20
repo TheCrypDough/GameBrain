@@ -150,6 +150,10 @@
     ['Check the handoff', 'Look at saved work before retiring a client. If a request is waiting on an unavailable model, inspect that mission. Changing the team cannot redirect a queued request.', '#saved-model-work summary, #assignments']]);
   else if (find('.idea-form textarea[name=brief]')) add(film ? 'Outline a short film' : 'Describe a playable idea', [film ? movie : game, audience,
     film ? ['Rehearse a cut', 'If the two-shot example is available, use it to compare timing before bringing in your own footage. Saving creates a private project.', 'button[value=rehearse]'] : firstRun]);
+  else if (find('.cc-study')) add('Check crew choices', [
+    ['Choose the person', 'Read the task instructions before comparing. If two jobs overlap, defer to a person. Practice does not add to your totals.', '.cc-request, .cc-list'],
+    ['Set the review depth', 'Would you check one claim or look at the whole task? Use a full review when permissions, spending or dependencies are uncertain.', '.cc-vote, .cc-finding, .cc-list'],
+    ['Check your judgment', 'Open the seven questions to see why Studio agreed or deferred. Compare the original report. No decision here can run work or reduce safeguards.', '.cc-checks, .cc-vote, .cc-list']]);
   else if (find('.rc-duo')) add('Brief two leads', [
     ['Keep one moment in focus', 'After a successful check, name what you actually saw or heard. Ask both leads to respect the same correction. Only put details you want to share into these three fields.', '.rc-intent'],
     ['Try the roles', 'Write both replies yourself to learn the roles, or check the listed models and request two independent proposals. The rehearsal stays private.', '.rc-rehearse, .rc-lead-send, .rc-duo form, .rc-intent'],

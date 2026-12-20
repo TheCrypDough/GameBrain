@@ -1,3 +1,4 @@
+import { crewReview } from './crew-review/store.mjs';
 import { twoLeads } from './responsibilities/leads.mjs';
 import { responsibilities } from './responsibilities/store.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -2905,6 +2906,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     scope,
     responsibilities:duties,
     twoLeads:pairedLeads,
+    crewReview:crewReview(db,write,requireProject),
     auditions,
     shotDirections,
     radioFilms,
