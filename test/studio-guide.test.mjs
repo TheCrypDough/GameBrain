@@ -138,6 +138,7 @@ test('local teaching respects drafts, keyboard focus, small screens and subscrip
     // Changing a scene to play mode can cover all eight docking points
     // without a scroll, a focus change or a viewport resize.
     await visit('/studio');
+    const preference = await page.evaluate(() => localStorage.getItem('gamebrain.guide.v1'));
     const dock = await open.getAttribute('data-dock');
     assert.notEqual(dock, 'off');
     await page.locator('main').evaluate(node => {
@@ -147,7 +148,7 @@ test('local teaching respects drafts, keyboard focus, small screens and subscrip
       node.append(game);
     });
     await page.locator('.header-inner nav .gb-coach[data-dock=off]').waitFor({state:'attached'});
-    assert.equal(await page.evaluate(() => localStorage.getItem('gamebrain.guide.v1')), 'left');
+    assert.equal(await page.evaluate(() => localStorage.getItem('gamebrain.guide.v1')), preference);
     await page.locator('#full-player').evaluate(node => node.remove());
     await page.locator('.gb-coach[data-dock=' + dock + ']').waitFor();
     assert.deepEqual(failures, []);
