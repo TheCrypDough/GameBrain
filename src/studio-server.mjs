@@ -468,7 +468,22 @@ async function artReplacementForm(request) {
   return { fields, file: images[0] };
 }
 
+// Only the shared site shell opts in. Standalone players, exports and guest
+// documents keep their own policies. Never enable arbitrary same-origin JS.
+const guide = await readFile(new URL('./studio-guide.js', import.meta.url));
+const guideStyle = await readFile(new URL('./studio-guide.css', import.meta.url));
+const guideHash = 'sha256-' + digest(guide).toString('base64');
+const guideEnd = '<!--studio-guide--></body></html>';
+
 function page(response, body, status = 200) {
+  if (body.endsWith(guideEnd)) {
+    const policy = response.getHeader('Content-Security-Policy');
+    if (!/\bscript-src\s/u.test(policy)) {
+      response.setHeader('Content-Security-Policy', policy + "; script-src '" + guideHash + "'");
+    }
+    body = body.slice(0, -guideEnd.length) +
+      `<link rel="stylesheet" href="/studio-guide.css"><script defer src="/studio-guide.js" integrity="${guideHash}"></script></body></html>`;
+  }
   response.statusCode = status;
   response.setHeader('Content-Type', 'text/html; charset=utf-8');
   response.end(body);
@@ -1318,6 +1333,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       if (method !== 'GET' && method !== 'POST' &&
           !(method === 'HEAD' && (guestVideo || privateMedia || publicMedia || publicAssets || privateAssets || release?.[2] === 'download'))) {
         throw new StudioError('Method not allowed.', 405);
+      }
+      if (method === 'GET' && (path === '/studio-guide.js' || path === '/studio-guide.css')) {
+        const script = path.endsWith('.js');
+        response.setHeader('Content-Type', (script ? 'text/javascript' : 'text/css') + '; charset=utf-8');
+        response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+        return response.end(script ? guide : guideStyle);
       }
       if (method === 'GET' && environmentScripts.has(path)) {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');

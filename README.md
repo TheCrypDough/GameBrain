@@ -6,6 +6,8 @@ The studio, evidence and release workflow should be usable with projects from an
 
 ## Start a project
 
+Open **Guide** on a GameBrain page for a short walkthrough. Try **Ask for help** with “How do I switch to Claude?” or “How do I test a cut?” and choose **Show me where** to focus an available control. The guide searches local lessons. On Canvas you can edit a question, move it into an empty draft and choose the crew when team chat is enabled. Review recipients and permissions before sending. **Hide floating guide** moves it into navigation on this browser. Reopen it there and choose **Float guide** to bring it back.
+
 - **[Explore this idea](docs/first-release.md#start-with-one-sentence)** saves a private sentence. Ask the leads what changes if someone watches, plays or does both. Choose a format in the same project whenever you’re ready.
 - **Start a game** saves a [private brief](docs/first-release.md#start-from-an-idea) or sends a prototype to the team for a first playtest.
 - **[Make a conversation playable](docs/first-release.md#playable-conversation)** from an actor or a finished film. Rehearse the player’s two choices, give each reply a different reaction or recorded line and play the scene offline.

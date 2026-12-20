@@ -1,0 +1,333 @@
+// Local coaching uses page capabilities only. Never harvest project text, listen
+// to the microphone, or contact a model. Canvas owns recipients and permission.
+(() => {
+  const main = document.querySelector('main#content');
+  if (!main || window.top !== window || !HTMLDialogElement.prototype.showModal) return;
+  const find = selector => main.querySelector(selector);
+  const path = location.pathname;
+  const canvas = find('.lc[data-medium]');
+  const film = canvas?.dataset.medium === 'film' || !!find('form[action="/studio/idea/video"]');
+  const project = path.match(/^\/studio\/projects\/[^/]+/u)?.[0];
+  const key = 'gamebrain.guide.v1';
+  let dock = 'right';
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved === 'left' || saved === 'off') dock = saved;
+  } catch { /* keep this tab's choice */ }
+
+  const launch = document.createElement('button');
+  launch.type = 'button';
+  launch.className = 'gb-coach';
+  launch.setAttribute('aria-haspopup', 'dialog');
+  launch.setAttribute('aria-label', 'Open Studio guide');
+  launch.innerHTML = `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="9.5"/><path d="m16 8-2.4 5.6L8 16l2.4-5.6z"/></svg><span>Guide</span>`;
+  const panel = document.createElement('dialog');
+  panel.className = 'gb-tutor';
+  panel.setAttribute('aria-labelledby', 'gb-tutor-label');
+  panel.innerHTML = `<div class="gb-tools"><strong id="gb-tutor-label">Studio guide</strong>
+    <button type="button" data-move></button><button type="button" data-close aria-label="Close guide">×</button></div>
+    <div class="gb-lessons">
+      <label>What would you like to do?
+        <select autofocus></select>
+      </label>
+      <details class="gb-ask"><summary>Ask for help</summary>
+        <label>Find a lesson on this device
+          <input type="search" autocomplete="off" maxlength="220" placeholder="How do I switch to Claude?">
+        </label>
+        <div data-matches></div>
+      </details>
+      <div aria-live="polite"><p class="gb-part"></p><h2></h2><p class="gb-tip"></p></div>
+      <div class="gb-actions"></div>
+      <div class="gb-draft" hidden><label>Question for the team<textarea rows="3" autocomplete="off"></textarea></label>
+        <small data-transfer></small>
+        <button type="button">Move draft to Canvas</button>
+        <button type="button" data-pick>Draft and choose crew</button><p role="status"></p></div>
+      <div class="gb-page"><button type="button" data-back>Back</button><button type="button" data-next>Next step →</button></div>
+      <div class="gb-foot"><small>Local help · No AI usage</small><button type="button" data-hide></button></div>
+    </div>`;
+  const get = selector => panel.querySelector(selector);
+  const select = get('select');
+  const draft = get('textarea');
+  const composer = find('[data-compose] #lc-text');
+  const address = find('[data-compose] button[type=button][data-address]');
+  const canPick = () => address && !address.disabled && address.getClientRects().length;
+  const lessons = [];
+  const add = (label, steps, question) => lessons.push({label, steps, question});
+  const game = ['Give the player one choice', 'Try this brief. A lighthouse keeper has one flare. Signal a passing boat now or save it for the storm. Make both outcomes visible and include a retry.', 'textarea[name=brief]'];
+  const movie = ['Plan two shots and a sound', 'Try a wide shot of an empty station. Cut to a hand tightening around a ticket. Let the brakes squeal just before the cut. What does the viewer know before they see the train?', 'textarea[name=brief]'];
+  const permissions = ['Check who gets the request', 'Pick a lead for one decision. Read the recipients, model and permission before sending. A comparison can include another request to the lead. Scoped YOLO can run immediately.', '[data-address], [data-team-models]:not([hidden]) summary, a[href*="/missions?agents"]'];
+  const review = ['Keep the original', 'Make one change, replay the same starting point and write down what improved or got worse. Keep the earlier version until you can tell the difference.', '#choose-version, #compare-outcomes, #next-revision, [data-revision] select[name=view]'];
+  const audience = ['Separate the pitch from the brief', 'Write a public line that promises one thing people will actually play or see. Keep the twist and production notes in the private brief.', 'textarea[name=description]'];
+  const team = ['Ask for a test', 'Name the exact moment and what surprised you. Ask for one small change and one way to prove it worked. Check the draft before you post.', '#lc-text, a[href$="/canvas"], a[href$="/team"]'];
+  const firstRun = ['Test with fresh eyes', 'Try the first input without a hint. Fail on purpose, retry and check the reward happens once. If the game saves progress, reopen it and check again.', '#lc-preview, #agent-player, #story-checks, a[href*="/browser-qa"]'];
+  const cut = ['Watch it muted', 'Pause just before the cut. Where are you looking? Step past it. If you have to search for the subject, try matching its position before adding another effect.', '#lc-preview, video, .shot-room, .stage-films'];
+  const listen = ['Listen without the picture', 'Play the transition with your eyes closed. Can you hear the place change? Shift only the first sound earlier and compare both passes at the same volume.', '[data-mark], audio, .sound-room, .listening'];
+  const settings = ['Find a working client', 'Open Providers & models from the project team. Check ChatGPT through Codex, Claude through Claude Code or Google through Antigravity. Refresh after signing in on the host. A listed model still needs a successful reply.', '.provider-strip, a[href$="/providers"], a[href$="/team"]'];
+  const scope = ['Choose one owner', 'Give one person the decision and a second person the test. Name the revision, what must stay the same and when to stop. Check whether dispatch is held.', '#scope, #organization, a[href$="/team"], a[href$="/missions"]'];
+
+  if (canvas && !canvas.dataset.revision) add(film ? 'Plan the first cut' : 'Plan the first playable',
+    [film ? movie : game, team, permissions], film
+      ? 'Help me plan two shots and a sound cue. What should each shot tell the viewer, and how could I test the timing before filming?'
+      : 'Help me plan one choice, its consequence and a retry. What can I leave out of the first playable version?');
+  else if (canvas) add(film ? 'Review this cut' : 'Playtest this version', [film ? cut : firstRun, team, permissions],
+    film ? 'Help me review this cut. What should I watch for at the transition? Give me one timing change to test and explain what it would change for the viewer.'
+      : 'Help me test the first decision. Suggest one thing to try, what I should expect and how to tell if a retry gives the reward twice.');
+  else if (find('.provider-desk')) add('Set up my subscriptions', [
+    ...(find('.provider-recovery') ? [['Recover a missing model', 'Open the affected group. Check the original client and account first. If the model is gone, review a replacement for future work. A matching name on another account is a separate choice.', '.provider-recovery summary']] : []),
+    settings,
+    ['Switch future work', 'Start with one role or a team. Review the affected people and destination. Replacing a saved choice changes future tasks. Earlier requests keep the original model.', '#assign select[name=group], #confirm'],
+    ['Check the handoff', 'Look at saved work before retiring a client. If a request is waiting on an unavailable model, inspect that mission. Changing the team cannot redirect a queued request.', '#saved-model-work summary, #assignments']]);
+  else if (find('.idea-form textarea[name=brief]')) add(film ? 'Outline a short film' : 'Describe a playable idea', [film ? movie : game, audience,
+    film ? ['Rehearse a cut', 'If the two-shot example is available, use it to compare timing before bringing in your own footage. Saving creates a private project.', 'button[value=rehearse]'] : firstRun]);
+  else if (path === '/studio') add('Start a project', [
+    ['Pick a first experience', 'Choose a game if the audience acts, or a film if the timing is yours. For a playable film, plan the moment control returns to the player.', '.studio-starts, #idea-brief'],
+    ['Begin with a game', game[1], 'a[href="/studio/idea"]'],
+    ['Begin with a film', movie[1], 'a[href="/studio/idea/video"]']]);
+  else if (path === '/studio/sign-in') add('Open my studio', [
+    ['Use your Studio access key', 'Look in the terminal where Studio started. Enter the Studio key only in the sign-in form. Keep it out of project notes and provider prompts.', 'input[name=key]']]);
+  else if (path.startsWith('/studio/library')) add('Organize an asset', [
+    ['Find it before importing', 'Check the existing Library for a suitable asset. Reusing the same approved source helps keep a prop consistent across shots and levels.', '.library-search input, .library-search'],
+    ['Check the source', 'Record who made it, the usage terms and any credit required. Test the file at its intended size before committing it to a shot or build.', 'form[enctype]']]);
+  else if (!path.startsWith('/studio')) add('Explore GameBrain', [
+    ['Try a release', 'Look for the first choice or the opening shot. What did you expect to happen next? Use that moment as a starting point for feedback.', '#ratings, article a, a[href*="/games/"]'],
+    ['Give useful feedback', 'Describe one moment and the device you used. Separate what happened from your suggestion. Leave private information out of public comments.', '#ratings, textarea']]);
+  else if (find('#idea-direction')) add('Choose a format', [
+    ['Who controls the moment?', 'Imagine the same turning point twice. In the film you choose when to reveal the secret. In the game the player chooses whether to open the letter. Which version gives the feeling you want?', '#idea-direction'],
+    scope, team]);
+  else if (/cinematic|second-bell|interactive|return/u.test(path)) add('Bridge film and play', [
+    ['Return control clearly', 'Identify the last film cue and the first action the player can take. Try watching, skipping and restarting. Check that the cue fires once on each path.', '#retest, .game-cinematics, .practice-stage'], review]);
+  else if (/audio|voice|sound|music|score|radio/u.test(path)) add('Check the mix', [listen, review]);
+  else if (/film|shot|video|screening|edit/u.test(path)) add('Review a scene', [cut, listen, review]);
+  else if (/compare|comparison|outcomes|council/u.test(path)) add('Compare revisions', [review, team]);
+  else if (/play|test|qa|gameplay/u.test(path)) add('Check a build', [firstRun, review]);
+  else if (/mission|team/u.test(path)) add('Coordinate the crew', [scope, settings, team]);
+  else if (/publish|release|listing|marketing/u.test(path)) add('Review before sharing', [audience,
+    ['Check the destination', 'Confirm the revision, who can open it and where the link goes. Rehearse the first minute on the target device before you approve wider access.', 'a[href*="/play"], a[href*="/preview"]']]);
+  else if (project) add('Find my next step', [
+    ['Start with the work', 'Open Canvas to check the current revision. Identify one moment you want to improve before asking the crew for changes.', 'a[href$="/canvas"]'], scope, review]);
+
+  add('Design a game loop', [game, firstRun, review], 'Walk me through one player choice, the feedback it needs and one failure case I should play through myself.');
+  add('Plan a film sequence', [movie, cut, listen], 'Ask the Editor to plan a silent viewing. What should the audience understand before sound is added?');
+  add('Make a playable film', [
+    ['Give control back', 'Write down two distinct moments. When the bell rings, the film ends. When the player opens the gate, the world responds. Test the full cut and skip separately.', 'a[href*="/cinematics"], a[href*="/second-bell"], [data-lead-cues]:not([hidden]) summary'], firstRun, review],
+    'Help me separate the last film cue from the first player action. How should I test watching, skipping and restarting?');
+  add('Direct a character', [
+    ['Lock the performance', 'Use an approved face, costume and voice. Change one detail between takes. Check the silhouette, expression and identity at the actual viewing size.'],
+    ['Interrupt a line', 'For a live character, talk over a line and then go quiet. Count late words, test missing audio and check that the fallback plays once. For a film, listen for a clipped breath.']],
+    'Give me a short character continuity test for appearance, voice and performance. Explain which problem to fix first.');
+  add('Build a world', [
+    ['Walk a small route', 'Block a doorway, a landmark and a destination in plain shapes. Check scale at eye height and test collision before adding terrain, foliage or weather.'],
+    ['Reuse a prop', 'Try the same prop under a second light and in a second scene. Check its pivot, materials and texture cost. Verify permission before using maps or scanned places.', 'a[href="/studio/library"]']],
+    'Help me test scale, navigation and the hardest camera angle in one small location before expanding the world.');
+  add('Edit picture and sound', [cut, listen, review], 'Help me inspect the cut and sound separately. Suggest a single timing change to audition, then tell me how to compare it with the original.');
+  add('Choose agents and models', [scope, settings, permissions], 'Which specialist should own this decision and what should a separate reviewer check? Keep the next task small.');
+  add('Prepare a release', [audience,
+    ['Verify the exact version', 'Play or watch the export on the target device. Check credits, music rights and any live AI behavior. Preview the listing separately before deciding to publish.', 'a[href$="/play"], a[href*="/release"], #report']],
+    'Give me a short pre-release checklist covering the actual export, accessibility, rights and audience promise.');
+
+  lessons.forEach(({label}, i) => select.add(new Option(label, String(i))));
+  const notes = new Map();
+  const search = get('input');
+  // Match the creator's words to a specific step, even on an offline host.
+  // No question leaves the dialog until the creator explicitly moves a draft.
+  const keywords = value => value.toLowerCase().match(/[a-z0-9]{3,}/gu)
+    ?.filter(term => !/^(how|can|for|the|when|why|what|which|with|and|does|use|you|are|help|from|this|want|your|should)$/u.test(term)) ?? [];
+  const synonyms = {
+    music:'sound', audio:'sound', noise:'sound', video:'film', movie:'film', scene:'shot',
+    npc:'character', speech:'voice', animate:'performance', design:'plan', camera:'shot',
+    landscape:'terrain', level:'world', map:'terrain', test:'playtest', controls:'input',
+    distribute:'release', steam:'release', export:'release', marketing:'pitch',
+    agent:'agents', team:'crew', change:'switch', provider:'model', gemini:'antigravity',
+    login:'sign', subscription:'client', account:'client', setup:'client', gpt:'chatgpt'
+  };
+  function matches() {
+    const results = get('[data-matches]');
+    results.replaceChildren();
+    const query = search.value.trim();
+    if (!query) return;
+    const words = [...new Set(keywords(query).flatMap(w => [w, synonyms[w]].filter(Boolean)))];
+    const seen = new Set();
+    const choices = lessons.flatMap(({label, steps}, i) => steps.map(([title, tip], j) => {
+      const score = words.reduce((sum, term) => sum + (title.toLowerCase().includes(term) ? 4 :
+        tip.toLowerCase().includes(term) ? 2 : label.toLowerCase().includes(term) ? 1 : 0), 0);
+      return {score, title, i, j};
+    })).sort((a,b) => b.score - a.score);
+    for (const {score,title,i,j} of choices) {
+      if (!score || seen.size === 3) break;
+      if (seen.has(title)) continue;
+      seen.add(title);
+      const hit = document.createElement('button');
+      hit.textContent = title;
+      hit.type = 'button';
+      hit.onclick = () => {
+        get('.gb-ask').open = false;
+        select.value = String(i);
+        lesson = lessons[i];
+        step = j;
+        render();
+        select.focus();
+      };
+      results.append(hit);
+    }
+    if (!seen.size) results.textContent = 'No close lesson. Try a tool, a task or a creative role.';
+    if (composer) {
+      const handoff = document.createElement('button');
+      handoff.type = 'button';
+      handoff.textContent = 'Use my question as the team draft';
+      handoff.onclick = () => {
+        if (notes.has(lesson) && notes.get(lesson) !== query) {
+          handoff.textContent = 'You already edited the draft below';
+          draft.focus();
+          return;
+        }
+        notes.set(lesson, query);
+        get('.gb-ask').open = false;
+        render();
+        draft.focus();
+      };
+      results.append(handoff);
+    }
+  }
+  search.oninput = matches;
+  let step = 0;
+  let lesson = lessons[0];
+  let target;
+  let marked;
+  let timeout;
+  const floating = () => dock !== 'off';
+  function place() {
+    launch.dataset.dock = dock;
+    panel.dataset.dock = dock;
+    get('[data-move]').textContent = dock === 'left' ? 'Move right' : 'Move left';
+    get('[data-hide]').textContent = floating() ? 'Hide floating guide' : 'Float guide';
+    if (floating()) document.body.append(launch);
+    else document.querySelector('.header-inner nav').append(launch);
+  }
+  function save(position) {
+    dock = position;
+    try { localStorage.setItem(key, dock); } catch { /* keep this tab's choice */ }
+    place();
+  }
+  function show(element) {
+    panel.close();
+    for (let node = element; node && node !== main; node = node.parentElement) {
+      if (node.tagName === 'DETAILS') node.open = true;
+    }
+    if (element.tabIndex < 0 && !element.hasAttribute('tabindex')) element.tabIndex = -1;
+    element.focus({preventScroll:true});
+    element.scrollIntoView({block:'center', inline:'nearest'});
+    marked?.classList.remove('gb-point');
+    marked = element;
+    marked.classList.add('gb-point');
+    clearTimeout(timeout);
+    timeout = setTimeout(() => marked.classList.remove('gb-point'), 4500);
+    avoidControls();
+  }
+  function render() {
+    const [title, tip, selector] = lesson.steps[step];
+    get('.gb-part').textContent = 'Step ' + (step + 1) + ' of ' + lesson.steps.length;
+    get('h2').textContent = title;
+    get('.gb-tip').textContent = tip;
+    target = selector && [...main.querySelectorAll(selector)].find(node =>
+      !node.closest('[hidden], [inert]') && !node.disabled && (node.getClientRects().length || node.closest('details:not([open])')));
+    const actions = get('.gb-actions');
+    actions.replaceChildren();
+    if (target) {
+      const point = document.createElement('button');
+      point.type = 'button';
+      point.textContent = 'Show me where';
+      point.onclick = () => show(target);
+      actions.append(point);
+    }
+    get('[data-back]').disabled = !step;
+    get('[data-next]').textContent = step === lesson.steps.length - 1 ? 'Done' : 'Next step →';
+    get('.gb-draft').hidden = !composer || !lesson.question;
+    get('[role=status]').textContent = '';
+    if (composer && lesson.question) {
+      draft.maxLength = composer.maxLength;
+      draft.value = notes.get(lesson) ?? lesson.question;
+      get('[data-pick]').hidden = !canPick();
+      get('[data-transfer]').textContent = canPick()
+        ? 'Review recipients and permissions on Canvas. Nothing is sent here.'
+        : 'This fills the Canvas note. Team questions need team chat enabled.';
+    }
+    get('.gb-lessons').scrollTop = 0;
+  }
+  draft.oninput = () => notes.set(lesson, draft.value);
+  function moveDraft(choose) {
+    const status = get('[role=status]');
+    if (!draft.value.trim()) { draft.focus(); return; }
+    if (composer.value || composer.readOnly || composer.disabled || !composer.getClientRects().length || (choose && !canPick())) {
+      status.textContent = 'Canvas is busy or already has a draft. Your text is unchanged.';
+      return;
+    }
+    if (draft.value.length > composer.maxLength) {
+      status.textContent = 'Shorten the question to ' + composer.maxLength + ' characters.';
+      return;
+    }
+    composer.value = draft.value;
+    composer.dispatchEvent(new Event('input', {bubbles:true}));
+    show(composer);
+    if (choose) address.click();
+  }
+  get('.gb-draft button').onclick = () => moveDraft(false);
+  get('[data-pick]').onclick = () => moveDraft(true);
+  select.onchange = () => { lesson = lessons[select.value]; step = 0; render(); };
+  get('[data-back]').onclick = () => { if (step) step--; render(); };
+  get('[data-next]').onclick = () => {
+    if (step === lesson.steps.length - 1) { step = 0; panel.close(); return; }
+    step++;
+    render();
+  };
+  get('[data-move]').onclick = () => save(dock === 'left' ? 'right' : 'left');
+  get('[data-close]').onclick = () => panel.close();
+  get('[data-hide]').onclick = () => {
+    panel.close();
+    save(floating() ? 'off' : 'right');
+    launch.focus();
+  };
+  launch.onclick = () => {
+    document.body.append(panel);
+    render();
+    panel.showModal();
+    select.focus();
+  };
+
+  // Keep the launcher out of the way of editors, playback and focused controls.
+  let frame;
+  function avoidControls() {
+    if (frame || !floating() || panel.open) return;
+    frame = requestAnimationFrame(() => {
+      frame = undefined;
+      if (!floating() || panel.open || launch.matches(':hover, :focus-visible')) return;
+      launch.classList.remove('gb-flip', 'gb-raise');
+      const obstructs = () => {
+        const box = launch.getBoundingClientRect();
+        for (const dx of [6, box.width / 2, box.width - 6]) {
+          for (const dy of [6, box.height / 2, box.height - 6]) {
+            if (document.elementsFromPoint(box.left + dx, box.top + dy).some(el =>
+              !launch.contains(el) && el.closest('a,button,input,select,textarea,summary,video,audio,canvas,iframe,[contenteditable=true],.gb-point'))) return true;
+          }
+        }
+        return false;
+      };
+      if (obstructs()) {
+        launch.classList.add('gb-flip');
+        if (obstructs()) {
+          launch.classList.remove('gb-flip');
+          launch.classList.add('gb-raise');
+        }
+      }
+    });
+  }
+  place();
+  avoidControls();
+  addEventListener('resize', avoidControls);
+  addEventListener('scroll', avoidControls, true);
+  document.addEventListener('focusin', avoidControls);
+  panel.addEventListener('close', () => {
+    if (!panel.open) panel.remove();
+    avoidControls();
+  });
+})();

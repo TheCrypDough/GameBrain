@@ -49,6 +49,10 @@ npm.cmd run start:subscriptions -- --claude-wsl=Ubuntu
 
 ### Make a choice
 
+If a saved model disappears, **Providers & models** groups the affected roles by their original selection. Check the client and account before changing a role. Two accounts with the same model name can appear separately. Restore the original connection or use **By current model** to review a replacement. The guide can focus the affected group. It cannot reassign a task or sign in for you.
+
+The December 20 review used [T3 Code’s change rules](https://github.com/pingdotgg/t3code/blob/e64c218e0e70a03a1de7cfbcdfedf33e12aef237/packages/provider-core/src/server/selectionTransition.ts), [OpenBot’s attention queue](https://github.com/openbot-hub/openbot/blob/7497db7d26de0a8161b557a04d5095c422bfe875/src/backend/agent/attention-queue.ts) and [handoff history](https://github.com/openbot-hub/openbot/blob/7497db7d26de0a8161b557a04d5095c422bfe875/src/backend/agent/handoff-history.ts) as design references. GameBrain surfaces blocked roles together and keeps saved work pinned. A guide handoff moves only the question you review into the composer. The usual project context and provider permissions still apply when you send it.
+
 1. Open a private project and choose **Studio team → Providers & models**. Select an account status to check sign-in or refresh the model list. Use the same project on the same host to review the choices.
 2. Select the project leads, one department or all named roles. **Review assignments** names everyone affected. Previously selected roles are preserved unless you choose replacement. Check the destination before confirming. For a single exception open the role’s **Specialist model**.
 3. In **Missions** allow **Plan** for **Local specialist conversations** (the existing queue name). For a leadership review also enable Producer, Creative Director and Main Studio Agent. Assign every participating role or keep a working local default. With mission approval, review each draft. Scoped YOLO can send authorized Plan text automatically.

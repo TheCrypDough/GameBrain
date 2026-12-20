@@ -157,7 +157,7 @@ function layout(title, content, section = '', graph, canvas = false) {
   <nav aria-label="Main navigation"><a href="/"${section === 'discovery' ? ' aria-current="page"' : ''}>Discover</a>
   <a href="/community"${section === 'community' ? ' aria-current="page"' : ''}>Community</a>
   <a href="/studio"${section === 'studio' ? ' aria-current="page"' : ''}>Studio</a></nav>
-  </div></header><main id="content" class="shell" tabindex="-1">${content}</main></body></html>`;
+  </div></header><main id="content" class="shell" tabindex="-1">${content}</main><!--studio-guide--></body></html>`;
 }
 
 function options(labels, selected) {
