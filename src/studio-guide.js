@@ -360,12 +360,10 @@
         launch.classList.remove('gb-flip');
         if (height) launch.classList.remove(height);
       }
-      // A game may occupy every candidate corner. Keep the guide available
-      // in navigation until there's room to float again, without changing
-      // the creator's preference or covering in-game buttons.
+      // If all corners cover controls, the launcher stays in the document
+      // after the work. Moving it into the header while scrolling can reflow
+      // the whole page between touch-down and click on a small screen.
       launch.dataset.dock = 'off';
-      const nav = document.querySelector('.header-inner nav');
-      if (nav && launch.parentElement !== nav) nav.append(launch);
     });
   }
   place();
