@@ -417,6 +417,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     moves: cameraLibrary(db,write,project,saveVersion,pinVersion),
     edits: recordingEdits(db,write,project,saveVersion,pinVersion),
     sheets: frameSheets(db,write,project,saveVersion,pinVersion),
+    saveMethod(projectId,title,file){
+      if(!db.isTransaction)throw new Error('Keep the guide and its two trials together.');
+      if(file.kind!=='document'||file.filename!=='studio-method.txt')throw new StudioError('Check the guide.',409);
+      const saved=saveVersion(null,{title,label:'Method · Two trials',tool:'GameBrain · Revision rounds',
+        rights:'Private Studio use. Check the content and model settings before assigning this guide.'},file);
+      pinVersion(projectId,saved.versionId);
+      return saved;
+    },
     saveMotionFilm(projectId,title,version,part,file){
       if(!db.isTransaction)throw new Error('Save the launch film and its receipt together.');
       if(file.kind!=='video'||file.preview!=='video/mp4')throw new StudioError('Check the launch render.',409);

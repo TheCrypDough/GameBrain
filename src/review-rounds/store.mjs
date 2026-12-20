@@ -1,3 +1,4 @@
+import { roundMethods } from './methods.mjs';
 import { verifyCaptions } from '../captions.mjs';
 import { randomUUID } from 'node:crypto';
 import { required,choice,StudioError } from '../studio-fields.mjs';
@@ -55,7 +56,7 @@ const valid=(t,base)=>t.issues.length>0&&t.issues.every(issue=>issue.result==='p
   t.verdict==='candidate'&&t.after.visual>=base.visual&&t.after.feel>=base.feel&&
   (t.after.visual>base.visual||t.after.feel>base.feel);
 
-export function rounds(db,write,{project,workbench,comparisons}) {
+export function rounds(db,write,{project,workbench,comparisons,library}) {
   const entries=db.prepare(`SELECT id,label,rowid AS ordinal,
     EXISTS(SELECT 1 FROM revision_web_build b WHERE b.revision_id=r.id) AS web,
     EXISTS(SELECT 1 FROM revision_preview v WHERE v.revision_id=r.id) AS video
@@ -207,7 +208,7 @@ export function rounds(db,write,{project,workbench,comparisons}) {
       if(f.ready!=='yes'||!v.issues.some(t=>t.id===f.primary))throw new StudioError('Select a finding and confirm this one change.');
       const role=f.role || (project(p).media==='game'?'game-systems-lead':'cinematics-editorial-lead');
       if(!findSpecialist(role))throw new StudioError('Choose a responsible specialist.');
-      const detail={role,change:required(f.change,'One change',380),test:required(f.test,'Repeatable check',360),
+      const detail={role,method:methods.trial(v,p,f,role),change:required(f.change,'One change',380),test:required(f.test,'Repeatable check',360),
         checkpoint:db.prepare('SELECT max(rowid) AS latest FROM revision').get().latest};
       db.prepare('INSERT INTO round_plan VALUES (?,?,?,?)').run(id,f.primary,JSON.stringify(detail),clock());
     });
@@ -257,5 +258,20 @@ export function rounds(db,write,{project,workbench,comparisons}) {
     tools.check();
     if(open(p,id).stamp!==v.stamp)changed();
   }
-  return {list,prepare,start,open,ready,compare,question,verifyRequest};
+  function proofOf(p,saved){
+    const active=choices(p).find(s=>s.key===saved.key);
+    if(!active)return null;
+    const located=locate(active);
+    return digest(receipt(located))===digest(saved)?located:null;
+  }
+  async function verifyPair(p,{v,result},tools) {
+    const a=proofOf(p,v.source),b=proofOf(p,result.source);
+    if(!a||!b)changed();
+    await verify(a,tools);
+    await verify(b,tools);
+    await pictures(v.issues,tools);
+    tools.check?.();
+  }
+  const methods=roundMethods(db,write,{library,workbench,open,proofOf,verifyPair});
+  return {list,prepare,start,open,ready,compare,question,verifyRequest,methods};
 }

@@ -641,3 +641,7 @@ A private creator request on a particular browser build, video preview or pinned
 ### Local game adjustment
 
 After a revision round is ready, an owner can approve one precise gameplay edit. Studio takes a time-limited claim, stages a copy from the pinned source and hands the saved files to a separate verifier. The verifier checks the scope of the change, reads the actual controls and weather and repeats the original steering trials. Its report describes the runs, including any regressions. It cannot declare the new game more enjoyable or clear a Workbench finding. The creator records those judgments separately.
+
+### Specialist method trial
+
+A creator can propose a reusable technique from a successful revision round, try it with the same specialist on different original work and keep a plain text guide only after a second successful round. Creating the second plan binds it to the exact method before a new revision is made. Only the intentionally submitted method and role are offered to another project. Saving, assigning and submitting work to a model are distinct decisions. The trial supports both standalone film and playable work. The creator judges originality, the use of the method and the result.

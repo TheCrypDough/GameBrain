@@ -3,6 +3,7 @@ import { retestResults } from '../workbench-store.mjs';
 import { findSpecialist,specialistTeams,studioLeadership } from '../specialist-roster.mjs';
 import { roleSkill } from '../role-skills.mjs';
 import { voiceDraft } from '../voice-draft.mjs';
+import { chooseMethod,methodOutcome,trialFields,trialReminder } from './method-view.mjs';
 import { at } from '../responsibilities/page.mjs';
 import { copyActions,copyPreview,gameReport } from './game-view.mjs';
 
@@ -107,17 +108,18 @@ function issue(problem,base,e) {
   </div>`;
 }
 
-function register(v,game,e,path) {
+function register({current:v,game,methods},e,path) {
   const teams=[{name:'Leadership',specialists:studioLeadership},...specialistTeams];
   const lead=game?'game-systems-lead':'cinematics-editorial-lead';
   return `<section class="rr-next"><h2>Choose the first change</h2>
+    ${chooseMethod({methods},path,e)}
     <form method="post" action="${path}">${formStamp(v)}
       <label>Start with<select name="primary">
       ${v.issues.map(i=>`<option value="${i.id}">${e(i.title)}</option>`).join('')}</select></label>
-      <label>Who would you ask?<select name="role">
+      ${methods?.selected?trialFields(methods.selected,e):`<label>Who would you ask?<select name="role">
         ${teams.map(t=>`<optgroup label="${e(t.name)}">${[...(t.lead?[t.lead]:[]),...t.specialists].map(r=>
           `<option value="${r.id}"${r.id===lead?' selected':''}>${e(r.name)}</option>`).join('')}</optgroup>`).join('')}
-      </select></label>
+      </select></label>`}
       ${area('change','One change to try',380,'Leave the reflection visible a little longer.')}
       ${area('test','How will you check it?',360,'Repeat the turn. Can a newcomer find the light?')}
       ${confirm('ready','Mark this change ready for a private test. I will review any task or build separately.')}
@@ -144,6 +146,7 @@ function plan(data,path,e){
         <a class="quiet" href="${question}?round=${v.id}#ask-specialist">Draft a question</a>`:
         `<a href="${question}">Study the specialist’s method</a>`}
     </details>
+    ${trialReminder(data.methods,e)}
     ${data.copy?copyActions(data,path,e):'<p class="rc-meta">Your request stays here until you take action. Create a separate version to keep the original available.</p>'}
     ${v.candidates.length?`<form method="get" action="${path}">
       <label>Later version<select name="candidate">${v.candidates.map(c=>`<option value="${c.key}"${c.revision===data.copy?.task?.revision?' selected':''}>${e(c.name)}</option>`).join('')}</select></label>
@@ -223,7 +226,8 @@ function comparing(data,path,e){
     </form>`;
 }
 
-function outcome({current:v,base,game},t,e) {
+function outcome(data,t,e) {
+  const {current:v,base,game}=data;
   return `<section class="rr-outcome" id="review-${t.comparison}">
     <div class="rc-columns"><div>
       <p class="rc-badge">${e(comparisonVerdicts[t.verdict])} · ${at(t.at)}</p>
@@ -234,6 +238,7 @@ function outcome({current:v,base,game},t,e) {
       <p class="rc-meta">${t.qualifies?'Every check passed, the strength survived and at least one score improved without a drop.':
         'Check all problems, both scores, your preference and the protected strength before reusing this approach.'}</p>
       <a href="${base}/comparisons/${t.comparison}">Open version comparison →</a>
+      ${methodOutcome(data,t,e)}
     </div><div>
       ${t.issues.map((r,i)=>`<p><a href="${base}/workbench/${r.id}">${e(v.issues[i].title)}</a> ·
         <b>${e(retestResults[r.result])}</b><br>${e(r.notes)}</p>`).join('')}
@@ -260,7 +265,7 @@ function saved(data,e){
           ${v.issues.map(i=>issue(i,base,e)).join('')}
         </details>
       </section>
-      ${!v.available?'':v.plan?plan(data,path,e):register(v,game,e,path)}
+      ${!v.available?'':v.plan?plan(data,path,e):register(data,e,path)}
     </div>
     ${v.attempts.map(t=>outcome(data,t,e)).join('')}`;
 }

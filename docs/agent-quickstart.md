@@ -77,3 +77,5 @@ The goal is a single game and film studio for any engine, platform, style or sca
 If you are testing for the team, send the commit, operating system, browser, the first action you expected, what actually happened and a short reproduction. Note the point where an explanation helped or a control got in the way. Omit credentials and personal project material.
 
 For a hands-on build in the tour, [change one rescue setting](first-release.md#build-and-test-a-copy). Show both playable versions and explain what the automated pilots measured. Let the person playing make the final call.
+
+When the same approach improves two distinct original projects, [teach the specialist](first-release.md#teach-a-specialist-a-technique). Keep the guide general. Review the text and model destination with the creator before assigning it.

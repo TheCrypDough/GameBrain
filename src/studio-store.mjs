@@ -34,6 +34,7 @@ import { creativeReviewSchema } from './creative-review.mjs';
 import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
 import { gameCopies,gameCopySchema } from './review-rounds/game-copies.mjs';
+import { methodSchema } from './review-rounds/methods.mjs';
 import { rounds,roundSchema } from './review-rounds/store.mjs';
 import { reviewPracticeSchema } from './crew-review/store.mjs';
 import { leadBriefSchema } from './responsibilities/leads.mjs';
@@ -296,7 +297,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 129;
+export const studioSchemaVersion = 130;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -461,6 +462,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 126) db.exec(reviewPracticeSchema);
       if (version <= 127) db.exec(roundSchema);
       if (version <= 128) db.exec(gameCopySchema);
+      if (version <= 129) db.exec(methodSchema);
     });
   } catch (error) {
     db.close();
@@ -734,7 +736,6 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const browserBuilds = createBrowserBuildStore(db);
   const comparisons = createComparisonStore(db, write, project, revision, insertRevision);
   const workbench = createWorkbenchStore(db, write, project, revision, browserQa, canvas);
-  const reviewRounds=rounds(db,write,{project,workbench,comparisons});
   const artDirection = createArtDirectionStore(db, write, project);
   const releaseCovers = createReleaseCoverStore(db, write, revision);
   const gameDesign = createGameDesignStore(db, write, project);
@@ -745,6 +746,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const rehearsalSaves = createRehearsalSaves(db, (...args) => missions.rehearsalReview(...args));
   const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);
   const library = createLibraryStore(db, write, project, revision, artDirection);
+  const reviewRounds=rounds(db,write,{project,workbench,comparisons,library});
   const storyLab=createStoryLab(db,write,project,storyBible,storyboards,library);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
