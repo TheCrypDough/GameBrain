@@ -28,7 +28,7 @@ import { composeScore, scoreComposerId } from './score-sketch.mjs';
 import { designEffects, soundDesignerId } from './effect-design.mjs';
 import { browserQaProposal, browserQaProposalFormat, qaPlanningRole } from './browser-qa-plan.mjs';
 import { readGodotTuning, tuningFormat, tuningProposal } from './godot-tuning.mjs';
-import { audienceComparison, audienceGuidance, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, experimentCheck, experimentDelegation, experimentHandoff, experimentRevision, experimentSpecialist, leadProposal, leadProposalFormat, leadReviewTeam, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead, transitionComparison } from './lead-review.mjs';
+import { audienceComparison, audienceGuidance, canvasBuildAdvice, canvasComparison, creativeDirector, cueComparison, departmentAdvice, departmentAdviceFormat, experimentCheck, experimentDelegation, experimentHandoff, experimentRevision, experimentSpecialist, leadProposal, leadProposalFormat, leadReviewTeam, playableComparison, playableGuidance, repeatComparison, repeatGuidance, roundtableSeat, studioLead, transitionComparison } from './lead-review.mjs';
 import { createLocalWorker } from './local-worker.mjs';
 import { productionRequest } from './production-handoff.mjs';
 import { rehearsalContext, rehearsalRequest } from './rehearsal-review.mjs';
@@ -787,7 +787,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (planningFromReply) {
       const parse = comparison?.proposal ?? (text => leadProposal(assignments, text, role.name, review?.maxTasks, review?.distinctAssignments));
       const first = parse(answer);
-      if (!clippedPlan(first.data.leadProposal)) return first;
+      if (!clippedPlan(first.data.leadProposal)) return canvasBuildAdvice(first, canvasPlan.focus);
       const incomplete = new Error('A mission option ended at the text limit. Request a shorter plan.');
       if (isSubscription(provider) || input.digest !== await installedDigest()) throw incomplete;
       const [prompt, context] = request.messages;
@@ -797,7 +797,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       if (next?.truncated || next?.message?.function_call || input.digest !== await installedDigest()) throw incomplete;
       const repaired = parse(completeAnswer(next));
       if (clippedPlan(repaired.data.leadProposal)) throw incomplete;
-      return repaired;
+      return canvasBuildAdvice(repaired, canvasPlan.focus);
     }
     if (comparison) return comparison.proposal(answer);
     if (nominees.length) return departmentAdvice(review.roleId, answer);

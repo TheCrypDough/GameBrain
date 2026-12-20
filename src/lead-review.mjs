@@ -1,4 +1,5 @@
 import { actionLabels, productionActions } from './dispatch-task.mjs';
+import { portableSpecialist } from './portable-engine.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { cueLine, returnAnchors, returnSounds } from './transition-cues.mjs';
 import { reportDecision } from './report-investigation.mjs';
@@ -374,6 +375,35 @@ export function canvasAssignmentTitle(tasks) {
   return title.length <= 100 ? title : title.slice(0, 99).replace(/[\ud800-\udbff]$/u, '').trimEnd() + '…';
 }
 
+// A configured build runs on existing files. The lead picks an assignment,
+// but cannot turn a suggestion into a source edit or a test result. Only
+// replace the build card after validation, including the clipping check.
+export function canvasBuildAdvice(report, focus) {
+  const { options, recommendation } = report.data.leadProposal;
+  const builds = options.filter(({ tasks }) => tasks.length === 1 &&
+    tasks[0].agentId === portableSpecialist.id && tasks[0].action === 'build');
+  if (builds.length !== 1) return report;
+  const build = builds[0];
+  const literals = new Set(Array.from((focus ?? '').matchAll(/“([^“”"\r\n]+)”|"([^“”"\r\n]+)"/gu),
+    match => match[1] ?? match[2]));
+  const [literal] = literals;
+  const reference = literals.size === 1 && literal.trim() && literal.length <= 120
+    ? ` Afterward, the creator can check the wording against “${literal}”.`
+    : ' The creator can check the result against the original Canvas request.';
+  const task = { ...build.tasks[0], instructions: 'Run the configured build on the existing source.' + reference };
+  const card = { title: canvasAssignmentTitle([task]), tasks: [task],
+    goal: 'Make a build you can inspect against the original request.',
+    tradeoff: 'You can try the current version now. Adding a missing feature requires a separate edit.' };
+  const choices = options.map(option => option === build ? card : option);
+  const other = options.find(option => option !== build);
+  const rationale = options[recommendation - 1] === build
+    ? 'Inspect what the existing source produces before deciding what to change.'
+    : other.tasks.every(task => task.action === 'plan')
+      ? 'Decide what to check before spending time on a build of the existing source.'
+      : 'Building the current source alone cannot apply a proposed change.';
+  return proposalReport(recommendation, rationale, choices);
+}
+
 // Keep each alternative tied to one permitted operation even on backends
 // that treat JSON schemas as hints. Reuse the normal proposal validator.
 export function canvasComparison(assignments, action) {
@@ -666,12 +696,16 @@ function validateProposal(assignments, result, role, maxTasks, distinctAssignmen
     });
     if (options[0].title.toLowerCase() === options[1].title.toLowerCase()) throw new Error();
     const rationale = required(result.rationale, 'Recommendation', 320);
-    const recommended = options[result.recommendation - 1];
-    const alternative = options.find(option => option !== recommended);
-    return { status: 'completed',
-      answer: `I recommend ${recommended.title}. ${rationale}\n\nAlso considered ${alternative.title}.`,
-      data: { leadProposal: { recommendation: result.recommendation, rationale, options } } };
+    return proposalReport(result.recommendation, rationale, options);
   } catch {
     throw new Error(`The ${role} did not return two valid mission options with eligible assignments. Start a new review to try again.`);
   }
+}
+
+function proposalReport(recommendation, rationale, options) {
+  const recommended = options[recommendation - 1];
+  const alternative = options.find(option => option !== recommended);
+  return { status: 'completed',
+    answer: `I recommend ${recommended.title}. ${rationale}\n\nAlso considered ${alternative.title}.`,
+    data: { leadProposal: { recommendation, rationale, options } } };
 }
