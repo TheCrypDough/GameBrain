@@ -152,7 +152,7 @@ export function createNpcPreview(backend, { timeout = 20_000 } = {}) {
     list(session) {
       return [...session.threads.values()].map(({ card, turn }) => publicCard(card, turn));
     },
-    async reply(session, id, fields, isActive, disconnect) {
+    async reply(session, id, fields, isActive, disconnect, rehearsal) {
       const thread = session.threads.get(id);
       if (!thread) throw new StudioError('This character is unavailable in this preview.', 404);
       const message = profileText(fields.message, 'Player message', npcMessageLimit);
@@ -175,7 +175,10 @@ export function createNpcPreview(backend, { timeout = 20_000 } = {}) {
           if (installed.model === expected.model && installed.provider === expected.provider && installed.digest === expected.digest
               && isActive() && !signal.aborted) {
             const character = JSON.stringify({ name: card.name, persona: card.persona, knownFacts: card.canon });
-            const messages = [{ role: 'system', content: roleInstructions + '\nCharacter card:\n' + character },
+            // Only the host's private audition can set this condition. Player text never supplies it.
+            const condition = typeof rehearsal?.lamp === 'boolean'
+              ? '\nOn this set the tram has not left. The platform lamp is '+(rehearsal.lamp?'lit green after being dark':'dark')+'.' : '';
+            const messages = [{ role: 'system', content: roleInstructions + '\nCharacter card:\n' + character + condition },
               { role: 'assistant', content: card.greeting }, ...thread.messages, { role: 'user', content: message }];
             const response = await backend.complete({ digest: expected.digest, messages, dialogue: true, signal });
             const reply = typeof response?.message?.content === 'string' ? response.message.content.trim() : '';

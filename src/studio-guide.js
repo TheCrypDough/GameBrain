@@ -80,6 +80,10 @@
     ['Test the handoff', 'Watch the film, then play the scene twice. Skip the opening on your second play. Can you still spot the clue?', '[data-theater]:not([hidden]) [data-begin="play"], [data-edit], [data-changed]'],
     ['Trace the result', 'Compare what changed in the world and what happened later. Ask the scene team for a second opinion on Canvas.', '[data-checks]'],
     ['Keep the final say', 'Use Author review to decide what holds. Explain any exception. An approved take can become a storyboard or a playable download.', '#review']]);
+  if (find('[data-auditions]')) add('Test two characters', [
+    ['Find the listener', 'The light diamond is you. Move near the operator, then back to the middle. Each actor only hears you within the distance you set.', '[data-walk]'],
+    ['Cut a line short', 'Ask for a green light and press Interrupt before the line finishes. The lamp should stay red. Try again, then ring for departure.', '[data-ask-signal="first"]'],
+    ['Change the reading', 'Cast two project characters or save this pair. Choose a different recording for each line. Lose audio tests the written backup.', '[data-cast-fields], [data-cast-crew]']]);
   if (find('[data-film-output]')) add('Review the film', [
     ['Check the handoff', 'Play the reaction shot. Does the audience see a consequence, and does it match the film choice?', '[data-film-frame]:nth-child(3)'],
     ['Make an edit', 'Edit the recording to change pacing. Placing the shots on the storyboard keeps the original directions on version 1.', '[data-place-film] button, [data-film-output] a[href*="/content/recordings"], [data-film-output] a']]);

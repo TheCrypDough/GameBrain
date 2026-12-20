@@ -25,6 +25,7 @@ import { shotRoles } from './shot-direction.mjs';
 import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
 import { editPage } from './edits/page.mjs';
+import { auditionContent } from './auditions/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
 import { harborContent } from './harbor/page.mjs';
 import { planPage } from './production/page.mjs';
@@ -867,12 +868,13 @@ function tourIntro(media) {
         <button class="quiet">${media?'Edit the four shots':'Animate Wick'}</button>
         <button class="quiet" formaction="/studio/tour/signal">Write a playable scene</button>
       </form>
-      <div>
+      <form action="/studio/tour/tram" method="post">
         <span class="tour-kicker">PRODUCTION &nbsp; / &nbsp; AGENTS</span>
         <h2>Meet your crew</h2>
         <p>Find a lead and a specialist. What would you ask each one to change in a scene you just tried?</p>
         <a class="quiet" href="#organization">Explore departments</a>
-      </div>
+        <button class="quiet">Test two characters</button>
+      </form>
     </div>
     <p class="tour-info">Private tour · Each example saves a separate project here.
       Automatic missions are off. Use Guide whenever you get stuck.</p>
@@ -1024,6 +1026,10 @@ function libraryForm(path, hasTitle) {
 
 export function cameraMovesPage(view) {
   return layout('Camera moves',moveEditor(view,e),'studio');
+}
+
+export function characterTestPage(view) {
+  return layout('Character test',auditionContent(view,e),'studio');
 }
 
 export function storyLabPage(view) {
@@ -4752,6 +4758,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/voice/auditions">Voice auditions</a>
         <a class="quiet" href="${path}/characters">Live characters and 3D designs</a>
         <a class="quiet" href="${path}/casting">Casting room</a>
+        <a class="quiet" href="${path}/auditions">Test two characters</a>
         <a class="quiet" href="${path}/content/voice">Voice takes</a>
         ${canRecord ? `<a class="quiet" href="${path}/content/record-voice">Record voice</a>` : ''}
         <a class="quiet" href="${path}/content/sounds">Sound effects</a>
@@ -7856,7 +7863,7 @@ export function charactersPage(project, cards, available) {
     <button class="action">${card ? 'Save character' : 'Create character'}</button></form>`;
   return layout('Live characters', `<div class="hero"><a class="back" href="${base}/team">← Team</a><h1>Live characters</h1>
     <p>Define who the character is, what they know, and what they say when the local model is unavailable.</p>
-    <p><a class="action" href="${base}/casting">Cast a character</a> · Bring a scene idea to the team and try two ways to play it.</p>
+    <p><a class="action" href="${base}/casting">Cast a character</a> · <a class="quiet" href="${base}/auditions">Test two characters</a> · Bring a scene idea to the team and try two ways to play it.</p>
     ${available ? `<a class="quiet" href="${base}#revisions">Choose characters for a revision</a>` :
       '<p class="muted">Enable a local text model and live dialogue on the Studio host to playtest these cards.</p>'}</div>
     <div class="detail-grid studio-grid">

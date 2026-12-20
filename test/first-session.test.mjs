@@ -162,3 +162,19 @@ test('the story tour opens an unsaved rehearsal with no automatic author or crew
   assert.equal(store.storyLab.list(key).length,0);
   assert.equal(store.missions.list(key,4).length,0);
 });
+
+test('the character tour starts one private project without saving a pair or sending dialogue',async t=>{
+  const {enter,send,store}=await sample(t);
+  const url='/studio/tour/tram';
+  assert.equal((await send(url,{})).status,401);
+  await enter();
+  assert.match(await (await send('/studio')).text(),/\/studio\/tour\/tram/);
+  const path=(await send(url,{})).headers.get('location');
+  assert.match(path,/\/auditions$/);
+  assert.equal((await send(url,{})).headers.get('location'),path);
+  assert.match(await (await send(path)).text(),/The last tram/);
+  const p=path.split('/')[3];
+  assert.equal(store.projects().length,1);
+  assert.equal(store.auditions.list(p).length,0);
+  assert.equal(store.missions.list(p,4).length,0);
+});

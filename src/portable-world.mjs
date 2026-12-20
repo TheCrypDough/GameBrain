@@ -8,13 +8,13 @@ import { StudioError } from './studio-fields.mjs';
 // Only the Studio templates and installed vendor modules can be bundled. Project
 // data enters as inert base64 and never participates in module resolution.
 let compiling = false;
-async function playerScript(directory, modules) {
+export async function playerScript(directory, modules, entry='scene.mjs') {
   if (compiling) throw new StudioError('A portable player is compiling. Try again shortly.', 409);
   compiling = true;
   try {
     const code = await new Promise((resolve, reject) => {
       const worker = new Worker(new URL('./portable-world-bundle.mjs', import.meta.url), {
-        workerData: { directory, modules }, execArgv: []
+        workerData: { directory, modules, entry }, execArgv: []
       });
       let result;
       worker.once('message', value => { result = value; });

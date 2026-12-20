@@ -1,5 +1,6 @@
 import { StudioError } from './studio-fields.mjs';
 import { productionReview } from './production/review.mjs';
+import { auditionReview } from './auditions/review.mjs';
 import { beatReview } from './story-lab/review.mjs';
 import { harborReview } from './harbor/review.mjs';
 import { sheetReview } from './frames/review.mjs';
@@ -19,6 +20,20 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  audition:{
+    label:'Character test',
+    reference:'SELECT version FROM actor_pair WHERE project_id=? AND id=?',
+    view:(store,project,id)=>auditionReview(store.auditions.open(project,id))
+  },
+  reading:{
+    label:'Character reading',
+    reference:`SELECT a.version FROM actor_pair a JOIN actor_reading r ON r.pair=a.id
+      WHERE a.project_id=? AND r.id=?`,
+    view(store,project,id){
+      const reading=store.auditions.reading(project,id);
+      return auditionReview(store.auditions.open(project,reading.pairId),reading);
+    }
+  },
   beat:{
     label:'Story lab',
     reference:'SELECT version FROM beat_take WHERE project_id=? AND id=?',

@@ -229,7 +229,7 @@ export function storyLabContent(view,e){
   const p='/studio/projects/'+project.id;
   const initial=blank?null:publicScene(take?.scene||sceneExample);
   return `<div class="sl" data-lab="${e(JSON.stringify(initial))}" data-facts="${e(JSON.stringify(edit?view.sources:[]))}">
-    <nav><a href="${p}">← ${e(project.title)}</a><a href="${p}/bible">Story bible</a><a href="${p}/content/storyboards">Storyboards</a><a href="${p}/canvas">Canvas</a></nav>
+    <nav><a href="${p}">← ${e(project.title)}</a><a href="${p}/bible">Story bible</a><a href="${p}/auditions">Test two characters</a><a href="${p}/content/storyboards">Storyboards</a><a href="${p}/canvas">Canvas</a></nav>
     <div class="sl-between"><div><span class="sl-tag">Story lab · Private</span>
       <h1>${e(take?.scene.title||(blank?'Write a scene':sceneExample.title))}</h1></div>
       <nav><a href="${base}/new">New scene</a>${blank||take?`<a href="${base}">Try the example</a>`:''}

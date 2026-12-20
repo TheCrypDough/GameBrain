@@ -605,3 +605,7 @@ The rehearsal carries the chosen world state into the later payoff. A mechanical
 ### Story lab film
 
 An MP4 made by the Studio host from the author's approved take. It contains the selected route, score, on-screen text and effects. The Library receipt binds the exact approval to a verified video. Placing that video on the original storyboard creates version two and preserves the four placement IDs. The editor measures trims in milliseconds, with each boundary rounded once from the 24 fps source.
+
+### Character test
+
+A two-actor private rehearsal tests a greeting, hearing distance, personal memory, a fallback and two ordered set changes. Both roles can use a saved character and separate Library recordings. A line must finish in range before it can leave a memory or change the set. The optional local reading asks seven fixed questions with independent actor histories and no action privileges. Each reading belongs to an exact pair version. The writer judges the meaning. The offline copy includes reviewed caption lines and cue tones.

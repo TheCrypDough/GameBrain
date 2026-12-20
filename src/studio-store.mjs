@@ -23,6 +23,7 @@ import { attachReference } from './references/review.mjs';
 import { attachEdit } from './edits/review.mjs';
 import { attachStudioWork } from './creative-review.mjs';
 import { recordingEditSchema } from './edits/store.mjs';
+import { auditions,auditionSchema } from './auditions/store.mjs';
 import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
 import { harborSchema,harborWorlds } from './harbor/store.mjs';
 import { productions, productionSchema } from './production/store.mjs';
@@ -287,7 +288,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 121;
+export const studioSchemaVersion = 122;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -444,6 +445,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 118) db.exec(harborSchema);
       if (version <= 119) db.exec(beatSchema);
       if (version <= 120) db.exec(beatFilmSchema);
+      if (version <= 121) db.exec(auditionSchema);
     });
   } catch (error) {
     db.close();
@@ -1064,6 +1066,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     teaserResponses: createTeaserResponses(db, write, content),
     playableFilms,
     npcCards,
+    auditions:auditions(db,write,project,npcCards,content),
     designs,
     portableEngines: { ...createLocalJobStore(db, write, 'portable-engine'), ...portableResults },
     desktopStartupJobs: createLocalJobStore(db, write, 'desktop-startup'),
