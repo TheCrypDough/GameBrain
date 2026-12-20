@@ -152,14 +152,31 @@ upload.addEventListener('change', () => {
 });
 
 if (recorderType && start && stop) {
+  // In the large world player the export controls and engine projects can
+  // span several screens. Keep capture within reach of the game.
+  const stage = !windowCapture && game.closest('.world-stage');
+  let notice;
+  if (stage) {
+    const controls = document.createElement('div'), link = document.createElement('a');
+    controls.className = 'player-capture';
+    notice = document.createElement('span');
+    notice.setAttribute('role', 'status');
+    notice.textContent = 'Player only · Silent · Up to ' + recordingSeconds + ' s';
+    panel.id = 'gameplay-review';
+    link.href = '#gameplay-review';
+    link.textContent = 'Upload or review';
+    controls.append(start, stop, notice, link);
+    stage.insertBefore(controls, game);
+  }
   start.hidden = false;
   start.addEventListener('click', async () => {
     start.disabled = true;
     upload.disabled = true;
     save.disabled = true;
+    if (notice) notice.textContent = 'Choose this tab in the picker.';
     status.textContent = windowCapture ? 'Choose the game window in the browser picker.' : 'Choose this GameBrain tab in the browser picker.';
     try {
-      if (!windowCapture) game.scrollIntoView({ block: 'center' });
+      if (!windowCapture) (stage || game).scrollIntoView({ block: 'center' });
       stream = await navigator.mediaDevices.getDisplayMedia({
         video: { displaySurface: surface, frameRate: { max: 30 } }, audio: false,
         preferCurrentTab: !windowCapture, selfBrowserSurface: windowCapture ? 'exclude' : 'include',
@@ -191,6 +208,8 @@ if (recorderType && start && stop) {
         releaseStream();
         recording = undefined;
         start.disabled = false;
+        start.hidden = false;
+        if (notice) notice.textContent = !failed && chunks.length ? 'Preview ready' : 'Recording stopped';
         stop.hidden = true;
         upload.disabled = false;
         if (failed || !chunks.length) {
@@ -200,11 +219,19 @@ if (recorderType && start && stop) {
         }
         upload.value = '';
         selectClip(new Blob(chunks, { type: 'video/webm' }), 'video/webm');
+        if (stage && document.visibilityState === 'visible') {
+          panel.scrollIntoView({ block: 'start' });
+          if (!preview.hidden) preview.focus({ preventScroll: true });
+        }
       }, { once: true });
       track.addEventListener('ended', finish, { once: true });
       recorder.start(500);
       timer = setTimeout(finish, recordingSeconds * 1000);
       recording = finish;
+      if (notice) {
+        start.hidden = true;
+        notice.textContent = 'Recording · Player only · Silent';
+      }
       stop.hidden = false;
       status.textContent = windowCapture ? 'Recording the game window. Return here to stop and preview.'
         : 'Recording the player. Stop when you have the clip you want.';
@@ -213,6 +240,7 @@ if (recorderType && start && stop) {
       start.disabled = false;
       upload.disabled = false;
       save.disabled = !clip;
+      if (notice) notice.textContent = 'Select this tab to record, or upload a clip.';
       status.textContent = windowCapture ? 'Choose a game window in a browser that supports window capture. You can also upload footage.'
         : 'Recording needs this tab and a browser that can crop it. You can also upload footage.';
     }
