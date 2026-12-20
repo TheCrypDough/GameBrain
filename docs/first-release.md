@@ -4000,3 +4000,21 @@ The native Linux automated proof also applied a proposed JavaScript replacement 
 On a completed Source Review apply task, open **Undo this edit**, give a reason and authorize the draft. The mission shows the applied text, the text to restore and both file digests. The local worker checks the applied file and restores the exact original bytes. If the file has changed, it stops and leaves the newer bytes in place. The undo points back to the original task and Workbench finding, and can supply a new private Vite build. Saved builds and Discover publications keep their own revision history.
 
 The source review tests exercise approval, cross-project access, changed files, repeat execution, deletions, repeated text, UTF-8 byte-order marks and CRLF. The roundtable test rebuilds *Weather Signal* after undo and plays both the restored private source build and the earlier published repair in phone-width Chrome. [Source undo verification](../test/source-review.test.mjs) · [Rebuild and playback verification](../test/roundtable-web.test.mjs)
+
+## Production plan
+
+Open **Production plan** from an idea or project, Canvas or Content Studio. Keep the big idea visible while making one small thing that answers a real question.
+
+Try this private brief.
+
+> Two salvagers return to a flooded observatory in an online RPG for Steam on PC. An AR companion on iOS and Android. A film about the last keeper and a six-second ad for the premiere.
+
+1. Review the suggested pieces. Local word matches suggest starting points in English and can miss context. Edit, reorder or remove them. **Add a piece** works in any language. Use **Custom work** for other media. Each version holds up to 24 pieces. Duplicate a piece to check another platform independently.
+2. Give each piece its own tools, devices and destinations. Enter any engine and build number, including a private engine, or leave them open. A platform name expresses intent. Confirm the installed software, export pipeline, rights and target hardware before committing to delivery.
+3. Open **Direct the first test**. Give the salvagers one valve to turn together. Does the water recede exactly once? Does it stay down if one player disconnects and rejoins? For the film, try a first cut with the valve heard off screen. Keep the full vision when testing either moment.
+4. Save the plan and select a piece. **Prepare a crew question** opens that exact version on Canvas. Try the general exercise, or open **Use my test direction** to inspect and edit the piece’s specific fields. Confirm the actual draft and crew before sending. The default may identify a matching engine specialist. A saved plan or draft never runs work.
+5. Follow the links to existing creative tools. A different medium can have its own **linked project**. The original plan points there and the new project links back. A blank project starts with neutral listing copy. Private text, media, permissions and missions stay with the original. Add a fresh piece to switch a linked project to another medium. Saved versions remain available even if a piece is removed from the next version.
+6. **Record a test** against a specific revision, pinned Library asset or named outside build. Describe the setting, the result and what to protect or change. The log shows the latest report for each milestone and retains earlier reports. A new version starts without test results. A device report or distribution receipt records what the owner saw. Official revision reviews and release decisions still happen separately.
+7. **Give another agent a brief** downloads a local JSON file. **Exercise only** contains the format, version, general exercise, checks and roles. **Include my creative brief** adds the entire vision and the selected piece’s fields, which can mention other work. Inspect the file before sharing. Neither packet bundles project files, test notes, provider settings or messages.
+
+Schema 118 adds production history, piece identities, linked projects and observations to the Studio database. [Production tests](../test/production.test.mjs) exercise the 117 upgrade, retry and conflict handling, cross-project checks, exact evidence, private exports and browser handoff to the team. Real headset, phone, native engine, large-population and store validation require their own evidence.

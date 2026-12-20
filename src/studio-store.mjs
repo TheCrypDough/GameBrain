@@ -23,6 +23,7 @@ import { attachReference } from './references/review.mjs';
 import { attachEdit } from './edits/review.mjs';
 import { attachStudioWork } from './creative-review.mjs';
 import { recordingEditSchema } from './edits/store.mjs';
+import { productions, productionSchema } from './production/store.mjs';
 import { frameSchema } from './frames/store.mjs';
 import { creativeReviewSchema } from './creative-review.mjs';
 import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema } from './project-decisions.mjs';
@@ -284,7 +285,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 117;
+export const studioSchemaVersion = 118;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -437,6 +438,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 114) db.exec(referenceSchema);
       if (version <= 115) db.exec(recordingEditSchema);
       if (version <= 116) db.exec(creativeReviewSchema + frameSchema);
+      if (version <= 117) db.exec(productionSchema);
     });
   } catch (error) {
     db.close();
@@ -723,6 +725,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
+  const production = productions(db,write,{project,studioIdea,insertProject,activeHold});
   const content = createContentStore(db, write, project, storyboards, library, canvas);
   const teaserKits = createTeaserKits(db, write, content);
   const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations, workbench, teaserKits);
@@ -1211,6 +1214,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return write(() => insertProject(input));
     },
     studioIdea,
+    production,
     pairIdea(projectId, { briefId, direction }) {
       return write(() => {
         const idea = studioIdea(projectId);
@@ -1529,6 +1533,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return {
         project: saved,
         idea: studioIdea(id),
+        productionOrigin: production.origin(id),
         workingHistory: canvasVersions.history(id),
         creatorProfileId: creators.byName(saved.creator).id,
         revisions: db.prepare(`

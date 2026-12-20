@@ -846,6 +846,11 @@ function preview(base, { selected, screening, view, track, note, feed, trial, ch
     <h3>${e(referenceFrame.title)} v${referenceFrame.version}</h3>
     <p>${referenceFrame.subject?e(referenceFrame.disclosure):referenceFrame.recording?'The draft includes timing and track choices. Recordings, edit notes and words stay here.':
       'The draft includes reference roles, order and timing. Files, titles and directions stay here.'}</p>
+    ${referenceFrame.direction?`<details data-share-piece><summary>Use my test direction</summary>
+      <label>Review the text for this piece<textarea data-piece-text rows="6">${e(referenceFrame.direction)}</textarea></label>
+      <label><input type="checkbox" data-use-piece> Use this text for the draft</label>
+      <p data-piece-info role="status"></p>
+    </details>`:''}
     <button hidden type="button" class="quiet" data-reference-crew="${e(referenceFrame.crew.join(','))}" data-question="${e(referenceFrame.question)}">${feed.chat?'Draft and choose crew':'Draft a direction note'}</button>
     <p>${referenceFrame.subject?`<a href="${base}${e(referenceFrame.link)}">${e(referenceFrame.reopen)}</a>`:referenceFrame.recording?`<a href="${base}/content/recordings/${referenceFrame.id}#print">Reopen this edit</a>`:
       `<a href="${base}/content/references/${referenceFrame.id}#review">Reopen this set</a>`}</p>
@@ -886,7 +891,7 @@ export function liveCanvasPage(project, settings) {
       <header class="lc-title"><div><a href="${base}">← Project</a> <span> / Private Canvas</span>
         <h1>${e(project.title)}</h1></div>
         <nav aria-label="Studio tools"><a ${open} href="${base}/team">Team</a><a ${open} href="${base}/workbench">Workbench</a>
-          <a ${open} href="${base}/content">Content Studio</a><a ${open} href="${base}/marketing">Marketing</a></nav></header>
+          <a ${open} href="${base}/production">Production plan</a><a ${open} href="${base}/content">Content Studio</a><a ${open} href="${base}/marketing">Marketing</a></nav></header>
       <div class="lc-layout">
         <section id="lc-preview" class="lc-player" aria-label="Revision preview">
           <div class="lc-toolbar">

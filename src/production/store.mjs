@@ -1,0 +1,196 @@
+import { randomUUID } from 'node:crypto';
+import { choice,required,StudioError } from '../studio-fields.mjs';
+import { firstOutput,formats,keys,limits,maxOutputs,mediaFor,stages,suggestOutputs,verdicts,visionLimit } from './plan.mjs';
+import { packet } from './review.mjs';
+
+export const productionSchema=`
+  CREATE TABLE IF NOT EXISTS production_plan (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id),
+    version INTEGER NOT NULL, parent TEXT REFERENCES production_plan(id),
+    vision TEXT NOT NULL, created_at TEXT NOT NULL,
+    UNIQUE(project_id,version)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS production_output (
+    id TEXT PRIMARY KEY, plan_id TEXT NOT NULL REFERENCES production_plan(id),
+    position INTEGER NOT NULL, lineage TEXT NOT NULL,
+    spec TEXT NOT NULL, UNIQUE(plan_id,position), UNIQUE(plan_id,lineage)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS production_project (
+    lineage TEXT PRIMARY KEY, output_id TEXT UNIQUE NOT NULL REFERENCES production_output(id),
+    project_id TEXT UNIQUE NOT NULL REFERENCES project(id)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS production_observation (
+    id TEXT PRIMARY KEY, output_id TEXT NOT NULL REFERENCES production_output(id),
+    note TEXT NOT NULL, evidence TEXT NOT NULL, created_at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS production_tests ON production_observation(output_id,created_at);
+  PRAGMA user_version = 118;
+`;
+
+function shape(data,allowed){
+  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).some(k=>!allowed.includes(k)))
+    throw new StudioError('Check the production fields and try again.');
+}
+function id(value){
+  if(typeof value!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value))
+    throw new StudioError('Choose a saved item.');
+  return value;
+}
+function field(value,key,max,optional=false){
+  if(typeof value!=='string'||!value.isWellFormed()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(value))
+    throw new StudioError('Use plain text for '+key+'.');
+  const clean=value.replace(/\r\n?/gu,'\n').trim();
+  return optional&&!clean?'':required(clean,key,max);
+}
+function normalize(data){
+  shape(data,['id','parent','vision','outputs']);
+  if(!Array.isArray(data.outputs)||!data.outputs.length||data.outputs.length>maxOutputs)
+    throw new StudioError('Keep 1 to '+maxOutputs+' pieces in this plan.');
+  const used=new Set();
+  const outputs=data.outputs.map(row=>{
+    shape(row,['source','kind',...keys]);
+    const source=row.source==null?null:id(row.source);
+    if(source&&used.has(source))throw new StudioError('Give each piece its own starting point.');
+    if(source)used.add(source);
+    const kind=choice(row.kind,formats,'format');
+    const result={...firstOutput(kind),source};
+    for(const key of keys)result[key]=field(row[key],key,limits[key],key!=='name');
+    return result;
+  });
+  return {id:id(data.id),parent:data.parent==null?null:id(data.parent),
+    vision:field(data.vision,'Your idea',visionLimit),outputs};
+}
+const proofs={revision:'Studio revision',asset:'Library version',external:'Outside build or observation'};
+function observation(data){
+  const fields={where:180,label:180,observed:600,keep:300,next:300};
+  shape(data,['id','stage','result','proof',...Object.keys(fields)]);
+  const proof=choice(data.proof,proofs,'source');
+  const note={stage:choice(data.stage,stages,'test'),result:choice(data.result,verdicts,'result'),proof};
+  for(const [key,max] of Object.entries(fields))note[key]=field(data[key],key,max,key==='keep'||(key==='next'&&note.result==='pass'));
+  if(proof!=='external')id(note.label);
+  return {id:id(data.id),note:JSON.stringify(note)};
+}
+const missing=()=>{throw new StudioError('Choose a production in this project.',404)};
+const outdated=()=>{throw new StudioError('This production has changed. Open the latest plan before saving.',409)};
+const selectOutput=`SELECT o.*,p.project_id AS owner,p.version,p.vision,c.project_id AS project,
+  (SELECT note FROM production_observation WHERE output_id=o.id ORDER BY created_at DESC,rowid DESC LIMIT 1) AS last_note
+  FROM production_output o JOIN production_plan p ON p.id=o.plan_id
+  LEFT JOIN production_project c ON c.lineage=o.lineage`;
+function item(row){
+  const latest=JSON.parse(row.last_note);
+  return {id:row.id,plan:row.plan_id,version:row.version,project:row.project,
+    last:latest&&{stage:latest.stage,result:latest.result},...JSON.parse(row.spec)};
+}
+const now=()=>new Date().toISOString();
+
+export function productions(db,write,{project,studioIdea,insertProject,activeHold}){
+  function start(owner){
+    const p=project(owner),idea=studioIdea(owner);
+    const vision=idea?.body||p.description;
+    const outputs=idea?.direction==='interactive'?[firstOutput('interactive')]:suggestOutputs(vision,p.media);
+    return {vision,outputs};
+  }
+  function latestId(owner){
+    return db.prepare('SELECT id FROM production_plan WHERE project_id=? ORDER BY version DESC LIMIT 1').get(owner)?.id??null;
+  }
+  function history(owner){
+    project(owner);
+    return db.prepare(`SELECT p.id,p.version,p.created_at,o.id AS output FROM production_plan p
+      JOIN production_output o ON o.plan_id=p.id AND o.position=0 WHERE p.project_id=? ORDER BY p.version DESC`).all(owner);
+  }
+  function open(owner,plan){
+    const head=db.prepare('SELECT id,version,parent,vision,created_at FROM production_plan WHERE project_id=? AND id=?').get(owner,id(plan));
+    if(!head)missing();
+    const outputs=db.prepare(selectOutput+' WHERE o.plan_id=? ORDER BY position').all(plan).map(item);
+    return {...head,outputs};
+  }
+  function latest(owner){
+    project(owner);
+    const current=latestId(owner);
+    return current?open(owner,current):null;
+  }
+  function row(owner,key){
+    return db.prepare(selectOutput+' WHERE p.project_id=? AND o.id=?').get(owner,id(key))||missing();
+  }
+  function output(owner,key){
+    const notes=db.prepare('SELECT * FROM production_observation WHERE output_id=? ORDER BY created_at DESC,rowid DESC').all(id(key))
+      .map(n=>({id:n.id,...JSON.parse(n.note),evidence:JSON.parse(n.evidence),created:n.created_at}));
+    return {...item(row(owner,key)),notes};
+  }
+  function save(owner,data){
+    const {id:plan,parent,vision,outputs}=normalize(data);
+    return write(()=>{
+      project(owner);
+      const prior=db.prepare('SELECT * FROM production_plan WHERE id=?').get(plan);
+      if(prior){
+        const rows=db.prepare('SELECT spec FROM production_output WHERE plan_id=? ORDER BY position').all(plan);
+        if(prior.project_id!==owner||prior.parent!==parent||prior.vision!==vision||rows.length!==outputs.length||
+           rows.some((r,i)=>r.spec!==JSON.stringify(outputs[i])))outdated();
+        return open(owner,plan);
+      }
+      if(latestId(owner)!==parent)outdated();
+      const version=parent?db.prepare('SELECT version FROM production_plan WHERE id=?').get(parent).version+1:1;
+      db.prepare('INSERT INTO production_plan VALUES (?,?,?,?,?,?)').run(plan,owner,version,parent,vision,now());
+      outputs.forEach((spec,i)=>{
+        const previous=spec.source&&db.prepare(selectOutput+' WHERE o.plan_id=? AND o.id=?').get(parent,spec.source);
+        if(spec.source&&!previous)outdated();
+        if(previous?.project&&mediaFor(spec.kind)!==project(previous.project).media)
+          throw new StudioError('Add a new piece to change the type of a linked project.',409);
+        const key=randomUUID();
+        db.prepare('INSERT INTO production_output VALUES (?,?,?,?,?)').run(key,plan,i,previous?.lineage||key,JSON.stringify(spec));
+      });
+      return open(owner,plan);
+    });
+  }
+  function origin(child){
+    return db.prepare(`SELECT p.project_id AS owner,c.output_id AS output,p.id AS plan,p.version
+      FROM production_project c JOIN production_output o ON o.id=c.output_id
+      JOIN production_plan p ON p.id=o.plan_id WHERE c.project_id=?`).get(child);
+  }
+  function separate(owner,key){
+    return write(()=>{
+      const selected=row(owner,key);
+      if(selected.project)return selected.project;
+      if(selected.plan_id!==latestId(owner))outdated();
+      // Public-facing project fields must never be seeded with private text.
+      const child=insertProject({title:'Untitled project · '+key.slice(0,8),creator:project(owner).creator,
+        media:mediaFor(item(selected).kind),description:'A project in development.'});
+      db.prepare('INSERT INTO production_project VALUES (?,?,?)').run(selected.lineage,key,child);
+      return child;
+    });
+  }
+  const revisionSql=`SELECT v.id,v.project_id AS project,v.label,v.created_at,
+    EXISTS(SELECT 1 FROM listing l JOIN release r ON r.id=l.release_id
+      WHERE r.revision_id=v.id AND r.withdrawn_at IS NULL AND ${activeHold('v.id')} IS NULL) AS listed
+    FROM revision v WHERE v.project_id IN (?,?)`;
+  const assetSql=`SELECT v.id,p.project_id AS project,a.title||' · '||v.label AS label,v.sha256,v.created_at
+    FROM project_library_version p JOIN library_version v ON v.id=p.version_id JOIN library_asset a ON a.id=v.asset_id
+    WHERE p.project_id IN (?,?)`;
+  function sources(owner,key){
+    const related=row(owner,key).project;
+    return {revision:db.prepare(revisionSql+' ORDER BY v.created_at DESC').all(owner,related),
+      asset:db.prepare(assetSql+' ORDER BY v.created_at DESC').all(owner,related)};
+  }
+  function record(owner,key,data){
+    const clean=observation(data);
+    return write(()=>{
+      const selected=row(owner,key);
+      const old=db.prepare('SELECT output_id,note FROM production_observation WHERE id=?').get(clean.id);
+      if(old){
+        if(old.output_id!==key||old.note!==clean.note)outdated();
+        return;
+      }
+      if(selected.plan_id!==latestId(owner))outdated();
+      const {proof,label}=JSON.parse(clean.note);
+      const evidence=proof==='external'?{label}:db.prepare((proof==='revision'?revisionSql:assetSql)+' AND v.id=?')
+        .get(owner,selected.project,label);
+      if(!evidence)throw new StudioError('Choose a revision or asset in this production.',404);
+      db.prepare('INSERT INTO production_observation VALUES (?,?,?,?,?)').run(clean.id,key,clean.note,JSON.stringify(evidence),now());
+    });
+  }
+  return {start,latest,open,history,output,save,separate,origin,record,sources,
+    export(owner,key,includeCreative=false){
+      const selected=row(owner,key);
+      return packet(item(selected),includeCreative===true?selected.vision:undefined);
+    }};
+}

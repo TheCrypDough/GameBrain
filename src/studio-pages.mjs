@@ -25,6 +25,7 @@ import { shotRoles } from './shot-direction.mjs';
 import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
 import { editPage } from './edits/page.mjs';
+import { planPage } from './production/page.mjs';
 import { sheetPage } from './frames/page.mjs';
 import { castCrew } from './cast/crew.mjs';
 import { sceneSummary } from './cast/play-page.mjs';
@@ -1019,6 +1020,10 @@ function libraryForm(path, hasTitle) {
 
 export function cameraMovesPage(view) {
   return layout('Camera moves',moveEditor(view,e),'studio');
+}
+
+export function productionPage(view) {
+  return layout('Production plan',planPage(view,e),'studio');
 }
 
 export function frameSheetPage(view) {
@@ -4541,7 +4546,7 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
         <p>${e(item.reason)}</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
-export function projectPage({ project, idea, creatorProfileId, revisions, workingHistory = [], listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
+export function projectPage({ project, idea, productionOrigin, creatorProfileId, revisions, workingHistory = [], listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckIPA, canCheckPlay, canCheckPlayTesting, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
     editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], publicDialogueConfigured, libraryAssets = [], referenceUses = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured, voice,
@@ -4571,6 +4576,8 @@ export function projectPage({ project, idea, creatorProfileId, revisions, workin
       ${conversation.team ? `<a class="quiet" href="#project-team">${e(conversation.team.title)}</a>` : ''}
       ${conversation.guestReview?.link ?? ''}
       ${idea ? `<a class="quiet" href="${path}/idea">Idea and team</a>` : ''}
+      <a class="quiet" href="${path}/production">Production plan</a>
+      ${productionOrigin?`<a class="quiet" href="/studio/projects/${productionOrigin.owner}/production/${productionOrigin.plan}/${productionOrigin.output}">Original production · v${productionOrigin.version}</a>`:''}
       <a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
       <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/tools">Project tools</a><a class="quiet" href="${path}/workbench">Workbench</a>
       <a class="quiet" href="${path}/marketing">Marketing</a>
@@ -4716,7 +4723,8 @@ export function contentPage(project, cuts, canRecord) {
   return layout('Content Studio', `
     <div class="hero"><a class="back" href="${path}">← ${e(project.title)}</a><h1>Content Studio</h1>
       <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
-      <div class="row"><a class="quiet" href="${storyboardPath(project.id)}">Storyboards</a>
+      <div class="row"><a class="quiet" href="${path}/production">Production plan</a>
+        <a class="quiet" href="${storyboardPath(project.id)}">Storyboards</a>
         <a class="quiet" href="${path}/content/shots">Blender shots</a>
         <a class="quiet" href="${path}/content/moves">Camera moves</a>
         <a class="quiet" href="${path}/content/references">Shot references</a>

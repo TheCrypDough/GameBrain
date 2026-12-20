@@ -110,10 +110,11 @@ import { referenceRoute } from './references/route.mjs';
 import { serveRecordingEdit } from './edits/route.mjs';
 import { editReview } from './edits/review.mjs';
 import { studioWorkReview } from './creative-review.mjs';
+import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createSheetWorker } from './frames/render.mjs';
 import { createTour } from './first-session.mjs';
-import { frameSheetPage } from './studio-pages.mjs';
+import { frameSheetPage, productionPage } from './studio-pages.mjs';
 import { createRecordingEditor } from './edits/render.mjs';
 import { referenceReview } from './references/review.mjs';
 import { cameraReview, checkedFrame } from './moves/review.mjs';
@@ -245,6 +246,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./moves/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./references/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./production/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./frames/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./team-room.css', import.meta.url), 'utf8') + '\n' +
@@ -265,6 +267,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/monitor.js',
+  'production/editor.js','production/plan.mjs',
   'frames/editor.js','frames/spec.mjs','frames/stage.js','frames/key.mjs',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'story-bible.js', 'effect-players.js', 'provider-limits.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
@@ -1871,6 +1874,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return;
         }
         const storyChange = path.match(storyChangeRoute);
+        const productionMatch = path.match(productionRoute);
+        if(productionMatch){
+          back='/studio/projects/'+productionMatch[1]+'/production';
+          return await serveProduction(productionMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
+            render:productionPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
         const sheetMatch = path.match(frameSheetRoute);
         if(sheetMatch){
           back='/studio/projects/'+sheetMatch[1]+'/content/frames';
