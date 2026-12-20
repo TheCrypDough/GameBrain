@@ -34,6 +34,7 @@ import { creativeReviewSchema } from './creative-review.mjs';
 import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
 import { gameCopies,gameCopySchema } from './review-rounds/game-copies.mjs';
+import { playtestTrailers, trailerSchema } from './playtest-trailers/store.mjs';
 import { methodSchema } from './review-rounds/methods.mjs';
 import { rounds,roundSchema } from './review-rounds/store.mjs';
 import { reviewPracticeSchema } from './crew-review/store.mjs';
@@ -297,7 +298,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 130;
+export const studioSchemaVersion = 131;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -463,6 +464,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 127) db.exec(roundSchema);
       if (version <= 128) db.exec(gameCopySchema);
       if (version <= 129) db.exec(methodSchema);
+      if (version <= 130) db.exec(trailerSchema);
     });
   } catch (error) {
     db.close();
@@ -1056,6 +1058,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     moderation: createModerationStore(db, write, release),
     spotlight: createSpotlightStore(db, write, release, spotlightClock),
     workbench,
+    trailers: playtestTrailers(db, write, { project, content, library }),
     rounds:reviewRounds,
     gameCopies:gameCopies(db,write,{rounds:reviewRounds,library,insertRevision,webBuild,npcCards}),
     teamRetests,

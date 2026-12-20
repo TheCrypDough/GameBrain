@@ -9,6 +9,7 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
+import { createGameplayIntake } from '../src/gameplay-footage.mjs';
 import { createSheetWorker } from '../src/frames/render.mjs';
 
 async function sample(t,{tour=true,media=false}={}){
@@ -20,7 +21,7 @@ async function sample(t,{tour=true,media=false}={}){
   const sheetWorker=createSheetWorker({libraryFiles,scratchRoot,encode:media});
   const accessKey=randomUUID();
   const server=createStudioServer({store,accessKey,runner:{},libraryFiles,webBuilds,sheetWorker,
-    environmentScratchRoot:scratchRoot,missionDispatch:false,tour}).listen(0,'127.0.0.1');
+    gameplay:media && createGameplayIntake({libraryFiles,scratchRoot}),environmentScratchRoot:scratchRoot,missionDispatch:false,tour}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{
     const closing=once(server,'close');
@@ -183,3 +184,41 @@ test('the character tour starts one private project without saving a pair or sen
   assert.equal(store.auditions.list(p).length,0);
   assert.equal(store.missions.list(p,4).length,0);
 });
+
+test('record and stop sit beside the private rescue player and the clip opens for review before saving',
+  { skip: !chrome || process.env.GAMEBRAIN_TEST_FFMPEG !== '1', timeout: 60000 }, async t => {
+    const { origin, accessKey, store } = await sample(t, { media: true });
+    const { chromium } = await import('playwright-core');
+    const browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true,
+      args: ['--auto-select-tab-capture-source-by-title=Play Breakwater'] });
+    t.after(() => browser.close());
+    const ui = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+    ui.setDefaultTimeout(12000);
+    await ui.request.post(origin + '/studio/sign-in', { form: { key: accessKey }, headers: { origin } });
+    await ui.goto(origin + '/studio');
+    await ui.getByRole('button', { name: 'Play the rescue' }).click();
+    await ui.frameLocator('iframe.web-player').locator('canvas').first().waitFor();
+    const rec = ui.locator('[data-record]'), stop = ui.locator('[data-stop]');
+    await rec.waitFor();
+    const inView = el => el.evaluate(node => {
+      const { top, bottom } = node.getBoundingClientRect();
+      return top >= 0 && bottom <= innerHeight;
+    });
+    assert.ok(await inView(rec));
+    await ui.bringToFront();
+    await rec.click();
+    await stop.waitFor();
+    assert.ok(await inView(stop));
+    const game = ui.locator('iframe.web-player');
+    assert.ok(await inView(game));
+    await ui.waitForTimeout(1200);
+    await stop.click();
+    await ui.locator('.footage-preview').waitFor();
+    assert.ok(await inView(ui.locator('[data-gameplay-footage] [data-save]')));
+    const [, , , p, , r] = new URL(ui.url()).pathname.split('/');
+    assert.equal(store.library.gameplayFootage(p, r).length, 0);
+    await ui.locator('[data-gameplay-footage] [data-save]').click();
+    await ui.getByRole('link', { name: 'Make a trailer' }).waitFor();
+    assert.equal(store.library.gameplayFootage(p, r).length, 1);
+    assert.equal(store.catalog().length, 0);
+  });

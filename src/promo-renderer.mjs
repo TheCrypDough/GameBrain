@@ -62,15 +62,15 @@ export function framePromo(plan, w, h) {
   }
 }
 
-async function pictureGraph(dir, plan, format, frames) {
+export async function pictureGraph(dir, plan, format, frames, prepared = false) {
   const [w, h] = promoSizes[format];
   const { open, close } = promoCards;
   const length = Math.round(frames * 1000 / frameRate);
   const accent = '0x' + promoColors[plan.palette];
   const rise = seconds(open), fall = seconds(open + length);
   const front = `lt(t,${rise})`, back = `gte(t,${fall})`;
-  const cards = [`[0:v]setpts=PTS-STARTPTS,fps=${frameRate},tpad=stop_mode=clone:stop=3,trim=end_frame=${frames},setpts=PTS-STARTPTS`];
-  cards.push(framePromo(plan, w, h));
+  const cards = prepared ? ['[picture]setpts=PTS-STARTPTS'] : [`[0:v]setpts=PTS-STARTPTS,fps=${frameRate},tpad=stop_mode=clone:stop=3,trim=end_frame=${frames},setpts=PTS-STARTPTS`];
+  if (!prepared) cards.push(framePromo(plan, w, h));
   cards.push(`tpad=start_mode=clone:stop_mode=clone:start=${open * frameRate / 1000}:stop=${close * frameRate / 1000},setpts=N/(30*TB)`);
   const both = `${front}+${back}`;
   const x = Math.round(w * 0.085), width = w - 2 * x;

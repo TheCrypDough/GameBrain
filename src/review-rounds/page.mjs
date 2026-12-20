@@ -55,7 +55,7 @@ function preview(s,base,e,inline=true) {
     <nav class="rc-buttons">
     ${s.kind==='web'?`<a class="quiet" href="${path}/play" target="_blank" rel="noopener">Play version ↗</a>
       <a href="${path}/gameplay">Gameplay footage</a>`:s.kind==='clip'?
-        `<a href="${assetLink(s)}#version-${s.version}">Recording in Library</a>`:
+        `<a href="${assetLink(s)}#version-${s.version}">Recording in Library</a> · <a href="${base}/playtest-trailers/new/${s.version}">Make a trailer</a>`:
         `<a class="quiet" href="${path}/preview" target="_blank" rel="noopener">Watch version ↗</a>`}
     <a href="${base}/canvas?revision=${s.revision}">Open Canvas</a></nav>
     <p class="rc-meta">${s.kind==='web'?'Manifest':'File'} · SHA-256 <code title="${s.sha}">${s.sha.slice(0,12)}</code></p>

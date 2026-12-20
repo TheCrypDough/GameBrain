@@ -21,6 +21,23 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  trailer:{
+    label:'Playtest trailer',
+    reference:'SELECT 1 AS version FROM playtest_trailer WHERE project_id=? AND id=?',
+    view(store,p,id){
+      const {plan}=store.trailers.open(p,id);
+      const assembly=['01 Opening · 48 frames','02 Gameplay · '+plan.frames+' frames','03 Invitation · 66 frames'];
+      const cut=plan.insert;
+      const picture=cut?'Cut away for '+cut.length+' frames at gameplay frame '+cut.at+'.':'Uninterrupted gameplay.';
+      const sound='Backing track · '+plan.sound+(plan.voice?' with voice.':' without voice.');
+      const words=plan.captions?plan.captions.cues.length+(plan.burn?' printed cues.':' optional cues.'):'No captions.';
+      return {title:'Playtest trailer',version:1,assembly,
+        question:`Private ${plan.format} trailer at 30 fps.\n${assembly.join('\n')}\n${picture} ${sound} ${words}\nTrailer and Shorts Producer, choose one timing change to test. Cutaway and Sequence Planner, say how to protect the decisive action. Audio Mixer, set one listening check. Accessibility QA Specialist, propose a phone test with sound off. You have timing alone. Do not claim to have seen or heard the recording.`,
+        crew:['trailer-and-shorts-producer','cutaway-and-sequence-planner','audio-mixer','accessibility-qa-specialist'],
+        link:'/playtest-trailers/'+id,reopen:'Open trailer plan',
+        disclosure:'Only format, timing, audio choices and caption count enter the proposed question. The copy, captions, filenames and media stay out.'};
+    }
+  },
   clip:{
     label:'Launch clip',
     reference:'SELECT version FROM motion_board WHERE project_id=? AND id=?',

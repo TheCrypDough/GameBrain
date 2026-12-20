@@ -645,3 +645,7 @@ After a revision round is ready, an owner can approve one precise gameplay edit.
 ### Specialist method trial
 
 A creator can propose a reusable technique from a successful revision round, try it with the same specialist on different original work and keep a plain text guide only after a second successful round. Creating the second plan binds it to the exact method before a new revision is made. Only the intentionally submitted method and role are offered to another project. Saving, assigning and submitting work to a model are distinct decisions. The trial supports both standalone film and playable work. The creator judges originality, the use of the method and the result.
+
+### Playtest trailer
+
+A private, repeatable edit of gameplay tied to the project and recorded revision. Gameplay and cutaway timing are decisions on a 30 fps clock. A cutaway replaces only picture. Voice and caption cues start on the selected gameplay clock. The rendered file and optional timed track share the approved plan. A specialist question, rendering, saving an announcement and publishing it are separate actions.

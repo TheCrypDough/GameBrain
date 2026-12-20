@@ -68,6 +68,8 @@ Then [brief two leads](first-release.md#brief-two-leads) using one thing you saw
 
 To try a hands-on improvement, use [Revision rounds](first-release.md#revision-rounds) in Workbench. Pick a strength you want to keep. Make a separate version, try the same actions on both and compare what happened before choosing a favorite.
 
+With `--media`, turn a private [playtest into a trailer](first-release.md#make-a-playtest-trailer). Record one decisive moment or upload a short clip. Try a hook, a cutaway and the local score. Review the trailer team’s draft question and download the result. Keep it private.
+
 ## What exists and what we’re working toward
 
 The current studio includes private projects, Canvas discussions, a [department and specialist directory](specialist-roster.md), mission review, reusable Library assets, storyboards, 3D camera rehearsals, recording edits, playable builds, revision checks, release preparation and a discovery catalog. Read the [production walkthroughs](first-release.md) to see which steps require local tools, approved workers or external services.

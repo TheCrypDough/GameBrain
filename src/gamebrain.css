@@ -1294,6 +1294,10 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
   body:has(.world-player) .header-inner { min-height: 56px; gap: 8px; font-size: .85rem; }
   body:has(.world-player) .header-inner nav { gap: 10px; }
 }
+.player-capture { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1rem; margin-top: .55rem; font-size: .88rem; }
+.player-capture [hidden] { display: none; }
+.player-capture span { color: var(--muted); }
+.player-capture [data-stop] { color: var(--danger); border-color: currentColor; }
 .gameplay-tools { margin-bottom: 18px; }
 .gameplay-tools [hidden] { display: none; }
 .gameplay-tools .row { align-items: end; }

@@ -92,6 +92,13 @@
     ['Find the listener', 'The light diamond is you. Move near the operator, then back to the middle. Each actor only hears you within the distance you set.', '[data-walk]'],
     ['Cut a line short', 'Ask for a green light and press Interrupt before the line finishes. The lamp should stay red. Try again, then ring for departure.', '[data-ask-signal="first"]'],
     ['Change the reading', 'Cast two project characters or save this pair. Choose a different recording for each line. Lose audio tests the written backup.', '[data-cast-fields], [data-cast-crew]']]);
+  if (find('[data-trailer-edit]')) add('Cut a trailer', [
+    ['Find the action', 'Play to the moment just before the decision. Set the start, find the result and set the end. Check both with Play range.', '.pt-monitor'],
+    ['Make one promise', 'Write a question the footage can answer. Choose Hook beside Play to see the card. Use an invitation that works today.', '.pt-edit'],
+    ['Check the sound', 'Most browser playtests are silent. Try a score, then use a short voice take. Type one line for the whole range or give each cue a time.', '[name=sound]']]);
+  else if (find('[data-trailer]')) add('Finish the trailer', [
+    ['Keep the action clear', 'Check the invitation, treatment of sound and total length. A second shot should leave the key move visible.', '.pt-list'],
+    ['Share deliberately', 'The MP4 stays private in Library. Preview it in an announcement and check which captions will appear before you publish.', '#watch']]);
   if (find('[data-film-output]')) add('Review the film', [
     ['Check the handoff', 'Play the reaction shot. Does the audience see a consequence, and does it match the film choice?', '[data-film-frame]:nth-child(3)'],
     ['Make an edit', 'Edit the recording to change pacing. Placing the shots on the storyboard keeps the original directions on version 1.', '[data-place-film] button, [data-film-output] a[href*="/content/recordings"], [data-film-output] a']]);

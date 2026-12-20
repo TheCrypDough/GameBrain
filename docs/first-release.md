@@ -3441,6 +3441,19 @@ The private browser player records the current tab through Chromium Region Captu
 
 On December 5, 2026, a local Windows Chrome test used real tab capture and changed the relay's state while recording. Native FFmpeg decoded the cropped game's colors before and after the action. At 390 CSS pixels a separate browser session uploaded an MP4 for a native revision and retained its audio. The recording and uploaded clip then supplied both sides of an approved comparison render. Tests cover sign-in, origin checks, project isolation, malformed and overlong clips, duplicate uploads and temporary file cleanup. Physical phone and native Omarchy desktop capture remain open. [Gameplay footage tests](../test/gameplay-footage.test.mjs) · [Chrome Region Capture](https://developer.chrome.com/docs/web-platform/region-capture)
 
+#### Make a playtest trailer
+
+In the [private tour](agent-quickstart.md) use `npm run tour -- --media`. A regular Studio host needs `GAMEBRAIN_LOCAL_FFMPEG=1`, FFmpeg with libx264 and drawtext, ffprobe and a readable local font. The same `GAMEBRAIN_COMPARISON_FONT` setting works for trailers and comparisons.
+
+1. Open a game revision. In Chromium choose **Record gameplay**, share just the player tab and stop after a clear outcome. Alternatively, upload an MP4 or WebM from your engine in **Gameplay footage**. Use up to 30 seconds and 32 MiB. Save to Library, then choose **Make a trailer**. The recording in a [revision round](#revision-rounds) has the same link.
+2. Use **Set start here** before a decision and **Set end here** after the result. Test **Play range**. Give the opening one concrete question and the closing one honest invitation. Try a wide, vertical or square frame. Hook and Invite are rough card previews.
+3. The browser capture is silent. Choose the built-in score, an uploaded recording’s game sound or no backing. Add a pinned WAV or MP3 voice take and a second video if useful. The voice starts with gameplay. The center-cropped cutaway covers picture only. The game clock continues.
+4. Type one line of captions or paste timed WebVTT cues relative to your selection. If you choose **Separate track**, carry the VTT alongside the MP4. Studio shifts cues past the 1.6-second opening and preserves the final 2.2-second invitation.
+5. **Review trailer plan** keeps a private draft. **Ask the trailer team** prepares a Canvas question about timing, sound choices and caption count for the Trailer and Shorts Producer, Cutaway and Sequence Planner, Audio Mixer and Accessibility QA Specialist. Inspect the question, people and provider before submitting. No one has watched the clip for you.
+6. Confirm a local render. Watch on mute and with audio, download the files or **Edit a copy**. The original stays pinned. Opening the announcement previews this version and track. Saving a public pitch and publishing it are separate actions. Check all media rights and claims before sharing.
+
+[Tests](../test/playtest-trailer.test.mjs) check the exact replacement frames, mix timing, empty audio, a changed file, cross-project access, private review and captions through publication and withdrawal in an isolated Studio. Physical devices still need a session.
+
 #### Record a playtest
 
 Configure `GAMEBRAIN_BROWSER_EXECUTABLE` and `GAMEBRAIN_LOCAL_FFMPEG=1` with FFmpeg and ffprobe on the host. In **Start a game**, leave the phone test on and choose **Save a clip of the passing playtest**. The Browser Playtest Specialist captures only the isolated game view. The microphone, desktop and other tabs stay outside the recording. This option is off by default.
