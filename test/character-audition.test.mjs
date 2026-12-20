@@ -434,6 +434,11 @@ test('an offline rehearsal keeps only the approved caption lines and works with 
   assert.doesNotMatch(html,/PRIVATE|Token 56|color do I need|<img |\/studio\/library|Finch-27/);
   assert.ok(!html.includes(p)&&!html.includes(take.id));
   assert.match(html,/Content-Security-Policy/);
+  const {createHash}=await import('node:crypto');
+  const normalized=html.replace(/\r\n?/g,'\n');
+  const script=normalized.match(/<script>([\s\S]+)<\/script>/)[1];
+  const integrity=createHash('sha256').update(script).digest('base64');
+  assert.ok(html.includes(`script-src 'sha256-${integrity}'`));
   lab.save(p,form({parent:take.id}));
   assert.equal((await send(path,consent)).status,409);
   if(!chrome)return;
@@ -442,7 +447,7 @@ test('an offline rehearsal keeps only the approved caption lines and works with 
   const {pathToFileURL}=await import('node:url');
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
   const file=join(dir,'read.html');
-  await writeFile(file,html);
+  await writeFile(file,normalized.replaceAll('\n','\r\n'));
   const {chromium}=await import('playwright-core');
   const b=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
   t.after(()=>b.close());

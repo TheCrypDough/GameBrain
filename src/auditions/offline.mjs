@@ -14,9 +14,10 @@ export async function tramFile(source){
     pair[r]={name,greeting,fallback};
   }
   const directory=fileURLToPath(new URL('.',import.meta.url));
-  const code=await playerScript(directory,['client.mjs','rules.mjs','playback.mjs'],'client.mjs');
+  // HTML parsing normalizes newlines before the browser checks the script.
+  const code=(await playerScript(directory,['client.mjs','rules.mjs','playback.mjs'],'client.mjs')).replace(/\r\n?/g,'\n');
   const hash=createHash('sha256').update(code).digest('base64');
-  const css=await readFile(new URL('auditions.css',import.meta.url),'utf8');
+  const css=(await readFile(new URL('auditions.css',import.meta.url),'utf8')).replace(/\r\n?/g,'\n');
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
