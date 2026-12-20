@@ -19,7 +19,7 @@
   launch.type = 'button';
   launch.className = 'gb-coach';
   launch.setAttribute('aria-haspopup', 'dialog');
-  launch.setAttribute('aria-label', 'Open Studio guide');
+  launch.setAttribute('aria-label',path==='/studio/sign-in'?'Studio sign-in guide':'Open Studio guide');
   launch.innerHTML = `<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
     <circle cx="12" cy="12" r="9.5"/><path d="m16 8-2.4 5.6L8 16l2.4-5.6z"/></svg><span>Guide</span>`;
   const panel = document.createElement('dialog');

@@ -29,7 +29,8 @@ if(form){
     describe();
     notice.textContent='Draft changed. Choose Try changes to update the rehearsal.';
   });
-  form.querySelector('[data-preview]').onclick=()=>{
+  const tryChanges=form.querySelector('[data-preview]');
+  tryChanges.onclick=()=>{
     if(!form.reportValidity())return;
     const data=new FormData(form);
     const scene=Object.fromEntries(Object.entries(sceneFields).map(([key,[,type]])=>
@@ -40,4 +41,5 @@ if(form){
     notice.textContent='Rehearsing unsaved changes. '+checks.warnings.join(' ');
     theater.scrollIntoView({block:'start'});
   };
+  tryChanges.disabled=false;
 }

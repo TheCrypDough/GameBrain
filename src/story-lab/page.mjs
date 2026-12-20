@@ -74,7 +74,7 @@ function editor(view,e){
       <div class="sl-pair">${fields('reveal handoff reaction payoff')}</div>
     </details>
     <p class="sl-issue" role="status" data-draft-note></p>
-    <div class="sl-actions"><button type="button" class="quiet" data-preview>Try changes</button>
+    <div class="sl-actions"><button type="button" disabled class="quiet" data-preview>Try changes</button>
       <button type="submit" class="action" data-save-take>${take?'Save another take':'Save proposal'}</button></div>
     <p>Saved takes stay private. No story fact or release changes here.</p>
   </form>`;
