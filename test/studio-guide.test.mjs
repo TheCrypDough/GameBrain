@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
+import { liveCanvasFeed } from '../src/live-canvas-page.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 
@@ -113,5 +114,28 @@ test('local teaching respects drafts, keyboard focus, small screens and subscrip
       await page.keyboard.press('Escape');
       await note.fill('');
     }
+    // Simulate the observed Editor response in an isolated, narrow Canvas.
+    await page.setViewportSize({width: 320, height: 690});
+    await page.evaluate(() => localStorage.removeItem('gamebrain.guide.v1'));
+    const recent = [{id: 'check', kind: 'handoff', author: 'Editor',
+      created_at: '2026-12-20T12:00:00Z', body: 'Sound cue enters at frame 45 (0:09), timed with hand movement.'}];
+    const {posts} = liveCanvasFeed('studio', {recent}, [], {});
+    await page.route('**/canvas/feed*', async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      await route.fulfill({response, json: {...data, posts}});
+    });
+    await visit(projects[0] + '/canvas');
+    await page.locator('[data-posts]').evaluate((node, html) => { node.innerHTML = html; }, posts);
+    await page.locator('.lc-frame-check summary').click();
+    assert.ok(await page.locator('.lc-frame-check').evaluate(node => node.clientWidth >= node.scrollWidth));
+    await page.waitForFunction(() => {
+      const guide = document.querySelector('.gb-coach').getBoundingClientRect();
+      const controls = document.querySelectorAll('.lc-frame-check table, [data-compose] a, #lc-text');
+      return [...controls].every(el => {
+        const box = el.getBoundingClientRect();
+        return box.left >= guide.right || box.right <= guide.left || box.top >= guide.bottom || box.bottom <= guide.top;
+      });
+    });
     assert.deepEqual(failures, []);
   });
