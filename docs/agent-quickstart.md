@@ -75,3 +75,5 @@ The current studio includes private projects, Canvas discussions, a [department 
 The goal is a single game and film studio for any engine, platform, style or scale. That includes PC, Steam, phones, consoles, AR, large online worlds, cinematic stories and advertising. An engine export is one step. A native launch, real-device performance, online capacity and a store release each need their own evidence. [Studio direction](studio-direction.md) explains how the teams should work and how the filmmaking tools fit together.
 
 If you are testing for the team, send the commit, operating system, browser, the first action you expected, what actually happened and a short reproduction. Note the point where an explanation helped or a control got in the way. Omit credentials and personal project material.
+
+For a hands-on build in the tour, [change one rescue setting](first-release.md#build-and-test-a-copy). Show both playable versions and explain what the automated pilots measured. Let the person playing make the final call.

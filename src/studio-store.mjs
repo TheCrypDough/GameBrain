@@ -33,6 +33,7 @@ import { frameSchema } from './frames/store.mjs';
 import { creativeReviewSchema } from './creative-review.mjs';
 import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
+import { gameCopies,gameCopySchema } from './review-rounds/game-copies.mjs';
 import { rounds,roundSchema } from './review-rounds/store.mjs';
 import { reviewPracticeSchema } from './crew-review/store.mjs';
 import { leadBriefSchema } from './responsibilities/leads.mjs';
@@ -295,7 +296,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 128;
+export const studioSchemaVersion = 129;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -459,6 +460,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 125) db.exec(leadBriefSchema);
       if (version <= 126) db.exec(reviewPracticeSchema);
       if (version <= 127) db.exec(roundSchema);
+      if (version <= 128) db.exec(gameCopySchema);
     });
   } catch (error) {
     db.close();
@@ -732,6 +734,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const browserBuilds = createBrowserBuildStore(db);
   const comparisons = createComparisonStore(db, write, project, revision, insertRevision);
   const workbench = createWorkbenchStore(db, write, project, revision, browserQa, canvas);
+  const reviewRounds=rounds(db,write,{project,workbench,comparisons});
   const artDirection = createArtDirectionStore(db, write, project);
   const releaseCovers = createReleaseCoverStore(db, write, revision);
   const gameDesign = createGameDesignStore(db, write, project);
@@ -1051,7 +1054,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     moderation: createModerationStore(db, write, release),
     spotlight: createSpotlightStore(db, write, release, spotlightClock),
     workbench,
-    rounds:rounds(db,write,{project,workbench,comparisons}),
+    rounds:reviewRounds,
+    gameCopies:gameCopies(db,write,{rounds:reviewRounds,library,insertRevision,webBuild,npcCards}),
     teamRetests,
     godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...godotBuilds },
     ollamaJobs: createLocalJobStore(db, write, 'ollama'),

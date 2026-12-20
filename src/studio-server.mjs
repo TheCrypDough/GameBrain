@@ -1931,7 +1931,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back=path;
           return await serveRound(reviewRound,{request,response,store,formData,page,redirect,
             query:url.searchParams,render:reviewRoundPage,dictate:enableDictation,
-            tools:{webBuilds,libraryFiles,reviewMedia,workbenchFiles,
+            tools:{webBuilds,libraryFiles,reviewMedia,workbenchFiles,scratchRoot:environmentScratchRoot,
               screening(revision,build){return prepareScreening(revision,build,origin,session).src},
               check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);

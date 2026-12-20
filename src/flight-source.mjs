@@ -163,10 +163,11 @@ export async function cameraExport(build, webBuilds, fields) {
 
 // Callers check the entire manifest with webBuilds.verify before reading inputs.
 // A saved game can be rehearsed without the creator's current Library pins.
-export async function flightInputs(build, webBuilds, { timeline, map = false } = {}) {
+export async function flightInputs(build, webBuilds, { timeline, map = false, manifest = false } = {}) {
   if (!hasFlightCourse(build)) throw mismatch();
   const { provenance } = build;
   const names = provenance.files[alternate] ? [route, alternate] : [route];
+  if (manifest) names.push('environment-build.json');
   if (!timeline) {
     names.push('environment.json');
     if (provenance.files['geography.json']) names.push('geography.json');

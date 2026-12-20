@@ -1,3 +1,4 @@
+import { pickupSettings } from './rescue-rules.mjs';
 import { coordinates } from './rescue-rehearsal.mjs';
 
 const select = (values, current, unit = '') => values.map(value =>
@@ -39,9 +40,9 @@ function editor(rules, { path, fingerprint, draftLabel, configured }, e) {
       </div>
       <div><h2>Tune the pickup</h2><p>Stay inside the radius at or below the chosen speed for the entire hold.</p>
         <div class="rescue-thresholds">
-          <label>Radius<select aria-label="Radius" name="radius">${select([3, 4, 5, 6, 7, 8, 9], rules.pickupRadius, ' m')}</select></label>
-          <label>Max speed<select aria-label="Max speed" name="speed">${select([1,1.5,2,2.5,3,3.5,4,4.5,5], rules.pickupSpeed, ' m/s')}</select></label>
-          <label>Hold<select aria-label="Hold" name="hold">${select([.25,.45,.75,1,1.5,2], rules.alongsideSeconds, ' s')}</select></label>
+          <label>Radius<select aria-label="Radius" name="radius">${select(pickupSettings.pickupRadius, rules.pickupRadius, ' m')}</select></label>
+          <label>Max speed<select aria-label="Max speed" name="speed">${select(pickupSettings.pickupSpeed, rules.pickupSpeed, ' m/s')}</select></label>
+          <label>Hold<select aria-label="Hold" name="hold">${select(pickupSettings.alongsideSeconds, rules.alongsideSeconds, ' s')}</select></label>
         </div>
         <button class="action" name="operation" value="preview">Test changes</button>
         <p data-dirty role="status">Testing leaves this revision unchanged.</p>

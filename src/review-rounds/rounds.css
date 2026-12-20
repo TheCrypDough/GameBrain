@@ -38,3 +38,10 @@
 .rr-desk [data-rr-screen] iframe { width:100%; aspect-ratio:16/9; min-height:min(370px,66vh); max-height:72vh; }
 .rr-desk .rr-retest,.rr-desk .rr-versions { grid-template-columns:repeat(2,minmax(0,1fr)); }
 @media(max-width:800px) { .rr-desk .rr-retest,.rr-desk .rr-versions { grid-template-columns:minmax(0,1fr); } }
+
+.rr-desk .rr-copy-result,.rr-desk .rr-copy-action { margin:20px 0; padding:16px 0; border-block:1px solid var(--rule); }
+.rr-desk .rr-copy-result h3 { font-size:1.13rem; margin:4px 0; }
+.rr-desk .rr-build h2 { font-size:clamp(1.3rem,2vw,1.7rem); line-height:1.35; }
+.rr-desk .rr-pilots { display:grid; gap:16px; padding:0; list-style:none; grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr)); }
+.rr-desk .rr-pilots span { display:block; font-variant-numeric:tabular-nums; }
+.rr-desk .rr-copy-action a { display:inline-flex; text-align:center; max-width:100%; white-space:normal; }

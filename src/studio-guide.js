@@ -150,6 +150,9 @@
     ['Check the handoff', 'Look at saved work before retiring a client. If a request is waiting on an unavailable model, inspect that mission. Changing the team cannot redirect a queued request.', '#saved-model-work summary, #assignments']]);
   else if (find('.idea-form textarea[name=brief]')) add(film ? 'Outline a short film' : 'Describe a playable idea', [film ? movie : game, audience,
     film ? ['Rehearse a cut', 'If the two-shot example is available, use it to compare timing before bringing in your own footage. Saving creates a private project.', 'button[value=rehearse]'] : firstRun]);
+  else if (find('.rr-build')) add('One adjustment', [
+    ['Read the result', 'Which steering style struggled? Check the original runs. Pick a setting that could help without changing the route.', '.rr-anchor'],
+    ['Test your idea', 'Name the copy and check the units. The host builds one private game, verifies it and runs the simulated pilots. Play it before deciding if it is better.', '.rr-next']]);
   else if (find('.rr-desk')) add('Test one improvement', [
     ['Keep the original', 'Pick a build, a video or a recording from another engine. Find one thing worth keeping before listing the problems. A request is a private note.', '.rr-anchor, .rr-versions, .rr-desk h1'],
     ['Choose one change', 'Use a saved screenshot or describe how to repeat a problem. Choose one fix and ask how you could tell if it worked. Marking a request ready leaves execution to you.', '.rr-start, .rr-next, .rr-retest, .rr-desk h1'],
