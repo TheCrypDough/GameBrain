@@ -106,9 +106,11 @@ import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAs
 import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
 import { moveRoute } from './moves/route.mjs';
+import { referenceRoute } from './references/route.mjs';
+import { referenceReview } from './references/review.mjs';
 import { cameraReview, checkedFrame } from './moves/review.mjs';
 import { createMoveExporter } from './moves/export.mjs';
-import { cameraMovesPage } from './studio-pages.mjs';
+import { cameraMovesPage,shotReferencesPage } from './studio-pages.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
@@ -233,6 +235,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   wardrobeCss + '\n' + listeningStyle + '\n' + iconStyle + '\n' + auditionStyle + '\n' + shotPageStyle + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./moves/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./references/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./team-room.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./screen-practice.css', import.meta.url), 'utf8') + '\n' +
@@ -250,6 +253,7 @@ const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', 
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
+  'references/editor.js','references/plan.mjs',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'story-bible.js', 'effect-players.js', 'provider-limits.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
@@ -292,6 +296,7 @@ const studioModules = new Map([
 ]);
 const uuid = '[a-f0-9-]{36}';
 const cameraMoveRoute = new RegExp(`^/studio/projects/(${uuid})/content/moves(?:/(${uuid})(?:/(share|remove|reuse|pin|path[.]json))?)?$`);
+const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
 const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/scene-discussion$`);
@@ -1841,6 +1846,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return;
         }
         const storyChange = path.match(storyChangeRoute);
+        const references = path.match(shotReferenceRoute);
+        if (references) {
+          back='/studio/projects/'+references[1]+'/content/references';
+          return await referenceRoute(references,{store,libraryFiles,request,response,query:url.searchParams,formData,redirect,page,
+            render:shotReferencesPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
+            }});
+        }
         const cameraMove = path.match(cameraMoveRoute);
         if (cameraMove) {
           back='/studio/projects/'+cameraMove[1]+'/content/moves';
@@ -2514,7 +2527,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (canvasTarget) {
           const [, projectId, operation] = canvasTarget;
           const project = store.project(projectId);
-          let cameraFrame;
+          let cameraFrame,referenceFrame;
+          if(url.searchParams.has('referenceSet')){
+            if(method!=='GET'||operation||url.searchParams.size!==1)
+              throw new StudioError('Review one reference set at a time.');
+            referenceFrame=referenceReview(store.references.open(projectId,url.searchParams.get('referenceSet')),project.media==='game');
+          }
           if(url.searchParams.has('cameraMove')){
             if(method!=='GET'||operation||url.searchParams.size!==2||!url.searchParams.has('frame'))
               throw new StudioError('Open one saved camera frame at a time.');
@@ -2710,6 +2728,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && !operation) {
             const fields = await formData(request);
             let camera;
+            const { referenceSet }=fields;
+            if(referenceSet!==undefined){
+              if(!studioId.test(referenceSet)||['cameraMove','cameraFrame','crewKey','checkInTask','revisionId','source','clipId','positionMs','standalone','route','manifest']
+                  .some(key=>fields[key]!==undefined))throw new StudioError('Choose one reference set for your question.');
+              store.references.open(projectId,referenceSet);
+            }
             if (fields.cameraMove !== undefined || fields.cameraFrame !== undefined) {
               if (!studioId.test(fields.cameraMove) || fields.cameraFrame === undefined ||
                   ['crewKey','checkInTask','revisionId','source','clipId','positionMs','standalone','route','manifest'].some(key=>fields[key]!==undefined))
@@ -2764,7 +2788,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (fields.suggestCrew !== undefined && (fields.suggestCrew !== 'yes' || fields.askTeam !== 'yes' ||
                 fields['role-project-lead'] !== 'yes' || Object.keys(fields).some(name=>![
-                  'id','brief','askTeam','suggestCrew','role-project-lead','model-project-lead','scopeId','revisionId','source','clipId','positionMs','cameraMove','cameraFrame'
+                  'id','brief','askTeam','suggestCrew','role-project-lead','model-project-lead','scopeId','revisionId','source','clipId','positionMs','cameraMove','cameraFrame','referenceSet'
                 ].includes(name)))) {
               throw new StudioError('Ask the Project Lead to suggest a crew for this brief.');
             }
@@ -2777,7 +2801,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                   (!fields.revisionId && (fields.source || fields.clipId || fields.positionMs))) {
                 throw new StudioError('Choose a team question or a new brief.');
               }
-              const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo, camera,
+              const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo, camera, referenceSet,
                 teamReceipt: reviewedTeam(fields),
                 question: fields.brief, requestId: fields.id, view: fields.revisionId ? fields : undefined,
                 suggestCrew: fields.suggestCrew === 'yes', handoffLead: fields.handoffLead, watchPlay: fields.watchPlay && {
@@ -2790,7 +2814,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `${back}/missions/${question.id}`);
             }
             const standalone = project.media === 'game' && fields.standalone === 'yes';
-            const id = store.postBrief(projectId, fields, !standalone && fields.revisionId ? fields : undefined, undefined, {camera});
+            const id = store.postBrief(projectId, fields, !standalone && fields.revisionId ? fields : undefined, undefined, {camera,referenceSet});
             if (request.headers.accept === 'application/json') {
               const revise = !standalone && fields.revisionId && project.media === 'game' && ['web', 'clip'].includes(fields.source) &&
                 editablePrototype(store.revisionWebBuild(projectId, fields.revisionId, { optional: true })?.build);
@@ -2908,7 +2932,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (checkIn && (trial || note || url.searchParams.has('revision') || url.searchParams.has('view'))) {
             throw new StudioError('Open one release check-in at a time.', 409);
           }
-          const revisionId = cameraFrame ? undefined :
+          const revisionId = cameraFrame || referenceFrame ? undefined :
             checkIn?.revisionId ?? trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
           const choice = checkIn?.anchor?.clipId ?? checkIn?.anchor?.source ?? trial?.reference.view.clipId ?? trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
@@ -2965,7 +2989,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
           if (trial?.reply && (trial.recheck || trial.comparisonId)) trial.directions = await savedEdits(project, trial.reply.id, true, scene);
           const crew = !trial && selected && !view.assetId && store.missions.revisionCrew.resolve(projectId, selected.id, view.id);
-          return page(response, liveCanvasPage(project, { feed, selected, cameraFrame, revisions: store.comparisonRevisions(projectId),
+          return page(response, liveCanvasPage(project, { feed, selected, cameraFrame, referenceFrame, revisions: store.comparisonRevisions(projectId),
             clients: clientAssignments(projectId, store.missions.consultations.routing(projectId)),
             crew, crewReply: crew && store.missions.revisionCrew.latest(projectId, selected.id, crew.key), missionDispatch,
             releaseStep: stepFor(selected?.id),
@@ -8520,6 +8544,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               publicDialogueConfigured: Boolean(audienceDialogue) && details.project.media === 'game',
               browserBuilds: webBuilds ? store.browserBuildJobs.list(projectId) : [], selectedBrowserBuild: url.searchParams.get('browserBuild'),
               libraryAssets: store.library.projectAssets(projectId), filmRenders: store.content.renders(projectId),
+              referenceUses: store.references.uses(projectId),
               hasFilmScreeningDraft: runner.filmScreeningConfigured && Boolean(store.playableFilms.draft(projectId)),
               toolSuggestionScopeId: canConsultSpecialists(scope) && typeof runner.validateTask === 'function' ? scope.id : undefined,
               leadReviewConfigured: canConveneLeads(scope),

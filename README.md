@@ -26,6 +26,8 @@ Return to **Idea and team** to [follow a plan into production](docs/first-releas
 
 Try **Content Studio → [Camera moves](docs/first-release.md#camera-moves)** in a game or film. Rehearse a shot, bring an exact frame to the team on Canvas and reuse the movement in a different project. A configured host can keep the editable Blender scene and matching silent guide together in the Library.
 
+Open [Shot references](docs/first-release.md#shot-references) from a storyboard, camera move or Content Studio. Give each file a job, review the order with the crew and keep the approved originals with their direction and credits in a private ZIP.
+
 To turn a saved boat game, flight course or illustrated choice story into a Windows or Linux download, open **Build a desktop game** in the [private player](docs/first-release.md#build-a-desktop-game). The Godot worker builds it on the Studio host. A separate tester launches the package before you review the new private revision.
 
 In **Content Studio → Weather and water**, [pilot the launch](docs/first-release.md#pilot-the-launch) through a storm. Without terrain, choose **Start with a sea rescue** to recover drifting crews. With a landscape or city, enable **Extend water across connected terrain** before saving and choose **Boat activity → Coastal rescue** for a route around the shoreline. Choose **Offline** for a single playable HTML file. From Canvas or the private player open [Test and edit rescue](docs/first-release.md#test-and-edit-rescue) to place up to six rafts, replay the approaches, compare a change and save a separate revision. Open the private rescue player to [continue in Godot, Unity or Unreal](docs/first-release.md#continue-a-rescue-in-unity-or-unreal).

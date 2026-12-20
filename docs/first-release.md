@@ -8,6 +8,20 @@ See [Production connections](production-connections.md) for the requested host, 
 
 ## Studio and integrations
 
+### Shot references
+
+Open **Content Studio → Shot references** in a film, video or game. Starting on a saved storyboard shot keeps its exact placement, including when the shot later moves. Starting from **Camera moves** also picks up that version’s pinned guide and Blender scene. Choosing a path in the editor sets the frame shape and timing.
+
+1. Start from an action, a template or an existing set. An empty slot lets you save the intent before finding the file. Pin files to the project through the Library and choose **Refresh pins** in the picker.
+2. Select each slot and say what the file controls. A motion clip might supply camera speed while a photo supplies the coat. Choose which reference replaces a stand-in. Spell out left and right, exclusions and any timed ranges. Count frames from zero and include both endpoints.
+3. Move one file earlier. The set keeps one overall order and numbers images, videos and audio separately. Review how the tags change with the order. Studio follows the [Higgsfield reference conventions](https://higgsfield.ai/enterprise-help-center/platform/seedance-prompt-guides) for the written direction. Check the target model’s file and duration limits separately.
+4. **Review with the crew** prepares an editable question with role names, file order, timing and gap count. A Continuity Editor or Asset Librarian works with the Asset Rights Specialist. The draft omits file contents, identifiers, personal directions and titles. Check the usual project context and model choices before sending. The private discussion keeps its version link.
+5. Check the actual files, directions, use rights and any likeness or voice permission. A missing credit or rights statement can be added for this use. Existing Library statements remain intact. **Approve for local use** verifies the selected files and records the creator’s decision. New versions need fresh review. An unpinned file or a changed digest blocks download.
+
+The private ZIP contains numbered copies, credit and rights fields, shot timing, direction text and the camera samples when present. Embedded metadata in the originals is preserved. **Withdraw approval** stops new downloads of that version. It cannot recall earlier copies. No files are sent to a provider. The existing automated Higgsfield generation path is text-only. An ordered set does not demonstrate a particular model’s acceptance of its files, a rig, a camera solve or a recognized performance.
+
+Schema 115 keeps these sets and their discussion links with the project. Run [the tests](../test/shot-references.test.mjs) with the camera test settings below to include browser interaction and the native Blender and FFmpeg round trip.
+
 ### Camera moves
 
 In a game or film, open **Content Studio → Camera moves**. Block a shot in 3D before choosing a production service. Choose a half orbit, a follow shot, a descent, a ring loop, a doorway or an action relay. A key fixes the lens and positions at one frame. Compare the view through the lens with the path from above, change the timing and save a private version.

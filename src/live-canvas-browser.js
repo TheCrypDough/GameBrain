@@ -651,7 +651,7 @@ function teamComposer(picker) {
   });
   return {
     clear() { commit([]); },
-    forCamera(people) {
+    forReview(people) {
       if(selected.length||reply||plan) return false;
       openPicker({people,parallel:true});
       return true;
@@ -691,14 +691,14 @@ function teamComposer(picker) {
 }
 const picker = find('.lc-picker');
 const team = picker && teamComposer(picker);
-const moveDraft=find('[data-move-crew]');
-if(moveDraft){
-  moveDraft.hidden=false;
-  moveDraft.onclick=()=>{
+const reviewDraft=find('[data-move-crew], [data-reference-crew]');
+if(reviewDraft){
+  reviewDraft.hidden=false;
+  reviewDraft.onclick=()=>{
     const text=compose.elements.brief;
-    const draft=moveDraft.dataset.question;
+    const {question:draft,moveCrew,referenceCrew}=reviewDraft.dataset;
     if(text.value||text.disabled||text.readOnly||draft.length>text.maxLength||compose.getAttribute('aria-busy')==='true'||
-      team&&!team.forCamera(moveDraft.dataset.moveCrew.split(','))){
+      team&&!team.forReview((moveCrew||referenceCrew).split(','))){
       notice(result,'Finish your current draft or clear its recipients first. Nothing changed.');
       text.focus();return;
     }

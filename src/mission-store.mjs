@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { attachCamera } from './moves/store.mjs';
+import { attachReference } from './references/review.mjs';
 import { readIdea } from './idea-paths.mjs';
 import { earlierProposal, rehearsalConstraint, rehearsalCrew } from './rehearsal-review.mjs';
 import { renderedTrial, testedTrial } from './rehearsal-saves.mjs';
@@ -3748,7 +3749,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamReceipt, suggestCrew, handoffLead, watchPlay, practice, clarification, continuity, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview, camera }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamReceipt, suggestCrew, handoffLead, watchPlay, practice, clarification, continuity, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview, camera, referenceSet }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -3895,9 +3896,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         const binding = moment ? canvas.bind(projectId, { revisionId: moment.revision_id, source: 'preview', positionMs: String(moment.frame_ms) })
           : viewer ? canvas.bind(projectId, { revisionId: screening.revisionId, source: 'preview', positionMs: String(viewer.ms) })
           : direct && view && canvas.bind(projectId, view);
-        if (camera && (!direct || binding)) throw new StudioError('Choose one source for your question.');
+        if ((camera || referenceSet) && (!direct || binding || camera && referenceSet)) throw new StudioError('Choose one source for your question.');
         const signature = createHash('sha256').update(JSON.stringify([kind, postId, scopeId, goal, roles.map(role => role.id),
           ...(camera ? ['camera', camera.move, camera.frame] : []),
+          ...(referenceSet ? ['references', referenceSet] : []),
           ...(delegate ? ['delegate', delegate] : []),
           ...(watchPlay ? ['watch-play', watchPlay] : []),
           ...(practice ? ['second-bell', practice] : []),
@@ -4092,6 +4094,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             teamPlan ? 'Canvas team plan' : 'Canvas specialist question';
         const id = create(projectId, { briefId: source.briefId, title, goal });
         attachCamera(db, projectId, camera, { mission:id });
+        attachReference(db, projectId, referenceSet, { mission:id });
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
