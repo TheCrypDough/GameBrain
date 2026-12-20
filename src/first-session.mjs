@@ -5,6 +5,11 @@ import { StudioError } from './studio-fields.mjs';
 // Fixed brief identities scoped to the isolated tour database. The same
 // buttons resume the demonstrations, including after a host restart.
 const examples={
+  tram:{
+    requestId:'8d88df11-b157-41e5-8432-f87bfb2bab76',media:'game',title:'The last tram',
+    description:'Two actors must hear you and finish their lines to send the tram home.',
+    brief:'Set a green signal and ring the bell. Test who can hear and remember you. Interrupt the conductor and see what changes.'
+  },
   signal:{
     requestId:'a7e20d45-c462-40c5-b2b7-7ee37b0c9a85',media:'film',title:'The night signal',
     description:'Watch a signal under a door, then make a choice that changes the ending.',
@@ -61,6 +66,7 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,scratchRoot
         check();
         const {projectId}=store.startIdea({...examples[name],creator:'GameBrain demo crew',action:'rehearse'});
         const path='/studio/projects/'+projectId;
+        if(name==='tram')return path+'/auditions';
         if(name==='signal')return path+'/story-lab';
         if(name==='harbor')return path+'/harbor';
         if(name==='rescue'){

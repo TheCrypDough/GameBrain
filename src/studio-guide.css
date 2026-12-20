@@ -93,7 +93,8 @@ body > .gb-coach[data-dock=off] { display: flex; margin: 0 auto 16px; }
 .gb-foot button { font-size: .82rem; }
 .gb-point { outline: 3px solid var(--accent) !important; outline-offset: 3px; }
 @media (max-width: 620px) {
-  .gb-coach:not([data-dock=off]) { width: 46px; height: 46px; padding: 0; }
+  /* A shadow outside the touch target can darken the edge of a nearby shot. */
+  .gb-coach:not([data-dock=off]) { width: 46px; height: 46px; padding: 0; box-shadow: inset 0 1px 0 #fff1; }
   .gb-coach:not([data-dock=off]) span, .gb-tutor [data-move] { display: none; }
   .gb-lessons { padding-inline: 15px; }
 }

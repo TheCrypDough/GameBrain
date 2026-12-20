@@ -6564,6 +6564,14 @@ test('first screening brings a private viewer mark to the film crew and the edit
   };
 });
 
+async function expectVisibleGame(screen){
+  // A tap inside a game cannot reveal a control clipped by its outer page.
+  await screen.waitForFunction(()=>{
+    const r=document.querySelector('iframe.web-player')?.getBoundingClientRect();
+    return r&&r.height>0&&r.top>=0&&r.bottom<=innerHeight;
+  });
+}
+
 async function transitionStudio(t, title, visual, audio) {
   const packets = [], recovery = {};
   const transport = process.env.GAMEBRAIN_TEST_PLAN_STAGE_TRANSPORT === '1';
@@ -6760,6 +6768,7 @@ test('a Sky Courier creator rehearses a captioned cut from the same project and 
   const scene = saved(id).cinematic.cues[0];
   assert.equal(scene.sha256, chosen.preview.sha256);
   assert.equal(scene.scene.captions.sha256, chosen.captions.sha256);
+  await expectVisibleGame(screen);
   const pilot = screen.frameLocator('iframe.web-player');
   await pilot.locator('#center').tap();
   const movie = pilot.locator('#gb-cinematic video');
@@ -6958,6 +6967,7 @@ test('a finished film cut crosses into a game with captions, preserves the retur
   assert.equal(event.sha256, second.preview.sha256);
   assert.equal(get(initial).cinematic.cues[0].sha256, first.preview.sha256);
   assert.equal(build.files.find(file => file.path === 'gb-cinematics/clip-1.vtt').sha256, second.captions.sha256);
+  await expectVisibleGame(screen);
   const scene = screen.frameLocator('iframe.web-player');
   const action = scene.locator('#action');
   for (const skip of [true, false]) {

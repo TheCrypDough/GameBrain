@@ -21,6 +21,21 @@ const replay = find('[data-replay-reply]');
 const savedDirections = find('[data-saved-directions]');
 const comparison = replay?.dataset.comparison;
 const sceneChat = find('[data-scene-chat]');
+
+// A specific revision link opens for play. A tall header can leave the
+// controls just below a phone's viewport, beyond the child frame's scroll.
+// Keep the toolbar where it fits. Never override an anchor or a restored view.
+if (player && location.search === '?revision=' + root.dataset.revision && !location.hash &&
+    matchMedia('(max-width: 675px) and (orientation: portrait)').matches &&
+    performance.getEntriesByType('navigation')[0]?.type === 'navigate' && !window.scrollY) {
+  const rect = player.getBoundingClientRect();
+  if (rect.height && rect.bottom > innerHeight) {
+    const holder = player.closest('.lc-player').getBoundingClientRect();
+    const top = rect.bottom - holder.top <= innerHeight ? holder.top : rect.top;
+    if (top > 0) window.scrollTo({ top: Math.floor(top), behavior: 'instant' });
+  }
+}
+
 if (comparison || sceneChat) {
   const channels = find('.lc-channels');
   const thread = channels.closest('.lc-thread');

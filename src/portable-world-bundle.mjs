@@ -6,7 +6,7 @@ import { rollup } from '@rollup/wasm-node';
 
 const aliases = new Map([['three', 'vendor/three.module.js'], ['three-mesh-bvh', 'vendor/three-mesh-bvh.js']]);
 const bundle = await rollup({
-  input: 'scene.mjs',
+  input: workerData.entry,
   plugins: [{
     name: 'gamebrain-player',
     resolveId(source, importer) {

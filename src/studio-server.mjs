@@ -111,7 +111,8 @@ import { serveRecordingEdit } from './edits/route.mjs';
 import { editReview } from './edits/review.mjs';
 import { studioWorkReview } from './creative-review.mjs';
 import { serveStoryLab,storyLabRoute,sceneModules } from './story-lab/route.mjs';
-import { storyLabPage } from './studio-pages.mjs';
+import { auditionDesk,auditionRoute as characterTestRoute } from './auditions/route.mjs';
+import { characterTestPage,storyLabPage } from './studio-pages.mjs';
 import { harborRoute,serveHarbor } from './harbor/route.mjs';
 import { createHelms } from './harbor/helms.mjs';
 import { playerModules } from './harbor/pack.mjs';
@@ -253,6 +254,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./moves/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./references/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./auditions/auditions.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/stage.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/lab.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./harbor/player.css', import.meta.url), 'utf8') + '\n' +
@@ -277,6 +279,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/monitor.js',
+  'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
   'production/editor.js','production/plan.mjs',
@@ -920,6 +923,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
     throw new Error('The Studio access key must be 20–256 characters.');
   }
   if (tour && missionDispatch) throw new Error('Use the tour with automatic missions held.');
+  const serveAudition=auditionDesk();
   const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, scratchRoot: environmentScratchRoot });
   let packingIcons = false;
   const expectedKey = digest(accessKey);
@@ -1868,7 +1872,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
-        if (firstVisit && (path === '/studio/tour/rescue' || path === '/studio/tour/wick' || path === '/studio/tour/harbor' || path === '/studio/tour/signal')) {
+        if (firstVisit && (path === '/studio/tour/rescue' || path === '/studio/tour/wick' || path === '/studio/tour/harbor' || path === '/studio/tour/signal' || path === '/studio/tour/tram')) {
           if (method !== 'POST') throw new StudioError('Choose an example from Studio.', 405);
           if (url.search) throw new StudioError('Choose one Studio example.');
           await formData(request, 64, []);
@@ -1887,6 +1891,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return;
         }
         const storyChange = path.match(storyChangeRoute);
+        const auditionMatch=path.match(characterTestRoute);
+        if(auditionMatch){
+          back='/studio/projects/'+auditionMatch[1]+'/auditions';
+          return await serveAudition(auditionMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
+            npcPreview,libraryFiles,render:characterTestPage,active:()=>sessions.find(origin,request.headers.cookie)?.id===session.id});
+        }
         const labMatch=path.match(storyLabRoute);
         if(labMatch){
           back='/studio/projects/'+labMatch[1]+'/story-lab';
