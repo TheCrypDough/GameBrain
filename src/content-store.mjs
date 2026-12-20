@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { maxBlenderFrames } from './blender-runner.mjs';
 import { filmQualities } from './blender-film.mjs';
-import { parseCaptions, verifyCaptions } from './captions.mjs';
+import { captionText, captionTextLimit, parseCaptions, verifyCaptions } from './captions.mjs';
+import { captionRows } from './edits/timeline.mjs';
 import { creativeGuides } from './creative-guide.mjs';
 import { screeningChoice } from './comparison-coaching.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
@@ -222,8 +223,9 @@ export function createContentStore(db, write, project, storyboards, library, can
     // Fresh cuts can inherit a rate from pinned Studio renders. Leave
     // mixed or unmeasured sources at the standard preview setting.
     const rates = db.prepare(`SELECT DISTINCT COALESCE(j.result ->> '$.frameRate', j.result ->> '$.blender.fps',
-        j.result ->> '$.shotPreview.rate') AS rate
+        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps') AS rate
       FROM content_clip c LEFT JOIN library_render r ON r.version_id = c.version_id
+      LEFT JOIN recording_print p ON p.version_id = c.version_id
       LEFT JOIN local_job j ON j.id = r.render_id AND j.status = 'completed'
       WHERE c.cut_id = ?`).all(id);
     if (rates.length === 1 && [24, 30].includes(rates[0].rate)) return rates[0].rate;
@@ -575,6 +577,26 @@ export function createContentStore(db, write, project, storyboards, library, can
         ORDER BY c.created_at DESC, c.rowid DESC`).all(projectId);
     },
     create,
+    fromRecordingEdit(projectId, editId, stamp) {
+      return write(() => {
+        const saved = library.edits.ready(projectId, editId, stamp);
+        if (saved.cut_id) return saved.cut_id;
+        if (!saved.output?.pinned) throw new StudioError('Render and pin the selected recording edit first.', 409);
+        const { plan, length } = saved.edit;
+        const end = Math.round(length * 1000 / plan.fps);
+        if (end < 100) throw new StudioError('Keep at least a tenth of a second to start a film cut.');
+        const id = create(projectId, { title: saved.title, format: plan.format });
+        insertClip(id, saved.output.id, 1, 0, end);
+        const cues = captionText(captionRows(saved.edit));
+        if (cues && cues.length <= captionTextLimit) {
+          const track = parseCaptions({ language: 'und', label: 'Review transcript', cues });
+          verifyCaptions(track, end);
+          db.prepare('INSERT INTO content_caption VALUES (?, ?)').run(id, JSON.stringify(track));
+        }
+        db.prepare('INSERT INTO recording_cut VALUES (?, ?)').run(editId, id);
+        return id;
+      });
+    },
     fromPlaytest(projectId, report) {
       return write(() => singleRecording(projectId, report.clip_version, report.clip.media.sha256, report.title,
         report.clip.durationSeconds, report.profile === 'phone' ? 'portrait' : 'landscape'));

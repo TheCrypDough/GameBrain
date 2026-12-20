@@ -1,0 +1,181 @@
+import { promisify } from 'node:util';
+import { execFile } from 'node:child_process';
+import { mkdir,mkdtemp,rm,writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { regularFile } from '../studio-files.mjs';
+import { inspectMedia } from '../inspect-media.mjs';
+import { maxLibraryFileBytes } from '../library-files.mjs';
+import { StudioError } from '../studio-fields.mjs';
+import { rates,speechWords } from './timeline.mjs';
+
+const run=promisify(execFile);
+const sizes={landscape:[1280,720],portrait:[720,1280]};
+const containers={'video/mp4':'mov','video/webm':'matroska,webm','audio/mpeg':'mp3','audio/wav':'wav'};
+function checkRange(stream,end,fps,role,duration){
+  const time=stream?.durationSeconds??duration;
+  if(!stream||!(time>0)||time*fps+.01<end)
+    throw new StudioError(`Check the duration of the ${role} recording. The edit needs ${end} frames at ${fps} fps.`);
+}
+function expression(clips,active=()=>true,clock='n'){
+  const ranges=[];
+  for(const c of clips)if(active(c)){
+    if(ranges.at(-1)?.end===c.start)ranges.at(-1).end=c.end;
+    else ranges.push({start:c.start,end:c.end});
+  }
+  return ranges.map(c=>`between(${clock},${c.start},${c.end-1})`).join('+')||'0';
+}
+
+// Normalize both pictures and audio to one clock. At the supported rates,
+// every video exposure spans a whole number of 48 kHz samples.
+function graph(edit,sources) {
+  const {plan:p,clips}=edit,{fps,format,to}=p;
+  const [w,h]=sizes[format],g=[];
+  const input=(key,track)=>`[${sources[key].index}:${track}:0]`;
+  const normalize=`setpts=PTS-STARTPTS,fps=${fps}:start_time=0,scale=${w}:${h}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p`;
+  const withScreen=clips.some(c=>c.source!=='main'),inset=clips.some(c=>c.source==='pip');
+  const keep=expression(clips);
+  g.push(input('main','v')+normalize+`,trim=end_frame=${to}`+(inset?',split=2[base][small]':'[base]'));
+  if(withScreen){
+    // Some FFmpeg builds start counting overlay frames only when the delayed
+    // secondary track arrives. Match both layers on the primary PTS instead.
+    const clock=`round(t*${fps})`;
+    const use=expression(clips,c=>c.source!=='main',clock);
+    g.push(input('screen','v')+normalize+`,trim=start_frame=${Math.max(0,p.screenOffset)}:end_frame=${to+p.screenOffset},setpts=PTS-STARTPTS+${Math.max(0,-p.screenOffset)}[alt]`);
+    g.push(`[base][alt]overlay=eof_action=pass:repeatlast=0:enable='${use}'[full]`);
+    if(inset){
+      g.push(`[small]scale=${2*Math.floor(w/6)}:${2*Math.floor(h/6)}[corner]`);
+      g.push(`[full][corner]overlay=x=W-w-24:y=H-h-24:enable='${expression(clips,c=>c.source==='pip',clock)}'[pip]`);
+    }
+  }
+  const picture=inset?'pip':withScreen?'full':'base';
+  g.push(`[${picture}]select='${keep}',setpts=N/(${fps}*TB),format=yuv420p[outv]`);
+  const count=48000/fps,samples=to*count;
+  function sound(key,offset,gain,extra,target){
+    const delay=-offset*count;
+    const source=sources[key].audio?input(key,'a')+'aresample=48000:first_pts=0':'anullsrc=r=48000:cl=stereo';
+    const sync=delay>0?`adelay=${delay}S:all=1,`:delay<0?`atrim=start_sample=${-delay},`:'';
+    g.push(source+',aformat=sample_fmts=fltp:channel_layouts=stereo,'+sync+
+      `apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB,volume=${gain/100},asetnsamples=n=${count}:p=1${extra}[${target}]`);
+  }
+  sound(p.mic?'mic':'main',p.micOffset,p.micGain,`,volume=0:enable='${expression(clips,c=>c.muted)}'`,'voice');
+  if(p.bed){
+    sound('bed',p.bedOffset,p.bedGain,'','bed');
+    g.push(`[voice][bed]amix=inputs=2:duration=first:normalize=0,asetnsamples=n=${count}:p=1[mix]`);
+  }
+  g.push(`[${p.bed?'mix':'voice'}]aselect='${keep}',asetpts=N/SR/TB[outa]`);
+  return g.join(';\n');
+}
+
+async function inputs(directory,files,saved,check){
+  const {edit:{plan:p,clips}}=saved;
+  const args=[],sources={};
+  for(const [key,file] of Object.entries(saved.sources)){
+    check();
+    const audio=key==='mic'||key==='bed';
+    const path=join(directory,key+'.media');
+    if(audio)await files.stageAudio(file,path);
+    else await files.stageVideo(file,path);
+    const allowed=containers[file.preview];
+    const report=await inspectMedia(path,{formatWhitelist:allowed});
+    const v=report.streams.find(s=>s.type==='video'),a=report.streams.find(s=>s.type==='audio');
+    if(audio&&!a||!audio&&(!v||v.width*v.height>3840*2160*4))
+      throw new StudioError('Choose a supported '+key+' recording.');
+    if(key==='main')checkRange(v,p.to,p.fps,'primary',report.durationSeconds);
+    if(key==='screen'){
+      const last=clips.findLast(c=>c.source!=='main');
+      if(last)checkRange(v,last.end+p.screenOffset,p.fps,'screen',report.durationSeconds);
+    }
+    if(key==='mic'){
+      const last=clips.findLast(c=>!c.muted);
+      if(last)checkRange(a,last.end+p.micOffset,p.fps,'microphone',report.durationSeconds);
+    }
+    sources[key]={index:Object.keys(sources).length,audio:!!a,seconds:report.durationSeconds};
+    args.push('-protocol_whitelist','file','-format_whitelist',allowed,'-threads','2','-i',path);
+  }
+  return {sources,args};
+}
+export function createRecordingEditor({scratchRoot,libraryFiles,encode,speech,executable=process.env.GAMEBRAIN_FFMPEG??'ffmpeg'}){
+  if(!encode||!libraryFiles||!scratchRoot)return;
+  let busy=false;
+  async function render({edits,projectId,id,stamp,check}) {
+    if(busy)throw new StudioError('An edit is already rendering. Try again shortly.',409);
+    const saved=edits.ready(projectId,id,stamp);
+    const {edit}=saved,{fps,format}=edit.plan;
+    busy=true;
+    let dir;
+    try{
+      if(saved.output){
+        for(const file of [...Object.values(saved.sources),saved.output])await libraryFiles.verify(file);
+        check();
+        return edits.pin(projectId,id,stamp);
+      }
+      await mkdir(scratchRoot,{recursive:true,mode:0o700});
+      dir=await mkdtemp(join(scratchRoot,'edit-'));
+      const {sources,args}=await inputs(dir,libraryFiles,saved,check);
+      const output=join(dir,'edit.mp4'),script=join(dir,'timeline.txt');
+      await writeFile(script,graph(edit,sources),{flag:'wx',mode:0o600});
+      check();
+      await run(executable,['-nostdin','-v','error','-filter_complex_threads','1',...args,
+        '-filter_complex_script',script,'-map','[outv]','-map','[outa]','-map_metadata','-1','-map_chapters','-1',
+        '-c:v','libx264','-threads','2','-crf','17','-preset','veryfast','-fps_mode','passthrough','-c:a','aac',
+        '-ar','48000','-ac','2','-b:a','192k','-movflags','+faststart','-fs',String(maxLibraryFileBytes),output],
+        {cwd:dir,windowsHide:true,timeout:20*60_000,killSignal:'SIGKILL',maxBuffer:64*1024});
+      const report=await inspectMedia(output,{formatWhitelist:'mov'});
+      const [v,a]=report.streams,[w,h]=sizes[format];
+      if(report.streams.length!==2||v?.codec!=='h264'||v.frameCount!==edit.length||v.frameRate!==fps+'/1'||
+        v.width!==w||v.height!==h||a?.codec!=='aac'||a.sampleRate!==48000||a.channels!==2||
+        Math.abs((a.durationSeconds??0)-edit.length/fps)>.03)
+        throw new StudioError('The result did not match the selected picture and sound timing. Try a shorter section.',409);
+      const {handle,info}=await regularFile(output);
+      try{
+        const tracks=Object.fromEntries(Object.entries(sources).map(([k,s])=>[k,{audio:s.audio,seconds:s.seconds}]));
+        const receipt={fps,frames:v.frameCount,width:w,height:h,tracks};
+        return await libraryFiles.retainRender(handle,info,{id,type:'video/mp4'},file=>{
+          check();
+          return edits.pin(projectId,id,stamp,file,receipt);
+        },'recording-edit.mp4');
+      }finally{await handle.close()}
+    }catch(e){
+      if(e instanceof StudioError)throw e;
+      throw new StudioError('Check the original files and the local FFmpeg installation. The edit is still saved.',409);
+    }finally{
+      try{if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3})}finally{busy=false}
+    }
+  }
+  async function transcribe({edits,projectId,source,fps,offset,check}){
+    if(busy)throw new StudioError('A local edit is in progress. Try again shortly.',409);
+    if(!rates.includes(fps)||!Number.isSafeInteger(offset)||Math.abs(offset)>fps*3600)throw new StudioError('Check the timing.');
+    const file=edits.pins(projectId).find(f=>f.id===source);
+    if(!file)throw new StudioError('Pin this recording before transcribing it.',409);
+    let dir;
+    busy=true;
+    try{
+      await mkdir(scratchRoot,{recursive:true,mode:0o700});
+      dir=await mkdtemp(join(scratchRoot,'words-'));
+      const input=join(dir,'source.media'),output=join(dir,'speech.pcm');
+      if(file.kind==='audio')await libraryFiles.stageAudio(file,input);
+      else await libraryFiles.stageVideo(file,input);
+      const allowed=containers[file.preview];
+      const info=await inspectMedia(input,{formatWhitelist:allowed});
+      if(!info.streams.some(s=>s.type==='audio')||!(info.durationSeconds>0&&info.durationSeconds<=3600))
+        throw new StudioError('Choose a recording with sound up to one hour long.');
+      check();
+      const model=await speech.inspect();
+      await run(executable,['-nostdin','-v','error','-protocol_whitelist','file','-format_whitelist',allowed,'-threads','2','-i',input,
+        '-map','0:a:0','-vn','-t','3600','-af','aresample=16000:first_pts=0','-ar','16000','-ac','1','-f','s16le',output],
+        {cwd:dir,windowsHide:true,timeout:120000,killSignal:'SIGKILL'});
+      check();
+      const data=await speech.recognize(output,model.digest);
+      check();
+      if(!edits.pins(projectId).some(f=>f.id===source&&f.sha256===file.sha256))
+        throw new StudioError('Reopen the selected recording.',409);
+      return speechWords(data,fps,offset);
+    }catch(e){
+      if(e instanceof StudioError)throw e;
+      throw new StudioError('No timed words available. Check the recording and local Whisper setup or add caption times.',409);
+    }finally{
+      try{if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3})}finally{busy=false}
+    }
+  }
+  return {render,transcribe:speech?transcribe:null};
+}
