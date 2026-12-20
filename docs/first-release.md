@@ -4129,3 +4129,14 @@ Start from **Crew responsibilities** in a project, in a Studio room or under Mis
 Try **Breakwater** in the private tour. Give the Game Systems Lead the browser-build check. Use “A new player can find the nearest raft without reading a map” as the owner test. Follow the verified revision and play it. Save a different route as a new revision and inspect what becomes due.
 
 Schema 125 adds an agreement and an append-only event history. [Tests](../test/responsibilities.test.mjs) exercise a migrated project, a real worker with a local reporting fixture, held claims, timing, an independent second read, concurrent owner actions, altered files, a phone-sized browser and session loss. The tour runs with dispatch held. This feature alone runs no models, sends no messages and spends no credits.
+
+### Brief two leads
+
+Use **Crew responsibility → Check now** on an active mission. Play the verified build or watch the cut yourself. A file check alone cannot tell whether the change feels right.
+
+1. Choose **Brief two leads**. Keep the original outcome and pick a second lead. Record one specific observation and one correction. For example, “I heard the bell after the pilot turned away” and “Hold the close-up for two beats after the bell.”
+2. Save the private brief. Open **How to try this role** for each lead and write your own practice replies. This works in the tour with dispatch held.
+3. On a configured host you can also choose models in Studio team. Allow named specialists to plan in Missions. Inspect both destinations on the brief. Mission mode saves two fixed tasks for review. Scoped YOLO queues the pair on explicit confirmation. The local default uses the configured host model. A selected subscription uses its own client, limits and account settings. One lead answers at a time. The second receives no first answer.
+4. Compare the results. Does a proposal repeat the error, invent an unsupported change or offer a test you can actually perform? Save one private review per pair. An uncertain answer needs another pass. The next creative decision stays yours.
+
+Only the approved brief, observation and correction travel as project material alongside fixed instructions and the role method. Keep secrets out of all three. Files, guide documents, history, hidden decisions and rehearsal answers are excluded. A later check or new brief retires earlier work for new requests. Replacing the mission scope blocks the old approval. Requests already in flight may finish. Open earlier briefs from the responsibility to see their original results. Practice replies and completed model replies stay labeled separately.

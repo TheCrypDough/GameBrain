@@ -1,7 +1,7 @@
 import { leads, periods, evidenceTypes, kinds, notices, triggers, states } from './checks.mjs';
 
 const date=new Intl.DateTimeFormat('en',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'UTC'});
-const at=ts=>{
+export const at=ts=>{
   const value=new Date(ts);
   return Number.isFinite(value.getTime())?`<time datetime="${value.toISOString()}">${date.format(value)} UTC</time>`:'Time unavailable';
 };
@@ -146,6 +146,7 @@ function active({item:v,base,link},e) {
       ${result(v.last,base,e)}
       ${v.failures?`<p>${v.failures} of 3 consecutive failures</p>`:''}</div>`:''}
     ${controls(v,path,e)}
+    <p><a class="quiet" href="${path}/leads">Brief two leads</a> · Compare proposals for the same correction.</p>
     <p class="rc-meta">Checks read saved records or files on this host. Pausing checks leaves mission dispatch unchanged.</p>
     <details class="rc-live"><summary>Current mission</summary>${receipt(v.mission,base,e)}</details>
   </section>

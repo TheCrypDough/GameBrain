@@ -1738,3 +1738,99 @@ test('an owner can review a department and pick a different model for a single r
   assert.equal(questions.length,1);
   assert.deepEqual(outside,[]);
 });
+
+async function dualHandoff(t,options) {
+  const env=await studio(t,options);
+  const {store,one,missions}=env;
+  const m=missions.create(one,{title:'Private departure entrance',goal:'Private warehouse key'});
+  const c=missions.responsibilities;
+  const asset=store.library.save(null,{title:'Secret map',label:'Pin'},{id:randomUUID(),kind:'document',
+    filename:'private.txt',preview:null,sha256:'f'.repeat(64),size:4});
+  store.library.pin(one,asset.assetId,asset.versionId);
+  c.assign(one,{id:randomUUID(),mission:m,stamp:c.open(one,m).stamp,lead:'creative-director',trigger:'daily',
+    notices:'blockers',days:'7',evidence:'asset',version:asset.versionId,
+    outcome:'Hold the glance until she hears the bell.',success:'Private owner test.',confirm:'yes'});
+  await c.check(one,m,{stamp:c.open(one,m).stamp,action:'check'},{libraryFiles:{verify:async ref=>assert.equal(ref.id,asset.versionId)}});
+  const peer=missions.twoLeads;
+  const id=peer.save(one,m,{stamp:peer.open(one,m).stamp,id:randomUUID(),other:'cinematics-editorial-lead',
+    checkpoint:'The pilot looked away on the chime.',correction:'Leave two beats before the cut.',approved:'yes'});
+  const detail=()=>peer.open(one,m,id);
+  const draft=()=>peer.draft(one,m,id,{stamp:detail().stamp,allow:'yes'},(a,b)=>env.runner.validateTask(a,b));
+  const link=env.base+'/missions/'+m+'/responsibility/leads/'+id;
+  return {...env,m,id,detail,draft,link};
+}
+
+test('two leads see the same approved fields independently through different subscription clients',async t=>{
+  const {base,workspace,choose,questions,missions,one,detail,draft,state,tick}=await dualHandoff(t);
+  assert.throws(()=>draft(),{status:409});
+  await choose(base+'/team/creative-director','claude');
+  await choose(base+'/team/cinematics-editorial-lead','antigravity');
+  const work=draft();
+  assert.equal(detail().team,null);
+  assert.equal(questions.length,0);
+  const proposals=['Try holding the close-up through the second echo. Replay without sound to check the pause.',
+    'Try a wide shot after the second beat. Watch the cut twice and check her gaze.'];
+  for(const [i,proposal] of proposals.entries()){
+    state.reply=proposal;
+    await tick();
+    const outcome=missions.details(one,work).tasks[i];
+    assert.equal(questions.length,i+1,JSON.stringify(outcome.run));
+    assert.equal(questions[i].kind,['claude','antigravity'][i]);
+    const {packet}=questions[i];
+    for(const part of Object.values(detail().entry.words)) assert.ok(packet.includes(part),packet.slice(-1400));
+    assert.doesNotMatch(packet,/warehouse key|Private departure|Secret map|private\.txt|Private owner|The last ferry|board without|second echo|wide shot/);
+    assert.equal(packet.includes(workspace),false);
+    if(!i) assert.equal(detail().team,null);
+  }
+  assert.deepEqual(detail().team.lines,proposals);
+  assert.equal(detail().exercise,null);
+  assert.equal(detail().team.review,null);
+});
+
+test('two leads retain both private results and the exact clients reviewed for the approved handoff',async t=>{
+  const {base,link,choose,save,send,detail,questions,state,tick,missions,one}=await dualHandoff(t);
+  const page=async p=>await (await send(p)).text();
+  const lead=base+'/team/creative-director';
+  const other=base+'/team/cinematics-editorial-lead';
+  const request=()=>({stamp:detail().stamp,action:'draft',allow:'yes'});
+  await choose(lead,'codex');
+  assert.doesNotMatch(await page(link),/Queue both requests/);
+  await choose(other,'claude');
+  const prior=request();
+  assert.match(await page(link),/Queue both requests/);
+  await choose(other,'antigravity');
+  assert.equal((await send(link,prior)).status,409);
+  assert.equal((await send(link,{...request(),allow:''})).status,409);
+  await save(link,{stamp:detail().stamp,action:'practice',first:'Wait 3 seconds.',second:'Hold on the bell.'});
+  const path=await save(link,request());
+  const html=await page(path);
+  assert.match(html,/Private brief · Check/);
+  assert.match(html,/Leave two beats/);
+  assert.match(html,/Open brief and compare replies/);
+  assert.doesNotMatch(html,/Add specialist task|Remove task/);
+  assert.equal(questions.length,0);
+  assert.equal((await send(link,request())).status,409);
+  await choose(lead,'claude');
+  const replies=['Proposal. Hold the close-up two beats. Compare the pause with the chime.',
+    'Proposal. Keep two beats. Check the cut with a spoken count.'];
+  for(const reply of replies){ state.reply=reply;await tick(); }
+  assert.deepEqual(questions.map(q=>q.kind),['codex','antigravity']);
+  for(const {packet} of questions) {
+    assert.doesNotMatch(packet,/Hold on the bell|Wait 3 seconds/);
+    assert.match(packet,/independent proposal/);
+  }
+  assert.deepEqual(detail().team.lines,replies);
+  assert.equal(detail().frozen[0].model.provider,'codex');
+  assert.equal(detail().settings.plans[0].model.provider,'claude');
+  const verdict=source=>({stamp:detail().stamp,source,action:'assess',arepeated:'no',ainvented:'no',atest:'yes',
+    brepeated:'no',binvented:'no',btest:source==='team'?'yes':'unclear',note:'Check timing for '+source});
+  const earlier=verdict('team');
+  await save(link,verdict('exercise'));
+  assert.equal((await send(link,earlier)).status,409);
+  assert.equal(await save(link,verdict('team')),link+'#team');
+  assert.equal(detail().team.review.decisions[1].usable,true);
+  assert.equal(detail().exercise.review.decisions[1].usable,false);
+  assert.equal(missions.details(one,detail().mission).complete,true);
+  const final=await page(link);
+  for(const key of ['Check timing for team','Check timing for exercise',...replies])assert.ok(final.includes(key));
+});
