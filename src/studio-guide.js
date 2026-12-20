@@ -300,12 +300,17 @@
   };
 
   // Keep the launcher out of the way of editors, playback and focused controls.
-  let frame;
-  function avoidControls() {
+  let frame, resized = false;
+  function avoidControls(event) {
+    if (event?.type === 'resize') resized = true;
     if (frame || !floating() || panel.open) return;
     frame = requestAnimationFrame(() => {
       frame = undefined;
-      if (!floating() || panel.open || launch.matches(':hover, :focus-visible')) return;
+      // Escape returns keyboard focus here. Reposition on rotation or resize
+      // even then, without moving focus or jumping during a click.
+      const keepPosition = !resized && launch.matches(':hover, :focus-visible');
+      resized = false;
+      if (!floating() || panel.open || keepPosition || launch.matches(':active')) return;
       launch.classList.remove('gb-flip', 'gb-raise', 'gb-high', 'gb-top');
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped

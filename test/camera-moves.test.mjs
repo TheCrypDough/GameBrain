@@ -105,8 +105,8 @@ test('a moving glider points its nose toward travel while a static mark has no y
 
 import { once } from 'node:events';
 import { createStudioServer } from '../src/studio-server.mjs';
-async function host(t,settings={}) {
-  const store=openStudio(':memory:'),accessKey=randomUUID();
+async function host(t,settings={},store=openStudio(':memory:')) {
+  const accessKey=randomUUID();
   const film='/studio/projects/'+project(store,'film')+'/content/moves';
   const game='/studio/projects/'+project(store)+'/content/moves';
   const server=createStudioServer({store,accessKey,runner:{},...settings}).listen(0,'127.0.0.1');
@@ -356,6 +356,58 @@ test('with only FFmpeg a director can pin a silent vertical guide, verify it and
 });
 
 import { specialistConsultant } from '../src/specialist-roster.mjs';
+import { createMissionWorker } from '../src/mission-worker.mjs';
+import { createLocalTextRunner } from '../src/local-text-runner.mjs';
+import { createProductionRunner } from '../src/production-runner.mjs';
+
+test('Canvas retains the private frame on a note, question and reply without passing the link to the model', async t=>{
+  const workspace=await mkdtemp(join(tmpdir(),'gb-frame-chat-'));
+  t.after(()=>rm(workspace,{recursive:true,force:true}));
+  const store=openStudio(':memory:'),{missions}=store,seen=[];
+  const backend={provider:'ollama',model:'camera:fixture',async installedDigest(){return 'b'.repeat(64)},
+    async complete({messages}){
+      seen.push(JSON.stringify(messages));
+      return {complete:true,message:{role:'assistant',content:'Compare the eyelines after the cut.'}};
+    }};
+  const runner=createProductionRunner({openBot:{async listAgents(){return []}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})});
+  const worker=createMissionWorker({missions,runner,interval:0});
+  const {film,game,send}=await host(t,{runner},store);
+  const base=film.split('/content')[0],projectId=base.split('/')[3],url=base+'/canvas';
+  missions.saveScope(projectId,{workspace,mode:'yolo',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const take=store.library.moves.save(projectId,attempt());
+  const query='?cameraMove='+take.id+'&frame=72';
+  const formText=await(await send(url+query)).text();
+  assert.ok(formText.includes('name="cameraMove" value="'+take.id+'"'));
+  assert.match(formText,/name="cameraFrame" value="72"/u);
+  const plain={brief:'Look at the horizon.',id:randomUUID(),cameraMove:take.id,cameraFrame:'72'};
+  assert.equal((await send(game.split('/content')[0]+'/canvas',plain)).status,404);
+  for(const wrong of [{cameraFrame:'144'},{cameraFrame:''},{cameraMove:''},{revisionId:randomUUID()},{standalone:'yes'}])
+    assert.equal((await send(url,{...plain,...wrong})).status,400);
+  assert.equal(store.conversation(projectId).recent.length,0);
+  const question={...plain,id:randomUUID(),brief:'Will the edit read clearly?',scopeId:missions.scope(projectId).id,
+    askTeam:'yes','role-editor':'yes'};
+  for(const fields of [plain,question]){
+    for(let i=0;i<2;i++){
+      const response=await send(url,fields);
+      assert.equal(response.status,303,(await response.text()).slice(-400));
+    }
+    assert.equal((await send(url,{...fields,cameraFrame:'73'})).status,409);
+    const {cameraMove,cameraFrame,...unbound}=fields;
+    assert.equal((await send(url,unbound)).status,409);
+  }
+  for(let i=0;i<6&&await worker.tick();i++)await runner.stop();
+  assert.equal(seen.length,1);
+  assert.ok(seen[0].includes(question.brief));
+  assert.ok(!seen[0].includes(take.id)&&!seen[0].includes(take.title)&&!seen[0].includes(take.notes));
+  store.library.moves.save(projectId,attempt(newMove('ring'),take.id));
+  assert.deepEqual(store.conversation(projectId).recent.map(p=>p.kind).sort(),['brief','handoff','question']);
+  for(const path of [base,url]){
+    const html=await(await send(path)).text();
+    assert.equal(html.split('href="'+url+query.replace('&','&amp;')+'"').length-1,3);
+    assert.equal(html.split('Camera v1 · Frame 72').length-1,3);
+  }
+});
 
 test('the camera handoff offers the exact frame to the appropriate people without sharing notes, a different revision or an automatic request',
   {skip:!chromiumPath},async t=>{
@@ -419,7 +471,7 @@ test('schema 112 upgrades in place, retaining existing work and accepting privat
   const first=openStudio(path),id=project(first,'film');
   first.close();
   const old=new DatabaseSync(path);
-  try {old.exec('DROP TABLE camera_output; DROP TABLE camera_shelf; DROP TABLE camera_move; PRAGMA user_version=112;')}
+  try {old.exec('DROP TABLE camera_discussion; DROP TABLE camera_output; DROP TABLE camera_shelf; DROP TABLE camera_move; PRAGMA user_version=112;')}
   finally {old.close()}
   const upgraded=openStudio(path);
   try{

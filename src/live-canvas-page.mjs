@@ -947,6 +947,9 @@ export function liveCanvasPage(project, settings) {
           <button data-unread type="button" hidden>Show new messages ↓</button>
           <form data-compose method="post" action="${base}/canvas">
             <input type="hidden" name="id" value="${randomUUID()}">
+            ${settings.cameraFrame ? `<input type="hidden" name="cameraMove" value="${settings.cameraFrame.id}">
+              <input type="hidden" name="cameraFrame" value="${settings.cameraFrame.frame}">
+              <small>Posts stay linked to frame ${settings.cameraFrame.frame} · <a href="${base}/canvas">Leave review</a></small>` : ''}
             ${selected ? `<input type="hidden" name="revisionId" value="${id}"><input type="hidden" name="source" value="${e(source)}">
               ${view.assetId ? `<input type="hidden" name="clipId" value="${e(view.id)}">` : ''}` : ''}
             <div class="lc-recipient">

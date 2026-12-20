@@ -1,4 +1,4 @@
-import { newMove, readMove, insertKey, poseAt, retime, shapes, presets } from './path.mjs';
+import { newMove, readMove, insertKey, poseAt, retime, retimeFrame, shapes, presets } from './path.mjs';
 import { frameView,stage } from './stage.mjs';
 
 const room=document.querySelector('[data-camera-editor]');
@@ -27,7 +27,7 @@ function dirty(){
   status(modified?
     'Unsaved changes · Exports keep the saved version.':saved);
 }
-function writeBox(key,name,el,value) {
+function writeBox(key,el,value) {
   if(document.activeElement!==el||el.value!==String(value)) el.value=value;
   el.disabled=!key;
 }
@@ -37,13 +37,13 @@ function controls() {
   const sampled=key||poseAt(move,frame);
   $('[data-key-name]').textContent=key?'Key '+(index+1)+' of '+move.keys.length:'Add a key to edit this frame';
   const lens=$('[data-key=lens]'),position=$('[data-key=frame]');
-  writeBox(key,'lens',lens,sampled.lens);
-  writeBox(key&&index>0&&(move.loop||index<move.keys.length-1),'frame',position,frame);
+  writeBox(key,lens,sampled.lens);
+  writeBox(key&&index>0&&(move.loop||index<move.keys.length-1),position,frame);
   position.max=move.frames-1;
   const curve=$('[data-field=curve]');
   curve.value=(key||move.keys.findLast(k=>k.frame<=frame)).curve;
   curve.disabled=!key||!move.loop&&index===move.keys.length-1;
-  for(const el of all('[data-vector]'))writeBox(key,el.dataset.vector,el,sampled[el.dataset.vector][el.dataset.axis]);
+  for(const el of all('[data-vector]'))writeBox(key,el,sampled[el.dataset.vector][el.dataset.axis]);
   $('[data-insert]').disabled=!!key||move.keys.length===16;
   $('[data-delete]').disabled=position.disabled||move.keys.length<=(move.loop?3:2);
   for(const el of keys.children) {
@@ -130,7 +130,7 @@ function paint(){
     const right=picture(move,world,frame,fit(phone?0:w/2+1,phone?h/2+1:0,halfW,halfH,move));
     $('[data-a]').textContent=(version?'v'+(earlier?version-1:version):'Start')+' · '+n;
     $('[data-b]').textContent=(earlier?'v'+version:'Draft')+' · '+frame;
-    text=left+' / '+right+(frame/a.fps>0&&(frame/move.fps)>(a.frames-1)/a.fps?' · Earlier take held':' · Same time');
+    text=left+' / '+right+(frame/move.fps>(a.frames-1)/a.fps?' · Earlier take held':' · Same time');
   }else text=picture(move,world,frame,fit(0,0,w,h,move))+' · '+(move.loop?'Loop':'One pass');
   $('[data-monitor]').textContent=Number(at.lens.toFixed(1))+' mm · '+move.fps+' fps';
   $('[data-readout]').textContent=text;
@@ -208,7 +208,7 @@ function editKey(spec,update){
 }
 function changeLength(spec,count,fps) {
   const next=retime(spec,count,fps);
-  frame=Math.min(count-1,Math.round(frame*(count-(spec.loop?0:1))/(spec.frames-(spec.loop?0:1))));
+  frame=retimeFrame(spec,count,frame);
   return next;
 }
 function setting(spec,el){

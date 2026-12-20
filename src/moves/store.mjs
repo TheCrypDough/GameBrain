@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { required, StudioError } from '../studio-fields.mjs';
 import { readMove } from './path.mjs';
+import { checkedFrame } from './review.mjs';
 
 export const moveSchema=`
   CREATE TABLE IF NOT EXISTS camera_move (
@@ -26,6 +27,13 @@ export const moveSchema=`
     version_id TEXT NOT NULL UNIQUE REFERENCES library_version(id),
     PRIMARY KEY(move,kind)
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS camera_discussion (
+    brief_id TEXT UNIQUE REFERENCES project_brief(id),
+    mission_id TEXT UNIQUE REFERENCES mission(id),
+    move TEXT NOT NULL REFERENCES camera_move(id),
+    frame INTEGER NOT NULL CHECK(frame BETWEEN 0 AND 719),
+    CHECK((brief_id IS NULL) <> (mission_id IS NULL))
+  ) STRICT;
   PRAGMA user_version = 113;
 `;
 const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/u;
@@ -37,15 +45,31 @@ const checked=spec=>{
 };
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const summary='c.id,c.family,c.version,c.title,c.created,s.label';
-export function cameraLibrary(db,write,project,saveVersion,pinVersion) {
-  function get(projectId,id) {
-    const row=db.prepare(`SELECT ${summary}, c.parent, c.notes, c.spec, c.stamp FROM camera_move c
-      LEFT JOIN camera_shelf s ON s.move=c.id WHERE project_id=? AND c.id=?`).get(projectId,id);
-    if(!row) throw missing();
-    const spec=checked(JSON.parse(row.spec));
-    if(hash(spec)!==row.stamp) throw new StudioError('The saved camera move failed its integrity check.',409);
-    return {...row,spec};
+function savedMove(db,projectId,id) {
+  const row=db.prepare(`SELECT ${summary}, c.parent, c.notes, c.spec, c.stamp FROM camera_move c
+    LEFT JOIN camera_shelf s ON s.move=c.id WHERE project_id=? AND c.id=?`).get(projectId,id);
+  if(!row) throw missing();
+  const spec=checked(JSON.parse(row.spec));
+  if(hash(spec)!==row.stamp) throw new StudioError('The saved camera move failed its integrity check.',409);
+  return {...row,spec};
+}
+
+// The private link belongs to the discussion. It never enters the model input.
+export function attachCamera(db,projectId,anchor,{brief=null,mission=null},created=true) {
+  if(!created) {
+    const saved=db.prepare('SELECT move,frame FROM camera_discussion WHERE brief_id=?').get(brief);
+    if(saved?.move!==anchor?.move||saved?.frame!==anchor?.frame)
+      throw new StudioError('Start a new note for another camera frame.',409);
+    return;
   }
+  if(!anchor) return;
+  const take=savedMove(db,projectId,anchor.move);
+  const frame=checkedFrame(anchor.frame,take.spec);
+  db.prepare('INSERT INTO camera_discussion VALUES (?,?,?,?)').run(brief,mission,take.id,frame);
+}
+
+export function cameraLibrary(db,write,project,saveVersion,pinVersion) {
+  const get=(projectId,id)=>savedMove(db,projectId,id);
   function insert(projectId,{id,parent=null,title,notes='',spec}) {
     project(projectId);
     if(typeof id!=='string'||!uuid.test(id)||parent!==null&&(typeof parent!=='string'||!uuid.test(parent)))

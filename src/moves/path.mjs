@@ -142,9 +142,13 @@ export function readMove(spec) {
   return move;
 }
 
-export function retime(move,frames,fps=move.fps) {
+export function retimeFrame(move,frames,frame) {
   const end=m=>m-(move.loop?0:1);
-  const keys=move.keys.map(k=>({...k,frame:Math.round(k.frame*end(frames)/end(move.frames))}));
+  return Math.min(frames-1,Math.round(frame*end(frames)/end(move.frames)));
+}
+
+export function retime(move,frames,fps=move.fps) {
+  const keys=move.keys.map(k=>({...k,frame:retimeFrame(move,frames,k.frame)}));
   return readMove({...move,keys,frames,fps});
 }
 

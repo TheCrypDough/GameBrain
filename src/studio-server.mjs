@@ -106,7 +106,7 @@ import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAs
 import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
 import { moveRoute } from './moves/route.mjs';
-import { cameraReview } from './moves/review.mjs';
+import { cameraReview, checkedFrame } from './moves/review.mjs';
 import { createMoveExporter } from './moves/export.mjs';
 import { cameraMovesPage } from './studio-pages.mjs';
 import { radioPage } from './radio-film/page.mjs';
@@ -2709,6 +2709,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && !operation) {
             const fields = await formData(request);
+            let camera;
+            if (fields.cameraMove !== undefined || fields.cameraFrame !== undefined) {
+              if (!studioId.test(fields.cameraMove) || fields.cameraFrame === undefined ||
+                  ['crewKey','checkInTask','revisionId','source','clipId','positionMs','standalone','route','manifest'].some(key=>fields[key]!==undefined))
+                throw new StudioError('Review one saved camera frame at a time.');
+              const take = store.library.moves.get(projectId, fields.cameraMove);
+              camera = { move:take.id, frame:checkedFrame(fields.cameraFrame,take.spec) };
+            }
             if (fields.crewKey !== undefined) {
               const { revisionId, source, crewKey, scopeId, route, manifest, positionMs, requestId, question } = fields;
               const allowed = ['revisionId', 'source', 'crewKey', 'scopeId', 'requestId', 'question', 'route', 'manifest', 'positionMs'];
@@ -2756,7 +2764,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (fields.suggestCrew !== undefined && (fields.suggestCrew !== 'yes' || fields.askTeam !== 'yes' ||
                 fields['role-project-lead'] !== 'yes' || Object.keys(fields).some(name=>![
-                  'id','brief','askTeam','suggestCrew','role-project-lead','model-project-lead','scopeId','revisionId','source','clipId','positionMs'
+                  'id','brief','askTeam','suggestCrew','role-project-lead','model-project-lead','scopeId','revisionId','source','clipId','positionMs','cameraMove','cameraFrame'
                 ].includes(name)))) {
               throw new StudioError('Ask the Project Lead to suggest a crew for this brief.');
             }
@@ -2769,7 +2777,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                   (!fields.revisionId && (fields.source || fields.clipId || fields.positionMs))) {
                 throw new StudioError('Choose a team question or a new brief.');
               }
-              const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo,
+              const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo, camera,
                 teamReceipt: reviewedTeam(fields),
                 question: fields.brief, requestId: fields.id, view: fields.revisionId ? fields : undefined,
                 suggestCrew: fields.suggestCrew === 'yes', handoffLead: fields.handoffLead, watchPlay: fields.watchPlay && {
@@ -2782,7 +2790,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `${back}/missions/${question.id}`);
             }
             const standalone = project.media === 'game' && fields.standalone === 'yes';
-            const id = store.postBrief(projectId, fields, !standalone && fields.revisionId ? fields : undefined);
+            const id = store.postBrief(projectId, fields, !standalone && fields.revisionId ? fields : undefined, undefined, {camera});
             if (request.headers.accept === 'application/json') {
               const revise = !standalone && fields.revisionId && project.media === 'game' && ['web', 'clip'].includes(fields.source) &&
                 editablePrototype(store.revisionWebBuild(projectId, fields.revisionId, { optional: true })?.build);

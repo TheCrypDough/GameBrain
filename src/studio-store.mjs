@@ -17,7 +17,7 @@ import { artDirectionSchema, artReplacementSchema, createArtDirectionStore } fro
 import { createGameDesignStore, gameDesignSchema } from './game-design-store.mjs';
 import { createStoryEdits, storyEditSchema } from './story-edits.mjs';
 import { createStoryBible, storyBibleSchema } from './story-bible.mjs';
-import { moveSchema } from './moves/store.mjs';
+import { moveSchema, attachCamera } from './moves/store.mjs';
 import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
 import { automaticToolSearchSchema, createToolSearchStore, toolSearchSchema } from './tool-search.mjs';
@@ -1306,7 +1306,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     productionDirection: canvas.productionDirection,
     canvasVersions,
     latestRevision: canvasVersions.latest,
-    postBrief(projectId, { id, brief }, view, filmOutcome, { teamCheck, directionMission, contributorTask, comparisonOption, viewerNote, choiceResponse, crewDirection } = {}) {
+    postBrief(projectId, { id, brief }, view, filmOutcome, { teamCheck, directionMission, contributorTask, comparisonOption, viewerNote, choiceResponse, crewDirection, camera } = {}) {
       const text = required(brief, 'Project brief', view ? noteLimit : briefLimit);
       if (typeof id !== 'string' || !briefId.test(id)) throw new StudioError('Refresh the Canvas before posting.');
       return write(() => {
@@ -1327,6 +1327,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         if (!result.changes && projectBrief(projectId, id).body !== body) {
           throw new StudioError('That post was already saved. Start a new post to send different text.', 409);
         }
+        if (camera && (binding || filmOutcome || teamCheck || directionMission || comparisonOption || viewerNote || choiceResponse || crewDirection))
+          throw new StudioError('Choose one source for your note.');
+        attachCamera(db, projectId, camera, { brief:id }, result.changes);
         canvas.attach(projectId, id, binding, result.changes, filmOutcome);
         if (crewDirection) {
           if (teamCheck || directionMission || comparisonOption || viewerNote || choiceResponse) {
@@ -1391,7 +1394,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         else if (!result.changes && db.prepare('SELECT 1 FROM team_check_note WHERE brief_id = ?').get(id)) {
           throw new StudioError('Start a separate note for a different check.', 409);
         }
-        if (result.changes && !filmOutcome && !teamCheck && !viewerNote && !crewDirection) missions.prepareToolSearchForNewBrief(projectId, id);
+        if (result.changes && !filmOutcome && !teamCheck && !viewerNote && !crewDirection && !camera) missions.prepareToolSearchForNewBrief(projectId, id);
         return id;
       });
     },
@@ -1402,6 +1405,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       }
       const posts = db.prepare(`
         SELECT posts.*, n.revision_id AS note_revision, n.position_ms AS note_ms, n.source AS note_source,
+          saved.id AS camera_move, saved.version AS camera_version, discussion.frame AS camera_frame,
           CASE WHEN posts.kind = 'question' AND first.input ->> '$.canvasQuestion.delegate' = 'custom'
             THEN json_object('lead', first.input ->> '$.specialistWork.roleId',
               'people', json_extract(first.input, '$.specialistWork.crew'),
@@ -1462,6 +1466,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           AND (c.id IS NULL OR c.shared_at IS NOT NULL)
         ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?
         ) posts LEFT JOIN canvas_note n ON posts.kind = 'brief' AND n.brief_id = posts.id
+        LEFT JOIN camera_discussion discussion ON (posts.kind='brief' AND discussion.brief_id=posts.id)
+          OR discussion.mission_id=posts.mission_id
+        LEFT JOIN camera_move saved ON saved.id=discussion.move AND saved.project_id=?
         LEFT JOIN mission_task first ON first.mission_id = coalesce(posts.mission_id,
           CASE WHEN n.brief_id IS NOT NULL THEN (
             SELECT m.id FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
@@ -1474,7 +1481,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         LEFT JOIN revision v ON v.id = n.revision_id
         LEFT JOIN revision_web_build game ON game.revision_id = v.id AND n.source IN ('web', 'clip')
         ORDER BY posts.created_at DESC, posts.id DESC
-      `).all(projectId, projectId, projectId, conversationPageSize + 1, offset, projectId, projectId);
+      `).all(projectId, projectId, projectId, conversationPageSize + 1, offset, projectId, projectId, projectId);
       const durations = new Map();
       const recent = posts.slice(0, conversationPageSize).reverse().map(({ note_build, ...post }) => {
         if (post.observation_note && post.kind === 'handoff' && post.author === 'Main Studio Agent') {

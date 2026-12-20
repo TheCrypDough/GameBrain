@@ -1455,6 +1455,11 @@ export function comparisonIndex(project, revisions, history, experiment) {
 }
 
 export function questionContext(base, post) {
+  const camera = post.camera_move ? `<a class="lc-reference" href="${base}/canvas?cameraMove=${e(post.camera_move)}&amp;frame=${post.camera_frame}">Camera v${post.camera_version} · Frame ${post.camera_frame}</a>` : '';
+  return camera + discussionContext(base,post);
+}
+
+function discussionContext(base, post) {
   if (post.delegation) {
     const job = JSON.parse(post.delegation);
     const link = (id, name) => `<a href="${base}/missions/${e(post.mission_id)}#task-${e(id)}" target="_blank" rel="noopener">${e(name)} ↗</a>`;
