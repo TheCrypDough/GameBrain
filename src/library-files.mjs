@@ -264,6 +264,10 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
       if (result.versionId !== id) await unlink(join(storageDirectory, id));
       return result;
     },
+    retainMethod(bytes, save) {
+      if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > 4096) throw new StudioError('Keep the guide within 4 KiB.');
+      return retainBuffer('studio-method.txt', bytes, save);
+    },
     async retainHandoff(answer, save) {
       const bytes = Buffer.from(answer, 'utf8');
       if (!bytes.length || bytes.length > maxReferenceBytes) throw new StudioError('Save a non-empty handoff up to 12 KiB.');
