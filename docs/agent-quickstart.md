@@ -51,6 +51,8 @@ Open the address printed by Studio on this computer. Choose **Studio** and enter
 
 Stop the server with Ctrl+C. Rerunning the same tour in the same checkout reopens its projects with a new local address and key. It uses its own ignored `.gamebrain-tour` folder. Automatic mission dispatch is held. The built-in examples are local exercises. They do not demonstrate that a live model answered.
 
+After opening a few examples, try [**Studio floor**](first-release.md#studio-floor). Pick Breakwater’s room to play its latest local build. A name below a room opens that task. Select **Team** to meet a new specialist or **Canvas** to continue a conversation. **List view** returns to search.
+
 ## Start your own production
 
 Keep the tour for experiments. For a separate working Studio follow [Development](../README.md#development). A regular `npm start` uses your configured Studio state or the default `.gamebrain` folder. Never point a fresh demo at someone else’s database or credentials. Back up your working database and managed Library together.

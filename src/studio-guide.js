@@ -150,6 +150,10 @@
     ['Check the handoff', 'Look at saved work before retiring a client. If a request is waiting on an unavailable model, inspect that mission. Changing the team cannot redirect a queued request.', '#saved-model-work summary, #assignments']]);
   else if (find('.idea-form textarea[name=brief]')) add(film ? 'Outline a short film' : 'Describe a playable idea', [film ? movie : game, audience,
     film ? ['Rehearse a cut', 'If the two-shot example is available, use it to compare timing before bringing in your own footage. Saving creates a private project.', 'button[value=rehearse]'] : firstRun]);
+  else if (path === '/studio/floor') add('Find your crew', [
+    ['Choose a room', 'Each project keeps its number. Select a room or start your first project. List view still has search and attention filters.', '.fl-room, .fl-empty'],
+    ['Open the work', 'A name in Crew opens that exact task. Meet opens the specialist. Pausing a mission can leave an earlier request running. Check its status before trying again.', '.fl-info:not([hidden]) .fl-work, .fl-empty'],
+    ['Look for a change', 'Watch for changes briefly checks this floor while the tab is visible. Refresh when you are ready. The room colors and figure are yours to move on this device.', '[data-watch]:not([hidden]), .fl-empty']]);
   else if (path === '/studio') add('Start a project', [
     ['Pick a first experience', 'Choose a game if the audience acts, or a film if the timing is yours. For a playable film, plan the moment control returns to the player.', '.studio-starts, #idea-brief'],
     ['Begin with a game', game[1], 'a[href="/studio/idea"]'],
