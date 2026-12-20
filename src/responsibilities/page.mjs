@@ -1,7 +1,10 @@
 import { leads, periods, evidenceTypes, kinds, notices, triggers, states } from './checks.mjs';
 
 const date=new Intl.DateTimeFormat('en',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'UTC'});
-const at=ts=>`<time datetime="${new Date(ts).toISOString()}">${date.format(ts)} UTC</time>`;
+const at=ts=>{
+  const value=new Date(ts);
+  return Number.isFinite(value.getTime())?`<time datetime="${value.toISOString()}">${date.format(value)} UTC</time>`:'Time unavailable';
+};
 const select=(labels,value,e)=>Object.entries(labels).map(([id,name])=>
   `<option value="${e(id)}"${id===value?' selected':''}>${e(name)}</option>`).join('');
 const approved=v=>`<input type="hidden" name="stamp" value="${v.stamp}">`;
@@ -78,7 +81,7 @@ function result(item,base,e) {
   if (!check) return '';
   return `<div class="rc-proof"><p>${e(check.detail)}</p>
     ${check.ok&&check.revision?`<a href="${base}/revisions/${e(check.revision)}/${check.kind==='web'?'play':'preview'}">${check.kind==='web'?'Play':'Watch'} ${e(check.label)}</a>`:''}
-    ${check.sha256?`<p class="rc-meta">${check.files?e(check.files)+' files · Manifest':'File'} SHA-256 <code>${e(check.sha256)}</code></p>`:''}
+    ${check.sha256?`<p class="rc-meta">${check.files?e(check.files)+(check.files===1?' file':' files')+' · Manifest':'File'} SHA-256 <code>${e(check.sha256)}</code></p>`:''}
     ${item.note?`<p>Owner observation · ${e(item.note)}</p>`:''}
   </div>`;
 }

@@ -439,3 +439,31 @@ test('a phone discovers a missing pin, follows the inbox and verifies recovery w
     assert.deepEqual(errors,[]);
   }finally{await b.close()}
 });
+
+test('the assignment form and approval history render an ISO mission time in both approval modes',async t=>{
+  const data=await setup(t);
+  const {studio,project,m,dir,crew}=data;
+  const {base,signIn,call}=await host(t,data);
+  const {missions}=studio;
+  await signIn();
+  for(const mode of ['mission','yolo']){
+    const id=mode==='mission'?m:missions.create(project,{title:'Listen',goal:'Hear the cue.'});
+    if(id!==m)missions.addTask(project,id,task);
+    missions.saveScope(project,{workspace:dir,mode,agentIds:['planner'],actions:['plan']});
+    missions.authorize(project,id,mode,missions.details(project,id).reviewKey);
+    const path=base+'/missions/'+id+'/responsibility';
+    const consent=mode==='mission'?/Owner approved/:/Scoped YOLO/;
+    const see=async()=>{
+      const response=await call(path);
+      assert.equal(response.status,200);
+      const body=await response.text();
+      assert.match(body,consent);
+      assert.ok(body.includes(crew.open(project,id).mission.approvedAt));
+      return body;
+    };
+    assert.match(await see(),/Save responsibility/);
+    crew.assign(project,{id:randomUUID(),mission:id,stamp:crew.open(project,id).stamp,lead:'project-lead',
+      trigger:'handoff',notices:'each',days:'7',evidence:'reports',outcome:'Hear the cue.',success:'Play it twice.',confirm:'yes'});
+    assert.match(await see(),/Check history/);
+  }
+});
