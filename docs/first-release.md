@@ -4163,3 +4163,15 @@ The comparison uses the same role vocabulary as the team planner and can recogni
 5. **Retest and choose.** Repeat each check. Record your observations and the two new scores, verify the protected detail and state a preference. **Save review** records the comparison and the manual Workbench retests together. You can try another version later. Earlier results and the release decision stay separate.
 
 The host checks files and screenshots again before saving. Restore the exact original clip pin if it was removed. Only a distinct later version can receive a result. A change just to captions counts. Higher visual quality alone cannot qualify the round for reuse if the experience score fell. [Round checks](../test/review-rounds.test.mjs) cover video timing, voice draft insertion, the private player, revision evidence and recovery from an interrupted save.
+
+#### Build and test a copy
+
+In the private tour, open **Play the rescue** and try approaching the first raft. In Workbench start a revision round on **Three crews · First crossing**. Ask for a slightly wider pickup circle. Keep all three raft positions and the weather. Set a test such as “Can a new player stop alongside the first crew with one hand?” Choose the Game Systems lead. **Mark ready** saves the request.
+
+1. Choose **Review a local adjustment**. Read the scripted runs, select **Pickup radius · 6 m → 7 m**, name the copy and approve just that setting. **Build and test copy** creates a separate private revision. You can also try the speed limit, time alongside or the clock on a Studio flight course.
+2. Switch between games. Expand **Build and QA report**. A fast arrival means the boat crossed into the circle above the transfer speed. A wider circle might increase those arrivals without making the rescue easier. Repeat the approach with a player.
+3. Save the retests and your preference. Choose **Needs another check** if you cannot yet judge the feel. For another adjustment, start another round. Your earlier versions remain available.
+
+The selected specialist can help plan. A local editor applies the exact chosen setting without sending your request to a model. One host can claim the round at a time. The copy and report save together after the staged game passes the file and scope checks. A failed run by a simulated pilot stays visible. After an interrupted or expired claim, refresh and approve again. The original assets and environment kit must still be pinned.
+
+The two built-in editors handle Studio’s Three.js sea rescues and flight courses. For imported games, film and other projects, use the regular project tools to make a new version and come back to compare it. [Tests](../test/game-copy.test.mjs) cover the claim, storage, both steering styles in main and alternate weather, and rollback after an interrupted commit.

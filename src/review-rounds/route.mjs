@@ -13,10 +13,15 @@ export async function serveRound(match,{
   const project=store.project(p);
   const base='/studio/projects/'+p;
   const root=base+'/review-rounds';
+  const adjustment=id&&query.get('copy')==='1';
   if(request.method==='GET'){
     const key=query.get('source');
     const candidate=query.get('candidate');
     const current=id?rounds.open(p,id,candidate||undefined):null;
+    if(adjustment&&candidate)throw new StudioError('Return to the request before choosing a change.');
+    const configured=tools.webBuilds&&tools.scratchRoot&&tools.libraryFiles;
+    const copy=current?.plan&&configured?store.gameCopies.status(p,id):null;
+    const offer=adjustment?await store.gameCopies.preview(p,id,tools):null;
     const start=!id&&key?rounds.prepare(p,key):null;
     const listing=!id&&!start?rounds.list(p,query.get('page')??1):null;
     let screens;
@@ -30,10 +35,16 @@ export async function serveRound(match,{
     const capture=Boolean(start&&start.source.kind!=='web'&&tools.workbenchFiles);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       `; media-src 'self'${voice?' blob:':''}; img-src 'self' blob:${voice?"; connect-src 'self'":''}${voice||capture||current?.target?"; script-src 'self'":''}${screens?"; frame-src 'self'":''}`);
-    return page(response,render({project,base,root,start,current,listing,screens,next:randomUUID(),voice,capture,
+    return page(response,render({project,base,root,start,current,copy,offer,listing,screens,next:randomUUID(),voice,capture,
       ask:canConsultSpecialists(store.missions.scope(p))}));
   }
   if(request.method!=='POST') throw new StudioError('Open a round before saving.',405);
+  if(adjustment){
+    const fields=await formData(request,2400,['id','stamp','change','label','approved']);
+    tools.check();
+    const revision=await store.gameCopies.run(p,id,fields,tools);
+    return redirect(response,root+'/'+id+'?candidate=web-'+revision);
+  }
   const slots=[1,2,3];
   if (!id){
     const fields=await formData(request,62000,['id','stamp','source','intent','strength','visual','feel','confirm'],

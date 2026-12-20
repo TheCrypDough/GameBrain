@@ -2,6 +2,12 @@ import { isDeepStrictEqual } from 'node:util';
 import { StudioError } from './studio-fields.mjs';
 import { defaultRescue } from './environment/three/launch-physics.mjs';
 
+export const pickupSettings = Object.freeze({
+  pickupRadius: Object.freeze([3, 4, 5, 6, 7, 8, 9]),
+  pickupSpeed: Object.freeze([1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]),
+  alongsideSeconds: Object.freeze([0.25, 0.45, 0.75, 1, 1.5, 2])
+});
+
 export function checkedRescue(value = defaultRescue()) {
   const { rafts, pickupRadius, pickupSpeed, alongsideSeconds } = value ?? {};
   if (!Array.isArray(rafts) || !rafts.length || rafts.length > 6) throw new StudioError('Place one to six rafts.');
@@ -16,9 +22,9 @@ export function checkedRescue(value = defaultRescue()) {
     }
     points.push({ x, z });
   }
-  if (!Number.isInteger(pickupRadius) || pickupRadius < 3 || pickupRadius > 9 ||
-      ![1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].includes(pickupSpeed) ||
-      ![0.25, 0.45, 0.75, 1, 1.5, 2].includes(alongsideSeconds)) {
+  if (!pickupSettings.pickupRadius.includes(pickupRadius) ||
+      !pickupSettings.pickupSpeed.includes(pickupSpeed) ||
+      !pickupSettings.alongsideSeconds.includes(alongsideSeconds)) {
     throw new StudioError('Choose a pickup radius, speed and hold time from the rescue chart.');
   }
   const rules = { rafts: points.slice(1), pickupRadius, pickupSpeed, alongsideSeconds };

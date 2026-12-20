@@ -637,3 +637,7 @@ A private teaching exercise under Missions. For each completed task a creator ca
 ### Revision round
 
 A private creator request on a particular browser build, video preview or pinned gameplay recording. One protected strength, two starting scores and one to three Workbench findings give it a baseline. Marking one change ready identifies a specialist and the test the owner wants to repeat. This records intent only. A later, distinct version of the same kind can receive a separate owner preference, observed retests and new scores. The retests, comparison and round entry are one atomic decision. Earlier versions remain available. A positive result requires every check to pass, preserved strength, an explicit preference for the candidate and improvement in at least one score with neither falling.
+
+### Local game adjustment
+
+After a revision round is ready, an owner can approve one precise gameplay edit. Studio takes a time-limited claim, stages a copy from the pinned source and hands the saved files to a separate verifier. The verifier checks the scope of the change, reads the actual controls and weather and repeats the original steering trials. Its report describes the runs, including any regressions. It cannot declare the new game more enjoyable or clear a Workbench finding. The creator records those judgments separately.

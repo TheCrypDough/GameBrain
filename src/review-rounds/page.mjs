@@ -4,6 +4,7 @@ import { findSpecialist,specialistTeams,studioLeadership } from '../specialist-r
 import { roleSkill } from '../role-skills.mjs';
 import { voiceDraft } from '../voice-draft.mjs';
 import { at } from '../responsibilities/page.mjs';
+import { copyActions,copyPreview,gameReport } from './game-view.mjs';
 
 const options=(values,e,selected)=>Object.entries(values).map(([key,label])=>
   `<option value="${e(key)}"${key===selected?' selected':''}>${e(label)}</option>`).join('');
@@ -125,7 +126,8 @@ function register(v,game,e,path) {
   </section>`;
 }
 
-function plan({current:v,base,ask},path,e){
+function plan(data,path,e){
+  const {current:v,base,ask}=data;
   const {role,primary}=v.plan;
   const person=findSpecialist(role);
   const method=roleSkill(role);
@@ -142,9 +144,9 @@ function plan({current:v,base,ask},path,e){
         <a class="quiet" href="${question}?round=${v.id}#ask-specialist">Draft a question</a>`:
         `<a href="${question}">Study the specialist’s method</a>`}
     </details>
-    <p class="rc-meta">Your request stays here until you take action. Create a separate version to keep the original available.</p>
+    ${data.copy?copyActions(data,path,e):'<p class="rc-meta">Your request stays here until you take action. Create a separate version to keep the original available.</p>'}
     ${v.candidates.length?`<form method="get" action="${path}">
-      <label>Later version<select name="candidate">${v.candidates.map(c=>`<option value="${c.key}">${e(c.name)}</option>`).join('')}</select></label>
+      <label>Later version<select name="candidate">${v.candidates.map(c=>`<option value="${c.key}"${c.revision===data.copy?.task?.revision?' selected':''}>${e(c.name)}</option>`).join('')}</select></label>
       <button class="action">Compare versions</button>
     </form>`:`<p>Attach a later ${v.source.kind==='clip'?'gameplay recording':v.source.kind==='web'?'browser build':'video preview'} to compare it here.</p>
       <a class="quiet" href="${base}#revisions">Open revisions</a>`}
@@ -196,6 +198,7 @@ function comparing(data,path,e){
       <section><h2>Candidate</h2>${preview(v.target,base,e)}</section>
     </div>
     ${stage(data,e,player)}
+    ${gameReport(data,e)}
     <script type="module" src="/review-rounds/player.js"></script>
     <form class="rc-columns rr-columns rr-retest" method="post" action="${path}">
       ${formStamp(v)}<input type="hidden" name="candidate" value="${v.target.key}">
@@ -242,6 +245,7 @@ function outcome({current:v,base,game},t,e) {
 function saved(data,e){
   const {root,base,game,current:v}=data;
   const path=root+'/'+v.id;
+  if(data.offer)return copyPreview(data,e);
   if(v.target)return comparing(data,path,e);
   return `${v.intent.length<=100?`<h1>${e(v.intent)}</h1>`:`<h1>Review · ${e(v.source.label)}</h1><p class="rc-outcome">${e(v.intent)}</p>`}
     ${!v.available?'<p class="rc-issue">Restore the exact version and its project pin before starting a comparison.</p>':''}

@@ -249,5 +249,13 @@ export function rounds(db,write,{project,workbench,comparisons}) {
     if(!v.available || v.plan?.role!==role || !v.plan)changed();
     return {id,body:`Help me plan one change. ${v.plan.change}\nKeep this strength. ${v.strength}\nCheck it this way. ${v.plan.test}\nSuggest one practical step and a risk. Label any new idea as a proposal.`};
   }
-  return {list,prepare,start,open,ready,compare,question};
+  async function verifyRequest(p,id,tools){
+    const v=open(p,id);
+    if(!v.available||!v.plan)changed();
+    await verify(sourceOf(p,v.source.key),tools);
+    await pictures(v.issues,tools);
+    tools.check();
+    if(open(p,id).stamp!==v.stamp)changed();
+  }
+  return {list,prepare,start,open,ready,compare,question,verifyRequest};
 }
