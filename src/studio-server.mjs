@@ -102,7 +102,7 @@ import { isSubscription, launchClients } from './subscriptions/host.mjs';
 import { supportsLimits } from './subscriptions/limits.mjs';
 import { confirmedModel, reviewAssignment, clientAssignments, reviewedTeam, TeamModelsChanged } from './subscriptions/routing.mjs';
 import { providerPage } from './studio-pages.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, floorPage, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
 import { moveRoute } from './moves/route.mjs';
@@ -258,6 +258,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./moves/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./references/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./floor/floor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./motion/launch.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
@@ -287,6 +288,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'references/editor.js','references/plan.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/monitor.js','shot-review/client.mjs',
   'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
+  'floor/client.mjs',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
@@ -3175,6 +3177,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (id === session.id) throw new StudioError('Use Sign out for this browser.', 409);
           sessions.revoke(id);
           return redirect(response, '/studio/sessions');
+        }
+        if (path === '/studio/floor') {
+          if (method !== 'GET') throw new StudioError('Open the floor from Studio.',405);
+          const params = url.searchParams;
+          const view = store.floor(params.get('level'), params.get('room'));
+          if (params.has('check')) {
+            response.setHeader('Content-Type','application/json');
+            return response.end(JSON.stringify({ changed:view.stamp !== params.get('check') }));
+          }
+          response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy')+
+            "; script-src 'self'; connect-src 'self'; media-src 'self'");
+          return page(response, floorPage(view, params.get('room'),
+            { held:!missionDispatch, video:Boolean(reviewMedia), web:Boolean(webBuilds) }));
         }
         if (method === 'GET' && path === '/studio') return page(response, studioHome(store.studioOverview({ query: url.searchParams.get('q') ?? '',
           format: url.searchParams.get('format') ?? '', view: url.searchParams.get('view') ?? 'overview', page: url.searchParams.get('page') ?? 1 }),

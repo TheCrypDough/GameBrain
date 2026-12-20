@@ -617,3 +617,7 @@ A private pass on a selected source window of an immutable recording edit. Frame
 ### Launch clip
 
 A private, numbered three-shot motion storyboard. One claim connects a hook to a demonstration and an invitation. An approval binds the board, clock, image identities, number and optional Story lab source. Each finished shot can be reused within this campaign when its picture inputs, shape, type, renderer and browser match. A completed render receipt links the exact inputs, outputs and runtime. Release approval stays separate.
+
+### Studio floor
+
+A signed-in, read-only view of the same projects and task records as Studio. A room stays with its project in creation order. Its marker is a local visual preference. Only the existing mission controls can change an assignment. A paused mission can still have a running delivery. A private preview is a specific attached revision and may precede the newest revision.

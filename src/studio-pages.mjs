@@ -74,6 +74,7 @@ import { roleSkill } from './role-skills.mjs';
 import { opinionContext, opinionLink, opinionPreview, skillExercises } from './opinion-page.mjs';
 import { practicePage, relatedPractice } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
+import { floorView } from './floor/page.mjs';
 import { studioTeam } from './team-directory.mjs';
 import { providerContent, savedModelTasks, draftDestinations, replyService, clientName, consent, privacy, questionModels } from './subscriptions/page.mjs';
 import { originNote } from './story-edit-page.mjs';
@@ -917,6 +918,10 @@ function tourHarbor() {
   </svg>`;
 }
 
+export function floorPage(view, room, capabilities) {
+  return layout('Studio floor', floorView(view, room, capabilities, e), 'studio');
+}
+
 export function studioHome(overview, groups, missionDispatch = true, voice = false, tour = false) {
   const { query, format, view, projects, attention, active } = overview;
   const start = view === 'overview' && !query && !format && overview.page === 1;
@@ -938,6 +943,7 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
       <a href="/studio/idea/video">Start a film or video</a>
       ${start && !tour ? '<a href="/studio/second-bell">Try a playable film</a>' : ''}</div>
       <div class="row studio-utilities">
+      <a class="quiet" href="/studio/floor">Studio floor</a>
       <a class="quiet" href="/studio/library">Library</a><a class="quiet" href="/studio/moderation">Moderation</a>
       <a class="quiet" href="/studio/spotlight">Spotlight</a>
       <a class="quiet" href="/studio/sessions">Signed-in devices</a>
@@ -4600,7 +4606,7 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
   const downloads = { choices, selected: listedTargets, releaseId: listing?.release_id, lastRestoreId };
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
-      <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)}</p>
+      <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)} · <a href="/studio/floor?room=${e(project.id)}">Studio floor</a></p>
       <div class="row"><a class="action" href="${path}/canvas">Open live Canvas</a>
       ${conversation.team ? `<a class="quiet" href="#project-team">${e(conversation.team.title)}</a>` : ''}
       ${conversation.guestReview?.link ?? ''}
