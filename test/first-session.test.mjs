@@ -1,0 +1,123 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp,rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { test } from 'node:test';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
+import { createWebBuilds } from '../src/web-build.mjs';
+import { createSheetWorker } from '../src/frames/render.mjs';
+
+async function sample(t,{tour=true,media=false}={}){
+  const dir=await mkdtemp(join(tmpdir(),'gb-tour-'));
+  const store=openStudio(join(dir,'studio.sqlite'));
+  const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
+  const webBuilds=createWebBuilds({storageDirectory:join(dir,'web-builds')});
+  const scratchRoot=join(dir,'work');
+  const sheetWorker=createSheetWorker({libraryFiles,scratchRoot,encode:media});
+  const accessKey=randomUUID();
+  const server=createStudioServer({store,accessKey,runner:{},libraryFiles,webBuilds,sheetWorker,
+    environmentScratchRoot:scratchRoot,missionDispatch:false,tour}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(async()=>{
+    const closing=once(server,'close');
+    server.close();server.closeAllConnections();await closing;
+    store.close();await rm(dir,{recursive:true,force:true,maxRetries:3});
+  });
+  const origin='http://127.0.0.1:'+server.address().port;
+  let cookie='';
+  const send=(path,fields,from=origin)=>fetch(origin+path,{redirect:'manual',headers:{Origin:from,cookie},
+    ...(fields!==undefined&&{method:'POST',body:new URLSearchParams(fields)})});
+  async function enter(){
+    const response=await send('/studio/sign-in',{key:accessKey});
+    cookie=response.headers.get('set-cookie').split(';')[0];
+  }
+  return {store,accessKey,origin,send,enter};
+}
+
+test('the tour is optional and held regular studios do not gain starter projects',async t=>{
+  const {enter,send,store}=await sample(t,{tour:false});
+  await enter();
+  assert.doesNotMatch(await(await send('/studio')).text(),/tour-intro/u);
+  assert.equal((await send('/studio/tour/rescue',{})).status,404);
+  assert.equal(store.projects().length,0);
+});
+
+test('a private first visit starts only the chosen example and returns to the original playable build',async t=>{
+  const {enter,send,store}=await sample(t);
+  const sail='/studio/tour/rescue',animate='/studio/tour/wick';
+  assert.equal((await send(sail,{})).status,401);
+  await enter();
+  const home=await(await send('/studio')).text();
+  assert.match(home,/tour-intro/u);
+  assert.match(home,/Animate Wick/u);
+  assert.equal((await send(sail,{},'https://unrelated.invalid')).status,403);
+  assert.equal((await send(sail)).status,405);
+  assert.equal((await send(sail,{source:'other'})).status,400);
+  assert.equal(store.projects().length,0);
+  const target=async path=>{
+    const result=await send(path,{});
+    assert.equal(result.status,303,result.status===303?'':(await result.text()).slice(-440));
+    return result.headers.get('location');
+  };
+  const film=await target(animate);
+  assert.match(film,/\/content\/frames\?source=/u);
+  assert.equal(await target(animate),film);
+  assert.equal(store.projects().length,1);
+  const play=await target(sail);
+  assert.match(play,/\/revisions\/[0-9a-f-]+\/play$/u);
+  assert.equal(await target(sail),play);
+  assert.equal(store.projects().length,2);
+  const [, , ,id,,version]=play.split('/');
+  const {build}=store.revisionWebBuild(id,version);
+  assert.ok(build.rescueRuntime.rules);
+  assert.ok(build.provenance.offlineHtml);
+  assert.equal(store.projectDetails(id).revisions.length,1);
+  assert.match(await(await send(play)).text(),/Test and edit rescue/u);
+  assert.equal(store.catalog().length,0);
+});
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('an agent can tour a playable film on a phone, make a new draft and return to Wick', {skip:!chrome},async t=>{
+  const media=process.env.GAMEBRAIN_TEST_FFMPEG==='1';
+  const {origin,accessKey}=await sample(t,{media});
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:360,height:800},hasTouch:true});
+  const errors=[];
+  ui.setDefaultTimeout(10000);
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.on('request',r=>{if(/^https?:/u.test(r.url())&&new URL(r.url()).origin!==origin)errors.push('network')});
+  await ui.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{origin}});
+  await ui.goto(origin+'/studio');
+  const tour=ui.locator('.tour-intro');
+  for(const width of [320,390,768,1280,360]){
+    await ui.setViewportSize({width,height:800});
+    assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await ui.getByRole('button',{name:'Open Studio guide'}).click();
+  await ui.getByRole('button',{name:'Show me where'}).click();
+  assert.ok(await tour.locator('a[href="/studio/second-bell"]').evaluate(el=>el===document.activeElement));
+  await tour.getByRole('link',{name:/playable film/iu}).click();
+  await ui.waitForURL(origin+'/studio/second-bell');
+  await ui.getByRole('button',{name:'Watch & play',exact:true}).tap();
+  await ui.getByRole('button',{name:'Turn now',exact:true}).tap();
+  await ui.locator('#guide').filter({hasText:/You took control/u}).waitFor();
+  await ui.goto(origin+'/studio');
+  await tour.getByRole('link',{name:'Explore departments'}).click();
+  assert.ok(await ui.locator('#organization details').count()>5);
+  await tour.getByRole('button',{name:media?'Edit the four shots':'Animate Wick'}).click();
+  await ui.locator('[data-sheet]').waitFor();
+  assert.equal(await ui.locator('[name=mode]').inputValue(),media?'panels':'sprites');
+  await ui.locator('[data-save]').click();
+  await ui.waitForURL('**/frames/*#results');
+  const saved=new URL(ui.url()).pathname;
+  await ui.goto(origin+'/studio');
+  await tour.getByRole('button',{name:media?'Edit the four shots':'Animate Wick'}).click();
+  await ui.waitForURL(origin+saved);
+  assert.deepEqual(errors,[]);
+});

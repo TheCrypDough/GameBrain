@@ -1,0 +1,60 @@
+# Give your agent a first session in GameBrain
+
+[GameBrain](https://github.com/TheCrypDough/GameBrain) is a local creative studio in development. Start with a game, a film, an ad or a story the audience can play. You can try the examples with a browser and Node.js. A GitHub account, paid model and the original creator’s files are unnecessary.
+
+## Copy this into your agent
+
+Use an agent that can open a public repository, run local commands and operate a browser on your machine. The example projects stay on the computer running Studio.
+
+```text
+Act as my creative producer, director and hands-on technical partner. Use https://github.com/TheCrypDough/GameBrain and read docs/agent-quickstart.md. Work in a fresh local checkout. Tell me which commit you ran.
+
+GameBrain is a local alpha for making games, films, ads and playable stories with specialist teams. Our aim is to take any original idea from a first sketch through production, testing, improvement, release and marketing. Think a tiny platformer, an AR experience, a feature film, or a vast photorealistic online RPG. Preserve my full ambition. Check what this build can actually do on my machine.
+
+Check Node 24+ and npm. Install the locked dependencies with npm ci. Run npm run tour, adding -- --media if FFmpeg and ffprobe are available. Give me the local Studio address. Keep the key on this machine. Help me try The Second Bell, steer the rescue boat and direct Wick. Show me something I can play, something I can watch and one change I can make.
+
+Then ask what I want someone to feel or do. Recommend a creative direction, name the leads and specialists, and show the handoff between two of them. Propose the smallest test that proves the idea and a path from there to my full scope, including engine, devices, channels and any missing tools. Build a private first version with me, test it, make one improvement and compare. Explain each decision in plain language. Distinguish your work, actual Studio agent replies, and plans.
+
+Leave me a way to reopen the result and a short list of what worked, what failed and what to try next. Use only my own authorized tools and assets. Ask before using accounts, spending money, changing access or publishing.
+```
+
+## Run the tour yourself
+
+Use a fresh folder, Git, Node.js 24 or later and npm. If you already have a checkout with your work in it, leave it intact.
+
+```sh
+git clone https://github.com/TheCrypDough/GameBrain.git
+cd GameBrain
+npm ci
+npm run tour
+```
+
+Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media` instead for the four-shot editing exercise. A working H.264 encoder is required for extraction. If the tools are missing, the tour opens the sprite exercise. The regular game and playable film work without these media tools. Use a WebGL 2 browser with hardware acceleration.
+
+Open the address printed by Studio on this computer. Choose **Studio** and enter the key shown in that terminal. Leave the terminal running. Keep the key out of chat, screenshots and Git. A remote agent’s loopback address belongs to its own machine. Run the tour on the computer where you want to use it.
+
+| Try | What to do | What to look for |
+| --- | --- | --- |
+| **The Second Bell** | Choose **Watch film**, then **Watch & play**. Wait for **Turn now** before pressing it. Try turning earlier on the next pass. | The same shot gives control to the audience. Compare the frame of the handoff with the moment you acted. |
+| **Breakwater** | Choose **Play the rescue**. Steer toward a raft and slow down next to it. Open **Test and edit rescue** and move one raft. | Check whether your change helps the player. Save a new revision and try the offline HTML export. |
+| **Special delivery** | Choose **Animate Wick**. Switch actions, inspect the pivot and pause at a frame. In media mode, choose **Edit the four shots**, save the layout, confirm rights and extract. Review and keep all four in order. Choose **Make a film cut**. | The courier’s game poses also drive a short film. The 12-second cut has separate music and effects. Change their balance. |
+| **Meet your crew** | Explore departments. Open a project’s Canvas, Library and Content Studio. Open **Guide** and try **Show me where**. | Find who would own a change, who checks it and what the creator will see. |
+
+Stop the server with Ctrl+C. Rerunning the same tour in the same checkout reopens its projects with a new local address and key. It uses its own ignored `.gamebrain-tour` folder. Automatic mission dispatch is held. The built-in examples are local exercises. They do not demonstrate that a live model answered.
+
+## Start your own production
+
+Keep the tour for experiments. For a separate working Studio follow [Development](../README.md#development). A regular `npm start` uses your configured Studio state or the default `.gamebrain` folder. Never point a fresh demo at someone else’s database or credentials. Back up your working database and managed Library together.
+
+1. **Pitch one experience.** In Studio, write what the audience should feel, see or do. Choose **Explore this idea**. Keep the full vision in the brief. Choose a film, a game or an interactive version.
+2. **Give one decision to the crew.** Start with a concrete question. “Can the audience spot the last rescue flare without an arrow?” Ask the Lighting Artist for an approach, the Gameplay Designer for a fair test and QA to watch the first attempt. Separate a requested task from a completed handoff. Review the evidence.
+3. **Confirm the tools.** Check [the integration record](production-connections.md) against the actual host. Use [provider instructions](production-connections.md#specialist-accounts) with your own signed-in clients if you want live specialists. A listed model or detected client does not prove a working subscription. Confirm one small authorized reply. Keep new projects in mission approval mode while learning.
+4. **Finish a private version.** Save a build, cut or campaign draft. Compare one variable, record what changed, keep the earlier revision and reopen the result. Plan a private test, an export and a release decision separately. Never put private notes, keys or unpublished work in a public issue.
+
+## What exists and what we’re working toward
+
+The current studio includes private projects, Canvas discussions, a [department and specialist directory](specialist-roster.md), mission review, reusable Library assets, storyboards, 3D camera rehearsals, recording edits, playable builds, revision checks, release preparation and a discovery catalog. Read the [production walkthroughs](first-release.md) to see which steps require local tools, approved workers or external services.
+
+The goal is a single game and film studio for any engine, platform, style or scale. That includes PC, Steam, phones, consoles, AR, large online worlds, cinematic stories and advertising. An engine export is one step. A native launch, real-device performance, online capacity and a store release each need their own evidence. [Studio direction](studio-direction.md) explains how the teams should work and how the filmmaking tools fit together.
+
+If you are testing for the team, send the commit, operating system, browser, the first action you expected, what actually happened and a short reproduction. Note the point where an explanation helped or a control got in the way. Omit credentials and personal project material.

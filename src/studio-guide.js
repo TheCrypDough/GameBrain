@@ -66,6 +66,12 @@
   const settings = ['Find a working client', 'Open Providers & models from the project team. Check ChatGPT through Codex, Claude through Claude Code or Google through Antigravity. Refresh after signing in on the host. A listed model still needs a successful reply.', '.provider-strip, a[href$="/providers"], a[href$="/team"]'];
   const scope = ['Choose one owner', 'Give one person the decision and a second person the test. Name the revision, what must stay the same and when to stop. Check whether dispatch is held.', '#scope, #organization, a[href$="/team"], a[href$="/missions"]'];
 
+  if (find('.tour-intro')) add('Try the studio', [
+    ['Take the controls', 'Watch the ferry scene once. Then choose Watch & play and wait past the second bell. Notice when the timing becomes your decision.', '.tour-intro a[href="/studio/second-bell"]'],
+    ['Change a game', 'Steer to the nearest raft. In Test and edit rescue, move just that raft. Play it again and check if you spot the crew sooner.', '.tour-intro form[action$="/rescue"] button'],
+    ['Direct the courier', 'Check the courier’s landing. With local media tools, review all four shots and make a film cut. The sprite exercise lets you change the poses.', '.tour-intro form[action$="/wick"] button'],
+    ['Choose your crew', 'Find a designer to make one change and a tester to check it. In tour mode you direct the work. Automatic assignments stay off.', '.tour-intro a[href="#organization"]'],
+    ['Pitch the whole idea', 'Describe your audience, the experience you want and where you want them to play or watch. Keep the big ambition in your brief.', '#idea-brief']]);
   if (find('[data-sheet-room]')) add('Separate panels or animate a sprite', [
     ['Pick a source', 'Try Wick for a four-action sprite. A pinned video can become separate shots or supply frames for an effect.', '[data-source]'],
     ['Check the edges', 'Choose the grid. Confirm the first and last cell. If part of a neighbor shows, adjust the gaps and margins before you render.', '[data-trim]'],

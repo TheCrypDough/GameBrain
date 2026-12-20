@@ -838,13 +838,83 @@ function studioPageNav(overview, view, hasNext, label) {
     <span>Page ${page}</span>${hasNext ? `<a href="${e(studioHomeUrl(overview, view, page + 1))}">Next page</a>` : ''}</nav>` : '';
 }
 
-export function studioHome(overview, groups, missionDispatch = true, voice = false) {
+function tourIntro(media) {
+  return `<section class="tour-intro" aria-labelledby="tour-title">
+    <div class="tour-lead">
+      <div><p class="tour-kicker">GAMEBRAIN &nbsp; / &nbsp; FIRST SESSION</p>
+        <h1 id="tour-title">The Second Bell</h1>
+        <p>Six seconds on a ferry. Watch Mina turn at the bell. Then take control and decide how long she waits.</p>
+        <a class="action" href="/studio/second-bell">Try a playable film <span aria-hidden="true">↗</span></a>
+      </div>
+      ${tourHarbor()}
+    </div>
+    <div class="tour-choices">
+      <form action="/studio/tour/rescue" method="post">
+        <span class="tour-kicker">GAME &nbsp; / &nbsp; THREE.JS</span>
+        <h2>Breakwater</h2>
+        <p>Bring three crews home. Steer through the swell, then move a raft and compare the next run.</p>
+        <button class="quiet">Play the rescue</button>
+      </form>
+      <form action="/studio/tour/wick" method="post">
+        <span class="tour-kicker">${media?'FILM &nbsp; / &nbsp; 12 SECONDS':'ANIMATION &nbsp; / &nbsp; 16 POSES'}</span>
+        <h2>Special delivery</h2>
+        <p>${media?'Turn four panels into a film. Keep them in order to add the music and hear the letter box answer.':
+          'Watch Wick cross the rooftops. Try four actions, then change a loop or adjust where the character lands.'}</p>
+        <button class="quiet">${media?'Edit the four shots':'Animate Wick'}</button>
+      </form>
+      <div>
+        <span class="tour-kicker">PRODUCTION &nbsp; / &nbsp; AGENTS</span>
+        <h2>Meet your crew</h2>
+        <p>Find a lead and a specialist. What would you ask each one to change in a scene you just tried?</p>
+        <a class="quiet" href="#organization">Explore departments</a>
+      </div>
+    </div>
+    <p class="tour-info">Private tour · Breakwater and Special delivery save separate example projects here.
+      Automatic missions are off. Use Guide whenever you get stuck.</p>
+  </section>`;
+}
+
+function tourHarbor() {
+  // The ferry's light and its reflection share an axis at the right of the stage.
+  return `<svg class="tour-harbor" aria-hidden="true" viewBox="0 0 520 306" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="twilight" x2="0" y2="1">
+        <stop stop-color="#132638"/><stop offset=".47" stop-color="#527f87"/><stop offset=".68" stop-color="#efa56c"/><stop offset="1" stop-color="#253f4c"/>
+      </linearGradient>
+      <linearGradient id="tide" x2="0" y2="1">
+        <stop stop-color="#498591"/><stop offset="1" stop-color="#132436"/>
+      </linearGradient>
+    </defs>
+    <path fill="url(#twilight)" d="M0 0h520v306H0z"/>
+    <circle cx="341" cy="118" r="63" fill="#ffb677" opacity=".22"/>
+    <circle cx="341" cy="118" r="53" fill="#ffe2a7"/>
+    <path d="M6 110H208L83 105ZM157 77H271L229 74ZM263 125H460L385 119ZM303 134H442L415 131Z" fill="#ffd99c" opacity=".58"/>
+    <path fill="#456475" d="M0 144L41 130L99 146L171 118L228 132L299 157L330 151L390 159L520 109V211H0Z"/>
+    <path fill="#294860" d="M0 150L40 158L86 146L148 150L259 189L421 159L464 141L520 147V202H0Z"/>
+    <path fill="#132d3d" d="M0 167L47 160L74 172L126 166L220 195L411 171L435 162L463 157L520 164V212H0Z"/>
+    <path fill="#e19d62" d="M105 173h5v2h-5zm21 4h4v2h-4zm276-2h4v2h-4zm23-4h3v2h-3z"/>
+    <path fill="url(#tide)" d="M0 194H520V306H0Z"/>
+    <path fill="#edbd85" d="M305 195h75l-62 4zM284 202l119-1-67 4zM307 212l93-4-45 5zM292 219l132-4-92 6zM327 229h66l-58 4zM260 241l147-4-104 7zM294 252l76 1-42 4zM325 268h63l-38 4z" opacity=".75"/>
+    <path fill="#a2c7c5" d="M0 208l125 1-90 4zm159 8h92l-127 4zm273-10h80l-59 3zM11 241l179-9-86 8zM408 251l112-5v3zM103 272l199-8-138 11zm261 14l147-9-61 8z" opacity=".65"/>
+    <path fill="#101e2b" d="M206 192h158l-22 16H226L200 201l-11-12zM221 190v-17h94v17zm14-19v-16h54v16zm-6-16v-4h68v4zm-10 18v-3h104v3zm35-23v-26h3v26zm-11-13h24v2h-24zm-1 16v-7h5v7zm65 19v-7h4v7z"/>
+    <path fill="none" stroke="#172735" stroke-width="1.5" d="M197 191v-6h161v9M223 170l32-41 57 43M331 191v-6m16 6v-6"/>
+    <path fill="#ffcf7e" d="M240 158h11v9h-11zm16 0h11v9h-11zm16 0h12v9h-12zm-45 18h8v7h-8zm13 0h8v7h-8zm13 0h8v7h-8zm13 0h8v7h-8zm13 0h8v7h-8zm13 0h8v7h-8z"/>
+    <circle cx="255.5" cy="124" r="2" fill="#ffaf5c"/>
+    <path fill="#afd0c9" d="M105 209l122-9-66 9zm64 6l121-6-106 9zM325 204l45-6-20 8z"/>
+    <path fill="none" stroke="#172938" stroke-width="2.5" d="M151 73q11-4 18 5 4-10 16-11M193 53q6 0 9 5 3-6 10-7M124 89q7-1 10 4 4-7 13-6"/>
+    <path fill="#101c24" d="M490 244l-47-6-12-14 13 5 6-51h24l7 49 39-4v83H384l68-31zM446 174v-6h30v6zm7-7v-16h17v16zm-7-17 15-12 15 12z"/>
+    <path fill="#ffcf80" d="M456 153h5v11h-5zm8 0h4v11h-4z"/>
+  </svg>`;
+}
+
+export function studioHome(overview, groups, missionDispatch = true, voice = false, tour = false) {
   const { query, format, view, projects, attention, active } = overview;
   const start = view === 'overview' && !query && !format && overview.page === 1;
   const attentionPanel = studioWorkPanel(attention, overview, 'attention', 'Needs attention', 'No items need attention on this page.');
   const activePanel = studioWorkPanel(active, overview, 'active', 'Active deliveries', 'No active deliveries on this page.');
   return layout('Studio', `
-    <div class="hero studio-home"><h1>Studio</h1>
+    ${tour && start ? tourIntro(tour.media) : ''}
+    <div class="hero studio-home">${tour && start ? '<h2>Start your own project</h2>' : '<h1>Studio</h1>'}
       ${start ? `<form class="idea-start" method="post" action="/studio/idea/explore">
         <input type="hidden" name="requestId" value="${randomUUID()}">
         <label for="idea-brief">What do you want someone to experience?</label>
@@ -856,7 +926,7 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
       ${missionDispatch ? '' : '<p class="notice">Mission dispatch is held. You can still review projects, releases and saved assets.</p>'}
       <div class="row studio-starts"><a href="/studio/idea">Start a game</a>
       <a href="/studio/idea/video">Start a film or video</a>
-      ${start ? '<a href="/studio/second-bell">Try a playable film</a>' : ''}</div>
+      ${start && !tour ? '<a href="/studio/second-bell">Try a playable film</a>' : ''}</div>
       <div class="row studio-utilities">
       <a class="quiet" href="/studio/library">Library</a><a class="quiet" href="/studio/moderation">Moderation</a>
       <a class="quiet" href="/studio/spotlight">Spotlight</a>

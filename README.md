@@ -1,5 +1,7 @@
 # GameBrain
 
+**New here?** [Copy the prompt for your agent or try the private tour](docs/agent-quickstart.md). With Node.js 24+, run `npm ci` and `npm run tour` in a fresh checkout. Watch a film become playable, steer a rescue boat and direct a courier. The tour keeps its own projects and works without a model account.
+
 GameBrain is a multi-agent studio in development for building, testing, improving, shipping and marketing games, films and other content. The local Studio records projects, reviews and release decisions. The discovery catalog gives players and viewers a link to the published revision and collects feedback for its creator.
 
 The studio, evidence and release workflow should be usable with projects from any engine, platform or medium. Live editing, build, capture, rendering and test operations depend on verified integrations for the engine, editor and version in use. Supported web builds can play in a browser. Native projects can direct players to their official destination. Films and other content can supply a reviewable cut or asset package, with distribution and marketing destinations appropriate to the format.

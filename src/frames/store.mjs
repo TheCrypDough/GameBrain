@@ -139,6 +139,16 @@ export function frameSheets(db,write,project,saveVersion,pinVersion){
     sample(projectId,snapshot){
       return write(()=>example(projectId,snapshot,'Night courier','16 poses','Sprite sheet'));
     },
+    exampleMovie(projectId){
+      const sample=db.prepare(`SELECT e.source_id,e.music,e.effect FROM frame_example e
+        JOIN project_library_version p ON p.project_id=e.project_id AND p.version_id=e.source_id
+        JOIN project_library_version m ON m.project_id=e.project_id AND m.version_id=e.music
+        JOIN project_library_version s ON s.project_id=e.project_id AND s.version_id=e.effect
+        WHERE e.project_id=? ORDER BY e.rowid DESC LIMIT 1`).get(projectId);
+      if(!sample)return;
+      const pinned=db.prepare(`SELECT ${source} ${assets} WHERE p.project_id IS NOT NULL AND v.id=?`);
+      return [sample.source_id,sample.music,sample.effect].map(id=>pinned.get(projectId,id));
+    },
     movie(projectId,[snapshot,music,effect]){
       return write(()=>{
         const picture=example(projectId,snapshot,'Special delivery','Four shots','Animated panels');

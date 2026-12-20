@@ -2148,3 +2148,35 @@ textarea { resize: vertical; }
 .transfer-views summary { cursor:pointer; padding-block:12px; min-height:44px; color:var(--accent); }
 .story-transfer .transfer-confirm { display:flex; gap:10px; min-height:44px; margin:19px 0; font-size:1rem; line-height:1.52; }
 .story-transfer .transfer-confirm input { flex:none; width:20px; height:20px; min-height:20px; margin-top:3px; accent-color:var(--accent); }
+
+/* Private first visit, launched with npm run tour. */
+.tour-intro { padding-top: clamp(18px, 3vw, 36px); }
+.tour-lead { display:grid; grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); background:#172731; border-radius:15px; overflow:hidden; }
+.tour-lead > div { padding:clamp(24px,3.4vw,56px); align-self:center; }
+.tour-intro .tour-kicker { display:block; font:600 .75rem/1.4 var(--mono); letter-spacing:.093em; color:#a4d4d3; margin:0; }
+.tour-intro h1 { font-size:clamp(2.25rem, 4vw, 4rem); letter-spacing:-.045em; line-height:1.07; margin:14px 0; text-wrap:balance; }
+.tour-lead p:not(.tour-kicker) { color:#c9d7df; font-size:clamp(1rem,1.5vw,1.18rem); max-width:36ch; margin:0 0 24px; }
+.tour-lead .action { display:inline-flex; gap:18px; align-items:center; }
+.tour-harbor { align-self:stretch; width:100%; height:100%; min-height:246px; }
+.tour-choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:28px; }
+.tour-choices > * { display:flex; flex-direction:column; align-items:start; margin:0; gap:0; padding:4px clamp(16px,2.1vw,36px); }
+.tour-choices > *:first-child { padding-left:0; }
+.tour-choices > *:last-child { padding-right:0; }
+.tour-choices > *+* { border-left:1px solid var(--rule); }
+.tour-choices h2 { font-size:clamp(1.3rem,2vw,1.6rem); margin:7px 0; }
+.tour-choices p { margin:0 0 18px; color:var(--muted); }
+.tour-choices .quiet { display:inline-flex; align-items:center; min-height:44px; margin-top:auto; }
+.tour-info { max-width:none; padding:16px 0 20px; font-size:.92rem; color:var(--muted); border-bottom:1px solid var(--rule); }
+.tour-intro + .studio-home { padding-top:12px; }
+@media(max-width:760px) {
+  .tour-lead { display:flex; flex-direction:column-reverse; }
+  .tour-harbor { min-height:0; height:clamp(135px,39vw,196px); }
+  .tour-lead > div { width:100%; padding:20px; }
+  .tour-lead p:not(.tour-kicker) { max-width:100%; margin-bottom:15px; }
+  .tour-intro h1 { margin:7px 0 10px; font-size:clamp(1.85rem,7.8vw,2.25rem); }
+  .tour-choices { display:block; margin:4px 0; }
+  .tour-choices > * { padding:18px 0; }
+  .tour-choices > *+* { border-top:1px solid var(--rule); border-left:0; }
+  .tour-choices p { margin-bottom:10px; }
+  .tour-info { margin:0; padding-top:8px; }
+}
