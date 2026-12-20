@@ -841,7 +841,13 @@ function productionPanel(base, { direction, view, cinema, selected }) {
     <a ${open} href="${base}/missions/${e(board.sourcePlanId)}">Original plan ↗</a></section>`;
 }
 
-function preview(base, { selected, screening, view, track, note, feed, trial, checkIn }) {
+function preview(base, { selected, screening, view, track, note, feed, trial, checkIn, cameraFrame }) {
+  if(cameraFrame) return `<div class="lc-motion">
+    <canvas data-move-still="${e(JSON.stringify(cameraFrame.spec))}" data-frame="${cameraFrame.frame}" aria-label="Saved camera frame"></canvas>
+    <p>${e(cameraFrame.readout)} · <a data-move-link href="${base}/content/moves/${cameraFrame.id}?at=${cameraFrame.frame}">Return to this frame</a></p>
+    <p>The team can read measurements and your question. The picture stays here.</p>
+    <button hidden type="button" class="quiet" data-move-crew="${e(cameraFrame.crew.join(','))}" data-question="${e(cameraFrame.question)}">${feed.chat?'Draft and choose crew':'Draft a direction note'}</button>
+    <script type="module" src="/moves/still.js"></script></div>`;
   if (!selected) return `<div class="lc-wait"><div data-empty tabindex="-1">${feed.firstSteps}</div>
     <a class="action" data-first hidden href="${base}/canvas">Open first revision</a></div>`;
   const path = `${base}/revisions/${e(selected.id)}`;
@@ -880,7 +886,7 @@ export function liveCanvasPage(project, settings) {
               selected ? `<form class="lc-select" action="${base}/canvas">
               <select name="revision" aria-label="Project revision">${revisions.map((r, i) =>
                 `<option value="${e(r.id)}"${selected.id === r.id ? ' selected' : ''}>${i ? '' : 'Latest · '}${e(r.label)} · ${e(r.id.slice(0, 7))}</option>`).join('')}</select>
-              <button class="quiet">Open</button></form>` : '<h2>Project brief</h2>'}
+              <button class="quiet">Open</button></form>` : settings.cameraFrame?'<h2>Camera review</h2>':'<h2>Project brief</h2>'}
             ${trial ? '' : `<a data-latest href="${base}/canvas?revision=${e(latest?.id)}" ${current ? 'hidden' : ''}>Open latest${latest ? ' · ' + e(latest.label) : ''}</a>`}
             <a class="lc-jump" href="#lc-chat">${discussion ? 'Team review ↓' : 'Chat ↓'}</a>
             ${settings.scenes?.length ? '<a class="lc-jump" href="#lc-scenes">Scene history ↓</a>' : ''}
@@ -941,6 +947,9 @@ export function liveCanvasPage(project, settings) {
           <button data-unread type="button" hidden>Show new messages ↓</button>
           <form data-compose method="post" action="${base}/canvas">
             <input type="hidden" name="id" value="${randomUUID()}">
+            ${settings.cameraFrame ? `<input type="hidden" name="cameraMove" value="${settings.cameraFrame.id}">
+              <input type="hidden" name="cameraFrame" value="${settings.cameraFrame.frame}">
+              <small>Posts stay linked to frame ${settings.cameraFrame.frame} · <a href="${base}/canvas">Leave review</a></small>` : ''}
             ${selected ? `<input type="hidden" name="revisionId" value="${id}"><input type="hidden" name="source" value="${e(source)}">
               ${view.assetId ? `<input type="hidden" name="clipId" value="${e(view.id)}">` : ''}` : ''}
             <div class="lc-recipient">

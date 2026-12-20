@@ -651,6 +651,11 @@ function teamComposer(picker) {
   });
   return {
     clear() { commit([]); },
+    forCamera(people) {
+      if(selected.length||reply||plan) return false;
+      openPicker({people,parallel:true});
+      return true;
+    },
     reviewModels: models.review,
     focusReview: models.focusReview,
     include(fields) {
@@ -686,6 +691,22 @@ function teamComposer(picker) {
 }
 const picker = find('.lc-picker');
 const team = picker && teamComposer(picker);
+const moveDraft=find('[data-move-crew]');
+if(moveDraft){
+  moveDraft.hidden=false;
+  moveDraft.onclick=()=>{
+    const text=compose.elements.brief;
+    const draft=moveDraft.dataset.question;
+    if(text.value||text.disabled||text.readOnly||draft.length>text.maxLength||compose.getAttribute('aria-busy')==='true'||
+      team&&!team.forCamera(moveDraft.dataset.moveCrew.split(','))){
+      notice(result,'Finish your current draft or clear its recipients first. Nothing changed.');
+      text.focus();return;
+    }
+    text.value=draft;
+    text.dispatchEvent(new Event('input',{bubbles:true}));
+    if(!team)text.focus();
+  };
+}
 const advice = find('.lc-advice');
 const review = find('[data-review-advice]');
 if (advice) {
