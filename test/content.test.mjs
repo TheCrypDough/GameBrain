@@ -647,6 +647,9 @@ test('renders the approved timeline and publishes a verified captioned cut after
       await page.goto(origin + watch);
       await page.locator('video').evaluate(el => { el.currentTime = 0.750; });
       const mark = page.getByRole('button', { name: 'Leave a note at this moment' });
+      // Bring the control into view before tapping. During a seek, an
+      // implicit touch scroll can land on the native video scrubber.
+      await mark.scrollIntoViewIfNeeded();
       await mark.tap();
       const form = page.locator('[data-film-feedback] form');
       await form.getByLabel('What did you notice here?').fill(privateNote);

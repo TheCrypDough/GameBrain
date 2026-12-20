@@ -1,0 +1,202 @@
+import {publicScene,sceneExample,sceneFields,rubric,storyShots} from './scene.mjs';
+
+const statuses={'source-changed':'Review the source',draft:'Proposal',approved:'Author approved',revise:'Revision requested'};
+const decisions={holds:'Works',question:'Needs work',exception:'Intentional exception'};
+function options(choices,value,e){
+  return Object.entries(choices).map(([k,label])=>`<option value="${e(k)}"${value===k?' selected':''}>${e(label)}</option>`).join('');
+}
+
+export function stage(){
+  return `<section class="sl-stage" data-stage aria-label="Scene rehearsal">
+    <div class="sl-mode" aria-label="Rehearse as">
+      <button disabled data-begin="film" type="button">Watch film</button>
+      <button disabled data-begin="play" type="button">Play the scene</button>
+      <button disabled data-sound type="button" aria-pressed="false">Sound off</button>
+    </div>
+    <div class="sl-screen">
+      <canvas data-stage-picture role="img" aria-label="Rehearsal stage"></canvas>
+      <div class="sl-label"><span data-moment></span><span data-frame></span></div>
+      <div class="sl-cue" aria-live="polite"><p data-line></p><p data-clue></p></div>
+    </div>
+    <div class="sl-control" data-control hidden>
+      <h3>Your move</h3>
+      <button data-choice="left" type="button"></button><button data-choice="right" type="button"></button>
+    </div>
+    <div class="sl-mode sl-transport">
+      <button type="button" data-pause disabled>Pause</button><button type="button" data-skip hidden>Skip opening</button>
+      <button type="button" data-next-beat disabled>Next beat</button><span data-length></span>
+    </div>
+    <p data-live-status role="status">Preparing the scene…</p>
+  </section>`;
+}
+
+function editor(view,e){
+  const {take,base,project,sources,blank,next}=view;
+  const source=take?.source||view.seed;
+  const s=take?.scene||sceneExample;
+  const write=(key,wide=false)=>{
+    const [label,rule]=sceneFields[key];
+    const clean=blank&&typeof rule==='number';
+    const value=clean?'':s[key],common=`name="${key}"${['secret','forbidden','reminder','clue'].includes(key)?'':' required'}`;
+    const edit=Array.isArray(rule)?`<input ${common} type="number" min="${rule[0]}" max="${rule[1]}" value="${e(value)}">`:
+      typeof rule==='object'?`<select ${common}>${options(rule,key==='style'&&blank?'cards':value,e)}</select>`:
+      rule>116?`<textarea ${common} maxlength="${rule}" rows="${key==='prose'?5:2}">${e(value)}</textarea>`:
+        `<input ${common} maxlength="${rule}" value="${e(value)}">`;
+    return `<label${wide?' class="sl-wide"':''}>${e(label)}${edit}</label>`;
+  };
+  const fields=names=>names.split(' ').map(k=>write(k)).join('');
+  return `<form class="sl-editor" action="${base}" method="post" data-scene-form>
+    <input type="hidden" name="id" value="${next}"><input type="hidden" name="parent" value="${take?.id||''}">
+    ${write('title')}
+    <label>Start from an accepted fact <select name="fact" required>
+      ${take?.status==='source-changed'?'<option value="" selected disabled>Choose again after a source change</option>':''}
+      <option value="none"${!source?' selected':''}>Independent draft</option>
+      ${sources.map(f=>`<option value="${f.id}.${f.version}"${source?.id===f.id&&source.version===f.version?' selected':''}>${e(f.title)} · v${f.version}</option>`).join('')}
+    </select></label>
+    <p class="sl-help">Available facts apply to the whole project in both film and play. <a href="/studio/projects/${project.id}/bible">Open Story bible</a></p>
+    <p data-source-line class="sl-quote"${source?'':' hidden'}>${source?e(source.direction):''}</p>
+    ${write('prose')}
+    <details data-actor><summary>Character interview</summary>
+      <p>Ask what they need and what they would leave unsaid. Keep the answers specific to this story.</p>
+      ${fields('actor want secret pov voice forbidden turn bridge theme')}
+    </details>
+    <details><summary>Plan the shot and sound</summary>
+      ${write('style')}<p>The signal room is a fixed set with a door, a lamp and a window. Choose text for another setting. Picture and sound notes go to the storyboard.</p>
+      ${fields('picture sound opening clue line reminder echo')}
+    </details>
+    <details><summary>Choice and consequence</summary>
+      ${['left','right'].map(k=>`<fieldset><legend>${k==='left'?'Path A':'Path B'}</legend>
+        ${write(k)}${write(k+'Reply')}${write(k+'Value')}${write(k+'Later')}</fieldset>`).join('')}
+      ${write('film')}
+    </details>
+    <details><summary>Time the handoff</summary>
+      <p>24 frames make a second. Control pauses the play clock until the audience chooses. The film runs straight through.</p>
+      <div class="sl-pair">${fields('reveal handoff reaction payoff')}</div>
+    </details>
+    <p class="sl-issue" role="status" data-draft-note></p>
+    <div class="sl-actions"><button type="button" disabled class="quiet" data-preview>Try changes</button>
+      <button type="submit" class="action" data-save-take>${take?'Save another take':'Save proposal'}</button></div>
+    <p>Saved takes stay private. No story fact or release changes here.</p>
+  </form>`;
+}
+
+function impact(view,e){
+  const {take,previous}=view;
+  const {changed,revisit}=take.impact;
+  if(!previous)return '';
+  const name=k=>k==='fact'?'Source fact':(k.startsWith('left')?'Path A · ':k.startsWith('right')?'Path B · ':'')+sceneFields[k][0];
+  const show=(t,k)=>k==='fact'?(t.source?t.source.title+' v'+t.source.version+' · '+t.source.direction:'Independent'):t.scene[k]||'—';
+  return `<section data-impact class="sl-block">
+    <h2>What else might change?</h2>
+    <p>Compared with <a href="${view.base}/${previous.id}">take ${previous.version}</a>. The studio follows relationships between fields. You decide which lines still work.</p>
+    ${changed.map(k=>`<div class="sl-diff"><b>${name(k)}</b><del>${e(show(previous,k))}</del><ins>${e(show(take,k))}</ins></div>`).join('')||'<p>No text or timing changes.</p>'}
+    ${revisit.length?`<h3>Revisit these unchanged details</h3>
+      <ul>${revisit.map(key=>`<li><b>${name(key)}</b> · ${e(show(take,key))}</li>`).join('')}</ul>`:''}
+  </section>`;
+}
+
+function evidence({take},e){
+  const {checks,scene}=take;
+  const report=items=>items.map(message=>`<p class="sl-issue">${e(message)}</p>`).join('');
+  const rows=checks.paths.map(t=>{
+    const mode=t.path==='film'?'Film':t.path==='skip'?'Skip':'Play';
+    return `<div data-route-row>
+      <strong>${mode} · ${t.branch==='left'?'A':'B'}</strong>
+      <span>${e(t.value)}</span>
+      <span>${e(t.paid)}</span>
+    </div>`;
+  }).join('');
+  return `<section class="sl-block" data-checks><h2>Follow the choice</h2>
+    ${report(checks.blocks)}${report(checks.warnings)}
+    ${rows?`<p>The local check ran five paths. Play and Skip stop before the choice, both show the clue, and the later scene reads the state left by that choice.</p>
+      <p class="sl-quote">${e(scene.clue)}</p>
+      <div class="sl-results"><div><b>Path</b><b>What changes</b><b>Later payoff</b></div>${rows}</div>`:
+      '<p>Save another take after resolving the issues. Your proposal is preserved.</p>'}
+    <p>These checks trace timing and decisions. A reader still needs to judge the writing.</p>
+    <details><summary>Film shot list · 24 fps</summary>
+      ${checks.blocks.length?'Fix the issues above to stage this scene.':storyShots(scene).map((s,i)=>
+        `<div class="sl-shot"><b>${i+1} · ${e(s.title)}</b><p>${e(s.picture)}</p><p>${e(s.notes)}</p></div>`).join('')}
+    </details>
+  </section>`;
+}
+
+function authorize(view,e){
+  const {take:t,base,project,next}=view;
+  const url=base+'/'+t.id,prior=t.reviews[0],latest=t.id===t.latest;
+  const current=latest&&t.status!=='source-changed';
+  const available=t.status==='approved'&&latest;
+  const link=t.board?`<a class="quiet" href="/studio/projects/${project.id}/content/storyboards/${t.board.id}/1">Open original storyboard</a>`:'';
+  const proof=available?`<input type="hidden" name="review" value="${prior.id}">`:'';
+  const reviewList=t.reviews.map(r=>`<article>
+    <h3>${r.decision==='approve'?'Approved':'Changes requested'} · ${e(r.created.slice(0,10))}</h3>
+    <p>${e(r.note)}</p><p>${Object.entries(r.answers).map(([k,v])=>rubric[k][0]+' · '+decisions[v]).join(' / ')}</p>
+    </article>`).join('');
+  return `<section class="sl-block" id="review">
+    <div class="sl-between"><h2>Author review</h2><span class="sl-tag">${statuses[t.status]}</span></div>
+    ${reviewList?`<details><summary>Review history · ${t.reviews.length}</summary>${reviewList}</details>`:''}
+    ${current?`<details data-review><summary>${prior?'Record another review':'Review this take'}</summary>
+      <form method="post" action="${url}/review">
+        <input type="hidden" name="id" value="${next}"><input type="hidden" name="prior" value="${prior?.id||''}">
+        ${Object.entries(rubric).map(([key,[title,q]])=>`<label><span><b>${title}</b> · ${q}</span>
+          <select name="${key}">${options(decisions,'question',e)}</select></label>`).join('')}
+        <label>Why change it or make an exception?<textarea name="note" rows="3" maxlength="750"></textarea></label>
+        <p>Explain any request for changes or intentional exception. Approval covers this version only. It never adds facts to the Story bible.</p>
+        <div class="sl-actions">
+          <button class="quiet" name="decision" value="revise">Request changes</button>
+          <button class="action" name="decision" value="approve"${t.checks.blocks.length?' disabled':''}>Approve this take</button>
+        </div>
+      </form>
+    </details>`:''}
+    ${available?`<h3>From page to screen</h3>
+      <p>Copy the prose, film direction, sound and selected ending into a private storyboard. Or download the rehearsal with both branches, captions, timing and outcomes. Check the content before sharing.</p>
+      <div class="sl-actions">
+        ${link||`<form method="post" action="${url}/board">${proof}<button class="quiet" data-board>Make storyboard</button></form>`}
+        <form method="post" action="${url}/export">${proof}<button class="action" data-export>Download rehearsal</button></form>
+      </div>`:link}
+  </section>`;
+}
+
+function takeInfo(view,e){
+  const {take,base,project}=view,{scene,source}=take,url=base+'/'+take.id;
+  return `<aside class="sl-info">
+    <span class="sl-tag">${statuses[take.status]} · Take ${take.version}</span>
+    ${source?`<p class="sl-quote">${e(source.direction)}</p><a href="/studio/projects/${project.id}/bible?v=${source.version}#fact-${source.id}">${e(source.title)} · Story bible v${source.version}</a>`:''}
+    <p class="sl-prose">${e(scene.prose)}</p>
+    <details><summary>Character and direction</summary>
+      <dl>${Object.entries(sceneFields).filter(([k])=>!['title','prose'].includes(k)).map(([key,[label]])=>`<dt>${label}</dt><dd>${e(scene[key]||'—')}</dd>`).join('')}</dl>
+    </details>
+    <div class="sl-actions">${take.latest===take.id?`<a class="action" data-edit href="${url}/edit">Revise this take</a>`:
+      `<a class="action" href="${base}/${take.latest}">Return to latest</a>`}
+      <a href="#review">Author review</a>
+      <a data-ask href="/studio/projects/${project.id}/canvas?studioWork=beat.${take.id}">Ask the scene team</a>
+    </div>
+    <details><summary>${view.history.length} saved take${view.history.length===1?'':'s'}</summary>
+      ${view.history.map(v=>`<p><a href="${base}/${v.id}">Take ${v.version} · ${e(v.created.slice(0,10))}</a></p>`).join('')}
+    </details>
+  </aside>`;
+}
+
+export function storyLabContent(view,e){
+  const {project,base,take,items,edit,blank}=view;
+  const p='/studio/projects/'+project.id;
+  const initial=blank?null:publicScene(take?.scene||sceneExample);
+  return `<div class="sl" data-lab="${e(JSON.stringify(initial))}" data-facts="${e(JSON.stringify(edit?view.sources:[]))}">
+    <nav><a href="${p}">← ${e(project.title)}</a><a href="${p}/bible">Story bible</a><a href="${p}/content/storyboards">Storyboards</a><a href="${p}/canvas">Canvas</a></nav>
+    <div class="sl-between"><div><span class="sl-tag">Story lab · Private</span>
+      <h1>${e(take?.scene.title||(blank?'Write a scene':sceneExample.title))}</h1></div>
+      <nav><a href="${base}/new">New scene</a>${blank||take?`<a href="${base}">Try the example</a>`:''}
+      ${items.length?'<a href="#scenes">Saved scenes</a>':''}</nav>
+    </div>
+    ${take?.status==='source-changed'?'<p class="sl-issue" data-changed>The source fact changed. Check the author’s current direction before taking this further. The old rehearsal is preserved.</p>':''}
+    ${!take?`<p class="sl-intro">${blank?'Start with one moment. Choose a motive, a clue and two consequences.':'An original example. Watch the film, then play. Skip the opening and see which clue survives.'}</p>`:''}
+    <div class="sl-layout">
+      <div><div data-theater${blank||take?.checks.blocks.length?' hidden':''}>${stage()}</div>
+        <div class="sl-empty" data-empty${blank||take?.checks.blocks.length?'':' hidden'}>${blank?'Write your scene, then choose Try changes.':'Resolve the rehearsal issues in another take to try this scene.'}</div>
+        ${!edit?impact(view,e)+evidence(view,e)+authorize(view,e):''}
+      </div>
+      ${edit?editor(view,e):takeInfo(view,e)}
+    </div>
+    ${items.length?`<section class="sl-block" id="scenes"><h2>Saved scenes</h2>
+      <div class="sl-actions">${items.map(t=>`<a href="${base}/${t.id}">${e(t.title)} · Take ${t.version}</a>`).join('')}</div></section>`:''}
+  </div><script type="module" src="/story-lab/client.mjs"></script>`;
+}

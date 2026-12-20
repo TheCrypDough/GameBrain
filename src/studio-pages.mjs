@@ -25,6 +25,7 @@ import { shotRoles } from './shot-direction.mjs';
 import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
 import { editPage } from './edits/page.mjs';
+import { storyLabContent } from './story-lab/page.mjs';
 import { harborContent } from './harbor/page.mjs';
 import { planPage } from './production/page.mjs';
 import { sheetPage } from './frames/page.mjs';
@@ -864,6 +865,7 @@ function tourIntro(media) {
         <p>${media?'Turn four panels into a film. Keep them in order to add the music and hear the letter box answer.':
           'Watch Wick cross the rooftops. Try four actions, then change a loop or adjust where the character lands.'}</p>
         <button class="quiet">${media?'Edit the four shots':'Animate Wick'}</button>
+        <button class="quiet" formaction="/studio/tour/signal">Write a playable scene</button>
       </form>
       <div>
         <span class="tour-kicker">PRODUCTION &nbsp; / &nbsp; AGENTS</span>
@@ -1022,6 +1024,10 @@ function libraryForm(path, hasTitle) {
 
 export function cameraMovesPage(view) {
   return layout('Camera moves',moveEditor(view,e),'studio');
+}
+
+export function storyLabPage(view) {
+  return layout('Story lab',storyLabContent(view,e),'studio');
 }
 
 export function harborPage(view) {
@@ -4583,6 +4589,7 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
       ${conversation.guestReview?.link ?? ''}
       ${idea ? `<a class="quiet" href="${path}/idea">Idea and team</a>` : ''}
       <a class="quiet" href="${path}/production">Production plan</a>
+      <a class="quiet" href="${path}/story-lab">Story lab</a>
       ${project.media==='game'?`<a class="quiet" href="${path}/harbor">Shared world</a>`:''}
       ${productionOrigin?`<a class="quiet" href="/studio/projects/${productionOrigin.owner}/production/${productionOrigin.plan}/${productionOrigin.output}">Original production · v${productionOrigin.version}</a>`:''}
       <a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
@@ -4731,6 +4738,7 @@ export function contentPage(project, cuts, canRecord) {
     <div class="hero"><a class="back" href="${path}">← ${e(project.title)}</a><h1>Content Studio</h1>
       <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
       <div class="row"><a class="quiet" href="${path}/production">Production plan</a>
+        <a class="quiet" href="${path}/story-lab">Story lab</a>
         <a class="quiet" href="${storyboardPath(project.id)}">Storyboards</a>
         <a class="quiet" href="${path}/content/shots">Blender shots</a>
         <a class="quiet" href="${path}/content/moves">Camera moves</a>
@@ -4971,7 +4979,7 @@ export function rehearsalPage(project, board, { crew = '', team, renders, latest
     ${crew ? '<script type="module" src="/rehearsal-crew.js"></script>' : ''}`, 'studio');
 }
 
-export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview, reviews = [], change }) {
+export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview, reviews = [], change, beat }) {
   const base = storyboardPath(project.id);
   const path = storyboardPath(project.id, selected.id);
   const saved = storyboardPath(project.id, selected.id, selected.version);
@@ -4980,6 +4988,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
     <button class="quiet">${label}</button></form>`;
   const allFootage = selected.shots.length && selected.shots.every(shot => shot.video);
   return layout(selected.title, `<div class="hero"><a class="back" href="${base}">← Storyboards</a><h1>${e(selected.title)}</h1>
+      ${beat?`<p><a href="${projectPath(project.id)}/story-lab/${beat.take}">Story lab · Source take ${beat.version}</a> · First staged on board v1</p>`:''}
       <p>${e(cutFormats[selected.format])} · Version ${selected.version}</p><p class="prose">${e(selected.intent)}</p>
       ${sourceBrief ? `<details><summary>Original Canvas brief</summary><p class="prose">${e(sourceBrief.body)}</p></details>` : ''}
       ${originNote(projectPath(project.id),change)}

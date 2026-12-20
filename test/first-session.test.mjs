@@ -143,3 +143,22 @@ test('the shared harbor tour starts one signed-in project and waits for the crea
   assert.equal(store.harbor.history(key).length,0);
   assert.equal(store.missions.list(key,4).length,0);
 });
+
+test('the story tour opens an unsaved rehearsal with no automatic author or crew decisions',async t=>{
+  const {enter,send,store}=await sample(t);
+  const url='/studio/tour/signal';
+  assert.equal((await send(url,{})).status,401);
+  await enter();
+  const start=await send(url,{});
+  assert.equal(start.status,303);
+  const path=start.headers.get('location');
+  assert.match(path,/\/story-lab$/);
+  assert.equal((await send(url,{})).headers.get('location'),path);
+  const response=await send(path);
+  assert.equal(response.status,200);
+  assert.match(await response.text(),/The night signal/);
+  assert.equal(store.projects().length,1);
+  const key=path.split('/')[3];
+  assert.equal(store.storyLab.list(key).length,0);
+  assert.equal(store.missions.list(key,4).length,0);
+});

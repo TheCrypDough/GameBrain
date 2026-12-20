@@ -1,0 +1,48 @@
+.sl-offline { margin:0; background:#0c1016; font:16px/1.5 system-ui,sans-serif; color-scheme:dark }
+.sl-offline .sl { max-width:1080px; width:calc(100% - 32px); margin:1rem auto 3rem }
+.sl-offline * { box-sizing:border-box }
+.sl-offline button { font:inherit }
+.sl-offline h1 { font-size:clamp(1.65rem,4.8vw,3rem); letter-spacing:-.045em; margin:.35em 0 }
+.sl { color:#f6f1e6; overflow-wrap:anywhere }
+.sl [hidden] { display:none!important }
+.sl-stage { min-width:0; background:#10181c; border:1px solid #39464c; border-radius:14px; overflow:hidden }
+.sl-stage .sl-mode { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; padding:.52rem .74rem }
+.sl-stage button { color:#dce4e7; background:none; border:1px solid transparent; border-radius:7px; min-height:44px; padding:6px 12px; cursor:pointer; font-size:1rem; line-height:1.3 }
+.sl-stage button:hover:enabled { border-color:#a8c6ce; color:white }
+.sl-stage button:disabled { cursor:default; color:#8b9ca5 }
+.sl-stage button:focus-visible { outline:3px solid #f5c075; outline-offset:2px }
+.sl-stage button[data-begin] { border-color:#456169 }
+.sl-stage button[aria-pressed="true"] { color:#ffe0ae; border-color:#dfae64; background:#3c3325 }
+.sl-stage [data-sound] { margin-left:auto }
+.sl-stage .sl-screen { position:relative; display:grid; align-items:end; aspect-ratio:1.9; min-height:min-content; overflow:hidden; isolation:isolate; background:#0e1b26 }
+.sl-stage .sl-screen canvas { display:block; width:100%; height:100%; position:absolute; inset:0; background:#0e1b26 }
+.sl-stage .sl-screen::after { content:''; position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse at center,#0000 31%,#04091626 65%,#01061270),linear-gradient(#06131b52,transparent 25%,transparent 58%,#070c15c2) }
+.sl-stage .sl-label { position:absolute; inset:0 0 auto; display:flex; justify-content:space-between; z-index:2; font:.78rem/1.4 var(--mono,monospace); letter-spacing:.08em; text-transform:uppercase; padding:.8rem 1rem; color:#fff; text-shadow:0 1px 4px #000 }
+.sl-stage .sl-cue { position:relative; z-index:2; display:grid; justify-items:center; text-align:center; padding:2.65rem 4% .8rem; gap:.32rem; pointer-events:none }
+.sl-stage .sl-cue p { background:#050b13d1; color:#fff6e5; padding:.21rem .63rem; margin:0; border-radius:4px; line-height:1.35; font-size:clamp(1.02rem,1.46vw,1.3rem); font-weight:530; max-width:52ch; text-wrap:balance }
+.sl-stage .sl-cue [data-clue] { color:#ffd594; font-size:clamp(.94rem,1.2vw,1.1rem) }
+.sl-stage .sl-screen.sl-cards { background:radial-gradient(ellipse at 50% 74%,#3a5e69,#101922 72%) }
+.sl-stage .sl-screen.sl-cards .sl-cue { align-self:center; align-content:center }
+.sl-stage .sl-screen.sl-cards[data-beat=payoff] { background:radial-gradient(ellipse at 60% 100%,#845026,#201d20 74%) }
+.sl-stage .sl-control { display:grid; grid-template-columns:1fr 1fr; gap:.6rem; padding:.8rem 1rem 0 }
+.sl-stage .sl-control h3 { grid-column:1/-1; margin:0; font-size:1.1rem; color:#ffce85 }
+.sl-stage .sl-control button { background:#f5c075; color:#1c1612; font-weight:670 }
+.sl-stage .sl-control button:hover:enabled { background:#ffdeb1; color:#1c1612 }
+.sl-stage .sl-control button:last-child { color:#d9faf2; background:#204740; border-color:#5bb29d }
+.sl-stage .sl-control button:last-child:hover { background:#356358 }
+.sl-stage .sl-transport { padding-bottom:.2rem }
+.sl-stage .sl-transport button { padding-inline:.35rem; font-size:.94rem }
+.sl-stage .sl-transport [data-length] { color:#acc4ca; margin-left:auto; font-size:.86rem }
+.sl-stage [data-live-status] { margin:.1rem 1rem .95rem; color:#c4d3d6; font-size:.92rem }
+@media(max-width:670px){
+  .sl-stage .sl-mode { gap:.2rem; padding:.38rem }
+  .sl-stage .sl-screen { aspect-ratio:auto; display:grid }
+  .sl-stage .sl-screen canvas { aspect-ratio:1.65; position:static; min-height:170px; height:auto }
+  .sl-stage .sl-cue { position:relative; inset:auto; padding:.45rem .4rem .15rem; min-height:5.6rem; align-content:center }
+  .sl-stage .sl-cue p { background:none; font-size:1rem; line-height:1.3; padding:.12rem }
+  .sl-stage .sl-screen.sl-cards .sl-cue { min-height:200px; top:0; padding:2.5rem .7rem 1rem }
+  .sl-stage button { font-size:.92rem; padding:6px 8px }
+  .sl-stage .sl-transport [data-length] { font-size:.8rem; margin-right:.4rem }
+  .sl-stage .sl-control { padding:.4rem .6rem; gap:.4rem }
+  .sl-stage [data-live-status] { margin:.2rem .75rem .8rem }
+}

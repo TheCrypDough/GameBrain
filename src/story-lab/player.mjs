@@ -1,0 +1,103 @@
+import {begin,tick,skip,choose,readScene,fps,endFrame} from './rehearsal.mjs';
+import {signalRoom} from './room.mjs';
+import {createScore} from './sound.mjs';
+
+export function player(root){
+  const find=s=>root.querySelector(s);
+  const select=[...root.querySelectorAll('[data-choice]')];
+  const labels={opening:'Opening',reveal:'The clue',choice:'Your move',reaction:'After the choice',payoff:'Later'};
+  const status=find('[data-live-status]'),pause=find('[data-pause]'),next=find('[data-next-beat]');
+  const pass=find('[data-skip]'),pic=find('[data-stage-picture]'),box=pic.parentElement;
+  const sound=createScore(find('[data-sound]'));
+  let stage,p,state,last='',mode='',running=false,timer=0,started=0,offset=0;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const display=(el,text)=>{if(el.textContent!==text)el.textContent=text};
+  function paint(){
+    if(!p)return;
+    const shown=readScene(p,state);
+    const live=!!mode&&!shown.control&&!shown.ended;
+    if(!live)running=false;
+    const time=state.frame/fps,seconds=endFrame(p)/fps;
+    find('[data-control]').hidden=!shown.control;
+    display(find('[data-moment]'),shown.ended?'End':mode?labels[shown.stage]:'Rehearsal');
+    display(find('[data-frame]'),'F'+String(state.frame).padStart(3,'0'));
+    display(find('[data-length]'),time.toFixed(1)+' / '+seconds.toFixed(1)+' s');
+    display(find('[data-line]'),shown.line);
+    display(find('[data-clue]'),shown.clue);
+    find('[data-clue]').hidden=!shown.clue;
+    pause.disabled=!live;
+    next.disabled=!live;
+    pause.textContent=running?'Pause':live?'Continue':'Pause';
+    pass.hidden=mode!=='play'||state.frame>=p.handoff;
+    display(status,!mode?'Choose Film for one cut. Play hands the decision to you.':
+      shown.control?'Time is stopped. Both choices are available.':shown.ended?'End of scene · '+p[state.branch]:
+      state.branch?'What changed · '+state.value:mode==='film'?'Film · The chosen cut runs straight through.':'Play · Watch for the clue or skip to the decision.');
+    if(shown.stage!==last){
+      if(mode)sound.cue(shown.stage,state.branch);
+      if(shown.control)select[0].focus({preventScroll:true});
+      last=shown.stage;
+    }
+    const visual=state.frame<endFrame(p)?state.frame:endFrame(p)-1;
+    stage?.draw({frame:visual,scene:p,view:shown.stage,branch:state.branch,reduced});
+    box.dataset.beat=shown.stage;
+  }
+  function loop(now){
+    if(!running)return;
+    const frame=offset+Math.floor((now-started)/1000*fps);
+    if(frame>state.frame){state=tick(p,state,frame-state.frame);paint()}
+    if(running)timer=requestAnimationFrame(loop);
+  }
+  function resume(){
+    cancelAnimationFrame(timer);
+    offset=state.frame;
+    started=performance.now();
+    running=true;
+    paint();
+    if(running)timer=requestAnimationFrame(loop);
+  }
+  function hold(){
+    running=false;
+    cancelAnimationFrame(timer);
+    paint();
+  }
+  function start(nextMode){
+    mode=nextMode;
+    state=begin(p,nextMode);
+    last='';
+    for(const button of root.querySelectorAll('[data-begin]'))
+      button.setAttribute('aria-pressed',String(button.dataset.begin===mode));
+    resume();
+  }
+  for(const button of root.querySelectorAll('[data-begin]')){
+    button.onclick=()=>start(button.dataset.begin);
+    button.disabled=false;
+  }
+  pause.onclick=()=>running?hold():resume();
+  pass.onclick=()=>{state=skip(p,state);hold()};
+  next.onclick=()=>{
+    const target=[p.reveal,p.handoff,p.handoff+p.reaction,endFrame(p)].find(f=>f>state.frame);
+    if(target===undefined||!mode)return;
+    state=tick(p,state,target-state.frame);
+    hold();
+  };
+  for(const button of select)button.onclick=()=>{
+    if(!readScene(p,state).control)return;
+    state=choose(p,state,button.dataset.choice);
+    resume();
+    pause.focus({preventScroll:true});
+  };
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)hold()});
+  new ResizeObserver(()=>{if(p&&!running)paint()}).observe(box);
+  return {
+    setup(scene){
+      p=scene;mode='';last='';state=begin(p,'film');
+      select.forEach(button=>button.textContent=p[button.dataset.choice]);
+      for(const button of root.querySelectorAll('[data-begin]'))button.setAttribute('aria-pressed','false');
+      if(!stage&&p.style==='door')try{stage=signalRoom(pic)}catch{stage=null}
+      pic.hidden=p.style!=='door'||!stage;
+      box.classList.toggle('sl-cards',pic.hidden);
+      hold();
+    },
+    stop(){hold()}
+  };
+}

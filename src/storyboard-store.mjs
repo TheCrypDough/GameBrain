@@ -135,6 +135,18 @@ export function createStoryboardStore(db, write, project, projectBrief, rehearsa
   return {
     get,
     shot,
+    // Copy approved staging directions into a fresh sequence. The take
+    // keeps these exact version-one placements even if the editor revises it.
+    fromBeat(projectId,fields,shots){
+      if(!db.isTransaction)throw new Error('Save the sequence and its origin together.');
+      project(projectId);
+      if(shots.length!==4)throw new StudioError('Choose an approved four-shot scene.');
+      const id=randomUUID();
+      db.prepare('INSERT INTO storyboard VALUES (?, ?)').run(id,projectId);
+      const content={...sequence(fields),shots:shots.map(shot=>({id:randomUUID(),...shotText(shot)}))};
+      save(id,1,content);
+      return id;
+    },
     // Called from the transaction that also records the private origin.
     // Edit only the chosen placement. Preserve its pinned media and timing.
     changePicture(projectId,id,expected,shotId,text) {

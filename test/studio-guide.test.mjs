@@ -46,6 +46,10 @@ test('local teaching respects drafts, keyboard focus, small screens and subscrip
     t.after(() => browser.close());
     const page = await browser.newPage({viewport: {width: 360, height: 740}, reducedMotion: 'reduce'});
     page.setDefaultTimeout(4000);
+    await page.goto(origin+'/studio/sign-in');
+    await page.getByRole('button',{name:'Studio sign-in guide'}).click();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.getByRole('button',{name:'Open Studio'}).count(),1);
     await page.request.post(origin + '/studio/sign-in', {form: {key: accessKey}, headers: {origin}, maxRedirects: 0});
     const failures = [];
     page.on('pageerror', e => failures.push(e.message));

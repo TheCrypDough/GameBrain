@@ -1,0 +1,179 @@
+import {StudioError,choice} from '../studio-fields.mjs';
+import {forecast,sceneFields,rubric,storyChecks,storyShots} from './scene.mjs';
+
+export const beatSchema=`
+  CREATE TABLE IF NOT EXISTS beat_take (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id),
+    story TEXT NOT NULL, version INTEGER NOT NULL, parent TEXT REFERENCES beat_take(id),
+    fact TEXT, fact_version INTEGER, content TEXT NOT NULL, created TEXT NOT NULL,
+    UNIQUE(story,version)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS project_beats ON beat_take(project_id,created);
+  CREATE TABLE IF NOT EXISTS beat_review (
+    id TEXT PRIMARY KEY, take TEXT NOT NULL REFERENCES beat_take(id),
+    prior TEXT REFERENCES beat_review(id), decision TEXT NOT NULL CHECK(decision IN ('approve','revise')),
+    answers TEXT NOT NULL, note TEXT NOT NULL, created TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS beat_decisions ON beat_review(take);
+  CREATE TABLE IF NOT EXISTS beat_board (
+    take TEXT PRIMARY KEY REFERENCES beat_take(id), review TEXT NOT NULL REFERENCES beat_review(id),
+    board TEXT NOT NULL UNIQUE REFERENCES storyboard(id)
+  ) STRICT;
+  PRAGMA user_version=120;
+`;
+const now=()=>new Date().toISOString();
+const stale=()=>{throw new StudioError('This take or a source decision changed. Reopen it before continuing.',409)};
+const missing=()=>{throw new StudioError('Choose a saved take from this project.',404)};
+function validId(value){
+  if(typeof value!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(value))
+    throw new StudioError('Use a saved scene or reopen the form.');
+  return value;
+}
+function exact(fields,keys){
+  if(!fields||typeof fields!=='object'||Array.isArray(fields)||Object.keys(fields).some(key=>!keys.includes(key)))
+    throw new StudioError('Check the scene fields.');
+}
+function text(raw,max,name,optional=false){
+  if(typeof raw!=='string'||!raw.isWellFormed()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(raw))
+    throw new StudioError('Enter plain text for '+name+'.');
+  const clean=raw.replace(/\r\n?/gu,'\n').trim();
+  if(clean.length>max||!optional&&!clean)throw new StudioError(name+' needs 1–'+max+' characters.');
+  return clean;
+}
+function normalize(scene){
+  exact(scene,Object.keys(sceneFields));
+  const record={};
+  for(const [key,[name,spec]] of Object.entries(sceneFields)){
+    const value=scene[key];
+    if(typeof spec==='number')record[key]=text(value,spec,name,['secret','forbidden','reminder','clue'].includes(key));
+    else if(Array.isArray(spec)){
+      if(!Number.isSafeInteger(value)||value<spec[0]||value>spec[1])
+        throw new StudioError(name+' must be a whole number from '+spec[0]+' to '+spec[1]+'.');
+      record[key]=value;
+    }else record[key]=choice(value,spec,name);
+  }
+  return JSON.stringify(record);
+}
+const select='SELECT * FROM beat_take WHERE project_id=? AND id=?';
+const current='SELECT id FROM beat_take WHERE story=? ORDER BY version DESC LIMIT 1';
+const approval='SELECT * FROM beat_review WHERE take=? ORDER BY rowid DESC';
+const projectFacts=book=>book.facts.filter(f=>!f.replacedBy&&f.medium==='both'&&f.place.kind==='project');
+const sourceOf=fact=>fact?{id:fact.id,version:fact.version,decision:fact.decision,title:fact.title,direction:fact.direction}:null;
+
+export function createStoryLab(db,write,project,bible,boards){
+  function reference(row){
+    if(!row.fact)return {source:null,changed:false};
+    const original=bible.read(row.project_id,row.fact_version);
+    const source=sourceOf(original.facts.find(f=>f.id===row.fact&&f.version===row.fact_version));
+    if(!source)stale();
+    const changed=!projectFacts(bible.read(row.project_id)).some(f=>f.id===row.fact&&f.version===row.fact_version);
+    return {source,changed};
+  }
+  function open(p,id){
+    const row=db.prepare(select).get(p,validId(id));
+    if(!row)missing();
+    const {story,version,parent,created}=row;
+    const latest=db.prepare(current).get(story).id;
+    const before=parent?db.prepare(select).get(p,parent):null;
+    const {source,changed}=reference(row);
+    const scene=JSON.parse(row.content),checks=storyChecks(scene);
+    const impact=forecast(before?JSON.parse(before.content):null,scene,before&&
+      (row.fact!==before.fact||row.fact_version!==before.fact_version));
+    const reviews=db.prepare(approval).all(id).map(r=>({...r,answers:JSON.parse(r.answers)}));
+    const status=changed?'source-changed':!reviews.length?'draft':reviews[0].decision==='approve'?'approved':'revise';
+    const board=db.prepare('SELECT board AS id,review FROM beat_board WHERE take=?').get(id);
+    return {id,story,version,parent,created,latest,source,scene,status,reviews,checks,impact,
+      board:board?{...board,version:1}:null};
+  }
+  function list(p){
+    project(p);
+    return db.prepare(`SELECT id,story,version,created,json_extract(content,'$.title') AS title FROM beat_take t
+      WHERE project_id=? AND version=(SELECT max(version) FROM beat_take WHERE story=t.story)
+      ORDER BY created DESC,rowid DESC`).all(p);
+  }
+  function history(p,key){
+    const {story}=open(p,key);
+    return db.prepare('SELECT id,version,created FROM beat_take WHERE project_id=? AND story=? ORDER BY version DESC').all(p,story);
+  }
+  function sources(p){return projectFacts(bible.read(p)).map(sourceOf)}
+  function save(p,data){
+    exact(data,['id','parent','fact','scene']);
+    const id=validId(data.id),parent=data.parent===null?null:validId(data.parent);
+    const content=normalize(data.scene);
+    if(data.fact!==null){
+      exact(data.fact,['id','version']);
+      validId(data.fact.id);
+      if(!Number.isSafeInteger(data.fact.version)||data.fact.version<1)throw new StudioError('Choose a story fact.');
+    }
+    const fact=data.fact?.id??null,fv=data.fact?.version??null;
+    return write(()=>{
+      project(p);
+      const prior=db.prepare('SELECT * FROM beat_take WHERE id=?').get(id);
+      if(prior){
+        if(prior.project_id!==p||prior.parent!==parent||prior.content!==content||prior.fact!==fact||prior.fact_version!==fv)stale();
+        return open(p,id);
+      }
+      if(fact&&!sources(p).some(f=>f.id===fact&&f.version===fv))stale();
+      const previous=parent?open(p,parent):null;
+      if(previous&&previous.latest!==parent)stale();
+      const story=previous?.story||id,version=(previous?.version||0)+1;
+      db.prepare('INSERT INTO beat_take VALUES (?,?,?,?,?,?,?,?,?)').run(id,p,story,version,parent,fact,fv,content,now());
+      return open(p,id);
+    });
+  }
+  function review(p,key,fields){
+    exact(fields,['id','prior','decision','answers','note']);
+    const id=validId(fields.id),prior=fields.prior==null?null:validId(fields.prior);
+    const decision=choice(fields.decision,{revise:true,approve:true},'review decision');
+    exact(fields.answers,Object.keys(rubric));
+    const answers={};
+    for(const [topic,[name]] of Object.entries(rubric))
+      answers[topic]=choice(fields.answers[topic],{holds:true,question:true,exception:true},name);
+    const encoded=JSON.stringify(answers);
+    const note=text(fields.note,750,'Review note',decision==='approve'&&!Object.values(answers).includes('exception'));
+    return write(()=>{
+      const take=open(p,key),old=db.prepare('SELECT * FROM beat_review WHERE id=?').get(id);
+      if(old){
+        if(old.take!==key||old.decision!==decision||old.answers!==encoded||old.note!==note||old.prior!==prior)stale();
+        return take;
+      }
+      if(take.latest!==key||take.status==='source-changed'||(take.reviews[0]?.id??null)!==prior)stale();
+      if(decision==='approve'){
+        if(Object.values(answers).includes('question'))throw new StudioError('Resolve each open question before approving this take.');
+        if(take.checks.blocks.length)throw new StudioError('Resolve the rehearsal issues and save another take first.',409);
+      }
+      db.prepare('INSERT INTO beat_review VALUES(?,?,?,?,?,?,?)').run(id,key,prior,decision,encoded,note,now());
+      return open(p,key);
+    });
+  }
+  function board(p,key){
+    return write(()=>{
+      const take=open(p,key);
+      if(take.board)return take.board;
+      if(take.latest!==key||take.status!=='approved'||take.checks.blocks.length)stale();
+      const {scene}=take;
+      const id=boards.fromBeat(p,{title:scene.title,format:'landscape',intent:scene.prose},storyShots(scene));
+      db.prepare('INSERT INTO beat_board VALUES (?,?,?)').run(key,take.reviews[0].id,id);
+      return open(p,key).board;
+    });
+  }
+  function origin(p,board){
+    return db.prepare(`SELECT b.take,t.version,b.review FROM beat_board b JOIN beat_take t ON t.id=b.take
+      WHERE t.project_id=? AND b.board=?`).get(p,board);
+  }
+  function related(p){
+    const rows=db.prepare(`SELECT t.id,t.fact,t.fact_version,t.version,json_extract(t.content,'$.title') AS title,
+      (SELECT decision FROM beat_review WHERE take=t.id ORDER BY rowid DESC LIMIT 1) AS decision
+      FROM beat_take t WHERE t.project_id=? AND t.fact IS NOT NULL
+      AND t.version=(SELECT max(version) FROM beat_take WHERE story=t.story)
+      ORDER BY t.created DESC,t.rowid DESC`).all(p);
+    const byFact=new Map();
+    for(const row of rows){
+      const key=row.fact+'.'+row.fact_version;
+      if(!byFact.has(key))byFact.set(key,[]);
+      byFact.get(key).push(row);
+    }
+    return byFact;
+  }
+  return {open,save,review,list,history,board,sources,origin,related};
+}
