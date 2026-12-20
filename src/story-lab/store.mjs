@@ -1,4 +1,5 @@
 import {StudioError,choice} from '../studio-fields.mjs';
+import {filmPlan,filmStamp,millis} from './film.mjs';
 import {forecast,sceneFields,rubric,storyChecks,storyShots} from './scene.mjs';
 
 export const beatSchema=`
@@ -20,6 +21,18 @@ export const beatSchema=`
     board TEXT NOT NULL UNIQUE REFERENCES storyboard(id)
   ) STRICT;
   PRAGMA user_version=120;
+`;
+export const beatFilmSchema=`
+  CREATE TABLE IF NOT EXISTS beat_film (
+    take TEXT NOT NULL REFERENCES beat_take(id),
+    review TEXT PRIMARY KEY REFERENCES beat_review(id),
+    version_id TEXT NOT NULL UNIQUE REFERENCES library_version(id),
+    report TEXT NOT NULL CHECK(json_valid(report)),
+    created TEXT NOT NULL,
+    board_version INTEGER CHECK(board_version=2)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS take_films ON beat_film(take);
+  PRAGMA user_version=121;
 `;
 const now=()=>new Date().toISOString();
 const stale=()=>{throw new StudioError('This take or a source decision changed. Reopen it before continuing.',409)};
@@ -60,7 +73,15 @@ const approval='SELECT * FROM beat_review WHERE take=? ORDER BY rowid DESC';
 const projectFacts=book=>book.facts.filter(f=>!f.replacedBy&&f.medium==='both'&&f.place.kind==='project');
 const sourceOf=fact=>fact?{id:fact.id,version:fact.version,decision:fact.decision,title:fact.title,direction:fact.direction}:null;
 
-export function createStoryLab(db,write,project,bible,boards){
+export function createStoryLab(db,write,project,bible,boards,library){
+  function film(p,id){
+    const row=db.prepare(`SELECT v.id AS versionId,v.asset_id AS assetId,v.sha256,v.size,f.review,
+      f.board_version AS boardVersion,f.report,f.created,p.project_id IS NOT NULL AS pinned
+      FROM beat_film f JOIN library_version v ON v.id=f.version_id
+      LEFT JOIN project_library_version p ON p.project_id=? AND p.version_id=v.id
+      WHERE f.take=? ORDER BY f.rowid DESC LIMIT 1`).get(p,id);
+    return row?{...row,pinned:!!row.pinned,report:JSON.parse(row.report)}:null;
+  }
   function reference(row){
     if(!row.fact)return {source:null,changed:false};
     const original=bible.read(row.project_id,row.fact_version);
@@ -83,7 +104,7 @@ export function createStoryLab(db,write,project,bible,boards){
     const status=changed?'source-changed':!reviews.length?'draft':reviews[0].decision==='approve'?'approved':'revise';
     const board=db.prepare('SELECT board AS id,review FROM beat_board WHERE take=?').get(id);
     return {id,story,version,parent,created,latest,source,scene,status,reviews,checks,impact,
-      board:board?{...board,version:1}:null};
+      print:film(p,id),board:board?{...board,version:1}:null};
   }
   function list(p){
     project(p);
@@ -146,15 +167,53 @@ export function createStoryLab(db,write,project,bible,boards){
       return open(p,key);
     });
   }
+  function approved(p,key,review){
+    const take=open(p,key);
+    if(take.latest!==key||take.status!=='approved'||take.checks.blocks.length||take.reviews[0]?.id!==review)stale();
+    return take;
+  }
+  function originalBoard(p,take){
+    if(take.board)return take.board;
+    if(take.latest!==take.id||take.status!=='approved'||take.checks.blocks.length)stale();
+    const {scene}=take;
+    const id=boards.fromBeat(p,{title:scene.title,format:'landscape',intent:scene.prose},storyShots(scene));
+    db.prepare('INSERT INTO beat_board VALUES (?,?,?)').run(take.id,take.reviews[0].id,id);
+    return open(p,take.id).board;
+  }
   function board(p,key){
+    return write(()=>originalBoard(p,open(p,key)));
+  }
+  function print(p,key,review,snapshot,report){
     return write(()=>{
-      const take=open(p,key);
-      if(take.board)return take.board;
-      if(take.latest!==key||take.status!=='approved'||take.checks.blocks.length)stale();
-      const {scene}=take;
-      const id=boards.fromBeat(p,{title:scene.title,format:'landscape',intent:scene.prose},storyShots(scene));
-      db.prepare('INSERT INTO beat_board VALUES (?,?,?)').run(key,take.reviews[0].id,id);
-      return open(p,key).board;
+      const take=approved(p,key,review);
+      if(take.print?.review===review){
+        const {assetId,versionId}=take.print;
+        return {assetId,versionId};
+      }
+      const plan=filmPlan(take.scene);
+      exact(report,['version','status','closed','elapsed','runtime','budget','stamp','frames','fps','branch','bytes']);
+      if(report.version!==1||report.status!=='verified'||report.closed!==true||report.stamp!==filmStamp(plan)||
+        report.frames!==plan.frames||report.fps!==plan.fps||report.branch!==plan.branch||report.bytes!==snapshot.size||
+        !Number.isSafeInteger(report.elapsed)||report.elapsed<1||!Number.isSafeInteger(report.budget)||report.budget<1||
+        !/^Chromium [\d.]{1,28}$/u.test(report.runtime))stale();
+      const pin=library.saveStoryFilm(p,take.scene.title,take.version,snapshot);
+      db.prepare('INSERT INTO beat_film VALUES (?,?,?,?,?,NULL)').run(key,review,pin.versionId,JSON.stringify(report),now());
+      return pin;
+    });
+  }
+  function place(p,key,review){
+    return write(()=>{
+      const take=approved(p,key,review),film=take.print;
+      if(!film||film.review!==review||!film.pinned)stale();
+      const plan=filmPlan(take.scene);
+      if(!plan.canPlace||filmStamp(plan)!==film.report.stamp)
+        throw new StudioError('Use the recording editor or give each shot at least three frames.',409);
+      const original=originalBoard(p,take);
+      if(film.boardVersion)return {id:original.id,version:film.boardVersion};
+      const trims=plan.shots.map(s=>({start:millis(s.start),end:millis(s.end)}));
+      const version=boards.placeStoryFilm(p,original.id,film.versionId,trims);
+      db.prepare('UPDATE beat_film SET board_version=? WHERE review=?').run(version,review);
+      return {id:original.id,version};
     });
   }
   function origin(p,board){
@@ -175,5 +234,5 @@ export function createStoryLab(db,write,project,bible,boards){
     }
     return byFact;
   }
-  return {open,save,review,list,history,board,sources,origin,related};
+  return {open,save,review,list,history,board,sources,origin,related,approved,print,place};
 }

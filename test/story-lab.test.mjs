@@ -199,7 +199,7 @@ test('119 upgrade and cold reopen retain scene version, author decisions, placem
   const p=old.createProject({title:'Tower',creator:'Studio',media:'film',description:'Opening.'});
   old.close();
   const db=new DatabaseSync(path);
-  db.exec('DROP TABLE beat_board; DROP TABLE beat_review; DROP TABLE beat_take; PRAGMA user_version=119;');
+  db.exec('DROP TABLE beat_film; DROP TABLE beat_board; DROP TABLE beat_review; DROP TABLE beat_take; PRAGMA user_version=119;');
   db.close();
   const a=openStudio(path),take=a.storyLab.save(p,payload());
   a.storyLab.review(p,take.id,approve());

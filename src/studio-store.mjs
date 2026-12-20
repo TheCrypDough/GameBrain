@@ -23,7 +23,7 @@ import { attachReference } from './references/review.mjs';
 import { attachEdit } from './edits/review.mjs';
 import { attachStudioWork } from './creative-review.mjs';
 import { recordingEditSchema } from './edits/store.mjs';
-import { beatSchema,createStoryLab } from './story-lab/store.mjs';
+import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
 import { harborSchema,harborWorlds } from './harbor/store.mjs';
 import { productions, productionSchema } from './production/store.mjs';
 import { frameSchema } from './frames/store.mjs';
@@ -287,7 +287,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 120;
+export const studioSchemaVersion = 121;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -443,6 +443,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 117) db.exec(productionSchema);
       if (version <= 118) db.exec(harborSchema);
       if (version <= 119) db.exec(beatSchema);
+      if (version <= 120) db.exec(beatFilmSchema);
     });
   } catch (error) {
     db.close();
@@ -1074,7 +1075,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     releaseCovers,
     gameDesign,
     storyBible,
-    storyLab:createStoryLab(db,write,project,storyBible,storyboards),
+    storyLab:createStoryLab(db,write,project,storyBible,storyboards,library),
     storyEdits: createStoryEdits({db,write,missions,storyboards,webBuild,insertRevision}),
     projectDecisions,
     toolSearch,

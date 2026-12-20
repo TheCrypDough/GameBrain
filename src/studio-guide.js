@@ -80,6 +80,12 @@
     ['Test the handoff', 'Watch the film, then play the scene twice. Skip the opening on your second play. Can you still spot the clue?', '[data-theater]:not([hidden]) [data-begin="play"], [data-edit], [data-changed]'],
     ['Trace the result', 'Compare what changed in the world and what happened later. Ask the scene team for a second opinion on Canvas.', '[data-checks]'],
     ['Keep the final say', 'Use Author review to decide what holds. Explain any exception. An approved take can become a storyboard or a playable download.', '#review']]);
+  if (find('[data-film-output]')) add('Review the film', [
+    ['Check the handoff', 'Play the reaction shot. Does the audience see a consequence, and does it match the film choice?', '[data-film-frame]:nth-child(3)'],
+    ['Make an edit', 'Edit the recording to change pacing. Placing the shots on the storyboard keeps the original directions on version 1.', '[data-place-film] button, [data-film-output] a[href*="/content/recordings"], [data-film-output] a']]);
+  else if(find('[data-print-film]')) add('Make a film', [
+    ['Choose the ending', 'Play the film from start to finish. Check which decision the character makes and who sees the result.', '[data-begin="film"]'],
+    ['Send it to your host', 'Render a private movie on the Studio computer. Leave this page open. The film keeps the captions and score. The playable file includes both paths.', '[data-print-film] button']]);
   if (find('[data-harbor] [data-settings]')) add('Make a shared world', [
     ['Choose the light', 'Choose a starting challenge. Map number changes the shore. Light changes the mood. Try the same map at dusk and midnight.', '[data-blueprint]'],
     ['Test one change', 'Seven moves rewards a perfect solo trip. Ten gives two boats room to make a mistake. Save a version before sailing.', '[name="tide"]'],

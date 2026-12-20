@@ -601,3 +601,7 @@ A private game exercise with two persistent boat positions and one server-contro
 A private rehearsal of one beat as both a film and a player decision. A take is an immutable proposal containing prose, character answers, timing and two consequences. Its optional source is a specific current project fact for film and play in the Story bible. Each take has its own author review history. A new take, a request for changes or a superseded source stops new production from the prior approval. The author can approve a deliberate exception with a reason. Approval never changes a story fact.
 
 The rehearsal carries the chosen world state into the later payoff. A mechanical check follows Film, both Play paths and both Skip paths. A change forecast lists downstream details that the writer may need to revisit. The writer judges the meaning. Staging makes one private storyboard from the reviewed film route. A portable rehearsal contains both routes.
+
+### Story lab film
+
+An MP4 made by the Studio host from the author's approved take. It contains the selected route, score, on-screen text and effects. The Library receipt binds the exact approval to a verified video. Placing that video on the original storyboard creates version two and preserves the four placement IDs. The editor measures trims in milliseconds, with each boundary rounded once from the 24 fps source.

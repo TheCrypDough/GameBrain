@@ -1,5 +1,7 @@
 import * as T from './vendor/three.module.js';
 
+import {inlet,swingLamp} from './coast.mjs';
+
 const pi=Math.PI;
 function ease(t){const v=Math.min(1,Math.max(0,t));return v*v*(3-2*v)}
 function paintMetal(color){
@@ -117,9 +119,8 @@ export function signalRoom(canvas){
   }
   const key=new T.DirectionalLight('#a7d5ff',2.26);key.position.set(3,5,4);room.add(key);
   room.add(new T.HemisphereLight('#96c8eb','#343141',.91));
-  const back=new T.Group();room.add(back);
-  box(back,lit('#c47449'),0,1.6,-2.5,8,8,.13);
-  for(let i=0;i<14;i++)box(back,lit(i%3?'#ffd67b':'#ffebb1'),0,i*.13,-2,4,.04,.1);
+  const fittings={rod,box,ring,lit,brass,black};
+  const seaNight=inlet(room,false,fittings),lamp=swingLamp(room,fittings);
   const windowBar=box(hinge,black,.99,2.16,.294,1,.03,.05);
   // A physical light path across the deck and fine spray in the lamp beam.
   const beam=new T.Mesh(new T.PlaneGeometry(2.2,5.3),new T.ShaderMaterial({
@@ -136,31 +137,37 @@ export function signalRoom(canvas){
   const particles=new T.Points(dustGeo,new T.PointsMaterial({size:.008,color:'#f2bb82',transparent:true,opacity:.64}));
   room.add(particles);
   const dawn=new T.Scene();dawn.background=new T.Color('#ebb484');
-  dawn.fog=new T.FogExp2('#f8c186',.09);
-  dawn.add(new T.HemisphereLight('#ffd596','#13283c',1.15));
-  const sea=box(dawn,solid('#255368',.07,.08),0,-.17,-5,38,.3,30);
-  const sun=cap(dawn,lit('#fff0b9'),2.4,1.28,-11,1.5,.24);
-  for(let i=0;i<75;i++){
-    const x=Math.sin(i*4.32)*(1+(i%11)*.36)+1.5;
-    box(dawn,i%4===0?lit('#ffeabc'):lit('#8d9b94'),x,.006,3.4-(i%41)*.37,.22+i%7*.11,.014,.035);
-  }
+  dawn.fog=new T.FogExp2('#f8c186',.038);
+  dawn.add(new T.HemisphereLight('#ffd596','#13283c',1.45));
+  const seaDay=inlet(dawn,true,fittings);
   const silhouette=solid('#142f41');
-  for(let i=0;i<17;i++){
-    const x=i%2===0?-1:1;
-    const cliff=box(dawn,silhouette,x*(5+i%6*1.6),-.1,-i*.47,1.3,2+i%5*.79,2);
-    cliff.rotation.z=.35*i;
-  }
-  function vessel(x,z){
+  function vessel(x,z,marked=true){
     const hull=new T.Group();dawn.add(hull);
-    box(hull,silhouette,0,.1,0,1.74,.27,.53);
+    const keel=new T.Shape();
+    keel.moveTo(-1.06,.34);
+    keel.quadraticCurveTo(-.79,-.01,-.5,-.09);
+    keel.lineTo(.72,-.09);
+    keel.lineTo(.9,.25);
+    keel.quadraticCurveTo(-.17,.18,-1.06,.34);
+    const shell=new T.Mesh(new T.ExtrudeGeometry(keel,{depth:.49,bevelThickness:.027,bevelSize:.027,bevelSegments:2}),silhouette);
+    shell.position.z=-.245;hull.add(shell);
+    for(let j=0;j<6;j++){
+      const x=-.81+j*.307;
+      rod(hull,silhouette,x,.335,.245,.009,.186);
+    }
+    box(hull,silhouette,-.06,.404,.245,1.65,.014,.023);
     box(hull,ash,0,.41,0,.73,.39,.45);
     box(hull,brass,0,.63,0,.88,.045,.6);
-    box(hull,yellow,0,.49,.232,.55,.15,.03);
+    box(hull,marked?yellow:lit('#ab7754'),0,.49,.232,.55,.15,.03);
+    for(let i=-1;i<=1;i+=2)box(hull,silhouette,i*.12,.49,.256,.035,.19,.036);
+    if(marked)ring(hull,red,.455,.238,.325,.115,.039);
+    box(hull,silhouette,-.18,.74,0,.114,.195,.12);
     rod(hull,silhouette,.45,.86,0,.018,1.67);
-    box(hull,red,.62,1.46,0,.34,.19,.056);
+    if(marked)box(hull,red,.62,1.46,0,.34,.19,.056);
+    else hull.scale.setScalar(.83);
     hull.position.set(x,0,z);return hull;
   }
-  const lead=vessel(-.8,1.75),follower=vessel(1.4,-.9);
+  const lead=vessel(-.8,1.75),follower=vessel(1.4,-.9,false);
   let width=0,height=0;
   return {draw({frame,scene:p,view,branch,reduced}){
     if(canvas.hidden)return;
@@ -173,10 +180,14 @@ export function signalRoom(canvas){
     const t=frame/24;
     if(view==='payoff'){
       const u=reduced?.35:ease((frame-p.handoff-p.reaction)/p.payoff);
+      const beat=frame-p.handoff-p.reaction;
+      seaDay(reduced?5:t,!reduced&&(beat<5||beat>=9&&beat<14||beat>=19&&beat<42));
       follower.visible=branch==='left';
       lead.position.x=-1.5+u*1.15;
       lead.rotation.z=reduced?0:Math.sin(t*2.5)*.045;
       follower.rotation.z=-lead.rotation.z*.7;
+      lead.position.y=reduced?0:.022*Math.sin(t*2.22);
+      follower.position.y=reduced?0:.023*Math.sin(t*1.95);
       camera.position.set(0,1.8,7.5-.7*u);
       camera.lookAt(.08,.44,-.8);
       renderer.render(dawn,camera);return;
@@ -189,6 +200,9 @@ export function signalRoom(canvas){
     const u=reacting?(reduced?1:ease((frame-p.handoff)/45)):0;
     const open=branch==='left'?u:0;
     const answer=branch==='right'?u:0;
+    const time=reduced?0:Math.max(0,(frame-p.handoff)/24);
+    seaNight(reduced?4:t,answer>.6||open>.5);
+    lamp(branch==='left'?(reduced?1:ease((time-.64)/1.42)):0,Math.max(0,time-1.36));
     hinge.rotation.y=-open*1.32;
     wheel.rotation.z=-open*2.64;
     bar.rotation.z=open*1.32;
