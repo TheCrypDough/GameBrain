@@ -1,5 +1,6 @@
 import { StudioError } from './studio-fields.mjs';
 import { productionReview } from './production/review.mjs';
+import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
 import { beatReview } from './story-lab/review.mjs';
 import { harborReview } from './harbor/review.mjs';
@@ -20,6 +21,13 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  shots:{
+    label:'Shot review',
+    reference:`SELECT e.version FROM recording_shots s JOIN recording_edit e ON e.id=s.edit
+      WHERE e.project_id=? AND s.id=?`,
+    view:(store,p,id)=>shotReview(store,p,id,store.library.edits.shots.owner(p,id))
+  },
+
   audition:{
     label:'Character test',
     reference:'SELECT version FROM actor_pair WHERE project_id=? AND id=?',

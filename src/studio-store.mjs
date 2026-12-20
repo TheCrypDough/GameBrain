@@ -23,6 +23,7 @@ import { attachReference } from './references/review.mjs';
 import { attachEdit } from './edits/review.mjs';
 import { attachStudioWork } from './creative-review.mjs';
 import { recordingEditSchema } from './edits/store.mjs';
+import { shotReviewSchema } from './shot-review/store.mjs';
 import { auditions,auditionSchema } from './auditions/store.mjs';
 import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
 import { harborSchema,harborWorlds } from './harbor/store.mjs';
@@ -288,7 +289,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 122;
+export const studioSchemaVersion = 123;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -446,6 +447,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 119) db.exec(beatSchema);
       if (version <= 120) db.exec(beatFilmSchema);
       if (version <= 121) db.exec(auditionSchema);
+      if (version <= 122) db.exec(shotReviewSchema);
     });
   } catch (error) {
     db.close();

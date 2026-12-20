@@ -107,6 +107,8 @@ import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
 import { moveRoute } from './moves/route.mjs';
 import { referenceRoute } from './references/route.mjs';
+import { serveShotReview,shotRoute as sourceShotRoute } from './shot-review/route.mjs';
+import { sourceShotPage } from './studio-pages.mjs';
 import { serveRecordingEdit } from './edits/route.mjs';
 import { editReview } from './edits/review.mjs';
 import { studioWorkReview } from './creative-review.mjs';
@@ -253,6 +255,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./moves/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./references/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./auditions/auditions.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/stage.css', import.meta.url), 'utf8') + '\n' +
@@ -278,7 +281,7 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
-  'edits/editor.js','edits/timeline.mjs','edits/monitor.js',
+  'edits/editor.js','edits/timeline.mjs','edits/monitor.js','shot-review/client.mjs',
   'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
@@ -1926,6 +1929,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+sheetMatch[1]+'/content/frames';
           return await serveFrameSheet(sheetMatch,{store,libraryFiles,request,response,query:url.searchParams,formData,redirect,page,
             sheetWorker,render:frameSheetPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const sourceShots=path.match(sourceShotRoute);
+        if(sourceShots){
+          back='/studio/projects/'+sourceShots[1]+'/content/recordings/'+sourceShots[2];
+          return await serveShotReview(sourceShots,{store,libraryFiles,request,response,query:url.searchParams,formData,redirect,page,
+            recordingEditor,render:sourceShotPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

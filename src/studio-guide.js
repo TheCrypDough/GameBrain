@@ -80,6 +80,10 @@
     ['Test the handoff', 'Watch the film, then play the scene twice. Skip the opening on your second play. Can you still spot the clue?', '[data-theater]:not([hidden]) [data-begin="play"], [data-edit], [data-changed]'],
     ['Trace the result', 'Compare what changed in the world and what happened later. Ask the scene team for a second opinion on Canvas.', '[data-checks]'],
     ['Keep the final say', 'Use Author review to decide what holds. Explain any exception. An approved take can become a storyboard or a playable download.', '#review']]);
+  if (find('[data-shot-review]')) add('Read a cut', [
+    ['Check the source clock', 'Study the main picture before edits. If Studio planned this film, compare the known shot times with a pass based only on the picture.', '[data-shot-list], [data-window] summary'],
+    ['Watch one join', 'Pick a shot after the opening. Check the change in brightness, the subject’s eyes and the direction of movement. You decide whether the camera moved.', '[data-motion], [data-run-scan]'],
+    ['Try less time', 'Look at the proposed outgoing and incoming frames. Check each word across the cut. Save a separate edit and render both to hear what changed.', '[data-trim]:not([hidden]), [data-join]']]);
   if (find('[data-auditions]')) add('Test two characters', [
     ['Find the listener', 'The light diamond is you. Move near the operator, then back to the middle. Each actor only hears you within the distance you set.', '[data-walk]'],
     ['Cut a line short', 'Ask for a green light and press Interrupt before the line finishes. The lamp should stay red. Try again, then ring for departure.', '[data-ask-signal="first"]'],
@@ -378,7 +382,7 @@
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
-      const reserved = [...main.querySelectorAll('[data-compose], iframe, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip')]
+      const reserved = [...main.querySelectorAll('[data-compose], iframe, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note]')]
         .map(node => node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
@@ -413,7 +417,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
-  for (const node of main.querySelectorAll('iframe')) games.observe(node);
+  for (const node of main.querySelectorAll('iframe, .sj [data-trim], .sj [data-study]')) games.observe(node);
   new MutationObserver(changes => {
     let changed = false;
     for (const change of changes) for (const child of [...change.removedNodes, ...change.addedNodes]) {

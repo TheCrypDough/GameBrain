@@ -6,6 +6,7 @@ import { regularFile } from '../studio-files.mjs';
 import { inspectMedia } from '../inspect-media.mjs';
 import { maxLibraryFileBytes } from '../library-files.mjs';
 import { StudioError } from '../studio-fields.mjs';
+import { inspectShots } from '../shot-review/scan.mjs';
 import { rates,speechWords } from './timeline.mjs';
 
 const run=promisify(execFile);
@@ -177,5 +178,11 @@ export function createRecordingEditor({scratchRoot,libraryFiles,encode,speech,ex
       try{if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3})}finally{busy=false}
     }
   }
-  return {render,transcribe:speech?transcribe:null};
+  async function shots(job){
+    if(busy)throw new StudioError('A local edit is in progress. Try again shortly.',409);
+    busy=true;
+    try{return await inspectShots({...job,scratchRoot,libraryFiles,executable})}
+    finally{busy=false}
+  }
+  return {render,shots,transcribe:speech?transcribe:null};
 }

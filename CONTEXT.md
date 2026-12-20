@@ -609,3 +609,7 @@ An MP4 made by the Studio host from the author's approved take. It contains the 
 ### Character test
 
 A two-actor private rehearsal tests a greeting, hearing distance, personal memory, a fallback and two ordered set changes. Both roles can use a saved character and separate Library recordings. A line must finish in range before it can leave a memory or change the set. The optional local reading asks seven fixed questions with independent actor histories and no action privileges. Each reading belongs to an exact pair version. The writer judges the meaning. The offline copy includes reviewed caption lines and cue tones.
+
+### Shot review
+
+A private pass on a selected source window of an immutable recording edit. Frame numbers refer to the primary picture on the saved edit clock. Boundaries can come from a Story lab film plan, the editor's own frame list or a local picture estimate. Measured image shifts cannot establish camera intent. Creator directions belong to the exact shot and pass. A trial trims one side of a surviving join on a separate edit and keeps the original as its comparison source.
