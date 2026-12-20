@@ -30,6 +30,8 @@
   right: auto;
 }
 .gb-coach.gb-raise:not([data-dock=off]) { bottom: calc(80px + env(safe-area-inset-bottom)); }
+.gb-coach.gb-high:not([data-dock=off]) { bottom: calc(144px + env(safe-area-inset-bottom)); }
+.gb-coach.gb-top:not([data-dock=off]) { top: max(12px, env(safe-area-inset-top)); bottom: auto; }
 .header-inner:has(.gb-coach) { flex-wrap: wrap; row-gap: 0; }
 .gb-coach[data-dock=off], .gb-tutor .gb-tools button, .gb-tutor .gb-foot button { border: 0; color: var(--muted); padding: 6px; }
 .gb-coach[data-dock=off] svg { display: none; }
