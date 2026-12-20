@@ -122,6 +122,16 @@ A Library reference is a pinned document version that the creator selects for a 
 
 A timed path with a lens, camera position, aim and subject mark. A key specifies these at one frame. The director can compare saved versions or place a named path on the private Library shelf. Reusing a path creates an independent copy without the original set, stand-in or direction notes. A silent guide is a low-cost blocking video that shows how the movement reads.
 
+### Frame sheet
+
+A version of a pinned picture or video layout. An ordered list of **panels** separates a video grid into independently timed silent shots. A **sprite sheet** uses poses from one picture. A **flipbook** samples poses from a video. A **cell** keeps its one-based location in the original grid when the creator reorders shots. Frame numbers start at zero and end bounds are exclusive.
+
+The Library owns the source and results. A **sheet review** marks each output keep, redo or drop. A saved selection of kept panels starts one editable film cut. Rewording a note or revisiting that selection preserves the existing cut. A changed layout gets another version.
+
+### Creative discussion
+
+A private Canvas brief or mission tied to a specific saved work and version in its own project. A suggested question can describe layout facts before any notes or media are shared. A later revision does not move the discussion.
+
 ### Recording edit
 
 A saved sequence of decisions on a primary recording’s frame clock. Each source range includes its first frame and excludes the end. Picture changes and speech mutes can overlap. Removal takes precedence. An alternate opening keeps a link to the recording edit it came from. Crew questions and creator preferences stay on their exact versions. Starting a film cut takes the rendered picture and mix and leaves these decisions editable in the source project.

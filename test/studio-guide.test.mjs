@@ -135,5 +135,25 @@ test('local teaching respects drafts, keyboard focus, small screens and subscrip
         return box.left >= guide.right || box.right <= guide.left || box.top >= guide.bottom || box.bottom <= guide.top;
       });
     });
+    // Changing a scene to play mode can cover all eight docking points
+    // without a scroll, a focus change or a viewport resize.
+    await visit('/studio');
+    const preference = await page.evaluate(() => localStorage.getItem('gamebrain.guide.v1'));
+    const dock = await open.getAttribute('data-dock');
+    assert.notEqual(dock, 'off');
+    const headerHeight = () => page.locator('.site-header').evaluate(node => node.offsetHeight);
+    const originalHeight = await headerHeight();
+    await page.locator('main').evaluate(node => {
+      const game = document.createElement('iframe');
+      game.id = 'full-player';
+      Object.assign(game.style, {position:'fixed',inset:'0',width:'100vw',height:'100vh'});
+      node.append(game);
+    });
+    await page.locator('body > .gb-coach[data-dock=off]').waitFor({state:'attached'});
+    assert.equal(await headerHeight(), originalHeight);
+    assert.equal(await page.evaluate(() => localStorage.getItem('gamebrain.guide.v1')), preference);
+    await page.locator('#full-player').evaluate(node => node.remove());
+    await page.locator('.gb-coach[data-dock=' + dock + ']').waitFor();
+    assert.equal(await headerHeight(), originalHeight);
     assert.deepEqual(failures, []);
   });

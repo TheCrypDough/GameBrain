@@ -3,6 +3,7 @@ import { maxBlenderFrames } from './blender-runner.mjs';
 import { filmQualities } from './blender-film.mjs';
 import { captionText, captionTextLimit, parseCaptions, verifyCaptions } from './captions.mjs';
 import { captionRows } from './edits/timeline.mjs';
+import { cutKey, keptPanels, reviewKey } from './frames/store.mjs';
 import { creativeGuides } from './creative-guide.mjs';
 import { screeningChoice } from './comparison-coaching.mjs';
 import { releaseExperiment } from './release-experiment.mjs';
@@ -223,9 +224,11 @@ export function createContentStore(db, write, project, storyboards, library, can
     // Fresh cuts can inherit a rate from pinned Studio renders. Leave
     // mixed or unmeasured sources at the standard preview setting.
     const rates = db.prepare(`SELECT DISTINCT COALESCE(j.result ->> '$.frameRate', j.result ->> '$.blender.fps',
-        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps') AS rate
+        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps', s.settings ->> '$.plan.fps') AS rate
       FROM content_clip c LEFT JOIN library_render r ON r.version_id = c.version_id
       LEFT JOIN recording_print p ON p.version_id = c.version_id
+      LEFT JOIN frame_output o ON o.version_id = c.version_id
+      LEFT JOIN frame_sheet s ON s.id = o.sheet_id
       LEFT JOIN local_job j ON j.id = r.render_id AND j.status = 'completed'
       WHERE c.cut_id = ?`).all(id);
     if (rates.length === 1 && [24, 30].includes(rates[0].rate)) return rates[0].rate;
@@ -577,6 +580,34 @@ export function createContentStore(db, write, project, storyboards, library, can
         ORDER BY c.created_at DESC, c.rowid DESC`).all(projectId);
     },
     create,
+    fromFrameSheet(projectId, sheetId, stamp, selection, audio) {
+      return write(() => {
+        const saved = library.sheets.ready(projectId, sheetId, stamp);
+        if (reviewKey(saved) !== selection) throw new StudioError('Reopen the sheet after changing your review.', 409);
+        const panels = keptPanels(saved);
+        if (!panels.length || !panels.every(p => p.file?.pinned)) {
+          throw new StudioError('Pin and keep at least one finished video panel.', 409);
+        }
+        if (panels.some(p => p.end < 100)) throw new StudioError('Keep at least a tenth of a second per shot.');
+        const existing = library.sheets.linkedCut(projectId, saved);
+        if (existing) return existing;
+        const { w, h } = panels[0].rect;
+        const id = create(projectId, { title: saved.title, format: h > w ? 'portrait' : 'landscape' });
+        panels.forEach(({ file, end }, i) => insertClip(id, file.id, i + 1, 0, end));
+        if (audio !== undefined) {
+          const stems = library.sheets.soundtrack(projectId, saved);
+          if (!stems.length || stems.map(f => f.id).join(',') !== audio) {
+            throw new StudioError('Reopen the four-shot example with its two sound files pinned.', 409);
+          }
+          for (const f of stems) {
+            db.prepare('INSERT INTO content_audio_cue VALUES (?, ?, ?, ?, 0, 0, 12000, 90, 0, 0)')
+              .run(randomUUID(), id, f.id, f.cue);
+          }
+        }
+        db.prepare('INSERT INTO frame_cut VALUES (?, ?, ?)').run(sheetId, cutKey(saved), id);
+        return id;
+      });
+    },
     fromRecordingEdit(projectId, editId, stamp) {
       return write(() => {
         const saved = library.edits.ready(projectId, editId, stamp);

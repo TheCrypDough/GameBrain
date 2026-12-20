@@ -93,6 +93,7 @@ export function editPage(view,e){
   const link=s=>`<a href="${base}/${s.id}"${s.id===saved?.id?' aria-current="page"':''}>${e(s.title)} · v${s.version}${s.print_id?' · MP4':''}</a>`;
   return `<div class="ed" data-edits>
     <div class="ed-flex"><a class="back" href="${root}/content">← ${e(project.title)} · Content Studio</a>
+      <a href="${root}/content/frames">Split panels</a>
       <a href="/studio/library">Library</a>${saved?`<a href="${base}">New edit</a><a href="#print">Review v${saved.version}</a>`:''}</div>
     <div class="ed-flex"><h1>Edit recordings</h1>
     ${latest.length?`<details><summary>${saved?'Versions and edits':'Saved edits'} (${latest.length})</summary>

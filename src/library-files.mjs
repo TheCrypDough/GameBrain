@@ -201,6 +201,22 @@ export function createLibraryFiles({ sourceDirectory, storageDirectory }) {
         }
       }
     },
+    // Workers can pass a bounded collection of their own generated paths.
+    // Copy from file handles so a multi-panel recording never lives in RAM.
+    async retainGeneratedFiles(files, save) {
+      await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
+      const staged = [];
+      let saved;
+      try {
+        for (const file of files) staged.push(await snapshotFile(file));
+        saved = await save(staged);
+        return saved;
+      } finally {
+        for (const item of staged) {
+          if (!saved?.some(row => row.versionId === item.id)) await unlink(join(storageDirectory, item.id));
+        }
+      }
+    },
     async retainFilePair(primary, companion, save) {
       await mkdir(storageDirectory, { recursive: true, mode: 0o700 });
       const snapshots = [];

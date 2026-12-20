@@ -7,6 +7,11 @@ import { promisify } from 'node:util';
 const execute = promisify(execFile);
 const duration = value => value != null && Number.isFinite(Number(value)) ? Number(value) : null;
 
+function displayRotation(stream) {
+  const degrees = Number(stream.side_data_list?.find(track => track.rotation != null)?.rotation ?? stream.tags?.rotate);
+  return Number.isFinite(degrees) && degrees % 360 ? { rotation: degrees % 360 } : {};
+}
+
 export async function inspectMedia(file, { executable = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe', formatWhitelist } = {}) {
   const input = await realpath(file);
   if (!(await stat(input)).isFile()) throw new Error('Select a local media file.');
@@ -22,6 +27,7 @@ export async function inspectMedia(file, { executable = process.env.GAMEBRAIN_FF
       type: stream.codec_type,
       codec: stream.codec_name,
       ...(stream.codec_type === 'video' && { width: stream.width, height: stream.height, frameRate: stream.avg_frame_rate,
+        ...displayRotation(stream),
         frameCount: Number(stream.nb_frames) || null, startSeconds: duration(stream.start_time), durationSeconds: duration(stream.duration) }),
       ...(stream.codec_type === 'audio' && { channels: stream.channels, sampleRate: Number(stream.sample_rate) || null,
         startSeconds: duration(stream.start_time), durationSeconds: duration(stream.duration) }),

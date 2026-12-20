@@ -66,6 +66,11 @@
   const settings = ['Find a working client', 'Open Providers & models from the project team. Check ChatGPT through Codex, Claude through Claude Code or Google through Antigravity. Refresh after signing in on the host. A listed model still needs a successful reply.', '.provider-strip, a[href$="/providers"], a[href$="/team"]'];
   const scope = ['Choose one owner', 'Give one person the decision and a second person the test. Name the revision, what must stay the same and when to stop. Check whether dispatch is held.', '#scope, #organization, a[href$="/team"], a[href$="/missions"]'];
 
+  if (find('[data-sheet-room]')) add('Separate panels or animate a sprite', [
+    ['Pick a source', 'Try Wick for a four-action sprite. A pinned video can become separate shots or supply frames for an effect.', '[data-source]'],
+    ['Check the edges', 'Choose the grid. Confirm the first and last cell. If part of a neighbor shows, adjust the gaps and margins before you render.', '[data-trim]'],
+    ['Test the motion', 'Choose a cell to inspect. Watch that a repeated action stays anchored. On video panels, check that each action finishes before its own end frame.', '[data-preview]'],
+    ['Keep usable work', 'Keep the best results. Download your silent clips or open a film cut. Keep all four Wick shots in order to mix the music and effects. The sprite kit runs offline.', '#results, .ed-save']]);
   if (find('[data-edits]')) add('Edit a recording', [
     ['Choose a take', 'Pin a video from the Library. Choose its frame rate and mark the part to keep. End means the first frame after your selection.', '[name=main], .ed-card a'],
     ['Listen for a reason', 'Play a line once. Remove a repeated word, then switch to Original. Check that the speaker still means the same thing.', '[data-words]'],
@@ -318,14 +323,20 @@
       frame = undefined;
       // Escape returns keyboard focus here. Reposition on rotation or resize
       // even then, without moving focus or jumping during a click.
-      const keepPosition = !resized && launch.matches(':hover, :focus-visible');
+      const overGame = [...main.querySelectorAll('iframe')].some(node => {
+        const box = launch.getBoundingClientRect(), rect = node.getBoundingClientRect();
+        return rect.width && rect.height && rect.left < box.right && rect.right > box.left &&
+          rect.top < box.bottom && rect.bottom > box.top;
+      });
+      const keepPosition = !resized && !overGame && launch.matches(':hover, :focus-visible');
       resized = false;
       if (!floating() || panel.open || keepPosition || launch.matches(':active')) return;
+      launch.dataset.dock = dock;
       launch.classList.remove('gb-flip', 'gb-raise', 'gb-high', 'gb-top');
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
-      const reserved = [...main.querySelectorAll('[data-compose], .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip')]
+      const reserved = [...main.querySelectorAll('[data-compose], iframe, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip')]
         .map(node => node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
@@ -349,10 +360,30 @@
         launch.classList.remove('gb-flip');
         if (height) launch.classList.remove(height);
       }
+      // If all corners cover controls, the launcher stays in the document
+      // after the work. Moving it into the header while scrolling can reflow
+      // the whole page between touch-down and click on a small screen.
+      launch.dataset.dock = 'off';
     });
   }
   place();
   avoidControls();
+  // Switching a scene from Watch to Play can reveal an iframe without
+  // scrolling the page, resizing the viewport or moving keyboard focus.
+  const games = new ResizeObserver(avoidControls);
+  for (const node of main.querySelectorAll('iframe')) games.observe(node);
+  new MutationObserver(changes => {
+    let changed = false;
+    for (const change of changes) for (const child of [...change.removedNodes, ...change.addedNodes]) {
+      if (child.nodeType !== Node.ELEMENT_NODE) continue;
+      for (const node of child.matches('iframe') ? [child] : child.querySelectorAll('iframe')) {
+        if (main.contains(node)) games.observe(node);
+        else games.unobserve(node);
+        changed = true;
+      }
+    }
+    if (changed) avoidControls();
+  }).observe(main, {subtree:true,childList:true});
   addEventListener('resize', avoidControls);
   addEventListener('scroll', avoidControls, true);
   main.addEventListener('toggle', avoidControls, true);
