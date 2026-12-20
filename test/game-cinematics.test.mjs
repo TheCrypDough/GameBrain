@@ -1562,6 +1562,8 @@ test('Sky Courier preserves race progress on watch, skip and error, honors endin
   const state = async () => frame.locator('body').evaluate(node => ['status', 'score', 'shields', 'cue'].map(
     id => node.querySelector('#' + id).textContent));
   const end = () => frame.locator('#gb-cinematic').waitFor({ state: 'detached', timeout: 15000 });
+  const playerBox = await page.locator('iframe.web-player').boundingBox();
+  assert.ok(playerBox.y >= 0 && playerBox.y + playerBox.height <= page.viewportSize().height);
   await tap('race');
   for (const exit of ['watch', 'skip']) {
     await tap('center');
