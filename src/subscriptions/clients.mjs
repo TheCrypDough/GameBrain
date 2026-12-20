@@ -137,7 +137,8 @@ async function googleAccount(run) {
     if (e.code==='failed') throw new ProviderError('login');
     throw e;
   }));
-  verify(!/\b(?:api[ -]?key|vertex|service account|enterprise|not (?:logged|signed) in)\b/iu.test(status),'account');
+  verify(!/\b(?:api[ -]?key|vertex|service account|enterprise)\b/iu.test(status),'account');
+  verify(/^(?:signed|logged) in(?: as [^\r\n]+|\.?)$/iu.test(status),'login');
   return [status];
 }
 
@@ -178,8 +179,16 @@ async function clientVersion(io) {
 
 export async function discover(kind,io) {
   const version = await clientVersion(io);
-  const {identity,models} = await readers[kind](io);
-  return {version,models,identity,stamp:stampFor(kind,io,version,identity)};
+  try {
+    const {identity,models} = await readers[kind](io);
+    return {version,models,identity,stamp:stampFor(kind,io,version,identity)};
+  } catch (error) {
+    // A successful --version identifies an installation even when there is
+    // no account. Only retain the parsed version for this check.
+    if (error instanceof ProviderError && ['login','account','models'].includes(error.code))
+      error.installedVersion=version;
+    throw error;
+  }
 }
 
 // No thread, turn, credit operation or history read. An account switch can

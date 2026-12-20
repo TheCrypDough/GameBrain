@@ -97,6 +97,7 @@ export function subscriptionRegistry(clients=hostClients(), host=withHost) {
         state={code:'ready',version:items[0].version};
       } catch (error) {
         state={code:error instanceof ProviderError && Object.hasOwn(messages,error.code) ? error.code : 'failed'};
+        if (error instanceof ProviderError && error.installedVersion) state.version=error.installedVersion;
       }
       report(kind,state,items);
     })().finally(()=>loading.delete(kind));
