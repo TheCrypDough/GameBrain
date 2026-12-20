@@ -1,0 +1,69 @@
+import { randomUUID } from 'node:crypto';
+import { canConsultSpecialists } from '../specialist-roster.mjs';
+import { StudioError } from '../studio-fields.mjs';
+
+const uuid='[a-f0-9-]{36}';
+export const reviewRoundRoute=new RegExp(`^/studio/projects/(${uuid})/review-rounds(?:/(${uuid}))?$`);
+
+export async function serveRound(match,{
+  request,response,store,formData,query,page,render,redirect,tools,dictate
+}) {
+  const [,p,id]=match;
+  const {rounds}=store;
+  const project=store.project(p);
+  const base='/studio/projects/'+p;
+  const root=base+'/review-rounds';
+  if(request.method==='GET'){
+    const key=query.get('source');
+    const candidate=query.get('candidate');
+    const current=id?rounds.open(p,id,candidate||undefined):null;
+    const start=!id&&key?rounds.prepare(p,key):null;
+    const listing=!id&&!start?rounds.list(p,query.get('page')??1):null;
+    let screens;
+    if (current?.target&&current.source.kind==='web'&&tools.webBuilds) {
+      const pair=[current.source,current.target];
+      if (!pair.some(s=>store.npcCards.revision(s.revision))) {
+        screens=pair.map(({revision,label})=>({label,src:tools.screening(revision,store.revisionWebBuild(p,revision).build)}));
+      }
+    }
+    const voice=Boolean(start&&dictate(response,true));
+    const capture=Boolean(start&&start.source.kind!=='web'&&tools.workbenchFiles);
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      `; media-src 'self'${voice?' blob:':''}; img-src 'self' blob:${voice?"; connect-src 'self'":''}${voice||capture||current?.target?"; script-src 'self'":''}${screens?"; frame-src 'self'":''}`);
+    return page(response,render({project,base,root,start,current,listing,screens,next:randomUUID(),voice,capture,
+      ask:canConsultSpecialists(store.missions.scope(p))}));
+  }
+  if(request.method!=='POST') throw new StudioError('Open a round before saving.',405);
+  const slots=[1,2,3];
+  if (!id){
+    const fields=await formData(request,62000,['id','stamp','source','intent','strength','visual','feel','confirm'],
+      slots.flatMap(n=>['finding','title','observed','expected'].map(name=>name+n)));
+    tools.check();
+    const problems=slots.flatMap(n=>{
+      const {['finding'+n]:finding,['title'+n]:title,['observed'+n]:observed,['expected'+n]:expected}=fields;
+      const typed=[title,observed,expected].some(t=>t?.trim());
+      if (typed&&finding)throw new StudioError('Use a saved finding or write a new problem in each space.');
+      if(finding)return [{finding}];
+      return typed?[{title,observed,expected}]:[];
+    });
+    const round=await rounds.start(p,{...fields,problems},tools);
+    return redirect(response,root+'/'+round);
+  }
+  const fields=await formData(request,33500,['action','stamp'],[
+    'ready','primary','role','change','test','candidate','visual','feel','kept','verdict','notes','confirm',
+    ...slots.flatMap(n=>['result'+n,'note'+n])
+  ]);
+  tools.check();
+  if (fields.action==='ready'){
+    rounds.ready(p,id,fields);
+    return redirect(response,root+'/'+id);
+  }
+  if (fields.action==='compare'){
+    const results=slots.filter(n=>fields['result'+n]!==undefined||fields['note'+n]!==undefined);
+    if(results.some((n,i)=>n!==i+1))throw new StudioError('Retest the findings in order.');
+    const comparison=await rounds.compare(p,id,{...fields,
+      results:results.map(n=>({result:fields['result'+n],notes:fields['note'+n]}))},tools);
+    return redirect(response,root+'/'+id+'#review-'+comparison);
+  }
+  throw new StudioError('Select one step of this round.');
+}

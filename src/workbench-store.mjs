@@ -148,6 +148,8 @@ function reportCrew(media, build, ms) {
 }
 
 export function createWorkbenchStore(db, write, project, revision, browserQa, canvas) {
+  // An owner review round saves its findings or manual retests atomically.
+  const inRound=fn=>db.isTransaction?fn():write(fn);
   function finding(projectId, id) {
     const row = db.prepare(`SELECT f.*, v.label AS revision_label, d.feedback_id, g.clip_id ${fromFinding}
       LEFT JOIN gameplay_finding g ON g.finding_id = f.id
@@ -471,7 +473,7 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
       const observed = required(input.observed, 'What happened', findingLimits.observed);
       const expected = required(input.expected, 'Expected result', findingLimits.expected);
       const frame = input.frameMs ?? '';
-      return write(() => {
+      return inRound(() => {
         revision(projectId, revisionId);
         const clip = input.clipId && canvas.bind(projectId, {
           revisionId, source: 'clip', clipId: input.clipId, positionMs: frame
@@ -580,13 +582,15 @@ export function createWorkbenchStore(db, write, project, revision, browserQa, ca
       return { retestFindingId, revisionId, retestId, kind: check.kind };
     },
     retest(projectId, id, input) {
-      return write(() => {
+      return inRound(() => {
         const current = finding(projectId, id);
         if (!laterRevisions(projectId, current.revision_id).some(candidate => candidate.id === input.revisionId)) {
           throw new StudioError('Select a later revision of this project for the retest.', 409);
         }
-        db.prepare('INSERT INTO workbench_retest VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, input.revisionId,
+        const retestId=randomUUID();
+        db.prepare('INSERT INTO workbench_retest VALUES (?, ?, ?, ?, ?, ?)').run(retestId, id, input.revisionId,
           choice(input.result, retestResults, 'retest result'), required(input.notes, 'Retest observations', 1400), now());
+        return retestId;
       });
     },
     recentForCouncil(revisionId) {

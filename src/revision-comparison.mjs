@@ -280,7 +280,7 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
       const verdict = choice(input.verdict, comparisonVerdicts, 'comparison verdict');
       const observations = cuePair(projectId, id) ? cueObservations(input)
         : required(input.observations, 'Comparison observations', comparisonLimits.observations);
-      write(() => {
+      const save=() => {
         const saved = get(projectId, id);
         validateEvidence?.(saved);
         if (saved.verdict) {
@@ -289,7 +289,8 @@ export function createComparisonStore(db, write, project, revision, insertRevisi
         }
         db.prepare(`UPDATE revision_comparison SET verdict = ?, observations = ?, reviewed_at = ? WHERE id = ?`)
           .run(verdict, observations, new Date().toISOString(), id);
-      });
+      };
+      return db.isTransaction?save():write(save);
     },
     forCouncil(projectId, revisionId) {
       return db.prepare(comparisonRows + ` WHERE c.project_id = ? AND (c.baseline_id = ? OR c.candidate_id = ?)

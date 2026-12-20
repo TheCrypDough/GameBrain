@@ -633,3 +633,7 @@ An immutable private brief tied to a verified responsibility. The approved outco
 ### Crew choice comparison
 
 A private teaching exercise under Missions. For each completed task a creator can record one expected method or a decision to defer, the desired review depth and a reason. The creator commits this expectation before seeing the recommendation. Studio compares a local rule against the approval, task type, context and model evidence available at the time. The role suggestion uses only the task instruction. The original assignee and answer stay out of the suggestion. Practice examples are disposable and never affect the recorded counts. A focused check in an exercise confers no permission or operational change.
+
+### Revision round
+
+A private creator request on a particular browser build, video preview or pinned gameplay recording. One protected strength, two starting scores and one to three Workbench findings give it a baseline. Marking one change ready identifies a specialist and the test the owner wants to repeat. This records intent only. A later, distinct version of the same kind can receive a separate owner preference, observed retests and new scores. The retests, comparison and round entry are one atomic decision. Earlier versions remain available. A positive result requires every check to pass, preserved strength, an explicit preference for the candidate and improvement in at least one score with neither falling.
