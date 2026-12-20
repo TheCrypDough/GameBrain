@@ -66,7 +66,12 @@
   const settings = ['Find a working client', 'Open Providers & models from the project team. Check ChatGPT through Codex, Claude through Claude Code or Google through Antigravity. Refresh after signing in on the host. A listed model still needs a successful reply.', '.provider-strip, a[href$="/providers"], a[href$="/team"]'];
   const scope = ['Choose one owner', 'Give one person the decision and a second person the test. Name the revision, what must stay the same and when to stop. Check whether dispatch is held.', '#scope, #organization, a[href$="/team"], a[href$="/missions"]'];
 
-  if (canvas && !canvas.dataset.revision) add(film ? 'Plan the first cut' : 'Plan the first playable',
+  if (find('[data-camera-editor]')) add('Direct a camera move', [
+    ['Rehearse a path', 'Choose Follow the action and play it once. Watch the glider pass through the ring. The simple shapes help you judge the camera before you choose a finished look.', '[data-field=preset]'],
+    ['Set a key', 'Pause at frame 72. A key saves camera and subject positions at one instant. On other frames you can add a key. Use Overhead to see how the camera follows the subject.', '[data-frame]'],
+    ['Try another lens', 'A longer lens crops closer from the same spot. Try 48 mm, then Compare. Can you still see enough of the ring to understand the action?', '[data-key=lens]'],
+    ['Reuse the move', 'Save your version. In Move library, give this path a reusable name. Other projects get its camera and subject movement. They choose their own stand-in.', '#shelf summary']]);
+  else if (canvas && !canvas.dataset.revision) add(film ? 'Plan the first cut' : 'Plan the first playable',
     [film ? movie : game, team, permissions], film
       ? 'Help me plan two shots and a sound cue. What should each shot tell the viewer? Anchor the sound to a visible action. How can I test the timing before filming without assuming frame numbers?'
       : 'Help me plan one choice, its consequence and a retry. What can I leave out of the first playable version?');
@@ -305,8 +310,8 @@
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
-      const reserved = canvas ? [...canvas.querySelectorAll('[data-compose], .lc-frame-check[open] table')]
-        .map(node => node.getBoundingClientRect()) : [];
+      const reserved = [...main.querySelectorAll('[data-compose], .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip')]
+        .map(node => node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
         if (reserved.some(rect => rect.left < box.right && rect.right > box.left &&

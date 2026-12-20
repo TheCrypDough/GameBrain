@@ -110,6 +110,9 @@ details.lc-crew { padding-block: 0 4px; }
 .lc-select button { flex-shrink: 0; }
 .lc [data-latest], .lc [data-unread] { color: var(--accent); }
 .lc-screen { background: #0c0e0e; }
+.lc-motion { padding:14px; }
+.lc-motion canvas { display:block; width:100%; max-height:45dvh; object-fit:contain; }
+.lc-motion p { margin:10px 0; overflow-wrap:anywhere; }
 .lc-scenes { border-top:2px solid var(--mint); padding:10px 15px; font-size:.93rem; }
 .lc-scenes header, .lc-scene-actions, .lc-times { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; }
 .lc-scenes header { justify-content:space-between; }

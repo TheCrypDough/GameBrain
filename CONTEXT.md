@@ -118,6 +118,10 @@ The studio's collection of reusable skills, tools, assets, references, past work
 
 A Library reference is a pinned document version that the creator selects for a specialist task. The task records the version and its file hash for review.
 
+### Camera move
+
+A timed path with a lens, camera position, aim and subject mark. A key specifies these at one frame. The director can compare saved versions or place a named path on the private Library shelf. Reusing a path creates an independent copy without the original set, stand-in or direction notes. A silent guide is a low-cost blocking video that shows how the movement reads.
+
 ### Project decision
 
 The creator’s accepted direction or rejected option, with the reason they chose it. Revising a decision keeps the previous version in project history. Lead reviews and local specialist work use a snapshot of recent current decisions taken when the work is drafted.

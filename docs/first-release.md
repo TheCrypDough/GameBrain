@@ -8,6 +8,21 @@ See [Production connections](production-connections.md) for the requested host, 
 
 ## Studio and integrations
 
+### Camera moves
+
+In a game or film, open **Content Studio → Camera moves**. Block a shot in 3D before choosing a production service. Choose a half orbit, a follow shot, a descent, a ring loop, a doorway or an action relay. A key fixes the lens and positions at one frame. Compare the view through the lens with the path from above, change the timing and save a private version.
+
+1. Choose **Follow the action**. At frame 72 the glider passes through the ring. Try a longer lens. Compare both framings at the same time. The subject percentage is the visible fraction of preview pixels occupied by the stand-in. It can fall to zero behind a post.
+2. Save a version. Choose **Review frame with the crew** to open the saved frame on Canvas. The draft carries text measurements only. The camera specialist and editor can review a film. For a game the second role is the gameplay designer. Review the question, recipients, scope and model before sending. A later project revision never substitutes for the chosen camera frame.
+3. In **Move library**, name the saved version for reuse. Open another project and choose **Use a copy**. The camera, subject motion, timing and framing travel together. The new project gets a neutral marker on the default stage. Removing a reusable name preserves earlier copies.
+4. **Download camera path** exports one sample for each exposure, numbered from zero. Positions use metres and a right-handed Z-up system. The sensor is 36 mm wide. Loops omit the duplicate endpoint. A Blender exposure is the Studio frame number plus one. A path file is an interchange aid. Each engine still needs its own import and playback test.
+
+The browser preview and path export work offline. Enable `GAMEBRAIN_BLENDER` for editable scenes and `GAMEBRAIN_LOCAL_FFMPEG=1` with FFmpeg and ffprobe for silent H.264 guides. Enable both to pin a matched pair. Studio builds original geometry and keys in a new local scene. The camera is `MoveCamera`, with timeline markers for the editable keys. Blender renders the same geometry and timing with its own shading. The guide uses the browser renderer. The generated files are private until the creator takes a separate release action.
+
+Studio schema 113 stores move versions, named reusable paths and exact Library outputs. Back up the database and managed files together. [Camera tests](../test/camera-moves.test.mjs) cover project isolation, stale saves, reuse, mobile editing, coaching, a Canvas draft, silent guide timing, native Blender reopening and relocated recovery. Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_BLENDER` to the matching executables, plus `GAMEBRAIN_TEST_FFMPEG=1`, to include the browser and native checks. Tests use synthetic projects.
+
+### Studio host
+
 On 2026-12-05, an owner brief entered in the desktop browser became a mission draft, and the original post remained visible on the draft. The project's Canvas also displayed the draft at 375 pixels without horizontal overflow. The automated Studio suite passed on Windows and in the official x86-64 Arch Linux container with Node.js 24.22.3. The suite covers SQLite, mission forms, authorization and fixture handoffs. A native Omarchy 4.6 desktop run and live engine and provider integration remain to be verified. [Omarchy development tools](https://omarchy.org/manual/development-tools/)
 
 On 2026-12-05, a scoped copy of the Omarchy user service ran in the real systemd 255 user manager on Ubuntu under WSL with native Linux Node.js 24.19.0. Installation preserved the access key, existing settings and an unmanaged unit. Studio listened on loopback, completed an approved local FFmpeg mission, and served the same private preview to two independent browser sessions using HTTP clients. After restart, Studio restored the Canvas, asset pin, cut and preview, and the operator could sign in again using the same key. A journal check found no key. Native Omarchy desktop and physical phone access over the private relay remain open. [Omarchy host acceptance](https://github.com/TheCrypDough/GameBrain/issues/20)

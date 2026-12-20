@@ -105,6 +105,10 @@ import { providerPage } from './studio-pages.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
+import { moveRoute } from './moves/route.mjs';
+import { cameraReview } from './moves/review.mjs';
+import { createMoveExporter } from './moves/export.mjs';
+import { cameraMovesPage } from './studio-pages.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
@@ -228,6 +232,7 @@ import { copyReviewPage, invitationPage, releaseStep } from './studio-pages.mjs'
 const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), 'utf8') + '\n' +
   wardrobeCss + '\n' + listeningStyle + '\n' + iconStyle + '\n' + auditionStyle + '\n' + shotPageStyle + '\n' +
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./moves/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./team-room.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./screen-practice.css', import.meta.url), 'utf8') + '\n' +
@@ -244,6 +249,7 @@ const filmProgressScript = await readFile(new URL('./film-progress.js', import.m
 const outcomeReplayScript = await readFile(new URL('./film-outcome-browser.js', import.meta.url), 'utf8');
 const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.url), 'utf8');
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
+  'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'story-bible.js', 'effect-players.js', 'provider-limits.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
@@ -285,6 +291,7 @@ const studioModules = new Map([
   ['/voice-draft.js', await readFile(new URL('./voice-draft.js', import.meta.url), 'utf8')]
 ]);
 const uuid = '[a-f0-9-]{36}';
+const cameraMoveRoute = new RegExp(`^/studio/projects/(${uuid})/content/moves(?:/(${uuid})(?:/(share|remove|reuse|pin|path[.]json))?)?$`);
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
 const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/scene-discussion$`);
@@ -874,7 +881,7 @@ function canConveneDesktopStartup(runner, scope) {
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(),
-  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel }) {
+  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -1834,6 +1841,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return;
         }
         const storyChange = path.match(storyChangeRoute);
+        const cameraMove = path.match(cameraMoveRoute);
+        if (cameraMove) {
+          back='/studio/projects/'+cameraMove[1]+'/content/moves';
+          return await moveRoute(cameraMove,{store,request,response,query:url.searchParams,formData,redirect,page,moveExporter,render:cameraMovesPage,check(){
+            if (sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
+          }});
+        }
         if (storyChange) {
           const [,projectId,missionId]=storyChange;
           const edits=store.storyEdits;
@@ -2500,6 +2514,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if (canvasTarget) {
           const [, projectId, operation] = canvasTarget;
           const project = store.project(projectId);
+          let cameraFrame;
+          if(url.searchParams.has('cameraMove')){
+            if(method!=='GET'||operation||url.searchParams.size!==2||!url.searchParams.has('frame'))
+              throw new StudioError('Open one saved camera frame at a time.');
+            cameraFrame=cameraReview(store.library.moves.get(projectId,url.searchParams.get('cameraMove')),
+              url.searchParams.get('frame'),project.media==='game');
+          }
           back = `/studio/projects/${projectId}`;
           const tryId = url.searchParams.get('try');
           const resultId = url.searchParams.get('result');
@@ -2879,7 +2900,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (checkIn && (trial || note || url.searchParams.has('revision') || url.searchParams.has('view'))) {
             throw new StudioError('Open one release check-in at a time.', 409);
           }
-          const revisionId = checkIn?.revisionId ?? trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
+          const revisionId = cameraFrame ? undefined :
+            checkIn?.revisionId ?? trial?.reference.revisionId ?? note?.revision_id ?? url.searchParams.get('revision') ?? working?.current.id;
           const choice = checkIn?.anchor?.clipId ?? checkIn?.anchor?.source ?? trial?.reference.view.clipId ?? trial?.reference.view.source ?? note?.clip_id ?? note?.source ?? url.searchParams.get('view');
           const variants = [];
           let selected, view, screening, track, flight, rescue, illustrated, cinema, filmPaths, scenes, teaserMoment;
@@ -2935,7 +2957,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; frame-src 'self'; media-src 'self'${voice ? ' blob:' : ''}; script-src 'self'; img-src blob:; connect-src 'self'`);
           if (trial?.reply && (trial.recheck || trial.comparisonId)) trial.directions = await savedEdits(project, trial.reply.id, true, scene);
           const crew = !trial && selected && !view.assetId && store.missions.revisionCrew.resolve(projectId, selected.id, view.id);
-          return page(response, liveCanvasPage(project, { feed, selected, revisions: store.comparisonRevisions(projectId),
+          return page(response, liveCanvasPage(project, { feed, selected, cameraFrame, revisions: store.comparisonRevisions(projectId),
             clients: clientAssignments(projectId, store.missions.consultations.routing(projectId)),
             crew, crewReply: crew && store.missions.revisionCrew.latest(projectId, selected.id, crew.key), missionDispatch,
             releaseStep: stepFor(selected?.id),
@@ -3035,7 +3057,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const kind = Object.hasOwn(assetKinds, type) ? type : '';
           const index = Number(url.searchParams.get('page') ?? 1);
           return page(response, libraryPage(store.library.list({ search, kind, page: index }), {
-            search, kind, index, canImport: libraryFiles?.canImport
+            search, kind, index, canImport: libraryFiles?.canImport, moves:store.library.moves.shelf(), projects:store.projects()
           }));
         }
         if (path === '/studio/library/assets' && method === 'POST') {
@@ -9035,6 +9057,8 @@ async function start() {
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
+    moveExporter:createMoveExporter({executable:process.env.GAMEBRAIN_BLENDER,encode:!!ffmpeg,
+      scratchRoot:join(directory,'render-work'),libraryFiles}),
     dictationModel: localSpeechModel(),
     workbenchFiles, npcPreview, publicNpcs, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, blenderSequence,
     environmentScratchRoot: join(directory, 'render-work'),

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { rehearsalLibrary } from './cast/rehearsal-library.mjs';
+import { cameraLibrary } from './moves/store.mjs';
 import { isBrowserAsset } from './browser-assets.mjs';
 import { assetKinds, maxReferenceBytes } from './library-files.mjs';
 import { liveFittingInputs } from './nedo-live-data.mjs';
@@ -411,6 +412,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
   }
   return {
     rehearsals: rehearsalLibrary(db, write, saveVersion, pinVersion),
+    moves: cameraLibrary(db,write,project,saveVersion,pinVersion),
     list({ search = '', kind = '', page = 1 } = {}) {
       const offset = (page - 1) * pageSize;
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset)) throw new StudioError('Choose a valid Library page.');

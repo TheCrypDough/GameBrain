@@ -22,6 +22,7 @@ import { repairAttempts, repairMinutes } from './browser-repair.mjs';
 import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, blenderFormats, cutFormats, maxAudioCues } from './content-store.mjs';
 import { shotRoles } from './shot-direction.mjs';
+import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { castCrew } from './cast/crew.mjs';
 import { sceneSummary } from './cast/play-page.mjs';
 import { filmDimensions, filmQualities } from './blender-film.mjs';
@@ -943,11 +944,16 @@ function libraryForm(path, hasTitle) {
   </form>`;
 }
 
-export function libraryPage({ assets, hasNext }, { search, kind, index, canImport }) {
+export function cameraMovesPage(view) {
+  return layout('Camera moves',moveEditor(view,e),'studio');
+}
+
+export function libraryPage({ assets, hasNext }, { search, kind, index, canImport, moves=[], projects=[] }) {
   const pageLink = number => `/studio/library?${new URLSearchParams({ q: search, kind, page: number })}`;
   return layout('Library', `
     <div class="hero"><a class="back" href="/studio">← Studio</a><h1>Library</h1>
       <p>Keep asset history, source credits and the versions used in each project.</p></div>
+    ${shelfLinks(moves,projects,e)}
     <div class="detail-grid studio-grid">
       <section aria-label="Assets"><form class="search library-search" method="get" action="/studio/library" role="search">
         <label class="sr-only" for="asset-search">Search assets</label>
@@ -4487,6 +4493,7 @@ export function projectPage({ project, idea, creatorProfileId, revisions, workin
         <form method="post" action="${path}/assets"><input type="hidden" name="versionId" value="${e(item.version_id)}">
           <button class="quiet" aria-label="Unpin ${e(item.title)} ${e(item.label)}">Unpin</button></form></li>`).join('')}</ul>` : ''}
       <a href="/studio/library">Browse Library</a>
+      <a href="${path}/content/moves">Camera moves</a>
       <a href="${path}/content/tripo">Generate a 3D model</a>
     </section>
     <div class="detail-grid studio-grid" id="revisions"><section><div class="row"><h2>Revisions</h2>
@@ -4603,6 +4610,7 @@ export function contentPage(project, cuts, canRecord) {
       <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
       <div class="row"><a class="quiet" href="${storyboardPath(project.id)}">Storyboards</a>
         <a class="quiet" href="${path}/content/shots">Blender shots</a>
+        <a class="quiet" href="${path}/content/moves">Camera moves</a>
         <a class="quiet" href="${path}/content/materials">Poly Haven materials</a>
         <a class="quiet" href="${path}/art-direction/icons">Icon workshop</a>
         <a class="quiet" href="${path}/content/models">Blender models</a>
@@ -4865,7 +4873,8 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
           <p class="prose">${e(shot.picture)}</p>${shot.notes ? `<p class="prose">${e(shot.notes)}</p>` : ''}
           ${shot.video ? `<p><a href="${assetPath(shot.video.asset_id)}#version-${e(shot.video.id)}">${e(shot.video.title)} · ${e(shot.video.label)}</a>
             · ${clipSeconds(shot.video.start)}–${clipSeconds(shot.video.end)} s</p>` : '<p class="muted">Footage needed</p>'}
-          <p><a href="${projectPath(project.id)}/content/shots?${e(blenderQuery.toString())}">Render in Blender</a></p>
+          <p><a href="${projectPath(project.id)}/content/moves">Rehearse a camera move</a> ·
+            <a href="${projectPath(project.id)}/content/shots?${e(blenderQuery.toString())}">Render in Blender</a></p>
           ${editing ? `<details><summary>Edit ${e(shot.title)}</summary><form method="post" action="${shotPath}/save">${expected}
             ${storyboardShotFields(stills, footage, shot)}<button class="action">Save shot</button></form></details>
             <div class="row">${index ? shotCommand(shotPath, 'up', 'Move earlier') : ''}
@@ -5289,7 +5298,8 @@ export function blenderShotsPage(project, sources, renders, scope, followup, seq
   return layout('Blender shots', `
     <div class="hero"><a class="back" href="${source ? `${source}#shot-${e(followup.shot.id)}` : `${base}/content`}">← ${source ? 'Storyboard shot' : 'Content Studio'}</a><h1>${source ? e(followup.shot.title) : 'Blender shots'}</h1>
     ${source ? `<p>Storyboard · Version ${followup.board.version} · ${e(cutFormats[followup.board.format])}</p>
-      <p class="prose">${e(followup.shot.picture)}</p>` : '<p>Render a camera and frame range from a pinned Blender file.</p>'}</div>
+      <p class="prose">${e(followup.shot.picture)}</p>` : '<p>Render a camera and frame range from a pinned Blender file.</p>'}
+      <p><a href="${base}/content/moves">Rehearse a camera move</a></p></div>
     ${sequence ? `<section class="panel"><h2>Three cameras · ${sequence.frames / 24} s</h2>
       <p>${e(blenderFormats[format])} · 24 fps · Frames 1–${sequence.frames}</p>
       <p>Cameras start at frames 1, ${sequence.second_start} and ${sequence.third_start}.${enabled ? ' The preview below spans the first cut.' : ''}</p>
