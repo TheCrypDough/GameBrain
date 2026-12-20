@@ -74,6 +74,7 @@ import { roleSkill } from './role-skills.mjs';
 import { opinionContext, opinionLink, opinionPreview, skillExercises } from './opinion-page.mjs';
 import { practicePage, relatedPractice } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
+import { crewReviewView } from './crew-review/page.mjs';
 import { leadMission,leadView } from './responsibilities/lead-page.mjs';
 import { responsibilityView } from './responsibilities/page.mjs';
 import { floorView } from './floor/page.mjs';
@@ -920,6 +921,10 @@ function tourHarbor() {
     <path fill="#101c24" d="M490 244l-47-6-12-14 13 5 6-51h24l7 49 39-4v83H384l68-31zM446 174v-6h30v6zm7-7v-16h17v16zm-7-17 15-12 15 12z"/>
     <path fill="#ffcf80" d="M456 153h5v11h-5zm8 0h4v11h-4z"/>
   </svg>`;
+}
+
+export function crewReviewPage(view) {
+  return layout('Check crew choices',crewReviewView(view,e),'studio');
 }
 
 export function responsibilityPage(view) {
@@ -7706,7 +7711,7 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
   return layout(`${project.title} missions`, `
     <div class="hero"><a class="back" href="${projectPath(project.id)}">← ${e(project.title)}</a>
       <h1>Missions</h1><p>Plan a sequence of specialist tasks and follow their reports through to revision review.</p>
-      <p><a href="${projectPath(project.id)}/responsibilities">Crew responsibilities</a></p>
+      <p><a href="${projectPath(project.id)}/responsibilities">Crew responsibilities</a> · <a href="${projectPath(project.id)}/crew-review">Check crew choices</a></p>
       ${scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build') ? `<a class="quiet" href="${path}/browser-assets">Build with Library assets</a>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Project missions</h2>
@@ -9244,6 +9249,7 @@ function taskCard(task, mission, path, scope, { previousCrew, canSaveDocuments, 
         href="${project}?portableResult=${e(task.delivery_id)}#revisions">${edit.portable.testedEditor || edit.editorBatchBuild ? 'Use tested build in a revision' : 'Use build in a revision'}</a></p>` : ''}` : ''}
     ${task.attention_count > 0 ? `<p class="notice">OpenBot has ${e(task.attention_count)} pending request(s) for this agent.
       Open the agent in OpenBot to review them.</p>` : ''}
+    ${task.run_state==='completed'&&mission.scope_id?`<p class="muted"><a href="${project}/crew-review/${e(task.id)}">Review the crew choice</a></p>`:''}
     ${task.last_error ? `<p class="error">${e(task.last_error)}</p>` : ''}
     ${task.network_editor_test ? mappedEditorReceipt(JSON.parse(task.network_editor_test)) : ''}
     ${edit?.specialistModel && !edit.artInspection ? `<details class="review"><summary>${e(specialistModelName(edit.specialistModel))}</summary>

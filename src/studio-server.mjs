@@ -112,6 +112,8 @@ import { sourceShotPage } from './studio-pages.mjs';
 import { serveRecordingEdit } from './edits/route.mjs';
 import { editReview } from './edits/review.mjs';
 import { studioWorkReview } from './creative-review.mjs';
+import { crewReviewPage } from './studio-pages.mjs';
+import { crewReviewRoute,serveCrewReview } from './crew-review/route.mjs';
 import { responsibilityRoute,serveResponsibility } from './responsibilities/route.mjs';
 import { serveMotion,motionRoute } from './motion/route.mjs';
 import { fontUrls,readFont } from './motion/fonts.mjs';
@@ -260,6 +262,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./moves/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./references/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./responsibilities/crew.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./crew-review/review.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./floor/floor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./motion/launch.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
@@ -290,7 +293,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'references/editor.js','references/plan.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/monitor.js','shot-review/client.mjs',
   'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
-  'floor/client.mjs',
+  'floor/client.mjs','crew-review/filter.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
@@ -529,6 +532,7 @@ async function artReplacementForm(request) {
 const guide = await readFile(new URL('./studio-guide.js', import.meta.url));
 const guideStyle = await readFile(new URL('./studio-guide.css', import.meta.url));
 const guideHash = 'sha256-' + digest(guide).toString('base64');
+const crewFilterHash = 'sha256-'+digest(stageScripts.get('/crew-review/filter.js')).toString('base64');
 const guideEnd = '<!--studio-guide--></body></html>';
 
 function page(response, body, status = 200) {
@@ -1913,6 +1917,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+auditionMatch[1]+'/auditions';
           return await serveAudition(auditionMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
             npcPreview,libraryFiles,render:characterTestPage,active:()=>sessions.find(origin,request.headers.cookie)?.id===session.id});
+        }
+        const crewStudy=path.match(crewReviewRoute);
+        if(crewStudy){
+          back=path;
+          return await serveCrewReview(crewStudy,{store,request,response,formData,redirect,page,
+            query:url.searchParams,render(view){
+              if (view.item && !view.item.comparison) {
+                response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+                  `; script-src '${guideHash}' '${crewFilterHash}'`);
+                view.filterHash=crewFilterHash;
+              }
+              return crewReviewPage(view);
+            },check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
         }
         const responsibilityMatch=path.match(responsibilityRoute);
         if (responsibilityMatch) {

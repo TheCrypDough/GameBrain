@@ -1834,3 +1834,37 @@ test('two leads retain both private results and the exact clients reviewed for t
   const final=await page(link);
   for(const key of ['Check timing for team','Check timing for exercise',...replies])assert.ok(final.includes(key));
 });
+
+test('a crew choice comparison reads a completed local planning record or a signed-in route without contacting either client again',async t=>{
+  const local=[];
+  const backend={model:'installed-model',provider:'ollama',async installedDigest(){return 'a'.repeat(64)},
+    async complete(r){local.push(r);return {complete:true,message:{role:'assistant',content:'Try a hands-on version with just two items.'}}}};
+  const {base,workspace,missions,one,questions,choose,tick}=await studio(t,{media:'game',backend});
+  const lab=missions.crewReview;
+  missions.saveScope(one,{mode:'mission',workspace,actions:['plan'],agentIds:[specialistConsultant.id]});
+  async function run(depth){
+    const m=missions.create(one,{title:'One step',goal:'Try a recipe.'});
+    missions.addTask(one,m,{agentId:specialistConsultant.id,specialist:'Crafting Designer',action:'plan',instructions:'Explain the crafting recipe.'});
+    const {reviewKey,tasks}=missions.details(one,m);
+    missions.authorize(one,m,'mission',reviewKey);
+    await tick();
+    const id=tasks[0].id;
+    const before=missions.details(one,m);
+    assert.equal(before.complete,true);
+    const view=lab.open(one,id);
+    assert.equal(view.comparison,null);
+    lab.rate(one,id,{stamp:view.stamp,role:'crafting-designer',depth,why:'Check the item count.',confirm:'yes'});
+    const after=lab.open(one,id);
+    assert.equal(after.comparison.advice.path,depth,JSON.stringify(after.comparison.advice.checks));
+    assert.equal(after.comparison.methodAgrees,true);
+    assert.deepEqual(missions.details(one,m),before);
+  }
+  await run('focused');
+  assert.equal(local.length,1);
+  assert.equal(questions.length,0);
+  await choose(base+'/team/crafting-designer','claude');
+  await run('full');
+  assert.equal(local.length,1);
+  assert.equal(questions.length,1);
+  assert.equal(lab.list(one).stats.both,2);
+});
