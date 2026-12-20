@@ -52,7 +52,7 @@ function review({base,root,saved:s,previous,canCheck},e) {
     const {file:f,index,version,proxy,cue,tag,role,start,end}=item;
     return `<li><div class="sr-sample">${thumbnail(item,e)}</div>
       <div><span class="sr-meta">${String(index).padStart(2,'0')} · ${tag||'Local'}${start!==null?' · '+start+'–'+end+'f':''}</span>
-      <h3>${e(roles[role][0])}${proxy?' · replaces '+e(s.motion.spec.actor):''}</h3>
+      <h3>${e(roles[role][0])}${proxy&&s.motion&&s.motion.spec.actor!=='none'?' · replaces '+e(s.motion.spec.actor):''}</h3>
       <p>${e(cue)||'Add a direction.'}</p>
       ${f?`<details><summary>${e(f.title)} · ${e(f.label)}${f.pinned?'':' · Unpinned'}</summary>
         <p>${e(item.credit)||'Missing credit'} · ${e(item.rights)||'Missing usage rights'}</p>

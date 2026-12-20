@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { extname } from 'node:path';
 import { choice, required, StudioError } from '../studio-fields.mjs';
 import { rates } from '../moves/path.mjs';
-import { methods, roles, shapes, maxRows, reviewPlan, compatible } from './plan.mjs';
+import { methods, roles, shapes, maxRows, reviewPlan, compatible, canReplace } from './plan.mjs';
 
 export const referenceSchema=`
   CREATE TABLE IF NOT EXISTS shot_reference (
@@ -81,7 +81,7 @@ function clean(data,motion) {
     const {start=null,end=null,proxy=false}=item;
     assert(start===null&&end===null||Number.isInteger(start)&&Number.isInteger(end)&&start>=0&&end>=start&&end<frames,
       'Choose a first and last frame within the shot for each timed reference.');
-    assert(typeof proxy==='boolean'&&(!proxy||['identity','prop','model','outfit'].includes(role)),
+    assert(typeof proxy==='boolean'&&(!proxy||canReplace(role)),
       'A stand-in can represent a character, prop, model or outfit.');
     const credit=text(item.credit,'Credit',200,true),rights=text(item.rights,'Usage rights',400,true);
     assert(version||!(credit||rights),'Choose a file before recording usage rights.');

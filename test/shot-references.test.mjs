@@ -352,3 +352,65 @@ test('missing credit can be recorded for this use without rewriting the source o
   assert.equal(store.library.details(next.items[0].file.asset).versions[0].credit,'');
   assert.equal(refs.open(film,first.id).issues.length,1);
 });
+
+test('a saved stand-in with no camera can be reopened and repaired before review',async t=>{
+  const {home,send,a,refs,film}=await studio(t);
+  const set=refs.save(film,draft({rows:[slot('prop',a,'Lamp with handle.',{proxy:true})]}));
+  assert.ok(set.issues.some(s=>s.includes('no stand-in')));
+  const response=await send(home+'/'+set.id);
+  assert.equal(response.status,200);
+  assert.match(await response.text(),/no stand-in/u);
+});
+
+import { referenceReview } from '../src/references/review.mjs';
+import { maxRows,roles } from '../src/references/plan.mjs';
+import { specialistMessageLimit } from '../src/specialist-conversations.mjs';
+test('a full crew draft keeps every role and frame range for all 24 slots',()=>{
+  for(const role of Object.keys(roles)){
+    const items=Array.from({length:maxRows},(_,i)=>({index:i+1,role,tag:'@Video '+(i+1),
+      file:{pinned:true},proxy:i===9,start:34000+i,end:35900+i}));
+    for(const game of [true,false]){
+      const {question}=referenceReview({items,version:100000,issues:[],frames:36000,fps:60},game);
+      assert.ok(question.length<=specialistMessageLimit,'length '+question.length);
+      for(const item of items){
+        assert.ok(question.includes(item.start+'–'+item.end+'f'),'missing '+item.index+' of '+maxRows);
+      }
+    }
+  }
+});
+
+import { DatabaseSync } from 'node:sqlite';
+import { mkdir } from 'node:fs/promises';
+import { backupStudio,restoreStudioBackup } from '../src/studio-recovery.mjs';
+test('schema 114 takes an existing project pin through review, backup and a relocated recovery',async t=>{
+  const tmp=await mkdtemp(join(tmpdir(),'gb-ref-migration-'));
+  const root=join(tmp,'root'),path=join(root,'studio.sqlite'),backup=join(tmp,'archive'),other=join(tmp,'other');
+  t.after(()=>rm(tmp,{recursive:true,force:true,maxRetries:3}));
+  await mkdir(join(root,'library'),{recursive:true});
+  let app=openStudio(path);
+  const id=randomUUID(),film=app.createProject({title:'Little light',creator:'Author',description:'An experiment',media:'film'});
+  const {assetId}=app.library.save(null,{title:'Lamp',label:'1',credit:'Owner',rights:'Original'},
+    {id,kind:'image',filename:'small.png',preview:'image/png',size:red.length,sha256:sha(red)});
+  await writeFile(join(root,'library',id),red);
+  app.library.pin(film,assetId,id);
+  app.close();
+  const db=new DatabaseSync(path);
+  try{
+    db.exec('DROP TABLE reference_discussion; DROP TABLE reference_review; DROP TABLE reference_slot; DROP TABLE shot_reference; PRAGMA user_version=114;');
+  } finally {db.close()}
+  app=openStudio(path);
+  const saved=app.references.save(film,draft({rows:[slot('prop',id)]}));
+  const cleared=app.references.review(film,saved.id,agree(saved));
+  app.postBrief(film,{id:randomUUID(),brief:'Keep the light.'},undefined,undefined,{referenceSet:saved.id});
+  app.close();
+  await backupStudio(root,backup);
+  await restoreStudioBackup(backup,other);
+  app=openStudio(join(other,'studio.sqlite'));
+  try{
+    const opened=app.references.forExport(film,saved.id);
+    assert.equal(opened.check,cleared.check);
+    assert.equal(app.conversation(film).recent[0].reference_set,saved.id);
+    const library=createLibraryFiles({storageDirectory:join(other,'library')});
+    await library.verify(opened.items[0].file);
+  } finally {app.close()}
+});

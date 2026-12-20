@@ -1,4 +1,4 @@
-import { roles,recipes,compatible,reviewPlan,maxRows } from './plan.mjs';
+import { roles,recipes,compatible,canReplace,reviewPlan,maxRows } from './plan.mjs';
 
 const find=selector=>document.querySelector(selector);
 const form=find('[data-ref-editor]'),field=name=>form.elements.namedItem(name);
@@ -97,9 +97,9 @@ function paint(){
   field('cue').placeholder=label[2];
   field('proxy').checked=!!row.proxy;
   find('[data-timed]').open=row.start!=null||row.end!=null;
-  const replace=motion&&motion.actor!=='none'&&['identity','prop','model','outfit'].includes(row.role);
-  find('[data-replaces]').hidden=!replace;
-  if(replace)find('[data-replaces] span').textContent='Replaces the '+motion.actor+' stand-in';
+  const replace=motion&&motion.actor!=='none'&&canReplace(row.role);
+  find('[data-replaces]').hidden=!replace&&!row.proxy;
+  find('[data-replaces] span').textContent=replace?'Replaces the '+motion.actor+' stand-in':'Replaces a stand-in · choose a path or uncheck';
   find('[data-sample]').replaceChildren(file?preview(file,true):node('span',row.version?'Pin missing':label[1].join(' or ')));
   find('[data-pick-file]').textContent=file?'Change file':'Choose file';
   find('[data-unlink]').hidden=!row.version;
@@ -146,7 +146,7 @@ field('move').onchange=()=>{
 field('role').onchange=()=>{
   const row=active();
   row.role=field('role').value;
-  if(!['identity','prop','model','outfit'].includes(row.role))row.proxy=false;
+  if(!canReplace(row.role))row.proxy=false;
   const pin=pins.get(row.version);
   const clear=pin&&!compatible(row.role,pin);
   if(clear)assignFile(row,'');
