@@ -1,0 +1,68 @@
+import { buildEnvironmentKit, environmentDefaults, environmentInput } from './environment-kit.mjs';
+import { stageThreeEnvironment } from './environment-three.mjs';
+import { StudioError } from './studio-fields.mjs';
+
+// Fixed brief identities scoped to the isolated tour database. The same
+// buttons resume the demonstrations, including after a host restart.
+const examples={
+  rescue:{
+    requestId:'ae29e814-c630-45da-b30f-b2a208214e4d',media:'game',title:'Breakwater',
+    description:'Recover three crews before the next squall.',
+    brief:'Let the player spot a raft, steer into the swell and pull alongside. Keep the nearest crew readable against the waves. Test one change to the route.'
+  },
+  wick:{
+    requestId:'72537d8a-04cd-492f-924b-822b048bc233',media:'film',title:'Special delivery',
+    description:'A night courier crosses the city before the lamps go out.',
+    brief:'Open with a signal, accelerate across the rooftops and let the letter box answer the same melody. Keep the delivery legible on a phone.'
+  }
+};
+
+export function createTour({store,libraryFiles,webBuilds,sheetWorker,scratchRoot}){
+  let active=false;
+  async function rescue(projectId,check){
+    const label='Three crews · First crossing';
+    const original=store.projectDetails(projectId).revisions.findLast(r=>r.label===label&&
+      store.revisionWebBuild(projectId,r.id,{optional:true})?.build.rescueRuntime);
+    if(original)return original.id;
+    const fields=environmentInput({title:'Breakwater storm',timeline:JSON.stringify(environmentDefaults)});
+    const saved=await buildEnvironmentKit({profile:fields.profile,scratchRoot,libraryFiles,
+      retain:(source,kit,receipt)=>libraryFiles.retainFilePair(source,kit,(profile,bundle)=>{
+        check();
+        return store.library.saveEnvironment(projectId,fields,profile,bundle,receipt);
+      })});
+    check();
+    const selection=store.library.pinnedEnvironment(projectId,saved.versionId);
+    return stageThreeEnvironment({selection,portable:true,atSea:true,libraryFiles,webBuilds,scratchRoot},build=>{
+      check();
+      const now=store.library.pinnedEnvironment(projectId,saved.versionId);
+      if(now.profile.sha256!==selection.profile.sha256||now.kit.sha256!==selection.kit.sha256)
+        throw new StudioError('Reopen the original weather timeline before launching.',409);
+      return store.addRevision(projectId,{label,destination:'browser',
+        notes:'Offline rescue. Steer to a crew and slow down alongside. Test one easier approach on a new revision.'},null,null,build);
+    });
+  }
+  return {
+    media:sheetWorker.canRender,
+    async open(name,check){
+      if(!Object.hasOwn(examples,name))throw new StudioError('Choose a Studio example.');
+      if(active)throw new StudioError('The Studio is preparing another example. Try again when it opens.',409);
+      active=true;
+      try{
+        check();
+        const {projectId}=store.startIdea({...examples[name],creator:'GameBrain demo crew',action:'rehearse'});
+        const path='/studio/projects/'+projectId;
+        if(name==='rescue'){
+          const id=await rescue(projectId,check);
+          check();
+          return path+'/revisions/'+id+'/play';
+        }
+        const sheets=store.library.sheets;
+        const source=sheetWorker.canRender?await sheetWorker.movie(sheets,projectId,check):
+          await sheetWorker.sample(sheets,projectId,check);
+        check();
+        const recent=sheets.list(projectId).find(item=>item.source_id===source);
+        return path+'/content/frames'+(recent?'/'+recent.id:'?source='+source);
+      }finally{active=false}
+    }
+  };
+}

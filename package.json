@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node src/studio-server.mjs",
+    "tour": "node ops/tour.mjs",
     "start:subscriptions": "node src/studio-server.mjs --subscriptions",
     "worker:build": "node src/build-worker-server.mjs",
     "setup:omarchy": "node ops/omarchy/install.mjs",

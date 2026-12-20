@@ -112,6 +112,7 @@ import { editReview } from './edits/review.mjs';
 import { studioWorkReview } from './creative-review.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createSheetWorker } from './frames/render.mjs';
+import { createTour } from './first-session.mjs';
 import { frameSheetPage } from './studio-pages.mjs';
 import { createRecordingEditor } from './edits/render.mjs';
 import { referenceReview } from './references/review.mjs';
@@ -899,10 +900,12 @@ function canConveneDesktopStartup(runner, scope) {
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(),
-  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, sheetWorker }) {
+  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, sheetWorker, tour = false }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
+  if (tour && missionDispatch) throw new Error('Use the tour with automatic missions held.');
+  const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, scratchRoot: environmentScratchRoot });
   let packingIcons = false;
   const expectedKey = digest(accessKey);
   async function savedEdits(project, missionId, inline = true, scene, crewResult) {
@@ -1849,6 +1852,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
+        if (firstVisit && (path === '/studio/tour/rescue' || path === '/studio/tour/wick')) {
+          if (method !== 'POST') throw new StudioError('Choose an example from Studio.', 405);
+          if (url.search) throw new StudioError('Choose one Studio example.');
+          await formData(request, 64, []);
+          return redirect(response, await firstVisit.open(path.split('/').at(-1), () => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id)
+              throw new StudioError('Sign in again before saving the example.', 401);
+          }));
+        }
         if (path === '/studio/voice-draft') {
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           if (!dictate) throw new StudioError('Configure local Whisper to transcribe a voice draft.', 409);
@@ -3087,7 +3099,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         if (method === 'GET' && path === '/studio') return page(response, studioHome(store.studioOverview({ query: url.searchParams.get('q') ?? '',
           format: url.searchParams.get('format') ?? '', view: url.searchParams.get('view') ?? 'overview', page: url.searchParams.get('page') ?? 1 }),
-        departments, missionDispatch, enableDictation(response)));
+        departments, missionDispatch, enableDictation(response), firstVisit));
         const editCreator = path.match(creatorStudioRoute);
         if (editCreator) {
           const [, creatorId] = editCreator;
@@ -8954,7 +8966,7 @@ function openingClip(fields) {
   return choice(fields.storyClip ?? 'opening', { opening: true, full: true }, 'recording length') === 'opening';
 }
 
-async function start() {
+export async function startStudio({ tour = false } = {}) {
   const subscriptions = subscriptionRegistry(process.argv[2]==='--subscriptions' ? launchClients(process.argv.slice(3)) : undefined);
   const { GAMEBRAIN_OMARCHY_MODEL: omarchyModel, GAMEBRAIN_OLLAMA_MODEL: ollamaModel, GAMEBRAIN_LM_STUDIO_MODEL: lmStudioModel,
     GAMEBRAIN_LOCAL_TEXT_TRANSPORT: localTransport = 'direct', GAMEBRAIN_MISSION_DISPATCH: dispatch } = process.env;
@@ -9138,7 +9150,7 @@ async function start() {
     voice, sound, music, tripo, higgsfield, sorceress, googleImage, genieWorld, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
-  const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
+  const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, tour,
     recordingEditor:createRecordingEditor({libraryFiles,encode:!!ffmpeg,speech:localSpeechModel(),scratchRoot:join(directory,'render-work')}),
     sheetWorker:createSheetWorker({libraryFiles,encode:!!ffmpeg,scratchRoot:join(directory,'render-work')}),
     moveExporter:createMoveExporter({executable:process.env.GAMEBRAIN_BLENDER,encode:!!ffmpeg,
@@ -9175,4 +9187,4 @@ async function start() {
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close());
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await start();
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await startStudio();

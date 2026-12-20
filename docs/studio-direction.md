@@ -27,6 +27,14 @@ The next integration checks use existing tools and projects. These are proposed 
 - Department leads assign and review their team's work. Specialists proactively find appropriate tools, propose creative options, explain their reasoning, teach the owner as he works and execute approved or ready scoped missions. Persistent project context includes rejected approaches as well as accepted decisions. The [specialist roster](specialist-roster.md) is the department and role directory.
 - Each project can run with explicit mission approval or scoped YOLO. When playtest evidence suggests changing an approved creative direction, test the alternatives and bring the decision to the owner. Keep decisions, stop controls, checkpoints and evidence visible. Spending, access changes and external publication follow their existing authorization boundaries. [Execution modes](adr/0001-project-execution-modes.md)
 
+## Start with what the creator imagines
+
+The founder reaffirmed on December 20 that an idea can start at any scale. A first-time creator might describe a two-button platformer, a photorealistic persistent online role-playing world, an augmented reality adventure in a real street, a feature film or a six-second ad. Their idea should survive intact when the team chooses where to start. A project can produce a game, episodes, a playable film, trailers and platform-specific campaigns that share characters, locations and rights.
+
+Ask what the audience should experience before choosing an engine or a device. Keep any requested engine, store or platform visible. The production plan should distinguish the engine from the build target and the release destination. Windows is a target and Steam is a distribution channel. A missing adapter is work for the integration team. Record the handoff format, native tools required, evidence the creator needs, and what can be done now.
+
+For an open world, prove a location, a social interaction and one compelling mechanic before extending the map. Separately test streaming, simulation, persistence, server authority, accessibility and recovery under realistic load. For a film, test a performance, the cut and a sound cue before expanding coverage. For an ad, test whether the message lands in each destination's framing. Keep the final production goal intact through these smaller experiments. Real hardware, native builds, rights, capacity and creator approval determine what is ready to release.
+
 ## What the studio can make
 
 - Take games from inspiration and a playable first build through production, independent QA, revision, packaging, publishing and live improvement. The quality target is the founder's AAAA ambition, including cinematic games and playable movies. Preserve the full engine and platform scope as individual engine versions and release destinations are qualified.

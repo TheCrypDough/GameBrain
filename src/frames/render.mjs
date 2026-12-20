@@ -113,6 +113,12 @@ export function createSheetWorker({libraryFiles,scratchRoot,encode,executable=pr
       let dir;
       busy=true;
       try{
+        check();
+        const cached=sheets.exampleMovie(projectId);
+        if(cached){
+          for(const file of cached){await libraryFiles.verify(file);check()}
+          return cached[0].id;
+        }
         await mkdir(scratchRoot,{recursive:true,mode:0o700});
         dir=await mkdtemp(join(scratchRoot,'wick-'));
         for(let i=0;i<72;i++){
