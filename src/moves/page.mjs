@@ -45,6 +45,7 @@ function files({take,outputs,base,tools},root,e) {
         <input type="hidden" name="stamp" value="${take.stamp}">
         <button class="action">${title}</button> <span role="status"></span></form>`:''}
       <a class="quiet" href="${base}/${take.id}/path.json" download>Download camera path</a>
+      <a href="${root}/content/references?move=${take.id}">Shot references</a>
       <a href="${root}/content/shots">Blender shots</a></div>
     ${missing.length?'<p>This creates local Library files and pins them to the project. It can take a minute.</p>':''}
     ${!tools.length?'<p>To build editable scenes and silent videos, enable Blender and FFmpeg on this Studio host.</p>':''}

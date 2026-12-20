@@ -23,6 +23,7 @@ import { captionText, captionTextLimit } from './captions.mjs';
 import { audioCueKinds, blenderFormats, cutFormats, maxAudioCues } from './content-store.mjs';
 import { shotRoles } from './shot-direction.mjs';
 import { moveEditor, shelfLinks } from './moves/page.mjs';
+import { referencePage } from './references/page.mjs';
 import { castCrew } from './cast/crew.mjs';
 import { sceneSummary } from './cast/play-page.mjs';
 import { filmDimensions, filmQualities } from './blender-film.mjs';
@@ -948,6 +949,18 @@ export function cameraMovesPage(view) {
   return layout('Camera moves',moveEditor(view,e),'studio');
 }
 
+export function shotReferencesPage(view) {
+  return layout('Shot references',referencePage(view,e),'studio');
+}
+
+function referenceUseLinks(path,uses,id) {
+  const matches=uses.filter(item=>item.version_id===id);
+  if(!matches.length)return '';
+  return `<details><summary>${matches.length} shot reference version${matches.length===1?'':'s'}</summary>
+    <p>Unpinning pauses their downloads.</p>
+    ${matches.map(row=>`<p><a href="${path}/content/references/${row.id}#review">${e(row.title)} v${row.version} · File ${row.position}${row.cleared?' · Reviewed':''}</a></p>`).join('')}</details>`;
+}
+
 export function libraryPage({ assets, hasNext }, { search, kind, index, canImport, moves=[], projects=[] }) {
   const pageLink = number => `/studio/library?${new URLSearchParams({ q: search, kind, page: number })}`;
   return layout('Library', `
@@ -1455,6 +1468,7 @@ export function comparisonIndex(project, revisions, history, experiment) {
 }
 
 export function questionContext(base, post) {
+  if(post.reference_set)return `<a class="lc-reference" href="${base}/canvas?referenceSet=${e(post.reference_set)}">Shot references v${post.reference_version}</a>`+discussionContext(base,post);
   const camera = post.camera_move ? `<a class="lc-reference" href="${base}/canvas?cameraMove=${e(post.camera_move)}&amp;frame=${post.camera_frame}">Camera v${post.camera_version} · Frame ${post.camera_frame}</a>` : '';
   return camera + discussionContext(base,post);
 }
@@ -4447,7 +4461,7 @@ export function releaseHistoryPage({ project, currentId, lastRestoreId, releases
 
 export function projectPage({ project, idea, creatorProfileId, revisions, workingHistory = [], listing, feedback, listedTargets, lastRestoreId }, missions, conversation,
   { canImportPreview, canImportWeb, canUploadWeb, canImportAndroidApk, canImportAndroidBundle, canCheckApple, canCheckIPA, canCheckPlay, canCheckPlayTesting, godotBuilds = [], selectedNativeBuild, browserBuilds = [], selectedBrowserBuild,
-    editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], publicDialogueConfigured, libraryAssets = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
+    editorTests = [], selectedEditorTest, portableResults = [], selectedPortableResult, npcCards = [], publicDialogueConfigured, libraryAssets = [], referenceUses = [], filmRenders = [], leadReviewConfigured, roundtableConfigured,
     modelTrialConfigured, toolSuggestionScopeId, gameplayConfigured, desktopStartupPlatform, canRunDesktopStartup, androidStartupConfigured, voice,
     androidBundleStartupAvailable, canRunAndroidStartup,
     productionScopeId, releaseRoundtable, canConveneGodotWeb, canConveneBrowserPlaytest,
@@ -4494,11 +4508,13 @@ export function projectPage({ project, idea, creatorProfileId, revisions, workin
     <section class="panel project-assets" id="project-assets"><h2>Project assets</h2>
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
-        <p class="muted">${e(item.label)} · ${e(item.filename)}</p></div>
+        <p class="muted">${e(item.label)} · ${e(item.filename)}</p>
+        ${referenceUseLinks(path,referenceUses,item.version_id)}</div>
         <form method="post" action="${path}/assets"><input type="hidden" name="versionId" value="${e(item.version_id)}">
           <button class="quiet" aria-label="Unpin ${e(item.title)} ${e(item.label)}">Unpin</button></form></li>`).join('')}</ul>` : ''}
       <a href="/studio/library">Browse Library</a>
       <a href="${path}/content/moves">Camera moves</a>
+      <a href="${path}/content/references">Shot references</a>
       <a href="${path}/content/tripo">Generate a 3D model</a>
     </section>
     <div class="detail-grid studio-grid" id="revisions"><section><div class="row"><h2>Revisions</h2>
@@ -4616,6 +4632,7 @@ export function contentPage(project, cuts, canRecord) {
       <div class="row"><a class="quiet" href="${storyboardPath(project.id)}">Storyboards</a>
         <a class="quiet" href="${path}/content/shots">Blender shots</a>
         <a class="quiet" href="${path}/content/moves">Camera moves</a>
+        <a class="quiet" href="${path}/content/references">Shot references</a>
         <a class="quiet" href="${path}/content/materials">Poly Haven materials</a>
         <a class="quiet" href="${path}/art-direction/icons">Icon workshop</a>
         <a class="quiet" href="${path}/content/models">Blender models</a>
@@ -4879,6 +4896,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
           ${shot.video ? `<p><a href="${assetPath(shot.video.asset_id)}#version-${e(shot.video.id)}">${e(shot.video.title)} · ${e(shot.video.label)}</a>
             · ${clipSeconds(shot.video.start)}–${clipSeconds(shot.video.end)} s</p>` : '<p class="muted">Footage needed</p>'}
           <p><a href="${projectPath(project.id)}/content/moves">Rehearse a camera move</a> ·
+            <a href="${projectPath(project.id)}/content/references?board=${selected.id}&amp;version=${selected.version}&amp;shot=${e(shot.id)}">Shot references</a> ·
             <a href="${projectPath(project.id)}/content/shots?${e(blenderQuery.toString())}">Render in Blender</a></p>
           ${editing ? `<details><summary>Edit ${e(shot.title)}</summary><form method="post" action="${shotPath}/save">${expected}
             ${storyboardShotFields(stills, footage, shot)}<button class="action">Save shot</button></form></details>

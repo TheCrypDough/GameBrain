@@ -66,6 +66,11 @@
   const settings = ['Find a working client', 'Open Providers & models from the project team. Check ChatGPT through Codex, Claude through Claude Code or Google through Antigravity. Refresh after signing in on the host. A listed model still needs a successful reply.', '.provider-strip, a[href$="/providers"], a[href$="/team"]'];
   const scope = ['Choose one owner', 'Give one person the decision and a second person the test. Name the revision, what must stay the same and when to stop. Check whether dispatch is held.', '#scope, #organization, a[href$="/team"], a[href$="/missions"]'];
 
+  if (find('[data-references]')) add('Match shot references', [
+    ['Start with one action', 'Give the shot a visible change. Try “The lamp flickers as the pilot lands.” A saved camera path supplies the shape and timing.', '[name=action]'],
+    ['Separate the jobs', 'Try a location and a prop. Choose a file for each, then say what it controls. A camera guide can set the timing without dictating the finished look.', '[data-add]'],
+    ['Check the order', 'Move a reference earlier or later. Images, clips and sounds are numbered separately. Name the file that replaces a camera stand-in.', '[data-ref-strip]'],
+    ['Check before sharing', 'Save a set to review the numbered direction, rights and credits. A local ZIP preserves the original files. Uploading them requires a separate decision.', '.sr-save, #review']]);
   if (find('[data-camera-editor]')) add('Direct a camera move', [
     ['Rehearse a path', 'Choose Follow the action and play it once. Watch the glider pass through the ring. The simple shapes help you judge the camera before you choose a finished look.', '[data-field=preset]'],
     ['Set a key', 'Pause at frame 72. A key saves camera and subject positions at one instant. On other frames you can add a key. Use Overhead to see how the camera follows the subject.', '[data-frame]'],

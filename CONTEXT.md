@@ -122,6 +122,10 @@ A Library reference is a pinned document version that the creator selects for a 
 
 A timed path with a lens, camera position, aim and subject mark. A key specifies these at one frame. The director can compare saved versions or place a named path on the private Library shelf. Reusing a path creates an independent copy without the original set, stand-in or direction notes. A silent guide is a low-cost blocking video that shows how the movement reads.
 
+### Shot reference set
+
+An ordered list of directions for exact Library versions, optionally tied to a storyboard placement and a saved camera move. Each reference has a job, such as defining a location, a voice or a material. A stand-in can point to its intended replacement. The owner may approve a particular set for local use. A changed version needs its own review. A review cannot authorize an external upload or publication.
+
 ### Project decision
 
 The creator’s accepted direction or rejected option, with the reason they chose it. Revising a decision keeps the previous version in project history. Lead reviews and local specialist work use a snapshot of recent current decisions taken when the work is drafted.
