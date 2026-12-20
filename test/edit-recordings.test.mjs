@@ -1,0 +1,665 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID,createHash } from 'node:crypto';
+import { compileEdit,readTimedText,suggestWindows,clockAt,sourceAt,captionRows } from '../src/edits/timeline.mjs';
+
+const request=(fields={})=>({title:'A better landing',fps:24,from:0,to:144,format:'landscape',
+  main:randomUUID(),words:[],ranges:[],...fields});
+const passage='0 0.5 I\n0.5 1 can\n1 1.5 not\n1.5 2 fly.\n3 4 Try\n4 5 again.';
+const change=(kind,from,to,why='Clearer action',other={})=>({kind,from,to,why,...other});
+test('the source clock survives word removal, overlapping decisions and switching cameras without changing the original',()=>{
+  const words=readTimedText(passage,24);
+  assert.deepEqual(words.map(t=>[t.from,t.to]),[[0,12],[12,24],[24,36],[36,48],[72,96],[96,120]]);
+  const script=request({words,screen:randomUUID(),screenOffset:-6,mic:randomUUID(),micOffset:4,
+    ranges:[change('cut',24,36,'False start'),change('cut',46,58,'Tighten'),change('cut',54,72,'Trim pause'),
+      change('screen',18,82),change('mute',92,120,'Unwanted voice')]});
+  const before=JSON.stringify(script);
+  const edit=compileEdit(script);
+  assert.equal(JSON.stringify(script),before);
+  assert.equal(edit.length,106);
+  assert.equal(edit.removed,38);
+  assert.deepEqual(edit.clips.map(({source,start,end,dest,videoStart,voiceStart})=>[source,start,end,dest,videoStart,voiceStart]),[
+    ['main',0,18,0,0,4],['screen',18,24,18,12,22],['screen',36,46,24,30,40],
+    ['screen',72,82,34,66,76],['main',82,92,44,82,86],['main',92,120,54,92,96],['main',120,144,82,120,124]]);
+  assert.deepEqual(edit.clips.map(c=>c.muted),[false,false,false,false,false,true,false]);
+  assert.equal(edit.risks.some(r=>r.text==='not'&&r.reason==='meaning'),true);
+  assert.ok(edit.risks.some(r=>r.text==='fly.'&&r.reason==='partial'));
+  assert.equal(clockAt(edit,24),null);
+  assert.equal(clockAt(edit,36),24);
+  assert.equal(sourceAt(edit,34),72);
+  assert.equal(sourceAt(edit,edit.length),null);
+  for(let i=0;i<edit.length;i++)assert.equal(clockAt(edit,sourceAt(edit,i)),i);
+  const cues=captionRows(edit);
+  assert.ok(cues.every(c=>c.end<=Math.round(106000/24)&&c.end>c.start));
+  assert.doesNotMatch(cues.map(c=>c.text).join(' '),/\bnot\b|again/u);
+});
+
+test('imports real subtitle intervals, protects timing and offers three distinct clip candidates without inventing word times',()=>{
+  const text='1\n00:00:00,000 --> 00:00:00,500\nGo.\n\n2\n00:00:01,000 --> 00:00:03,000\nStart the\nengine.';
+  const words=[{from:0,to:12,text:'Go.'},{from:24,to:72,text:'Start the engine.'}];
+  assert.deepEqual(readTimedText(text,24),words);
+  assert.deepEqual(readTimedText('WEBVTT\n\n'+text.replaceAll(',','.'),24),words);
+  for(const invalid of ['1.5 1.3 no','1:80 3:00 go','13..2 13..4 go','0 1 first\n0.5 0.9 second','5 5.001 empty']){
+    assert.throws(()=>readTimedText(invalid,24));
+  }
+  const cut=compileEdit(request({words,screen:randomUUID(),ranges:[change('screen',0,48),change('cut',52,70)]}));
+  const clips=suggestWindows(cut);
+  assert.equal(clips.length,3);
+  for(const c of clips){
+    const variant=compileEdit({...cut.plan,from:c.from,to:c.to});
+    assert.equal(variant.length,c.length);
+  }
+  assert.equal(new Set(clips.map(c=>c.from)).size,3);
+  for(const input of [
+    {fps:29.97},{main:'C:/media/owner.mp4'},{from:0,to:0},{ranges:[change('cut',0,144)]},
+    {ranges:[change('screen',0,2)]},{screen:randomUUID(),screenOffset:-8,ranges:[change('screen',3,7)]},
+    {ranges:[change('cut',0,1,'')]},{ranges:[change(['cut'],1,2)]},{format:['portrait']},
+    {screen:randomUUID(),ranges:[change('screen',0,8),change('pip',7,10)]}
+  ])assert.throws(()=>compileEdit(request(input)));
+});
+
+import { openStudio } from '../src/studio-store.mjs';
+const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+function setup(t){
+  const store=openStudio(':memory:');
+  t.after(()=>store.close());
+  const make=media=>store.createProject({media,title:'Project name',description:'A test',creator:'Local'});
+  const film=make('film'),game=make('game');
+  function pin(title,bytes=Buffer.from(title),kind='video',project=film){
+    const id=randomUUID();
+    const snapshot={id,filename:'private-source-'+title+(kind==='audio'?'.wav':'.mp4'),kind,
+      preview:kind==='audio'?'audio/wav':'video/mp4',size:bytes.length,sha256:digest(bytes)};
+    const {assetId}=store.library.save(null,{title,label:'Take 1',credit:'Creator',rights:'Original'},snapshot);
+    store.library.pin(project,assetId,id);
+    return id;
+  }
+  return {store,edits:store.library.edits,film,game,pin};
+}
+test('every version keeps its own transcript and cut decisions. A later project pin cannot take its place',t=>{
+  const {store,edits,film,game,pin}=setup(t);
+  const main=pin('Speech'),screen=pin('Demo'),mic=pin('Voice',undefined,'audio');
+  const fields={id:randomUUID(),...request({main,screen,mic,words:readTimedText(passage,24),
+    ranges:[change('screen',14,20),change('cut',24,36,'Repetition')]})};
+  const first=edits.save(film,fields);
+  assert.equal(edits.save(film,fields).id,first.id);
+  assert.equal(edits.open(film,first.id).edit.length,132);
+  assert.throws(()=>edits.open(game,first.id),e=>e.status===404);
+  assert.throws(()=>edits.save(film,{...fields,title:'Overwritten'}),e=>e.status===409);
+  for(const extra of [{main:pin('Outside',undefined,'video',game)},{mic:screen},{screen:mic}]){
+    assert.throws(()=>edits.save(film,{...fields,id:randomUUID(),...extra}),e=>e.status===409);
+  }
+  const revise={...fields,id:randomUUID(),parent:first.id,ranges:[change('mute',73,118,'Contact details')]};
+  const second=edits.save(film,revise);
+  assert.equal(second.version,2);
+  assert.equal(second.edit.length,144);
+  assert.equal(edits.open(film,first.id).edit.plan.ranges.at(-1).why,'Repetition');
+  assert.throws(()=>edits.save(film,{...revise,id:randomUUID()}),e=>e.status===409);
+  assert.throws(()=>edits.save(film,{...revise,parent:second.id,main:screen,screen:main,id:randomUUID()}),e=>e.status===409);
+  assert.throws(()=>edits.save(film,{...revise,parent:second.id,fps:30,id:randomUUID()}),e=>e.status===409);
+  assert.deepEqual(edits.list(film).map(e=>e.id),[second.id]);
+  assert.deepEqual(edits.history(film,first.id).map(e=>e.id),[second.id,first.id]);
+  assert.throws(()=>edits.ready(film,first.id,second.stamp),e=>e.status===409);
+  store.library.unpin(film,main);
+  assert.equal(edits.open(film,first.id).sources.main.pinned,0);
+  assert.throws(()=>edits.ready(film,first.id,first.stamp),e=>e.status===409);
+});
+
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mkdtemp,readFile,writeFile,rm,readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createLibraryFiles } from '../src/library-files.mjs';
+import { createRecordingEditor } from '../src/edits/render.mjs';
+import { inspectMedia } from '../src/inspect-media.mjs';
+const ffmpeg=process.env.GAMEBRAIN_TEST_FFMPEG==='1';
+const run=promisify(execFile);
+const ff=async args=>(await run('ffmpeg',['-nostdin','-v','error','-threads','1',...args],
+  {encoding:'buffer',maxBuffer:8*1024*1024,windowsHide:true,timeout:45000})).stdout;
+async function sources(t){
+  const info=setup(t),{pin}=info;
+  const root=await mkdtemp(join(tmpdir(),'gb-trim-')),scratchRoot=join(root,'scratch');
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  const libraryFiles=createLibraryFiles({storageDirectory:root});
+  const editor=createRecordingEditor({scratchRoot,libraryFiles,encode:true});
+  async function add(name,kind,command){
+    const target=join(root,name+(kind==='audio'?'.wav':'.mp4'));
+    await ff([...command,target]);
+    const data=await readFile(target);
+    const version=pin(name,data,kind);
+    await writeFile(join(root,version),data);
+    return version;
+  }
+  const input=definition=>['-f','lavfi','-i',definition];
+  const video=['-threads','1','-c:v','libx264','-pix_fmt','yuv420p'];
+  const main=await add('Presenter','video',[...input('color=red:s=320x180:r=24:d=4'),...input('sine=f=440:r=48000:d=4'),
+    ...video,'-c:a','aac']);
+  const screen=await add('Screen','video',[...input('color=blue:s=320x180:r=24:d=2'),...input('color=lime:s=320x180:r=24:d=2'),
+    '-filter_complex','[0][1]concat=n=2:v=1:a=0',...video]);
+  const mic=await add('Microphone','audio',input('sine=f=880:r=48000:d=4'));
+  const bed=await add('Room','audio',input('sine=f=250:r=48000:d=1'));
+  return {...info,root,scratchRoot,libraryFiles,editor,main,screen,mic,bed};
+}
+
+test('local editing changes the picture, preserves the selected microphone, mutes exactly and never replaces an approved source',
+ {skip:!ffmpeg},async t=>{
+  const {edits,film,root,editor,main,screen,mic,scratchRoot,store}=await sources(t);
+  const data=request({main,screen,mic,screenOffset:-24,to:96,words:readTimedText(passage,24),
+    ranges:[change('cut',24,48,'Repetition'),change('screen',48,72),change('mute',72,84,'Silence')]});
+  const saved=edits.save(film,{id:randomUUID(),...data});
+  const job={edits,projectId:film,id:saved.id,stamp:saved.stamp,check(){}};
+  await assert.rejects(editor.render({...job,stamp:'changed'}),{status:409});
+  const result=await editor.render(job);
+  assert.equal((await editor.render(job)).versionId,result.versionId);
+  const record=edits.open(film,saved.id),movie=join(root,record.output.id);
+  const report=await inspectMedia(movie);
+  const picture=report.streams.find(s=>s.type==='video');
+  assert.deepEqual([picture.width,picture.height,picture.frameRate,picture.frameCount],[1280,720,'24/1',72]);
+  assert.ok(Math.abs(report.durationSeconds-3)<0.025);
+  const pixels=await ff(['-i',movie,'-an','-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-']);
+  const colors=Array.from({length:72},(_,i)=>{const p=[...pixels.subarray(i*3,i*3+3)];return p.indexOf(Math.max(...p))});
+  assert.deepEqual(colors,[...Array(24).fill(0),...Array(24).fill(2),...Array(24).fill(0)]);
+  const pcm=await ff(['-i',movie,'-vn','-ar','48000','-ac','1','-f','s16le','-']);
+  function energy(start,frequency){
+    let a=0,b=0;
+    for(let i=0;i<9600;i++){const angle=2*Math.PI*frequency*i/48000;
+      const v=pcm.readInt16LE((start*48000+i)*2);a+=Math.sin(angle)*v;b+=Math.cos(angle)*v}
+    return Math.hypot(a,b)/9600;
+  }
+  for(const time of [.25,1.25,2.625]){
+    assert.ok(energy(time,880)>500);
+    assert.ok(energy(time,440)<10);
+  }
+  assert.ok(energy(2.125,880)<10);
+  assert.equal(record.output.pinned,1);
+  assert.throws(()=>store.content.fromRecordingEdit(film,saved.id,'old'),{status:409});
+  const cut=store.content.fromRecordingEdit(film,saved.id,saved.stamp);
+  assert.equal(store.content.fromRecordingEdit(film,saved.id,saved.stamp),cut);
+  assert.equal(edits.open(film,saved.id).cut_id,cut);
+  const details=store.content.details(film,cut);
+  assert.equal(details.sourceFrameRate,24);
+  assert.equal(details.clips[0].version_id,record.output.id);
+  assert.equal(details.clips[0].end_ms,3000);
+  assert.deepEqual(details.captions.cues,captionRows(record.edit));
+  assert.doesNotMatch(details.captions.cues.map(c=>c.text).join(' '),/not|fly|Try/u);
+  assert.equal(digest(await readFile(join(root,main))),record.sources.main.sha256);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+  store.library.unpin(film,record.output.id);
+  assert.equal((await editor.render(job)).versionId,result.versionId);
+  assert.equal(edits.open(film,saved.id).output.pinned,1);
+  await writeFile(movie,'wrong');
+  await assert.rejects(editor.render(job),{status:409});
+});
+
+import { assembly } from '../src/edits/exchange.mjs';
+test('a silent primary, timed inset and delayed music survive a trim and a portrait export',
+ {skip:!ffmpeg},async t=>{
+  const {edits,game,film,store,root,editor,main,screen,bed,scratchRoot}=await sources(t);
+  for(const file of edits.pins(film))store.library.pin(game,file.asset_id,file.id);
+  const make=(opts={})=>edits.save(game,{id:randomUUID(),...request({main:screen,screen:main,bed,bedOffset:-24,
+    format:'portrait',from:12,to:84,ranges:[change('pip',24,48)],...opts})});
+  const render=({id,stamp},check=()=>{})=>editor.render({edits,projectId:game,id,stamp,check});
+  await assert.rejects(render(make({to:144})),/duration/u);
+  const saved=make();
+  const {versionId}=await render(saved);
+  const movie=join(root,versionId);
+  const screenCheck=await inspectMedia(movie);
+  const v=screenCheck.streams.find(s=>s.type==='video');
+  assert.deepEqual([v.width,v.height,v.frameCount],[720,1280,72]);
+  const sample=await ff(['-ss','1','-i',movie,'-frames:v','1','-vf','scale=180:320','-pix_fmt','rgb24','-f','rawvideo','-']);
+  const red=(x,y)=>sample[(y*180+x)*3],blue=(x,y)=>sample[(y*180+x)*3+2];
+  assert.ok(red(90,160)>180);
+  assert.ok(blue(142,260)>180);
+  const pcm=await ff(['-i',movie,'-vn','-ar','48000','-ac','1','-f','s16le','-']);
+  function peak(start){
+    let p=0;
+    for(let i=0;i<9600;i++)p=Math.max(p,Math.abs(pcm.readInt16LE((start*48000+i)*2)));
+    return p;
+  }
+  assert.ok(peak(.1)<10&&peak(1)>250&&peak(2)<10);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+});
+test('the picture, voice and bed tracks travel in separate XML lanes and the full decision history survives',()=>{
+  const files={};
+  for(const [key,preview] of Object.entries({main:'video/mp4',screen:'video/webm',bed:'audio/wav',mic:'audio/mpeg'}))
+    files[key]={id:randomUUID(),sha256:digest(key),filename:'private.mov',size:100,preview,credit:'Owner',rights:'Study only'};
+  const data=request({title:'First <shot> & timing',...Object.fromEntries(Object.keys(files).map(k=>[k,files[k].id])),
+    screenOffset:-12,micOffset:5,bedOffset:-8,to:96,words:readTimedText(passage,24),
+    ranges:[change('cut',24,48,'Bad take'),change('screen',48,72),change('mute',72,84,'Remove name')]});
+  const result=assembly({edit:compileEdit(data),sources:files,version:3,
+    receipt:{fps:24,width:1280,height:720,tracks:Object.fromEntries(Object.keys(files).map(k=>[k,{seconds:k==='bed'?2:5,audio:true}]))}});
+  const xml=result.documents['timeline.xml'],manifest=JSON.parse(result.documents['decisions.json']);
+  assert.match(xml,/First &lt;shot&gt; &amp; timing/u);
+  assert.match(xml,/media\/screen.webm/u);
+  assert.ok(!xml.includes('private.mov'));
+  assert.equal(manifest.decisions[0].why,'Bad take');
+  assert.equal(manifest.length,72);
+  assert.deepEqual(manifest.sources.map(s=>s.role),['main','screen','mic','bed']);
+  assert.deepEqual(manifest.tracks.picture.map(t=>[t.role,t.start,t.end,t.in,t.out]),[
+    ['main',0,24,0,24],['screen',24,48,36,60],['main',48,72,72,96]]);
+  assert.deepEqual(manifest.tracks.voice.map(t=>[t.start,t.end,t.in,t.out]),[[0,24,5,29],[24,48,53,77],[60,72,89,101]]);
+  assert.deepEqual(manifest.tracks.bed.map(t=>[t.start,t.end,t.in,t.out]),[[8,24,0,16],[24,32,40,48]]);
+  assert.doesNotMatch(result.documents['captions.vtt'],/not|fly/u);
+  for(const source of Object.values(files))assert.ok(!JSON.stringify(result.documents).includes(source.id));
+});
+
+import { localSpeechModel } from '../src/speech-captions.mjs';
+const {GAMEBRAIN_TEST_WHISPER_PYTHON:python,GAMEBRAIN_TEST_WHISPER_MODEL:model,GAMEBRAIN_TEST_WHISPER_AUDIO:audio}=process.env;
+test('the enabled local speech model produces a timed draft from the selected real recording without committing an edit',
+ {skip:!python||!model||!audio||!ffmpeg},async t=>{
+  const {edits,film,pin}=setup(t);
+  const root=await mkdtemp(join(tmpdir(),'gb-words-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  const libraryFiles=createLibraryFiles({storageDirectory:root});
+  const target=join(root,'line.wav');
+  await ff(['-i',audio,'-vn','-ar','48000','-ac','1','-t','30',target]);
+  const bytes=await readFile(target);
+  const source=pin('Microphone',bytes,'audio');
+  await writeFile(join(root,source),bytes);
+  const speech=localSpeechModel({python,model});
+  const editor=createRecordingEditor({scratchRoot:join(root,'scratch'),libraryFiles,encode:true,speech});
+  const words=await editor.transcribe({edits,projectId:film,source,fps:24,offset:0,check(){}});
+  assert.ok(words.length>1);
+  const phrase=process.env.GAMEBRAIN_TEST_WHISPER_PHRASE;
+  if(phrase)assert.ok(words.map(w=>w.text).join(' ').toLowerCase().includes(phrase.toLowerCase()));
+  assert.ok(words.every((w,i)=>w.to>w.from&&w.from>=(words[i-1]?.to??0)));
+  assert.deepEqual(edits.list(film),[]);
+  assert.deepEqual(await readdir(join(root,'scratch')),[]);
+});
+
+import { once } from 'node:events';
+import { createStudioServer } from '../src/studio-server.mjs';
+
+async function serverFor(t,context,recordingEditor=context.editor){
+  const {store,film,game,libraryFiles}=context,accessKey=randomUUID();
+  const server=createStudioServer({store,accessKey,libraryFiles,recordingEditor,runner:{validateTask(){}}}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>{server.closeAllConnections();server.close()});
+  const origin='http://127.0.0.1:'+server.address().port,base='/studio/projects/'+film,home=base+'/content/recordings';
+  const other='/studio/projects/'+game+'/content/recordings';
+  let cookie='';
+  function send(path,fields,auth=true,from=origin) {
+    return fetch(origin+path,{headers:{cookie:auth?cookie:'',Origin:from,Accept:path.endsWith('/canvas')?'text/html':'application/json'},
+      ...(fields?{method:'POST',body:new URLSearchParams(fields)}:{}),redirect:'manual'});
+  }
+  cookie=(await send('/studio/sign-in',{key:accessKey})).headers.get('set-cookie').split(';')[0];
+  return {...context,origin,cookie,home,other,base,send};
+}
+
+test('a private edit is isolated by project, always resolves exact pins and defaults to no native jobs',async t=>{
+  const {home,other,send,pin,base,game}=await serverFor(t,setup(t));
+  const main=pin('Night'),secret=pin('Other project',Buffer.from('other'),'video',game);
+  const data=request({id:randomUUID(),main,words:[{from:2,to:7,text:'</script><b>private'}]});
+  const save={data:JSON.stringify(data)};
+  assert.match(await (await send(base+'/content')).text(),/content\/recordings/u);
+  assert.equal((await send(home,undefined,false)).status,303);
+  assert.equal((await send(home,save,false)).status,401);
+  assert.equal((await send(home,save,true,'https://other.example')).status,403);
+  assert.equal((await send(home,{data:JSON.stringify({...data,main:secret})})).status,409);
+  assert.equal((await send(home+'?source='+secret)).status,409);
+  assert.equal((await send(home+'?source='+main)).status,200);
+  assert.equal((await send(home+'?source='+main+'&source='+main)).status,400);
+  const response=await send(home,save);
+  assert.equal(response.status,201);
+  const {id}=await response.json();
+  const path=home+'/'+id;
+  assert.equal((await send(other+'/'+id)).status,404);
+  const page=await send(path);
+  assert.equal(page.status,200);
+  const html=await page.text();
+  assert.match(html,/Edit recordings/u);
+  assert.doesNotMatch(html,/Other project|<\/script><b>private/u);
+  assert.equal((await send(path+'/render',{stamp:'bad',review:'yes'})).status,409);
+  assert.equal((await send(home+'/words',{source:main,fps:'24',offset:'0'})).status,409);
+  assert.equal((await send(path+'/cut',{stamp:'bad'})).status,409);
+  assert.equal((await send(path+'/package',{stamp:'bad'})).status,409);
+});
+
+test('a reviewed local edit opens a reusable cut and downloads exact verified originals only to the signed-in creator',
+ {skip:!ffmpeg},async t=>{
+  const {home,send,base,main,screen,root,edits,film}=await serverFor(t,await sources(t));
+  const plan=request({id:randomUUID(),main,screen,to:90,words:readTimedText(passage,24),ranges:[change('cut',24,48)]});
+  const response=await send(home,{data:JSON.stringify(plan)});
+  assert.equal(response.status,201);
+  const {id}=await response.json(),path=home+'/'+id,{stamp}=edits.open(film,id);
+  assert.equal((await send(path+'/cut',{stamp})).status,409);
+  assert.equal((await send(path+'/render',{stamp})).status,400);
+  assert.equal((await send(path+'/render',{stamp,review:'yes'},false)).status,401);
+  assert.equal((await send(path+'/render',{stamp,review:'yes'})).status,303);
+  const result=edits.open(film,id);
+  assert.ok(result.output?.pinned);
+  assert.equal((await send(path+'/package',{stamp},false)).status,401);
+  const zip=await send(path+'/package',{stamp});
+  assert.equal(zip.headers.get('content-type'),'application/zip');
+  const bytes=Buffer.from(await zip.arrayBuffer());
+  assert.ok(bytes.includes(await readFile(join(root,main))));
+  assert.ok(bytes.includes(Buffer.from('timeline.xml')));
+  assert.ok(!bytes.includes(Buffer.from('private-source')));
+  const cut=await send(path+'/cut',{stamp});
+  assert.equal(cut.status,303);
+  assert.equal(cut.headers.get('location'),base+'/content/cuts/'+edits.open(film,id).cut_id);
+  await writeFile(join(root,main),'changed bytes');
+  assert.equal((await send(path+'/package',{stamp})).status,409);
+});
+
+import { specialistConsultant } from '../src/specialist-roster.mjs';
+const browserPath=process.env.GAMEBRAIN_TEST_CHROMIUM;
+async function openBrowser(t,{origin,cookie}){
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:browserPath,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812}});
+  ui.setDefaultTimeout(5000);
+  const [name,value]=cookie.split('=');
+  await ui.context().addCookies([{name,value,url:origin}]);
+  const errors=[];
+  ui.on('request',r=>{if(!r.url().startsWith(origin))errors.push(r.url())});
+  ui.on('pageerror',e=>errors.push(e.message));
+  return {ui,errors,by:s=>ui.locator(s),fit:async()=>{
+    await ui.waitForLoadState('load');
+    await ui.locator('[data-recording-editor]').waitFor({state:'visible'});
+    const wide=await ui.evaluate(()=>document.body.scrollWidth<=innerWidth?[]:
+      [...document.querySelectorAll('body *')].filter(n=>n.getBoundingClientRect().right>innerWidth)
+        .slice(0,8).map(n=>[n.tagName,n.className,n.getBoundingClientRect().right]));
+    assert.deepEqual(wide,[]);
+  }};
+}
+
+test('select words, correct a risky cut, sync a second picture, pick a short and retain the previous edit on small screens',
+ {skip:!browserPath||!ffmpeg},async t=>{
+  const ctx=await serverFor(t,await sources(t));
+  const {home,origin,main,screen,mic,edits,film}=ctx;
+  const {ui,by,errors,fit}=await openBrowser(t,ctx);
+  await ui.goto(origin+home+'?source='+main);
+  if(await ui.evaluate(()=>document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')!==''))
+    await ui.waitForFunction(()=>document.querySelector('[name=to]').value==='96');
+  else await by('[name=to]').fill('96');
+  await fit();
+  await by('[name=title]').fill('Final approach');
+  await by('[data-import] summary').click();
+  await by('[data-paste]').fill(passage);
+  await by('[data-apply]').click();
+  const word=by('[data-word="2"]');
+  await word.click();
+  assert.match(await by('[data-status]').innerText(),/12 frames removed/u);
+  assert.match(await by('[data-risks]').innerText(),/meaning.*not/u);
+  assert.equal(await word.getAttribute('aria-pressed'),'true');
+  await by('[data-undo]').click();
+  assert.equal(await word.getAttribute('aria-pressed'),'false');
+  // An interrupted word is still available on the original, never in edited captions.
+  await by('[name=start]').fill('6');
+  await by('[name=end]').fill('12');
+  await by('[data-change]').click();
+  await by('[data-time]').fill('2');
+  assert.equal(await by('[data-sub]').isVisible(),false);
+  await by('[data-raw]').check();
+  assert.equal(await by('[data-sub]').innerText(),'I');
+  await by('[data-raw]').uncheck();
+  assert.equal(await by('[data-sub]').isVisible(),false);
+  await by('[data-undo]').click();
+  assert.equal(await by('[data-sub]').innerText(),'I');
+  await by('[data-word="3"]').click();
+  await by('[data-stems] summary').click();
+  await by('[name=mic]').selectOption(mic);
+  await by('[name=screen]').selectOption(screen);
+  await by('[name=screenOffset]').fill('-24');
+  await by('[name=start]').fill('48');
+  await by('[name=end]').fill('72');
+  await by('[name=kind]').selectOption('pip');
+  await by('[name=why]').fill('Show instruments');
+  await by('[data-change]').click();
+  await by('[data-changes] button').first().click();
+  assert.equal(await by('[name=why]').inputValue(),'Show instruments');
+  await by('[name=end]').fill('71');
+  await by('[data-change]').click();
+  assert.equal(await by('[data-changes]>div').count(),2);
+  assert.match(await by('[data-changes]').innerText(),/48–71/u);
+  await by('[data-time]').fill('55');
+  assert.equal(await by('[data-view]').getAttribute('data-display'),'pip');
+  assert.match(await by('[data-kept]').innerText(),/Edit 43 \/ 84/u);
+  await by('[data-raw]').check();
+  assert.equal(await by('[data-view]').getAttribute('data-display'),'main');
+  await by('[data-raw]').uncheck();
+  await fit();
+  await by('[data-save]').click();
+  await ui.waitForURL('**/recordings/*#print');
+  const first=edits.list(film)[0];
+  assert.equal(edits.open(film,first.id).edit.length,84);
+  const more=by('summary').filter({hasText:'Find three'});
+  await more.click();
+  assert.equal(await by('[data-candidates] button').count(),3);
+  await by('[data-candidates] button').last().click();
+  assert.ok(await by('[data-print] button').first().isDisabled());
+  await by('[data-revert]').click();
+  assert.equal(await by('[name=to]').inputValue(),'96');
+  await by('[data-candidates] button').first().click();
+  await by('[data-copy]').click();
+  await ui.waitForFunction(id=>!location.href.includes(id),first.id);
+  assert.equal(edits.list(film).length,2);
+  const second=edits.open(film,edits.list(film)[0].id);
+  assert.equal(second.edit.length,37);
+  assert.equal(second.origin_id,first.id);
+  assert.equal(second.edit.plan.words.length,6);
+  assert.equal(edits.open(film,first.id).edit.length,84);
+  for(const width of [320,768,1024,1366]){
+    await ui.setViewportSize({width,height:812});
+    await fit();
+  }
+  assert.deepEqual(errors,[]);
+});
+
+test('crew questions stay on the exact saved edit with no transcript, source path, title or approval hidden in the prompt',
+ {skip:!browserPath},async t=>{
+  const ctx=await serverFor(t,setup(t)),{home,base,origin,store,edits,film,pin,send,game}=ctx;
+  const root=await mkdtemp(join(tmpdir(),'gb-crew-edit-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  store.missions.saveScope(film,{workspace:root,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const data=request({main:pin('Private footage'),words:readTimedText(passage,24),
+    ranges:[change('cut',24,48,'Private thoughts'),change('mute',82,88)]});
+  const record=edits.save(film,{id:randomUUID(),...data});
+  const {ui,by,errors}=await openBrowser(t,ctx);
+  await ui.goto(origin+home+'/'+record.id);
+  await by('[data-discuss-edit]').click();
+  const url=base+'/canvas?recordingEdit='+record.id;
+  await ui.waitForURL(origin+url);
+  await by('[data-reference-crew]').click();
+  const question=await by('#lc-text').inputValue();
+  assert.match(question,/24–48/u);
+  assert.doesNotMatch(question,/Private|landing|fly|footage|\.mp4/u);
+  assert.ok(!question.includes(record.id)&&!question.includes(data.main));
+  assert.deepEqual(await by('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort()),
+    ['editor','sound-effects-designer']);
+  assert.equal(store.missions.list(film,4).length,0);
+  const post={id:randomUUID(),brief:question,recordingEdit:record.id};
+  assert.equal((await send('/studio/projects/'+game+'/canvas',post)).status,404);
+  assert.equal((await send(base+'/canvas',{...post,revisionId:randomUUID()})).status,400);
+  assert.equal((await send(base+'/canvas',post)).status,303);
+  assert.equal((await send(base+'/canvas',{id:post.id,brief:question})).status,409);
+  const ask={...post,id:randomUUID(),scopeId:store.missions.scope(film).id,askTeam:'yes','role-editor':'yes'};
+  assert.equal((await send(base+'/canvas',ask)).status,303);
+  const newer=edits.save(film,{...data,id:randomUUID(),parent:record.id,to:80});
+  assert.equal((await send(base+'/canvas',{...ask,recordingEdit:newer.id})).status,409);
+  for(const page of [base,base+'/canvas']){
+    const html=await(await send(page)).text();
+    assert.equal(html.split('href="'+url+'"').length-1,2);
+  }
+  assert.deepEqual(errors,[]);
+});
+
+test('a real browser renders both versions, aligns a loop to the source, reports absent frames and starts the selected film cut',
+ {skip:!browserPath||!ffmpeg},async t=>{
+  const ctx=await serverFor(t,await sources(t)),{home,base,origin,main,edits,film}=ctx;
+  const {ui,by,errors,fit}=await openBrowser(t,ctx);
+  const plan=request({main,to:96,words:readTimedText(passage,24)});
+  const first=edits.save(film,{id:randomUUID(),...plan});
+  await ui.goto(origin+home+'/'+first.id+'#print');
+  const render=async()=>{
+    await by('[name=review]').check();
+    await by('[data-print] form[action$="/render"] button').click();
+    await by('[data-print] form[action$="/cut"] button').waitFor({timeout:30000});
+  };
+  await render();
+  await by('[data-word="2"]').click();
+  await by('[data-save]').click();
+  await ui.waitForFunction(id=>!location.href.includes(id),first.id);
+  await render();
+  const second=edits.list(film)[0],path=origin+home+'/'+second.id;
+  assert.equal(await by('.ed-players video').count(),2);
+  await fit();
+  if(await ui.evaluate(()=>document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')!=='')){
+    const seek=async second=>by('.ed-players video').first().evaluate((v,t)=>new Promise(resolve=>{
+      v.addEventListener('seeked',()=>resolve(),{once:true});v.currentTime=t;
+    }),second);
+    await seek(1.25);
+    await by('[data-b]').click();
+    assert.match(await by('[data-note]').innerText(),/frame 30 is absent/u);
+    await seek(2);
+    await by('[data-loop]').check();
+    await by('[data-b]').click();
+    assert.match(await by('[data-note]').innerText(),/Source frame 48 · Edit frame 36/u);
+    await by('[data-a]').click();
+    assert.match(await by('[data-note]').innerText(),/Source frame 48 · Edit frame 48/u);
+  }
+  await by('#preference [name=choice]').selectOption('A');
+  await by('#preference [name=reason]').fill('Keep the warning about the landing.');
+  await by('#preference button').click();
+  await ui.waitForURL('**/recordings/*#preference');
+  assert.match(await by('#preference').innerText(),/Keep the warning/u);
+  await by('#shorts button').click();
+  await ui.waitForURL('**/recordings/*#shorts');
+  assert.equal(await by('#shorts nav a').count(),3);
+  assert.equal(edits.copies(film,second.id).length,3);
+  await by('[data-print] form[action$="/cut"] button').click();
+  await ui.waitForURL('**/content/cuts/*');
+  const cut=edits.open(film,second.id).cut_id;
+  assert.equal(ui.url(),origin+base+'/content/cuts/'+cut);
+  await ui.goto(path);
+  assert.equal(await by('[data-print] a[href$="/'+cut+'"]').getAttribute('href'),base+'/content/cuts/'+cut);
+  assert.deepEqual(errors,[]);
+});
+
+test('transcribe a selected local microphone to an editable draft before the creator chooses to save',
+ {skip:!browserPath||!ffmpeg||!process.env.GAMEBRAIN_TEST_WHISPER_AUDIO},async t=>{
+  const source=await sources(t),{root,libraryFiles,scratchRoot,pin}=source;
+  const speech=localSpeechModel({python:process.env.GAMEBRAIN_TEST_WHISPER_PYTHON,model:process.env.GAMEBRAIN_TEST_WHISPER_MODEL});
+  const editor=createRecordingEditor({libraryFiles,scratchRoot,encode:true,speech});
+  const audio=await readFile(process.env.GAMEBRAIN_TEST_WHISPER_AUDIO),mic=pin('Test microphone',audio,'audio');
+  await writeFile(join(root,mic),audio);
+  const context=await serverFor(t,source,editor),{origin,home,edits,film,main}=context;
+  const {ui,by,errors}=await openBrowser(t,context);
+  await ui.goto(origin+home+'?source='+main);
+  await by('[name=title]').fill('The waiting room');
+  await by('[data-stems] summary').click();
+  await by('[name=mic]').selectOption(mic);
+  await by('[data-import] summary').click();
+  await by('[data-transcribe]').click();
+  await ui.waitForFunction(()=>document.querySelector('[data-paste]').value.length>0,null,{timeout:60000});
+  assert.equal(edits.list(film).length,0);
+  const text=await by('[data-paste]').inputValue();
+  assert.match(text,/^\d+(?:\.\d+)? \d+(?:\.\d+)? /u);
+  await by('[data-save]').click();
+  assert.match(await by('[data-status]').innerText(),/Apply or discard/u);
+  await by('[data-paste]').fill(text.replace(/^(\S+\s+\S+\s+)[^\n]*/u,'$1Corrected'));
+  await by('[data-apply]').click();
+  assert.equal(await by('[data-word="0"]').innerText(),'Corrected');
+  assert.equal(edits.list(film).length,0);
+  await by('[data-save]').click();
+  await ui.waitForURL('**/recordings/*#print');
+  assert.equal(edits.open(film,edits.list(film)[0].id).edit.plan.words[0].text,'Corrected');
+  assert.deepEqual(errors,[]);
+});
+
+import { DatabaseSync } from 'node:sqlite';
+import { mkdir } from 'node:fs/promises';
+import { backupStudio,restoreStudioBackup } from '../src/studio-recovery.mjs';
+
+test('schema 115 keeps the original pin and a relocated backup recovers rendered media, transcript and film cut',
+ {skip:!ffmpeg},async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-edit-upgrade-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const root=join(dir,'studio'),path=join(root,'studio.sqlite'),storageDirectory=join(root,'library');
+  await mkdir(storageDirectory,{recursive:true});
+  const assets=await sources(t);
+  const data=await readFile(join(assets.root,assets.main));
+  await writeFile(join(storageDirectory,assets.main),data);
+  const initial=openStudio(path);
+  let projectId;
+  try{
+    projectId=initial.createProject({title:'Night',description:'Set',creator:'Local',media:'game'});
+    const {assetId}=initial.library.save(null,{title:'Original',label:'Camera',credit:'In house',rights:'Original'},
+      {id:assets.main,filename:'scene.mp4',kind:'video',preview:'video/mp4',size:data.length,sha256:digest(data)});
+    initial.library.pin(projectId,assetId,assets.main);
+  }finally{initial.close()}
+  const prior=new DatabaseSync(path);
+  try{
+    prior.exec('DROP TABLE recording_choice; DROP TABLE recording_copy; DROP TABLE recording_discussion; DROP TABLE recording_cut; DROP TABLE recording_print; DROP TABLE recording_source; DROP TABLE recording_edit; PRAGMA user_version=115;');
+  }finally{prior.close()}
+  const studio=openStudio(path);
+  const id=randomUUID();
+  let cut,print,stamp;
+  try{
+    const {edits}=studio.library;
+    const edit=edits.save(projectId,{...request({id,main:assets.main,to:75,fps:25,words:readTimedText(passage,25)})});
+    stamp=edit.stamp;
+    const editor=createRecordingEditor({libraryFiles:createLibraryFiles({storageDirectory}),scratchRoot:join(dir,'work'),encode:true});
+    print=await editor.render({edits,id,projectId,stamp,check(){}});
+    cut=studio.content.fromRecordingEdit(projectId,id,stamp);
+    studio.postBrief(projectId,{id:randomUUID(),brief:'Watch at the door.'},undefined,undefined,{recordingEdit:id});
+  }finally{studio.close()}
+  const backup=join(dir,'snapshot'),restored=join(dir,'second-host');
+  await backupStudio(root,backup);
+  await restoreStudioBackup(backup,restored);
+  const opened=openStudio(join(restored,'studio.sqlite'));
+  try{
+    const saved=opened.library.edits.ready(projectId,id,stamp);
+    assert.equal(saved.cut_id,cut);
+    assert.equal(saved.receipt.fps,25);
+    assert.equal(saved.output.id,print.versionId);
+    assert.equal(saved.sources.main.id,assets.main);
+    assert.deepEqual(opened.content.details(projectId,cut).captions.cues,captionRows(saved.edit));
+    const files=createLibraryFiles({storageDirectory:join(restored,'library')});
+    for(const f of [saved.sources.main,saved.output])await files.verify(f);
+  }finally{opened.close()}
+});
+
+import { changedRanges } from '../src/edits/timeline.mjs';
+test('three short openings keep exact parentage. A creator verdict must point at a changed picture, speech or sound range',t=>{
+  const {edits,film,game,pin}=setup(t),main=pin('Long take'),bed=pin('Bed',Buffer.from('sound'),'audio');
+  const data=request({main,bed,words:readTimedText(passage,24),to:1440});
+  const first=edits.save(film,{...data,id:randomUUID()});
+  assert.throws(()=>edits.candidates(film,first.id,'earlier'),{status:409});
+  const options=edits.candidates(film,first.id,first.stamp);
+  assert.equal(options.length,3);
+  assert.deepEqual(edits.candidates(film,first.id,first.stamp),options);
+  assert.equal(edits.list(film).length,4);
+  const second=edits.open(film,options[1].id);
+  assert.equal(second.origin_id,first.id);
+  assert.equal(second.edit.plan.main,main);
+  assert.ok(second.edit.plan.to<1440);
+  assert.throws(()=>edits.open(game,second.id),{status:404});
+  const changed=edits.save(film,{...data,id:randomUUID(),parent:first.id,
+    ranges:[change('cut',10,24),change('mute',36,48)]});
+  const delta=changedRanges(first.edit,changed.edit);
+  assert.deepEqual(delta,[{from:10,to:24,kind:'Edit'},{from:36,to:48,kind:'Sound'}]);
+  const note={id:randomUUID(),stamp:changed.stamp,previous:first.stamp,choice:'B',reason:'A cleaner pause.',from:'36',to:'48'};
+  assert.throws(()=>edits.decide(film,changed.id,note),{status:409});
+  const print=(saved)=>{
+    const bytes=Buffer.from('movie'+saved.version);
+    edits.pin(film,saved.id,saved.stamp,{id:randomUUID(),filename:'print.mp4',kind:'video',preview:'video/mp4',
+      size:bytes.length,sha256:digest(bytes)},{frames:saved.edit.length,fps:24});
+  };
+  print(first);print(changed);
+  for(const other of [{previous:second.stamp},{from:'24',to:'36'},{choice:'publish'},{reason:' '}])
+    assert.throws(()=>edits.decide(film,changed.id,{...note,...other}));
+  edits.decide(film,changed.id,note);
+  edits.decide(film,changed.id,note);
+  assert.throws(()=>edits.decide(film,changed.id,{...note,choice:'A'}),{status:409});
+  const [verdict]=edits.decisions(film,changed.id);
+  assert.equal(verdict.reason,note.reason);
+  assert.equal(verdict.choice,'B');
+  assert.equal(verdict.kind,'Sound');
+  assert.equal(edits.decisions(film,first.id).length,0);
+  const third=edits.save(film,{...data,id:randomUUID(),parent:changed.id,bedGain:0});
+  assert.equal(edits.decisions(film,third.id).length,0);
+  assert.equal(edits.decisions(film,changed.id).length,1);
+});

@@ -844,9 +844,11 @@ function productionPanel(base, { direction, view, cinema, selected }) {
 function preview(base, { selected, screening, view, track, note, feed, trial, checkIn, cameraFrame, referenceFrame }) {
   if(referenceFrame) return `<div class="lc-motion">
     <h3>${e(referenceFrame.title)} v${referenceFrame.version}</h3>
-    <p>The draft includes reference roles, order and timing. Files, titles and directions stay here.</p>
+    <p>${referenceFrame.recording?'The draft includes timing and track choices. Recordings, edit notes and words stay here.':
+      'The draft includes reference roles, order and timing. Files, titles and directions stay here.'}</p>
     <button hidden type="button" class="quiet" data-reference-crew="${e(referenceFrame.crew.join(','))}" data-question="${e(referenceFrame.question)}">${feed.chat?'Draft and choose crew':'Draft a direction note'}</button>
-    <p><a href="${base}/content/references/${referenceFrame.id}#review">Reopen this set</a></p>
+    <p>${referenceFrame.recording?`<a href="${base}/content/recordings/${referenceFrame.id}#print">Reopen this edit</a>`:
+      `<a href="${base}/content/references/${referenceFrame.id}#review">Reopen this set</a>`}</p>
     <ul>${referenceFrame.assembly.map(label=>'<li>'+e(label)+'</li>').join('')}</ul></div>`;
   if(cameraFrame) return `<div class="lc-motion">
     <canvas data-move-still="${e(JSON.stringify(cameraFrame.spec))}" data-frame="${cameraFrame.frame}" aria-label="Saved camera frame"></canvas>
@@ -892,7 +894,8 @@ export function liveCanvasPage(project, settings) {
               selected ? `<form class="lc-select" action="${base}/canvas">
               <select name="revision" aria-label="Project revision">${revisions.map((r, i) =>
                 `<option value="${e(r.id)}"${selected.id === r.id ? ' selected' : ''}>${i ? '' : 'Latest · '}${e(r.label)} · ${e(r.id.slice(0, 7))}</option>`).join('')}</select>
-              <button class="quiet">Open</button></form>` : settings.cameraFrame?'<h2>Camera review</h2>':settings.referenceFrame?'<h2>Shot references</h2>':'<h2>Project brief</h2>'}
+              <button class="quiet">Open</button></form>` : settings.cameraFrame?'<h2>Camera review</h2>':settings.referenceFrame?.recording?
+                '<h2>Recording edit</h2>':settings.referenceFrame?'<h2>Shot references</h2>':'<h2>Project brief</h2>'}
             ${trial ? '' : `<a data-latest href="${base}/canvas?revision=${e(latest?.id)}" ${current ? 'hidden' : ''}>Open latest${latest ? ' · ' + e(latest.label) : ''}</a>`}
             <a class="lc-jump" href="#lc-chat">${discussion ? 'Team review ↓' : 'Chat ↓'}</a>
             ${settings.scenes?.length ? '<a class="lc-jump" href="#lc-scenes">Scene history ↓</a>' : ''}
@@ -953,8 +956,8 @@ export function liveCanvasPage(project, settings) {
           <button data-unread type="button" hidden>Show new messages ↓</button>
           <form data-compose method="post" action="${base}/canvas">
             <input type="hidden" name="id" value="${randomUUID()}">
-            ${settings.referenceFrame ? `<input type="hidden" name="referenceSet" value="${settings.referenceFrame.id}">
-              <small>Linked to set v${settings.referenceFrame.version} · <a href="${base}/canvas">Leave review</a></small>` : ''}
+            ${settings.referenceFrame ? `<input type="hidden" name="${settings.referenceFrame.recording?'recordingEdit':'referenceSet'}" value="${settings.referenceFrame.id}">
+              <small>Linked to ${settings.referenceFrame.recording?'edit':'set'} v${settings.referenceFrame.version} · <a href="${base}/canvas">Leave review</a></small>` : ''}
             ${settings.cameraFrame ? `<input type="hidden" name="cameraMove" value="${settings.cameraFrame.id}">
               <input type="hidden" name="cameraFrame" value="${settings.cameraFrame.frame}">
               <small>Posts stay linked to frame ${settings.cameraFrame.frame} · <a href="${base}/canvas">Leave review</a></small>` : ''}

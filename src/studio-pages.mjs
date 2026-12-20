@@ -24,6 +24,7 @@ import { audioCueKinds, blenderFormats, cutFormats, maxAudioCues } from './conte
 import { shotRoles } from './shot-direction.mjs';
 import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
+import { editPage } from './edits/page.mjs';
 import { castCrew } from './cast/crew.mjs';
 import { sceneSummary } from './cast/play-page.mjs';
 import { filmDimensions, filmQualities } from './blender-film.mjs';
@@ -949,6 +950,10 @@ export function cameraMovesPage(view) {
   return layout('Camera moves',moveEditor(view,e),'studio');
 }
 
+export function editRecordingsPage(view) {
+  return layout('Edit recordings',editPage(view,e),'studio');
+}
+
 export function shotReferencesPage(view) {
   return layout('Shot references',referencePage(view,e),'studio');
 }
@@ -1468,6 +1473,7 @@ export function comparisonIndex(project, revisions, history, experiment) {
 }
 
 export function questionContext(base, post) {
+  if(post.recording_edit)return `<a class="lc-reference" href="${base}/canvas?recordingEdit=${e(post.recording_edit)}">Recording edit v${post.recording_version}</a>`+discussionContext(base,post);
   if(post.reference_set)return `<a class="lc-reference" href="${base}/canvas?referenceSet=${e(post.reference_set)}">Shot references v${post.reference_version}</a>`+discussionContext(base,post);
   const camera = post.camera_move ? `<a class="lc-reference" href="${base}/canvas?cameraMove=${e(post.camera_move)}&amp;frame=${post.camera_frame}">Camera v${post.camera_version} · Frame ${post.camera_frame}</a>` : '';
   return camera + discussionContext(base,post);
@@ -4509,12 +4515,14 @@ export function projectPage({ project, idea, creatorProfileId, revisions, workin
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
         <p class="muted">${e(item.label)} · ${e(item.filename)}</p>
+        ${item.kind==='video'?`<a href="${path}/content/recordings?source=${e(item.version_id)}">Edit recording</a>`:''}
         ${referenceUseLinks(path,referenceUses,item.version_id)}</div>
         <form method="post" action="${path}/assets"><input type="hidden" name="versionId" value="${e(item.version_id)}">
           <button class="quiet" aria-label="Unpin ${e(item.title)} ${e(item.label)}">Unpin</button></form></li>`).join('')}</ul>` : ''}
       <a href="/studio/library">Browse Library</a>
       <a href="${path}/content/moves">Camera moves</a>
       <a href="${path}/content/references">Shot references</a>
+      <a href="${path}/content/recordings">Edit recordings</a>
       <a href="${path}/content/tripo">Generate a 3D model</a>
     </section>
     <div class="detail-grid studio-grid" id="revisions"><section><div class="row"><h2>Revisions</h2>
@@ -4633,6 +4641,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/shots">Blender shots</a>
         <a class="quiet" href="${path}/content/moves">Camera moves</a>
         <a class="quiet" href="${path}/content/references">Shot references</a>
+        <a class="quiet" href="${path}/content/recordings">Edit recordings</a>
         <a class="quiet" href="${path}/content/materials">Poly Haven materials</a>
         <a class="quiet" href="${path}/art-direction/icons">Icon workshop</a>
         <a class="quiet" href="${path}/content/models">Blender models</a>

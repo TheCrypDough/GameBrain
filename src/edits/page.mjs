@@ -1,0 +1,174 @@
+import { rates,formats,modes,captionRows,changedRanges,suggestWindows } from './timeline.mjs';
+import { captionText,captionTextLimit } from '../captions.mjs';
+
+const playerUrl=f=>`/studio/library/assets/${f.asset_id}/versions/${f.id}/preview`;
+const number=(name,label,value,min=0,max=216000)=>`<label>${label}<input type="number" name="${name}" min="${min}" max="${max}" value="${value}" required></label>`;
+const choose=(name,label,choices,value,e)=>`<label>${label}<select name="${name}">${choices.map(([k,v])=>
+  `<option value="${e(String(k))}"${k===value?' selected':''}>${e(v)}</option>`).join('')}</select></label>`;
+const stamp=s=>`<input type="hidden" name="stamp" value="${s.stamp}">`;
+const frames=edit=>`${edit.length} frames · ${(edit.length/edit.plan.fps).toFixed(2)} s`;
+
+function preference(view,base,e) {
+  const {previous,saved,decisions,next}=view;
+  if(!previous)return '';
+  const windows=changedRanges(previous.edit,saved.edit);
+  const paths=windows.map(({from,to,kind})=>[from+'-'+to,kind+' · '+from+'–'+to]);
+  return `<div id="preference">
+    <p>Compare with <a href="${base}/${previous.id}#print">${e(previous.title)} · v${previous.version}</a>.</p>
+    ${!windows.length?'<p>No changes in picture or sound settings on the source clock.</p>':
+    previous.output?.pinned&&saved.output?.pinned?`<form action="${base}/${saved.id}/decide" method="post">
+      <input type="hidden" name="id" value="${next}">
+      <input type="hidden" name="previous" value="${previous.stamp}">${stamp(saved)}
+      ${choose('window','Changed source range',paths,paths[0][0],e)}
+      ${choose('choice','My preference',[['retry','Try again'],['A','A · Earlier'],['B','B · Current']],'retry',e)}
+      <label>What changed for you?<input name="reason" maxlength="380" placeholder="The pause lets me see the clue." required></label>
+      <button class="quiet">Keep my review</button></form>
+      <small>Self-review only. Every note stays on these two versions.</small>`:
+      `<p>${windows.length} changed ranges. Pin both renders to record your preference.</p>`}
+    ${decisions.map(d=>`<p><strong>${e(d.kind)} · ${d.start}–${d.end} · ${d.choice==='retry'?'Try again':d.choice}</strong> ${e(d.reason)}</p>`).join('')}
+  </div>`;
+}
+
+function printReview(view,base,e) {
+  const {saved:s,previous,canRender,copies}=view;
+  if(!s)return '';
+  const path=base+'/'+s.id,ready=Object.values(s.sources).every(f=>f.pinned);
+  const long=captionText(captionRows(s.edit)).length>captionTextLimit;
+  const show=record=>`<figure><figcaption>${record===s?'B · Current':'A · Earlier'} · v${record.version} · ${frames(record.edit)}</figcaption>
+    <video preload="metadata" controls playsinline aria-label="Review ${record===s?'current':'earlier'} version ${record.version}" src="${playerUrl(record.output)}"></video></figure>`;
+  return `<section class="ed-card ed-print" id="print" data-print>
+    <div class="ed-flex"><h2>${s.output?'Review the render':'Make the movie'}</h2>
+      <span>Saved v${s.version} · ${frames(s.edit)}</span></div>
+    <p class="ed-dirty" hidden>These actions are for the saved version. Save your changes or <a href="${path}#print">reopen v${s.version}</a>.</p>
+    <a data-discuss-edit href="${base.slice(0,-'/content/recordings'.length)}/canvas?recordingEdit=${s.id}">Review timing with Editing and Sound →</a>
+    ${s.output?`<div class="ed-players">${previous?.output?show(previous):''}${show(s)}</div>
+      ${previous?.output?`<div class="ed-flex" data-ab><button type="button" class="quiet" data-a>Play A</button>
+          <button type="button" class="quiet" data-b>Play B</button>
+          <label><input type="checkbox" data-loop> Loop three seconds</label>
+          <span data-note role="status">Switch at the same source frame to compare.</span></div>`:''}
+      <p><a href="/studio/library/assets/${s.output.asset_id}#version-${s.output.id}">Open MP4 in Library</a>
+        · ${s.receipt.width} × ${s.receipt.height} · ${s.receipt.fps} fps · Stereo</p>`:''}
+    ${preference(view,base,e)}
+    <div id="shorts">
+      ${ready&&!copies.some(c=>c.candidate)&&suggestWindows(s.edit).length===3?`<form method="post" action="${path}/candidates">${stamp(s)}
+        <button class="quiet">Save three short edits</button><small>Separate editable windows. Renders stay optional.</small></form>`:''}
+      ${copies.length?`<h3>From this version</h3><nav>${copies.map(c=>`<a href="${base}/${c.id}">${e(c.title)} · ${c.start}–${c.end}</a>`).join('')}</nav>`:''}
+    </div>
+    <details><summary>Source permissions and credits</summary>
+      ${Object.entries(s.sources).map(([role,file])=>`<p><a href="/studio/library/assets/${file.asset_id}#version-${file.id}">${e(file.title)} · ${e(file.label)}</a>
+        ${role} · ${file.pinned?'Pinned':'Pin again'} · ${e(file.rights||'Check rights')} · ${e(file.credit||'Check credit')}</p>`).join('')}</details>
+    ${s.edit.risks.length?`<p class="ed-attention">Listen again. ${s.edit.risks.length} changes could alter the meaning or split speech.
+      <a href="#ed-words">Check the transcript</a>.</p>`:''}
+    ${!ready?'<p>Pin the missing versions above to finish this edit.</p>':!s.output?.pinned?
+      canRender?`<form method="post" action="${path}/render">${stamp(s)}
+        <label><input type="checkbox" name="review" value="yes" required> I reviewed the timing and have permission to use these sources.</label>
+        <button>${s.output?'Pin the render again':'Render MP4 locally'}</button>
+        <span role="status"></span></form>`:'<p>Set GAMEBRAIN_LOCAL_FFMPEG to 1 on the Studio host and restart to render.</p>':
+      `<div class="ed-flex">
+        ${s.cut_id?`<a class="button" href="${base.slice(0,-'/recordings'.length)}/cuts/${s.cut_id}">Open film cut</a>`:
+        `<form method="post" action="${path}/cut">${stamp(s)}<button>Start film cut</button></form>`}
+        <form method="post" action="${path}/package">${stamp(s)}<button class="quiet">Download edit ZIP</button></form></div>
+        <p>${long?'The transcript exceeds the film cut limit. Import captions from the ZIP separately.':
+        'Film cuts start with the rendered picture and mix. Check the caption language before release.'}</p>
+        <small>Private ZIP includes full original recordings, credits, all transcript text including discarded lines, edit decisions, captions when available and an XML assembly.
+          Check levels, framing and relinking in your editor.</small>`}
+  </section>`;
+}
+
+export function editPage(view,e){
+  const {project,source,saved,previous,history,latest,next,canSpeak}=view;
+  const root='/studio/projects/'+project.id,base=root+'/content/recordings';
+  const plan=saved?.edit.plan??{main:source,title:'',fps:24,from:0,to:240,format:'landscape'};
+  const pins=[...view.pins];
+  for(const f of Object.values(saved?.sources??{}))if(!pins.some(p=>p.id===f.id))pins.push(f);
+  const files=kind=>pins.filter(f=>f.kind===kind).map(f=>[f.id,`${f.title} · ${f.label}${f.pinned?'':' (pin again)'}`]);
+  const select=(key,label,first,kind='audio')=>choose(key,label,[['',first],...files(kind)],plan[key],e);
+  const videos=files('video');
+  const config={base,next,parent:saved?.id,plan:saved?.edit.plan,
+    previous:previous?.output&&saved?.output?{clips:previous.edit.clips,length:previous.edit.length}:null,
+    pins:pins.map(f=>({id:f.id,url:playerUrl(f),pinned:f.pinned}))};
+  const track=(name,label,first,kind)=>`<div class="ed-track">
+    ${select(name,label,first,kind)}${number(name+'Offset','Offset (frames)',plan[name+'Offset']??0,-216000)}</div>`;
+  const current=!saved||history[0].id===saved.id;
+  const link=s=>`<a href="${base}/${s.id}"${s.id===saved?.id?' aria-current="page"':''}>${e(s.title)} · v${s.version}${s.print_id?' · MP4':''}</a>`;
+  return `<div class="ed" data-edits>
+    <div class="ed-flex"><a class="back" href="${root}/content">← ${e(project.title)} · Content Studio</a>
+      <a href="/studio/library">Library</a>${saved?`<a href="${base}">New edit</a><a href="#print">Review v${saved.version}</a>`:''}</div>
+    <div class="ed-flex"><h1>Edit recordings</h1>
+    ${latest.length?`<details><summary>${saved?'Versions and edits':'Saved edits'} (${latest.length})</summary>
+      <nav>${history.length?history.map(link).join(''):''}${latest.filter(s=>s.family!==saved?.family).map(link).join('')}</nav></details>`:''}</div>
+    ${videos.length?`<form data-recording-editor="${e(JSON.stringify(config))}" method="post" action="${base}" hidden>
+    <div class="ed-head">
+      <label>Title<input type="text" name="title" value="${e(plan.title)}" maxlength="100" required placeholder="Name this edit"></label>
+      ${select('main','Primary recording','Choose video','video')}
+      ${choose('fps','FPS',rates.map(r=>[r,String(r)]),plan.fps,e)}
+      ${choose('format','Shape',Object.entries(formats),plan.format,e)}
+    </div>
+    <div class="ed-grid">
+      <section class="ed-card ed-stage">
+        <div class="ed-flex"><strong data-clock>Source</strong><span data-kept></span></div>
+        <div class="ed-screen" data-view>
+          <video preload="metadata" playsinline data-media="screen" muted></video>
+          <video preload="metadata" playsinline data-media="main"></video>
+          <audio preload="metadata" data-media="mic"></audio><audio preload="metadata" data-media="bed"></audio>
+          <p data-welcome>Choose the recording that sets your clock. Then mark a pause or a phrase.</p>
+          <span data-sub hidden></span>
+        </div>
+        <div class="ed-transport">
+          <button type="button" class="quiet" data-back aria-label="Previous source frame">−1</button>
+          <button type="button" data-play>Play edit</button>
+          <button type="button" class="quiet" data-next aria-label="Next source frame">+1</button>
+          <label><input type="checkbox" data-raw> Original</label></div>
+        <canvas data-bar width="1200" height="62" aria-hidden="true"></canvas>
+        <input aria-label="Source frame" type="range" min="0" max="239" value="0" step="1" data-time>
+        <div class="ed-key"><span>Primary</span><span>Screen</span><span>Removed</span><span>Mute</span></div>
+        <small>Preview follows your decisions. Render to check exact timing and levels.</small>
+        <div class="ed-extent">${number('from','First frame',plan.from)}${number('to','End (excluded)',plan.to,1)}
+          <button type="button" class="quiet" data-full>Full recording</button></div>
+        <details data-stems><summary>Sync screen, microphone and music</summary>
+          ${track('screen','Second picture','Add screen recording','video')}
+          ${track('mic','Speech','Use primary sound')}
+          ${track('bed','Music or ambience','No bed')}
+          <div class="ed-track">${number('micGain','Speech %',plan.micGain??100,0,200)}${number('bedGain','Bed %',plan.bedGain??18,0,100)}</div>
+          <small>Add the offset to the primary frame. Use −24 to start the second recording one second late at 24 fps.
+          A microphone replaces primary sound. The bed follows picture cuts. Check loud mixes for clipping.</small>
+        </details>
+      </section>
+      <section class="ed-card ed-review" id="ed-words">
+        <div class="ed-flex"><h2>Transcript</h2><span data-count></span></div>
+        <div class="ed-words" data-words></div>
+        <p data-risks role="status"></p>
+        <details data-import><summary>Add or correct timed text</summary>
+          ${canSpeak?`<button type="button" data-transcribe>Transcribe locally</button>
+            <p>Uses the full microphone or primary audio. Check the draft before applying it.</p>`:
+            '<p>Local speech recognition is off. You can paste timed text.</p>'}
+          <label>Start, end and words in seconds, or paste SRT or WebVTT<textarea data-paste rows="5" placeholder="0.00 1.25 The door opens."></textarea></label>
+          <button type="button" data-apply>Apply transcript</button>
+          <button type="button" data-reset-text class="quiet">Discard typing</button>
+        </details>
+        <h2>Change a range</h2>
+        <div class="ed-select">${number('start','From',0)}${number('end','Until',1,1)}
+          <button type="button" data-in class="quiet">Start here</button><button type="button" data-out class="quiet">End after this</button></div>
+        <div class="ed-operation">${choose('kind','Action',Object.entries(modes),'cut',e)}
+          <label>Reason<input name="why" maxlength="200" placeholder="A repeated take"></label></div>
+        <div class="ed-flex"><button type="button" data-change>Apply change</button><button type="button" class="quiet" data-leave hidden>Cancel</button><button type="button" class="quiet" data-undo>Undo</button></div>
+        <div data-changes></div>
+        <details><summary>Find three short clips</summary>
+          <p>Try alternate windows on this edit. Check the start and end for interrupted lines. Save a copy to keep each selection separately.</p>
+          <div data-candidates></div><button type="button" class="quiet" data-revert hidden>Restore window</button>
+        </details>
+      </section>
+    </div>
+    <div class="ed-save">
+      <span role="status" data-status></span>
+      ${current?`<button data-save>${saved?'Save next version':'Save edit'}</button>`:`<a href="${base}/${history[0].id}">Open latest v${history[0].version}</a>`}
+      ${saved?'<button data-copy class="quiet">Save separate copy</button>':''}
+    </div></form>
+    <noscript>Enable JavaScript to preview and edit.</noscript>`:`<section class="ed-card"><h2>Bring in a recording</h2>
+       <p>Start from a playtest, screen recording or film take. Pin an MP4 or WebM to this project in the Library.
+       You can add a second picture and separate WAV or MP3 tracks later.</p>
+       <a href="/studio/library">Choose a video in Library →</a></section>`}
+    ${printReview(view,base,e)}
+    <script type="module" src="/edits/editor.js"></script>
+  </div>`;
+}

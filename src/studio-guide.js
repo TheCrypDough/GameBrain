@@ -66,6 +66,11 @@
   const settings = ['Find a working client', 'Open Providers & models from the project team. Check ChatGPT through Codex, Claude through Claude Code or Google through Antigravity. Refresh after signing in on the host. A listed model still needs a successful reply.', '.provider-strip, a[href$="/providers"], a[href$="/team"]'];
   const scope = ['Choose one owner', 'Give one person the decision and a second person the test. Name the revision, what must stay the same and when to stop. Check whether dispatch is held.', '#scope, #organization, a[href$="/team"], a[href$="/missions"]'];
 
+  if (find('[data-edits]')) add('Edit a recording', [
+    ['Choose a take', 'Pin a video from the Library. Choose its frame rate and mark the part to keep. End means the first frame after your selection.', '[name=main], .ed-card a'],
+    ['Listen for a reason', 'Play a line once. Remove a repeated word, then switch to Original. Check that the speaker still means the same thing.', '[data-words]'],
+    ['Bring in a second picture', 'Align a screen recording to the same clap or click. Choose a range and try Screen + presenter. The original voice stays in time.', '[data-stems]'],
+    ['Compare versions', 'Render two saved versions. Switch between them at a familiar action and listen again. Start a film cut when the timing works.', '.ed-save, #print']]);
   if (find('[data-references]')) add('Match shot references', [
     ['Start with one action', 'Give the shot a visible change. Try “The lamp flickers as the pilot lands.” A saved camera path supplies the shape and timing.', '[name=action]'],
     ['Separate the jobs', 'Try a location and a prop. Choose a file for each, then say what it controls. A camera guide can set the timing without dictating the finished look.', '[data-add]'],

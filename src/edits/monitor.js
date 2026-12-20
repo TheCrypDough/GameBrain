@@ -1,0 +1,175 @@
+import { clipAt,clockAt,sourceAt } from './timeline.mjs';
+
+const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+export function createMonitor(form,pins,{note,focusWord,duration}){
+  const q=s=>form.querySelector(s);
+  const tracks=Object.fromEntries([...form.querySelectorAll('[data-media]')].map(node=>[node.dataset.media,node]));
+  const {main}=tracks,play=q('[data-play]'),raw=q('[data-raw]'),time=q('[data-time]'),view=q('[data-view]');
+  const canvas=q('[data-bar]'),ctx=canvas.getContext('2d'),welcome=q('[data-welcome]');
+  const field=k=>form.elements.namedItem(k);
+  const fps=()=>Number(field('fps').value);
+  let edit,frame=0,timer=null,total=1,started=0;
+  function stop(){
+    if(timer!==null)cancelAnimationFrame(timer);
+    timer=null;
+    for(const node of Object.values(tracks))node.pause();
+    play.textContent=raw.checked?'Play source':'Play edit';
+  }
+  function load(){
+    stop();
+    for(const [key,node] of Object.entries(tracks)){
+      const pin=pins.find(f=>f.id===field(key).value);
+      if((node.getAttribute('src')||undefined)===pin?.url)continue;
+      if(pin)node.src=pin.url;else node.removeAttribute('src');
+      node.load();
+      if(key==='main'){
+        welcome.hidden=!!pin;
+        frame=0;
+      }
+    }
+  }
+  function draw(){
+    const {width:w,height:h}=canvas;
+    ctx.clearRect(0,0,w,h);
+    const x=f=>Math.round(f/total*w);
+    function line(a,b,color,y=0,height=h){
+      ctx.fillStyle=color;
+      ctx.fillRect(x(a),y,Math.max(1,x(b)-x(a)),height);
+    }
+    if(edit){
+      line(edit.plan.from,edit.plan.to,'#f3a781');
+      for(const c of edit.clips){
+        line(c.start,c.end,c.source==='main'?'#9dedd8':'#b2b3ff');
+        if(c.source==='pip')line(c.start,c.end,'#9dedd8',h*.65,h*.35);
+        if(c.muted)line(c.start,c.end,'#ffdf86',0,h*.4);
+        ctx.fillStyle='#16212b';ctx.fillRect(x(c.start),0,2,h);
+      }
+    }
+    ctx.fillStyle='#000';ctx.fillRect(x(frame)-5,0,10,h);
+    ctx.fillStyle='#fff';ctx.fillRect(x(frame)-2,0,4,h);
+  }
+  function sync(key,at,gain,playing){
+    const node=tracks[key];
+    if(!node.hasAttribute('src'))return;
+    const needed=at>=0&&(!Number.isFinite(node.duration)||at<node.duration);
+    const target=Math.max(0,at);
+    node.muted=!gain||!needed;
+    node.volume=clamp(gain/100,0,1);
+    if(node.readyState&&Math.abs(node.currentTime-target)>(playing?.08:.005))node.currentTime=target;
+    if(playing&&needed&&node.paused)node.play().catch(()=>{
+      if(key==='main'&&timer!==null){
+        stop();note('Preview is unavailable for this format in your browser. You can still save and render.',true);
+      }
+    });
+    if(!needed||!playing)node.pause();
+  }
+  function show(at,playing=false){
+    frame=clamp(Math.round(at),0,total-1);
+    time.value=String(frame);
+    const seconds=frame/fps(),plan=edit?.plan,part=edit&&clipAt(edit,frame);
+    const original=!part||raw.checked;
+    const layer=original?'main':part.source;
+    view.dataset.display=layer;
+    view.dataset.format=field('format').value;
+    const dest=edit?clockAt(edit,frame):null;
+    q('[data-clock]').textContent='Source '+frame+'  ·  '+seconds.toFixed(2)+'s';
+    q('[data-kept]').textContent=dest!==null?'Edit '+dest+' / '+edit.length:edit?'Outside cut':'';
+    const voice=original?100:part.muted?0:plan.micGain;
+    sync('main',seconds,original||!plan.mic?voice:0,playing);
+    sync('screen',seconds+(plan?.screenOffset??0)/fps(),0,playing&&layer!=='main');
+    sync('mic',seconds+(plan?.micOffset??0)/fps(),original?0:voice,playing&&!original);
+    sync('bed',seconds+(plan?.bedOffset??0)/fps(),original?0:plan.bedGain,playing&&!original);
+    focusWord(frame,raw.checked);
+    draw();
+  }
+  function seek(n){stop();show(n)}
+  function tick(){
+    const n=Math.floor((performance.now()-started)*fps()/1000);
+    const length=raw.checked?total:edit.length;
+    if(n>=length){seek(raw.checked?total-1:sourceAt(edit,length-1));return}
+    const next=raw.checked?n:sourceAt(edit,n);
+    if(next!==frame)show(next,true);
+    timer=requestAnimationFrame(tick);
+  }
+  function playHere(){
+    if(timer!==null)return stop();
+    if(!main.hasAttribute('src')||(!raw.checked&&!edit))return note('Choose a primary recording and check the frame range.',true);
+    for(const movie of document.querySelectorAll('.ed-players video'))movie.pause();
+    let n=raw.checked?frame:clockAt(edit,frame)??edit.clips.find(c=>c.start>=frame)?.dest??0;
+    if(n>=(raw.checked?total:edit.length)-1)n=0;
+    started=performance.now()-1000*n/fps();
+    show(raw.checked?n:sourceAt(edit,n),true);
+    play.textContent='Pause';
+    timer=requestAnimationFrame(tick);
+  }
+  play.onclick=playHere;
+  time.oninput=()=>seek(Number(time.value));
+  raw.onchange=()=>seek(frame);
+  canvas.onclick=e=>seek(e.offsetX/canvas.getBoundingClientRect().width*total);
+  q('[data-back]').onclick=()=>seek(frame-1);
+  q('[data-next]').onclick=()=>seek(frame+1);
+  main.onloadedmetadata=()=>duration();
+  main.onerror=()=>{if(main.hasAttribute('src'))note('This browser could not open the primary recording. Check it in the Library.',true)};
+  for(const node of Object.values(tracks))node.addEventListener('loadeddata',()=>{if(timer===null)show(frame)});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+  function size(){
+    return Number.isFinite(main.duration)?Math.min(3600*fps(),Math.max(1,Math.floor(main.duration*fps()+.01))):null;
+  }
+  function update(next){
+    stop();
+    edit=next;
+    total=Math.max(1,size()??edit?.plan.to??(Number(field('to').value)||1));
+    time.max=String(total-1);
+    show(frame);
+  }
+  return {stop,seek,load,update,size,get position(){return frame}};
+}
+
+// Match the source instant. Do not pretend different cuts always share it.
+export function compare(container,before,current,stop){
+  if(!before)return;
+  const movies=[...container.querySelectorAll('.ed-players video')];
+  const edits=[before,current],fps=current.plan.fps;
+  const msg=container.querySelector('[data-note]'),loop=container.querySelector('[data-loop]');
+  let last=0,anchor=0,begin=0;
+  function pause(){
+    for(const movie of movies)movie.pause();
+  }
+  function reset(index){
+    const frame=clamp(Math.floor(movies[index].currentTime*fps+.001),0,edits[index].length-1);
+    begin=frame/fps;
+    anchor=sourceAt(edits[index],frame);
+  }
+  for(const [index,movie] of movies.entries()){
+    movie.onplay=()=>{
+      stop();
+      movies[1-index].pause();
+      last=index;
+      if(!loop.checked)reset(index);
+    };
+    movie.onseeked=()=>{if(movie.paused){last=index;reset(index)}};
+    movie.ontimeupdate=()=>{
+      if(loop.checked&&!movie.paused&&movie.currentTime>=begin+3)movie.currentTime=begin;
+    };
+    movie.onended=()=>{
+      if(loop.checked){
+        movie.currentTime=begin;
+        movie.play().catch(()=>{msg.textContent='Start playback with the video controls.'});
+      }
+    };
+  }
+  loop.onchange=()=>reset(last);
+  function switchTo(index){
+    if(!loop.checked)reset(last);
+    pause();
+    const frame=clockAt(edits[index],anchor);
+    if(frame===null){msg.textContent='Source frame '+anchor+' is absent in this version. Choose another moment.';return}
+    msg.textContent='Source frame '+anchor+' · Edit frame '+frame;
+    last=index;
+    begin=frame/fps;
+    movies[index].currentTime=begin;
+    movies[index].play().catch(()=>{msg.textContent='Use the player controls to start this version.'});
+  }
+  container.querySelector('[data-a]').onclick=()=>switchTo(0);
+  container.querySelector('[data-b]').onclick=()=>switchTo(1);
+}

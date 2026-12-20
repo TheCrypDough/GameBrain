@@ -107,10 +107,13 @@ import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
 import { moveRoute } from './moves/route.mjs';
 import { referenceRoute } from './references/route.mjs';
+import { serveRecordingEdit } from './edits/route.mjs';
+import { editReview } from './edits/review.mjs';
+import { createRecordingEditor } from './edits/render.mjs';
 import { referenceReview } from './references/review.mjs';
 import { cameraReview, checkedFrame } from './moves/review.mjs';
 import { createMoveExporter } from './moves/export.mjs';
-import { cameraMovesPage,shotReferencesPage } from './studio-pages.mjs';
+import { cameraMovesPage,shotReferencesPage,editRecordingsPage } from './studio-pages.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
@@ -236,6 +239,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./moves/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./references/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./team-room.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./screen-practice.css', import.meta.url), 'utf8') + '\n' +
@@ -254,6 +258,7 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
+  'edits/editor.js','edits/timeline.mjs','edits/monitor.js',
   'sound-audition.js', 'film-sound-editor.js', 'sound-room.js', 'listening-room.js', 'icon-workshop.js', 'voice-audition.js', 'shot-playback.js', 'research-excerpts.js', 'research-frames.js', 'reply-decision.js', 'story-bible.js', 'effect-players.js', 'provider-limits.js'].map(async file =>
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
@@ -297,6 +302,7 @@ const studioModules = new Map([
 const uuid = '[a-f0-9-]{36}';
 const cameraMoveRoute = new RegExp(`^/studio/projects/(${uuid})/content/moves(?:/(${uuid})(?:/(share|remove|reuse|pin|path[.]json))?)?$`);
 const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
+const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recordings(?:/(?:(words)|(${uuid})(?:/(render|package|cut|candidates|decide))?))?$`);
 const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
 const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/scene-discussion$`);
@@ -886,7 +892,7 @@ function canConveneDesktopStartup(runner, scope) {
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(),
-  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter }) {
+  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -1846,6 +1852,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return;
         }
         const storyChange = path.match(storyChangeRoute);
+        const recordingEditMatch = path.match(editRecordingRoute);
+        if (recordingEditMatch) {
+          back='/studio/projects/'+recordingEditMatch[1]+'/content/recordings';
+          return await serveRecordingEdit(recordingEditMatch,{store,libraryFiles,request,response,query:url.searchParams,formData,redirect,page,
+            recordingEditor,render:editRecordingsPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id) throw new StudioError('Sign in again.',401);
+            }});
+        }
         const references = path.match(shotReferenceRoute);
         if (references) {
           back='/studio/projects/'+references[1]+'/content/references';
@@ -2528,6 +2542,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const [, projectId, operation] = canvasTarget;
           const project = store.project(projectId);
           let cameraFrame,referenceFrame;
+          if(url.searchParams.has('recordingEdit')){
+            if(method!=='GET'||operation||url.searchParams.size!==1)
+              throw new StudioError('Review one recording edit at a time.');
+            referenceFrame=editReview(store.library.edits.open(projectId,url.searchParams.get('recordingEdit')),project.media==='game');
+          }
           if(url.searchParams.has('referenceSet')){
             if(method!=='GET'||operation||url.searchParams.size!==1)
               throw new StudioError('Review one reference set at a time.');
@@ -2728,7 +2747,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'POST' && !operation) {
             const fields = await formData(request);
             let camera;
-            const { referenceSet }=fields;
+            const { referenceSet, recordingEdit }=fields;
+            if(recordingEdit!==undefined){
+              if(!studioId.test(recordingEdit)||['referenceSet','cameraMove','cameraFrame','crewKey','checkInTask','revisionId','source','clipId','positionMs','standalone','route','manifest']
+                  .some(key=>fields[key]!==undefined))throw new StudioError('Choose one recording for your question.');
+              store.library.edits.open(projectId,recordingEdit);
+            }
             if(referenceSet!==undefined){
               if(!studioId.test(referenceSet)||['cameraMove','cameraFrame','crewKey','checkInTask','revisionId','source','clipId','positionMs','standalone','route','manifest']
                   .some(key=>fields[key]!==undefined))throw new StudioError('Choose one reference set for your question.');
@@ -2788,7 +2812,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
             if (fields.suggestCrew !== undefined && (fields.suggestCrew !== 'yes' || fields.askTeam !== 'yes' ||
                 fields['role-project-lead'] !== 'yes' || Object.keys(fields).some(name=>![
-                  'id','brief','askTeam','suggestCrew','role-project-lead','model-project-lead','scopeId','revisionId','source','clipId','positionMs','cameraMove','cameraFrame','referenceSet'
+                  'id','brief','askTeam','suggestCrew','role-project-lead','model-project-lead','scopeId','revisionId','source','clipId','positionMs','cameraMove','cameraFrame','referenceSet','recordingEdit'
                 ].includes(name)))) {
               throw new StudioError('Ask the Project Lead to suggest a crew for this brief.');
             }
@@ -2801,7 +2825,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                   (!fields.revisionId && (fields.source || fields.clipId || fields.positionMs))) {
                 throw new StudioError('Choose a team question or a new brief.');
               }
-              const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo, camera, referenceSet,
+              const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo, camera, referenceSet, recordingEdit,
                 teamReceipt: reviewedTeam(fields),
                 question: fields.brief, requestId: fields.id, view: fields.revisionId ? fields : undefined,
                 suggestCrew: fields.suggestCrew === 'yes', handoffLead: fields.handoffLead, watchPlay: fields.watchPlay && {
@@ -2814,7 +2838,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `${back}/missions/${question.id}`);
             }
             const standalone = project.media === 'game' && fields.standalone === 'yes';
-            const id = store.postBrief(projectId, fields, !standalone && fields.revisionId ? fields : undefined, undefined, {camera,referenceSet});
+            const id = store.postBrief(projectId, fields, !standalone && fields.revisionId ? fields : undefined, undefined, {camera,referenceSet,recordingEdit});
             if (request.headers.accept === 'application/json') {
               const revise = !standalone && fields.revisionId && project.media === 'game' && ['web', 'clip'].includes(fields.source) &&
                 editablePrototype(store.revisionWebBuild(projectId, fields.revisionId, { optional: true })?.build);
@@ -9090,6 +9114,7 @@ async function start() {
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles,
+    recordingEditor:createRecordingEditor({libraryFiles,encode:!!ffmpeg,speech:localSpeechModel(),scratchRoot:join(directory,'render-work')}),
     moveExporter:createMoveExporter({executable:process.env.GAMEBRAIN_BLENDER,encode:!!ffmpeg,
       scratchRoot:join(directory,'render-work'),libraryFiles}),
     dictationModel: localSpeechModel(),

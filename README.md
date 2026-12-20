@@ -26,6 +26,8 @@ Return to **Idea and team** to [follow a plan into production](docs/first-releas
 
 Try **Content Studio → [Camera moves](docs/first-release.md#camera-moves)** in a game or film. Rehearse a shot, bring an exact frame to the team on Canvas and reuse the movement in a different project. A configured host can keep the editable Blender scene and matching silent guide together in the Library.
 
+Use [Edit recordings](docs/first-release.md#edit-recordings) to cut a take by its words, line up a second screen with a presenter, mix sound, compare versions or save three short edits from the same recording.
+
 Open [Shot references](docs/first-release.md#shot-references) from a storyboard, camera move or Content Studio. Give each file a job, review the order with the crew and keep the approved originals with their direction and credits in a private ZIP.
 
 To turn a saved boat game, flight course or illustrated choice story into a Windows or Linux download, open **Build a desktop game** in the [private player](docs/first-release.md#build-a-desktop-game). The Godot worker builds it on the Studio host. A separate tester launches the package before you review the new private revision.
