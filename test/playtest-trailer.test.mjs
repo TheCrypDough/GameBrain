@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash, randomUUID } from 'node:crypto';
-import { openStudio } from '../src/studio-store.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 import { webVtt } from '../src/captions.mjs';
 
 const project = { title: 'Low water', creator: 'Rescue club', media: 'game', description: 'Bring a light home.' };
@@ -17,6 +18,34 @@ function seed(store, who = project) {
   const r = store.addRevision(p, { label: 'Playtest', destination: 'external', url: 'https://example.test/boat', notes: 'Capture one rescue.' });
   return { p, r, root: '/studio/projects/' + p };
 }
+
+test('schema 130 upgrades once with the old recording available for a draft and no new publication', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'gb-trailer-'));
+  const path = join(dir, 'studio.sqlite');
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const original = openStudio(path);
+  const { p, r } = seed(original);
+  const { versionId } = original.library.saveGameplayFootage(p, r, video(), { inputSha256: digest(randomUUID()), durationSeconds: 3 });
+  original.close();
+  const legacy = new DatabaseSync(path);
+  try { legacy.exec('DROP TABLE playtest_trailer; PRAGMA user_version=130;'); }
+  finally { legacy.close(); }
+  const current = openStudio(path);
+  let id;
+  try {
+    assert.equal(current.latestRevision(p).id, r);
+    assert.equal(current.catalog().length, 0);
+    id = current.trailers.save(p, versionId, draft);
+  } finally { current.close(); }
+  const check = new DatabaseSync(path, { readOnly: true });
+  try {
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally { check.close(); }
+  const later = openStudio(path);
+  try { assert.equal(later.trailers.save(p, versionId, draft), id); }
+  finally { later.close(); }
+});
 
 test('one immutable cut list per recording, exact sources and frames, timed text and a separate private render', t => {
   const store = openStudio(':memory:');

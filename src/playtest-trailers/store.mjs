@@ -10,7 +10,8 @@ export const trailerSchema = `
     body TEXT NOT NULL CHECK(json_valid(body)), digest TEXT NOT NULL, created TEXT NOT NULL,
     output TEXT UNIQUE REFERENCES library_version(id), output_digest TEXT,
     UNIQUE(project_id, source_id, digest)
-  ) STRICT;`;
+  ) STRICT;
+  PRAGMA user_version=131;`;
 const stamp = body => createHash('sha256').update(body).digest('hex');
 const stale = () => new StudioError('Reopen the reviewed trailer plan.', 409);
 const pin = ({ version_id, asset_id, title, label, filename, size, sha256 }) =>
