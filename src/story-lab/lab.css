@@ -53,3 +53,18 @@
   .sl .sl-intro { font-size:.9rem }
   .sl nav { font-size:.92rem }
 }
+
+.sl [data-film-output] video { display:block; width:100%; aspect-ratio:16/9; background:#080e13; border-radius:.55rem }
+.sl #film { margin-top:1.25rem; padding-top:1rem; scroll-margin-top:12px; border-top:1px solid var(--rule) }
+.sl .sl-seek { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.4rem }
+.sl .sl-seek button { display:flex; flex-direction:column; justify-content:center; align-items:center; gap:.2rem; min-height:54px; line-height:1.4; padding:.28rem .5rem }
+.sl .sl-seek small { color:#bad8d8; display:block; font:.81rem/1.3 var(--mono) }
+.sl [data-film-progress] progress { width:100%; height:.8rem; accent-color:var(--sea); margin-top:.8rem }
+.sl .sl-receipt { margin-top:1rem }
+.sl .sl-receipt code { white-space:normal; word-break:break-all }
+.sl .sl-seek button[aria-pressed=true] { color:#ffde9d; border-color:#e1b165; background:#372e23 }
+.sl [data-quote] { padding-left:.8rem; border-left:2px solid var(--sea); font-size:1rem }
+.sl [data-quote] span { display:block; color:var(--sea) }
+@media(max-width:680px){
+  .sl .sl-seek { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}

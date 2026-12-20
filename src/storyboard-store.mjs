@@ -147,6 +147,20 @@ export function createStoryboardStore(db, write, project, projectBrief, rehearsa
       save(id,1,content);
       return id;
     },
+    placeStoryFilm(projectId,id,versionId,trims){
+      if(!db.isTransaction)throw new Error('Attach the film with its take.');
+      const board=get(projectId,id);
+      const video=mediaVersion(projectId,versionId,videos,'film');
+      if(!video||board.version!==1||board.shots.length!==4||trims.length!==4||board.shots.some(s=>s.video))
+        throw new StudioError('Keep the current board edits. Use the new film in the recording editor.',409);
+      for(const [i,{start,end}] of trims.entries()){
+        if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||end-start<100||start!==(trims[i-1]?.end??0))
+          throw new StudioError('A shot needs at least 0.1 seconds for the editor.',409);
+        board.shots[i].video={...video,start,end};
+      }
+      const {version,saved_at,id:boardId,...content}=board;
+      return save(boardId,version+1,content);
+    },
     // Called from the transaction that also records the private origin.
     // Edit only the chosen placement. Preserve its pinned media and timing.
     changePicture(projectId,id,expected,shotId,text) {

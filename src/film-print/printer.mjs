@@ -1,0 +1,113 @@
+import {mkdir,mkdtemp,readFile,rm} from 'node:fs/promises';
+import {statSync} from 'node:fs';
+import {isAbsolute,join} from 'node:path';
+import {StudioError} from '../studio-fields.mjs';
+import {filmScore,filmStamp} from '../story-lab/film.mjs';
+import {encode} from './encode.mjs';
+
+// Never open Studio or run project code. An empty browser profile receives
+// only these installed modules and a plain description of the filmed route.
+const three=new URL(import.meta.resolve('three'));
+const files=new Map([
+  ['/frame.mjs',new URL('../story-lab/film-frame.mjs',import.meta.url)],
+  ['/coast.mjs',new URL('../story-lab/coast.mjs',import.meta.url)],
+  ['/room.mjs',new URL('../story-lab/room.mjs',import.meta.url)],
+  ['/vendor/three.module.js',three],
+  ['/vendor/three.core.js',new URL('three.core.js',three)]
+]);
+const origin='https://studio.invalid';
+function checkBrowserEnvironment(){
+  const names=/^(?:HOME|USERPROFILE|USER|LOGNAME|TMPDIR|TEMP|TMP|PATH|SystemDrive|SystemRoot|ComSpec|LOCALAPPDATA|APPDATA|ProgramFiles|ProgramData|WINDIR|XDG_RUNTIME_DIR|LANG|LC_ALL|DISPLAY|WAYLAND_DISPLAY)$/i;
+  return Object.fromEntries(Object.entries(process.env).filter(([k])=>names.test(k)));
+}
+async function pageFor(browser,plan){
+  const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1,offline:true,serviceWorkers:'block'});
+  await page.route('**/*',async route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!==origin||url.search)return route.abort();
+    if(url.pathname==='/')return route.fulfill({contentType:'text/html',
+      headers:{'Content-Security-Policy':"default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'"},
+      body:'<!doctype html><meta charset="utf-8"><body></body>'});
+    const file=files.get(url.pathname);
+    if(!file)return route.abort();
+    return route.fulfill({contentType:'text/javascript',body:await readFile(file)});
+  });
+  await page.goto(origin+'/',{timeout:10000});
+  await page.evaluate(async plan=>{
+    const {setup}=await import('/frame.mjs');
+    const picture=setup(plan);
+    window.studioFrame=n=>picture(n).toDataURL('image/jpeg',.94).split(',')[1];
+  },plan);
+  return page;
+}
+
+// Prefer the configured browser. The isolated tour can use an ordinary
+// system installation without inheriting a personal profile or executable.
+export function filmBrowser(){
+  const selected=process.env.GAMEBRAIN_BROWSER_EXECUTABLE;
+  const standard=process.platform==='win32'?[
+    'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+  ]:process.platform==='darwin'?['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']:
+    ['/usr/bin/chromium','/usr/bin/google-chrome-stable','/usr/bin/google-chrome'];
+  try{
+    import.meta.resolve('playwright-core');
+    return (selected?[selected]:standard).find(path=>isAbsolute(path)&&statSync(path,{throwIfNoEntry:false})?.isFile());
+  }catch{return undefined}
+}
+
+export function createFilmPrinter({scratchRoot,enabled,browser,
+  executable=process.env.GAMEBRAIN_FFMPEG??'ffmpeg',probe=process.env.GAMEBRAIN_FFPROBE??'ffprobe'}){
+  let current;
+  const ready=!!(enabled&&scratchRoot&&browser&&isAbsolute(browser));
+  return {
+    ready,
+    progress(key){
+      return current?.key===key?{done:current.done,total:current.total}:null;
+    },
+    async print({key,plan,check,save}){
+      if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
+      if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
+      const {frames,fps,branch}=plan;
+      if(!Number.isInteger(frames)||frames<1||frames>2160||fps!==24)throw new StudioError('Check the film timing.');
+      current={key,done:0,total:frames};
+      const start=performance.now(),budget=60000+frames*180;
+      let work,output,runtime;
+      try{
+        check();
+        await mkdir(scratchRoot,{recursive:true,mode:0o700});
+        work=await mkdtemp(join(scratchRoot,'film-'));
+        const {chromium}=await import('playwright-core');
+        const engine=await chromium.launch({executablePath:browser,chromiumSandbox:true,timeout:15000,env:checkBrowserEnvironment()});
+        const stop=setTimeout(()=>engine.close().catch(()=>{}),budget);
+        try{
+          runtime='Chromium '+engine.version().replace(/[^0-9.]/g,'').slice(0,28);
+          const page=await pageFor(engine,plan);
+          check();
+          async function* stream(){
+            for(let i=0;i<frames;i++){
+              if(i%12===0)check();
+              const jpeg=await page.evaluate(n=>window.studioFrame(n),i);
+              if(!jpeg||jpeg.length>4096000)throw Error('Frame size');
+              yield Buffer.from(jpeg,'base64');
+              current.done=i+1;
+            }
+          }
+          output=await encode({work,executable,probe,frames,fps,pcm:filmScore(plan),stream:stream(),timeout:budget});
+        }finally{
+          clearTimeout(stop);
+          await engine.close();
+        }
+        check();
+        const report={version:1,status:'verified',closed:true,runtime,budget,
+          elapsed:Math.ceil(performance.now()-start),stamp:filmStamp(plan),frames,fps,branch,bytes:output.bytes};
+        return await save({path:output.path,filename:'story-film.mp4'},report);
+      }catch(error){
+        if(error instanceof StudioError)throw error;
+        throw new StudioError('The film could not finish. Check local Chromium, WebGL and FFmpeg with H.264 and AAC. The saved take is unchanged.',409);
+      }finally{
+        try{if(work)await rm(work,{recursive:true,force:true,maxRetries:3})}finally{current=null}
+      }
+    }
+  };
+}

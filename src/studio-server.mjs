@@ -118,6 +118,7 @@ import { playerModules } from './harbor/pack.mjs';
 import { harborPage } from './studio-pages.mjs';
 import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
+import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
 import { createSheetWorker } from './frames/render.mjs';
 import { createTour } from './first-session.mjs';
 import { frameSheetPage, productionPage } from './studio-pages.mjs';
@@ -914,7 +915,7 @@ function canConveneDesktopStartup(runner, scope) {
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(),
-  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, sheetWorker, tour = false }) {
+  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, sheetWorker, filmPrinter, tour = false }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
   }
@@ -1890,7 +1891,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(labMatch){
           back='/studio/projects/'+labMatch[1]+'/story-lab';
           return await serveStoryLab(labMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
-            render:storyLabPage,check(){
+            filmPrinter,libraryFiles,render:storyLabPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
@@ -9192,6 +9193,7 @@ export async function startStudio({ tour = false } = {}) {
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, tour,
     recordingEditor:createRecordingEditor({libraryFiles,encode:!!ffmpeg,speech:localSpeechModel(),scratchRoot:join(directory,'render-work')}),
+    filmPrinter:createFilmPrinter({enabled:!!ffmpeg,browser:ffmpeg&&filmBrowser(),scratchRoot:join(directory,'render-work')}),
     sheetWorker:createSheetWorker({libraryFiles,encode:!!ffmpeg,scratchRoot:join(directory,'render-work')}),
     moveExporter:createMoveExporter({executable:process.env.GAMEBRAIN_BLENDER,encode:!!ffmpeg,
       scratchRoot:join(directory,'render-work'),libraryFiles}),

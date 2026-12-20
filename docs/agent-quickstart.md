@@ -31,6 +31,8 @@ npm run tour
 
 Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media` instead for the four-shot editing exercise. A working H.264 encoder is required for extraction. If the tools are missing, the tour opens the sprite exercise. The regular game and playable film work without these media tools. Use a WebGL 2 browser with hardware acceleration.
 
+For a movie file from **The night signal**, use media mode with a local Chromium browser and H.264 and AAC encoders. Save a proposal and review the two outcomes. After you approve the take, **Render film to Library** makes a 720p MP4 on the Studio host. Try **Reaction** and **Payoff** under the movie, then take the four shots to the storyboard. [Film render requirements and controls](first-release.md#render-the-film).
+
 Open the address printed by Studio on this computer. Choose **Studio** and enter the key shown in that terminal. Leave the terminal running. Keep the key out of chat, screenshots and Git. A remote agent’s loopback address belongs to its own machine. Run the tour on the computer where you want to use it.
 
 | Try | What to do | What to look for |

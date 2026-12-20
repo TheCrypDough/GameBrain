@@ -33,10 +33,14 @@ export function player(root){
       shown.control?'Time is stopped. Both choices are available.':shown.ended?'End of scene · '+p[state.branch]:
       state.branch?'What changed · '+state.value:mode==='film'?'Film · The chosen cut runs straight through.':'Play · Watch for the clue or skip to the decision.');
     if(shown.stage!==last){
-      if(mode)sound.cue(shown.stage,state.branch);
+      if(mode){
+        const spans={opening:p.reveal,reveal:p.handoff-p.reveal,choice:60,reaction:p.reaction,payoff:p.payoff};
+        sound.cue(shown.stage,state.branch,p.style==='door',spans[shown.stage]/fps);
+      }
       if(shown.control)select[0].focus({preventScroll:true});
       last=shown.stage;
     }
+    if(!mode||shown.ended)sound.hush();
     const visual=state.frame<endFrame(p)?state.frame:endFrame(p)-1;
     stage?.draw({frame:visual,scene:p,view:shown.stage,branch:state.branch,reduced});
     box.dataset.beat=shown.stage;
@@ -48,6 +52,7 @@ export function player(root){
     if(running)timer=requestAnimationFrame(loop);
   }
   function resume(){
+    sound.pause(false);
     cancelAnimationFrame(timer);
     offset=state.frame;
     started=performance.now();
@@ -72,7 +77,7 @@ export function player(root){
     button.onclick=()=>start(button.dataset.begin);
     button.disabled=false;
   }
-  pause.onclick=()=>running?hold():resume();
+  pause.onclick=()=>{if(running){hold();sound.pause(true)}else resume()};
   pass.onclick=()=>{state=skip(p,state);hold()};
   next.onclick=()=>{
     const target=[p.reveal,p.handoff,p.handoff+p.reaction,endFrame(p)].find(f=>f>state.frame);
@@ -86,7 +91,7 @@ export function player(root){
     resume();
     pause.focus({preventScroll:true});
   };
-  document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)hold()});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running)hold();sound.pause(true)}});
   new ResizeObserver(()=>{if(p&&!running)paint()}).observe(box);
   return {
     setup(scene){

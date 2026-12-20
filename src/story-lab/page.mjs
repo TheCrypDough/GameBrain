@@ -1,3 +1,4 @@
+import {filmPlan} from './film.mjs';
 import {publicScene,sceneExample,sceneFields,rubric,storyShots} from './scene.mjs';
 
 const statuses={'source-changed':'Review the source',draft:'Proposal',approved:'Author approved',revise:'Revision requested'};
@@ -120,6 +121,52 @@ function evidence({take},e){
   </section>`;
 }
 
+function movie(view,e,proof,available){
+  const {take:t,base,project,canPrint,canPlace}=view;
+  const url=base+'/'+t.id,print=t.print;
+  if(!available&&!print)return '';
+  const root='/studio/projects/'+project.id;
+  const film=filmPlan(t.scene);
+  const duration=(film.frames/film.fps).toFixed(2);
+  const current=print&&available&&print.review===t.reviews[0].id;
+  const file=print&&`/studio/library/assets/${print.assetId}/versions/${print.versionId}`;
+  const labels=['Opening','Clue','Reaction','Payoff'];
+  const reel=print?`<div data-film-output>
+    <p>${current?'Film from this review':'Earlier approved render'} · ${film.frames} frames · ${duration} s</p>
+    <video controls playsinline preload="metadata" src="${file}/preview" aria-label="Rendered film"></video>
+    <div class="sl-actions sl-seek" aria-label="Review a cut">
+      ${film.shots.map(({start,end},i)=>`<button class="quiet" type="button" data-film-frame="${start}" disabled>${labels[i]}<small>F${start}–${end-1}</small></button>`).join('')}
+    </div>
+    ${film.shots.map(({start,line,clue})=>`<p hidden data-quote="${start}">${e(line)}${clue?`<span>${e(clue)}</span>`:''}</p>`).join('')}
+    <div class="sl-actions">
+      <a href="/studio/library/assets/${print.assetId}#version-${print.versionId}">Library version${print.pinned?'':' · Pin again'}</a>
+      ${current?`<a href="${file}/download">Download MP4</a>
+        <a href="${url}/captions">Download captions</a>
+        ${print.pinned?`<a href="${root}/content/recordings?source=${print.versionId}">Edit recording</a>`:''}`:''}
+    </div>
+    ${print.boardVersion?`<p><a href="${root}/content/storyboards/${t.board.id}/${print.boardVersion}">Open storyboard with footage</a></p>`:
+      current&&print.pinned?(canPlace?`<p>Keep the original storyboard. Make version 2 with the four filmed shots ready to edit.</p>
+        <form method="post" data-place-film action="${url}/place">${proof}<button class="action">Place four shots on storyboard</button></form>`:
+        `<p>${film.canPlace?'This board has its own edits. Edit the recording separately.':'Each storyboard shot needs at least three frames. The MP4 keeps your exact timing.'}</p>`):''}
+    <details class="sl-receipt"><summary>Render details</summary>
+      <p>Verified H.264 with AAC · 1280 × 720 · 24 fps · 48 kHz · ${(print.size/1048576).toFixed(2)} MiB</p>
+      <p>${e(print.report.runtime)} · ${(print.report.elapsed/1000).toFixed(1)} s to render · Session closed</p>
+      <p>Film plan SHA-256<br><code>${print.report.stamp}</code></p>
+      <p>MP4 SHA-256<br><code>${print.sha256}</code></p>
+    </details>
+  </div>`:'';
+  const create=canPrint?`<form method="post" data-print-film action="${url}/render">
+    ${proof}
+    <p>Make a ${duration} s film with the chosen ending, on-screen text and score. The Studio host renders it in private and pins one MP4 to this project. The lines appear as captions without a voice recording.</p>
+    <button class="action">Render film to Library</button>
+    <div hidden data-film-progress>
+      <progress value="0" max="${film.frames}" aria-label="Film frames"></progress>
+      <p role="status">Starting the local renderer. Keep this page open.</p>
+    </div>
+  </form>`:`<p>For an MP4, run Studio with local FFmpeg, ffprobe and Chromium on the host. The playable download works without them.</p>`;
+  return `<div id="film"><h3>Film cut</h3>${reel}${available&&!current?create:''}</div>`;
+}
+
 function authorize(view,e){
   const {take:t,base,project,next}=view;
   const url=base+'/'+t.id,prior=t.reviews[0],latest=t.id===t.latest;
@@ -153,6 +200,7 @@ function authorize(view,e){
         ${link||`<form method="post" action="${url}/board">${proof}<button class="quiet" data-board>Make storyboard</button></form>`}
         <form method="post" action="${url}/export">${proof}<button class="action" data-export>Download rehearsal</button></form>
       </div>`:link}
+    ${movie(view,e,proof,available)}
   </section>`;
 }
 

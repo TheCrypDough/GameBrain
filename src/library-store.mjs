@@ -417,6 +417,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     moves: cameraLibrary(db,write,project,saveVersion,pinVersion),
     edits: recordingEdits(db,write,project,saveVersion,pinVersion),
     sheets: frameSheets(db,write,project,saveVersion,pinVersion),
+    saveStoryFilm(projectId,title,version,file){
+      if(!db.isTransaction)throw new Error('Record the film and its approval together.');
+      if(file.kind!=='video'||file.preview!=='video/mp4')throw new StudioError('Check the private scene render.',409);
+      const pin=saveVersion(null,{title:title+' · Film',label:'Story lab · Take '+version,tool:'GameBrain · Local film render',
+        rights:'Private scene. Confirm text, artwork and music rights before release.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     list({ search = '', kind = '', page = 1 } = {}) {
       const offset = (page - 1) * pageSize;
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(offset)) throw new StudioError('Choose a valid Library page.');
