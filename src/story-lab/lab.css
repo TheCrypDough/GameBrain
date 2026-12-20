@@ -1,0 +1,55 @@
+.sl[data-lab] { margin:1.25rem 0 6rem; --sea:#9ee1cc }
+.sl nav { align-items:center; gap:0 1rem }
+.sl nav a { min-height:44px }
+.sl nav a:first-child { color:var(--sea) }
+.sl .sl-between,.sl .sl-actions { display:flex; align-items:center; gap:.5rem 1rem; flex-wrap:wrap }
+.sl .sl-between { justify-content:space-between; margin:.75rem 0 1rem }
+.sl .sl-between h1 { font-size:clamp(2.15rem,5vw,4rem); margin:.35rem 0 0; letter-spacing:-.055em; line-height:1.06 }
+.sl .sl-actions { margin:.8rem 0 }
+.sl .sl-actions a { min-height:44px; display:inline-flex; align-items:center }
+.sl .sl-tag { font:.82rem/1.35 var(--mono); text-transform:uppercase; letter-spacing:.075em; color:var(--sea) }
+.sl .sl-layout { display:grid; grid-template-columns:minmax(0,1.88fr) minmax(335px,1fr); gap:clamp(1rem,2.4vw,2rem); align-items:start; margin-top:1rem }
+.sl .sl-layout>* { min-width:0 }
+.sl .sl-editor,.sl .sl-info,.sl .sl-empty { background:var(--panel); padding:1.2rem; border:1px solid var(--rule); border-radius:12px }
+.sl .sl-empty { padding:3rem 1.5rem; font-size:1.4rem; color:var(--sea) }
+.sl .sl-info p,.sl .sl-editor p,.sl .sl-block p,.sl p.sl-intro { color:var(--muted); font-size:.96rem; line-height:1.56; margin:.5rem 0 1rem; max-width:70ch; white-space:pre-wrap }
+.sl .sl-info .sl-prose { color:var(--ink); font-family:Georgia,serif; font-size:1.19rem; line-height:1.63 }
+.sl .sl-layout .sl-quote { color:var(--sea); border-left:2px solid var(--sea); padding-left:.9rem; margin:.65rem 0 }
+.sl .sl-layout .sl-help { font-size:.85rem; margin-top:-.3rem }
+.sl .sl-layout .sl-issue:empty { display:none }
+.sl .sl-layout .sl-issue,.sl .sl-issue { color:var(--accent); margin:.7rem 0 }
+.sl .sl-block { padding:1.2rem 0; border-top:1px solid var(--rule); margin-top:1.6rem }
+.sl .sl-block h2 { font-size:1.6rem; margin-bottom:.35rem }
+.sl .sl-block h3 { margin:1rem 0 .4rem }
+.sl .sl-layout summary { color:var(--accent); padding:.73rem 0; min-height:46px; font-weight:600 }
+.sl .sl-layout details { border-top:1px solid var(--rule) }
+.sl .sl-layout details label { margin-top:.6rem }
+.sl .sl-layout fieldset { padding:.8rem; min-width:0; margin:1rem 0; border:1px solid var(--rule) }
+.sl .sl-layout legend { color:var(--sea) }
+.sl .sl-layout dt { font-size:.92rem; color:var(--sea) }
+.sl .sl-layout dd { margin:.3rem 0 .9rem; white-space:pre-line }
+.sl .sl-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem }
+.sl :is(textarea,input,select) { min-width:0; min-height:44px; font-size:1rem; font-weight:410; width:100%; line-height:1.45 }
+.sl .sl-layout textarea { field-sizing:content; min-height:4rem; max-height:44svh }
+.sl .sl-layout label { min-width:0; line-height:1.4 }
+.sl .sl-results>div { display:grid; grid-template-columns:5rem minmax(0,.8fr) minmax(0,1.35fr); gap:.8rem; padding:.78rem 0; border-top:1px solid var(--rule); font-size:.94rem }
+.sl .sl-results strong,.sl .sl-diff ins { color:var(--sea) }
+.sl .sl-diff { display:grid; gap:.45rem; padding:.85rem 0; border-top:1px solid var(--rule) }
+.sl .sl-diff del { color:#e9b8a5 }
+.sl .sl-layout li { padding:.3rem 0 }
+.sl .sl-block form label span { font-weight:400 }
+.sl [data-review] label:has(select) { display:grid; grid-template-columns:minmax(0,1fr) minmax(172px,32%); border-top:1px solid var(--rule); align-items:center; gap:.8rem; padding-top:.8rem }
+@media(max-width:920px){
+  .sl .sl-layout { grid-template-columns:minmax(0,1fr) }
+  .sl [data-theater] { max-width:100% }
+}
+@media(max-width:600px){
+  .sl .sl-editor,.sl .sl-info { padding:1rem }
+  .sl .sl-results>div { grid-template-columns:minmax(0,1fr); gap:.3rem }
+  .sl .sl-results>div:first-child { display:none }
+  .sl .sl-results span:last-child::before { content:'Later · '; color:var(--accent) }
+  .sl [data-review] label:has(select) { grid-template-columns:minmax(0,1fr) }
+  .sl .sl-between { gap:.1rem }
+  .sl .sl-intro { font-size:.9rem }
+  .sl nav { font-size:.92rem }
+}

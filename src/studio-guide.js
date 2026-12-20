@@ -72,6 +72,14 @@
     ['Direct the courier', 'Check the courier’s landing. With local media tools, review all four shots and make a film cut. The sprite exercise lets you change the poses.', '.tour-intro form[action$="/wick"] button'],
     ['Choose your crew', 'Find a designer to make one change and a tester to check it. In tour mode you direct the work. Automatic assignments stay off.', '.tour-intro a[href="#organization"]'],
     ['Pitch the whole idea', 'Describe your audience, the experience you want and where you want them to play or watch. Keep the big ambition in your brief.', '#idea-brief']]);
+  if (find('[data-lab] [data-scene-form]')) add('Write a playable scene', [
+    ['Pick a reason', 'Interview your character. Start with what they need, what they know and what they cannot bring themselves to say.', '[data-actor] summary'],
+    ['Keep a clue', 'Give the player a reason to hesitate. Write two different consequences, then decide which one belongs in the film.', '[name="clue"]'],
+    ['Try it both ways', 'Try changes, choose Play and skip the opening. Can you still decide what to do? Save a proposal to compare the results.', '[data-preview]']]);
+  else if (find('[data-lab]')) add('Follow the choice', [
+    ['Test the handoff', 'Watch the film, then play the scene twice. Skip the opening on your second play. Can you still spot the clue?', '[data-theater]:not([hidden]) [data-begin="play"], [data-edit], [data-changed]'],
+    ['Trace the result', 'Compare what changed in the world and what happened later. Ask the scene team for a second opinion on Canvas.', '[data-checks]'],
+    ['Keep the final say', 'Use Author review to decide what holds. Explain any exception. An approved take can become a storyboard or a playable download.', '#review']]);
   if (find('[data-harbor] [data-settings]')) add('Make a shared world', [
     ['Choose the light', 'Choose a starting challenge. Map number changes the shore. Light changes the mood. Try the same map at dusk and midnight.', '[data-blueprint]'],
     ['Test one change', 'Seven moves rewards a perfect solo trip. Ten gives two boats room to make a mistake. Save a version before sailing.', '[name="tide"]'],

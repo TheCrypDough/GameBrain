@@ -96,6 +96,8 @@ function card(base,path,model,fact) {
     ${origin?`<p><a href="${path}?v=${e(origin.version)}#fact-${e(origin.id)}">Original fact · Bible v${e(origin.version)}</a></p>`:''}
     ${live&&!stale&&newer?`<p><a href="${path}/carry/${e(fact.id)}">Compare with the latest shot</a></p>`:''}
     ${stale ? `<p><strong>${live?'Needs review':'Source later revised'}</strong> · <a href="${source(base,stale)}">Read the revision</a></p>` : ''}
+    ${live&&!stale&&fact.medium==='both'&&fact.place.kind==='project'?`<p><a href="${base}/story-lab/new?fact=${e(fact.id)}.${fact.version}">Write a scene from this fact</a></p>`:''}
+    ${live?(model.scenes?.get(fact.id+'.'+fact.version)||[]).map(t=>`<p><a href="${base}/story-lab/${e(t.id)}">${e(t.title)} · Take ${t.version}</a> · ${stale?'Source changed':t.decision==='approve'?'Approved':t.decision==='revise'?'Changes requested':'Proposal'}</p>`).join(''):''}
     <div class="row fact-tools"><a href="${source(base,fact.decision)}">Source decision</a>
       ${live&&!stale?`<a href="${path}/check?medium=${fact.medium==='both'?(model.project.media==='game'?'play':'film'):fact.medium}&amp;target=${encodeURIComponent(storyTarget(fact.place))}">Check here</a>
         <a href="${path}?edit=${e(fact.id)}#choose">Change scope</a>`:''}
@@ -117,6 +119,7 @@ export function storyBiblePage(model) {
     <h1>Story bible</h1>
     <p>Choose what must stay true across scenes, shots and player choices.</p></div>
     <nav class="row" aria-label="Story bible">
+      <a href="${base}/story-lab">Story lab</a>
       ${current?`<a href="#choose">${model.selected?'Edit scope':'Add a fact'}</a>`:`<a href="${path}">Current version · ${latest}</a>`}
       ${current && arranged.length?`<a href="${path}/check">Check continuity</a>`:''}
       <a href="${base}/decisions">Project decisions</a>

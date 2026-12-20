@@ -1,5 +1,6 @@
 import { StudioError } from './studio-fields.mjs';
 import { productionReview } from './production/review.mjs';
+import { beatReview } from './story-lab/review.mjs';
 import { harborReview } from './harbor/review.mjs';
 import { sheetReview } from './frames/review.mjs';
 
@@ -18,6 +19,11 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  beat:{
+    label:'Story lab',
+    reference:'SELECT version FROM beat_take WHERE project_id=? AND id=?',
+    view:(store,project,id)=>beatReview(store.storyLab.open(project,id))
+  },
   voyage:{
     label:'Shared world',
     reference:`SELECT w.version FROM harbor_world w JOIN harbor_round r ON r.world_id=w.id
