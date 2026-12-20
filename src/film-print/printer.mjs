@@ -4,6 +4,7 @@ import {isAbsolute,join} from 'node:path';
 import {StudioError} from '../studio-fields.mjs';
 import {filmScore,filmStamp} from '../story-lab/film.mjs';
 import {encode} from './encode.mjs';
+import {printMotion} from '../motion/printer.mjs';
 
 // Never open Studio or run project code. An empty browser profile receives
 // only these installed modules and a plain description of the filmed route.
@@ -64,6 +65,14 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
     ready,
     progress(key){
       return current?.key===key?{done:current.done,total:current.total}:null;
+    },
+    async motion(job){
+      if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
+      if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
+      current={key:job.key,done:0,total:0};
+      try{
+        return await printMotion(job,{progress:current,scratchRoot,browser,executable,probe,env:checkBrowserEnvironment()});
+      }finally{current=null}
     },
     async print({key,plan,check,save}){
       if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);

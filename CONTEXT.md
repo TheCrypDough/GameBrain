@@ -613,3 +613,7 @@ A two-actor private rehearsal tests a greeting, hearing distance, personal memor
 ### Shot review
 
 A private pass on a selected source window of an immutable recording edit. Frame numbers refer to the primary picture on the saved edit clock. Boundaries can come from a Story lab film plan, the editor's own frame list or a local picture estimate. Measured image shifts cannot establish camera intent. Creator directions belong to the exact shot and pass. A trial trims one side of a surviving join on a separate edit and keeps the original as its comparison source.
+
+### Launch clip
+
+A private, numbered three-shot motion storyboard. One claim connects a hook to a demonstration and an invitation. An approval binds the board, clock, image identities, number and optional Story lab source. Each finished shot can be reused within this campaign when its picture inputs, shape, type, renderer and browser match. A completed render receipt links the exact inputs, outputs and runtime. Release approval stays separate.

@@ -21,6 +21,22 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  clip:{
+    label:'Launch clip',
+    reference:'SELECT version FROM motion_board WHERE project_id=? AND id=?',
+    view(store,p,id){
+      const {plan,version,changes}=store.motion.open(p,id);
+      const assembly=[`01 Hook · ${plan.opening} frames`,
+        `02 Demonstration · ${plan.demo} frames · count rises at ${plan.rise} and settles at ${plan.settle}`,
+        `03 Payoff · ${plan.closing} frames`];
+      const changed=changes?'A revision affects shot numbers '+changes.shots.join(', ')+'.':'Initial storyboard.';
+      return {title:'Launch clip',version,assembly,
+        question:`Private motion storyboard at 24 fps. ${changed}\n${assembly.join('\n')}\nTrailer and Shorts Producer, test one edit for a stronger opening. Storyboard Artist, check reading time and picture hierarchy on a phone. Sound Effects Designer, mark one cue without obscuring a line. Marketing and Audience Lead, propose a way to validate the number and the invitation. No artwork, words or evidence are attached. Avoid inferring any claim.`,
+        crew:['trailer-and-shorts-producer','storyboard-artist','sound-effects-designer','marketing-audience-lead'],
+        link:'/content/launch-clips/'+id,reopen:'Open launch clip',
+        disclosure:'The draft uses timing and changed shot numbers. It leaves out brand art, media, text, figures and private sources.'};
+    }
+  },
   shots:{
     label:'Shot review',
     reference:`SELECT e.version FROM recording_shots s JOIN recording_edit e ON e.id=s.edit

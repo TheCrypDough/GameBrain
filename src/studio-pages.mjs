@@ -27,6 +27,7 @@ import { referencePage } from './references/page.mjs';
 import { shotContent } from './shot-review/page.mjs';
 import { editPage } from './edits/page.mjs';
 import { auditionContent } from './auditions/page.mjs';
+import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
 import { harborContent } from './harbor/page.mjs';
 import { planPage } from './production/page.mjs';
@@ -868,6 +869,7 @@ function tourIntro(media) {
           'Watch Wick cross the rooftops. Try four actions, then change a loop or adjust where the character lands.'}</p>
         <button class="quiet">${media?'Edit the four shots':'Animate Wick'}</button>
         <button class="quiet" formaction="/studio/tour/signal">Write a playable scene</button>
+        <button class="quiet" formaction="/studio/tour/clip">Make a launch clip</button>
       </form>
       <form action="/studio/tour/tram" method="post">
         <span class="tour-kicker">PRODUCTION &nbsp; / &nbsp; AGENTS</span>
@@ -877,7 +879,7 @@ function tourIntro(media) {
         <button class="quiet">Test two characters</button>
       </form>
     </div>
-    <p class="tour-info">Private tour · Each example saves a separate project here.
+    <p class="tour-info">Private tour · The scene and its launch clip share a project. Other examples save separately.
       Automatic missions are off. Use Guide whenever you get stuck.</p>
   </section>`;
 }
@@ -1031,6 +1033,10 @@ export function cameraMovesPage(view) {
 
 export function characterTestPage(view) {
   return layout('Character test',auditionContent(view,e),'studio');
+}
+
+export function launchClipPage(view){
+  return layout('Launch clip',motionPage(view,e),'studio');
 }
 
 export function storyLabPage(view) {
@@ -4759,6 +4765,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/materials">Poly Haven materials</a>
         <a class="quiet" href="${path}/art-direction/icons">Icon workshop</a>
         <a class="quiet" href="${path}/content/models">Blender models</a>
+        <a class="quiet" href="${path}/content/launch-clips">Launch clips</a>
         <a class="quiet" href="${path}/content/motion">Motion capture</a>
         <a class="quiet" href="${path}/content/voice/auditions">Voice auditions</a>
         <a class="quiet" href="${path}/characters">Live characters and 3D designs</a>
@@ -7254,6 +7261,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
   const revisionOptions = Object.fromEntries(revisions.map(revision => [revision.id, revision.label]));
   return layout(`${project.title} Marketing`, `
     <div class="hero"><a class="back" href="${link}">← ${e(project.title)}</a><h1>Marketing</h1>
+      <a class="quiet" href="${link}/content/launch-clips">Launch clips</a>
       <a class="quiet" href="${path}/announcement">Project announcement</a>
       <a class="quiet" href="${path}/launch">Launch plan</a>
       <a class="quiet" href="${path}/audience">Audience activity</a>

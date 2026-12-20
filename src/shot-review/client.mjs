@@ -7,7 +7,7 @@ if(analysis){
     pick('[data-marks]').hidden=mode.value!=='manual';
     pick('[data-mode-tip]').textContent={
       manual:'Enter increasing source frame numbers, separated by commas. An empty list keeps one shot. This starts a fresh pass with its own notes.',
-      plan:'Use the planned Story lab frame numbers. The picture still supplies colors and movement estimates.',
+      plan:'Use the exact frame numbers from the story or launch clip. The picture still supplies colors and movement estimates.',
       measure:'Find strong picture changes and dips to black. Review the suggested boundaries. Correct them on another pass.'
     }[mode.value];
   };

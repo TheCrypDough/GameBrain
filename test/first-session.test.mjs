@@ -160,6 +160,11 @@ test('the story tour opens an unsaved rehearsal with no automatic author or crew
   assert.equal(store.projects().length,1);
   const key=path.split('/')[3];
   assert.equal(store.storyLab.list(key).length,0);
+  const clip=(await send('/studio/tour/clip',{})).headers.get('location');
+  assert.equal(clip,'/studio/projects/'+key+'/content/launch-clips');
+  assert.match(await (await send(clip)).text(),/The night signal/);
+  assert.equal(store.projects().length,1);
+  assert.equal(store.motion.list(key).length,0);
   assert.equal(store.missions.list(key,4).length,0);
 });
 

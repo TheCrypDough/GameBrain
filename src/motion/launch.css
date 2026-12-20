@@ -1,0 +1,85 @@
+.mg[data-launch-clip] {
+  --gold: #ffc478; --mint: #a4e1cf; --divider: #393b37; --panel-mg: #1c1f1d;
+  max-width:1220px; margin: 1rem 0 6rem; overflow-wrap:anywhere;
+}
+.mg [hidden] { display:none!important }
+.mg .mg-row { display:flex; align-items:center; flex-wrap:wrap; gap:.4rem 1rem }
+.mg .mg-row a, .mg footer a { color:var(--mint); min-height:44px; display:inline-flex; align-items:center }
+.mg .mg-kicker { font:.84rem/1.4 var(--mono); letter-spacing:.04em; text-transform:uppercase; color:var(--gold); margin:1rem 0 .55rem }
+.mg h1 { font-size:clamp(2.5rem,5vw,4rem); line-height:1.04; margin:0; letter-spacing:-.05em }
+.mg h2 { font-size:clamp(1.25rem,2.5vw,1.55rem); margin:0 0 1rem; line-height:1.2 }
+.mg h3 { font-size:1.1rem; margin:1.2rem 0 .5rem }
+.mg p, .mg small { line-height:1.48; margin:.55rem 0 .82rem; max-width:70ch; color:var(--muted) }
+.mg .mg-deck { margin:.65rem 0 1.4rem }
+.mg .mg-layout { display:grid; grid-template-columns:minmax(0,1.67fr) minmax(330px,1fr); gap:clamp(1rem,2.3vw,2.2rem); align-items:start }
+.mg :is(section,form,div,details,article,label) { min-width:0 }
+.mg .mg-stage { scroll-margin-top:1rem }
+.mg .mg-stage .mg-row { justify-content:space-between; margin-bottom:.64rem }
+.mg .mg-stage label { margin:0; font-size:.93rem; display:flex; gap:.5rem; align-items:center }
+.mg .mg-stage select { margin:0; font-weight:500; padding:.47rem .55rem; min-height:44px; width:auto; max-width:100%; font-size:1rem }
+.mg .mg-stage .mg-kicker { margin:0; text-transform:none; text-align:right; font-size:.91rem }
+.mg .mg-picture { position:relative; background:#0b0c0c; border-radius:12px; overflow:hidden; isolation:isolate; display:grid; place-items:center }
+.mg .mg-picture canvas { display:block; width:100%; height:auto; max-height:56vh; object-fit:contain; aspect-ratio:auto }
+.mg [data-mg-go] canvas { width:100%; height:auto; background:#090a09; border-radius:4px; margin-bottom:.52rem; display:block }
+.mg .mg-controls { display:flex; align-items:center; gap:.7rem; margin:.75rem 0 }
+.mg [data-mg-play] { min-width:4.9rem }
+.mg [data-mg-time] { min-width:0; margin:0; padding:0; flex:1; accent-color:var(--gold); min-height:44px; cursor:pointer }
+.mg [data-mg-clock] { min-width:4.4ch; text-align:right; font:1rem/1.2 var(--mono); color:var(--gold) }
+.mg .mg-listen { margin:.4rem 0 1rem; gap:.52rem }
+.mg .mg-listen label { margin-right:auto; min-height:44px; font-weight:500 }
+.mg .mg-listen button { padding:.46rem .78rem; min-width:44px }
+.mg button { min-height:44px; white-space:normal }
+.mg button:disabled { opacity:.54 }
+.mg .mg-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.63rem }
+.mg .mg-strip button { background:var(--panel-mg); color:var(--ink); border:1px solid var(--divider); border-radius:8px; padding:.46rem; text-align:left; display:block; font:.96rem/1.28 var(--sans,sans-serif); letter-spacing:normal }
+.mg .mg-strip [aria-pressed=true], .mg [data-mg-side][aria-pressed=true] { border-color:var(--gold); color:var(--gold); background:#282520 }
+.mg .mg-strip small { margin:.28rem 0 .15rem; font:.85rem/1.2 var(--mono); display:block }
+.mg .mg-strip button:hover { border-color:var(--mint) }
+.mg [data-mg-compare] { margin-top:.75rem }
+.mg .mg-fields, .mg .mg-review, .mg .mg-print form { display:block; background:var(--panel-mg); border-radius:12px; border:1px solid var(--divider); padding:clamp(.9rem,1.7vw,1.43rem); margin:0 }
+.mg form label { margin-bottom:.95rem; display:block; font-size:.94rem; font-weight:560 }
+.mg form :is(input:not([type=checkbox]),select,textarea) { width:100%; min-width:0; font-size:1rem; margin:.38rem 0 0; min-height:44px }
+.mg input[type=color] { cursor:pointer; padding:.18rem; height:46px }
+.mg .mg-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr)); gap:0 .78rem }
+.mg .mg-count { grid-template-columns:minmax(105px,1fr) minmax(0,1.85fr) }
+.mg .mg-count label { align-content:end }
+.mg details { border-top:1px solid var(--divider); margin:0 }
+.mg summary { font-weight:650; cursor:pointer; padding:.83rem 0; min-height:44px; color:var(--mint) }
+.mg details[open] summary { padding-bottom:.6rem }
+.mg form .action { margin:.57rem 0 }
+.mg form small, .mg .mg-line small { display:block }
+.mg input[type=checkbox] { flex:none; width:1.1rem; min-height:1.1rem; margin:.08rem 0 0; accent-color:var(--gold) }
+.mg form label.mg-tick { display:flex; align-items:flex-start; line-height:1.5; gap:.62rem; margin:.76rem 0 }
+.mg [data-mg-warn], .mg [data-mg-changes], .mg [data-mg-job] { color:var(--gold) }
+.mg p:empty { display:none }
+.mg .mg-line { display:grid; grid-template-columns:2.25rem minmax(0,1fr); padding:.8rem 0; border-top:1px solid var(--divider) }
+.mg .mg-line span { color:var(--gold); font:1rem var(--mono) }
+.mg .mg-line small { margin:0 0 .2rem }
+.mg .mg-print, .mg #mg-clips, .mg footer { margin-top:1.65rem; padding:1.25rem 0; border-top:1px solid var(--divider); scroll-margin-top:1rem }
+.mg .mg-files { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr)); gap:1.1rem }
+.mg .mg-print form { max-width:700px; margin-bottom:1rem }
+.mg .mg-files video { width:100%; height:auto; max-height:60vh; object-fit:contain; background:#080808; border-radius:8px; display:block }
+.mg code { white-space:normal; word-break:break-all; font:.84rem/1.5 var(--mono) }
+.mg .mg-saved { display:flex; gap:.7rem; align-items:baseline; justify-content:space-between; min-height:48px; border-bottom:1px solid var(--divider) }
+.mg .mg-saved small { flex:none }
+.mg .mg-sr { position:absolute; height:1px; width:1px; clip-path:inset(50%); overflow:hidden }
+@media(min-width:941px) and (min-height:950px) { .mg .mg-stage { position:sticky; top:.8rem } }
+@media(max-width:940px) { .mg .mg-layout { grid-template-columns:minmax(0,1fr) } }
+@media(max-width:520px) {
+  .mg .mg-strip { gap:.35rem }
+  .mg .mg-strip button { padding:.27rem .28rem .37rem; font-size:.86rem }
+  .mg .mg-strip small { font-size:.77rem }
+  .mg .mg-stage .mg-kicker { font-size:.76rem }
+  .mg .mg-stage select { padding-inline:.33rem }
+  .mg .mg-stage .mg-row { gap:.2rem .5rem }
+  .mg .mg-count { grid-template-columns:minmax(0,1fr) }
+  .mg .mg-controls { gap:.42rem }
+  .mg .mg-listen label { font-size:.85rem }
+  .mg .mg-saved { display:block; padding:.5rem 0 }
+  .mg .mg-saved small { display:block; margin:.3rem 0 }
+}
+
+.mg .mg-reserved { min-height:2.6rem; display:flow-root }
+.mg .mg-reserved p { font-size:.9rem }
+.mg [data-mg-proof] { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; margin:.47rem 0 1rem }
+.mg [data-mg-proof] canvas { display:block; width:100%; height:auto; border-radius:4px }
