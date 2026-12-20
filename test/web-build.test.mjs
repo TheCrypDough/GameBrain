@@ -13,6 +13,33 @@ import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
 
+// Chromium can discard the first input to a recently moved sandbox frame.
+// Wait for the player's position in the outer viewport to settle, then send
+// one real input. No retries and no simulated click handlers.
+async function paintedGame(page) {
+  const frame = page.frameLocator('iframe');
+  await frame.getByRole('button').first().waitFor();
+  await page.locator('iframe').evaluate(node => new Promise((resolve, reject) => {
+    let previous, since, request;
+    const deadline = setTimeout(() => {
+      cancelAnimationFrame(request);
+      reject(new Error('The game frame did not settle.'));
+    }, 5000);
+    function measure(now) {
+      const { x, y, width, height } = node.getBoundingClientRect();
+      const position = [x, y, width, height].join(',');
+      if (!node.isConnected || !width || !height || position !== previous) since = now;
+      previous = position;
+      if (now - since >= 550) {
+        clearTimeout(deadline);
+        resolve();
+      } else request = requestAnimationFrame(measure);
+    }
+    request = requestAnimationFrame(measure);
+  }));
+  return frame;
+}
+
 test('hosts the reviewed snapshot in a sandbox and tracks visibility per release', async t => {
   const root = await mkdtemp(join(tmpdir(), 'gamebrain-web-build-test-'));
   const incoming = join(root, 'incoming');
@@ -177,17 +204,18 @@ test('hosts the reviewed snapshot in a sandbox and tracks visibility per release
       await page.goto(`${origin}/releases/${first}?campaign=${campaign}`);
       await page.locator('[data-destination-key="primary"]').click();
       await page.waitForURL(`${origin}/releases/${first}/play?campaign=${campaign}`);
-      const frame = page.frameLocator('iframe');
+      const frame = await paintedGame(page);
       const report = phase => page.waitForResponse(response => new URL(response.url()).pathname === experience && response.status() === 204 &&
         new URLSearchParams(response.request().postData()).get('phase') === phase);
-      await frame.getByRole('button', { name: 'Solve test game' }).click();
+      await frame.getByRole('button', { name: 'Solve test game' }).tap();
       await page.evaluate(() => window.postMessage({ type: 'gamebrain:experience', phase: 'start' }, '*'));
       assert.deepEqual(counts(campaign), [1, 1]);
-      await Promise.all([report('start'), frame.getByRole('button', { name: 'Start test game' }).click()]);
+      await Promise.all([report('start'), frame.getByRole('button', { name: 'Start test game' }).tap()]);
       assert.deepEqual(counts(campaign), [2, 1]);
       await page.goto(`${origin}/releases/${first}/play?campaign=${alternate}`);
-      await Promise.all([report('start'), frame.getByRole('button', { name: 'Start test game' }).click()]);
-      await Promise.all([report('complete'), frame.getByRole('button', { name: 'Solve test game' }).click()]);
+      await paintedGame(page);
+      await Promise.all([report('start'), frame.getByRole('button', { name: 'Start test game' }).tap()]);
+      await Promise.all([report('complete'), frame.getByRole('button', { name: 'Solve test game' }).tap()]);
       assert.deepEqual([counts(campaign), counts(alternate)], [[2, 2], [0, 0]]);
       await page.context().addCookies([{ name: desktop.split('=')[0], value: desktop.split('=')[1], url: origin }]);
       await page.goto(`${origin}${project}/marketing/audience`);
@@ -336,9 +364,21 @@ test('an export uploaded from a browser becomes a private playable revision befo
   assert.equal((await send(revisionPath + '/play', null, '')).headers.get('location'), '/studio/sign-in');
   if (page) {
     await page.goto(origin + revisionPath + '/play');
-    const game = page.frameLocator('iframe');
-    await game.getByRole('button', { name: 'Pulse' }).click();
+    const game = await paintedGame(page);
+    await game.getByRole('button', { name: 'Pulse' }).tap();
     await game.getByText('Signal found', { exact: true }).waitFor();
+
+    // Test mouse input on a desktop viewport separately from mobile touch.
+    const desktop = await browser.newPage({ viewport: { width: 1280, height: 850 } });
+    try {
+      await desktop.context().addCookies([{ name: cookie.split('=')[0], value: cookie.split('=')[1], url: origin }]);
+      await desktop.goto(origin + revisionPath + '/play');
+      const player = await paintedGame(desktop);
+      await player.getByRole('button', { name: 'Pulse' }).click();
+      await player.getByText('Signal found', { exact: true }).waitFor();
+    } finally {
+      await desktop.close();
+    }
   }
   assert.equal((await send(path, upload('dist.zip', build, 'Private ZIP'))).status, 409);
   assert.equal((await readdir(root)).length, 1);
