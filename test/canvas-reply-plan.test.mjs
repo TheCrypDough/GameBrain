@@ -16,7 +16,7 @@ import { readSelected } from '../src/source-files.mjs';
 import { proposeTogether } from '../src/source-team.mjs';
 import { applyReviewedSource, createSourceReviewRunner, sourceSpecialist } from '../src/source-review.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
-import { canvasComparison, studioLead } from '../src/lead-review.mjs';
+import { canvasBuildAdvice, canvasComparison, requestedPlanner, studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
@@ -75,6 +75,76 @@ test('the lead and creator get the same excerpts and an incomplete proposal gets
   t => verifyReplyPlan(t, { team: true, long: 'rationale' }));
 test('a second clipped task stays out of the creator’s choices and never queues a build',
   t => verifyReplyPlan(t, { long: 'instructions' }));
+function filmAssignments() {
+  return [
+    { number: 1, agentId: 'renderer', name: 'Renderer', actions: ['plan', 'render'] },
+    { number: 2, agentId: specialistConsultant.id, roleId: 'editor', name: 'Editor', actions: ['plan'] },
+    { number: 3, agentId: specialistConsultant.id, roleId: 'screenwriter', name: 'Screenwriter', actions: ['plan'] }
+  ];
+}
+
+test('a creator can name a film planner without giving another crew member the assignment', () => {
+  const available = filmAssignments();
+  const focus = 'Keep the first cut. Ask the Editor to plan a silent viewing.';
+  const picked = requestedPlanner(available, focus);
+  assert.equal(picked.role.id, 'editor');
+  assert.equal(requestedPlanner(available,'Ask the editor to plan the scene.').role.id,'editor');
+  assert.deepEqual(picked.choices, [{...available[0], actions:['render']}, available[1]]);
+  const plan = canvasComparison(picked.choices,'render');
+  assert.deepEqual(plan.format.properties.planFirst.properties.assignment.enum, [2]);
+  const item = { goal: 'Review the cut.', tradeoff: 'A later viewing.', instructions: 'Check the cut.' };
+  assert.throws(() => plan.proposal(JSON.stringify({recommendation:2,rationale:'Timing.',actNow:{...item,assignment:1},
+    planFirst:{...item,assignment:3}})),/eligible assignments/u);
+  assert.deepEqual(available[0].actions,['plan','render']);
+  assert.equal(requestedPlanner(available,'For option 2, ask the Screenwriter to plan a version without voice.').role.id,'screenwriter');
+  assert.throws(() => requestedPlanner(available,'Ask the Film Director to plan a new angle.'), error=>
+    error.status===409 && error.message.includes('Film Director'));
+  for (const open of ['Do not ask the Editor to plan the timing.', 'Can we ask the Editor to plan a change?',
+    'Ask the Editor or Screenwriter to plan a cut.', 'Ask the Editor to plan if needed.',
+    'Ask the Editor to plan the pacing. Ask the Screenwriter to plan the ending.',
+    'Use the line “Stop. Ask the Editor to plan a cut.”', 'Ask the Editor to plan a scene. Let the crew decide.',
+    'Ask the Editor to plan a scene instead of writing dialogue.', 'Which Editor do you recommend?', undefined])
+    assert.equal(requestedPlanner(available,open),undefined);
+});
+
+test('a build check uses the creator’s exact reference without picking sides between two quotes', () => {
+  const item = { goal: 'Add a ripple.', tradeoff: 'Now it glows.', instructions: 'Implement a glow.' };
+  const plan = { goal: 'Plan a viewing.', tradeoff: 'Delays the build.', instructions: 'Describe a silent check.' };
+  const original = canvasComparison([{ number: 1, agentId: portableSpecialist.id, name: portableSpecialist.name, actions: ['build'] },
+    filmAssignments()[1]], 'build').proposal(JSON.stringify({ recommendation: 2, rationale: 'The glow is complete.',
+      actNow: { ...item, assignment: 1 }, planFirst: { ...plan, assignment: 2 } }));
+  const compare = focus => canvasBuildAdvice(original, focus);
+  const checked = compare('Keep “Wait…  Éva!” unchanged. Quote "Wait…  Éva!" for the check.');
+  assert.match(checked.answer, /^I recommend Plan · Editor\./u);
+  assert.doesNotMatch(JSON.stringify(checked), /ripple|glow/iu);
+  const [build, later] = checked.data.leadProposal.options;
+  assert.ok(build.tasks[0].instructions.includes('“Wait…  Éva!”'));
+  assert.deepEqual(later, original.data.leadProposal.options[1]);
+  for (const focus of ['Check “One” or “Two”.', 'Check “One', 'Check “' + 'x'.repeat(121) + '”.', undefined]) {
+    assert.match(compare(focus).data.leadProposal.options[0].tasks[0].instructions, /original Canvas request/u);
+  }
+});
+
+test('OpenBot LM Studio · keep the Editor on the planning option for a film',
+  { skip: !canvasModel, timeout: 200_000 }, async t => {
+    const directory = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-film-planning-')));
+    t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 3 }));
+    const model = canvasBackend(directory);
+    const focus = 'Keep the cut at the second bell. Ask the Editor to plan a silent viewing.';
+    const { choices } = requestedPlanner(filmAssignments(), focus);
+    const comparison = canvasComparison(choices, 'render');
+    const digest = await model.installedDigest();
+    const result = await model.complete({ digest, structured: true, format: comparison.format, messages: [
+      { role: 'system', content: 'Compare a render of the current film with planning first. Return JSON. Use assignment numbers. Give each option an observable check. No media was supplied.' },
+      { role: 'user', content: JSON.stringify({ assignments: choices, focus }) }
+    ] });
+    assert.equal(result.complete, true);
+    assert.equal(await model.installedDigest(), digest);
+    const { options } = comparison.proposal(result.message.content).data.leadProposal;
+    assert.deepEqual(options.map(option => option.tasks[0].action), ['render', 'plan']);
+    assert.equal(options[1].tasks[0].roleId, 'editor');
+  });
+
 test('A forced comparison cannot assign build work to a planner even if a backend ignores the schema', () => {
   const comparison = canvasComparison([{ number: 1, actions: ['plan'] }, { number: 2, actions: ['build'] }], 'build');
   const option = { title: 'Plan it', goal: 'Map the cue', tradeoff: 'Fast', instructions: 'Check the timing.', assignment: 1 };
@@ -150,6 +220,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const advice = 'Reveal the lantern cue immediately after the player sends a pulse.';
   const focus = live
     ? 'Keep the existing “Lantern lit.” text exactly. In the first option, assign one Build task to the portable browser worker. Quote “Lantern lit.” in that task as the expected result of sending a pulse. Export the current game unchanged. In the second option, ask the QA & Playtest Lead to plan a playtest with sound off.'
+    : team && compare && !long ? 'Keep “Lantern lit.” readable with audio muted. Ask the QA & Playtest Lead to plan an observation.'
     : 'Keep the cue readable with audio muted.';
   const planned = [];
   let attempts = 0;
@@ -186,9 +257,9 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       if (packet.assignments) {
         const portable = packet.assignments.find(item => item.agentId === portableSpecialist.id);
         const qa = packet.assignments.find(item => item.roleId === 'qa-playtest-lead');
-        const actNow = { title: 'Build the lantern cue', goal: 'Export a playable browser build with a visible lantern response.',
-          tradeoff: 'Testing the player now gives fast feedback.', assignment: portable.number,
-          instructions: 'Build the approved browser export with the lantern cue.' };
+        const actNow = { title: 'Build a glow ripple', goal: 'Implement a glow ripple in the browser export.',
+          tradeoff: 'The glow ripple is already working.', assignment: portable.number,
+          instructions: 'Implement the glow ripple and change the source.' };
         const planFirst = { title: 'Review the cue first', goal: 'Describe a reproducible playtest from the reply.',
           tradeoff: 'Plan the proof before using build capacity.', assignment: qa.number, instructions: 'Write one check with audio muted.' };
         if (compare) {
@@ -197,7 +268,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
         }
         if (long === 'instructions') actNow.instructions = 'Watch for the signal after'.padEnd(320, 'b');
         content = JSON.stringify({ recommendation: 1, rationale: long === 'rationale' && planned.length === 1
-          ? 'An unfinished rationale'.padEnd(320, 'a') : 'Use a silent visual cue in the existing playable export.',
+          ? 'An unfinished rationale'.padEnd(320, 'a') : 'This build directly implements the glow ripple.',
           ...(compare ? { actNow, planFirst } : { options: [actNow, planFirst].map(({ assignment, instructions, ...item }, index) =>
             ({ ...item, tasks: [{ assignment, action: index ? 'plan' : 'build', instructions }] })) }) });
       }
@@ -304,6 +375,17 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const questionPath = base + '/conversation/question/brief/' + briefId;
   const questionFields = { scopeId, requestId: randomUUID(), question: precedingQuestion,
     ...(team && { 'role-gameplay-designer': 'yes', teamPlan: 'yes', focus, compareAction: 'build' }), 'role-qa-playtest-lead': 'yes' };
+  if (team && !live && !long && !oneMission) {
+    const bad = 'Leave the first cue alone. Ask the Editor to plan the test.';
+    const pending = await send(questionPath, { ...questionFields, focus: bad });
+    assert.equal(pending.status,409);
+    const kept = await pending.text();
+    assert.ok(kept.includes(bad) && kept.includes(questionFields.requestId));
+    assert.match(kept,/Editor is unavailable for this plan/u);
+    assert.match(kept,/name="role-gameplay-designer" value="yes" checked/u);
+    assert.doesNotMatch(kept,/Use updated choices/u);
+    assert.equal(missions.list(project).length,0);
+  }
   let questionLocation;
   if (team && process.env.GAMEBRAIN_TEST_CHROMIUM) {
     await withPhone(async page => {
@@ -372,6 +454,14 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   if (!team && compare) {
     assert.equal((await send(planRoute, { ...fields, compareAction: 'render' })).status, 409);
     assert.equal((await send(planRoute, { ...fields, compareAction: 'plan' })).status, 409);
+    const bad = 'Ask the Film Director to plan a preview.';
+    const pending = await send(planRoute,{...fields,focus:bad});
+    assert.equal(pending.status,409);
+    const kept = await pending.text();
+    assert.ok(kept.includes(bad) && kept.includes(fields.requestId));
+    assert.match(kept,/Film Director is unavailable for this plan/u);
+    assert.match(kept,/option value="build" selected/u);
+    assert.equal(missions.list(project).length,1);
   }
   let planPath;
   if (team) {
@@ -439,11 +529,20 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   }
   assert.equal(planningTask.run_state, 'completed', planningTask.last_error ?? planningTask.answer);
   const proposal = JSON.parse(planningTask.lead_proposal);
-  if (long) assert.equal(proposal.rationale, 'Use a silent visual cue in the existing playable export.');
+  assert.doesNotMatch(planningTask.answer, /glow ripple/iu);
+  assert.doesNotMatch(JSON.stringify(proposal), /glow ripple/iu);
   const buildIndex = proposal.options.findIndex(candidate => candidate.tasks.length === 1
     && candidate.tasks[0].agentId === portableSpecialist.id && candidate.tasks[0].action === 'build');
   assert.ok(buildIndex >= 0, JSON.stringify(proposal.options));
+  const buildTask = proposal.options[buildIndex].tasks[0];
+  assert.match(buildTask.instructions, /existing source/u);
+  if (focus.includes('“Lantern lit.”')) assert.match(buildTask.instructions, /“Lantern lit\.”/u);
   if (compare) assert.deepEqual(proposal.options.map(option => option.tasks.map(task => task.action)), [['build'], ['plan']]);
+  if (compare && (live || (team && !long))) {
+    const options = planned[0].assignments.filter(a=>a.actions.includes('plan'));
+    assert.deepEqual(options.map(a=>a.roleId),['qa-playtest-lead']);
+    assert.equal(proposal.options[1].tasks[0].roleId,'qa-playtest-lead');
+  }
   if (live) {
     for (const task of [...replies, planningTask]) {
       const pinned = switchDesigner && task.specialist === 'Gameplay Designer' ? otherBackend : live;
@@ -506,6 +605,8 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     body: new URLSearchParams(selection), redirect: 'error' });
   assert.deepEqual(await repeat.json(), { id: workId, existing: true });
   const work = missions.details(project, workId);
+  assert.equal(work.tasks[0].instructions, buildTask.instructions);
+  assert.doesNotMatch(work.goal, /glow ripple/iu);
   assert.equal(work.state, 'draft');
   if (compare) assert.equal(work.title, 'Build · Portable engine worker');
   assert.equal(work.proposal.mission_id, planId);

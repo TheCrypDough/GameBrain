@@ -2888,6 +2888,10 @@ For a live rehearsal, run `node --test test/canvas-reply-plan.test.mjs` with `GA
 
 **Choosing the size of a plan.** With Plan and Build in scope, select **Build now or plan first** under **Mission comparison** to get one existing build task alongside one planning task. This works from a single reply and a group discussion. Other permitted actions are available when their workers are ready. Leaving the comparison on its default lets the lead choose the number of tasks in each option. Choosing an action here never runs it.
 
+**Choosing a planner.** When comparing a specific action with planning first, use the full role name in a final sentence in **Planning focus**. For a game, try “Ask the QA & Playtest Lead to plan a playtest with sound off.” For a film, try “Ask the Editor to plan a silent viewing.” The role needs to be available for this discussion. If Studio recognizes the choice but cannot assign it, the form retains your draft. Questions, quotations and conditional suggestions leave the choice open. Check the name on the Plan card before you proceed.
+
+**Checking the build.** When one option is a single portable build, Studio describes the configured build of the existing files. The other option and original discussion stay available. A single short phrase in double quotes in your focus can be carried into the build instructions as wording to check. Open the result and try it. If the behavior you want is missing, use **Propose a code change** to request an edit and preview it separately.
+
 When a reason, goal, tradeoff or task instruction reaches its character limit without a closing mark, Studio requests one shorter plan from the same local model. A second incomplete result leaves the work unassigned. A subscription cannot use this retry. Review the wording and assignments before accepting either option.
 
 To exercise the same workflow with OpenBot and local inference, set `GAMEBRAIN_TEST_CANVAS_LM_STUDIO` to a loaded LM Studio model ID, `GAMEBRAIN_TEST_CODEX_EXECUTABLE` to the native Codex executable and `GAMEBRAIN_TEST_CHROMIUM` to Chrome or Chromium. Use `GAMEBRAIN_LM_STUDIO_ORIGIN` for a different loopback address. Run the following in the repository.
@@ -2896,7 +2900,7 @@ To exercise the same workflow with OpenBot and local inference, set `GAMEBRAIN_T
 node --test --test-concurrency=1 --test-name-pattern="OpenBot LM Studio ·" test/live-canvas.test.mjs test/canvas-reply-plan.test.mjs
 ```
 
-This opens temporary projects for two conversations, an open-ended comparison, an explicit comparison from one reply and a plan from two specialists. It uses the installed local model through the OpenBot transport. The release stays inside the test Studio.
+This opens temporary projects for two conversations, an open-ended comparison, an explicit comparison from one reply and a plan from two specialists. A separate text exercise checks that the Editor keeps the film planning assignment when comparing a possible render with a silent viewing. It generates no footage. The exercises use the installed local model through the OpenBot transport. The release stays inside the test Studio.
 
 To check a live switch, also set `GAMEBRAIN_TEST_CANVAS_SECOND_OLLAMA` to a local Ollama model tag. Set `GAMEBRAIN_OLLAMA_ORIGIN` only if Ollama is on a different loopback address. The test assigns the Gameplay Designer to Ollama, queues a group question, then switches that designer to LM Studio. It checks the saved task link, verifies the model used by each person, opens the approved export, and asks the designer a new question. The first answer keeps its original model. The second uses the new selection.
 

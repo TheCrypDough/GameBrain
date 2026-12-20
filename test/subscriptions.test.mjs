@@ -273,7 +273,12 @@ async function studio(t,{backend,media='film',database=':memory:'}={}) {
   const server=createStudioServer({runner,store,accessKey}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{
-    await new Promise(done=>server.close(done));
+    // Browser cleanup is registered later. A request still uploading when a
+    // test finishes must not keep this hook waiting for the browser to close.
+    await new Promise(done=>{
+      server.close(done);
+      server.closeAllConnections();
+    });
     await runner.stop();
     store.close();
     await rm(workspace,{recursive:true,force:true,maxRetries:3});
