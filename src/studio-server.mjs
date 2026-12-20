@@ -112,6 +112,8 @@ import { sourceShotPage } from './studio-pages.mjs';
 import { serveRecordingEdit } from './edits/route.mjs';
 import { editReview } from './edits/review.mjs';
 import { studioWorkReview } from './creative-review.mjs';
+import { reviewRoundPage } from './studio-pages.mjs';
+import { reviewRoundRoute,serveRound } from './review-rounds/route.mjs';
 import { crewReviewPage } from './studio-pages.mjs';
 import { crewReviewRoute,serveCrewReview } from './crew-review/route.mjs';
 import { responsibilityRoute,serveResponsibility } from './responsibilities/route.mjs';
@@ -263,6 +265,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./references/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./responsibilities/crew.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./crew-review/review.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./review-rounds/rounds.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./floor/floor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./motion/launch.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
@@ -293,7 +296,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'references/editor.js','references/plan.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/monitor.js','shot-review/client.mjs',
   'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
-  'floor/client.mjs','crew-review/filter.js',
+  'floor/client.mjs','crew-review/filter.js','review-rounds/player.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
@@ -1398,6 +1401,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           !(method === 'HEAD' && (guestVideo || privateMedia || publicMedia || publicAssets || privateAssets || release?.[2] === 'download'))) {
         throw new StudioError('Method not allowed.', 405);
       }
+      if (method === 'GET' && path === '/favicon.ico') {
+        response.setHeader('Content-Type','image/svg+xml');
+        response.setHeader('Cache-Control','public, max-age=86400');
+        return response.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="5" fill="#171513" stroke="#f3c167" stroke-width="2"/><path d="M23 10a9 9 0 1 0 0 12v-6h-7" fill="none" stroke="#f3c167" stroke-width="3"/></svg>');
+      }
       if (method === 'GET' && (path === '/studio-guide.js' || path === '/studio-guide.css')) {
         const script = path.endsWith('.js');
         response.setHeader('Content-Type', (script ? 'text/javascript' : 'text/css') + '; charset=utf-8');
@@ -1917,6 +1925,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+auditionMatch[1]+'/auditions';
           return await serveAudition(auditionMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
             npcPreview,libraryFiles,render:characterTestPage,active:()=>sessions.find(origin,request.headers.cookie)?.id===session.id});
+        }
+        const reviewRound=path.match(reviewRoundRoute);
+        if (reviewRound) {
+          back=path;
+          return await serveRound(reviewRound,{request,response,store,formData,page,redirect,
+            query:url.searchParams,render:reviewRoundPage,dictate:enableDictation,
+            tools:{webBuilds,libraryFiles,reviewMedia,workbenchFiles,
+              screening(revision,build){return prepareScreening(revision,build,origin,session).src},
+              check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }}});
         }
         const crewStudy=path.match(crewReviewRoute);
         if(crewStudy){
@@ -7734,6 +7753,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'GET' && !messageId && !settings) {
             const [panel,duplicatePanel] = url.searchParams.getAll('panel');
+            const [round,duplicateRound]=url.searchParams.getAll('round');
+            if(round!==undefined && (panel!==undefined||duplicateRound!==undefined||performance!==undefined||crewSource!==undefined)){
+              throw new StudioError('Choose one source for this question.');
+            }
             if (panel!==undefined && (roleId!=='storyboard-artist' || duplicatePanel!==undefined || performance || crewSource)) {
               throw new StudioError('Choose one decision for the Storyboard Artist.');
             }
@@ -7752,7 +7775,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               roleId,historyPage:history.page,stamp:conversations.routing(projectId).stamp,requiresChoice:runner.needsRoleModel },
             voice, performance !== undefined ? store.missions.syncReviews.research(projectId, performance, roleId) : undefined,
             enabled ? issueSources(role,store.toolSearch,projectId) : [],
-            crewSource && store.missions.researchFromCrew(projectId,crewSource,role)));
+            crewSource && store.missions.researchFromCrew(projectId,crewSource,role),
+            round!==undefined?store.rounds.question(projectId,round,roleId):undefined));
           }
           if (method === 'POST' && ['issues','discussion'].includes(settings)) {
             const search = settings === 'issues';

@@ -74,6 +74,7 @@ import { roleSkill } from './role-skills.mjs';
 import { opinionContext, opinionLink, opinionPreview, skillExercises } from './opinion-page.mjs';
 import { practicePage, relatedPractice } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
+import { roundView } from './review-rounds/page.mjs';
 import { crewReviewView } from './crew-review/page.mjs';
 import { leadMission,leadView } from './responsibilities/lead-page.mjs';
 import { responsibilityView } from './responsibilities/page.mjs';
@@ -921,6 +922,10 @@ function tourHarbor() {
     <path fill="#101c24" d="M490 244l-47-6-12-14 13 5 6-51h24l7 49 39-4v83H384l68-31zM446 174v-6h30v6zm7-7v-16h17v16zm-7-17 15-12 15 12z"/>
     <path fill="#ffcf80" d="M456 153h5v11h-5zm8 0h4v11h-4z"/>
   </svg>`;
+}
+
+export function reviewRoundPage(view) {
+  return layout('Revision rounds',roundView(view,e,(revision,clip)=>findingCaptureForm(view.project.id,revision,'video',clip),comparisonPlayer),'studio');
 }
 
 export function crewReviewPage(view) {
@@ -2958,7 +2963,7 @@ export function gameplayPage(project, revision, clips, configured) {
       : '<p class="panel">Enable the local FFmpeg worker to save gameplay footage.</p>'}
     ${clips.length ? `<section class="panel"><h2>Recent footage</h2><ul class="index">${clips.map(clip => `<li>
       <a href="${assetPath(clip.asset_id)}#version-${e(clip.version_id)}">${e(clip.title)}</a>
-      <p class="muted">${clip.duration.toFixed(2)} s</p></li>`).join('')}</ul></section>` : ''}`, 'studio');
+      <p class="muted">${clip.duration.toFixed(2)} s · <a href="${base}/review-rounds?source=clip-${e(clip.version_id)}">Review this recording</a></p></li>`).join('')}</ul></section>` : ''}`, 'studio');
 }
 
 function flightOutcome(result) {
@@ -3280,6 +3285,7 @@ export function workbenchPage(project, { revisions, revisionId, page, rows, hasO
   const pageUrl = number => `${path}?${new URLSearchParams({ revision: revisionId, page: number })}`;
   return layout('Workbench', `<div class="hero"><a class="back" href="${base}">← ${e(project.title)}</a>
     <h1>Workbench</h1><p>Playtest findings and retests</p>
+    <p><a class="action" href="${base}/review-rounds">Revision rounds</a></p>
     <div class="row"><a class="quiet" href="${path}/source-review">Review project source</a>
       <a class="quiet" href="${path}/browser-qa">Browser QA</a>
       <a class="quiet" href="${path}/editor-checks">Editor regressions</a></div></div>
@@ -3470,6 +3476,7 @@ export function findingPage(project, { item, missions, retests, candidates, base
   const path = `${base}/workbench/${e(item.id)}`;
   const recheck = reportDiscussion(base, path, scope, report);
   return layout(item.title, `<div class="hero"><a class="back" href="${base}/workbench">← Workbench</a><h1>${e(item.title)}</h1>
+    <p><a href="${base}/review-rounds${item.clip_id?'?source=clip-'+e(item.clip_id):item.frame_ms!==null?'?source=video-'+e(item.revision_id):''}">Start a revision round</a></p>
     <p>Observed on <a href="${base}#revision-${e(item.revision_id)}">${e(item.revision_label)}</a>
       ${item.frame_ms === null ? '' : ` · ${(item.frame_ms / 1000).toFixed(3)} seconds`}</p>
       ${item.clip_id || item.frame_ms !== null ? `<a class="quiet" href="${base}/canvas?finding=${e(item.id)}">Reopen footage on Canvas</a>` :
@@ -8301,7 +8308,7 @@ function listenToMotif(path,message) {
   </div><p class="muted">The two takes use the same notes. Speak over the gap. The WAV keeps the Studio sound. Edit the MIDI in a music app to try a different instrument or extend the rest.</p>`;
 }
 
-export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice, performance, trackers, crew) {
+export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice, performance, trackers, crew, roundDraft) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
   const voiceRole = ['voice-specialist', 'narrator', 'dialogue-performance-director', 'audio-performance-lead'].includes(role.id);
@@ -8392,7 +8399,8 @@ export function specialistConversationPage(project, role, history, scope, guides
           <p class="muted" role="status">Edit the scene before sending. Specific pitches or instruments will get a written reply.</p>
         </details>` : ''}
         ${role.id==='community-lead'?'<p>Start with “Player report” to give the model only a symptom category and possible tests. Studio keeps your full message in the private project. Leave names, links and original clips out.</p>':''}
-        ${area('message', `Message for ${e(role.name)}`, specialistMessageLimit, history.selected
+        ${roundDraft?`<p>Draft from your <a href="${base}/review-rounds/${e(roundDraft.id)}">revision round</a>. Edit it before sending.</p>`:''}
+        ${area('message', `Message for ${e(role.name)}`, specialistMessageLimit, roundDraft?roundDraft.body:history.selected
           ? 'Give one panel each for Film and Play. Keep my triggers and show me two ways to frame the moment.' : '')}
         <p class="muted">For a short reply, end with a separate sentence like “Under 35 words.”</p>
         ${voice ? voiceDraft('message') : ''}

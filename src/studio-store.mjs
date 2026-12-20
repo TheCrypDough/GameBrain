@@ -33,6 +33,7 @@ import { frameSchema } from './frames/store.mjs';
 import { creativeReviewSchema } from './creative-review.mjs';
 import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
+import { rounds,roundSchema } from './review-rounds/store.mjs';
 import { reviewPracticeSchema } from './crew-review/store.mjs';
 import { leadBriefSchema } from './responsibilities/leads.mjs';
 import { responsibilitySchema } from './responsibilities/store.mjs';
@@ -294,7 +295,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 127;
+export const studioSchemaVersion = 128;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -457,6 +458,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 124) db.exec(responsibilitySchema);
       if (version <= 125) db.exec(leadBriefSchema);
       if (version <= 126) db.exec(reviewPracticeSchema);
+      if (version <= 127) db.exec(roundSchema);
     });
   } catch (error) {
     db.close();
@@ -1049,6 +1051,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     moderation: createModerationStore(db, write, release),
     spotlight: createSpotlightStore(db, write, release, spotlightClock),
     workbench,
+    rounds:rounds(db,write,{project,workbench,comparisons}),
     teamRetests,
     godotJobs: { ...createLocalJobStore(db, write, 'godot'), ...godotBuilds },
     ollamaJobs: createLocalJobStore(db, write, 'ollama'),

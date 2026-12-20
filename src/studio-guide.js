@@ -150,6 +150,10 @@
     ['Check the handoff', 'Look at saved work before retiring a client. If a request is waiting on an unavailable model, inspect that mission. Changing the team cannot redirect a queued request.', '#saved-model-work summary, #assignments']]);
   else if (find('.idea-form textarea[name=brief]')) add(film ? 'Outline a short film' : 'Describe a playable idea', [film ? movie : game, audience,
     film ? ['Rehearse a cut', 'If the two-shot example is available, use it to compare timing before bringing in your own footage. Saving creates a private project.', 'button[value=rehearse]'] : firstRun]);
+  else if (find('.rr-desk')) add('Test one improvement', [
+    ['Keep the original', 'Pick a build, a video or a recording from another engine. Find one thing worth keeping before listing the problems. A request is a private note.', '.rr-anchor, .rr-versions, .rr-desk h1'],
+    ['Choose one change', 'Use a saved screenshot or describe how to repeat a problem. Choose one fix and ask how you could tell if it worked. Marking a request ready leaves execution to you.', '.rr-start, .rr-next, .rr-retest, .rr-desk h1'],
+    ['Compare fairly', 'Try the same steps on a later version. Score the picture separately from the experience, and check whether your favorite detail survived. The earlier version stays available.', '.rr-outcome, .rr-retest, .rr-scores, .rr-desk h1']]);
   else if (find('.cc-study')) add('Check crew choices', [
     ['Choose the person', 'Read the task instructions before comparing. If two jobs overlap, defer to a person. Practice does not add to your totals.', '.cc-request, .cc-list'],
     ['Set the review depth', 'Would you check one claim or look at the whole task? Use a full review when permissions, spending or dependencies are uncertain.', '.cc-vote, .cc-finding, .cc-list'],
@@ -402,7 +406,7 @@
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
-      const reserved = [...main.querySelectorAll('[data-compose], iframe, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job]')]
+      const reserved = [...main.querySelectorAll('[data-compose], iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job]')]
         .map(node => node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
