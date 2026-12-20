@@ -100,11 +100,11 @@ function lab() {
           assert.equal(input,undefined);
           return usage(kind);
         }
-        if (args.includes('auth')) return json({...auth,loggedIn:true,authMethod:state.api?'api_key':'claude.ai'});
+        if (args.includes('auth')) return json({...auth,loggedIn:!state.claudeOut,authMethod:state.api?'api_key':'claude.ai'});
         if (args.includes('login')) {
           assert.deepEqual(args,['login','--status']);
           if (state.logout) throw new ProviderError('failed');
-          return state.api?'API key':'Signed in as '+state.account;
+          return state.googleStatus??(state.api?'API key':'Signed in as '+state.account);
         }
         if (args[0]==='models') return 'Available models\n  '+model+'   Gemini Flash\n  some-other-model\n';
         if (kind==='claude' && args.includes('--input-format')) {
@@ -182,6 +182,21 @@ test('the account view identifies a WSL client without exposing the workstation 
   assert.equal(info.find(c=>c.kind==='claude').inWsl,true);
   assert.doesNotMatch(json(info),/vaultuser|Ubuntu|\.local/u);
   assert.equal(info.find(c=>c.kind==='codex').inWsl,undefined);
+});
+
+test('a successful Antigravity command with no positive account status cannot expose models',async()=>{
+  const {registry,state,calls,questions}=lab();
+  for (state.googleStatus of ['', 'Signed out', 'Not signed in', 'Login required', 'Status unknown', 'Signed in with a service account']) {
+    await registry.refresh('antigravity');
+    assert.equal(registry.options().length,0);
+    assert.ok(['login','account'].includes(registry.status().find(c=>c.kind==='antigravity').code));
+  }
+  assert.ok(!calls.some(c=>c.args[0]==='models'));
+  state.googleStatus='Signed in as test@example.invalid';
+  await registry.refresh('antigravity');
+  assert.equal(registry.options().length,1);
+  assert.doesNotMatch(json(registry.status()),/test@example/u);
+  assert.equal(questions.length,0);
 });
 
 test('account checks are independent, skip hidden models, expose no account details and never generate text',async()=>{
@@ -314,6 +329,26 @@ async function studio(t,{backend,media='film',database=':memory:'}={}) {
   return {workspace,registry,conversations,missions,scopeId,store,runner,origin,cookie,one,two,base,page,writer,director,get,save,choose,
     send,question,tick,questions,state,stamp};
 }
+
+test('an installed client that needs sign-in keeps its version and offers a subscription login without a model turn',async t=>{
+  const {page,save,send,state,questions}=await studio(t);
+  const card=async kind=>(await (await send(page)).text()).split('id="client-'+kind+'"')[1].split('</article>')[0];
+  state.claudeOut=true;
+  state.logout=true;
+  for(const [kind,login] of [['claude','claude auth login --claudeai'],['antigravity','agy login']]) {
+    await save(page+'/refresh',{provider:kind});
+    const html=await card(kind);
+    assert.ok(html.includes('Installed · v1.5.32') && html.includes('<code>'+login+'</code>'),html);
+    assert.doesNotMatch(html,/test@example|No reply yet|Check plan limits/u);
+  }
+  state.claudeOut=false;
+  await save(page+'/refresh',{provider:'claude'});
+  assert.match(await card('claude'),/Signed in[^]*1 model · v1\.5\.32/u);
+  state.missing='claude';
+  await save(page+'/refresh',{provider:'claude'});
+  assert.doesNotMatch(await card('claude'),/Installed|v1\.5\.32/u);
+  assert.equal(questions.length,0);
+});
 
 test('the plan display distinguishes missing data, a used-up window and an unknown reset',()=>{
   assert.equal(supportsLimits('antigravity','1.5.21'),false);

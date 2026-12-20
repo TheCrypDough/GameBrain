@@ -10,7 +10,7 @@ for (const {kind,name,version,code,models,login,url} of registry.status()) {
     console.log(name+' '+version+' · '+models.length+(models.length===1?' model':' models'));
     for (const {model} of models) console.log('  '+model);
   } else {
-    console.log(name+' · '+messages[code]+'\n  '+(clients.find(c=>c.kind===kind)?.wsl?'In WSL · ':'')+login+' · '+url);
+    console.log(name+(version?' '+version:'')+' · '+messages[code]+'\n  '+(clients.find(c=>c.kind===kind)?.wsl?'In WSL · ':'')+login+' · '+url);
     process.exitCode=1;
   }
 }

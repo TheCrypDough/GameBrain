@@ -9,7 +9,7 @@ import { openCodexStdio } from '../openbot-source/codex-stdio.mjs';
 export const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const providers = Object.freeze({
   codex:   { name: 'ChatGPT · Codex', binary: 'codex', login: 'codex login', url: 'https://developers.openai.com/codex/auth/' },
-  claude:  { name: 'Claude Code', binary: 'claude', login: 'claude auth login', url: 'https://code.claude.com/docs/en/authentication' },
+  claude:  { name: 'Claude Code', binary: 'claude', login: 'claude auth login --claudeai', url: 'https://code.claude.com/docs/en/authentication' },
   antigravity: { name: 'Google · Antigravity', binary: 'agy', login: 'agy login', url: 'https://antigravity.google/docs/cli/' }
 });
 export const isSubscription = provider => typeof provider === 'string' && Object.hasOwn(providers, provider);

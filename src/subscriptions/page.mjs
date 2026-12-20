@@ -119,7 +119,8 @@ function badge(client,base,e,utcTime,replies,limits) {
     ${code==='ready'?`<p>${models.length} ${models.length===1?'model':'models'} · v${e(version)}</p>
       ${modelHistory(models,replies,base,e,utcTime)}
       ${allowance(client,base,e,utcTime,limits)}`
-      :`<p>${code==='off'?'Enable this client on the Studio host to check its sign-in.':e(messages[code]??'Check the client on this host.')}</p>
+      :`${version?`<p>Installed · v${e(version)}${client.inWsl?' · WSL':''}</p>`:''}
+        <p>${code==='off'?'Enable this client on the Studio host to check its sign-in.':e(messages[code]??'Check the client on this host.')}</p>
         <p><a href="${url}" rel="noreferrer">Set up on the host ↗</a> · ${client.inWsl?'In WSL · ':''}<code>${e(login)}</code></p>`}
     ${code!=='off'?`<form method="post" action="${base}/providers/refresh"><input type="hidden" name="provider" value="${kind}">
       <button class="quiet" aria-label="Refresh ${e(name)}">Refresh models</button></form>`:''}
