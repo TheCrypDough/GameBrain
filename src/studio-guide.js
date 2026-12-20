@@ -68,7 +68,7 @@
 
   if (canvas && !canvas.dataset.revision) add(film ? 'Plan the first cut' : 'Plan the first playable',
     [film ? movie : game, team, permissions], film
-      ? 'Help me plan two shots and a sound cue. What should each shot tell the viewer, and how could I test the timing before filming?'
+      ? 'Help me plan two shots and a sound cue. What should each shot tell the viewer? Anchor the sound to a visible action. How can I test the timing before filming without assuming frame numbers?'
       : 'Help me plan one choice, its consequence and a retry. What can I leave out of the first playable version?');
   else if (canvas) add(film ? 'Review this cut' : 'Playtest this version', [film ? cut : firstRun, team, permissions],
     film ? 'Help me review this cut. What should I watch for at the transition? Give me one timing change to test and explain what it would change for the viewer.'
@@ -301,23 +301,26 @@
     frame = requestAnimationFrame(() => {
       frame = undefined;
       if (!floating() || panel.open || launch.matches(':hover, :focus-visible')) return;
-      launch.classList.remove('gb-flip', 'gb-raise');
+      launch.classList.remove('gb-flip', 'gb-raise', 'gb-high', 'gb-top');
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
         for (const dx of [6, box.width / 2, box.width - 6]) {
           for (const dy of [6, box.height / 2, box.height - 6]) {
             if (document.elementsFromPoint(box.left + dx, box.top + dy).some(el =>
-              !launch.contains(el) && el.closest('a,button,input,select,textarea,summary,video,audio,canvas,iframe,[contenteditable=true],.gb-point'))) return true;
+              !launch.contains(el) && el.closest('a,button,input,select,textarea,summary,video,audio,canvas,iframe,[contenteditable=true],.gb-point,.lc-frame-check table'))) return true;
           }
         }
         return false;
       };
-      if (obstructs()) {
+      // A full-width composer can occupy both lower corners. Test both
+      // sides again at each height so the team picker stays reachable.
+      for (const height of ['', 'gb-raise', 'gb-high', 'gb-top']) {
+        if (height) launch.classList.add(height);
+        if (!obstructs()) return;
         launch.classList.add('gb-flip');
-        if (obstructs()) {
-          launch.classList.remove('gb-flip');
-          launch.classList.add('gb-raise');
-        }
+        if (!obstructs()) return;
+        launch.classList.remove('gb-flip');
+        if (height) launch.classList.remove(height);
       }
     });
   }

@@ -71,6 +71,31 @@ function crewOptions(base,post) {
   </div>`;
 }
 
+// A frame number alone doesn't define a time. Keep the original answer
+// untouched and make alternative assumptions explicit, even without JS.
+function frameAdvice(body) {
+  const frames = new Set();
+  for (const match of (body ?? '').matchAll(/\bframe\s*#?\s*(\d{1,8})\b(?![.,]\d)/giu)) {
+    frames.add(Number(match[1]));
+    if (frames.size === 3) break;
+  }
+  if (!frames.size) return '';
+  return [...frames].map(frame => {
+    const seconds = (first, rate, scale) => {
+      const ms = Math.round((frame - first) * scale * 1000 / rate);
+      return (ms / 1000).toFixed(3) + ' s';
+    };
+    return `<details class="lc-frame-check" data-option="frame-${frame}">
+      <summary>Check timing · Frame ${frame}</summary>
+      <p>Use the clip’s frame rate and starting number. These examples show elapsed time from the first frame at a constant rate.</p>
+      <table><thead><tr><th scope="col">FPS</th><th scope="col">Start at 0</th>${frame ? '<th scope="col">Start at 1</th>' : ''}</tr></thead>
+      <tbody>${[[24000,1001,'23.976'],[24],[25],[30000,1001,'29.97'],[30],[50],[60000,1001,'59.94'],[60]].map(([fps,scale=1,label])=>
+        `<tr><th scope="row">${label ?? fps}</th><td>${seconds(0,fps,scale)}</td>${frame ? `<td>${seconds(1,fps,scale)}</td>` : ''}</tr>`).join('')}</tbody></table>
+      <p>Subtract the first frame number, then divide by frames per second. Fractional rates use the exact ratio over 1001. For variable rates, check the original timestamps.</p>
+    </details>`;
+  }).join('');
+}
+
 function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, filmProject, chat }) {
   const id = e(post.id);
   const brief = post.kind === 'brief';
@@ -90,6 +115,7 @@ function postRow(base, post, { leads, roundtable, scopeId, mode, prototypes, fil
     ${releaseHandoff(base, post, open)}
     ${post.suggested_crew ? crewRecommendation(post) :
       `<p class="prose">${e(post.note_revision ? noteText(post.body) : post.body)}</p>`}
+    ${handoff && !post.suggested_crew ? frameAdvice(post.body) : ''}
     ${post.lead_proposal && !post.handoff_hold
       ? proposalCard(JSON.parse(post.lead_proposal), base + '/missions', post.mission_id, post.id, post.proposal_missions, true,
         post.canvas_option, post.comparison_id, post.canvas_reference && JSON.parse(post.canvas_reference)) : ''}

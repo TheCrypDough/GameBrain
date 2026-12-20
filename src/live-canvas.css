@@ -188,6 +188,11 @@ details.lc-crew { padding-block: 0 4px; }
 .lc li + li { border-top: 1px solid var(--rule); }
 .lc-by { justify-content: space-between; gap: 4px; }
 .lc-by time { font-size: .72rem; }
+.lc-frame-check { margin-block: 8px; font-size: .9rem; }
+.lc-frame-check summary { padding-block: 10px; color: var(--accent); }
+.lc-frame-check table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.lc-frame-check :is(th,td) { border-bottom: 1px solid var(--rule); padding: 5px 3px; text-align: right; }
+.lc-frame-check th:first-child { text-align: left; }
 .lc .from-team strong, .lc .lc-reference, .lc-queue [data-state] { color: var(--mint); }
 .lc .lc-reference { display: inline-block; font-size: .8rem; margin-top: 7px; }
 .lc-thread .prose { margin: 6px 0; line-height: 1.55; }
