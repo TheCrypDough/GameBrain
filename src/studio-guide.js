@@ -302,8 +302,15 @@
       frame = undefined;
       if (!floating() || panel.open || launch.matches(':hover, :focus-visible')) return;
       launch.classList.remove('gb-flip', 'gb-raise', 'gb-high', 'gb-top');
+      // A wrapped label can leave only the edge of a field under the button.
+      // Reserve the entire composer and open timing tables, including clipped
+      // rows about to scroll into view, before sampling smaller controls.
+      const reserved = canvas ? [...canvas.querySelectorAll('[data-compose], .lc-frame-check[open] table')]
+        .map(node => node.getBoundingClientRect()) : [];
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
+        if (reserved.some(rect => rect.left < box.right && rect.right > box.left &&
+          rect.top < box.bottom && rect.bottom > box.top)) return true;
         for (const dx of [6, box.width / 2, box.width - 6]) {
           for (const dy of [6, box.height / 2, box.height - 6]) {
             if (document.elementsFromPoint(box.left + dx, box.top + dy).some(el =>
@@ -328,6 +335,7 @@
   avoidControls();
   addEventListener('resize', avoidControls);
   addEventListener('scroll', avoidControls, true);
+  main.addEventListener('toggle', avoidControls, true);
   document.addEventListener('focusin', avoidControls);
   panel.addEventListener('close', () => {
     if (!panel.open) panel.remove();
