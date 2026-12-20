@@ -79,7 +79,7 @@ export function createMonitor(form,pins,{note,focusWord,duration}){
     sync('screen',seconds+(plan?.screenOffset??0)/fps(),0,playing&&layer!=='main');
     sync('mic',seconds+(plan?.micOffset??0)/fps(),original?0:voice,playing&&!original);
     sync('bed',seconds+(plan?.bedOffset??0)/fps(),original?0:plan.bedGain,playing&&!original);
-    focusWord(frame,original);
+    focusWord(frame,raw.checked);
     draw();
   }
   function seek(n){stop();show(n)}

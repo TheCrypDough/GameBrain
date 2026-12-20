@@ -11,7 +11,7 @@ function start(form){
   const paste=q('[data-paste]'),wordBox=q('[data-words]'),status=q('[data-status]');
   const print=document.querySelector('[data-print]');
   let edit,words=plan?.words??[],ranges=plan?.ranges??[],dirty=false,typing=false,busy=false,windowBefore;
-  let highlighted,wordPage=0,voiceRequest=0,lastRate=num('fps');
+  let retained=new Set(),highlighted,wordPage=0,voiceRequest=0,lastRate=num('fps');
   const history=[];
   const pageSize=240;
   const monitor=createMonitor(form,config.pins,{note,focusWord,duration:()=>{
@@ -46,7 +46,7 @@ function start(form){
       if(words[m].to<=frame)l=m+1;else r=m;
     }
     const row=words[l];
-    const included=original||!clipAt(edit,frame)?.muted;
+    const included=original||retained.has(row?.from);
     const sub=q('[data-sub]');
     sub.hidden=!row||row.from>frame||!included;
     if(!sub.hidden)sub.textContent=row.text;
@@ -66,16 +66,34 @@ function start(form){
     history.push({words,ranges,from:field('from').value,to:field('to').value});
     if(history.length>30)history.shift();
   }
+  let revising;
+  function finishRevision(){
+    revising=null;
+    q('[data-change]').textContent='Apply change';
+    q('[data-leave]').hidden=true;
+    field('why').value='';
+  }
+  q('[data-leave]').onclick=finishRevision;
+  function revise(range){
+    revising=range;
+    mark(range.from,range.to);
+    field('kind').value=range.kind;
+    field('why').value=range.why;
+    q('[data-change]').textContent='Update range';
+    q('[data-leave]').hidden=false;
+    field('start').focus();
+  }
   function changeList(list){
     try{compileEdit({...current(),ranges:list})}
     catch(error){note(error.message,true);return false}
-    remember();ranges=list;changed();refresh();
+    remember();ranges=list;finishRevision();changed();refresh();
     return true;
   }
   function mark(from,to){
     set('start',from);set('end',to);monitor.seek(from);
   }
   function toggleWord(w){
+    if(revising)finishRevision();
     mark(w.from,w.to);
     const index=ranges.findIndex(r=>r.kind==='cut'&&r.from===w.from&&r.to===w.to);
     if(index>=0)return changeList(ranges.filter((_,i)=>index!==i));
@@ -91,7 +109,7 @@ function start(form){
     highlighted=null;
     q('[data-count]').textContent=words.length?words.length+' timed items':'Optional';
     const flags=new Set(edit?.risks.map(r=>r.from));
-    const kept=new Set(edit?.kept.map(w=>w.from));
+    retained=new Set(edit?.kept.map(w=>w.from));
     const risks=q('[data-risks]');
     risks.textContent=edit?.risks.length?'Check '+edit.risks.length+' possible changes in meaning or split phrases. '+
       edit.risks.slice(0,4).map(w=>'“'+w.text.slice(0,32)+'” at '+w.from).join(' · ')+'. Incomplete phrases are omitted from captions.':'';
@@ -108,7 +126,7 @@ function start(form){
       b.dataset.word=String(start+i);
       b.title='Source '+w.from+'–'+w.to;
       const outside=w.to<=num('from')||w.from>=num('to');
-      const removed=!outside&&edit&&!kept.has(w.from);
+      const removed=!outside&&edit&&!retained.has(w.from);
       b.setAttribute('aria-pressed',String(!!removed));
       b.toggleAttribute('data-risk',flags.has(w.from));
       b.toggleAttribute('data-outside',outside);
@@ -123,7 +141,8 @@ function start(form){
     box.replaceChildren();
     for(let i=ranges.length-1;i>=0;i--){
       const r=ranges[i],row=document.createElement('div');
-      const b=button(modes[r.kind]+' · '+r.from+'–'+r.to,()=>mark(r.from,r.to));
+      const b=button(modes[r.kind]+' · '+r.from+'–'+r.to,()=>revise(r));
+      b.title='Change timing, action or reason';
       const why=document.createElement('small');
       why.textContent=r.why;
       b.append(why);
@@ -194,11 +213,14 @@ function start(form){
   q('[data-change]').onclick=()=>{
     const kind=field('kind').value;
     const why=field('why').value.trim()||modes[kind];
-    if(changeList([...ranges,{kind,from:num('start'),to:num('end'),why}]))field('why').value='';
+    const next={kind,from:num('start'),to:num('end'),why};
+    if(next.to<=num('from')||next.from>=num('to'))return note('Choose a range that touches your edit window.',true);
+    changeList(revising?ranges.map(r=>r===revising?next:r):[...ranges,next]);
   };
   q('[data-undo]').onclick=()=>{
     const old=history.pop();
     if(!old)return;
+    finishRevision();
     words=old.words;ranges=old.ranges;windowBefore=null;
     set('from',old.from);set('to',old.to);
     if(!typing)pasteWords();
@@ -248,6 +270,7 @@ function start(form){
   form.onsubmit=async e=>{
     e.preventDefault();
     if(busy)return;
+    if(revising)return note('Update the selected range or cancel its changes before saving.',true);
     if(typing)return note('Apply or discard your transcript draft before saving.',true);
     if(transcribe?.disabled)return note('Wait for the local transcript before saving.',true);
     const copy=e.submitter===q('[data-copy]');

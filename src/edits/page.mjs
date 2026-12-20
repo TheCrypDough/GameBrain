@@ -151,7 +151,7 @@ export function editPage(view,e){
           <button type="button" data-in class="quiet">Start here</button><button type="button" data-out class="quiet">End after this</button></div>
         <div class="ed-operation">${choose('kind','Action',Object.entries(modes),'cut',e)}
           <label>Reason<input name="why" maxlength="200" placeholder="A repeated take"></label></div>
-        <div class="ed-flex"><button type="button" data-change>Apply change</button><button type="button" class="quiet" data-undo>Undo</button></div>
+        <div class="ed-flex"><button type="button" data-change>Apply change</button><button type="button" class="quiet" data-leave hidden>Cancel</button><button type="button" class="quiet" data-undo>Undo</button></div>
         <div data-changes></div>
         <details><summary>Find three short clips</summary>
           <p>Try alternate windows on this edit. Check the start and end for interrupted lines. Save a copy to keep each selection separately.</p>

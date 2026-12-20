@@ -386,6 +386,18 @@ test('select words, correct a risky cut, sync a second picture, pick a short and
   assert.equal(await word.getAttribute('aria-pressed'),'true');
   await by('[data-undo]').click();
   assert.equal(await word.getAttribute('aria-pressed'),'false');
+  // An interrupted word is still available on the original, never in edited captions.
+  await by('[name=start]').fill('6');
+  await by('[name=end]').fill('12');
+  await by('[data-change]').click();
+  await by('[data-time]').fill('2');
+  assert.equal(await by('[data-sub]').isVisible(),false);
+  await by('[data-raw]').check();
+  assert.equal(await by('[data-sub]').innerText(),'I');
+  await by('[data-raw]').uncheck();
+  assert.equal(await by('[data-sub]').isVisible(),false);
+  await by('[data-undo]').click();
+  assert.equal(await by('[data-sub]').innerText(),'I');
   await by('[data-word="3"]').click();
   await by('[data-stems] summary').click();
   await by('[name=mic]').selectOption(mic);
@@ -396,6 +408,12 @@ test('select words, correct a risky cut, sync a second picture, pick a short and
   await by('[name=kind]').selectOption('pip');
   await by('[name=why]').fill('Show instruments');
   await by('[data-change]').click();
+  await by('[data-changes] button').first().click();
+  assert.equal(await by('[name=why]').inputValue(),'Show instruments');
+  await by('[name=end]').fill('71');
+  await by('[data-change]').click();
+  assert.equal(await by('[data-changes]>div').count(),2);
+  assert.match(await by('[data-changes]').innerText(),/48–71/u);
   await by('[data-time]').fill('55');
   assert.equal(await by('[data-view]').getAttribute('data-display'),'pip');
   assert.match(await by('[data-kept]').innerText(),/Edit 43 \/ 84/u);
