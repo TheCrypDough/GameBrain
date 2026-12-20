@@ -33,6 +33,8 @@ Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media` instead for 
 
 For a movie file from **The night signal**, use media mode with a local Chromium browser and H.264 and AAC encoders. Save a proposal and review the two outcomes. After you approve the take, **Render film to Library** makes a 720p MP4 on the Studio host. Try **Reaction** and **Payoff** under the movie, then take the four shots to the storyboard. [Film render requirements and controls](first-release.md#render-the-film).
 
+For a short ad, choose [**Make a launch clip**](first-release.md#make-a-launch-clip). Check the three numbered shots on a phone. Try the score, then change just the number in a separate revision. The sample brand is fictional. An approved render saves the MP4 and reusable silent shots in the private Library.
+
 To try a shorter cut, open **Edit recording** below that film. Save the edit and choose [**Review shots**](first-release.md#review-shots-in-a-recording). Compare the planned cuts with picture analysis. Try removing six frames before the reaction. Check the frames on the host, save the separate edit and render both. Replay A and B at the join. Which version gives you time to read the signal?
 
 Open the address printed by Studio on this computer. Choose **Studio** and enter the key shown in that terminal. Leave the terminal running. Keep the key out of chat, screenshots and Git. A remote agent’s loopback address belongs to its own machine. Run the tour on the computer where you want to use it.

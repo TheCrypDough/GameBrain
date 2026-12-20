@@ -112,9 +112,12 @@ import { sourceShotPage } from './studio-pages.mjs';
 import { serveRecordingEdit } from './edits/route.mjs';
 import { editReview } from './edits/review.mjs';
 import { studioWorkReview } from './creative-review.mjs';
+import { serveMotion,motionRoute } from './motion/route.mjs';
+import { fontUrls,readFont } from './motion/fonts.mjs';
+import { motionModules } from './motion/manifest.mjs';
 import { serveStoryLab,storyLabRoute,sceneModules } from './story-lab/route.mjs';
 import { auditionDesk,auditionRoute as characterTestRoute } from './auditions/route.mjs';
-import { characterTestPage,storyLabPage } from './studio-pages.mjs';
+import { characterTestPage,storyLabPage,launchClipPage } from './studio-pages.mjs';
 import { harborRoute,serveHarbor } from './harbor/route.mjs';
 import { createHelms } from './harbor/helms.mjs';
 import { playerModules } from './harbor/pack.mjs';
@@ -255,6 +258,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./flight-report.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./moves/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./references/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./motion/launch.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./auditions/auditions.css', import.meta.url), 'utf8') + '\n' +
@@ -283,6 +287,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'references/editor.js','references/plan.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/monitor.js','shot-review/client.mjs',
   'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
+  ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
   'production/editor.js','production/plan.mjs',
@@ -1436,6 +1441,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return response.end(await script);
         }
       }
+      if(method==='GET'&&fontUrls.includes(path)){
+        response.setHeader('Content-Type',path.endsWith('.woff2')?'font/woff2':'text/plain; charset=utf-8');
+        response.setHeader('Cross-Origin-Resource-Policy','same-origin');
+        return response.end(await readFont(path));
+      }
       if (method === 'GET' && path === '/gamebrain.css') {
         response.setHeader('Content-Type', 'text/css; charset=utf-8');
         return response.end(stylesheet);
@@ -1875,7 +1885,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
-        if (firstVisit && (path === '/studio/tour/rescue' || path === '/studio/tour/wick' || path === '/studio/tour/harbor' || path === '/studio/tour/signal' || path === '/studio/tour/tram')) {
+        if (firstVisit && (path === '/studio/tour/rescue' || path === '/studio/tour/wick' || path === '/studio/tour/harbor' || path === '/studio/tour/signal' || path === '/studio/tour/tram' || path === '/studio/tour/clip')) {
           if (method !== 'POST') throw new StudioError('Choose an example from Studio.', 405);
           if (url.search) throw new StudioError('Choose one Studio example.');
           await formData(request, 64, []);
@@ -1899,6 +1909,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+auditionMatch[1]+'/auditions';
           return await serveAudition(auditionMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
             npcPreview,libraryFiles,render:characterTestPage,active:()=>sessions.find(origin,request.headers.cookie)?.id===session.id});
+        }
+        const clipMatch=path.match(motionRoute);
+        if(clipMatch){
+          back='/studio/projects/'+clipMatch[1]+'/content/launch-clips';
+          return await serveMotion(clipMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
+            filmPrinter,libraryFiles,render:launchClipPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
         }
         const labMatch=path.match(storyLabRoute);
         if(labMatch){

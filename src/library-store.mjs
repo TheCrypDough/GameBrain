@@ -417,6 +417,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     moves: cameraLibrary(db,write,project,saveVersion,pinVersion),
     edits: recordingEdits(db,write,project,saveVersion,pinVersion),
     sheets: frameSheets(db,write,project,saveVersion,pinVersion),
+    saveMotionFilm(projectId,title,version,part,file){
+      if(!db.isTransaction)throw new Error('Save the launch film and its receipt together.');
+      if(file.kind!=='video'||file.preview!=='video/mp4')throw new StudioError('Check the launch render.',409);
+      const pin=saveVersion(null,{title:title+' · '+part,label:'Launch clip · v'+version,
+        tool:'GameBrain · Launch clip',rights:'Private motion design. Confirm claims, artwork and license terms before release.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveStoryFilm(projectId,title,version,file){
       if(!db.isTransaction)throw new Error('Record the film and its approval together.');
       if(file.kind!=='video'||file.preview!=='video/mp4')throw new StudioError('Check the private scene render.',409);

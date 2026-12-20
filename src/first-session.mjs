@@ -59,14 +59,15 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,scratchRoot
   return {
     media:sheetWorker.canRender,
     async open(name,check){
-      if(!Object.hasOwn(examples,name))throw new StudioError('Choose a Studio example.');
+      if(name!=='clip'&&!Object.hasOwn(examples,name))throw new StudioError('Choose a Studio example.');
       if(active)throw new StudioError('The Studio is preparing another example. Try again when it opens.',409);
       active=true;
       try{
         check();
-        const {projectId}=store.startIdea({...examples[name],creator:'GameBrain demo crew',action:'rehearse'});
+        const {projectId}=store.startIdea({...examples[name==='clip'?'signal':name],creator:'GameBrain demo crew',action:'rehearse'});
         const path='/studio/projects/'+projectId;
         if(name==='tram')return path+'/auditions';
+        if(name==='clip')return path+'/content/launch-clips';
         if(name==='signal')return path+'/story-lab';
         if(name==='harbor')return path+'/harbor';
         if(name==='rescue'){

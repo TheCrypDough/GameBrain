@@ -3,7 +3,7 @@ import {clipAt} from '../edits/timeline.mjs';
 
 const pad=n=>String(n).padStart(2,'0');
 const time=(frame,fps)=>[Math.floor(frame/fps/60),Math.floor(frame/fps)%60,frame%fps].map(pad).join(':');
-const modes={plan:'Story lab plan',manual:'My boundaries',measure:'Picture analysis'};
+const modes={plan:'Studio plan',manual:'My boundaries',measure:'Picture analysis'};
 function sourceWindow(view,e){
   const {enabled,base,current,saved,plan,history,next,item}=view;
   const p=saved.edit.plan;

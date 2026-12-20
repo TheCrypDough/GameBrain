@@ -195,6 +195,7 @@ function authorize(view,e){
       </form>
     </details>`:''}
     ${available?`<h3>From page to screen</h3>
+      <p><a href="/studio/projects/${view.project.id}/content/launch-clips?story=${t.id}.${prior.id}">Make a launch clip for this scene</a></p>
       <p>Copy the prose, film direction, sound and selected ending into a private storyboard. Or download the rehearsal with both branches, captions, timing and outcomes. Check the content before sharing.</p>
       <div class="sl-actions">
         ${link||`<form method="post" action="${url}/board">${proof}<button class="quiet" data-board>Make storyboard</button></form>`}

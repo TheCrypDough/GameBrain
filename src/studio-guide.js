@@ -80,6 +80,10 @@
     ['Test the handoff', 'Watch the film, then play the scene twice. Skip the opening on your second play. Can you still spot the clue?', '[data-theater]:not([hidden]) [data-begin="play"], [data-edit], [data-changed]'],
     ['Trace the result', 'Compare what changed in the world and what happened later. Ask the scene team for a second opinion on Canvas.', '[data-checks]'],
     ['Keep the final say', 'Use Author review to decide what holds. Explain any exception. An approved take can become a storyboard or a playable download.', '#review']]);
+  if (find('[data-launch-clip]')) add('Make a launch clip', [
+    ['Show one idea', 'Start with a question. The second shot needs one number a viewer can check. End with one invitation. Compare those three shots without sound first.', '[data-mg-go="1"]'],
+    ['Let the number settle', 'Jump to the middle shot. Give the viewer a beat to understand the number before you ask for anything. Check the type in the vertical layout too.', '[data-mg-go="2"]'],
+    ['Listen once', 'Turn on the score and play the clip. Does the last sound help the invitation land? Approve only what you checked. A private render also saves silent shots to use again.', '[data-mg-sound]']]);
   if (find('[data-shot-review]')) add('Read a cut', [
     ['Check the source clock', 'Study the main picture before edits. If Studio planned this film, compare the known shot times with a pass based only on the picture.', '[data-shot-list], [data-window] summary'],
     ['Watch one join', 'Pick a shot after the opening. Check the change in brightness, the subject’s eyes and the direction of movement. You decide whether the camera moved.', '[data-motion], [data-run-scan]'],
@@ -382,7 +386,7 @@
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
-      const reserved = [...main.querySelectorAll('[data-compose], iframe, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note]')]
+      const reserved = [...main.querySelectorAll('[data-compose], iframe, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job]')]
         .map(node => node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
@@ -417,7 +421,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
-  for (const node of main.querySelectorAll('iframe, .sj [data-trim], .sj [data-study]')) games.observe(node);
+  for (const node of main.querySelectorAll('iframe, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print]')) games.observe(node);
   new MutationObserver(changes => {
     let changed = false;
     for (const change of changes) for (const child of [...change.removedNodes, ...change.addedNodes]) {

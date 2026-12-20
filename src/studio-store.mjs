@@ -23,6 +23,7 @@ import { attachReference } from './references/review.mjs';
 import { attachEdit } from './edits/review.mjs';
 import { attachStudioWork } from './creative-review.mjs';
 import { recordingEditSchema } from './edits/store.mjs';
+import { createMotionStudio,motionSchema } from './motion/store.mjs';
 import { shotReviewSchema } from './shot-review/store.mjs';
 import { auditions,auditionSchema } from './auditions/store.mjs';
 import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
@@ -289,7 +290,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 123;
+export const studioSchemaVersion = 124;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -448,6 +449,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 120) db.exec(beatFilmSchema);
       if (version <= 121) db.exec(auditionSchema);
       if (version <= 122) db.exec(shotReviewSchema);
+      if (version <= 123) db.exec(motionSchema);
     });
   } catch (error) {
     db.close();
@@ -731,6 +733,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const rehearsalSaves = createRehearsalSaves(db, (...args) => missions.rehearsalReview(...args));
   const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);
   const library = createLibraryStore(db, write, project, revision, artDirection);
+  const storyLab=createStoryLab(db,write,project,storyBible,storyboards,library);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
@@ -1080,7 +1083,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     releaseCovers,
     gameDesign,
     storyBible,
-    storyLab:createStoryLab(db,write,project,storyBible,storyboards,library),
+    storyLab,
+    motion:createMotionStudio(db,write,project,library,storyLab),
     storyEdits: createStoryEdits({db,write,missions,storyboards,webBuild,insertRevision}),
     projectDecisions,
     toolSearch,

@@ -1,5 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {filmPlan,filmStamp} from '../story-lab/film.mjs';
+import {motionFrames} from '../motion/store.mjs';
 import {manualMarks,limits,cutProposal} from './plan.mjs';
 
 export const shotReviewSchema=`
@@ -54,7 +55,7 @@ export function shotReviews(db,write,{ready,open,insert}){
     if(saved.edit.plan.fps!==24)return null;
     const record=db.prepare(`SELECT t.content,f.report FROM beat_film f JOIN beat_take t ON t.id=f.take
       WHERE t.project_id=? AND f.version_id=?`).get(p,saved.sources.main.id);
-    if(!record)return null;
+    if(!record)return motionFrames(db,p,saved.sources.main.id);
     const plan=filmPlan(JSON.parse(record.content));
     if(filmStamp(plan)!==JSON.parse(record.report).stamp)return null;
     return plan.shots.map(s=>s.start);
@@ -67,7 +68,7 @@ export function shotReviews(db,write,{ready,open,insert}){
     if(mode==='manual')cuts=manualMarks(marks,window);
     else if(mode==='plan'){
       const frames=sourcePlan(p,saved);
-      if(!frames)throw new StudioError('Use a Story lab film at 24 fps for planned boundaries.');
+      if(!frames)throw new StudioError('Use a Story lab film or launch clip at 24 fps for planned boundaries.');
       cuts=frames.filter(frame=>frame>window.from&&frame<window.to).map(frame=>({frame,basis:'Film plan'}));
     }else if(mode!=='measure')throw new StudioError('Choose a way to find the cuts.');
     const params=JSON.stringify({...window,mode,cuts,stamp});
