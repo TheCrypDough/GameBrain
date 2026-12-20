@@ -1,3 +1,4 @@
+import { flags } from '../responsibilities/activity.mjs';
 import { createHash } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
 import { findSpecialist, specialistNamed } from '../specialist-roster.mjs';
@@ -78,6 +79,7 @@ function read(db, level) {
     LEFT JOIN revision_caption c ON c.revision_id=v.id`,
     `, c.track ->> '$.language' AS language, c.track ->> '$.label' AS caption, c.track ->> '$.burned' AS burned`);
   const tasks = db.prepare(jobs);
+  const alerts = db.prepare(`SELECT kind,count(*) AS n FROM (${flags}) WHERE project_id=? GROUP BY kind`);
   const desk = db.prepare(recentDesks+' ORDER BY saved DESC, desk');
   const last = db.prepare(`SELECT max(at) AS at FROM (
     SELECT unixepoch(max(created_at),'subsec')*1000 AS at FROM project_brief WHERE project_id=$project
@@ -97,6 +99,7 @@ function read(db, level) {
       Date.parse(head?.updated) || 0, Date.parse(recent[0]?.saved) || 0);
     return { id, number:offset+i+1, title:idea || title, idea:Boolean(idea), media, at,
       revision:head, play:play.get(id), watch:watch.get(id), recent,
+      alerts:Object.fromEntries(alerts.all(id).map(row=>[row.kind,row.n])),
       tasks:work.slice(0,visibleTasks).map(task), more:work.length > visibleTasks };
   });
   const view = { count, level, levels, rooms };

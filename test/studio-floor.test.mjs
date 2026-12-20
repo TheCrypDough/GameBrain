@@ -228,6 +228,7 @@ test('on a phone, room selection, lighting, movement, checks and links preserve 
   assert.deepEqual(record(),lease);
   await ui.goBack();
   await ui.getByRole('link',{name:'Next floor'}).click();
+  await ui.waitForURL(origin+'/studio/floor?level=2',{waitUntil:'load'});
   assert.equal(await selected.locator('.fl-name').textContent(),long);
   assert.equal(await ui.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
   assert.deepEqual(errors,[]);
