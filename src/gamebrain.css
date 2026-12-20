@@ -1322,6 +1322,15 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .crew-models [hidden] { display:none; }
 .provider-grid { display:grid; gap:18px 28px; align-items:start; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:max-content 1fr; }
 .provider-form > p, .provider-clients > p { margin-block:10px; }
+.saved-model-work { margin:12px 0; border-block:1px solid var(--rule); padding:4px 0; overflow-wrap:anywhere; }
+.saved-model-work summary { font-weight:600; cursor:pointer; min-height:44px; padding-block:10px; }
+.saved-model-work ul { padding:0; list-style:none; margin:8px 0; }
+.saved-model-work li { padding-block:10px; line-height:1.5; }
+.saved-model-work li + li { border-top:1px solid var(--rule); }
+.saved-model-work li a { display:block; min-height:44px; font-weight:600; }
+.saved-model-work small, .saved-model-work span { display:block; color:var(--muted); }
+.saved-model-work a small { color:var(--accent); font-weight:500; margin-bottom:2px; }
+.saved-model-work .row { justify-content:space-between; margin-block:6px 10px; }
 .provider-grid > #assignments { grid-area:1/2/3/3; margin-top:0; }
 .provider-grid #assignments > p { margin-block:8px 14px; }
 .provider-cards { display:grid; gap:12px; grid-template-columns:minmax(0,1fr); }

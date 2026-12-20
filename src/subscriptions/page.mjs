@@ -125,14 +125,51 @@ function badge(client,base,e,utcTime,replies,limits) {
   </article>`;
 }
 
-export function providerContent(project,{clients,available,routing,requiresChoice,review,saved,limits,replies=new Map()},nameOf,e,utcTime) {
+function matches(option,choice) {
+  return option && option.id===choice.id && option.provider===choice.provider && option.model===choice.model &&
+    (!option.digest || option.digest===choice.digest);
+}
+
+// The review is a snapshot, not permission to redirect existing work.
+// Paginating a review repeats its preview. Never submit the save form.
+export function savedModelTasks(base,work,available,selected,nameOf,e,utcTime,{review,stamp,rolePath}={}) {
+  if (!work || (!work.total && !work.opened)) return '';
+  const states={draft:'Draft',ready:'Not started',paused:'Paused',changed:'Scope changed',
+    sending:'Dispatch pending',queued:'Queued',starting:'Starting',running:'Running',uncertain:'Check delivery'};
+  const pageLink=(n,label)=>{
+    if (!review) return `<a href="${rolePath??base+'/providers?'}modelPage=${n}#saved-model-work">${label}</a>`;
+    return `<form method="post" action="${base}/providers/review?modelPage=${n}#saved-model-work">
+      <input type="hidden" name="stamp" value="${e(stamp)}">
+      <input type="hidden" name="group" value="${e(review.group.id)}">
+      <input type="hidden" name="modelId" value="${e(review.option?.id??'')}">
+      ${review.replace?'<input type="hidden" name="replace" value="yes">':''}
+      <button class="quiet">${label}</button></form>`;
+  };
+  const summary=work.total===1?'1 existing Plan task keeps its model':work.total?
+    work.total+' existing Plan tasks keep their models':'The list has changed';
+  return `<details id="saved-model-work" class="saved-model-work"${work.opened?' open':''}><summary>${summary}</summary>
+    ${work.total?`<p>Newest first. Open a task to review its mission. Pausing can’t recall a request already sent.</p>
+    <ul>${work.tasks.map(({missionId,taskId,created,kind,ordinal,role,roleId,state,choice})=>{
+      const href=base+'/missions/'+encodeURIComponent(missionId)+'#task-'+encodeURIComponent(taskId);
+      const note=!available.some(item=>matches(item,choice))?' · unavailable':
+        matches(selected.get(roleId),choice)?'':' · earlier choice';
+      return `<li><a href="${href}"><small>${ordinal}. ${e(kind)}</small>
+        ${e(role)} · ${states[state]}</a>
+        <span>${e(nameOf(choice))}${note}</span><small>${utcTime(created)}</small></li>`;
+    }).join('')}</ul>`:''}
+    ${work.page>1||work.hasMore?`<div class="row">
+      ${work.page>1?pageLink(work.total?work.page-1:1,work.total?'Newer tasks':'First page'):''}
+      ${work.hasMore?pageLink(work.page+1,'Older tasks'):''}</div>`:''}
+  </details>`;
+}
+
+export function providerContent(project,{clients,available,routing,requiresChoice,review,saved,limits,work,replies=new Map()},nameOf,e,utcTime) {
   const base='/studio/projects/'+project.id;
   const {selected,stamp}=routing;
   const online=clients.some(c=>c.models.length);
   const onlineCount=[...selected.values()].filter(m=>isSubscription(m.provider)).length;
   const groups=[...teams,{id:'all',name:'All named roles',roles:allRoles}];
-  const listed=choice=>available.some(x=>x.id===choice.id && x.provider===choice.provider && x.model===choice.model &&
-    (!x.digest || x.digest===choice.digest));
+  const listed=choice=>available.some(x=>matches(x,choice));
   const current=groupsByModel(routing);
   const title=group=>{
     if (!group.source) return group.name;
@@ -153,12 +190,14 @@ export function providerContent(project,{clients,available,routing,requiresChoic
   const menu = (label,items)=>items.length?`<optgroup label="${e(label)}">${items.map(c=>
     `<option value="${e(c.id)}">${e(nameOf(c))}</option>`).join('')}</optgroup>`:'';
   const defaults=requiresChoice?'Clear assignment':'Studio default';
+  const retained=savedModelTasks(base,work,available,selected,nameOf,e,utcTime,{review,stamp});
   const action=review?`<section class="panel provider-form" id="confirm">
       <h2>Review assignments</h2>
       <p><strong>${review.group.source?'From ':''}${e(title(review.group))}</strong> · ${review.changes.length} ${review.changes.length===1?'role':'roles'} will change.</p>
       <p class="provider-destination">${review.group.source && (review.option || !requiresChoice)?'To ':''}${review.option?e(nameOf(review.option)):defaults}</p>
       <details open><summary>Included roles</summary><p>${review.changes.map(r=>e(r.name)).join(', ')}</p></details>
-      <p>Only future assignments change. Queued work keeps its original selection.</p>
+      <p>Only future assignments change.${retained?'':' Queued work keeps its original selection.'}</p>
+      ${retained}
       <form method="post" action="${base}/providers/save">
       <input type="hidden" name="modelId" value="${e(review.option?.id??'')}">
       <input type="hidden" name="group" value="${e(review.group.id)}">
@@ -185,7 +224,8 @@ export function providerContent(project,{clients,available,routing,requiresChoic
       ${selected.size?'<label class="provider-consent"><input type="checkbox" name="replace" value="yes">Replace existing choices for the selected roles</label>':''}
       <button class="action">Review assignments</button></form>`
         :'<p class="muted">Check a client below to see model choices.</p>'}
-      <p class="muted">Changes apply to new work in this project. Queued tasks keep their original model.</p>
+      <p class="muted">Changes apply to new work in this project.${retained?'':' Queued tasks keep their original model.'}</p>
+      ${retained}
       </section>`;
   return `<div class="provider-desk">
     <header class="stage-heading"><a class="back" href="${base}/team">← ${e(project.title)} · Studio team</a>

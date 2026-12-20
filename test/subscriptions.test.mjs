@@ -548,6 +548,119 @@ test('Studio checks permissions and pins individual and team choices to the righ
   assert.equal(questions.length,0);
 });
 
+test('earlier Plan tasks keep their destinations after a role changes, pauses or loses its connection',async t=>{
+  const {missions,one,two,base,writer,director,page,save,send,choose,state,question,get,tick,registry,
+    conversations,questions,workspace,stamp}=await studio(t);
+  await choose(writer,'codex');
+  await choose(director,'claude');
+  const original=get('codex');
+  const ask=async()=>{
+    await save(writer,question('codex','What should the captain hide under the floorboards?'));
+    const {mission_id:id}=conversations.thread(one,'screenwriter',1).messages.at(-1);
+    return {id,task:missions.details(one,id).tasks[0].id};
+  };
+  const pinned=await ask();
+  const href=base+'/missions/'+pinned.id+'#task-'+pinned.task;
+  const list=async path=>(await (await send(path)).text()).match(/<details id="saved-model-work"[^]*?<\/details>/u)?.[0]??'';
+  assert.equal((await send(page+'?modelPage=-1')).status,400);
+  assert.equal((await send(writer+'?modelPage=1.5')).status,400);
+  assert.equal(await list(director),'');
+  assert.equal(await list('/studio/projects/'+two+'/providers'),'');
+  const initial=await list(page);
+  assert.ok(initial.includes(href));
+  assert.match(initial,/Screenwriter · Not started[^]*ChatGPT/u);
+  assert.ok(initial.includes(original.model));
+  assert.ok(!initial.includes(workspace) && !initial.includes(original.digest));
+  assert.doesNotMatch(initial,/floorboards|example|hidden|earlier choice|unavailable/iu);
+  missions.setPaused(one,pinned.id,true);
+  assert.match(await list(writer),/Screenwriter · Paused/u);
+  await choose(writer,'claude');
+  assert.match(await list(page),/ChatGPT[^]*earlier choice/u);
+  await save(writer+'/model',{modelId:'',stamp:stamp()});
+  assert.ok((await list(writer)).includes(href));
+  assert.equal(questions.length,0);
+  missions.setPaused(one,pinned.id,false);
+  await tick();
+  assert.deepEqual(questions.map(q=>q.kind),['codex']);
+  assert.equal(await list(page),'');
+  await choose(writer,'codex');
+  const old=await ask();
+  missions.saveScope(one,{workspace,mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']});
+  const draft=await ask();
+  state.account='other-person@example.invalid';
+  await registry.refresh('codex');
+  assert.equal(original.model,get('codex').model);
+  const held=await list(page);
+  assert.ok(held.includes(old.task) && held.includes(draft.task));
+  assert.match(held,/2 existing Plan tasks[^]*Screenwriter · Draft[^]*unavailable[^]*Scope changed[^]*unavailable/u);
+  assert.doesNotMatch(held,/other-person|example.invalid|floorboards/u);
+  assert.equal(questions.length,1);
+});
+
+test('a phone can inspect just the earlier work of a proposed switch without saving or starting it',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {origin,cookie,one,page,base,writer,director,save,choose,question,get,conversations,stamp,missions,questions}=await studio(t);
+  await choose(writer,'codex');
+  await choose(director,'antigravity');
+  const tasks=[];
+  for (let i=0;i<8;i++) {
+    await save(writer,question('codex','Private idea for the captain '+i));
+    const {mission_id:id}=conversations.thread(one,'screenwriter',1).messages.at(-1);
+    tasks.push(base+'/missions/'+id+'#task-'+missions.details(one,id).tasks[0].id);
+  }
+  await save(director,question('antigravity','A private request for the Director.'));
+  const before=stamp();
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:750},hasTouch:true,isMobile:true,javaScriptEnabled:false});
+  ui.setDefaultTimeout(5000);
+  await ui.context().addCookies([{name:cookie.split('=')[0],value:cookie.split('=')[1],url:origin}]);
+  const work=ui.locator('#saved-model-work');
+  const entries=()=>work.locator('li a').evaluateAll(links=>links.map(a=>a.getAttribute('href')));
+  const visit=async (control,url)=>Promise.all([ui.waitForURL(origin+url),control.tap()]);
+  const fits=async()=>assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  await ui.goto(origin+page);
+  assert.match(await work.textContent(),/9 existing Plan tasks/u);
+  await work.locator('summary').tap();
+  assert.equal(await work.locator('li').count(),6);
+  await fits();
+  await visit(work.getByRole('link',{name:'Older tasks'}),page+'?modelPage=2#saved-model-work');
+  assert.deepEqual(await entries(),tasks.slice(0,3).reverse());
+  await visit(work.getByRole('link',{name:'Newer tasks'}),page+'?modelPage=1#saved-model-work');
+  assert.equal(await work.locator('li:visible').count(),6);
+  await ui.locator('#assign [name=group]').selectOption('using-screenwriter');
+  await ui.locator('#assign [name=modelId]').selectOption(get('claude').id);
+  await ui.locator('#assign [name=replace]').check();
+  await ui.getByRole('button',{name:'Review assignments'}).tap();
+  const preview=ui.locator('#confirm');
+  assert.match(await preview.textContent(),/8 existing Plan tasks/u);
+  assert.doesNotMatch(await preview.textContent(),/Film Director|Private idea|private request/u);
+  assert.equal(await work.locator('li:visible').count(),0);
+  await work.locator('summary').tap();
+  assert.equal(await work.getByRole('link',{name:/^1\. Direct question Screenwriter/u}).count(),1);
+  assert.deepEqual(await entries(),tasks.slice(2).reverse());
+  await fits();
+  const receipt=await preview.locator('[name=receipt]').inputValue();
+  await visit(work.getByRole('button',{name:'Older tasks'}),page+'/review?modelPage=2#saved-model-work');
+  assert.equal(await work.getByRole('link',{name:/^8\. Direct question Screenwriter/u}).count(),1);
+  assert.deepEqual(await entries(),tasks.slice(0,2).reverse());
+  assert.equal(await preview.locator('[name=receipt]').inputValue(),receipt);
+  assert.equal(await preview.locator('[name=allow]').isChecked(),false);
+  assert.equal(stamp(),before);
+  await fits();
+  await visit(work.getByRole('link',{name:/Screenwriter/u}).last(),tasks[0]);
+  assert.equal(ui.url(),origin+tasks[0]);
+  assert.equal(await ui.locator('#task-'+tasks[0].split('#task-')[1]).count(),1);
+  await ui.goto(origin+writer);
+  await work.locator('summary').tap();
+  await visit(work.getByRole('link',{name:'Older tasks'}),writer+'?page=1&modelPage=2#saved-model-work');
+  assert.deepEqual(await entries(),tasks.slice(0,2).reverse());
+  await fits();
+  assert.equal(stamp(),before);
+  assert.equal(questions.length,0);
+});
+
 test('switching one model isolates an older account with the same name and leaves its queued request pinned', async t=>{
   const {base,one,two,writer,director,page,get,send,save,choose,question,stamp,state,registry,
     questions,tick,conversations}=await studio(t);
@@ -976,6 +1089,9 @@ test('two game specialists and a lead compare answers across clients and hand of
   const id=url.split('/').at(-1);
   const plans=missions.details(one,id).tasks;
   const input=JSON.parse(plans.at(-1).input);
+  const savedWork=roles=>missions.consultations.savedModelTasks(one,roles).tasks;
+  assert.deepEqual(savedWork().map(t=>t.kind),['Team question','Team question','Canvas comparison']);
+  assert.deepEqual(savedWork(['main-studio-agent']).map(t=>t.taskId),[plans.at(-1).id]);
   const tasks=[{assignment:input.leadReview.assignments[0].number,action:'plan',instructions:'Plan the crossing with sound off.'}];
   const replies=['Use a tall post before the bridge.', 'Change the cursor when the player approaches the post.',
     json({recommendation:1,rationale:'The post works at a distance.',options:[
@@ -1042,12 +1158,17 @@ test('two game specialists and a lead compare answers across clients and hand of
   assert.equal(denied.status,409);
   assert.equal(questions.length,5);
   await choose(base+'/team/level-designer','antigravity');
+  const [assigned]=savedWork(['level-designer']);
+  assert.equal(assigned.kind,'Mission assignment');
+  assert.equal(assigned.choice.provider,'claude');
+  assert.equal(assigned.state,'draft');
   await save(followUp+'/authorize',{mode:'yolo',reviewed:draft.reviewKey});
   state.reply='Place a post before the bridge and test the sightline in fog.';
   await tick();
   const complete=lookup();
   assert.equal(complete.complete,true,complete.tasks[0].answer);
   assert.equal(questions.length,6);
+  assert.deepEqual(savedWork(),[]);
   assert.equal(questions.at(-1).kind,'claude');
   assert.ok(questions.at(-1).packet.includes(replies[0]) && questions.at(-1).packet.includes(replies[1]));
   for(const {packet} of questions) {

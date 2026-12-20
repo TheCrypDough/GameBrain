@@ -20,6 +20,7 @@ import { canvasComparison, studioLead } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
 import { createMissionWorker } from '../src/mission-worker.mjs';
 import { createOllamaBackend } from '../src/ollama-runner.mjs';
+import { createOpenBotTextBackend } from '../src/openbot-text-backend.mjs';
 import { createPortableEngineRunner, portableSpecialist } from '../src/portable-engine.mjs';
 import { createProductionRunner } from '../src/production-runner.mjs';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
@@ -113,12 +114,22 @@ for (const team of [false, true]) {
 test('OpenBot LM Studio · one specialist with an explicit build comparison',
   { skip: !canvasModel, timeout: 420_000 }, t => verifyReplyPlan(t, { connect: canvasBackend, compare: true }));
 
-async function verifyReplyPlan(t, { connect, team = false, oneMission = false, long = false, compare = team, checkCue = false } = {}) {
+const secondModel = process.env.GAMEBRAIN_TEST_CANVAS_SECOND_OLLAMA;
+test('OpenBot mixed crew · switch the designer after scheduling a team question and play the approved export',
+  { skip: !canvasModel || !secondModel, timeout: 420_000 },
+  t => verifyReplyPlan(t, { connect: canvasBackend, team: true, switchDesigner: true }));
+
+async function verifyReplyPlan(t, { connect, team = false, oneMission = false, long = false, compare = team, checkCue = false, switchDesigner = false } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-canvas-reply-plan-')));
   const workspace = join(root, 'project');
   const state = join(root, 'studio');
   await Promise.all([mkdir(workspace), mkdir(state)]);
   const live = connect?.(state);
+  const otherBackend = switchDesigner && createOpenBotTextBackend({
+    executable: process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE, scratchRoot: join(state, 'other-writer'),
+    backend: createOllamaBackend({ model: secondModel, address: process.env.GAMEBRAIN_OLLAMA_ORIGIN })
+  });
+  const roleBackends = switchDesigner ? new Map([['first', otherBackend], ['second', live]]) : new Map();
   const store = openStudio(join(state, 'studio.sqlite'));
   const webBuilds = createWebBuilds({ storageDirectory: join(state, 'web-builds') });
   const { missions } = store;
@@ -226,7 +237,7 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     }
   };
   const runner = createProductionRunner({ openBot: { async listAgents() { return []; } }, sourceReview, browserQa,
-    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend }),
+    localText: createLocalTextRunner({ jobs: store.ollamaJobs, backend, roleBackends }),
     portableEngine: createPortableEngineRunner({ jobs: store.portableEngines, webBuilds,
       outputRoot: join(state, 'portable-packages'), tools: new Map([['node', process.execPath]]) }) });
   const worker = createMissionWorker({ missions, runner, interval: 0 });
@@ -261,6 +272,8 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const base = '/studio/projects/' + project;
   const scope = { workspace, mode: 'yolo', agentIds: [studioLead.id, specialistConsultant.id, portableSpecialist.id], actions: ['plan', 'build'] };
   const scopeId = missions.saveScope(project, scope);
+  const designer = base + '/team/gameplay-designer';
+  if (switchDesigner) await post(designer + '/model', { modelId: 'first' });
   const brief = 'The player learns the beacon route by sending a pulse.';
   const briefId = store.postBrief(project, { id: randomUUID(), brief });
   const precedingQuestion = team ? 'The existing game displays "Lantern lit." after Send pulse. How can a player recognize that cue with no sound? Include the exact message in one short recommendation from your role.' : live || checkCue
@@ -311,6 +324,15 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     });
   } else questionLocation = (await post(questionPath, questionFields)).get('location');
   const replyMissionId = questionLocation.split('/').at(-1);
+  if (switchDesigner) {
+    await post(designer + '/model', { modelId: 'second' });
+    assert.equal(missions.consultations.modelReference(project, 'gameplay-designer').model, live.model);
+    const retained = (await (await send(designer)).text()).split('id="saved-model-work"')[1]?.split('</details>')[0];
+    const saved = missions.details(project, replyMissionId).tasks.find(step => step.specialist === 'Gameplay Designer');
+    assert.ok(retained?.includes(questionLocation + '#task-' + saved.id));
+    assert.ok(retained.includes(otherBackend.model));
+    assert.match(retained, /earlier choice/u);
+  }
   assert.equal((await post(questionPath, questionFields)).get('location'), questionLocation);
   if (team) {
     assert.equal((await send(questionPath, { ...questionFields, teamPlan: 'no' })).status, 409);
@@ -424,12 +446,18 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   if (compare) assert.deepEqual(proposal.options.map(option => option.tasks.map(task => task.action)), [['build'], ['plan']]);
   if (live) {
     for (const task of [...replies, planningTask]) {
-      assert.equal(task.local_model, live.model);
+      const pinned = switchDesigner && task.specialist === 'Gameplay Designer' ? otherBackend : live;
+      assert.equal(task.local_model, pinned.model);
+      if (switchDesigner) {
+        assert.equal(task.model_provider, pinned === otherBackend ? 'OpenBot transport / Ollama' : 'OpenBot transport / LM Studio');
+        assert.equal(task.model_digest, await pinned.installedDigest());
+        t.diagnostic([task.specialist, task.model_provider, task.local_model, task.model_digest.slice(0, 12)].join(' · '));
+      }
       assert.match(task.model_digest, /^[a-f0-9]{64}$/u);
     }
     assert.equal(reply.model_digest, planningTask.model_digest);
     assert.match(JSON.stringify(proposal.options[buildIndex]), /lantern lit\./iu);
-    t.diagnostic(`${live.provider} ${live.model} at ${reply.model_digest} produced ${replies.length} specialist handoff(s) and the options ${proposal.options.map(o => o.title).join(' / ')}. ${proposal.rationale}`);
+    t.diagnostic(`${replies.length} specialist handoff(s). ${live.provider} ${live.model} at ${reply.model_digest} proposed ${proposal.options.map(o => o.title).join(' / ')}. ${proposal.rationale}`);
   }
   const option = planPath + '/tasks/' + planningTask.id + '/proposal';
   const selection = { option: String(buildIndex) };
@@ -518,6 +546,22 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
       await game.getByText('Lantern lit.', { exact: true }).waitFor();
       assert.equal(await game.locator('#count').textContent(), '1');
     }, false);
+  }
+  if (switchDesigner) {
+    assert.ok(!(await (await send(designer)).text()).includes('id="saved-model-work"'));
+    const next = (await post(questionPath, { scopeId: missions.saveScope(project, scope), requestId: randomUUID(),
+      question: 'Suggest one way to check the exact “Lantern lit.” message after Send pulse.', 'role-gameplay-designer': 'yes' })).get('location');
+    await finishTask();
+    const [later] = missions.details(project, next.split('/').at(-1)).tasks;
+    assert.equal(later.run_state, 'completed', later.last_error ?? later.answer);
+    assert.equal(later.specialist, 'Gameplay Designer');
+    assert.equal(later.model_provider, 'OpenBot transport / LM Studio');
+    assert.equal(later.model_digest, await live.installedDigest());
+    assert.equal(later.local_model, live.model);
+    const original = missions.details(project, replyMissionId).tasks.find(step => step.specialist === later.specialist);
+    assert.equal(original.model_digest, await otherBackend.installedDigest());
+    assert.notEqual(original.model_digest, later.model_digest);
+    t.diagnostic('Following the switch · ' + later.specialist + ' · ' + later.model_provider + ' · ' + later.local_model);
   }
   if (!team || (live && !nativeSource)) return;
   const reviewRoute = base + '/workbench/source-review';
