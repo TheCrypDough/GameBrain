@@ -120,11 +120,9 @@ test('local teaching respects drafts, keyboard focus, small screens and subscrip
     const recent = [{id: 'check', kind: 'handoff', author: 'Editor',
       created_at: '2026-12-20T12:00:00Z', body: 'Sound cue enters at frame 45 (0:09), timed with hand movement.'}];
     const {posts} = liveCanvasFeed('studio', {recent}, [], {});
-    await page.route('**/canvas/feed*', async route => {
-      const response = await route.fetch();
-      const data = await response.json();
-      await route.fulfill({response, json: {...data, posts}});
-    });
+    // The isolated reply is fixed for this layout check. A poll with an
+    // unchanged ETag has no JSON body and must not replace our fixture.
+    await page.route('**/canvas/feed*', route => route.fulfill({status: 304}));
     await visit(projects[0] + '/canvas');
     await page.locator('[data-posts]').evaluate((node, html) => { node.innerHTML = html; }, posts);
     await page.locator('.lc-frame-check summary').click();
