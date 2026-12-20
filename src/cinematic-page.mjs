@@ -239,7 +239,7 @@ export function cinematicPage(project, settings) {
           <label class="row"><input name="clearCues" value="yes" type="checkbox">Remove gameplay cues in this revision</label>` : ''}
         <label>New revision name<input name="label" maxlength="80" required placeholder="First crossing · cut 1"></label>
         <p>The video travels with the game in downloads and releases. Check your rights and credits before sharing.</p>
-        <button class="action">${settings.retryExit ? 'Save for comparison' : 'Save and play'}</button>
+        <button class="action"${settings.retryExit ? '' : ' formaction="#lc-preview"'}>${settings.retryExit ? 'Save for comparison' : 'Save and play'}</button>
       </form>` : settings.cuts?.length ? '' : `<p>Pin an MP4 or WebM to this game to choose your first event.</p>`}
       <p>Game source · <a href="${base}/canvas?revision=${revisionId}">${e(label)}</a></p>
       ${previous ? `<p><a href="${base}/revisions/${currentId}/cinematics/returns">Compare two cues in the saved game</a></p>` : ''}
