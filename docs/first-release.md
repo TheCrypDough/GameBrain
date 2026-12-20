@@ -8,6 +8,22 @@ See [Production connections](production-connections.md) for the requested host, 
 
 ## Studio and integrations
 
+### Panels and sprites
+
+Use **Content Studio → Panels and sprites** in a game or a film. The quickest round trip starts with Wick, a little night courier. Everything here runs on the Studio host. Enable `GAMEBRAIN_LOCAL_FFMPEG=1` with FFmpeg and ffprobe available to make files. You can explore the grid and action controls in a compatible browser before building.
+
+**Try the four-shot film.** Each window of the example shows three seconds at 24 fps. Save the 2 × 2 grid, confirm rights, extract, then watch each window without the others. Mark the shots you want to keep and write down what worked. Keep all four at full length in order for the optional music and effects. **Make a film cut** opens an editable 12-second timeline. Try lowering the score or trimming the effects, then render a private preview and listen at the mailbox. The source grid and separate shots stay silent. The two example WAVs also stay pinned for reuse. Reopening the same selection returns to your edited timeline, including after a change to a review note.
+
+**Use your own footage.** Pin one MP4 or WebM in the project. A grid works best when the cells stay aligned. Pick 2 to 9 panels, check edge padding and gaps in pixels, give each shot its own first frame and excluded end, then set the order. The first source frame is zero. The clock samples the source at the chosen rate. Verify each shot against the original, especially with variable frame rates. Common quarter-turn phone videos use the displayed orientation. Cells use whole pixels and the even dimensions required here for H.264. This can lose a pixel along an edge. Each panel can span up to 30 seconds within the processing budget. Film cuts require at least a tenth of a second per shot and currently render at 24 or 30 fps. Keep native-rate clips by downloading them directly. The download includes only kept pictures plus a frame map and credits. The original mixed soundtrack stays on the donor.
+
+Record spend including retries in one unit. Compare cost per second of **kept** footage against separate renders of similar quality. A nine-cell grid is only useful when its smaller pictures hold up and the action works. Review bleed, detail and timing before drawing a conclusion about cost.
+
+**Try Wick’s sprite sheet.** Inspect the 16 poses, preview each action and watch the pivot when a loop repeats. Change a range, speed or pivot and save a new version. For your own work, choose a PNG or JPEG grid, or sample a sequence from video with a first frame and a stride. At 24 fps, a stride of two samples 12 poses per second. Make up to 64 cells. Keep alpha or remove a simple background. Check for missing actions, unused cells and edges that jump when tiled. The edge score measures pixel disagreement and cannot tell whether motion is convincing.
+
+After review, download the kept atlas, extract the ZIP and open `preview.html` offline. In Godot 4, import `project.godot`. Inspect `animations.tres` for the [SpriteFrames](https://docs.godotengine.org/en/stable/classes/class_spriteframes.html) and [AtlasTexture](https://docs.godotengine.org/en/stable/classes/class_atlastexture.html) regions. The PNG and `frames.json` also work as source material for other engines. No Unity or Unreal project is created by this export.
+
+The local [FFmpeg crop filter](https://ffmpeg.org/ffmpeg-filters.html#crop) uses the saved cell bounds. Project pins, source identity and review selection are rechecked before export. Only derived layout facts are suggested to the appropriate Canvas crew for review. Open the draft, inspect the recipients and decide what to send. Keep private notes out of credit and label fields. Back up the Studio database and managed Library together. Schema 117 adds sheet layouts, outputs, picks, example sound links, film cut links and versioned crew discussions.
+
 ### Edit recordings
 
 In **Content Studio → Edit recordings**, use a film take, a gameplay capture or a screen recording pinned in the project Library. Pick MP4 or WebM. A saved [camera guide](#camera-moves) also works. All changes refer to a primary frame clock of 24, 25, 30, 48, 50 or 60 fps. The first frame is zero. The end is the first frame left out. At 24 fps, 48–72 selects one second starting two seconds in.

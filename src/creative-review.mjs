@@ -1,0 +1,46 @@
+import { StudioError } from './studio-fields.mjs';
+import { sheetReview } from './frames/review.mjs';
+
+// A private discussion keeps the source version that the creator actually
+// opened. Only the generated question is offered for use by the chosen crew.
+export const creativeReviewSchema=`
+  CREATE TABLE IF NOT EXISTS creative_discussion (
+    brief_id TEXT UNIQUE REFERENCES project_brief(id),
+    mission_id TEXT UNIQUE REFERENCES mission(id),
+    project_id TEXT NOT NULL REFERENCES project(id),
+    subject TEXT NOT NULL,
+    label TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    CHECK((brief_id IS NULL) <> (mission_id IS NULL))
+  ) STRICT;
+`;
+
+const types={
+  sheet:{
+    label:'Frame sheet',
+    reference:'SELECT version FROM frame_sheet WHERE project_id=? AND id=?',
+    view:(store,project,id)=>sheetReview(store.library.sheets.open(project,id))
+  }
+};
+
+function find(subject){
+  const parsed=typeof subject==='string'&&subject.match(/^([a-z]+)[.]([a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})$/u);
+  if(!parsed||!Object.hasOwn(types,parsed[1]))throw new StudioError('Choose a saved Studio item.');
+  return {type:types[parsed[1]],id:parsed[2]};
+}
+export function studioWorkReview(store,projectId,subject){
+  const {type,id}=find(subject);
+  return {...type.view(store,projectId,id),subject,heading:type.label};
+}
+export function attachStudioWork(db,projectId,subject,{brief=null,mission=null},created=true){
+  if(!created){
+    const prior=db.prepare('SELECT subject FROM creative_discussion WHERE brief_id=? AND project_id=?').get(brief,projectId);
+    if(prior?.subject!==subject)throw new StudioError('Use a new post for a different Studio item.',409);
+    return;
+  }
+  if(subject===undefined)return;
+  const {type,id}=find(subject);
+  const item=db.prepare(type.reference).get(projectId,id);
+  if(!item)throw new StudioError('Choose a saved version in this project.',404);
+  db.prepare('INSERT INTO creative_discussion VALUES (?,?,?,?,?,?)').run(brief,mission,projectId,subject,type.label,item.version);
+}

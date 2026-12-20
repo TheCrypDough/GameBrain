@@ -29,7 +29,7 @@ function voice(dry,timbre,event) {
   const shape=voices[timbre];
   const hz=440*2**((pitch-69)/12);
   const duration=(end-start)/scoreFps;
-  const n=Math.min(length-start*step,Math.round((duration+5*shape.tail)*rate));
+  const n=Math.min(dry.length-start*step,Math.round((duration+5*shape.tail)*rate));
   const scale=velocity/96*shape.level;
   const partials=shape.harmonics.map((level,i)=>{
     const k=i+1;
@@ -67,6 +67,27 @@ function voice(dry,timbre,event) {
 function synth(take,ringUntil=length) {
   const dry=new Float32Array(length);
   for(const note of take.events) voice(dry,note.part==='bass'?'bass':take.instrument,note);
+  return stereoWave(dry,ringUntil);
+}
+
+// Internal score for a local example. One clock for music, Foley and picture.
+export function arrangement(frames,events,foley){
+  if(!Number.isInteger(frames)||frames<1||frames>24*30||!Array.isArray(events)||events.length>120)
+    throw new Error('Use a short score.');
+  const dry=new Float32Array(frames*step);
+  for(const event of events){
+    const {part,pitch,start,end,velocity}=event;
+    if(!Object.hasOwn(voices,part)||![pitch,start,end,velocity].every(Number.isInteger)||
+      start<0||start>=end||end>frames||pitch<0||pitch>127||velocity<0||velocity>127)
+      throw new Error('Check the note range.');
+    voice(dry,part,event);
+  }
+  foley?.(dry,rate);
+  return stereoWave(dry,dry.length);
+}
+
+function stereoWave(dry,ringUntil){
+  const length=dry.length;
   // Four damped, mutually coupled room reflections. Keep one fixed mix
   // gain so switching the last note cannot change the first.
   const [a,b,c,d]=[1259,1613,1949,2161].map(delay=>new Float32Array(delay));

@@ -131,7 +131,7 @@ export function compare(container,before,current,stop){
   const movies=[...container.querySelectorAll('.ed-players video')];
   const edits=[before,current],fps=current.plan.fps;
   const msg=container.querySelector('[data-note]'),loop=container.querySelector('[data-loop]');
-  let last=0,anchor=0,begin=0;
+  let last=0,anchor=0,begin=0,request=0;
   function pause(){
     for(const movie of movies)movie.pause();
   }
@@ -142,24 +142,33 @@ export function compare(container,before,current,stop){
   }
   for(const [index,movie] of movies.entries()){
     movie.onplay=()=>{
+      if(movie.paused)return;
       stop();
       movies[1-index].pause();
       last=index;
       if(!loop.checked)reset(index);
     };
-    movie.onseeked=()=>{if(movie.paused){last=index;reset(index)}};
+    movie.onseeked=()=>{if(movie.paused&&movies[1-index].paused){last=index;reset(index)}};
     movie.ontimeupdate=()=>{
       if(loop.checked&&!movie.paused&&movie.currentTime>=begin+3)movie.currentTime=begin;
     };
     movie.onended=()=>{
-      if(loop.checked){
+      if(loop.checked&&last===index){
         movie.currentTime=begin;
-        movie.play().catch(()=>{msg.textContent='Start playback with the video controls.'});
+        play(index,++request);
       }
     };
   }
   loop.onchange=()=>reset(last);
+  function play(index,ticket){
+    movies[index].play().catch(error=>{
+      // Switching while a seek is loading cancels the old play request.
+      if(request===ticket&&last===index&&error.name!=='AbortError')
+        msg.textContent+=' Use the player controls to start this version.';
+    });
+  }
   function switchTo(index){
+    const ticket=++request;
     if(!loop.checked)reset(last);
     pause();
     const frame=clockAt(edits[index],anchor);
@@ -168,7 +177,7 @@ export function compare(container,before,current,stop){
     last=index;
     begin=frame/fps;
     movies[index].currentTime=begin;
-    movies[index].play().catch(()=>{msg.textContent='Use the player controls to start this version.'});
+    play(index,ticket);
   }
   container.querySelector('[data-a]').onclick=()=>switchTo(0);
   container.querySelector('[data-b]').onclick=()=>switchTo(1);
