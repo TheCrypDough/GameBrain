@@ -1,4 +1,5 @@
 import { choice, StudioError } from './studio-fields.mjs';
+import { flags } from './responsibilities/activity.mjs';
 import { guestIndex } from './guest-review.mjs';
 
 const views = { overview: true, attention: true, active: true };
@@ -49,6 +50,10 @@ export function readStudioOverview(db, { query = '', format = '', view = 'overvi
         CASE WHEN kind = 'delivery' THEN 'active' ELSE 'attention' END AS bucket,
         CASE WHEN kind = 'retry' THEN 1 ELSE 0 END AS priority
       FROM ranked_deliveries WHERE mission_rank = 1
+      UNION ALL
+      SELECT p.id,p.title,c.id,c.title,NULL,NULL,c.at,NULL,c.kind,'attention',
+        CASE WHEN c.kind='blocker' THEN 0 ELSE 2 END
+      FROM matching p JOIN (${flags}) c ON c.project_id=p.id
       UNION ALL
       SELECT p.id, p.title, p.id, CASE count(*) WHEN 1 THEN 'Review one private response'
         ELSE 'Review ' || count(*) || ' private responses' END, NULL, NULL,

@@ -11,6 +11,8 @@ const title = r => r.idea ? 'Idea' : types[r.media];
 const color = r => theme[(r.number-1)%theme.length];
 
 function summary(r) {
+  if (r.alerts.blocker) return 'Blocked';
+  if (r.alerts.due || r.alerts['expired-check']) return 'Check due';
   const task = r.tasks[0];
   if (task?.attention || task?.active) return task.status;
   if (r.revision && !r.revision.decision) return 'Review';
@@ -26,7 +28,7 @@ function thumbnail(r, selected, level, e) {
   return `<div class="fl-slot" data-colour="${color(r)}"><a class="fl-room" data-colour="${color(r)}" data-room="${e(r.id)}" href="${url(level,r.id)}#work-${r.number}"
     ${selected?'aria-current="true" ':''}aria-controls="work-${r.number}">
     <span class="fl-brow"><span><span class="sr-only">Room </span>${pad(r.number)}</span>
-    <span class="fl-state${r.tasks[0]?.attention?' fl-alert':r.tasks[0]?.active?' fl-moving':''}">${status}</span></span>
+    <span class="fl-state${(r.alerts.blocker||r.tasks[0]?.attention)?' fl-alert':r.tasks[0]?.active?' fl-moving':''}">${status}</span></span>
     ${cutaway(r)}
     <span class="fl-name">${e(r.title)}</span></a>
     ${job?`<a class="fl-direct" href="/studio/projects/${e(r.id)}/missions/${e(job.mission)}#task-${e(job.id)}"
@@ -91,6 +93,8 @@ function detail(r, selected, e, capabilities) {
     </div>${viewing(base,r.watch,e)}`:r.watch?'<p>Video playback unavailable on this host.</p>':''}
     ${r.revision?`<a class="fl-revision" href="${base}#revision-${e(r.revision.id)}">${revisionStatus} · ${e(r.revision.label)}</a>`:''}
     ${work(r,base,e)}
+    <a href="${base}/responsibilities" class="fl-revision">
+      Crew responsibilities${r.alerts.blocker?' · Blocked':r.alerts.due||r.alerts['expired-check']?' · Check due':''}</a>
     ${r.recent.length?`<section class="fl-recent"><h3>Return to</h3><div class="fl-links">
       ${r.recent.map(item=>`<a href="${base}${e(item.path)}">${e(item.label)}</a>`).join('')}</div></section>`:''}
     ${setup(r)}
@@ -111,7 +115,7 @@ function levels({level,levels,count}) {
 export function floorView(view, room, { held, ...capabilities }, e) {
   const { level, rooms, stamp } = view;
   if (room !== null && !rooms.some(r=>r.id===room)) throw new StudioError('Choose a room on this floor.',404);
-  const chosen = room ?? rooms.find(r=>r.tasks[0]?.attention)?.id ?? rooms[0]?.id;
+  const chosen = room ?? rooms.find(r=>r.alerts.blocker||r.tasks[0]?.attention)?.id ?? rooms[0]?.id;
   return `<div class="fl-studio" data-floor="${stamp}" data-level="${level}">
     <div class="fl-head"><h1>Studio floor</h1>
       <div class="fl-tools"><a href="/studio">List view</a><a href="/studio/library">Library</a>

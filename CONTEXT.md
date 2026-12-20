@@ -621,3 +621,7 @@ A private, numbered three-shot motion storyboard. One claim connects a hook to a
 ### Studio floor
 
 A signed-in, read-only view of the same projects and task records as Studio. A room stays with its project in creation order. Its marker is a local visual preference. Only the existing mission controls can change an assignment. A paused mission can still have a running delivery. A private preview is a specific attached revision and may precede the newest revision.
+
+### Crew responsibility
+
+One local agreement per mission. The owner approves a brief, names a lead, chooses the file or reports to check, and says what still needs a human test. Due notices are computed from Studio records. Each check preserves its evidence and the mission state at the time. A blocker remains until a separate owner decision succeeds against fresh evidence. A pause, expiration or three consecutive failures can stop checks. These controls have no authority over dispatch, workspace access, subscriptions or release.

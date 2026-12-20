@@ -1,3 +1,4 @@
+import { responsibilities } from './responsibilities/store.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { attachCamera } from './moves/store.mjs';
@@ -2897,6 +2898,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
+    responsibilities:responsibilities(db,write,{create,requireProject}),
     auditions,
     shotDirections,
     radioFilms,

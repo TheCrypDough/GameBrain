@@ -150,6 +150,10 @@
     ['Check the handoff', 'Look at saved work before retiring a client. If a request is waiting on an unavailable model, inspect that mission. Changing the team cannot redirect a queued request.', '#saved-model-work summary, #assignments']]);
   else if (find('.idea-form textarea[name=brief]')) add(film ? 'Outline a short film' : 'Describe a playable idea', [film ? movie : game, audience,
     film ? ['Rehearse a cut', 'If the two-shot example is available, use it to compare timing before bringing in your own footage. Saving creates a private project.', 'button[value=rehearse]'] : firstRun]);
+  else if (find('.rc-studio')) add('Follow a responsibility', [
+    ['Name an outcome', 'Give one lead a testable promise. Use a Library pin for the exact version of a cue, or an attached build for the latest files. A saved report still needs your judgment.', '.rc-setup, #status'],
+    ['Check the evidence', 'You decide when to run the local check. It can find a missing file or report. Watch the cut or play the build before judging the result.', '[data-rc-assign], .rc-buttons, #status'],
+    ['Close the loop', 'A blocker stays open after a successful check. Verify the repair and record what you saw to resolve it. Three consecutive failures stop checks until you resume.', '.rc-decision summary, .rc-tick, #status']]);
   else if (path === '/studio/floor') add('Find your crew', [
     ['Choose a room', 'Each project keeps its number. Select a room or start your first project. List view still has search and attention filters.', '.fl-room, .fl-empty'],
     ['Open the work', 'A name in Crew opens that exact task. Meet opens the specialist. Pausing a mission can leave an earlier request running. Check its status before trying again.', '.fl-info:not([hidden]) .fl-work, .fl-empty'],

@@ -62,6 +62,8 @@ Keep the tour for experiments. For a separate working Studio follow [Development
 3. **Confirm the tools.** Check [the integration record](production-connections.md) against the actual host. Use [provider instructions](production-connections.md#specialist-accounts) with your own signed-in clients if you want live specialists. A listed model or detected client does not prove a working subscription. Confirm one small authorized reply. Keep new projects in mission approval mode while learning.
 4. **Finish a private version.** Save a build, cut or campaign draft. Compare one variable, record what changed, keep the earlier revision and reopen the result. Plan a private test, an export and a release decision separately. Never put private notes, keys or unpublished work in a public issue.
 
+Try [**Crew responsibilities**](first-release.md#crew-responsibilities) on the project. Give the Game Systems Lead a local file check on Breakwater and decide how you will test the first rescue yourself. Use the confirmed build link. Checks and mission execution have separate controls.
+
 ## What exists and what we’re working toward
 
 The current studio includes private projects, Canvas discussions, a [department and specialist directory](specialist-roster.md), mission review, reusable Library assets, storyboards, 3D camera rehearsals, recording edits, playable builds, revision checks, release preparation and a discovery catalog. Read the [production walkthroughs](first-release.md) to see which steps require local tools, approved workers or external services.

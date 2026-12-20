@@ -33,6 +33,7 @@ import { frameSchema } from './frames/store.mjs';
 import { creativeReviewSchema } from './creative-review.mjs';
 import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
+import { responsibilitySchema } from './responsibilities/store.mjs';
 import { studioFloor } from './floor/store.mjs';
 import { automaticToolSearchSchema, createToolSearchStore, toolSearchSchema } from './tool-search.mjs';
 import { createStoryboardStore, storyboardSchema } from './storyboard-store.mjs';
@@ -291,7 +292,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 124;
+export const studioSchemaVersion = 125;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -451,6 +452,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 121) db.exec(auditionSchema);
       if (version <= 122) db.exec(shotReviewSchema);
       if (version <= 123) db.exec(motionSchema);
+      if (version <= 124) db.exec(responsibilitySchema);
     });
   } catch (error) {
     db.close();

@@ -74,6 +74,7 @@ import { roleSkill } from './role-skills.mjs';
 import { opinionContext, opinionLink, opinionPreview, skillExercises } from './opinion-page.mjs';
 import { practicePage, relatedPractice } from './skill-practice.mjs';
 import { skillReference } from './skill-references.mjs';
+import { responsibilityView } from './responsibilities/page.mjs';
 import { floorView } from './floor/page.mjs';
 import { studioTeam } from './team-directory.mjs';
 import { providerContent, savedModelTasks, draftDestinations, replyService, clientName, consent, privacy, questionModels } from './subscriptions/page.mjs';
@@ -806,6 +807,7 @@ function organization(groups) {
 }
 
 const studioWorkLabels = {
+  blocker: 'Open blocker', due: 'Check due', 'expired-check': 'Check expired',
   guests: 'Guest feedback',
   unconfirmed: 'Delivery unconfirmed', evidence: 'Handoff report missing', requests: 'Specialist requests',
   retry: 'Delivery needs attention', revision: 'Revision to review', draft: 'Mission draft', 'release-draft': 'Release draft'
@@ -826,7 +828,8 @@ function studioWorkPanel(panel, overview, view, heading, empty) {
   return `<section class="panel" aria-labelledby="studio-${view}"><h2 id="studio-${view}">${heading}</h2>
     ${panel.rows.length ? `<ul class="index">${panel.rows.map(item => {
       const project = projectPath(item.project_id);
-      const href = item.kind === 'guests' ? `${project}?guestFolder=open#guest-review`
+      const href = ['blocker','due','expired-check'].includes(item.kind) ? `${project}/missions/${e(item.item_id)}/responsibility`
+        : item.kind === 'guests' ? `${project}?guestFolder=open#guest-review`
         : item.kind === 'revision' ? `${project}#revision-${e(item.item_id)}`
         : item.kind === 'release-draft' ? `${project}/revisions/${e(item.item_id)}/listing-preview?savedDraft=yes`
           : `${project}/missions/${e(item.item_id)}${item.task_id ? '#task-' + e(item.task_id) : ''}`;
@@ -916,6 +919,10 @@ function tourHarbor() {
     <path fill="#101c24" d="M490 244l-47-6-12-14 13 5 6-51h24l7 49 39-4v83H384l68-31zM446 174v-6h30v6zm7-7v-16h17v16zm-7-17 15-12 15 12z"/>
     <path fill="#ffcf80" d="M456 153h5v11h-5zm8 0h4v11h-4z"/>
   </svg>`;
+}
+
+export function responsibilityPage(view) {
+  return layout('Crew responsibilities', responsibilityView(view,e), 'studio');
 }
 
 export function floorPage(view, room, capabilities) {
@@ -4612,6 +4619,7 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
       ${conversation.guestReview?.link ?? ''}
       ${idea ? `<a class="quiet" href="${path}/idea">Idea and team</a>` : ''}
       <a class="quiet" href="${path}/production">Production plan</a>
+      <a class="quiet" href="${path}/responsibilities">Crew responsibilities</a>
       <a class="quiet" href="${path}/story-lab">Story lab</a>
       ${project.media==='game'?`<a class="quiet" href="${path}/harbor">Shared world</a>`:''}
       ${productionOrigin?`<a class="quiet" href="/studio/projects/${productionOrigin.owner}/production/${productionOrigin.plan}/${productionOrigin.output}">Original production · v${productionOrigin.version}</a>`:''}
@@ -7696,6 +7704,7 @@ export function missionIndex(project, missions, scope, discovered = null, brief 
   return layout(`${project.title} missions`, `
     <div class="hero"><a class="back" href="${projectPath(project.id)}">← ${e(project.title)}</a>
       <h1>Missions</h1><p>Plan a sequence of specialist tasks and follow their reports through to revision review.</p>
+      <p><a href="${projectPath(project.id)}/responsibilities">Crew responsibilities</a></p>
       ${scope?.agents.includes(browserBuildSpecialist.id) && scope.actions.includes('build') ? `<a class="quiet" href="${path}/browser-assets">Build with Library assets</a>` : ''}
     </div>
     <div class="detail-grid studio-grid"><section><h2>Project missions</h2>
@@ -10065,6 +10074,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
       ${mission.projectTeam ? `<a class="back" href="${projectPath(project.id)}?team=${e(mission.projectTeam)}#project-team">Return to the team discussion</a>` : ''}
       ${mission.fromIdea ? `<a class="back" href="${projectPath(project.id)}/idea${mission.ideaView ? '?view=' + mission.ideaView : ''}">Back to your idea</a>` : ''}
       <h1>${e(mission.title)}</h1>
+      <a href="${path}/responsibility">Crew responsibility</a>
       ${replay ? replayDecision(projectPath(project.id), { ...mission, source: comparison }, false)
         : editBrief ? (mission.goal === mission.directionBuild.direction ? '' :
           `<p><strong>Brief for the source team</strong></p><p class="prose">${e(mission.goal)}</p>`)
