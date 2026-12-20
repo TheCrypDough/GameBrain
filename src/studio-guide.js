@@ -150,6 +150,10 @@
     ['Check the handoff', 'Look at saved work before retiring a client. If a request is waiting on an unavailable model, inspect that mission. Changing the team cannot redirect a queued request.', '#saved-model-work summary, #assignments']]);
   else if (find('.idea-form textarea[name=brief]')) add(film ? 'Outline a short film' : 'Describe a playable idea', [film ? movie : game, audience,
     film ? ['Rehearse a cut', 'If the two-shot example is available, use it to compare timing before bringing in your own footage. Saving creates a private project.', 'button[value=rehearse]'] : firstRun]);
+  else if (find('.rc-duo')) add('Brief two leads', [
+    ['Keep one moment in focus', 'After a successful check, name what you actually saw or heard. Ask both leads to respect the same correction. Only put details you want to share into these three fields.', '.rc-intent'],
+    ['Try the roles', 'Write both replies yourself to learn the roles, or check the listed models and request two independent proposals. The rehearsal stays private.', '.rc-rehearse, .rc-lead-send, .rc-duo form, .rc-intent'],
+    ['Make the call', 'Look for a repeated mistake or an invented result. A practical test describes what to try and what to look for. Your judgment stays with that pair of replies.', '.rc-compare, .rc-duo [name=correction], .rc-intent']]);
   else if (find('.rc-studio')) add('Follow a responsibility', [
     ['Name an outcome', 'Give one lead a testable promise. Use a Library pin for the exact version of a cue, or an attached build for the latest files. A saved report still needs your judgment.', '.rc-setup, #status'],
     ['Check the evidence', 'You decide when to run the local check. It can find a missing file or report. Watch the cut or play the build before judging the result.', '[data-rc-assign], .rc-buttons, #status'],

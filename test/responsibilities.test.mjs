@@ -45,8 +45,10 @@ const setup=async t=>{
     studio.library.pin(project,asset.assetId,asset.versionId);
     return {...asset,line,file,sha256};
   };
-  t.after(async()=>{db.close();studio.close();await rm(dir,{recursive:true,force:true,maxRetries:3})});
-  return {project,m,dir,path,db,studio,book,assign,act,change,crew,pin,libraryFiles};
+  let closed=false;
+  const stopStudio=()=>{if(!closed)studio.close();closed=true};
+  t.after(async()=>{db.close();stopStudio();await rm(dir,{recursive:true,force:true,maxRetries:3})});
+  return {project,m,dir,path,db,studio,stopStudio,book,assign,act,change,crew,pin,libraryFiles};
 };
 
 test('a draft stays a draft, the responsibility observes only actual approvals, claims and reports',async t=>{
@@ -466,4 +468,256 @@ test('the assignment form and approval history render an ISO mission time in bot
       trigger:'handoff',notices:'each',days:'7',evidence:'reports',outcome:'Hear the cue.',success:'Play it twice.',confirm:'yes'});
     assert.match(await see(),/Check history/);
   }
+});
+
+async function source(t,mode='mission') {
+  const data=await setup(t);
+  const {pin,assign,act,studio,project,m,dir}=data;
+  const files=await pin();
+  assign({evidence:'asset',version:files.versionId});
+  const proof=await act();
+  assert.equal(proof.event.kind,'checked');
+  const {missions}=studio;
+  const peer=missions.twoLeads;
+  const target=()=>peer.open(project,m);
+  const get=id=>peer.open(project,m,id);
+  const save=extra=>peer.save(project,m,{id:randomUUID(),stamp:target().stamp,
+    other:'cinematics-editorial-lead',checkpoint:'Mira turned her head on the bell.',
+    correction:'Keep two silent beats before the next cut.',approved:'yes',...extra});
+  const draft=(id,extra={})=>peer.draft(project,m,id,{stamp:get(id).stamp,allow:'yes',...extra},()=>{});
+  const scope=()=>missions.saveScope(project,{workspace:dir,mode,agentIds:['gamebrain-ollama-specialist'],actions:['plan']});
+  return {...data,files,peer,missions,target,get,save,draft,scope};
+}
+
+test('only an active verified check and a distinct second lead can form a new brief',async t=>{
+  const {project,m,book,act,peer,get,save,target,change,draft,studio}=await source(t);
+  const other=studio.createProject(projectFields);
+  assert.throws(()=>peer.open(other,m),{status:404});
+  assert.equal(target().ready,true);
+  assert.throws(()=>save({other:'creative-director'}),{status:400});
+  assert.throws(()=>save({other:'npc-writer'}),{status:400});
+  assert.throws(()=>save({approved:''}),{status:400});
+  const id=save();
+  const v=get(id);
+  assert.deepEqual(v.entry.roles,['creative-director','cinematics-editorial-lead']);
+  assert.equal(v.entry.check,book().last.serial);
+  assert.deepEqual(Object.keys(v.entry.words),['brief','checkpoint','correction']);
+  assert.equal(v.entry.words.brief,'Keep the landing legible.');
+  assert.equal(v.entry.current,true);
+  assert.throws(()=>draft(id),{status:409});
+  const newer=save({correction:'Hold for two beats and wait for her glance.'});
+  assert.equal(get(id).entry.current,false);
+  assert.equal(get(newer).entry.current,true);
+  assert.throws(()=>save({stamp:v.stamp}),{status:409});
+  await act();
+  assert.equal(get(newer).entry.current,false);
+  assert.equal(target().ready,true);
+  change('pause');
+  assert.equal(target().ready,false);
+  assert.throws(()=>save(),{status:409});
+});
+
+test('the independent planning missions are sealed and an owner change prevents a stale send',async t=>{
+  const {project,m,book,get,save,draft,scope,missions,change}=await source(t);
+  scope();
+  const id=save();
+  assert.throws(()=>draft(id,{stamp:'old'}),{status:409});
+  const plan=draft(id);
+  const details=missions.details(project,plan);
+  const {tasks}=details;
+  assert.equal(tasks.length,2);
+  assert.equal(details.state,'draft');
+  assert.equal(missions.claim(Date.now()),null);
+  assert.throws(()=>missions.removeTask(project,plan,tasks[0].id),{status:409});
+  assert.throws(()=>missions.addTask(project,plan,task),{status:409});
+  assert.equal(book().mission.id,m);
+  for(const [i,t] of tasks.entries()){
+    assert.equal(t.action,'plan');
+    const input=JSON.parse(t.input);
+    assert.equal(input.specialistSkill.id,'gamebrain-'+get(id).entry.roles[i]);
+    assert.deepEqual(JSON.parse(input.specialistWork.brief),get(id).entry.words);
+    assert.doesNotMatch(t.input,/Last stop|station key|private-location|Keep the key visible|Another viewer|Watch the key/);
+  }
+  missions.authorize(project,plan,'mission',details.reviewKey);
+  const at=Date.now();
+  const first=missions.claim(at);
+  assert.equal(first.id,tasks[0].id);
+  assert.equal(missions.confirmSend(first,at),true);
+  assert.ok(missions.dispatchInput(first).taskId);
+  assert.match(missions.dispatchInput({...first,goal:'Change the goal.'}).blockedReason,/brief/);
+  assert.match(missions.dispatchInput({...first,input:'{}'}).blockedReason,/brief/);
+  missions.record(first,{state:'completed',answer:'Do not show this first proposal.',nextAt:at+1},at+1);
+  const second=missions.claim(at+2);
+  assert.equal(second.id,tasks[1].id);
+  assert.doesNotMatch(JSON.stringify(missions.dispatchInput(second)),/Do not show/);
+  change('pause');
+  assert.match(missions.dispatchInput(second).blockedReason,/brief/i);
+  assert.equal(get(id).entry.current,false);
+});
+
+test('new feedback before approval blocks old work and a stale proposal can never take the place of canon',async t=>{
+  const {save,scope,project,draft,missions,get,act}=await source(t);
+  scope();
+  const id=save();
+  const work=draft(id);
+  const reviewed=missions.details(project,work).reviewKey;
+  await act();
+  assert.throws(()=>missions.authorize(project,work,'mission',reviewed),{status:409});
+  assert.equal(missions.details(project,work).state,'draft');
+  assert.equal(get(id).entry.current,false);
+});
+
+const reviewGrade={source:'exercise',arepeated:'no',ainvented:'no',atest:'yes',
+  brepeated:'yes',binvented:'unclear',btest:'no',note:'Keep the bell. Check the second cue again.'};
+
+test('rehearsal and private verdict stay attached to one immutable brief, with pagination and no requests',async t=>{
+  const {project,m,peer,get,save,book,missions,db,scope}=await source(t);
+  const original=book();
+  const id=save();
+  const v=()=>get(id);
+  const rehearse=(first,second)=>peer.practice(project,m,id,{first,second,stamp:v().stamp});
+  const assess=extra=>peer.assess(project,m,id,{...reviewGrade,stamp:v().stamp,...extra});
+  assert.throws(()=>rehearse('Same',' '),{status:400});
+  assert.throws(()=>assess(),{status:409});
+  const old=v().stamp;
+  rehearse('Try the echo.','Too soon.');
+  assert.throws(()=>assess({stamp:old}),{status:409});
+  assert.throws(()=>rehearse('overwrite','overwrite'),{status:409});
+  assert.throws(()=>assess({source:'team'}),{status:409});
+  assert.throws(()=>assess({brepeated:'maybe'}),{status:400});
+  assert.throws(()=>assess({atest:undefined}),{status:400});
+  assert.throws(()=>assess({note:' '}),{status:400});
+  assert.equal(v().exercise.review,null);
+  assess();
+  const expected=v().exercise;
+  assert.deepEqual(expected.review.decisions.map(d=>d.usable),[true,false]);
+  assert.deepEqual(expected.lines,['Try the echo.','Too soon.']);
+  assert.throws(()=>assess({note:'Different.'}),{status:409});
+  assert.equal(v().team,null);
+  assert.equal(book().stamp,original.stamp);
+  assert.equal(missions.claim(Date.now()),null);
+  for (let i=0;i<11;i++) save();
+  const {history,more}=peer.open(project,m);
+  assert.equal(history.length,10);
+  assert.equal(more,true);
+  assert.equal(peer.open(project,m,null,'2').history.at(-1).id,id);
+  assert.deepEqual(v().exercise,expected);
+  assert.equal(v().entry.current,false);
+  scope();
+  db.prepare('UPDATE lead_exercise SET first=? WHERE brief=?').run('Overwritten',id);
+  assert.throws(()=>get(id),{status:409});
+});
+
+test('private two-lead handoff routes reject cross-project writes, held dispatch and unverified practice',async t=>{
+  const data=await source(t);
+  const {call,signIn,target}=await host(t,data);
+  const {get,project,studio,scope}=data;
+  const path=target+'/leads';
+  const save={action:'save',id:randomUUID(),stamp:data.target().stamp,other:'marketing-audience-lead',
+    checkpoint:'<img src=x> is a drawing',correction:'Try & repeat.',approved:'yes'};
+  assert.equal((await call(path)).headers.get('location'),'/studio/sign-in');
+  assert.equal((await call(path,save)).status,401);
+  await signIn();
+  assert.equal((await call(path,save,'https://example.org')).status,403);
+  assert.equal((await call(path,{...save,secret:'hidden'})).status,400);
+  assert.equal((await call(path)).status,200);
+  const entry=path+'/'+save.id;
+  assert.equal((await call(path,save)).headers.get('location'),entry);
+  const other=studio.createProject(projectFields);
+  assert.equal((await call(entry.replace(project,other))).status,404);
+  assert.equal((await call(path+'?page=0')).status,400);
+  const html=await (await call(entry)).text();
+  assert.match(html,/&lt;img src=x&gt;/);
+  assert.doesNotMatch(html,/<img src=x>|private-location\.txt/);
+  assert.match(html,/Dispatch is held/);
+  scope();
+  const updated=()=>({stamp:get(save.id).stamp});
+  assert.equal((await call(entry,{...updated(),action:'draft',allow:'yes'})).status,409);
+  assert.equal((await call(entry,{...updated(),action:'assess',...reviewGrade,source:'team'})).status,409);
+  const practice={...updated(),action:'practice',first:'Try a pause',second:'Go now'};
+  assert.equal((await call(entry,practice)).headers.get('location'),entry+'#exercise');
+  assert.equal((await call(entry,practice)).status,409);
+  const review={...updated(),action:'assess',...reviewGrade};
+  assert.equal((await call(entry,review)).headers.get('location'),entry+'#exercise');
+  assert.equal((await call(entry,review)).status,409);
+  data.change('pause');
+  const held=await (await call(entry)).text();
+  assert.match(held,/This brief is read only/);
+  assert.match(held,/Keep the bell/);
+  assert.doesNotMatch(held,/value="draft"|value="assess"|value="practice"/);
+});
+
+test('a phone can rehearse two roles, spot a repeated mistake and return to the source without a provider',
+  {skip:!chrome},async t=>{
+  const data=await source(t);
+  const {origin,target,accessKey}=await host(t,data);
+  const b=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  try {
+    const ui=await b.newPage({viewport:{width:375,height:812},hasTouch:true});
+    const errors=[];
+    ui.on('pageerror',e=>errors.push(String(e)));
+    ui.on('request',r=>{if (!r.url().startsWith(origin+'/'))errors.push('network')});
+    await ui.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey},maxRedirects:0});
+    await ui.goto(origin+target);
+    await ui.getByRole('link',{name:'Brief two leads'}).click();
+    const field=name=>ui.locator('.rc-duo [name="'+name+'"]');
+    const tap=label=>ui.getByRole('button',{name:label,exact:true}).tap();
+    const sizes=async()=>{
+      for (const width of [320,800,1250,375]){
+        await ui.setViewportSize({width,height:812});
+        assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),String(width));
+      }
+    };
+    await sizes();
+    await field('other').selectOption('cinematics-editorial-lead');
+    await field('checkpoint').fill('The glance was too quick.');
+    await field('correction').fill('Hold two beats.');
+    await field('approved').check();
+    await tap('Save private brief');
+    await ui.locator('.rc-material').waitFor();
+    await sizes();
+    await field('first').fill('Hold longer, then ask when the turn felt right.');
+    await field('second').fill('Cut immediately.');
+    await tap('Save practice replies');
+    await ui.locator('#exercise').waitFor();
+    for(const [name,value] of Object.entries(reviewGrade)){
+      if (name==='note') await field(name).fill(value);
+      else if(name!=='source') await field(name).selectOption(value);
+    }
+    await tap('Save practice review');
+    await ui.locator('#exercise .rc-last').waitFor();
+    await sizes();
+    assert.deepEqual(await ui.locator('#exercise .rc-pair strong').allTextContents(),['Ready to try','Needs another pass']);
+    await ui.reload();
+    assert.ok((await ui.locator('#exercise').innerText()).includes(reviewGrade.note));
+    await ui.locator('.rc-head a').first().click();
+    await ui.waitForURL(origin+target);
+    assert.deepEqual(errors,[]);
+    assert.equal(data.missions.claim(Date.now()),null);
+  } finally {await b.close()}
+});
+
+test('a saved check survives the upgrade from 125 and each rehearsal survives reopening',async t=>{
+  const {path,project,m,db,stopStudio,book}=await source(t);
+  const checkpoint=book().last;
+  stopStudio();
+  db.exec('DROP TABLE lead_verdict; DROP TABLE lead_exercise; DROP TABLE lead_work; DROP TABLE lead_brief; PRAGMA user_version=125;');
+  const next=openStudio(path);
+  const id=randomUUID();
+  try {
+    assert.deepEqual(next.missions.responsibilities.open(project,m).last,checkpoint);
+    const desk=next.missions.twoLeads;
+    desk.save(project,m,{id,stamp:desk.open(project,m).stamp,other:'audio-performance-lead',approved:'yes',
+      checkpoint:'Bell three',correction:'Keep the exact pitch.'});
+    desk.practice(project,m,id,{stamp:desk.open(project,m,id).stamp,first:'One',second:'Two'});
+    desk.assess(project,m,id,{stamp:desk.open(project,m,id).stamp,...reviewGrade});
+  } finally {next.close()}
+  const final=openStudio(path);
+  try {
+    const view=final.missions.twoLeads.open(project,m,id);
+    assert.equal(view.entry.check,checkpoint.serial);
+    assert.equal(view.entry.current,true);
+    assert.equal(view.exercise.review.note,reviewGrade.note);
+    assert.equal(view.team,null);
+  } finally {final.close()}
 });

@@ -64,6 +64,8 @@ Keep the tour for experiments. For a separate working Studio follow [Development
 
 Try [**Crew responsibilities**](first-release.md#crew-responsibilities) on the project. Give the Game Systems Lead a local file check on Breakwater and decide how you will test the first rescue yourself. Use the confirmed build link. Checks and mission execution have separate controls.
 
+Then [brief two leads](first-release.md#brief-two-leads) using one thing you saw and one correction. Rehearse both roles without signing in. If you request real agent replies later, inspect their destinations and compare each proposal against the same check.
+
 ## What exists and what we’re working toward
 
 The current studio includes private projects, Canvas discussions, a [department and specialist directory](specialist-roster.md), mission review, reusable Library assets, storyboards, 3D camera rehearsals, recording edits, playable builds, revision checks, release preparation and a discovery catalog. Read the [production walkthroughs](first-release.md) to see which steps require local tools, approved workers or external services.

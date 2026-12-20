@@ -213,5 +213,5 @@ export function responsibilities(db, write, {create, requireProject}) {
       return append(m,view,row,{resolve:'resolved',finish:'finished',check:'checked'}[action],information,now);
     });
   }
-  return {open:page,list,assign,check,change};
+  return {open:page,list,assign,check,change,checkpoint:(p,m)=>snapshot(p,m,Date.now()).view};
 }

@@ -1917,7 +1917,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const responsibilityMatch=path.match(responsibilityRoute);
         if (responsibilityMatch) {
           back=path;
-          return await serveResponsibility(responsibilityMatch,{store,request,response,formData,redirect,page,
+          return await serveResponsibility(responsibilityMatch,{store,runner,dispatch:missionDispatch,request,response,formData,redirect,page,
             libraryFiles,webBuilds,reviewMedia,query:url.searchParams,render:responsibilityPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

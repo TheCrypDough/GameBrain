@@ -1,3 +1,4 @@
+import { twoLeads } from './responsibilities/leads.mjs';
 import { responsibilities } from './responsibilities/store.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -926,6 +927,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   function checkEditableTasks(projectId, missionId) {
     checkDraft(projectId, missionId);
+    pairedLeads.editable(projectId,missionId);
     if (db.prepare("SELECT 1 FROM mission_task WHERE mission_id = ? AND coalesce(input -> '$.casting', input -> '$.syncReview', input -> '$.characterScene') IS NOT NULL").get(missionId)) {
       throw new StudioError('Return to the character to change this conversation or playtest.', 409);
     }
@@ -2868,6 +2870,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady, library, projectDecisions });
 
+  const duties=responsibilities(db,write,{create,requireProject});
+  const pairedLeads=twoLeads(db,write,{responsibilities:duties,scope,consultations,create,insertTask,startReady,validId:batchIdPattern});
+
   function createToolSearchPlan(projectId, briefId, current, plan, validateTask) {
     const role = findSpecialist(toolResearchRoleId);
     const input = specialistWork(projectId, briefId, role, current);
@@ -2898,7 +2903,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   return {
     scope,
-    responsibilities:responsibilities(db,write,{create,requireProject}),
+    responsibilities:duties,
+    twoLeads:pairedLeads,
     auditions,
     shotDirections,
     radioFilms,
@@ -7172,7 +7178,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         unavailable: editorRetests.filter(task => ['failed', 'interrupted', 'cancelled'].includes(task.run_state)).length,
         total: editorRetests.length
       } : null;
-      return { ...row, tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
+      return { ...row, leadBrief:pairedLeads.reference(projectId,missionId), tasks: steps, complete: steps.length > 0 && steps.every(task => task.run_state === 'completed'),
         previewStatus: previewStatus(row, steps, active),
         teamReplay: firstInput?.teamReplay,
         canDebrief: canDebrief(steps), productionDebrief: firstInput?.productionDebrief,
@@ -7323,6 +7329,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     authorize(projectId, missionId, intent, reviewed, providerCredits) {
       write(() => {
         checkDraft(projectId, missionId);
+        pairedLeads.verify(projectId,missionId);
         const current = scope(projectId);
         if (!current) throw new StudioError('Set the project execution scope first.', 409);
         if (current.mode !== intent) throw new StudioError('The execution mode changed. Review the current scope before starting.', 409);
@@ -7684,6 +7691,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     },
     dispatchInput(claim) {
       const input = claim.input ? JSON.parse(claim.input) : undefined;
+      if (claim.agent_id===specialistConsultant.id || input?.leadBrief) {
+        try {
+          if (pairedLeads.verify(claim.project_id,claim.mission_id,claim)!==Boolean(input?.leadBrief)) throw new StudioError('Missing brief.',409);
+        } catch {
+          return {blockedReason:'Reopen the approved two-lead brief, check the source and confirm the planning permissions.'};
+        }
+      }
       if (input?.scorePlan) {
         try { scores.verify(claim.project_id,input,claim.position); }
         catch { return {blockedReason:'Check the score brief, selected reply and planning permissions before continuing.'}; }
@@ -8160,7 +8174,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           executionScope: { workspace: claim.workspace, agentIds: JSON.parse(claim.agents), actions: JSON.parse(claim.actions) } },
         mission: { id: claim.mission_id, projectId: claim.project_id, state: claim.mission_state, approvedBy: claim.approved_by,
           goal: claim.goal, tasks: [{ id: claim.id, agentId: claim.agent_id, action: claim.action,
-            instructions: claim.instructions, priorAnswer: prior[0]?.answer?.slice(0, 1500), input,
+            instructions: claim.instructions, priorAnswer: input?.leadBrief ? undefined : prior[0]?.answer?.slice(0, 1500), input,
             ...(collate && { priorReports: prior.toReversed().map(report =>
               ({ specialist: report.specialist, report: report.answer.slice(0, input.council ? 2000 : input.leadReview?.roundtable ? 400 : 900),
                 ...(report.nominee && { nominee: report.nominee }) })) }),

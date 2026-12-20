@@ -625,3 +625,7 @@ A signed-in, read-only view of the same projects and task records as Studio. A r
 ### Crew responsibility
 
 One local agreement per mission. The owner approves a brief, names a lead, chooses the file or reports to check, and says what still needs a human test. Due notices are computed from Studio records. Each check preserves its evidence and the mission state at the time. A blocker remains until a separate owner decision succeeds against fresh evidence. A pause, expiration or three consecutive failures can stop checks. These controls have no authority over dispatch, workspace access, subscriptions or release.
+
+### Two-lead handoff
+
+An immutable private brief tied to a verified responsibility. The approved outcome, one owner observation and one correction are the complete project context for two independent proposals. An owner rehearsal and a real two-task planning mission have separate replies and reviews. A later brief, a new check or an inactive responsibility retires the handoff for new requests. A queued request keeps its selected role, method and model assignment. Only the creator judges the proposals. Neither judgment can change story decisions or apply edits.
