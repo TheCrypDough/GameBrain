@@ -842,7 +842,7 @@ export function liveCanvasPage(project, settings) {
   const source = view?.assetId ? 'clip' : view?.id;
   const current = latest?.id === selected?.id;
   return layout(project.title + ' · Live Canvas', `
-    <section class="lc" data-project="${base}" data-revision="${id}">
+    <section class="lc" data-project="${base}" data-revision="${id}" data-medium="${project.media === 'game' ? 'game' : 'film'}">
       <header class="lc-title"><div><a href="${base}">← Project</a> <span> / Private Canvas</span>
         <h1>${e(project.title)}</h1></div>
         <nav aria-label="Studio tools"><a ${open} href="${base}/team">Team</a><a ${open} href="${base}/workbench">Workbench</a>

@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { test } from 'node:test';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio } from '../src/studio-store.mjs';
+
+async function instance(t) {
+  const store = openStudio(':memory:');
+  const accessKey = randomUUID();
+  const server = createStudioServer({ store, accessKey, runner: {} }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => {
+    server.closeAllConnections();
+    server.close();
+    await once(server, 'close');
+    store.close();
+  });
+  const projects = ['film', 'game'].map(media => '/studio/projects/' + store.createProject({
+    title: media === 'film' ? 'Last train' : 'Turn back', media, creator: 'Studio', description: 'A rehearsal'
+  }));
+  return {origin: 'http://127.0.0.1:' + server.address().port, accessKey, projects};
+}
+
+test('the shared shell permits the exact guide script on otherwise script-free pages', async t => {
+  const {origin} = await instance(t);
+  const script = await fetch(origin + '/studio-guide.js');
+  assert.equal(script.headers.get('cross-origin-resource-policy'), 'same-origin');
+  const hash = 'sha256-' + createHash('sha256').update(await script.bytes()).digest('base64');
+  for (const path of ['/', '/community', '/studio/sign-in']) {
+    const response = await fetch(origin + path);
+    const markup = await response.text();
+    assert.ok(markup.includes('integrity="' + hash + '"'));
+    const policy = response.headers.get('content-security-policy');
+    assert.equal(policy.split('; ').find(p => p.startsWith('script-src ')), "script-src '" + hash + "'");
+    assert.ok(policy.includes("default-src 'none'"));
+  }
+});
+
+test('local teaching respects drafts, keyboard focus, small screens and subscription boundaries',
+  {skip: !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 45000}, async t => {
+    const {origin, accessKey, projects} = await instance(t);
+    const {chromium} = await import('playwright-core');
+    const browser = await chromium.launch({executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true});
+    t.after(() => browser.close());
+    const page = await browser.newPage({viewport: {width: 360, height: 740}, reducedMotion: 'reduce'});
+    page.setDefaultTimeout(4000);
+    await page.request.post(origin + '/studio/sign-in', {form: {key: accessKey}, headers: {origin}, maxRedirects: 0});
+    const failures = [];
+    page.on('pageerror', e => failures.push(e.message));
+    await page.route('**/*', route => {
+      const request = route.request();
+      if (new URL(request.url()).origin === origin && request.method() === 'GET') return route.continue();
+      failures.push(request.method());
+      return route.abort();
+    });
+    const open = page.getByRole('button', {name: 'Open Studio guide'});
+    const panel = page.locator('.gb-tutor');
+    const act = name => panel.getByRole('button', {name, exact: true}).click();
+    const visit = async path => {
+      await page.goto(origin + path);
+      await open.waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, path);
+    };
+    for (const path of ['/', '/community', '/studio', '/studio/idea', '/studio/idea/video',
+      '/studio/library', projects[0], projects[0] + '/team', projects[0] + '/providers']) {
+      await visit(path);
+      await open.click();
+      assert.ok(await panel.isVisible());
+      assert.ok(await panel.evaluate(node => node.scrollWidth <= node.clientWidth));
+      await page.keyboard.press('Escape');
+      assert.ok(await open.evaluate(node => node === document.activeElement));
+    }
+    await open.click();
+    await act('Hide floating guide');
+    await visit('/studio/idea/video');
+    assert.equal(await open.getAttribute('data-dock'), 'off');
+    const brief = page.locator('main textarea[name=brief]').first();
+    await brief.fill('Wait for the green signal.');
+    await open.click();
+    await act('Float guide');
+    await open.click();
+    await act('Show me where');
+    assert.ok(await brief.evaluate(node => node === document.activeElement));
+    assert.equal(await brief.inputValue(), 'Wait for the green signal.');
+    for (const [i, project] of projects.entries()) {
+      await page.setViewportSize({width: i ? 1280 : 320, height: i ? 820 : 640});
+      await visit(project + '/canvas');
+      const note = page.locator('#lc-text');
+      await open.click();
+      assert.match(await panel.locator('h2').innerText(), i ? /player/iu : /shots/iu);
+      if (i) {
+        await act('Move left');
+        assert.equal(await open.getAttribute('data-dock'), 'left');
+      }
+      await panel.locator('summary').click();
+      const question = panel.getByRole('searchbox');
+      await question.fill('How can I use Claude?');
+      await act('Find a working client');
+      assert.match(await panel.locator('.gb-tip').innerText(), /Antigravity/);
+      await panel.locator('summary').click();
+      const text = 'Can the editor explain the cut? <b>Just a question</b>';
+      await question.fill(text);
+      await act('Use my question as the team draft');
+      await act('Move draft to Canvas');
+      assert.equal(await note.inputValue(), text);
+      assert.ok(await note.evaluate(node => node === document.activeElement));
+      await open.click();
+      await panel.locator('textarea').fill('Another thought');
+      await act('Move draft to Canvas');
+      assert.match(await panel.getByRole('status').innerText(), /unchanged/);
+      assert.equal(await note.inputValue(), text);
+      await page.keyboard.press('Escape');
+      await note.fill('');
+    }
+    assert.deepEqual(failures, []);
+  });

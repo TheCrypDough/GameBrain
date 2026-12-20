@@ -172,6 +172,16 @@ export function providerContent(project,{clients,available,routing,requiresChoic
   const groups=[...teams,{id:'all',name:'All named roles',roles:allRoles}];
   const listed=choice=>available.some(x=>matches(x,choice));
   const current=groupsByModel(routing);
+  const unavailable=current.filter(group=>!listed(group.source));
+  const blocked=unavailable.reduce((count,group)=>count+group.roles.length,0);
+  const recovery=blocked && !review ? `<section class="panel provider-recovery" aria-labelledby="routing-attention">
+    <h2 id="routing-attention">${blocked} ${blocked===1?'role needs':'roles need'} a model check</h2>
+    <p>These saved choices are unavailable. Restore the original client and account or choose a replacement for future work. Existing missions keep their original choices.</p>
+    ${unavailable.map(({source,roles})=>`<details><summary>${e(nameOf(source))} · ${roles.length} ${roles.length===1?'role':'roles'}</summary>
+      <ul>${roles.map(role=>`<li><a href="${base}/team/${role.id}#specialist-model">${e(role.name)}</a></li>`).join('')}</ul>
+      ${isSubscription(source.provider)?`<a href="#client-${source.provider}">Check ${shortName[source.provider]}</a> · `:''}<a href="#assign">Switch by current model</a>
+    </details>`).join('')}
+  </section>` : '';
   const title=group=>{
     if (!group.source) return group.name;
     const [first,...others]=group.roles;
@@ -237,6 +247,7 @@ export function providerContent(project,{clients,available,routing,requiresChoic
       <span class="provider-state${code==='ready'?' ready':''}">${code==='ready'?models.length+(models.length===1?' model':' models'):stateText[code]??'Check client'}</span>
       ${code==='ready'?`<span class="provider-proof">${models.some(m=>replies.has(m.digest))?'Has replied':'No reply yet'}</span>`:''}</a>`).join('')}</div>
     ${saved?'<p role="status" class="provider-saved">Assignments saved for new tasks. Existing missions are unchanged.</p>':''}
+    ${recovery}
     <div class="provider-grid">${action}
       <section class="panel" id="assignments"><h2>Current assignments</h2>
         <p>Open a team to change one role.</p>${assignments}</section>

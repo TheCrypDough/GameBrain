@@ -1,0 +1,99 @@
+.gb-coach, .gb-tutor button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: .9rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-height: 44px;
+  line-height: 1.25;
+}
+.gb-coach:not([data-dock=off]) {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 30;
+  border-radius: 26px;
+  padding: 10px 16px 10px 12px;
+  color: var(--accent);
+  background: #26261f;
+  border-color: #77613c;
+  box-shadow: 0 3px 16px #0005, inset 0 1px 0 #fff1;
+}
+.gb-coach[data-dock=left]:not(.gb-flip), .gb-coach[data-dock=right].gb-flip {
+  left: max(16px, env(safe-area-inset-left));
+  right: auto;
+}
+.gb-coach.gb-raise:not([data-dock=off]) { bottom: calc(80px + env(safe-area-inset-bottom)); }
+.header-inner:has(.gb-coach) { flex-wrap: wrap; row-gap: 0; }
+.gb-coach[data-dock=off], .gb-tutor .gb-tools button, .gb-tutor .gb-foot button { border: 0; color: var(--muted); padding: 6px; }
+.gb-coach[data-dock=off] svg { display: none; }
+.gb-coach:hover, .gb-tutor button:enabled:hover { color: var(--accent); background: #37372f; }
+.gb-tutor {
+  color: var(--ink);
+  background: var(--panel);
+  width: min(390px, 100% - 24px);
+  max-width: none;
+  max-height: min(780px, 100dvh - 24px - env(safe-area-inset-bottom));
+  inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto;
+  border: 1px solid #504d40;
+  box-shadow: 0 16px 52px #0007;
+  border-radius: 22px;
+  padding: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.gb-tutor[open] { display: flex; flex-direction: column; }
+.gb-tutor[data-dock=left] { left: max(12px, env(safe-area-inset-left)); right: auto; }
+.gb-tutor::backdrop { background: #04080370; }
+.gb-tutor label { display: block; font-size: .89rem; color: var(--muted); }
+.gb-tutor .gb-ask { margin-block: 10px; }
+.gb-tutor .gb-ask summary { color: var(--accent); font-size: .9rem; padding-block: 10px; }
+.gb-tutor [data-matches] { display: grid; gap: 6px; font-size: .88rem; }
+.gb-tutor select, .gb-tutor textarea, .gb-tutor input {
+  display: block;
+  border: 1px solid #56564a;
+  font-size: 1rem;
+  color: var(--ink);
+  background: var(--canvas);
+  border-radius: 10px;
+  width: 100%;
+  min-height: 46px;
+  margin: 7px 0;
+  padding: 10px;
+  line-height: 1.42;
+}
+.gb-tutor textarea { resize: vertical; field-sizing: content; max-height: 11rem; }
+.gb-tools, .gb-page, .gb-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.gb-tools { padding: 6px 10px 6px 20px; border-bottom: 1px solid var(--rule); }
+.gb-tools strong { margin-right: auto; }
+.gb-tutor [data-close] { font-size: 1.65rem; min-width: 44px; }
+.gb-lessons { overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px 6px; }
+.gb-tutor .gb-part { font: .8rem var(--mono); color: var(--accent); margin: 22px 0 8px; }
+.gb-tutor h2 { font-size: 1.45rem; line-height: 1.2; margin: 0; letter-spacing: -.025em; }
+.gb-tutor p { margin: 10px 0 16px; }
+.gb-tutor .gb-tip { text-wrap: pretty; }
+.gb-tutor .gb-actions button { color: var(--accent); border-color: #75603c; }
+.gb-tutor .gb-draft { margin-top: 18px; }
+.gb-tutor small { display: block; font-size: .82rem; color: var(--muted); }
+.gb-draft button { margin: 8px 4px 0 0; }
+.gb-tutor [hidden] { display: none; }
+.gb-tutor .gb-page { margin: 20px 0 10px; }
+.gb-tutor button:disabled { opacity: .45; cursor: default; }
+.gb-tutor [data-next] { background: var(--accent); color: #201b11; border: 0; min-width: 116px; }
+.gb-foot { border-top: 1px solid var(--rule); }
+.gb-foot button { font-size: .82rem; }
+.gb-point { outline: 3px solid var(--accent) !important; outline-offset: 3px; }
+@media (max-width: 620px) {
+  .gb-coach:not([data-dock=off]) { width: 46px; height: 46px; padding: 0; }
+  .gb-coach:not([data-dock=off]) span, .gb-tutor [data-move] { display: none; }
+  .gb-lessons { padding-inline: 15px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gb-tutor button:active:enabled, .gb-coach:active { scale: .96; }
+}

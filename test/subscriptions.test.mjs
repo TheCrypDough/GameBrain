@@ -682,6 +682,12 @@ test('switching one model isolates an older account with the same name and leave
   const current=async()=>{
     const html=await (await send(page)).text();
     assert.doesNotMatch(html,/second-profile|test@example/iu);
+    const problem=html.match(/<section class="panel provider-recovery"[^]*?<\/section>/u)?.[0];
+    assert.match(problem,/2 roles need a model check/u);
+    assert.match(problem,/Screenwriter/u);
+    assert.match(problem,/Film Director/u);
+    assert.match(problem,/href="#client-codex"/u);
+    assert.doesNotMatch(problem,/Producer|Project Lead|<form/u);
     assert.ok(!html.includes(before.digest) && !html.includes(second.digest));
     const groups=[...html.matchAll(/<option value="(using-[a-z0-9-]+)">([^<]+)<\/option>/gu)];
     assert.equal(groups.filter(([, ,label])=>label.includes(second.model)).length,2);
@@ -1519,11 +1525,15 @@ test('phone and desktop keep a draft through a change of service on Canvas and i
   const lead=base+'/team/project-lead';
   await choose(lead,'claude');
   await ui.goto(origin+base+'/canvas');
-  await ui.locator('[data-address]').tap();
+  await ui.getByRole('button',{name:'Open Studio guide'}).tap();
+  await ui.locator('.gb-draft textarea').fill(brief);
+  await ui.getByRole('button',{name:'Draft and choose crew'}).tap();
+  assert.equal(post.length,0);
+  assert.equal(questions.length,0);
   await ui.locator('[data-member="screenwriter"]').check();
   await ui.locator('[data-apply]').tap();
   const text=ui.locator('#lc-text');
-  await text.fill(brief);
+  assert.equal(await text.inputValue(),brief);
   assert.match(await panel.innerText(),/Up to 1 subscription request/u);
   await panel.locator('summary').tap();
   assert.ok((await panel.innerText()).includes(modelIds.codex));
