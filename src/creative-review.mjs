@@ -21,6 +21,21 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  scout:{
+    label:'Location scout',
+    reference:'SELECT version FROM location_scout WHERE project_id=? AND id=?',
+    view(store,p,id){
+      const {version,report,counts,triangles}=store.scouts.open(p,id);
+      const assembly=[`${report.frames} frames · ${report.blocked} obstructed`,
+        `${report.walkable.filter(Boolean).length} of ${report.walkable.length} stops on clear ground`,
+        `${triangles} triangles · ${counts.placed} buildings · ${counts.floors+counts.fallback} estimated heights`];
+      return {title:'Location scout',version,assembly,
+        question:`One private route for a camera and a player.\n${assembly.join('\n')}\nGeospatial Mapping Specialist, identify the most useful alignment check. City Generation Specialist, choose a rooftop or entrance to verify. Blender Camera and Shots Specialist, suggest one framing comparison. Performance QA Specialist, describe the repeat test for movement on a phone. Use only the counts. You have no imagery or location data.`,
+        crew:['geospatial-mapping-specialist','city-generation-specialist','blender-camera-and-shots-specialist','performance-qa-specialist'],
+        link:'/scout/'+id,reopen:'Open this route',
+        disclosure:'Only counts enter the draft. The route, coordinates, project images, services and notes stay out.'};
+    }
+  },
   street:{
     label:'Street set',
     reference:'SELECT version FROM street_set WHERE project_id=? AND id=?',

@@ -111,6 +111,10 @@
   else if(find('[data-print-film]')) add('Make a film', [
     ['Choose the ending', 'Play the film from start to finish. Check which decision the character makes and who sees the result.', '[data-begin="film"]'],
     ['Send it to your host', 'Render a private movie on the Studio computer. Leave this page open. The film keeps the captions and score. The playable file includes both paths.', '[data-print-film] button']]);
+  if (find('[data-scout]')) add('Scout a location', [
+    ['See the whole route', 'Preview the move. Watch the skyline and the path on the map. Try pausing as you turn a corner.', '[data-scout] [data-play]'],
+    ['Get to ground level', 'Choose a numbered stop on open ground, then Walk here. The first-person view can reveal a wall a flying camera misses.', '[data-scout] [data-walk]'],
+    ['Test a return', 'Compare a still or take a private note at one stop. Leave the spot and return to see what changed. Save a version before moving the camera.', '[data-scout] [data-compare]']]);
   if (find('[data-ll] [data-layout-edit]')) add('Shape a street', [
     ['Scout a bend', 'Choose Drag on map and pull the middle ring. Or use the Market bend slider. Buildings on both sides will make space.', '[data-map-view]'],
     ['Follow the stars', 'Choose Walk the street. Use the arrows to collect three lights. Turn on Blockout under the picture to see the route without decorations.', '[data-view=walk]'],

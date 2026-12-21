@@ -149,7 +149,7 @@ async function stageArchive(libraryFiles, kit, path) {
   await pipeline(Readable.from(libraryFiles.archiveChunks(kit)), createWriteStream(path, { flags: 'wx', mode: 0o600 }));
 }
 
-async function geographicCity({ tiles, citySource, libraryFiles, scratch }) {
+export async function geographicCity({ tiles, citySource, libraryFiles, scratch }) {
   const { city, kit } = citySource;
   const archivePath = join(scratch, 'source-city.zip');
   if (kit.filename !== 'city-kit.zip' || kit.size > 112 * 1024 * 1024) {

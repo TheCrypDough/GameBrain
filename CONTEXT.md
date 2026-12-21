@@ -661,3 +661,7 @@ The 3D scene, surface sheet, camera and layout data and music from one saved str
 ### Street film
 
 A local 288-frame movie of one saved street. The route, camera moves and score follow the playable preview. Placing the movie makes a new board with four camera directions on version one and the same shot identities with footage on version two. An editor can recover the original cut points on a 24 fps clock.
+
+### Location scout
+
+One saved route through a practice town or pinned landscape for both camera and player. A stop is a ground mark with eye height, framing and travel time. A private comparison belongs to the exact view. A clear 24 fps camera sample says nothing about a player's path through that point. The pinned models drive placement. An external panorama stays outside Studio.
