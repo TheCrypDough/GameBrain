@@ -1439,6 +1439,8 @@ A film camera and a player's eyes might be at different heights. Test them at th
 
 For another viewpoint, open **Walk → Start at a photo**. A joined layout labels the two sets A and B. Each position must be on its retained side, inside a drawn floor and clear of obstacles. A high lens may allow only the player position. A near-vertical view has no reliable heading. If you edit the geometry, save and reopen to check the positions against the new layout. A model trained at preview scale still needs a measured distance.
 
+While walking in **Photo model**, try a turn. If no projected points reach the view, **Face the scene** appears. It turns you back without changing the walk position, height, lens or film. A direct turn around can recover your previous angle. After a move, it looks for a concentration of points from the new position. If it cannot find a usable direction, Studio shows **Geometry** and the offline player shows **Plan**. Release any held still first. This check can miss partial gaps. It cannot infer what was behind the photographer.
+
 The photo check stays in Studio. Only **Compare** requests the reference in Walk, and only for the current layout and pinned picture. A camera mark carries its local position and lens. A playable page can include an approved model and credits. It omits the original images, the private check and the source camera names. An exterior shot supplies no evidence about an unseen interior.
 
 ### Use printed markers
@@ -1527,6 +1529,8 @@ Select **Download playable page** or **Save & download playable page**. The resu
 
 Run `node --test test/room-visit.test.mjs test/reconstruction.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` to check offline playback, takeover, photo permission, data separation and the fallback with WebGL disabled.
 
+If the view goes blank after a turn in Walk, try [Face the scene](#step-into-a-photo) or choose **Plan**.
+
 #### Prepare playback on a slower device
 
 If the **Photo model** film jumps ahead, pause it and open the information button. **Prepare playback** draws every frame once on this device. Check the displayed resolution and size first. Stay on this tab with the panel open until the button changes. Choose **Play preview** to continue. The clock, optional music and takeover point are the same as in live playback.
@@ -1534,6 +1538,14 @@ If the **Photo model** film jumps ahead, pause it and open the information butto
 - Preparation can take longer than the film. **Cancel preparation**, closing the panel or leaving the tab during preparation discards the unfinished pass. Use **Clear preview** to release a finished one. Changing the drawing size or leaving the page also clears it.
 - During playback the header reads **Film preview**. Pause, seek or choose **Walk here** to return to full detail at that camera. Movement still depends on the device's 3D performance.
 - The tab holds up to 24 MiB of preview pixels in a small window or 48 MiB in a large one. A long film can look softer. The live renderer and the held still use extra memory. **Prepared film** has its own row in the measurements. The page saves no frames to disk and makes no network requests.
+
+#### Keeping the photo view responsive
+
+The [viewer](../src/splats/renderer.mjs) sends the sorted points to WebGL 2 in rows of up to 1,024. Each row uses the same [indexed triangles](https://developer.mozilla.org/en-US/docs/Web/API/WebGL2RenderingContext/drawElementsInstanced) in the original depth order. The memory estimate includes the index buffer and sorted texture. A 120,000-point pass needs 118 such rows. The last row draws only the active points.
+
+In the [indoor study](reference-study.md#indoor-photo-study), we stepped through all 96 frames with and without batching. On Ubuntu under WSL at 1250 × 812, using Chromium's SwiftShader software renderer, median time from requesting a frame through reading its pixels changed from 1,086 ms to 124 ms. Preparing a 449 × 291 preview took about 4–5 seconds after the change and 125 seconds before it. The Windows GPU run took about 1.5 seconds to prepare. These workstation measurements include browser scheduling and readback. They do not predict frame rates on other devices.
+
+We compared the rendered pixels within each environment. All 96 frames matched at both Windows widths and the Ubuntu desktop width. All 48 exterior frames matched on the Windows desktop too. Check the [depth and colour tests](../test/splat-camera.test.mjs) and [offline walk](../test/room-visit.test.mjs) with `GAMEBRAIN_TEST_CHROMIUM` set.
 
 ### Compare the set and collision in Unreal or a film tool
 

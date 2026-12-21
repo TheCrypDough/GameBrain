@@ -55,6 +55,7 @@ function notice(text){
 function ui(){
   const {walking}=state;
   document.body.dataset.mode=walking?'walk':'film';
+  if(!walking)$('gap').hidden=true;
   $('timeline').hidden=$('play').hidden=$('sound').hidden=walking;
   $('reset').hidden=$('position').hidden=$('walk-tools').hidden=!walking;
   $('marks').hidden=walking;
@@ -163,6 +164,19 @@ if(hasFilm)for(let i=0;i<plan.stops.length;i++){
 $('play').onclick=toggle;
 $('switch').onclick=switchMode;
 $('reset').onclick=reset;
+$('face-model').onclick=()=>{
+  if(!state.walking||$('gap').hidden)return;
+  controls.release();
+  const target=views.face(state.pose);
+  if(target){
+    Object.assign(state.pose,target);
+    notice('Turned toward the scene. Your position is unchanged.');
+  }else{
+    $('layer').value='plan';
+    notice('No photo view here. Walk on the plan.');
+  }
+  $('stage').focus({preventScroll:true});refresh();
+};
 $('position').onclick=()=>{
   if(!state.walking)return;
   controls.release();

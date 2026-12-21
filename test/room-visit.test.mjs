@@ -279,3 +279,61 @@ test('a cancelled resize or failed frame allocation cannot replace the live phot
   assert.ok(await q('use-preview').isHidden());
   assert.deepEqual(faults,[]);
 });
+
+test('walk out of photo coverage, face the model without moving and return to the film offline',
+ {skip:!chrome,timeout:38000},async t=>{
+  const setup=cameraStudy(),plan=empty();
+  addRoom(plan,[-6,-8],[6,10]);
+  const start={east:0,north:0,heading:0,pitch:0,fov:63,height:1.63,seconds:2};
+  plan.stops=[start,{...start,north:1}];
+  setup.plan=plan;
+  const {page,q,faults}=await launch(t,setup,{phone:true});
+  const turn=q('position'),find=q('face-model');
+  await q('photo').waitFor();
+  await q('seek').fill('47');
+  await q('switch').tap();
+  await turn.waitFor();
+  await q('distance').filter({hasText:'from start'}).waitFor();
+  const position=()=>page.evaluate(()=>document.body.dataset.north);
+  const from=await position(),distance=await q('distance').innerText();
+  assert.ok(await find.isHidden());
+  assert.equal(from,'1');
+  await turn.tap();await find.waitFor({timeout:3500});
+  assert.equal(await position(),from);
+  assert.match(await q('gap').innerText(),/photo/i);
+  await q('layer').selectOption('plan');await q('map').waitFor();
+  assert.ok(await find.isHidden());
+  await q('layer').selectOption('photo');await find.waitFor();
+  await find.tap();await find.waitFor({state:'hidden'});
+  assert.equal(await position(),from);
+  assert.equal(await q('distance').innerText(),distance);
+  assert.equal(await q('layer').inputValue(),'photo');
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'stage');
+  await turn.tap();await find.waitFor();
+  await q('switch').tap();await q('play').waitFor();
+  assert.ok(await find.isHidden());
+  assert.equal(await q('counter').textContent(),'48 / 48');
+  assert.deepEqual(faults,[]);
+});
+
+test('walk on the plan when all photo points are too close for any direction to work',
+ {skip:!chrome,timeout:30000},async t=>{
+  const setup=cameraStudy(),plan=empty();
+  addRoom(plan,[-2,-3],[2,3]);
+  plan.start={east:0,north:0,heading:0,pitch:0};
+  setup.plan=plan;
+  const data=Buffer.alloc(120*15);
+  for(let i=0;i<120;i++){
+    data.writeFloatLE(1.63,15*i+4);
+    data.set([i+20,50,90],15*i+12);
+  }
+  setup.raw=sparseCapture(data,{retained:120,poses:[{center:[0,1.63,0]}],focal:110});
+  const {q,page,faults}=await launch(t,setup);
+  await q('face-model').click();
+  await q('map').waitFor();
+  assert.equal(await q('layer').inputValue(),'plan');
+  assert.ok(await q('face-model').isHidden());
+  assert.match(await q('hint').innerText(),/Walk on the plan/);
+  assert.equal(await page.locator('body').getAttribute('data-north'),'0');
+  assert.deepEqual(faults,[]);
+});

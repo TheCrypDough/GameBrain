@@ -82,8 +82,12 @@ export function plate($,path,refresh){
     try{
       canvas.classList.toggle('rm-blend',layer==='blend');
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-      photo.draw({...pose,up:pose.height});
+      const visible=photo.draw({...pose,up:pose.height});
       canvas.hidden=false;
+      if(!visible){
+        label.textContent='Outside the photo view. Turn toward the model or switch to Geometry.';
+        return false;
+      }
       if(frame.pair){
         label.textContent=frame.pair+'. Inspect seams, gaps and reflections. Only geometry blocks movement.';
         return;
@@ -93,5 +97,6 @@ export function plate($,path,refresh){
     }catch{fail();}
   }
   mode.onchange=refresh;
-  return {draw,sync,hide:()=>{canvas.hidden=true;},clean};
+  const face=pose=>photo?.face({...pose,up:pose.height});
+  return {draw,face,sync,hide:()=>{canvas.hidden=true;},clean};
 }

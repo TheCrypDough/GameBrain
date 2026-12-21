@@ -125,6 +125,10 @@ function workspace(entries){
       <canvas data-plate aria-hidden="true" hidden></canvas>
       <canvas data-photo hidden></canvas>
       <canvas data-angle-grid width="960" height="540" hidden aria-hidden="true"></canvas>
+      <div data-view-gap hidden>
+        <span role="status">Outside the photo view</span>
+        <button data-face-model class="rm-main" type="button">Face the scene</button>
+      </div>
       <div class="rm-fit" data-only="plan">
         <button data-minus type="button" aria-label="Zoom out">−</button>
         <button data-fit type="button">Fit</button>

@@ -2012,3 +2012,30 @@ test('a photographer can keep the lens for player height and film takeover while
   assert.equal(plan.start.pitch,last.pitch);
   assert.deepEqual(faults,[]);
 });
+
+test('Studio offers a view back to the photo model without changing a saved camera or the player position',
+ {skip:!chrome,timeout:42000},async t=>{
+  const app=await trainedFixture(t),{page,fit,faults}=await display(t,app);
+  const {request,trained,record,origin,p,place,api}=app;
+  const body={parent:'',anchor:JSON.stringify(ground(record)),checked:'yes',at:'p2'};
+  const {url}=await (await request(trained+'/floor',body)).json();
+  await page.goto(origin+url);
+  const r=k=>page.locator('[data-rooms] [data-'+k+']');
+  const seek=r('face-model');
+  await r('plate').waitFor();
+  const saved=api.rooms.latest(p,place),position=await r('position').textContent();
+  assert.ok(await seek.isHidden());
+  await r('look-behind').tap();await seek.waitFor({timeout:4500});
+  await fit();
+  await r('backdrop').selectOption('room');await seek.waitFor({state:'hidden'});
+  await r('backdrop').selectOption('photo');await seek.waitFor();
+  await seek.tap();await seek.waitFor({state:'hidden'});
+  assert.equal(await r('position').textContent(),position);
+  assert.ok(await r('origin-compare').isEnabled());
+  assert.equal(await r('world').evaluate(e=>e===document.activeElement),true);
+  await r('look-behind').tap();await seek.waitFor();
+  await r('mode').filter({hasText:'Film'}).tap();
+  assert.ok(await seek.isHidden());
+  assert.deepEqual(api.rooms.latest(p,place),saved);
+  assert.deepEqual(faults,[]);
+});

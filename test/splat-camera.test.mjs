@@ -425,3 +425,75 @@ test('WebGL draws an oriented ellipse, composites the nearer point last, and sup
     await page.locator('[data-splats] [data-checked]').check();
     assert.equal(await page.getByRole('button',{name:'Approve picture'}).isDisabled(),true);
   });
+
+test('a dense camera pass submits rows together, keeps depth ties across rows and ignores stale slots',
+  {skip:!chrome,timeout:45000},async t=>{
+    const {origin,accessKey,base}=await host(t);
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage();
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+base);
+    const rows=await page.evaluate(async maximum=>{
+      const {viewer}=await import('/splats/renderer.mjs');
+      const canvas=document.createElement('canvas');
+      canvas.width=101;canvas.height=91;
+      const camera=viewer(canvas,3),gl=canvas.getContext('webgl2');
+      const read=new Uint8Array(4),rows=[];
+      let issued=0;
+      for(const method of ['drawArraysInstanced','drawElementsInstanced']){
+        const draw=gl[method].bind(gl);
+        gl[method]=(...args)=>{issued+=args.at(-1);return draw(...args);};
+      }
+      const pose={east:0,up:0,north:0,pitch:0,heading:0,fov:60};
+      for(const n of [2,1023,1024,1025,65537,maximum,3]){
+        const points=new Float32Array(16*n),values=new Float32Array(12*n);
+        // Equal depth. Only the first and last have visible colour. Drawing
+        // any unused slot as point zero paints over the final blue layer.
+        for(let i=0;i<n;i++)points[i*16+2]=-2;
+        const dot=[0,0,-2,.5,.2,0,0,0,0,.2,0,0,0,0,.1,0];
+        points.set(dot);points.set(dot,(n-1)*16);
+        values[0]=1;values[(n-1)*12+2]=1;
+        camera.use(points,{degree:1,axes:[1,0,0,0,1,0,0,0,1],values});
+        for(const heading of [0,180,0]){
+          issued=0;
+          camera.draw({...pose,heading});
+          gl.readPixels(50,45,1,1,gl.RGBA,gl.UNSIGNED_BYTE,read);
+          rows.push({n,heading,issued,pixel:[...read],bytes:camera.payloadBytes?.()});
+        }
+      }
+      camera.dispose();
+      return rows;
+    },drawLimit);
+    const [red,green,blue]=rows[0].pixel;
+    assert.ok(red>58&&red<74&&green<8&&blue>120&&blue<144);
+    for(const {n,heading,issued,pixel,bytes} of rows){
+      assert.deepEqual(pixel,rows[heading?1:0].pixel,'camera '+heading+'° with '+n+' points');
+      if(heading){
+        assert.ok(pixel[2]<25);
+        assert.equal(issued,0);
+      }else{
+        assert.ok(issued>0&&issued<=Math.ceil(n/1024),'submitted '+issued+' groups for '+n+' points');
+        const points=Math.ceil(n/256)*16384,colors=Math.ceil(n/256)*12288;
+        assert.ok(bytes>=points+colors+n*4&&bytes<=points+colors+n*4+16384);
+      }
+    }
+  });
+
+test('facing a model uses nearby directions and ignores the eye plane and invisible points',async()=>{
+  const {towardModel}=await import('../src/splats/renderer.mjs');
+  const pose={east:3,north:1,up:2,heading:130,pitch:-40,fov:50};
+  const data=new Float32Array(16*10);
+  const put=(i,x,y,z,alpha=1)=>data.set([x,y,z,alpha],i*16);
+  put(0,3,2,-1);put(1,3,2,-1.02);put(2,-10,2,0,0);
+  assert.equal(towardModel(data,pose),null);
+  put(3,3.01,2,-4);put(4,2.98,2,-4);put(5,-7,2,-1);
+  const view=towardModel(data,pose);
+  assert.ok(view.heading<1||view.heading>359);
+  assert.ok(Math.abs(view.pitch)<1);
+  assert.deepEqual(Object.keys(view).sort(),['heading','pitch']);
+  for(let i=6;i<10;i++)put(i,3,22,-1);
+  assert.equal(towardModel(data,pose).pitch,85);
+  assert.deepEqual(pose,{east:3,north:1,up:2,heading:130,pitch:-40,fov:50});
+});

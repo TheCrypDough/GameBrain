@@ -151,7 +151,8 @@
   if (find('[data-rooms] [data-origin]')) add('From a photo to a player', [
     ['Choose a camera', 'In Walk, open Start at a photo. Choose a view and go to the camera. Preview scale means your distances still need a real measurement.', '[data-origin] > summary, [data-mode="walk"][aria-pressed="false"]'],
     ['Check the edges', 'Choose Compare. Slide past a doorway or a column. Which details disappear? Try Eye level, then Keep photo lens and tilt at eye level. Which view shows less missing scenery?', '[data-origin-compare]'],
-    ['Rehearse the handoff', 'At the camera, open Put this camera in Film. A two-second handoff replaces the route and start in your draft. Play it. At frame 48, pick Walk from here. Undo to restore the original.', '[data-origin-landing], [data-take]']]);
+    ['Rehearse the handoff', 'At the camera, open Put this camera in Film. A two-second handoff replaces the route and start in your draft. Play it. At frame 48, pick Walk from here. Undo to restore the original.', '[data-origin-landing], [data-take]'],
+    ['Find the scene again', 'Keep the camera on your subject. If the screen goes blank after turning, choose Face the scene. You stay in place. Try Geometry to check the path.', '[data-face-model], [data-look-behind]']]);
   if (find('[data-distance]')) add('Check a second distance', [
     ['Use a separate length', 'Measure a fixed feature or two lens positions. Use a second length to test the scale. Try the lamp bases in the practice set.', '[data-distance] [data-kind]'],
     ['Try a printed marker', 'For the marked practice room, set the scale using #0 and #1 at 3.3 m. Compare #2 and #3 against 3 m. For another place use the distances you measured yourself.', '[data-distance] [data-targets] summary'],
