@@ -457,7 +457,9 @@ test('only the chosen project and location can open that revision as a block set
 
 test('a phone opens a private cutaway, tests repeatable edits, and reopens the changed copy offline',
   {skip:!chrome,timeout:130000},async t=>{
-    const {origin,base,page,q,fit,store,p,dir,faults}=await browser(t,true);
+    const {origin,base,page:studio,q,store,p,dir,faults}=await browser(t,true);
+    let page=studio;
+    const fit=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
     const path=origin+base+'/design/layout';
     const el=id=>page.locator('#'+id);
     const save=async id=>{
@@ -504,9 +506,16 @@ test('a phone opens a private cutaway, tests repeatable edits, and reopens the c
     await el('dismiss').tap();
     await el('back').tap();await page.waitForURL(path);
     assert.deepEqual(store.library.places.rooms.latest(p,'design'),source);
-    await page.unrouteAll();
+    // Open the file on a clean device. Switching the signed-in tab offline
+    // mid-navigation can cancel its last Studio requests and share its cache.
+    await q('blocks').waitFor({state:'attached'});
+    const browserHost=studio.context().browser();
+    await studio.close();
+    page=await browserHost.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true,offline:true});
+    page.setDefaultTimeout(12000);
+    page.on('pageerror',e=>faults.push(e.message));
+    page.on('console',m=>{if(m.type()==='error')faults.push(m.text().slice(0,125));});
     page.on('request',r=>{if(!r.url().startsWith('file:'))faults.push('network in offline file');});
-    await page.context().setOffline(true);
     await page.goto((await import('node:url')).pathToFileURL(name).href);
     await fit();
     assert.equal(await el('count').textContent(),cut);
