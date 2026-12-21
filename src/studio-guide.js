@@ -226,6 +226,11 @@
     ['Check the edges', 'Choose the grid. Confirm the first and last cell. If part of a neighbor shows, adjust the gaps and margins before you render.', '[data-trim]'],
     ['Test the motion', 'Choose a cell to inspect. Watch that a repeated action stays anchored. On video panels, check that each action finishes before its own end frame.', '[data-preview]'],
     ['Keep usable work', 'Keep the best results. Download your silent clips or open a film cut. Keep all four Wick shots in order to mix the music and effects. The sprite kit runs offline.', '#results, .ed-save']]);
+  if (find('[data-frame-notes]')) add('Review a frame', [
+    ['Find the moment', 'The first frame is zero. On a saved Studio render the clock follows the movie. For other clips, check the rate before marking.', '[data-jump]'],
+    ['Listen across the cut', 'Replay cue plays up to one second on each side and returns to your frame. Listen for the first sound after the cut.', '[data-listen]'],
+    ['Point to the change', 'Make a note on the paused picture. Keep it specific. Say what should change and what the viewer should notice.', '[data-correction], [data-read]'],
+    ['Choose what to share', 'A crew question starts with timing and an approximate region. Exchange notes downloads the saved text and drawings. Check them before sharing.', '.fn-exchange']]);
   if (find('[data-edits]')) add('Edit a recording', [
     ['Choose a take', 'Pin a video from the Library. Choose its frame rate and mark the part to keep. End means the first frame after your selection.', '[name=main], .ed-card a'],
     ['Listen for a reason', 'Play a line once. Remove a repeated word, then switch to Original. Check that the speaker still means the same thing.', '[data-words]'],
@@ -518,7 +523,7 @@
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
-      const reserved = [...main.querySelectorAll('[data-compose], iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
+      const reserved = [...main.querySelectorAll('[data-compose], iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
@@ -553,7 +558,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
-  for (const node of main.querySelectorAll('iframe, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message]')) games.observe(node);
+  for (const node of main.querySelectorAll('iframe, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result]')) games.observe(node);
   new MutationObserver(changes => {
     let changed = false;
     for (const change of changes) for (const child of [...change.removedNodes, ...change.addedNodes]) {

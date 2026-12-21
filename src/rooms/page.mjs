@@ -237,6 +237,7 @@ function screenings(films){
       <button type="button" data-to-frame>Open this frame in Film</button>
       <div class="rm-row">
         <a data-save-movie>Download MP4</a>
+        <a data-frame-notes-link>Draw a frame note</a>
         <button type="button" data-save-terms>Save credits</button>
       </div>
       <details><summary>Credits and use</summary><p data-film-terms></p></details>

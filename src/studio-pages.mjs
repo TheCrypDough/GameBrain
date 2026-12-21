@@ -25,6 +25,7 @@ import { shotRoles } from './shot-direction.mjs';
 import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
 import { shotContent } from './shot-review/page.mjs';
+import { frameNoteContent } from './frame-notes/page.mjs';
 import { editPage } from './edits/page.mjs';
 import { auditionContent } from './auditions/page.mjs';
 import { playtestTrailer } from './playtest-trailers/page.mjs';
@@ -1137,6 +1138,9 @@ export function sourceShotPage(view) {
   return layout('Shot review',shotContent(view,e),'studio');
 }
 
+export function frameNotesPage(view){
+  return layout('Frame notes',frameNoteContent(view,e),'studio');
+}
 export function editRecordingsPage(view) {
   return layout('Edit recordings',editPage(view,e),'studio');
 }
@@ -4713,7 +4717,8 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
       ${libraryAssets.length ? `<ul class="index">${libraryAssets.map(item => `<li class="device-row"><div>
         <a href="${assetPath(item.id)}#version-${e(item.version_id)}">${e(item.title)}</a>
         <p class="muted">${e(item.label)} · ${e(item.filename)}</p>
-        ${item.kind==='video'?`<a href="${path}/content/recordings?source=${e(item.version_id)}">Edit recording</a>`:''}
+        ${item.kind==='video'?`<a href="${path}/content/recordings?source=${e(item.version_id)}">Edit recording</a>
+          <a href="${path}/content/frame-notes/${e(item.version_id)}">Frame notes</a>`:''}
         ${['video','image'].includes(item.kind)&&/\.(?:png|jpe?g|mp4|webm)$/iu.test(item.filename)?
           `<a href="${path}/content/frames?source=${e(item.version_id)}">Panels and sprites</a>`:''}
         ${referenceUseLinks(path,referenceUses,item.version_id)}</div>
@@ -4846,6 +4851,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/moves">Camera moves</a>
         <a class="quiet" href="${path}/content/references">Shot references</a>
         <a class="quiet" href="${path}/content/recordings">Edit recordings</a>
+        <a class="quiet" href="${path}/content/frame-notes">Frame notes</a>
         <a class="quiet" href="${path}/content/frames">Panels and sprites</a>
         <a class="quiet" href="${path}/content/materials">Poly Haven materials</a>
         <a class="quiet" href="${path}/art-direction/icons">Icon workshop</a>
