@@ -46,10 +46,11 @@ export async function saveFloor(tools,p,id,base,capture,json){
   try{
     ({plan}=measure(record,JSON.parse(anchor)));
     const test=inspection(plan);
-    if(test.issues.length||test.walkHit)throw new Error('An obstacle blocks the route. Adjust the wall or enclose just the marks.');
+    if(test.issues.length||test.walkHit)throw new Error('An obstacle blocks the route. Adjust the traces or try a different boundary.');
   }catch(e){throw new StudioError(e instanceof SyntaxError?'Check the floor marks.':e.message);}
   const pins=new Set(rooms.sources(p,id).map(v=>v.version));
-  const all=[...plan.anchor.pairs,...(plan.anchor.edges??[])].flat();
+  const {pairs,edges=[],footprints=[]}=plan.anchor;
+  const all=[...pairs,...edges,...footprints.map(v=>v.marks)].flat();
   if(all.some(m=>!pins.has(original.sources[m.index].version)))
     throw new StudioError('A marked photo is no longer pinned. Pin the original Library version and try again.',409);
   const {revision,id:key}=rooms.save(p,id,parent,JSON.stringify(plan));

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fit,registration,project,intersect,line,placeSplats,onGround } from '../src/survey/frame.mjs';
 import { measure } from '../src/survey/draft.mjs';
-import { inspection,compile,walk } from '../src/rooms/navigation.mjs';
+import { exportPlan } from '../src/rooms/transfer.mjs';
+import { inspection,compile,walk,cameraHit } from '../src/rooms/navigation.mjs';
 import { empty,layout } from '../src/rooms/plan.mjs';
 
 const poses=Array.from({length:6},(_,i)=>({index:i,q:[0,1,0,0],center:[i-2,1.6,0],forward:[0,0,-1]}));
@@ -90,4 +91,73 @@ test('project a wall between two ground contacts in different images and stop th
   for(const edges of [[segment,segment],[[segment[0]]],[''],Array(33).fill(segment),
     [[segment[0],segment[0]]],[[segment[0],{index:3,u:.4,v:.5}]]])
     assert.throws(()=>measure(record,{...data,edges}));
+});
+
+test('a standing camera gives an explicitly approximate preview without turning it into a measurement',()=>{
+  const input={...data,span:null,previewHeight:1.45};
+  const unusuallyHigh={...record,report:{...report,poses:poses.map((v,i)=>i===5?{...v,center:[3,4,0]}:v)}};
+  const {frame,plan}=measure(unusuallyHigh,input);
+  near(frame.cameras[2].height,1.45);
+  near(frame.scale,1.45/1.6);
+  near(frame.cameras[5].height,4*1.45/1.6);
+  assert.equal(frame.metric,false);
+  assert.equal(plan.basis,'inferred');
+  assert.equal(layout(plan).anchor.previewHeight,1.45);
+  assert.match(plan.source,/preview|estimated/i);
+  assert.throws(()=>fit(record,{...input,span:2}),/measured|distance/);
+  assert.throws(()=>fit({...record,options:{baseline:2}},input),/measured|distance/);
+  for(const previewHeight of ['1.63',NaN,0,-1,6,null])
+    assert.throws(()=>registration({...input,previewHeight}));
+  assert.deepEqual(registration(data),data);
+  assert.ok(fit(record,data).metric);
+  const small={...record,report:{...report,poses:poses.map((v,i)=>({...v,center:[v.center[0],i===1||i===3?1.6:2.2,0]}))}};
+  near(fit(small,input).scale,1.45/2.2);
+});
+
+test('a footprint reprojects across views and blocks a player or a low camera in the same plan',()=>{
+  const marks=[mark(-.8,0,-3.2,1),mark(.8,0,-3.2,3),mark(-.2,0,-4.25,2)];
+  const base={kind:'sofa',height:.81,marks};
+  const study={...data,span:null,footprints:[base]};
+  const {frame,plan}=measure(record,study);
+  assert.equal(plan.props.length,1);
+  const seat=plan.props[0];
+  assert.equal(seat.kind,'sofa');
+  near(seat.angle,0);near(seat.width,1.6);near(seat.depth,1.05);near(seat.height,.81);
+  eq(seat.at,[1,-.275]);
+  const flip=measure(record,{...data,span:null,footprints:[{...base,marks:[marks[1],marks[0],marks[2]]}]}).plan.props[0];
+  eq(flip.at,seat.at);near(flip.angle,seat.angle);
+  const scaled=measure(record,{...study,span:4});
+  near(scaled.plan.props[0].width,seat.width*2);
+  near(scaled.plan.props[0].height,.81);
+  assert.deepEqual(layout(plan).anchor.footprints,[base]);
+  const solid=compile(plan),pose={...plan.start,east:1,heading:0};
+  near(walk(solid,pose,5,0).north,-.8-.28,1e-4);
+  assert.ok(cameraHit(solid,{...pose,north:0,height:.6}));
+  assert.ok(!cameraHit(solid,{...pose,north:0,height:1.6}));
+  assert.ok(!frame.metric);
+  const printed=exportPlan(plan);
+  assert.ok(!('anchor'in printed));
+  eq(printed.props[0].at,seat.at);
+  for(const bad of [null,'x',Array(33).fill(base),[{}],[{...base,kind:'constructor'}],
+    [{...base,height:0}],[{...base,height:NaN}],[{...base,marks:marks.slice(1)}],
+    [{...base,marks:[marks[0],marks[0],marks[2]]}],[{...base,marks:[marks[0],marks[1],marks[0]]}],
+    [{...base,marks:[marks[0],marks[1],{index:0,u:.4,v:.2}]}],
+    [{...base,marks:[marks[0],marks[1],{index:30,u:.5,v:.6}]}]])
+    assert.throws(()=>measure(record,{...study,footprints:bad}));
+});
+
+test('a central table leaves an open start inside the marked area and duplicate traces stay out',()=>{
+  const marks=[mark(-.6,0,-5.2,1),mark(.6,0,-5.2,3),mark(.3,0,-5.8,2)];
+  const table={kind:'table',height:.9,marks};
+  const input={...data,span:null,area:'markers',footprints:[table]};
+  const {plan}=measure(record,input);
+  assert.deepEqual(inspection(plan).issues,[]);
+  assert.equal(plan.stops.length,0);
+  assert.ok(plan.start.east>0&&plan.start.east<2&&plan.start.north>0&&plan.start.north<3);
+  assert.ok(Math.abs(plan.start.north-1.5)>.57);
+  assert.deepEqual(measure(record,input).plan.start,plan.start);
+  const reverse={...table,marks:[marks[1],marks[0],mark(-.2,0,-5.8,3)]};
+  assert.throws(()=>measure(record,{...input,footprints:[table,reverse]}),/already/);
+  const filled={...input,footprints:[{...table,marks:[mark(-1,0,-4,1),mark(1,0,-4,3),mark(0,0,-7,2)]}]};
+  assert.match(inspection(measure(record,filled).plan).issues[0],/start/);
 });

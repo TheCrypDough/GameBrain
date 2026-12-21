@@ -1,3 +1,4 @@
+export const violet='#e3b4ff';
 export const gold='#ffda81',teal='#91f8df',ink='#102529',orange='#ff8d5b';
 export function path(c,points,color,width,dash=[]){
   if(points.length<2)return;
@@ -43,6 +44,7 @@ export function plot(canvas,{plan,frame}){
   }
   path(c,[...p,p[0]].map(local),'#b2c6c6',3,[9,10]);
   for(const edge of frame.edges)path(c,edge.map(local),orange,7);
+  for(const box of frame.objects)path(c,[...box.corners,box.corners[0]].map(local),violet,4);
   path(c,plan.stops.map(pos),teal,3);
   for(const stop of plan.stops)target(c,pos(stop),'',teal,5,true);
   path(c,frame.marks.slice(0,2).map(pos),gold,3);

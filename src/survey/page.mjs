@@ -1,3 +1,5 @@
+import { objectKinds } from './frame.mjs';
+import { furniture } from '../rooms/plan.mjs';
 import { scanControls } from './target-sheets.mjs';
 
 export function pane(i,record,urls){
@@ -35,6 +37,7 @@ export function floorContent({site,base,state,ready},e){
           ${'ABC'.split('').map((label,i)=>`<button data-mark="${i}">${label}</button>`).join('')}
           <button data-edge disabled>Trace walls</button>
         </div>
+        <button data-object disabled>Trace furniture</button>
         <button data-return hidden>Show marked views</button>
       </div>
       <p data-task></p>
@@ -44,6 +47,22 @@ export function floorContent({site,base,state,ready},e){
         <p role="status" data-match></p>
         <button data-next disabled>Next point</button>
         <button data-remove hidden>Undo wall</button>
+      </div>
+      <div data-object-tools hidden>
+        <div class="pl-fields">
+          <label>Shape<select data-kind>${objectKinds.map(k=>`<option value="${k}">${furniture[k][0]}</option>`).join('')}</select></label>
+          <label>Height · metres<input type="number" inputmode="decimal" data-height value="1" min=".1" max="12" step="any"></label>
+        </div>
+        <p>Mark the two front corners where the object meets the floor. Tap once along the back edge. Use either photo and check the gold outline from both sides. Violet boxes are already in the draft.</p>
+        <p role="status" data-object-size></p>
+        <div class="rc-row">
+          <button data-add-object disabled>Add to plan</button>
+          <button data-back-object disabled>Undo point</button>
+        </div>
+        <div data-saved-objects hidden>
+          <label>Revisit a trace<select data-object-list></select></label>
+          <button data-delete-object hidden>Remove from plan</button>
+        </div>
       </div>
       <details><summary>How to line up a match</summary>
         <p>Choose a corner or seam that stays put. Move sideways between photos. The dashed gold line shows where the second mark should land. Two repeating patterns can still be confused along this line.</p>
@@ -58,20 +77,28 @@ export function floorContent({site,base,state,ready},e){
           <label>Measured A–B distance · metres <input type="number" inputmode="decimal" step="any" min=".1" max="500" data-span
             placeholder="${record.options.baseline===null?'Optional · use preview scale':'Use saved camera distance'}"></label>
           <p>The line from A to B becomes the local east axis. This frame has no map coordinates.</p>
+          ${record.options.baseline===null?`<div data-approx>
+            <label class="pl-check"><input type="checkbox" data-fit-height> Try a human-scale preview</label>
+            <div data-estimate hidden>
+              <label>Typical camera height · metres<input type="number" inputmode="decimal" step="any" min=".4" max="5" value="1.63" data-eye></label>
+              <p>Choose the height you think the camera was held. This sets the median height across matched photos. Keep it for a rough walk. Measure A–B before joining rooms.</p>
+            </div>
+          </div>`:''}
           <label>Boundary<select data-area>
             <option value="path">Include the camera path</option>
-            <option value="markers">Enclose just A, B and C</option>
+            <option value="markers">Use marks and furniture only</option>
           </select></label>
           <p data-size></p>
           <p data-check role="status"></p>
           <p data-wall-info></p>
+          <p data-solid-info></p>
         </div>
         <div data-preview hidden>
-          <canvas width="780" height="410" data-plot aria-label="Proposed perimeter, ground marks, wall lines and recovered camera path"></canvas>
-          <p>Dashed boundary · inferred. Orange walls · traced. Teal line · camera path. Test openings in Plan.</p>
+          <canvas width="780" height="410" data-plot aria-label="Proposed perimeter, ground marks, traced walls, furniture and recovered camera path"></canvas>
+          <p>Dashed boundary · inferred. Orange walls · traced. Teal line · camera path. Violet boxes · objects. The boundary expands to include traced furniture. Test openings in Plan.</p>
         </div>
       </div>
-      <p>${revision?`This starts a fresh layout. Keep v${revision} and all its edits in revision history. Only the floor marks, traced wall bases and eligible camera path carry over.`:
+      <p>${revision?`This starts a fresh layout. Keep v${revision} and all its edits in revision history. Only the floor marks, original traces and eligible camera path carry over. Check later Plan edits in the older version.`:
         'This creates an editable plan and keeps its photo alignment private.'} The splat supplies the view. Only layout geometry blocks movement.</p>
       <label class="pl-check"><input type="checkbox" data-confirm>I checked the matches, scale and proposed boundary.</label>
       <div class="rc-more">

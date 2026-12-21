@@ -7,6 +7,21 @@
 .sv canvas.sv-magnified[data-image] {cursor:move;touch-action:none;}
 .sv p[data-tip],.sv p[data-match],.sv p[data-size] {font-variant-numeric:tabular-nums;}
 .sv p[data-tip] {margin:.3rem 0;font-size:.84rem;}
+.sv [data-object-tools],.sv [data-approx]{border-left:3px solid #bfa5ee;padding:.5rem .8rem;margin:.65rem 0;}
+.sv [data-approx]{border-color:#69ccc3;}
+.sv [data-approx] .pl-check{display:flex;align-items:center;gap:.6rem;}
+.sv [data-approx] input[type=checkbox]{flex:none;width:1.25rem;height:1.25rem;}
+.sv [data-object][aria-pressed=true]{background:var(--pl-glow);border-color:transparent;color:#0e1c21;}
+.sv [data-saved-objects] label{margin-top:.75rem;}
+.sv [data-saved-objects] select{max-width:100%;text-overflow:ellipsis;}
+.sv [data-delete-object]{margin-top:.5rem;}
+.sv [data-saved-objects][hidden],.sv [data-delete-object][hidden]{display:none;}
+.sv [data-object-tools] .pl-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));}
+.sv [data-object-tools] :is(select,input),.sv [data-eye]{width:100%;min-width:0;}
+.sv [data-object-tools] p{margin:.42rem 0;}
+.sv [data-object-size]{font-variant-numeric:tabular-nums;}
+.sv [data-object-tools][hidden],.sv [data-estimate][hidden],.sv [data-approx][hidden]{display:none;}
+.sv [data-result] .rc-duo>*{min-width:0;}
 .sv .sv-stage details {margin-top:.7rem;border-top:1px solid var(--pl-line);padding-top:.52rem;}
 .sv [data-result] p {margin:.67rem 0;}
 .sv .rc-row p {margin:.38rem 0;flex:1 1 54%;}

@@ -91,6 +91,7 @@ function cameraEntry(){
       <label class="rm-split" data-origin-wipe hidden>Photo
         <input data-origin-pct aria-label="Photo and scene divider" type="range" min="0" max="100" value="50">Scene
       </label>
+      <label class="rm-inline" data-origin-framing><input type="checkbox" data-origin-lens> Keep photo lens and tilt at eye level</label>
       <p data-origin-info></p>
       <details data-origin-film hidden>
         <summary>Put this camera in Film</summary>
@@ -102,7 +103,7 @@ function cameraEntry(){
           <p>Keep the timing and change one viewpoint. Check the route in Film. Undo restores the previous mark.</p>
         </div>
         <div data-origin-move>
-          <p>Start at this camera and finish at player height. This replaces the route and walk start in your draft. Undo restores both.</p>
+          <p>Finish at player height with the Eye level framing you chose. This replaces the route and walk start in your draft. Reset walk uses a 72° lens. Undo restores both.</p>
           <button type="button" data-origin-landing>Try a 2 s handoff</button>
         </div>
       </details>

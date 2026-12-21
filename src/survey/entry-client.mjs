@@ -9,6 +9,9 @@ export function photoStart($,data,{active,pose,visit,refresh,stops,changeMark,ha
   for(const c of choices)select.add(new Option(c.label,c.key));
   if(selected)select.value=selected;
   const current=()=>choices[select.selectedIndex];
+  const lens=$('origin-lens');
+  const landing=(c,keep=lens.checked)=>c?.feet&&c.eye&&keep?
+    {...c.feet,fov:c.eye.fov,pitch:c.eye.pitch}:c?.feet;
   let pending,reference,problem='',changed=false;
   function reset(){
     if(pending){
@@ -32,17 +35,19 @@ export function photoStart($,data,{active,pose,visit,refresh,stops,changeMark,ha
     const ok=c?.eye&&identical(c.eye,pose());
     if(!ok)reset();
     const count=stops().length;
-    const signature=[c?.key,ok,count,!!pending,!!reference,changed,problem,!!identical(c?.feet,pose())].join(':');
+    const target=landing(c);
+    const signature=[c?.key,ok,count,!!pending,!!reference,changed,problem,lens.checked,!!identical(target,pose())].join(':');
     if(rendered===signature)return;
     rendered=signature;
     warn.textContent=!changed&&issue?issue:c?.issue||problem;
     if(!c){info.textContent='';return;}
     original.disabled=!c.eye;
     feet.disabled=!c.feet;
+    $('origin-framing').hidden=!c.eye;
     compare.disabled=!ok;
     compare.setAttribute('aria-pressed',String(!!reference));
     $('origin-wipe').hidden=!reference;
-    const film=$('origin-film'),canMove=ok&&!identical(c.eye,c.feet);
+    const film=$('origin-film'),canMove=ok&&!identical(c.eye,target);
     film.hidden=!ok||!count&&!canMove;
     $('origin-replace').hidden=!count;
     $('origin-move').hidden=!canMove;
@@ -56,22 +61,29 @@ export function photoStart($,data,{active,pose,visit,refresh,stops,changeMark,ha
     info.textContent=!c.feet?'':(c.metric?'':'Preview scale · ')+(pending?'Loading photo…':
       reference?'Original levelled to the camera. Edges outside the photo show the scene. Move to hide it.':
       ok?'Camera at '+eye+' m · Level horizon. '+(count===8?'All 8 marks are in use. Replace one below.':'Use + Camera mark to keep the height and lens.'):
-      identical(c.feet,pose())?'Player at 1.63 m · Looking straight ahead. Set start here to keep this view.':
+      identical(target,pose())?('Player at 1.63 m · '+(lens.checked&&c.eye?
+        'Photo tilt and '+Math.round(target.fov)+'° lens. Reset walk uses 72°.':'Looking straight ahead. Set start here to keep this view.')):
       'Try this position without changing the saved plan. The player stands at 1.63 m.');
   }
   function move(standing){
     if(!active())return;
-    const mark=standing?current()?.feet:current()?.eye;
+    const mark=standing?landing(current()):current()?.eye;
     if(!mark)return;
     reset();changed=true;visit({...mark});sync();refresh();
   }
 
+  lens.onchange=()=>{
+    const c=current();
+    if(c?.eye&&!identical(c.eye,pose())&&identical(landing(c,!lens.checked),pose()))move(true);
+    else sync();
+  };
   const marks=$('origin-mark'),swap=$('origin-swap');
   marks.onchange=()=>{swap.textContent='Replace mark '+(marks.selectedIndex+1);};
   $('origin-landing').onclick=()=>{
     const c=current();
-    if(!active()||!identical(c?.eye,pose())||identical(c.eye,c.feet))return;
-    handoff(c.eye,c.feet);
+    const target=landing(c);
+    if(!active()||!identical(c?.eye,pose())||identical(c.eye,target))return;
+    handoff(c.eye,target);
   };
   swap.onclick=()=>{
     const i=marks.selectedIndex;

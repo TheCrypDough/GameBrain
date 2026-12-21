@@ -150,7 +150,7 @@
     ['Try another screen', 'Choose Playable page for one offline file, Engine kit for Godot or GLB, or OpenUSD for Unreal and film tools. Compare a doorway at the same camera mark. Review any scan before sharing.', '[data-rooms] [data-engine] summary']]);
   if (find('[data-rooms] [data-origin]')) add('From a photo to a player', [
     ['Choose a camera', 'In Walk, open Start at a photo. Choose a view and go to the camera. Preview scale means your distances still need a real measurement.', '[data-origin] > summary, [data-mode="walk"][aria-pressed="false"]'],
-    ['Check the edges', 'Choose Compare. Slide past a doorway or a column. Which details disappear? Try Eye level to see what changes for the player.', '[data-origin-compare]'],
+    ['Check the edges', 'Choose Compare. Slide past a doorway or a column. Which details disappear? Try Eye level, then Keep photo lens and tilt at eye level. Which view shows less missing scenery?', '[data-origin-compare]'],
     ['Rehearse the handoff', 'At the camera, open Put this camera in Film. A two-second handoff replaces the route and start in your draft. Play it. At frame 48, pick Walk from here. Undo to restore the original.', '[data-origin-landing], [data-take]']]);
   if (find('[data-distance]')) add('Check a second distance', [
     ['Use a separate length', 'Measure a fixed feature or two lens positions. Use a second length to test the scale. Try the lamp bases in the practice set.', '[data-distance] [data-kind]'],
@@ -161,8 +161,9 @@
     ['Match one detail', 'Try a floor seam or the bottom corner of a post. Pick the same detail in two views. The gold line narrows the search. Use zoom to get closer.', '[data-survey] [data-image]'],
     ['Use a marker', 'If you placed printed markers, find them on this host. Match sheets A and B to their centres, then choose C away from the line. Check the suggested images before saving.', '[data-survey] [data-targets] summary'],
     ['Check a third view', 'Once the pair matches, change one photo. The hollow ring predicts this detail. If it misses, return to the marked views and adjust.', '[data-survey] [data-camera]'],
-    ['Set the scale', 'Use a measured length from A to B when available. Place C off that line on the same ground. The boundary is your proposed play area.', '[data-survey] [data-span]'],
-    ['Trace the base', 'Tap both ends of a wall where it meets the floor. Open the walk and switch to Geometry to check collisions. Add doors and objects in Plan.', '[data-survey] [data-edge]']]);
+    ['Set the scale', 'Use a measured length from A to B when available. Place C off that line on the same ground. If you have no measurements, try a human-scale preview using a typical camera height.', '[data-survey] [data-span]'],
+    ['Trace the base', 'Tap both ends of a wall where it meets the floor. Check the line in another photo. Add doors in Plan.', '[data-survey] [data-edge]'],
+    ['Block the furniture', 'Trace two front corners and a point on the back edge at floor level. Adjust the gold box against both photos, then add it to the plan. Try walking past it in Geometry.', '[data-survey] [data-object]']]);
   if (find('[data-reconstruction] [data-add-photos]')) add('Check a photo set', [
     ['Plan the angles', 'Choose room, façade or object. Move between overlapping views. Use the practice room to try this without a location.', '[data-add-photos]'],
     ['Take a ruler', 'Before a shoot, print the four sheets and measure between their centres. Or put virtual markers on the practice floor to learn how scale works.', '[data-add-photos] a[href="/ground-markers"]'],
