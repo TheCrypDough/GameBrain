@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio,studioSchemaVersion } from '../src/studio-store.mjs';
+import { backupStudio,restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { encodePng } from '../src/png.mjs';
 import { observatory } from '../src/rooms/practice.mjs';
@@ -99,6 +100,37 @@ test('schema 140 keeps locations intact and reopens a saved layout with the exac
   finally{read.close();}
 });
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('a schema 143 width decision gains private drawings and survives relocation with a later revision',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-mark-backup-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:4}));
+  const home=await mkdtemp(join(dir,'live-')),path=join(home,'studio.sqlite');
+  const store=openStudio(path);
+  const p=project(store,'game'),rooms=store.library.places.rooms;
+  const first=rooms.save(p,'design','',JSON.stringify(observatory()));
+  const id=rooms.changes.propose(p,'design',first.id,{target:'o1',width:2.4,time:'sunset',coast:false,quality:'fast',focus:'auto'});
+  rooms.changes.decide(p,'design',id,'keep',true);
+  store.close();
+  const db=new DatabaseSync(path);
+  db.exec('DROP TABLE layout_mark; PRAGMA user_version=143;');db.close();
+  const next=openStudio(path);
+  const mark=next.library.places.rooms.marks.save(p,'design',id,{
+    mode:'plan',angle:'submitted',frame:null,split:23,tint:false,topic:'clearance',
+    note:'Check both steps',strokes:[[[123,5412],[354,8090]]]
+  });
+  next.close();
+  const archive=join(dir,'backup'),target=join(dir,'relocated');
+  const result=await backupStudio(home,archive);
+  assert.equal(result.schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,target);
+  const restored=openStudio(join(target,'studio.sqlite'));
+  try{
+    const review=restored.library.places.rooms.marks.open(p,mark.id);
+    assert.deepEqual(review.mark,mark);
+    assert.equal(review.trial.source.sha256,first.sha256);
+    assert.equal(review.trial.head.revision,2);
+    assert.equal(review.trial.choice,'keep');
+  }finally{restored.close();}
+});
 async function browser(t,phone){
   const h=await host(t);
   const {chromium}=await import('playwright-core');
@@ -306,5 +338,85 @@ test('a creator can export the current view and light from the phone layout, wit
     assert.ok(!pack.includes('native/view.ply'));
     assert.equal(store.library.places.rooms.latest(p,'design').revision,1);
     await fit();
+    assert.deepEqual(faults,[]);
+  });
+
+test('mark an exact camera view on a phone, export its PNG, and reopen the private drawing from the crew brief',
+  {skip:!chrome,timeout:90000},async t=>{
+    const {origin,page,store,p,send,cookie,request,base,fit,faults}=await browser(t,true);
+    const rooms=store.library.places.rooms;
+    const saved=rooms.save(p,'design','',JSON.stringify(observatory()));
+    const trial=rooms.changes.propose(p,'design',saved.id,{target:'o1',width:2.4,time:'sunset',coast:false,quality:'fast',focus:'auto'});
+    const path=base+'/design/layout/change/'+trial;
+    const q=key=>page.locator('[data-compare] [data-'+key+']');
+    await page.goto(origin+path);
+    await q('comparison-angle').selectOption('film');
+    await q('frame-number').fill('169');
+    await q('current').getByText('Frame 169 of 288').waitFor();
+    await q('split').fill('42');
+    await q('pen').tap();await fit();
+    assert.ok(await q('split').isDisabled());
+    assert.ok(await q('save-mark').isDisabled());
+    assert.ok(await page.getByRole('button',{name:'Keep as v2'}).isDisabled());
+    const pic=q('diff');
+    await pic.tap({position:{x:94,y:55}});
+    await q('undo-line').tap();
+    assert.ok(await q('save-mark').isDisabled());
+    await pic.press('ArrowRight');await pic.press('Space');
+    await pic.tap({position:{x:63,y:83}});
+    const note='Private words </textarea><script>window.fail=1</script>';
+    await q('direction').fill(note);
+    await q('topic').selectOption('light');
+    await page.route('**/layout/change/*/mark',r=>r.abort(),{times:1});
+    await q('save-mark').click();
+    await q('ink-status').getByText(/drawing is still here/).waitFor();
+    assert.equal(rooms.marks.comparison(p,'design',trial).marks.length,0);
+    assert.equal(await q('direction').inputValue(),note);
+    await q('save-mark').click();
+    await q('annotation').waitFor();await fit();
+    const [item]=rooms.marks.comparison(p,'design',trial).marks;
+    assert.ok(page.url().endsWith('#mark-'+item.id));
+    assert.equal(item.record.frame,168);assert.equal(item.record.split,42);
+    assert.equal(item.record.strokes.length,2);
+    assert.equal(item.record.note,note);
+    const form={record:JSON.stringify(item.record)};
+    assert.equal((await send(path+'/mark',form)).status,401);
+    assert.equal((await send(path+'/mark',form,cookie,'https://example.invalid')).status,403);
+    assert.equal((await request(path+'/mark',{record:'{'})).status,400);
+    assert.equal((await request(path.replace(p,project(store,'game'))+'/mark',form)).status,404);
+    const file=page.waitForEvent('download');
+    await q('plate').click();
+    const bytes=await readFile(await (await file).path());
+    assert.equal(bytes.readUInt32BE(16),1280);
+    assert.equal(bytes.readUInt32BE(20),774);
+    assert.ok(!bytes.includes('Private words'));
+    await q('mark-crew').click();
+    await page.waitForURL('**/canvas?studioWork=markup.*');
+    const btn=page.locator('[data-reference-crew]');
+    const text=await btn.getAttribute('data-question');
+    assert.match(text,/Light and readability/);assert.match(text,/frame 169 \(USD 168\)/);
+    assert.match(await btn.getAttribute('data-reference-crew'),/^lighting-artist,/);
+    assert.doesNotMatch(text,/Private words|script>|latitud|Tide Room/);
+    assert.equal(store.missions.list(p,5).length,0);
+    await page.locator('a[href="'+path+'#mark-'+item.id+'"]').first().click();
+    await q('annotation').waitFor();
+    assert.equal(await q('comment').textContent(),note);
+    assert.equal(await page.evaluate(()=>window.fail),undefined);
+    assert.equal(await q('frame-number').inputValue(),'169');
+    assert.equal(await q('split').inputValue(),'42');
+    await page.setViewportSize({width:1280,height:812});
+    const again=page.waitForEvent('download');
+    await q('plate').click();
+    assert.equal(Buffer.compare(await readFile(await (await again).path()),bytes),0);
+    await q('split').fill('70');
+    assert.ok(await q('annotation').isHidden());
+    await q('previous').selectOption(item.id);
+    await q('annotation').waitFor();
+    assert.equal(await q('split').inputValue(),'42');
+    const returned=await request('/studio/projects/'+p+'/canvas',{
+      id:randomUUID(),brief:'Hold the frame for the team',studioWork:'markup.'+item.id
+    });
+    assert.equal(returned.status,303);
+    assert.equal(rooms.latest(p,'design').revision,1);
     assert.deepEqual(faults,[]);
   });

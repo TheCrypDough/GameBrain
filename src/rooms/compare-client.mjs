@@ -3,10 +3,11 @@ import { mapView } from './map.mjs';
 import { local } from './geometry.mjs';
 import { findItem } from './plan.mjs';
 import { follow } from './navigation.mjs';
+import { annotations } from './mark-client.mjs';
 
 const root=document.querySelector('[data-compare]');
 const $=key=>root.querySelector('[data-'+key+']');
-const {source,candidate,job}=JSON.parse($('pair').value);
+const {source,candidate,job,marks,revision}=JSON.parse($('pair').value);
 const canvas=$('diff'),ctx=canvas.getContext('2d');
 const frames=follow(source);
 const {item,wall}=findItem(source,job.target);
@@ -46,11 +47,13 @@ function paint(){
     if(x/width>.32)label(a,false);
     if(x/width<.68)label(b,true);
   }
+  markup.overlay();
 }
 function draw(){
   pending=false;
-  const width=Math.max(640,Math.min(1440,Math.round(canvas.clientWidth*1.4)));
-  const height=Math.round(width*9/16);
+  // One drawing surface preserves the map zoom, aspect and label scale
+  // across desktop and phone. CSS alone resizes the preview.
+  const width=1280,height=720;
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
   const angle=$('comparison-angle').value;
   const n=Number($('frame-number').value);
@@ -69,13 +72,14 @@ function draw(){
       if(!entry.engine)entry.engine=world(entry.canvas,plan,{...job,highlight:$('tint').checked?job.target:null});
       entry.engine.draw(pose,width,height);
     }
-    active=true;paint();
+    active=true;paint();markup.painted();
     root.dataset.rendered=mode;
     $('note').textContent=mode==='plan'?'The selected shape is gold on the plan. Move the split to see both widths.':
       'The light, lens and position match. The saved angle is the review view. Use Highlight to find the selected object.';
   }catch(e){
     dispose();
     if(mode!=='plan'){
+      markup.pending('Camera unavailable. Only drawings made on the plan can be shown here.');
       change('plan');
       $('note').textContent='WebGL is unavailable. Check both shapes on the plan.';
     }else $('note').textContent='This comparison could not be drawn. '+e.message;
@@ -89,11 +93,23 @@ function change(next){
   $('comparison-angle').parentElement.hidden=$('mark-target').hidden=mode==='plan';
   schedule();
 }
-for(const b of show)b.onclick=()=>change(b.dataset.show);
-$('comparison-angle').onchange=schedule;
-$('frame-number').oninput=schedule;
-$('split').oninput=()=>{if(active)paint();};
-$('tint').onchange=()=>{dispose();schedule();};
+function view(){
+  const angle=mode==='plan'?'submitted':$('comparison-angle').value;
+  return {mode,angle,frame:angle==='film'?Number($('frame-number').value)-1:null,
+    split:mode==='split'||mode==='plan'?Number($('split').value):50,tint:mode!=='plan'&&$('tint').checked};
+}
+function restore(r){
+  $('comparison-angle').value=r.angle;
+  if(r.frame!==null)$('frame-number').value=r.frame+1;
+  $('split').value=r.split;
+  if(r.tint!==$('tint').checked){dispose();$('tint').checked=r.tint;}
+  change(r.mode);
+}
+const markup=annotations({root,$,canvas,ctx,marks,revision,paint,view,restore});
+for(const b of show)b.onclick=()=>{markup.pending();change(b.dataset.show);};
+$('comparison-angle').onchange=()=>{markup.pending();schedule();};
+$('frame-number').oninput=()=>{markup.pending();schedule();};
+$('split').oninput=()=>{markup.pending();if(active&&!pending){paint();markup.painted();}else schedule();};
+$('tint').onchange=()=>{markup.pending();dispose();schedule();};
 window.addEventListener('pagehide',e=>{if(!e.persisted)dispose();});
-new ResizeObserver(schedule).observe(canvas);
 schedule();

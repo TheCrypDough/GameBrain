@@ -109,3 +109,13 @@
 .rm [data-kit-look],.rm [data-engine] summary {color:var(--mint);}
 .rm [data-kit-status]:empty {display:none;}
 .rm [data-kit-status] {overflow-wrap:anywhere;}
+.rm .rm-drawing,.rm [data-palette],.rm [data-annotation] {display:grid;gap:.62rem;min-width:0;}
+.rm .rm-pick-mark label {flex:1 1 14rem;min-width:0;}
+.rm [data-diff]:not([tabindex]) {touch-action:pan-y;}
+.rm [data-diff][tabindex] {cursor:crosshair;outline-offset:-3px;}
+.rm [data-diff][tabindex]:focus-visible {outline:3px solid #ffadad;}
+.rm [data-palette],.rm [data-annotation] {border-left:.2rem solid #ff8787;padding:.42rem .76rem;}
+.rm [data-comment] {white-space:pre-wrap;overflow-wrap:anywhere;}
+.rm [data-comment]:empty,.rm [data-ink-status]:empty,.rm .rm-pick-mark:not(:has(:is(button,label):not([hidden]))) {display:none;}
+.rm [data-description] {color:var(--mint);font-size:.95rem;}
+.rm [data-ink-status] {color:var(--gold);}

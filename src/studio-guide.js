@@ -117,9 +117,10 @@
   else if(find('[data-print-film]')) add('Make a film', [
     ['Choose the ending', 'Play the film from start to finish. Check which decision the character makes and who sees the result.', '[data-begin="film"]'],
     ['Send it to your host', 'Render a private movie on the Studio computer. Leave this page open. The film keeps the captions and score. The playable file includes both paths.', '[data-print-film] button']]);
-  if (find('[data-compare]')) add('Check one change', [
+  if (find('.rm[data-compare]')) add('Check one change', [
     ['Match the views', 'Slide between both views. Select Highlight or Plan to find a small object. Inspect a film frame from the same position.', '[data-show="split"]'],
-    ['Ask the crew', 'Prepare a short question for the four specialists. Check the dimensions in the draft before sending anything.', '[data-layout-crew]'],
+    ['Circle a detail', 'Choose Mark this view. Circle the edge of the door and pick Player clearance. Save the drawing. The team can use the region and measurements. Your picture and note stay private.', '[data-pen], [data-palette]'],
+    ['Ask the crew', 'The link beside a saved drawing prepares a question about that area. Review both widths asks about the full comparison. Check the draft and crew before sending.', '[data-mark-crew][href], [data-layout-crew]'],
     ['Keep or dismiss', 'Check the route and compare the widths before saving a new revision. You can restore its source while that revision is current.', '[data-choice]']]);
   if (find('[data-rooms]')) add('Walk the set', [
     ['Read the plan', 'Open Plan. Tap opposite corners to draw a room. Place a door on a wall and set Start in front of it. Trace only a plan you can use.', '[data-mode="plan"]'],
@@ -127,7 +128,7 @@
     ['Stage a shot', 'In Walk add a camera mark at each end of your move. Open Film to play it. Try the blockout at the same frame as the furnished set.', '[data-mode="film"]'],
     ['Change one width', 'Select a door, window or furnishing. Try 10% wider, compare the results and ask your specialists. A local preview can run without an account.', '[data-tests] summary'],
     ['Keep a version', 'Save the plan and its marks together. The tracing image stays in your private Library. Saving a layout does not prove it matches a real building.', '[data-rooms] [data-save]'],
-    ['Try another screen', 'Choose Playable page for one offline file or Engine kit to edit in other tools. Check the doorway and a camera mark. Review the layout before including a scan or sharing.', '[data-rooms] [data-engine] summary']]);
+    ['Try another screen', 'Choose Playable page for one offline file, Engine kit for Godot or GLB, or OpenUSD for Unreal and film tools. Compare a doorway at the same camera mark. Review any scan before sharing.', '[data-rooms] [data-engine] summary']]);
   if (find('[data-survey]')) add('Ground the photo model', [
     ['Match one detail', 'Try a floor seam or the bottom corner of a post. Pick the same detail in two views. The gold line narrows the search. Use zoom to get closer.', '[data-survey] [data-image]'],
     ['Check a third view', 'Once the pair matches, change one photo. The hollow ring predicts this detail. If it misses, return to the marked views and adjust.', '[data-survey] [data-camera]'],

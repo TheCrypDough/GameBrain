@@ -1,5 +1,6 @@
 import { summary } from './review.mjs';
 import { follow } from './navigation.mjs';
+import { subjects } from './mark.mjs';
 
 const visible=plan=>({...plan,name:'Set',basis:'design',source:'',sheet:null});
 
@@ -22,11 +23,44 @@ function verdict(path,trial,e){
     </div>`;
 }
 
-export function comparisonContent({project,path,base,trial},e){
+function drawing(project,path){
+  return `<div class="rm-drawing" data-marks data-action="${path}/mark" data-canvas="/studio/projects/${project.id}/canvas">
+    <div class="rm-row rm-pick-mark">
+      <button type="button" data-pen disabled>Mark this view</button>
+      <label hidden>Saved drawings<select data-previous><option value="">No overlay</option></select></label>
+    </div>
+    <div data-palette hidden>
+      <p id="rm-draw-help">Tap to circle a detail or drag to draw. With a keyboard, focus the picture, move with arrows and press Space to mark.</p>
+      <div class="rm-row">
+        <button type="button" data-undo-line>Undo stroke</button>
+        <button type="button" data-discard>Cancel</button>
+      </div>
+      <label>What should the team check?
+        <select data-topic>${Object.entries(subjects).map(([key,title])=>`<option value="${key}">${title}</option>`).join('')}</select>
+      </label>
+      <label>Private note · optional<textarea data-direction rows="2" maxlength="400"
+        placeholder="What should stay the same?"></textarea></label>
+      <button type="button" class="rm-main" data-save-mark disabled>Save marked view</button>
+    </div>
+    <div data-annotation hidden>
+      <strong data-description></strong>
+      <p data-comment></p>
+      <div class="rm-row">
+        <a data-mark-crew>Prepare crew question →</a>
+        <button type="button" data-plate>Save marked PNG</button>
+        <button type="button" data-unmark>Hide</button>
+      </div>
+      <p>The draft uses the topic, screen area, view, widths and checks. The drawing and note stay private. A downloaded PNG shows the marked scene and omits your note.</p>
+    </div>
+    <p data-ink-status role="status"></p>
+  </div>`;
+}
+
+export function comparisonContent({project,path,base,trial,marks=[]},e){
   const {source,kind,job,next,blockers,id,from,to}=trial;
   const frames=follow(source.plan);
   const [width,config,before,after,check]=summary(trial);
-  const detail={source:visible(source.plan),candidate:visible(next),job};
+  const detail={source:visible(source.plan),candidate:visible(next),job,marks,revision:source.revision};
   const issues=(name,report)=>`<h3>${name}</h3><p>${e(report.issues.join(' ')||'No local geometry warning.')}</p>`;
   return `<section class="rm" data-compare>
     <nav class="rm-row rm-top"><a href="${base}">← Layout &amp; walk</a>
@@ -42,6 +76,7 @@ export function comparisonContent({project,path,base,trial},e){
     <div class="rm-columns">
       <div class="rm-scene">
         <div class="rm-view"><canvas data-diff width="960" height="540" aria-label="Width comparison"></canvas></div>
+        ${drawing(project,path)}
         <div class="rm-row rm-bar" data-divider>
           <span>Before</span><input data-split aria-label="Comparison split" type="range" min="0" max="100" value="50">
           <span>After</span>
@@ -59,13 +94,13 @@ export function comparisonContent({project,path,base,trial},e){
       </div>
       <div class="rm-side">
         <div class="rm-proof">
-          <h2>One property · ${e(job.target)}</h2>
+          <h2>${e(kind)} · width only</h2>
           <p>${e(config)}</p><p>${e(before)}</p><p>${e(after)}</p><p>${e(check)}</p>
           <ul>${blockers.map(v=>`<li>${e(v)}</li>`).join('')}</ul>
         </div>
         ${verdict(path,trial,e)}
         <div class="rm-verdict">
-          <h2>Second opinion</h2>
+          <h2>Review both widths</h2>
           <p>Ask Level Design, Unreal, Blender Camera and Performance QA. They get the category, widths, view settings and check results. You choose whether to send the draft.</p>
           <a data-layout-crew href="/studio/projects/${project.id}/canvas?studioWork=layout.${id}">Prepare a crew question →</a>
         </div>
