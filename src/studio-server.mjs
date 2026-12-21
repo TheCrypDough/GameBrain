@@ -154,7 +154,7 @@ import { createRecordingEditor } from './edits/render.mjs';
 import { referenceReview } from './references/review.mjs';
 import { cameraReview, checkedFrame } from './moves/review.mjs';
 import { createMoveExporter } from './moves/export.mjs';
-import { cameraMovesPage,shotReferencesPage,editRecordingsPage,frameNotesPage,coverTrialsPage } from './studio-pages.mjs';
+import { cameraMovesPage,shotReferencesPage,editRecordingsPage,frameNotesPage,coverTrialsPage,coverFeedbackPage } from './studio-pages.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
@@ -326,7 +326,7 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
-  'covers/client.mjs','covers/model.mjs','covers/picture.mjs',
+  'covers/client.mjs','covers/model.mjs','covers/picture.mjs','covers/feedback.mjs','covers/feedback-client.mjs',
   'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs','frame-notes/cover-still.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/monitor.js','edits/pauses.mjs',
   'edits/listen.mjs','edits/listen-samples.mjs','shot-review/client.mjs',
@@ -388,7 +388,7 @@ const studioModules = new Map([
 const uuid = '[a-f0-9-]{36}';
 const cameraMoveRoute = new RegExp(`^/studio/projects/(${uuid})/content/moves(?:/(${uuid})(?:/(share|remove|reuse|pin|path[.]json))?)?$`);
 const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
-const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid}))?$`);
+const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid})(?:/(feedback)(?:/(${uuid}))?)?)?$`);
 const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}|still))?)?$`);
 const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recordings(?:/(?:(words)|(${uuid})(?:/(render|listen|package|cut|candidates|decide))?))?$`);
 const frameSheetRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames(?:/(?:(sample|inspect|example[.]png)|(${uuid})(?:/(build|review|download|cut))?))?$`);
@@ -2113,7 +2113,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(coverTest){
           back='/studio/projects/'+coverTest[1]+'/content/covers';
           return await serveCoverTrials(coverTest,{store,libraryFiles,request,response,query:url.searchParams,formData,page,
-            render:coverTrialsPage,check(){
+            render:coverTrialsPage,renderFeedback:coverFeedbackPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

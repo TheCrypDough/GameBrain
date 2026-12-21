@@ -3,7 +3,7 @@ import {markLimit,pointLimit} from './notes.mjs';
 const unit=n=>Math.min(1,Math.max(0,n));
 const origin=()=>({x:.5,y:.5});
 const ink='#ffdd73';
-function trace(ctx,{kind,points,color},width,height){
+export function trace(ctx,{kind,points,color},width,height){
   const [a,b]=points.map(p=>({x:p.x*width,y:p.y*height}));
   ctx.beginPath();
   if(kind==='point')ctx.arc(a.x,a.y,6,0,2*Math.PI);

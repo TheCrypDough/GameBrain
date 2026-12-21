@@ -24,7 +24,7 @@ export function frameTime(clock,frame){
   return start+Math.min(.25/clock.fps,(clock.duration-start)/2);
 }
 const clamp=v=>Math.min(1,Math.max(0,v));
-function drawing(mark,incoming){
+export function drawing(mark,incoming){
   const tool=mark?.kind??(incoming?mark?.tool:null),kind=incoming&&tool==='pin'?'point':tool;
   const points=mark?.points;
   if(typeof kind!=='string'||!Object.hasOwn(tools,kind)||!Array.isArray(points)||
