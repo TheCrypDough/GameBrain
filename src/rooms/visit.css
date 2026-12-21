@@ -81,6 +81,15 @@ html,body{width:100%;height:100%}
 #marks button:hover{background:#274749}
 #marks button[aria-current=true]{color:var(--ink);background:var(--gold)}
 #save-stats{margin-top:.7rem}
+#smoother .choices{display:flex;gap:.45rem;flex-wrap:wrap;margin-top:.7rem}
+#smoother button{padding-inline:.8rem;font-size:.84rem}
+#smoother{border-block:1px solid #446568;padding:.85rem 0;margin-top:1rem}
+#smoother h3{margin:0;font-size:1.03rem}
+#smoother p{font-size:.88rem;margin:.45rem 0 0}
+#preparation{font-variant-numeric:tabular-nums;color:#c5dbd9}
+#meter{display:block;width:100%;accent-color:var(--gold);margin-top:.5rem}
+#progress:empty{display:none}
+dialog .row{position:sticky;top:-1.46rem;background:#10262b;padding:.6rem 0;margin-top:-.6rem;z-index:1}
 @media(min-width:1020px){
   #name{max-width:calc(50% - 196px)}
 }

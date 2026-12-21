@@ -7,7 +7,7 @@ import { portableWorld } from '../portable-world.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import { exportPlan } from './transfer.mjs';
 
-const sources=['geometry','navigation','surface','mesh','shell','furnish','world','visit-view','visit-input','visit-plan'];
+const sources=['geometry','navigation','surface','mesh','shell','furnish','world','visit-view','visit-input','visit-plan','visit-preview'];
 const modules=[...sources.map(k=>[k+'.mjs',k+'.mjs']),['visit-player.mjs','scene.mjs'],['visit.css','player.css'],
   ['visit.html','index.html'],['../splats/renderer.mjs','renderer.mjs'],['../portable-data.mjs','portable-data.mjs']];
 const failed=()=>new StudioError('Could not prepare the walkthrough. Check free space and Studio dependencies.',409);
