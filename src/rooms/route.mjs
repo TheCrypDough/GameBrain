@@ -1,7 +1,7 @@
 import { StudioError } from '../studio-fields.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|change|${uid})(?:/(${uid})(?:/(keep|reject|revert))?)?)?$`);
+export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|change|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark))?)?)?$`);
 
 export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison,layoutExporter}){
   const project=store.project(p),rooms=store.library.places.rooms;
@@ -38,6 +38,17 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
       }
     }
     const url=path+'/change/'+changeId;
+    if(action==='mark'&&changeId&&request.method==='POST'){
+      try{
+        const {record}=await formData(request,49152,['record']);
+        check();
+        return data(rooms.marks.save(p,key,changeId,JSON.parse(record)));
+      }catch(error){
+        if(error instanceof SyntaxError)return data({error:'Check the marked view.'},400);
+        if(!(error instanceof StudioError))throw error;
+        return data({error:error.message},error.status);
+      }
+    }
     if(request.method==='POST'&&changeId&&action){
       const fields=await formData(request,1024,[],['checked']);
       check();
@@ -45,9 +56,9 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
       return redirect(response,url);
     }
     if(request.method!=='GET'||!changeId||action)throw new StudioError('Open a saved comparison.',405);
-    const trial=rooms.changes.open(p,changeId,key);
+    const {trial,marks}=rooms.marks.comparison(p,key,changeId);
     secure();
-    return page(response,renderComparison({project,trial,path:url,base:path}));
+    return page(response,renderComparison({project,trial,marks,path:url,base:path}));
   }
   if(request.method==='POST'&&!id){
     try{

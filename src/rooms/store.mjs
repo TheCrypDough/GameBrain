@@ -3,6 +3,7 @@ import { StudioError } from '../studio-fields.mjs';
 import { fit } from '../survey/frame.mjs';
 import { layout } from './plan.mjs';
 import { changeBook } from './changes.mjs';
+import { markBook } from './mark-store.mjs';
 
 export const layoutSchema=`
   CREATE TABLE IF NOT EXISTS place_layout(
@@ -70,5 +71,5 @@ export function layoutBook(db,write,project,open,pictures,reconstruction){
     return write(()=>commit(p,key,parent,plan));
   }
   const changes=changeBook(db,write,{latest,scope,commit});
-  return {latest,history,sources,save,scope,changes};
+  return {latest,history,sources,save,scope,changes,marks:markBook(db,write,changes)};
 }

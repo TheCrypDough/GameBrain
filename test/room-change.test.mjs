@@ -136,3 +136,48 @@ test('an earlier obstruction cannot hide a new obstruction on the standing or ca
     assert.equal(rooms.latest(p,space).id,source.id);
   }
 });
+
+const cue=()=>({mode:'after',angle:'film',frame:168,split:50,tint:false,topic:'framing',
+  note:'Personal direction </textarea> never send',strokes:[[[612,217],[2100,1435]],[[956,1300]]]});
+
+test('a sketch follows one exact shot, change and version through a decision, restore and crew handoff',t=>{
+  const {p,other,first,changes,rooms,space,store,plan}=setup(t);
+  const trial=changes.propose(p,space,first.id,job(plan));
+  const saved=rooms.marks.save(p,space,trial,cue());
+  assert.equal(rooms.marks.save(p,space,trial,cue()).id,saved.id);
+  assert.equal(saved.record.frame,168);
+  assert.equal(rooms.marks.comparison(p,space,trial).marks.length,1);
+  assert.throws(()=>rooms.marks.save(other,space,trial,cue()));
+  assert.throws(()=>rooms.marks.save(p,'wrong',trial,cue()));
+  const subject='markup.'+saved.id;
+  const draft=studioWorkReview(store,p,subject);
+  assert.throws(()=>studioWorkReview(store,other,subject));
+  assert.match(draft.question,/frame 169.*168/i);
+  assert.match(draft.question,/upper left/i);
+  assert.match(draft.question,/framing/i);
+  assert.doesNotMatch(JSON.stringify(draft),/Personal|textarea|Never leave|612|1435|2\.65|Private room/);
+  assert.deepEqual(draft.crew,['blender-camera-and-shots-specialist','level-designer','unreal-specialist','performance-qa-specialist']);
+  assert.equal(draft.link,'/places/design/layout/change/'+trial+'#mark-'+saved.id);
+  assert.equal(draft.version,1);
+  assert.equal(changes.open(p,trial).choice,null);
+  changes.decide(p,space,trial,'keep',true);
+  changes.decide(p,space,trial,'revert',true);
+  assert.equal(rooms.latest(p,space).revision,3);
+  assert.deepEqual(studioWorkReview(store,p,subject),draft);
+  assert.deepEqual(rooms.marks.comparison(p,space,trial).marks[0],saved);
+});
+
+test('annotations reject mismatched views, oversized strokes, new fields and invalid frame positions',t=>{
+  const {p,first,changes,rooms,space,plan}=setup(t);
+  const trial=changes.propose(p,space,first.id,job(plan));
+  for(const invalid of [{frame:-1},{frame:288},{frame:.2},{frame:null},{angle:'start'},{mode:'plan'},
+    {mode:'badge'},{tint:'false'},{topic:'secret'},{split:1.5},{split:101},{strokes:[]},{strokes:[[]]},
+    {strokes:[[[0,NaN]]]},{strokes:[[[2,-1]]]},{strokes:[[[0,10001]]]},{strokes:[[[222,100,200]]]},
+    {strokes:[Array(1025).fill([0,0])]},{strokes:Array(25).fill([[1,1]])},{note:'x'.repeat(401)},
+    {note:'no\u0001control'},{photo:'url'},{note:null}])
+    assert.throws(()=>rooms.marks.save(p,space,trial,{...cue(),...invalid}));
+  assert.equal(rooms.marks.comparison(p,space,trial).marks.length,0);
+  const a={...cue(),mode:'plan',angle:'submitted',frame:null,note:''};
+  assert.equal(rooms.marks.save(p,space,trial,a).record.mode,'plan');
+  assert.throws(()=>rooms.marks.save(p,space,trial,{...a,tint:true}));
+});

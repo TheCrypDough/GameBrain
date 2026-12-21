@@ -1484,6 +1484,16 @@ A kit can expose a private floor plan even with the scan off. A scan can also ex
 
 Run `node --test test/room-kit.test.mjs test/room-studio.test.mjs test/reconstruction.test.mjs`. Set `GAMEBRAIN_TEST_BLENDER`, `GAMEBRAIN_TEST_GODOT` and `GAMEBRAIN_TEST_CHROMIUM` to exercise the optional native and browser tests.
 
+### Mark a frame for the team
+
+In a [width comparison](#compare-one-width-change) choose **Film frame**, **Walk start**, **Saved angle** or **Plan**. In The Tide Room, try the entry and change the divider. Choose **Mark this view**. Tap to circle a detail or draw around an edge. Keyboard users can move on the picture with arrows, use Shift for bigger steps, and press Space to circle a point. The camera, split and decision controls wait until you save or cancel. **Undo stroke** removes just the last stroke.
+
+1. Pick Framing, Player clearance, Light and readability, Detail and frame time, or Scale and placement. Add an optional private note. **Save marked view** records the view and strokes on this comparison. A retry of an identical drawing and note finds the existing mark. On a connection error, keep the page open to retry.
+2. **Saved drawings** returns to the exact angle or plan, highlight, divider and source revision. **Hide** removes the overlay. Changing views also hides it. The PNG download carries the picture, drawing, topic and view. Leave it private if the drawing or location is sensitive. It omits the note. If WebGL fails, the plan remains available. A camera drawing stays attached to its camera.
+3. **Prepare crew question** beside the drawing opens the matching draft. Check the lead and specialist seats before asking. They get an approximate screen region, topic, view, widths and checks, with frame 169 in Studio labelled 168 in the USD stage. They receive no picture, strokes, private note, addresses or coordinates from the plan. The link on Canvas reopens that drawing even after a later width decision. Use **Review both widths** for a general draft.
+
+Schema 144 adds private marks to existing comparisons, with no change to the geometry or decisions. Each comparison supports 48 marked views. Each drawing has room for 24 strokes, 1,024 points in total and a 400-character note. [Store checks](../test/room-change.test.mjs) and [browser and relocated recovery checks](../test/room-studio.test.mjs).
+
 ### Compare one width change
 
 Open [The Tide Room](#layout-and-walk) in a game or film. In **Plan**, select the centre of the outside door. The inspector shows **Door · o1**. Try **20% wider** below the regular dimensions. You can also enter **10 cm narrower** or **1.8 m**. This is a small local width calculator. Apply any other inspector edits before making a comparison.

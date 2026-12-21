@@ -713,3 +713,7 @@ A single offline HTML file with a walkable layout and its optional film path. Wa
 **OpenUSD rehearsal**
 
 A private export of the saved Layout. Walkthrough and Collision are independent stages with one relative Shot layer. Each mesh keeps an owner in the exported plan. The Unreal study selects a version and USD Importer in a disposable project. An imported set, editable camera, working collision, game performance and packaged delivery each require their own evidence.
+
+**Marked view**
+
+A creator’s drawing on a specific Layout comparison. Its strokes, optional note, view, exact camera frame, highlight and divider belong to that comparison and stay available after a decision. The specialist question includes only the chosen focus, a coarse region and technical checks. Sending, saving a drawing and accepting an edit are separate actions. Film and USD frame numbers refer to the same sample with different starting indices.
