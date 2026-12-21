@@ -1,4 +1,5 @@
 .pl-page.rc {max-width:1220px;}
+.rc fieldset.rc-setup {margin:0;padding:0;border:0;min-inline-size:0;}
 .rc [hidden] {display:none!important;}
 .rc *, .rc *::before,.rc *::after {box-sizing:border-box;min-width:0;}
 .pl-page.rc h1 {font-size:clamp(1.72rem,4vw,2.74rem);}

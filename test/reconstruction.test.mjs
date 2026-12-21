@@ -1502,3 +1502,34 @@ test('an extra camera opens side by side crops, a colour difference view, anothe
   assert.ok(await by('differences').isHidden());
   assert.deepEqual(faults,[]);
 });
+
+test('photo and floor controls cannot lose the first tap when a module takes longer than the page',
+ {skip:!chrome,timeout:50000},async t=>{
+  const app=await moreImages(t);
+  const {page,by,fit,faults}=await display(t,app);
+  for(const [path,module,control] of [
+    [app.path,'reconstruction',by('example')],
+    [app.trained,'reconstruction',by('locate-go')],
+    [app.trained+'/floor','survey',page.locator('[data-survey] [data-confirm]')]
+  ]){
+    const gate=Promise.withResolvers(),pattern='**/'+module+'/client.mjs';
+    const entered=Promise.withResolvers();
+    await page.route(pattern,async route=>{
+      entered.resolve();
+      await gate.promise;
+      await route.continue();
+    });
+    try{
+      await page.goto(app.origin+path,{waitUntil:'commit'});
+      await entered.promise;
+      await control.waitFor({state:'attached'});
+      assert.ok(await control.isDisabled());
+      for(const form of await page.locator('[data-upload],[data-locate],[data-job]').all())
+        assert.equal(await form.getAttribute('method'),'post');
+    }finally{gate.resolve();}
+    await page.waitForLoadState('domcontentloaded');await fit();
+    assert.ok(await control.isEnabled());
+    await page.unroute(pattern);
+  }
+  assert.deepEqual(faults,[]);
+});

@@ -189,3 +189,4 @@ if(by('add-photos')||by('add-view'))addPhotos(root,path,post);
 if(by('locate'))locate(by('locate'));
 if(by('report'))inspect(by('report'));
 if(by('job'))work(by('job'),by('order')?selection():null);
+for(const item of root.querySelectorAll('[data-wait]'))item.disabled=false;

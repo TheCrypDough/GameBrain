@@ -20,7 +20,8 @@ export function newAngle(view,e,urls,grade){
     <p>Try a photo left out of this pass. Choose a different position with the same lens, size and crop. Studio uses the existing points to find the camera. The model stays unchanged.</p>
     ${choice&&!welcome?'<p role="status">This picture was already in the pass or is unavailable. Choose a different angle.</p>':''}
     ${checks.length?`<nav class="rc-saved-views" aria-label="Saved photo checks">${checks.map(v=>`<a href="${extraUrl(base,v.id)}" ${selected?.id===v.id?'aria-current="page"':''}>Check v${v.version}</a>`).join('')}</nav>`:''}
-    ${choices.length?`<form data-locate action="${base}/locate">
+    <fieldset class="rc-setup" data-wait disabled>
+    ${choices.length?`<form data-locate method="post" action="${base}/locate">
       <input type="hidden" name="digest" value="${digest}">
       <div class="rc-pick">
         <label>Extra photo<select name="photo" required>
@@ -37,7 +38,7 @@ export function newAngle(view,e,urls,grade){
       ${example?`<p>Try the view halfway between practice photos 11 and 12. This saves one new picture in your private Library.</p>
         <button type="button" data-example>Make a new practice photo</button>`:''}
       <details ${choices.length||example?'':'open'}><summary>Add one photo</summary>
-        <form data-upload>
+        <form data-upload method="post" enctype="multipart/form-data">
           <label>Extra photo<input name="photos" type="file" required accept="image/png,image/jpeg,image/webp"></label>
           <p data-batch>JPEG, PNG or WebP. Up to 16 MiB and 24 megapixels. The original file may contain GPS.</p>
           <div class="pl-fields">
@@ -53,6 +54,7 @@ export function newAngle(view,e,urls,grade){
       </details>
       <div role="status" data-upload-state></div><button data-stop-upload hidden>Stop adding</button>
     </div>`:''}
+    </fieldset>
   </details>`;
   if(!selected)return {form,heading:'',details:'',compare:''};
 

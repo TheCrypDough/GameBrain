@@ -17,6 +17,7 @@ function collect({storage,site,pictures},e){
   if(!storage)return '';
   const has=pictures.length>0;
   return `<details data-add-photos ${has?'':'open'}><summary>${has?'Add another group of photos':'Bring in photos'}</summary>
+    <fieldset class="rc-setup" data-wait disabled>
     <div class="rc-duo">
       <div class="rc-tips">
         <h2>Plan a pass</h2>
@@ -32,7 +33,7 @@ function collect({storage,site,pictures},e){
           <button type="button" data-example>Make practice photos</button>
         </details>
       </div>
-      <form data-upload>
+      <form data-upload method="post" enctype="multipart/form-data">
         <label>Photos<input name="photos" type="file" multiple required accept="image/png,image/jpeg,image/webp"></label>
         <p data-batch>Choose 6–48 overlapping stills, or add a smaller group. Files are sorted by name.</p>
         <div class="pl-fields">
@@ -48,6 +49,7 @@ function collect({storage,site,pictures},e){
       </form>
     </div>
     <div role="status" data-upload-state></div><button data-stop-upload hidden>Stop adding</button>
+    </fieldset>
   </details>`;
 }
 function choose({pictures,base,path,ready,storage,previous},e){
@@ -56,6 +58,7 @@ function choose({pictures,base,path,ready,storage,previous},e){
   if(previous)list.sort((a,b)=>(selected.get(a.version)??99)-(selected.get(b.version)??99));
   if(!list.length)return '';
   return `<section id="choose-pass" data-choose>
+    <fieldset class="rc-setup" data-wait disabled>
     <header class="rc-row"><h2>Choose a continuous pass</h2><strong data-counter></strong></header>
     <p>Keep photos in the order you moved. Move views with the arrows. Leave out floor plans and views of unrelated spaces. If you have enough overlap, uncheck one separate angle to test the model later.</p>
     <div class="rc-row"><button data-all>Select ${list.length>48?'first 48':'all'}</button><button data-none>Clear</button>
@@ -67,7 +70,7 @@ function choose({pictures,base,path,ready,storage,previous},e){
       <button data-earlier aria-label="Move ${e(v.title)} earlier">↑</button><button data-later aria-label="Move ${e(v.title)} later">↓</button>
     </li>`).join('')}</ol>
     <dialog data-dialog><form method="dialog"><button>Close</button></form><img alt=""><p></p></dialog>
-    <form data-job action="${path}/check">
+    <form data-job method="post" action="${path}/check">
       <div class="pl-fields">
         <label>Horizontal view · °<input name="fov" type="number" min="25" max="100" step="any" value="${previous?.options.fov??''}" placeholder="Estimate lens"></label>
         <label>First to last camera · m<input name="baseline" type="number" min=".1" max="2000" step="any" value="${previous?.options.baseline??''}" placeholder="Use preview scale"></label>
@@ -77,6 +80,7 @@ function choose({pictures,base,path,ready,storage,previous},e){
       <button class="pl-go" data-start ${ready&&storage?'':'disabled'}>Check cameras</button>
       <p data-state role="status"></p><button type="button" data-stop hidden>Stop check</button>
     </form>
+    </fieldset>
   </section>`;
 }
 function details(view,e){
@@ -130,10 +134,10 @@ function details(view,e){
       <p>Use the matched cameras and photos on the Studio GPU. Draft is quickest. Fine detail spends more time resolving small features. View-dependent color trains for longer and uses more graphics memory to capture changes across angles. Reflections and unseen areas can still break up.</p>
       ${siblings.map(s=>`<a href="${path}/${s.capture}">Open saved ${grade(s.kind).toLowerCase()} →</a>`).join(' ')}
       ${!urls.every(Boolean)?'<p>Pin the original photos again to train.</p>':''}
-      <form data-job data-train data-show-extra="${view.selected?.id??''}" action="${exact}/train">
+      <form data-job data-train method="post" data-show-extra="${view.selected?.id??''}" action="${exact}/train">
         <input name="digest" type="hidden" value="${r.digest}">
         <label>Training<select name="kind">${Object.entries(presets).map(([key,v])=>`<option value="${key}">${v.title} · ${v.resolution} px · ${nice(v.steps)} steps</option>`).join('')}</select></label>
-        ${consent}<button data-start class="pl-go" ${!source||!ready||!storage||!urls.every(Boolean)?'disabled':''}>Train on this host</button>
+        ${consent}<button data-start class="pl-go" disabled ${source&&ready&&storage&&urls.every(Boolean)?'data-wait':''}>Train on this host</button>
         <p role="status" data-state></p><button type="button" data-stop hidden>Stop training</button>
       </form></div>`:`<p><a href="${path}/${parent}">Back to the camera check</a> to compare training settings.</p>`}
     <nav class="rc-more">

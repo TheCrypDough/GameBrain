@@ -21,6 +21,7 @@ export function floorContent({site,base,state},e){
     <nav><a href="${path}">← ${e(site.name)}</a><a href="${base}/layout">Layout &amp; walk</a></nav>
     <h1>Mark a floor</h1>
     <p>Pick three details on one flat surface. Match each in two photos. Use a different view to double-check.</p>
+    <fieldset class="sv-setup" data-floor-tools disabled>
     ${state.example?`<div data-tutorial class="rc-row">
       <button data-example>Try the three practice marks</button>
       <p>The Tide Room · A and B sit under the two lamps, 6.4 m apart. C is the far left corner. Review all three marks before saving.</p>
@@ -74,6 +75,7 @@ export function floorContent({site,base,state},e){
         <p data-saving role="status"></p>
       </div>
     </section>
+    </fieldset>
     <script type="module" src="/survey/client.mjs"></script>
   </div>`;
 }
