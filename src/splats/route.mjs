@@ -121,10 +121,11 @@ export async function serveSplats([,p,id,op],tools) {
   if(request.method!=='GET'||op&&op!=='edit')throw new StudioError('Choose a camera action.',405);
   const source=captures.source(p,take?.key??query.get('source')??'orrery',take?.stamp);
   const options=captures.choices(p);
+  const starter=!id&&!query.has('source')&&query.has('photo')?store.library.photos.source(p,query.get('photo')):null;
   if(source.pin&&!options.some(v=>v.id===source.key))options.push(source.pin);
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; style-src-attr 'none'; img-src 'self'; media-src 'self'; connect-src 'self'");
-  return page(response,render({base,take,project,options,source,canImport:!!libraryFiles,
+  return page(response,render({base,take,project,options,source,starter,canImport:!!libraryFiles,
     photo:source.pin?store.library.photos.get(p,source.key):null,
     canMake:!!(tools.photoWorker&&libraryFiles),images:tools.photoWorker?store.library.photos.choices(p):[],
     movie:take&&op!=='edit'?store.splatFilms.open(p,id):null,canFilm:!!(tools.filmPrinter?.ready&&libraryFiles),
