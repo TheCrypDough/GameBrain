@@ -70,6 +70,7 @@ import { releaseTarget } from './release-targets.mjs';
 import { steamCampaignUrl } from './steam-campaign.mjs';
 import { downloadSteamKit, prepareSteamDepot, steamKitInput } from './steam-kit.mjs';
 import { createSteamInstallCheck, steamInstallSelection } from './steam-install.mjs';
+import { steamReviewRoute,serveSteamReview } from './steam-review/route.mjs';
 import { researchReference, readDeliveryReference } from './delivery-research.mjs';
 import { canConsultSpecialists, departments, findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { createSourceReviewRunner, sourceSpecialist } from './source-review.mjs';
@@ -102,7 +103,7 @@ import { isSubscription, launchClients } from './subscriptions/host.mjs';
 import { supportsLimits } from './subscriptions/limits.mjs';
 import { confirmedModel, reviewAssignment, clientAssignments, reviewedTeam, TeamModelsChanged } from './subscriptions/routing.mjs';
 import { providerPage } from './studio-pages.mjs';
-import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, studioHome, floorPage, responsibilityPage, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
+import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, steamReviewPage, studioHome, floorPage, responsibilityPage, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
 import { directShot } from './shot-route.mjs';
 import { moveRoute } from './moves/route.mjs';
@@ -286,6 +287,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./scout/scout.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./reconstruction/reconstruction.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./survey/survey.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./steam-review/style.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rooms/rooms.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./places/places.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./splats/splats.css', import.meta.url), 'utf8') + '\n' +
@@ -324,6 +326,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'floor/client.mjs','crew-review/filter.js','review-rounds/player.js', 'playtest-trailers/client.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs','places/client.mjs',
+  'steam-review/client.mjs','steam-review/files.mjs','steam-review/form.mjs',
   ...['client','draft','frame','photo','plate','plot'].map(file=>'survey/'+file+'.mjs'),
   ...['client','compare','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
   ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','kit-client','mark','mark-client','ink'].map(file=>'rooms/'+file+'.mjs'),
@@ -7316,6 +7319,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }
           }
           return redirect(response, `${back}?revision=${store.marketing.assetRevision(projectId, id, true)}#media-${id}`);
+        }
+        const reviewTarget=path.match(steamReviewRoute);
+        if(reviewTarget){
+          back='/studio/projects/'+reviewTarget[1]+'/marketing/steam';
+          return await serveSteamReview(reviewTarget,{store,page,formData,request,response,render:steamReviewPage,check(){
+            if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+          }});
         }
         const steamTarget = path.match(steamKitRoute);
         if (steamTarget && (method === 'GET' || method === 'POST')) {

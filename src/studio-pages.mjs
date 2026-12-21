@@ -71,6 +71,7 @@ import { announcementCampaignPath, announcementLimits } from './project-announce
 import { maxMissionTasks } from './mission-store.mjs';
 import { steamDepotTargets, steamRevisionArchitecture } from './steam-kit.mjs';
 import { steamInstallPlatforms } from './steam-install.mjs';
+import { steamReviewContent } from './steam-review/page.mjs';
 import { portablePlans, portableSpecialist } from './portable-engine.mjs';
 import { unityBuildSpecialist } from './unity-desktop.mjs';
 import { unrealBuildSpecialist } from './unreal-desktop.mjs';
@@ -7286,6 +7287,10 @@ function pressAsset(asset, path) {
   </article>`;
 }
 
+export function steamReviewPage(data) {
+  return layout('Steam review',steamReviewContent(data,e),'studio');
+}
+
 export function steamKitPage(project, revisions, { canCheckInstall, candidates, checks }) {
   const base = projectPath(project.id);
   const path = `${base}/marketing`;
@@ -7307,7 +7312,8 @@ export function steamKitPage(project, revisions, { canCheckInstall, candidates, 
     </fieldset>`;
   }).join('');
   return layout(`${project.title} SteamPipe kit`, `
-    <div class="hero"><a class="back" href="${path}">← Marketing</a><h1>SteamPipe preview kit</h1></div>
+    <div class="hero"><a class="back" href="${path}">← Marketing</a><h1>SteamPipe preview kit</h1>
+      ${project.media==='game'?`<a class="quiet" href="${path}/steam/review">Steam review</a>`:''}</div>
     <section class="panel"><p>Download the accepted game files, depot scripts and file checksums for a SteamPipe preview.
       Use the app and depot IDs assigned in Steamworks.</p>
       ${fields ? `<form method="post" action="${path}/steam">
@@ -7351,6 +7357,7 @@ export function marketingPage({ project, brief, revisions, assets, media, availa
       <a class="quiet" href="${path}/announcement">Project announcement</a>
       <a class="quiet" href="${path}/launch">Launch plan</a>
       <a class="quiet" href="${path}/audience">Audience activity</a>
+      ${project.media==='game'?`<a class="quiet" href="${path}/steam/review">Steam review</a>`:''}
       <a class="quiet" href="${path}/steam">SteamPipe kit</a></div>
     ${selected ? `<div class="panel"><div class="row"><h2>${e(selected.label)} · ${e(selected.id.slice(0, 8))}</h2>
       <a href="${link}#revision-${e(selected.id)}">Revision evidence</a>
