@@ -1689,3 +1689,177 @@ test('real host • printed markers on the practice floor survive the camera sol
   assert.ok(Math.abs(mark.stats.estimate-3)<.075,JSON.stringify(mark.stats.estimate));
   assert.deepEqual(faults,[]);
 });
+
+test('entering a photo respects model, project, photo, revision and check identity',async t=>{
+  const app=await moreImages(t);
+  const {p,film,place,store,api,trained,request,send,locate,extra,record,base}=app;
+  const {id}=await (await request(locate,extra)).json();
+  const route=trained+'/floor',path=base+'/'+place+'/layout';
+  const body={parent:'',anchor:JSON.stringify(ground(record)),checked:'yes'};
+  for(const at of ['p8','p-1','b.p0','c'+randomUUID(),'p0&fake=1','../']){
+    assert.equal((await request(route,{...body,at})).status,409);
+    assert.equal((await request(route+'?at='+encodeURIComponent(at))).status,409);
+  }
+  assert.equal(api.rooms.latest(p,place),null);
+  const {key,url}=await (await request(route,{...body,at:'c'+id})).json();
+  assert.equal(url,path+'?on='+key+'&at=a.c'+id+'#capture');
+  const imageAt=at=>path+'/reference?on='+key+'&at='+at;
+  const photo=imageAt('a.c'+id);
+  assert.equal((await send(photo)).status,401);
+  assert.equal((await request(photo.replace(p,film))).status,404);
+  assert.equal((await request(photo,{at:'a.p3'})).status,404);
+  assert.equal((await request(photo.replace(key,randomUUID()))).status,409);
+  for(const at of ['b.p0','a.p6','a.c'+randomUUID(),'a.c'+record.capture])
+    assert.equal((await request(imageAt(at))).status,409);
+  for(const [href,i] of [[photo,7],[imageAt('a.p2'),2]]){
+    const res=await request(href);
+    assert.equal(res.status,200);
+    assert.match(res.headers.get('cache-control'),/no-store/);
+    assert.match(res.headers.get('content-type'),/^image\//);
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()),image(i));
+  }
+  const current=api.rooms.latest(p,place);
+  assert.doesNotMatch(JSON.stringify(current.plan),new RegExp(id+'|'+extra.photo+'|/reference|origin-photo'));
+  store.library.unpin(p,extra.photo);
+  assert.equal((await request(photo)).status,409);
+  assert.equal((await request(route,{...body,parent:key,at:'c'+id})).status,409);
+  assert.equal((await request(imageAt('a.p2'))).status,200);
+  api.rooms.save(p,place,key,JSON.stringify({...current.plan,name:'Second version'}));
+  assert.equal((await request(imageAt('a.p2'))).status,409);
+  store.library.unpin(p,record.parent);
+  assert.equal((await request(route+'?at=p0')).status,409);
+  assert.doesNotMatch(await (await request(trained)).text(),/data-go-photo/);
+});
+
+test('a combined layout resolves only retained cameras from the exact side of the doorway',async t=>{
+  const {api,p,place,plan,a,donor,request,where,store}=await pairedFixture(t);
+  const current=api.rooms.save(p,place,a.id,JSON.stringify(plan));
+  const selected=where+'/reference?on='+current.id+'&at=';
+  const text=await (await request(where)).text();
+  assert.ok(!text.includes(donor.capture)&&!text.includes(donor.sources[0].version));
+  assert.equal((await request(selected+'a.p2')).status,409);
+  const pic=await request(selected+'b.p2');
+  assert.equal(pic.status,200);
+  assert.equal(hashes(Buffer.from(await pic.arrayBuffer())),donor.sources[2].sha256);
+  store.library.unpin(p,donor.capture);
+  assert.equal((await request(selected+'b.p2')).status,409);
+  assert.equal((await request(where)).status,200);
+});
+
+test('step into a photo from a phone, compare, choose player height and direct one reversible mark',
+ {skip:!chrome,timeout:75000},async t=>{
+  const app=await moreImages(t),{page,by,fit,faults}=await display(t,app);
+  const {p,place,origin,trained,request,locate,extra,record,api}=app;
+  const {id}=await (await request(locate,extra)).json();
+  const dest=origin+trained+'?extra='+id;
+  const r=k=>page.locator('[data-rooms] [data-'+k+']');
+  await page.goto(dest);
+  await by('go-photo').tap();
+  await page.locator('[data-arrival]').getByText('Extra photo v1').waitFor();await fit();
+  const {key}=await (await request(trained+'/floor',{parent:'',anchor:JSON.stringify(ground(record)),checked:'yes'})).json();
+  await page.goto(origin+trained);
+  await by('camera').selectOption('3');
+  assert.match(await by('go-photo').getAttribute('href'),new RegExp('on='+key+'&at=a.p3#capture$'));
+  await page.goto(dest);
+  const previews=[];
+  page.on('request',v=>{if(v.url().includes('/layout/reference?'))previews.push(v.url());});
+  await by('go-photo').tap();
+  await r('plate').waitFor();await fit();
+  const first=page.url();
+  assert.ok(first.endsWith('on='+key+'&at=a.c'+id+'#capture'));
+  assert.equal(await r('origin-photo').inputValue(),'a.c'+id);
+  assert.equal(await r('origin-photo').locator('option').count(),7);
+  assert.match(await r('position').textContent(),/1.35 E/);
+  assert.match(await r('origin-info').innerText(),/Camera at 1.60 m/);
+  assert.equal(previews.length,0);
+  await r('origin-compare').tap();
+  await r('photo').waitFor();await fit();
+  assert.equal(previews.length,1);
+  const covered=await r('photo').evaluate(el=>el.toDataURL());
+  await r('origin-pct').press('End');
+  await page.waitForFunction(value=>document.querySelector('[data-rooms] [data-photo]').toDataURL()!==value,covered);
+  await r('look-behind').tap();
+  await r('photo').waitFor({state:'hidden'});
+  assert.ok(await r('origin-compare').isDisabled());
+  await r('origin-feet').tap();
+  assert.match(await r('origin-info').innerText(),/Player at 1.63 m/);
+  await r('origin-eye').tap();
+  await r('origin-film').locator('summary').tap();await fit();
+  await r('origin-mark').selectOption('1');
+  await r('origin-swap').tap();
+  const version=api.rooms.latest(p,place),before=version.plan.stops[1];
+  assert.equal(version.id,key);
+  assert.match(await r('message').textContent(),/Mark 2.*Timing kept/);
+  await r('timecode').filter({hasText:/^49 \/ 240/}).waitFor();
+  const time=(await r('timecode').innerText()).split('/').at(-1);
+  assert.ok(await r('photo').isHidden());
+  await r('undo').tap();
+  assert.match(await r('revision').textContent(),/^v1$/);
+  await r('redo').tap();
+  await r('save').tap();
+  await r('revision').getByText('v2',{exact:true}).waitFor();
+  assert.equal((await r('timecode').innerText()).split('/').at(-1),time);
+  const after=api.rooms.latest(p,place).plan.stops;
+  assert.ok(Math.abs(after[1].east-1.35)<.001);
+  assert.equal(after[1].seconds,before.seconds);
+  assert.deepEqual(after.filter((v,i)=>i!==1),version.plan.stops.filter((v,i)=>i!==1));
+  await page.goto(dest);
+  await page.goto(first);
+  await r('origin-warning').filter({hasText:/photo or floor changed/}).waitFor();
+  assert.ok(await r('origin-choices').isHidden());
+  await fit();assert.deepEqual(faults,[]);
+});
+
+test('camera to player rehearses 48 frames, hits the walk start on the last frame and remains undoable',
+ {skip:!chrome,timeout:65000},async t=>{
+  const app=await trainedFixture(t);
+  const {place,p,origin,api,request,trained,record}=app;
+  const {page,fit,faults}=await display(t,app);
+  const body={parent:'',anchor:JSON.stringify(ground(record)),checked:'yes',at:'p4'};
+  const {url,key}=await (await request(trained+'/floor',body)).json();
+  await page.goto(origin+url);
+  const r=k=>page.locator('[data-rooms] [data-'+k+']');
+  await r('plate').waitFor();
+  await page.getByRole('button',{name:'Open Studio guide'}).tap();
+  const guide=page.locator('.gb-tutor');
+  await guide.locator('select').selectOption({label:'From a photo to a player'});
+  await guide.locator('[data-next]').tap();
+  await guide.locator('[data-next]').tap();
+  await guide.getByRole('button',{name:'Show me where'}).tap();
+  assert.ok(await r('origin-landing').isVisible());
+  assert.equal(await r('origin-landing').count(),1);
+  await r('origin-landing').tap();
+  await r('timecode').filter({hasText:/1 \/ 48/}).waitFor();
+  await fit();
+  assert.equal(api.rooms.latest(p,place).id,key);
+  await r('seek').press('End');
+  await r('timecode').filter({hasText:/48 \/ 48/}).waitFor();
+  await r('take').tap();
+  assert.match(await r('origin-info').textContent(),/Player at 1.63 m/);
+  assert.match(await r('position').textContent(),/3 E/);
+  await r('undo').tap();
+  assert.equal(await r('revision').textContent(),'v1');
+  await r('redo').tap();await r('save').tap();
+  await r('revision').filter({hasText:/^v2$/}).waitFor();
+  assert.equal(new URL(page.url()).searchParams.has('on'),false);
+  const {plan}=api.rooms.latest(p,place);
+  assert.equal(plan.stops.length,2);
+  const [eye,standing]=plan.stops;
+  assert.ok(Math.abs(eye.height-1.6)<1e-5);
+  assert.equal(eye.fov,90);
+  assert.deepEqual(standing,{...plan.start,height:1.63,fov:72,seconds:2});
+  const {follow,inspection}=await import('../src/rooms/navigation.mjs');
+  assert.equal(inspection(plan).issues.length,0);
+  const frames=follow(plan);
+  assert.equal(frames.length,48);
+  for(const [i,f] of frames.entries()){
+    assert.equal(f.east,standing.east);
+    assert.equal(f.north,standing.north);
+    assert.ok(!i||f.height>=frames[i-1].height);
+  }
+  assert.equal(frames.at(-1).height,standing.height);
+  assert.equal(frames.at(-1).fov,standing.fov);
+  await page.reload();await r('plate').waitFor();
+  assert.ok(await r('origin-warning').isHidden());
+  assert.deepEqual(faults,[]);
+});

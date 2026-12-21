@@ -148,6 +148,10 @@
     ['Share the set', 'Select Linked set for Blender. Ask the crew to plan one change. Open Inspect.html to find the part, edit its file and reopen Stage.blend at the same frame.', '[data-rooms] [data-engine] summary'],
     ['Bring a prop back', 'In the linked set, select one furnishing in Props.blend and move it in Object Mode. Export a GLB with Selected Objects and Custom Properties on. Bring back a prop compares the placement. Try a frame from Inspect.html.', '[data-prop-open], [data-rooms] [data-engine] summary'],
     ['Try another screen', 'Choose Playable page for one offline file, Engine kit for Godot or GLB, or OpenUSD for Unreal and film tools. Compare a doorway at the same camera mark. Review any scan before sharing.', '[data-rooms] [data-engine] summary']]);
+  if (find('[data-rooms] [data-origin]')) add('From a photo to a player', [
+    ['Choose a camera', 'In Walk, open Start at a photo. Choose a view and go to the camera. Preview scale means your distances still need a real measurement.', '[data-origin] > summary, [data-mode="walk"][aria-pressed="false"]'],
+    ['Check the edges', 'Choose Compare. Slide past a doorway or a column. Which details disappear? Try Eye level to see what changes for the player.', '[data-origin-compare]'],
+    ['Rehearse the handoff', 'At the camera, open Put this camera in Film. A two-second handoff replaces the route and start in your draft. Play it. At frame 48, pick Walk from here. Undo to restore the original.', '[data-origin-landing], [data-take]']]);
   if (find('[data-distance]')) add('Check a second distance', [
     ['Use a separate length', 'Measure a fixed feature or two lens positions. Use a second length to test the scale. Try the lamp bases in the practice set.', '[data-distance] [data-kind]'],
     ['Try a printed marker', 'For the marked practice room, set the scale using #0 and #1 at 3.3 m. Compare #2 and #3 against 3 m. For another place use the distances you measured yourself.', '[data-distance] [data-targets] summary'],
@@ -169,6 +173,7 @@
     ['Check a new angle', 'In Test a new angle, use a picture you kept out of the pass. Find its camera and compare an edge. In a trained model, open Show differences. Light and movement also affect the colours.', '[data-new-view] summary'],
     ['Verify coverage', 'Trace the path on the map. A gap needs new evidence. Camera positions alone cannot reveal a room behind a wall.', '[data-map]'],
     ['Test the scale', 'Even a full camera match can be wrong. Compare a second length you know. Look closely at repeated patterns.', '[data-check-span]'],
+    ...(find('[data-go-photo]') ? [['Step into the picture', 'Choose a trained view, then select Step into photo. With a saved floor you go straight to Walk. Otherwise match three ground points before entering.', '[data-go-photo]']] : []),
     ['Plan the next pass', 'Try a draft first. Reflections can move and fine details may smear. Open Splat camera to frame a film. Use a measured layout to test a walking route.', '[data-train], .rc-cta']]);
   if (find('[data-places] [data-lookup]')) add('Choose a location', [
     ['Name the place', 'Use the public name and pick the right match. For a private location, enter coordinates below without searching.', '[data-lookup]'],

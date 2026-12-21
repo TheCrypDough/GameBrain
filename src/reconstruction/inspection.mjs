@@ -73,6 +73,15 @@ export async function inspect(root){
     select.value=String(camera);
     dots=extra?overhead(map,[...marks,extra.mark],marks.length):overhead(map,marks,camera);
     const n=poses[camera].index,url=extra?extra.url:urls[n];
+    const gateway=by('go-photo');
+    if(gateway){
+      by('rehearse').hidden=!url||!extra&&!poses[camera].visit;
+      const id=gateway.dataset.ticket||'p'+n;
+      gateway.href=gateway.dataset.dest+id+(gateway.hasAttribute('data-fitted')?'#capture':'');
+      gateway.textContent=extra?'Step into this extra photo →':'Step into photo '+(n+1)+' →';
+      gateway.hidden=false;
+    }
+
     by('view-label').textContent=extra?'Gold is the extra camera. The line connects the original views.':'Gold camera · Photo '+(n+1)+' of '+urls.length+' · Tap a position to inspect it.';
     if(pending){pending.onload=pending.onerror=null;pending.removeAttribute('src');}
     image=null;

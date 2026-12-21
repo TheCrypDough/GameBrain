@@ -1,3 +1,4 @@
+import { cameraBasis } from '../splats/renderer.mjs';
 import { matchedBasis } from '../reconstruction/compare.mjs';
 
 const sub=(a,b)=>a.map((x,i)=>x-b[i]);
@@ -111,6 +112,23 @@ export function onGround(report,frame,m){
   if(Math.max(Math.abs(east),Math.abs(north))>500)throw new Error('Choose a closer detail within 500 m.');
   return [east,north];
 }
+// Keep the measured eye and forward vector in the editable floor frame.
+// The level camera drops sensor roll. Rotate the optional reference image
+// around its centre by the difference between the two camera bases.
+export function cameraOnFloor(frame,pose,fov){
+  const turn=v=>frame.rows.map(r=>dot(r,v));
+  const [x,y,z]=turn(pose.forward);
+  return {...toLocal(frame,pose.center),heading:(degrees(Math.atan2(x,-z))+360)%360,
+    pitch:degrees(Math.asin(Math.max(-1,Math.min(1,y)))),fov};
+}
+
+export function photoRotation(frame,pose,local){
+  const basis=cameraBasis({...local,up:local.height});
+  const right=matchedBasis(pose,local).right;
+  const axis=frame.rows.map(r=>dot(r,right));
+  return Math.atan2(-dot(axis,basis.up),dot(axis,basis.right));
+}
+
 export function fit(record,input){
   const anchor=registration(input);
   if(!record.pinned||record.capture!==anchor.capture||record.digest!==anchor.digest||record.kind==='coverage')
@@ -134,11 +152,7 @@ export function fit(record,input){
   if(up[1]<.55)throw new Error('This looks like a wall. Choose three points on level ground.');
   const rows=[east,up,cross(east,up)];
   const frame={origin:a,rows,scale,depth,matches,span:width*scale,metric:anchor.span!==null||options.baseline!==null};
-  const cameras=report.poses.map(p=>{
-    const [x,y,z]=rows.map(r=>dot(r,p.forward));
-    return {index:p.index,...toLocal(frame,p.center),heading:(degrees(Math.atan2(x,-z))+360)%360,
-      pitch:degrees(Math.asin(Math.max(-1,Math.min(1,y)))),fov:report.fov};
-  });
+  const cameras=report.poses.map(p=>({index:p.index,...cameraOnFloor(frame,p,report.fov)}));
   if(cameras.some(p=>p.height<=.02))throw new Error('A camera falls below this floor. Check the three matches and the height of C.');
   const edges=(anchor.edges??[]).map(edge=>edge.map(m=>onGround(report,frame,m)));
   return {...frame,cameras,edges,marks:matches.map(m=>toLocal(frame,m.point))};

@@ -769,3 +769,7 @@ A camera estimated from a photo that was outside a saved camera solution. It tes
 **Printed ground marker**
 
 A separate, stationary square that a creator can put in a location before photographing it. Studio can suggest a pair of image marks if the same centre agrees across several recovered views. An accepted pair remains editable. A measured distance between two centres can set scale. Checking a different length tests that assumption.
+
+**Photo viewpoint**
+
+A recovered camera placed in the coordinate system of an existing floor. The image comparison levels the horizon. The camera can supply a revised film mark or a short move ending at player height. Both edits are drafts. The walk uses the floor and obstacles. The private image and check stay out of the portable plan.

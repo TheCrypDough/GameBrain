@@ -22,6 +22,7 @@ export function floorContent({site,base,state,ready},e){
     <textarea hidden data-state>${e(JSON.stringify(state))}</textarea>
     <nav><a href="${path}">← ${e(site.name)}</a><a href="${base}/layout">Layout &amp; walk</a></nav>
     <h1>Mark a floor</h1>
+    ${state.arrival?`<p data-arrival>Next · <b>${e(state.arrival.label)}</b> in Walk. Studio checks the position against your boundary and obstacles before moving the camera.</p>`:''}
     <p>Pick three details on one flat surface. Match each in two photos. Use a different view to double-check.</p>
     <fieldset class="sv-setup" data-floor-tools disabled>
     ${state.example?`<div data-tutorial class="rc-row">

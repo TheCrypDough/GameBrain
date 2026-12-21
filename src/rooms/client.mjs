@@ -1,3 +1,4 @@
+import { photoStart } from '../survey/entry-client.mjs';
 import { connectSpaces } from './join-client.mjs';
 import { photoCheck } from '../survey/angle-client.mjs';
 import { plate } from '../survey/plate.mjs';
@@ -5,7 +6,7 @@ import { screenings } from './film-client.mjs';
 import { delivery } from './kit-client.mjs';
 import { calibrate,clamp,range } from './geometry.mjs';
 import { empty,layout,mark,findItem,remove,addRoom,addWall,addOpening,addProp,addFloor } from './plan.mjs';
-import { compile,follow,inspection,walk,clear } from './navigation.mjs';
+import { compile,follow,inspection,walk,clear,cameraHit } from './navigation.mjs';
 import { observatory } from './practice.mjs';
 import { world } from './world.mjs';
 import { pick,mapView } from './map.mjs';
@@ -16,10 +17,10 @@ import { button,node,numeric,inspector,cameraControls,proposal } from './control
 const root=document.querySelector('[data-rooms]');
 const $=s=>root.querySelector('[data-'+s+']');
 const all=s=>[...root.querySelectorAll('[data-'+s+']')];
-const {pictures,version,history,practice}=JSON.parse($('state').value);
+const {pictures,version,history,practice,entries}=JSON.parse($('state').value);
 const path=root.dataset.path;
 const map=mapView($('map')),board=$('world');
-const keys=new Set();
+const keys=new Set(),requested=new Map();
 let saved=version,plan=layout(version?.plan??(practice?observatory():empty()));
 const initial=JSON.stringify(plan);
 let model=compile(plan),frames=follow(plan),report=inspection(plan);
@@ -31,12 +32,41 @@ const photoLayer=plate($,path,refresh);
 const showMovie=screenings($,path,enterTake,pause);
 const kit=delivery($,path,savePlan,()=>({plan,frames,saved,dirty,saving}),showMovie,v=>replace(v,'Opened an earlier plan. Undo to return to the latest layout.'),propose);
 const note=s=>{$('message').textContent=s;};
+function clearOverlay(){
+  $('overlay').value='';lens=null;requested.delete('overlay');
+}
+const shapeOf=plan=>JSON.stringify([plan.anchor,plan.floors,plan.walls,plan.props]);
+const entryShape=entries&&shapeOf(plan);
+let sameShape=!!entries;
+const entrance=photoStart($,entries,{
+  active:()=>mode==='walk'&&sameShape&&!saving,pose:()=>actor,stops:()=>plan.stops,refresh,clearOverlay,
+  imageUrl:key=>path+'/reference?on='+saved.id+'&at='+key,
+  visit(mark){
+    keys.clear();actor=mark;id=null;
+    clearOverlay();$('backdrop').value='photo';
+    panel();note('');
+  },
+  handoff(eye,feet){
+    if(cameraHit(model,eye,feet))return note('An obstacle crosses this move. Try a lower camera.');
+    if(!change(n=>{n.start=feet;n.stops=[eye,feet];}))return;
+    $('eye').checked=false;
+    switchMode('film');selectMark(0);
+    note('Play the two-second move. At frame 48 choose Walk from here. Undo restores the route and start.');
+  },
+  changeMark(j){
+    if(!change(n=>{n.stops[j]={...actor,seconds:n.stops[j].seconds};}))return;
+    $('eye').checked=false;
+    switchMode('film');selectMark(j);
+    const flag=report.issues.length||report.walkHit?'Review the route before using this shot.':'Play the approach and check the next cut.';
+    note('Mark '+(j+1)+' uses this camera. Timing kept. '+flag+' Undo restores the previous mark.');
+  }
+});
 const angles=photoCheck($,{
   path,save:savePlan,pause,refresh,warn:note,restore:v=>replace(v,''),
   state:()=>({mode,frame,plan,frames,saved,saving,dirty,standing:p=>clear(model,p.east,p.north)}),
   see(at){
     frame=at;index=frames[at].leg;$('backdrop').value='photo';
-    $('overlay').value='';lens=null;requested.delete('overlay');
+    clearOverlay();
     switchMode('film');
   }
 });
@@ -71,6 +101,7 @@ function renderMap(){
   map.draw({plan,id,dots,hover,tool,photo:sheetImage?.pin===plan.sheet?.pin?sheetImage?.bitmap:null});
 }
 function showPhoto(width,height){
+  if(entrance?.draw(width,height))return;
   const overlay=$('photo');
   if(!lens){overlay.hidden=true;return;}
   overlay.hidden=false;
@@ -144,11 +175,17 @@ function status(){
   $('revision').textContent=(saved?'v'+saved.revision:'Draft')+(dirty?' · Changed':'');
   $('undo').disabled=!past.length;$('redo').disabled=!future.length;
   photoLayer.sync(plan.anchor,saved);
+  if(entrance){
+    sameShape=entryShape===shapeOf(plan)&&entryShape===shapeOf(saved.plan);
+    entrance.sync();
+  }
   angles.sync();
   if(mode==='film')direct.sync();
   kit();
   $('blocks').disabled=saving;
   $('blocks').textContent=dirty||!saved?'Save & open workshop':'Open workshop · v'+saved.revision;
+  $('add-camera').disabled=plan.stops.length>=8;
+  $('add-camera').title=plan.stops.length>=8?'All eight marks are in use. Edit or remove one in Film.':'';
   $('save').disabled=saving;
   $('save').textContent=saving?'Saving…':'Save plan';
 }
@@ -217,6 +254,7 @@ function modes(){
   $('map').hidden=mode!=='plan';board.hidden=mode==='plan';
   if(mode==='plan')photoLayer.hide();
   $('photo').hidden=mode==='plan'||!lens;
+  entrance?.sync();
   $('seeing').hidden=mode==='plan';$('props').hidden=tool!=='prop';
   $('hint').textContent=caption[tool];$('finish').hidden=tool!=='floor'||dots.length<3;
   $('cancel').hidden=!dots.length&&tool==='select';
@@ -292,7 +330,7 @@ function panel(){
 $('eye').onchange=refresh;
 $('look-behind').onclick=()=>{keys.clear();actor.heading=heading(actor.heading+180);panel();refresh();note('Turned around in place.');};
 $('home').onclick=()=>{actor=start();id=null;panel();refresh();note('Back at your start.');};
-$('here').onclick=()=>change(n=>{n.start=actor;},'This is the new starting point.');
+$('here').onclick=()=>change(n=>{n.start=actor;},actor.height===1.63&&actor.fov===72?'This is the new starting point.':'New starting point. Reset walk uses player height (1.63 m) and a 72° lens.');
 $('add-camera').onclick=()=>{
   if(change(n=>{n.stops.push({...actor,seconds:2});},'Camera mark added. Open Film to play or edit the shot.')){
     index=plan.stops.length-1;frame=Math.max(0,frames.length-1);
@@ -327,7 +365,7 @@ async function enterTake(clip,at,active){
     if(before!==plan||saving||dirty)throw Error('Check your layout changes first.');
     if(!replace(record.plan,''))throw Error('Reopen the original layout.');
   }
-  angles.stop();$('eye').checked=false;$('overlay').value='';lens=null;requested.delete('overlay');
+  angles.stop();$('eye').checked=false;clearOverlay();
   $('backdrop').value=clip.mode==='set'?'room':'photo';
   if(clip.mode==='set'){
     $('quality').value=clip.quality;$('sun').value=clip.time;$('coast').value=clip.coast?'sea':'flat';
@@ -467,7 +505,6 @@ window.addEventListener('blur',()=>keys.clear());
 document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();keys.clear();}});
 
 const picture=pin=>pictures.find(v=>v.pin===pin);
-const requested=new Map();
 async function image(channel,pin){
   requested.set(channel,pin);
   if(!pin)return null;
@@ -486,6 +523,7 @@ for(const target of ['sheet','overlay']){
 $('match').hidden=!pictures.length;
 $('alpha').oninput=refresh;
 $('overlay').onchange=async()=>{
+  entrance?.reset();refresh();
   const pin=$('overlay').value;
   const img=await image('overlay',pin);
   if($('overlay').value===pin){lens=img;refresh();}
@@ -567,6 +605,10 @@ async function savePlan(){
     const json=await res.json();
     if(!res.ok)throw new Error(json.error||'Plan could not be saved.');
     saved=json.version;revisions(json.history);
+    // A visit belongs to the saved layout that opened it. Don't try to
+    // replay the old arrival against a newly saved layout on reload.
+    if(saved.id!==version?.id&&new URLSearchParams(location.search).has('at'))
+      window.history.replaceState(null,'',path+location.hash);
     note('Saved v'+saved.revision+'.'+(record!==JSON.stringify(plan)?' Newer changes remain on screen.':''));
     return true;
   }catch(e){fail(e);return false;}
@@ -620,7 +662,7 @@ connectSpaces($,{
   before:()=>{keys.clear();pause();},
   apply(next){
     if(!replace(next,''))return;
-    $('overlay').value='';lens=null;requested.delete('overlay');
+    clearOverlay();
     $('backdrop').value=next.anchor?.pair?'photo':'room';$('eye').checked=false;
     switchMode('film');
     note('Draft crossing. Play the shot or take control. Undo restores the plan and its camera marks. Save to keep the new version.');
@@ -628,7 +670,11 @@ connectSpaces($,{
   },
 });
 new ResizeObserver(refresh).observe($('view'));
-window.addEventListener('pagehide',e=>{if(!e.persisted){photoLayer.clean();resetWorld();}});
+window.addEventListener('pagehide',e=>{
+  entrance?.reset();
+  if(!e.persisted){photoLayer.clean();resetWorld();}
+});
+window.addEventListener('pageshow',e=>{if(e.persisted)entrance?.sync();});
 revisions(history);
 const firstShot=practice&&!version&&location.hash==='#tide-room';
 if(firstShot){
@@ -637,5 +683,6 @@ if(firstShot){
   $('view').after($('message'));
 }
 update();
+entrance?.start();
 if(firstShot)note('Tap the bench in the left window to try a turn. Or press Play, then Walk from here.');
 kit.reopen?.();

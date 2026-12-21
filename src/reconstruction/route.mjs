@@ -127,9 +127,12 @@ export async function serveReconstruction([,p,id,key,op],tools){
   const selected=record&&extra!==null?store.viewChecks.open(p,extra,record.parent||record.capture):null;
   const pictures=places.pictures(p,id).reverse();
   const source=record?.pinned?store.captures.source(p,capture):null;
+  const canVisit=!!record?.training&&!!source&&book.get(p,id,record.parent).pinned;
+  const floor=canVisit?places.rooms.latest(p,id):null;
+  const matchedFloor=floor&&floor.plan.anchor?.digest===record.digest?{id:floor.id,revision:floor.revision}:null;
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; img-src 'self'; connect-src 'self'; style-src-attr 'none'");
-  return page(response,render({project,site,base,path,record,previous,pictures,source,selected,choice:tools.query.get('choice'),
+  return page(response,render({project,site,base,path,record,previous,pictures,source,selected,matchedFloor,canVisit,choice:tools.query.get('choice'),
     viewChecks:record?store.viewChecks.history(p,id,capture):[],
     checks:record?store.spans.history(p,id,capture):[],history:book.list(p,id),
     ready:!!tools.reconstructionWorker,storage:!!libraryFiles}));
