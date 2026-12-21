@@ -114,10 +114,10 @@ const run=promisify(execFile);
 const godot=process.env.GAMEBRAIN_TEST_GODOT;
 const blender=process.env.GAMEBRAIN_TEST_BLENDER;
 
-async function unpack(t) {
+async function unpack(t,street=take) {
   const folder=await mkdtemp(join(tmpdir(),'gb-market-kit-'));
   t.after(()=>rm(folder,{recursive:true,force:true,maxRetries:3}));
-  const files={...createStreetFiles(take),...await gameFiles()};
+  const files={...createStreetFiles(street),...await gameFiles()};
   for(const [name,data] of Object.entries(files))await writeFile(join(folder,name),data);
   return folder;
 }
@@ -146,8 +146,9 @@ test('the engine kit records checksums and matches the score, road, light, frame
   assert.ok(sound.subarray(72000,92000).some(x=>x!==0));
 });
 
-test('Godot imports the set, runs the exact camera tracks and walks all three stars to the beacon', {skip:!godot},async t=>{
-  const folder=await unpack(t);
+for(const [name,street] of [['steep street',take],['tour street',{version:1,config:example,checks:checkStreet(layout(example))}]])
+test('Godot imports the '+name+', runs the exact camera tracks and walks all three stars to the beacon', {skip:!godot},async t=>{
+  const folder=await unpack(t,street);
   const command=args=>run(godot,['--headless','--path',folder,...args],
     {cwd:folder,windowsHide:true,timeout:56000,maxBuffer:1024*1024});
   const ok=async args=>{
@@ -195,7 +196,7 @@ func check():
         valid=valid and (-cam.global_basis.z).angle_to((to-from).normalized())<0.00001
     print("max camera deviation ",error," m ",angle," rad, restored ",original," m")
     valid=valid and original<0.00001
-    valid=valid and error<0.015 and angle<0.003
+    valid=valid and error<0.0001 and angle<0.00001
     game.toggle_film()
     valid=valid and game.north==seen and game.walker.current
     for i in range(900):

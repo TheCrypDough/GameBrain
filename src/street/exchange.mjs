@@ -46,6 +46,12 @@ export async function gameFiles(){
 config/name="Street set"
 run/main_scene="res://street.tscn"
 
+[importer_defaults]
+scene={
+"animation/fps": 24.0,
+"_subresources": {"nodes":{"PATH:AnimationPlayer":{"optimizer/enabled":false}}}
+}
+
 [display]
 window/size/viewport_width=1152
 window/size/viewport_height=648
@@ -66,12 +72,12 @@ script = ExtResource("1_walker")
     'street.gd':(await readFile(new URL('./street.gd',import.meta.url),'utf8')).replaceAll('\r\n','\n'),
     'README.md':`# Street set · game and film
 
-Keep the whole folder together. Open project.godot in Godot 4. Wait for import to finish, then press Play. Collect three lights and bring them to the lighthouse. Press F to see the four-shot film, then F again to return. R restarts the walk. Arrows and WASD move on the road. Include *.json in the non-resource file filter when exporting.
+Keep the whole folder together. Save separate Blender work outside this folder to avoid a second automatic import. Open project.godot in Godot 4. Wait for import to finish, then press Play. Collect three lights and bring them to the lighthouse. Press F to see the four-shot film, then F again to return. R restarts the walk. Arrows and WASD move on the road. Include *.json in the non-resource file filter when exporting.
 
 ## Edit the scene
 
 - street.glb is a self-contained glTF 2.0 scene. Import it into a compatible 3D editor. Distances are metres. The lower gate is at (0,0,32), the upper gate at (0,rise,-32). X points east and Y points up. Use the Shop_W1 through Shop_E7 groups to move buildings. Changing meshes alone will leave the route and collision rules in place.
-- street.json holds layout settings, 129 road points, shop and prop bounds, geometry totals, lighting, camera samples and file fingerprints. The game uses the JSON for movement and restores the exact camera poses after import. Disable Use Original Poses on the Market node to use your own GLB camera edits. Use the settings in GameBrain to regenerate a version. Imported mesh edits do not travel back through the JSON.
+- street.json holds layout settings, 129 road points, shop and prop bounds, geometry totals, lighting, camera samples and file fingerprints. The included project imports cameras at 24 fps without discarding keys. The game uses the JSON for movement and restores the exact camera poses after import. Disable Use Original Poses on the Market node to use your own GLB camera edits. Use the settings in GameBrain to regenerate a version. Imported mesh edits do not travel back through the JSON.
 - Camera_01 to Camera_04 share MarketFilm at 24 fps. Cut at frames 0, 72, 156 and 228. End before 288. On a 1-based timeline, use 1, 73, 157 and 229. FOV is vertical in degrees in the JSON. Use 16:9 to match the movie framing.
 - trims.png is the original colour sheet embedded in the GLB. Multiply it by vertex colours. Keep horizontal repeat. Compare shutters, roof tiles, plaster and road at the first bend before changing materials. The terrain uses one reversible rise. Sky, lamp halos, water, stars and lighting are runtime effects. The Godot project uses a simpler environment and collectible shapes.
 - music.wav is the original twelve-second score. Start it on the first frame.
