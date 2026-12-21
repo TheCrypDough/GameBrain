@@ -709,3 +709,7 @@ A private, editable export of a saved room plan, its current light and level of 
 ### Playable page
 
 A single offline HTML file with a walkable layout and its optional film path. Watching and walking share the same entry point, doors and props. A held still lets a viewer compare the framing across levels of detail. The plan works without WebGL. Each copy carries its own explicit title and, for a photo model, credit. The page has no review, publishing or project-edit permissions.
+
+**OpenUSD rehearsal**
+
+A private export of the saved Layout. Walkthrough and Collision are independent stages with one relative Shot layer. Each mesh keeps an owner in the exported plan. The Unreal study selects a version and USD Importer in a disposable project. An imported set, editable camera, working collision, game performance and packaged delivery each require their own evidence.

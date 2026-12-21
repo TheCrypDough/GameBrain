@@ -1456,6 +1456,19 @@ Select **Download playable page** or **Save & download playable page**. The resu
 
 Run `node --test test/room-visit.test.mjs test/reconstruction.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` to check offline playback, takeover, photo permission, data separation and the fallback with WebGL disabled.
 
+### Compare the set and collision in Unreal or a film tool
+
+Open **Layout & walk → Play offline or take to an engine → Unreal & film · OpenUSD** in a private game or film project. Set the light and level of detail in **Walk** first. Choose **Download USD stage**. Work from an extracted copy. The binary engine kit and playable Godot project are in the same folder.
+
+1. Open `Unreal/Stage/Walkthrough.usda` in a USD viewer. For the Unreal rehearsal, open `Unreal/SetStudy.uproject` with Unreal 5.9 in an empty level. It requests USD Importer in this project. Choose **Window → Virtual Production → USD Stage**, then **File → Open** in the panel and select the visual stage. Jump to the USD Stage Actor's Level Sequence. [Epic's USD Stage quick start](https://dev.epicgames.com/documentation/en-us/unreal-engine/usd-stage-editor-quick-start-in-unreal-engine)
+2. The Tide Room starts outside. At frame 170 the brass model is inside the second room. Check its silhouette against the window. Open `Collision.usda` in a separate level or viewer at that same frame. Its visible shapes use static triangle collision. Inspect the doorway and glass, then verify the player's contact in the actual engine. Neither layer automatically builds a playable Unreal map.
+3. Both layers read the same `Shot.usda` with a 36 mm horizontal aperture, animated lens and poses at 24 fps from frame 0. Without a route there is a single start camera. Keep the relative image files next to the stage. A key and fill accompany the shot, with practical lights on detailed sets. The editor supplies the environment beyond the set. Check materials, exposure and import scale before dressing or publishing.
+4. The stage stores centimetres with X north, Y west and Z up. Compare the first camera in `README.md` and a known width in the destination. The GLBs retain their own axes. A separately selected photo model uses the registration in `layout.json`. No script runs in the editor and no host paths, notes, source photographs or addresses enter the stage. Review any credits you enter.
+
+The USDA writer caps both layers at 320,000 vertices combined. Use Lightweight, Blockout or the binary engine kit for a larger set. **Unreal acceptance remains open.** The project selects the target editor. No editor installation, import or performance result is inferred. Epic describes [USD support as beta](https://dev.epicgames.com/documentation/unreal-engine/universal-scene-description-in-unreal-engine).
+
+Run `node --test --test-concurrency=1 test/room-stage.test.mjs test/room-studio.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_BLENDER` set. Blender 5.3.1 includes the OpenUSD validators. The relocated Tide Room test checks 148 visual meshes, 67 collision meshes, relative textures, owners and all 288 positions, directions and lens samples. It renders an interior frame to catch missing or excessive illumination.
+
 ### Take a layout to an engine
 
 From **Layout & walk**, choose **Walk** to set the light and level of detail, then **Play offline or take to an engine → Download engine kit**. If you have applied changes, **Save & download engine kit** saves a new plan revision first. A later save from another window will stop an export of the older plan. Unzip into a new folder. No account, publishing step or extra copy in Library is required.
