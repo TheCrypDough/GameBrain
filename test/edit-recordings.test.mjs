@@ -797,3 +797,51 @@ test('pause comparison plays the local mix, lets the creator shorten or undo and
     assert.equal(after.output,null);
     await fit();assert.deepEqual(errors,[]);
   });
+
+import {channelWindow,channelLevels,routeSamples} from '../src/edits/channels.mjs';
+
+test('a channel check stays on audible primary frames through a camera change and stops at a cut or mute',()=>{
+  for(const fps of [24,25,30,48,50,60]){
+    const fields=request({fps,from:5,to:11*fps,screen:randomUUID(),mic:randomUUID(),micOffset:-5,
+      ranges:[change('mute',fps,2*fps),change('screen',3*fps,4*fps),change('cut',5*fps,6*fps)]});
+    const edit=compileEdit(fields);
+    assert.deepEqual(channelWindow(edit,5),{from:5,to:fps});
+    assert.deepEqual(channelWindow(edit,3*fps),{from:2*fps,to:5*fps});
+    assert.deepEqual(channelWindow(edit,11*fps-1),{from:7*fps,to:11*fps});
+    assert.deepEqual(channelWindow(edit,8*fps),{from:6*fps,to:10*fps});
+    for(const at of [null,'0',NaN,Infinity,7.4,0,4,fps,5*fps,11*fps])assert.throws(()=>channelWindow(edit,at));
+    assert.throws(()=>channelWindow(compileEdit({...fields,micGain:0}),2*fps));
+  }
+});
+
+test('choose the left or right input explicitly without changing existing edit fingerprints, offsets and muted spans',()=>{
+  const fields=request({main:randomUUID(),mic:randomUUID(),micOffset:8,ranges:[change('mute',24,48),change('cut',72,96)]});
+  const old=compileEdit(fields),direct=compileEdit({...fields,micChannel:''});
+  assert.equal(Object.hasOwn(old.plan,'micChannel'),false);
+  assert.equal(JSON.stringify(direct.plan),JSON.stringify(old.plan));
+  for(const side of ['left','right']){
+    const routed=compileEdit({...fields,micChannel:side});
+    assert.equal(routed.plan.micChannel,side);
+    assert.deepEqual(compileEdit(routed.plan),routed);
+    assert.deepEqual(routed.clips,old.clips);
+    assert.deepEqual(changedRanges(old,routed),[[0,24],[48,72],[96,144]].map(([from,to])=>({from,to,kind:'Sound'})));
+  }
+  for(const micChannel of ['middle','0','Left',null,false,['left'],{}])assert.throws(()=>compileEdit({...fields,micChannel}));
+});
+
+test('stereo measurements report both inputs without changing them or choosing which to keep',()=>{
+  const left=new Float32Array([.5,-.5,.5,-.5]),right=new Float32Array(4),original=[left,right];
+  const strong={peak:-6,rms:-6},silent={peak:null,rms:null};
+  assert.deepEqual(channelLevels(original),{left:strong,right:silent,state:'left'});
+  assert.deepEqual(channelLevels([right,left]),{left:silent,right:strong,state:'right'});
+  assert.equal(channelLevels([left,left]).state,'both');
+  assert.equal(channelLevels([right,right]).state,'quiet');
+  assert.equal(channelLevels([new Float32Array([.0001,0,0,0]),right]).state,'quiet');
+  assert.equal(channelLevels([left,new Float32Array([.01,-.01,.01,-.01])]).state,'left');
+  assert.equal(channelLevels([left,new Float32Array([.22,-.22,.22,-.22])]).state,'both');
+  assert.deepEqual(routeSamples(original,'left'),[left,left]);
+  assert.deepEqual(routeSamples(original,'right'),[right,right]);
+  assert.deepEqual(routeSamples(original,''),[left,right]);
+  assert.throws(()=>routeSamples(original,'not a side'));
+  assert.deepEqual([...right],[0,0,0,0]);
+});

@@ -84,6 +84,8 @@ function clean(input){
   const screen=input.screen?id(input.screen,'screen footage'):null;
   const mic=input.mic?id(input.mic,'the voice stem'):null;
   const bed=input.bed?id(input.bed,'the sound bed'):null;
+  const {micChannel=''}=input;
+  expect(['','left','right'].includes(micChannel),'Keep the original sound or choose the left or right channel.');
   expect(!(screen===main||mic&&mic===bed),'Use different recordings for the two tracks.');
   const screenOffset=screen?number(input.screenOffset??0,-limit,limit,'Screen offset'):0;
   const micOffset=mic?number(input.micOffset??0,-limit,limit,'Microphone offset'):0;
@@ -101,7 +103,8 @@ function clean(input){
   });
   return {title,main,screen,mic,bed,format,fps,from,to,screenOffset,micOffset,bedOffset,
     micGain:number(micGain,0,200,'Speech level'),bedGain:number(bedGain,0,100,'Sound bed level'),
-    words:validWords(words,fps),ranges:changes};
+    // Omit the default so previously saved plans keep their exact stamp.
+    ...(micChannel&&{micChannel}),words:validWords(words,fps),ranges:changes};
 }
 function activeAt(clips,target,onSource) {
   let lo=0,hi=clips.length;
@@ -196,7 +199,7 @@ export function changedRanges(before,after){
   const boundaries=new Set();
   for(const edit of [before,after])for(const c of edit.clips){boundaries.add(c.start);boundaries.add(c.end)}
   const positions=[...boundaries].sort((x,y)=>x-y),ranges=[];
-  const sound=(p,c)=>JSON.stringify([c.muted?null:[p.mic,p.micOffset,p.micGain],p.bed&&p.bedGain?[p.bed,p.bedOffset,p.bedGain]:null]);
+  const sound=(p,c)=>JSON.stringify([c.muted?null:[p.mic,p.micOffset,p.micGain,p.micChannel],p.bed&&p.bedGain?[p.bed,p.bedOffset,p.bedGain]:null]);
   for(let i=1;i<positions.length;i++){
     const from=positions[i-1],to=positions[i];
     const x=clipAt(before,from),y=clipAt(after,from);
