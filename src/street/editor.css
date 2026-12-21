@@ -43,3 +43,7 @@
   .ll-cols { grid-template-columns: minmax(0,1fr); }
   .ll-controls .ll-cols { gap: .08rem; margin-bottom: 1rem; }
 }
+.ll-engine { margin-top: 1.15rem; border-top: 1px solid var(--rule); padding-top: 1rem; scroll-margin-top: 12px; }
+.ll-engine form { margin-top: .9rem; }
+.ll-engine p:empty { display: none; }
+.ll-engine .action { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

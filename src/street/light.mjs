@@ -1,10 +1,6 @@
 import * as T from './vendor/three.module.js';
 
-const palettes = {
-  morning:[0xf1f3df,0x468fc1,0xe4f0ee,0xffdfaa,1.88,2.3,0x308394],
-  sunset:[0xffcb90,0x6788b6,0xd2cce0,0xffb475,1.52,3.02,0x286e7f],
-  blue:[0x776683,0x0c193e,0x749adc,0xa9c9ff,.87,1.3,0x142747]
-};
+import { lightPresets as palettes } from './plan.mjs';
 
 const vertex=`varying vec3 place;
   void main(){

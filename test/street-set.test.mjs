@@ -250,7 +250,7 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 import { createSheetWorker } from '../src/frames/render.mjs';
 
-async function studio(t){
+async function studio(t,executable){
   const dir=await mkdtemp(join(tmpdir(),'gb-street-test-'));
   const store=openStudio(join(dir,'studio.sqlite'));
   const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
@@ -258,7 +258,8 @@ async function studio(t){
   const scratchRoot=join(dir,'work');
   const sheetWorker=createSheetWorker({libraryFiles,scratchRoot,encode:false});
   const accessKey=randomUUID();
-  const server=createStudioServer({store,accessKey,runner:{},libraryFiles,webBuilds,sheetWorker,
+  const streetExporter=executable&&createStreetExporter({libraryFiles,executable,scratchRoot});
+  const server=createStudioServer({store,accessKey,runner:{},libraryFiles,webBuilds,sheetWorker,streetExporter,
     environmentScratchRoot:scratchRoot,missionDispatch:false,tour:true}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{
@@ -272,7 +273,7 @@ async function studio(t){
     ...(fields!==undefined&&{method:'POST',body:new URLSearchParams(fields)})});
   const signed=await send('/studio/sign-in',{key:accessKey});
   const cookie=signed.headers.get('set-cookie').split(';')[0];
-  return {store,accessKey,origin,send,cookie};
+  return {store,accessKey,origin,send,cookie,dir,libraryFiles};
 }
 
 test('streets require the project, exact recipe, origin, sign-in and explicit consent',async t=>{
@@ -374,7 +375,8 @@ test('the tour goes from a new street and a draggable bend to a four-person brie
     assert.match(question,/Performance QA Specialist/u);
     assert.doesNotMatch(question,/My private location/u);
     await page.goto(origin+edited);
-    await page.locator('input[name=confirm]').check();
+    await by('make-copy').locator('input[name=confirm]').check();
+    assert.equal(await by('keep-kit').locator('input[name=confirm]').isChecked(),false);
     await click('Build playable version');
     await page.waitForURL(/\/revisions\/[^/]+\/play$/u);
     const play=path();
@@ -397,3 +399,122 @@ test('the tour goes from a new street and a draggable bend to a four-person brie
     assert.deepEqual(problems,[]);
     assert.equal(store.catalog().length,0);
   });
+
+import { createStreetExporter } from '../src/street/export.mjs';
+import { readdir,writeFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
+import yauzl from 'yauzl';
+
+test('only a reviewed street in this Studio can pin engine files, download verified originals and make a Blender copy',async t=>{
+  const native=process.env.GAMEBRAIN_TEST_BLENDER;
+  const {store,send,cookie,dir}=await studio(t,native);
+  const p=store.createProject({...project,media:'film'}),q=store.createProject(project);
+  const f=store.streets.save(p,input({name:'A lamp <&> "edition"'}));
+  const root='/studio/projects/'+p+'/street/'+f.id;
+  const post=(action,body)=>send(root+action,body,cookie);
+  const accept={confirm:'yes',digest:f.digest};
+  assert.equal((await post('/kit.zip')).status,409);
+  assert.equal((await post('/kit')).status,405);
+  assert.equal((await post('/blender',accept)).status,409);
+  assert.equal((await post('/kit',{digest:f.digest})).status,400);
+  assert.equal((await post('/kit',{...accept,digest:'changed'})).status,409);
+  assert.equal((await send(root+'/kit',accept)).status,401);
+  assert.equal((await send(root+'/kit',accept,cookie,'https://other.invalid')).status,403);
+  const result=await post('/kit',accept);
+  assert.equal(result.status,303,result.status===303?'':(await result.text()).slice(-437));
+  assert.equal(result.headers.get('location'),root+'#engine');
+  const read=()=>store.library.street.open(p,f.id,f.digest);
+  const files=read();
+  assert.equal(files.length,4);
+  assert.ok(files.every(row=>row.pinned===1));
+  assert.equal((await post('/kit',accept)).status,303);
+  assert.deepEqual(read(),files);
+  assert.equal((await send(root.replace(p,q)+'/kit.zip',undefined,cookie)).status,404);
+  assert.notEqual((await send(root+'/kit.zip')).status,200);
+  const page=await(await post('')).text();
+  assert.match(page,/Download engine kit/u);
+  assert.ok(!page.includes(f.config.name));
+  assert.equal(page.includes('Create Blender scene'),!!native);
+  if(native){
+    const made=await post('/blender',accept);
+    assert.equal(made.status,303,made.status===303?'':(await made.text()).slice(-427));
+    assert.deepEqual(await readdir(join(dir,'work')),[]);
+    const scene=read().find(x=>x.role==='blender');
+    assert.match(scene.tool,/^Blender \d/u);
+    assert.equal((await post('/blender',accept)).status,303);
+    assert.equal(read().length,5);
+    assert.match(await(await post('')).text(),/Download Blender scene/u);
+  } else assert.equal((await post('/blender',accept)).status,409);
+  const response=await post('/kit.zip');
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
+  const names=[];
+  try {
+    for await(const entry of zip.eachEntry()){
+      names.push(entry.fileName);
+      const parts=await promisify(zip.openReadStream.bind(zip))(entry);
+      const chunks=[];
+      for await(const part of parts)chunks.push(part);
+      const file=Buffer.concat(chunks);
+      const original=files.find(r=>r.filename===entry.fileName);
+      if(original)assert.equal(createHash('sha256').update(file).digest('hex'),original.sha256);
+      else assert.ok(!file.includes(Buffer.from(f.config.name)));
+      if(entry.fileName==='street.json')assert.equal(JSON.parse(file).settings.name,f.config.name);
+    }
+  }finally {zip.close();}
+  assert.deepEqual(names.sort(),['README.md','music.wav','project.godot','street.gd','street.glb','street.json','street.tscn','trims.png']);
+  const model=files.find(r=>r.role==='model');
+  await writeFile(join(dir,'library',model.id),Buffer.alloc(model.size));
+  assert.equal((await post('/kit.zip')).status,409);
+  assert.equal((await post('/kit',accept)).status,409);
+  assert.equal((await post('/blender',accept)).status,409);
+  assert.equal(store.catalog().length,0);
+});
+
+test('an interrupted stage or a competing save cannot leave a partial kit in Library',async t=>{
+  const {store,dir,libraryFiles}=await studio(t);
+  const p=store.createProject(project);
+  const {id,digest}=store.streets.save(p,input());
+  const api=createStreetExporter({libraryFiles});
+  const request={store,p,id,digest,scene:false};
+  let n=0;
+  const task=api.keep({...request,check(){if(++n===3)throw Error('signed out')}});
+  await assert.rejects(api.keep({...request,check(){}}),/Another street/u);
+  await assert.rejects(task,/could not be saved/u);
+  assert.equal(n,3);
+  assert.deepEqual(store.library.street.open(p,id,digest),[]);
+  assert.deepEqual(await readdir(join(dir,'library')),[]);
+  const results=await api.keep({...request,check(){}});
+  assert.equal(results.length,4);
+  assert.equal((await readdir(join(dir,'library'))).length,4);
+  assert.throws(()=>store.library.street.pin(p,id,digest,[],[]),/changed/u);
+});
+
+test('a film project can save an engine kit on a small screen without a browser game or host Blender',
+ {skip:!chrome,timeout:33000},async t=>{
+  const {store,accessKey,origin}=await studio(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(7200);
+  await page.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{origin},maxRedirects:0});
+  const p=store.createProject({...project,media:'film'});
+  const f=store.streets.save(p,input({name:'Little shops'}));
+  const path=origin+'/studio/projects/'+p+'/street/'+f.id;
+  await page.goto(path);
+  await page.getByRole('link',{name:'Engine kit',exact:true}).tap();
+  assert.equal(await page.locator('[data-make-copy]').count(),0);
+  await page.locator('#engine [name=confirm]').check();
+  await page.getByRole('button',{name:'Save engine kit'}).tap();
+  const zip=page.getByRole('link',{name:'Download engine kit'});
+  await zip.waitFor();
+  assert.equal(await page.locator('form[data-keep-kit]').count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const [received]=await Promise.all([page.waitForEvent('download'),zip.tap()]);
+  assert.equal(received.suggestedFilename(),'street-kit-v1.zip');
+  assert.ok((await readFile(await received.path())).length>1000000);
+  assert.equal(store.streets.open(p,f.id).revision,null);
+});

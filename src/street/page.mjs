@@ -61,6 +61,38 @@ function build(view) {
   </form>`;
 }
 
+function engineKit(view,e) {
+  const {take:t,base,kit,canBlend,canExport}=view;
+  if(!canExport)return '';
+  const path=base+'/'+t.id;
+  const file=kind=>kit.find(row=>row.role===kind);
+  const save=(op,label,detail)=>`<form method="post" action="${path}/${op}" data-keep-kit>
+    <input type="hidden" name="digest" value="${t.digest}">
+    <label class="ll-box"><input type="checkbox" name="confirm" value="yes" required>${detail}</label>
+    <button class="action">${label}</button>
+    <p data-progress role="status"></p></form>`;
+  const link=(v,title)=>`<a href="/studio/library/assets/${v.asset_id}/versions/${v.id}/download" download>${title}</a>`;
+  return `<section class="ll-engine" id="engine">
+    <h3>Take the street into an editor</h3>
+    ${kit.length?`<p>Saved in Library · v${t.version} · ${e(file('model').sha256.slice(0,10))}</p>
+      <a class="action" href="${path}/kit.zip" download>Download engine kit</a>
+      <p>Unzip the folder. Open project.godot in Godot 4 and press Play. Try F to switch between the walk and film.</p>
+      <p>${link(file('model'),'3D scene · GLB')} · ${link(file('texture'),'Trim sheet')} · ${link(file('music'),'Score')} · ${link(file('data'),'Layout and camera data')}</p>
+      <details><summary>Surface and camera checks</summary>
+        <p>Check the shutters, roof edges and paving on the first bend. Eight finishes share a 512 × 512 sheet at a target of 16 pixels per metre. Use horizontal repeat and vertex colors. In the GLB two materials handle painted surfaces and lamps.</p>
+        <p>Camera_01 through Camera_04 cut at zero-based frames 0, 72, 156 and 228. Set 24 fps and a 16:9 frame. Ground and props are in metres. Sky, water, glows and stars depend on the player.</p>
+        <p>Test the import and movement in each engine. Mesh edits alone leave the gameplay route unchanged.</p>
+        ${kit.map(r=>`<p><a href="/studio/library/assets/${r.asset_id}#version-${r.id}">${e(r.filename)}</a> · ${r.pinned?'Pinned':'In Library'} · ${(r.size/1048576).toFixed(2)} MiB</p>`).join('')}
+      </details>
+      ${file('blender')?`<p>${link(file('blender'),'Download Blender scene')} · ${e(file('blender').tool)}</p>
+        <p>The four cameras, lighting, packed texture and score are editable. Open the file in Blender and play frames 1–288.</p>`:
+        canBlend?save('blender','Create Blender scene','Use the saved kit in Blender on this host and pin the scene in Library.'):
+        '<p>Use the GLB in Blender or configure native Blender on the Studio host for a packed .blend file.</p>'}`:
+    `<p>Keep the model with 14 editable shop groups and four cameras, materials, score and a playable Godot project.</p>
+    ${t.checks.clear?save('kit','Save engine kit','Save and pin the street name, layout and generated assets to this project. The files stay in the private Library.'):'Pass the route checks first.'}`}
+  </section>`;
+}
+
 function saved(view,e) {
   const {take:t,base,project}=view;
   const {checks:v,config:f,delta}=t;
@@ -84,10 +116,12 @@ function saved(view,e) {
       </dl>
       <p>These are automatic layout checks. Watch the cut yourself to check sight lines and try the movement before approving play.</p>
       <a href="/studio/projects/${project.id}/canvas?studioWork=street.${t.id}">Ask the street team</a>
+      ${view.canExport?' · <a href="#engine">Engine kit</a>':''}
     </section>
     ${build(view)}
     <p><a href="${path}/layout" download>Download layout JSON</a></p>
     <p>Includes the street name, local metres, road, buildings, stars, camera views and checks.</p>
+    ${engineKit(view,e)}
   </section>`;
 }
 

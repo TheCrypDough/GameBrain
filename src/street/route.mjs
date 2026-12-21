@@ -1,25 +1,29 @@
 import { randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
 import { packageStreet } from './pack.mjs';
-import { street, example, ranges, layout, shots, camera } from './plan.mjs';
+import { street, example, ranges } from './plan.mjs';
+import { streetManifest } from './manifest.mjs';
 
 const id='[a-f0-9-]{36}';
-export const streetRoute=new RegExp(`^/studio/projects/(${id})/street(?:/(${id})(?:/(edit|build|layout))?)?$`);
+export const streetRoute=new RegExp(`^/studio/projects/(${id})/street(?:/(${id})(?:/(edit|build|layout|kit|blender|kit[.]zip))?)?$`);
 const fields=['id','parent','from','name','time','pack',...Object.keys(ranges)];
 
-export function streetManifest(take) {
-  const set=layout(take.config);
-  return { format:'GameBrain street set', version:1, layoutVersion:take.version,
-    space:'Local metres. X east, Y up, Z south. d increases north. Scene z = 32 - d.',
-    settings:take.config, lots:set.lots, fixtures:set.props, beacon:set.tower, stars:set.stars,
-    road:set.spine.map((x,i)=>[x,set.heights[i],32-i*.5]),
-    checks:take.checks, film:{ rate:24, shots, frames:Array.from({length:288},(_,f)=>camera(set,f)) } };
-}
-
 export async function serveStreet([,p,id,op],tools) {
-  const {store,request,response,page,render,redirect,webBuilds,formData,check}=tools;
+  const {store,request,response,page,render,redirect,webBuilds,formData,check,streetExporter}=tools;
   const studio=store.streets,project=store.project(p),base='/studio/projects/'+p+'/street';
   const {method}=request;
+  if(op==='kit.zip'||op==='kit'||op==='blender') {
+    if(!streetExporter)throw new StudioError('Enable the private Library to export a street kit.',409);
+    if(op==='kit.zip'&&method==='GET')return streetExporter.download({store,p,id,response,check});
+    if(op!=='kit.zip'&&method==='POST') {
+      const {digest,confirm}=await formData(request,160,['confirm','digest']);
+      check();
+      if(confirm!=='yes')throw new StudioError('Confirm the files you want to save in Library.');
+      await streetExporter.keep({store,p,id,digest,scene:op==='blender',check});
+      return redirect(response,base+'/'+id+'#engine');
+    }
+    throw new StudioError('Choose a street export action.',405);
+  }
   if(method==='GET'&&op==='layout') {
     const take=studio.open(p,id);
     const bytes=Buffer.from(JSON.stringify(streetManifest(take),null,2));
@@ -32,7 +36,8 @@ export async function serveStreet([,p,id,op],tools) {
     const settings=take?.config??street(example);
     const edit=!take||op==='edit';
     response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy')+"; script-src 'self'; style-src-attr 'none'");
-    return page(response,render({ project,base,items,current,take,settings,edit,next:randomUUID(),canBuild:!!webBuilds }));
+    return page(response,render({ project,base,items,current,take,settings,edit,next:randomUUID(),canBuild:!!webBuilds,
+      kit:!edit?store.library.street.open(p,take.id,take.digest):[],canExport:!!streetExporter,canBlend:!!streetExporter?.canBlend }));
   }
   if(method==='POST'&&!id) {
     const body=await formData(request,3000,fields);
