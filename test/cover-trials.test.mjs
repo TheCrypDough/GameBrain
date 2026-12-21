@@ -244,6 +244,14 @@ test('schema 153 upgrades and a stopped restore retain the chosen title, mark an
   const archive=join(root,'archive'),output=join(root,'restored'),prior=join(root,'prior');
   await backupStudio(input,prior);
   const after=openStudio(db),saved=after.coverTrials.save(p,plan(file));after.close();
+  // Older rehearsal backups can retain tables for unrelated later features.
+  const replay=new DatabaseSync(db);
+  replay.exec('PRAGMA user_version=153;');replay.close();
+  const again=openStudio(db);
+  try{
+    assert.deepEqual(again.coverTrials.open(p,saved.id),saved);
+    assert.equal(again.coverTrials.list(p).length,1);
+  }finally{again.close();}
   const manifest=await backupStudio(input,archive);
   assert.equal(manifest.schema,studioSchemaVersion);
   await restoreStudioBackup(archive,output);

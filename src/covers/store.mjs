@@ -4,7 +4,7 @@ import {canInspectLibraryImage} from '../library-files.mjs';
 import {formats,neat,validChoices} from './model.mjs';
 
 export const coverTrialSchema=`
-  CREATE TABLE cover_trial(
+  CREATE TABLE IF NOT EXISTS cover_trial(
     id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id),
     version INTEGER NOT NULL CHECK(version>0), record TEXT NOT NULL CHECK(json_valid(record)),
     digest TEXT NOT NULL, created TEXT NOT NULL, UNIQUE(project_id,version)
