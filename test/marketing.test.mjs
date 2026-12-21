@@ -269,7 +269,11 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
       const extra=join(installed,'data','Chapter two.pck');
       await writeFile(extra,'Later story');
       await ui.locator('[data-audit] summary').tap();
+      assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      // Chromium 159 on Linux suppresses the folder chooser under 400 × 300.
+      await ui.setViewportSize({width:430,height:812});
       await ui.locator('[data-folder]').setInputFiles(installed);
+      await ui.setViewportSize({width:375,height:812});
       const result=ui.locator('[data-audit-result]');
       await result.getByText(/Chapter two/).waitFor();
       assert.match(await result.innerText(),/2 of 2 reviewed file hashes match[\s\S]*extra \(1\)/);

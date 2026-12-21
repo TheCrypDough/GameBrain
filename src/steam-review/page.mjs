@@ -42,6 +42,7 @@ function evidence(saved,path,e){
       ${fileList('All reviewed files',files.map(f=>f.path))}
       <details data-audit><summary>Compare a local demo folder</summary>
         <p>Select the folder that contains the reviewed files. Names stay on this device. The browser compares paths, sizes and supported hashes. Hidden paths may be omitted and shortcuts may be followed. Choose an isolated folder you control. Check inside packs separately.</p>
+        <p class="sr-picker-tip">If the folder chooser stays closed, turn the phone sideways or try a larger window on the computer with the demo.</p>
         <label>Demo folder<input type="file" webkitdirectory multiple data-folder></label>
         <output data-audit-result role="status"></output>
       </details>`:''}

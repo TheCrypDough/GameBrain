@@ -37,3 +37,4 @@
 
 .steam-review .sr-hint{border-inline-start:3px solid var(--accent);padding:10px 16px;display:grid;gap:10px;justify-items:start}
 .steam-review .sr-hint h3{font-size:.94rem;color:var(--accent)}
+@media(min-width:400px) and (min-height:300px){.steam-review .sr-picker-tip{display:none}}
