@@ -40,6 +40,15 @@ In **Content Studio → Edit recordings**, use a film take, a gameplay capture o
 
 Set `GAMEBRAIN_LOCAL_FFMPEG=1` on the Studio host to enable rendering. Set `GAMEBRAIN_WHISPER_PYTHON` and `GAMEBRAIN_WHISPER_MODEL` to a compatible interpreter and local model directory for optional transcription. Source intervals and [FFmpeg timeline expressions](https://ffmpeg.org/ffmpeg-filters.html#Timeline-editing) use primary timestamps so a delayed second recording stays aligned. Run [the recording tests](../test/edit-recordings.test.mjs) with `GAMEBRAIN_TEST_FFMPEG=1` and `GAMEBRAIN_TEST_CHROMIUM` pointing to Chrome. Optional speech tests also take `GAMEBRAIN_TEST_WHISPER_PYTHON`, `GAMEBRAIN_TEST_WHISPER_MODEL` and a short spoken WAV at `GAMEBRAIN_TEST_WHISPER_AUDIO`. Schema 116 stores decisions and version links. Back up the database and managed Library together.
 
+### Hear a shorter pause
+
+In **Edit recordings**, save a video with timed words or captions. With local FFmpeg available, **Hear a shorter pause** appears under Transcript when two adjacent phrases leave a gap of 0.75 to 8 seconds within one audible clip. The suggestion stays off if an existing edit, muted section or the edge of the recording window interrupts the pair. A pause can carry meaning, footsteps or a musical beat.
+
+1. Choose a gap and **Show in video** to see the action. **Load this pause** prepares up to ten seconds of the saved speech and music mix locally. No new Library item is made.
+2. Listen to **A · Current** and **B · Shorter**. The two lines on the waveform mark the proposed removal. A peak of −30 dBFS or louder in either channel prompts a closer listen. This threshold can flag a sound. Only you can judge whether it matters.
+3. Change how much time to keep on each side. Quick keeps at least ⅛ second, Natural ¼ and Roomy ½. Durations round up to whole frames. At 24 fps, shortening a 26-frame gap with Natural keeps six frames on each side and removes 14 in the middle.
+4. Choose **Use shorter pause** to add one picture and sound cut to the draft. Check the action, then undo or save a new version. The final render re-encodes the mix. Compare it before approving. Changing the edit invalidates the saved audio preview.
+
 ### Frame notes
 
 Open **Content Studio → Frame notes** in a film or game and pick a pinned video. You can also choose **Draw a frame note** below a rendered recording or on a paused walkthrough.

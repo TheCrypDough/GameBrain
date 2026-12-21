@@ -1,5 +1,6 @@
 import { compileEdit,readTimedText,clipAt,suggestWindows,modes } from './timeline.mjs';
 import { createMonitor,compare } from './monitor.js';
+import {pauseReview} from './listen.mjs';
 
 const form=document.querySelector('[data-recording-editor]');
 if(form)start(form);
@@ -18,6 +19,17 @@ function start(form){
     if(!parent&&!words.length&&!ranges.length&&!field('to').dataset.chosen&&monitor.size())set('to',monitor.size());
     refresh();
   }});
+  const pauses=pauseReview(q('[data-pauses]'),config,{stop:monitor.stop,
+    seek:n=>{monitor.seek(n);q('[data-view]').scrollIntoView({block:'nearest'});},
+    apply:cut=>{
+      if(busy||typing||revising||JSON.stringify(compileEdit(current()).plan)!==JSON.stringify(plan))
+        return note('Finish the current change before shortening a pause.',true);
+      if(!changeList([...ranges,cut]))return;
+      monitor.seek(Math.max(plan.from,cut.from-plan.fps));
+      q('[data-undo]').focus();
+      note('Shorter pause in the draft. Check the action before you save or undo.');
+    }
+  });
   function note(text,error=false){status.textContent=text;status.toggleAttribute('data-error',error)}
   function lockActions(){
     if(!print)return;
@@ -25,6 +37,7 @@ function start(form){
     for(const action of print.querySelectorAll('form button'))action.disabled=dirty||busy;
   }
   function changed(){
+    pauses?.update(null);
     dirty=true;
     lockActions();
   }
@@ -73,8 +86,9 @@ function start(form){
     q('[data-leave]').hidden=true;
     field('why').value='';
   }
-  q('[data-leave]').onclick=finishRevision;
+  q('[data-leave]').onclick=()=>{finishRevision();pauses?.update(typing?null:edit);};
   function revise(range){
+    pauses?.update(null);
     revising=range;
     mark(range.from,range.to);
     field('kind').value=range.kind;
@@ -175,6 +189,7 @@ function start(form){
     field('main').disabled=field('fps').disabled=!!parent||!!(words.length||ranges.length||typing);
     q('[data-undo]').disabled=!history.length;
     showWords();showChanges();
+    pauses?.update(typing||revising?null:edit);
     monitor.update(edit);
     if(!field('main').value)return note('Choose a recording. Pin more videos in the Library.');
     if(!edit)return note(message,true);
@@ -280,7 +295,7 @@ function start(form){
       const {plan:normalized}=compileEdit(before);
       if(monitor.size()&&before.to>monitor.size())throw new Error('Shorten the edit to the primary recording.');
       const payload={...normalized,id:config.next,parent:copy?undefined:parent,copyOf:copy?parent:undefined};
-      busy=true;monitor.stop();form.inert=true;lockActions();note('Saving this version…');
+      pauses?.stop();busy=true;monitor.stop();form.inert=true;lockActions();note('Saving this version…');
       const {id}=await post(base,{data:JSON.stringify(payload)});
       dirty=false;location.assign(base+'/'+id+'#print');
     }catch(error){note(error.message,true);busy=false;form.inert=false;lockActions()}
