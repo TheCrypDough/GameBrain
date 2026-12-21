@@ -50,6 +50,19 @@ Edit the wording to send the entire message to your chosen recipients. Asking fo
 
 New Canvas questions linked to a Studio item, camera frame, reference set or recording use the project type and text you choose. The assigned models and built-in role skills still apply. The project name, pitch, design document, saved decisions and Library guides stay out of this review. The same applies to follow-ups on the linked discussion. A reply you select can include details its author already supplied. Review the text before sending it. Start a fresh question outside the review to use project background. Existing queued requests keep their original context.
 
+### Check left and right
+
+Voice in one ear? In **Edit recordings**, save the edit and pause on a spoken line. With local FFmpeg enabled, open **Check left and right → Load sound here**. It samples up to four seconds of the recorded stereo input around that frame. The sample follows microphone sync and stops at a cut or mute. It leaves out the separate music bed and ignores gain and prior channel choices.
+
+1. Use headphones. Play **As recorded**, **Left in both** and **Right in both**. Moving the playhead clears the sample. A quiet side may hold a second speaker or a sound cue. Listen in several places. If a side is silent here, find an audible example before choosing it.
+2. For a single microphone on the left, choose **Use left in both**. That copies the left input to both ears throughout this draft, dropping the right. It also changes music recorded into that input. A separate bed stays stereo. Use **Play edit** to check the mix. **Original** plays the primary recording on its own.
+3. Choose **Restore original channels** or **Undo** to back out. Saving a new version keeps the earlier mix. Changing the speech source resets the choice. Check the transcript against the selected side. Local transcription listens to the whole recorded input.
+4. On a saved version, **Review timing with Editing and Sound** lets you ask what the unused side might contain. The standard question includes the side and timing. The crew gets no audio. Render and compare both versions before sharing.
+
+The bars show average level (RMS) over this excerpt. The numbers below show peaks. A difference of 18 dB or more between rounded averages prompts a closer listen. If both are below −48 dBFS, try another line. Neither measurement identifies a voice. Mono already plays in both ears. For more than two channels, prepare a stereo pair first.
+
+The [browser preview](https://developer.mozilla.org/en-US/docs/Web/API/ChannelSplitterNode) and [local render](https://ffmpeg.org/ffmpeg-filters.html#Remapping-examples) copy one channel without adding the two. In an edit ZIP, check `micChannel` in `decisions.json`. An absent selection means the original channels. Reapply that choice in an external editor after importing XML, then compare with the rendered MP4.
+
 ### Hear a shorter pause
 
 In **Edit recordings**, save a video with timed words or captions. With local FFmpeg available, **Hear a shorter pause** appears under Transcript when two adjacent phrases leave a gap of 0.75 to 8 seconds within one audible clip. The suggestion stays off if an existing edit, muted section or the edge of the recording window interrupts the pair. A pause can carry meaning, footsteps or a musical beat.

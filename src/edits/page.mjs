@@ -39,6 +39,7 @@ function printReview(view,base,e) {
   return `<section class="ed-card ed-print" id="print" data-print>
     <div class="ed-flex"><h2>${s.output?'Review the render':'Make the movie'}</h2>
       <span>Saved v${s.version} · ${frames(s.edit)}</span></div>
+    ${s.edit.plan.micChannel?`<p data-routed>${s.edit.plan.mic?'Microphone':'Primary sound'} · ${s.edit.plan.micChannel==='left'?'Left':'Right'} in both channels${s.edit.plan.bed?' · Separate bed stays stereo':''}</p>`:''}
     <p class="ed-dirty" hidden>These actions are for the saved version. Save your changes or <a href="${path}#print">reopen v${s.version}</a>.</p>
     <p><a href="${path}/shots" data-shots>Review shots</a> · Study the primary picture and try a new join.</p>
     ${view.shotCopy?`<p data-source-review>
@@ -143,6 +144,7 @@ export function editPage(view,e){
           <small>Add the offset to the primary frame. Use −24 to start the second recording one second late at 24 fps.
           A microphone replaces primary sound. The bed follows picture cuts. Check loud mixes for clipping.</small>
         </details>
+        ${channelReview(saved,view.canCheck)}
       </section>
       <section class="ed-card ed-review" id="ed-words">
         <div class="ed-flex"><h2>Transcript</h2><span data-count></span></div>
@@ -182,6 +184,44 @@ export function editPage(view,e){
     ${printReview(view,base,e)}
     <script type="module" src="/edits/editor.js"></script>
   </div>`;
+}
+
+function channelReview(saved,available){
+  const side=saved?.edit.plan.micChannel??'';
+  const label=side==='left'?'Left in both':side==='right'?'Right in both':'As recorded';
+  const button=(key,name)=>`<button type="button" class="quiet" data-ear-${key} aria-pressed="false">${name}</button>`;
+  const meter=(key,name)=>`<div class="ed-level">
+    <strong>${name}</strong><span aria-hidden="true"><i data-ear-${key}-bar></i></span><span data-ear-${key}-level></span>
+  </div>`;
+  return `<details data-channels>
+    <summary>Check left and right <span data-ear-current>${label}</span></summary>
+    <input type="hidden" name="micChannel" value="${side}">
+    ${!saved?'<p>Save this edit to listen for a voice that only comes through one ear.</p>':
+      !available?'<p>Enable local FFmpeg on the Studio host to compare the two sides.</p>':`
+    <p data-ear-blocked hidden>Save your other changes or undo them to check this recording.</p>
+    <div data-ear-ready>
+      <p>${saved.edit.plan.mic?'Separate microphone':'Primary sound, including any music in the recording'} · Up to four seconds at the playhead, before volume changes.</p>
+      <button type="button" data-ear-prepare>Load sound here</button>
+      <div data-ear-player hidden>
+        <div class="ed-levels">
+          <small data-ear-time></small>
+          ${meter('left','Left')}
+          ${meter('right','Right')}
+          <small data-ear-peaks></small>
+        </div>
+        <div class="ed-sides" role="group" aria-label="Listen on headphones">
+          ${button('original','As recorded')}
+          <button type="button" class="quiet" data-ear-stop disabled>Stop</button>
+          ${button('left','Left in both')}
+          ${button('right','Right in both')}
+        </div>
+        <small>Choosing one side drops the other throughout this edit. Keep both for two speakers or stereo ambience. A separate music track stays stereo.</small>
+        <button type="button" data-ear-use disabled>Play a side to choose it</button>
+      </div>
+    </div>`}
+    <p data-ear-status role="status"></p>
+    <button type="button" class="quiet" data-ear-reset${side?'':' hidden'}>Restore original channels</button>
+  </details>`;
 }
 
 function pauseReview(saved,available){

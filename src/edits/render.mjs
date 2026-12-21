@@ -8,6 +8,7 @@ import { maxLibraryFileBytes } from '../library-files.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import { inspectShots } from '../shot-review/scan.mjs';
 import {previewRange} from './pauses.mjs';
+import {channelWindow} from './channels.mjs';
 import { rates,speechWords } from './timeline.mjs';
 
 const run=promisify(execFile);
@@ -65,7 +66,10 @@ function soundGraph(p,clips,sources){
     const delay=-offset*count;
     const source=sources[key].audio?input(key,'a')+'aresample=48000:first_pts=0':'anullsrc=r=48000:cl=stereo';
     const sync=delay>0?`adelay=${delay}S:all=1,`:delay<0?`atrim=start_sample=${-delay},`:'';
-    g.push(source+',aformat=sample_fmts=fltp:channel_layouts=stereo,'+sync+
+    // Copy one input to both channels before adding music or ambience.
+    const side=p.micChannel==='left'?0:1;
+    const route=target==='voice'&&p.micChannel?`pan=stereo|c0=c${side}|c1=c${side},`:'';
+    g.push(source+',aformat=sample_fmts=fltp:channel_layouts=stereo,'+route+sync+
       `apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB,volume=${gain/100},asetnsamples=n=${count}:p=1${extra}[${target}]`);
   }
   sound(p.mic?'mic':'main',p.micOffset,p.micGain,`,volume=0:enable='${expression(clips,c=>c.muted)}'`,'voice');
@@ -77,7 +81,7 @@ function soundGraph(p,clips,sources){
   return g.join(';\n');
 }
 
-async function inputs(directory,files,saved,check){
+async function inputs(directory,files,saved,check,checkChannels=false){
   const {edit:{plan:p,clips}}=saved;
   const args=[],sources={};
   for(const [key,file] of Object.entries(saved.sources)){
@@ -91,6 +95,11 @@ async function inputs(directory,files,saved,check){
     const v=report.streams.find(s=>s.type==='video'),a=report.streams.find(s=>s.type==='audio');
     if(audio&&!a||!audio&&(!v||v.width*v.height>3840*2160*4))
       throw new StudioError('Choose a supported '+key+' recording.');
+    if(key===(p.mic?'mic':'main')&&(p.micChannel||checkChannels)){
+      if(!a)throw new StudioError('Choose a recording or microphone with sound.',409);
+      if(a.channels===1)throw new StudioError('This input is mono. Keep the original to hear it on both sides.',409);
+      if(a.channels!==2)throw new StudioError('Use a two-channel recording to choose a side.',409);
+    }
     if(key==='main')checkRange(v,p.to,p.fps,'primary',report.durationSeconds);
     if(key==='screen'){
       const last=clips.findLast(c=>c.source!=='main');
@@ -188,35 +197,40 @@ export function createRecordingEditor({scratchRoot,libraryFiles,encode,speech,ex
       try{if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3})}finally{busy=false}
     }
   }
-  async function listen({edits,projectId,id,stamp,at,check}){
+  async function listen({edits,projectId,id,stamp,at,check},inputOnly=false){
     if(busy)throw new StudioError('A local edit is in progress. Try again shortly.',409);
     check();
     const saved=edits.ready(projectId,id,stamp),{plan}=saved.edit;
     let window;
-    try{window=previewRange(saved.edit,at);}
-    catch{throw new StudioError('Select a pause in this saved edit.');}
+    try{window=inputOnly?channelWindow(saved.edit,at):previewRange(saved.edit,at);}
+    catch{throw new StudioError(inputOnly?'Move to a kept frame with speech enabled.':'Select a pause in this saved edit.');}
     const {from,to}=window;
     let dir;
     busy=true;
     try{
       await mkdir(scratchRoot,{recursive:true,mode:0o700});
       dir=await mkdtemp(join(scratchRoot,'listen-'));
-      const {sources,args}=await inputs(dir,libraryFiles,saved,check);
-      if(!sources[plan.mic?'mic':'main'].audio)throw new StudioError('Choose a recording or microphone with sound.',409);
-      // This one continuous stretch excludes any adjacent cuts and muted words.
-      const graph=soundGraph({...plan,to},[{start:from,end:to}],sources);
+      const voice=plan.mic?'mic':'main';
+      // Both windows stop at a cut or mute. The channel check taps just the
+      // selected source before gain, side selection and music. Keep its offset.
+      const clips=[{start:from,end:to}];
+      const mix=inputOnly?{...plan,to,bed:null,micChannel:'',micGain:100}:{...plan,to};
+      const selected=inputOnly?{sources:{[voice]:saved.sources[voice]},edit:{plan:mix,clips}}:saved;
+      const {sources,args}=await inputs(dir,libraryFiles,selected,check,inputOnly);
+      if(!sources[voice].audio)throw new StudioError('Choose a recording or microphone with sound.',409);
+      const graph=soundGraph(mix,clips,sources);
       const size=(to-from)*(48000/plan.fps)*4;
       check();
       const {stdout}=await run(executable,['-nostdin','-v','error','-filter_complex_threads','1',...args,
         '-filter_complex',graph,'-map','[outa]','-ar','48000','-ac','2','-f','s16le','pipe:1'],
         {cwd:dir,windowsHide:true,encoding:'buffer',maxBuffer:size+1024,timeout:60000,killSignal:'SIGKILL'});
-      if(stdout.length!==size)throw new StudioError('The selected audio did not match this pause.',409);
+      if(stdout.length!==size)throw new StudioError('The selected audio did not match the preview window.',409);
       check();
       edits.ready(projectId,id,stamp);
       return stdout;
     }catch(e){
       if(e instanceof StudioError)throw e;
-      throw new StudioError('Could not play this pause. Check the recordings and local FFmpeg.',409);
+      throw new StudioError('Could not play this section. Check the recordings and local FFmpeg.',409);
     }finally{
       try{if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3})}finally{busy=false}
     }
@@ -227,5 +241,5 @@ export function createRecordingEditor({scratchRoot,libraryFiles,encode,speech,ex
     try{return await inspectShots({...job,scratchRoot,libraryFiles,executable})}
     finally{busy=false}
   }
-  return {render,shots,listen,transcribe:speech?transcribe:null};
+  return {render,shots,listen,channels:job=>listen(job,true),transcribe:speech?transcribe:null};
 }

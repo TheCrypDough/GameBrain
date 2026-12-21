@@ -1,5 +1,6 @@
 import { compileEdit,readTimedText,clipAt,suggestWindows,modes } from './timeline.mjs';
 import { createMonitor,compare } from './monitor.js';
+import {channelReview} from './channel-review.mjs';
 import {pauseReview} from './listen.mjs';
 
 const form=document.querySelector('[data-recording-editor]');
@@ -15,11 +16,16 @@ function start(form){
   let retained=new Set(),highlighted,wordPage=0,voiceRequest=0,lastRate=num('fps');
   const history=[];
   const pageSize=240;
-  const monitor=createMonitor(form,config.pins,{note,focusWord,duration:()=>{
+  let channels;
+  const monitor=createMonitor(form,config.pins,{note,focusWord,moved:f=>channels?.moved(f),duration:()=>{
     if(!parent&&!words.length&&!ranges.length&&!field('to').dataset.chosen&&monitor.size())set('to',monitor.size());
     refresh();
   }});
-  const pauses=pauseReview(q('[data-pauses]'),config,{stop:monitor.stop,
+  function stopVideo(){
+    monitor.stop();
+    for(const movie of document.querySelectorAll('.ed-players video'))movie.pause();
+  }
+  const pauses=pauseReview(q('[data-pauses]'),config,{stop:()=>{stopVideo();channels?.stop()},
     seek:n=>{monitor.seek(n);q('[data-view]').scrollIntoView({block:'nearest'});},
     apply:cut=>{
       if(busy||typing||revising||JSON.stringify(compileEdit(current()).plan)!==JSON.stringify(plan))
@@ -30,20 +36,34 @@ function start(form){
       note('Shorter pause in the draft. Check the action before you save or undo.');
     }
   });
+  channels=channelReview(q('[data-channels]'),config,{
+    stop:()=>{stopVideo();pauses?.stop()},
+    position:()=>monitor.position,
+    side:()=>field('micChannel').value,
+    apply:side=>{
+      if(busy||typing||revising){
+        note('Finish the current change before choosing a side.',true);
+        return false;
+      }
+      remember();set('micChannel',side);changed(true);refresh();
+      return true;
+    }
+  });
   function note(text,error=false){status.textContent=text;status.toggleAttribute('data-error',error)}
   function lockActions(){
     if(!print)return;
     print.querySelector('.ed-dirty').hidden=!dirty;
     for(const action of print.querySelectorAll('form button'))action.disabled=dirty||busy;
   }
-  function changed(){
+  function changed(onlyChannel=false){
     pauses?.update(null);
+    if(!onlyChannel)channels?.update(null);
     dirty=true;
     lockActions();
   }
   function current(){
     const out={main:field('main').value,screen:field('screen').value,bed:field('bed').value,mic:field('mic').value,
-      title:field('title').value.trim()||'Untitled',format:field('format').value,ranges,words};
+      micChannel:field('micChannel').value,title:field('title').value.trim()||'Untitled',format:field('format').value,ranges,words};
     for(const k of ['fps','from','to','micOffset','screenOffset','bedOffset','micGain','bedGain'])out[k]=num(k);
     return out;
   }
@@ -76,7 +96,8 @@ function start(form){
     return b;
   }
   function remember(){
-    history.push({words,ranges,from:field('from').value,to:field('to').value});
+    history.push({words,ranges,from:field('from').value,to:field('to').value,
+      side:field('micChannel').value,input:field('mic').value||field('main').value});
     if(history.length>30)history.shift();
   }
   let revising;
@@ -86,9 +107,9 @@ function start(form){
     q('[data-leave]').hidden=true;
     field('why').value='';
   }
-  q('[data-leave]').onclick=()=>{finishRevision();pauses?.update(typing?null:edit);};
+  q('[data-leave]').onclick=()=>{finishRevision();pauses?.update(typing?null:edit);channels.update(typing?null:edit);};
   function revise(range){
-    pauses?.update(null);
+    pauses?.update(null);channels.update(null);
     revising=range;
     mark(range.from,range.to);
     field('kind').value=range.kind;
@@ -190,6 +211,7 @@ function start(form){
     q('[data-undo]').disabled=!history.length;
     showWords();showChanges();
     pauses?.update(typing||revising?null:edit);
+    channels.update(typing||revising?null:edit);
     monitor.update(edit);
     if(!field('main').value)return note('Choose a recording. Pin more videos in the Library.');
     if(!edit)return note(message,true);
@@ -202,6 +224,7 @@ function start(form){
     node.addEventListener('input',()=>{
       changed();
       if(node.name==='title')return;
+      if(node.name==='mic'||node.name==='main')set('micChannel','');
       if(node.name==='to')node.dataset.chosen='1';
       if(node.name==='fps'&&num('fps')!==lastRate){
         for(const k of ['from','to','start','end','micOffset','bedOffset','screenOffset'])
@@ -238,6 +261,7 @@ function start(form){
     finishRevision();
     words=old.words;ranges=old.ranges;windowBefore=null;
     set('from',old.from);set('to',old.to);
+    set('micChannel',old.input===(field('mic').value||field('main').value)?old.side:'');
     if(!typing)pasteWords();
     changed();refresh();
   };
@@ -295,7 +319,7 @@ function start(form){
       const {plan:normalized}=compileEdit(before);
       if(monitor.size()&&before.to>monitor.size())throw new Error('Shorten the edit to the primary recording.');
       const payload={...normalized,id:config.next,parent:copy?undefined:parent,copyOf:copy?parent:undefined};
-      pauses?.stop();busy=true;monitor.stop();form.inert=true;lockActions();note('Saving this version…');
+      pauses?.stop();channels.stop();busy=true;stopVideo();form.inert=true;lockActions();note('Saving this version…');
       const {id}=await post(base,{data:JSON.stringify(payload)});
       dirty=false;location.assign(base+'/'+id+'#print');
     }catch(error){note(error.message,true);busy=false;form.inert=false;lockActions()}
@@ -303,7 +327,7 @@ function start(form){
   if(print){
     for(const node of print.querySelectorAll('form'))node.onsubmit=event=>{
       if(dirty||busy){event.preventDefault();return note('Save your changes first.',true)}
-      monitor.stop();
+      stopVideo();pauses?.stop();channels.stop();
       if(node.action.endsWith('/render')){
         const status=node.querySelector('[role=status]');
         status.textContent='Rendering on this Studio host…';

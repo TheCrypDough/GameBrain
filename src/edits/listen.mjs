@@ -33,15 +33,26 @@ function waveform(canvas){
   };
 }
 
-function audition(q,hooks){
+export async function readSample(config,action,at,signal){
+  const {base,parent,stamp}=config;
+  const res=await fetch(base+'/'+parent+'/'+action,{method:'POST',redirect:'error',signal,
+    headers:{accept:'application/json'},body:new URLSearchParams({stamp,at:String(at)})});
+  if(res.headers.get('content-type')?.includes('application/json'))throw Error((await res.json()).error);
+  if(!res.ok||res.headers.get('content-type')!=='application/octet-stream')
+    throw Error('Could not load audio. Reopen this edit and check the original sources.');
+  return res.arrayBuffer();
+}
+
+export function audition(q,hooks){
   let context,source,ticket=0,raf=0;
   const cursor=q('cursor'),stopButton=q('stop');
   function stop(){
     ticket++;
     if(source){source.onended=null;source.stop();source.disconnect();source=null;}
     cancelAnimationFrame(raf);
-    stopButton.disabled=true;cursor.hidden=true;
-    for(const k of ['original','short'])q(k).setAttribute('aria-pressed','false');
+    stopButton.disabled=true;
+    if(cursor)cursor.hidden=true;
+    for(const k of hooks.buttons??['original','short'])q(k).setAttribute('aria-pressed','false');
   }
   async function play(key,samples,range,cut){
     stop();hooks.stop();
@@ -57,7 +68,9 @@ function audition(q,hooks){
       source.onended=()=>{if(at===ticket)stop();};
       q(key).setAttribute('aria-pressed','true');stopButton.disabled=false;
       const start=context.currentTime;
-      source.start(start);cursor.hidden=false;
+      source.start(start);
+      if(!cursor)return true;
+      cursor.hidden=false;
       function tick(){
         const elapsed=(context.currentTime-start)*hooks.fps;
         const removed=cut&&elapsed>=cut.from-range.from?cut.to-cut.from:0;
@@ -78,7 +91,7 @@ function audition(q,hooks){
 
 export function pauseReview(panel,config,hooks){
   if(!panel)return;
-  const {plan,base,parent,stamp}=config,{fps}=plan;
+  const {plan}=config,{fps}=plan;
   const original=compileEdit(plan),gaps=findPauses(original);
   if(!gaps.length)return;
   const q=name=>panel.querySelector('[data-pause-'+name+']');
@@ -128,12 +141,7 @@ export function pauseReview(panel,config,hooks){
     q('prepare').disabled=true;
     msg('Preparing the saved mix on this Studio host…');
     try{
-      const res=await fetch(base+'/'+parent+'/listen',{method:'POST',redirect:'error',signal:req.signal,
-        headers:{accept:'application/json'},body:new URLSearchParams({stamp,at:String(range.pause.from)})});
-      if(res.headers.get('content-type')?.includes('application/json'))throw Error((await res.json()).error);
-      if(!res.ok||res.headers.get('content-type')!=='application/octet-stream')
-        throw Error('Could not load audio. Reopen this edit and check the original sources.');
-      const data=await res.arrayBuffer();
+      const data=await readSample(config,'listen',range.pause.from,req.signal);
       if(req!==pending||!enabled)return;
       samples=listenSamples(data,range,fps);
       q('prepare').hidden=true;
