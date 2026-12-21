@@ -31,6 +31,8 @@ function start(root){
   const next=()=>player.ready()&&!busy&&!pad.active;
   const canOpen=()=>next()&&!archived&&!dirty()&&!preview;
   const still=q('still'),compare=q('check-cut');
+  const target=location.hash.slice('#check-cut-'.length);
+  let showPair=compare&&location.hash.startsWith('#check-cut-')&&[...q('match-version').options].some(o=>o.value===target);
   if(compare)checkCut(q,info,root.querySelector('video').src,()=>selected);
   if(still)coverStill(q,info,player,canOpen);
   function update(){
@@ -38,6 +40,13 @@ function start(root){
     if(compare){
       compare.hidden=!selected||!!preview;
       compare.disabled=!next()||selected?.frame!==player.frame;
+      if(showPair&&!compare.disabled&&!compare.hidden){
+        showPair=false;
+        q('match-version').value=target;
+        history.replaceState(null,'',location.pathname+location.search);
+        compare.focus();
+        compare.click();
+      }
     }
     const locked=dirty(),watching=!!selected||!!preview;
     pad.paint();

@@ -57,6 +57,15 @@ In **Edit recordings**, save a video with timed words or captions. With local FF
 3. Change how much time to keep on each side. Quick keeps at least ⅛ second, Natural ¼ and Roomy ½. Durations round up to whole frames. At 24 fps, shortening a 26-frame gap with Natural keeps six frames on each side and removes 14 in the middle.
 4. Choose **Use shorter pause** to add one picture and sound cut to the draft. Check the action, then undo or save a new version. The final render re-encodes the mix. Compare it before approving. Changing the edit invalidates the saved audio preview.
 
+### Hear two cuts
+
+Run `npm run tour -- --media` with FFmpeg and ffprobe available. Choose **Hear two cuts** under **Special delivery**. The tour makes a private project called *The last chime* using the courier’s final shot, score and sound effects. Creating the first pair takes a few seconds. No footage, upload or model account is needed.
+
+1. Use **Replay cue** under the marked picture. Watch the letter box light up and listen for the first glass note. Now replay the other picture. Which feels more like an answer?
+2. In v1 the light appears on frame 44. The high chime follows on 51, about 0.29 seconds later. In v2 the opening is eight frames shorter. Flash and chime meet on frame 36. The two pictures use the same source moment.
+3. Close the pair. Use **Edit note** to keep your direction, **Check another cut** to listen again or **Draft a crew question** to see how Editing and Sound divide the review. The tour leaves automatic missions off. You decide when the note is done.
+4. Open **Hear two cuts** again to return to the latest pass. The two renders stay in the tour Library. Your normal Studio and the four-panel exercise are separate.
+
 ### Frame notes
 
 Open **Content Studio → Frame notes** in a film or game and pick a pinned video. You can also choose **Draw a frame note** below a rendered recording or on a paused walkthrough.
@@ -65,7 +74,6 @@ Open **Content Studio → Frame notes** in a film or game and pick a pinned vide
 2. Tap the picture for a point or drag a shape. With the picture focused, use the arrow keys and Enter to start and finish. Shift moves faster. Add a sentence about what to change and choose **Save note**. Each save keeps the previous pass. Choose **Edit note**, **Mark done** or **Reopen** as you work.
 3. For a rendered recording, follow **Source frame** to check the original moment. A cut removing frames 48 through 71 puts edit frame 80 on source frame 104. In a walkthrough, **Open frame in Film** takes you back to the matching picture and position.
 4. Use **Set as crew focus** if needed, then **Draft a crew question**. Check the Editor and Sound Effects Designer’s brief before you send it. The draft includes timing, topic, status and approximate area. The correction text, strokes and video stay private. Reopen the marked frame from Canvas.
-
 5. After rendering another version of a recording, choose a saved note and **Check another cut**. Play each version in turn. **Close** returns to your correction. **Open v2** (or the version you select) goes to the second cut, where you can make a new note. The original text, drawing and open or done status stay on their own pass.
 
 The comparison needs two pinned Studio renders from the same edit history. A separate copy or matching filename does not establish a shared timeline. Studio uses the marked instant, even for a note about a longer range. For example, at 24 fps, a mark on frame 80 after removing source frames 48–71 points to source frame 104. In a version starting at frame 12 and removing 24–47, that moment lands on frame 68. The source clock counts time at the edit rate. An original camera counter can differ on variable-rate footage.

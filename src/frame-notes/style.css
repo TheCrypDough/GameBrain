@@ -114,7 +114,7 @@
 .fn .fn-pair [aria-pressed=true]{background:var(--fn-pick);border-color:var(--ed-mint)}
 .fn .fn-match [data-match-close]{margin-inline-start:auto}
 @media(max-width:40rem){
-  .fn .fn-match{gap:.6rem;--pair-height:clamp(7rem,calc((100dvh - 24rem) / 2),23dvh)}
+  .fn .fn-match{gap:.6rem;--pair-height:clamp(7rem,calc((100dvh - 27rem) / 2),23dvh)}
   .fn .fn-match .fn-line>*{flex:0 1 auto}
   .fn .fn-match .fn-line h2{flex:1 1 9rem;font-size:1.17rem}
   .fn .fn-pair{grid-template-columns:100%;gap:.9rem}

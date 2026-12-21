@@ -91,7 +91,11 @@ function cue(box,{title,url,clock,frame,marks,join},stopBoth,warn){
 export function checkCut(q,info,url,getNote){
   const modal=q('match'),select=q('match-version'),source=q('match-source'),open=q('match-open');
   const original=q('match-original'),other=q('match-other'),error=q('match-error');
-  const {pass,path}=info;
+  const {pass,path}=info,comment=q('match-note');
+  new ResizeObserver(()=>{
+    if(comment.scrollHeight>comment.clientHeight)comment.tabIndex=0;
+    else comment.removeAttribute('tabindex');
+  }).observe(comment);
   let players=[],pending;
   function stop(){for(const player of players)player.stop();}
   function clear(){
@@ -107,7 +111,7 @@ export function checkCut(q,info,url,getNote){
     if(!modal.open||at<0)return;
     const movie=select.value,request=new AbortController();
     pending=request;
-    q('match-note').textContent=note.text;
+    comment.textContent=note.text;
     source.textContent='Checking both renders…';
     try{
       const res=await fetch(path+'/'+pass.id+'?compare='+movie+'&at='+at,

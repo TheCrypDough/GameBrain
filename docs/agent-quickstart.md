@@ -29,7 +29,7 @@ npm ci
 npm run tour
 ```
 
-Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media` instead for the four-shot editing exercise. A working H.264 encoder is required for extraction. If the tools are missing, the tour opens the sprite exercise. The regular game and playable film work without these media tools. Use a WebGL 2 browser with hardware acceleration.
+Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media` for the editing and sound exercises. A working H.264 encoder is required for extraction. If the tools are missing, the tour opens the sprite exercise. The regular game and playable film work without these media tools. Use a WebGL 2 browser with hardware acceleration.
 
 **To try a 3D set**, choose **Walk The Tide Room**. You can play it, plan an edit with your crew or export a Godot project without another editor. For the linked Blender files, use one of these optional launch commands. Run one tour at a time.
 
@@ -62,6 +62,7 @@ Open the address printed by Studio on this computer. Choose **Studio** and enter
 | **Lantern Lane** | Choose **Explore Lantern Lane**. Drag a bend, then walk the street and collect three stars. | Watch the same location in four shots. [Save a copy](first-release.md#street-set) and compare the two maps. Try [the editable Godot project and 3D scene](first-release.md#street-engine-kit) or [render a movie](first-release.md#street-film) in media mode. |
 | **Breakwater** | Choose **Play the rescue**. Steer toward a raft and slow down next to it. Open **Test and edit rescue** and move one raft. | Check whether your change helps the player. Save a new revision and try the offline HTML export. |
 | **The sunken observatory** | Choose **Try a two-boat game**, **Save game** and **Start voyage**. Take Kite. Open a second signed-in window for Petrel, or finish alone. | Light both beacons and recover the chart. Replay a turn while the other boat moves. Make a solo build for offline play. |
+| **The last chime** | In media mode, choose **Hear two cuts**. Use **Replay cue** below each picture. Watch the yellow letter box and listen for the first chime. | Which timing makes the box feel alive? Close the pair to [keep a note or ask the crew](first-release.md#hear-two-cuts). |
 | **Special delivery** | Choose **Animate Wick**. Switch actions, inspect the pivot and pause at a frame. In media mode, choose **Edit the four shots**, save the layout, confirm rights and extract. Review and keep all four in order. Choose **Make a film cut**. | The courier’s game poses also drive a short film. The 12-second cut has separate music and effects. Change their balance. |
 | **The night signal** | Choose **Write a playable scene**. Watch the film. Choose Play, skip the opening and answer through the glass. Try lifting the bar instead. | Count the boats at dawn. Change the character’s motive and save two takes. Which lines and consequences should you revisit? [Story lab walkthrough](first-release.md#story-lab) |
 | **The last tram** | Choose **Test two characters**. Light the lamp and interrupt the operator. Try again and wait for green, then ring for departure. | Give Ada a call sign. Can Kit recall it? Try leaving the platform while someone speaks. Save the pair for a [private character test](first-release.md#test-two-characters) and a playable offline copy. |
