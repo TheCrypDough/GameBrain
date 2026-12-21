@@ -1,13 +1,8 @@
 import * as T from './vendor/three.module.js';
 import { degree,range,bearing } from './geometry.mjs';
-import { finishes,tile } from './surface.mjs';
+import { finishes,tile,profiles } from './surface.mjs';
 import { meshes } from './mesh.mjs';
 
-const profiles={
-  afternoon:{sun:[-8,6,-4],sky:0xfff3d6,air:0xc7dfee,bounce:0xd4a877,exposure:1.13,intensity:4.2},
-  sunset:{sun:[-4,2.65,-11],sky:0xffb261,air:0xc6bad0,bounce:0xeb9261,exposure:1.08,intensity:5.8},
-  blue:{sun:[7,9,-7],sky:0x90bcff,air:0x7586b4,bounce:0x775458,exposure:.84,intensity:1.95},
-};
 function raw(bytes,size,srgb){
   const map=new T.DataTexture(bytes,size,size);
   if(srgb)map.colorSpace=T.SRGBColorSpace;

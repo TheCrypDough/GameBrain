@@ -1,0 +1,169 @@
+"""Build a portable scene from the host's freshly generated room kit."""
+import json
+import math
+import sys
+from pathlib import Path
+
+import bpy
+from mathutils import Matrix, Vector
+
+
+def xyz(p):
+    return Vector((p[0], -p[2], p[1]))
+
+
+def group(scene, name, hidden=False):
+    layer = bpy.data.collections.new(name)
+    scene.collection.children.link(layer)
+    layer.hide_viewport = layer.hide_render = hidden
+    return layer
+
+
+def move(obj, layer):
+    for old in list(obj.users_collection):
+        old.objects.unlink(obj)
+    layer.objects.link(obj)
+
+
+def color(hex_color):
+    def linear(c):
+        return c / 12.92 if c < 0.04045 else ((c + .055) / 1.055) ** 2.4
+
+    return tuple(linear(int(hex_color[i:i + 2], 16) / 255) for i in (1, 3, 5))
+
+
+def lighting(scene, kit, geometry):
+    sky = kit["light"]
+    scene.world = bpy.data.worlds.new("Daylight")
+    if bpy.app.version < (5, 0, 0):
+        scene.world.use_nodes = True
+    background = scene.world.node_tree.nodes.get("Background")
+    background.inputs["Color"].default_value = (*color(sky["air"]), 1)
+    background.inputs["Strength"].default_value = .58
+    sun = bpy.data.lights.new("Key", "SUN")
+    sun.color = color(sky["sky"])
+    sun.energy = sky["intensity"]
+    sun.angle = .12
+    obj = bpy.data.objects.new("Sun", sun)
+    geometry.objects.link(obj)
+    obj.location = xyz(sky["sun"])
+    obj.rotation_euler = (-obj.location).to_track_quat("-Z", "Y").to_euler()
+    bpy.ops.mesh.primitive_plane_add(size=2100, location=(0, 0, -.018))
+    floor = bpy.context.object
+    floor.name = "Practice ground"
+    move(floor, geometry)
+    m = bpy.data.materials.new("Ground")
+    m.diffuse_color = (.24, .19, .15, 1)
+    floor.data.materials.append(m)
+    if kit["quality"] == "blockout":
+        return
+    lights = [p for p in kit["plan"]["props"] if p["kind"] in ("lamp", "model")]
+    for p in lights[:5 if kit["quality"] == "full" else 2]:
+        orb = p["kind"] == "model"
+        bulb = bpy.data.lights.new("Glow", "POINT")
+        bulb.color = color("#ffb55e")
+        bulb.energy = 105 if orb else 60
+        bulb.shadow_soft_size = .23
+        obj = bpy.data.objects.new("Light " + p["id"], bulb)
+        geometry.objects.link(obj)
+        obj.location = (*p["at"], p["height"] * (.64 if orb else .876))
+
+
+def import_scene(filename, layer):
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(Path(filename).resolve()), import_pack_images=True)
+    for obj in set(bpy.data.objects) - before:
+        if obj.type == "CAMERA":
+            continue
+        move(obj, layer)
+        if layer.name == "Collision":
+            obj.display_type = "WIRE"
+
+
+def camera_track(scene, film):
+    obj = scene.objects["Walkthrough"]
+    scene.camera = obj
+    obj.animation_data_clear()
+    obj.data.animation_data_clear()
+    obj.rotation_mode = "QUATERNION"
+    obj.data.sensor_fit = "HORIZONTAL"
+    obj.data.sensor_width = 36
+    last = None
+    for i, sample in enumerate(film["frames"] or [film["start"]]):
+        obj.location = xyz(sample["eye"])
+        turn = xyz(sample["forward"]).to_track_quat("-Z", "Y")
+        if last and last.dot(turn) < 0:
+            turn.negate()
+        last = turn
+        obj.rotation_quaternion = turn
+        obj.data.angle_x = math.radians(sample["horizontalFov"])
+        obj.keyframe_insert(data_path="location", frame=i + 1)
+        obj.keyframe_insert(data_path="rotation_quaternion", frame=i + 1)
+        obj.data.keyframe_insert(data_path="lens", frame=i + 1)
+    scene.frame_start = 1
+    scene.frame_end = max(1, len(film["frames"]))
+    scene.render.fps, scene.render.fps_base = film["fps"], 1
+    scene.frame_set(1)
+
+
+def photo(scene, scan):
+    bpy.ops.wm.ply_import(filepath=str(Path("view.ply").resolve()), up_axis="Y",
+                          forward_axis="NEGATIVE_Z", import_attributes=True)
+    obj = bpy.context.object
+    if obj.type != "POINTCLOUD" or obj.data.type != "GAUSSIAN_SPLAT" or len(obj.data.points) != scan["count"]:
+        raise ValueError("This installation could not open the original Gaussian point cloud.")
+    # Keep the original ellipsoids and SH coefficients in object space.
+    # The importer has already applied the Y-up to Z-up rotation.
+    turn = Matrix(scan["rows"]).to_4x4()
+    shift = Matrix.Translation(-Vector(scan["origin"]))
+    obj.matrix_world = obj.matrix_world @ turn @ Matrix.Scale(scan["scale"], 4) @ shift
+    move(obj, group(scene, "Photo model"))
+    bpy.data.texts.new("CREDITS.txt").write(Path("CREDITS.txt").read_text(encoding="utf8"))
+    scene.view_settings.view_transform = "Standard"
+    scene.eevee.taa_render_samples = 144
+
+
+def build(target):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    scene.name = "Walkthrough"
+    scene.unit_settings.system = "METRIC"
+    source = Path("layout.json").read_text(encoding="utf8")
+    kit = json.loads(source)
+    scan = kit.get("scan")
+    scene.render.engine = "BLENDER_EEVEE" if scan else "CYCLES"
+    scene.render.filepath = "//Walkthrough renders/Frame-"
+    scene.render.resolution_x, scene.render.resolution_y = 1280, 720
+    scene.render.resolution_percentage = 100
+    if not scan:
+        scene.cycles.samples = 32
+        scene.cycles.max_bounces = 5
+        scene.cycles.use_denoising = True
+    geometry = group(scene, "Geometry")
+    import_scene("layout.glb", geometry)
+    proxy = group(scene, "Collision")
+    import_scene("collision.glb", proxy)
+    proxy.hide_viewport = proxy.hide_render = True
+    camera_track(scene, kit["film"])
+    lighting(scene, kit, geometry)
+    if scan:
+        photo(scene, scan)
+        geometry.hide_viewport = geometry.hide_render = True
+    bpy.data.texts.new("layout.json").write(source)
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.ops.file.pack_all()
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = scene.camera
+    for area in bpy.context.screen.areas:
+        if area.type == "VIEW_3D":
+            space = area.spaces.active
+            space.overlay.show_overlays = False
+            space.region_3d.view_perspective = "CAMERA"
+            space.shading.color_type = "TEXTURE"
+            if scan:
+                space.shading.type = "RENDERED"
+    bpy.ops.wm.save_as_mainfile(filepath=target, compress=False, relative_remap=False)
+    print("GameBrain Blender version: " + bpy.app.version_string)
+
+
+build(sys.argv[sys.argv.index("--") + 1])

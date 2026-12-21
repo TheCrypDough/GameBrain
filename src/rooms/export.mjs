@@ -1,0 +1,120 @@
+import { mkdir,mkdtemp,readFile,rm,stat,writeFile } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { Worker } from 'node:worker_threads';
+import { fileURLToPath } from 'node:url';
+import { StudioError } from '../studio-fields.mjs';
+import { streamLibraryZip } from '../library-zip.mjs';
+import { blenderSceneWriter } from '../blender-scene.mjs';
+import { fit } from '../survey/frame.mjs';
+import { exportPlan,placement } from './transfer.mjs';
+import { gameDocuments } from './package.mjs';
+
+const script=fileURLToPath(new URL('../blender/layout.py',import.meta.url));
+const changed=()=>new StudioError('The saved plan or photo model changed. Reopen the layout and check this version.',409);
+const failed=()=>new StudioError('The kit could not be prepared. Check Studio dependencies and free space, or try Lightweight.',409);
+
+async function build(data){
+  const worker=new Worker(new URL('./kit-worker.mjs',import.meta.url),{workerData:data,env:{},execArgv:[]});
+  let timer;
+  try{
+    const docs=await new Promise((resolve,reject)=>{
+      timer=setTimeout(()=>reject(failed()),45000);
+      worker.once('message',resolve);
+      worker.once('error',()=>reject(failed()));
+      worker.once('exit',()=>reject(failed()));
+    });
+    return Object.fromEntries(Object.entries(docs).map(([name,v])=>[name,Buffer.from(v.buffer,v.byteOffset,v.byteLength)]));
+  }finally{
+    clearTimeout(timer);
+    await worker.terminate();
+  }
+}
+
+function capture(places,p,key,plan,fields){
+  if(fields.scan==='omit'&&fields.credit===undefined)return {};
+  if(fields.scan!=='include' || !plan.anchor || fields.cleared!=='yes')
+    throw new StudioError('Confirm you can export the aligned model from this layout.');
+  const credit=fields.credit?.trim();
+  if(!credit||credit.length>1200||/[\x00-\x08\x0b-\x1f\x7f]/u.test(credit))
+    throw new StudioError('Give the source and reuse terms for this model in up to 1,200 characters.');
+  const record=places.reconstruction.get(p,key,plan.anchor.capture);
+  let frame;
+  try{frame=fit(record,plan.anchor);}
+  catch{throw changed();}
+  return {pin:record.pin,scan:{...placement(frame),count:record.view.count,sha256:record.pin.sha256},credit:credit+'\n'};
+}
+
+export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
+  const writer=executable&&scratchRoot&&blenderSceneWriter(executable,script);
+  let busy=false;
+  async function native(documents,pin,recheck){
+    if(!writer)throw new StudioError('Configure Blender on this host, or download the engine kit alone.',409);
+    await mkdir(scratchRoot,{recursive:true,mode:0o700});
+    const scratch=await mkdtemp(join(scratchRoot,'layout-'));
+    const options={flag:'wx',mode:0o600};
+    try{
+      for(const name of ['layout.glb','collision.glb','layout.json'])
+        await writeFile(join(scratch,name),documents[name],options);
+      if(pin){
+        await writeFile(join(scratch,'CREDITS.txt'),documents['native/CREDITS.txt'],options);
+        await pipeline(libraryFiles.archiveChunks(pin),createWriteStream(join(scratch,'view.ply'),{flags:'wx',mode:0o600}));
+      }
+      recheck();
+      const file=join(scratch,'layout.blend');
+      const version=await writer(scratch,file,[file]);
+      if((await stat(file)).size>160*1024*1024)throw failed();
+      documents['native/layout.blend']=await readFile(file);
+      return version;
+    }catch(e){
+      if(e instanceof StudioError)throw e;
+      throw new StudioError(pin?'Use Blender 5.3 with Gaussian splat support or export the kit alone.':
+        'Could not create the Blender scene. Check the native editor or download the kit alone.',409);
+    }finally{await rm(scratch,{recursive:true,force:true,maxRetries:4});}
+  }
+  async function download({store,p,key,response,fields,check}){
+    if(busy)throw new StudioError('One layout is exporting. Wait for it to finish and try again.',409);
+    const {quality,time,source,digest,editor}=fields;
+    if(!['blockout','fast','full'].includes(quality)||!['sunset','afternoon','blue'].includes(time)||
+      !['kit','blender'].includes(editor))throw new StudioError('Choose the scene, view and lighting again.');
+    const places=store.library.places;
+    function current(){
+      check();
+      const saved=places.rooms.latest(p,key);
+      if(response.destroyed||!saved||saved.id!==source||saved.sha256!==digest)throw changed();
+      return saved;
+    }
+    const saved=current(),plan=exportPlan(saved.plan);
+    if(!plan.walls.length&&!plan.floors.length&&!plan.props.length)
+      throw new StudioError('Add a wall, floor or furnishing first.');
+    const {pin,scan,credit}=capture(places,p,key,saved.plan,fields);
+    function recheck(){
+      const latest=current();
+      if(pin){
+        const verify=capture(places,p,key,latest.plan,fields);
+        if(verify.pin.id!==pin.id||verify.pin.sha256!==pin.sha256)throw changed();
+      }
+    }
+    busy=true;
+    try{
+      if(pin)await libraryFiles.verify(pin);
+      recheck();
+      const documents=await build({plan,quality,time,scan});
+      if(pin)documents['native/CREDITS.txt']=credit;
+      recheck();
+      const version=editor==='blender'?await native(documents,pin,recheck):null;
+      Object.assign(documents,await gameDocuments(JSON.parse(documents['layout.json']),version));
+      if(pin)await libraryFiles.verify(pin);
+      response.setHeader('Cache-Control','no-store');
+      return await streamLibraryZip(response,libraryFiles,{
+        filename:'layout-v'+saved.revision+'.zip',timestamp:saved.created,documents,recheck,
+        files:pin?[{version:pin,path:'native/view.ply'}]:[]
+      });
+    }catch(e){
+      if(e instanceof StudioError||response.headersSent)throw e;
+      throw failed();
+    }finally{busy=false;}
+  }
+  return {download,canBlend:!!writer};
+}

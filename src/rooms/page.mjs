@@ -92,7 +92,29 @@ function tracing(){
     </div>
   </details>`;
 }
-export function roomContent({site,project,path,back,state,changes},e){
+function kit(canBlend){
+  return `<details data-engine>
+    <summary>Take to an engine</summary>
+    <p>Open a playable Godot 4 project, or edit the two GLBs in another tool. The set and its collision shapes share one origin.</p>
+    <p data-kit-look></p>
+    <p>Use Walk to change the light or detail level. The coast, reference photos, address and private notes stay here. Floor plans can still identify a place.</p>
+    <form data-kit class="rm-kit">
+      ${canBlend?'<label class="rm-inline"><input type="checkbox" data-blend>Add an editable Blender scene</label>':
+        '<p>For an additional .blend file, configure Blender on the Studio host.</p>'}
+      <div data-with-photo hidden>
+        <label class="rm-inline"><input type="checkbox" data-with-scan>Include the aligned photo model</label>
+        <div data-model-terms hidden>
+          <p>The PLY can reveal faces, signs and private spaces. Godot uses the geometry. Blender needs 5.3 for the splats.</p>
+          <label>Credits and reuse terms for this copy<textarea data-attribution rows="3" maxlength="1200" placeholder="Creator, source, licence and changes"></textarea></label>
+          <label class="rm-inline"><input type="checkbox" data-rights>I have permission to export this model.</label>
+        </div>
+      </div>
+      <button type="submit" class="rm-main" data-deliver>Download engine kit</button>
+      <output data-kit-status role="status"></output>
+    </form>
+  </details>`;
+}
+export function roomContent({site,project,path,back,state,changes,canExport,canBlend},e){
   return `<section class="rm" data-rooms data-path="${path}">
     <textarea hidden data-state>${e(JSON.stringify(state))}</textarea>
     <nav class="rm-row rm-top"><a href="${back}">← ${e(site?.name||'Build a place')}</a>
@@ -127,6 +149,7 @@ export function roomContent({site,project,path,back,state,changes},e){
           <p>Select a door, window or piece of furniture. Ask for one new width, compare the same view and consult your crew.</p>
           <div class="rm-history">${changes.map(v=>`<a href="${path}/change/${v.id}">v${v.revision} · ${e(v.target)} · ${e(({keep:'Kept',reject:'Dismissed',open:'Proposed',reverted:'Reverted'})[v.status])}</a>`).join('')}</div>
         </details>
+        ${canExport?kit(canBlend):''}
         ${tracing()}
         <details data-info>
           <summary>Name &amp; source</summary>

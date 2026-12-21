@@ -88,9 +88,9 @@ function bake(T,items,name){
 
 // The editor and engine writers consume the same real geometry. Spans
 // retain ownership after batching, including a door frame inside a wall.
-export function meshes(T,plan,quality='full'){
+export function meshes(T,plan,quality='full',geometry=parts(plan,quality)){
   const shapes=kit(T,quality),groups=new Map();
-  for(const value of parts(plan,quality)){
+  for(const value of geometry){
     const name=value.surface;
     if(!groups.has(name))groups.set(name,[]);
     const geometry=value.shape==='floor'?floor(T,value):shapes[value.shape];

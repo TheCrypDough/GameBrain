@@ -103,3 +103,9 @@
 .rm .rm-inline input[type=checkbox] {flex:none;}
 .rm .rm-history a {padding:.56rem 0;}
 .rm [data-tests] summary {color:var(--gold);}
+.rm .rm-kit,.rm [data-model-terms] {display:grid;gap:.75rem;}
+.rm .rm-kit label.rm-inline {display:grid;grid-template-columns:auto 1fr;align-items:start;gap:.5rem;}
+.rm [data-model-terms] {margin-top:.75rem;}
+.rm [data-kit-look],.rm [data-engine] summary {color:var(--mint);}
+.rm [data-kit-status]:empty {display:none;}
+.rm [data-kit-status] {overflow-wrap:anywhere;}

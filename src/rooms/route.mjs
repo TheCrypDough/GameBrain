@@ -1,9 +1,9 @@
 import { StudioError } from '../studio-fields.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(change|${uid})(?:/(${uid})(?:/(keep|reject|revert))?)?)?$`);
+export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|change|${uid})(?:/(${uid})(?:/(keep|reject|revert))?)?)?$`);
 
-export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison}){
+export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison,layoutExporter}){
   const project=store.project(p),rooms=store.library.places.rooms;
   const base='/studio/projects/'+p+'/places';
   const site=rooms.scope(p,key),path=base+'/'+key+'/layout';
@@ -13,6 +13,17 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
   if(changeId&&id!=='change')throw new StudioError('Choose a saved layout.',404);
   const secure=()=>response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; img-src 'self'; connect-src 'self'; style-src-attr 'none'");
+  if(id==='kit'){
+    if(request.method!=='POST')throw new StudioError('Choose a saved version and export options.',405);
+    try{
+      if(!layoutExporter)throw new StudioError('Enable the private Library to export a layout.',409);
+      const fields=await formData(request,16384,['source','digest','editor','quality','time','scan'],['cleared','credit']);
+      return await layoutExporter.download({store,p,key,response,fields,check});
+    }catch(e){
+      if(!(e instanceof StudioError)||response.headersSent||response.destroyed)throw e;
+      return data({error:e.message},e.status);
+    }
+  }
   if(id==='change'){
     if(request.method==='POST'&&!changeId){
       try{
@@ -53,6 +64,6 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
   const pictures=rooms.sources(p,key).map(v=>({pin:v.version,role:v.role,title:v.note||v.title,
     url:'/studio/library/assets/'+v.asset_id+'/versions/'+v.version+'/preview'}));
   secure();
-  return page(response,render({site,project,path,back:site?base+'/'+key:base,changes:rooms.changes.history(p,key),
+  return page(response,render({site,project,path,canExport:!!layoutExporter,canBlend:!!layoutExporter?.canBlend,back:site?base+'/'+key:base,changes:rooms.changes.history(p,key),
     state:{pictures,version:rooms.latest(p,key),history:rooms.history(p,key),practice:!site}}));
 }

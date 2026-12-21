@@ -270,3 +270,28 @@ test('a private two-metre door proposal opens an exact Canvas draft and restores
     assert.equal(back.head.revision,3);assert.equal(back.head.sha256,cmp.source.sha256);
     await fit();assert.deepEqual(faults,[]);
 });
+
+test('a creator can export the current view and light from the phone layout, with geometry only by default',
+  {skip:!chrome,timeout:60000},async t=>{
+    const {origin,base,page,q,fit,store,p,faults}=await browser(t,true);
+    await page.goto(origin+base+'/design/layout');
+    await q('quality').selectOption('fast');
+    await q('sun').selectOption('blue');
+    await q('engine').locator('summary').tap();
+    assert.match(await q('kit-look').textContent(),/Lightweight · Blue hour · 288 frames/);
+    assert.ok(await q('with-photo').isHidden());
+    assert.equal(await q('blend').count(),0);
+    assert.equal(await q('deliver').textContent(),'Save & download engine kit');
+    const download=page.waitForEvent('download');
+    await q('deliver').tap();
+    const result=await download;
+    assert.equal(result.suggestedFilename(),'layout-v1.zip');
+    const bytes=await readFile(await result.path());
+    assert.equal(bytes.toString('ascii',0,2),'PK');
+    assert.ok(!bytes.includes('native/view.ply'));
+    assert.match(await q('kit-status').textContent(),/v1 .*Geometry only/);
+    assert.equal(store.library.places.rooms.latest(p,'design').revision,1);
+    assert.equal(await q('deliver').textContent(),'Download engine kit');
+    await fit();
+    assert.deepEqual(faults,[]);
+  });
