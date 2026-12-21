@@ -128,6 +128,7 @@ import { photoWorker as createPhotoWorker } from './splats/photo-worker.mjs';
 import { reconstructionRoute,serveReconstruction } from './reconstruction/route.mjs';
 import { reconstructionWorker as createReconstructionWorker } from './reconstruction/worker.mjs';
 import { roomRoute,serveRoom } from './rooms/route.mjs';
+import { createLayoutExporter } from './rooms/export.mjs';
 import { placeRoute,servePlace } from './places/route.mjs';
 import { createPlaceSearch } from './places/search.mjs';
 import { splatRoute,serveSplats } from './splats/route.mjs';
@@ -324,7 +325,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'film-print/controls.mjs','places/client.mjs',
   ...['client','draft','frame','photo','plate','plot'].map(file=>'survey/'+file+'.mjs'),
   ...['client','compare','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
-  ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client'].map(file=>'rooms/'+file+'.mjs'),
+  ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','kit-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...['client','align','map','renderer','radiance','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
@@ -968,6 +969,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(), placeSearch = createPlaceSearch(),
   missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, sheetWorker, filmPrinter, trailerPrinter, photoWorker, reconstructionWorker, tour = false,
+  layoutExporter = libraryFiles && createLayoutExporter({libraryFiles}),
   streetExporter = libraryFiles && createStreetExporter({libraryFiles}) }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -2010,7 +2012,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const roomMatch=path.match(roomRoute);
         if(roomMatch){
           back='/studio/projects/'+roomMatch[1]+'/places';
-          return await serveRoom(roomMatch,{store,request,response,formData,page,redirect,render:roomPage,renderComparison:roomComparisonPage,check(){
+          return await serveRoom(roomMatch,{store,request,response,formData,page,redirect,layoutExporter,render:roomPage,renderComparison:roomComparisonPage,check(){
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
           }});
         }
@@ -9391,6 +9393,7 @@ export async function startStudio({ tour = false } = {}) {
     recordingEditor:createRecordingEditor({libraryFiles,encode:!!ffmpeg,speech:localSpeechModel(),scratchRoot:join(directory,'render-work')}),
     filmPrinter:createFilmPrinter({enabled:!!ffmpeg,browser:ffmpeg&&filmBrowser(),scratchRoot:join(directory,'render-work')}),
     sheetWorker:createSheetWorker({libraryFiles,encode:!!ffmpeg,scratchRoot:join(directory,'render-work')}),
+    layoutExporter:createLayoutExporter({libraryFiles,executable:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
     streetExporter:createStreetExporter({libraryFiles,executable:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
     moveExporter:createMoveExporter({executable:process.env.GAMEBRAIN_BLENDER,encode:!!ffmpeg,
       scratchRoot:join(directory,'render-work'),libraryFiles}),

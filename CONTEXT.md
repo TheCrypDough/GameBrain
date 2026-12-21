@@ -701,3 +701,7 @@ A private recovery of camera positions and shared points from a set of overlappi
 ### Photo alignment
 
 An editable layout can use a pinned, trained photo model as its view. A pair of sightings locates each ground point. A and B set the local east line, and C sets the plane. A measured span or camera baseline gives the scene scale. Traced wall bases and a proposed perimeter become editable geometry. The creator reviews this proposal before saving. The layout controls collisions and camera movement. Unseen surfaces and objects still need evidence.
+
+### Layout engine kit
+
+A private, editable export of a saved room plan, its current light and level of detail, the movement boundaries and a camera sampled at 24 frames per second. The plan uses metres east and north. The model uses east, up and south. Separate collision shapes let a game use the same set as the film. An aligned photo model is a separate choice for each export and requires credit and permission. Import checks in one editor apply to that editor only.

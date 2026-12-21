@@ -1,4 +1,5 @@
 import { plate } from '../survey/plate.mjs';
+import { delivery } from './kit-client.mjs';
 import { calibrate,clamp,range } from './geometry.mjs';
 import { empty,layout,mark,findItem,remove,addRoom,addWall,addOpening,addProp,addFloor } from './plan.mjs';
 import { compile,follow,inspection,walk,clear } from './navigation.mjs';
@@ -23,6 +24,7 @@ let actor=start(),lens=null,engine=null,frame=0,index=0,playing=false,playFrom=0
 let previous=0,scheduled=false,dirty=false,saving=false;
 const past=[],future=[];
 const photoLayer=plate($,path,refresh);
+const kit=delivery($,path,savePlan,()=>({plan,frames,saved,dirty,saving}));
 const note=s=>{$('message').textContent=s;};
 const fail=e=>note(e?.message||'Review the plan and try again.');
 const rounded=v=>Number(v.toFixed(3));
@@ -120,6 +122,7 @@ function status(){
   $('revision').textContent=(saved?'v'+saved.revision:'Draft')+(dirty?' · Changed':'');
   $('undo').disabled=!past.length;$('redo').disabled=!future.length;
   photoLayer.sync(plan.anchor,saved);
+  kit();
   $('save').disabled=saving;
   $('save').textContent=saving?'Saving…':'Save plan';
 }
@@ -279,7 +282,7 @@ $('take').onclick=()=>{
   note('Walking from frame '+(frame+1)+'. Your film is unchanged.');
 };
 for(const name of ['quality','sun','coast'])$(name).onchange=()=>{
-  resetWorld();refresh();
+  kit();resetWorld();refresh();
 };
 
 function distance(){

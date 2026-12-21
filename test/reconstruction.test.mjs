@@ -595,3 +595,70 @@ test('touch and keys match a ground plane, visit the aligned model and film, the
   assert.match(await target('wall-info').innerText(),/1 traced/);
   await fit();assert.deepEqual(faults,[]);
 });
+
+import yauzl from 'yauzl';
+import { promisify } from 'node:util';
+
+test('a registered set exports the exact pinned splat only by choice, with hand-entered credits and no source photos',async t=>{
+  const {request,send,cookie,record,trained,store,api,folder,p,film,base,place,rows}=await trainedFixture(t);
+  const body={parent:'',anchor:JSON.stringify(ground(record)),checked:'yes'};
+  assert.equal((await request(trained+'/floor',body)).status,200);
+  const saved=api.rooms.latest(p,place),url=base+'/'+place+'/layout/kit';
+  const fields={source:saved.id,digest:saved.sha256,quality:'fast',time:'blue',editor:'kit',scan:'omit'};
+  const include={...fields,scan:'include',cleared:'yes',credit:'Studio · original practice material'};
+  assert.equal((await send(url,include)).status,401);
+  assert.equal((await send(url,include,cookie,'https://example.invalid')).status,403);
+  assert.equal((await request(url)).status,405);
+  assert.equal((await request(url.replace(p,film),include)).status,404);
+  assert.equal((await request(base+'/design/layout/kit',include)).status,409);
+  assert.equal((await request(url,{...include,editor:'blender'})).status,409);
+  for(const tweak of [{quality:'__proto__'},{time:'unknown'},{editor:'../../file'},
+    {scan:'yes'},{credit:'  '},{credit:'a\0b'},{credit:'x'.repeat(1201)},{cleared:'no'},{sourceId:record.capture}])
+    assert.equal((await request(url,{...include,...tweak})).status,400);
+  async function download(options){
+    const r=await request(url,options);
+    assert.equal(r.status,200,r.ok?'':await r.text());
+    assert.equal(r.headers.get('cache-control'),'no-store');
+    assert.equal(r.headers.get('content-type'),'application/zip');
+    assert.match(r.headers.get('content-disposition'),/layout-v1\.zip/);
+    const zip=await yauzl.fromBufferPromise(Buffer.from(await r.arrayBuffer()),{strictFileNames:true});
+    const list={};
+    try{
+      for await(const entry of zip.eachEntry()){
+        const stream=await promisify(zip.openReadStream.bind(zip))(entry);
+        const parts=[];
+        for await(const part of stream)parts.push(part);
+        const data=Buffer.concat(parts);
+        for(const secret of [p,place,record.capture,record.digest,record.parent,saved.id,saved.sha256,rows()[0].version])
+          assert.equal(data.includes(secret),false,entry.fileName);
+        assert.ok(!Object.hasOwn(list,entry.fileName));
+        list[entry.fileName]=data;
+      }
+    }finally{zip.close();}
+    return list;
+  }
+  const geo=await download(fields),bundle=await download(include);
+  assert.deepEqual(Object.keys(geo).sort(),['README.md','collision.glb','layout.gd','layout.glb','layout.json','layout.tscn','project.godot']);
+  assert.deepEqual(Object.keys(bundle).sort(),[...Object.keys(geo),'native/.gdignore','native/CREDITS.txt','native/view.ply'].sort());
+  for(const name of ['layout.glb','collision.glb'])assert.deepEqual(bundle[name],geo[name]);
+  assert.equal(bundle['native/CREDITS.txt'].toString(),include.credit+'\n');
+  assert.equal(hashes(bundle['native/view.ply']),record.pin.sha256);
+  const manifest=JSON.parse(bundle['layout.json']);
+  assert.equal(manifest.scan.sha256,record.pin.sha256);
+  assert.equal(manifest.scan.metric,true);
+  assert.equal(manifest.plan.anchor,undefined);
+  assert.equal(manifest.plan.sheet,null);
+  assert.equal(JSON.parse(geo['layout.json']).scan,undefined);
+  assert.equal(geo['layout.json'].includes(record.pin.sha256),false);
+  assert.equal((await request(url,{...include,digest:'0'.repeat(64)})).status,409);
+  store.library.unpin(p,record.capture);
+  assert.equal((await request(url,include)).status,409);
+  store.library.pin(p,record.pin.asset_id,record.capture);
+  const original=await readFile(join(folder,record.capture));
+  original[original.length-1]^=1;
+  await writeFile(join(folder,record.capture),original);
+  assert.notEqual((await request(url,include)).status,200);
+  const next=api.rooms.save(p,place,saved.id,JSON.stringify({...saved.plan,anchor:undefined}));
+  assert.equal(next.revision,2);
+  assert.equal((await request(url,fields)).status,409);
+});
