@@ -26,7 +26,7 @@ export function sheets(){
       <button type="button" hidden data-print>Print or save PDF</button>
       <script type="module" src="/survey/print.mjs"></script>
       <p>Print all four pages on matte paper, one side only. Turn off browser headers and footers. Use these where you have permission. Leave the white borders intact.</p>
-      <p>Use one copy of each. Start with A and B, add C for a floor, then D to test the scale. Photograph each marker clearly from at least three different positions. Keep the whole square in frame.</p>
+      <p>Use one copy of each. Start with A and B, add C for a floor, then D to test the scale. Photograph each marker clearly from at least three different positions. Step sideways between shots. Keep the whole square in frame.</p>
       <p>In Studio, run <b>Check cameras</b>. Open <b>Compare a measurement</b> or <b>Mark a floor</b> and choose <b>Find printed markers</b>.</p>
       <details><summary>AprilTag credits and licence</summary><pre>${license}</pre></details>
     </header>

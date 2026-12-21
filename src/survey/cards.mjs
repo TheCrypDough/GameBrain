@@ -34,5 +34,6 @@ export const patterns=[
 ];
 
 // These are oversized practice targets. Distances are between centres.
-const sites=[[-1.65,10.3],[1.65,10.3],[-1.5,7.45],[1.5,7.45]];
+// Keep both ends of the independent span inside the overlap of the side views.
+const sites=[[-1.65,10.3],[1.65,10.3],[-1.5,8.5],[1.5,8.5]];
 export const practiceCards=sites.map(([east,north],i)=>({east,north,size:.8,pattern:patterns[i]}));
