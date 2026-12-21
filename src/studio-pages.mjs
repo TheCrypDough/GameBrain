@@ -30,6 +30,7 @@ import { auditionContent } from './auditions/page.mjs';
 import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
+import { streetContent } from './street/page.mjs';
 import { harborContent } from './harbor/page.mjs';
 import { planPage } from './production/page.mjs';
 import { sheetPage } from './frames/page.mjs';
@@ -869,6 +870,7 @@ function tourIntro(media) {
         <p>Bring three crews home. Steer through the swell, then move a raft and compare the next run.</p>
         <button class="quiet">Play the rescue</button>
         <button class="quiet" formaction="/studio/tour/harbor">Try a two-boat game</button>
+        <button class="quiet" formaction="/studio/tour/street">Explore Lantern Lane</button>
       </form>
       <form action="/studio/tour/wick" method="post">
         <span class="tour-kicker">${media?'FILM &nbsp; / &nbsp; 12 SECONDS':'ANIMATION &nbsp; / &nbsp; 16 POSES'}</span>
@@ -1071,6 +1073,10 @@ export function launchClipPage(view){
 
 export function storyLabPage(view) {
   return layout('Story lab',storyLabContent(view,e),'studio');
+}
+
+export function streetPage(view) {
+  return layout('Street set',streetContent(view,e),'studio');
 }
 
 export function harborPage(view) {
@@ -3192,7 +3198,7 @@ function practicePaths({ projectId, revisionId, plan }) {
 
 export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, desktopGame, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld, publicCinematic, linkedRelease }) {
   const environment = publicWorld || (build?.provenance?.engine === 'three' && build.provenance.source === 'environment');
-  const fitGame = environment || publicCinematic || build?.cinematic;
+  const fitGame = environment || publicCinematic || build?.cinematic || build?.provenance?.source === 'street';
   const player = `<iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
         ` data-release-experience="${e(experience.endpoint)}" data-campaign="${e(experience.campaign)}"` : ''}></iframe>`;
@@ -4642,6 +4648,7 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
       <a class="quiet" href="${path}/production">Production plan</a>
       <a class="quiet" href="${path}/responsibilities">Crew responsibilities</a>
       <a class="quiet" href="${path}/story-lab">Story lab</a>
+      <a class="quiet" href="${path}/street">Street set</a>
       ${project.media==='game'?`<a class="quiet" href="${path}/harbor">Shared world</a>`:''}
       ${productionOrigin?`<a class="quiet" href="/studio/projects/${productionOrigin.owner}/production/${productionOrigin.plan}/${productionOrigin.output}">Original production · v${productionOrigin.version}</a>`:''}
       <a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
@@ -4790,6 +4797,7 @@ export function contentPage(project, cuts, canRecord) {
     <div class="hero"><a class="back" href="${path}">← ${e(project.title)}</a><h1>Content Studio</h1>
       <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
       <div class="row"><a class="quiet" href="${path}/production">Production plan</a>
+        <a class="quiet" href="${path}/street">Street set</a>
         <a class="quiet" href="${path}/story-lab">Story lab</a>
         <a class="quiet" href="${storyboardPath(project.id)}">Storyboards</a>
         <a class="quiet" href="${path}/content/shots">Blender shots</a>
@@ -6267,6 +6275,7 @@ export function cityPage(project, ready, tiles, districts, selected, region = []
     <h1>City districts</h1><p>Generate a fictional neighborhood or bring your own building footprints to a pinned landscape.</p>
     <div class="row"><a class="quiet" href="${path}?${e(query.toString())}#district-settings">${generate ? 'Import footprints' : 'Generate a district'}</a>
       <a class="quiet" href="${base}/content/terrain">Geographic terrain</a>
+      <a class="quiet" href="${base}/street">Build a playable street</a>
       <a class="quiet" href="https://docs.overturemaps.org/getting-data/" rel="noreferrer" target="_blank">Get Overture building data ↗</a></div></div>
     ${preview ? districtPreview(path, preview) : ''}
     <div class="detail-grid studio-grid"><section id="district-settings" class="panel"><h2>${generate ? 'Generate a district' : 'Build a district'}</h2>

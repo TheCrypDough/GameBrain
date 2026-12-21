@@ -21,6 +21,21 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  street:{
+    label:'Street set',
+    reference:'SELECT version FROM street_set WHERE project_id=? AND id=?',
+    view(store,p,id){
+      const {version,checks,config,delta}=store.streets.open(p,id);
+      const assembly=[`Road · ${config.width} m wide, bends of ${config.first}, ${config.middle} and ${config.last} m`,
+        `Headland · ${config.rise} m rise, ${delta?delta.moved.length+' repositioned buildings':'first layout'}`,
+        `Checks · ${checks.shots} clear camera positions, ${checks.lit} pickups, beacon ${checks.arrived?'reached':'missed'}`];
+      return {title:'Street set',version,assembly,
+        question:`Private 64 m walking route. The lighthouse stays at the end. Three stars, then the beacon. Four shots of 72, 84, 72 and 60 frames at 24 fps.\n${assembly.join('\n')}\nLevel Designer, pick a change for one bend. Texture and Materials Artist, propose a check for visible repetition. Blender Camera and Shots Specialist, name a frame for testing the reveal. Performance QA Specialist, describe the same route on a phone. Use the measurements only. You cannot see the street.`,
+        crew:['level-designer','texture-and-materials-artist','blender-camera-and-shots-specialist','performance-qa-specialist'],
+        link:'/street/'+id,reopen:'Open street set',
+        disclosure:'The question uses layout measurements, shot lengths and checks. Names, images, map coordinates and files stay private.'};
+    }
+  },
   trailer:{
     label:'Playtest trailer',
     reference:'SELECT 1 AS version FROM playtest_trailer WHERE project_id=? AND id=?',

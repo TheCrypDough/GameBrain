@@ -4200,3 +4200,16 @@ A specific method can earn a place in the private Library. For example, try stor
 5. Studio pins the plain text guide on the second project. **Add guide** is a separate decision. Future work with that role may include the text in the selected model’s context. Manage or remove it under [Specialist guides](#specialist-guides). Earlier tasks retain their original versions.
 
 A creator attests to originality and use. Studio checks project identities and file fingerprints. It cannot establish authorship or whether a technique caused the improvement. The guide contains only the submitted lines and specialist name. It runs no scripts. Review any identifying details you enter. [Verification](../test/round-method.test.mjs) covers games and film, replayed submissions, later failed checks, interrupted saves and role assignment.
+
+## Street set
+
+Launch **Explore Lantern Lane** in the private tour. For your own project choose **Street set** from the project or Content Studio.
+
+1. Choose **Aerial** or **Street**. Under **Picture and performance**, try **Blockout** to see the shapes. In **Drag on map**, drag one of the three numbered bends. The sliders do the same thing. Width, slope and a seed for the buildings are under **Width, headland and seed**. Light and materials are independent of the road.
+2. Choose **Walk the street**. Move with arrows, WASD or the four on-screen controls. Find the three stars and walk up to the beacon. Try the map while walking. On a small screen, turn north up. Turn on sound if you want cues. Movement pauses in the background.
+3. Choose **Watch 12 s**. Seek to any of four shots or one of 288 frames. Look for the first glimpse of the lighthouse. Try a second light and **Save this frame**. WebGL 2 enables 3D. The map and walk work without it.
+4. Choose **Save street**. Read the measurements, then **Edit a copy**. Change the middle bend, save and switch to **Map**. Dashed shapes show the earlier layout. **Ask the street team** opens a draft about movement, materials, framing and mobile performance. Review the recipients and content before sending.
+5. In a game project, confirm **Build playable version**. Reopen this street to download an offline HTML copy, start a revision review or cut a trailer from recorded play. Each street version keeps its own private game. You decide separately whether to publish.
+6. For a second project, **Download layout JSON**. In its Street set editor, use **Bring in a saved layout**. This reads just the name and generator settings from the file. Check the result before saving. It has no dependency on the first project.
+
+The market is a fictional 64 m outdoor set with 14 facades, local heights and decorative fixtures. Its modular geometry uses one original texture sheet. Movement is constrained to the public route. There are no shop interiors. The automated checks sample three tracks along the road, the centers of the buildings, one path through the pickups and the camera **positions**. Try the turns, watch the framing and check performance on your target device. [Street set tests](../test/street-set.test.mjs)

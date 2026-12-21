@@ -105,6 +105,13 @@
   else if(find('[data-print-film]')) add('Make a film', [
     ['Choose the ending', 'Play the film from start to finish. Check which decision the character makes and who sees the result.', '[data-begin="film"]'],
     ['Send it to your host', 'Render a private movie on the Studio computer. Leave this page open. The film keeps the captions and score. The playable file includes both paths.', '[data-print-film] button']]);
+  if (find('[data-ll] [data-layout-edit]')) add('Shape a street', [
+    ['Scout a bend', 'Choose Drag on map and pull the middle ring. Or use the Market bend slider. Buildings on both sides will make space.', '[data-map-view]'],
+    ['Follow the stars', 'Choose Walk the street. Use the arrows to collect three lights. Turn on Blockout under the picture to see the route without decorations.', '[data-view=walk]'],
+    ['See the same place on film', 'Watch all four shots. Try a different light before you save. The three bends and shop positions stay the same.', '[data-view=film]']]);
+  else if (find('[data-ll] [data-survey]')) add('Check the street', [
+    ['Read the route checks', 'The measurements help find collisions. Look for blocked views and hard turns yourself. Ask the street team opens a draft you can change.', '[data-survey]'],
+    ['Compare two versions', 'Edit a copy and move one bend. Save the change. In Map, the dashed outlines show the original position of each shop.', '.ll-controls a.action']]);
   if (find('[data-harbor] [data-settings]')) add('Make a shared world', [
     ['Choose the light', 'Choose a starting challenge. Map number changes the shore. Light changes the mood. Try the same map at dusk and midnight.', '[data-blueprint]'],
     ['Test one change', 'Seven moves rewards a perfect solo trip. Ten gives two boats room to make a mistake. Save a version before sailing.', '[name="tide"]'],

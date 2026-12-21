@@ -27,6 +27,7 @@ import { createMotionStudio,motionSchema } from './motion/store.mjs';
 import { shotReviewSchema } from './shot-review/store.mjs';
 import { auditions,auditionSchema } from './auditions/store.mjs';
 import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
+import { streetSchema,streetSets } from './street/store.mjs';
 import { harborSchema,harborWorlds } from './harbor/store.mjs';
 import { productions, productionSchema } from './production/store.mjs';
 import { frameSchema } from './frames/store.mjs';
@@ -298,7 +299,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 131;
+export const studioSchemaVersion = 132;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -465,6 +466,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 128) db.exec(gameCopySchema);
       if (version <= 129) db.exec(methodSchema);
       if (version <= 130) db.exec(trailerSchema);
+      if (version <= 131) db.exec(streetSchema);
     });
   } catch (error) {
     db.close();
@@ -1250,6 +1252,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     studioIdea,
     production,
+    streets:streetSets(db,write,project,insertRevision),
     harbor:harborWorlds(db,write,project,insertRevision),
     pairIdea(projectId, { briefId, direction }) {
       return write(() => {
