@@ -187,6 +187,10 @@ def write_set(target, stage, kit):
         if bpy.context.scene.name != name or bpy.data.libraries:
             raise ValueError("The department is not self contained.")
         bpy.context.scene.frame_set(1)
+        # Deselect on each object. Blender's select_all operator can leave
+        # hidden collision selected in a later Selected Objects export.
+        for obj in bpy.context.scene.objects:
+            obj.select_set(False)
         hide_proxies(bpy.context.view_layer.layer_collection, name)
         describe(name, report)
         edit_view(name)

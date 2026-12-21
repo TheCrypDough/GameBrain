@@ -277,9 +277,9 @@ test('a linked Blender set moves as one folder, follows a prop edit and keeps th
     assert.equal(visible.hits[112],0);
     assert.ok(visible.hits[visible.best]>65);
     assert.ok(visible.best>=32&&visible.best<44);
-    const model=visibility(labels,offline.gate,id('model-1'));
-    assert.ok(model.hits[model.best]>1600);
-    assert.ok(model.best>=246);
+    const orrery=visibility(labels,offline.gate,id('model-1'));
+    assert.ok(orrery.hits[orrery.best]>1600);
+    assert.ok(orrery.best>=246);
     assert.equal(visibility(labels,offline.gate,1023).best,-1);
     const part=name=>info.parts.find(v=>v.name===name);
     const seat=part('bench-1');
@@ -315,6 +315,9 @@ test('a linked Blender set moves as one folder, follows a prop edit and keeps th
     {cwd:dest,windowsHide:true,timeout:60000});
     assert.doesNotMatch(stdout+stderr,/missing library|loading empty scene/iu);
     assert.match(stdout,/Reopened 4 files and tracked the local edit/u);
+    const single=await model(await readFile(join(dest,'only.glb')));
+    assert.deepEqual(single.nodes.map(v=>v.name),['bench-1']);
+    align(single.nodes[0].translation,[-2.7,0,-2.25]);
     for(const file of ['Stage.blend','Ground.blend','Architecture.blend','Props.blend']){
       assert.equal(hex(await readFile(join(dest,file)))===hex(docs['native/'+file]),file!=='Props.blend');
     }

@@ -25,6 +25,7 @@ def load(name):
         bpy.context.view_layer.update()
     else:
         assert not bpy.data.libraries and not bpy.data.texts
+        assert not any(o.select_get() for o in scene.objects)
         assert not any(o.type == "POINTCLOUD" for o in scene.objects)
         layer = bpy.data.collections[name + " · Collision"]
         assert not layer.hide_viewport and layer.hide_render
@@ -81,6 +82,12 @@ slot = target.material_slots["oak"]
 slot.material = slot.material.copy()
 slot.material.name = "Paint test"
 slot.material.diffuse_color = (.27, .1, .06, 1)
+target.select_set(True)
+bpy.context.view_layer.objects.active = target
+bpy.context.view_layer.update()
+bpy.ops.export_scene.gltf(filepath=str(Path("only.glb").resolve()), export_format="GLB",
+                          export_extras=True, use_selection=True, export_animations=False)
+target.select_set(False)
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(Path("Props.blend").resolve()), compress=False, relative_remap=False)
 changed = load("Stage")
