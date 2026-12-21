@@ -2869,6 +2869,15 @@ The launch team receives the current saved listing draft’s additional destinat
 
 On December 6, 2026, Windows Chrome at 390 CSS pixels prepared a portable candidate, reused an existing revision, and rejected an altered artifact before adding any missing revisions. The listing preview rejected an unrelated storefront, and a change to the listing invalidated the saved draft and its planned launch destinations. Native Godot 4.7.2 on Ubuntu then prepared *Weather Signal* for review and published its Web build with the exact Linux and Android APK downloads in a test catalog. The launch team received the two planned destinations before publication. The App Bundle stayed private. On Apple Silicon, the candidate review kept the unsigned iOS archive private and offered the macOS package for the listing. Native Omarchy and production storefront delivery remain open. [Phone-width regression](../test/network-matrix.test.mjs) · [Ubuntu verification](https://github.com/TheCrypDough/GameBrain/actions/runs/47712948982) · [Apple verification](https://github.com/TheCrypDough/GameBrain/actions/runs/47712948959)
 
+### Compare covers
+
+From **Content Studio**, **Art Direction** or an unreleased listing, choose **Compare covers**. Pin a PNG, JPEG or WebP up to 4 MiB. Add two to four options. To isolate the effect of the title, add one image twice and give it different titles.
+
+1. Mark the subject on the full picture. Tap, or focus the picture and use the arrow keys. Switch between Discover (130 px wide, 16:10), a wide phone card, vertical and square. Shading shows what a centered crop loses. Check whether the subject survives. Try **Blur pictures** to see which shape still stands out.
+2. **Shuffle & choose** hides the source labels. Pick the picture and title you would open. Write down why and save. This records a personal preference. It gives no audience measurement, changes no listing and grants no art approval.
+3. The saved test retains the original order shown during the choice, crop format, title proposals, subject points and exact Library versions. Re-pin those versions to reopen it. **Try a variation** keeps the saved result. The comparison PNG includes all cropped images, two-line titles and the pick. Private reasons and filenames stay out.
+4. **Review the chosen artwork** opens the original in Art Direction. Approve and describe a cover separately on the intended release. **Draft a crew question** asks Audience Research, Store Copy and Concept Art how to test a first impression. It uses the layout, counts, choice letter and whether images vary. The draft leaves out pictures, file names, proposed titles and your notes.
+
 ### Discover cover art
 
 The private listing preview can select an approved, pinned Library image up to 4 MiB and save a description for assistive technology. Studio verifies the artwork before publication and locks the exact cover to that revision. The public page, catalog, share metadata, release JSON and private press kit use that version. [Open Graph image metadata](https://ogp.me/#structured)

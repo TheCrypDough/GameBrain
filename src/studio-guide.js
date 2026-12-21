@@ -226,6 +226,11 @@
     ['Check the edges', 'Choose the grid. Confirm the first and last cell. If part of a neighbor shows, adjust the gaps and margins before you render.', '[data-trim]'],
     ['Test the motion', 'Choose a cell to inspect. Watch that a repeated action stays anchored. On video panels, check that each action finishes before its own end frame.', '[data-preview]'],
     ['Keep usable work', 'Keep the best results. Download your silent clips or open a film cut. Keep all four Wick shots in order to mix the music and effects. The sprite kit runs offline.', '#results, .ed-save']]);
+  if (find('[data-cover-trials]')) add('Compare covers', [
+    ['Change one thing', 'Try the same title on two pictures or one picture with two titles. See which change matters.', '[data-ct-image], .ct-empty, [data-ct-again]'],
+    ['Keep the subject in view', 'Tap the most important part of the picture or use the arrow keys. Switch sizes to check whether the crop loses it.', '[data-ct-format]'],
+    ['Make a blind choice', 'Shuffle hides the file labels. Read at a glance and pick the one you would open. Save your reason for later.', '[data-ct-shuffle], [data-ct-tiles], [data-ct-winner]'],
+    ['Choose who reviews it', 'A personal pick opens the artwork for review. It does not publish a cover. You can ask the crew how to test the choice with viewers.', '[data-ct-review], [data-ct-result], [data-ct-intro]']]);
   if (find('[data-frame-notes]')) add('Review a frame', [
     ['Find the moment', 'The first frame is zero. On a saved Studio render the clock follows the movie. For other clips, check the rate before marking.', '[data-jump]'],
     ['Listen across the cut', 'Replay cue plays up to one second on each side and returns to your frame. Listen for the first sound after the cut.', '[data-listen]'],
@@ -524,7 +529,7 @@
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
-      const reserved = [...main.querySelectorAll('[data-compose], iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .ed-save, .ed [data-pauses][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
+      const reserved = [...main.querySelectorAll('[data-compose], iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .ed-save, .ed [data-pauses][open], .ct-stage, .ct-result, .ct-source, [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
@@ -559,7 +564,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
-  for (const node of main.querySelectorAll('iframe, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .ed-save, .ed [data-pauses]')) games.observe(node);
+  for (const node of main.querySelectorAll('iframe, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .ed-save, .ed [data-pauses], .ct-stage, .ct-result, [data-ct-cards]')) games.observe(node);
   new MutationObserver(changes => {
     let changed = false;
     for (const change of changes) for (const child of [...change.removedNodes, ...change.addedNodes]) {

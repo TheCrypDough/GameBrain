@@ -110,6 +110,7 @@ import { moveRoute } from './moves/route.mjs';
 import { referenceRoute } from './references/route.mjs';
 import { serveShotReview,shotRoute as sourceShotRoute } from './shot-review/route.mjs';
 import { sourceShotPage } from './studio-pages.mjs';
+import {serveCoverTrials} from './covers/route.mjs';
 import { serveFrameNotes } from './frame-notes/route.mjs';
 import { serveRecordingEdit } from './edits/route.mjs';
 import { editReview } from './edits/review.mjs';
@@ -153,7 +154,7 @@ import { createRecordingEditor } from './edits/render.mjs';
 import { referenceReview } from './references/review.mjs';
 import { cameraReview, checkedFrame } from './moves/review.mjs';
 import { createMoveExporter } from './moves/export.mjs';
-import { cameraMovesPage,shotReferencesPage,editRecordingsPage,frameNotesPage } from './studio-pages.mjs';
+import { cameraMovesPage,shotReferencesPage,editRecordingsPage,frameNotesPage,coverTrialsPage } from './studio-pages.mjs';
 import { radioPage } from './radio-film/page.mjs';
 import { radioScene } from './radio-film/scene.mjs';
 import { castModule, openCasting, openPortrait } from './cast/route.mjs';
@@ -299,6 +300,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./motion/launch.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./covers/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./frame-notes/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./auditions/auditions.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/stage.css', import.meta.url), 'utf8') + '\n' +
@@ -324,6 +326,7 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
+  'covers/client.mjs','covers/model.mjs','covers/picture.mjs',
   'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/monitor.js','edits/pauses.mjs',
   'edits/listen.mjs','edits/listen-samples.mjs','shot-review/client.mjs',
@@ -385,6 +388,7 @@ const studioModules = new Map([
 const uuid = '[a-f0-9-]{36}';
 const cameraMoveRoute = new RegExp(`^/studio/projects/(${uuid})/content/moves(?:/(${uuid})(?:/(share|remove|reuse|pin|path[.]json))?)?$`);
 const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
+const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid}))?$`);
 const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}))?)?$`);
 const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recordings(?:/(?:(words)|(${uuid})(?:/(render|listen|package|cut|candidates|decide))?))?$`);
 const frameSheetRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames(?:/(?:(sample|inspect|example[.]png)|(${uuid})(?:/(build|review|download|cut))?))?$`);
@@ -2102,6 +2106,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+sourceShots[1]+'/content/recordings/'+sourceShots[2];
           return await serveShotReview(sourceShots,{store,libraryFiles,request,response,query:url.searchParams,formData,redirect,page,
             recordingEditor,render:sourceShotPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const coverTest=path.match(coverTrialRoute);
+        if(coverTest){
+          back='/studio/projects/'+coverTest[1]+'/content/covers';
+          return await serveCoverTrials(coverTest,{store,libraryFiles,request,response,query:url.searchParams,formData,page,
+            render:coverTrialsPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

@@ -1,0 +1,55 @@
+.ct.ed{--ct-panel:#161e28;--ct-edge:#566a80;--ct-shadow:#080d13;--ct-warn:#ffcb99;--ct-safe:#b1f6dd}
+.ct.ed :is(.ct-head,[data-ct-nav],.ct-bar){display:flex;align-items:center;gap:.65rem 1rem;flex-wrap:wrap}
+.ct.ed .ct-head{justify-content:space-between;margin-block-end:.7rem}
+.ct.ed [data-ct-nav] label,.ct.ed .ct-bar label{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.ct.ed :is(button,button.quiet,a,select){min-block-size:44px}
+.ct.ed :is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:.5rem}
+.ct.ed :is(select,input,textarea,button.quiet){border-color:var(--ct-edge)}
+.ct.ed :is(input,select,textarea){font-size:1rem;margin-block:0;inline-size:100%;max-inline-size:100%}
+.ct.ed :is(.ct-bar,[data-ct-nav]) select{width:auto}
+.ct.ed [data-ct-image]{flex:1 1 14rem}
+.ct.ed :is([data-ct-work],[data-ct-setup],.ct-stage,.ct-result,[data-ct-saved],.ct-empty){display:grid;gap:.8rem}
+.ct.ed [data-ct-work]{gap:1.5rem;margin-block-start:1.3rem}
+.ct.ed [data-ct-intro]{font-size:1rem;max-inline-size:68ch;margin-block-start:.35rem}
+.ct.ed [data-ct-status],.ct.ed [data-ct-warning]{color:var(--ct-warn);max-inline-size:67ch}
+.ct.ed [data-ct-status]:empty,.ct.ed [data-ct-warning]:empty{display:none}
+.ct.ed [data-ct-shuffle]{margin-inline-start:auto}
+.ct.ed [data-ct-setup],.ct.ed .ct-result,.ct.ed .ct-empty{
+  padding:clamp(.9rem,2vw,1.5rem);border:1px solid var(--ed-line);border-radius:1rem;background:var(--ct-panel)
+}
+.ct.ed .ct-empty{margin-block-start:1rem;justify-items:start}
+.ct.ed .ct-empty a{justify-content:start}
+.ct.ed .ct-set{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
+.ct.ed .ct-set:empty{display:none}
+.ct.ed .ct-option{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem .75rem;align-items:center;padding-block-start:.7rem;border-block-start:1px solid var(--ed-line)}
+.ct.ed .ct-option :is(label,.ct-source,p,.ct-hints){grid-column:1/-1}
+.ct.ed .ct-option label{display:grid;gap:.3rem}
+.ct.ed .ct-source{display:flex;justify-content:center;align-items:center;min-block-size:120px;background:var(--ct-shadow);border-radius:.5rem}
+.ct.ed .ct-source canvas{display:block;width:auto;height:auto;max-block-size:9rem;max-inline-size:100%;cursor:crosshair}
+.ct.ed .ct-option button{padding-inline:.68rem}
+.ct.ed .ct-hints{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.ct.ed .ct-hints span{font-size:.87rem;line-height:1.45;color:var(--ed-muted)}
+.ct.ed .ct-hints span[data-bad]{color:var(--ct-warn)}
+.ct.ed .ct-tiles{display:flex;gap:1.25rem;flex-wrap:wrap;align-items:start}
+.ct.ed .ct-tile{display:grid;align-content:start;gap:.65rem;max-inline-size:100%}
+.ct.ed .ct-image{position:relative;background:var(--ct-shadow);border-radius:.42rem;overflow:hidden}
+.ct.ed .ct-image img{display:block;width:100%;height:100%;object-fit:cover;margin:0}
+.ct.ed [data-ct-blur] img{filter:blur(4px);transform:scale(1.05)}
+.ct.ed [data-ct-caption]{color:var(--ed-ink);font-size:1rem;font-weight:620;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:2.7em;overflow:hidden}
+.ct.ed .ct-meta{font-size:.89rem;font-weight:650;color:var(--ed-muted)}
+.ct.ed [data-chosen] .ct-image{outline:3px solid var(--ed-mint);outline-offset:3px}
+.ct.ed [data-chosen] .ct-meta{color:var(--ct-safe)}
+.ct.ed [data-ct-winner]{font-size:1.16rem;color:var(--ed-ink)}
+.ct.ed [data-ct-verdict]{max-inline-size:45rem}
+.ct.ed [data-ct-reason]{display:block;margin-block:.45rem .7rem}
+.ct.ed [data-ct-verdict] button{margin-block-end:.5rem}
+.ct.ed [aria-pressed=true]{background:var(--ct-safe);color:var(--ct-shadow)}
+.ct.ed :is([data-ct-prompt],[data-ct-answer]){scroll-margin-block-start:1.5rem}
+@media(max-width:39rem){
+  .ct.ed [data-ct-shuffle]{margin-inline-start:0}
+  .ct.ed .ct-tiles{gap:1rem .75rem}
+  .ct.ed .ct-bar,.ct.ed .ct-head{gap:.55rem .8rem}
+  .ct.ed [data-ct-setup] .ct-bar{align-items:start;flex-direction:column}
+  .ct.ed [data-ct-setup] [data-ct-image]{flex:auto;width:100%}
+}
+@media(forced-colors:active){.ct.ed :focus-visible,.ct.ed [data-chosen] .ct-image{outline:3px solid Highlight}}
