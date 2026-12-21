@@ -149,8 +149,13 @@ async function checkDraft(t,live) {
         // The game DOM can be ready before Chromium routes pointers into the sandbox.
         // Wait for the game itself to see the pointer before testing a single click.
         const inspect = game.getByRole('button', { name: 'Inspect' });
-        await inspect.hover();
-        await game.locator('button:hover').waitFor();
+        const until = Date.now() + 4000;
+        let x = 8;
+        do {
+          assert.ok(Date.now() < until, 'The game must receive pointer movement before inspection');
+          await inspect.hover({ position: { x, y: 8 } });
+          x = x === 8 ? 12 : 8;
+        } while (!await inspect.evaluate(button => button.matches(':hover')));
         await inspect.click();
         await game.getByText(expected, { exact: true }).waitFor();
       }
