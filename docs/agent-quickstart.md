@@ -52,6 +52,8 @@ Choose [**Draw a frame note**](first-release.md#frame-notes) on a render. Circle
 
 With local FFmpeg, pause the film on the warning and choose [**Try as cover**](first-release.md#save-a-cover-still). Save the clean picture, then try the reaction. **Compare covers** opens both. Shuffle them and decide which one makes you curious at phone size. Your choice stays private.
 
+Open [**Review cover notes**](first-release.md#review-cover-notes) and choose **Write cover notes**. Pick the reaction, circle a detail that disappears on a phone and suggest one change. Choose **Add to review**, check the draft and **Save review**. Use **Draft a crew question** to ask Concept Art, Store Copy and Audience Research for three ways to test your idea. Review who gets the question before sending it.
+
 Open the address printed by Studio on this computer. Choose **Studio** and enter the key shown in that terminal. Leave the terminal running. Keep the key out of chat, screenshots and Git. A remote agent’s loopback address belongs to its own machine. Run the tour on the computer where you want to use it.
 
 | Try | What to do | What to look for |

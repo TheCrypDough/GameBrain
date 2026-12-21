@@ -227,6 +227,7 @@
     ['Test the motion', 'Choose a cell to inspect. Watch that a repeated action stays anchored. On video panels, check that each action finishes before its own end frame.', '[data-preview]'],
     ['Keep usable work', 'Keep the best results. Download your silent clips or open a film cut. Keep all four Wick shots in order to mix the music and effects. The sprite kit runs offline.', '#results, .ed-save']]);
   if (find('[data-cover-feedback]')) add('Review cover notes', [
+    ['Write your own', 'Choose a title and mark a single detail. Describe one change. Add it to the draft and check the list before you save.', '[data-cf-write], [data-cw-text], [data-cw-finish]'],
     ['Check the picture', 'Open a Vibe Package review. Studio follows the image, even after a shuffle. When two titles use the same picture, select the title the reviewer saw.', '[data-cf-file], [data-cf-match], .cf-picture'],
     ['Read the mark', 'Hide the mark for a clean look. Read the comment again. Which single change would you make first?', '[data-cf-toggle], .cf-comment'],
     ['Keep your call', 'Select the comments to keep. Mark completed changes and save a new version. A crew draft shares only counts, topics and format.', '[data-cf-include], [data-cf-save], [data-cf-crew]'],
@@ -535,7 +536,7 @@
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
-      const reserved = [...main.querySelectorAll('[data-compose], iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
+      const reserved = [...main.querySelectorAll('[data-compose], iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();

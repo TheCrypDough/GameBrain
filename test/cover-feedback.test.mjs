@@ -65,3 +65,13 @@ test('returning selected feedback preserves original slots and marks and strips 
   assert.equal(groups[0].notes[0].resolved,false);
   assert.throws(()=>exportPackage([]));
 });
+
+test('authorship stays in the project and cannot be imported from external media or notes',()=>{
+  const forged={...session,authored:true,images:images.map(i=>({...i,authored:true})),
+    notes:[{...sample,authored:true}]};
+  const groups=cleanPackage(readPackage(forged,digests).groups,digests);
+  assert.doesNotMatch(JSON.stringify(groups),/authored/);
+  const local=cleanPackage([{...groups[0],label:'B',authored:true}],digests);
+  assert.equal(local[0].authored,true);
+  assert.doesNotMatch(JSON.stringify(exportPackage(local)),/authored/);
+});

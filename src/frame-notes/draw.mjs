@@ -22,7 +22,7 @@ export function trace(ctx,{kind,points,color},width,height){
     ctx.strokeStyle=tint;ctx.lineWidth=weight;ctx.stroke();
   }
 }
-export function drawing(root,events){
+export function drawing(root,events,limit=markLimit){
   const q=k=>root.querySelector('[data-'+k+']'),canvas=q('draw'),ctx=canvas.getContext('2d');
   let marks=[],cursor=origin(),active=null,pointer=null,held=false;
   const room=()=>pointLimit-marks.reduce((n,m)=>n+m.points.length,0);
@@ -36,7 +36,7 @@ export function drawing(root,events){
     const canDraw=events.enabled();
     canvas.toggleAttribute('data-ready',canDraw);
     q('undo').disabled=!canDraw||!marks.length&&!active;
-    q('centre').disabled=q('tool').disabled=!canDraw||!!active;
+    q('centre').disabled=q('tool').disabled=!canDraw||!!active||marks.length>=limit;
     q('count').textContent=marks.length?marks.length+(marks.length===1?' mark':' marks'):'';
     if(!events.visible())return;
     for(const mark of marks)trace(ctx,mark,w,h);
@@ -44,7 +44,7 @@ export function drawing(root,events){
     if(canDraw&&held)trace(ctx,{kind:'point',points:[cursor],color:'#ffffff'},w,h);
   }
   function begin(kind){
-    if(marks.length>=markLimit||room()<(kind==='point'?1:2)){
+    if(marks.length>=limit||room()<(kind==='point'?1:2)){
       events.alert('This drawing is full. Undo a mark or start another note.');return false;
     }
     active={kind,points:kind==='point'?[cursor]:[cursor,cursor]};

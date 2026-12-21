@@ -2890,7 +2890,13 @@ From **Content Studio**, **Art Direction** or an unreleased listing, choose **Co
 
 #### Review cover notes
 
-In a saved comparison choose **Review cover notes**. Keep your Vibe Package project and original image files. Load the exported Vibe Note v1 review JSON. It stays in your browser until you choose what to keep.
+In a saved comparison choose **Review cover notes**. You can write your own or bring in a review from Vibe Package.
+
+**Write cover notes** opens on your pick. Select the image and title first. Circle something that disappears at phone size, choose a topic and describe one change. For keyboard drawing, focus the picture and move with arrows. Hold Shift for bigger steps. Press Enter to begin and finish a shape. Escape cancels it. Undo clears the mark. A text-only comment works too.
+
+**Add to review** puts your note in a browser draft. Edit or remove it there. Finish or discard the open change before switching titles or saving. Each note stays with its title even if two options use the same image. **Save review** keeps the list privately. If someone saved while you were writing, open the other version in a new tab. You can then keep your own version alongside it. Saving never changes the winning picture or publishes anything.
+
+**Open a Vibe Package review** takes the exported Vibe Note v1 JSON. Keep the original image files and Vibe Package project. Imported comments stay in your browser until you choose what to keep.
 
 1. **Check the picture.** The reviewer’s A may now be your B. Studio checks the image fingerprint against the exact pinned files. When the same picture has multiple titles, choose which one the reviewer meant. Reassigning a letter clears its selection. A filename, position or similar title cannot identify a picture.
 2. **Inspect the full picture.** Read the note and toggle **Hide mark**. Option letters refer to complete originals even when the comparison shows a crop. Select the comments worth keeping. **Keep selected notes** stores a private version. A repeated selection reopens the existing review with its saved progress.
@@ -2900,6 +2906,8 @@ In a saved comparison choose **Review cover notes**. Keep your Vibe Package proj
 **Protect the receiving review.** The tested [Vibe Package importer](https://github.com/paytonbilodeau/vibe-package/blob/8b2a2d88e74a354b8f5f70928b220d1ab8a6c73e/artifacts/vibe-package/VibePackage.jsx#L2128-L2132) replaces the current feedback list on a notes-only import. Back up the review first. Work in a copy with the original images in the original letter order. A text-only comment may display a center pin. Verify the letter and mark before keeping the result there.
 
 The reader takes image reviews up to 12 MiB with up to four source images and 200 notes. It supports a point, arrow, rectangle, circle or pen stroke of up to 1,024 points per comment. Missing fingerprints, conflicting IDs, unsupported drawings and unknown anchors stay out. Select a smaller set if the saved corrections exceed 1 MiB. This exchange has no Director placement or frame number.
+
+Schema 157 preserves the distinction between comments you write and comments you import, including identical text. Before upgrading a populated Studio, stop the host and back up the database with its managed assets. For rollback, bring back both from the pre-upgrade copy in a separate folder. [Review and recovery tests](../test/cover-trials.test.mjs)
 
 ### Discover cover art
 

@@ -321,7 +321,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 156;
+export const studioSchemaVersion = 157;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -515,6 +515,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 153) db.exec(coverTrialSchema);
       if (version <= 154) db.exec(stillSchema);
       if (version <= 155) db.exec(feedbackSchema);
+      // Older feedback readers would lose the origin of a locally written review.
+      if (version <= 156) db.exec('PRAGMA user_version = 157;');
     });
   } catch (error) {
     db.close();
