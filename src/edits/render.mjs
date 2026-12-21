@@ -7,6 +7,7 @@ import { inspectMedia } from '../inspect-media.mjs';
 import { maxLibraryFileBytes } from '../library-files.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import { inspectShots } from '../shot-review/scan.mjs';
+import {previewRange} from './pauses.mjs';
 import { rates,speechWords } from './timeline.mjs';
 
 const run=promisify(execFile);
@@ -50,6 +51,15 @@ function graph(edit,sources) {
   }
   const picture=inset?'pip':withScreen?'full':'base';
   g.push(`[${picture}]select='${keep}',setpts=N/(${fps}*TB),format=yuv420p[outv]`);
+  g.push(soundGraph(p,clips,sources));
+  return g.join(';\n');
+}
+
+// The saved movie and the private listening window share the same 48 kHz
+// clock, channel layout, gain, track offsets and music bed.
+function soundGraph(p,clips,sources){
+  const {fps,to}=p,g=[],keep=expression(clips);
+  const input=(key,track)=>`[${sources[key].index}:${track}:0]`;
   const count=48000/fps,samples=to*count;
   function sound(key,offset,gain,extra,target){
     const delay=-offset*count;
@@ -178,11 +188,44 @@ export function createRecordingEditor({scratchRoot,libraryFiles,encode,speech,ex
       try{if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3})}finally{busy=false}
     }
   }
+  async function listen({edits,projectId,id,stamp,at,check}){
+    if(busy)throw new StudioError('A local edit is in progress. Try again shortly.',409);
+    check();
+    const saved=edits.ready(projectId,id,stamp),{plan}=saved.edit;
+    let window;
+    try{window=previewRange(saved.edit,at);}
+    catch{throw new StudioError('Select a pause in this saved edit.');}
+    const {from,to}=window;
+    let dir;
+    busy=true;
+    try{
+      await mkdir(scratchRoot,{recursive:true,mode:0o700});
+      dir=await mkdtemp(join(scratchRoot,'listen-'));
+      const {sources,args}=await inputs(dir,libraryFiles,saved,check);
+      if(!sources[plan.mic?'mic':'main'].audio)throw new StudioError('Choose a recording or microphone with sound.',409);
+      // This one continuous stretch excludes any adjacent cuts and muted words.
+      const graph=soundGraph({...plan,to},[{start:from,end:to}],sources);
+      const size=(to-from)*(48000/plan.fps)*4;
+      check();
+      const {stdout}=await run(executable,['-nostdin','-v','error','-filter_complex_threads','1',...args,
+        '-filter_complex',graph,'-map','[outa]','-ar','48000','-ac','2','-f','s16le','pipe:1'],
+        {cwd:dir,windowsHide:true,encoding:'buffer',maxBuffer:size+1024,timeout:60000,killSignal:'SIGKILL'});
+      if(stdout.length!==size)throw new StudioError('The selected audio did not match this pause.',409);
+      check();
+      edits.ready(projectId,id,stamp);
+      return stdout;
+    }catch(e){
+      if(e instanceof StudioError)throw e;
+      throw new StudioError('Could not play this pause. Check the recordings and local FFmpeg.',409);
+    }finally{
+      try{if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3})}finally{busy=false}
+    }
+  }
   async function shots(job){
     if(busy)throw new StudioError('A local edit is in progress. Try again shortly.',409);
     busy=true;
     try{return await inspectShots({...job,scratchRoot,libraryFiles,executable})}
     finally{busy=false}
   }
-  return {render,shots,transcribe:speech?transcribe:null};
+  return {render,shots,listen,transcribe:speech?transcribe:null};
 }

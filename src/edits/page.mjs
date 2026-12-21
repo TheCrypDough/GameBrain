@@ -93,7 +93,7 @@ export function editPage(view,e){
   const files=kind=>pins.filter(f=>f.kind===kind).map(f=>[f.id,`${f.title} · ${f.label}${f.pinned?'':' (pin again)'}`]);
   const select=(key,label,first,kind='audio')=>choose(key,label,[['',first],...files(kind)],plan[key],e);
   const videos=files('video');
-  const config={base,next,parent:saved?.id,plan:saved?.edit.plan,
+  const config={base,next,parent:saved?.id,stamp:saved?.stamp,plan:saved?.edit.plan,
     previous:previous?.output&&saved?.output?{clips:previous.edit.clips,length:previous.edit.length}:null,
     pins:pins.map(f=>({id:f.id,url:playerUrl(f),pinned:f.pinned}))};
   const track=(name,label,first,kind)=>`<div class="ed-track">
@@ -156,6 +156,7 @@ export function editPage(view,e){
           <button type="button" data-apply>Apply transcript</button>
           <button type="button" data-reset-text class="quiet">Discard typing</button>
         </details>
+        ${pauseReview(saved,view.canListen)}
         <h2>Change a range</h2>
         <div class="ed-select">${number('start','From',0)}${number('end','Until',1,1)}
           <button type="button" data-in class="quiet">Start here</button><button type="button" data-out class="quiet">End after this</button></div>
@@ -181,4 +182,48 @@ export function editPage(view,e){
     ${printReview(view,base,e)}
     <script type="module" src="/edits/editor.js"></script>
   </div>`;
+}
+
+function pauseReview(saved,available){
+  if(!saved)return '<small>Save an edit with timed words to compare pauses where local FFmpeg is enabled.</small>';
+  if(!available)return '<small>Enable local FFmpeg on the Studio host to compare pauses.</small>';
+  return `<details data-pauses hidden>
+    <summary>Hear a shorter pause <span data-pause-count></span></summary>
+    <p data-pause-blocked hidden>Save your changes or undo them to compare the saved mix.</p>
+    <div data-pause-ready>
+      <p>Gaps between words can hold music or action. Listen for a breath, a consonant or a game cue before you trim.</p>
+      <div class="ed-flex">
+        <button type="button" class="quiet" data-pause-prev aria-label="Previous pause">←</button>
+        <span data-pause-where></span>
+        <button type="button" class="quiet" data-pause-next aria-label="Next pause">→</button>
+        <button type="button" class="quiet" data-pause-find>Show in video</button>
+      </div>
+      <p data-pause-words dir="auto"></p>
+      <button type="button" data-pause-prepare>Load this pause</button>
+      <div data-pause-player hidden>
+        <figure>
+          <div class="ed-wave" dir="ltr"><canvas data-pause-wave role="img" aria-label="Audio level across the pause"></canvas><i data-pause-cursor aria-hidden="true" hidden></i></div>
+          <figcaption>The cut removes everything between the two lines, including music and effects.</figcaption>
+        </figure>
+        <div class="ed-flex">
+          <label>Leave on each side
+            <select data-pause-pace>
+              <option value="quick">Quick · ⅛ s</option>
+              <option value="natural" selected>Natural · ¼ s</option>
+              <option value="roomy">Roomy · ½ s</option>
+            </select>
+          </label>
+          <span data-pause-times></span>
+        </div>
+        <div class="ed-flex">
+          <button type="button" data-pause-original class="quiet" aria-pressed="false">A · Current</button>
+          <button type="button" data-pause-short class="quiet" aria-pressed="false">B · Shorter</button>
+          <button type="button" data-pause-stop class="quiet" disabled>Stop</button>
+        </div>
+        <button type="button" data-pause-apply disabled>Use shorter pause</button>
+        <small>Adds one picture and sound cut. Undo or save a new edit below.</small>
+      </div>
+      <p role="status" data-pause-status></p>
+    </div>
+  </details>`;
 }

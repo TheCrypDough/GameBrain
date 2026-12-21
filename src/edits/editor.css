@@ -109,3 +109,19 @@
   .ed .ed-key{gap:.55rem}
   .ed [data-ab]>*{flex-grow:1}
 }
+
+.ed [data-pauses] :is(summary,button,select){min-block-size:44px}
+.ed [data-pauses] summary{display:flex;align-items:center;gap:.55rem}
+.ed [data-pauses] summary::before{content:'+'}
+.ed [data-pauses][open] summary::before{content:'−'}
+.ed [data-pause-ready],.ed [data-pause-player]{display:grid;gap:.83rem}
+.ed [data-pauses] :is([data-pause-times],[data-pause-where]){font-variant-numeric:tabular-nums}
+.ed [data-pauses] :is([data-pause-prev],[data-pause-next]){min-width:44px;padding:.38rem}
+.ed [data-pauses] button[aria-pressed=true]{background:var(--ed-mint);color:#0b201a}
+.ed [data-pauses] button.quiet{border-color:#6a7d95}
+.ed [data-pauses] [data-pause-words]{font-size:1rem;color:var(--ed-ink);text-wrap:pretty}
+.ed [data-pause-status]:empty{display:none}
+.ed [data-pauses] .ed-wave{position:relative;overflow:hidden;margin-bottom:.42rem;border-radius:.4rem;background:#0a1019}
+.ed .ed-wave canvas{display:block;width:100%;height:5.5rem}
+.ed .ed-wave i{position:absolute;top:0;bottom:0;width:2px;background:white;box-shadow:0 0 0 1px #081111}
+.ed [data-pauses] :focus-visible{outline:3px solid var(--ed-cut);outline-offset:3px}

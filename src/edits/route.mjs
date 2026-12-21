@@ -23,7 +23,7 @@ export async function serveRecordingEdit([,projectId,words,id,action],tools){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; media-src 'self'; connect-src 'self'");
     return page(response,render({project,pins,source,saved,previous,history,copies,decisions,shotCopy,latest:edits.list(projectId),
-      canRender:!!recordingEditor,canSpeak:!!recordingEditor?.transcribe,next:randomUUID()}));
+      canRender:!!recordingEditor,canListen:!!recordingEditor?.listen,canSpeak:!!recordingEditor?.transcribe,next:randomUUID()}));
   }
   if(request.method==='POST'){
     if(words){
@@ -42,6 +42,16 @@ export async function serveRecordingEdit([,projectId,words,id,action],tools){
       try{data=JSON.parse(fields.data)}catch{throw new StudioError('Review the edits and save again.')}
       const saved=edits.save(projectId,data);
       return request.headers.accept==='application/json'?json(201,{id:saved.id}):redirect(response,base+'/'+saved.id+'#print');
+    }
+    if(action==='listen'){
+      if(!recordingEditor?.listen)throw new StudioError('Enable local FFmpeg on this Studio host to hear a pause.',409);
+      const {stamp,at}=await formData(request,256,['stamp','at']);
+      if(!/^(?:0|[1-9]\d{0,5})$/u.test(at))throw new StudioError('Choose a pause from this edit.');
+      check();
+      const pcm=await recordingEditor.listen({edits,projectId,id,stamp,at:Number(at),check});
+      check();
+      return response.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':pcm.length,
+        'Cache-Control':'private, no-store'}).end(pcm);
     }
     if(action==='render'){
       const {stamp,review}=await formData(request,256,['stamp','review']);

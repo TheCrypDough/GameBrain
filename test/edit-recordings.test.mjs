@@ -344,11 +344,11 @@ test('a reviewed local edit opens a reusable cut and downloads exact verified or
 
 import { specialistConsultant } from '../src/specialist-roster.mjs';
 const browserPath=process.env.GAMEBRAIN_TEST_CHROMIUM;
-async function openBrowser(t,{origin,cookie}){
+async function openBrowser(t,{origin,cookie},hasTouch=false){
   const {chromium}=await import('playwright-core');
   const browser=await chromium.launch({executablePath:browserPath,chromiumSandbox:true});
   t.after(()=>browser.close());
-  const ui=await browser.newPage({viewport:{width:375,height:812}});
+  const ui=await browser.newPage({viewport:{width:375,height:812},hasTouch});
   ui.setDefaultTimeout(5000);
   const [name,value]=cookie.split('=');
   await ui.context().addCookies([{name,value,url:origin}]);
@@ -663,3 +663,109 @@ test('three short openings keep exact parentage. A creator verdict must point at
   assert.equal(edits.decisions(film,third.id).length,0);
   assert.equal(edits.decisions(film,changed.id).length,1);
 });
+
+const pausePlan=(main,extra={})=>request({id:randomUUID(),main,to:96,
+  words:readTimedText('0.5 1 Go.\n2.5 3.25 Wait.',24),...extra});
+
+test('listen to a verified local pause in the saved speech and music mix without printing or changing it',
+  {skip:!ffmpeg},async t=>{
+    const ctx=await serverFor(t,await sources(t));
+    const {main,screen,mic,bed,film,edits,store,home,other,send,root,scratchRoot}=ctx;
+    const saved=edits.save(film,pausePlan(main,{mic,micGain:82,bed,bedGain:100,bedOffset:-48}));
+    const path='/'+saved.id+'/listen',fields={stamp:saved.stamp,at:24};
+    assert.equal((await send(home+path,fields,false)).status,401);
+    assert.equal((await send(other+path,fields)).status,404);
+    assert.equal((await send(home+path,fields,true,'https://example.test')).status,403);
+    assert.equal((await send(home+path,{...fields,stamp:'another'})).status,409);
+    for(const at of [25,0,-1,1.5,'24s','0024']){
+      assert.equal((await send(home+path,{...fields,at})).status,400);
+    }
+    const response=await send(home+path,fields);
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('content-type'),/^application\/octet-stream/);
+    assert.match(response.headers.get('cache-control'),/no-store/);
+    const audio=Buffer.from(await response.arrayBuffer());
+    assert.equal(audio.byteLength,84*2000*4);
+    const energy=(time,hz)=>{
+      let x=0,y=0;
+      for(let i=0;i<4800;i++){
+        const angle=2*Math.PI*hz*i/48000;
+        const sample=audio.readInt16LE(4*(Math.round(time*48000)+i));
+        x+=sample*Math.cos(angle);y+=sample*Math.sin(angle);
+      }
+      return Math.hypot(x,y)/2400;
+    };
+    assert.ok(energy(.42,880)>700);
+    assert.ok(energy(.42,440)<10&&energy(.42,250)<10);
+    assert.ok(energy(2.32,250)>700&&energy(2.32,880)>700);
+    assert.equal(edits.open(film,saved.id).output,null);
+    assert.equal(edits.history(film,saved.id).length,1);
+    const silent=edits.save(film,pausePlan(screen));
+    assert.equal((await send(home+'/'+silent.id+'/listen',{stamp:silent.stamp,at:24})).status,409);
+    store.library.unpin(film,mic);
+    assert.equal((await send(home+path,fields)).status,409);
+    const m=edits.open(film,saved.id).sources.mic;
+    store.library.pin(film,m.asset_id,m.id);
+    await writeFile(join(root,mic),'changed audio');
+    assert.equal((await send(home+path,fields)).status,409);
+    assert.deepEqual(await readdir(scratchRoot),[]);
+  });
+
+test('pause comparison plays the local mix, lets the creator shorten or undo and refuses stale audio',
+  {skip:!browserPath||!ffmpeg,timeout:65000},async t=>{
+    const ctx=await serverFor(t,await sources(t)),{home,origin,main,edits,film}=ctx;
+    const {ui,by,errors,fit}=await openBrowser(t,ctx,true);
+    const saved=edits.save(film,pausePlan(main));
+    const path=origin+home+'/'+saved.id;
+    await ui.goto(path);
+    const el=k=>by('[data-pause-'+k+']');
+    await by('[data-pauses] summary').click();
+    await el('prepare').waitFor();
+    assert.match(await el('words').textContent(),/Go.*Wait/);
+    assert.ok(await el('apply').isDisabled());
+    await el('prepare').tap();
+    await el('original').waitFor();
+    await fit();
+    assert.equal(await el('wave').evaluate(e=>e.width>100),true);
+    assert.match(await el('status').textContent(),/peaks at .+ dBFS/);
+    assert.match(await el('times').textContent(),/1\.50.*0\.50/);
+    for(const key of ['original','short']){
+      await el(key).click();
+      await ui.waitForFunction(k=>document.querySelector('[data-pause-'+k+']').getAttribute('aria-pressed')==='true',key);
+      await el('stop').click();
+    }
+    await el('pace').selectOption('quick');
+    assert.match(await el('times').textContent(),/1\.50.*0\.25/);
+    await el('apply').click();
+    assert.match(await by('[data-changes]').textContent(),/Shorten a pause/);
+    assert.ok(await el('apply').isHidden()||await el('apply').isDisabled());
+    assert.equal(edits.open(film,saved.id).edit.length,96);
+    await by('[data-undo]').tap();
+    await el('prepare').waitFor();
+    assert.doesNotMatch(await by('[data-changes]').textContent(),/Shorten a pause/);
+    let received,go;
+    const requestSent=new Promise(r=>received=r),resume=new Promise(r=>go=r);
+    await ui.route('**/listen',async route=>{
+      const result=await route.fetch();received();await resume;
+      await route.fulfill({response:result}).catch(()=>{});
+    },{times:1});
+    await el('prepare').click();await requestSent;
+    await by('[name=micGain]').evaluate(e=>{e.value='90';e.dispatchEvent(new Event('input',{bubbles:true}))});
+    go();
+    await el('blocked').waitFor();
+    assert.ok(await el('original').isHidden());
+    assert.ok(await el('apply').isHidden()||await el('apply').isDisabled());
+    await by('[name=micGain]').evaluate(e=>{e.value='100';e.dispatchEvent(new Event('input',{bubbles:true}))});
+    await el('prepare').click();
+    await el('short').waitFor();
+    await el('pace').selectOption('quick');
+    await el('apply').tap();await by('[data-save]').tap();
+    await ui.waitForURL(u=>u.hash==='#print'&&!u.pathname.endsWith(saved.id));
+    const after=edits.open(film,new URL(ui.url()).pathname.split('/').at(-1));
+    assert.equal(after.parent,saved.id);
+    assert.deepEqual(after.edit.plan.ranges.map(r=>[r.kind,r.from,r.to]),[['cut',27,57]]);
+    assert.deepEqual(after.edit.kept.map(r=>r.text),['Go.','Wait.']);
+    assert.equal(after.edit.length,66);
+    assert.equal(after.output,null);
+    await fit();assert.deepEqual(errors,[]);
+  });
