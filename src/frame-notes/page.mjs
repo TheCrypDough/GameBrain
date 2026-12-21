@@ -11,7 +11,21 @@ function index(videos,base,e){
       `<h2>Bring in the first shot</h2><p>Pin an MP4 or WebM in this project. A gameplay capture, rehearsal or finished film all work.</p>
        <a class="button" href="/studio/library">Choose a video in Library</a>`}</div>`;
 }
-function transport(locked){
+function stillDialog(root){
+  return `<dialog class="fn-still" data-still-dialog aria-labelledby="fn-still-title">
+    <h2 id="fn-still-title" data-still-title tabindex="-1" autofocus>Cover still</h2>
+    <img data-still-image alt="Paused video without review marks" hidden>
+    <p data-still-info role="status"></p>
+    <p data-still-error role="alert"></p>
+    <div class="fn-line">
+      <button type="button" data-keep-still hidden>Save still</button>
+      <a class="button" data-compare-stills href="${root}/content/covers" hidden>Compare covers</a>
+      <a data-still-review href="${root}/art-direction" hidden>Review artwork</a>
+      ${button('close-still','Back to video')}
+    </div>
+  </dialog>`;
+}
+function transport(locked,canStill){
   return `<div class="fn-line fn-controls" data-transport>
     ${button('play','Play')}${button('back','−1','aria-label="Previous frame"')}${button('next','+1','aria-label="Next frame"')}
     <label class="fn-jump">Frame <input data-jump type="number" aria-label="Frame number" min="0" step="1" inputmode="numeric" value="0"></label>
@@ -22,6 +36,7 @@ function transport(locked){
     <canvas data-ticks height="10" aria-hidden="true"></canvas></div>
   <div class="fn-line fn-rate">${locked?'':`<label>Review fps <select data-rate>${rates.map(rate=>
     `<option value="${rate}">${Number(rate.toFixed(3))}</option>`).join('')}</select></label>`}
+    ${canStill?button('still','Try as cover','disabled aria-haspopup="dialog"'):''}
     <small data-clock></small><a data-return hidden></a></div>`;
 }
 function form(){
@@ -51,11 +66,13 @@ function review(view,base,root,e){
   const {file,pass,source,versions,clock}=view;
   const path=base+'/'+file.id;
   const archived=pass&&pass.id!==versions[0].id;
-  const info={path,clock,source,pass,digest:file.sha256,name:file.filename,webm:file.preview==='video/webm',archived:!!archived};
+  const canStill=view.canStill&&!archived;
+  const info={path,clock,source,pass,coverFrame:view.cover?.frame,digest:file.sha256,name:file.filename,webm:file.preview==='video/webm',archived:!!archived};
   return `<div data-frame-notes="${e(JSON.stringify(info))}">
     <div class="fn-line fn-top">
       <div><h1>Frame notes</h1><p>${e(file.title)} · ${e(file.label)}</p></div>
       <div class="fn-line">
+        ${view.cover?`<a data-cover-back href="${root}/content/covers/${view.cover.trial}">← Cover choice · Frame ${view.cover.frame}</a>`:''}
         <a href="${base}">Change video</a>
         ${pass?`<label>Review <select data-history>${versions.map(v=>`<option value="${v.id}"${v.id===pass.id?' selected':''}>Pass ${v.version}</option>`).join('')}</select></label>`:''}
       </div>
@@ -69,7 +86,7 @@ function review(view,base,root,e){
             <canvas data-draw ${archived?'':'tabindex="0"'} role="img" aria-label="${archived?'Review marks':'Draw on the paused frame'}" aria-describedby="fn-instructions"></canvas>
           </div>
         </div>
-        ${transport(clock)}
+        ${transport(clock,canStill)}
         <div class="fn-line fn-tools" data-tools ${archived?'hidden':''}>
           <label>Draw <select data-tool>${options(tools)}</select></label>
           ${button('undo','Undo mark')}
@@ -96,6 +113,7 @@ function review(view,base,root,e){
         ${exchange(pass)}
       </section>
     </div>
+    ${canStill?stillDialog(root):''}
     <noscript>Enable JavaScript to review the pinned movie.</noscript>
     <script type="module" src="/frame-notes/client.mjs"></script>
   </div>`;

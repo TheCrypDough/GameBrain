@@ -1,4 +1,5 @@
 import {categories,cleanPass} from './notes.mjs';
+import {coverStill} from './cover-still.mjs';
 import {transport} from './transport.mjs';
 import {drawing} from './draw.mjs';
 import {exchange,exportPass} from './exchange.mjs';
@@ -11,8 +12,9 @@ function start(root){
   const q=k=>root.querySelector('[data-'+k+']');
   const form=q('correction'),field=form?.elements.correction,topic=form?.elements.category;
   const link=/^#frame-(\d{1,8})$/.exec(location.hash);
-  const notes=pass?.notes??[],initial=link?notes.find(n=>n.frame===Number(link[1])):notes.find(n=>n.id===pass?.focus);
-  info.firstFrame=initial?.frame??(link?Number(link[1]):0);
+  const notes=pass?.notes??[];
+  const initial=info.coverFrame!==undefined?null:link?notes.find(n=>n.frame===Number(link[1])):notes.find(n=>n.id===pass?.focus);
+  info.firstFrame=info.coverFrame??initial?.frame??(link?Number(link[1]):0);
   const say=message=>{q('state').textContent=message;};
   const alert=message=>{
     root.querySelector('#fn-error').textContent=message;
@@ -26,7 +28,11 @@ function start(root){
     visible:()=>player.ready()&&(!selected||player.frame===selected.frame)&&(!preview||player.frame===preview.frame),
     change:()=>player.sync(),say,alert});
   const next=()=>player.ready()&&!busy&&!pad.active;
+  const canOpen=()=>next()&&!archived&&!dirty()&&!preview;
+  const still=q('still');
+  if(still)coverStill(q,info,player,canOpen);
   function update(){
+    if(still)still.disabled=!canOpen();
     const locked=dirty(),watching=!!selected||!!preview;
     pad.paint();
     if(form){

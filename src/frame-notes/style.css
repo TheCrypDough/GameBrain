@@ -84,3 +84,18 @@
 }
 @media(hover:hover){.fn .fn-index a:hover,.fn [data-list] button:hover{background:var(--fn-pick);text-decoration:underline}}
 @media(forced-colors:active){.fn :focus-visible,.fn [aria-current=true]{outline:2px solid Highlight}}
+.fn-still{inline-size:min(42rem,94vw);max-block-size:94dvh;padding:clamp(.9rem,3vw,1.4rem);overflow:auto;
+  border:1px solid var(--fn-edge);border-radius:12px;background:var(--ed-floor);color:var(--ed-ink)}
+.fn-still[open]{display:grid;gap:1rem}
+.fn-still::backdrop{background:#050710d9}
+.fn-still img{display:block;inline-size:100%;max-block-size:52dvh;object-fit:contain;background:#06080d}
+.fn .fn-still p{margin:0;color:var(--ed-muted)}
+.fn .fn-still [data-still-error]{color:var(--fn-gold)}
+.fn .fn-still p:empty{display:none}
+.fn .fn-still .button{background:var(--ed-mint);color:var(--ed-floor);padding:.64rem 1rem;border-radius:6px;font-weight:650}
+.fn-still [data-close-still]{margin-inline-start:auto}
+@media(max-width:32rem){
+  .fn .fn-rate [data-still]{margin-inline-start:auto}
+  .fn .fn-rate small{flex-basis:100%}
+  .fn-still .fn-line>*{flex:1 1 100%;justify-content:center}
+}

@@ -327,7 +327,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'covers/client.mjs','covers/model.mjs','covers/picture.mjs',
-  'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs',
+  'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs','frame-notes/cover-still.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/monitor.js','edits/pauses.mjs',
   'edits/listen.mjs','edits/listen-samples.mjs','shot-review/client.mjs',
   'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
@@ -389,7 +389,7 @@ const uuid = '[a-f0-9-]{36}';
 const cameraMoveRoute = new RegExp(`^/studio/projects/(${uuid})/content/moves(?:/(${uuid})(?:/(share|remove|reuse|pin|path[.]json))?)?$`);
 const shotReferenceRoute = new RegExp(`^/studio/projects/(${uuid})/content/references(?:/(${uuid})(?:/(review|withdraw|download))?)?$`);
 const coverTrialRoute = new RegExp(`^/studio/projects/(${uuid})/content/covers(?:/(${uuid}))?$`);
-const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}))?)?$`);
+const frameNoteRoute = new RegExp(`^/studio/projects/(${uuid})/content/frame-notes(?:/(${uuid})(?:/(${uuid}|still))?)?$`);
 const editRecordingRoute = new RegExp(`^/studio/projects/(${uuid})/content/recordings(?:/(?:(words)|(${uuid})(?:/(render|listen|package|cut|candidates|decide))?))?$`);
 const frameSheetRoute = new RegExp(`^/studio/projects/(${uuid})/content/frames(?:/(?:(sample|inspect|example[.]png)|(${uuid})(?:/(build|review|download|cut))?))?$`);
 const studioId = new RegExp(`^${uuid}$`);
@@ -2120,7 +2120,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const frameNoteMatch=path.match(frameNoteRoute);
         if(frameNoteMatch){
           back='/studio/projects/'+frameNoteMatch[1]+'/content/frame-notes';
-          return await serveFrameNotes(frameNoteMatch,{store,libraryFiles,request,response,query:url.searchParams,formData,page,
+          return await serveFrameNotes(frameNoteMatch,{store,libraryFiles,sheetWorker,request,response,query:url.searchParams,formData,page,
             render:frameNotesPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

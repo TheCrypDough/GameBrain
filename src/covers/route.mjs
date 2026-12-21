@@ -23,7 +23,9 @@ export async function serveCoverTrials([,p,id],tools){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; img-src 'self'");
     if(id)await verify(book.open(p,id).cards);
-    return page(response,render({project,trial:id?book.open(p,id):null,images:book.options(p),
+    const trial=id?book.open(p,id):null;
+    const from=trial&&store.frameNotes.chosenFrame(p,trial);
+    return page(response,render({project,trial,from,images:book.options(p),
       history:book.list(p),next:randomUUID()}));
   }
   if(request.method!=='POST'||id)throw new StudioError('Save the choice as a new comparison.',405);
