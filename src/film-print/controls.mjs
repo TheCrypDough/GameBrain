@@ -64,6 +64,7 @@ export function filmControls(lab,retry){
       button.onclick=()=>{
         output.pause();
         output.currentTime=Number(button.dataset.filmFrame)/24;
+        markShot();
       };
       button.disabled=false;
     }

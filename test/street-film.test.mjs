@@ -156,7 +156,10 @@ test('a phone sends a private street render to the host and reopens all 288 fram
   assert.equal(v.durationSeconds,12);
   assert.ok(await ui.evaluate(()=>document.body.scrollWidth<=innerWidth));
   await by('[data-film-frame="228"]').tap();
-  await ui.waitForFunction(()=>Math.abs(document.querySelector('[data-film-output] video').currentTime-9.5)<.02);
+  await ui.waitForFunction(()=>{
+    const movie=document.querySelector('[data-film-output] video');
+    return movie.paused&&!movie.seeking&&Math.abs(movie.currentTime-9.5)<.02;
+  });
   assert.equal(await by('[data-film-frame][aria-pressed=true]').getAttribute('data-film-frame'),'228');
   const file=await ui.request.get(origin+await by('[data-film-output] a[download], [data-film-output] a[href$="/download"]').first().getAttribute('href'));
   assert.equal(createHash('sha256').update(await file.body()).digest('hex'),movie.sha256);
