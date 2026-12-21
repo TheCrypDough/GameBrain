@@ -1,5 +1,6 @@
 import { StudioError } from './studio-fields.mjs';
 import { productionReview } from './production/review.mjs';
+import { frameReview } from './frame-notes/crew.mjs';
 import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
 import { beatReview } from './story-lab/review.mjs';
@@ -28,6 +29,7 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  notes:frameReview,
   walk:movieReview,
   angles:angleReview,
   viewpoint:newViewReview,

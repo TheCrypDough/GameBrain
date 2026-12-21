@@ -835,6 +835,18 @@ test('render a private location movie, review an exact frame and take control fr
     assert.ok(await q('film-ask').isEnabled()&&await q('to-frame').isEnabled());
     await q('prev-frame').tap();await waitFrame(1);
     await q('next-frame').tap();await waitFrame(2);
+    await q('frame-notes-link').tap();await page.waitForURL('**/content/frame-notes/*#frame-1');
+    await page.waitForFunction(()=>document.querySelector('[data-listen]')?.disabled===false);
+    assert.equal(await q('jump').inputValue(),'1');
+    assert.match(await q('clock').textContent(),/Render.*Frames 0–17/);
+    await q('seek').press('End');
+    await page.waitForFunction(()=>document.querySelector('[data-listen]')?.disabled===false);
+    assert.match(await q('return').getAttribute('href'),new RegExp('#film-'+item.id+'-17$'));
+    await q('return').tap();await waitFrame(18);
+    await q('frame-notes-link').tap();await page.waitForURL('**/content/frame-notes/*#frame-17');
+    await page.waitForFunction(()=>document.querySelector('[data-listen]')?.disabled===false);
+    await q('jump').fill('1');await q('jump').press('Enter');
+    await q('return').tap();await waitFrame(2);
     await q('film-topic').selectOption('sound');
     await q('film-ask').tap();await page.waitForURL('**/canvas?studioWork=walk.*');
     const draft=page.locator('[data-reference-crew]');

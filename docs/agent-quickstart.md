@@ -48,6 +48,8 @@ For a short ad, choose [**Make a launch clip**](first-release.md#make-a-launch-c
 
 To try a shorter cut, open **Edit recording** below that film. Save the edit and choose [**Review shots**](first-release.md#review-shots-in-a-recording). Compare the planned cuts with picture analysis. Try removing six frames before the reaction. Check the frames on the host, save the separate edit and render both. Replay A and B at the join. Which version gives you time to read the signal?
 
+Choose [**Draw a frame note**](first-release.md#frame-notes) on a render. Circle the moment that needs work, replay the cue and save a correction. Draft a question for Editing and Sound, then follow **Open the marked frame** back to that exact pass. Try the same steps on a pinned playtest in **Content Studio → Frame notes**.
+
 Open the address printed by Studio on this computer. Choose **Studio** and enter the key shown in that terminal. Leave the terminal running. Keep the key out of chat, screenshots and Git. A remote agent’s loopback address belongs to its own machine. Run the tour on the computer where you want to use it.
 
 | Try | What to do | What to look for |

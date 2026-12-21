@@ -40,6 +40,21 @@ In **Content Studio → Edit recordings**, use a film take, a gameplay capture o
 
 Set `GAMEBRAIN_LOCAL_FFMPEG=1` on the Studio host to enable rendering. Set `GAMEBRAIN_WHISPER_PYTHON` and `GAMEBRAIN_WHISPER_MODEL` to a compatible interpreter and local model directory for optional transcription. Source intervals and [FFmpeg timeline expressions](https://ffmpeg.org/ffmpeg-filters.html#Timeline-editing) use primary timestamps so a delayed second recording stays aligned. Run [the recording tests](../test/edit-recordings.test.mjs) with `GAMEBRAIN_TEST_FFMPEG=1` and `GAMEBRAIN_TEST_CHROMIUM` pointing to Chrome. Optional speech tests also take `GAMEBRAIN_TEST_WHISPER_PYTHON`, `GAMEBRAIN_TEST_WHISPER_MODEL` and a short spoken WAV at `GAMEBRAIN_TEST_WHISPER_AUDIO`. Schema 116 stores decisions and version links. Back up the database and managed Library together.
 
+### Frame notes
+
+Open **Content Studio → Frame notes** in a film or game and pick a pinned video. You can also choose **Draw a frame note** below a rendered recording or on a paused walkthrough.
+
+1. Pause at the change. Try **Replay cue** to hear a second either side and come back to this frame. Use **−1**, **+1** or the frame field to adjust. Frame notes start at 0. Film’s first picture is frame 1 on its display.
+2. Tap the picture for a point or drag a shape. With the picture focused, use the arrow keys and Enter to start and finish. Shift moves faster. Add a sentence about what to change and choose **Save note**. Each save keeps the previous pass. Choose **Edit note**, **Mark done** or **Reopen** as you work.
+3. For a rendered recording, follow **Source frame** to check the original moment. A cut removing frames 48 through 71 puts edit frame 80 on source frame 104. In a walkthrough, **Open frame in Film** takes you back to the matching picture and position.
+4. Use **Set as crew focus** if needed, then **Draft a crew question**. Check the Editor and Sound Effects Designer’s brief before you send it. The draft includes timing, topic, status and approximate area. The correction text, strokes and video stay private. Reopen the marked frame from Canvas.
+
+Recording and walkthrough renders supply their own clock. For other video, choose the review frame rate before saving. This is a time grid. Check variable-rate footage by eye and ear. A saved pass stays with this project, exact Library version and clock. A newer save in another window blocks overwriting it. Download the unsaved pass before reopening.
+
+**Exchange notes** downloads text or [Vibe Note v1](reference-study.md#editing-a-film-or-a-gameplay-capture) video JSON. The JSON contains all saved corrections, normalized marks, status and a video fingerprint. Review it before sharing. It omits the filename, footage and author. Preview incoming notes on the intended movie and tick only those you want. A different GameBrain fingerprint stops import. Check the version yourself if it is absent. Other cuts, conflicting IDs and invalid times stay out. Unsupported marks, quotes, reference images, style instructions and author details do not transfer. A pass holds up to 100 notes and 512 KiB of saved data.
+
+Director review still uses its original snapshot digest, revision, placement and frame offset. A Vibe file carries no Director placement. Never assign a note to a later use of the same shot by matching its time or title.
+
 ### Shot references
 
 Open **Content Studio → Shot references** in a film, video or game. Starting on a saved storyboard shot keeps its exact placement, including when the shot later moves. Starting from **Camera moves** also picks up that version’s pinned guide and Blender scene. Choosing a path in the editor sets the frame shape and timing.

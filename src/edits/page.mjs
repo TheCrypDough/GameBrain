@@ -54,7 +54,8 @@ function printReview(view,base,e) {
           ${view.shotCopy?`<button type="button" class="quiet" data-play-join="A" data-start="${view.shotCopy.from}" data-end="${view.shotCopy.to}">Replay A at join</button>
             <button type="button" class="quiet" data-play-join="B">Replay B at join</button>`:''}
           <span data-note role="status">Switch at the same source frame to compare.</span></div>`:''}
-      <p><a href="/studio/library/assets/${s.output.asset_id}#version-${s.output.id}">Open MP4 in Library</a>
+      <p><a href="${base.slice(0,-'/recordings'.length)}/frame-notes/${s.output.id}">Draw a frame note</a>
+        · <a href="/studio/library/assets/${s.output.asset_id}#version-${s.output.id}">Open MP4 in Library</a>
         · ${s.receipt.width} × ${s.receipt.height} · ${s.receipt.fps} fps · Stereo</p>`:''}
     ${preference(view,base,e)}
     <div id="shorts">

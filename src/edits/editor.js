@@ -302,5 +302,8 @@ function start(form){
   });
   window.addEventListener('pageshow',e=>{if(e.persisted){busy=false;form.inert=false;lockActions()}});
   form.hidden=false;
-  monitor.load();pasteWords();refresh();monitor.seek(num('from'));
+  monitor.load();pasteWords();refresh();
+  const target=parent&&/^#source-frame-(\d{1,6})$/u.exec(location.hash);
+  const frame=target?Number(target[1]):num('from');
+  monitor.seek(frame>=num('from')&&frame<num('to')?frame:num('from'));
 }

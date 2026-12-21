@@ -34,6 +34,7 @@ import { changeSchema } from './rooms/changes.mjs';
 import { viewCheckBook,viewCheckSchema } from './reconstruction/view-store.mjs';
 import { spanBook,spanSchema } from './survey/span-store.mjs';
 import { angleBook,angleSchema } from './survey/angle-store.mjs';
+import { frameNotebook,frameNoteSchema } from './frame-notes/store.mjs';
 import { movieStore,movieSchema } from './rooms/film-store.mjs';
 import { blockStore,blockSchema } from './blocks/store.mjs';
 import { markSchema } from './rooms/mark-store.mjs';
@@ -317,7 +318,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 152;
+export const studioSchemaVersion = 153;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -507,6 +508,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       // Width-only readers cannot reopen the new placement comparison records.
       if (version <= 150) db.exec('PRAGMA user_version = 151;');
       if (version <= 151) db.exec(viewCheckSchema);
+      if (version <= 152) db.exec(frameNoteSchema);
     });
   } catch (error) {
     db.close();
@@ -790,6 +792,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const rehearsalSaves = createRehearsalSaves(db, (...args) => missions.rehearsalReview(...args));
   const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);
   const library = createLibraryStore(db, write, project, revision, artDirection);
+  const roomMovies=movieStore(db,write,library);
   const reviewRounds=rounds(db,write,{project,workbench,comparisons,library});
   const streets=streetSets(db,write,project,insertRevision);
   const locations=scouts(db,write,project,library);
@@ -1303,7 +1306,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     scouts:locations,
     scoutFilms:scoutFilms(db,write,locations,library),
     blocks:blockStore(db,write,library),
-    roomMovies:movieStore(db,write,library),
+    roomMovies,
+    frameNotes:frameNotebook(db,write,library,roomMovies),
     angles:angleBook(db,write,library.places.rooms),
     spans:spanBook(db,write,library.places),
     viewChecks:viewCheckBook(db,write,library.places),
