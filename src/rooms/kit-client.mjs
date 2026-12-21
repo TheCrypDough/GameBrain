@@ -2,10 +2,12 @@ export function delivery($,path,save,state){
   const form=$('kit');
   if(!form)return ()=>{};
   const button=$('deliver'),status=$('kit-status'),photo=$('with-scan'),rights=$('rights'),credit=$('attribution');
-  let exporting=false,prior;
+  const partner=$('partner-credit');
+  let exporting=false,prior,paired=false;
   function consent(){
     $('model-terms').hidden=!photo.checked;
     rights.required=credit.required=photo.checked;
+    partner.required=photo.checked&&paired;
     if(!photo.checked)rights.checked=false;
   }
   const output=$('output');
@@ -13,10 +15,16 @@ export function delivery($,path,save,state){
   output.onchange=()=>{photo.checked=false;consent();status.textContent='';sync();};
   function sync(){
     const {plan,saved,saving,dirty,frames}=state();
-    if(prior!==plan.anchor?.digest){
+    const target=JSON.stringify(plan.anchor);
+    if(prior!==target){
+      paired=!!plan.anchor?.pair;
       photo.checked=false;
-      credit.value='';
-      prior=plan.anchor?.digest;
+      partner.value=credit.value='';
+      prior=target;
+      $('partner-line').hidden=!paired;
+      $('include-label').textContent=paired?'Include the two aligned photo models':'Include the aligned photo model';
+      $('credit-label').textContent=paired?'A · Credits and reuse terms':'Credits and reuse terms for this copy';
+      $('rights-text').textContent=paired?'I have permission to export both models.':'I have permission to export this model.';
       consent();
     }
     $('with-photo').hidden=!plan.anchor;
@@ -42,10 +50,11 @@ export function delivery($,path,save,state){
     const fields={quality:$('quality').value,time:$('sun').value,editor,scan:include?'include':'omit'};
     if(page)Object.assign(fields,{coast:$('coast').value,label:$('visit-label').value.trim()});
     if(include){
-      if(!plan.anchor||!rights.checked||!credit.value.trim()){
+      if(!plan.anchor||!rights.checked||!credit.value.trim()||paired&&!partner.value.trim()){
         status.textContent='Check the model permissions and include credits first.';return;
       }
       Object.assign(fields,{cleared:'yes',credit:credit.value.trim()});
+      if(paired)fields.partnerCredit=partner.value.trim();
     }
     const controls=[output,$('visit-label'),...[...form.elements].filter(v=>v.matches('input,textarea'))];
     exporting=true;sync();for(const v of controls)v.disabled=true;

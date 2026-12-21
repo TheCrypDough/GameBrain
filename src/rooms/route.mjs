@@ -1,7 +1,7 @@
 import { StudioError } from '../studio-fields.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|joins|change|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark))?)?)?$`);
+export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|joins|pair|change|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark))?)?)?$`);
 
 export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison,layoutExporter}){
   const project=store.project(p),rooms=store.library.places.rooms;
@@ -19,11 +19,30 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
   if(changeId&&id!=='change')throw new StudioError('Choose a saved layout.',404);
   const secure=()=>response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; img-src 'self'; connect-src 'self'; style-src-attr 'none'");
+  if(id==='pair'){
+    response.setHeader('Cache-Control','no-store');
+    if(request.method!=='POST')throw new StudioError('Choose two fitted layouts to combine.',405);
+    try{
+      if(!layoutExporter?.preview)throw new StudioError('Enable private Library previews on this host.',409);
+      const {anchor,intent}=await formData(request,41000,['anchor'],['intent']);
+      check();
+      if(intent!==undefined){
+        if(intent!=='check')throw new StudioError('Choose a doorway check.');
+        rooms.pair(p,key,JSON.parse(anchor));
+        return data({ready:true});
+      }
+      return await layoutExporter.preview({rooms,p,key,response,anchor:JSON.parse(anchor),check});
+    }catch(e){
+      if(e instanceof SyntaxError)return data({error:'Check the doorway references.'},400);
+      if(!(e instanceof StudioError)||response.headersSent||response.destroyed)throw e;
+      return data({error:e.message},e.status);
+    }
+  }
   if(id==='kit'){
     if(request.method!=='POST')throw new StudioError('Choose a saved version and export options.',405);
     try{
       if(!layoutExporter)throw new StudioError('Enable the private Library to export a layout.',409);
-      const fields=await formData(request,16384,['source','digest','editor','quality','time','scan'],['cleared','credit','label','coast']);
+      const fields=await formData(request,16384,['source','digest','editor','quality','time','scan'],['cleared','credit','partnerCredit','label','coast']);
       return await layoutExporter.download({store,p,key,response,fields,check});
     }catch(e){
       if(!(e instanceof StudioError)||response.headersSent||response.destroyed)throw e;

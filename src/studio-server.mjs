@@ -327,7 +327,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs','places/client.mjs',
   'steam-review/client.mjs','steam-review/files.mjs','steam-review/form.mjs',
-  ...['client','draft','frame','photo','plate','plot'].map(file=>'survey/'+file+'.mjs'),
+  ...['client','draft','frame','photo','plate','plot','passage'].map(file=>'survey/'+file+'.mjs'),
   ...['client','compare','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
   ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','kit-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',

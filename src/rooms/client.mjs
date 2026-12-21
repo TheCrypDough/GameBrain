@@ -170,6 +170,7 @@ function undo(from,to){
   remember(to);plan=from.pop();id=null;actor=start();tool='select';dots=[];hover=null;
   update();note(from===past?'Undone.':'Redone.');
 }
+$('unpair').onclick=()=>change(n=>{delete n.anchor.pair;},'Kept the geometry and A’s original model. Undo to restore both.');
 $('detach').onclick=()=>change(n=>{delete n.anchor;},'Detached photo view. Geometry and camera marks kept. Undo to restore.');
 $('undo').onclick=()=>undo(past,future);
 $('redo').onclick=()=>undo(future,past);
@@ -557,7 +558,7 @@ connectSpaces($,{
   apply(next){
     if(!replace(next,''))return;
     $('overlay').value='';lens=null;requested.delete('overlay');
-    $('backdrop').value='room';$('eye').checked=false;
+    $('backdrop').value=next.anchor?.pair?'photo':'room';$('eye').checked=false;
     switchMode('film');
     note('Draft crossing. Play the shot or take control. Undo restores the plan and its camera marks. Save to keep the new version.');
     $('view').scrollIntoView({block:'nearest'});

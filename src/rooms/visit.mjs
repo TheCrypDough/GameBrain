@@ -31,13 +31,18 @@ async function inputs(data,transferList){
 
 // One offline page. Ship only the geometry, editable viewing options and
 // requested display data. Never bundle the Studio database, URL or PLY.
-export async function packageVisit({plan,settings,scan,pin,credit,libraryFiles}){
+export async function packageVisit({plan,settings,scan,pin,raw:paired,credit,libraryFiles}){
   const {time,quality,coast,label}=settings;
   if(typeof label!=='string'||label.length>64||/[\x00-\x1f\x7f]/u.test(label))
     throw new StudioError('Give this walkthrough a title in up to 64 characters.');
   const data={plan:exportPlan(plan),time,quality,coast:coast===true,label:label.trim()||'Walkthrough'};
   const transfer=[];
-  if(pin){
+  if(paired){
+    if(pin||!scan?.kept||!credit||paired.length>64*1024*1024)throw failed();
+    const raw=new Uint8Array(paired);
+    Object.assign(data,{raw,scan,credit});
+    transfer.push(raw.buffer);
+  }else if(pin){
     if(!scan||!credit||pin.size>64*1024*1024||pin.sha256!==scan.sha256)throw failed();
     const raw=new Uint8Array(pin.size);
     let offset=0;

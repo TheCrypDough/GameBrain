@@ -5,6 +5,7 @@ import { layout } from './plan.mjs';
 import { changeBook } from './changes.mjs';
 import { markBook } from './mark-store.mjs';
 import { exportPlan } from './transfer.mjs';
+import { pairSource } from './pair-source.mjs';
 
 export const layoutSchema=`
   CREATE TABLE IF NOT EXISTS place_layout(
@@ -52,16 +53,23 @@ export function layoutBook(db,write,project,open,pictures,reconstruction){
   function partners(p){
     project(p);
     return db.prepare(`SELECT l.id,l.revision,json_extract(l.record,'$.name') AS name,
+        CASE WHEN json_type(l.record,'$.anchor')='object' AND json_type(l.record,'$.anchor.pair') IS NULL THEN 1 END AS model,
         CASE WHEN l.space='design' THEN 'Design' ELSE json_extract(s.record,'$.name') END AS place
       FROM place_layout l LEFT JOIN studio_place s ON s.id=l.space AND s.project_id=l.project_id
       WHERE l.project_id=? AND (l.space='design' OR s.id IS NOT NULL)
         AND EXISTS(SELECT 1 FROM json_each(l.record,'$.walls') w, json_each(w.value,'$.openings') o
-          WHERE json_extract(o.value,'$.kind')='door') ORDER BY l.rowid DESC LIMIT 100`).all(p);
+          WHERE json_extract(o.value,'$.kind')='door') ORDER BY l.rowid DESC LIMIT 100`).all(p).map(({model,...row})=>model?{...row,model:true}:row);
   }
-  function shapes(p,id){
+  function resolve(p,id){
     const row=db.prepare('SELECT space FROM place_layout WHERE project_id=? AND id=?').get(p,id);
     if(!row)throw new StudioError('Choose a saved layout in this project.',404);
-    return exportPlan(latest(p,row.space,id).plan);
+    return {space:row.space,plan:latest(p,row.space,id).plan};
+  }
+  function shapes(p,id){
+    return exportPlan(resolve(p,id).plan);
+  }
+  function pair(p,key,anchor){
+    return pairSource(p,key,anchor,{resolve,reconstruction});
   }
   function commit(p,key,parent,plan){
     const record=JSON.stringify(plan);
@@ -69,7 +77,8 @@ export function layoutBook(db,write,project,open,pictures,reconstruction){
     const before=latest(p,key);
     if(plan.sheet&&!sources(p,key).some(row=>row.version===plan.sheet.pin))
       throw new StudioError('Pin the original plan in this place again, or remove the tracing image.',409);
-    if(plan.anchor){
+    if(plan.anchor?.pair)pair(p,key,plan.anchor);
+    else if(plan.anchor){
       const record=reconstruction.get(p,key,plan.anchor.capture);
       try{fit(record,plan.anchor);}
       catch(e){throw new StudioError(e.message,409);}
@@ -86,5 +95,5 @@ export function layoutBook(db,write,project,open,pictures,reconstruction){
     return write(()=>commit(p,key,parent,plan));
   }
   const changes=changeBook(db,write,{latest,scope,commit});
-  return {latest,history,sources,save,scope,partners,shapes,changes,marks:markBook(db,write,changes)};
+  return {latest,history,sources,save,scope,partners,shapes,pair,changes,marks:markBook(db,write,changes)};
 }

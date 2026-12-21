@@ -87,6 +87,7 @@ function instructions({scan,checks,film,geometry,quality,light,stage},version){
   if(version)lines.push('','Open native/layout.blend in Blender '+version+' or a compatible version. The active camera includes the lens changes. Collision is in a hidden collection. The scene includes its textures.');
   if(scan)lines.push('','## Aligned photo model','',
     'See native/CREDITS.txt. native/view.ply contains the trained appearance. It can reveal faces, text and details around the subject. Inspect it privately.',
+    scan.kept?'The two measured models were rotated and cropped at one doorway. A contributes '+scan.kept[0]+' centres and B contributes '+scan.kept[1]+'. Both shape and directional colour are in layout axes. Check the seam. Wide splats and reflections can cross it.':
     scan.metric?'A supplied distance sets the scale. Check a second known distance before relying on it.':'Scale is estimated. Calibrate a known distance before relying on physical dimensions.',
     'The Godot project displays the geometry. The photo model needs a separate splat renderer. In Blender 5.3 the optional scene opens with the photo model visible. Switch the Geometry and Photo model collections to inspect each layer.',
     'The trained coordinates map to the layout by subtracting scan.origin, multiplying by scan.rows and scaling by scan.scale. Use the original PLY orientation for directional color.',

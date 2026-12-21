@@ -12,7 +12,7 @@ const options=Object.fromEntries(Object.entries(furniture).map(([k,[v]])=>[k,v])
 function connect(){
   const side=(letter,depth)=>`<div class="rm-join-side">
     <h3>${letter==='a'?'A · Here':'B · Add a space'}</h3>
-    ${letter==='a'?'<p data-here></p>':'<label>Layout<select data-other></select></label>'}
+    ${letter==='a'?'<p data-base-name></p>':'<label>Layout<select data-other></select></label>'}
     <label>Opening<select data-door-${letter}></select></label>
     <label>Keep the side<select data-side-${letter}></select></label>
     <label>Walk distance (m)<input type="number" inputmode="decimal" min="1" max="8" step=".1" data-depth-${letter} value="${depth}"></label>
@@ -36,7 +36,9 @@ function connect(){
         ${select('Route','direction',{intoA:'B → A',intoB:'A → B'})}
         <p data-join-trim></p><p data-join-warn></p>
         <output data-join-report role="status"></output>
-        <p>The draft replaces your start and camera marks. Only shapes come from B. Check scale and permissions before sharing.</p>
+        <p>The draft replaces your start and camera marks. B supplies shapes by default.</p>
+        <label class="rm-inline" data-join-models hidden><input type="checkbox" data-join-scan> Line up both photo models</label>
+        <p data-pair-hint hidden></p>
         <label class="rm-inline" data-ack-line hidden><input type="checkbox" data-join-ack> I reviewed what the draft omits</label>
         <button type="button" class="rm-main" data-use-join disabled>Try this crossing</button>
       </div>
@@ -145,11 +147,12 @@ function kit(canBlend){
       <div data-native>${canBlend?'<label class="rm-inline"><input type="checkbox" data-blend>Add an editable Blender scene</label>':
         '<p>For an additional .blend file, configure Blender on the Studio host.</p>'}</div>
       <div data-with-photo hidden>
-        <label class="rm-inline"><input type="checkbox" data-with-scan>Include the aligned photo model</label>
+        <label class="rm-inline"><input type="checkbox" data-with-scan><span data-include-label>Include the aligned photo model</span></label>
         <div data-model-terms hidden>
           <p>A model can reveal faces, signs and private spaces. <span data-scan-tool>Godot uses the geometry. Blender needs 5.3 for the splats.</span></p>
-          <label>Credits and reuse terms for this copy<textarea data-attribution rows="3" maxlength="1200" placeholder="Creator, source, licence and changes"></textarea></label>
-          <label class="rm-inline"><input type="checkbox" data-rights>I have permission to export this model.</label>
+          <label><span data-credit-label>Credits and reuse terms for this copy</span><textarea data-attribution rows="3" maxlength="1200" placeholder="Creator, source, licence and changes"></textarea></label>
+          <label data-partner-line hidden>B · Credits and reuse terms<textarea data-partner-credit rows="3" maxlength="1200" placeholder="Creator, source, licence and changes"></textarea></label>
+          <label class="rm-inline"><input type="checkbox" data-rights><span data-rights-text>I have permission to export this model.</span></label>
         </div>
       </div>
       <button type="submit" class="rm-main" data-deliver>Download engine kit</button>
@@ -180,7 +183,8 @@ export function roomContent({site,project,path,back,state,changes,blocks=[],canE
             <p data-capture-info></p>
             <p>Only drawn walls and objects stop you. Switch to Geometry to inspect the boundaries. Local east runs from A to B.</p>
             <div class="rm-row">
-              <a data-original>Source views</a><a data-measure>Recheck floor</a>
+              <a data-original>Source views</a>
+              <button type="button" data-unpair hidden>Keep only A’s model</button><a data-measure>Recheck floor</a>
               <button type="button" data-detach>Detach</button>
             </div>
           </div>

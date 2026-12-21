@@ -735,6 +735,8 @@ test('preview two private layouts on a phone, correct an invalid side, walk and 
     await q('link-tools').locator('summary').tap();
     await q('connect').tap();
     await fit();
+    assert.equal(await q('base-name').textContent(),'The Tide Room');
+    assert.equal(await q('here').textContent(),'Set start here');
     const dialog=q('connect-dialog');
     assert.ok(await dialog.evaluate(el=>el.clientWidth>=el.scrollWidth));
     await q('other').selectOption(other.id);

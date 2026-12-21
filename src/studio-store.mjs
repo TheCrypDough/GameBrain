@@ -313,7 +313,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 146;
+export const studioSchemaVersion = 147;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -495,6 +495,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 143) db.exec(markSchema);
       if (version <= 144) db.exec(blockSchema);
       if (version <= 145) db.exec(steamReviewSchema);
+      // Older layout readers would silently drop the second photo source.
+      if (version <= 146) db.exec('PRAGMA user_version = 147;');
     });
   } catch (error) {
     db.close();

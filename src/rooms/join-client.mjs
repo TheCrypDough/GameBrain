@@ -14,7 +14,19 @@ export function connectSpaces($,{path,current,apply,before}){
   const modal=$('connect-dialog'),result=$('join-report'),other=$('other');
   const preview=$('join-preview'),use=$('use-join'),ack=$('join-ack');
   const doorsFor=k=>$('door-'+k),sideFor=k=>$('side-'+k);
+  const combine=$('join-scan'),hint=$('pair-hint');
   let base,next,pair,load,list;
+  function models(){
+    const state=current(),b=other.selectedOptions[0]?.dataset.model==='yes';
+    const a=base?.anchor&&!base.anchor.pair;
+    const saved=state.saved&&JSON.stringify(state.saved.plan)===JSON.stringify(base);
+    $('join-models').hidden=!(a&&saved&&b);
+    if($('join-models').hidden)combine.checked=false;
+    hint.hidden=!a&&!b;
+    hint.textContent=!(a&&b)?'To line up photos, choose two original layouts fitted to different trained models.':
+      !saved?'Save A’s current plan first to use both photo models.':
+      'Use two measured floors. Matching keeps points on each chosen side, up to 120,000 total. Inspect gaps and reflections before exporting.';
+  }
 
   function clear(){
     use.disabled=true;pair=null;
@@ -67,7 +79,7 @@ export function connectSpaces($,{path,current,apply,before}){
     sides(k);
   }
   async function choose(){
-    clear();next=null;
+    clear();next=null;combine.checked=false;models();
     load?.abort();
     const controller=new AbortController();
     load=controller;
@@ -92,7 +104,7 @@ export function connectSpaces($,{path,current,apply,before}){
     before();
     base=state.plan;
     $('connect-info').textContent='';
-    $('here').textContent=base.name;
+    $('base-name').textContent=base.name;
     populate('a',base);
     if(state.selected&&doors(base).some(d=>d.id===state.selected)){doorsFor('a').value=state.selected;sides('a');}
     other.replaceChildren(new Option('Lantern court · practice','court'));
@@ -104,8 +116,11 @@ export function connectSpaces($,{path,current,apply,before}){
     try{
       const values=await selection(path+'/joins',controller.signal);
       if(list!==controller)return;
-      for(const v of values)if(v.id!==state.saved?.id)
-        other.add(new Option(v.place+' · '+v.name+' · v'+v.revision,v.id));
+      for(const v of values)if(v.id!==state.saved?.id){
+        const item=new Option(v.place+' · '+v.name+' · v'+v.revision+(v.model?' · Photo':''),v.id);
+        if(v.model)item.dataset.model='yes';
+        other.add(item);
+      }
     }catch{
       if(list===controller)$('join-warn').textContent='Saved layouts unavailable. The practice space still works.';
     }
@@ -123,13 +138,37 @@ export function connectSpaces($,{path,current,apply,before}){
   }
   $('direction').onchange=show;
   ack.onchange=()=>{use.disabled=!ack.checked||!pair?.review.pass;};
-  use.onclick=()=>{
-    const state=current();
-    if(!pair?.review.pass||!$('ack-line').hidden&&!ack.checked)return;
+  combine.onchange=show;
+  use.onclick=async()=>{
+    const state=current(),snapshot=pair;
+    if(use.disabled||!snapshot?.review.pass||!$('ack-line').hidden&&!ack.checked)return;
     if(state.plan!==base||state.saving){
       clear();result.textContent='The plan changed. Reopen the door match.';return;
     }
-    const plan=pair.plan;
+    let plan=snapshot.plan;
+    if(combine.checked&&!$('join-models').hidden){
+      const link={primary:state.saved.id,secondary:other.value,
+        doorA:doorsFor('a').selectedIndex,doorB:doorsFor('b').selectedIndex,
+        sideA:Number(sideFor('a').value),sideB:Number(sideFor('b').value)};
+      const anchor={...base.anchor,pair:link};
+      use.disabled=true;
+      const token=load;
+      try{
+        const response=await fetch(path+'/pair',{method:'POST',redirect:'error',signal:token.signal,
+          body:new URLSearchParams({anchor:JSON.stringify(anchor),intent:'check'})});
+        const data=await response.json();
+        if(!response.ok||!data.ready)throw Error(data.error||'Check both floor measurements.');
+        if(pair!==snapshot||token!==load||!combine.checked||!modal.open||current().plan!==base||
+          !$('ack-line').hidden&&!ack.checked)return;
+        plan={...plan,anchor};
+      }catch(e){
+        if(pair===snapshot&&load===token){
+          use.disabled=false;
+          $('join-warn').textContent=e.message+' Uncheck the photo models to bring only shapes from B.';
+        }
+        return;
+      }
+    }
     modal.close();
     apply(plan);
   };

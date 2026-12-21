@@ -114,18 +114,24 @@ function align(from,part,frame){
   };
 }
 
-export function joinSpaces(first,second,options){
-  const origin=layout(first),incoming=layout(second);
-  const a=doors(origin).find(v=>v.id===options.a),b=doors(incoming).find(v=>v.id===options.b);
+export function matchDoors(a,b,sideA,sideB){
   if(!a||!b)throw Error('Choose a door in each layout.');
-  const {sideA,sideB,depthA,depthB,intoA}=options;
-  if(![sideA,sideB].every(s=>s===1||s===-1)||typeof intoA!=='boolean')throw Error('Choose which sides to join.');
-  if(![depthA,depthB].every(v=>Number.isFinite(v)&&v>=1&&v<=8))throw Error('Choose 1 to 8 metres on each side.');
+  if(![sideA,sideB].every(s=>s===1||s===-1))throw Error('Choose which sides to join.');
   if(Math.abs(a.width-b.width)>.05+epsilon||Math.abs(a.height-b.height)>.05+epsilon)
     throw Error('Match the width and height of both doors to within 5 cm. Check the scale in each source.');
   const width=Math.min(a.width,b.width),height=Math.min(a.height,b.height);
   if(width<2*radius||height<body)throw Error('Choose two openings with enough width and headroom for the player.');
   const frame={from:b.center,to:a.center,turn:angle(a.angle-b.angle+(sideA===sideB?180:0))};
+  return {frame,width,height};
+}
+
+export function joinSpaces(first,second,options){
+  const origin=layout(first),incoming=layout(second);
+  const a=doors(origin).find(v=>v.id===options.a),b=doors(incoming).find(v=>v.id===options.b);
+  const {sideA,sideB,depthA,depthB,intoA}=options;
+  if(typeof intoA!=='boolean')throw Error('Choose a direction to walk.');
+  if(![depthA,depthB].every(v=>Number.isFinite(v)&&v>=1&&v<=8))throw Error('Choose 1 to 8 metres on each side.');
+  const {frame,width,height}=matchDoors(a,b,sideA,sideB);
   const A=half(origin,a,sideA),B=half(incoming,b,sideB);
   const extent=ends(a,b,frame);
   const replaced=b.wall.openings.length-1-extent.reduce((n,w)=>n+w.openings.length,0);

@@ -700,3 +700,183 @@ test('the one-file viewer strips calibration and private inputs and needs new pe
     store.library.unpin(p,record.capture);
     assert.equal((await request(url,withPhoto)).status,409);
   });
+
+async function pairedFixture(t){
+  const app=await trainedFixture(t);
+  const {request,api,p,base,place,book,record}=app;
+  const {empty,addOpening,addRoom}=await import('../src/rooms/plan.mjs');
+  const {joinSpaces}=await import('../src/rooms/join.mjs');
+  const {exportPlan}=await import('../src/rooms/transfer.mjs');
+  const second=await request(base+'/local',{name:'Private entrance'});
+  const path=second.headers.get('location'),key=path.split('/').at(-2);
+  await request(path+'/upload',group(6,'Private entrance'));
+  const order=api.pictures(p,key).map(({version,revision})=>({version,revision}));
+  const {capture}=await (await request(path+'/check',{cleared:'yes',fov:'90',baseline:'',order:JSON.stringify(order)})).json();
+  const select={cleared:'yes',digest:book.get(p,key,capture).digest,kind:'detail'};
+  const saved=await request(path+'/'+capture+'/train',select);
+  const donor=book.get(p,key,(await saved.json()).capture);
+  function room(source,back){
+    const plan=empty();
+    plan.anchor=ground(source);
+    plan.name=back?'Lobby':'Private entrance';
+    plan.start.north=back?4:-1;
+    addRoom(plan,[-4,2],[4,back?9:-6]);
+    Object.assign(addOpening(plan,back?'w1':'w3',4,'door'),{width:2,height:2.75});
+    return api.rooms.save(p,source.place,'',JSON.stringify(plan));
+  }
+  const a=room(record,true),b=room(donor,false);
+  const pair={primary:a.id,secondary:b.id,doorA:0,doorB:0,sideA:1,sideB:1};
+  const shot=joinSpaces(a.plan,exportPlan(b.plan),{a:'o1',b:'door-1',sideA:1,sideB:1,intoA:true,depthA:2.6,depthB:4.4});
+  assert.equal(shot.review.pass,true);
+  shot.plan.anchor.pair=pair;
+  return {...app,a,b,pair,plan:shot.plan,donor,key,where:base+'/'+place+'/layout'};
+}
+
+test('private passage binds both exact sources, scale and doors before save, preview and export',async t=>{
+  const {api,store,a,b,key,p,film,place,record,donor,request,send,where,cookie,plan,pair}=await pairedFixture(t);
+  const preview=where+'/pair',body={anchor:JSON.stringify(plan.anchor)};
+  assert.equal((await send(preview,body)).status,401);
+  assert.equal((await send(preview,body,cookie,'https://elsewhere.invalid')).status,403);
+  assert.equal((await request(preview)).status,405);
+  assert.equal((await request(preview.replace(p,film),body)).status,404);
+  assert.equal((await request(preview.replace(place,key),body)).status,409);
+  assert.equal((await request(preview,{anchor:'bad'})).status,400);
+  const tryAnchor=anchor=>request(preview,{anchor:JSON.stringify(anchor)});
+  assert.equal((await tryAnchor({...plan.anchor,span:4})).status,409);
+  for(const change of [{secondary:randomUUID()},{secondary:a.id},{doorA:4},{doorB:0.2},{sideB:4},{primary:b.id}]){
+    const anchor={...plan.anchor,pair:{...pair,...change}};
+    assert.ok(!(await tryAnchor(anchor)).ok);
+    assert.throws(()=>api.rooms.save(p,place,a.id,JSON.stringify({...plan,anchor})));
+  }
+  const updated=api.rooms.save(p,key,b.id,JSON.stringify({...b.plan,anchor:{...b.plan.anchor,span:null}}));
+  assert.equal((await tryAnchor({...plan.anchor,pair:{...pair,secondary:updated.id}})).status,409);
+  const r=await request(preview,body);
+  assert.equal(r.status,200,r.ok?'':await r.text());
+  assert.match(r.headers.get('cache-control'),/no-store/);
+  assert.equal(r.headers.get('x-count'),'120');
+  assert.equal(r.headers.get('x-first-count'),'80');
+  assert.equal((await r.arrayBuffer()).byteLength,120*14*4);
+  const saved=api.rooms.save(p,place,a.id,JSON.stringify(plan));
+  const url=where+'/kit',fields={source:saved.id,digest:saved.sha256,quality:'fast',time:'blue',editor:'kit',scan:'omit'};
+  const include={...fields,scan:'include',cleared:'yes',credit:'Original hall',partnerCredit:'Original court'};
+  for(const change of [{partnerCredit:''},{partnerCredit:'x'.repeat(1201)},{credit:''},{cleared:'no'},{scan:'omit'}])
+    assert.equal((await request(url,{...include,...change})).status,400);
+  const unbox=async data=>{
+    const response=await request(url,data);
+    assert.equal(response.status,200,response.ok?'':await response.text());
+    const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
+    const list={};
+    try{
+      for await(const entry of zip.eachEntry()){
+        const stream=await promisify(zip.openReadStream.bind(zip))(entry);
+        const parts=[];
+        for await(const chunk of stream)parts.push(chunk);
+        const bytes=Buffer.concat(parts);
+        for(const s of [a.id,b.id,key,place,donor.capture,donor.digest,record.capture,record.digest,'Private entrance'])
+          assert.ok(!bytes.includes(s),entry.fileName);
+        list[entry.fileName]=bytes;
+      }
+    }finally{zip.close();}
+    return list;
+  };
+  const files=await unbox(include),scan=JSON.parse(files['layout.json']).scan;
+  assert.deepEqual(scan.kept,[80,40]);assert.equal(scan.sha256,hashes(files['native/view.ply']));
+  assert.equal(decode(files['native/view.ply'],'v.ply').count,120);
+  assert.match(files['native/CREDITS.txt'].toString(),/Original hall\nB · Original court/);
+  assert.equal(api.rooms.latest(p,key).id,updated.id);
+  store.library.unpin(p,donor.capture);
+  assert.equal((await request(url,include)).status,409);
+  assert.equal((await request(preview,body)).status,409);
+  assert.equal((await unbox(fields))['native/view.ply'],undefined);
+  store.library.pin(p,donor.pin.asset_id,donor.capture);
+  assert.equal((await request(preview,body)).status,200);
+  store.library.unpin(p,record.capture);
+  assert.equal((await request(url,include)).status,409);
+});
+
+test('two fitted photo models join by request on a phone, can be removed and need fresh permissions to leave Studio',
+ {skip:!chrome,timeout:85000},async t=>{
+  const app=await pairedFixture(t),{page,fit,faults}=await display(t,app);
+  const {origin,where,b,record,donor,p,place,api,dir}=app;
+  const q=k=>page.locator('[data-rooms] [data-'+k+']');
+  await page.goto(origin+where);
+  await q('link-tools').locator('summary').tap();await q('connect').tap();
+  assert.ok(await q('join-scan').isHidden());
+  await q('other').selectOption(b.id);
+  await q('join-report').getByText(/144 clear/).waitFor();
+  assert.ok(!await q('join-scan').isChecked());
+  await q('join-scan').check();await fit();
+  await q('use-join').tap();await q('plate').waitFor();
+  await q('capture-info').getByText(/B · 40/).waitFor();await fit();
+  await q('engine').locator('summary').tap();
+  await q('with-scan').check();
+  await q('attribution').fill('Hall');await q('partner-credit').fill('Court');await q('rights').check();
+  await q('unpair').tap();
+  assert.ok(!await q('with-scan').isChecked());
+  assert.equal(await q('partner-credit').inputValue(),'');
+  await q('undo').tap();await q('capture-info').getByText(/B · 40/).waitFor();
+  assert.ok(!await q('rights').isChecked());
+  await q('save').tap();await q('revision').getByText('v2',{exact:true}).waitFor();
+  assert.deepEqual(api.rooms.latest(p,place).plan.anchor.pair,app.pair);
+  await page.reload();await q('mode="film"').tap();
+  await q('capture-info').getByText(/B · 40/).waitFor();
+  await q('seek').fill('87');await q('take').tap();
+  await q('engine').locator('summary').tap();
+  await q('output').selectOption('page');
+  await q('with-scan').check();await q('attribution').fill('Hall');await q('rights').check();
+  assert.ok(!await q('kit').evaluate(v=>v.checkValidity()));
+  await q('partner-credit').fill('Court');
+  const task=page.waitForEvent('download');
+  await q('deliver').tap();
+  const file=join(dir,'joined.html');
+  await (await task).saveAs(file);
+  const bytes=await readFile(file);
+  for(const s of [app.a.id,b.id,donor.digest,donor.capture,record.capture,record.digest,place,app.key])
+    assert.equal(bytes.includes(s),false);
+  await fit();assert.deepEqual(faults,[]);
+  const offline=await page.context().browser().newPage({viewport:{width:375,height:812},offline:true,isMobile:true,hasTouch:true});
+  offline.on('request',r=>{if(!r.url().startsWith('file:'))faults.push(r.url());});
+  offline.on('pageerror',e=>faults.push(e.message));
+  await offline.goto((await import('node:url')).pathToFileURL(file).href);
+  await offline.selectOption('#layer','photo');
+  await offline.locator('#photo').waitFor();
+  await offline.locator('#info').tap();
+  const text=await offline.locator('#notes').innerText();
+  assert.ok(text.includes('Hall')&&text.includes('Court'));
+  await offline.close();
+  assert.deepEqual(faults,[]);
+});
+
+test('schema 146 surveys upgrade intact, then both measured sources and the derived view survive a relocated restore',async t=>{
+  const {renderPair}=await import('../src/rooms/pair-render.mjs');
+  const {home,dir,folder,p,place,key,a,b,plan,request,where}=await pairedFixture(t);
+  const from=join(dir,'previous'),restored=join(dir,'first');
+  await backupStudio(home,from);
+  await restoreStudioBackup(from,restored);
+  const dbPath=join(restored,'studio.sqlite'),old=new DatabaseSync(dbPath);
+  old.exec('PRAGMA user_version=146');old.close();
+  const upgraded=openStudio(dbPath);
+  let view;
+  try{
+    const rooms=upgraded.library.places.rooms;
+    assert.deepEqual(rooms.latest(p,place),a);assert.deepEqual(rooms.latest(p,key),b);
+    view=rooms.save(p,place,a.id,JSON.stringify(plan));
+  }finally{upgraded.close();}
+  const result=await request(where+'/pair',{anchor:JSON.stringify(plan.anchor)});
+  assert.ok(result.ok);
+  const first=Buffer.from(await result.arrayBuffer());
+  const next=join(dir,'paired'),later=join(dir,'moved');
+  const backup=await backupStudio(restored,next);
+  assert.ok(backup.schema>=147);
+  await restoreStudioBackup(next,later);
+  const final=openStudio(join(later,'studio.sqlite'));
+  try{
+    const files=createLibraryFiles({storageDirectory:join(later,'library')});
+    assert.notEqual(folder,join(later,'library'));
+    const rooms=final.library.places.rooms;
+    const head=rooms.latest(p,place);
+    assert.deepEqual(head,view);assert.deepEqual(rooms.latest(p,key),b);
+    const fresh=await renderPair(rooms.pair(p,place,head.plan.anchor),files,true,()=>{});
+    assert.ok(Buffer.from(fresh.points.buffer).equals(first));
+  }finally{final.close();}
+});
