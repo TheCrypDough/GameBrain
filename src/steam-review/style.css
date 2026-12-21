@@ -1,0 +1,40 @@
+.steam-review{max-width:1100px;margin:auto;overflow-wrap:anywhere}
+.steam-review [hidden]{display:none!important}
+.steam-review .sr-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,30%);gap:clamp(18px,5vw,72px);align-items:start}
+.steam-review :is(.sr-main>div,.sr-main>aside,[data-pane],fieldset,form,label,section,select,input,textarea){min-width:0;max-width:100%}
+.steam-review fieldset,.steam-review .sr-main>aside{background:var(--panel);border:1px solid var(--rule);border-radius:14px;padding:18px}
+.steam-review .sr-main>aside,.steam-review form,.steam-review fieldset,.steam-review [data-pane],.steam-review [data-review-snapshot],.steam-review [data-items]{display:grid;gap:16px}
+.steam-review :is(h2,h3,h4,p,ul,fieldset,form){margin:0}
+.steam-review h2{font-size:clamp(1.35rem,3vw,2rem);line-height:1.15;letter-spacing:-.025em}
+.steam-review :is(p,ul,output,time){color:var(--muted)}
+.steam-review :is(legend,summary,a[aria-current]){color:var(--accent)}
+.steam-review aside,.steam-review [data-review-snapshot]{font-size:.96rem}
+.steam-review .sr-tabs{display:flex;gap:4px;padding:4px;margin:0 0 20px;background:var(--panel);border-radius:12px}
+.steam-review .sr-tabs button{flex:1;color:var(--muted);background:none;padding:10px 6px;min-height:44px;border:none;border-radius:9px}
+.steam-review .sr-tabs [aria-pressed=true]{color:var(--ink);background:#3f433c}
+.steam-review .sr-tabs button:disabled{opacity:.6}
+.steam-review .sr-links,.steam-review .sr-row{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.steam-review .sr-row{justify-content:space-between}
+.steam-review .sr-pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.steam-review output:empty,.steam-review [data-items]:empty{display:none}
+.steam-review label{display:grid;gap:6px;margin:0}
+.steam-review :is(button,input,select){min-height:44px}
+.steam-review :is(select,input,textarea){width:100%;font-size:1rem}
+.steam-review fieldset :is(input,select,textarea){background:var(--canvas)}
+.steam-review :is(pre,output){white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;display:block}
+.steam-review pre{max-height:320px;overflow:auto;padding:12px;font: .86rem/1.55 var(--mono);background:var(--panel)}
+.steam-review details{padding:12px 0;border-block-start:1px solid var(--rule)}
+.steam-review details[open]>:not(summary){margin:12px 0 0}
+.steam-review li+li{margin-top:5px}
+.steam-review [data-status]{color:var(--accent)}
+@media(max-width:795px){
+  .steam-review .sr-main{grid-template-columns:minmax(0,1fr)}
+  .steam-review fieldset{padding:12px}
+  .steam-review .sr-tabs button{font-size:.88rem;padding:8px 3px}
+  .steam-review .sr-tabs{gap:1px}
+}
+@media(max-width:465px){.steam-review .sr-pairs{grid-template-columns:minmax(0,1fr)}}
+
+.steam-review .sr-hint{border-inline-start:3px solid var(--accent);padding:10px 16px;display:grid;gap:10px;justify-items:start}
+.steam-review .sr-hint h3{font-size:.94rem;color:var(--accent)}
+@media(min-width:400px) and (min-height:300px){.steam-review .sr-picker-tip{display:none}}

@@ -729,3 +729,7 @@ A separate editable cutaway of one saved Layout. It rounds solids onto a bounded
 **Block take**
 
 A private snapshot of a block set under one saved layout revision. It keeps the edited blocks, cell size, starting orbit, light, score choice and optional browser frame intervals. The Studio derives the counts and statistics again. Measurements are observations from a device. A question can refer back to the exact take. A verified MP4 belongs to that take and has its own pin in the Library. Later edits and measurements use another take.
+
+**Steam review**
+
+One private version of the creator’s store promise, content inventory, proposed AI disclosures and optional depot selection. Studio matches reviewed file metadata and installation evidence for that selection. Playtest observations append to one version. The demo comparison checks visible files, with packed content left for separate inspection. Neither the record nor a test observation changes publication state.

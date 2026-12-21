@@ -66,6 +66,11 @@
   const settings = ['Find a working client', 'Open Providers & models from the project team. Check ChatGPT through Codex, Claude through Claude Code or Google through Antigravity. Refresh after signing in on the host. A listed model still needs a successful reply.', '.provider-strip, a[href$="/providers"], a[href$="/team"]'];
   const scope = ['Choose one owner', 'Give one person the decision and a second person the test. Name the revision, what must stay the same and when to stop. Check whether dispatch is held.', '#scope, #organization, a[href$="/team"], a[href$="/missions"]'];
 
+  if (find('[data-steam-review]')) add('Rehearse a Steam release', [
+    ['Choose a promise', 'Write down one feeling and three connected actions. Compare your description to the first thing another player does.', '[data-step="idea"]'],
+    ['Check the player’s experience', 'Separate development tools, player content made ahead of time and generation during play. Include translations. Review each source and safeguard.', '[data-step="inventory"]'],
+    ['Limit the demo', 'Select a build and write the intended paths before comparing them. A file can hide an entire chapter inside it. Inspect the export too.', '[data-step="target"]'],
+    ['Check the delivery', 'Save a review, then compare an installed copy using the SteamPipe kit. Save again to link a matching result. Log a clean launch separately from the update test.', '[data-step="record"], [data-commit], [data-review-snapshot]']]);
   if (find('.tour-intro')) add('Try the studio', [
     ['Take the controls', 'Watch the ferry scene once. Then choose Watch & play and wait past the second bell. Notice when the timing becomes your decision.', '.tour-intro a[href="/studio/second-bell"]'],
     ['Change a game', 'Steer to the nearest raft. In Test and edit rescue, move just that raft. Play it again and check if you spot the crew sooner.', '.tour-intro form[action$="/rescue"] button'],

@@ -5,6 +5,7 @@ import { auditionReview } from './auditions/review.mjs';
 import { beatReview } from './story-lab/review.mjs';
 import { harborReview } from './harbor/review.mjs';
 import { blockReview } from './blocks/review.mjs';
+import { steamReview } from './steam-review/crew.mjs';
 import { layoutReview,markupReview } from './rooms/review.mjs';
 import { sheetReview } from './frames/review.mjs';
 
@@ -24,6 +25,7 @@ export const creativeReviewSchema=`
 
 const types={
   blocks:blockReview,
+  steam:steamReview,
   layout:layoutReview,
   markup:markupReview,
   splat:{

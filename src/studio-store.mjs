@@ -94,6 +94,7 @@ import { checkFilmTime, filmFeedbackSchema, filmPreview } from './film-feedback.
 import { createPortableResultStore } from './portable-engine.mjs';
 import { createNpcStore, npcPreviewSchema } from './npc-preview.mjs';
 import { createSteamInstallStore, steamInstallSchema } from './steam-install-store.mjs';
+import { steamReviewBook,steamReviewSchema } from './steam-review/store.mjs';
 import { comparisonSchema, createComparisonStore } from './revision-comparison.mjs';
 import { firstPlaySchema } from './first-play.mjs';
 import { createReturnFeedback, returnFeedbackSchema } from './return-feedback.mjs';
@@ -312,7 +313,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 145;
+export const studioSchemaVersion = 146;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -493,6 +494,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 142) db.exec(reconstructionSchema);
       if (version <= 143) db.exec(markSchema);
       if (version <= 144) db.exec(blockSchema);
+      if (version <= 145) db.exec(steamReviewSchema);
     });
   } catch (error) {
     db.close();
@@ -789,6 +791,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const teaserKits = createTeaserKits(db, write, content);
   const marketing = createMarketingStore(db, write, project, revision, browserQa, releaseCovers, launchDestinations, workbench, teaserKits);
   const steamCampaigns = createSteamCampaignStore(db, write);
+  const steamInstalls = createSteamInstallStore(db, write, project);
   const audience = createAudienceStore(db, write, project, release, steamCampaigns);
   const launchPlan = createLaunchPlanStore(db, write, project, release,
     (projectId, revisionId) => marketing.kitVersions(projectId, revisionId, releaseCovers.get(revisionId)), audience);
@@ -1083,7 +1086,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     steamCampaigns,
     launchPlan,
     announcements,
-    steamInstalls: createSteamInstallStore(db, write, project),
+    steamInstalls,
+    steamReviews: steamReviewBook(db,write,project,steamInstalls),
     community: createCommunityStore(db, write, release),
     feedbackFollowups,
     moderation: createModerationStore(db, write, release),

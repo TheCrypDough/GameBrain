@@ -228,6 +228,83 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
   assert.match(receipt, /2 reviewed files matched[\s\S]*18446744073709551614/u);
   assert.doesNotMatch(receipt, /fixture-owner|appmanifest_1000/u);
   assert.deepEqual(store.steamInstalls.list(otherProject), []);
+  const editor=steam+'/review',book=store.steamReviews;
+  const trial={kind:'demo',items:[{name:'Text',mode:'authored',origin:'Writing',rights:'License',feature:'Opening'}],
+    appId:check.appId,depotId:check.depotId,buildId:check.buildId,branch:check.branch,manifest:depotManifest,
+    packageId:'3001',revision:linuxRevision,allow:'game\ndata/chapter one.pck',exclude:'Chapter two'};
+  const postReview=(record,parent='')=>send(editor,{record:JSON.stringify(record),parent});
+  assert.equal((await postReview({...trial,revision:foreign})).status,409);
+  let parent='';
+  for(const change of [{branch:'public'},{manifest:'1'},{depotId:'1005'},{buildId:'1010'},{appId:'999'}]){
+    const {id}=await (await postReview({...trial,...change},parent)).json();
+    assert.equal(book.open(projectId,id).currentInstall,false);
+    parent=id;
+  }
+  const {id:reviewId}=await (await postReview(trial,parent)).json();
+  const saved=book.open(projectId,reviewId);
+  assert.equal(saved.currentInstall,true);
+  assert.equal(saved.proof.info.launcher,'game');
+  assert.deepEqual(saved.demo.missing,[]);
+  assert.deepEqual(saved.demo.unplanned,[]);
+  assert.equal(saved.demo.packs.length,1);
+  assert.equal(saved.proof.install.files,2);
+  assert.doesNotMatch(JSON.stringify(saved),/fixture-owner|appmanifest_1000/);
+  const session=editor+'/'+reviewId+'/observe';
+  const data={stamp:saved.digest,prior:'0',record:JSON.stringify({type:'clean',outcome:'blocked',note:'A fresh client is required.'})};
+  assert.equal((await send(session,data,false)).status,401);
+  assert.equal((await send(session,{...data,stamp:'old'})).status,409);
+  assert.equal((await send(session,data)).status,200);
+  assert.equal((await send(session,data)).status,200);
+  assert.equal((await send(session,{...data,record:JSON.stringify({type:'clean',outcome:'pass',note:'stale'})})).status,409);
+  assert.equal(book.open(projectId,reviewId).notes.length,1);
+  if(process.env.GAMEBRAIN_TEST_CHROMIUM){
+    const {chromium}=await import('playwright-core');
+    const b=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+    try{
+      const ui=await b.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+      ui.setDefaultTimeout(8000);
+      const [name,value]=cookie.split('=');
+      await ui.context().addCookies([{name,value,url:origin}]);
+      await ui.goto(origin+editor+'/'+reviewId);
+      const extra=join(installed,'data','Chapter two.pck');
+      await writeFile(extra,'Later story');
+      await ui.locator('[data-audit] summary').tap();
+      assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      // Chromium 159 on Linux suppresses the folder chooser under 400 × 300.
+      await ui.setViewportSize({width:430,height:812});
+      await ui.locator('[data-folder]').setInputFiles(installed);
+      await ui.setViewportSize({width:375,height:812});
+      const result=ui.locator('[data-audit-result]');
+      await result.getByText(/Chapter two/).waitFor();
+      assert.match(await result.innerText(),/2 of 2 reviewed file hashes match[\s\S]*extra \(1\)/);
+      await rm(extra);
+      const log=ui.locator('[data-session]');
+      await log.locator('[name=note]').fill('Temporary observation');
+      assert.ok(await ui.locator('[data-step="idea"]').isDisabled());
+      await log.getByRole('button',{name:'Clear entry'}).tap();
+      assert.equal(await log.locator('[name=note]').inputValue(),'');
+      assert.ok(await ui.locator('[data-step="idea"]').isEnabled());
+      await log.locator('[name=type]').selectOption('promise');
+      await log.locator('[name=outcome]').selectOption('fail');
+      await log.locator('[name=note]').fill('Controller prompt missing.');
+      await log.getByRole('button',{name:'Record observation'}).tap();
+      await ui.getByText(/Test the store promise · fail/).first().waitFor();
+      assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      assert.equal(book.open(projectId,reviewId).notes.length,2);
+    }finally{await b.close();}
+  }
+  store.steamInstalls.save(projectId,linuxRevision,{...check,platform:'linux',files:2,depotManifest,checkedAt:'2026-11-08T12:00:00.000Z'});
+  assert.equal(book.open(projectId,reviewId).currentInstall,false);
+  assert.equal((await send(session,data)).status,409);
+  const refreshed=await (await postReview(trial,reviewId)).json();
+  assert.notEqual(refreshed.id,reviewId);
+  assert.equal(book.open(projectId,refreshed.id).notes.length,0);
+  assert.equal(book.open(projectId,refreshed.id).currentInstall,true);
+  store.steamInstalls.save(projectId,linuxRevision,{...check,branch:'new-beta',platform:'linux',files:2,depotManifest,
+    checkedAt:'2026-11-09T12:00:00.000Z'});
+  assert.equal(book.open(projectId,refreshed.id).currentInstall,false);
+  const windowsStudy=book.save(projectId,refreshed.id,{...trial,revision:windowsRevision});
+  assert.ok(book.open(projectId,windowsStudy).available);
   assert.equal(store.catalog().length, 0);
 
   const linuxFile = join(linuxFolder, 'data', 'chapter one.pck');
@@ -252,6 +329,11 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
   store.moderation.decide(report.id, { action: 'hold', note: 'Rights review pending.' });
   assert.equal((await send(steam, singleRequest)).status, 409);
   assert.doesNotMatch(await (await send(steam)).text(), /Windows accepted candidate/u);
+  const held=book.open(projectId,windowsStudy);
+  assert.equal(held.available,false);
+  assert.deepEqual(held.files,[]);
+  assert.equal(held.demo,null);
+  assert.throws(()=>book.save(projectId,windowsStudy,{...trial,revision:windowsRevision}));
 });
 
 test('aborts the ZIP if an approved asset changes while streaming', async () => {
