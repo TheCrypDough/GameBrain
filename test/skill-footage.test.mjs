@@ -174,3 +174,53 @@ test('a frame lock stays exact at both edges and under one-based numbering',()=>
     }
   }
 });
+
+test('a cue interval can start from the creator’s evidence, never an earlier suggestion',()=>{
+  const role='editor',q='How do I check the timing of the answer?';
+  const rule={title:'Reply',outcome:'accepted',direction:'Answer two frames after the clap.',rationale:'Keep the echo.'};
+  const decide=opts=>footageReview(role,q,{decisions:[rule],...opts});
+  const only=decide({history:[{question:'When should it sound?',reply:'The clap starts on frame 0.'}]});
+  assert.ok(only.check('Start it on frame 2.'));
+  assert.ok(only.check('Check frames 0 and 2.'));
+  assert.ok(only.check('Frame #0 is where the clap starts.'));
+  assert.ok(only.check('It should sound at frame two.'));
+  assert.ok(only.check('The sound starts at 00:00:00:02.'));
+  assert.equal(only.check('Listen for it two frames after the clap.'),undefined);
+  assert.equal(only.check('Use a 2-frame delay. Step through one frame at a time.'),undefined);
+  assert.equal(only.check('Read the waveform. Check the picture frame by frame.'),undefined);
+  for(const opts of [{brief:'The clap is at frame 17.'},{history:[{question:'It hits at frame #17.'}]},
+     {guides:[{text:'The clap lands on frame seventeen.'}]},{decisions:[{...rule,rationale:'Clap at frame 17.'}]}]){
+    assert.equal(decide(opts).check('Aim for frame 19.'),undefined);
+  }
+  assert.ok(decide({decisions:[rule,{...rule,direction:'Use frame 6.',outcome:'rejected'}]}).check('Use frame 6.'));
+  assert.equal(decide({decisions:[{...rule,outcome:'rejected'}]}),undefined);
+  assert.equal(decide({decisions:[{...rule,direction:'Keep the door visible.'}]}),undefined);
+  for(const other of ['Show a hypothetical timing example.', 'Compare the timing of two placements.',
+    'What music should I use?', 'Show the sync of both versions.', 'Explain a network delay.']){
+    assert.equal(footageReview(role,other,{decisions:[rule]}),undefined);
+  }
+});
+
+test('on an explicit timing check the specialist picks how to measure, Studio keeps the direction',()=>{
+  const rule={title:'Footfall',outcome:'accepted',direction:'Start the creak three frames after the latch moves.',rationale:'Pause.'};
+  const q='Give me the approved frame count and a quick way to check the timing.';
+  const review=(query=q,extra={})=>footageReview('editor',query,{decisions:[rule],...extra});
+  const check=review();
+  for(const method of ['markers','step']){
+    const reply=check.read(JSON.stringify({method}));
+    assert.ok(reply.startsWith(rule.direction));
+    assert.match(reply,/waveform/);
+    assert.match(reply,/picture|visible/);
+    assert.match(reply,method==='markers'?/mark/i:/step/i);
+  }
+  assert.equal(check.read('{"method":"invent"}'),undefined);
+  assert.equal(check.read('{"method":"markers","direction":"Move the picture"}'),undefined);
+  for(const r of [review(q,{limit:9}),review(q,{decisions:[rule,{...rule,title:'Door'}]}),
+      review('Suggest a new delay and a quick check.'),review('Explain the approved timing and how to check it in French.'),
+      review('Our picture starts on frame 108. Give the approved delay and a quick check.'),
+      review('Use only the waveform to check the approved delay. The clock has no picture.'),
+      review('Give a way to check the approved delay without using markers.'),
+      review('Give me the approved frame count and a quick way to check a different cue.')]){
+    assert.equal(r?.format,undefined);
+  }
+});

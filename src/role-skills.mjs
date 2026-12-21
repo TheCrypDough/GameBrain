@@ -131,7 +131,7 @@ export function reviewSkillAdvice(pin, roleId) {
   return method ? ' ' + method : '';
 }
 
-export function skillAdvice(pin, roleId, detailed = false, fixedCues = false, question = '') {
+export function skillAdvice(pin, roleId, detailed = false, fixedCues = false, question = '', craftMethod) {
   const skill = assignedSkill(pin, roleId);
   if (!skill) return '';
   // Keep fictional examples, suggested recipients and third-party manuals out
@@ -141,7 +141,7 @@ export function skillAdvice(pin, roleId, detailed = false, fixedCues = false, qu
   }
   // Even a formatted reply that cannot offer a first test should use the
   // relevant craft instructions. Never reuse the unrelated validation step.
-  const task = assignmentAdvice(roleId, question);
+  const task = craftMethod ?? assignmentAdvice(roleId, question);
   const related = !task && skill.relatedChecks && matchesRelatedCheck(roleId, question) ? skill.relatedChecks : null;
   const method = task ?? (related ?? skill).steps.join(' ');
   if (!detailed) return ' Apply this craft method when relevant. ' + method +

@@ -82,6 +82,7 @@ import { unrealBuildSpecialist } from './unreal-desktop.mjs';
 import { editorTarget, legacyUnrealPreview, previousEditors, previousUnityEditors, releaseReference } from './engine-releases.mjs';
 import { releaseSource } from './engine-release-reader.mjs';
 import { checkSheet } from './skill-checks.mjs';
+import { frameDelay } from './skill-footage.mjs';
 import { screenPractice } from './screen-practice.mjs';
 import { spareSeat } from './cast/spare.mjs';
 import { roleSkill } from './role-skills.mjs';
@@ -4318,7 +4319,11 @@ function reviewDecision(project, review) {
         ${current ? `${decisionEntry(current)}
           <p><a href="${path}?saved=${e(current.id)}#decision-${e(current.id)}">Open or revise this decision</a></p>
           ${review.recent ? `<p>Included in your recent decisions. Ask the <a href="${base}/team/editor">Editor</a>
-            or <a href="${base}/team/sound-effects-designer">Sound Effects Designer</a> how to test the rule. Blind recording reviews stay independent.</p>` :
+            or <a href="${base}/team/sound-effects-designer">Sound Effects Designer</a> how to test the rule. Blind recording reviews stay independent.</p>
+            ${frameDelay(current)?`<details data-delay-tip><summary>How do I check the gap?</summary>
+              <p>Ask either specialist “Give me the approved frame count and one quick check.” If you have several timing rules, name the one you mean.</p>
+              <p>For a target frame, give the starting position too. Read picture and sound on the same edit timeline. The crew can’t see or hear this recording.</p>
+            </details>`:''}` :
             `<p>This decision is outside the latest ${decisionLimits.context}. New specialist questions won’t include it automatically.</p>`}` : `
           <p>Write a rule, like “Let the clue appear before the chime.” Future crew tasks can use every field below.</p>
           <details><summary>Who will see this?</summary>

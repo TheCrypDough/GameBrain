@@ -167,8 +167,72 @@ function timing(plan){
     });
 }
 
-export function footageReview(roleId,q,{guides,decisions,brief,limit,history}={}){
-  if(roleId!=='trailer-and-shorts-producer' || limit || brief || guides?.length ||
+// A short request to repeat a single approved interval and check it has
+// two useful answers. The specialist picks a measurement, never a new cue.
+const cueChecks={
+  markers:'Mark picture changes and sound waveform starts on the same timeline, then subtract the two frame numbers.',
+  step:'Step through the same timeline and count frames between cues, using visible changes for picture and waveform starts for sound.'
+};
+function intervalCheck(q,rules){
+  if(rules.length!==1||q.length>300)return;
+  const {direction,title}=rules[0];
+  if(!/^[^.!?\n;]{1,140}\.?$/u.test(direction))return;
+  // Recognize a request for the saved count and one check. Leave other
+  // formats, named subjects and custom constraints to the conversation.
+  const request=q.trim().toLowerCase().replace(/\s+/gu,' ')
+    .replace(/[.?!] (?:keep|limit)(?: it| this)? to two (?:short )?sentences(?: and (?:do not|don’t) (?:invent|add) (?:new |extra )?cues)?[.!]?$/u,'');
+  const [goal,check,...more]=request.split(' and ');
+  if(more.length||!check||!/^(?:one|a) (?:quick |simple )?(?:check|test|way to (?:check|verify)(?: it| (?:the|this|that) timing)?)[.?!]?$/u.test(check))return;
+  const topic=goal.match(/^using (?:the|our) (?:approved|accepted|saved) (.+?) timing(?: in this project)?, /u);
+  if(topic&&!(' '+title.toLowerCase()+' ').includes(' '+topic[1]+' '))return;
+  const ask=goal.slice(topic?.[0].length??0);
+  if(!topic&&!/\b(?:approved|accepted|saved)\b/u.test(ask))return;
+  if(!/^(?:please )?(?:give me|tell me|state|repeat|what is) (?:the|our) (?:(?:approved|accepted|saved) )?(?:exact )?(?:frame count|delay|gap)(?: between (?:the )?(?:two )?cues)?$/u.test(ask))return;
+  const target=direction.endsWith('.')?direction:direction+'.';
+  return options({method:Object.keys(cueChecks)},
+    'Choose markers to compare the frame numbers of two cues, or step to count the gap frame by frame. '+
+    'Studio will include the accepted target and the check for the picture or sound waveform.',
+    ({method})=>target+' '+cueChecks[method]);
+}
+
+// An approved delay doesn't supply a start position. Look for an explicit
+// frame or timecode in creator material, never an earlier model answer.
+const numberWords=[...small,'thirty','forty','fifty','sixty','seventy','eighty','ninety'];
+const countPattern=String.raw`(?:\d+|${numberWords.join('|')})`;
+const frameAddress=new RegExp(String.raw`\bframes?\s*(?:(?:no\.?|number|#|:)\s*)?${countPattern}\b`,'iu');
+const interval=new RegExp(String.raw`\b${countPattern}\s+frames?\s+(?:after|before|later|earlier|behind|ahead)\b`,'iu');
+export const frameDelay=d=>d?.outcome==='accepted'&&interval.test(d.direction);
+const position=s=>frameAddress.test(s)||/\b\d+:\d{2}:\d{2}[:;]\d+\b/iu.test(s);
+function cueInterval(role,q,{decisions,history,brief,guides,project,limit}){
+  if(!['editor','sound-effects-designer'].includes(role)||!decisions?.length||
+     !/\b(?:timing|delay|gap|sync|(?:which|what) (?:edit )?frame|frame count|frames? (?:apart|between))\b/iu.test(q)||
+     /\b(?:placements?|versions?|alternates?|timecode|hypothetical|assume|imagine|example|network|latency)\b/iu.test(q))return;
+  const rules=decisions.filter(d=>d.outcome==='accepted');
+  const intervals=rules.filter(frameDelay);
+  if(!intervals.length)return;
+  const supplied=[q,brief,project?.description,...(guides??[]).map(g=>g.text),...(history??[]).map(h=>h.question),
+    ...rules.flatMap(d=>[d.title,d.direction,d.rationale])];
+  const relativeOnly=!supplied.some(s=>position(s)||/#\d+|\b\d+:\d+|\b\d+(?:st|nd|rd|th) frame\b/iu.test(s));
+  const exact=relativeOnly&&!limit&&intervalCheck(q,intervals);
+  if(exact)return {...exact,craftMethod:'Choose a way to measure the saved timing target on the same timeline.'};
+  return {
+    craftMethod:'Treat a saved timing target as intent. Describe the delay relative to the named cue. You have no footage. '+
+      (relativeOnly?'Give the gap in frames only. The cue positions are unknown. ':
+        'If the creator supplies a matching cue position, calculate the proposed target from that position and the signed delay. '),
+    guidance:'Answer only what was requested. For a quick picture and sound check, use this exact sentence if it fits the request. '+
+      '“Mark the first visible change and the start of the sound waveform on the same timeline, then compare their frame difference with the target.”',
+    check(answer){
+      if(relativeOnly&&position(answer))
+        return 'Give only the interval relative to the cue. Leave out all absolute positions.';
+    },
+    failure:'The specialist gave a position without a confirmed start. Supply a starting frame or ask for the gap alone.'
+  };
+}
+
+export function footageReview(roleId,q,context={}){
+  if(roleId!=='trailer-and-shorts-producer')return cueInterval(roleId,q,context);
+  const {guides,decisions,brief,limit,history}=context;
+  if(limit || brief || guides?.length ||
      decisions?.length || history?.length || q.length>550 || !clipName.test(q))return;
   const locked=lockedEdit(q);
   const plan=locked?timing(locked):shortfall(q);

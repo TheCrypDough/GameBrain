@@ -1586,3 +1586,28 @@ test('comparison cues keep exact zero-based frames inside one changed range',asy
   assert.equal(edits.review(film,id).cue,0);
   assert.equal(edits.review(film,id).b.at,null);
 });
+
+test('the review shows the frame question only while the accepted interval can reach the crew',async t=>{
+  const ctx=await serverFor(t,setup(t)),{base,send,store,film}=ctx;
+  const id=comparedRecording(ctx).review(),path=base+'/decisions?review='+id;
+  const ask='Give me the approved frame count and one quick check.';
+  const read=async()=>(await send(path)).text();
+  const form=await read();
+  assert.ok(!form.includes(ask));
+  const rule={...crewDecision(),direction:'Wait three frames after the lights dim.'};
+  const input={...rule,digest:form.match(/name="digest" value="([a-f0-9]{64})"/u)[1]};
+  assert.equal((await send(path,input)).status,303);
+  assert.ok((await read()).includes(ask));
+  const revise=(prev,outcome)=>{
+    const next={...rule,id:randomUUID(),supersedes:prev.id,outcome};
+    store.projectDecisions.record(film,next);
+    return next;
+  };
+  const dropped=revise(rule,'rejected');
+  assert.ok(!(await read()).includes(ask));
+  revise(dropped,'accepted');
+  assert.ok((await read()).includes(ask));
+  for(let i=0;i<8;i++)store.projectDecisions.record(film,crewDecision());
+  assert.ok(!(await read()).includes(ask));
+  assert.equal(store.missions.list(film,10).length,0);
+});

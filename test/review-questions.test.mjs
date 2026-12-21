@@ -13,7 +13,7 @@ import {specialistConsultant} from '../src/specialist-roster.mjs';
 import {roleSkill} from '../src/role-skills.mjs';
 import {studioLead} from '../src/lead-review.mjs';
 
-async function conversation(t){
+async function conversation(t,answers=[]){
   const workspace=await realpath(await mkdtemp(join(tmpdir(),'gb-review-')));
   const studio=openStudio(':memory:'),{missions}=studio;
   const packets=[],systems=[];
@@ -22,7 +22,7 @@ async function conversation(t){
       const packet=JSON.parse(messages[1].content);
       packets.push(packet);
       systems.push(messages[0].content);
-      let content='Try one change in pass '+packets.length+'.';
+      let content=answers.shift()??'Try one change in pass '+packets.length+'.';
       if(packet.assignments){
         const options=packet.assignments.slice(0,2).map(a=>({
           title:'Test with '+a.name,goal:'Check one thing.',tradeoff:'One variable changes.',
@@ -128,4 +128,66 @@ test('a drawing marks the picture and gives neither specialist evidence of a sou
   assert.match(packets[1].missionGoal,/if any/);
   assert.match(systems[1],/early.*late/i);
   assert.doesNotMatch(JSON.stringify([systems,packets]),/Hidden Beacon|finale|bell|private.mp4/i);
+});
+
+test('timing advice separates a requested delay from a measured edit and respects the original task',async t=>{
+  const {studio,p,missions,packets,systems,scopeId,finish}=await conversation(t);
+  const early={id:randomUUID(),title:'Lighthouse reply',outcome:'accepted',
+    direction:'Let the glass chime answer five frames after the flash.',rationale:'Make the response sound deliberate.'};
+  const revised={...early,id:randomUUID(),direction:'Let the glass chime answer seven frames after the flash.'};
+  const ask=(role,message)=>missions.consultations.ask(p,role,{scopeId,id:randomUUID(),message}).missionId;
+  const question='What is the delay and how should I check it?';
+  studio.postBrief(p,{id:randomUUID(),brief:'Decide how late to play the chime when the lamps flash.'});
+  studio.projectDecisions.record(p,early);
+  const a=ask('editor',question);
+  studio.projectDecisions.record(p,{...revised,supersedes:early.id});
+  const b=ask('sound-effects-designer',question);
+  const c=ask('editor','The light arrives at edit frame 44. Which frame should carry the sound?');
+  const d=ask('npc-writer','Suggest one line for a lighthouse keeper.');
+  for(const id of [a,b,c,d])await finish(id);
+  assert.deepEqual(packets.map(task=>task.projectDecisions[0]),[early,revised,revised,revised]);
+  for(const prompt of systems.slice(0,3)){
+    assert.match(prompt,/timing target/i);
+    assert.match(prompt,/relative/i);
+    assert.doesNotMatch(prompt,/zero-based|give both timeline frames/i);
+    assert.match(prompt,/same timeline/i);
+    assert.doesNotMatch(prompt,/lighthouse|five frames|seven frames|frame 44/i);
+  }
+  assert.doesNotMatch(systems[3],/timing target/i);
+  assert.equal(packets[2].question,'The light arrives at edit frame 44. Which frame should carry the sound?');
+});
+
+test('a proposed interval is not a position, even after another answer invented a frame',async t=>{
+  const {studio,p,missions,packets,systems,scopeId,finish}=await conversation(t,[
+    'The lamp flashes at frame 0. The chime sounds at frame 5.',
+    'Check the chime starts five frames after the first flash on the same timeline.'
+  ]);
+  studio.projectDecisions.record(p,{id:randomUUID(),title:'Sound',outcome:'accepted',
+    direction:'Place the chime five frames after the flash.',rationale:'Keep the echo.'});
+  const {missionId}=missions.consultations.ask(p,'sound-effects-designer',
+    {scopeId,id:randomUUID(),message:'How can I check that timing?'});
+  const [task]=await finish(missionId);
+  assert.equal(packets.length,2);
+  assert.deepEqual(packets[1],packets[0]);
+  assert.match(systems[1],/only the interval/i);
+  assert.doesNotMatch(systems[1],/lamp flashes/i);
+  assert.match(task.answer,/five frames after/i);
+  assert.doesNotMatch(task.answer,/frame 0/);
+});
+
+test('both specialists can pick a different check while the approved interval stays verbatim',async t=>{
+  const {studio,p,missions,scopeId,finish,systems}=await conversation(t,[
+    '{"method":"markers"}','{"method":"step"}'
+  ]);
+  const direction='Start the bells four frames after the door swings open.';
+  studio.projectDecisions.record(p,{id:randomUUID(),title:'Door',outcome:'accepted',direction,rationale:'Signal the draft.'});
+  studio.postBrief(p,{id:randomUUID(),brief:'Make the door feel heavy.'});
+  for(const [role,method] of [['editor','Mark'],['sound-effects-designer','Step']]){
+    const {missionId}=missions.consultations.ask(p,role,
+      {scopeId,id:randomUUID(),message:'Give me the approved frame count and one quick check.'});
+    const [task]=await finish(missionId);
+    assert.ok(task.answer.startsWith(direction+' '+method));
+    assert.match(task.answer,/waveform/);
+    assert.doesNotMatch(systems.at(-1),/zero-based|give both timeline frames|four frames/i);
+  }
 });
