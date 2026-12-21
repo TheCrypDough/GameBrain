@@ -6,7 +6,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { attachCamera } from './moves/store.mjs';
 import { attachReference } from './references/review.mjs';
 import { attachEdit } from './edits/review.mjs';
-import { attachStudioWork } from './creative-review.mjs';
+import { reviewPart } from './review-questions.mjs';
+import { attachStudioWork, isReviewPost } from './creative-review.mjs';
 import { readIdea } from './idea-paths.mjs';
 import { earlierProposal, rehearsalConstraint, rehearsalCrew } from './rehearsal-review.mjs';
 import { renderedTrial, testedTrial } from './rehearsal-saves.mjs';
@@ -455,7 +456,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       throw new StudioError('Allow Test for the saved desktop startup assignment to use this option.', 409);
     }
     return { selected, index, current, briefId: source.brief_id, frozenInputs, playtest, startupMarker, roundtableRepair: sourceInput?.roundtableRepair,
-      reviewedDesign: sourceInput?.leadReview?.gameDesign ?? null, reviewedDecisions: sourceInput?.projectDecisions ?? [],
+      reviewOnly: sourceInput?.reviewOnly, reviewedDesign: sourceInput?.leadReview?.gameDesign ?? null, reviewedDecisions: sourceInput?.projectDecisions ?? [],
       debrief: sourceInput?.productionDebrief, canvasReplyPlan };
   }
 
@@ -2439,11 +2440,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     playableFilms.attachPlan(revisionId, recipe);
   }
 
-  function specialistWork(projectId, briefId, role, current, referenceId, design = gameDesign.latest(projectId),
-    decisions = projectDecisions.context(projectId)) {
+  function requireConsultation(role, current) {
     if (!role || !canConsultSpecialists(current)) {
       throw new StudioError('Choose a named Studio specialist and allow Plan for Local specialist conversations in the project scope.', 409);
     }
+  }
+
+  function specialistWork(projectId, briefId, role, current, referenceId, design = gameDesign.latest(projectId),
+    decisions = projectDecisions.context(projectId)) {
+    requireConsultation(role, current);
     const { title, media, description } = requireProject(projectId);
     const reference = referenceId && library.referenceIdentity(projectId, referenceId);
     return { workspace: current.workspace, ...consultations.taskSettings(projectId, role.id), ...(decisions.length && { projectDecisions: decisions }),
@@ -2458,6 +2463,18 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const { title, media } = input.specialistWork.project;
     input.specialistWork.project = { title, media };
     return input;
+  }
+
+  // Keep the assigned model and pinned Studio skill. A project's Library
+  // manuals can contain the title or outcome the crew is being asked to test.
+  function reviewSettings(projectId, roleId) {
+    return { reviewOnly: true, specialistGuides: [], specialistModel: consultations.modelReference(projectId, roleId) };
+  }
+
+  function reviewWork(projectId, role, current) {
+    requireConsultation(role, current);
+    return { workspace: current.workspace, ...reviewSettings(projectId, role.id),
+      specialistWork: { roleId: role.id, project: { media: requireProject(projectId).media } } };
   }
 
   function checkStudy(projectId, { engineResearch: source, specialistWork }) {
@@ -2728,10 +2745,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       WHERE m.project_id = ? AND json_extract(t.input, '$.canvasQuestion.requestId') = ?`).get(projectId, requestId);
   }
 
-  function canvasQuestionSource(projectId, kind, postId) {
+  function canvasQuestionSource(projectId, kind, postId, reviewOnly = false) {
     if (kind === 'brief') {
       const brief = projectBrief(projectId, postId);
-      return { kind, postId, briefId: postId, author: 'You', body: brief.body, canvasReference: planningReference(projectId, postId) };
+      return { kind, postId, briefId: postId, author: 'You', body: brief.body, canvasReference: reviewOnly ? undefined : planningReference(projectId, postId) };
     }
     const row = kind === 'handoff' && db.prepare(`SELECT m.id, m.brief_id, m.goal, t.specialist, t.input, r.answer, r.delivery_id, c.role_id
       FROM mission_task t JOIN mission m ON m.id = t.mission_id JOIN mission_run r ON r.task_id = t.id
@@ -2791,19 +2808,21 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     const planner = compareAction && requestedPlanner(assignments, planningFocus);
     if (planner) assignments = planner.choices;
-    const brief = source.briefId && projectBrief(projectId, source.briefId);
+    const brief = !metadata.reviewOnly && source.briefId && projectBrief(projectId, source.briefId);
     const { title, media, description } = requireProject(projectId);
-    const privateReview = source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId;
+    const privateReview = metadata.reviewOnly || source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId;
     const gameDesignVersion = !privateReview && gameDesign.latest(projectId);
     const decisions = privateReview ? [] : projectDecisions.context(projectId);
-    const settings = consultations.taskSettings(projectId, studioLead.guideRoleId);
+    const settings = metadata.reviewOnly ? reviewSettings(projectId, studioLead.guideRoleId)
+      : consultations.taskSettings(projectId, studioLead.guideRoleId);
     const online = isSubscription(settings.specialistModel?.provider);
     if (online && (!teamReceipt || !canvasTextSource(source) || metadata.canvasTeamReview?.productionKind)) {
       throw new StudioError('Review the Main Studio Agent for a text question or choose a local model for this comparison.', 409);
     }
     const input = { workspace: current.workspace, ...settings, ...(online && { canvasTextUse: 'comparison' }),
       ...(decisions.length && { projectDecisions: decisions }), ...metadata,
-      leadReview: { project: privateReview ? { title, media } : { title, media, description }, brief: brief?.body ?? '', assignments, priorReports: 0,
+      leadReview: { project: metadata.reviewOnly ? { media } : privateReview ? { title, media } : { title, media, description },
+        brief: brief?.body ?? '', assignments, priorReports: 0,
         ...(singlePlan && { maxTasks: 1 }),
         ...(metadata.canvasTeamReview?.experiment && { experiment: metadata.canvasTeamReview.experiment }),
         ...(metadata.canvasTeamReview && source.transition && { returnEvent: source.transition }),
@@ -3761,7 +3780,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamReceipt, suggestCrew, handoffLead, watchPlay, practice, clarification, continuity, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview, camera, referenceSet, recordingEdit, studioWork }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamReceipt, suggestCrew, handoffLead, watchPlay, practice, clarification, continuity, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview, camera, referenceSet, recordingEdit, studioWork, reviewDraft }, validateTask) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -4078,7 +4097,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           reviewed = comparisonPlanSource(pair, snapshot, comparison.revisionId);
         }
-        const source = continuity ? { kind:'direct', author:'Scene for continuity', body:continuity.scene } :
+        const reviewOnly = Boolean(studioWork || recordingEdit || referenceSet || camera ||
+          isReviewPost(db, projectId, kind, postId));
+        // A project pitch could give away a title or bias a first impression.
+        const source = reviewOnly && direct && !postId ? { kind: 'direct', author: 'You', body: goal } :
+          continuity ? { kind:'direct', author:'Scene for continuity', body:continuity.scene } :
           controlPractice ? { kind:'direct', author:'Private browser rehearsal', body:practice.brief } :
           reviewed ?? (observation ? { kind: 'direct', author: 'Chosen check', body: observation.goal + '\n' + observation.reference.evidence,
           canvasReference: observation.reference, repeatFindingId: observation.findingId, checkMissionId: observation.id }
@@ -4091,7 +4114,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           screeningId: viewer.id, canvasReference: planningReference(projectId, null, binding) }
           : moment ? { kind: 'direct', author: 'Creator', body: cueBrief ?? goal,
           canvasReference: planningReference(projectId, null, binding) }
-          : direct ? directSource(projectId, postId, binding) : canvasQuestionSource(projectId, kind, postId));
+          : direct ? directSource(projectId, postId, binding) : canvasQuestionSource(projectId, kind, postId, reviewOnly));
         const peerLeads = direct && source.crewProposal && !delegate && !teamPlan && !checkAdvice && roles.length > 1 &&
           roles.every(recipient => handoffLeads.includes(recipient));
         if (watchPlay && !handoffLead && !peerLeads) {
@@ -4114,7 +4137,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
-          const input = continuity || controlPractice || source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId || cueEdit ? experimentWork(projectId, role, current)
+          const input = reviewOnly ? reviewWork(projectId, role, current) :
+            continuity || controlPractice || source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId || cueEdit ? experimentWork(projectId, role, current)
             : specialistWork(projectId, source.briefId, role, current);
           if (continuity || controlPractice) delete input.specialistWork.project.title;
           if (continuity) input.specialistWork.continuity = continuity;
@@ -4135,6 +4159,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           input.canvasQuestion = { scopeId, ...(continuity && { storySource: storyChecks.signature(scopeId,continuity) }), ...(!index && { requestId, signature, recipients: roles.map(role => role.name),
             ...(direct && { direct: true }), ...(peerLeads && watchPlay && { watchPlay }),
             ...(teamPlan && { teamPlan: true, planningFocus }) }) };
+          if (reviewOnly && direct && !postId && !delegate && !handoffLead && !suggestCrew)
+            input.canvasQuestion.part = reviewPart(reviewDraft, goal, role.id);
           if (delegate && !index) {
             if (moment && study) input.canvasQuestion.study = study;
             if (cueEdit) input.canvasQuestion.cueEdit = cueEdit;
@@ -4161,6 +4187,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               source.experimentNoteId && index > 1 ? `Review the ${roles[index - 1].name}’s suggestion from your craft. Pass a risk and a way to isolate it to the ${roles[index + 1].name}.` :
               delegate && !index ? `Give each person a specific planning assignment in order. Team: ${roles.slice(1).map(member => member.name).join(' → ')}.` :
               delegate ? `Use the assignment from the ${roles[0].name}.${index > 1 ? ' Build on the reply from the ' + roles[index - 1].name + '.' : ''} ${roles[index + 1] ? 'Pass a concrete decision to the ' + roles[index + 1].name + '.' : 'Explain how the creator can test the combined advice.'}` :
+              input.canvasQuestion.part && role.id === 'audience-researcher' ? 'Return one open question the creator can ask a viewer verbatim. No setup, choices or research plan.' :
+              input.canvasQuestion.part ? 'Give one practical action and one observable check. Keep the supplied labels and timing. Answer in two short sentences.' :
+              reviewOnly ? 'Respond to the creator from your own craft. Treat new ideas as suggestions. You have no access to the reviewed media or project background.' :
               'Answer the creator’s Canvas question directly from your role. Explain a practical next step and how the creator can judge it.' };
           validateTask(task, input);
           taskIds.push(insertTask(id, index + 1, task, input));
@@ -4168,7 +4197,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (teamPlan) {
           const singlePlan = Boolean(ideaMeeting || comparison || review || productionKind || transition || crewReview) || playable || audiencePlan || outcomeReview || (delegate && !compareAction && planningFocus === creativeGuides[delegate]?.focus);
           addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
-            { canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal,
+            { ...(reviewOnly && { reviewOnly }), canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal,
               ...(comparison && { comparisonId: comparison.id }),
               ...(repeat && { ...(firstReport ? { firstReportRevision: repeat.reference.revisionId } : { repeatCheckId: repeat.checkId }),
                 experiment: { roles: repeat.roles, action: repeatAction, changes: repeat.changes,
@@ -4285,12 +4314,16 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
         verifyTeamModels(projectId, consultations.routing(projectId), [studioLead.guideRoleId], teamReceipt);
         const source = canvasQuestionSource(projectId, 'handoff', postId);
+        const reviewOnly = isReviewPost(db, projectId, 'handoff', postId);
         const group = teamPlan && canvasTeamSource(projectId, source.missionId, postId);
         if (teamPlan && !group) throw new StudioError('Choose a Canvas question with at least two specialists and all replies complete.', 409);
+        // Before focused reviews, a linked team's direct source held the project pitch.
+        if (reviewOnly && group && group.source.kind === 'direct' && !group.source.postId)
+          group.source = { kind: 'direct', author: 'You', body: group.team.question, excerpt: false };
         const plan = group || { source: { ...source, ...adviceExcerpt(source.body, specialistMessageLimit) } };
         const id = create(projectId, { briefId: source.briefId, title: teamPlan ? 'Plan from team replies' : 'Plan from Canvas reply', goal });
         addCanvasPlanner(projectId, current, id, 1, plan.source, assignments, {
-          canvasReplyRequest: { id: requestId, signature, scopeId },
+          ...(reviewOnly && { reviewOnly }), canvasReplyRequest: { id: requestId, signature, scopeId },
           canvasReplyPlan: { focus: goal, ...plan }
         }, validateTask, compareAction, teamReceipt, focus);
         if (current.mode === 'yolo') startReady(id, current);
@@ -6743,7 +6776,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     proposalSelection,
     draftProposal(projectId, missionId, taskId, option, validateTask, prepared) {
       return write(() => {
-        const { existing, selected, index, current, briefId, frozenInputs, playtest, startupMarker, roundtableRepair, reviewedDesign, reviewedDecisions, debrief, canvasReplyPlan } =
+        const { existing, selected, index, current, briefId, frozenInputs, playtest, startupMarker, roundtableRepair, reviewOnly, reviewedDesign, reviewedDecisions, debrief, canvasReplyPlan } =
           proposalSelection(projectId, missionId, taskId, option);
         if (existing) return existing;
         if (prepared && (prepared.scopeId !== current.id || prepared.inputs.length !== selected.tasks.length ||
@@ -6751,7 +6784,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           throw new StudioError('The project scope changed while preparing the proposal. Open the option again.', 409);
         }
         const inputs = selected.tasks.map((task, position) => {
-          const metadata = task.roleId && (canvasReplyPlan?.source?.experimentNoteId || canvasReplyPlan?.source?.pathNoteId)
+          const metadata = task.roleId && reviewOnly ? reviewWork(projectId, findSpecialist(task.roleId), current) :
+            task.roleId && (canvasReplyPlan?.source?.experimentNoteId || canvasReplyPlan?.source?.pathNoteId)
             ? experimentWork(projectId, findSpecialist(task.roleId), current) : task.roleId
             ? specialistWork(projectId, briefId, findSpecialist(task.roleId), current, undefined, reviewedDesign, reviewedDecisions)
             : frozenInputs?.[position] ?? prepared?.inputs[position] ?? { workspace: current.workspace };

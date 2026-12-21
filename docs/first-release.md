@@ -40,6 +40,14 @@ In **Content Studio → Edit recordings**, use a film take, a gameplay capture o
 
 Set `GAMEBRAIN_LOCAL_FFMPEG=1` on the Studio host to enable rendering. Set `GAMEBRAIN_WHISPER_PYTHON` and `GAMEBRAIN_WHISPER_MODEL` to a compatible interpreter and local model directory for optional transcription. Source intervals and [FFmpeg timeline expressions](https://ffmpeg.org/ffmpeg-filters.html#Timeline-editing) use primary timestamps so a delayed second recording stays aligned. Run [the recording tests](../test/edit-recordings.test.mjs) with `GAMEBRAIN_TEST_FFMPEG=1` and `GAMEBRAIN_TEST_CHROMIUM` pointing to Chrome. Optional speech tests also take `GAMEBRAIN_TEST_WHISPER_PYTHON`, `GAMEBRAIN_TEST_WHISPER_MODEL` and a short spoken WAV at `GAMEBRAIN_TEST_WHISPER_AUDIO`. Schema 116 stores decisions and version links. Back up the database and managed Library together.
 
+### Ask the crew about a specific edit
+
+From a saved recording, open **Review timing with Editing and Sound**. The Editor and Sound Effects Designer share one moment. The first join across a cut takes priority, then a change in picture or sound, then the opening. Removing frames 24 through 47 puts the next retained source frame, 48, at edit frame 24. Both specialists see those numbers. Check their advice against the footage yourself.
+
+Choose **Preview the standard questions** to see the shared facts and each assignment. When you ask for separate replies using the standard recording, frame or cover questions, each named specialist receives the shared facts and their own part. Edit the wording to send the entire message to your chosen recipients. Asking for a led handoff keeps the full question together. A team comparison gives the Main Studio Agent the complete question and the replies. Check the proposed work before authorizing it.
+
+New Canvas questions linked to a Studio item, camera frame, reference set or recording use the project type and text you choose. The assigned models and built-in role skills still apply. The project name, pitch, design document, saved decisions and Library guides stay out of this review. The same applies to follow-ups on the linked discussion. A reply you select can include details its author already supplied. Review the text before sending it. Start a fresh question outside the review to use project background. Existing queued requests keep their original context.
+
 ### Hear a shorter pause
 
 In **Edit recordings**, save a video with timed words or captions. With local FFmpeg available, **Hear a shorter pause** appears under Transcript when two adjacent phrases leave a gap of 0.75 to 8 seconds within one audible clip. The suggestion stays off if an existing edit, muted section or the edge of the recording window interrupts the pair. A pause can carry meaning, footsteps or a musical beat.

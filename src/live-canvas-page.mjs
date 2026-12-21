@@ -841,6 +841,19 @@ function productionPanel(base, { direction, view, cinema, selected }) {
     <a ${open} href="${base}/missions/${e(board.sourcePlanId)}">Original plan ↗</a></section>`;
 }
 
+function reviewQuestions({parts}){
+  if(!parts)return '';
+  return `<details data-review-questions>
+    <summary>Preview the standard questions</summary>
+    <p>Each named specialist gets the shared facts and one question. Edits, replies, handoffs and extra recipients use the full message. The Main Studio Agent can compare the complete exchange.</p>
+    <h4>Shared facts</h4>
+    <p>${e(parts.shared)}</p>
+    ${Object.entries(parts.asks).map(([id,ask])=>`<div data-review-for="${e(id)}">
+      <h4>${e(findSpecialist(id).name)}</h4><p>${e(ask)}</p>
+    </div>`).join('')}
+  </details>`;
+}
+
 function preview(base, { selected, screening, view, track, note, feed, trial, checkIn, cameraFrame, referenceFrame }) {
   if(referenceFrame) return `<div class="lc-motion">
     <h3>${e(referenceFrame.title)} v${referenceFrame.version}</h3>
@@ -852,6 +865,7 @@ function preview(base, { selected, screening, view, track, note, feed, trial, ch
       <p data-piece-info role="status"></p>
     </details>`:''}
     <button hidden type="button" class="quiet" data-reference-crew="${e(referenceFrame.crew.join(','))}" data-question="${e(referenceFrame.question)}">${feed.chat?'Draft and choose crew':'Draft a direction note'}</button>
+    ${feed.chat?reviewQuestions(referenceFrame):''}
     <p>${referenceFrame.subject?`<a href="${base}${e(referenceFrame.link)}">${e(referenceFrame.reopen)}</a>`:referenceFrame.recording?`<a href="${base}/content/recordings/${referenceFrame.id}#print">Reopen this edit</a>`:
       `<a href="${base}/content/references/${referenceFrame.id}#review">Reopen this set</a>`}</p>
     <ul>${referenceFrame.assembly.map(label=>'<li>'+e(label)+'</li>').join('')}</ul></div>`;
@@ -962,6 +976,7 @@ export function liveCanvasPage(project, settings) {
           <button data-unread type="button" hidden>Show new messages ↓</button>
           <form data-compose method="post" action="${base}/canvas">
             <input type="hidden" name="id" value="${randomUUID()}">
+            ${settings.referenceFrame || settings.cameraFrame ? '<small>The crew gets your question, the project type and any reply you select. Project details and Library guides stay out.</small>' : ''}
             ${settings.referenceFrame ? `<input type="hidden" name="${settings.referenceFrame.subject?'studioWork':settings.referenceFrame.recording?'recordingEdit':'referenceSet'}" value="${e(settings.referenceFrame.subject||settings.referenceFrame.id)}">
               <small>Linked to ${settings.referenceFrame.subject?e(settings.referenceFrame.heading):settings.referenceFrame.recording?'edit':'set'} v${settings.referenceFrame.version} · <a href="${base}/canvas">Leave review</a></small>` : ''}
             ${settings.cameraFrame ? `<input type="hidden" name="cameraMove" value="${settings.cameraFrame.id}">

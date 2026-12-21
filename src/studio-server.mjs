@@ -3024,17 +3024,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (method === 'POST' && !operation) {
             const fields = await formData(request);
-            let camera;
+            let camera,reviewDraft;
             const { referenceSet, recordingEdit, studioWork }=fields;
             if(studioWork!==undefined){
               if(['referenceSet','recordingEdit','cameraMove','cameraFrame','crewKey','checkInTask','revisionId','source','clipId','positionMs','standalone','route','manifest']
                 .some(key=>fields[key]!==undefined))throw new StudioError('Choose one Studio item for your question.');
-              studioWorkReview(store,projectId,studioWork);
+              reviewDraft=studioWorkReview(store,projectId,studioWork);
             }
             if(recordingEdit!==undefined){
               if(!studioId.test(recordingEdit)||['referenceSet','cameraMove','cameraFrame','crewKey','checkInTask','revisionId','source','clipId','positionMs','standalone','route','manifest']
                   .some(key=>fields[key]!==undefined))throw new StudioError('Choose one recording for your question.');
-              store.library.edits.open(projectId,recordingEdit);
+              reviewDraft=editReview(store.library.edits.open(projectId,recordingEdit),project.media==='game');
             }
             if(referenceSet!==undefined){
               if(!studioId.test(referenceSet)||['cameraMove','cameraFrame','crewKey','checkInTask','revisionId','source','clipId','positionMs','standalone','route','manifest']
@@ -3108,7 +3108,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
                   (!fields.revisionId && (fields.source || fields.clipId || fields.positionMs))) {
                 throw new StudioError('Choose a team question or a new brief.');
               }
-              const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo, camera, referenceSet, recordingEdit, studioWork,
+              const question = await askCanvas(runner, store, projectId, fields, { kind: 'direct', postId: fields.replyTo, camera, referenceSet, recordingEdit, studioWork, reviewDraft,
                 teamReceipt: reviewedTeam(fields),
                 question: fields.brief, requestId: fields.id, view: fields.revisionId ? fields : undefined,
                 suggestCrew: fields.suggestCrew === 'yes', handoffLead: fields.handoffLead, watchPlay: fields.watchPlay && {

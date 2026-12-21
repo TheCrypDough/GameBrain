@@ -28,16 +28,16 @@ export function drawing(root,events,limit=markLimit){
   const room=()=>pointLimit-marks.reduce((n,m)=>n+m.points.length,0);
   function paint(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
+    const canDraw=!!w&&!!h&&events.enabled();
+    canvas.toggleAttribute('data-ready',canDraw);
+    q('undo').disabled=!canDraw||!marks.length&&!active;
+    q('centre').disabled=q('tool').disabled=!canDraw||!!active||marks.length>=limit;
+    q('count').textContent=marks.length?marks.length+(marks.length===1?' mark':' marks'):'';
     if(!w||!h)return;
     const scale=Math.min(2,window.devicePixelRatio||1);
     const pixels=Math.round(w*scale),lines=Math.round(h*scale);
     if(canvas.width!==pixels||canvas.height!==lines){canvas.width=pixels;canvas.height=lines;}
     ctx.setTransform(pixels/w,0,0,lines/h,0,0);ctx.clearRect(0,0,w,h);
-    const canDraw=events.enabled();
-    canvas.toggleAttribute('data-ready',canDraw);
-    q('undo').disabled=!canDraw||!marks.length&&!active;
-    q('centre').disabled=q('tool').disabled=!canDraw||!!active||marks.length>=limit;
-    q('count').textContent=marks.length?marks.length+(marks.length===1?' mark':' marks'):'';
     if(!events.visible())return;
     for(const mark of marks)trace(ctx,mark,w,h);
     if(active)trace(ctx,active,w,h);

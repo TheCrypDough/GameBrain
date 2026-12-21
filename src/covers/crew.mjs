@@ -1,3 +1,4 @@
+import {reviewQuestions} from '../review-questions.mjs';
 import {formats} from './model.mjs';
 import {topics} from './feedback.mjs';
 
@@ -9,6 +10,8 @@ const stillPinned=`NOT EXISTS(
 
 // A creator can add context to this draft. The artwork, titles and personal
 // reasons are never inferred from the saved choice or fed to a provider.
+const preview=({name,width,height})=>name+' · '+width+' × '+height+' CSS px';
+
 export const coverReview={
   label:'Compare covers',
   reference:`SELECT t.version FROM cover_trial t WHERE t.project_id=? AND t.id=? AND ${stillPinned}`,
@@ -16,16 +19,17 @@ export const coverReview={
     const trial=store.coverTrials.open(p,id),format=formats[trial.format];
     const samePicture=new Set(trial.cards.map(c=>c.sha256)).size===1;
     const assembly=[
-      trial.cards.length+' options · '+format.name+' · '+format.width+' px wide',
+      trial.cards.length+' options · '+preview(format),
       'Creator chose '+String.fromCharCode(65+trial.pick)+' · '+Array.from(trial.cards[trial.pick].title).length+' title characters',
       samePicture?'Same picture across options':'Multiple pictures'
     ];
-    return {title:'Compare covers',version:trial.version,assembly,question:[
+    return {title:'Compare covers',version:trial.version,assembly,...reviewQuestions([
       'Cover comparison '+trial.version+'. You have no artwork, titles or viewer results.',...assembly,
-      'Audience Researcher, propose a fair first-glance test. Pass your question to the Store Copywriter.',
-      'Store Copywriter, suggest how to test whether the title still makes sense when shortened.',
-      'Concept Artist, explain how to check that the main subject reads at this crop and size. Ask what viewers should notice first.'
-    ].join('\n'),crew:['audience-researcher','store-copywriter','concept-artist'],
+    ],{
+      'audience-researcher':'Audience Researcher, propose a fair first-glance test for these titles or pictures.',
+      'store-copywriter':'Store Copywriter, suggest how to test whether the title still makes sense when shortened.',
+      'concept-artist':'Concept Artist, explain how to check that the main subject reads at this crop and size. Ask what viewers should notice first.'
+    }),
     link:'/content/covers/'+id,reopen:'Open the cover comparison',
     disclosure:'Only the format, counts, option letter and whether the artwork varies enter this draft. Titles, pictures and your reason stay out.'};
   }
@@ -40,16 +44,17 @@ export const feedbackReview={
     const all=saved.groups.flatMap(g=>g.notes),pending=all.filter(n=>!n.resolved);
     const themes=[...new Set(pending.map(n=>topics[n.category]))].join(', ');
     const assembly=[
-      'Comparison '+trial.version+' · Feedback '+saved.version+' · '+formats[trial.format].name,
+      'Cover comparison '+trial.version+' · Feedback '+saved.version+' · '+preview(formats[trial.format]),
       saved.groups.length+' options reviewed · '+pending.length+' open · '+(all.length-pending.length)+' done',
       themes?'Open topics · '+themes:'All kept notes are marked done'
     ];
     return {title:'Cover feedback',version:saved.version,assembly,
-      question:[...assembly,'You have no pictures, titles or reviewer comments. Ask before inferring a cause.',
-        'Concept Artist, give the creator one small change to test for the first open topic, or a final crop check if all are done.',
-        'Store Copywriter, explain how to isolate a title change while leaving the picture alone.',
-        'Audience Researcher, propose a question that reveals what viewers expect before they open the game or film.'].join('\n'),
-      crew:['concept-artist','store-copywriter','audience-researcher'],
+      ...reviewQuestions([...assembly,'Review a still cover at this preview size. You have no artwork, titles, reviewer comments or audience data.'],{
+        'concept-artist':pending.length?'Concept Artist, give me one reversible change for '+topics[pending[0].category]+' on a copy of this cover. What should I check at this size?':
+          'Concept Artist, give me one final crop check at this size.',
+        'store-copywriter':'Store Copywriter, keep the image fixed. How can I test Title A against Title B fairly with one person and a phone?',
+        'audience-researcher':'Audience Researcher, give me one neutral question to say aloud after a five-second look at the cover. Ask what they expect after opening it.'
+      }),
       link:'/content/covers/'+trial.id+'/feedback/'+id,reopen:'Open these cover notes',
       disclosure:'The draft uses the format, review numbers, counts and open topics. The pictures, titles, marks, notes and choice stay private.'};
   }

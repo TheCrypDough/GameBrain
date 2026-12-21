@@ -1,4 +1,5 @@
 import {sourceAt} from '../edits/timeline.mjs';
+import {reviewQuestions} from '../review-questions.mjs';
 import {categories} from './notes.mjs';
 
 function region(note){
@@ -29,10 +30,10 @@ export const frameReview={
     ];
     const cue=store.project(p).media==='game'?'the action and its visible response':'the action and its cut';
     return {title:'Frame notes',version:pass.version,assembly,
-      question:['Review pass '+pass.version+'. Timing and approximate region only.',...assembly,
-        'Editor, suggest a way to compare '+cue+' before and after this frame. Hand the same moment to Sound.',
-        'Sound Effects Designer, give one listening test on both sides. You have no picture, audio or written corrections. Ask before assuming what happened.'].join('\n'),
-      crew:['editor','sound-effects-designer'],link:'/content/frame-notes/'+file.id+'/'+pass.id,
+      ...reviewQuestions(['Review pass '+pass.version+'. Timing and approximate region only.',...assembly],{
+        editor:'Editor, suggest a way to compare '+cue+' before and after this frame. Hand the same moment to Sound.',
+        'sound-effects-designer':'Sound Effects Designer, give one listening test on both sides. You have no picture, audio or written corrections. Ask before assuming what happened.'
+      }),link:'/content/frame-notes/'+file.id+'/'+pass.id,
       reopen:'Open the marked frame',
       disclosure:'Only the selected timing, topic, region and status enter this draft. Words, drawings, media and filenames stay out.'};
   }

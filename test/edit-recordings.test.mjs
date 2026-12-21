@@ -1,12 +1,28 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID,createHash } from 'node:crypto';
+import {editReview} from '../src/edits/review.mjs';
 import { compileEdit,readTimedText,suggestWindows,clockAt,sourceAt,captionRows } from '../src/edits/timeline.mjs';
 
 const request=(fields={})=>({title:'A better landing',fps:24,from:0,to:144,format:'landscape',
   main:randomUUID(),words:[],ranges:[],...fields});
 const passage='0 0.5 I\n0.5 1 can\n1 1.5 not\n1.5 2 fly.\n3 4 Try\n4 5 again.';
 const change=(kind,from,to,why='Clearer action',other={})=>({kind,from,to,why,...other});
+test('the editor and sound designer share the first join, change or opening in that order',()=>{
+  for(const [ranges,frame,source] of [
+    [[change('mute',18,22),change('cut',36,48),change('cut',40,55)],24,55],
+    [[change('cut',12,16),change('mute',18,22)],2,18],
+    [[change('cut',12,16)],0,16],
+    [[],0,12]
+  ]){
+    const edit=compileEdit(request({from:12,ranges})),{parts}=editReview({id:randomUUID(),version:1,edit},true);
+    assert.equal(sourceAt(edit,frame),source);
+    assert.ok(parts.shared.includes('edit frame '+frame+' · primary source frame '+source));
+    assert.match(parts.asks.editor,/action and feedback/);
+    assert.match(parts.asks['sound-effects-designer'],/listening test/);
+  }
+});
+
 test('the source clock survives word removal, overlapping decisions and switching cameras without changing the original',()=>{
   const words=readTimedText(passage,24);
   assert.deepEqual(words.map(t=>[t.from,t.to]),[[0,12],[12,24],[24,36],[36,48],[72,96],[96,120]]);
@@ -462,9 +478,14 @@ test('crew questions stay on the exact saved edit with no transcript, source pat
   await by('[data-discuss-edit]').click();
   const url=base+'/canvas?recordingEdit='+record.id;
   await ui.waitForURL(origin+url);
+  await by('[data-review-questions] summary').click();
+  assert.match(await by('[data-review-questions]').innerText(),/Check edit frame 24 · primary source frame 48/);
+  assert.doesNotMatch(await by('[data-review-questions]').innerText(),/Private|landing|fly|footage|\.mp4/u);
+  assert.equal(await by('[data-review-for]').count(),2);
   await by('[data-reference-crew]').click();
   const question=await by('#lc-text').inputValue();
   assert.match(question,/24–48/u);
+  assert.match(question,/Check edit frame 24 · primary source frame 48 · zero-based/u);
   assert.doesNotMatch(question,/Private|landing|fly|footage|\.mp4/u);
   assert.ok(!question.includes(record.id)&&!question.includes(data.main));
   assert.deepEqual(await by('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort()),
@@ -477,6 +498,13 @@ test('crew questions stay on the exact saved edit with no transcript, source pat
   assert.equal((await send(base+'/canvas',{id:post.id,brief:question})).status,409);
   const ask={...post,id:randomUUID(),scopeId:store.missions.scope(film).id,askTeam:'yes','role-editor':'yes'};
   assert.equal((await send(base+'/canvas',ask)).status,303);
+  const [job]=store.missions.list(film,4);
+  const edited=JSON.parse(store.missions.details(film,job.id).tasks[0].input);
+  assert.deepEqual(edited.specialistWork.project,{media:'film'});
+  assert.match(edited.canvasQuestion.part.shared,/edit frame 24 · primary source frame 48/);
+  assert.match(edited.canvasQuestion.part.ask,/^Editor,/);
+  assert.doesNotMatch(edited.canvasQuestion.part.ask,/Sound Effects/);
+  assert.equal(edited.canvasQuestion.part.ask,await by('[data-review-for=editor] p').innerText());
   const newer=edits.save(film,{...data,id:randomUUID(),parent:record.id,to:80});
   assert.equal((await send(base+'/canvas',{...ask,recordingEdit:newer.id})).status,409);
   for(const page of [base,base+'/canvas']){
