@@ -12,7 +12,9 @@ const entrance=()=>({...plan.start,height:1.63,fov:72});
 const hasFilm=frames.length>0;
 const state={walking:!hasFilm,pose:entrance()};
 const controls=movement($,state,{refresh,toggle,switchMode,reset,pause});
-const views=layers($,config,refresh,notice);
+const views=layers($,config,refresh,notice,()=>{
+  if(playing){pause();notice('Frame held. Change views or press Play to compare motion.');}
+});
 const edge=config.coast?Math.max(plan.start.north,...plan.stops.map(s=>s.north),
   ...plan.floors.flatMap(f=>f.points.map(p=>p[1])),...plan.props.map(v=>v.at[1]),...plan.walls.flatMap(w=>[w.a[1],w.b[1]]))+1.7:Infinity;
 let queued=false,dirty=true,playing=false,frame=0,previous=0,since=0;

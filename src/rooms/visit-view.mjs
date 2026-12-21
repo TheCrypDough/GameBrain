@@ -14,7 +14,7 @@ function floats(name){
 const size=v=>(v/1048576).toFixed(1)+' MiB';
 const ms=v=>Math.round(v)+' ms';
 
-export function layers($,config,refresh,notice){
+export function layers($,config,refresh,notice,hold){
   const {plan,scan,time,quality,coast}=config;
   const layer=$('layer'),stage=$('stage'),map=$('map'),plate=$('photo'),set=$('set');
   const reference=$('reference'),divider=$('divider');
@@ -44,6 +44,7 @@ export function layers($,config,refresh,notice){
   $('still').onclick=()=>{
     if(held)return clear();
     if(!active)return;
+    hold();
     reference.width=active.width;reference.height=active.height;
     reference.getContext('2d').drawImage(active,0,0);
     divider.value=50;
