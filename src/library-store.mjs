@@ -443,6 +443,16 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveScoutMovie(projectId,take,credits,file){
+      if(!db.isTransaction)throw new Error('Keep the film with its location.');
+      const where='Location scout · v'+take.version;
+      const authors=credits.map(c=>c.credit).filter(Boolean).join(' · ');
+      const pin=saveVersion(null,{title:take.plan.name+' · Camera study',label:where,
+        tool:'GameBrain · Local location render',credit:authors&&authors.length<=200?authors:'Full source credits in '+where,
+        rights:'Private study only. Check all source terms and credit requirements in '+where+' before sharing. Original GameBrain score.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveStreetMovie(projectId,title,version,file){
       if(!db.isTransaction)throw new Error('Keep the movie with its street.');
       const pin=saveVersion(null,{title:title+' · Street film',label:'Street set · v'+version,

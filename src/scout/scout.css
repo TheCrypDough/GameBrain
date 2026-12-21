@@ -97,3 +97,16 @@
   .gs-clock {right:.48rem;}
   .gs-desk .gs-more .gs-grid {grid-template-columns:auto;}
 }
+.gs-confirm {display:flex;align-items:flex-start;max-width:66ch;gap:.75rem;}
+.gs-confirm input {width:19px;height:19px;min-height:19px;flex:none;margin-right:.65rem;}
+.gs-desk [data-film-output] video {width:min(100%,880px);height:auto;aspect-ratio:16/9;border-radius:.85rem;}
+.gs-desk [data-film-progress] {margin-top:.55rem;}
+.gs-view .gs-row .gs-primary {min-width:7rem;}
+.gs-view [data-sound] {font-variant-numeric:tabular-nums;}
+@media(max-width:560px) {
+  .gs-view .gs-row.gs-transport:has([data-sound]:not([hidden])) {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.38rem;
+  }
+  .gs-view .gs-transport:has([data-sound]:not([hidden])) [data-enter] {grid-column:span 2;grid-row:3;}
+  .gs-view [data-enter] {color:var(--honey);}
+}

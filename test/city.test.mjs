@@ -341,6 +341,19 @@ test('Studio builds a terrain-aligned district, preserves footprint topology and
     assert.equal(data.positions.length,192);
     assert.ok(Math.abs(data.stops[1].longitude+122.34467)<1e-7);
     assert.ok(data.credit.some(row=>row.credit===fields.credit));
+    if(process.env.GAMEBRAIN_TEST_VITE==='1') {
+      const route=store.scouts.open(project,target.url().split('/').at(-1));
+      const file=await target.request.post(target.url()+'/inside.html',{
+        form:{confirm:'yes',digest:route.digest},headers:{origin}});
+      assert.equal(file.status(),200);
+      const parts=(await file.text()).match(/id="file:camera\.json">([a-z0-9+/=]+)</iu);
+      const pkg=JSON.parse(Buffer.from(parts[1],'base64'));
+      assert.deepEqual(pkg.credits,data.credit);
+      assert.equal(pkg.movie.frames,192);
+      assert.equal(pkg.movie.geometry.anchor,undefined);
+      assert.equal(pkg.movie.stops[1].longitude,undefined);
+      assert.ok(Math.abs(pkg.movie.stops[1].east-24.73)<.1);
+    }
     assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth),390);
     await target.close();
   }

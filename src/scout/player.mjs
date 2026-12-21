@@ -1,6 +1,7 @@
 import { atStop, fps, frames, poseAt } from './plan.mjs';
 import { moveFoot } from './field.mjs';
 import { chart } from './map.mjs';
+import { soundtrack } from './music.mjs';
 import { preview } from './view.mjs';
 
 export function navigatorView(root,scene,field,plan,edit) {
@@ -8,6 +9,16 @@ export function navigatorView(root,scene,field,plan,edit) {
   const canvas=by('view'), map=chart(by('map'),scene,field);
   const status=value=>{by('status').textContent=value;};
   const held=new Set();
+  const audio=!edit&&soundtrack(by('sound'),plan);
+  let returning=null;
+  if(audio){
+    by('sound').hidden=false;
+    by('sound').onclick=()=>{
+      audio.toggle(mode==='play',time);
+      // Account for first-time synthesis of a long route on a slow device.
+      if(mode==='play')start=performance.now()-time*1000/fps;
+    };
+  }
   let live,fallback,chosen=0,p,mode='stop',time=0,raf,start,previous,gesture;
   let fallbackMessage='';
   function useMap(){
@@ -41,7 +52,11 @@ export function navigatorView(root,scene,field,plan,edit) {
   }
   function enter(next) {
     cancelAnimationFrame(raf);previous=null;
+    if(audio)audio.halt();
     mode=next;held.clear();gesture=null;
+    by('enter').hidden=!['pause','play'].includes(next);
+    by('return').hidden=next!=='walk'||returning===null;
+    by('play').hidden=next==='walk'&&returning!==null;
     by('play').textContent=mode==='play'?'Pause':mode==='pause'&&time<frames(plan)-1?'Resume':'Preview route';
     by('foot').hidden=mode!=='walk';
     by('grip').hidden=!['walk','look','pause'].includes(mode);
@@ -56,6 +71,7 @@ export function navigatorView(root,scene,field,plan,edit) {
     status(fallbackMessage+(fallback&&mode==='stop'?'Choose a stop or explore on foot.':message[mode]));
   }
   function stop(index) {
+    returning=null;
     chosen=index;
     enter('stop');
     frame.max=frames(plan)-1;
@@ -80,7 +96,9 @@ export function navigatorView(root,scene,field,plan,edit) {
   by('play').onclick=()=>{
     if(mode==='play')return seek(time);
     if(mode!=='pause'||time>=frames(plan)-1)time=0;
-    enter('play');start=performance.now()-time*1000/fps;
+    enter('play');
+    if(audio)audio.begin(time);
+    start=performance.now()-time*1000/fps;
     raf=requestAnimationFrame(play);
   };
   frame.oninput=()=>seek(frame.valueAsNumber);
@@ -99,22 +117,32 @@ export function navigatorView(root,scene,field,plan,edit) {
     if(x||z||turn)render();
     if(mode==='walk')raf=requestAnimationFrame(walk);
   }
-  by('walk').onclick=()=>{
-    const s=selected(),level=field.walk(s.east,s.north);
+  function walkFrom(s,fromShot){
+    const level=field.walk(s.east,s.north);
     if(!Number.isFinite(level)) {
-      status('No clear footing here. Choose a stop on open ground away from roofs and steep edges.');
+      if(fromShot)seek(time);
+      status('No clear footing here. Choose open ground away from roofs and steep edges.');
       return;
     }
-    stop(chosen);
-    enter('walk');p={...atStop(s,field),up:level+1.65,pitch:0};
+    if(fromShot)returning=time;else stop(chosen);
+    enter('walk');
+    p={...s,up:level+1.65,pitch:fromShot?Math.max(-25,Math.min(35,s.pitch)):0};
     render();
     (fallback?by('walk'):canvas).focus({preventScroll:true});
     raf=requestAnimationFrame(walk);
+  }
+  by('walk').onclick=()=>walkFrom(atStop(selected(),field),false);
+  by('enter').onclick=()=>walkFrom(poseAt(plan,field,time),true);
+  by('return').onclick=()=>{
+    if(returning===null)return;
+    seek(returning);
+    returning=null;
+    frame.focus({preventScroll:true});
   };
   const controls={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'a',d:'d'};
   window.addEventListener('keydown',event=>{
     if(mode!=='walk'||event.altKey||event.ctrlKey||event.metaKey||event.target.closest('input,textarea,select,[contenteditable]'))return;
-    if(event.key==='Escape')return stop(chosen);
+    if(event.key==='Escape')return returning!==null?by('return').click():stop(chosen);
     if(Object.hasOwn(controls,event.key)){
       held.add(controls[event.key]);event.preventDefault();
     }

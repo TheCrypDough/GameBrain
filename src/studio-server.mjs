@@ -311,7 +311,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs',
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
-  ...['client','plan','field','map','view','player','festival'].map(file=>'scout/'+file+'.mjs'),
+  ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
   ...streetModules.map(file=>'street/'+file), 'street/client.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
   'production/editor.js','production/plan.mjs',
@@ -1995,7 +1995,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(scoutMatch){
           back='/studio/projects/'+scoutMatch[1]+'/scout';
           return await serveScout(scoutMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
-            render:scoutPage,libraryFiles,check(){
+            render:scoutPage,libraryFiles,filmPrinter,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
