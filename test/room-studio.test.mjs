@@ -268,7 +268,7 @@ test('a private two-metre door proposal opens an exact Canvas draft and restores
     const changes=store.library.places.rooms.changes;
     const cmp=changes.open(p,trial);
     assert.equal(cmp.choice,null);assert.equal(cmp.source.revision,1);
-    const canvas=material.locator('canvas');
+    const canvas=material.getByLabel('Width comparison',{exact:true});
     await act('Before');await mode('before');
     const first=await canvas.screenshot();
     await act('After');await mode('after');
