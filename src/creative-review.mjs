@@ -21,6 +21,21 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  splat:{
+    label:'Splat camera',
+    reference:'SELECT version FROM splat_walk WHERE project_id=? AND id=?',
+    view(store,p,id){
+      const {version,report}=store.captures.open(p,id);
+      const assembly=[`${report.stops.length} stops · ${report.frames} frames · 24 fps`,
+        `${report.visible} of ${report.count} splats in the picture set`,
+        `${report.contacts} foot cues · peak speed ${report.peak.toFixed(2)} m/s`];
+      return {title:'Splat camera',version,assembly,
+        question:`A private Gaussian camera walk.\n${assembly.join('\n')}\nBlender Camera and Shots Specialist, propose a test for a turn or close approach. Lighting Artist, identify a way to check exposure and baked highlights. Performance QA Specialist, suggest a test for missing detail on a phone. Sound Effects Designer, propose one way to check foot cadence against the move. Explain what the creator needs to see or hear. You only have the counts.`,
+        crew:['blender-camera-and-shots-specialist','lighting-artist','performance-qa-specialist','sound-effects-designer'],
+        link:'/splats/'+id,reopen:'Open camera review',
+        disclosure:'The draft includes timing, speed and counts. It leaves out the capture, coordinates, path, names and review notes.'};
+    }
+  },
   scout:{
     label:'Location scout',
     reference:'SELECT version FROM location_scout WHERE project_id=? AND id=?',

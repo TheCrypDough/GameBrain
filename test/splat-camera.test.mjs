@@ -1,0 +1,401 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decode,drawLimit } from '../src/splats/input.mjs';
+
+function binary() {
+  const b=Buffer.alloc(32);
+  [1.5,-1.1,-4,.125,.06,.01].forEach((v,i)=>b.writeFloatLE(v,i*4));
+  b.set([64,128,255,255,255,128,128,128],24);
+  return b;
+}
+function ply() {
+  const names='opacity x scale_2 y z nx rot_3 rot_1 rot_0 rot_2 f_dc_0 f_dc_2 f_dc_1 scale_0 scale_1 f_rest_0'.split(' ');
+  const header=['ply','format binary_little_endian 1.0','comment Example','element vertex 1',
+    ...names.map(k=>'property float '+k),'end_header',''].join('\r\n');
+  const b=Buffer.alloc(names.length*4);
+  [0,1.5,Math.log(.01),-1.1,-4,0,0,0,2,0,-.5,1.25,.3,Math.log(.125),Math.log(.06),.4].forEach((v,i)=>b.writeFloatLE(v,i*4));
+  return Buffer.concat([Buffer.from(header),b]);
+}
+const close=(a,b,tol=1e-5)=>assert.ok(Math.abs(a-b)<tol,`${a} != ${b}`);
+
+test('two common Gaussian encodings preserve anisotropy, orientation, opacity and DC color',()=>{
+  const file=decode(ply(),'capture.PLY'), compact=decode(binary(),'capture.splat');
+  assert.equal(file.directional,true);
+  assert.equal(compact.directional,false);
+  const a=file.points,b=compact.points;
+  assert.equal(a.length,14);
+  for(let i=0;i<6;i++)close(a[i],b[i]);
+  close(a[9],1);close(b[9],1,.001);
+  close(a[10],.5-.5*.28209479);
+  close(a[11],.5+.3*.28209479);
+  close(a[12],.5+1.25*.28209479);
+  close(a[13],.5);close(b[13],1);
+  close(b[10],64/255);
+});
+test('a regular mesh, truncated record, bogus transform or missing channel cannot enter the camera room',()=>{
+  for (const key of ['rot_3','scale_2','opacity','f_dc_2','format binary_little_endian','element vertex 1']){
+    const b=ply();
+    b[b.indexOf(key)]=88;
+    assert.throws(()=>decode(b,'file.ply'));
+  }
+  for(const b of [Buffer.alloc(0),Buffer.alloc(31),Buffer.alloc(32),Buffer.alloc(33),binary().fill(0,12,16)])
+    assert.throws(()=>decode(b,'file.splat'));
+  const corrupted=binary();
+  corrupted.writeFloatLE(NaN,0);
+  assert.throws(()=>decode(corrupted,'file.splat'));
+  assert.throws(()=>decode(ply().subarray(0,-1),'file.ply'));
+  assert.throws(()=>decode(binary(),'scan.obj'));
+});
+
+test('larger captures have a repeatable sample and invalid points between samples stop import',()=>{
+  const rows=drawLimit+1000;
+  const b=Buffer.alloc(rows*32);
+  for(let i=0;i<rows;i++){binary().copy(b,i*32);b.writeFloatLE(i*.1,i*32);}
+  const a=decode(b,'one.splat');
+  assert.equal(a.count,rows);
+  assert.equal(a.points.length,drawLimit*14);
+  assert.deepEqual(a.points,decode(b,'two.splat').points);
+  assert.ok(a.points.at(-14)>rows*.099);
+  b.writeFloatLE(Infinity,3200);
+  assert.throws(()=>decode(b,'one.splat'));
+});
+
+import { aligned,alignment,defaults,extent } from '../src/splats/align.mjs';
+test('an up-axis correction rotates the ellipsoid, preserves handedness and leaves the source alone',()=>{
+  const points=decode(ply(),'tiny.ply').points;
+  const data=new Float32Array([...points,...points]);
+  data[14]+=2;data[15]+=4;data[16]+=1;
+  const copy=data.slice();
+  const model=aligned(data,{...defaults,axis:'z',unit:2,lift:.3});
+  [4,2,8].forEach((n,i)=>close(model.size[i],n));
+  close(model.data[0],-2);
+  close(model.data[1],.3);
+  close(model.data[2],4);
+  close(model.data[4],.25);
+  close(model.data[10],-.12);
+  close(model.data[13],.02);
+  assert.deepEqual(data,copy);
+  const bigger=new Float32Array([...points,...points,...points]);
+  for(const patch of [{axis:'toString'},{unit:0},{lift:Infinity},{alpha:-1}])
+    assert.throws(()=>alignment({...defaults,...patch}));
+  assert.throws(()=>aligned(bigger,{...defaults,alpha:80}),/cutoff/);
+  assert.deepEqual(extent(data,'y').start,[points[0],points[1],points[2]]);
+});
+
+import { cameraBasis,sortFor } from '../src/splats/renderer.mjs';
+test('the camera looks north, then east, sorting far to near with stable ties and no points behind',()=>{
+  const data=new Float32Array(16*6);
+  [[5,0,-6],[4,0,-9],[2,0,-6],[2,0,1],[5,0,0],[-2,0,-4]].forEach((p,i)=>data.set(p,16*i));
+  const pose={east:0,north:0,up:0,pitch:0,heading:0};
+  const sort=sortFor(data);
+  assert.deepEqual([...sort(cameraBasis(pose))],[1,0,2,5]);
+  const east=cameraBasis({...pose,heading:90});
+  assert.deepEqual([...sort(east)],[0,4,1,2,3]);
+  assert.deepEqual([...sort(cameraBasis({...pose,heading:90,east:4.1}))],[0,4]);
+  const pitched=cameraBasis({...pose,pitch:30,up:5,north:-4});
+  close(pitched.forward[1],.5);
+  close(pitched.up[2],.5);
+  close(pitched.eye[2],4);
+});
+
+import { preview,cameraPlan,firstWalk,surfaces } from '../src/splats/plan.mjs';
+test('frame numbers, footsteps and the picture use one calibrated clock, even when the user changes surface',()=>{
+  const plan=cameraPlan(firstWalk([14,7,14],true));
+  plan.stops[0].surface='wood';plan.stops[1].surface='stone';
+  const {images,contacts,stops,distance}=preview(plan);
+  assert.equal(images.length,24*12);
+  assert.equal(stops.length,4);
+  assert.equal(stops[2],192);
+  assert.equal(stops.at(-1),287);
+  for(const [i,frame] of stops.entries()){
+    const pos=images[frame],mark=plan.stops[i];
+    for(const k of ['east','north','pitch','fov','heading'])close(pos[k],mark[k]);
+    close(pos.up,mark.height);
+  }
+  assert.ok(distance>5);
+  assert.ok(contacts.length>6);
+  assert.ok(contacts.some(c=>c.surface==='wood'));
+  assert.ok(contacts.some(c=>c.surface==='stone'));
+  for(const c of contacts){
+    assert.equal(plan.stops[images[c.frame].leg].surface,c.surface);
+    assert.ok(surfaces[c.surface]);
+  }
+  assert.deepEqual(preview(plan).images,images);
+  assert.notDeepEqual(preview({...plan,motion:0}).images,images);
+  for(const mod of [{stride:0},{motion:150},{exposure:4},{stops:[plan.stops[0]]}])
+    assert.throws(()=>cameraPlan({...plan,...mod}));
+  assert.throws(()=>cameraPlan({...plan,stops:plan.stops.map(stop=>({...stop,surface:'toString'}))}));
+  assert.throws(()=>cameraPlan({...plan,stops:plan.stops.map(stop=>({...stop,seconds:10}))}));
+});
+
+import { openStudio } from '../src/studio-store.mjs';
+import { randomUUID } from 'node:crypto';
+import { studioWorkReview } from '../src/creative-review.mjs';
+import { orrery } from '../src/splats/example.mjs';
+const project=(s,media)=>s.createProject({media,title:'Observatory',description:'The night shift',creator:'Studio'});
+test('the camera review follows the exact frame, pass and pin. Revising gets a clean review',()=>{
+  const store=openStudio(':memory:');
+  try{
+    const p=project(store,'game'),q=project(store,'film');
+    const s=store.captures,src=s.source(p,'orrery');
+    const data=decode(orrery(),'scene.splat');
+    assert.ok(data.count>60000);
+    const fields={id:randomUUID(),latest:'',from:'',key:src.key,stamp:src.stamp,
+      plan:JSON.stringify({...firstWalk([14,7,14],true),name:'The secret clock'})};
+    const saved=s.save(p,fields,data);
+    assert.equal(saved.report.frames,288);
+    assert.equal(s.save(p,fields,data).id,saved.id);
+    assert.throws(()=>s.save(p,{...fields,id:randomUUID()},data),/changed/);
+    assert.throws(()=>s.open(q,saved.id),/project/);
+    const note={id:randomUUID(),previous:'',digest:saved.digest,frame:'127',note:'Check the hidden face',decision:'hold'};
+    for(const changes of [{frame:'-1'},{frame:'288'},{decision:'approve'},{digest:'x'},{decision:'pass'}])
+      assert.throws(()=>s.review(p,saved.id,{...note,...changes}));
+    s.review(p,saved.id,note);
+    s.review(p,saved.id,note);
+    assert.equal(s.notes(p,saved.id).length,1);
+    assert.throws(()=>s.review(p,saved.id,{...note,id:randomUUID()}),/changed/);
+    s.review(p,saved.id,{...note,id:randomUUID(),previous:note.id,note:'Clear',frame:'287',decision:'approve',checked:'yes'});
+    assert.equal(s.notes(p,saved.id)[0].decision,'approve');
+    const review=studioWorkReview(store,p,'splat.'+saved.id);
+    assert.equal(review.crew.length,4);
+    assert.doesNotMatch(JSON.stringify(review),/hidden face|secret clock/);
+    const copy=s.save(p,{...fields,latest:saved.id,from:saved.id,id:randomUUID()},data);
+    assert.equal(copy.parent,saved.id);
+    assert.deepEqual(s.notes(p,copy.id),[]);
+    assert.equal(s.notes(p,saved.id)[1].frame,127);
+    assert.throws(()=>s.notes(q,saved.id));
+  }finally{store.close();}
+});
+
+import { once } from 'node:events';
+import { mkdtemp,rm,readFile,writeFile,readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
+
+async function host(t) {
+  const dir=await mkdtemp(join(tmpdir(),'gb-splat-'));
+  const store=openStudio(join(dir,'studio.sqlite'));
+  const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
+  const accessKey=randomUUID();
+  const server=createStudioServer({store,libraryFiles,accessKey,runner:{},missionDispatch:false}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(async()=>{
+    const done=once(server,'close');
+    server.close();server.closeAllConnections();
+    await done;store.close();
+    await rm(dir,{recursive:true,force:true,maxRetries:4});
+  });
+  const origin='http://127.0.0.1:'+server.address().port;
+  const p=project(store,'film'),base='/studio/projects/'+p+'/splats';
+  const send=(path,data,cookie='',from=origin)=>fetch(origin+path,{redirect:'manual',headers:{Origin:from,cookie},
+    ...(data!==undefined&&{method:'POST',body:data instanceof FormData?data:new URLSearchParams(data)})});
+  const signed=await send('/studio/sign-in',{key:accessKey});
+  const cookie=signed.headers.get('set-cookie').split(';')[0];
+  return {store,dir,p,base,origin,send,accessKey,cookie};
+}
+
+test('only a verified private pin opens, writes or exports. Missing rights, changed bytes and cross-project reuse fail closed',async t=>{
+  const {dir,p,base,send,cookie,store}=await host(t);
+  const form=new FormData();
+  form.set('title','Private title');
+  form.set('credit','Example studio');
+  form.set('rights','Local tests only');
+  const path=base+'/import';
+  form.set('file',new File([ply()],'original-private-name.PLY'));
+  assert.equal((await send(path,form)).status,401);
+  assert.equal((await send(path,form,cookie,'https://elsewhere.invalid')).status,403);
+  assert.equal((await send(path,form,cookie)).status,400);
+  form.set('clear','yes');
+  form.set('file',new File([Buffer.alloc(20)],'no.splat'));
+  assert.equal((await send(path,form,cookie)).status,422);
+  form.set('file',new File([ply()],'original-private-name.PLY'));
+  const saved=await send(path,form,cookie);
+  assert.equal(saved.status,303);
+  assert.equal((await send(path,form,cookie)).headers.get('location'),saved.headers.get('location'));
+  const key=saved.headers.get('location').split('?source=')[1];
+  const {stamp,pin}=store.captures.source(p,key);
+  assert.equal(pin.filename,'capture.ply');
+  const folder=join(dir,'library');
+  assert.deepEqual(await readdir(folder),[key]);
+  const file=join(folder,key);
+  assert.deepEqual(await readFile(file),ply());
+  const points=base+'/points?source='+key+'&stamp='+stamp;
+  assert.equal((await send(points)).headers.get('location'),'/studio/sign-in');
+  const decoded=await send(points,undefined,cookie);
+  assert.equal(decoded.status,200);
+  assert.equal(decoded.headers.get('cache-control'),'no-store');
+  assert.equal(decoded.headers.get('x-directional'),'yes');
+  assert.deepEqual(new Float32Array(await decoded.arrayBuffer()),decode(ply(),'test.ply').points);
+  const q=project(store,'game');
+  assert.equal((await send(points.replace(p,q),undefined,cookie)).status,409);
+  assert.equal((await send(points+'x',undefined,cookie)).status,409);
+  const plan=firstWalk([1,1,1]);
+  const fields={id:randomUUID(),latest:'',from:'',key,stamp,plan:JSON.stringify(plan)};
+  assert.equal((await send(base,fields,cookie)).status,400);
+  fields.permissions='yes';
+  assert.equal((await send(base,fields,cookie)).status,303);
+  const walk=base+'/'+fields.id;
+  const digest=store.captures.open(p,fields.id).digest;
+  const check={id:randomUUID(),digest,previous:'',frame:16,note:'A private note',decision:'hold'};
+  assert.equal((await send(walk+'/review',check,cookie)).status,303);
+  const out=await send(walk+'/path.json',undefined,cookie);
+  assert.equal(out.status,200);
+  const report=await out.json();
+  assert.equal(report.images.length,192);
+  assert.equal(report.source.sha256,pin.sha256);
+  assert.equal(report.source.credit,'Example studio');
+  for(const s of [check.note,key,'Private title','original-private-name','Example\n',fields.id,p,plan.name])
+    assert.ok(!JSON.stringify(report).includes(s));
+  store.library.unpin(p,key);
+  assert.equal((await send(walk,undefined,cookie)).status,409);
+  store.library.pin(p,pin.asset_id,key);
+  await writeFile(file,ply().fill(12,ply().length-8));
+  const approve={...check,previous:check.id,id:randomUUID(),decision:'approve',checked:'yes'};
+  for(const [path,form] of [[points],[walk+'/path.json'],[walk+'/review',approve]])
+    assert.equal((await send(path,form,cookie)).status,409);
+  assert.equal(store.captures.notes(p,fields.id).length,1);
+});
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('touch and keyboard editing, exact notes through scrubbing, pin upload and a scoped crew brief', {skip:!chrome,timeout:76000},async t=>{
+  const {origin,accessKey,base,p,store}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  const errors=[];
+  page.setDefaultTimeout(10500);
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>{
+    if(new URL(r.request().url()).origin===origin)return r.continue();
+    errors.push('off-host request');return r.abort();
+  });
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  const by=k=>page.locator('[data-splats] [data-'+k+']');
+  const ready=()=>page.waitForFunction(()=>document.querySelector('[data-splats] [data-metrics]')?.textContent.includes('foot cues'));
+  await page.goto(origin+base);
+  await ready();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  assert.match(await by('count').innerText(),/66,303/);
+  assert.equal(await by('play').isEnabled(),true,await by('status').textContent());
+  await by('play').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-splats] [data-frame]').valueAsNumber>0);
+  await by('play').tap();await by('back').tap();
+  await by('lite').tap();
+  assert.equal(await by('view').getAttribute('width'),'960');
+  await by('view').press('ArrowRight');
+  assert.equal(await by('key=heading').inputValue(),'332');
+  await by('undo').tap();
+  assert.equal(await by('key=heading').inputValue(),'331');
+  await by('map').tap({position:{x:35,y:60}});
+  assert.notEqual(await by('key=east').inputValue(),'2.85');
+  await by('undo').tap();
+  await by('add').tap();
+  assert.equal(await by('stops').locator('button').count(),5);
+  await by('remove').tap();
+  assert.equal(await by('stops').locator('button').count(),4);
+  await by('undo').tap();await by('undo').tap();
+  await by('align').locator('summary').tap();
+  await by('key=axis').selectOption('nx');
+  assert.equal(await by('key=axis').inputValue(),'nx');
+  await by('undo').tap();
+  await by('key=surface').selectOption('wood');
+  await by('title').fill('Private rehearsal');
+  await by('submit').tap();
+  await by('note').waitFor();
+  await ready();
+  const saved=page.url();
+  const note=by('note').locator('[name=note]');
+  await by('frame').fill('127');
+  await note.fill('Check a private reflection');
+  await by('frame').fill('130');
+  assert.match(await by('anchor').innerText(),/127/);
+  await by('note').locator('button[value=hold]').tap();
+  await by('seek').waitFor();
+  await ready();
+  assert.equal(await by('frame').inputValue(),'127');
+  await by('frame').fill('54');
+  await note.fill('Checked in motion');
+  await by('checked').check();
+  await by('note').locator('button[value=approve]').tap();
+  await page.getByText('Picture approved for sound review',{exact:false}).first().waitFor();
+  await ready();
+  await by('seek="127"').tap();
+  assert.equal(await by('frame').inputValue(),'127');
+  await page.getByRole('link',{name:'Ask the camera team'}).tap();
+  const canvas=await page.locator('body').innerText();
+  assert.match(canvas,/Splat camera v1/);
+  assert.doesNotMatch(canvas,/private reflection|Private rehearsal/);
+  await page.goto(saved+'/edit');
+  await ready();
+  assert.equal(await by('key=surface').inputValue(),'wood');
+  await by('submit').tap();
+  await page.getByText('v2 · Private rehearsal',{exact:true}).first().waitFor();
+  assert.equal(await by('seek').count(),0);
+  await by('source').locator('summary').first().tap();
+  await by('import').locator('summary').tap();
+  await by('import').locator('[name=file]').setInputFiles({name:'vault.splat',mimeType:'application/octet-stream',buffer:orrery()});
+  for(const [name,value] of Object.entries({title:'Wide room',credit:'Original',rights:'Local only'}))
+    await by('import').locator('[name='+name+']').fill(value);
+  await by('import').locator('[name=clear]').check();
+  await by('import').getByRole('button',{name:'Pin and open'}).tap();
+  await page.waitForURL('**/splats?source=*');
+  await ready();
+  const imported=store.captures.choices(p)[0];
+  assert.equal(imported.title,'Wide room');
+  assert.match(await by('count').innerText(),/66,303/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await by('save').locator('[name=permissions]').check();
+  await by('submit').tap();
+  await page.getByText('v3 · New camera path',{exact:true}).first().waitFor();
+  await ready();
+  assert.deepEqual(errors,[]);
+});
+
+test('WebGL draws an oriented ellipse, composites the nearer point last, and supports planning without WebGL',
+  {skip:!chrome,timeout:30000},async t=>{
+    const {origin,accessKey,base}=await host(t);
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage();
+    page.setDefaultTimeout(11000);
+    await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+    await page.goto(origin+base);
+    const [a,b,h,v]=await page.evaluate(async()=>{
+      const {viewer}=await import('/splats/renderer.mjs');
+      const c=document.createElement('canvas');c.width=301;c.height=171;
+      const picture=viewer(c);
+      const gl=c.getContext('webgl2');
+      const read=(dx=0,dy=0)=>{
+        const bytes=new Uint8Array(4);
+        gl.readPixels(150+dx,85+dy,1,1,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
+        return [...bytes];
+      };
+      const pose={east:0,up:0,north:0,pitch:0,heading:0,fov:90};
+      const red=[0,0,-1,.75,.1,0,0,1,0,.008,0,0,0,0,.1,0];
+      const green=[0,0,-3,1,.25,0,0,0,0,.02,0,1,0,0,.2,0];
+      picture.use(new Float32Array([...red,...green]));picture.draw(pose);
+      const a=read();
+      picture.use(new Float32Array([...green,...red]));picture.draw(pose);
+      const b=read(),h=read(14,0),v=read(0,14);
+      picture.dispose();
+      return [a,b,h,v];
+    });
+    assert.deepEqual(a,b);
+    assert.ok(a[0]>175&&a[1]>50&&a[1]<76);
+    assert.ok(h[0]>90&&v[0]<12);
+    await page.addInitScript(()=>{
+      const context=HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext=function(k,...args){return k==='webgl2'?null:context.call(this,k,...args);};
+    });
+    await page.reload();
+    await page.getByText('Map only').waitFor();
+    assert.equal(await page.locator('[data-splats] [data-play]').isDisabled(),true);
+    await page.locator('[data-splats] [data-submit]').click();
+    await page.getByText('Map only').waitFor();
+    await page.locator('[data-splats] [data-checked]').check();
+    assert.equal(await page.getByRole('button',{name:'Approve picture'}).isDisabled(),true);
+  });

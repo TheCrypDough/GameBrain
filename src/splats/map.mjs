@@ -1,0 +1,68 @@
+// Cache the overhead projection. Only the line and lens move during playback.
+export function mapView(canvas) {
+  const {width:w,height:h}=canvas,ctx=canvas.getContext('2d');
+  const bg=document.createElement('canvas');
+  bg.width=w;bg.height=h;
+  const c=bg.getContext('2d');
+  let scale,source;
+  const project=p=>[w/2+p.east*scale,h/2-p.north*scale];
+  function use(model,stops){
+    const [x,,z]=model.size;
+    const sx=Math.max(.01,x/2,...stops.map(p=>Math.abs(p.east)));
+    const sz=Math.max(.01,z/2,...stops.map(p=>Math.abs(p.north)));
+    const s=Math.min((w-76)/(sx*2),(h-76)/(sz*2));
+    if(source===model&&s===scale)return;
+    scale=s;
+    source=model;
+    c.fillStyle='#091123';c.fillRect(0,0,w,h);
+    c.fillStyle='#89c3da35';
+    for(let i=0;i<model.data.length;i+=16){
+      const x=w/2+model.data[i]*s,y=h/2+model.data[i+2]*s;
+      if(x>=0&&x<w&&y>=0&&y<h)c.fillRect(x,y,2,2);
+    }
+    c.strokeStyle='#dcdcff40';
+    c.beginPath();c.moveTo(w/2,16);c.lineTo(w/2,h-16);c.moveTo(16,h/2);c.lineTo(w-16,h/2);c.stroke();
+    c.textAlign='left';c.font='bold 23px sans-serif';c.fillStyle='#dceaf4';c.fillText('N ↑',16,32);
+    const m=10**Math.floor(Math.log10(.3*w/scale));
+    const length=Math.floor(.3*w/(m*scale))*m;
+    const label=Number(length.toPrecision(3))+' m';
+    c.fillStyle='#081429da';c.fillRect(6,h-62,Math.max(c.measureText(label).width+27,length*s+24),54);
+    c.fillStyle='#dceaf4';c.fillText(label,16,h-30);c.fillRect(16,h-21,length*s,3);
+  }
+  function show(plan,path,index,frame){
+    ctx.drawImage(bg,0,0);
+    const pose=path.images[frame];
+    const [u,v]=project(pose);
+    const r=(pose.heading-90)*Math.PI/180;
+    const fov=pose.fov*Math.PI/360;
+    ctx.beginPath();ctx.moveTo(u,v);ctx.arc(u,v,135,r-fov,r+fov);ctx.closePath();
+    ctx.fillStyle='#ffd98538';ctx.fill();
+    ctx.lineWidth=5;ctx.lineCap='round';ctx.strokeStyle='#ffd18a';
+    ctx.beginPath();
+    for(const p of path.images)ctx.lineTo(...project(p));
+    ctx.stroke();
+    ctx.font='bold 24px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    for(let j=1;j<=plan.stops.length;j++){
+      const i=(j+index)%plan.stops.length;
+      const [x,y]=project(plan.stops[i]);
+      ctx.beginPath();ctx.arc(x,y,22,0,2*Math.PI);
+      ctx.fillStyle=i===index?'#ffcf81':'#f3f2ea';ctx.fill();
+      ctx.strokeStyle='#14182d';ctx.lineWidth=3;ctx.stroke();
+      ctx.fillStyle='#071329';ctx.fillText(String(i+1),x,y+1);
+    }
+    if(!path.stops.includes(frame)){
+      ctx.beginPath();ctx.arc(u,v,8,0,2*Math.PI);ctx.fillStyle='#04ffe2';ctx.fill();ctx.stroke();
+    }
+  }
+  function point(event,marks){
+    const b=canvas.getBoundingClientRect();
+    const x=(event.clientX-b.left)*w/b.width,y=(event.clientY-b.top)*h/b.height;
+    let near=-1,distance=26;
+    marks.forEach((p,i)=>{
+      const [a,b]=project(p),d=Math.hypot(x-a,y-b);
+      if(d<distance){near=i;distance=d;}
+    });
+    return {near,east:(x-w/2)/scale,north:(h/2-y)/scale};
+  }
+  return {point,use,show};
+}

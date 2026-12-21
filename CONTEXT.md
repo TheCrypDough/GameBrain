@@ -669,3 +669,7 @@ One saved route through a practice town or pinned landscape for both camera and 
 ### Walkable shot
 
 One recorded scout move with a temporary transfer of control. The viewer pauses a frame, takes the ground camera to explore and returns to the same frame. Both the offline player and the Studio recording come from the exact saved camera path. The recording contains the film and score. Only the player gives control.
+
+### Splat camera
+
+A private camera pass through a Gaussian capture. A stop fixes framing in metres. The camera eases through those views at 24 fps. A picture review belongs to one pass and one exact frame. A new pass begins without approval. The host keeps the original capture in the Library. The picture uses a bounded sample, carries static color and supplies no collision.
