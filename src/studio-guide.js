@@ -140,6 +140,7 @@
     ['Keep a version', 'Save the plan and its marks together. The tracing image stays in your private Library. Saving a layout does not prove it matches a real building.', '[data-rooms] [data-save]'],
     ['Walk through a doorway', 'Try Connect two spaces on the front door of The Tide Room. Match Lantern court and inspect the arrow. Play the crossing, take control, then undo or save a new layout.', '[data-link-tools] summary'],
     ['Match two photo models', 'Fit a floor and a measured distance for each model. Save both layouts with the same doorway. Match them and select Line up both photo models. Look back for gaps and compare the view with Geometry.', '[data-link-tools] summary'],
+    ['Make a movie', 'In Film, choose Make a movie. Try Score with footsteps. Save the MP4, pause at the door and step a frame at a time. Open that frame in Film to walk from it, or ask the crew to check the handoff.', '[data-rooms] [data-engine] summary'],
     ['Change blocks', 'Open Block workshop to build a separate island, cut a wall, walk through it and compare performance. Keep block edits in your project or take an editable HTML copy offline.', '[data-block-tools] summary'],
     ['Try another screen', 'Choose Playable page for one offline file, Engine kit for Godot or GLB, or OpenUSD for Unreal and film tools. Compare a doorway at the same camera mark. Review any scan before sharing.', '[data-rooms] [data-engine] summary']]);
   if (find('[data-survey]')) add('Ground the photo model', [

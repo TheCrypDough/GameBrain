@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtemp,rm,writeFile,readdir,readFile,mkdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
+import { createFilmPrinter } from '../src/film-print/printer.mjs';
+import { studioWorkReview } from '../src/creative-review.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio,studioSchemaVersion } from '../src/studio-store.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -92,7 +94,7 @@ function group(count=6,title='Doorway'){
   return body;
 }
 const makeProject=(store,media)=>store.createProject({title:'Walkthrough',creator:'Studio',media,description:'A room'});
-async function host(t,worker){
+async function host(t,worker,print=false){
   const dir=await mkdtemp(join(tmpdir(),'gb-reconstruct-')),home=join(dir,'state'),folder=join(home,'library'),file=join(home,'studio.sqlite');
   await mkdir(home);
   const store=openStudio(file);
@@ -111,7 +113,8 @@ async function host(t,worker){
     }
     return {ply,report};
   };
-  const server=createStudioServer({store,libraryFiles,accessKey,reconstructionWorker:worker===undefined?fake:worker,
+  const filmPrinter=print?createFilmPrinter({enabled:true,browser:chrome,scratchRoot:join(dir,'renders')}):null;
+  const server=createStudioServer({store,libraryFiles,accessKey,filmPrinter,reconstructionWorker:worker===undefined?fake:worker,
     runner:{},missionDispatch:false}).listen(0,'127.0.0.1');
   t.after(async()=>{
     const done=once(server,'close');
@@ -461,8 +464,8 @@ function ground(record){
   const pair=(x,d)=>[1,3].map(index=>({index,u:.5+(x+2-index)/d/2,v:.5+1.6/d*2/3}));
   return {capture:record.capture,digest:record.digest,area:'path',span:2,pairs:[pair(-1,4),pair(1,4),pair(-1,7)]};
 }
-async function trainedFixture(t){
-  const app=await host(t);
+async function trainedFixture(t,print){
+  const app=await host(t,undefined,print);
   const {request,path,fields,p,place,book}=app;
   await request(path+'/upload',group());
   const {capture}=await (await request(path+'/check',fields())).json();
@@ -701,8 +704,8 @@ test('the one-file viewer strips calibration and private inputs and needs new pe
     assert.equal((await request(url,withPhoto)).status,409);
   });
 
-async function pairedFixture(t){
-  const app=await trainedFixture(t);
+async function pairedFixture(t,print){
+  const app=await trainedFixture(t,print);
   const {request,api,p,base,place,book,record}=app;
   const {empty,addOpening,addRoom}=await import('../src/rooms/plan.mjs');
   const {joinSpaces}=await import('../src/rooms/join.mjs');
@@ -879,4 +882,44 @@ test('schema 146 surveys upgrade intact, then both measured sources and the deri
     const fresh=await renderPair(rooms.pair(p,place,head.plan.anchor),files,true,()=>{});
     assert.ok(Buffer.from(fresh.points.buffer).equals(first));
   }finally{final.close();}
+});
+
+test('a location film in a game keeps both sets of credits private and shows the exact crossing in crew review',
+ {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:200000},async t=>{
+  const {store,p,api,request,where,a,place,plan,donor}=await pairedFixture(t,true);
+  const first=api.rooms.save(p,place,a.id,JSON.stringify(plan));
+  const fields={source:first.id,digest:first.sha256,editor:'film',time:'blue',quality:'fast',coast:'flat',
+    sound:'silent',scan:'include',cleared:'yes',confirm:'yes',credit:'Terms A',partnerCredit:'Terms B'};
+  const render=edit=>request(where+'/kit',{...fields,...edit});
+  for(const edit of [{partnerCredit:''},{credit:''},{cleared:'no'},{confirm:'no'},{scan:'omit'}])
+    assert.equal((await render(edit)).status,400);
+  assert.equal(store.roomMovies.list(p,place).length,0);
+  const response=await render({});
+  assert.equal(response.status,200,response.ok?'':await response.text());
+  const {movie}=await response.json();
+  assert.equal(movie.mode,'pair');assert.equal(movie.sound,'silent');
+  assert.equal(movie.frames,144);assert.match(movie.terms,/A · Terms A\nB · Terms B/);
+  const same=await (await render({quality:'full',time:'sunset',coast:'sea'})).json();
+  assert.equal(movie.id,same.movie.id);
+  const review=focus=>{
+    const id=store.roomMovies.mark(p,place,movie.id,71,focus);
+    return studioWorkReview(store,p,'walk.'+id);
+  };
+  const leaders=new Set();
+  for(const topic of ['camera','handoff','light','sound']){
+    const draft=review(topic);
+    leaders.add(draft.crew[0]);
+    assert.equal(draft.link,'/places/'+place+'/layout#film-'+movie.id+'-71');
+    assert.match(draft.question,/Frame 72 \/ 144/);
+    assert.match(draft.question,/nearest doorway crossing at frame \d+/);
+    assert.match(draft.question,/Silent/);
+    assert.doesNotMatch(draft.question,/Private entrance|Terms [AB]|Lobby|\.png|\.ply/);
+    for(const word of [first.id,donor.capture,place,p])assert.ok(!draft.question.includes(word));
+  }
+  assert.equal(leaders.size,4);
+  store.library.unpin(p,donor.capture);
+  assert.equal((await render({})).status,409);
+  assert.equal((await request(where+'/film/'+movie.id)).status,200);
+  assert.equal((await request(movie.media+'/preview')).status,200);
+  assert.equal(review('handoff').version,1);
 });

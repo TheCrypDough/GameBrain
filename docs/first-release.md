@@ -1495,6 +1495,20 @@ Each Gaussian belongs to one side based on its centre. The Studio rotates the fo
 
 Schema 147 preserves earlier layouts and prevents older Studio versions from silently dropping a second reference. Make a full Studio backup before upgrading. Restore the matching backup to another folder for a rollback. A downloaded geometry file cannot recover the photo models.
 
+### Film a walk and review one frame
+
+Try this in **The Tide Room** or a [doorway match](#connect-two-spaces) in a game or film project. In the private tour use `npm run tour -- --media`. A regular host needs local Chromium, WebGL, FFmpeg and ffprobe with H.264 and AAC support.
+
+1. In **Walk**, add camera marks at both ends of a move. In **Film**, try the move, pause at the threshold and choose **Walk from here**. A clear camera can pass above a table where the player would collide. Each shot can span 20 seconds.
+2. Choose **Film → Make a movie**. The default picture uses the editable set. For a trained view, choose the photo option and supply the credits and permission for each model. Check reflections, signs and faces. The model supplies the light in this version. Tracing images, comparison overlays and player height overrides stay out of the movie.
+3. Listen for the threshold. Choose **Score with footsteps**, **Score and room tone** or **Silent**. Steps follow horizontal travel and use the material drawn on the floor. Check cadence against the picture. Use the score alone for a floating move. Confirm the private Library copy and render. The Studio checks the 1280 × 720 MP4 at 24 fps and keeps it with this layout revision. Repeating the same settings retrieves the same film.
+4. In **Saved movies** pause and use **−1** and **+1** to choose a frame. Open that frame in Film. If you have edited the set since, Studio brings back the original marks as a draft. Use Undo to return or save a new version. **Walk from here** leaves the movie intact.
+5. Pick a question about the handoff, framing, light or sound. **Draft a crew question** prepares the measurements, timing and topic for four specialists. Check the text and choose whether to send it. The draft omits the location, media, credits and private notes. Its link reopens the same film and frame. Frame 1 in the player corresponds to frame 0 in the [USD pass](#compare-the-set-and-collision-in-unreal-or-a-film-tool).
+
+Use **Download MP4** and **Save credits** together. A movie is a flat recording. Use the [playable page](#play-the-layout-offline) for a copy that accepts input. Both can identify a real location. Review all rights before sharing.
+
+Schema 148 adds private movies and review references without rewriting layouts. Back up the complete Studio before upgrading. Roll back with a matching pre-upgrade backup in a separate directory.
+
 ### Save a block take, ask the crew and render a movie
 
 In **Layout & walk → Block workshop**, edit the set and frame the first view in Orbit. Run **Test speed** if you want the crew to compare costs. Choose **Studio**, decide whether to include the original score, then **Save to project**. The saved take keeps the starting angle and zoom. A different screen shape can show more of the sides. The movie uses 16:9.

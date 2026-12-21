@@ -91,6 +91,7 @@ function workspace(){
         <input data-seek aria-label="Film frame" type="range" min="0" max="0" step="1" value="0">
         <output data-timecode></output>
         <button type="button" data-take>Walk from here</button>
+        <button type="button" data-print-film hidden>Make a movie</button>
       </div>
       <div data-marks class="rm-row"></div>
       <label class="rm-inline"><input data-eye type="checkbox">Check the same route at standing height</label>
@@ -129,12 +130,41 @@ function tracing(){
     </div>
   </details>`;
 }
-function kit(canBlend){
+function screenings(films){
+  return `<details data-screening ${films.length?'':'hidden'}>
+    <summary>Saved movies</summary>
+    <label>Layout and film<select data-film-list>
+      <option value="">Choose a movie</option>
+      ${films.map(v=>`<option value="${v.id}">Layout v${v.layout} · Film ${v.version}</option>`).join('')}
+    </select></label>
+    <div data-screen-box hidden>
+      <video data-screen controls playsinline preload="metadata" aria-label="Saved camera pass"></video>
+      <p data-screen-facts></p>
+      <div class="rm-row rm-frames">
+        <button type="button" data-prev-frame aria-label="Previous frame">−1</button>
+        <output data-film-frame></output>
+        <button type="button" data-next-frame aria-label="Next frame">+1</button>
+      </div>
+      <button type="button" data-to-frame>Open this frame in Film</button>
+      <div class="rm-row">
+        <a data-save-movie>Download MP4</a>
+        <button type="button" data-save-terms>Save credits</button>
+      </div>
+      <details><summary>Credits and use</summary><p data-film-terms></p></details>
+      ${select('Ask about this frame','film-topic',{handoff:'Return control to the player',camera:'Frame the subject',light:'Match light and surfaces',sound:'Time the sound'})}
+      <button type="button" data-film-ask>Draft a crew question</button>
+      <p>The draft uses timing, route checks and your topic. The picture and location stay private.</p>
+    </div>
+    <output data-screen-note role="status"></output>
+  </details>`;
+}
+function kit(canBlend,canFilm){
   return `<details data-engine>
     <summary>Play offline or take to an engine</summary>
-    <label>Download<select data-output><option value="kit">Engine kit · Godot &amp; GLB</option>
+    <label>Output<select data-output><option value="kit">Engine kit · Godot &amp; GLB</option>
       <option value="page">Playable page · web browser</option>
-      <option value="usd">Unreal &amp; film · OpenUSD</option></select></label>
+      <option value="usd">Unreal &amp; film · OpenUSD</option>
+      <option value="film">Movie · MP4 to Library</option></select></label>
     <p data-for-kit>Open a playable Godot 4 project, or edit the two GLBs in another tool. The set and its collision shapes share one origin.</p>
     <p data-for-stage hidden>Open Walkthrough.usda in a film tool or load it in the Unreal 5.9 study. Compare Collision.usda at the same frame. Unreal/Check.html checks readings, text changes and frame times offline.</p>
     <div data-for-page hidden>
@@ -155,12 +185,23 @@ function kit(canBlend){
           <label class="rm-inline"><input type="checkbox" data-rights><span data-rights-text>I have permission to export this model.</span></label>
         </div>
       </div>
+      <div data-for-film hidden>
+        <p>1280 × 720 · 24 fps. The movie follows the saved camera marks. It leaves out tracing photos, overlays and the standing-height check.</p>
+        ${select('Sound','film-sound',{score:'Score and room tone',steps:'Score with footsteps',silent:'Silent'})}
+        <p data-foot-guide hidden>Steps follow the distance travelled. The floor material changes the sound. Check jumps or fast moves before keeping the mix.</p>
+        ${canFilm?'<label class="rm-inline"><input type="checkbox" data-approve-film> Keep this movie in the private Library</label>':'<p>Enable Chromium and FFmpeg on the Studio host to make a movie.</p>'}
+        <p data-shot-note></p>
+      </div>
       <button type="submit" class="rm-main" data-deliver>Download engine kit</button>
+      <div data-printing hidden>
+        <progress data-film-progress aria-label="Movie frames"></progress>
+        <button type="button" data-stop-film>Stop</button>
+      </div>
       <output data-kit-status role="status"></output>
     </form>
   </details>`;
 }
-export function roomContent({site,project,path,back,state,changes,blocks=[],canExport,canBlend},e){
+export function roomContent({site,project,path,back,state,changes,blocks=[],films=[],canExport,canBlend,canFilm},e){
   return `<section class="rm" data-rooms data-path="${path}">
     <textarea hidden data-state>${e(JSON.stringify(state))}</textarea>
     <nav class="rm-row rm-top"><a href="${back}">← ${e(site?.name||'Build a place')}</a>
@@ -206,7 +247,8 @@ export function roomContent({site,project,path,back,state,changes,blocks=[],canE
           ${blocks.length?`<h3>Saved block versions</h3>
             <div class="rm-history" data-block-versions>${blocks.map(v=>`<a href="${path}/blocks/${v.source}/${v.id}#project">Layout ${v.layout} · Take ${v.version}${v.movie?' · MP4':''}</a>`).join('')}</div>`:''}
         </details>
-        ${canExport?kit(canBlend):''}
+        ${canExport?kit(canBlend,canFilm):''}
+        ${screenings(films)}
         ${tracing()}
         <details data-info>
           <summary>Name &amp; source</summary>

@@ -741,3 +741,7 @@ A draft joining the retained sides of two level layouts at a shared opening. A k
 **Paired photo model**
 
 A doorway match can optionally align two individually scaled, trained captures. The private draft references the exact source layout revisions, door positions in their lists and retained sides. Studio derives the transform from those sources and rebuilds one view on demand. Only a separately approved export with both credits carries the combined appearance. Removing a source pin blocks a new combined view or export. A copy already exported is independent.
+
+**Location film**
+
+A private movie made from one saved layout’s camera marks at 24 frames per second. The picture uses the set or a separately authorised photo appearance. The movie pins a Library version, a picture and sound choice, credits and a render receipt. A frame review binds its exact movie, zero-based frame and topic. Creators see one-based numbers. A question can use measurements from that revision without attaching the film. Opening an older view restores the layout as a draft. Taking control checks standing clearance.

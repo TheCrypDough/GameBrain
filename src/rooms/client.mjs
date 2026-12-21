@@ -1,5 +1,6 @@
 import { connectSpaces } from './join-client.mjs';
 import { plate } from '../survey/plate.mjs';
+import { screenings } from './film-client.mjs';
 import { delivery } from './kit-client.mjs';
 import { calibrate,clamp,range } from './geometry.mjs';
 import { empty,layout,mark,findItem,remove,addRoom,addWall,addOpening,addProp,addFloor } from './plan.mjs';
@@ -25,7 +26,8 @@ let actor=start(),lens=null,engine=null,frame=0,index=0,playing=false,playFrom=0
 let previous=0,scheduled=false,dirty=false,saving=false;
 const past=[],future=[];
 const photoLayer=plate($,path,refresh);
-const kit=delivery($,path,savePlan,()=>({plan,frames,saved,dirty,saving}));
+const showMovie=screenings($,path,enterTake,pause);
+const kit=delivery($,path,savePlan,()=>({plan,frames,saved,dirty,saving}),showMovie);
 const note=s=>{$('message').textContent=s;};
 const fail=e=>note(e?.message||'Review the plan and try again.');
 const rounded=v=>Number(v.toFixed(3));
@@ -274,6 +276,7 @@ $('add-camera').onclick=()=>{
   }
 };
 $('play').onclick=()=>{
+  $('screen').pause();
   if(playing)return pause();
   if(frame>=frames.length-1)frame=0;
   playFrom=performance.now()-frame*1000/24;playing=true;$('play').textContent='Pause';refresh();
@@ -288,6 +291,30 @@ $('take').onclick=()=>{
 for(const name of ['quality','sun','coast'])$(name).onchange=()=>{
   kit();resetWorld();refresh();
 };
+
+async function enterTake(clip,at,active){
+  if(saving||dirty)throw Error('Save your changes before loading the movie’s original camera marks.');
+  if(saved?.id!==clip.source){
+    const before=plan;
+    const r=await fetch(path+'/'+clip.source,{redirect:'error',cache:'no-store'});
+    if(!r.ok)throw Error('Check the original layout version.');
+    const record=await r.json();
+    if(!active())return;
+    if(before!==plan||saving||dirty)throw Error('Check your layout changes first.');
+    if(!replace(record.plan,''))throw Error('Reopen the original layout.');
+  }
+  $('eye').checked=false;$('overlay').value='';lens=null;requested.delete('overlay');
+  $('backdrop').value=clip.mode==='set'?'room':'photo';
+  if(clip.mode==='set'){
+    $('quality').value=clip.quality;$('sun').value=clip.time;$('coast').value=clip.coast?'sea':'flat';
+    kit();resetWorld();
+  }
+  frame=at;index=frames[at]?.leg??0;
+  switchMode('film');
+  note('Layout v'+clip.layout+' · Film '+clip.version+' · frame '+(at+1)+'. Try Walk from here.'+
+    (saved?.id!==clip.source?' This older draft can be saved as a new revision.':''));
+  $('view').scrollIntoView({block:'center'});
+}
 
 function distance(){
   return Number($('snap').value);
@@ -396,7 +423,7 @@ for(const b of all('key')){
   b.onlostpointercapture=b.onpointerup=b.onpointercancel=()=>keys.delete(b.dataset.key);
 }
 window.addEventListener('keydown',e=>{
-  if(e.target.closest?.('input,textarea,select,dialog')||e.metaKey||e.altKey||e.ctrlKey)return;
+  if(e.target.closest?.('input,textarea,select,dialog,video')||e.metaKey||e.altKey||e.ctrlKey)return;
   const k=e.key.toLowerCase();
   if(k==='escape'){resetTool('select');pause();return;}
   if(mode!=='walk'||!['a','s','d','w','arrowup','arrowdown','arrowleft','arrowright'].includes(k))return;
