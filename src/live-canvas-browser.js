@@ -726,6 +726,8 @@ if(reviewDraft){
       text.focus();return;
     }
     text.value=draft;
+    text.setSelectionRange(0,0);
+    text.scrollTop=0;
     text.dispatchEvent(new Event('input',{bubbles:true}));
     if(!team)text.focus();
   };

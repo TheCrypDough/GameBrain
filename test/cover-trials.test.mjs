@@ -648,3 +648,93 @@ test('a populated schema 156 keeps imported decisions separate from local notes 
     assert.equal(digest(await readFile(join(rollback,'library',file.id))),file.sha256);
   }finally{prior.close();}
 });
+
+import {realpath} from 'node:fs/promises';
+import {specialistConsultant} from '../src/specialist-roster.mjs';
+import {studioLead} from '../src/lead-review.mjs';
+
+test('a private review and its team comparison do not volunteer project context as cover ideas',async t=>{
+  const {s,p,files,dir}=await host(t,'game',[second]),{missions}=s;
+  s.projectDecisions.record(p,{id:randomUUID(),title:'Hidden identity',direction:'Secret clockwork in the lift.',
+    rationale:'Save this for the finale.',outcome:'accepted'});
+  s.gameDesign.save(p,{previous:'0','lens-puzzle':'yes',fantasy:'Secret clockwork detective.',
+    loop:'Look for the secret clockwork.',scope:'Build one clock.',playtest:'Check one clue.'});
+  const guide={id:randomUUID(),filename:'unseen.txt',kind:'document',preview:null,size:17,sha256:'8'.repeat(64)};
+  const {assetId}=s.library.save(null,{title:'Secret clockwork guide',label:'Finale'},guide);
+  s.library.pin(p,assetId,guide.id);
+  for(const role of ['concept-artist',studioLead.guideRoleId])missions.consultations.changeGuide(p,role,guide.id,'add');
+  const scopeId=missions.saveScope(p,{workspace:await realpath(dir),mode:'mission',
+    agentIds:[specialistConsultant.id,studioLead.id],actions:['plan']});
+  const trial=s.coverTrials.save(p,plan(files[0]));
+  const saved=s.coverTrials.feedback.save(p,trial.id,[encoded(second),encoded(second)],
+    {mode:'write',parent:null,groups:[{...imported(0)[0],authored:true}]});
+  function packets(options={}){
+    const id=missions.draftCanvasQuestion(p,{scopeId,requestId:randomUUID(),kind:'direct',teamPlan:true,
+      assignments:[{number:1,name:'Artist',actions:['plan']}],roleIds:['concept-artist','store-copywriter'],
+      question:'Compare only the contrast.',...options},()=>{});
+    return missions.details(p,id).tasks.map(task=>JSON.parse(task.input));
+  }
+  const secret=/Cold Station|final approach|clockwork|bear|flare|Last signal|One minute|private-mock/i;
+  function limited(inputs){
+    assert.equal(inputs.length,3);
+    for(const input of inputs){
+      const item=input.specialistWork??input.leadReview;
+      assert.deepEqual(item.project,{media:'game'});
+      assert.equal(input.projectDecisions,undefined);
+      assert.equal(item.gameDesign,undefined);
+      assert.deepEqual(input.specialistGuides,[]);
+      assert.ok(input.specialistSkill?.id);
+      assert.doesNotMatch(JSON.stringify(input),secret);
+    }
+  }
+  for(const subject of ['covers.'+trial.id,'feedback.'+saved.id]){
+    const review=studioWorkReview(s,p,subject);
+    const asks=packets({studioWork:subject,question:review.question});
+    limited(asks);
+    const postId=randomUUID();
+    s.postBrief(p,{id:postId,brief:'Try a silhouette.'},undefined,undefined,{studioWork:subject});
+    const fromPost=packets({kind:'brief',postId});
+    limited(fromPost);
+    assert.equal(fromPost[0].specialistWork.canvasSource.body,'Try a silhouette.');
+  }
+  for(const input of packets()){
+    assert.equal((input.specialistWork??input.leadReview).project.title,'Cold Station');
+    assert.ok((input.specialistWork??input.leadReview).gameDesign);
+    assert.equal(input.projectDecisions.length,1);
+    if(input.specialistWork?.roleId!=='store-copywriter')assert.equal(input.specialistGuides.length,1);
+  }
+});
+
+test('the default comparison asks each specialist their own question and edited wording stays whole',async t=>{
+  const {s,p,dir,root,files,send}=await host(t,'film',[second]);
+  const trial=s.coverTrials.save(p,plan(files[0]));
+  const scopeId=s.missions.saveScope(p,{workspace:await realpath(dir),mode:'mission',
+    agentIds:[specialistConsultant.id],actions:['plan']});
+  const saved=s.coverTrials.feedback.save(p,trial.id,[encoded(second),encoded(second)],
+    {mode:'write',parent:null,groups:[{...imported(0)[0],authored:true}]});
+  const ask=async(studioWork,brief)=>{
+    const result=await send(root+'/canvas',{id:randomUUID(),brief,studioWork,scopeId,askTeam:'yes',
+      'role-concept-artist':'yes','role-store-copywriter':'yes','role-audience-researcher':'yes'});
+    assert.equal(result.status,201);
+    return s.missions.details(p,(await result.json()).id).tasks.map(t=>JSON.parse(t.input));
+  };
+  for(const subject of ['covers.'+trial.id,'feedback.'+saved.id]){
+    const {question}=studioWorkReview(s,p,subject);
+    const inputs=await ask(subject,question.replaceAll('\n','\r\n'));
+    assert.equal(inputs.length,3);
+    for(const item of inputs){
+      const line=item.canvasQuestion.part;
+      assert.match(line.shared,/130 × 81.25/);
+      assert.equal(line.ask,question.split('\n').find(row=>row.startsWith({
+        'concept-artist':'Concept Artist,','store-copywriter':'Store Copywriter,','audience-researcher':'Audience Researcher,'
+      }[item.specialistWork.roleId])));
+      assert.ok(question.startsWith(line.shared));
+    }
+    const edited=question+'\nEveryone, use five seconds.';
+    for(const item of await ask(subject,edited)){
+      assert.equal(item.canvasQuestion.part,undefined);
+      assert.equal(item.specialistWork.canvasSource.body,edited);
+      assert.deepEqual(item.specialistWork.project,{media:'film'});
+    }
+  }
+});

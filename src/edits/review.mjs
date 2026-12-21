@@ -1,3 +1,4 @@
+import {reviewQuestions} from '../review-questions.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import { modes } from './timeline.mjs';
 
@@ -5,15 +6,22 @@ import { modes } from './timeline.mjs';
 export function editReview(saved,game){
   const {edit,version,id,title}=saved;
   const {fps,from,to,ranges,mic,bed,screen}=edit.plan;
+  // Prefer the first join across a cut. A continuous recording still has
+  // a first change of track or sound, or just its opening frame.
+  const {clips}=edit;
+  const at=clips.find((clip,i)=>i>0&&clip.start>clips[i-1].end)??clips[1]??clips[0];
+  const focus=`Check edit frame ${at.dest} · primary source frame ${at.start} · zero-based.`;
   const assembly=ranges.filter(r=>r.to>from&&r.from<to).slice(0,10)
     .map(r=>modes[r.kind]+' · '+Math.max(from,r.from)+'–'+Math.min(to,r.to));
-  const question=`Recording edit v${version} · ${fps} fps · Source frames ${from}–${to}, end excluded. `+
+  const shared=`Recording edit v${version} · ${fps} fps · Source frames ${from}–${to}, end excluded. `+
     `Keep ${edit.length} frames. ${edit.removed} removed. ${edit.risks.length} speech flags. `+
     (screen?'Two pictures. ':'Single picture. ')+(mic?'Separate microphone. ':'Primary sound. ')+(bed?'Music or ambience. ':'')+
-    `Timing only. Media and words unseen. First changes in source frames\n${assembly.join('\n')||'None'}\n`+
-    'Editor, identify a transition to check for '+(game?'action and feedback. ':'meaning or continuity. ')+
-    'Sound Effects Designer, propose a listening test at the same frame, including what could be lost.';
-  return {id,title,version,assembly,question,crew:['editor','sound-effects-designer'],recording:true};
+    `Timing only. Media and words unseen. First changes in source frames\n${assembly.join('\n')||'None'}`;
+  const review=reviewQuestions([shared,focus],{
+    editor:'Editor, suggest one check here for '+(game?'action and feedback.':'meaning or continuity.'),
+    'sound-effects-designer':'Sound Effects Designer, propose a listening test at the same frame, including what could be lost.'
+  });
+  return {id,title,version,assembly:[focus,...assembly],...review,recording:true};
 }
 
 export function attachEdit(db,projectId,id,{brief=null,mission=null},created=true){

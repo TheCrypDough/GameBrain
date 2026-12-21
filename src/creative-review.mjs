@@ -185,3 +185,26 @@ export function attachStudioWork(db,projectId,subject,{brief=null,mission=null},
   if(!item)throw new StudioError('Choose a saved version in this project.',404);
   db.prepare('INSERT INTO creative_discussion VALUES (?,?,?,?,?,?)').run(brief,mission,projectId,subject,type.label,item.version);
 }
+
+// A review can start as a private direction note or a question to the crew.
+// Follow its actual post when the creator replies or asks for a team plan.
+// The marker stays in Studio task metadata, outside model messages.
+export function isReviewPost(db,projectId,kind,postId){
+  if(!postId)return false;
+  const brief=kind==='brief';
+  let id=postId;
+  if(!brief){
+    const task=db.prepare(`SELECT t.mission_id,json_extract(t.input,'$.reviewOnly') AS limited
+      FROM mission_task t JOIN mission m ON m.id=t.mission_id
+      WHERE t.id=? AND m.project_id=?`).get(postId,projectId);
+    if(!task)return false;
+    if(task.limited===1)return true;
+    id=task.mission_id;
+  }
+  const field=brief?'brief_id':'mission_id';
+  // Older posts already have the same version links, even without a marker.
+  return !!db.prepare(`SELECT 1 FROM creative_discussion WHERE ${field}=?
+    UNION ALL SELECT 1 FROM recording_discussion WHERE ${field}=?
+    UNION ALL SELECT 1 FROM reference_discussion WHERE ${field}=?
+    UNION ALL SELECT 1 FROM camera_discussion WHERE ${field}=? LIMIT 1`).get(id,id,id,id);
+}
