@@ -456,6 +456,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         return pin;
       });
     },
+    saveSplatFilm(projectId,take,source,file){
+      if(!db.isTransaction)throw new Error('Keep the recording with the checked mix.');
+      const pin=saveVersion(null,{title:take.plan.name+' · Camera film',label:'Splat camera · v'+take.version,
+        tool:'GameBrain · Splat camera',credit:source?.credit||'See the camera pass for credits',
+        rights:'Private recording. Check the source terms in Splat camera before sharing. Local synthesized mix.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveScoutMovie(projectId,take,credits,file){
       if(!db.isTransaction)throw new Error('Keep the film with its location.');
       const where='Location scout · v'+take.version;

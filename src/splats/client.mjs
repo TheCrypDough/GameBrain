@@ -1,3 +1,5 @@
+import { filmControls } from '../film-print/controls.mjs';
+import { listening } from './listen.mjs';
 import { fps } from '../scout/plan.mjs';
 import { aligned,defaults } from './align.mjs';
 import { cameraPlan,firstWalk,preview } from './plan.mjs';
@@ -20,7 +22,7 @@ function work(points,count,directional) {
   let plan=cameraPlan(info.plan??firstWalk(model.size,key==='orrery'));
   let path=preview(plan),frame=info.frame,index=path.images[frame].leg;
   let start=null,request,undo=[],drag;
-  let gpu,error;
+  let gpu,error,sound;
   const lens=by('view'),range=by('frame'),map=mapView(by('map'));
   const fields=[...root.querySelectorAll('[data-key]')];
   const note=by('note'),permission=by('checked');
@@ -29,6 +31,7 @@ function work(points,count,directional) {
   const scaleOf=(draft,k)=>Object.hasOwn(draft.scale,k)?draft.scale:
     Object.hasOwn(draft,k)?draft:draft.stops[index];
   function dropped(message){
+    sound?.halt();
     error=message;
     status(message);
     by('mode').textContent='Map only';
@@ -41,6 +44,11 @@ function work(points,count,directional) {
   catch(e){dropped(e.message);}
   lens.addEventListener('webglcontextlost',()=>dropped('The graphics context closed. Save your path and reopen it to check the picture.'));
   function transport(){
+    if(sound?.active()){
+      by('play').textContent='Stop mix';
+      by('mode').textContent='Sound check';
+      return;
+    }
     by('play').textContent=start!==null?'Pause':frame>0&&frame<path.images.length-1?'Resume':'Preview silent pass';
     if(ready())by('mode').textContent=start===null?'Silent · '+lens.width+' px':'Silent pass';
   }
@@ -63,6 +71,7 @@ function work(points,count,directional) {
     transport();
   }
   function pause(){
+    sound?.halt();
     cancelAnimationFrame(request);
     start=null;transport();
   }
@@ -83,7 +92,7 @@ function work(points,count,directional) {
     if(start!==null)request=requestAnimationFrame(run);
   }
   by('play').onclick=()=>{
-    if(start!==null){seek(frame);return;}
+    if(sound?.active()||start!==null){seek(frame);return;}
     if(frame===path.images.length-1)picture(0);
     start=performance.now()-frame*1000/fps;
     status('Watching at 24 fps. On a slower device, pause and scrub for precise frames.');
@@ -236,6 +245,8 @@ function work(points,count,directional) {
       lens.scrollIntoView({block:'center'});lens.focus({preventScroll:true});
     };
   }
+  if(by('mix'))sound=listening({box:by('mix'),path:location.pathname,show:picture,stop:pause,
+    end:path.images.length-1,ready,lens,status,refresh:transport});
   lens.width=640;lens.height=360;
   set(path.stops.includes(frame)?path.stops.indexOf(frame):index,frame);
 }
@@ -245,4 +256,5 @@ async function start(){
   if(!r.ok)throw new Error('Cannot read the capture. Check its Library pin, size and Gaussian export format, then reload.');
   work(new Float32Array(await r.arrayBuffer()),+r.headers.get('X-Count'),r.headers.get('X-Directional')==='yes');
 }
+filmControls(root,'Check the camera pass, current review, source file, WebGL and local render tools. Reopen this version to look for the movie.');
 start().catch(e=>{by('mode').textContent='Unavailable';status(e.message);});
