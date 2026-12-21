@@ -90,7 +90,7 @@ function tracing(){
     </div>
   </details>`;
 }
-export function roomContent({site,project,path,back,state},e){
+export function roomContent({site,project,path,back,state,changes},e){
   return `<section class="rm" data-rooms data-path="${path}">
     <textarea hidden data-state>${e(JSON.stringify(state))}</textarea>
     <nav class="rm-row rm-top"><a href="${back}">← ${e(site?.name||'Build a place')}</a>
@@ -111,6 +111,11 @@ export function roomContent({site,project,path,back,state},e){
           <p data-totals></p><ul data-issues></ul><p data-path-test></p>
         </div>
         <div data-inspector></div>
+        <details data-tests>
+          <summary>Compare one change · ${changes.length}</summary>
+          <p>Select a door, window or piece of furniture. Ask for one new width, compare the same view and consult your crew.</p>
+          <div class="rm-history">${changes.map(v=>`<a href="${path}/change/${v.id}">v${v.revision} · ${e(v.target)} · ${e(({keep:'Kept',reject:'Dismissed',open:'Proposed',reverted:'Reverted'})[v.status])}</a>`).join('')}</div>
+        </details>
         ${tracing()}
         <details data-info>
           <summary>Name &amp; source</summary>

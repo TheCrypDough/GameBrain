@@ -109,3 +109,37 @@ export function cameraControls(panel,pose,mode,{index=0,count=0,apply,remove,up,
     walk?'Check the door at eye level. Changing the lens affects your next camera mark.':
       'Heading 0° looks north. 90° looks east. Select a wall or a piece of furniture to change it.'));
 }
+
+export function proposal(panel,match,{saved,walk,propose,parse}){
+  const {item:v}=match;
+  if(!['openings','props'].includes(match.group))return;
+  const form=node('form');form.className='rm-propose';form.dataset.propose='';
+  const label=node('label','Try one width change');
+  const input=node('input');input.name='request';input.maxLength=80;input.required=true;
+  input.placeholder='20% wider or 1.8 m';input.value='10% wider';label.append(input);
+  const status=node('output');status.setAttribute('aria-live','polite');
+  const angle=menu('Compare both from',{
+    auto:'Facing this object',start:'Walk start',...(walk&&{walk:'My current view'}),
+  },walk?'walk':'auto');
+  const submit=node('button',saved?'Compare widths':'Save plan & compare');
+  submit.className='rm-main';submit.type='submit';submit.dataset.stageWidth='';
+  function read(){
+    try{
+      const width=parse(input.value,v.width);
+      status.textContent=decimal(v.width)+' m → '+width+' m';
+      return width;
+    }catch(e){status.textContent=e.message;return null;}
+  }
+  input.oninput=read;read();
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const width=read();if(width===null)return;
+    submit.disabled=true;
+    try{
+      await propose({target:v.id,width,focus:angle.select.value});
+    }catch(err){status.textContent=err.message;}
+    finally{submit.disabled=false;}
+  };
+  form.append(label,status,angle.label,submit,node('p','Local preview. Your current applied dimensions are the starting point. You decide whether to involve the crew.'));
+  panel.append(form);
+}

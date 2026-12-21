@@ -689,3 +689,7 @@ A named location in one game or film. A creator supplies a position or chooses a
 ### Layout
 
 A one-level arrangement of floors, walls, openings, furniture, a starting position and timed camera marks. Each saved place has its own revision history. A practice layout can belong to the project without an address. Image calibration scales the tracing layer. The creator describes the evidence behind the plan. A camera clearance check and a standing route check answer different questions about the same move.
+
+### Layout comparison
+
+A proposed width change to one door, window or furnishing in a saved layout. The selected centre, orientation, other properties, neighboring objects and camera marks stay fixed. The comparison pairs a view with repeated clearance checks. A crew discussion keeps this source. The creator may dismiss it, keep it as another revision or restore the original while that change is current.

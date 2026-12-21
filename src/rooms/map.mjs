@@ -99,16 +99,19 @@ export function mapView(canvas){
       line(u,v,blue,2);dot(u,blue,3);dot(v,blue,3);tag(u,metres(m),blue,0,-14);
     }
   }
-  function draw({plan,id,dots,hover,tool,photo,frame}){
-    const W=canvas.clientWidth,H=canvas.clientHeight;
+  function draw({plan,id,dots,hover,tool,photo,frame,viewport,focus}){
+    const [W,H]=viewport||[canvas.clientWidth,canvas.clientHeight];
     if(!W||!H)return;
-    const ratio=Math.min(2,devicePixelRatio||1);
+    const ratio=viewport?1:Math.min(2,devicePixelRatio||1);
     width=W;height=H;
     if(canvas.width!==Math.round(W*ratio)||canvas.height!==Math.round(H*ratio)){
       canvas.width=Math.round(W*ratio);canvas.height=Math.round(H*ratio);
     }
     c.setTransform(ratio,0,0,ratio,0,0);
-    if(fitNext){fit(plan);fitNext=false;}
+    if(focus){
+      center=focus.center;
+      scale=clamp(Math.min(width/1.55,height)/focus.extent,.15,420);
+    }else if(fitNext){fit(plan);fitNext=false;}
     c.fillStyle='#12232a';c.fillRect(0,0,width,height);
     const step=grid();
     if(plan.sheet)overlay(plan.sheet,photo);
@@ -135,7 +138,13 @@ export function mapView(canvas){
           for(let i=0;i<=24;i++)arc.push(local(w,left+Math.cos(i*Math.PI/48)*o.width,Math.sin(i*Math.PI/48)*o.width));
           arc.push(local(w,left));shape(arc,color,1.24);
         }
-        if(o.id===id)tag(local(w,o.center),metres(o.width),gold,0,-17);
+        if(o.id===id){
+          if(focus){
+            line(local(w,left),local(w,right),gold,4);
+            for(const x of [left,right])dot(local(w,x),gold,7);
+          }
+          if(!focus)tag(local(w,o.center),metres(o.width),gold,0,-17);
+        }
       }
       line(local(w,edge),w.b,stroke,thick);
       if(selected){
@@ -155,9 +164,11 @@ export function mapView(canvas){
       c.restore();
       if(id===p.id||w>84&&d>38)tag(p.at,furniture[p.kind][0],white);
     }
-    c.setLineDash([5,6]);shape(plan.stops.map(loc),'#90f6ce',1.7);c.setLineDash([]);
-    plan.stops.forEach((m,i)=>camera(m,false,String(i+1)));
-    camera(frame||plan.start,true,frame?'':'Start');
+    if(!focus){
+      c.setLineDash([5,6]);shape(plan.stops.map(loc),'#90f6ce',1.7);c.setLineDash([]);
+      plan.stops.forEach((m,i)=>camera(m,false,String(i+1)));
+      camera(frame||plan.start,true,frame?'':'Start');
+    }
     if(dots.length){
       const draft=[...dots,...(hover?[hover]:[])];
       const box=tool==='room'&&hover;

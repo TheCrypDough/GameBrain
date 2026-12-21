@@ -135,7 +135,7 @@ import { streetModules } from './street/pack.mjs';
 import { harborRoute,serveHarbor } from './harbor/route.mjs';
 import { createHelms } from './harbor/helms.mjs';
 import { playerModules } from './harbor/pack.mjs';
-import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage } from './studio-pages.mjs';
+import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage,roomComparisonPage } from './studio-pages.mjs';
 import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
@@ -318,7 +318,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'floor/client.mjs','crew-review/filter.js','review-rounds/player.js', 'playtest-trailers/client.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs','places/client.mjs',
-  ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh'].map(file=>'rooms/'+file+'.mjs'),
+  ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...['client','align','map','renderer','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
@@ -2004,7 +2004,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const roomMatch=path.match(roomRoute);
         if(roomMatch){
           back='/studio/projects/'+roomMatch[1]+'/places';
-          return await serveRoom(roomMatch,{store,request,response,formData,page,render:roomPage,check(){
+          return await serveRoom(roomMatch,{store,request,response,formData,page,redirect,render:roomPage,renderComparison:roomComparisonPage,check(){
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
           }});
         }

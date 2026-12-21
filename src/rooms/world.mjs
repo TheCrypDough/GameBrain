@@ -29,10 +29,13 @@ function material(name,maps,quality){
   if(name==='lamp')Object.assign(extra,{emissive:0xffac35,emissiveIntensity:2.2});
   return new T.MeshStandardMaterial({vertexColors:true,roughness,metalness,...extra});
 }
-function build(scene,plan,quality,maps){
+function build(scene,plan,quality,maps,highlight){
   const lookup=new Map();
   for(const item of meshes(T,plan,quality)){
     const {pos,normal,color,uv,index,spans,name}=item,g=new T.BufferGeometry();
+    if(highlight)for(const span of spans)if(span.id===highlight){
+      for(let i=span.begin;i<span.begin+span.vertices;i++)color.set([1.8,.33,.025],i*3);
+    }
     const set=(key,data,n=3)=>g.setAttribute(key,new T.BufferAttribute(data,n));
     set('position',pos);set('normal',normal);set('color',color);set('uv',uv,2);
     g.setIndex(new T.BufferAttribute(index,1));
@@ -177,7 +180,7 @@ function contact(scene,plan){
   if(entries.length)scene.add(mesh);
 }
 
-export function world(canvas,plan,{quality='full',time='afternoon',coast=false}={}){
+export function world(canvas,plan,{quality='full',time='afternoon',coast=false,highlight=null}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:quality==='full',preserveDrawingBuffer:true,alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(62,1,.04,2100);
   const profile=profiles[time]||profiles.afternoon;
@@ -189,7 +192,7 @@ export function world(canvas,plan,{quality='full',time='afternoon',coast=false}=
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   scene.fog=new T.FogExp2(profile.air,.0063);
-  const lookup=build(scene,plan,quality,maps);
+  const lookup=build(scene,plan,quality,maps,highlight);
   const sky=horizon(scene,profile,bounds,coast);
   lighting(scene,plan,bounds,profile,quality);
   ground(scene,bounds,coast,quality,maps);

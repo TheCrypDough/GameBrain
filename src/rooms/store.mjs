@@ -1,6 +1,7 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
 import { layout } from './plan.mjs';
+import { changeBook } from './changes.mjs';
 
 export const layoutSchema=`
   CREATE TABLE IF NOT EXISTS place_layout(
@@ -45,20 +46,23 @@ export function layoutBook(db,write,project,open,pictures){
     return db.prepare(`SELECT id,revision,created,json_extract(record,'$.name') AS name
       FROM place_layout WHERE project_id=? AND space=? ORDER BY revision DESC LIMIT 100`).all(p,key);
   }
-  function save(p,key,parent,raw){
-    const plan=parse(raw),record=JSON.stringify(plan);
+  function commit(p,key,parent,plan){
+    const record=JSON.stringify(plan);
     const sha256=createHash('sha256').update(record).digest('hex');
-    return write(()=>{
-      const before=latest(p,key);
-      if(plan.sheet&&!sources(p,key).some(row=>row.version===plan.sheet.pin))
-        throw new StudioError('Pin the original plan in this place again, or remove the tracing image.',409);
-      if(before?.sha256===sha256)return before;
-      if((before?.id??'')!==parent)
-        throw new StudioError('A newer version is saved. Download your plan before reopening.',409);
-      const id=randomUUID(),revision=(before?.revision??0)+1,created=new Date().toISOString();
-      db.prepare('INSERT INTO place_layout VALUES(?,?,?,?,?,?,?)').run(id,p,key,revision,created,record,sha256);
-      return {id,revision,created,sha256,plan};
-    });
+    const before=latest(p,key);
+    if(plan.sheet&&!sources(p,key).some(row=>row.version===plan.sheet.pin))
+      throw new StudioError('Pin the original plan in this place again, or remove the tracing image.',409);
+    if(before?.sha256===sha256)return before;
+    if((before?.id??'')!==parent)
+      throw new StudioError('A newer version is saved. Download your plan before reopening.',409);
+    const id=randomUUID(),revision=(before?.revision??0)+1,created=new Date().toISOString();
+    db.prepare('INSERT INTO place_layout VALUES(?,?,?,?,?,?,?)').run(id,p,key,revision,created,record,sha256);
+    return {id,revision,created,sha256,plan};
   }
-  return {latest,history,sources,save,scope};
+  function save(p,key,parent,raw){
+    const plan=parse(raw);
+    return write(()=>commit(p,key,parent,plan));
+  }
+  const changes=changeBook(db,write,{latest,scope,commit});
+  return {latest,history,sources,save,scope,changes};
 }

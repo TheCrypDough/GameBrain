@@ -117,10 +117,15 @@
   else if(find('[data-print-film]')) add('Make a film', [
     ['Choose the ending', 'Play the film from start to finish. Check which decision the character makes and who sees the result.', '[data-begin="film"]'],
     ['Send it to your host', 'Render a private movie on the Studio computer. Leave this page open. The film keeps the captions and score. The playable file includes both paths.', '[data-print-film] button']]);
+  if (find('[data-compare]')) add('Check one change', [
+    ['Match the views', 'Slide between both views. Select Highlight or Plan to find a small object. Inspect a film frame from the same position.', '[data-show="split"]'],
+    ['Ask the crew', 'Prepare a short question for the four specialists. Check the dimensions in the draft before sending anything.', '[data-layout-crew]'],
+    ['Keep or dismiss', 'Check the route and compare the widths before saving a new revision. You can restore its source while that revision is current.', '[data-choice]']]);
   if (find('[data-rooms]')) add('Walk the set', [
     ['Read the plan', 'Open Plan. Tap opposite corners to draw a room. Place a door on a wall and set Start in front of it. Trace only a plan you can use.', '[data-mode="plan"]'],
     ['Try the opening', 'Switch to Walk. Drag to look and use the arrows or WASD to move. A person needs 56 cm of width and 1.8 m of headroom here. Glass stops movement.', '[data-mode="walk"]'],
     ['Stage a shot', 'In Walk add a camera mark at each end of your move. Open Film to play it. Try the blockout at the same frame as the furnished set.', '[data-mode="film"]'],
+    ['Change one width', 'Select a door, window or furnishing. Try 10% wider, compare the results and ask your specialists. A local preview can run without an account.', '[data-tests] summary'],
     ['Keep a version', 'Save the plan and its marks together. The tracing image stays in your private Library. Saving a layout does not prove it matches a real building.', '[data-rooms] [data-save]']]);
   if (find('[data-places] [data-lookup]')) add('Choose a location', [
     ['Name the place', 'Use the public name and pick the right match. For a private location, enter coordinates below without searching.', '[data-lookup]'],
