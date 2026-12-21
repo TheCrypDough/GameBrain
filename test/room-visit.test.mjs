@@ -64,9 +64,12 @@ test('take a matched still, compare two detail levels, seek to a camera, walk, a
     await page.waitForFunction(()=>document.body.dataset.frame==='169');
     await q('still').click();
     await q('layer').selectOption('plan');
+    // Selecting a layer requests the next animation frame. Wait for its pixels.
+    await q('map').waitFor();
     await q('divider').fill('36');
     assert.ok(await q('reference').isVisible());
     await q('layer').selectOption('room');
+    await q('set').waitFor();
     await q('still').click();
     await q('switch').click();
     assert.equal(await page.locator('body').getAttribute('data-mode'),'walk');
@@ -84,7 +87,7 @@ test('take a matched still, compare two detail levels, seek to a camera, walk, a
     const held=await page.locator('body').getAttribute('data-frame');
     assert.equal(await q('play').textContent(),'Play');
     await q('layer').selectOption('lite');
-    await page.waitForFunction(()=>document.querySelector('#layer').value==='lite');
+    await page.waitForFunction(()=>document.querySelector('#set').width===960);
     await q('info').click();
     assert.equal(await page.locator('body').getAttribute('data-frame'),held);
     assert.match(await q('metrics').textContent(),/MiB/);
