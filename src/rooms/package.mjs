@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { rehearsalPage } from './rehearse.mjs';
 
 const project=`config_version=5
 
@@ -35,6 +36,8 @@ function stageInstructions(stage,film){
   const cm=[-south,east,up].map(n=>(n*100).toFixed(2)).join(', ');
   return [
     '## Load the shot in Unreal or a film tool','',
+    'Open Unreal/Check.html in a browser to view the camera at any frame and compare your editor readings. Choose the installed Build.version before entering results. This private page works offline with the scene data in this export. Its report identifies the source layers and the selected files. It cannot verify the live editor or authorize a release.',
+    '',
     'Open Unreal/Stage/Walkthrough.usda for the set. Compare Unreal/Stage/Collision.usda in another viewport or level. Both reference Shot.usda. Keep the maps folder beside the layers. Work in a copy.',
     '',
     '1. Open Unreal/SetStudy.uproject in Unreal '+stage.target+'. It requests the USD Importer plugin in this study only. Start an empty level. There is no automatic import or prebuilt map.',
@@ -94,6 +97,7 @@ function instructions({scan,checks,film,geometry,quality,light,stage},version){
 }
 export async function gameDocuments(manifest,version){
   return {'project.godot':project,'layout.tscn':scene,
+    ...(manifest.stage?{'Unreal/Check.html':await rehearsalPage(manifest)}:{}),
     'layout.gd':(await readFile(new URL('./layout.gd',import.meta.url),'utf8')).replaceAll('\r\n','\n'),
     'README.md':instructions(manifest,version),
     ...(manifest.scan||version?{'native/.gdignore':''}:{})};

@@ -66,7 +66,7 @@ export function delivery($,path,save,state){
       setTimeout(()=>URL.revokeObjectURL(url),30000);
       status.textContent='v'+revision+' · '+(bytes.size/1048576).toFixed(1)+' MiB · '+
         (include?'Includes the photo model. ':'Geometry only. ')+
-        (page?'Open the HTML in a browser.':stage?'Unzip and open Unreal/Stage/Walkthrough.usda. See README.md for Unreal.':'Unzip and open project.godot to play.');
+        (page?'Open the HTML in a browser.':stage?'Unzip and open Unreal/Check.html. See README.md to load the shot.':'Unzip and open project.godot to play.');
     }catch(error){
       status.classList.add('rm-trouble');
       status.textContent=error instanceof TypeError?'The download stopped. Check your connection and try again.':error.message;

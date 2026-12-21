@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-__SCRIPT__'; style-src 'sha256-__STYLE__'">
+<title>Check the shot · GameBrain</title>
+<style>__CSS__</style>
+</head>
+<body>
+<main>
+  <header><strong><span class="iris" aria-hidden="true"></span>GameBrain</strong><span>Offline · private</span></header>
+  <section id="lead">
+    <div>
+      <p class="kicker">Unreal study · <span id="target"></span></p>
+      <h1>Check the shot</h1>
+      <p>Compare this export with your editor. Start from an empty level and load <b>Stage/Walkthrough.usda</b> in USD Stage. See the kit’s README for the full steps.</p>
+    </div>
+    <aside>
+      <h2>Editor build</h2>
+      <p id="build-result" role="status">Choose Engine/Build/Build.version from your installation. A file can identify a build. It cannot confirm a running editor.</p>
+      <label class="pick" id="build-file"><span>Choose Build.version</span><input type="file" id="build"></label>
+      <button id="reset" hidden>Clear build and results</button>
+    </aside>
+  </section>
+  <details id="identity">
+    <summary>Check the extracted scene files</summary>
+    <p>Choose all three USDA files in Unreal/Stage together. Then choose all PNG files in its maps folder, if present. This checks each selected file against the export, regardless of where it lives. Check folder placement and the live stage in the editor.</p>
+    <div class="file">
+      <label class="pick">Stage layers<input type="file" id="layers" multiple accept=".usda"></label>
+      <span id="layers-result" role="status">Unchecked</span>
+    </div>
+    <div class="file" id="textures">
+      <label class="pick">Texture maps<input type="file" id="maps" multiple accept=".png"></label>
+      <span id="maps-result" role="status">Unchecked</span>
+    </div>
+  </details>
+  <nav aria-label="Review steps">
+    <button aria-pressed="true" data-view="pose">Camera</button>
+    <button aria-pressed="false" data-view="graph">Graph edit</button>
+    <button aria-pressed="false" data-view="speed">Frame times</button>
+    <button aria-pressed="false" data-view="summary">Report</button>
+  </nav>
+  <section id="pose" class="view">
+    <article class="wide">
+      <h2>Find the same moment</h2>
+      <p id="position"></p>
+      <canvas id="route" width="960" height="568" aria-label="Plan showing north, entry, route and camera field of view"></canvas>
+      <div class="ruler">
+        <button id="prev" aria-label="Previous frame">−</button>
+        <input type="range" id="scrub" min="0" value="0" aria-label="Camera frame">
+        <button id="next" aria-label="Next frame">+</button>
+      </div>
+      <label class="seek">USD frame <input id="frame" type="number" min="0" step="1" value="0"></label>
+      <p>Changing the frame clears the camera reading. The compass shows local north. The camera looks into the gold wedge.</p>
+    </article>
+    <article>
+      <h2>Read the camera</h2>
+      <p>Use the world transform in Unreal and a 36 mm horizontal gate. X points north, Y east and Z up.</p>
+      <div class="compare"><small>Property</small><small>Expected</small><small>Observed</small></div>
+      <div id="fields"></div>
+      <div class="actions"><button id="measure" class="primary">Check reading</button><button id="example">Try a mismatch</button></div>
+      <output id="pose-result">Allow 1 cm in position, 0.1° per angle and 0.1 mm in focal length.</output>
+    </article>
+  </section>
+  <section id="graph" class="view" hidden>
+    <article>
+      <h2>One reversible change</h2>
+      <p>Use a duplicate Blueprint in the test project. If your editor offers a Graph DSL read, save its plain text for each step. Keep the original untouched.</p>
+      <ol>
+        <li>Save the original graph text and record a visible result.</li>
+        <li>Change one numeric value in the duplicate, such as a trigger distance. Compile and test the result.</li>
+        <li>Close and reopen the duplicate. Export the same graph again.</li>
+        <li>Undo the change or restore your copy. Read it back and retest.</li>
+      </ol>
+      <p>Use the same text format each time. Only one standalone number may differ. An identifier or unrelated formatting change invalidates the comparison.</p>
+    </article>
+    <article>
+      <h2>Compare four text exports</h2>
+      <p>UTF-8 · 512 KiB each. Nothing runs. A match checks the text, leaving compilation and gameplay for you to verify.</p>
+      <div id="graph-files"></div>
+      <output id="graph-result">Choose the original and edited exports first.</output>
+    </article>
+  </section>
+  <section id="speed" class="view" hidden>
+    <article class="wide">
+      <h2>Where did the frame slow down?</h2>
+      <p>Replay the same route at the same resolution and settings. Where CSV Profiler is available, try <code>csvprofile frames=300</code> on a test run. Look under <b>Saved/Profiling/CSV</b>.</p>
+      <canvas id="plot" width="960" height="390" aria-label="Frame times in milliseconds"></canvas>
+      <label class="seek">Budget
+        <select id="budget"><option value="">Choose target</option><option>24</option><option>30</option><option>60</option><option>90</option><option>120</option></select> fps
+      </label>
+      <p>For the walkthrough film choose 24 fps. For gameplay use the target on the device being tested. Browser draw intervals include pacing and work between frames.</p>
+      <p>Mint shows the baseline. Gold shows the repeat. Each column keeps the slowest frame in its interval. The dashed line is the budget. P95 is the time 95% of frames met or beat.</p>
+    </article>
+    <article>
+      <h2>Compare captures</h2>
+      <p>Choose CSV or TSV with one <b>FrameTime</b> column in milliseconds, or a walkthrough’s <b>Save measurements</b> JSON. Use up to 65,536 samples and 8 MiB per file. Export raw traces separately.</p>
+      <div id="timing-files"></div>
+      <div id="metrics"></div>
+      <output id="timing-result">Capture steady play and the same difficult moment on both runs.</output>
+    </article>
+  </section>
+  <section id="summary" class="view" hidden>
+    <article>
+      <h2>Evidence for this build</h2>
+      <p>Review what was checked. An entry is a local comparison, never a sign-off on an engine, import or release.</p>
+      <dl id="checks"></dl>
+    </article>
+    <article>
+      <h2>Take this back to your team</h2>
+      <p>The saved report includes the build label, file fingerprints, comparison results and timing statistics. It omits names, raw coordinates, graph values, source text, capture events and hardware details.</p>
+      <div class="actions"><button id="report" class="primary">Save report</button><button id="brief">Save crew question</button></div>
+      <p id="report-result" role="status"></p>
+      <p>Ask the Unreal, camera and performance specialists on Canvas. No content is sent from this page.</p>
+    </article>
+  </section>
+  <footer>Only on this device · Choose local files you trust. Close this page to forget its inputs.</footer>
+</main>
+<script id="study" type="application/json">__STUDY__</script>
+<script>__JS__</script>
+</body></html>

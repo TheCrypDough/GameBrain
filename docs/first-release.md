@@ -1469,6 +1469,17 @@ The USDA writer caps both layers at 320,000 vertices combined. Use Lightweight, 
 
 Run `node --test --test-concurrency=1 test/room-stage.test.mjs test/room-studio.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_BLENDER` set. Blender 5.3.1 includes the OpenUSD validators. The relocated Tide Room test checks 148 visual meshes, 67 collision meshes, relative textures, owners and all 288 positions, directions and lens samples. It renders an interior frame to catch missing or excessive illumination.
 
+### Check a shot offline
+
+Open `Unreal/Check.html` from the extracted kit. It works in a current browser without signing in. Keep the page private. It contains the plan and camera path. Choose `Engine/Build/Build.version` before gathering readings if you want a build label. The editor's About screen is a separate check. Use **Check the extracted scene files** to compare the three USDA files and the optional set of texture maps with the original bytes.
+
+1. **Camera** shows local north and the camera view. Studio starts at frame 1 and USD starts at 0. **Try a mismatch** offsets one axis by 10 cm. Leave practice to restore your inputs. Enter a real world transform and a focal length from the same frame in the editor. Changing frames clears this reading.
+2. **Graph edit** compares four plain text copies from a duplicate Blueprint. If your build offers a [Blueprint graph text read](https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/BlueprintToolsets/UBlueprintDslToolset), change one standalone number, reopen the duplicate and restore the original. The comparison checks only the text. Compile, test the behavior, then test again after restoring.
+3. **Frame times** accepts a UTF-8 CSV or TSV with one `FrameTime` column in milliseconds, or the offline walkthrough's **Save measurements** JSON. [Epic's CSV Profiler guide](https://dev.epicgames.com/documentation/unreal-engine/csv-profiler?application_version=4.27) documents the command in earlier builds. Confirm availability in your target. Choose a budget, for example 24 fps for the film. Replay the same route at the same resolution. Compare equal sample counts of the same kind. A browser interval includes scheduling and pacing. Inspect the worst sample in its source capture.
+4. **Report** saves results and fingerprints without raw readings, graph text, device metadata or event names. **Save crew question** prepares a separate plain text request for the Unreal, camera and performance specialists. Review it before asking the team. Neither action sends anything.
+
+Run `node --test test/room-rehearsal.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` to check the offline page, mismatches, practice separation and report contents.
+
 ### Take a layout to an engine
 
 From **Layout & walk**, choose **Walk** to set the light and level of detail, then **Play offline or take to an engine → Download engine kit**. If you have applied changes, **Save & download engine kit** saves a new plan revision first. A later save from another window will stop an export of the older plan. Unzip into a new folder. No account, publishing step or extra copy in Library is required.
