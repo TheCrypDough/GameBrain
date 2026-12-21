@@ -60,7 +60,7 @@ function controls({edit,base,take}){
   </aside>`;
 }
 
-function review({base,project,take,notes,next},e) {
+function review({base,project,take,notes,next,movie:viewMovie},e) {
   const path=base+'/'+take.id;
   const approved=notes[0]?.decision==='approve';
   return `<section class="gs-keep" data-verdict>
@@ -77,12 +77,61 @@ function review({base,project,take,notes,next},e) {
     </form>
     ${notes.length?`<ol class="sp-notes">${notes.map(n=>`<li><button type="button" data-seek="${n.frame}">Frame ${n.frame}</button>
       <span>${n.decision==='approve'?'Approved':'Hold'} · ${e(n.note)}</span></li>`).join('')}</ol>`:''}
-    <div class="gs-row"><a href="${path}/edit">Edit a copy</a>
+    <div class="gs-row">${viewMovie?'<a href="#film">Watch camera film</a>':''}
+      <a href="${path}/edit">Edit a copy</a>
       <a href="/studio/projects/${project.id}/canvas?studioWork=splat.${take.id}">Ask the camera team</a>
       <a href="${path}/path.json">Download camera path</a></div>
     <p>Private JSON includes positions, timing, credit and terms. The source file, path name and frame notes stay here.</p>
   </section>`;
 }
+function soundDesk({take,notes,base,project,canFilm,movie,source},e){
+  const edited=base+'/'+take.id+'/edit';
+  const latest=notes[0];
+  const approved=latest?.decision==='approve';
+  if(movie){
+    const file='/studio/library/assets/'+movie.asset_id+'/versions/'+movie.id;
+    const {room,feet,score}=movie.mix;
+    const info=source.pin;
+    return `<section class="gs-more" id="film" data-film-output>
+      <h2>Camera film · v${take.version}</h2>
+      <p>1280 × 720 · 24 fps · ${take.report.frames} frames · Private recording</p>
+      ${movie.review!==latest?.id?'<p class="gs-alert">This recording belongs to an earlier picture decision. Review the current note before reusing it.</p>':''}
+      <video controls playsinline preload="metadata" aria-label="Camera film" src="${file}/preview"></video>
+      <div class="gs-row gs-steps">${take.report.stops.map((frame,i)=>
+        `<button type="button" disabled data-film-frame="${frame}">Stop ${i+1} · ${frame}</button>`).join('')}</div>
+      <p>Room · ${e(room)} · Footsteps ${feet}% · Music ${score}%</p>
+      <p>${info?e(info.credit)+' · '+e(info.rights):'The Orrery · Original GameBrain practice scene'}. Check credit and permissions before sharing.</p>
+      <p><a href="${file}/download">Download MP4</a> · <a href="/studio/library/assets/${movie.asset_id}#version-${movie.id}">${movie.pinned?'View in Library':'Pin again in Library'}</a>
+        ${movie.pinned?` · <a href="/studio/projects/${project.id}/content/recordings?source=${movie.id}">Edit recording</a>`:''} · <a href="${edited}">Try another mix in a copy</a></p>
+    </section>`;
+  }
+  if(!approved)return '';
+  const music=take.key==='orrery'?50:0;
+  const feet=take.report.contacts?64:0;
+  const path=base+'/'+take.id;
+  return `<section class="gs-more sp-mix" id="film" data-mix>
+    <h2>Sound check</h2>
+    <p>${take.report.contacts?`${take.report.contacts} steps follow the camera. Listen for the heel and the softer sole as the floor changes.`:'This path has no foot cues. Choose music or check the silent mix.'} Use headphones at a comfortable level.</p>
+    <form method="post" action="${path}/render" ${canFilm?'data-print-film':''}>
+      <input type="hidden" name="digest" value="${take.digest}"><input type="hidden" name="review" value="${latest.id}">
+      <input type="hidden" name="audio">
+      <div class="sp-levels">
+        <label>Acoustic space<select name="room" data-lock><option value="gallery">Gallery</option><option value="courtyard">Courtyard</option><option value="dry">Dry</option></select></label>
+        <label ${take.report.contacts?'':'hidden'}><span>Footsteps · <output data-feet>${feet}</output>%</span><input type="range" min="0" max="100" value="${feet}" name="feet" data-lock></label>
+        <label><span>Music · <output data-score>${music}</output>%</span><input type="range" min="0" max="100" value="${music}" name="score" data-lock></label>
+      </div>
+      <div class="gs-row"><button type="button" data-audition data-lock>Listen with picture</button>
+        <button type="button" data-stop disabled>Stop</button><a data-wav download="walk-mix.wav" hidden>Download WAV</a></div>
+      <p data-listening role="status">An original score, synthesized footsteps and room reflections. Set both levels to zero to choose silence.</p>
+      ${canFilm?`<label class="gs-confirm"><input type="checkbox" name="confirm" value="yes" data-lock required disabled>I checked this mix against the picture. I have permission to render and pin this private movie.</label>
+        <button type="submit" class="gs-primary" disabled data-create>Render camera film</button>
+        <div data-film-progress hidden><progress value="0" max="${take.report.frames}" aria-label="Frames rendered"></progress>
+        <p role="status">Preparing the film on your host…</p></div>
+        <p>One MP4 per camera pass. Save a copy to try a different version.</p>`:'<p>Enable Chromium and FFmpeg on the Studio host or start the media tour to save a film.</p>'}
+    </form>
+  </section>`;
+}
+
 export function splatContent(view,e) {
   const {base,take,edit,project,source:{key,stamp,pin},versions,next,frame}=view;
   const hidden=(k,v)=>`<input type="hidden" name="${k}" value="${e(v)}">`;
@@ -103,6 +152,7 @@ export function splatContent(view,e) {
         </div>
         <label class="gs-timeline"><span data-time>Frame 0</span><input type="range" data-frame min="0" max="1" value="0" aria-label="Camera frame"></label>
         <p role="status" data-status>Loading the private capture…</p>
+        ${!edit&&view.notes[0]?.decision==='approve'&&!view.movie?'<a href="#film" data-to-mix>Sound check ↓</a>':''}
       </section>
       <div class="gs-summary"><strong data-metrics></strong><p data-count></p><p data-caution class="gs-alert"></p></div>
       ${edit?`<form class="gs-save" data-save method="post" action="${base}">
@@ -117,6 +167,7 @@ export function splatContent(view,e) {
     </div>
     ${controls(view)}
     </div>
+    ${edit?'':soundDesk(view,e)}
     <details class="gs-more"><summary>How the picture is made</summary>
       <p>${pin?`${e(pin.title)} · ${e(pin.credit||'No credit supplied')} · ${e(pin.rights||'Check rights before using this file')}`:'The Orrery is an original practice scene. Each brass step rises 20 cm. The star in the middle is 92 cm across.'}</p>
       <p>The camera draws soft, oriented ellipses from the capture’s color and opacity. A fixed sample of up to 120,000 points stands in for larger files. Draft uses a smaller picture with the same points. Large footprints are capped. Gaps or softness can change with resolution. Use the map as a guide and check clearance by eye.</p>

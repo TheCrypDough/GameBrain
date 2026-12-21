@@ -1397,6 +1397,17 @@ Supported inputs are the [32-byte .splat layout](https://github.com/playcanvas/s
 
 The local WebGL renderer projects oriented Gaussian footprints into screen space, limits footprint size and composites by approximate depth, following the [Gaussian splatting paper](https://arxiv.org/abs/2308.04079). It uses static colors. Directional highlights, giant shapes, fine detail and occlusion can differ from the original. A capture supplies no walkable collision. The workflow draws on [camera walkthrough practice](https://radiancefields.com/how-to-make-a-gaussian-splat-walkthrough-video) and [the reference workflow](https://github.com/michaelrubloff/splat-walkthrough). No outside scan, account, renderer service or plugin is needed. [Tests](../test/splat-camera.test.mjs) exercise the two formats, depth, shape, gestures, review, and pinning.
 
+#### Listen to the camera walk
+
+After **Approve picture**, open **Sound check**. Choose the room and set the footstep and music levels. **Listen with picture** plays the private WAV against the camera from frame zero. The device audio clock drives the preview. Use **Stop mix** to interrupt. Changing a setting discards the check. Listen to the whole pass before you confirm the mix.
+
+- Try **Dry** first, then **Gallery**. Compare the early reflection after a shoe lands. Stone, wood, gravel and asphalt have different synthesized heel and scuff responses. The surface comes from the stop at the start of each leg. **No footsteps** skips contacts along that leg. Set both levels to zero for silence.
+- The original music is a glass and string cue timed to the camera stops. **Download WAV** keeps the audition as 48 kHz mono. Check with your own ears. Finishing playback cannot verify that speakers were on or that the timing feels right.
+- In the media tour, or with Chromium and FFmpeg on the Studio host, confirm private rights and choose **Render camera film**. The host checks the approved picture, the exact audio digest and every sampled camera pose before saving a 1280 × 720, 24 fps MP4. Only numeric point data and poses go into the offline camera. The host encodes the auditioned PCM to AAC.
+- Keep the page open during rendering. Jump to each stop under the movie. **Edit recording** opens the exact Library recording. To try a different soundtrack, edit a copy of the pass. Each pass retains its own picture decision and one movie. A later hold stops a new render and leaves earlier recordings in history.
+
+[Camera film checks](../test/splat-film.test.mjs) cover a mid-render hold, the output file, mix changes, source association and editor handoff.
+
 ### Location scout
 
 Open **Content Studio → Location scout** in a game or a film. Try **Bell Hill** without a download or account. Start the 12-second preview. Choose stop 3, then **Walk here**. Can you still see the bell from the paving? Drag to look and choose **Set stop here**. **Undo move** recovers the previous stop. Play again before saving.

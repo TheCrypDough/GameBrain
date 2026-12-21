@@ -673,3 +673,7 @@ One recorded scout move with a temporary transfer of control. The viewer pauses 
 ### Splat camera
 
 A private camera pass through a Gaussian capture. A stop fixes framing in metres. The camera eases through those views at 24 fps. A picture review belongs to one pass and one exact frame. A new pass begins without approval. The host keeps the original capture in the Library. The picture uses a bounded sample, carries static color and supplies no collision.
+
+### Camera mix
+
+A private sound check for an approved Splat camera pass. Foot cues follow distance and surface. The score follows the camera stops. Changing the room or levels requires another audition. The creator decides whether the exact mix works with the picture. The Studio host keeps one movie per pass.

@@ -99,7 +99,13 @@
   else if (find('[data-trailer]')) add('Finish the trailer', [
     ['Keep the action clear', 'Check the invitation, treatment of sound and total length. A second shot should leave the key move visible.', '.pt-list'],
     ['Share deliberately', 'The MP4 stays private in Library. Preview it in an announcement and check which captions will appear before you publish.', '#watch']]);
-  if (find('[data-ll] [data-film-output]')) add('Check a camera cut', [
+  if (find('[data-splats] [data-mix]')) add('Check the sound', [
+    ['Compare the mix', 'Listen with picture. Try the dry room, then compare the gallery. Make sure the foot rhythm and echoes fit the camera.', '[data-mix] [data-audition]'],
+    ['Keep a mix', 'Listen all the way through. A new setting needs another listen. Check the mix before keeping the recording.', '[data-mix] [data-create], [data-mix] [data-wav]']]);
+  else if (find('[data-splats] [data-film-output]')) add('Inspect the camera film', [
+    ['Check a stop', 'Use the stop buttons under the finished movie. Does the framing match the saved view? Check sound in motion too.', '[data-film-frame]'],
+    ['Make a different version', 'Save a copy of this camera pass to make another mix. Use Edit recording for trims and other footage.', '[data-film-output] a']]);
+  else if (find('[data-ll] [data-film-output]')) add('Check a camera cut', [
     ['Look for the tower', 'Play the last shot. Does the rise make the view easier to read? Jump back to the bend and watch the change again.', '[data-film-frame="228"]'],
     ['Keep the camera plan', 'Place the four shots on a board to retain the camera directions and trims. For a timing change, edit the recording and use Studio plan to find the shots.', '[data-place-film] button, [data-film-output] a']]);
   else if (find('[data-ll] [data-print-film]')) add('Film the walk', [

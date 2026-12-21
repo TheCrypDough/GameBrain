@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { readMultipartForm } from '../multipart-form.mjs';
 import { StudioError } from '../studio-fields.mjs';
+import { produce } from './produce.mjs';
 import { orrery } from './example.mjs';
 import { decode,fileLimit } from './input.mjs';
 import { preview } from './plan.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const splatRoute=new RegExp(`^/studio/projects/(${uid})/splats(?:/(points|import|${uid})(?:/(review|edit|path[.]json))?)?$`);
+export const splatRoute=new RegExp(`^/studio/projects/(${uid})/splats(?:/(points|import|${uid})(?:/(review|edit|path[.]json|progress|listen|render))?)?$`);
 const loading=new WeakSet();
 const stale=()=>new StudioError('Reopen the same capture and camera pass to continue.',409);
 const formKeys=['id','latest','from','key','stamp','plan'];
@@ -75,6 +76,8 @@ export async function serveSplats([,p,id,op],tools) {
     captures.source(p,key,stamp);
     return {data,input};
   }
+  if(['progress','listen','render'].includes(op))
+    return produce({p,id,op,verified,base,json},tools);
   if(!op&&id==='import'&&request.method==='POST'){
     const key=await read(()=>upload(p,tools));
     return redirect(response,base+'?source='+key);
@@ -116,6 +119,7 @@ export async function serveSplats([,p,id,op],tools) {
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; style-src-attr 'none'; img-src 'self'; media-src 'self'; connect-src 'self'");
   return page(response,render({base,take,project,options,source,canImport:!!libraryFiles,
+    movie:take&&op!=='edit'?store.splatFilms.open(p,id):null,canFilm:!!(tools.filmPrinter?.ready&&libraryFiles),
     versions:captures.list(p),edit:!take||op==='edit',next:randomUUID(),
     frame:Math.min(take?.report.frames-1||0,Math.max(0,Math.floor(Number(query.get('frame'))||0))),
     notes:id?captures.notes(p,id):[]}));

@@ -32,3 +32,15 @@
   .sp-desk [data-verdict] {grid-row:2;}
   .sp-desk:has([data-verdict]) .gs-control {grid-row:4;}
 }
+.sp-levels {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:1.1rem;}
+.sp-levels input {padding-inline:0;accent-color:var(--honey);}
+.sp-mix .gs-confirm {margin:1rem 0;}
+.sp-mix output {font-variant-numeric:tabular-nums;}
+.sp-mix progress {margin-top:.8rem;max-width:100%;}
+.sp-mix [data-listening] {min-height:2.8em;}
+.sp-mix [data-audition] {border-color:var(--honey);}
+.sp-desk [data-film-output] video {background:#090d1a;}
+@media(max-width:680px){
+  .sp-levels {grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1rem;}
+  .sp-levels label:first-child {grid-column:1/-1;}
+}
