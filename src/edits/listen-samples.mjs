@@ -3,7 +3,7 @@
 export function listenSamples(bytes,window,fps){
   const count=(window.to-window.from)*(48000/fps);
   if(!Number.isSafeInteger(count)||count<1||count>480000||bytes.byteLength!==4*count)
-    throw Error('The preview does not match this pause.');
+    throw Error('The preview does not match this range.');
   const samples=new DataView(bytes);
   return [0,2].map(offset=>{
     const channel=new Float32Array(count);

@@ -1,7 +1,36 @@
 import { clipAt,clockAt,sourceAt } from './timeline.mjs';
 
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
-export function createMonitor(form,pins,{note,focusWord,duration}){
+// Media elements can only be attached once. Keep their own playhead,
+// volume and mute controls. Route only the chosen input, never the bed.
+function inputMonitor(){
+  const sources=new Map();
+  let context,split,join;
+  window.addEventListener('pagehide',event=>{
+    if(event.persisted)context?.suspend();
+    else context?.close();
+  });
+  return (node,side)=>{
+    if(!side&&!sources.has(node))return;
+    context??=new AudioContext();
+    if(!sources.has(node))sources.set(node,context.createMediaElementSource(node));
+    const source=sources.get(node);
+    source.disconnect();
+    split?.disconnect();join?.disconnect();
+    if(side){
+      split=context.createChannelSplitter(2);
+      join=context.createChannelMerger(2);
+      const channel=side==='left'?0:1;
+      source.connect(split);
+      split.connect(join,channel,0);
+      split.connect(join,channel,1);
+      join.connect(context.destination);
+    }else source.connect(context.destination);
+    return context.resume();
+  };
+}
+
+export function createMonitor(form,pins,{note,focusWord,duration,moved}){
   const q=s=>form.querySelector(s);
   const tracks=Object.fromEntries([...form.querySelectorAll('[data-media]')].map(node=>[node.dataset.media,node]));
   const {main}=tracks,play=q('[data-play]'),raw=q('[data-raw]'),time=q('[data-time]'),view=q('[data-view]');
@@ -9,7 +38,10 @@ export function createMonitor(form,pins,{note,focusWord,duration}){
   const field=k=>form.elements.namedItem(k);
   const fps=()=>Number(field('fps').value);
   let edit,frame=0,timer=null,total=1,started=0;
+  const route=inputMonitor();
+  let ticket=0;
   function stop(){
+    ticket++;
     if(timer!==null)cancelAnimationFrame(timer);
     timer=null;
     for(const node of Object.values(tracks))node.pause();
@@ -65,6 +97,7 @@ export function createMonitor(form,pins,{note,focusWord,duration}){
   }
   function show(at,playing=false){
     frame=clamp(Math.round(at),0,total-1);
+    moved(frame);
     time.value=String(frame);
     const seconds=frame/fps(),plan=edit?.plan,part=edit&&clipAt(edit,frame);
     const original=!part||raw.checked;
@@ -91,10 +124,20 @@ export function createMonitor(form,pins,{note,focusWord,duration}){
     if(next!==frame)show(next,true);
     timer=requestAnimationFrame(tick);
   }
-  function playHere(){
+  async function playHere(){
     if(timer!==null)return stop();
     if(!main.hasAttribute('src')||(!raw.checked&&!edit))return note('Choose a primary recording and check the frame range.',true);
     for(const movie of document.querySelectorAll('.ed-players video'))movie.pause();
+    const attempt=++ticket;
+    try{
+      const input=raw.checked||!edit.plan.mic?main:tracks.mic;
+      const resumed=route(input,raw.checked?'':edit.plan.micChannel);
+      if(resumed)await resumed;
+      if(ticket!==attempt)return;
+    }catch{
+      if(ticket===attempt)note('This browser could not play the chosen channels. Check a local render instead.',true);
+      return;
+    }
     let n=raw.checked?frame:clockAt(edit,frame)??edit.clips.find(c=>c.start>=frame)?.dest??0;
     if(n>=(raw.checked?total:edit.length)-1)n=0;
     started=performance.now()-1000*n/fps();
@@ -112,6 +155,7 @@ export function createMonitor(form,pins,{note,focusWord,duration}){
   main.onerror=()=>{if(main.hasAttribute('src'))note('This browser could not open the primary recording. Check it in the Library.',true)};
   for(const node of Object.values(tracks))node.addEventListener('loadeddata',()=>{if(timer===null)show(frame)});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+  window.addEventListener('pagehide',stop);
   function size(){
     return Number.isFinite(main.duration)?Math.min(3600*fps(),Math.max(1,Math.floor(main.duration*fps()+.01))):null;
   }

@@ -797,3 +797,307 @@ test('pause comparison plays the local mix, lets the creator shorten or undo and
     assert.equal(after.output,null);
     await fit();assert.deepEqual(errors,[]);
   });
+
+import {channelWindow,channelLevels,routeSamples} from '../src/edits/channels.mjs';
+
+test('a channel check stays on audible primary frames through a camera change and stops at a cut or mute',()=>{
+  for(const fps of [24,25,30,48,50,60]){
+    const fields=request({fps,from:5,to:11*fps,screen:randomUUID(),mic:randomUUID(),micOffset:-5,
+      ranges:[change('mute',fps,2*fps),change('screen',3*fps,4*fps),change('cut',5*fps,6*fps)]});
+    const edit=compileEdit(fields);
+    assert.deepEqual(channelWindow(edit,5),{from:5,to:fps});
+    assert.deepEqual(channelWindow(edit,3*fps),{from:2*fps,to:5*fps});
+    assert.deepEqual(channelWindow(edit,11*fps-1),{from:7*fps,to:11*fps});
+    assert.deepEqual(channelWindow(edit,8*fps),{from:6*fps,to:10*fps});
+    for(const at of [null,'0',NaN,Infinity,7.4,0,4,fps,5*fps,11*fps])assert.throws(()=>channelWindow(edit,at));
+    assert.throws(()=>channelWindow(compileEdit({...fields,micGain:0}),2*fps));
+  }
+});
+
+test('choose the left or right input explicitly without changing existing edit fingerprints, offsets and muted spans',()=>{
+  const fields=request({main:randomUUID(),mic:randomUUID(),micOffset:8,ranges:[change('mute',24,48),change('cut',72,96)]});
+  const old=compileEdit(fields),direct=compileEdit({...fields,micChannel:''});
+  assert.equal(Object.hasOwn(old.plan,'micChannel'),false);
+  assert.equal(JSON.stringify(direct.plan),JSON.stringify(old.plan));
+  for(const side of ['left','right']){
+    const routed=compileEdit({...fields,micChannel:side});
+    assert.equal(routed.plan.micChannel,side);
+    assert.deepEqual(compileEdit(routed.plan),routed);
+    assert.deepEqual(routed.clips,old.clips);
+    assert.deepEqual(changedRanges(old,routed),[[0,24],[48,72],[96,144]].map(([from,to])=>({from,to,kind:'Sound'})));
+  }
+  for(const micChannel of ['middle','0','Left',null,false,['left'],{}])assert.throws(()=>compileEdit({...fields,micChannel}));
+});
+
+test('stereo measurements report both inputs without changing them or choosing which to keep',()=>{
+  const left=new Float32Array([.5,-.5,.5,-.5]),right=new Float32Array(4),original=[left,right];
+  const strong={peak:-6,rms:-6},silent={peak:null,rms:null};
+  assert.deepEqual(channelLevels(original),{left:strong,right:silent,state:'left'});
+  assert.deepEqual(channelLevels([right,left]),{left:silent,right:strong,state:'right'});
+  assert.equal(channelLevels([left,left]).state,'both');
+  assert.equal(channelLevels([right,right]).state,'quiet');
+  assert.equal(channelLevels([new Float32Array([.0001,0,0,0]),right]).state,'quiet');
+  assert.equal(channelLevels([left,new Float32Array([.01,-.01,.01,-.01])]).state,'left');
+  assert.equal(channelLevels([left,new Float32Array([.22,-.22,.22,-.22])]).state,'both');
+  assert.deepEqual(routeSamples(original,'left'),[left,left]);
+  assert.deepEqual(routeSamples(original,'right'),[right,right]);
+  assert.deepEqual(routeSamples(original,''),[left,right]);
+  assert.throws(()=>routeSamples(original,'not a side'));
+  assert.deepEqual([...right],[0,0,0,0]);
+});
+
+async function splitInputs(t){
+  const ctx=await sources(t);
+  async function sound(name,graph){
+    const data=await ff(['-f','lavfi','-i',graph,'-c:a','pcm_s16le','-f','wav','pipe:1']);
+    const id=ctx.pin(name,data,'audio');
+    await writeFile(join(ctx.root,id),data);
+    return id;
+  }
+  const split=await sound('Single input','aevalsrc=0.19*sin(2*PI*if(lt(t\\,1)\\,630\\,880)*t)|0:s=48000:d=6');
+  const room=await sound('Stereo space','aevalsrc=0.09*sin(2*PI*250*t)|0.09*sin(2*PI*400*t):s=48000:d=5');
+  const backing=await ff(['-i',join(ctx.root,ctx.main),'-i',join(ctx.root,split),'-map','0:v:0','-map','1:a:0','-c:v','copy',
+    '-c:a','aac','-t','4','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1']);
+  const onboard=ctx.pin('Camera input',backing);
+  await writeFile(join(ctx.root,onboard),backing);
+  return serverFor(t,{...ctx,split,room,onboard});
+}
+
+function tone(audio,channel,hz,start=.28){
+  let x=0,y=0;
+  for(let i=0;i<4800;i++){
+    const phase=2*Math.PI*hz*i/48000;
+    const value=audio.readInt16LE(4*(Math.round(start*48000)+i)+2*channel);
+    x+=value*Math.cos(phase);y+=value*Math.sin(phase);
+  }
+  return Math.hypot(x,y)/2400;
+}
+
+test('the private channel check hears only the selected raw input with offset, before gains, routing and stereo music',
+  {skip:!ffmpeg},async t=>{
+    const {film,edits,home,other,send,store,main,mic,split,screen,room,onboard,root,scratchRoot}=await splitInputs(t);
+    const item=edits.save(film,request({main,to:96,id:randomUUID(),bed:room,bedGain:100,
+      mic:split,micChannel:'right',micOffset:24,micGain:35,
+      ranges:[change('mute',48,60),change('cut',60,72)]}));
+    const path='/'+item.id+'/channels',fields={stamp:item.stamp,at:12};
+    assert.equal((await send(home+path,fields,false)).status,401);
+    assert.equal((await send(other+path,fields)).status,404);
+    assert.equal((await send(home+path,fields,true,'https://example.test')).status,403);
+    assert.equal((await send(home+path,{...fields,stamp:'another'})).status,409);
+    for(const at of [-1,'024','1.5','9s',48,60,96,999999])
+      assert.equal((await send(home+path,{...fields,at})).status,400);
+    const res=await send(home+path,fields);
+    assert.equal(res.status,200);
+    assert.match(res.headers.get('cache-control'),/no-store/);
+    const raw=Buffer.from(await res.arrayBuffer());
+    assert.equal(raw.length,48000*4*2);
+    assert.ok(tone(raw,0,880)>6000);
+    for(const k of [0,1])for(const hz of [250,400,440,630])assert.ok(tone(raw,k,hz)<20);
+    assert.ok(tone(raw,1,880)<1);
+    assert.equal(edits.open(film,item.id).output,null);
+    assert.equal(edits.history(film,item.id).length,1);
+    for(const [source,expect] of [[{main,mic},/mono/i],[{main:screen},/sound/i]]){
+      const other=edits.save(film,request({id:randomUUID(),...source,to:96}));
+      const issue=await send(home+'/'+other.id+'/channels',{stamp:other.stamp,at:0});
+      assert.equal(issue.status,409);
+      assert.match((await issue.json()).error,expect);
+    }
+    const camera=edits.save(film,request({id:randomUUID(),main:onboard,to:96}));
+    const reply=await send(home+'/'+camera.id+'/channels',{stamp:camera.stamp,at:24});
+    assert.equal(reply.status,200);
+    const audio=Buffer.from(await reply.arrayBuffer());
+    assert.ok(tone(audio,0,630)>5200&&tone(audio,1,630)<30);
+    const source=edits.open(film,item.id).sources.mic;
+    store.library.unpin(film,split);
+    assert.equal((await send(home+path,fields)).status,409);
+    store.library.pin(film,source.asset_id,split);
+    await writeFile(join(root,split),'changed');
+    assert.equal((await send(home+path,fields)).status,409);
+    assert.deepEqual(await readdir(scratchRoot),[]);
+  });
+
+test('centering one microphone side keeps the separate room stereo in rendered cuts, pause audition and the edit package',
+  {skip:!ffmpeg},async t=>{
+    const {film,edits,main,mic,split,screen,room,onboard,root,scratchRoot,editor}=await splitInputs(t);
+    const base=edits.save(film,pausePlan(main,{mic:split,micOffset:24,micGain:80,bed:room,bedGain:100}));
+    const job=item=>({edits,projectId:film,id:item.id,stamp:item.stamp,check(){}});
+    const play=async item=>{
+      const {versionId}=await editor.render(job(item));
+      return ff(['-i',join(root,versionId),'-map','0:a:0','-f','s16le','pipe:1']);
+    };
+    const draft=edits.save(film,{...base.edit.plan,id:randomUUID(),parent:base.id,micChannel:'left'});
+    const mixed=await play(draft),heard=await editor.listen({...job(draft),at:24});
+    for(const data of [mixed,heard]){
+      for(const channel of [0,1]){
+        assert.ok(tone(data,channel,880)>4100);
+        assert.ok(tone(data,channel,channel?400:250)>2300);
+        assert.ok(tone(data,channel,channel?250:400)<90);
+      }
+    }
+    const original=await play(base);
+    assert.ok(tone(original,0,880)>4200&&tone(original,1,880)<90);
+    const saved=edits.open(film,draft.id);
+    const out=assembly(saved);
+    assert.equal(JSON.parse(out.documents['decisions.json']).settings.micChannel,'left');
+    assert.match(out.documents['Read me.txt'],/left.*both/i);
+    assert.equal(out.files.find(v=>v.path==='media/mic.wav').version.id,split);
+    const dropped=edits.save(film,{...draft.edit.plan,parent:draft.id,id:randomUUID(),micChannel:'right'});
+    const right=await play(dropped);
+    assert.ok(tone(right,0,880)<90&&tone(right,1,880)<90);
+    assert.ok(tone(right,0,250)>2300&&tone(right,1,400)>2300);
+    const swapped=edits.save(film,request({id:randomUUID(),main:onboard,to:96,mic:room,micChannel:'right',
+      ranges:[change('mute',24,48),change('cut',48,72)]}));
+    const chosen=await play(swapped);
+    for(const channel of [0,1]){
+      assert.ok(tone(chosen,channel,400)>2300&&tone(chosen,channel,250)<90);
+      assert.ok(tone(chosen,channel,400,1.32)<90);
+      assert.ok(tone(chosen,channel,400,2.36)>2300);
+    }
+    const native=edits.save(film,request({id:randomUUID(),main:onboard,to:96,micChannel:'left'}));
+    const primary=await play(native);
+    for(const channel of [0,1])assert.ok(tone(primary,channel,630)>5100);
+    for(const fields of [{main,mic},{main:screen}]){
+      const invalid=edits.save(film,request({...fields,id:randomUUID(),to:96,micChannel:'left'}));
+      await assert.rejects(editor.render(job(invalid)),{status:409});
+    }
+    assert.deepEqual(await readdir(scratchRoot),[]);
+  });
+
+test('auditioning one side is private and reversible before saving a correction on a phone',
+  {skip:!browserPath||!ffmpeg,timeout:65000},async t=>{
+    const ctx=await splitInputs(t),{home,origin,main,split,room,edits,film}=ctx;
+    const {ui,by,errors,fit}=await openBrowser(t,ctx,true);
+    const saved=edits.save(film,pausePlan(main,{mic:split,micOffset:24,bed:room,bedGain:100}));
+    const path=origin+home+'/'+saved.id;
+    const urls=[];
+    ui.on('request',r=>{if(r.url().endsWith('/channels'))urls.push(r.url())});
+    await ui.goto(path);
+    const el=k=>by('[data-ear-'+k+']'),summary=by('[data-channels] summary');
+    const side=()=>by('[name=micChannel]').inputValue();
+    await summary.tap();
+    await el('prepare').waitFor();
+    assert.deepEqual(urls,[]);
+    await el('prepare').tap();
+    await el('original').waitFor();
+    assert.match(await el('status').textContent(),/Left/);
+    assert.equal(await side(),'');
+    for(const width of [320,375,820,1280]){
+      await ui.setViewportSize({width,height:812});await fit();
+    }
+    await ui.setViewportSize({width:375,height:812});
+    const audition=async key=>{
+      await el(key).tap();
+      await ui.waitForFunction(k=>document.querySelector('[data-ear-'+k+']').getAttribute('aria-pressed')==='true',key);
+    };
+    await audition('original');
+    assert.ok(await el('use').isDisabled());
+    await audition('right');
+    assert.ok(await el('use').isDisabled());
+    assert.match(await el('status').textContent(),/silent/i);
+    await audition('left');
+    assert.ok(await el('use').isEnabled());
+    assert.equal(urls.length,1);
+    assert.equal(await side(),'');
+    await el('stop').click();
+    await el('use').click();
+    assert.equal(await side(),'left');
+    assert.match(await summary.textContent(),/Left in both/);
+    assert.equal(edits.history(film,saved.id).length,1);
+    assert.equal(edits.open(film,saved.id).edit.plan.micChannel,undefined);
+    await by('[data-undo]').tap();
+    assert.equal(await side(),'');
+    await el('prepare').click();await el('left').waitFor();
+    await audition('left');await el('use').tap();
+    await by('[data-save]').click();
+    await ui.waitForURL(url=>url.href!==path&&url.hash==='#print');
+    await fit();
+    const id=new URL(ui.url()).pathname.split('/').at(-1),current=edits.open(film,id);
+    assert.equal(current.parent,saved.id);assert.equal(current.edit.plan.micChannel,'left');
+    assert.equal(current.edit.plan.bed,room);
+    assert.equal(current.output,null);
+    assert.equal(await side(),'left');
+    assert.ok(await by('[name=main]').isDisabled());
+    assert.match(await by('[data-routed]').innerText(),/Left in both/);
+    const {parts}=editReview(current,false);
+    assert.match(parts.shared,/Left in both/);
+    assert.match(parts.asks['sound-effects-designer'],/right/);
+    assert.doesNotMatch(parts.shared,/Go\.|Wait\.|Single input|Stereo space/);
+    await summary.tap();await el('reset').click();
+    assert.equal(await side(),'');
+    await by('[data-undo]').tap();assert.equal(await side(),'left');
+    let signal,release;
+    const sent=new Promise(r=>signal=r),held=new Promise(r=>release=r);
+    await ui.route('**/channels',async route=>{
+      const res=await route.fetch();signal();await held;
+      await route.fulfill({response:res}).catch(()=>{});
+    },{times:1});
+    await el('prepare').tap();await sent;
+    await by('[data-next]').tap();release();
+    await el('prepare').waitFor();
+    assert.ok(await el('original').isHidden());
+    await el('prepare').tap();await el('original').waitFor();
+    await by('[data-stems] summary').tap();
+    await by('[name=screen]').selectOption({value:ctx.screen});
+    assert.equal(await side(),'left');
+    await by('[name=mic]').selectOption({value:''});
+    assert.equal(await side(),'');
+    assert.ok(await el('original').isHidden());
+    assert.ok(await el('blocked').isVisible());
+    assert.deepEqual(errors,[]);
+  });
+
+test('live edit playback centers the chosen input and the original keeps its recorded channels',
+  {skip:!browserPath||!ffmpeg,timeout:48000},async t=>{
+    const ctx=await splitInputs(t),{home,origin,main,onboard,split,edits,film}=ctx;
+    const {ui,by,errors}=await openBrowser(t,ctx);
+    if(!await ui.evaluate(()=>!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E,mp4a.40.2"')))
+      return t.skip('H.264/AAC unavailable in this browser');
+    // Observe both outputs of the actual monitor, without system capture.
+    await ui.addInitScript(()=>{
+      const connect=AudioNode.prototype.connect;
+      AudioNode.prototype.connect=function(dest,...rest){
+        if(dest===this.context.destination){
+          const split=this.context.createChannelSplitter(2);
+          connect.call(this,split);
+          window.sides=[0,1].map(i=>{
+            const meter=this.context.createAnalyser();
+            connect.call(split,meter,i);
+            return meter;
+          });
+        }
+        return connect.call(this,dest,...rest);
+      };
+      window.levels=()=>window.sides?.map(m=>{
+        const data=new Float32Array(m.fftSize);
+        m.getFloatTimeDomainData(data);
+        return data.reduce((p,v)=>Math.max(p,Math.abs(v)),0);
+      })??[0,0];
+    });
+    const play=by('[data-play]');
+    const hear=async center=>{
+      await play.click();
+      await ui.waitForFunction(center=>{
+        const [l,r]=window.levels();
+        return l>.07&&(center?Math.abs(l-r)<.001:r<.001);
+      },center);
+      await play.click();
+    };
+    for(const fields of [{main:onboard},{main,mic:split}]){
+      const saved=edits.save(film,pausePlan(fields.main,{...fields,micChannel:'left'}));
+      await ui.goto(origin+home+'/'+saved.id);
+      await ui.waitForFunction(()=>document.querySelector('[data-media=main]').readyState>=1);
+      await hear(true);
+      if(!fields.mic){
+        await by('[data-raw]').check();
+        await hear(false);
+        await by('[data-raw]').uncheck();
+        await hear(true);
+      }
+      await by('[data-channels] summary').click();
+      await by('[data-ear-reset]').click();
+      await hear(false);
+      await by('[data-undo]').click();
+      await hear(true);
+      assert.deepEqual(errors,[]);
+    }
+  });

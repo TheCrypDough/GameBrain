@@ -5,7 +5,8 @@ import { modes } from './timeline.mjs';
 // Only generated numbers and fixed labels enter the initial crew question.
 export function editReview(saved,game){
   const {edit,version,id,title}=saved;
-  const {fps,from,to,ranges,mic,bed,screen}=edit.plan;
+  const {fps,from,to,ranges,mic,micChannel,bed,screen}=edit.plan;
+  const input=micChannel==='left'?'Left':'Right';
   // Prefer the first join across a cut. A continuous recording still has
   // a first change of track or sound, or just its opening frame.
   const {clips}=edit;
@@ -16,10 +17,12 @@ export function editReview(saved,game){
   const shared=`Recording edit v${version} · ${fps} fps · Source frames ${from}–${to}, end excluded. `+
     `Keep ${edit.length} frames. ${edit.removed} removed. ${edit.risks.length} speech flags. `+
     (screen?'Two pictures. ':'Single picture. ')+(mic?'Separate microphone. ':'Primary sound. ')+(bed?'Music or ambience. ':'')+
-    `Timing only. Media and words unseen. First changes in source frames\n${assembly.join('\n')||'None'}`;
+    (micChannel?input+' in both channels. ':'Timing only. ')+
+    `Media and words unseen. First changes in source frames\n${assembly.join('\n')||'None'}`;
   const review=reviewQuestions([shared,focus],{
     editor:'Editor, suggest one check here for '+(game?'action and feedback.':'meaning or continuity.'),
-    'sound-effects-designer':'Sound Effects Designer, propose a listening test at the same frame, including what could be lost.'
+    'sound-effects-designer':'Sound Effects Designer, propose a listening test at the same frame, '+
+      (micChannel?`including what could be lost from the ${micChannel==='left'?'right':'left'} channel.`:'including what could be lost.')
   });
   return {id,title,version,assembly:[focus,...assembly],...review,recording:true};
 }
