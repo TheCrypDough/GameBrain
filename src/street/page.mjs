@@ -1,5 +1,6 @@
 import { packs, ranges, times } from './plan.mjs';
 import { playerPage } from './player-page.mjs';
+import { moviePanel } from './movie-page.mjs';
 
 const menu=(key,name,options,current)=>`<label>${name}<select name="${key}">${Object.entries(options).map(([k,title])=>
   `<option value="${k}"${k===current?' selected':''}>${title}</option>`).join('')}</select></label>`;
@@ -116,11 +117,13 @@ function saved(view,e) {
       </dl>
       <p>These are automatic layout checks. Watch the cut yourself to check sight lines and try the movement before approving play.</p>
       <a href="/studio/projects/${project.id}/canvas?studioWork=street.${t.id}">Ask the street team</a>
+      · <a href="#film">${view.movie?'View movie':'Movie file'}</a>
       ${view.canExport?' · <a href="#engine">Engine kit</a>':''}
     </section>
     ${build(view)}
     <p><a href="${path}/layout" download>Download layout JSON</a></p>
     <p>Includes the street name, local metres, road, buildings, stars, camera views and checks.</p>
+    ${moviePanel(view,e)}
     ${engineKit(view,e)}
   </section>`;
 }

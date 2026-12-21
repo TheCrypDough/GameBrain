@@ -5,6 +5,8 @@ import {StudioError} from '../studio-fields.mjs';
 import {filmScore,filmStamp} from '../story-lab/film.mjs';
 import {encode} from './encode.mjs';
 import {printMotion} from '../motion/printer.mjs';
+import {score as streetScore} from '../street/sound.mjs';
+import {streetFilm,streetStamp} from '../street/film.mjs';
 
 // Never open Studio or run project code. An empty browser profile receives
 // only these installed modules and a plain description of the filmed route.
@@ -16,12 +18,16 @@ const files=new Map([
   ['/vendor/three.module.js',three],
   ['/vendor/three.core.js',new URL('three.core.js',three)]
 ]);
+const streetFiles=new Map([
+  ...['frame','world','light','mesh','plan','kit'].map(name=>['/'+name+'.mjs',new URL('../street/'+name+'.mjs',import.meta.url)]),
+  ...[...files].filter(([key])=>key.startsWith('/vendor/'))
+]);
 const origin='https://studio.invalid';
 function checkBrowserEnvironment(){
   const names=/^(?:HOME|USERPROFILE|USER|LOGNAME|TMPDIR|TEMP|TMP|PATH|SystemDrive|SystemRoot|ComSpec|LOCALAPPDATA|APPDATA|ProgramFiles|ProgramData|WINDIR|XDG_RUNTIME_DIR|LANG|LC_ALL|DISPLAY|WAYLAND_DISPLAY)$/i;
   return Object.fromEntries(Object.entries(process.env).filter(([k])=>names.test(k)));
 }
-async function pageFor(browser,plan){
+async function pageFor(browser,plan,modules){
   const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1,offline:true,serviceWorkers:'block'});
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url());
@@ -29,7 +35,7 @@ async function pageFor(browser,plan){
     if(url.pathname==='/')return route.fulfill({contentType:'text/html',
       headers:{'Content-Security-Policy':"default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'"},
       body:'<!doctype html><meta charset="utf-8"><body></body>'});
-    const file=files.get(url.pathname);
+    const file=modules.get(url.pathname);
     if(!file)return route.abort();
     return route.fulfill({contentType:'text/javascript',body:await readFile(file)});
   });
@@ -74,13 +80,20 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
         return await printMotion(job,{progress:current,scratchRoot,browser,executable,probe,env:checkBrowserEnvironment()});
       }finally{current=null}
     },
-    async print({key,plan,check,save}){
+    async print({key,plan,check,save,source='story'}){
       if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
       if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
+      const market=source==='street';
+      if(!market&&source!=='story')throw new StudioError('Choose an installed film renderer.');
+      if(market){
+        const safe=streetFilm({config:{...plan.config,name:'Street'}});
+        if(streetStamp(safe)!==streetStamp(plan))throw new StudioError('Check the street camera plan.');
+        plan=safe;
+      }
       const {frames,fps,branch}=plan;
       if(!Number.isInteger(frames)||frames<1||frames>2160||fps!==24)throw new StudioError('Check the film timing.');
       current={key,done:0,total:frames};
-      const start=performance.now(),budget=60000+frames*180;
+      const start=performance.now(),budget=60000+frames*(market?850:180);
       let work,output,runtime;
       try{
         check();
@@ -91,7 +104,7 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
         const stop=setTimeout(()=>engine.close().catch(()=>{}),budget);
         try{
           runtime='Chromium '+engine.version().replace(/[^0-9.]/g,'').slice(0,28);
-          const page=await pageFor(engine,plan);
+          const page=await pageFor(engine,plan,market?streetFiles:files);
           check();
           async function* stream(){
             for(let i=0;i<frames;i++){
@@ -102,15 +115,15 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
               current.done=i+1;
             }
           }
-          output=await encode({work,executable,probe,frames,fps,pcm:filmScore(plan),stream:stream(),timeout:budget});
+          output=await encode({work,executable,probe,frames,fps,pcm:market?streetScore():filmScore(plan),stream:stream(),timeout:budget});
         }finally{
           clearTimeout(stop);
           await engine.close();
         }
         check();
         const report={version:1,status:'verified',closed:true,runtime,budget,
-          elapsed:Math.ceil(performance.now()-start),stamp:filmStamp(plan),frames,fps,branch,bytes:output.bytes};
-        return await save({path:output.path,filename:'story-film.mp4'},report);
+          elapsed:Math.ceil(performance.now()-start),stamp:market?streetStamp(plan):filmStamp(plan),frames,fps,branch,bytes:output.bytes};
+        return await save({path:output.path,filename:market?'street-film.mp4':'story-film.mp4'},report);
       }catch(error){
         if(error instanceof StudioError)throw error;
         throw new StudioError('The film could not finish. Check local Chromium, WebGL and FFmpeg with H.264 and AAC. The saved take is unchanged.',409);

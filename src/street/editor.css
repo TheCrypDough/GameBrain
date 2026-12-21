@@ -47,3 +47,10 @@
 .ll-engine form { margin-top: .9rem; }
 .ll-engine p:empty { display: none; }
 .ll-engine .action { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.ll-engine video,.ll-engine progress { display: block; width: 100%; margin: .75rem 0; accent-color: #a8decb; }
+.ll-engine video { background: #000; border-radius: 8px; aspect-ratio: 16/9; }
+.ll-film-shots { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .42rem; }
+.ll-film-shots .quiet { display: block; text-align: left; font-size: .82rem; line-height: 1.3; padding: .5rem; }
+.ll-film-shots .quiet[aria-pressed=true] { background: #28433e; border-color: #7ac2a6; }
+.ll-film-shots b { color: #ffd379; }
+.ll-film-shots small { display: block; margin-top: .38rem; color: var(--muted); }

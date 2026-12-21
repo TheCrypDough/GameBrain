@@ -99,7 +99,13 @@
   else if (find('[data-trailer]')) add('Finish the trailer', [
     ['Keep the action clear', 'Check the invitation, treatment of sound and total length. A second shot should leave the key move visible.', '.pt-list'],
     ['Share deliberately', 'The MP4 stays private in Library. Preview it in an announcement and check which captions will appear before you publish.', '#watch']]);
-  if (find('[data-film-output]')) add('Review the film', [
+  if (find('[data-ll] [data-film-output]')) add('Check a camera cut', [
+    ['Look for the tower', 'Play the last shot. Does the rise make the view easier to read? Jump back to the bend and watch the change again.', '[data-film-frame="228"]'],
+    ['Keep the camera plan', 'Place the four shots on a board to retain the camera directions and trims. For a timing change, edit the recording and use Studio plan to find the shots.', '[data-place-film] button, [data-film-output] a']]);
+  else if (find('[data-ll] [data-print-film]')) add('Film the walk', [
+    ['Inspect the full set', 'Turn off Blockout. Watch all four shots. The movie will include the score even with preview sound off.', '[data-view=film]'],
+    ['Save the movie', 'Your Studio computer makes the MP4. Keep this page open until the movie appears. The game and the engine kit stay separate.', '[data-print-film] button']]);
+  else if (find('[data-film-output]')) add('Review the film', [
     ['Check the handoff', 'Play the reaction shot. Does the audience see a consequence, and does it match the film choice?', '[data-film-frame]:nth-child(3)'],
     ['Make an edit', 'Edit the recording to change pacing. Placing the shots on the storyboard keeps the original directions on version 1.', '[data-place-film] button, [data-film-output] a[href*="/content/recordings"], [data-film-output] a']]);
   else if(find('[data-print-film]')) add('Make a film', [

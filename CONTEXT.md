@@ -657,3 +657,7 @@ A version of a fictional street shared by an explorable game and a four-shot fil
 ### Street engine kit
 
 The 3D scene, surface sheet, camera and layout data and music from one saved street. The downloadable kit adds an editable Godot project. A Blender scene is a separately requested version in Library. Neither export creates a playable Studio revision or changes the source street.
+
+### Street film
+
+A local 288-frame movie of one saved street. The route, camera moves and score follow the playable preview. Placing the movie makes a new board with four camera directions on version one and the same shot identities with footage on version two. An editor can recover the original cut points on a 24 fps clock.

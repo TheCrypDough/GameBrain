@@ -1,9 +1,11 @@
 import { player } from './player.mjs';
+import { filmControls } from '../film-print/controls.mjs';
 import { ranges,layout,street,changes } from './plan.mjs';
 
 const root=document.querySelector('[data-ll]');
 const by=name=>root.querySelector('[data-'+name+']');
 const edit=by('layout-edit');
+filmControls(root,'The film could not be confirmed. Reopen the saved street to check for a result. Check the local renderer before trying again.');
 const current=JSON.parse(root.dataset.current);
 const previous=edit?current:JSON.parse(root.dataset.old);
 const labels=Object.keys(ranges),config=street(current);

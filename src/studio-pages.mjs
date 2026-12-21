@@ -5041,7 +5041,7 @@ export function rehearsalPage(project, board, { crew = '', team, renders, latest
     ${crew ? '<script type="module" src="/rehearsal-crew.js"></script>' : ''}`, 'studio');
 }
 
-export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview, reviews = [], change, beat }) {
+export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview, reviews = [], change, beat, street }) {
   const base = storyboardPath(project.id);
   const path = storyboardPath(project.id, selected.id);
   const saved = storyboardPath(project.id, selected.id, selected.version);
@@ -5050,6 +5050,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
     <button class="quiet">${label}</button></form>`;
   const allFootage = selected.shots.length && selected.shots.every(shot => shot.video);
   return layout(selected.title, `<div class="hero"><a class="back" href="${base}">← Storyboards</a><h1>${e(selected.title)}</h1>
+      ${street?`<p><a href="${projectPath(project.id)}/street/${street.street}#film">Street set · v${street.version}</a> · Camera directions on board v1, filmed shots on v2</p>`:''}
       ${beat?`<p><a href="${projectPath(project.id)}/story-lab/${beat.take}">Story lab · Source take ${beat.version}</a> · First staged on board v1</p>`:''}
       <p>${e(cutFormats[selected.format])} · Version ${selected.version}</p><p class="prose">${e(selected.intent)}</p>
       ${sourceBrief ? `<details><summary>Original Canvas brief</summary><p class="prose">${e(sourceBrief.body)}</p></details>` : ''}

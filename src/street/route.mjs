@@ -3,15 +3,17 @@ import { StudioError } from '../studio-fields.mjs';
 import { packageStreet } from './pack.mjs';
 import { street, example, ranges } from './plan.mjs';
 import { streetManifest } from './manifest.mjs';
+import { streetMovieRoute } from './movie-route.mjs';
 
 const id='[a-f0-9-]{36}';
-export const streetRoute=new RegExp(`^/studio/projects/(${id})/street(?:/(${id})(?:/(edit|build|layout|kit|blender|kit[.]zip))?)?$`);
+export const streetRoute=new RegExp(`^/studio/projects/(${id})/street(?:/(${id})(?:/(edit|build|render|progress|place|layout|kit|blender|kit[.]zip))?)?$`);
 const fields=['id','parent','from','name','time','pack',...Object.keys(ranges)];
 
 export async function serveStreet([,p,id,op],tools) {
   const {store,request,response,page,render,redirect,webBuilds,formData,check,streetExporter}=tools;
   const studio=store.streets,project=store.project(p),base='/studio/projects/'+p+'/street';
   const {method}=request;
+  if(['render','place','progress'].includes(op))return streetMovieRoute(p,id,op,tools);
   if(op==='kit.zip'||op==='kit'||op==='blender') {
     if(!streetExporter)throw new StudioError('Enable the private Library to export a street kit.',409);
     if(op==='kit.zip'&&method==='GET')return streetExporter.download({store,p,id,response,check});
@@ -35,8 +37,10 @@ export async function serveStreet([,p,id,op],tools) {
     const take=id?studio.open(p,id):current?studio.open(p,current):null;
     const settings=take?.config??street(example);
     const edit=!take||op==='edit';
-    response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy')+"; script-src 'self'; style-src-attr 'none'");
+    response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy')+"; script-src 'self'; style-src-attr 'none'; media-src 'self'; connect-src 'self'");
     return page(response,render({ project,base,items,current,take,settings,edit,next:randomUUID(),canBuild:!!webBuilds,
+      movie:!edit?store.streetMovies.open(p,take.id,take.digest).movie:null,
+      canPrint:!!(tools.filmPrinter?.ready&&tools.libraryFiles),
       kit:!edit?store.library.street.open(p,take.id,take.digest):[],canExport:!!streetExporter,canBlend:!!streetExporter?.canBlend }));
   }
   if(method==='POST'&&!id) {
