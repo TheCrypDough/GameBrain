@@ -67,3 +67,22 @@ test('the suggested pair discounts unregistered views and never repeats the end-
   const original=cameras(a,b,1);
   assert.notDeepEqual(suggestedPair(estimated,original),[a,b]);
 });
+
+test('Tide Room practice accepts current and older batch titles in order, and keeps other shoots manual',async()=>{
+  const {lampCheck}=await import('../src/survey/lesson.mjs');
+  const {practiceRights}=await import('../src/reconstruction/practice.mjs');
+  const sources=Array.from({length:24},(_,i)=>({
+    credit:'GameBrain',rights:practiceRights,title:'The Tide Room · '+String(i+1).padStart(2,'0')
+  }));
+  const record={sources,options:{baseline:null},
+    report:{width:720,height:480,poses:sources.map((_,index)=>({index}))}};
+  const valid=lampCheck(record,sources);
+  assert.equal(valid.sample.actual,6.4);
+  assert.deepEqual(valid.reference.indices,[4,18]);
+  assert.equal(lampCheck({...record,sources:sources.toReversed()},sources),null);
+  const older=sources.map((s,i)=>({...s,title:'The Tide Room · '+['01–08','09–16','17–24'][Math.floor(i/8)]+' · '+(i%8+1)}));
+  assert.deepEqual(lampCheck({...record,sources:older},older),valid);
+  older[7].title='Another building';
+  assert.equal(lampCheck({...record,sources:older},older),null);
+  assert.equal(lampCheck(record,sources.with(13,null)),null);
+});

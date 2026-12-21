@@ -18,7 +18,9 @@ function lampMarks(record,urls,count=3){
   if(sources.length!==24||report.width!==720||report.height!==480||
     !sources.every((s,i)=>{
       const group=['01–08','09–16','17–24'][Math.floor(i/8)];
-      return s.rights===practiceRights&&s.credit==='GameBrain'&&s.title==='The Tide Room · '+group+' · '+(i%8+1);
+      const turn='The Tide Room · '+String(i+1).padStart(2,'0');
+      const packet='The Tide Room · '+group+' · '+(i%8+1);
+      return s.rights===practiceRights&&s.credit==='GameBrain'&&(s.title===turn||s.title===packet);
     }))return null;
   const pairs=[
     [13,16].map(i=>reference(i,-3.2,10)),
