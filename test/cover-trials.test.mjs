@@ -485,8 +485,18 @@ test('a creator can start with no file, draw a cover correction and keep notes o
   const {ui,errors}=await viewer(t,ctx,path),el=k=>ui.locator('[data-'+k+']');
   const posts=[];
   ui.on('request',r=>{if(r.method()==='POST')posts.push(r.url());});
+  const gate=Promise.withResolvers();
+  await ui.route('**/versions/*/preview',async route=>{
+    await gate.promise;
+    await route.continue();
+  });
   await el('cf-write').tap();
   await el('cf-compose').waitFor();
+  try{
+    assert.equal(await el('tool').isDisabled(),true);
+    assert.equal(await el('centre').isDisabled(),true);
+    assert.equal(await el('draw').getAttribute('data-ready'),null);
+  }finally{gate.resolve();}
   assert.equal(await el('cw-card').inputValue(),String(trial.pick));
   await el('cw-card').selectOption('0');
   await el('cw-topic').selectOption('title_sync');
