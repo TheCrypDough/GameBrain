@@ -230,6 +230,21 @@ export function world(canvas,plan,{quality='full',time='afternoon',coast=false,h
     for(const t of textures)t.dispose();
     renderer.dispose();
   }
-  return {draw,pick,dispose,edge:coast?bounds.maxN+1.7:Infinity,
+  // Estimate resident source payloads, excluding driver padding, shadow
+  // maps and the framebuffer. Count shared texture and attribute data once.
+  function payloadBytes(){
+    const arrays=new Set();
+    scene.traverse(obj=>{
+      const g=obj.geometry;
+      if(!g)return;
+      for(const a of Object.values(g.attributes))if(a.array)arrays.add(a.array);
+      if(g.index)arrays.add(g.index.array);
+      if(obj.instanceMatrix)arrays.add(obj.instanceMatrix.array);
+      for(const map of [obj.material?.map,obj.material?.normalMap])
+        if(map?.image?.data)arrays.add(map.image.data);
+    });
+    return [...arrays].reduce((n,v)=>n+v.byteLength,0);
+  }
+  return {draw,pick,dispose,payloadBytes,edge:coast?bounds.maxN+1.7:Infinity,
     triangles:()=>triangles};
 }

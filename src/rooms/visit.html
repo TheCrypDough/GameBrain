@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Walkthrough</title>
+  <link rel="stylesheet" href="./player.css">
+</head>
+<body>
+  <main>
+    <div id="stage" tabindex="0" aria-label="Scene. Drag to look or use the keys while walking.">
+      <canvas id="map" hidden></canvas>
+      <canvas id="set" hidden></canvas>
+      <canvas id="photo" hidden></canvas>
+      <canvas id="reference" hidden></canvas>
+      <div id="mark" hidden></div>
+    </div>
+    <header>
+      <div id="name"><span id="chapter">Walkthrough</span><h1 id="title"></h1></div>
+      <div class="row tools">
+        <select id="layer" aria-label="Choose a view">
+          <option value="photo">Photo model</option><option value="room">Set</option>
+          <option value="lite">Light</option><option value="plan">Plan</option>
+        </select>
+        <button id="sound" aria-pressed="false" aria-label="Film music" title="Film music">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z"/>
+            <path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
+        </button>
+        <button id="info" aria-label="How to play and credits" title="How to play and credits">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2"/></svg>
+        </button>
+      </div>
+    </header>
+    <div id="split" hidden>
+      <label for="divider">Still</label>
+      <input id="divider" type="range" min="0" max="100" value="50" aria-label="Compare the held still with the live view">
+      <span>Live</span>
+    </div>
+    <div id="position" aria-hidden="true" hidden><span id="bearing">↑</span><span id="distance"></span></div>
+    <nav id="marks" aria-label="Jump to a camera mark" hidden></nav>
+    <footer>
+      <div id="walk-tools" hidden>
+        <div id="pad" role="group" aria-label="Drag to move">
+          <svg viewBox="0 0 104 104" aria-hidden="true">
+            <path d="M46 17l6-6 6 6M46 87l6 6 6-6M17 46l-6 6 6 6M87 46l6 6-6 6"/>
+          </svg><span id="knob"></span>
+        </div>
+      </div>
+      <p role="status" id="hint">Preparing your scene…</p>
+      <div class="row" id="timeline">
+        <input type="range" min="0" id="seek" value="0" aria-label="Film frame">
+        <output id="counter" for="seek"></output>
+      </div>
+      <div class="row controls">
+        <button id="play" class="accent">Play</button>
+        <button id="switch">Walk here</button>
+        <button id="reset" hidden>Start</button>
+        <button id="still" aria-pressed="false" title="Hold this image while you change the view">Hold still</button>
+      </div>
+    </footer>
+    <dialog id="notes" aria-labelledby="about">
+      <div class="row"><h2 id="about">Explore the set</h2><button id="close">Close</button></div>
+      <p id="directions"></p>
+      <p id="scan-info" hidden>Keep the film path in sight. A photo model can have holes behind objects or outside the photographed area. Switch to the plan to see the movement boundaries.</p>
+      <p>Drag to look. Use the round pad or WASD to move. Turn with Q and E. The arrow shows your heading relative to the plan. R returns to the entrance. Glass and furniture block your path. Use Plan for a view from above.</p>
+      <p>Hold a still, then change the view or move. Slide the divider to compare the two images. A resize clears the still.</p>
+      <h3>On this device</h3>
+      <p id="metrics"></p><button id="save-stats">Save measurements</button>
+      <p id="limits"></p>
+      <section id="thanks" hidden><h3>Credits</h3><p id="credit"></p></section>
+      <p class="small">Made in GameBrain · Offline playback</p>
+    </dialog>
+    <noscript>This offline walkthrough needs JavaScript. No account or network connection is required.</noscript>
+  </main>
+</body></html>

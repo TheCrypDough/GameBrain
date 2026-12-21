@@ -17,7 +17,7 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
     if(request.method!=='POST')throw new StudioError('Choose a saved version and export options.',405);
     try{
       if(!layoutExporter)throw new StudioError('Enable the private Library to export a layout.',409);
-      const fields=await formData(request,16384,['source','digest','editor','quality','time','scan'],['cleared','credit']);
+      const fields=await formData(request,16384,['source','digest','editor','quality','time','scan'],['cleared','credit','label','coast']);
       return await layoutExporter.download({store,p,key,response,fields,check});
     }catch(e){
       if(!(e instanceof StudioError)||response.headersSent||response.destroyed)throw e;

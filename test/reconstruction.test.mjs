@@ -662,3 +662,41 @@ test('a registered set exports the exact pinned splat only by choice, with hand-
   assert.equal(next.revision,2);
   assert.equal((await request(url,fields)).status,409);
 });
+
+test('the one-file viewer strips calibration and private inputs and needs new permission to ship the model',
+  {timeout:60000},async t=>{
+    const {request,send,cookie,record,trained,api,store,p,place,base}=await trainedFixture(t);
+    const body={parent:'',anchor:JSON.stringify(ground(record)),checked:'yes'};
+    assert.equal((await request(trained+'/floor',body)).status,200);
+    const v=api.rooms.latest(p,place),url=base+'/'+place+'/layout/kit';
+    const fields={source:v.id,digest:v.sha256,editor:'page',time:'sunset',quality:'full',coast:'flat',
+      scan:'omit',label:'</script><img src="https://example.invalid/test">'};
+    const withPhoto={...fields,scan:'include',credit:'A sample </script> · own work',cleared:'yes'};
+    assert.equal((await send(url,withPhoto)).status,401);
+    assert.equal((await send(url,withPhoto,cookie,'https://example.invalid')).status,403);
+    for(const change of [{label:'x'.repeat(65)},{label:'new\nline'},{coast:'coast'},{scan:'include'},
+      {credit:'unexpected'},{coast:'flat',editor:'kit'}])
+      assert.equal((await request(url,{...fields,...change})).status,400);
+    for(const form of [fields,withPhoto]){
+      const reply=await request(url,form);
+      assert.equal(reply.status,200);
+      assert.equal(reply.headers.get('cache-control'),'no-store');
+      assert.equal(reply.headers.get('content-type'),'application/octet-stream');
+      assert.match(reply.headers.get('content-disposition'),/walkthrough-v1\.html/);
+      const html=await reply.text();
+      assert.ok(!html.includes(form.label)&&!html.includes(withPhoto.credit));
+      const visit=JSON.parse(Buffer.from(html.split('id="file:visit.json">')[1].split('<')[0],'base64'));
+      assert.equal(visit.label,form.label);
+      assert.equal(visit.plan.anchor,undefined);
+      assert.equal(visit.plan.sheet,null);
+      assert.equal(visit.plan.source,'');
+      assert.equal(visit.coast,false);
+      assert.equal(visit.credit?.trim(),form.credit);
+      assert.equal(html.includes('id="file:points.bin"'),form===withPhoto);
+      assert.equal(!!visit.scan,form===withPhoto);
+      for(const key of [p,place,v.id,record.digest,record.capture,record.pin.sha256,v.sha256])
+        assert.ok(!JSON.stringify(visit).includes(key));
+    }
+    store.library.unpin(p,record.capture);
+    assert.equal((await request(url,withPhoto)).status,409);
+  });
