@@ -2,6 +2,7 @@
 
 import json
 import math
+from array import array
 from pathlib import Path
 
 import bpy
@@ -63,6 +64,40 @@ def import_layer(path, kind, kit):
     print("Checked", kind, len(frames), "frames", len(bpy.data.meshes), "parts. Max error", error)
 
 
+def stone_frame(usd):
+    # Independently loaded GLB and USD finish in the same UV convention.
+    # Compare corners, full tangent basis and actual normal-map values.
+    def xyz(v):
+        return tuple(v) if usd else (v.y, -v.x, v.z)
+
+    corners = []
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or not any(m.name.startswith("stone") for m in obj.data.materials):
+            continue
+        mesh = obj.data
+        mesh.calc_tangents()
+        mat = obj.matrix_world
+        for polygon in mesh.polygons:
+            if not mesh.materials[polygon.material_index].name.startswith("stone"):
+                continue
+            for i in polygon.loop_indices:
+                loop = mesh.loops[i]
+                p = mat @ mesh.vertices[loop.vertex_index].co
+                values = [*xyz(p), *mesh.uv_layers[0].data[i].uv]
+                for v in (loop.normal, loop.tangent, loop.bitangent):
+                    values.extend(xyz((mat.to_3x3() @ v).normalized()))
+                corners.append(tuple(round(x, 4) for x in values))
+    assert len(corners) == 36
+    stone = next(m for m in bpy.data.materials if m.name.startswith("stone"))
+    normal = next(n.image for n in stone.node_tree.nodes if n.type == "TEX_IMAGE"
+                  and n.image.colorspace_settings.name == "Non-Color")
+    pixels = array('f', [0]) * len(normal.pixels)
+    normal.pixels.foreach_get(pixels)
+    green = pixels[1::4]
+    assert max(green) - min(green) > .25
+    return sorted(corners), green
+
+
 def check_interior():
     # An otherwise valid exchange can leave lights trapped inside opaque bulbs.
     scene = bpy.context.scene
@@ -96,4 +131,10 @@ for name, kind in [("Walkthrough", "geometry"), ("Collision", "collision")]:
     import_layer(layer, kind, kit)
     if kind == "geometry" and len(kit["film"]["frames"]) == 288 and kit["quality"] == "full":
         check_interior()
+        usd_surface = stone_frame(True)
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.import_scene.gltf(filepath=str(Path("layout.glb").resolve()))
+        bpy.context.view_layer.update()
+        assert stone_frame(False) == usd_surface, "stone texture or tangent basis changed"
+        print("Stone tangent frames and normal pixels match")
 print("Checked both layers with", len(metadata), "OpenUSD validators")

@@ -39,6 +39,8 @@ function mesh(doc,reader,prim,index,visual){
   const low=cm(pos.min),high=cm(pos.max);
   const bounds=f=>tuple(low.map((v,i)=>f(v,high[i])));
   // glTF V starts at the top of an image, USD's st starts at the bottom.
+  // The glTF importer also converts V. Both use +Y normal textures.
+  // check-room-stage.py compares the two imported bases and texels.
   const properties=visual?`normal3f[] normals = [${tuples(reader.vec(a.NORMAL),normal)}] (
         interpolation = "vertex"
       )

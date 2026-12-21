@@ -77,5 +77,6 @@ test('OpenUSD validates both layers and Blender independently resolves textures,
       '--python-exit-code','17','--python',script],{cwd,windowsHide:true,timeout:100000});
     assert.match(stdout,/Checked geometry 288 frames 148 parts/);
     assert.match(stdout,/Checked collision 288 frames 67 parts/);
+    assert.match(stdout,/Stone tangent frames and normal pixels match/);
     assert.match(stdout,/OpenUSD validators/);
   });
