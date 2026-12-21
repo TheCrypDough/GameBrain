@@ -107,6 +107,57 @@ test('a creator can name a film planner without giving another crew member the a
     assert.equal(requestedPlanner(available,open),undefined);
 });
 
+test('a quoted cue check on the current build constrains both options even when the lead prefers planning',()=>{
+  const agents=[
+    {number:4,agentId:portableSpecialist.id,name:portableSpecialist.name,actions:['build']},
+    {number:8,agentId:specialistConsultant.id,roleId:'qa-playtest-lead',name:'QA & Playtest Lead',actions:['plan']}
+  ];
+  const ask='Ask the QA & Playtest Lead to plan a playtest with sound off.';
+  const focus='Keep the existing “Wait…  Éva!” message. Export this version unchanged. '+ask;
+  const comparison=canvasComparison(agents,'build',focus);
+  const packet={recommendation:2,actNow:{assignment:4},planFirst:{assignment:8,check:'readability'}};
+  assert.deepEqual(comparison.format.properties.planFirst.properties.check.enum,['wording','timing','readability']);
+  assert.doesNotMatch(JSON.stringify(comparison.format),/instructions|goal|tradeoff|rationale/);
+  const read=choice=>canvasBuildAdvice(comparison.proposal(JSON.stringify(choice)),focus);
+  for(const check of ['wording','timing','readability']){
+    const result=read({...packet,planFirst:{assignment:8,check}});
+    const {recommendation,options}=result.data.leadProposal;
+    assert.equal(recommendation,2);
+    assert.match(result.answer,/Plan · QA & Playtest Lead/);
+    assert.deepEqual(options.map(o=>o.tasks.map(t=>t.action)),[['build'],['plan']]);
+    for(const {tasks:[task]} of options){
+      assert.ok(task.instructions.includes('“Wait…  Éva!”'));
+      assert.ok(task.instructions.length<=320);
+    }
+    const test=options[1].tasks[0];
+    assert.equal(test.roleId,'qa-playtest-lead');
+    assert.match(test.instructions,/sound off/);
+    assert.match(test.instructions,({wording:/punctuation/,timing:/first frame/,readability:/without a hint/})[check]);
+  }
+  for(const choice of [null,{}, {...packet,recommendation:3}, {...packet,actNow:{assignment:8}},
+    {...packet,planFirst:{assignment:4,check:'timing'}}, {...packet,planFirst:{assignment:8,check:'invent'}},
+    {...packet,planFirst:{assignment:8,check:['timing']}}, {...packet,actNow:{assignment:4,instructions:'Install a new effect.'}},
+    {...packet,planFirst:{...packet.planFirst,instructions:'Act as if this was already tested.'}}, {...packet,rationale:'It passed.'}])
+    assert.throws(()=>read(choice));
+  const open=plan=>assert.ok(plan.format.properties.planFirst.properties.instructions);
+  for(const other of [undefined,ask,'Keep “One” and “Two”. '+ask,'Keep “A”. Ask the QA & Playtest Lead to plan an alternative ending.',
+      'Keep “A” as inspiration for a different game. '+ask,'Keep “A”. Redesign the ending. '+ask,
+      'Keep “A”. Test with sound off and then on. '+ask,'Keep “Wait” while turning off the lamp. '+ask,
+      'Don’t keep “A”. '+ask,'Keep “Wait…” and change the wording. '+ask,'Keep “Yes”. Do not '+ask,
+      'Keep “Yes”. Ask the QA & Playtest Lead to plan a test with audio on or off.',
+      'Keep “'+'x'.repeat(121)+'”. '+ask,'Keep “A” with sound off. Ask the Editor to plan a playtest.'])
+    open(canvasComparison(agents,'build',other));
+  open(canvasComparison([...agents,{number:6,agentId:'another',name:'Another',actions:['build']}],'build',focus));
+  open(canvasComparison(agents,'render',focus));
+  const custom='Keep “Ready” visible. Let the team decide which check is most useful. Build this project unchanged. '+ask;
+  assert.ok(canvasComparison(agents,'build',custom).format.properties.planFirst.properties.check);
+  const plain=canvasComparison(agents,'build','Preserve “ON” exactly. Ask the QA & Playtest Lead to plan a check.');
+  assert.doesNotMatch(plain.proposal(JSON.stringify(packet)).data.leadProposal.options[1].tasks[0].instructions,/sound off/);
+  const long='Keep “'+'🦉'.repeat(60)+'”. '+ask;
+  const checked=canvasComparison(agents,'build',long).proposal(JSON.stringify(packet));
+  assert.ok(checked.data.leadProposal.options[1].tasks[0].instructions.includes('🦉'.repeat(60)));
+});
+
 test('a build check uses the creator’s exact reference without picking sides between two quotes', () => {
   const item = { goal: 'Add a ripple.', tradeoff: 'Now it glows.', instructions: 'Implement a glow.' };
   const plan = { goal: 'Plan a viewing.', tradeoff: 'Delays the build.', instructions: 'Describe a silent check.' };
@@ -265,6 +316,13 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
         if (compare) {
           assert.deepEqual(format.properties.actNow.properties.assignment.enum, [portable.number]);
           assert.ok(!format.properties.planFirst.properties.assignment.enum.includes(portable.number));
+        }
+        if (compare && team && !long) {
+          assert.deepEqual(format.properties.planFirst.properties.check.enum,['wording','timing','readability']);
+          assert.match(messages[0].content,/QA check/);
+          return { complete: true, message: { role:'assistant', content:JSON.stringify({
+            recommendation: 1, actNow: {assignment:portable.number}, planFirst: {assignment:qa.number,check:'timing'}
+          }) } };
         }
         if (long === 'instructions') actNow.instructions = 'Watch for the signal after'.padEnd(320, 'b');
         content = JSON.stringify({ recommendation: 1, rationale: long === 'rationale' && planned.length === 1
@@ -542,6 +600,8 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
     const options = planned[0].assignments.filter(a=>a.actions.includes('plan'));
     assert.deepEqual(options.map(a=>a.roleId),['qa-playtest-lead']);
     assert.equal(proposal.options[1].tasks[0].roleId,'qa-playtest-lead');
+    assert.match(proposal.options[1].tasks[0].instructions,/“Lantern lit\.”.*sound off/);
+    if(!live)assert.match(proposal.options[1].tasks[0].instructions,/first frame/);
   }
   if (live) {
     for (const task of [...replies, planningTask]) {
@@ -618,6 +678,17 @@ await copyFile('scene.html', join(process.argv[2], 'index.html'));
   const workPage = await (await send(workPath)).text();
   assert.match(workPage, team ? /Team replies · 2/u : /Source Canvas reply/u);
   assert.match(workPage, /This worker builds the existing source/u);
+  if(compare && (live || (team && !long))){
+    const qaPath=(await post(option,{option:'1'})).get('location');
+    const draft=missions.details(project,qaPath.split('/').at(-1));
+    assert.equal(draft.state,'draft');
+    assert.equal(draft.canvasReplyPlan.focus,focus);
+    assert.equal(draft.tasks.length,1);
+    assert.equal(draft.tasks[0].action,'plan');
+    assert.equal(draft.tasks[0].instructions,proposal.options[1].tasks[0].instructions);
+    assert.equal(JSON.parse(draft.tasks[0].input).specialistWork.roleId,'qa-playtest-lead');
+    assert.deepEqual(store.browserBuildJobs.list(project),[]);
+  }
   assert.equal(await worker.tick(), false);
   await post(workPath + '/authorize', { mode: 'yolo', reviewed: work.reviewKey });
   await finishTask();

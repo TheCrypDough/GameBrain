@@ -54,6 +54,12 @@ function claimsExecution(answer) {
   });
 }
 
+export const visibleCueChecks = Object.freeze({
+  wording: 'pause as the message appears and compare every character, including punctuation.',
+  timing: 'step through the change and note the first frame where the full message is visible.',
+  readability: 'ask someone watching for the first time to read the message aloud without a hint.'
+});
+
 // Keep a single quoted cue, its trigger and the listening condition under
 // creator control. The QA lead chooses the most informative observation.
 // Leave custom test requirements, revisions and alternatives open-ended.
@@ -72,11 +78,7 @@ export function exactCueReview(role, question) {
       /\b(?:and|or|not|never|don['’]t|instead|then|avoid|rewrite|replace|ignore|compare|check|test)\b/iu.test(when))) return;
   const start = when ? when[0].toUpperCase() + when.slice(1) + ', show ' : 'Show ';
   const expected = start + '“' + literal + '”' + (/[.!?…。！？]$/u.test(literal) ? '' : '.');
-  const tests = {
-    wording: 'pause as the message appears and compare every character, including punctuation.',
-    timing: 'step through the change and note the first frame where the full message is visible.',
-    readability: 'ask someone watching for the first time to read the message aloud without a hint.'
-  };
+  const tests = visibleCueChecks;
   return options({ check: Object.keys(tests) },
     'Choose the best first check for this cue. Pick wording for an exact match, timing for a delayed cue or readability for a missed message.',
     ({ check }) => expected + ' ' + (test[1] ? 'With sound off, ' + tests[check] : tests[check][0].toUpperCase() + tests[check].slice(1)));
