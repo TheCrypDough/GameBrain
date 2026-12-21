@@ -162,9 +162,21 @@ test('phone-width sound check plays to the last frame, invalidates edits, render
     await page.waitForFunction(()=>document.querySelector('[data-metrics]')?.textContent.includes('foot cues'));
     assert.ok(await confirm.isDisabled());
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+    // Stop on the first advancing device frame. A round trip to the test
+    // controller on a software GPU can outlast this two-second sound clip.
+    await page.evaluate(()=>{
+      const clock=document.querySelector('[data-splats] [data-time]');
+      const observer=new MutationObserver(()=>{
+        const f=document.querySelector('[data-splats] [data-frame]').valueAsNumber;
+        const button=document.querySelector('[data-splats] [data-play]');
+        if(f>0&&button.textContent==='Stop mix'){
+          observer.disconnect();button.click();
+        }
+      });
+      observer.observe(clock,{childList:true});
+    });
     await by('audition').tap();
-    await page.waitForFunction(()=>document.querySelector('[data-frame]').valueAsNumber>0);
-    await by('play').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-listening]').textContent.startsWith('Stopped.'));
     assert.ok(await confirm.isDisabled());
     await by('audition').tap();
     await by('wav').waitFor();
