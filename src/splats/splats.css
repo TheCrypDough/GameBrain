@@ -44,3 +44,20 @@
   .sp-levels {grid-template-columns:repeat(2,minmax(0,1fr));gap:0 1rem;}
   .sp-levels label:first-child {grid-column:1/-1;}
 }
+.sp-desk .gs-head [data-photo] form {margin-inline:auto;display:grid;gap:.55rem;}
+.sp-desk .gs-head [data-photo] input,.sp-desk .gs-head [data-photo] select {max-width:100%;}
+.sp-desk .gs-head [data-photo] p {max-width:48rem;line-height:1.45;}
+.sp-desk .sp-photo {background:#17243b;border-radius:.9rem;padding:.78rem 1rem;}
+.sp-desk .sp-photo .gs-row {justify-content:space-between;}
+.sp-desk .sp-photo strong {color:var(--honey);}
+.sp-desk .sp-photo details {margin-top:.45rem;}
+.sp-desk .sp-photo figure {margin:.8rem 0 0;}
+.sp-desk .sp-photo img {width:100%;max-height:15rem;object-fit:contain;background:#090d1a;border-radius:.6rem;}
+@media(max-width:600px){.sp-desk .gs-head [data-photo] .gs-grid {grid-template-columns:minmax(0,1fr);}}
+@media(max-width:949px){
+  .sp-desk .sp-photo {grid-row:2;}
+  .sp-desk:has(.sp-photo) .gs-control {grid-row:3;}
+  .sp-desk:has(.sp-photo) [data-verdict] {grid-row:3;}
+  .sp-desk:has(.sp-photo):has([data-verdict]) .gs-control {grid-row:5;}
+}
+.sp-desk:has([data-made-photo] details[open]) .gs-main {position:static;}
