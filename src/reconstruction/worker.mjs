@@ -25,7 +25,8 @@ const inputErrors={
   7:'Keep the camera upright. Mix in level views and avoid rolling the camera.',
   8:'Both end cameras must match and be clearly separated. Check their order or leave the distance empty.',
   10:'Could not place this photo. Try a nearby view with more shared details and the same lens.',
-  11:'This photo duplicates a matched view. Choose another position.'
+  11:'This photo duplicates a matched view. Choose another position.',
+  12:'Choose photos with at most 32 printed markers in each view.'
 };
 const missing='The workstation could not finish training. Check GPU support and memory. The camera check is still saved.';
 const cancelled=()=>new ReconstructionError('Stopped the reconstruction.');
@@ -68,18 +69,18 @@ async function verifyBrush({brush,brushHash}){
 
 async function job(tools,dir,{kind,options,report,points,image,signal}){
   options=checkSettings(options);
-  const locate=kind==='locate',training=kind!=='coverage'&&!locate;
+  const locate=kind==='locate',targets=kind==='targets',training=kind!=='coverage'&&!locate&&!targets;
   if(training&&!Object.hasOwn(presets,kind))throw new Error('Choose a training preset.');
   const env=Object.fromEntries(['PATH','SystemRoot','WINDIR','HOME','USERPROFILE','LOCALAPPDATA',
     'APPDATA','SYSTEMDRIVE','PROGRAMDATA','NUMBER_OF_PROCESSORS','PROCESSOR_ARCHITECTURE','LANG','XDG_RUNTIME_DIR']
     .filter(key=>process.env[key]).map(key=>[key,process.env[key]]));
   Object.assign(env,{TEMP:dir,TMPDIR:dir,TMP:dir,OMP_NUM_THREADS:'3',OPENBLAS_NUM_THREADS:'2'});
+  if(training||locate||targets)report=checkReport(report,options);
   if(training||locate){
-    report=checkReport(report,options);
     if(training)await verifyBrush(tools);
     await writeFile(join(dir,'points.dat'),trainingPoints(points,report),{flag:'wx'});
   }
-  const indices=training||locate?report.poses.map(p=>p.index):Array.from({length:options.count},(_,i)=>i);
+  const indices=training||locate||targets?report.poses.map(p=>p.index):Array.from({length:options.count},(_,i)=>i);
   if(locate)indices.push(maxImages);
   await mkdir(join(dir,'input'));
   let total=0;
@@ -91,9 +92,10 @@ async function job(tools,dir,{kind,options,report,points,image,signal}){
       throw new Error('Choose up to 16 MiB per photo and 320 MiB for the set.');
     await writeFile(join(dir,'input',String(i)),bytes,{flag:'wx',mode:0o600});
   }
-  const task=locate?{action:'locate',report}:training?{action:'prepare',report}:{action:'solve',...options};
+  const task=locate||targets?{action:kind,report}:training?{action:'prepare',report}:{action:'solve',...options};
   await writeFile(join(dir,'task.json'),JSON.stringify(task),{flag:'wx'});
   await run(tools.python,['-I','-B',script],dir,env,signal);
+  if(targets)return {targets:JSON.parse(await bounded(join(dir,'targets.json'),384*1024))};
   if(locate)return {location:JSON.parse(await bounded(join(dir,'location.json'),4*1024*1024))};
   if(!training){
     report=checkReport(JSON.parse(await bounded(join(dir,'report.json'),128*1024)),options);

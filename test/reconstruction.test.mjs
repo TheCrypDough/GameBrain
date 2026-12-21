@@ -107,6 +107,13 @@ async function host(t,worker,print=false,executable){
     if(fake.before)await fake.before(job);
     const {ply,report}=demo(job.options.count);
     for(const v of report.poses)assert.ok((await job.image(v.index)).length>30);
+    if(job.kind==='targets'){
+      assert.equal(job.points,null);
+      const marks=[[-1,-6],[1,-6],[-1.5,-9],[1.5,-9]];
+      return {targets:fake.badTargets??marks.flatMap(([x,z],id)=>report.poses.map(({index,center})=>({
+        id,index,u:.5+(x-center[0])/(-z*2),v:.5+1.6*2/(-3*z),edge:14,margin:48,hamming:0
+      })))};
+    }
     if(job.kind!=='coverage'){
       assert.ok(job.points.equals(ply));
       assert.deepEqual(job.report,report);
@@ -1531,5 +1538,154 @@ test('photo and floor controls cannot lose the first tap when a module takes lon
     assert.ok(await control.isEnabled());
     await page.unroute(pattern);
   }
+  assert.deepEqual(faults,[]);
+});
+
+test('printed sheets are generic and the marker reader keeps the camera pass and photos private',async t=>{
+  const {p,film,request,send,cookie,trained,record,store,path,place,book,fake,calls}=await trainedFixture(t);
+  const paper=await send('/ground-markers');
+  assert.equal(paper.status,200);
+  const text=await paper.text();
+  assert.equal(text.match(/<svg /g)?.length,4);
+  assert.match(text,/Regents of The University of Michigan/);
+  assert.doesNotMatch(text,/\/studio\/|The lobby|Doorway|https?:\/\//);
+  const scan=trained+'/targets',fields={cleared:'yes',digest:record.digest};
+  assert.equal((await send(scan,fields)).status,401);
+  assert.equal((await send(scan,fields,cookie,'https://bad.example')).status,403);
+  assert.equal((await request(scan.replace(p,film),fields)).status,404);
+  assert.equal((await request(scan,{})).status,400);
+  assert.equal((await request(scan,{...fields,cleared:'no'})).status,400);
+  assert.equal((await request(scan,{...fields,urls:'[]'})).status,400);
+  assert.equal((await request(scan,{...fields,digest:'0'.repeat(64)})).status,409);
+  assert.equal((await request(trained+'/train',{...fields,kind:'targets'})).status,400);
+  assert.deepEqual(calls,['coverage','draft']);
+  const r=await request(scan,fields);
+  assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');
+  const data=await r.json();
+  assert.equal(data.targets.length,4);
+  assert.doesNotMatch(JSON.stringify(data),/Doorway|The lobby|png|sha256|revision|credit|center|\/|[0-9a-f-]{36}/);
+  const original=book.get(p,place,record.parent);
+  const via=await request(path+'/'+record.parent+'/targets',{...fields,digest:original.digest});
+  assert.deepEqual(await via.json(),data);
+  assert.equal(store.library.places.rooms.latest(p,place),null);
+  assert.equal(store.spans.history(p,place,record.capture).length,0);
+  fake.badTargets=[{id:77,index:500}];
+  assert.equal((await request(scan,fields)).status,422);
+  fake.before=()=>store.library.unpin(p,record.sources[4].version);
+  assert.equal((await request(scan,fields)).status,409);
+  assert.equal((await request(scan,fields)).status,409);
+  assert.deepEqual(calls,['coverage','draft','targets','targets','targets','targets']);
+});
+
+async function findTargets(page,root){
+  const get=k=>page.locator('[data-'+root+'] [data-'+k+']');
+  await get('targets').locator('summary').click();
+  assert.ok(await get('read').isDisabled());
+  await get('grant').check();
+  await get('read').click();
+  await get('target').waitFor({timeout:90000});
+  assert.equal(await get('target').locator('option').count(),4);
+  return get;
+}
+
+test('printed markers fill empty floor points, allow manual review and never silently replace a tap',
+ {skip:!chrome,timeout:55000},async t=>{
+  const app=await trainedFixture(t);
+  const {page,fit,faults}=await display(t,app);
+  await page.goto(app.origin+'/ground-markers');
+  await fit();
+  assert.equal(await page.locator('svg').count(),4);
+  assert.ok(await page.locator('[data-print]').isVisible());
+  await page.goto(app.origin+app.trained+'/floor');
+  const by=await findTargets(page,'survey');
+  await fit();
+  await by('image').first().focus();
+  await page.keyboard.press('Enter');
+  assert.ok(await by('fill').isDisabled());
+  await by('clear').first().tap();
+  for(let i=0;i<3;i++){
+    await by('mark').nth(i).tap();
+    if(i===1){
+      await by('target').selectOption('0');assert.ok(await by('fill').isDisabled());
+      await by('target').selectOption('1');
+    }
+    assert.equal(await by('target').inputValue(),String(i));
+    await by('fill').tap();
+    assert.ok(await by('fill').isDisabled());
+    assert.match(await by('match').textContent(),/0.00 px/);
+  }
+  await by('span').fill('2');
+  await fit();
+  assert.ok(await by('preview').isVisible());
+  assert.ok(await by('save').isDisabled());
+  await by('confirm').check();
+  assert.ok(await by('save').isEnabled());
+  await by('edge').tap();
+  assert.ok(await by('targets').isHidden());
+  await by('mark').first().tap();
+  await by('save').click();
+  await page.waitForURL('**/layout#capture');
+  const {api,place,p}=app;
+  const saved=api.rooms.latest(p,place);
+  assert.equal(saved.plan.anchor.pairs.flat().length,6);
+  assert.doesNotMatch(JSON.stringify(saved.plan),/hamming|edge":14|margin|target|Doorway/);
+  assert.deepEqual(faults,[]);
+});
+
+async function measureTargets(page,fit){
+  const by=await findTargets(page,'distance');
+  await fit();
+  for(let role=0;role<2;role++){
+    for(const [i,v] of [role*2,role*2+1].entries()){
+      await by('point').nth(i).click();
+      assert.equal(await by('target').inputValue(),String(v));
+      await by('fill').click();
+    }
+    await by('metre').fill(role?'3':'3.3');
+    if(!role)await by('next').click();
+  }
+  return by;
+}
+
+test('printed markers compare two different spans, retain the original and allow manual changes',
+ {skip:!chrome,timeout:55000},async t=>{
+  const app=await trainedFixture(t);
+  const {page,fit,faults}=await display(t,app);
+  const url=app.origin+app.path+'/'+app.record.parent+'/measure';
+  await page.goto(url);
+  const by=await measureTargets(page,fit);
+  assert.match(await by('outcome').innerText(),/Outside/);
+  assert.match(await by('advice').innerText(),/15 cm/);
+  await by('role').first().click();await by('metre').fill('2');
+  await by('role').last().click();
+  assert.match(await by('outcome').innerText(),/Within/);
+  await by('save').click();
+  await by('recorded').waitFor();
+  assert.match(await by('recorded').textContent(),/3.00 m estimated/);
+  assert.equal(await by('options').isHidden(),true);
+  await by('kind').selectOption('cameras');
+  assert.ok(await by('targets').isHidden());
+  assert.equal(app.store.spans.history(app.p,app.place,app.record.capture).length,1);
+  assert.deepEqual(faults,[]);
+});
+
+test('real host • printed markers on the practice floor survive the camera solve and check 3 m against 3.3 m',
+ {skip:!chrome||!['cpu','gpu'].includes(native),timeout:480000},async t=>{
+  const worker=reconstructionWorker();
+  assert.ok(worker);
+  const app=await host(t,worker),{page,by,fit,faults}=await display(t,app);
+  await page.goto(app.origin+app.path);
+  await page.locator('details:has(> [data-example]) summary').tap();
+  await by('with-markers').check();await by('example').tap();
+  await by('counter').waitFor({timeout:160000});
+  await by('job').locator('[name=cleared]').check();
+  await by('start').tap();
+  await by('report').waitFor({timeout:260000});
+  await by('check-span').click();
+  const q=await measureTargets(page,fit);
+  assert.match(await q('outcome').innerText(),/Within/);
+  await q('save').click();await q('recorded').waitFor();
+  const [mark]=app.store.spans.history(app.p,app.place,app.book.list(app.p,app.place)[0].capture);
+  assert.ok(Math.abs(mark.stats.estimate-3)<.075,JSON.stringify(mark.stats.estimate));
   assert.deepEqual(faults,[]);
 });

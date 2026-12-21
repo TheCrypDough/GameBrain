@@ -1,3 +1,4 @@
+import { scanControls } from './target-sheets.mjs';
 import { pane } from './page.mjs';
 import { lengthLabel,summary } from './span.mjs';
 
@@ -14,7 +15,7 @@ export function distanceLink(path,record,history){
   </div>`;
 }
 
-export function spanContent({site,base,state,history,check},e){
+export function spanContent({site,base,state,history,check,ready},e){
   const {record,urls,example}=state;
   const solve=base+'/reconstruct/'+record.capture;
   const path=solve+'/measure';
@@ -56,6 +57,7 @@ export function spanContent({site,base,state,history,check},e){
         </div>
         <button data-return hidden>Show marked views</button>
       </div>
+      ${scanControls(base,record.capture,ready,state.marked)}
       <p data-match role="status"></p>
       <div class="sv-photos">${pane(0,record,urls)}${pane(1,record,urls)}</div>
       <div class="rc-row"><button data-next>Use this scale</button><p data-help></p></div>

@@ -26,11 +26,13 @@ BUNDLE = {
 }
 WHEELS = {
     "Windows": [
+        "pupil-apriltags==1.0.4.post11 --hash=sha256:9c7401e008a2d0725167a08398764dd9b1a35085aad79e9ae8ea8b2e19f00c1e",
         "pycolmap==4.2.1 --hash=sha256:b6a562b33bcbf0757c7b28c33b9166e095fa5451f9a4b38236018cf8a8d49380",
         "numpy==2.5.5 --hash=sha256:919eb420662b0b4ba34889df503f3d5329775b0c1d5f7e5f5af4fba8315b1e30",
         "pillow==13.0.0 --hash=sha256:ff3fe9eb621fbb9db4c4be33ab946f6bac5f98ab50ca8d3260503653656c961b",
     ],
     "Linux": [
+        "pupil-apriltags==1.0.4.post11 --hash=sha256:eb7a4f1228b71dbb94ba26f16ffc6378cf86b6be8ebb7a4b7d3d4a48aa121916",
         "pycolmap==4.2.1 --hash=sha256:711cef7bd0d30326a5d75967043371c98667f24db305b8cd5cd19339d02a7073",
         "numpy==2.5.5 --hash=sha256:704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507",
         "pillow==13.0.0 --hash=sha256:42d63be3af4f9b951b199b0a9d23365d37ab14687e6d77b74940432c8515c4ca",
@@ -113,6 +115,9 @@ def main():
                                   "--only-binary=:all:", "--no-input", "--no-cache-dir", "--no-deps",
                                   "--require-hashes", "-r", str(requirements)], check=True, timeout=400)
     subprocess.run(command + ["-c", "import numpy,pycolmap,PIL;assert (pycolmap.__version__,numpy.__version__,PIL.__version__)==('4.2.1','2.5.5','13.0.0')"],
+                   check=True, timeout=60)
+    subprocess.run(command + ["-c", "from importlib.metadata import version; from pupil_apriltags import Detector; "
+                              "assert version('pupil-apriltags')=='1.0.4.post11'; Detector(families='tag36h11')"],
                    check=True, timeout=60)
     install_brush(root, brush)
     record["installed"] = True

@@ -1,4 +1,5 @@
 import { types } from '../places/location.mjs';
+import { measuredSet } from './practice.mjs';
 import { lampCheck } from '../survey/lesson.mjs';
 import { markFor } from './new-view.mjs';
 
@@ -12,7 +13,9 @@ export function newAngle(view,e,urls,grade){
   const given=new Set(r.sources.map(v=>v.sha256));
   const roles=Object.entries(types).filter(([key])=>key!=='plan');
   const choices=pictures.filter(v=>v.pinned&&v.role!=='plan'&&!given.has(v.sha256));
-  const example=lampCheck(r,urls)&&!choices.some(v=>v.title==='Between 11 and 12'&&v.credit==='GameBrain');
+  const marked=measuredSet(r.sources);
+  const title='Between 11 and 12'+(marked?' with markers':'');
+  const example=(marked||lampCheck(r,urls))&&!choices.some(v=>v.title===title&&v.credit==='GameBrain');
   const blocked=!storage||!ready||!source||report.poses.some(p=>!urls[p.index]);
   const welcome=choices.some(v=>v.version===choice);
   const form=`<details id="new-view" data-new-view ${choice?'open':''}>
@@ -36,7 +39,7 @@ export function newAngle(view,e,urls,grade){
     ${blocked?'<p>Use a host with the camera tools and private Library. Pin the camera check, the model and all matched photos.</p>':''}
     ${storage?`<div data-add-view>
       ${example?`<p>Try the view halfway between practice photos 11 and 12. This saves one new picture in your private Library.</p>
-        <button type="button" data-example>Make a new practice photo</button>`:''}
+        <button type="button" data-example ${marked?'data-with-markers':''}>Make a new practice photo</button>`:''}
       <details ${choices.length||example?'':'open'}><summary>Add one photo</summary>
         <form data-upload method="post" enctype="multipart/form-data">
           <label>Extra photo<input name="photos" type="file" required accept="image/png,image/jpeg,image/webp"></label>

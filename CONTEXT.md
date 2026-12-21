@@ -765,3 +765,7 @@ One proposed floor position and turn for an existing furnishing. A direction in 
 **Extra photo check**
 
 A camera estimated from a photo that was outside a saved camera solution. It tests how the model looks from a separate viewpoint. The estimate belongs to the original solution and applies to all the splats trained from it. The camera error compares projected landmarks. Colour differences compare pixels in the displayed photo and render. Neither provides a physical measurement or a guarantee about the rest of the scene.
+
+**Printed ground marker**
+
+A separate, stationary square that a creator can put in a location before photographing it. Studio can suggest a pair of image marks if the same centre agrees across several recovered views. An accepted pair remains editable. A measured distance between two centres can set scale. Checking a different length tests that assumption.

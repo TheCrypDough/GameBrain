@@ -1,5 +1,6 @@
 import { intersect,fromGround,onGround } from './frame.mjs';
 import { measure } from './draft.mjs';
+import { printedTargets } from './target-client.mjs';
 import { pane } from './photo.mjs';
 import { plot } from './plot.mjs';
 import { inspection } from '../rooms/navigation.mjs';
@@ -57,6 +58,11 @@ const photos=[...root.querySelectorAll('[data-pane]')].map((element,side)=>pane(
     edit();
   }
 }));
+const showTargets=printedTargets($,{
+  digest,
+  current:()=>step===3?null:{label:'ABC'[step],slot:step,pairs,index:step},
+  apply(pair){pairs[step]=pair;focus(step);edit();}
+});
 function edit(){
   if(example)$('tutorial').hidden=true;
   changed=true;$('confirm').checked=false;
@@ -70,6 +76,7 @@ function paint(){
     catch(e){return {errorMessage:e.message};}
   });
   const current=matches[step];
+  showTargets();
   marks.forEach((b,i)=>{
     b.setAttribute('aria-pressed',String(i===step));
     b.textContent='ABC'[i]+(matches[i]?.point?' ✓':matches[i]?' !':'');

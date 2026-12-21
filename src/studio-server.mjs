@@ -126,6 +126,7 @@ import { auditionDesk,auditionRoute as characterTestRoute } from './auditions/ro
 import { characterTestPage,storyLabPage,launchClipPage } from './studio-pages.mjs';
 import { createStreetExporter } from './street/export.mjs';
 import { photoWorker as createPhotoWorker } from './splats/photo-worker.mjs';
+import { sheets as markerSheets } from './survey/target-sheets.mjs';
 import { reconstructionRoute,serveReconstruction } from './reconstruction/route.mjs';
 import { reconstructionWorker as createReconstructionWorker } from './reconstruction/worker.mjs';
 import { roomRoute,serveRoom } from './rooms/route.mjs';
@@ -327,7 +328,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs','places/client.mjs',
   'steam-review/client.mjs','steam-review/files.mjs','steam-review/form.mjs',
-  ...['client','draft','frame','photo','plate','plot','passage','retakes','angle-client','span','span-client'].map(file=>'survey/'+file+'.mjs'),
+  ...['client','draft','frame','photo','plate','plot','passage','retakes','angle-client','span','span-client','target-client','cards','print'].map(file=>'survey/'+file+'.mjs'),
   ...['client','compare','difference','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
   ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','closeup','kit-client','prop-client','prop-file','shot-edit','film-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
@@ -1448,6 +1449,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Type', (script ? 'text/javascript' : 'text/css') + '; charset=utf-8');
         response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
         return response.end(script ? guide : guideStyle);
+      }
+      if (method==='GET'&&path==='/ground-markers'){
+        response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
+        return page(response,markerSheets());
       }
       if (method === 'GET' && environmentScripts.has(path)) {
         response.setHeader('Content-Type', 'text/javascript; charset=utf-8');

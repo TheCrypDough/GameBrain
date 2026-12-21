@@ -6,3 +6,6 @@ export function practiceView(i){
   return {east:r*Math.sin(angle),north:8.8-r*Math.cos(angle),height:eye,heading:-angle*180/Math.PI,
     pitch:Math.atan2(1.24-eye,r)*180/Math.PI,fov:75};
 }
+
+export const markerRights='Synthetic private practice views with AprilTag 36h11. Tag design © 2013–2016 The Regents of The University of Michigan. See Ground markers for the licence.';
+export const measuredSet=sources=>sources.length===24&&sources.every(s=>s.credit==='GameBrain'&&s.rights===markerRights);
