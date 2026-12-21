@@ -121,7 +121,7 @@ const reviewMethods = new Map([
   ['editor', 'The picture is unknown. Call it “the change” and leave scene details to the creator. Have them check if the first visible change comes before, on or after the review or edit frame.' + expectation],
   ['sound-effects-designer', 'Use the review or edit frame for playback. Have the creator listen at normal speed and report whether an intended sound is early, on time, late or absent. Keep screen location out of this listening test.' + expectation],
   ['concept-artist', 'Call the intended subject “the focal area”. Its contents and lighting are unknown. If asked for a change, try a slight contrast adjustment on a copy. Compare where the eye lands at this crop and size.'],
-  ['store-copywriter', 'Compare the viewer’s own words with the intended meaning. If they differ, ask which word led them there. Check with a new viewer before deciding.'],
+  ['store-copywriter', 'Compare the viewer’s interpretation with the intended meaning of the title. Ask which word shaped their expectation. A paraphrase can be accurate. Check with a second viewer before deciding.'],
   ['audience-researcher', 'Ask one neutral, open question in the viewer’s language. Leave the creator’s preference out.']
 ]);
 
