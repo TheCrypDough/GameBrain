@@ -684,7 +684,7 @@ A private projection of one image onto a layer of Gaussian ellipsoids. The sourc
 
 ### Place
 
-A named location in one game or film. A creator supplies a position or chooses a Wikidata point. Google Earth and Street View open separately for scouting. Independent photos and plans carry project pins, rights, credits and notes. A set of views can reveal missing evidence. It takes measurements and tests to establish a playable route.
+A named location in one game or film. A creator can work without coordinates, supply a position or choose a Wikidata point. Google Earth and Street View open separately for scouting. Independent photos and plans carry project pins, rights, credits and notes. A set of views can reveal missing evidence. It takes measurements and tests to establish a playable route.
 
 ### Layout
 
@@ -693,3 +693,7 @@ A one-level arrangement of floors, walls, openings, furniture, a starting positi
 ### Layout comparison
 
 A proposed width change to one door, window or furnishing in a saved layout. The selected centre, orientation, other properties, neighboring objects and camera marks stay fixed. The comparison pairs a view with repeated clearance checks. A crew discussion keeps this source. The creator may dismiss it, keep it as another revision or restore the original while that change is current.
+
+### Camera check
+
+A private recovery of camera positions and shared points from a set of overlapping stills. Each match keeps the input version, credit and terms. The projection error describes agreement at observed points. A measured separation can set scale. A local training pass uses the recovered poses to fit a Gaussian splat for visual review. Playable geometry needs its own evidence.

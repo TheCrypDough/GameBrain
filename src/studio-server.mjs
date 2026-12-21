@@ -125,6 +125,8 @@ import { auditionDesk,auditionRoute as characterTestRoute } from './auditions/ro
 import { characterTestPage,storyLabPage,launchClipPage } from './studio-pages.mjs';
 import { createStreetExporter } from './street/export.mjs';
 import { photoWorker as createPhotoWorker } from './splats/photo-worker.mjs';
+import { reconstructionRoute,serveReconstruction } from './reconstruction/route.mjs';
+import { reconstructionWorker as createReconstructionWorker } from './reconstruction/worker.mjs';
 import { roomRoute,serveRoom } from './rooms/route.mjs';
 import { placeRoute,servePlace } from './places/route.mjs';
 import { createPlaceSearch } from './places/search.mjs';
@@ -135,7 +137,7 @@ import { streetModules } from './street/pack.mjs';
 import { harborRoute,serveHarbor } from './harbor/route.mjs';
 import { createHelms } from './harbor/helms.mjs';
 import { playerModules } from './harbor/pack.mjs';
-import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage,roomComparisonPage } from './studio-pages.mjs';
+import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage,roomComparisonPage,reconstructionPage } from './studio-pages.mjs';
 import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
@@ -280,6 +282,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./review-rounds/rounds.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./street/player.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./scout/scout.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./reconstruction/reconstruction.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rooms/rooms.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./places/places.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./splats/splats.css', import.meta.url), 'utf8') + '\n' +
@@ -318,6 +321,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'floor/client.mjs','crew-review/filter.js','review-rounds/player.js', 'playtest-trailers/client.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs','places/client.mjs',
+  ...['client','compare','inspection','upload','guide'].map(file=>'reconstruction/'+file+'.mjs'),
   ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...['client','align','map','renderer','plan','listen'].map(file=>'splats/'+file+'.mjs'),
@@ -961,7 +965,7 @@ function canConveneDesktopStartup(runner, scope) {
 export function createStudioServer({ store, accessKey, runner = createOpenBotClient(), privateOrigin, publicPlayerOrigin, reviewMedia, webBuilds, prototypeWorkspace,
   libraryFiles, workbenchFiles, npcPreview, androidApks, androidBundles, appleDistribution, googlePlay, steamInstall, flow, earth, terrain, city, nedo, nedoRunner, genie, motion, gameplay, environmentScratchRoot, blenderSequence,
   githubToolSearch = createGitHubToolSearch(), forumRequest, releaseRequest, timingRequest, controlRequest, deliveryRequest, issueRequest, polyHaven = createPolyHaven(), placeSearch = createPlaceSearch(),
-  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, sheetWorker, filmPrinter, trailerPrinter, photoWorker, tour = false,
+  missionDispatch = true, publicNpcs = false, screeningClock = Date.now, dictationModel, moveExporter, recordingEditor, sheetWorker, filmPrinter, trailerPrinter, photoWorker, reconstructionWorker, tour = false,
   streetExporter = libraryFiles && createStreetExporter({libraryFiles}) }) {
   if (typeof accessKey !== 'string' || accessKey.length < 20 || accessKey.length > 256) {
     throw new Error('The Studio access key must be 20–256 characters.');
@@ -2007,6 +2011,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return await serveRoom(roomMatch,{store,request,response,formData,page,redirect,render:roomPage,renderComparison:roomComparisonPage,check(){
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
           }});
+        }
+        const reconstructionMatch=path.match(reconstructionRoute);
+        if(reconstructionMatch){
+          back='/studio/projects/'+reconstructionMatch[1]+'/places/'+reconstructionMatch[2]+'/reconstruct';
+          return await serveReconstruction(reconstructionMatch,{store,request,response,formData,page,query:url.searchParams,
+            render:reconstructionPage,libraryFiles,reconstructionWorker,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
         }
         const placeMatch=path.match(placeRoute);
         if(placeMatch){
@@ -9372,6 +9384,7 @@ export async function startStudio({ tour = false } = {}) {
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, tour, photoWorker:createPhotoWorker(),
+    reconstructionWorker:createReconstructionWorker(),
     trailerPrinter: ffmpeg && createTrailerPrinter({ libraryFiles, scratchRoot: join(directory, 'render-work') }),
     recordingEditor:createRecordingEditor({libraryFiles,encode:!!ffmpeg,speech:localSpeechModel(),scratchRoot:join(directory,'render-work')}),
     filmPrinter:createFilmPrinter({enabled:!!ffmpeg,browser:ffmpeg&&filmBrowser(),scratchRoot:join(directory,'render-work')}),

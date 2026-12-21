@@ -180,8 +180,7 @@ export function viewer(canvas,version=2) {
     sort=sortFor(data);
     if(gl.getError()!==gl.NO_ERROR)throw new Error(unavailable);
   }
-  function draw(pose) {
-    const basis=cameraBasis(pose);
+  function draw(pose,basis=cameraBasis(pose)) {
     const {width,height}=canvas;
     gl.viewport(0,0,width,height);
     gl.clear(gl.COLOR_BUFFER_BIT);

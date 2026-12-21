@@ -126,6 +126,7 @@ export async function serveSplats([,p,id,op],tools) {
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; style-src-attr 'none'; img-src 'self'; media-src 'self'; connect-src 'self'");
   return page(response,render({base,take,project,options,source,starter,canImport:!!libraryFiles,
+    reconstruction:source.pin?store.library.places.reconstruction.find(p,source.key):null,
     photo:source.pin?store.library.photos.get(p,source.key):null,
     canMake:!!(tools.photoWorker&&libraryFiles),images:tools.photoWorker?store.library.photos.choices(p):[],
     movie:take&&op!=='edit'?store.splatFilms.open(p,id):null,canFilm:!!(tools.filmPrinter?.ready&&libraryFiles),

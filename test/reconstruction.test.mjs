@@ -1,0 +1,441 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID,createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mkdtemp,rm,writeFile,readdir,readFile,mkdir } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
+import { createStudioServer } from '../src/studio-server.mjs';
+import { openStudio,studioSchemaVersion } from '../src/studio-store.mjs';
+import { createLibraryFiles } from '../src/library-files.mjs';
+import { backupStudio,restoreStudioBackup } from '../src/studio-recovery.mjs';
+import { encodePng } from '../src/png.mjs';
+import { decode } from '../src/splats/input.mjs';
+import { aligned } from '../src/splats/align.mjs';
+import { cameraBasis } from '../src/splats/renderer.mjs';
+import { matchedBasis } from '../src/reconstruction/compare.mjs';
+import { checkSettings,checkReport,connected,frameCapture,sparseCapture,trainingPoints } from '../src/reconstruction/coverage.mjs';
+import { reconstructionWorker } from '../src/reconstruction/worker.mjs';
+import { reconstructionTools } from '../src/reconstruction/tools.mjs';
+
+const trial={count:6,baseline:null,fov:90};
+function pose(index){
+  const x=index-2;
+  return {index,features:100,q:[0,1,0,0],t:[2-index,1.6,0],center:[x,1.6,0],forward:[0,0,-1]};
+}
+function demo(count=6){
+  const poses=Array.from({length:count},(_,i)=>pose(i));
+  const report={poses,width:256,height:192,focal:128,fov:90,eye:1.6,error:.4,tracks:3,found:120,retained:120};
+  const data=Buffer.alloc(120*15);
+  for(let i=0;i<120;i++){
+    data.writeFloatLE(i/18-3,i*15);
+    data.writeFloatLE(i%9*.36,i*15+4);
+    data.writeFloatLE(-5-i%3,i*15+8);
+    data.set([i+65,155,255-i],i*15+12);
+  }
+  return {report,data,ply:sparseCapture(data,report)};
+}
+
+test('sparse colours and coordinates survive the Library round trip and film marks share the same optical axes',()=>{
+  const {data,ply,report}=demo();
+  const result=checkReport(report,trial);
+  assert.deepEqual(trainingPoints(ply,result),data);
+  const view=frameCapture(ply,result,'coverage');
+  assert.equal(view.plan.stops.length,6);
+  assert.equal(view.plan.stops[0].heading,0);
+  for(const [i,stop] of view.plan.stops.entries()){
+    const basis=matchedBasis(result.poses[i],view.marks[i]);
+    const film=cameraBasis({...stop,up:stop.height});
+    for(const key of ['eye','right','up','forward'])for(let j=0;j<3;j++)
+      assert.ok(Math.abs(basis[key][j]-film[key][j])<1e-6);
+  }
+  const {center}=aligned(decode(ply,'points.ply').points,view.plan.scale);
+  assert.deepEqual(center,view.center);
+  assert.equal(view.plan.stops[0].east+center[0],-2);
+  assert.equal(center[1],0);
+  assert.equal(view.plan.stops[0].north,center[2]);
+  assert.throws(()=>sparseCapture(data.subarray(1),result));
+  assert.throws(()=>trainingPoints(ply,{...result,retained:999}));
+});
+test('reject impossible poses, missing endpoints, distance mistakes, invalid focal lengths and false matches',()=>{
+  const {report}=demo();
+  assert.equal(checkReport(report,{...trial,baseline:5}).poses.length,6);
+  assert.throws(()=>checkReport(report,{...trial,baseline:5.3}));
+  for(const bad of [{count:49},{count:5},{baseline:0},{fov:101},{fov:NaN}])
+    assert.throws(()=>checkSettings({...trial,...bad}));
+  for(const bad of [{t:[0,0,0]},{forward:[0,1,0]},{q:[.5,.5,0,0]},{index:3},{center:[0,1,Infinity]},{features:0}]){
+    const copy=structuredClone(report);
+    Object.assign(copy.poses[2],bad);
+    assert.throws(()=>checkReport(copy,trial));
+  }
+  for(const bad of [{focal:132},{fov:91},{height:3},{error:4},{tracks:1},{found:400},{poses:report.poses.slice(3)}])
+    assert.throws(()=>checkReport({...report,...bad},trial));
+  const sparse=[pose(0),pose(1),pose(3),pose(4),pose(5)];
+  assert.deepEqual(connected(sparse),[3,4,5]);
+  assert.deepEqual(connected([pose(0),pose(2),pose(4),pose(6),pose(8)]),[]);
+  const tail=pose(5);tail.center[0]=70;
+  assert.deepEqual(connected([...report.poses.slice(0,5),tail]),[0,1,2,3,4]);
+  assert.throws(()=>checkReport({...report,poses:report.poses.slice(1)},{...trial,baseline:4}));
+});
+const hashes=v=>createHash('sha256').update(v).digest('hex');
+function image(i){
+  const body=Buffer.alloc(160*(240*3+1));
+  for(let y=0;y<160;y++)for(let x=0;x<240;x++)
+    body.set([30+i*8+y,80+x%90,180],y*(240*3+1)+1+3*x);
+  return encodePng(240,160,body);
+}
+function group(count=6,title='Doorway'){
+  const body=new FormData();
+  for(const [k,v] of Object.entries({role:'outside',title,cleared:'yes',credit:'Test Studio',rights:'Permission for local training'}))body.set(k,v);
+  for(let i=0;i<count;i++)body.append('photos',new File([image(i)],'private-'+i+'.png'));
+  return body;
+}
+const makeProject=(store,media)=>store.createProject({title:'Walkthrough',creator:'Studio',media,description:'A room'});
+async function host(t,worker){
+  const dir=await mkdtemp(join(tmpdir(),'gb-reconstruct-')),home=join(dir,'state'),folder=join(home,'library'),file=join(home,'studio.sqlite');
+  await mkdir(home);
+  const store=openStudio(file);
+  const p=makeProject(store,'game'),film=makeProject(store,'film');
+  const base='/studio/projects/'+p+'/places',api=store.library.places,book=api.reconstruction;
+  const libraryFiles=createLibraryFiles({storageDirectory:folder}),accessKey=randomUUID();
+  const calls=[];
+  const fake=async job=>{
+    calls.push(job.kind);
+    if(fake.before)await fake.before(job);
+    const {ply,report}=demo(job.options.count);
+    for(const v of report.poses)assert.ok((await job.image(v.index)).length>30);
+    if(job.kind!=='coverage'){
+      assert.ok(job.points.equals(ply));
+      assert.deepEqual(job.report,report);
+    }
+    return {ply,report};
+  };
+  const server=createStudioServer({store,libraryFiles,accessKey,reconstructionWorker:worker===undefined?fake:worker,
+    runner:{},missionDispatch:false}).listen(0,'127.0.0.1');
+  t.after(async()=>{
+    const done=once(server,'close');
+    server.close();server.closeAllConnections();
+    await done;store.close();
+    await rm(dir,{recursive:true,force:true,maxRetries:4});
+  });
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  const send=(path,data,cookie='',from=origin)=>fetch(origin+path,{redirect:'manual',headers:{cookie,Origin:from},
+    ...(data!=null&&{method:'POST',body:data instanceof FormData?data:new URLSearchParams(data)})});
+  const login=await send('/studio/sign-in',{key:accessKey});
+  const cookie=login.headers.get('set-cookie').split(';')[0];
+  const request=(path,fields)=>send(path,fields,cookie);
+  const local=await request(base+'/local',{name:'The lobby'});
+  assert.equal(local.status,303);
+  const path=local.headers.get('location'),place=path.split('/').at(-2);
+  const rows=()=>api.pictures(p,place).reverse();
+  const fields=()=>({cleared:'yes',fov:'90',baseline:'',order:JSON.stringify(rows().map(({version,revision})=>({version,revision})))});
+  return {store,api,book,dir,home,folder,file,p,film,base,place,path,cookie,origin,accessKey,send,request,calls,fake,fields,rows};
+}
+test('local-only sets, staged uploads, idempotent check, exact training, source export and matching film path',async t=>{
+  const {store,api,book,folder,p,film,base,place,path,request,send,cookie,calls,fields,rows}=await host(t);
+  assert.equal(api.open(p,place).localOnly,true);
+  const privatePage=await send(path);
+  assert.equal(privatePage.status,303);
+  assert.match(privatePage.headers.get('location'),/sign-in/);
+  assert.equal((await send(path+'/check',fields())).status,401);
+  assert.equal((await send(path+'/check',fields(),cookie,'https://example.invalid')).status,403);
+  for(const op of ['search','collect','thumbnail/'+randomUUID(),'place.kml'])
+    assert.equal((await request(base+'/'+place+'/'+op)).status,405);
+  assert.equal((await request(path.replace(p,film))).status,404);
+  assert.equal((await request(path+'/check',fields())).status,400);
+  const upload=await (await request(path+'/upload',group())).json();
+  assert.equal(upload.versions.length,6);
+  assert.deepEqual((await (await request(path+'/upload',group())).json()).versions,upload.versions);
+  assert.equal(rows().length,6);
+  const first=fields();
+  assert.equal((await request(path+'/check',{...first,cleared:'no'})).status,400);
+  const double=JSON.parse(first.order);double[2]=double[1];
+  assert.equal((await request(path+'/check',{...first,order:JSON.stringify(double)})).status,400);
+  assert.equal((await request(path+'/check',{...first,url:'file:///'})).status,400);
+  assert.equal(calls.length,0);
+  const {capture}=await (await request(path+'/check',first)).json();
+  const sparse=book.get(p,place,capture);
+  assert.equal(sparse.kind,'coverage');
+  assert.equal(sparse.view.plan.stops.length,6);
+  assert.deepEqual((await (await request(path+'/check',first)).json()),{capture});
+  assert.deepEqual(calls,['coverage']);
+  assert.equal((await readdir(folder)).length,7);
+  const train=path+'/'+capture+'/train';
+  const select={kind:'draft',cleared:'yes',digest:sparse.digest};
+  assert.equal((await request(train,{...select,digest:'stale'})).status,409);
+  assert.equal((await request(train,{...select,kind:'coverage'})).status,405);
+  assert.equal((await request(train,{...select,kind:'constructor'})).status,400);
+  const result=await (await request(train,select)).json();
+  assert.ok(result.capture,result.error);
+  const record=book.get(p,place,result.capture);
+  assert.equal(record.parent,capture);
+  assert.equal(record.training.steps,1800);
+  assert.equal(record.sources[0].sha256,hashes(image(0)));
+  assert.equal(record.sources[0].credit,'Test Studio');
+  assert.equal(book.find(film,record.capture),null);
+  assert.equal((await request(path.replace(p,film)+'/'+record.capture)).status,404);
+  assert.deepEqual((await (await request(train,select)).json()),result);
+  assert.equal((await readdir(folder)).length,8);
+  assert.deepEqual(calls,['coverage','draft']);
+  const manifest=await request(path+'/'+record.capture+'/cameras.json');
+  assert.equal(manifest.status,200);
+  const evidence=await manifest.json();
+  assert.match(evidence.units,/Arbitrary/);
+  assert.equal(evidence.sha256,hashes(await readFile(join(folder,record.capture))));
+  assert.deepEqual(evidence.report,sparse.report);
+  assert.deepEqual(evidence.view.plan,record.view.plan);
+  assert.doesNotMatch(JSON.stringify(evidence),/latitude|private-\d|\.sqlite/u);
+  const page=await (await request('/studio/projects/'+p+'/splats?source='+record.capture)).text();
+  assert.match(page,/Recovered camera path/);
+  assert.match(page,/Compare to source photos/);
+  assert.equal(store.captures.source(p,record.capture).pin.sha256,evidence.sha256);
+  assert.equal((await request(path+'/'+record.capture+'/train',{...select,digest:record.digest})).status,409);
+  assert.equal((await request(path+'/check',{...first,fov:'NaN'})).status,400);
+});
+
+test('preflight rejects re-labelled images and a mid-solve unpin rolls back the staged PLY',async t=>{
+  const {api,p,place,path,request,store,calls,folder,fields,rows,fake,book}=await host(t);
+  await request(path+'/upload',group());
+  const original=fields(),[one,two]=rows();
+  api.edit(p,place,one.id,{revision:one.revision,role:'outside',note:'Look left'});
+  assert.equal((await request(path+'/check',original)).status,409);
+  assert.deepEqual(calls,[]);
+  fake.before=()=>store.library.unpin(p,two.version);
+  assert.equal((await request(path+'/check',fields())).status,409);
+  assert.deepEqual(book.list(p,place),[]);
+  assert.equal((await readdir(folder)).length,6);
+  store.library.pin(p,two.asset_id,two.version);
+  fake.before=undefined;
+  const {capture}=await (await request(path+'/check',fields())).json();
+  const scoped=book.get(p,place,capture);
+  const train={cleared:'yes',kind:'draft',digest:scoped.digest};
+  store.library.unpin(p,one.version);
+  assert.equal((await request(path+'/'+capture+'/train',train)).status,409);
+  store.library.pin(p,one.asset_id,one.version);
+  store.library.unpin(p,capture);
+  assert.equal((await request(path+'/'+capture+'/train',train)).status,409);
+  assert.equal((await request(path+'/check',fields())).status,409);
+  const without=await (await request(path+'/'+capture)).text();
+  assert.match(without,/Pin the model again/);
+  assert.equal((await readdir(folder)).length,7);
+});
+test('invalid original bytes, worker internals and no optional tools fail without exposing the workstation',async t=>{
+  const {request,path,folder,rows,fields,fake,book,p,place}=await host(t);
+  await request(path+'/upload',group());
+  fake.before=()=>{throw new Error('This is a private host path.');};
+  const failure=await request(path+'/check',fields());
+  assert.equal(failure.status,422);
+  assert.doesNotMatch(await failure.text(),/private host path/);
+  fake.before=undefined;
+  await writeFile(join(folder,rows()[1].version),Buffer.alloc(rows()[1].size,42));
+  assert.ok((await request(path+'/check',fields())).status>=400);
+  assert.equal(book.list(p,place).length,0);
+  const plain=await host(t,null);
+  assert.match(await (await plain.request(plain.path)).text(),/setup:reconstruction/);
+  assert.equal((await plain.request(plain.path+'/check',{})).status,409);
+  assert.equal(reconstructionWorker(null),null);
+  assert.throws(()=>reconstructionTools({GAMEBRAIN_RECONSTRUCTION_TOOLS:'relative/path'}));
+  assert.equal(reconstructionTools({XDG_DATA_HOME:folder},false).root,join(folder,'gamebrain','tools','reconstruction'));
+  assert.equal(reconstructionTools({LOCALAPPDATA:folder},true).root,join(folder,'GameBrain','tools','reconstruction'));
+});
+test('closing the request stops native work before persistence and a busy worker rejects another set',async t=>{
+  const {request,path,origin,cookie,fields,fake,book,p,place}=await host(t);
+  await request(path+'/upload',group());
+  const entered=Promise.withResolvers(),ended=Promise.withResolvers();
+  fake.before=async job=>{
+    entered.resolve();
+    await new Promise(resolve=>job.signal.addEventListener('abort',resolve,{once:true}));
+    ended.resolve();
+    throw new Error('Cancelled');
+  };
+  const controller=new AbortController();
+  const active=fetch(origin+path+'/check',{method:'POST',headers:{origin,cookie},body:new URLSearchParams(fields()),signal:controller.signal});
+  await entered.promise;
+  controller.abort();
+  await assert.rejects(active);
+  await ended.promise;
+  assert.deepEqual(book.list(p,place),[]);
+  const local=reconstructionWorker({});
+  const busy=Promise.withResolvers(),release=Promise.withResolvers();
+  const first=local({kind:'coverage',options:trial,image:async()=>{busy.resolve();await release.promise;return Buffer.alloc(0);}});
+  await busy.promise;
+  await assert.rejects(local({}),/another place/);
+  release.resolve();
+  await assert.rejects(first,/16 MiB/);
+  await assert.rejects(local({signal:AbortSignal.abort()}),/Stopped/);
+});
+test('restore moves the exact PLY, pins, registered camera set and source terms to a new Studio',async t=>{
+  const {home,dir,p,place,path,fields,book,request}=await host(t);
+  await request(path+'/upload',group());
+  const {capture}=await (await request(path+'/check',fields())).json();
+  const sparse=book.get(p,place,capture);
+  const {capture:model}=await (await request(path+'/'+capture+'/train',{cleared:'yes',digest:sparse.digest,kind:'detail'})).json();
+  const before=book.get(p,place,model);
+  const archive=join(dir,'archive'),target=join(dir,'restored');
+  const saved=await backupStudio(home,archive);
+  assert.equal(saved.files.length,9);
+  assert.equal(saved.schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,target);
+  const restored=openStudio(join(target,'studio.sqlite'));
+  try{
+    const after=restored.library.places.reconstruction.get(p,place,model);
+    assert.deepEqual(after,before);
+    assert.equal(after.training.steps,6000);
+    const bytes=await readFile(join(target,'library',model));
+    assert.equal(hashes(bytes),before.pin.sha256);
+    for(const row of after.sources)assert.equal(row.sha256,hashes(await readFile(join(target,'library',row.version))));
+    const work=restored.captures.source(p,model);
+    assert.equal(work.pin.sha256,before.pin.sha256);
+    assert.deepEqual(decode(bytes,work.pin.filename).count,before.view.count);
+  }finally{restored.close();}
+});
+
+test('migration preserves an earlier saved place and a second open leaves the schema intact',async t=>{
+  const home=await mkdtemp(join(tmpdir(),'gb-reconstruct-upgrade-'));
+  t.after(()=>rm(home,{recursive:true,force:true}));
+  const file=join(home,'studio.sqlite'),studio=openStudio(file),p=makeProject(studio,'film');
+  const id=studio.library.places.add(p,{name:'Site',latitude:40,longitude:2,heading:3,pitch:0,fov:75});
+  studio.close();
+  const db=new DatabaseSync(file);
+  db.exec('DROP TABLE place_reconstruction; PRAGMA user_version=142;');
+  db.close();
+  for(let i=0;i<2;i++){
+    const next=openStudio(file);
+    try{
+      assert.equal(next.library.places.open(p,id).heading,3);
+      assert.deepEqual(next.library.places.reconstruction.list(p,id),[]);
+    }finally{next.close();}
+  }
+});
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+async function display(t,{origin,accessKey}){
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(15000);
+  const faults=[];
+  page.on('pageerror',e=>faults.push(e.message));
+  await page.route('**/*',r=>{
+    if(new URL(r.request().url()).origin===origin)return r.continue();
+    faults.push('outgoing request');return r.abort();
+  });
+  const by=k=>page.locator('[data-reconstruction] [data-'+k+']');
+  const fit=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
+  return {page,by,fit,faults};
+}
+test('on a phone, choose the order, preview a registered frame, train, reopen an exact set and continue to film',
+ {skip:!chrome,timeout:100000},async t=>{
+  const app=await host(t),{page,by,fit,faults}=await display(t,app);
+  await page.goto(app.origin+app.base);
+  await page.locator('[data-local-set] summary').tap();
+  await page.locator('[data-local-set] [name=name]').fill('The lobby');
+  await page.locator('[data-local-set] button').tap();
+  await page.waitForURL(app.origin+app.path);
+  await fit();
+  await by('guide').nth(1).tap();
+  const upload=by('upload');
+  assert.equal(await upload.locator('[name=role]').inputValue(),'inside');
+  await upload.locator('[name=photos]').setInputFiles([7,4,5,6,2,3,1,0,8].map(i=>({
+    name:'set-'+(6+i)+'.png',mimeType:'image/png',buffer:image(i)
+  })));
+  await upload.locator('[name=credit]').fill('Studio');
+  await upload.locator('[name=rights]').fill('Local study');
+  await upload.locator('[name=cleared]').check();
+  await upload.locator('button').tap();
+  await by('counter').waitFor();
+  await fit();
+  assert.match(await by('counter').innerText(),/^9 selected/);
+  assert.equal(app.rows()[0].sha256,hashes(image(0)));
+  assert.match(app.rows().at(-1).title,/09$/);
+  await by('item').first().locator('canvas').waitFor();
+  await by('thumbs').tap();
+  await by('see').first().tap();
+  await by('dialog').locator('button').tap();
+  await by('later').first().tap();
+  await by('item').last().locator('input').uncheck();
+  const job=by('job');
+  await job.locator('[name=fov]').fill('90');
+  await job.locator('[name=cleared]').check();
+  await by('start').tap();
+  await by('report').waitFor();
+  await page.waitForFunction(()=>document.querySelector('[data-wipe]')?.disabled===false);
+  const record=app.book.get(app.p,app.place,page.url().split('/').at(-1));
+  assert.equal(record.sources[0].sha256,hashes(image(1)));
+  assert.equal(record.sources.length,8);
+  await by('next').tap();
+  assert.equal(await by('camera').inputValue(),'1');
+  await by('prev').tap();
+  await by('compare').tap({position:{x:19,y:12}});
+  assert.ok(Number(await by('wipe').inputValue())<20);
+  await fit();
+  await job.locator('[name=cleared]').check();
+  await by('start').tap();
+  await page.locator('h2',{hasText:'Draft splat'}).waitFor();
+  await page.reload();
+  await page.waitForFunction(()=>document.querySelector('[data-wipe]')?.disabled===false);
+  const trained=page.url();
+  await page.getByText('Change photo selection',{exact:true}).tap();
+  await by('counter').waitFor();
+  assert.match(await by('counter').innerText(),/^8 selected/);
+  assert.equal(await by('item').first().getAttribute('data-version'),record.sources[0].version);
+  assert.equal(await job.locator('[name=fov]').inputValue(),'90');
+  await page.goto(trained);
+  await page.locator('.rc-cta').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-splats] [data-play]')?.disabled===false);
+  await fit();
+  await page.getByText('Compare to source photos',{exact:true}).tap();
+  await page.waitForURL(trained);
+  assert.deepEqual(faults,[]);
+});
+
+const native=process.env.GAMEBRAIN_TEST_RECONSTRUCTION;
+test('real host • solve a fresh set from the practice room and recover the measured camera separation',
+ {skip:!chrome||!['cpu','gpu'].includes(native),timeout:900000},async t=>{
+  const worker=reconstructionWorker();
+  assert.ok(worker,'Run npm run setup:reconstruction on this test host.');
+  const app=await host(t,worker),{page,by,fit,faults}=await display(t,app);
+  await page.goto(app.origin+app.path);
+  await page.locator('details:has(> [data-example]) summary').tap();
+  await by('example').tap();
+  await by('counter').waitFor({timeout:180000});
+  await fit();
+  assert.equal(app.rows().length,24);
+  const job=by('job');
+  assert.equal(await job.locator('[name=fov]').inputValue(),'75');
+  await job.locator('[name=fov]').fill('');
+  const position=i=>{
+    const a=(-99+i*8.5)*Math.PI/180,r=2.55+.24*Math.sin(a*2.5);
+    return [r*Math.sin(a),1.55+.47*Math.cos(a*2.18),-r*Math.cos(a)];
+  };
+  const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+  const baseline=distance(position(0),position(23));
+  await job.locator('[name=baseline]').fill(baseline.toFixed(6));
+  await job.locator('[name=cleared]').check();
+  await by('start').tap();
+  await by('report').waitFor({timeout:270000});
+  const {report,view}=app.book.get(app.p,app.place,page.url().split('/').at(-1));
+  assert.ok(report.poses.length>=22);
+  assert.ok(report.retained>700);
+  assert.ok(report.error<1);
+  assert.ok(Math.abs(report.fov-75)<2);
+  const first=report.poses[0].center;
+  for(const {index,center} of report.poses)
+    assert.ok(Math.abs(distance(first,center)-distance(position(0),position(index)))<.15);
+  assert.ok(view.plan);
+  if(native==='gpu'){
+    await by('train').locator('[name=cleared]').check();
+    await by('start').tap();
+    await page.locator('h2',{hasText:'Draft splat'}).waitFor({timeout:630000});
+    const trained=app.book.get(app.p,app.place,page.url().split('/').at(-1));
+    assert.ok(trained.view.count>report.retained);
+    assert.deepEqual(trained.report,report);
+    await page.waitForFunction(()=>document.querySelector('[data-wipe]')?.disabled===false);
+  }
+  await fit();
+  assert.deepEqual(faults,[]);
+});

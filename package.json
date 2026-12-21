@@ -12,6 +12,7 @@
     "start:subscriptions": "node src/studio-server.mjs --subscriptions",
     "worker:build": "node src/build-worker-server.mjs",
     "setup:splats": "node ops/setup-splats.mjs",
+    "setup:reconstruction": "node ops/setup-reconstruction.mjs",
     "setup:omarchy": "node ops/omarchy/install.mjs",
     "check:omarchy": "node ops/omarchy/check.mjs",
     "recovery:studio": "node ops/studio-recovery.mjs",

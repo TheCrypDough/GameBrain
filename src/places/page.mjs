@@ -31,6 +31,11 @@ function dial({heading,fov}){
 function start({base},e){
   return `<h1>Build a place</h1>
     <nav class="pl-jumps"><a href="${base}/design/layout">Walk through The Tide Room or draw a plan →</a></nav>
+    <details id="reconstruct" data-local-set><summary>Reconstruct from photos · no coordinates needed</summary>
+      <form action="${base}/local" method="post"><label>Private set name<input name="name" maxlength="96" required placeholder="The entrance hall"></label>
+        <p>Use 6–48 overlapping photos of one space. Check the camera path, then train a Gaussian splat on this workstation.</p>
+        <button class="pl-go">Start with photos</button></form>
+    </details>
     <section class="pl-start">
       <h2>Where should we start?</h2>
       <form data-lookup>
@@ -59,6 +64,7 @@ function start({base},e){
     </details>`;
 }
 function intro({site,path},e){
+  if(site.localOnly)return `<header><h1>${e(site.name)}</h1><p>Private photo set · No map position</p></header>`;
   const {earth,street}=guideLinks(site);
   return `<header class="pl-where">
     <div><h1>${e(site.name)}</h1>
@@ -176,11 +182,12 @@ export function placeContent(view,e){
       ${site?`<a href="${base}">All places</a>`:`<a href="${projectPath(project)}/scout">Location scout</a>`}</nav>
     ${site?`${intro(view,e)}<nav class="pl-jumps">
       <a href="${path}/layout">Draw a layout &amp; walk through</a>
-      <a href="#search">Find photographs</a>${view.storage?'<a href="#own" data-open-add>Add images</a>':''}
+      <a href="${path}/reconstruct">Reconstruct from photos</a>
+      ${site.localOnly?'':'<a href="#search">Find photographs</a>'}${view.storage?'<a href="#own" data-open-add>Add images</a>':''}
       <a href="#pictures">Saved images · ${view.pictures.length}</a></nav>
-      ${coverage(view,e)+add(view,e)+find(view,e)+gallery(view,e)}`:start(view,e)}
+      ${coverage(view,e)+add(view,e)+(site.localOnly?'':find(view,e))+gallery(view,e)}`:start(view,e)}
     ${!site&&list.length?`<section class="pl-saved"><h2>Saved places</h2>
-      ${list.map(s=>`<a class="pl-site" href="${base}/${s.id}"><strong>${e(s.name)}</strong><span>${s.latitude}, ${s.longitude} · ${s.heading}°</span></a>`).join('')}
+      ${list.map(s=>`<a class="pl-site" href="${base}/${s.id}"><strong>${e(s.name)}</strong><span>${s.localOnly?'Private photo set':`${s.latitude}, ${s.longitude} · ${s.heading}°`}</span></a>`).join('')}
     </section>`:''}
     <script type="module" src="/places/client.mjs"></script>
   </section>`;

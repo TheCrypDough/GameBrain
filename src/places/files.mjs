@@ -34,17 +34,20 @@ export async function collect(tools,p,id,fields){
     info:{title:info.title.slice(0,120),label:'Place photo · Commons',tool:'GameBrain · Places',
       credit:reviewed,source:info.source,rights:info.license+' · '+comment+' · Check the original terms before release.'}}]);
 }
-export async function upload(tools,p,id){
+export async function upload(tools,p,id,series=false){
   const form=await readMultipartForm(tools.request,{fileLimit:32*1024*1024,wrongForm:unreadable,unreadable,
     tooLarge:'Choose up to 32 MiB of photos per upload.'});
   const list=form.getAll('photos');
   if(list.length<1||list.length>8)throw new StudioError('Choose one to eight images.');
   for(const name of form.keys())if(name!=='photos'&&
-      (!['title','credit','rights','role','note','cleared'].includes(name)||form.getAll(name).length!==1))
+      (!(series&&name==='first')&&!['title','credit','rights','role','note','cleared'].includes(name)||form.getAll(name).length!==1))
     throw new StudioError('Check the photo details.');
   const fields=Object.fromEntries(form);
   permission(fields);
   const title=oneLine(fields.title,'Title',96);
+  const first=series&&fields.first?Number(fields.first):null;
+  if(first!==null&&(!Number.isSafeInteger(first)||first<1||first+list.length>49))
+    throw new StudioError('Keep the set to 48 photos.');
   const credit=oneLine(fields.credit,'Credit',200),rights=oneLine(fields.rights,'Usage terms',400);
   const files=[];
   for(const item of list){
@@ -53,7 +56,8 @@ export async function upload(tools,p,id){
     const type=[...rasterImageTypes].find(([,matches])=>matches(bytes))?.[0];
     if(!type||!Object.hasOwn(formats,type))throw new StudioError(unreadable);
     files.push({bytes,filename:'place.'+formats[type],record:{kind:'upload',...dimensions(bytes)},
-      info:{title:list.length===1?title:title+' · '+(files.length+1),label:'Place photo',tool:'GameBrain · Places',credit,rights}});
+      info:{title:first===null?(list.length===1?title:title+' · '+(files.length+1)):
+        title+' · '+String(first+files.length).padStart(2,'0'),label:'Place photo',tool:'GameBrain · Places',credit,rights}});
   }
   tools.check();
   return save(tools,p,id,fields,files);
@@ -73,7 +77,7 @@ export async function attach(tools,p,id,fields){
 
 export function notebook(site,pictures){
   return {format:'GameBrain place 1',site,
-    caution:'Private planning file. Includes coordinates. Confirm the position, coverage and reuse terms independently.',
+    caution:site.localOnly?'Private photo set. Confirm coverage and reuse terms independently.':'Private planning file. Includes coordinates. Confirm the position, coverage and reuse terms independently.',
     pictures:pictures.map(({version,role,note,review,revision,pinned,title,source,sha256,credit,rights})=>({
       version,role,note,revision,available:!!pinned,title,source,sha256,credit,rights,review
     }))};

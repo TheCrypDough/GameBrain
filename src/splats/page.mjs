@@ -136,7 +136,7 @@ function soundDesk({take,notes,base,project,canFilm,movie,source},e){
 export function splatContent(view,e) {
   const {base,take,edit,project,source:{key,stamp,pin},versions,next,frame}=view;
   const hidden=(k,v)=>`<input type="hidden" name="${k}" value="${e(v)}">`;
-  return `<section class="gs-desk sp-desk" data-splats data-info="${e(JSON.stringify({base,key,stamp,edit,frame,renderer:edit?2:take.renderer,plan:take?.plan??view.photo?.recipe.plan}))}">
+  return `<section class="gs-desk sp-desk" data-splats data-info="${e(JSON.stringify({base,key,stamp,edit,frame,renderer:edit?2:take.renderer,plan:take?.plan??view.photo?.recipe.plan??view.reconstruction?.view.plan}))}">
     <nav class="gs-row gs-crumb"><a href="/studio/projects/${project.id}">← ${e(project.title)}</a>
       ${versions.length?`<a href="#passes">Saved passes · ${versions.length}</a>`:`<a href="/studio/projects/${project.id}/scout">Location scout</a>`}</nav>
     <header class="gs-head"><h1>Splat camera</h1>${choose(view,e)}${photoForm(view,e)}</header>
@@ -158,6 +158,8 @@ export function splatContent(view,e) {
         ${!edit&&view.notes[0]?.decision==='approve'&&!view.movie?'<a href="#film" data-to-mix>Sound check ↓</a>':''}
       </section>
       ${photoPanel(view,e)}
+      ${view.reconstruction?`<p><a href="/studio/projects/${project.id}/places/${view.reconstruction.place}/reconstruct/${key}">Compare to source photos</a>
+        · ${view.reconstruction.training?'Trained splat':'Sparse camera check'} · ${view.reconstruction.options.baseline===null?'Preview scale only. Verify distances before relying on metre values.':'Scale from one supplied camera distance.'}</p>`:''}
       <div class="gs-summary"><strong data-metrics></strong><p data-count></p><p data-caution class="gs-alert"></p></div>
       ${edit?`<form class="gs-save" data-save method="post" action="${base}">
         ${hidden('id',next)}${hidden('latest',versions[0]?.id??'')}${hidden('from',take?.id??'')}

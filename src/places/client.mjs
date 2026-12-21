@@ -134,6 +134,7 @@ function result(item){
 function photographs(){
   by('open-add')?.addEventListener('click',()=>{by('place-add').open=true;});
   if(location.hash==='#own'&&by('place-add'))by('place-add').open=true;
+  if(!by('around'))return;
   const list=by('results'),status=by('search-state'),fallback=by('fallback');
   for(const [name,mode] of [['around','near'],['keywords','words']]){
     const form=by(name);
