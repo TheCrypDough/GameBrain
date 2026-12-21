@@ -115,3 +115,24 @@ test('the store rechecks a bad doorway and rejects overlapping props even when c
   for(const invalid of [{focus:288},{quality:'random'},{target:'nothing'},{focus:'walk'},{width:'9'}])
     assert.throws(()=>changes.propose(p,space,first.id,{...job(first.plan),...invalid}));
 });
+
+test('an earlier obstruction cannot hide a new obstruction on the standing or camera route',t=>{
+  const {rooms,p,space,first,changes}=setup(t);
+  for(const height of [3,.4]){
+    const plan=layout({...practice(),walls:[{...practice().walls[0],a:[-2,0],b:[2,0],height:1,openings:[]}],
+      stops:[-5,5].map(north=>({east:0,north,heading:0,height,pitch:0,seconds:2,fov:65})),props:[],floors:[]});
+    const bench=addProp(plan,'bench',[1.5,3]);
+    bench.width=1;bench.height=.5;
+    const proposed={...settings,target:bench.id,width:3};
+    const trial=compare(plan,proposed);
+    assert.deepEqual(trial.from.walkHit,trial.to.walkHit);
+    assert.ok(trial.from.walkHit);
+    assert.match(trial.blockers.join(' '),/standing route/i);
+    if(height<1)assert.match(trial.blockers.join(' '),/camera/i);
+    const prior=rooms.latest(p,space)||first;
+    const source=rooms.save(p,space,prior.id,JSON.stringify(plan));
+    const id=changes.propose(p,space,source.id,proposed);
+    assert.throws(()=>changes.decide(p,space,id,'keep',true),/route/);
+    assert.equal(rooms.latest(p,space).id,source.id);
+  }
+});

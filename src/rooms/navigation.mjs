@@ -176,3 +176,28 @@ export function inspection(plan){
   if(blocked.length)issues.push(`Camera crosses ${blocked[0].id} at frame ${blocked[0].frame+1}. Move a mark.`);
   return {rooms:plan.floors.length,doors,windows,issues,blocked,walkHit:walkingPath(model,frames)};
 }
+
+// For a width-only correction the parts retain their order and ownership.
+// Visit each changed solid on every segment. An earlier collision or even
+// another hit in the same video frame cannot conceal a newly blocked leg.
+export function newObstructions(before,after){
+  const prior=compile(before).parts,current=compile(after).parts;
+  if(prior.length!==current.length)throw new Error('The object count changed.');
+  const changed=[];
+  current.forEach((p,i)=>{
+    const a=prior[i];
+    if(p.id!==a.id||p.kind!==a.kind)throw new Error('The selected parts changed.');
+    if(p.width!==a.width||p.center[0]!==a.center[0]||p.center[1]!==a.center[1])
+      changed.push([a,p]);
+  });
+  const frames=follow(before);
+  const result={camera:null,standing:null};
+  for(let i=0;i<frames.length;i++){
+    const a=frames[Math.max(i-1,0)],b=frames[i];
+    for(const [old,p] of changed){
+      if(result.camera===null&&spans(p,a,b)&&!spans(old,a,b))result.camera=i;
+      if(result.standing===null&&p.base<body&&crossesSolid(p,a,b)&&!crossesSolid(old,a,b))result.standing=i;
+    }
+  }
+  return result;
+}

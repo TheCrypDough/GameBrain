@@ -1,6 +1,6 @@
 import { furniture,layout,findItem,mark } from './plan.mjs';
 import { degree,local,bearing,plus,rotate,clamp } from './geometry.mjs';
-import { compile,clear,inspection,follow } from './navigation.mjs';
+import { compile,clear,inspection,follow,newObstructions } from './navigation.mjs';
 
 export function requestWidth(text,before){
   const words=String(text).trim().toLowerCase().replace(/[.]$/,'').replaceAll(/\s+/gu,' ');
@@ -58,11 +58,11 @@ function conflicts(plan,id){
 export function compare(before,job){
   const proof=tryWidth(before,job),{next}=proof;
   const from=inspection(before),to=inspection(next);
-  const blockers=to.issues.filter(v=>!from.issues.includes(v));
-  const alreadyBlocked=new Set(from.blocked.map(hit=>hit.frame));
-  const newFrame=to.blocked.find(hit=>!alreadyBlocked.has(hit.frame));
-  if(newFrame&&from.blocked.length)blockers.push('New camera obstruction at frame '+(newFrame.frame+1)+'.');
-  if(to.walkHit&&(!from.walkHit||to.walkHit.frame<from.walkHit.frame))blockers.push('The standing route is newly blocked at frame '+(to.walkHit.frame+1)+'.');
+  const localIssues=to.blocked.length?to.issues.slice(0,-1):to.issues;
+  const blockers=localIssues.filter(v=>!from.issues.includes(v));
+  const {camera,standing}=newObstructions(before,next);
+  if(camera!==null)blockers.push('New camera obstruction at frame '+(camera+1)+'.');
+  if(standing!==null)blockers.push('The standing route is newly blocked at frame '+(standing+1)+'.');
   const oldHits=conflicts(before,job.target),hits=conflicts(next,job.target).filter(id=>!oldHits.includes(id));
   if(hits.length)blockers.push('New overlap with '+hits.join(', ')+'.');
   return {...proof,from,to,blockers};
