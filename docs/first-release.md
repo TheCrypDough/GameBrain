@@ -1517,6 +1517,14 @@ Select **Download playable page** or **Save & download playable page**. The resu
 
 Run `node --test test/room-visit.test.mjs test/reconstruction.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` to check offline playback, takeover, photo permission, data separation and the fallback with WebGL disabled.
 
+#### Prepare playback on a slower device
+
+If the **Photo model** film jumps ahead, pause it and open the information button. **Prepare playback** draws every frame once on this device. Check the displayed resolution and size first. Stay on this tab with the panel open until the button changes. Choose **Play preview** to continue. The clock, optional music and takeover point are the same as in live playback.
+
+- Preparation can take longer than the film. **Cancel preparation**, closing the panel or leaving the tab during preparation discards the unfinished pass. Use **Clear preview** to release a finished one. Changing the drawing size or leaving the page also clears it.
+- During playback the header reads **Film preview**. Pause, seek or choose **Walk here** to return to full detail at that camera. Movement still depends on the device's 3D performance.
+- The tab holds up to 24 MiB of preview pixels in a small window or 48 MiB in a large one. A long film can look softer. The live renderer and the held still use extra memory. **Prepared film** has its own row in the measurements. The page saves no frames to disk and makes no network requests.
+
 ### Compare the set and collision in Unreal or a film tool
 
 Open **Layout & walk → Play offline or take to an engine → Unreal & film · OpenUSD** in a private game or film project. Set the light and level of detail in **Walk** first. Choose **Download USD stage**. Work from an extracted copy. The binary engine kit and playable Godot project are in the same folder.

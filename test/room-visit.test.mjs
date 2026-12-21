@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { observatory } from '../src/rooms/practice.mjs';
 import { empty,addRoom,addOpening } from '../src/rooms/plan.mjs';
+import { previewSize } from '../src/rooms/visit-preview.mjs';
+import { sparseCapture } from '../src/reconstruction/coverage.mjs';
 import { packageVisit } from '../src/rooms/visit.mjs';
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -90,6 +92,7 @@ test('take a matched still, compare two detail levels, seek to a camera, walk, a
     await page.waitForFunction(()=>document.querySelector('#set').width===960);
     await q('info').click();
     assert.equal(await page.locator('body').getAttribute('data-frame'),held);
+    assert.ok(await q('prepare').isHidden());
     assert.match(await q('metrics').textContent(),/MiB/);
     assert.match(await q('metrics').textContent(),/ms/);
     const pending=page.waitForEvent('download');
@@ -141,7 +144,138 @@ test('no marks leaves just the walk and inert titles stay text', {skip:!chrome},
   assert.equal(await page.locator('body').getAttribute('data-mode'),'walk');
   assert.ok(await q('play').isHidden());
   assert.ok(await q('sound').isHidden());
+  assert.ok(await q('prepare').isHidden());
   assert.ok(await q('switch').isHidden());
   assert.equal(await page.evaluate(()=>window.lost),undefined);
+  assert.deepEqual(faults,[]);
+});
+
+function cameraStudy(){
+  const plan=observatory();
+  plan.stops=plan.stops.slice(0,2);
+  plan.stops[0].seconds=2;
+  const data=Buffer.alloc(120*15);
+  for(let i=0;i<120;i++){
+    data.writeFloatLE(i/20-3,15*i);
+    data.writeFloatLE(i%9*.36,15*i+4);
+    data.writeFloatLE(-5-i%3,15*i+8);
+    data.set([70+i,140,255-i],15*i+12);
+  }
+  const raw=sparseCapture(data,{retained:120,poses:[{center:[0,1.6,0]}],focal:110});
+  const scan={kept:true,origin:[0,0,0],rows:[[1,0,0],[0,1,0],[0,0,1]],scale:1,metric:false};
+  return {plan,settings,raw,scan,credit:'Shared study'};
+}
+
+test('a slow viewer can prepare the photo pass, cancel, take over mid-shot and return to full detail',
+ {skip:!chrome,timeout:65000},async t=>{
+  const {page,q,faults}=await launch(t,cameraStudy(),{phone:true});
+  const frame=()=>page.locator('body').getAttribute('data-frame');
+  const waitFor=k=>page.waitForFunction(n=>document.body.dataset.frame===String(n),k);
+  await q('photo').waitFor();
+  await q('seek').fill('3');await waitFor(4);
+  await q('info').tap();
+  assert.ok(await q('prepare').isVisible());
+  assert.match(await q('preparation').innerText(),/48 frames.*MiB/);
+  await q('prepare').tap();
+  await q('meter').waitFor();
+  await q('prepare').tap();
+  assert.ok(await q('meter').isHidden());
+  await q('prepare').tap();
+  await page.keyboard.press('Escape');
+  await q('notes').waitFor({state:'hidden'});
+  await q('photo').waitFor();
+  assert.equal(await frame(),'4');
+  await q('info').tap();
+  await q('prepare').tap();
+  await q('prepare').filter({hasText:'Clear'}).waitFor();
+  await q('close').tap();
+  assert.equal(await frame(),'4');
+  await q('sound').tap();
+  await q('play').tap();
+  await q('preview').waitFor();
+  await page.waitForFunction(()=>Number(document.body.dataset.frame)>8);
+  await q('still').tap();
+  const at=await frame();
+  assert.ok(Number(at)>8&&Number(at)<48);
+  await q('photo').waitFor();
+  assert.ok(await q('preview').isHidden());
+  assert.ok(await q('reference').isVisible());
+  await q('still').tap();
+  await q('switch').tap();
+  assert.equal(await page.locator('body').getAttribute('data-mode'),'walk');
+  assert.ok(await q('preview').isHidden());
+  await q('switch').tap();assert.equal(await frame(),at);
+  await q('play').tap();await q('preview').waitFor();
+  await q('layer').selectOption('plan');await q('map').waitFor();
+  assert.ok(await q('preview').isHidden());
+  await q('layer').selectOption('photo');
+  await q('play').filter({hasText:'Replay'}).waitFor();
+  await q('photo').waitFor();assert.equal(await frame(),'48');
+  await q('info').tap();
+  assert.match(await q('metrics').textContent(),/Prepared film/);
+  await q('prepare').filter({hasText:'Clear'}).tap();
+  assert.match(await q('prepare').innerText(),/Prepare/);
+  await q('prepare').tap();
+  await q('prepare').filter({hasText:'Clear'}).waitFor();
+  await page.setViewportSize({width:320,height:740});
+  await q('prepare').filter({hasText:'Prepare'}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  await q('close').tap();await q('photo').waitFor();
+  assert.deepEqual(faults,[]);
+});
+
+test('preview pixels stay within the display and memory budget even at 20 seconds',()=>{
+  for(const compact of [true,false]){
+    for(const [w,h] of [[1800,1800],[1250,812],[375,308],[680,1200],[320,262],[1,1800]]){
+      for(const frames of [6,48,288,480]){
+        const {width,height,bytes}=previewSize(w,h,frames,compact);
+        assert.ok(Number.isInteger(width)&&width>0&&width<=w);
+        assert.ok(Number.isInteger(height)&&height>0&&height<=h);
+        assert.ok(Math.abs(width*h-height*w)<=Math.max(w,h));
+        assert.equal(4*width*height*frames,bytes);
+        assert.ok(bytes<=(compact?24:48)*1024*1024);
+      }
+    }
+  }
+});
+
+test('camera without WebGL can still play the route on the plan with no unusable preparation option',
+ {skip:!chrome},async t=>{
+  const {page,q,faults}=await launch(t,cameraStudy(),{disableGPU:true});
+  await q('map').waitFor();
+  assert.equal(await q('layer').inputValue(),'plan');
+  await q('info').click();
+  assert.ok(await q('smoother').isHidden());
+  await q('close').click();await q('play').click();
+  await page.waitForFunction(()=>Number(document.body.dataset.frame)>4);
+  assert.ok(await q('map').isVisible());
+  assert.deepEqual(faults,[]);
+});
+
+test('a cancelled resize or failed frame allocation cannot replace the live photo layer',
+ {skip:!chrome,timeout:50000},async t=>{
+  const {page,q,faults}=await launch(t,cameraStudy());
+  await q('info').click();await q('prepare').click();await q('meter').waitFor();
+  await page.setViewportSize({width:688,height:543});
+  await q('meter').waitFor({state:'hidden'});
+  assert.ok(await q('use-preview').isHidden());
+  await q('preview').evaluate(canvas=>{
+    const ctx=canvas.getContext('2d',{willReadFrequently:true,alpha:false});
+    const read=ctx.getImageData;
+    ctx.getImageData=function(){ctx.getImageData=read;throw new Error('No memory');};
+  });
+  await q('prepare').click();
+  await q('progress').filter({hasText:'Could not prepare'}).waitFor();
+  assert.ok(await q('use-preview').isHidden());
+  await q('prepare').click();await q('use-preview').click();
+  await q('preview').waitFor();
+  assert.equal(await q('chapter').innerText().then(s=>s.toLowerCase()),'film preview');
+  await q('preview').evaluate(canvas=>{
+    canvas.getContext('2d').putImageData=()=>{throw new Error('Failed playback');};
+  });
+  await q('photo').waitFor();
+  assert.equal(await q('layer').inputValue(),'photo');
+  await q('info').click();
+  assert.ok(await q('use-preview').isHidden());
   assert.deepEqual(faults,[]);
 });

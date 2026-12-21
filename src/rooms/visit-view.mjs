@@ -1,5 +1,6 @@
 import { world } from './world.mjs';
 import { viewer } from './renderer.mjs';
+import { filmPreview } from './visit-preview.mjs';
 import { planView } from './visit-plan.mjs';
 import { unpack } from './portable-data.mjs';
 
@@ -14,7 +15,7 @@ function floats(name){
 const size=v=>(v/1048576).toFixed(1)+' MiB';
 const ms=v=>Math.round(v)+' ms';
 
-export function layers($,config,refresh,notice,hold){
+export function layers($,config,frames,refresh,notice,hold){
   const {plan,scan,time,quality,coast}=config;
   const layer=$('layer'),stage=$('stage'),map=$('map'),plate=$('photo'),set=$('set');
   const reference=$('reference'),divider=$('divider');
@@ -65,6 +66,18 @@ export function layers($,config,refresh,notice,hold){
       photo=view;
     }catch(error){view.dispose();throw error;}
   }
+  function paint(pose,x,y){
+    if(!photo)load();
+    if(plate.width!==x||plate.height!==y){plate.width=x;plate.height=y;}
+    photo.draw({...pose,up:pose.height});
+    return plate;
+  }
+  function dimensions(small=phone()){
+    const w=stage.clientWidth,h=stage.clientHeight;
+    const ratio=Math.min(devicePixelRatio||1,small?1.5:1.75,(small?960:1800)/Math.max(w,h));
+    return {x:Math.max(1,Math.round(w*ratio)),y:Math.max(1,Math.round(h*ratio)),small};
+  }
+  const preview=filmPreview($,frames,paint,refresh,dimensions);
   function fallback(id){
     for(const target of id==='photo'?['photo']:['room','lite']){
       const item=option(target);
@@ -75,11 +88,14 @@ export function layers($,config,refresh,notice,hold){
       notice('3D view unavailable. Walk on the plan or try a different view.');
       refresh();
     }
+    if(id==='photo')preview.clear();
   }
   for(const [board,id] of [[set,'room'],[plate,'photo']])
     board.addEventListener('webglcontextlost',()=>fallback(id));
   layer.onchange=()=>{notice('');refresh();};
-  function draw(pose,running){
+  function draw(pose,running,filmIndex){
+    preview.check();
+    if(preview.preparing)return;
     const w=stage.clientWidth,h=stage.clientHeight;
     const resized=width!==w||height!==h;
     if(!w||!h)return;
@@ -88,16 +104,16 @@ export function layers($,config,refresh,notice,hold){
       width=w;height=h;
     }
     let id=layer.value;
-    const small=phone()||id==='lite';
-    const ratio=Math.min(devicePixelRatio||1,small?1.5:1.75,(small?960:1800)/Math.max(w,h));
-    const x=Math.max(1,Math.round(w*ratio)),y=Math.max(1,Math.round(h*ratio));
-    let next;
-    const before=performance.now(),fresh=last!==id;
+    let {x,y}=dimensions(phone()||id==='lite');
+    let next,prepared;
+    const before=performance.now();
     try{
       if(id==='photo'){
-        if(!photo)load();
-        if(plate.width!==x||plate.height!==y){plate.width=x;plate.height=y;}
-        photo.draw({...pose,up:pose.height});next=plate;
+        prepared=preview.show(filmIndex);
+        if(prepared){
+          next=prepared.canvas;
+          x=next.width;y=next.height;id='preview';
+        }else next=paint(pose,x,y);
       }else if(id!=='plan'){
         const detail=id==='lite'?lite:quality;
         if(!engine||level!==detail){
@@ -117,12 +133,12 @@ export function layers($,config,refresh,notice,hold){
     }
     const now=performance.now();
     if(!first)first=now;
-    if(!stats.has(id))stats.set(id,{setup:now-before,samples:[],draws:0,label:option(id).textContent});
+    if(!stats.has(id))stats.set(id,{setup:now-before,samples:[],draws:0,label:prepared?'Prepared film':option(id).textContent});
     const record=stats.get(id);
     record.w=x;record.h=y;record.draws++;
-    if(fresh||last!==id||resized){
-      record.bytes=id==='photo'?pointBytes:id==='plan'?x*y*4:engine.payloadBytes();
-      record.count=id==='photo'?scan.count.toLocaleString()+' Gaussians':
+    if(last!==id||resized||!record.count){
+      record.bytes=prepared?prepared.bytes:id==='photo'?pointBytes:id==='plan'?x*y*4:engine.payloadBytes();
+      record.count=prepared?frames.length+' frames':id==='photo'?scan.count.toLocaleString()+' Gaussians':
         id==='plan'?'Overhead':engine.triangles().toLocaleString()+' triangles';
     }
     if(last===id&&started&&running&&stamp){
@@ -150,5 +166,5 @@ export function layers($,config,refresh,notice,hold){
     a.href=url;a.download='walkthrough-measurements.json';a.click();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
-  return {draw,report,save,dispose(){engine?.dispose();photo?.dispose();clear();}};
+  return {draw,report,save,preview,dispose(){engine?.dispose();photo?.dispose();clear();}};
 }

@@ -12,6 +12,7 @@
       <canvas id="map" hidden></canvas>
       <canvas id="set" hidden></canvas>
       <canvas id="photo" hidden></canvas>
+      <canvas id="preview" hidden></canvas>
       <canvas id="reference" hidden></canvas>
       <div id="mark" hidden></div>
     </div>
@@ -61,6 +62,17 @@
     <dialog id="notes" aria-labelledby="about">
       <div class="row"><h2 id="about">Explore the set</h2><button id="close">Close</button></div>
       <p id="directions"></p>
+      <section id="smoother" hidden>
+        <h3>Smoother playback</h3>
+        <p>If motion skips, prepare the frames in this tab. This can take a few minutes. Pause or walk for full detail. Resizing the view clears the preview.</p>
+        <p id="preparation"></p>
+        <progress id="meter" hidden aria-label="Frames prepared"></progress>
+        <div class="choices">
+          <button id="use-preview" class="accent" hidden>Play preview</button>
+          <button id="prepare">Prepare playback</button>
+        </div>
+        <p id="progress" role="status"></p>
+      </section>
       <p id="scan-info" hidden>Keep the film path in sight. A photo model can have holes behind objects or outside the photographed area. Switch to the plan to see the movement boundaries.</p>
       <p>Drag to look. Use the round pad or WASD to move. Turn with Q and E. The arrow shows your heading relative to the plan. Tap it to turn around. R returns to the entrance. Glass and furniture block your path. Use Plan for a view from above.</p>
       <p>Hold still pauses a playing film. Change the view, play again or move. Slide the divider to compare the two images. A resize clears the still.</p>

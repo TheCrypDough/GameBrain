@@ -12,12 +12,13 @@ const entrance=()=>({...plan.start,height:1.63,fov:72});
 const hasFilm=frames.length>0;
 const state={walking:!hasFilm,pose:entrance()};
 const controls=movement($,state,{refresh,toggle,switchMode,reset,pause});
-const views=layers($,config,refresh,notice,()=>{
+const views=layers($,config,frames,refresh,notice,()=>{
   if(playing){pause();notice('Frame held. Change views or press Play to compare motion.');}
 });
 const edge=config.coast?Math.max(plan.start.north,...plan.stops.map(s=>s.north),
   ...plan.floors.flatMap(f=>f.points.map(p=>p[1])),...plan.props.map(v=>v.at[1]),...plan.walls.flatMap(w=>[w.a[1],w.b[1]]))+1.7:Infinity;
 let queued=false,dirty=true,playing=false,frame=0,previous=0,since=0;
+let skipped=0;
 let music=false,ctx,buffer,source,origin;
 
 function stopMusic(){
@@ -54,7 +55,6 @@ function notice(text){
 function ui(){
   const {walking}=state;
   document.body.dataset.mode=walking?'walk':'film';
-  $('chapter').textContent=walking?'Explore':'Camera pass';
   $('timeline').hidden=$('play').hidden=$('sound').hidden=walking;
   $('reset').hidden=$('position').hidden=$('walk-tools').hidden=!walking;
   $('marks').hidden=walking;
@@ -73,7 +73,7 @@ function toggle(){
   if(state.walking||!hasFilm)return;
   if(playing){pause();return;}
   if(frame===frames.length-1)frame=0;
-  playing=true;notice('');
+  playing=true;skipped=0;notice('');
   since=performance.now()-frame*1000/24;
   startMusic();ui();refresh();
 }
@@ -125,8 +125,11 @@ function draw(now){
   }else if(playing){
     const elapsed=source&&ctx.state==='running'?ctx.currentTime-origin:(now-since)/1000;
     const index=Math.max(0,Math.floor(elapsed*24));
+    if($('layer').value==='photo'&&!views.preview.ready)
+      skipped+=Math.max(0,Math.min(index,frames.length)-frame-1);
     if(index>=frames.length){
-      frame=frames.length-1;pause();
+      frame=frames.length-1;playing=false;stopMusic();ui();
+      if(skipped>=4&&$('layer').value==='photo')notice('Motion skipping? Open ⓘ and choose Prepare playback.');
     }else if(index===frame&&!changed){
       // The film has 24 distinct frames each second even if the screen
       // can show many more. Poll the clock without drawing duplicates.
@@ -141,7 +144,9 @@ function draw(now){
     $('counter').textContent=(frame+1)+' / '+frames.length;
   }
   const pose=state.walking?state.pose:frames[frame];
-  views.draw(pose,playing||moving);
+  views.draw(pose,playing||moving,playing?frame:null);
+  const chapter=state.walking?'Explore':$('preview').hidden?'Camera pass':'Film preview';
+  if($('chapter').textContent!==chapter)$('chapter').textContent=chapter;
   document.body.dataset.ready='yes';
   document.body.dataset.north=pose.north;
   document.body.dataset.frame=frame+1;
@@ -180,15 +185,21 @@ $('sound').onclick=()=>{
 };
 $('info').onclick=()=>{
   pause();controls.release();
+  views.preview.describe();
   $('metrics').textContent=views.report();
   $('notes').showModal();
 };
 $('close').onclick=()=>$('notes').close();
+$('use-preview').onclick=()=>{
+  if(!views.preview.ready)return;
+  $('notes').close();
+  toggle();
+};
 $('save-stats').onclick=views.save;
 $('title').textContent=document.title=label;
 $('directions').hidden=!hasFilm;
 $('directions').textContent='Play the film, then choose Walk here. To film returns to the same frame. Use F to switch and Space to play or pause. The speaker turns on an original score.';
-$('limits').textContent='Estimates cover model buffers and base textures, or pixels for the plan. Intervals include browser work between draws. The film advances at 24 fps. These figures exclude driver overhead and other applications.'+
+$('limits').textContent='Estimates cover model buffers and base textures, plan pixels or stored preview frames. Intervals include browser work between draws. The film advances at 24 fps. These figures exclude driver overhead and other applications.'+
   (scan?' Only the drawn shapes stop you. '+(scan.metric?'Scale uses a supplied distance.':'Scale is estimated.'):'');
 if(credit){$('thanks').hidden=false;$('credit').textContent=credit;}
 window.addEventListener('pagehide',e=>{
@@ -196,6 +207,7 @@ window.addEventListener('pagehide',e=>{
   if(!e.persisted){views.dispose();ctx?.close();}
 });
 window.addEventListener('resize',refresh);
+window.addEventListener('pageshow',e=>{if(e.persisted)refresh();});
 ui();
 notice(hasFilm?'Play the film or step in at any frame.':'Drag to look. Use the pad or WASD to move.');
 refresh();
