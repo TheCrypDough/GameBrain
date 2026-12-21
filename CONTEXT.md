@@ -760,4 +760,4 @@ A private layout export with one assembly and independent Ground, Architecture a
 
 **Returned prop placement**
 
-One proposed floor position and turn for an existing furnishing. The linked set supplies a tag for that part and saved version. Studio uses its saved geometry and checks the camera, player route and overlaps. The selected file stays on the creator’s device. A decision can save a new plan. Only a fresh export carries that decision to the game and film files.
+One proposed floor position and turn for an existing furnishing. A direction in Film specifies offsets at a saved frame. A linked Blender set supplies a version tag and its exported object carries an absolute position. Equivalent results in the same view and revision share a comparison. Keeping changes the layout across the whole shot and walk. Studio uses its saved geometry and checks the camera, player route and overlaps. The selected file stays on the creator’s device. A decision can save a new plan. Only a fresh export carries that decision to the game and film files.

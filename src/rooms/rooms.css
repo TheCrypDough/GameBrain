@@ -67,6 +67,13 @@
 .rm-history {gap:.35rem;max-height:14rem;overflow-y:auto;}
 .rm-history button {text-align:left;}
 .rm .rm-proof p {margin-top:.34rem;}
+.rm [data-direct] {padding:.63rem .82rem;margin:.2rem 0 .54rem;}
+.rm [data-direct] summary {padding:.12rem 0;}
+.rm [data-prop-direction] {display:grid;gap:.55rem;}
+.rm [data-prop-direction] label {flex:1 1 10rem;}
+.rm [data-prop-direction] label + label {flex:2 1 16rem;}
+.rm [data-prop-direction] output {color:var(--gold);}
+.rm [data-prop-direction] button {flex:1 1 auto;}
 .rm [data-marks] {gap:.4rem;}
 .rm [data-marks] button {flex:1 0 5rem;}
 @media (min-width:900px) and (pointer:fine) {.rm-pad {display:none;}}
@@ -103,6 +110,13 @@
 .rm .rm-inline input[type=checkbox] {flex:none;}
 .rm .rm-history a {padding:.56rem 0;}
 .rm [data-tests] summary {color:var(--gold);}
+.rm [data-closeup] {padding:.58rem .78rem;}
+.rm:has([data-palette]:not([hidden])) [data-closeup] {display:none;}
+.rm [data-crops] {display:grid;grid-template-columns:1fr 1fr;gap:.55rem;}
+.rm [data-crops] figure {margin:0;}
+.rm [data-crops] canvas {display:block;width:100%;height:auto;aspect-ratio:16/9;border:1px solid var(--rim);border-radius:.44rem;}
+.rm [data-crops] figcaption {color:var(--text);font-weight:600;margin-top:.2rem;font-size:.9rem;}
+.rm [data-closeup] p {margin-top:.32rem;}
 .rm .rm-kit,.rm [data-model-terms] {display:grid;gap:.75rem;}
 .rm [data-prop-return] {display:grid;gap:.72rem;border-left:2px solid var(--rim);padding-left:.8rem}
 .rm [data-prop-return] input {display:block;width:100%;margin-top:.3rem}

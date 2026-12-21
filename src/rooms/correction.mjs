@@ -16,6 +16,32 @@ export function requestWidth(text,before){
   if(!Number.isFinite(width)||width<.1||width>100||Math.abs(width-before)<.00001)throw bad();
   return width;
 }
+
+// The director can move along each floor axis and turn in one comparison.
+// Parse the entire request locally. An ambiguous remainder cancels the move.
+export function requestMove(text){
+  const bad=()=>new Error('Use one amount per direction. Try “15 cm east, 10 cm north, 15° left”.');
+  if(typeof text!=='string'||text.length>120)throw bad();
+  const words=text.trim().toLowerCase().replace(/\.$/u,'').replace(/\s+/gu,' ');
+  const parts=words.replace(/ to (?:the )?(?=east|west|north|south|left|right)/gu,' ')
+    .split(/ *, *(?:and )?| and /u);
+  if(parts.length>3)throw bad();
+  const move={east:0,north:0,turn:0};
+  for(const instruction of parts){
+    const part=instruction.replace(/^((?:(?:turn|rotate)(?: it)? )?)(left|right) (.+)$/u,'$1$3 $2');
+    const step=part.match(/^(?:(?:move|shift)(?: it)? )?(\d+(?:\.\d+)?) *(cm|m|metres?|meters?|centimetres?|centimeters?) (east|west|north|south)$/u);
+    const turn=part.match(/^(?:(?:turn|rotate)(?: it)? )?(\d+(?:\.\d+)?) *(?:°|deg|degrees?) *(left|right)$/u);
+    if(!step&&!turn)throw bad();
+    const direction=step?step[3]:turn[2];
+    const axis=turn?'turn':['east','west'].includes(direction)?'east':'north';
+    const sign=['west','south','right'].includes(direction)?-1:1;
+    const amount=turn?Number(turn[1]):Number(step[1])/(step[2].startsWith('c')?100:1);
+    if(move[axis]||amount<.0001||amount>(turn?180:500))throw bad();
+    move[axis]=Number((amount*sign).toFixed(4));
+  }
+  return move;
+}
+
 function target(plan,id){
   const match=findItem(plan,id);
   if(!match||!['openings','props'].includes(match.group))
@@ -49,7 +75,7 @@ function tryPlacement(before,job){
   item.angle=angle;
   const next=layout(copy);
   verifyChange(base,next,job);
-  if(JSON.stringify(next)===JSON.stringify(base))throw new Error('The prop is still in its original position. Move or turn it in Object Mode first.');
+  if(JSON.stringify(next)===JSON.stringify(base))throw new Error('Give the prop a new position or turn. In Blender, use Object Mode.');
   return {next,kind:furniture[item.kind][0]};
 }
 

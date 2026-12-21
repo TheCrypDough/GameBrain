@@ -139,6 +139,7 @@
     ['Stage a shot', 'In Walk add a camera mark at each end of your move. Open Film to play it. Try the blockout at the same frame as the furnished set.', '[data-mode="film"]'],
     ['Change one width', 'Select a door, window or furnishing. Try 10% wider, compare the results and ask your specialists. A local preview can run without an account.', '[data-tests] summary'],
     ['Keep a version', 'Save the plan and its marks together. The tracing image stays in your private Library. Saving a layout does not prove it matches a real building.', '[data-rooms] [data-save]'],
+    ['Direct a change', 'In Film, tap a furnishing to hold the shot. Try 15 cm east, 10 cm north, 15° left. The move applies throughout the set. Compare your frame, check the doors and decide whether to keep it.', '[data-rooms] [data-direct] summary, [data-rooms] [data-mode="film"]'],
     ['Walk through a doorway', 'Try Connect two spaces on the front door of The Tide Room. Match Lantern court and inspect the arrow. Play the crossing, take control, then undo or save a new layout.', '[data-link-tools] summary'],
     ['Check the view back', 'With an aligned photo model, open Film and check both directions. Inspect the shortest bar and step into the view. Save a shot list before taking more photos. Compare the same frames after the next solve.', '[data-mode="film"]'],
     ['Match two photo models', 'Fit a floor and a measured distance for each model. Save both layouts with the same doorway. Match them and select Line up both photo models. Look back for gaps and compare the view with Geometry.', '[data-link-tools] summary'],
@@ -506,7 +507,7 @@
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
-      const reserved = [...main.querySelectorAll('[data-compose], iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
+      const reserved = [...main.querySelectorAll('[data-compose], iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
@@ -541,7 +542,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
-  for (const node of main.querySelectorAll('iframe, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print]')) games.observe(node);
+  for (const node of main.querySelectorAll('iframe, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message]')) games.observe(node);
   new MutationObserver(changes => {
     let changed = false;
     for (const change of changes) for (const child of [...change.removedNodes, ...change.addedNodes]) {

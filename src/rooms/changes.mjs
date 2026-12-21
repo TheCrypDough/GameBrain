@@ -1,6 +1,6 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
-import { fromBlender } from './prop-source.mjs';
+import { fromBlender,fromShot } from './prop-source.mjs';
 import { settings,compare,verifyChange } from './correction.mjs';
 
 export const changeSchema=`
@@ -52,7 +52,8 @@ export function changeBook(db,write,{latest,scope,commit}){
       let job,trial;
       try{
         if(input?.placement!==undefined)throw new Error('Bring the original prop tag back with one placement.');
-        const request=input?.fromBlender!==undefined?fromBlender(source,input):input;
+        const request=input?.fromBlender!==undefined?fromBlender(source,input):
+          input?.move!==undefined?fromShot(source,input):input;
         job=settings(source.plan,request);
         trial=compare(source.plan,job);
       }catch(e){

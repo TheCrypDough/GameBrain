@@ -1605,6 +1605,17 @@ A scan requires separate permission and credits. The original photos stay in Stu
 
 The linked files are a separate choice from **Add an editable Blender scene** in the engine kit. To go back, use the original files or export the saved plan again. Run `node --test test/room-inspect.test.mjs test/room-kit.test.mjs test/room-studio.test.mjs test/reconstruction.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM`, `GAMEBRAIN_TEST_BLENDER` and `GAMEBRAIN_TEST_GODOT` for the browser, relocation, scan and engine checks.
 
+### Direct a move in the shot
+
+Use a film frame to choose what changes in a game or a movie. Try this in [the private tour](agent-quickstart.md#run-the-tour-yourself) with **Walk The Tide Room**. The first visit opens Film on frame 38. In an existing project choose **Layout & walk → Film**. Use Geometry with the original camera, without a reference photo, Look back or standing height.
+
+1. **Pick a prop.** Tap the bench through the left window. Touching the shot pauses playback. Glass lets you pick a furnishing behind it. Opaque walls block the tap. With a keyboard, open **Try a prop move** and choose **Bench 1**. If there is no film frame, add two camera marks first.
+2. **Give a direction.** Try `turn left 15 degrees`. Choose **Try a move and turn** for `15 cm east, 10 cm north, 15° left`. East and north follow the plan and left turns go counterclockwise from above. Use cm or m for distance and degrees for a turn of up to 180°. Give at most one instruction on each axis and one turn. Unsupported wording stops the preview.
+3. **Compare frame 38.** If this is a draft, **Save plan & compare** saves the starting layout. Check the proposed move in Split, Before, After and Plan. **See the change up close** shows matching crops. They follow visible differences, including shadows. A small change can escape detection. Try frame 113, where the original shot looks past the bench. Return to 38 and [mark the full frame](#mark-a-frame-for-the-team).
+4. **Direct the crew.** Prepare the question for Level Design, Blender Build, Camera and Playability. Ask which approach to the bench they would test. The check on the standing route covers the film path. Walk up to the bench from another direction too. Keep or dismiss the proposal. Keeping updates the whole set, including every frame and the walk. Earlier exports and rendered movies keep their versions.
+
+This exercise works locally without a model or Blender. The direction field recognizes a few precise instructions. Editing the field sends nothing. Compare uses the part, numeric offsets, turn, saved revision and view settings. The same placement submitted from [Blender](#bring-a-prop-back-from-blender) at the same version, angle, lighting and quality opens the same comparison. Restore the previous layout while the accepted version is current. No new database format is required.
+
 ### Bring a prop back from Blender
 
 Can a player still pass the bench if you turn it toward the window? Start with a fresh [linked Blender set](#build-a-linked-blender-set) from your current saved layout. Use an untouched copy for this exercise.
@@ -1621,7 +1632,7 @@ Schema 151 lets Studio reopen both width and placement comparisons. Back up the 
 
 ### Mark a frame for the team
 
-In a [width comparison](#compare-one-width-change) or a [placement comparison](#bring-a-prop-back-from-blender) choose **Film frame**, **Walk start**, **Saved angle** or **Plan**. In The Tide Room, try the entry and change the divider. Choose **Mark this view**. Tap to circle a detail or draw around an edge. Keyboard users can move on the picture with arrows, use Shift for bigger steps, and press Space to circle a point. The camera, split and decision controls wait until you save or cancel. **Undo stroke** removes just the last stroke.
+In a [width comparison](#compare-one-width-change) or a [placement comparison](#direct-a-move-in-the-shot) choose **Film frame**, **Walk start**, **Saved angle** or **Plan**. In The Tide Room, try the entry and change the divider. Choose **Mark this view**. Tap to circle a detail or draw around an edge. Keyboard users can move on the picture with arrows, use Shift for bigger steps, and press Space to circle a point. The camera, split and decision controls wait until you save or cancel. **Undo stroke** removes just the last stroke.
 
 1. Pick Framing, Player clearance, Light and readability, Detail and frame time, or Scale and placement. Add an optional private note. **Save marked view** records the view and strokes on this comparison. A retry of an identical drawing and note finds the existing mark. On a connection error, keep the page open to retry.
 2. **Saved drawings** returns to the exact angle or plan, highlight, divider and source revision. **Hide** removes the overlay. Changing views also hides it. The PNG download carries the picture, drawing, topic and view. Leave it private if the drawing or location is sensitive. It omits the note. If WebGL fails, the plan remains available. A camera drawing stays attached to its camera.

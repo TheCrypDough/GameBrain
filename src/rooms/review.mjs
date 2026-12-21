@@ -12,7 +12,7 @@ export function motion(source,job){
 }
 function movement(kind,source,job){
   const {distance,turn}=motion(source,job);
-  const change=[distance?distance+' m':'',turn?Math.abs(turn)+'° '+(turn>0?'left':'right'):''];
+  const change=[distance?distance+' m':'',Math.abs(turn)===180?'half turn':turn?Math.abs(turn)+'° '+(turn>0?'left':'right'):''];
   return kind+' placement · '+change.filter(Boolean).join(' · ');
 }
 

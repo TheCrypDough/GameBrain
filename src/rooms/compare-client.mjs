@@ -1,4 +1,5 @@
 import { world } from './world.mjs';
+import { closeup } from './closeup.mjs';
 import { mapView } from './map.mjs';
 import { local } from './geometry.mjs';
 import { findItem } from './plan.mjs';
@@ -61,31 +62,7 @@ function paint(){
   }
   markup.overlay();
 }
-// Find the first comparison split on the changed pixels, including a
-// placement near the edge of a held frame. Never move a creator's split.
-function splitOnEdit(){
-  const c=document.createElement('canvas');
-  c.width=192;c.height=108;
-  const read=c.getContext('2d',{willReadFrequently:true});
-  if(!read)return 50;
-  const [a,b]=scenes.map(entry=>{
-    read.drawImage(entry.canvas,0,0,c.width,c.height);
-    return read.getImageData(0,0,c.width,c.height).data;
-  });
-  const bins=new Uint16Array(c.width);
-  let count=0;
-  for(let i=0;i<a.length;i+=4){
-    const diff=Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2]);
-    if(diff>32){bins[i/4%c.width]++;count++;}
-  }
-  if(count<4)return 50;
-  let left=0;
-  for(let x=0;x<c.width;x++){
-    left+=bins[x];
-    if(left*2>=count)return Math.max(3,Math.min(97,Math.round((x+.5)*100/c.width)));
-  }
-  return 50;
-}
+const detail=closeup($,scenes);
 function draw(){
   pending=false;
   // One drawing surface preserves the map zoom, aspect and label scale
@@ -109,7 +86,7 @@ function draw(){
       if(!entry.engine)entry.engine=world(entry.canvas,plan,{...job,highlight:$('tint').checked?job.target:null});
       entry.engine.draw(pose,width,height);
     }
-    if(findEdit&&mode==='split')$('split').value=splitOnEdit();
+    detail(mode==='split',findEdit);
     findEdit=false;
     active=true;paint();markup.painted();
     root.dataset.rendered=mode;

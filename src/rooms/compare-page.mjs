@@ -79,6 +79,14 @@ export function comparisonContent({project,path,base,trial,marks=[]},e){
       <div class="rm-scene">
         <div class="rm-view"><canvas data-diff width="960" height="540" aria-label="${move?'Placement':'Width'} comparison"></canvas></div>
         ${drawing(project,path)}
+        <details data-closeup ${move?'open':''} hidden>
+          <summary>See the change up close</summary>
+          <div data-crops hidden>
+            <figure><canvas width="480" height="270" aria-label="Detail before"></canvas><figcaption>Before</figcaption></figure>
+            <figure><canvas width="480" height="270" aria-label="Detail after"></canvas><figcaption>After</figcaption></figure>
+          </div>
+          <p data-crop-note></p>
+        </details>
         <div class="rm-row rm-bar" data-divider>
           <span>Before</span><input data-split aria-label="Comparison split" type="range" min="0" max="100" value="50">
           <span>After</span>
@@ -99,7 +107,7 @@ export function comparisonContent({project,path,base,trial,marks=[]},e){
           <h2>${e(kind)} · ${move?'position and turn':'width only'}</h2>
           ${move?`<p>From · ${e(point(motion(source,job).before))}</p>
           <p>To · ${e(point(move))}</p>
-          <p>This uses the original furnishing. Mesh, materials and animation from the file stay out of the proposal.</p>`:''}
+          <p>Only the position and turn of the saved furnishing can change. Its shape and finish stay the same.</p>`:''}
           <p>${e(config)}</p><p>${e(before)}</p><p>${e(after)}</p><p>${e(check)}</p>
           <ul>${blockers.map(v=>`<li>${e(v)}</li>`).join('')}</ul>
         </div>
