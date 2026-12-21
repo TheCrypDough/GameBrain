@@ -1,5 +1,5 @@
 import { line,project } from './frame.mjs';
-import { gold,teal,ink,orange,path,target } from './plot.mjs';
+import { gold,teal,ink,orange,violet,path,target } from './plot.mjs';
 
 const clamp=(x,lo=0,hi=1)=>Math.min(hi,Math.max(lo,x));
 
@@ -22,7 +22,7 @@ export function pane(root,record,urls,{select,place,clear,active}){
     last=state;
     const {clientWidth:w,clientHeight:h}=canvas;
     if(!state||!w||!h)return;
-    const {pair,pairs,predictions,edges,end,step}=state;
+    const {pair,pairs,predictions,edges,end,step,boxes=[],outline=[],pending=[]}=state;
     const ratio=Math.min(2,window.devicePixelRatio||1);
     const width=Math.round(w*ratio),height=Math.round(width*report.height/report.width);
     if(canvas.width!==width||canvas.height!==height){
@@ -36,18 +36,23 @@ export function pane(root,record,urls,{select,place,clear,active}){
     el('zoom').textContent=zoom+'×';
     canvas.classList.toggle('sv-magnified',zoom>1);
     const fixed=here?Math.round(here.u*report.width)+', '+Math.round(here.v*report.height)+' px':'';
-    el('tip').textContent=message||fixed||(step===-1?'Camera position · Photo '+(index+1):step===3?'Tap where the wall meets the ground.':
+    el('tip').textContent=message||fixed||(step===4?'Furniture · '+pending.length+' of 3 points':step===-1?'Camera position · Photo '+(index+1):step===3?'Tap where the wall meets the ground.':
       predictions[step]?'Hollow ring · predicted position':'Tap the same detail in both views.');
     if(!image)return;
     const [sx,sy]=screen(0,0);
     ctx.drawImage(image,sx,sy,w*zoom,h*zoom);
     const other=pair?.find(m=>m&&m.index!==index);
     if(other)path(ctx,line(report,other,index).map(p=>screen(...p)),gold,1.5,[8,5]);
-    for(const edge of edges){
+    function guide(edge,color,width){
       const xy=edge.map(p=>project(report,p,index));
       if(xy.every(p=>p&&Math.max(Math.abs(p.u),Math.abs(p.v))<25))
-        path(ctx,xy.map(p=>screen(p.u,p.v)),orange,3);
+        path(ctx,xy.map(p=>screen(p.u,p.v)),color,width);
     }
+    for(const edge of edges)guide(edge,orange,3);
+    for(const edge of boxes)guide(edge,violet,1.5);
+    for(const edge of outline)guide(edge,gold,2.25);
+    for(const [i,m] of pending.entries())if(m.index===index)
+      target(ctx,screen(m.u,m.v),String(i+1),gold,8);
     for(const i of pairs.map((_,i)=>i).sort((a,b)=>Number(a===step)-Number(b===step))){
       const p=pairs[i].find(m=>m?.index===index);
       const point=p||(predictions[i]&&project(report,predictions[i],index));
@@ -106,7 +111,7 @@ export function pane(root,record,urls,{select,place,clear,active}){
     const k=e.shiftKey?5:1;
     const u=clamp((m?.u??x)+k*delta[0]/report.width),v=clamp((m?.v??y)+k*delta[1]/report.height);
     if(zoom>1)center(u,v);
-    place({index,u,v});
+    place({index,u,v},e.key!=='Enter');
   };
   new ResizeObserver(()=>draw()).observe(canvas);
   return {show,draw};

@@ -773,3 +773,7 @@ A separate, stationary square that a creator can put in a location before photog
 **Photo viewpoint**
 
 A recovered camera placed in the coordinate system of an existing floor. The image comparison levels the horizon. The camera can supply a revised film mark or a short move ending at player height. Both edits are drafts. The walk uses the floor and obstacles. The private image and check stay out of the portable plan.
+
+**Furniture trace**
+
+Two front corners and one point along a back edge, all at floor level. The floor turns these marks into a rectangular base. A chosen height makes the solid box that stops the player. The private layout keeps the marks with the floor. The geometry export carries the editable shape. An estimated camera height can set a rough scale for rehearsal. Joining models requires a measurement.

@@ -1,3 +1,4 @@
+import { range,bearing,local,projection } from '../rooms/geometry.mjs';
 import { cameraBasis } from '../splats/renderer.mjs';
 import { matchedBasis } from '../reconstruction/compare.mjs';
 
@@ -11,6 +12,8 @@ const degrees=x=>x*180/Math.PI;
 const unit=x=>Number.isFinite(x)&&x>=0&&x<=1;
 const valid=(x,exp)=>typeof x==='string'&&exp.test(x);
 const mismatch=()=>new Error('Choose a pinned, trained model with its original camera check.');
+
+export const objectKinds=['block','sofa','table','bench','cabinet','plant'];
 
 function mark(m){
   const {index,u,v}=m??{};
@@ -38,7 +41,22 @@ export function registration(data){
     if(!Array.isArray(edge)||edge.length!==2)throw new Error('Mark each end of the base of the wall.');
     return edge.map(mark);
   });
-  return {capture,digest,span,area,pairs:pairs.map(match),...(walls.length&&{edges:walls})};
+  const {previewHeight,footprints=[]}=data;
+  if(previewHeight!==undefined){
+    if(span!==null)throw Error('Use a measured distance or an estimated camera height.');
+    if(!Number.isFinite(previewHeight)||previewHeight<.4||previewHeight>5)
+      throw Error('Choose an estimated camera height from 0.4 to 5 m.');
+  }
+  if(!Array.isArray(footprints)||footprints.length>32)throw Error('Use up to 32 traced objects.');
+  const bases=footprints.map(item=>{
+    const {kind,height,marks}=item??{};
+    if(!objectKinds.includes(kind))throw Error('Choose a furniture type.');
+    if(!Number.isFinite(height)||height<.1||height>12)throw Error('Use a height from 0.1 to 12 m.');
+    if(!Array.isArray(marks)||marks.length!==3)throw Error('Mark two front corners and a point on the back edge.');
+    return {kind,height,marks:marks.map(mark)};
+  });
+  return {capture,digest,span,area,pairs:pairs.map(match),...(walls.length&&{edges:walls}),
+    ...(previewHeight!==undefined&&{previewHeight}),...(bases.length&&{footprints:bases})};
 }
 function camera(report,index){
   const p=report.poses.find(v=>v.index===index);
@@ -107,11 +125,35 @@ export function onGround(report,frame,m){
   const {eye,direction}=ray(report,mark(m));
   const slope=dot(frame.rows[1],direction);
   const t=dot(frame.rows[1],sub(frame.origin,eye))/slope;
-  if(!(slope<-.025&&t>0))throw new Error('Pick the base of the wall, below the horizon.');
+  if(!(slope<-.025&&t>0))throw new Error('Pick a point where the base touches the floor, below the horizon.');
   const {east,north}=toLocal(frame,along(eye,direction,t));
   if(Math.max(Math.abs(east),Math.abs(north))>500)throw new Error('Choose a closer detail within 500 m.');
   return [east,north];
 }
+// A floor image constrains the base. Its height remains a creator estimate.
+// Order the two front corners so positive local depth faces the back.
+export function footprint(report,frame,{kind,height,marks}){
+  let [a,b,c]=marks.map(m=>onGround(report,frame,m));
+  const width=range(a,b);
+  if(width<.1||width>100)throw Error('Mark a front edge between 10 cm and 100 m long.');
+  let [offset,depth]=projection({a,b},c);
+  if(Math.abs(depth)<.1||Math.abs(depth)>100)
+    throw Error('Choose a point on the opposite edge, at least 10 cm from the front.');
+  if(offset<-.1*width||offset>width*1.1)
+    throw Error('Choose a point on the back edge between the two sides.');
+  if(depth<0){[a,b]=[b,a];depth=-depth;}
+  const corners=[a,b,local({a,b},width,depth),local({a,b},0,depth)];
+  if(corners.flat().some(v=>!Number.isFinite(v)||Math.abs(v)>500))
+    throw Error('Keep the entire object within 500 m of A.');
+  return {kind,height,corners,width,depth,at:local({a,b},width/2,depth/2),angle:bearing(a,b)};
+}
+
+export function boxLines(frame,base){
+  const ground=base.corners.map(v=>fromGround(frame,v));
+  const top=ground.map(p=>along(p,frame.rows[1],base.height/frame.scale));
+  return ground.flatMap((p,i)=>[[p,ground[(i+1)%4]],[p,top[i]],[top[i],top[(i+1)%4]]]);
+}
+
 // Keep the measured eye and forward vector in the editable floor frame.
 // The level camera drops sensor roll. Rotate the optional reference image
 // around its centre by the difference between the two camera bases.
@@ -141,21 +183,34 @@ export function fit(record,input){
   const [a,b,c]=matches.map(m=>m.point);
   const base=sub(b,a),width=length(base);
   if(width<1e-5)throw new Error('Pick A and B farther apart.');
-  const scale=anchor.span===null?1:anchor.span/width;
-  if(options.baseline!==null&&Math.abs(scale-1)>.12)
-    throw new Error('A–B and the saved camera distance disagree by over 12%. Check the tape and both photos.');
   const east=normal(base),ac=sub(c,a);
-  const axis=cross(east,ac),depth=length(axis)*scale;
-  if(!(depth>=.25&&depth>=length(ac)*scale*.06&&scale>=.00001&&scale<=10000))
+  const axis=cross(east,ac),axisSize=length(axis);
+  if(!(axisSize>0&&axisSize>=length(ac)*.06))
     throw new Error('Choose C farther off the A–B line on the same flat surface.');
   const up=normal(axis).map(v=>axis[1]<0?-v:v);
   if(up[1]<.55)throw new Error('This looks like a wall. Choose three points on level ground.');
+  let scale=anchor.span===null?1:anchor.span/width;
+  if(anchor.previewHeight!==undefined){
+    if(options.baseline!==null)throw Error('The camera distance already sets scale. Clear the height estimate.');
+    // Use every registered camera, including those outside the short film route.
+    const heights=report.poses.map(v=>dot(sub(v.center,a),up)).sort((x,y)=>x-y);
+    const i=Math.floor(heights.length/2);
+    const middle=(heights[i]+heights[heights.length-1-i])/2;
+    if(!(middle>0))throw Error('Check the ground. The camera should be above it.');
+    scale=anchor.previewHeight/middle;
+  }
+  if(options.baseline!==null&&Math.abs(scale-1)>.12)
+    throw new Error('A–B and the saved camera distance disagree by over 12%. Check the tape and both photos.');
+  const depth=axisSize*scale;
+  if(!(depth>=.25&&scale>=.00001&&scale<=10000))
+    throw new Error('Choose C farther off the A–B line on the same flat surface.');
   const rows=[east,up,cross(east,up)];
   const frame={origin:a,rows,scale,depth,matches,span:width*scale,metric:anchor.span!==null||options.baseline!==null};
   const cameras=report.poses.map(p=>({index:p.index,...cameraOnFloor(frame,p,report.fov)}));
   if(cameras.some(p=>p.height<=.02))throw new Error('A camera falls below this floor. Check the three matches and the height of C.');
   const edges=(anchor.edges??[]).map(edge=>edge.map(m=>onGround(report,frame,m)));
-  return {...frame,cameras,edges,marks:matches.map(m=>toLocal(frame,m.point))};
+  const objects=(anchor.footprints??[]).map(v=>footprint(report,frame,v));
+  return {...frame,cameras,edges,objects,marks:matches.map(m=>toLocal(frame,m.point))};
 }
 
 // The viewer packs a centre and three oriented footprint axes into four

@@ -1863,3 +1863,152 @@ test('camera to player rehearses 48 frames, hits the walk start on the last fram
   assert.ok(await r('origin-warning').isHidden());
   assert.deepEqual(faults,[]);
 });
+
+function livingRoom(record){
+  const point=(index,x,d)=>({index,u:.5+(x+2-index)/d/2,v:.5+1.6/d*2/3});
+  return {...ground(record),span:null,previewHeight:1.55,footprints:[{kind:'sofa',height:.86,
+    marks:[point(2,-.8,3.5),point(2,.8,3.5),point(4,0,4.25)]}]};
+}
+
+test('estimated scale and traced furniture survive private recovery while the portable plan carries only the shape',async t=>{
+  const {home,dir,p,api,request,trained,record,rows,store,place}=await trainedFixture(t);
+  const input=livingRoom(record);
+  const post=anchor=>request(trained+'/floor',{anchor:JSON.stringify(anchor),checked:'yes',parent:''});
+  assert.equal((await post({...input,span:2})).status,400);
+  const pin=rows()[4];
+  store.library.unpin(p,pin.version);
+  assert.equal((await post(input)).status,409);
+  store.library.pin(p,pin.asset_id,pin.version);
+  assert.equal((await post(input)).status,200);
+  const saved=api.rooms.latest(p,place);
+  assert.equal(saved.plan.props[0].kind,'sofa');
+  assert.deepEqual(saved.plan.anchor,input);
+  const printed=api.rooms.shapes(p,saved.id);
+  assert.deepEqual(printed.props[0].at,saved.plan.props[0].at);
+  for(const k of ['footprints','previewHeight','anchor',record.capture,record.digest,pin.version])
+    assert.ok(!JSON.stringify(printed).includes(k));
+  const archive=join(dir,'chairs'),other=join(dir,'moved-room');
+  await backupStudio(home,archive);
+  await restoreStudioBackup(archive,other);
+  const reopened=openStudio(join(other,'studio.sqlite'));
+  try{assert.deepEqual(reopened.library.places.rooms.latest(p,place),saved);}
+  finally{reopened.close();}
+});
+
+test('mark a sofa across two photos, adjust it, preview the camera scale, save and reopen on a phone',
+ {skip:!chrome,timeout:95000},async t=>{
+  const app=await trainedFixture(t),{p,place,record,api}=app;
+  const {page,fit,faults}=await display(t,app);
+  const s=k=>page.locator('[data-survey] [data-'+k+']');
+  const r=k=>page.locator('[data-rooms] [data-'+k+']');
+  const anchor=livingRoom(record);
+  const data={...anchor,footprints:[],previewHeight:1.63};
+  const response=await app.request(app.trained+'/floor',{parent:'',checked:'yes',anchor:JSON.stringify(data)});
+  assert.equal(response.status,200);
+  const saved=api.rooms.latest(p,place);
+  const open=key=>page.goto(app.origin+app.trained+'/floor?from='+key);
+  await open(saved.id);
+  await s('preview').waitFor();
+  assert.ok(await s('fit-height').isChecked());
+  assert.equal(await s('eye').inputValue(),'1.63');
+  await s('span').fill('2.4');
+  assert.ok(await s('approx').isHidden());
+  await s('span').fill('');
+  assert.ok(!await s('fit-height').isChecked());
+  await s('fit-height').check();await s('eye').fill('1.55');
+  assert.match(await s('size').innerText(),/Estimated.*1.55/);
+  await s('confirm').check();await s('object').tap();
+  await s('kind').selectOption('sofa');
+  await s('height').fill('.86');
+  const touch=async(side,m)=>{
+    const canvas=s('image').nth(side),r=await canvas.boundingBox();
+    await canvas.tap({position:{x:m.u*r.width,y:m.v*r.height}});
+  };
+  for(const [side,value] of [2,4].entries()){
+    await s('camera').nth(side).selectOption(String(value));
+    await page.waitForFunction(i=>!document.querySelectorAll('[data-zoom]')[i].disabled,side);
+  }
+  const [a,b,c]=anchor.footprints[0].marks;
+  await touch(0,a);
+  assert.ok(!await s('confirm').isChecked());
+  await s('image').first().press('ArrowRight');
+  await s('image').first().press('ArrowLeft');
+  await touch(0,b);await touch(1,c);
+  await fit();
+  assert.match(await s('object-size').innerText(),/Sofa.*0.86/);
+  await s('height').fill('0');
+  assert.ok(await s('add-object').isDisabled());
+  await s('height').fill('.86');
+  await s('back-object').tap();
+  assert.ok(await s('add-object').isDisabled());
+  await s('confirm').check();
+  assert.ok(await s('save').isDisabled());
+  await s('mark').first().tap();
+  assert.match(await s('match').innerText(),/cancel/);
+  await touch(1,c);await s('add-object').tap();
+  assert.ok(!await s('confirm').isChecked());
+  assert.match(await s('solid-info').innerText(),/1 traced/);
+  await s('confirm').check();
+  await s('save').tap();
+  await r('plate').waitFor();
+  const v=api.rooms.latest(p,place);
+  assert.equal(v.revision,2);
+  assert.equal(v.plan.props[0].kind,'sofa');
+  assert.equal(v.plan.props[0].height,.86);
+  assert.ok(Math.abs(v.plan.props[0].width-1.55)<.08);
+  assert.equal(v.plan.anchor.previewHeight,1.55);
+  assert.match(await r('capture-info').innerText(),/Preview scale/);
+  await r('measure').tap();await s('preview').waitFor();
+  await s('object').tap();
+  assert.match(await s('object-list').innerText(),/Sofa/);
+  await s('object-list').selectOption('0');
+  assert.equal(await s('camera').first().inputValue(),'2');
+  assert.equal(await s('height').inputValue(),'0.86');
+  await s('height').fill('1.2');
+  await s('remove').tap();
+  assert.match(await s('object-list').innerText(),/0.86/);
+  await s('object-list').selectOption('0');
+  await s('height').fill('1.1');
+  await s('add-object').tap();
+  assert.match(await s('object-list').innerText(),/1.10/);
+  assert.equal(await s('object-list').locator('option').count(),2);
+  await s('object-list').selectOption('0');
+  await s('delete-object').tap();
+  assert.equal(await s('object-list').innerText(),'');
+  assert.equal(api.rooms.latest(p,place).plan.props.length,1);
+  await fit();assert.deepEqual(faults,[]);
+});
+
+test('a photographer can keep the lens for player height and film takeover while the default stays wide',
+ {skip:!chrome,timeout:48000},async t=>{
+  const app=await trainedFixture(t),{page,fit,faults}=await display(t,app);
+  const {request,trained,record,origin,p,place,api}=app;
+  const body={parent:'',anchor:JSON.stringify(ground(record)),checked:'yes',at:'p4'};
+  const {url,key}=await (await request(trained+'/floor',body)).json();
+  await page.goto(origin+url);
+  const r=k=>page.locator('[data-rooms] [data-'+k+']');
+  await r('plate').waitFor();
+  assert.ok(!await r('origin-lens').isChecked());
+  await r('origin-feet').tap();
+  assert.match(await r('origin-info').innerText(),/straight/);
+  await r('origin-lens').check();
+  assert.match(await r('origin-info').innerText(),/90°/);
+  await r('origin-lens').uncheck();
+  assert.match(await r('origin-info').innerText(),/straight/);
+  await r('origin-eye').tap();
+  await r('origin-lens').check();
+  await r('origin-film').locator('summary').tap();
+  await r('origin-landing').tap();
+  await r('seek').press('End');
+  await r('take').tap();
+  assert.match(await r('origin-info').innerText(),/90°/);
+  await fit();
+  assert.equal(api.rooms.latest(p,place).id,key);
+  await r('save').tap();await r('revision').filter({hasText:'v2'}).waitFor();
+  const {plan}=api.rooms.latest(p,place);
+  const [first,last]=plan.stops;
+  assert.equal(first.fov,90);assert.equal(last.fov,first.fov);
+  assert.equal(last.pitch,first.pitch);assert.equal(last.height,1.63);
+  assert.equal(plan.start.pitch,last.pitch);
+  assert.deepEqual(faults,[]);
+});
