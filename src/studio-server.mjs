@@ -329,7 +329,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'steam-review/client.mjs','steam-review/files.mjs','steam-review/form.mjs',
   ...['client','draft','frame','photo','plate','plot','passage','retakes','angle-client','span','span-client'].map(file=>'survey/'+file+'.mjs'),
   ...['client','compare','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
-  ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','kit-client','film-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
+  ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','kit-client','prop-client','prop-file','film-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...['client','align','map','renderer','radiance','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),

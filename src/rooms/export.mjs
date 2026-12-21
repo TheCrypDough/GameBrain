@@ -14,6 +14,7 @@ import { fit } from '../survey/frame.mjs';
 import { exportPlan,placement } from './transfer.mjs';
 import { gameDocuments } from './package.mjs';
 import { readSet } from './linked.mjs';
+import { stampProps } from './prop-source.mjs';
 
 const script=fileURLToPath(new URL('../blender/layout.py',import.meta.url));
 const changed=()=>new StudioError('The saved plan or photo model changed. Reopen the layout and check this version.',409);
@@ -99,7 +100,8 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       throw failed();
     }finally{finish();}
   }
-  async function native(documents,pin,recheck,raw,linked){
+  async function native(documents,pin,recheck,raw,tags){
+    const linked=!!tags;
     if(!writer)throw new StudioError('Configure Blender on this host, or download the engine kit alone.',409);
     await mkdir(scratchRoot,{recursive:true,mode:0o700});
     const scratch=await mkdtemp(join(scratchRoot,'layout-'));
@@ -107,6 +109,7 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
     try{
       for(const name of ['layout.glb','collision.glb','layout.json'])
         await writeFile(join(scratch,name),documents[name],options);
+      if(linked)await writeFile(join(scratch,'prop-tags.json'),JSON.stringify(tags),options);
       if(pin||raw){
         await writeFile(join(scratch,'CREDITS.txt'),documents['native/CREDITS.txt'],options);
         if(raw)await writeFile(join(scratch,'view.ply'),raw,options);
@@ -178,7 +181,7 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       if(raw)documents['native/view.ply']=raw;
       recheck();
       const linked=editor==='linked';
-      const version=linked||editor==='blender'?await native(documents,pin,recheck,raw,linked):null;
+      const version=linked||editor==='blender'?await native(documents,pin,recheck,raw,linked?stampProps(saved):null):null;
       Object.assign(documents,await gameDocuments(JSON.parse(documents['layout.json']),version,linked));
       for(const v of pins)await libraryFiles.verify(v);
       response.setHeader('Cache-Control','no-store');

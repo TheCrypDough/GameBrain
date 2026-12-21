@@ -925,3 +925,122 @@ test('plan the linked set with four specialists from a phone, reopen the correct
     assert.doesNotMatch(await q('set-note').textContent(),/v1/);
     await fit();assert.deepEqual(faults,[]);
 });
+
+test('bring a single placement into a film, check the shot and revert without sending the selected GLB',
+  {skip:!chrome,timeout:80000},async t=>{
+    const {origin,base,p,page,q,fit,store,faults,request}=await browser(t,true);
+    const {stampProps}=await import('../src/rooms/prop-source.mjs');
+    const {encodeGlbDocument}=await import('../src/glb-model.mjs');
+    const path=base+'/design/layout',rooms=store.library.places.rooms;
+    const src=rooms.save(p,'design','',JSON.stringify(observatory()));
+    const tag=stampProps(src)['bench-1'];
+    const node={mesh:0,name:'bench-1',rotation:[0,.1305262,0,.9914449],translation:[-2.7,0,-2.35],
+      extras:{gamebrain_part:'bench-1',gamebrain_set:tag,notes:'Artist notes stay private'}};
+    const file=(changes={})=>({name:'private-artist.glb',mimeType:'model/gltf-binary',
+      buffer:encodeGlbDocument({asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],meshes:[{}],
+        nodes:[{...node,...changes}],buffers:[{byteLength:22}]},Buffer.from('Private model geometry'))});
+    const posts=[];
+    page.on('request',r=>{if(r.method()==='POST')posts.push([new URL(r.url()).pathname,r.postData()]);});
+    await page.goto(origin+path);
+    await q('engine').locator('summary').tap();
+    await q('output').selectOption('linked');
+    await q('prop-open').tap();
+    await q('prop-file').setInputFiles(file({scale:[2,1,1]}));
+    await q('prop-result').filter({hasText:/original scale/}).waitFor();
+    assert.ok(await q('prop-compare').isDisabled());
+    await q('prop-file').setInputFiles(file());
+    await q('prop-result').filter({hasText:/bench-1/}).waitFor();
+    assert.equal(await q('prop-file').inputValue(),'');
+    await q('output').selectOption('kit');
+    await q('output').selectOption('linked');
+    assert.ok(await q('prop-compare').isDisabled());
+    await q('prop-file').setInputFiles(file());
+    await q('prop-result').filter({hasText:/bench-1/}).waitFor();
+    assert.equal(posts.length,0);
+    await q('prop-frame').fill('38');
+    await fit();
+    await q('prop-compare').tap();
+    await page.waitForURL('**/layout/change/*');
+    assert.equal(posts.length,1);
+    assert.equal(posts[0][0],path+'/change');
+    assert.doesNotMatch(decodeURIComponent(posts[0][1]),/notes|private-artist|geometry|glb|camera/i);
+    assert.ok(posts[0][1].length<1400);
+    const trial=page.locator('[data-compare]'),id=new URL(page.url()).pathname.split('/').pop();
+    await trial.locator('[data-current]').filter({hasText:/Frame 38 of 288/}).waitFor();
+    assert.equal(await trial.locator('[data-comparison-angle]').inputValue(),'film');
+    assert.match(await trial.locator('h1').innerText(),/placement.*0\.1803 m.*15°/);
+    const divider=Number(await trial.locator('[data-split]').inputValue());
+    assert.ok(divider>0&&divider<25,'find the edited bench on the left');
+    await trial.locator('[data-split]').fill('61');
+    await trial.locator('[data-frame-number]').fill('39');
+    await trial.locator('[data-current]').filter({hasText:/Frame 39 of 288/}).waitFor();
+    assert.equal(await trial.locator('[data-split]').inputValue(),'61');
+    await trial.locator('[data-frame-number]').fill('38');
+    assert.doesNotMatch(await trial.innerText(),/width|undefined|NaN|Artist notes/iu);
+    assert.equal(rooms.latest(p,'design').id,src.id);
+    const action=name=>trial.getByRole('button',{name,exact:true}).click();
+    await action('Before');await page.locator('[data-rendered="before"]').waitFor();
+    const before=await trial.locator('[data-diff]').screenshot();
+    await action('After');await page.locator('[data-rendered="after"]').waitFor();
+    const after=await trial.locator('[data-diff]').screenshot();
+    assert.ok(!after.equals(before));
+    await action('Plan');await page.locator('[data-rendered="plan"]').waitFor();
+    await fit();
+    const canvas='/studio/projects/'+p+'/canvas?studioWork=layout.'+id;
+    const draft=await (await request(canvas)).text();
+    assert.match(draft,/Review a prop placement/);
+    assert.doesNotMatch(draft,/private-artist|Artist notes/);
+    assert.ok(!draft.includes(tag));
+    await trial.locator('[name=checked]').check();await action('Keep as v2');
+    await trial.getByText('Kept as v2.').waitFor();
+    const next=rooms.latest(p,'design');
+    assert.deepEqual(next.plan.props[2].at,[-2.7,2.35]);assert.equal(next.plan.props[2].angle,105);
+    assert.deepEqual(next.plan.stops,src.plan.stops);
+    await trial.locator('[name=checked]').check();await action('Restore v1 as a new revision');
+    await trial.getByText('Reverted in a new revision.').waitFor();
+    assert.equal(rooms.latest(p,'design').sha256,src.sha256);
+    assert.deepEqual(faults,[]);
+  });
+
+test('upgrade an existing width review, keep a placement and restore the exact revision through a cold backup',async t=>{
+  const {stampProps}=await import('../src/rooms/prop-source.mjs');
+  const dir=await mkdtemp(join(tmpdir(),'gb-prop-upgrade-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:4}));
+  const home=await mkdtemp(join(dir,'studio-')),path=join(home,'studio.sqlite');
+  const store=openStudio(path);
+  const p=project(store,'film'),rooms=store.library.places.rooms,plan=observatory();
+  const initial=rooms.save(p,'design','',JSON.stringify(plan));
+  const look={time:'sunset',quality:'full',coast:true,focus:37};
+  const width=rooms.changes.propose(p,'design',initial.id,{...look,target:plan.props[2].id,width:1.6});
+  store.close();
+  const db=new DatabaseSync(path);
+  db.exec('PRAGMA user_version=150;');db.close();
+  let move;
+  const upgraded=openStudio(path);
+  try{
+    const changes=upgraded.library.places.rooms.changes;
+    assert.equal(changes.open(p,width).oldWidth,1.5);
+    move=changes.propose(p,'design',initial.id,{...look,fromBlender:{
+      name:'bench-1',stamp:stampProps(initial)['bench-1'],east:-2.7,north:2.35,turn:15}});
+    assert.deepEqual(changes.open(p,move).blockers,[]);
+    changes.decide(p,'design',move,'keep',true);
+  }finally{upgraded.close();}
+  const read=new DatabaseSync(path);
+  try{assert.equal(read.prepare('PRAGMA user_version').get().user_version,studioSchemaVersion);}
+  finally{read.close();}
+  const backup=join(dir,'snapshot'),target=join(dir,'restored');
+  await backupStudio(home,backup);
+  await restoreStudioBackup(backup,target);
+  const restored=openStudio(join(target,'studio.sqlite'));
+  try{
+    const changes=restored.library.places.rooms.changes;
+    assert.equal(changes.open(p,width).oldWidth,1.5);
+    const trial=changes.open(p,move);
+    assert.equal(trial.resultNumber,2);
+    assert.equal(trial.job.focus,37);
+    assert.deepEqual(trial.next.props[2].at,[-2.7,2.35]);
+    changes.decide(p,'design',move,'revert',true);
+    const record=restored.library.places.rooms.latest(p,'design');
+    assert.equal(record.revision,3);assert.equal(record.sha256,initial.sha256);
+  }finally{restored.close();}
+});

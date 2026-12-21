@@ -1,4 +1,4 @@
-import { summary } from './review.mjs';
+import { motion,summary } from './review.mjs';
 import { follow } from './navigation.mjs';
 import { subjects } from './mark.mjs';
 
@@ -50,7 +50,7 @@ function drawing(project,path){
         <button type="button" data-plate>Save marked PNG</button>
         <button type="button" data-unmark>Hide</button>
       </div>
-      <p>The draft uses the topic, screen area, view, widths and checks. The drawing and note stay private. A downloaded PNG shows the marked scene and omits your note.</p>
+      <p>The draft uses the topic, screen area, view, change and checks. The drawing and note stay private. A downloaded PNG shows the marked scene and omits your note.</p>
     </div>
     <p data-ink-status role="status"></p>
   </div>`;
@@ -59,13 +59,15 @@ function drawing(project,path){
 export function comparisonContent({project,path,base,trial,marks=[]},e){
   const {source,kind,job,next,blockers,id,from,to}=trial;
   const frames=follow(source.plan);
-  const [width,config,before,after,check]=summary(trial);
+  const move=job.placement;
+  const [title,config,before,after,check]=summary(trial);
+  const point=p=>'X '+Number(p.at[0].toFixed(4))+' m · Y '+Number(p.at[1].toFixed(4))+' m · '+Number(p.angle.toFixed(4))+'°';
   const detail={source:visible(source.plan),candidate:visible(next),job,marks,revision:source.revision};
   const issues=(name,report)=>`<h3>${name}</h3><p>${e(report.issues.join(' ')||'No local geometry warning.')}</p>`;
   return `<section class="rm" data-compare>
     <nav class="rm-row rm-top"><a href="${base}">← Layout &amp; walk</a>
       <span>Private comparison · v${source.revision}</span></nav>
-    <header class="rm-row rm-head"><h1>${e(width)}</h1>
+    <header class="rm-row rm-head"><h1>${e(title)}</h1>
       <div class="rm-row rm-mode" aria-label="Comparison view" role="group">
         <button type="button" data-show="split" aria-pressed="true">Split</button>
         <button type="button" data-show="before" aria-pressed="false">Before</button>
@@ -75,7 +77,7 @@ export function comparisonContent({project,path,base,trial,marks=[]},e){
     </header>
     <div class="rm-columns">
       <div class="rm-scene">
-        <div class="rm-view"><canvas data-diff width="960" height="540" aria-label="Width comparison"></canvas></div>
+        <div class="rm-view"><canvas data-diff width="960" height="540" aria-label="${move?'Placement':'Width'} comparison"></canvas></div>
         ${drawing(project,path)}
         <div class="rm-row rm-bar" data-divider>
           <span>Before</span><input data-split aria-label="Comparison split" type="range" min="0" max="100" value="50">
@@ -94,18 +96,22 @@ export function comparisonContent({project,path,base,trial,marks=[]},e){
       </div>
       <div class="rm-side">
         <div class="rm-proof">
-          <h2>${e(kind)} · width only</h2>
+          <h2>${e(kind)} · ${move?'position and turn':'width only'}</h2>
+          ${move?`<p>From · ${e(point(motion(source,job).before))}</p>
+          <p>To · ${e(point(move))}</p>
+          <p>This uses the original furnishing. Mesh, materials and animation from the file stay out of the proposal.</p>`:''}
           <p>${e(config)}</p><p>${e(before)}</p><p>${e(after)}</p><p>${e(check)}</p>
           <ul>${blockers.map(v=>`<li>${e(v)}</li>`).join('')}</ul>
         </div>
         ${verdict(path,trial,e)}
         <div class="rm-verdict">
-          <h2>Review both widths</h2>
-          <p>Ask Level Design, Unreal, Blender Camera and Performance QA. They get the category, widths, view settings and check results. You choose whether to send the draft.</p>
+          <h2>${move?'Review the placement':'Review both widths'}</h2>
+          <p>${move?'Ask Level Design, Blender Build, Camera and Playability about the distance and turn. Absolute positions and the file stay private.':
+           'Ask Level Design, Unreal, Blender Camera and Performance QA. They get the category, widths, view settings and check results.'} You choose whether to send the draft.</p>
           <a data-layout-crew href="/studio/projects/${project.id}/canvas?studioWork=layout.${id}">Prepare a crew question →</a>
         </div>
         <details><summary>What was checked?</summary>
-          <p>Compared every saved property except the selected width. Repeated starting, door, camera and standing checks. Checked wider furniture against adjacent solids. Real editor, device and accessibility tests are separate.</p>
+          <p>Compared every saved property except the selected ${move?'position and angle':'width'}. Repeated starting, door, camera and standing checks. Checked the furnishing against adjacent solids. Real editor, device and accessibility tests are separate.</p>
           ${issues('Before',from)}${issues('After',to)}
           <p>Keeping this authored change adds a revision. Reverting it creates another copy of the original, as long as the changed revision is still current.</p>
         </details>

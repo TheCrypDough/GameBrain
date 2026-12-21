@@ -87,7 +87,7 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
         const created=rooms.changes.propose(p,key,source,JSON.parse(job));
         return data({url:path+'/change/'+created});
       }catch(e){
-        if(e instanceof SyntaxError)return data({error:'Choose one width change.'},400);
+        if(e instanceof SyntaxError)return data({error:'Choose one layout change.'},400);
         if(!(e instanceof StudioError))throw e;
         return data({error:e.message},e.status);
       }

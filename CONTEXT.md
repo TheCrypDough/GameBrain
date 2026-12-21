@@ -757,3 +757,7 @@ An independent length compared with the original camera solution. The reference 
 **Linked Blender set**
 
 A private layout export with one assembly and independent Ground, Architecture and Props files. The assembly owns the camera. Artists get a reference track. The offline part list and sampled views describe the export. They do not follow later Blender edits. The optional scan stays out of artist files. A crew question points back to one saved layout, independent of whether a kit was exported.
+
+**Returned prop placement**
+
+One proposed floor position and turn for an existing furnishing. The linked set supplies a tag for that part and saved version. Studio uses its saved geometry and checks the camera, player route and overlaps. The selected file stays on the creator’s device. A decision can save a new plan. Only a fresh export carries that decision to the game and film files.

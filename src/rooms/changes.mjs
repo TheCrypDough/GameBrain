@@ -1,6 +1,7 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
-import { settings,compare,verifyWidth } from './correction.mjs';
+import { fromBlender } from './prop-source.mjs';
+import { settings,compare,verifyChange } from './correction.mjs';
 
 export const changeSchema=`
   CREATE TABLE IF NOT EXISTS layout_change(
@@ -41,7 +42,7 @@ export function changeBook(db,write,{latest,scope,commit}){
     if(digest(trial.next)!==row.expected||digest(source.plan)!==source.sha256)throw stale();
     const {choice,result,reverted,space}=row;
     const revision=result?latest(p,space,result):null;
-    if(revision)verifyWidth(source.plan,revision.plan,job);
+    if(revision)verifyChange(source.plan,revision.plan,job);
     return {id,source,head,space,choice,result,resultNumber:revision?.revision,reverted,job,...trial};
   }
   function propose(p,key,base,input){
@@ -50,10 +51,12 @@ export function changeBook(db,write,{latest,scope,commit}){
       if(!source||source.id!==base)throw stale();
       let job,trial;
       try{
-        job=settings(source.plan,input);
+        if(input?.placement!==undefined)throw new Error('Bring the original prop tag back with one placement.');
+        const request=input?.fromBlender!==undefined?fromBlender(source,input):input;
+        job=settings(source.plan,request);
         trial=compare(source.plan,job);
       }catch(e){
-        throw new StudioError(e instanceof TypeError?'Choose a valid width and view.':e.message);
+        throw new StudioError(e instanceof TypeError?'Choose a valid change and view.':e.message);
       }
       const raw=JSON.stringify(job);
       const prior=db.prepare('SELECT id FROM layout_change WHERE source=? AND job=?').get(base,raw);
@@ -84,7 +87,7 @@ export function changeBook(db,write,{latest,scope,commit}){
         if(head.id!==source.id)throw stale();
         if(blockers.length)throw new StudioError('Resolve the new route or overlap problem before keeping this change.',409);
         const record=commit(p,key,source.id,next);
-        verifyWidth(source.plan,record.plan,job);
+        verifyChange(source.plan,record.plan,job);
         applied=record.id;
       }
       db.prepare('INSERT INTO layout_decision VALUES(?,?,?,?)').run(id,op,applied,now());

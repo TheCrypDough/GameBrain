@@ -207,6 +207,16 @@ function kit(canBlend,canFilm){
       ${canBlend?'':'<p>Configure Blender on the Studio host to download this set. You can plan the work now.</p>'}
       <button type="button" data-set-ask>Draft a crew question</button>
       <p data-set-note role="status"></p>
+      <button type="button" data-prop-open aria-expanded="false" aria-controls="rm-prop-form">Bring back a prop</button>
+      <div data-prop-return id="rm-prop-form" hidden>
+        <p>In Props.blend, move one furnishing along the floor or turn it about Z in Object Mode. Keep its name, height and scale.</p>
+        <p>Export glTF 2.0 as GLB. Use Selected Objects, Custom Properties and +Y Up. Turn off animations.</p>
+        <label class="rm-choose-prop"><span data-prop-label>Choose a GLB</span><input type="file" data-prop-file disabled accept=".glb"></label>
+        <p>The file stays on this device. Compare sends the part tag and placement to your Studio host. Your existing model and finish stay in use.</p>
+        <output data-prop-result role="status"></output>
+        <label data-prop-angle>Film frame, optional<input type="number" data-prop-frame min="1" step="1" disabled placeholder="Auto"></label>
+        <button type="button" data-prop-compare disabled>Compare placement</button>
+      </div>
     </div>
     <div data-for-page hidden>
       <p>Watch and walk in a single HTML file with no sign-in. Hold a still to compare views. A plan works without 3D graphics.</p>
@@ -275,7 +285,7 @@ export function roomContent({site,project,path,back,state,changes,blocks=[],film
         <div data-inspector></div>
         <details data-tests>
           <summary>Compare one change · ${changes.length}</summary>
-          <p>Select a door, window or piece of furniture. Ask for one new width, compare the same view and consult your crew.</p>
+          <p>Select a door, window or piece of furniture. Try one new width or bring back a prop in Linked set. Compare the same view and consult your crew.</p>
           <div class="rm-history">${changes.map(v=>`<a href="${path}/change/${v.id}">v${v.revision} · ${e(v.target)} · ${e(({keep:'Kept',reject:'Dismissed',open:'Proposed',reverted:'Reverted'})[v.status])}</a>`).join('')}</div>
         </details>
         ${connect()}

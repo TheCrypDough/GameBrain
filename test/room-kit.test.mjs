@@ -138,22 +138,80 @@ import { blenderSceneWriter } from '../src/blender-scene.mjs';
 const godot=process.env.GAMEBRAIN_TEST_GODOT,blender=process.env.GAMEBRAIN_TEST_BLENDER;
 const run=promisify(execFile);
 
-async function prepare(t){
+async function prepare(t,plan=observatory()){
   const cwd=await mkdtemp(join(tmpdir(),'gb-layout-kit-'));
   t.after(()=>rm(cwd,{recursive:true,force:true,maxRetries:4}));
-  const data=kitFiles({plan:observatory(),quality:'full',time:'sunset'});
+  const data=kitFiles({plan,quality:'full',time:'sunset'});
   const files={...data,...await gameDocuments(JSON.parse(data['layout.json']))};
   for(const [name,bytes] of Object.entries(files))await writeFile(join(cwd,name),bytes);
   return cwd;
 }
 
-test('Godot plays 288 frames with lens changes, allows takeover, passes both doors and stops at the window', {skip:!godot},async t=>{
-  const cwd=await prepare(t);
-  const start=async args=>{
+function startGodot(cwd){
+  return async args=>{
     const {stdout,stderr}=await run(godot,['--headless','--path',cwd,...args],{cwd,windowsHide:true,timeout:60000,maxBuffer:1024*1024});
     assert.doesNotMatch(stdout+stderr,/ERROR:|SCRIPT ERROR|leaked at exit/u);
     return stdout;
   };
+}
+
+test('Godot respects the returned placement during the film, takeover and a walk up to the rotated bench',
+  {skip:!godot},async t=>{
+    const {stampProps,fromBlender}=await import('../src/rooms/prop-source.mjs');
+    const {compare}=await import('../src/rooms/correction.mjs');
+    const source={id:'test',sha256:'a'.repeat(64),plan:layout(observatory())};
+    const job=fromBlender(source,{fromBlender:{name:'bench-1',stamp:stampProps(source)['bench-1'],
+      east:-2.7,north:2.35,turn:15}});
+    const {next,blockers}=compare(source.plan,job);
+    assert.deepEqual(blockers,[]);
+    const cwd=await prepare(t,next),start=startGodot(cwd);
+    await start(['--import']);
+    await writeFile(join(cwd,'check-prop.gd'),`extends SceneTree
+
+func _initialize():
+    call_deferred("check_prop")
+
+func check_prop():
+    var game = load("res://layout.tscn").instantiate()
+    root.add_child(game)
+    game.set_physics_process(false)
+    await physics_frame
+    await physics_frame
+    var bench = game.find_child("bench-1", true, false)
+    var hit = game.get_node("Collision/proxy-prop-54")
+    var valid = game.get_node("Collision").get_child_count() == 67
+    valid = valid and bench.global_position.distance_to(Vector3(-2.7, 0, -2.35)) < 0.00001
+    valid = valid and hit.global_position.distance_to(Vector3(-2.7, .24, -2.35)) < 0.00001
+    game.show_film()
+    for i in range(288):
+        game.show_frame(i)
+        var p = game.data.film.frames[i]
+        valid = valid and game.eye.position.distance_to(game.vec(p.eye)) < 0.00001
+        valid = valid and absf(game.eye.fov-p.horizontalFov) < 0.00001
+    game.show_frame(37)
+    var eye = game.eye.position
+    game.take_over()
+    valid = valid and game.frame == -1 and eye == game.eye.position
+    game.restart()
+    var crossed = game.actor.move_and_collide(Vector3(0, 0, -12))
+    valid = valid and crossed == null and absf(game.actor.position.z + 7) < 0.0005
+    game.restart()
+    game.actor.position.z = -2.35
+    var wall = null
+    for step in range(140):
+        wall = game.actor.move_and_collide(Vector3(-.025, 0, 0))
+        if wall != null: break
+    var expected = -2.7 + (.25 + game.data.walker.radius) / sin(deg_to_rad(105.0))
+    valid = valid and wall != null and absf(game.actor.position.x - expected) < .002
+    print("Updated bench on real player route ", valid)
+    game.free()
+    quit(0 if valid else 1)
+`);
+    assert.match(await start(['--quit-after','140','--script','res://check-prop.gd']),/Updated bench on real player route true/u);
+  });
+
+test('Godot plays 288 frames with lens changes, allows takeover, passes both doors and stops at the window', {skip:!godot},async t=>{
+  const cwd=await prepare(t),start=startGodot(cwd);
   await start(['--import']);
   await writeFile(join(cwd,'check.gd'),`extends SceneTree
 
@@ -257,6 +315,9 @@ test('a linked Blender set moves as one folder, follows a prop edit and keeps th
   {skip:!blender,timeout:185000},async t=>{
     const cwd=await prepare(t),manifest=JSON.parse(await readFile(join(cwd,'layout.json')));
     const make=blenderSceneWriter(blender,fileURLToPath(new URL('../src/blender/layout.py',import.meta.url)));
+    const {stampProps,fromBlender}=await import('../src/rooms/prop-source.mjs');
+    const source={id:'the-private-layout-id',sha256:'b'.repeat(64),plan:layout(observatory())};
+    await writeFile(join(cwd,'prop-tags.json'),JSON.stringify(stampProps(source)));
     const stage=join(cwd,'Stage.blend'),version=await make(cwd,stage,[stage,'linked']);
     const {readSet}=await import('../src/rooms/linked.mjs');
     const docs=await readSet(cwd,manifest,version);
@@ -307,7 +368,7 @@ test('a linked Blender set moves as one folder, follows a prop edit and keeps th
       for(const path of [cwd,cwd.slice(-14),process.env.USERPROFILE,process.env.HOME].filter(v=>v&&v.length>4)){
         assert.ok(!data.includes(Buffer.from(path))&&!data.includes(Buffer.from(path.replaceAll('\\','/'))));
       }
-      assert.ok(!data.includes('The Tide Room'));
+      assert.ok(!data.includes('The Tide Room')&&!data.includes(source.id)&&!data.includes(source.sha256));
       await rename(join(cwd,file),join(dest,file));
     }
     const {stdout,stderr}=await run(blender,['--background','--factory-startup','--disable-autoexec',
@@ -317,7 +378,12 @@ test('a linked Blender set moves as one folder, follows a prop edit and keeps th
     assert.match(stdout,/Reopened 4 files and tracked the local edit/u);
     const single=await model(await readFile(join(dest,'only.glb')));
     assert.deepEqual(single.nodes.map(v=>v.name),['bench-1']);
-    align(single.nodes[0].translation,[-2.7,0,-2.25]);
+    align(single.nodes[0].translation,[-2.7,0,-2.35]);
+    const {placementFromGlb}=await import('../src/rooms/prop-file.mjs');
+    const back=await placementFromGlb(new Blob([await readFile(join(dest,'only.glb'))]));
+    const placement=fromBlender(source,{fromBlender:back});
+    assert.deepEqual(placement.placement,{at:[-2.7,2.35],angle:105});
+    assert.equal(placement.target,source.plan.props[2].id);
     for(const file of ['Stage.blend','Ground.blend','Architecture.blend','Props.blend']){
       assert.equal(hex(await readFile(join(dest,file)))===hex(docs['native/'+file]),file!=='Props.blend');
     }
