@@ -30,12 +30,32 @@ const scene=`[gd_scene load_steps=2 format=3]
 script = ExtResource("1_walk")
 `;
 
-function instructions({scan,checks,film,geometry,quality,light},version){
+function stageInstructions(stage,film){
+  const [east,up,south]=(film.frames[0]||film.start).eye;
+  const cm=[-south,east,up].map(n=>(n*100).toFixed(2)).join(', ');
+  return [
+    '## Load the shot in Unreal or a film tool','',
+    'Open Unreal/Stage/Walkthrough.usda for the set. Compare Unreal/Stage/Collision.usda in another viewport or level. Both reference Shot.usda. Keep the maps folder beside the layers. Work in a copy.',
+    '',
+    '1. Open Unreal/SetStudy.uproject in Unreal '+stage.target+'. It requests the USD Importer plugin in this study only. Start an empty level. There is no automatic import or prebuilt map.',
+    '2. Choose Window → Virtual Production → USD Stage. In that panel choose File → Open and select Walkthrough.usda. Keep the stage at the origin, scale 1. Put changes in a separate edit layer.',
+    '3. Select the USD Stage Actor. Open its Level Sequence in Details. Pilot the Walkthrough camera at frame 0. Check a doorway and the 16:9 frame. Inspect the camera and lens through frame '+stage.last+' at 24 fps. A single frame means no camera route was drawn.',
+    '4. Open Collision.usda separately. Each proxy names its owner on the parent and has a static triangle collision schema. Verify collision in the target before play. Check glass, doorways, furniture and the edge of the floor. There is no automatic floor beyond the slabs in USD.',
+    '5. Save a screenshot from the same frame of both layers with engine build and import settings. Use a separate level before importing assets into another project.',
+    '',
+    'Stage centimetres run north, west, up. In Unreal expect X north, Y east, Z up. First camera in Unreal centimetres ('+cm+'). Check conversion and scale in the target. The lens uses a 36 mm horizontal gate. Surface appearance, daylight, collision and the imported camera all need editor review.',
+    'The USD layers include a key and fill. The set can include glowing fixtures. Adjust exposure, surroundings and floor beyond the set in your editor. Any aligned photo model is separate. Follow its placement instructions below.',
+    'https://dev.epicgames.com/documentation/en-us/unreal-engine/usd-stage-editor-quick-start-in-unreal-engine',''
+  ];
+}
+
+function instructions({scan,checks,film,geometry,quality,light,stage},version){
   const lines=[
     '# Walkthrough · private working copy',
     '',
     'Keep this folder together. Physical layouts can identify a private place. Check permissions and credits before sharing.',
     '',
+    ...(stage?stageInstructions(stage,film):[]),
     '## Play',
     '',
     'Import project.godot into Godot 4, let import finish and press Play. Move with WASD, the arrows or the four controls. Drag to look and use R to reset.',

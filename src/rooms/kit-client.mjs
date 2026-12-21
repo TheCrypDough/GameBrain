@@ -20,24 +20,25 @@ export function delivery($,path,save,state){
       consent();
     }
     $('with-photo').hidden=!plan.anchor;
-    const page=output.value==='page';
-    $('for-kit').hidden=$('native').hidden=page;
+    const page=output.value==='page',stage=output.value==='usd';
+    $('for-kit').hidden=$('native').hidden=page||stage;
+    $('for-stage').hidden=!stage;
     $('for-page').hidden=!page;
     $('scan-tool').textContent=page?'The display data and credits will be inside the page.':
-      'Godot uses the geometry. Blender needs 5.3 for the splats.';
+      stage?'The PLY travels separately. Check placement before enabling a splat renderer.':'Godot uses the geometry. Blender needs 5.3 for the splats.';
     const label=name=>$(name).selectedOptions[0].textContent;
     $('kit-look').textContent=label('quality')+' · '+label('sun')+' · '+
       (frames.length?frames.length+' frames at 24 fps':'Start camera only')+(page?' · '+label('coast'):'');
     button.disabled=saving||exporting;
     const action=!saved||dirty?'Save & download ':'Download ';
-    button.textContent=exporting?'Preparing…':action+(page?'playable page':'engine kit');
+    button.textContent=exporting?'Preparing…':action+(page?'playable page':stage?'USD stage':'engine kit');
   }
   form.onsubmit=async e=>{
     e.preventDefault();
     if(exporting||state().saving)return;
     const {plan,saved,dirty}=state(),include=photo.checked;
-    const page=output.value==='page';
-    const editor=page?'page':$('blend')?.checked?'blender':'kit';
+    const page=output.value==='page',stage=output.value==='usd';
+    const editor=page||stage?output.value:$('blend')?.checked?'blender':'kit';
     const fields={quality:$('quality').value,time:$('sun').value,editor,scan:include?'include':'omit'};
     if(page)Object.assign(fields,{coast:$('coast').value,label:$('visit-label').value.trim()});
     if(include){
@@ -61,11 +62,11 @@ export function delivery($,path,save,state){
       if(!res.ok||!type.includes(page?'application/octet-stream':'application/zip'))throw new Error('Check your sign-in and try again.');
       const bytes=await res.blob();
       const url=URL.createObjectURL(bytes),a=document.createElement('a');
-      a.href=url;a.download=page?'walkthrough-v'+revision+'.html':'layout-v'+revision+'.zip';a.click();
+      a.href=url;a.download=page?'walkthrough-v'+revision+'.html':(stage?'stage-v':'layout-v')+revision+'.zip';a.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
       status.textContent='v'+revision+' · '+(bytes.size/1048576).toFixed(1)+' MiB · '+
         (include?'Includes the photo model. ':'Geometry only. ')+
-        (page?'Open the HTML in a browser.':'Unzip and open project.godot to play.');
+        (page?'Open the HTML in a browser.':stage?'Unzip and open Unreal/Stage/Walkthrough.usda. See README.md for Unreal.':'Unzip and open project.godot to play.');
     }catch(error){
       status.classList.add('rm-trouble');
       status.textContent=error instanceof TypeError?'The download stopped. Check your connection and try again.':error.message;

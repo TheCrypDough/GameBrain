@@ -165,5 +165,5 @@ export function layoutMesh(plan,quality,film){
   }
   report.objects=data.meshes.length;
   if(film)camera(doc,film);
-  return {report,glb:doc.finish()};
+  return {report,glb:doc.finish(),data};
 }

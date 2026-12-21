@@ -292,6 +292,19 @@ test('a creator can export the current view and light from the phone layout, wit
     assert.match(await q('kit-status').textContent(),/v1 .*Geometry only/);
     assert.equal(store.library.places.rooms.latest(p,'design').revision,1);
     assert.equal(await q('deliver').textContent(),'Download engine kit');
+    await q('output').selectOption('usd');
+    assert.ok(await q('for-stage').isVisible());
+    assert.ok(await q('native').isHidden());
+    assert.equal(await q('deliver').textContent(),'Download USD stage');
+    const stage=page.waitForEvent('download');
+    await q('deliver').tap();
+    const copy=await stage;
+    assert.equal(copy.suggestedFilename(),'stage-v1.zip');
+    const pack=await readFile(await copy.path());
+    for(const file of ['Unreal/SetStudy.uproject','Unreal/Stage/Shot.usda','Unreal/Stage/Collision.usda',
+      'Unreal/Stage/Walkthrough.usda','layout.glb','project.godot'])assert.ok(pack.includes(file));
+    assert.ok(!pack.includes('native/view.ply'));
+    assert.equal(store.library.places.rooms.latest(p,'design').revision,1);
     await fit();
     assert.deepEqual(faults,[]);
   });

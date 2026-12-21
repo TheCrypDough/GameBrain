@@ -22,7 +22,8 @@ async function build(data){
     const docs=await new Promise((resolve,reject)=>{
       timer=setTimeout(()=>reject(failed()),45000);
       worker.once('message',resolve);
-      worker.once('error',()=>reject(failed()));
+      worker.once('error',error=>reject(error.message==='Stage vertex limit'?
+        new StudioError('Use Lightweight or Blockout for a USD stage with up to 320,000 vertices. The binary engine kit can carry a larger scene.',409):failed()));
       worker.once('exit',()=>reject(failed()));
     });
     return Object.fromEntries(Object.entries(docs).map(([name,v])=>[name,Buffer.from(v.buffer,v.byteOffset,v.byteLength)]));
@@ -77,7 +78,7 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
     if(busy)throw new StudioError('One layout is exporting. Wait for it to finish and try again.',409);
     const {quality,time,source,digest,editor}=fields;
     if(!['blockout','fast','full'].includes(quality)||!['sunset','afternoon','blue'].includes(time)||
-      !['kit','blender','page'].includes(editor))throw new StudioError('Choose the scene, view and lighting again.');
+      !['kit','blender','page','usd'].includes(editor))throw new StudioError('Choose the scene, view and lighting again.');
     if(editor==='page'&&(!['sea','flat'].includes(fields.coast)||typeof fields.label!=='string')||
       editor!=='page'&&(fields.coast!==undefined||fields.label!==undefined))throw new StudioError('Check the walkthrough options.');
     const places=store.library.places;
@@ -112,7 +113,7 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
           'Content-Disposition':'attachment; filename="walkthrough-v'+saved.revision+'.html"','Cache-Control':'no-store'});
         return response.end(file);
       }
-      const documents=await build({plan,quality,time,scan});
+      const documents=await build({plan,quality,time,scan,stage:editor==='usd'});
       if(pin)documents['native/CREDITS.txt']=credit;
       recheck();
       const version=editor==='blender'?await native(documents,pin,recheck):null;
@@ -120,7 +121,7 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       if(pin)await libraryFiles.verify(pin);
       response.setHeader('Cache-Control','no-store');
       return await streamLibraryZip(response,libraryFiles,{
-        filename:'layout-v'+saved.revision+'.zip',timestamp:saved.created,documents,recheck,
+        filename:(editor==='usd'?'stage-v':'layout-v')+saved.revision+'.zip',timestamp:saved.created,documents,recheck,
         files:pin?[{version:pin,path:'native/view.ply'}]:[]
       });
     }catch(e){
