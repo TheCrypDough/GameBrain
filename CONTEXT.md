@@ -737,3 +737,7 @@ One private version of the creator’s store promise, content inventory, propose
 **Doorway match**
 
 A draft joining the retained sides of two level layouts at a shared opening. A keeps its coordinate system and the overlapping part of the wall. B supplies rotated and translated shapes. Both drawings must already agree on scale. One straight camera move doubles as a standing clearance test. The combined estimate has no authority to change either source revision.
+
+**Paired photo model**
+
+A doorway match can optionally align two individually scaled, trained captures. The private draft references the exact source layout revisions, door positions in their lists and retained sides. Studio derives the transform from those sources and rebuilds one view on demand. Only a separately approved export with both credits carries the combined appearance. Removing a source pin blocks a new combined view or export. A copy already exported is independent.
