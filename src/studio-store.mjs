@@ -27,6 +27,7 @@ import { createMotionStudio,motionSchema } from './motion/store.mjs';
 import { shotReviewSchema } from './shot-review/store.mjs';
 import { auditions,auditionSchema } from './auditions/store.mjs';
 import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
+import { scoutFilms,scoutFilmSchema } from './scout/films.mjs';
 import { scouts,scoutSchema } from './scout/store.mjs';
 import { streetMovies,streetFilmSchema } from './street/movie-store.mjs';
 import { streetKitSchema } from './street/library.mjs';
@@ -302,7 +303,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 135;
+export const studioSchemaVersion = 136;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -473,6 +474,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 132) db.exec(streetKitSchema);
       if (version <= 133) db.exec(streetFilmSchema);
       if (version <= 134) db.exec(scoutSchema);
+      if (version <= 135) db.exec(scoutFilmSchema);
     });
   } catch (error) {
     db.close();
@@ -758,6 +760,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const library = createLibraryStore(db, write, project, revision, artDirection);
   const reviewRounds=rounds(db,write,{project,workbench,comparisons,library});
   const streets=streetSets(db,write,project,insertRevision);
+  const locations=scouts(db,write,project,library);
   const storyLab=createStoryLab(db,write,project,storyBible,storyboards,library);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
@@ -1260,7 +1263,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     studioIdea,
     production,
     streets,
-    scouts:scouts(db,write,project,library),
+    scouts:locations,
+    scoutFilms:scoutFilms(db,write,locations,library),
     streetMovies:streetMovies(db,write,streets,storyboards,library),
     harbor:harborWorlds(db,write,project,insertRevision),
     pairIdea(projectId, { briefId, direction }) {

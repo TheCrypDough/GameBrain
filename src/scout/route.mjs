@@ -1,10 +1,11 @@
+import { produce } from './produce.mjs';
 import { randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
 import { encodeScene, loadScene, sources } from './scene.mjs';
 import { fps, poseAt, worldPoint } from './plan.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const scoutRoute=new RegExp(`^/studio/projects/(${uid})/scout(?:/(geometry|${uid})(?:/(edit|path[.]json))?)?$`);
+export const scoutRoute=new RegExp(`^/studio/projects/(${uid})/scout(?:/(geometry|${uid})(?:/(edit|path[.]json|render|progress|inside[.]html))?)?$`);
 const keys=['id','latest','from','key','stamp','plan','permissions'];
 const busy=new WeakMap();
 
@@ -49,6 +50,8 @@ export async function serveScout([,p,id,op],tools) {
       if(--active.readers===0)busy.delete(store);
     }
   }
+  if(id!=='geometry'&&['render','progress','inside.html'].includes(op))
+    return produce({p,id,op,withScene,json,base},tools);
   if(request.method==='GET') {
     if(id==='geometry') {
       if(op)throw new StudioError('Choose a location.',404);
@@ -67,9 +70,10 @@ export async function serveScout([,p,id,op],tools) {
     if (!places.some(o=>o.key===key))places.push({key,title:input.citySource?.city.title??input.tiles[0].terrain.title});
     const photos=scouts.choices(p,take);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-      "; script-src 'self'; style-src-attr 'none'; img-src 'self'; connect-src 'self'");
+      "; script-src 'self'; style-src-attr 'none'; img-src 'self'; media-src 'self'; connect-src 'self'");
     return page(response,render({base,project,take,key,places,photos,stamp:input.digest,versions:scouts.list(p),
-      edit:!take||op==='edit',next:randomUUID()}));
+      movie:take&&op!=='edit'&&!take.report.blocked?store.scoutFilms.open(p,id,take.digest):null,
+      canFilm:!!(tools.filmPrinter?.ready&&libraryFiles),edit:!take||op==='edit',next:randomUUID()}));
   }
   if(request.method==='POST'&&!id){
     const fields=await formData(request,64*1024,keys);

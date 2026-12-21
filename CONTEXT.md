@@ -665,3 +665,7 @@ A local 288-frame movie of one saved street. The route, camera moves and score f
 ### Location scout
 
 One saved route through a practice town or pinned landscape for both camera and player. A stop is a ground mark with eye height, framing and travel time. A private comparison belongs to the exact view. A clear 24 fps camera sample says nothing about a player's path through that point. The pinned models drive placement. An external panorama stays outside Studio.
+
+### Walkable shot
+
+One recorded scout move with a temporary transfer of control. The viewer pauses a frame, takes the ground camera to explore and returns to the same frame. Both the offline player and the Studio recording come from the exact saved camera path. The recording contains the film and score. Only the player gives control.

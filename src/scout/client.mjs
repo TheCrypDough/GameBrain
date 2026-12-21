@@ -1,9 +1,12 @@
+import { decodeScene } from './unpack.mjs';
+import { filmControls } from '../film-print/controls.mjs';
 import { groundField } from './field.mjs';
 import { mark, route, measure, streetLink, worldPoint, sitePoint } from './plan.mjs';
 import { navigatorView } from './player.mjs';
 
 const root=document.querySelector('[data-scout]');
 const by=k=>root.querySelector('[data-'+k+']');
+filmControls(root,'Check the local renderer, the source pins and the duration. Reopen this version to see if the host finished.');
 const info=JSON.parse(root.dataset.info);
 const {edit,photos}=info;
 const number=k=>root.querySelector('[data-num="'+k+'"]');
@@ -192,14 +195,7 @@ async function start() {
   const query=new URLSearchParams({site:info.key,stamp:info.stamp});
   const response=await fetch(info.base+'/geometry?'+query,{cache:'no-store'});
   if(!response.ok)throw new Error('Scene unavailable');
-  const data=await response.json();
-  for (const key of ['terrain','city','street']) {
-    const raw=atob(data[key]);
-    const bytes=new Uint8Array(raw.length);
-    for(let i=0;i<bytes.length;i++)bytes[i]=raw.charCodeAt(i);
-    data[key]=new Float32Array(bytes.buffer);
-  }
-  open(data);
+  open(decodeScene(await response.json()));
 }
 start().catch(()=>{
   by('mode').textContent='Preview unavailable';
