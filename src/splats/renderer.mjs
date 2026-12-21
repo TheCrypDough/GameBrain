@@ -86,7 +86,36 @@ export function radiusLimit(data,order,{eye,forward:f,right:r,up:u},width,height
   return ceiling;
 }
 
-const vertex=`#version 300 es
+// Real spherical harmonics, camera to splat, in the input file's frame.
+// One RGB texel per coefficient. Degree zero already includes the 0.5 bias.
+const directional=`
+uniform sampler2D colors;
+uniform int degree;
+uniform mat3 toSource;
+vec3 term(int k) {
+  return texelFetch(colors,ivec2(k&1023,k>>10),0).rgb;
+}
+vec3 shade(vec3 delta,vec3 fallback) {
+  if(degree==0)return fallback;
+  int n=degree+1;
+  int i=int(idx)*n*n;
+  vec3 dir=normalize(toSource*delta);
+  float x=dir.x,y=dir.y,z=dir.z;
+  vec3 color=term(i)+.488602512*(z*term(i+2)-y*term(i+1)-x*term(i+3));
+  if(degree==1)return color;
+  float xx=x*x,yy=y*y,zz=z*z;
+  color+=1.09254843*(x*y*term(i+4)-y*z*term(i+5)-x*z*term(i+7))+
+    .315391565*(2.*zz-xx-yy)*term(i+6)+.546274215*(xx-yy)*term(i+8);
+  if(degree==2)return color;
+  color+=2.890611443*x*y*z*term(i+10)+1.445305721*z*(xx-yy)*term(i+14)
+    +.373176333*z*(2.*zz-3.*(xx+yy))*term(i+12)
+    -.59004359*(y*(3.*xx-yy)*term(i+9)+x*(xx-3.*yy)*term(i+15))
+    -.457045799*(4.*zz-xx-yy)*(y*term(i+11)+x*term(i+13));
+  return color;
+}
+`;
+// Keep earlier camera approvals on the exact original shading path.
+const vertex=version=>`#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D source;
@@ -96,7 +125,7 @@ uniform float focal, budget, exposure, adaptive;
 layout(location=0) in uint idx;
 flat out vec4 ink;
 out vec2 uv;
-void main() {
+${version===3?directional:''}void main() {
   ivec2 pos=ivec2(int(idx&255u)*4,int(idx>>8u));
   vec4 p=texelFetch(source,pos,0);
   vec3 delta=p.xyz-eye;
@@ -127,7 +156,7 @@ void main() {
   uv=vec2((gl_VertexID&1)*2-1,(gl_VertexID&2)-1)*3.;
   vec2 offset=mat2(mainAxis,vec2(-mainAxis.y,mainAxis.x))*(uv*radii/3.);
   gl_Position=vec4(2.*(slope*focal+offset)/resolution,0.,1.);
-  ink=vec4(vec3(a.w,b.w,c.w)*exposure,p.w*weight);
+  ink=vec4(${version===3?'shade(delta,vec3(a.w,b.w,c.w))':'vec3(a.w,b.w,c.w)'}*exposure,p.w*weight);
 }`;
 const fragment=`#version 300 es
 precision highp float;
@@ -142,11 +171,11 @@ void main(){
 
 const unavailable='The capture needs WebGL 2. Try another browser or machine, or use the overhead map to plan your path.';
 export function viewer(canvas,version=2) {
-  if(![1,2].includes(version))throw new Error('Open this camera pass in a matching Studio version.');
+  if(![1,2,3].includes(version))throw new Error('Open this camera pass in a matching Studio version.');
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:true});
   if(!gl)throw new Error(unavailable);
   const program=gl.createProgram();
-  for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+  for(const [type,source] of [[gl.VERTEX_SHADER,vertex(version)],[gl.FRAGMENT_SHADER,fragment]]){
     const shader=gl.createShader(type);
     gl.shaderSource(shader,source);
     gl.compileShader(shader);
@@ -161,17 +190,38 @@ export function viewer(canvas,version=2) {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
   gl.clearColor(.018,.026,.06,1);
-  const texture=gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D,texture);
-  for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])
-    gl.texParameteri(gl.TEXTURE_2D,param,gl.NEAREST);
+  function create(index,name){
+    const handle=gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0+index);
+    gl.bindTexture(gl.TEXTURE_2D,handle);
+    for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])
+      gl.texParameteri(gl.TEXTURE_2D,param,gl.NEAREST);
+    gl.uniform1i(uniform(name),index);
+    return handle;
+  }
+  const texture=create(0,'source');
+  const colors=version===3?create(1,'colors'):null;
   const buffer=gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribIPointer(0,1,gl.UNSIGNED_INT,0,0);
   gl.vertexAttribDivisor(0,1);
   let sort,points;
-  function use(data) {
+  function use(data,light=null) {
+    if(light&&(!colors||![1,2,3].includes(light.degree)||light.axes?.length!==9||
+        light.values?.length!==data.length/16*3*(light.degree+1)**2))throw new Error(unavailable);
+    if(colors){
+      gl.activeTexture(gl.TEXTURE1);
+      gl.uniform1i(uniform('degree'),light?.degree??0);
+      gl.uniformMatrix3fv(uniform('toSource'),false,light?.axes??[1,0,0,0,1,0,0,0,1]);
+      if(light){
+        const h=Math.ceil(light.values.length/3072);
+        const packed=new Float32Array(3072*h);
+        packed.set(light.values);
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB32F,1024,h,0,gl.RGB,gl.FLOAT,packed);
+      }else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB32F,1,1,0,gl.RGB,gl.FLOAT,new Float32Array(3));
+    }
+    gl.activeTexture(gl.TEXTURE0);
     const rows=Math.ceil(data.length/4096);
     const padded=new Float32Array(4096*rows);
     padded.set(data);
@@ -191,7 +241,7 @@ export function viewer(canvas,version=2) {
     const focal=width/(2*Math.tan(pose.fov*rad/2));
     gl.uniform1f(uniform('focal'),focal);
     gl.uniform1f(uniform('exposure'),2**(pose.exposure??0));
-    gl.uniform1f(uniform('adaptive'),version===2?1:0);
+    gl.uniform1f(uniform('adaptive'),version>=2?1:0);
     gl.uniform1f(uniform('budget'),version===1?
       Math.min(width*.5,Math.max(10,Math.sqrt(46*width*height/(order.length||1)))):
       radiusLimit(points,order,basis,width,height,focal));
@@ -202,5 +252,6 @@ export function viewer(canvas,version=2) {
     gl.deleteBuffer(buffer);
     gl.deleteProgram(program);
     gl.deleteTexture(texture);
+    if(colors)gl.deleteTexture(colors);
   }};
 }

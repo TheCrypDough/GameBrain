@@ -1,4 +1,5 @@
 import { aligned,defaults } from '../splats/align.mjs';
+import { lighting,receive } from '../splats/radiance.mjs';
 import { viewer } from '../splats/renderer.mjs';
 import { fit,placeSplats } from './frame.mjs';
 
@@ -23,12 +24,10 @@ export function plate($,path,refresh){
       const res=await fetch(link+'/basis.json',options);
       if(!res.ok)throw new Error();
       const source=await res.json(),local=fit(source,anchor);
-      const file=await fetch(source.points,options);
-      if(!file.ok||file.headers.get('content-type')!=='application/octet-stream')throw new Error();
-      const raw=new Float32Array(await file.arrayBuffer());
+      const file=await receive(await fetch(source.points+'&color=sh',options));
       if(controller!==job)return;
-      const data=placeSplats(aligned(raw,defaults),local);
-      frame=local;photo=viewer(canvas);photo.use(data);
+      const data=placeSplats(aligned(file.points,defaults),local);
+      frame=local;photo=viewer(canvas,file.degree?3:2);photo.use(data,lighting(file,defaults,local.rows));
       job=null;refresh();
     }catch{if(controller===job)fail();}
   }

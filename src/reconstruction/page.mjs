@@ -106,7 +106,7 @@ function details(view,e){
       <div>
         <canvas data-map width="690" height="380" aria-label="Camera positions from above. The selected camera is gold."></canvas>
         <p data-view-label></p>
-        <p><b>${nice(r.view.count)}</b> ${training?'Gaussians · '+nice(training.steps)+' training steps':'triangulated points · sparse preview'}<br>
+        <p><b>${nice(r.view.count)}</b> ${training?'Gaussians · '+nice(training.steps)+' training steps'+(training.degree?' · SH degree '+training.degree:''):'triangulated points · sparse preview'}<br>
           ${report.fov.toFixed(1)}° ${options.fov==null?'estimated':'supplied'} lens · ${report.error.toFixed(2)} px mean projection error<br>
           ${options.baseline===null?'Preview scale · no measured distance':options.baseline+' m supplied between end cameras'} · Estimated up</p>
         <p>${omitted.length?`<strong>Missing photos ${omitted.map(i=>i+1).join(', ')}.</strong> Add closer views between these positions and the nearest match.`:
@@ -119,7 +119,7 @@ function details(view,e){
     </div>
     ${!source?`<p><a href="/studio/library/assets/${pin.asset_id}#version-${capture}">Pin the model again</a> to compare views.</p>`:''}
     ${!training?`<div class="rc-more"><h3>Train a Gaussian splat</h3>
-      <p>Use the matched cameras and photos on the Studio GPU. A draft is quicker. Fine detail spends more time resolving small features. Reflections and unseen areas can still break up.</p>
+      <p>Use the matched cameras and photos on the Studio GPU. Draft is quickest. Fine detail spends more time resolving small features. View-dependent color trains for longer and uses more graphics memory to capture changes across angles. Reflections and unseen areas can still break up.</p>
       ${siblings.map(s=>`<a href="${path}/${s.capture}">Open saved ${grade(s.kind).toLowerCase()} →</a>`).join(' ')}
       ${!urls.every(Boolean)?'<p>Pin the original photos again to train.</p>':''}
       <form data-job data-train action="${exact}/train">

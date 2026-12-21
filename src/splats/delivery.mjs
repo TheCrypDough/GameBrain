@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { StudioError } from '../studio-fields.mjs';
+import { lighting } from './radiance.mjs';
 import { aligned } from './align.mjs';
 import { cameraPlan,preview } from './plan.mjs';
 import { mixChoice,scorePass } from './music.mjs';
@@ -25,8 +26,12 @@ export function picture(take,model,choice) {
   if(model.count!==report.count||model.points.length/14!==report.sampled||data.length/16!==report.visible||
     model.directional!==report.directional||stamp([size,center])!==stamp([report.size,report.center]))throw changed();
   // Only aligned, filtered numbers and lens poses enter the offline browser.
+  if(take.renderer===3&&!model.degree)throw changed();
+  const light=take.renderer===3?lighting(model,take.plan.scale):null;
   const plan={version:take.renderer??1,fps:24,branch:'splat',frames:path.images.length,images:path.images,
-    data:Buffer.from(data.buffer,data.byteOffset,data.byteLength).toString('base64')};
+    data:Buffer.from(data.buffer,data.byteOffset,data.byteLength).toString('base64'),
+    ...(light&&{light:{degree:light.degree,axes:light.axes,
+      values:Buffer.from(light.values.buffer,light.values.byteOffset,light.values.byteLength).toString('base64')}})};
   authorized.set(plan,{stamp:stamp(plan),digest:take.digest,review:choice.review,mix,audio:digest,pcm:score.pcm});
   return plan;
 }

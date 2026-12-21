@@ -14,7 +14,8 @@ const script=fileURLToPath(new URL('./solve.py',import.meta.url));
 export const setupHelp='On the Studio host, run npm run setup:reconstruction and restart Studio.';
 export const presets={
   draft:{title:'Draft',steps:1800,resolution:720,limit:105000},
-  detail:{title:'Fine detail',steps:6000,resolution:1080,limit:116000}
+  detail:{title:'Fine detail',steps:6000,resolution:1080,limit:116000},
+  reflective:{title:'View-dependent color',steps:9000,resolution:1280,limit:118000,degree:2}
 };
 const inputErrors={
   3:'Use a still JPEG, PNG or WebP from 128 pixels to 24 megapixels and up to 3:1.',
@@ -94,14 +95,14 @@ async function job(tools,dir,{kind,options,report,points,image,signal}){
     const data=await bounded(join(dir,'points.dat'),report.retained*15);
     return {report,ply:sparseCapture(data,report)};
   }
-  const {steps,resolution,limit}=presets[kind];
+  const {steps,resolution,limit,degree=0}=presets[kind];
   const dest=join(dir,'output');
   await mkdir(dest);
-  await run(tools.brush,[join(dir,'source'),'--total-steps',String(steps),'--sh-degree','0',
-    '--max-resolution',String(resolution),'--max-splats',String(limit),'--refine-every','55',
-    '--growth-stop-iter',String(Math.floor(steps*.82)),'--export-every',String(steps),
+  await run(tools.brush,[join(dir,'source'),'--total-steps',String(steps),'--sh-degree',String(degree),
+    '--max-resolution',String(resolution),'--max-splats',String(limit),'--refine-every',degree?'45':'55',
+    '--growth-stop-iter',String(degree?7300:Math.floor(steps*.82)),'--export-every',String(steps),
     '--export-path',dest,'--export-name','scene.ply','--seed','15'],dest,env,signal,true);
-  const ply=await bounded(join(dest,'scene.ply'),12*1024*1024).catch(()=>{throw new ReconstructionError(missing);});
+  const ply=await bounded(join(dest,'scene.ply'),(degree?22:12)*1024*1024).catch(()=>{throw new ReconstructionError(missing);});
   return {report,ply};
 }
 

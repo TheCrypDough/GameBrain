@@ -64,10 +64,12 @@ export function captures(db,write,project) {
     return write(()=>{
       const {pin}=source(p,key,stamp);
       if(pin&&fields.permissions!=='yes')throw new StudioError('Confirm the rights for private use of this capture.');
-      const record=JSON.stringify({key,stamp,plan,report,renderer:2});
+      const renderer=model.degree?3:2;
+      const record=JSON.stringify({key,stamp,plan,report,renderer});
       const existing=db.prepare('SELECT * FROM splat_walk WHERE id=?').get(id);
       if(existing){
-        if(existing.project_id!==p||![record,JSON.stringify({key,stamp,plan,report})].includes(existing.record)||(existing.parent??'')!==from)throw stale();
+        const versions=[record,JSON.stringify({key,stamp,plan,report,renderer:2}),JSON.stringify({key,stamp,plan,report})];
+        if(existing.project_id!==p||!versions.includes(existing.record)||(existing.parent??'')!==from)throw stale();
         return open(p,id);
       }
       const last=list(p)[0];
