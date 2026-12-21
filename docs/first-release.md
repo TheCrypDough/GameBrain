@@ -50,6 +50,8 @@ A choice between two cuts belongs to that pair. If you want it to influence late
 4. Give the decision a title, choose **Accepted** or **Rejected**, then explain the direction and why. For example, accept “Let the box answer the knock on the flash” because “The player should know which action made it light up.” Only enter text suitable for the crew. **Record decision** saves these fields without starting a mission or releasing anything.
 5. **Original edit review** in the history returns to that pair. You can revise the decision there or ask the Editor or Sound Effects Designer how to test it. New lead reviews and specialist work can use up to eight recent current decisions. A blind recording review omits them. Earlier missions keep the decisions they started with.
 
+Open **How do I check the gap?** on a recent, accepted frame delay. Ask the Editor or Sound Effects Designer “Give me the approved frame count and one quick check.” For a single short rule, the specialist can pick a method and Studio repeats the direction you wrote. For a target frame, give the start too. Seven frames after edit frame 44 gives frame 51. To check the actual edit, subtract the first visible flash frame from the start of the chime in the waveform. Read both on the same timeline without moving either clip.
+
 Schema 158 adds an optional source frame and a link from the decision to the review. It leaves existing feedback private. Save a [Studio backup](#verified-studio-backup-and-restore) before upgrading. Return to the previous build using its stopped, pre-upgrade backup and matching media. [Recording and decision tests](../test/edit-recordings.test.mjs)
 
 ### Ask the crew about a specific edit
