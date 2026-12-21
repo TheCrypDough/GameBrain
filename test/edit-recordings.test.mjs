@@ -1253,8 +1253,15 @@ test('a title started before the first recording can be placed once the picture 
     const ctx=await serverFor(t,await sources(t)),{origin,home,main}=ctx;
     const {ui,by,errors}=await openBrowser(t,ctx);
     await ui.goto(origin+home);
-    await by('[data-labels] summary').click();
-    await by('[data-label-name]').fill('Bell Hill');
+    await by('[data-recording-editor]').waitFor();
+    // Opening and typing can complete before the asynchronous toggle event.
+    await by('[data-labels]').evaluate(panel=>{
+      panel.open=true;
+      const name=panel.querySelector('[data-label-name]');
+      name.value='Bell Hill';name.dispatchEvent(new Event('input'));
+    });
+    assert.equal(await by('[data-label-from]').inputValue(),'0');
+    assert.equal(await by('[data-label-to]').inputValue(),'72');
     assert.ok(await by('[name=main]').isEnabled());
     await by('[name=main]').selectOption(main);
     await by('[data-label-apply]').click();

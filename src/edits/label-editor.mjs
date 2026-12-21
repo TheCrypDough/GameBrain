@@ -129,7 +129,11 @@ export function labelEditor(panel,canvas,hooks){
     }
   }
   for(const field of fields)q(field).oninput=()=>{
-    if(!draft)hooks.stop();
+    if(!draft){
+      hooks.stop();
+      // Capture the current position even if the toggle event is still queued.
+      if(field!=='from'&&field!=='to')setRange();
+    }
     changed(true);message('');
     if(['name','detail','look'].includes(field))sample();else sketch();
   };
@@ -211,7 +215,7 @@ export function labelEditor(panel,canvas,hooks){
     update(next,items){
       edit=next;labels=items;
       graphic.update(edit);list();
-      if(draft)sample();
+      if(draft)sample();else setRange();
     }
   };
 }
