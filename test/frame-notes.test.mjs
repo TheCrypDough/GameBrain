@@ -143,6 +143,10 @@ test('a printed edit locks its review clock and maps screen time through a remov
   const pass=book.save(p,out.id,payload(out));
   const draft=studioWorkReview(s,p,'notes.'+pass.id);
   assert.match(draft.question,/127.*151/);
+  for(const ask of Object.values(draft.parts.asks)){
+    assert.match(ask,/Replay cue button at review frame 127/);
+    assert.doesNotMatch(ask,/151/);
+  }
   assert.doesNotMatch(draft.question,/draft one|private|door|desk/i);
 });
 

@@ -104,12 +104,35 @@ function contribution(skill,question) {
 
 // No skill was attached to tasks created before this release. Replaying them
 // must not retroactively add instructions. New tasks bind the exact edition.
-export function skillAdvice(pin, roleId, detailed = false, fixedCues = false, question = '') {
-  if (pin === undefined) return '';
+function assignedSkill(pin, roleId) {
+  if (pin === undefined) return;
   const skill = roleSkill(roleId);
   if (!skill || !pin || !Object.keys(skill.pin).every(key => skill.pin[key] === pin[key])) {
     throw new Error('The assigned Studio skill changed. Start a new request with the current specialist.');
   }
+  return skill;
+}
+
+// A standard review has labels and measurements only. Keep the role and
+// edition check, but teach an observation the creator can make. Hands-on
+// steps can imply that a sound, subject or playable feature actually exists.
+const reviewMethods = new Map([
+  ['editor', 'The picture is unknown. Call it “the change” and leave scene details to the creator. Have them check if the first visible change comes before, on or after the review or edit frame.'],
+  ['sound-effects-designer', 'Use the review or edit frame for playback. Have the creator listen at normal speed and report whether an intended sound is early, on time, late or absent. Keep screen location out of this listening test.'],
+  ['concept-artist', 'Keep the imagery unknown. Use the words “the focal area” for whatever the creator chooses. Test where the eye lands at this crop and size. Change just one property on a copy if asked.'],
+  ['store-copywriter', 'Hold the picture fixed. Vary which title appears first and ask what each promises. Keep the test about the words. Never invent title text.'],
+  ['audience-researcher', 'Ask one neutral, open question in the viewer’s language. Leave the creator’s preference out.']
+]);
+
+export function reviewSkillAdvice(pin, roleId) {
+  const skill = assignedSkill(pin, roleId);
+  const method = skill && reviewMethods.get(skill.roleId);
+  return method ? ' ' + method : '';
+}
+
+export function skillAdvice(pin, roleId, detailed = false, fixedCues = false, question = '') {
+  const skill = assignedSkill(pin, roleId);
+  if (!skill) return '';
   // Keep fictional examples, suggested recipients and third-party manuals out
   // of model context. Only the creator's actual assignments determine routing.
   if (fixedCues && skill.fixedCues) {
