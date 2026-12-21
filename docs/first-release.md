@@ -1469,6 +1469,18 @@ The USDA writer caps both layers at 320,000 vertices combined. Use Lightweight, 
 
 Run `node --test --test-concurrency=1 test/room-stage.test.mjs test/room-studio.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_BLENDER` set. Blender 5.3.1 includes the OpenUSD validators. The relocated Tide Room test checks 148 visual meshes, 67 collision meshes, relative textures, owners and all 288 positions, directions and lens samples. It renders an interior frame to catch missing or excessive illumination.
 
+### Connect two spaces
+
+In [Layout and walk](#layout-and-walk), open The Tide Room and choose **Connect two spaces → Match doorways**. Leave the front door selected. For B, try **Lantern court**. The practice court faces east. Rotate it into place by choosing which side of each door you want to keep. For a longer view from outside, try 7.4 m for B and 3.2 m for A. Look at the preview, then choose **Try this crossing → Play**. Use **Walk from here** before the door and continue forward. Use Undo to restore the original layout, reopen the match and try the reverse direction.
+
+For a real location, save two level layouts with the same entrance in this project. Put a door at the measured opening in both. Choose the second version under **B · Add a space**. B turns and moves without stretching or reflecting the drawing. Widths and heights must agree within 5 cm. The smaller clearances win. Check the floor level, wall thickness and landmarks yourself. The match assumes level floors and a straight approach. It cannot establish that these are the same building.
+
+- **Check the map.** Keep the side with the street in one layout and the side with the rooms in the other. A supplies the shared wall where they overlap. Review any removed objects, trimmed shapes or lost openings. Move furniture off the cut and avoid cutting windows or doors in half.
+- **Check both paths.** The six-second shot has 144 frames. The camera and a standing player must be able to make the crossing. If the route is blocked, shorten it or move the offending object on its original plan. Inspect other doors and windows separately.
+- **Keep the originals.** Save both plans first if you want their current camera marks in history. Trying the crossing changes the draft in A, including its starting position and marks. Undo restores the previous plan. Save creates a new revision. The second version supplies geometry alone. Its images, notes and photo model stay with that version. A keeps its own references. Treat the combined drawing as an estimate.
+
+The same route can be a [playable page](#layout-and-walk), a Godot scene or a shot in the OpenUSD kit. A floor plan can identify the setting even when its photographs and name are removed. Review permission before sharing.
+
 ### Save a block take, ask the crew and render a movie
 
 In **Layout & walk → Block workshop**, edit the set and frame the first view in Orbit. Run **Test speed** if you want the crew to compare costs. Choose **Studio**, decide whether to include the original score, then **Save to project**. The saved take keeps the starting angle and zoom. A different screen shape can show more of the sides. The movie uses 16:9.

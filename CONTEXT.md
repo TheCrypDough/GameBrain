@@ -733,3 +733,7 @@ A private snapshot of a block set under one saved layout revision. It keeps the 
 **Steam review**
 
 One private version of the creator’s store promise, content inventory, proposed AI disclosures and optional depot selection. Studio matches reviewed file metadata and installation evidence for that selection. Playtest observations append to one version. The demo comparison checks visible files, with packed content left for separate inspection. Neither the record nor a test observation changes publication state.
+
+**Doorway match**
+
+A draft joining the retained sides of two level layouts at a shared opening. A keeps its coordinate system and the overlapping part of the wall. B supplies rotated and translated shapes. Both drawings must already agree on scale. One straight camera move doubles as a standing clearance test. The combined estimate has no authority to change either source revision.

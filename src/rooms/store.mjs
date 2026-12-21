@@ -4,6 +4,7 @@ import { fit } from '../survey/frame.mjs';
 import { layout } from './plan.mjs';
 import { changeBook } from './changes.mjs';
 import { markBook } from './mark-store.mjs';
+import { exportPlan } from './transfer.mjs';
 
 export const layoutSchema=`
   CREATE TABLE IF NOT EXISTS place_layout(
@@ -48,6 +49,20 @@ export function layoutBook(db,write,project,open,pictures,reconstruction){
     return db.prepare(`SELECT id,revision,created,json_extract(record,'$.name') AS name
       FROM place_layout WHERE project_id=? AND space=? ORDER BY revision DESC LIMIT 100`).all(p,key);
   }
+  function partners(p){
+    project(p);
+    return db.prepare(`SELECT l.id,l.revision,json_extract(l.record,'$.name') AS name,
+        CASE WHEN l.space='design' THEN 'Design' ELSE json_extract(s.record,'$.name') END AS place
+      FROM place_layout l LEFT JOIN studio_place s ON s.id=l.space AND s.project_id=l.project_id
+      WHERE l.project_id=? AND (l.space='design' OR s.id IS NOT NULL)
+        AND EXISTS(SELECT 1 FROM json_each(l.record,'$.walls') w, json_each(w.value,'$.openings') o
+          WHERE json_extract(o.value,'$.kind')='door') ORDER BY l.rowid DESC LIMIT 100`).all(p);
+  }
+  function shapes(p,id){
+    const row=db.prepare('SELECT space FROM place_layout WHERE project_id=? AND id=?').get(p,id);
+    if(!row)throw new StudioError('Choose a saved layout in this project.',404);
+    return exportPlan(latest(p,row.space,id).plan);
+  }
   function commit(p,key,parent,plan){
     const record=JSON.stringify(plan);
     const sha256=createHash('sha256').update(record).digest('hex');
@@ -71,5 +86,5 @@ export function layoutBook(db,write,project,open,pictures,reconstruction){
     return write(()=>commit(p,key,parent,plan));
   }
   const changes=changeBook(db,write,{latest,scope,commit});
-  return {latest,history,sources,save,scope,changes,marks:markBook(db,write,changes)};
+  return {latest,history,sources,save,scope,partners,shapes,changes,marks:markBook(db,write,changes)};
 }

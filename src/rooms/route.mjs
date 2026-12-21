@@ -1,7 +1,7 @@
 import { StudioError } from '../studio-fields.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|change|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark))?)?)?$`);
+export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|joins|change|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark))?)?)?$`);
 
 export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison,layoutExporter}){
   const project=store.project(p),rooms=store.library.places.rooms;
@@ -9,6 +9,12 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
   const site=rooms.scope(p,key),path=base+'/'+key+'/layout';
   function data(value,status=200){
     response.writeHead(status,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(value));
+  }
+  if(id==='joins'){
+    if(action)throw new StudioError('Choose a layout for the second space.',404);
+    if(request.method!=='GET')throw new StudioError('Open the layout list.',405);
+    response.setHeader('Cache-Control','no-store');
+    return data(changeId?rooms.shapes(p,changeId):rooms.partners(p));
   }
   if(changeId&&id!=='change')throw new StudioError('Choose a saved layout.',404);
   const secure=()=>response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+

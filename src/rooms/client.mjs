@@ -1,3 +1,4 @@
+import { connectSpaces } from './join-client.mjs';
 import { plate } from '../survey/plate.mjs';
 import { delivery } from './kit-client.mjs';
 import { calibrate,clamp,range } from './geometry.mjs';
@@ -162,7 +163,7 @@ function change(fn,msg='',options={}){
   }catch(e){fail(e);return false;}
 }
 function replace(value,msg){
-  change(next=>{delete next.anchor;Object.assign(next,value);},msg,{reset:true,select:true});
+  return change(next=>{delete next.anchor;Object.assign(next,value);},msg,{reset:true,select:true});
 }
 function undo(from,to){
   if(!from.length)return;
@@ -550,6 +551,18 @@ $('import').onchange=async e=>{
     replace(value,'Geometry loaded. Review the start and camera marks.');
   }catch(e){note(e instanceof TypeError||e instanceof SyntaxError?'Choose a complete layout JSON file.':e.message);}
 };
+connectSpaces($,{
+  path,current:()=>({plan,saved,selected:id,saving}),
+  before:()=>{keys.clear();pause();},
+  apply(next){
+    if(!replace(next,''))return;
+    $('overlay').value='';lens=null;requested.delete('overlay');
+    $('backdrop').value='room';$('eye').checked=false;
+    switchMode('film');
+    note('Draft crossing. Play the shot or take control. Undo restores the plan and its camera marks. Save to keep the new version.');
+    $('view').scrollIntoView({block:'nearest'});
+  },
+});
 new ResizeObserver(refresh).observe($('view'));
 window.addEventListener('pagehide',e=>{if(!e.persisted){photoLayer.clean();resetWorld();}});
 revisions(history);
