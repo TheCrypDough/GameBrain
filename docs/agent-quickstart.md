@@ -42,6 +42,7 @@ Open the address printed by Studio on this computer. Choose **Studio** and enter
 | Try | What to do | What to look for |
 | --- | --- | --- |
 | **The Second Bell** | Choose **Watch film**, then **Watch & play**. Wait for **Turn now** before pressing it. Try turning earlier on the next pass. | The same shot gives control to the audience. Compare the frame of the handoff with the moment you acted. |
+| **Lantern Lane** | Choose **Explore Lantern Lane**. Drag a bend, then walk the street and collect three stars. | Watch the same location in four shots. [Save a copy](first-release.md#street-set) and compare the two maps. |
 | **Breakwater** | Choose **Play the rescue**. Steer toward a raft and slow down next to it. Open **Test and edit rescue** and move one raft. | Check whether your change helps the player. Save a new revision and try the offline HTML export. |
 | **The sunken observatory** | Choose **Try a two-boat game**, **Save game** and **Start voyage**. Take Kite. Open a second signed-in window for Petrel, or finish alone. | Light both beacons and recover the chart. Replay a turn while the other boat moves. Make a solo build for offline play. |
 | **Special delivery** | Choose **Animate Wick**. Switch actions, inspect the pivot and pause at a frame. In media mode, choose **Edit the four shots**, save the layout, confirm rights and extract. Review and keep all four in order. Choose **Make a film cut**. | The courier’s game poses also drive a short film. The 12-second cut has separate music and effects. Change their balance. |

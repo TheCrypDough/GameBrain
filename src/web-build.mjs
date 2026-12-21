@@ -60,14 +60,14 @@ async function* cameraCopy(chunks, sequence) {
 export async function downloadWebBuild(response, build, webBuilds, format = null, sequence = null) {
   if (format === 'html') {
     const [asset] = build.files;
-    const episode = !sequence && ['radio-film', 'character-scene', 'harbor'].includes(build.provenance?.source);
+    const episode = !sequence && ['radio-film', 'character-scene', 'harbor', 'street'].includes(build.provenance?.source);
     if (build.provenance?.offlineHtml !== true || (!episode && build.provenance.source !== 'environment') ||
         build.provenance.engine !== 'three' || build.files.length !== 1 || asset.path !== topPage) {
       throw new StudioError('This revision has no single-file world.', 404);
     }
     await webBuilds.verify(build);
     response.setHeader('Content-Type', 'application/octet-stream');
-    const type = sequence ? 'sequence' : build.provenance.source === 'harbor' ? 'harbor' : !episode ? 'world' : build.provenance.source === 'radio-film' ? 'radio' : 'scene';
+    const type = sequence ? 'sequence' : ['harbor','street'].includes(build.provenance.source) ? build.provenance.source : !episode ? 'world' : build.provenance.source === 'radio-film' ? 'radio' : 'scene';
     response.setHeader('Content-Disposition', `attachment; filename="gamebrain-${type}-${build.id}.html"`);
     response.setHeader('Content-Security-Policy', "sandbox; default-src 'none'");
     response.setHeader('X-Content-Type-Options', 'nosniff');

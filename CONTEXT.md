@@ -649,3 +649,7 @@ A creator can propose a reusable technique from a successful revision round, try
 ### Playtest trailer
 
 A private, repeatable edit of gameplay tied to the project and recorded revision. Gameplay and cutaway timing are decisions on a 30 fps clock. A cutaway replaces only picture. Voice and caption cues start on the selected gameplay clock. The rendered file and optional timed track share the approved plan. A specialist question, rendering, saving an announcement and publishing it are separate actions.
+
+### Street set
+
+A version of a fictional street shared by an explorable game and a four-shot film. One local, metre-based layout defines the buildings, road, elevation, collectibles and camera path. Editing a copy keeps its source version available for comparison. Saving a street, building a private game revision and releasing a game are separate decisions.

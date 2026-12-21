@@ -15,6 +15,11 @@ const examples={
     description:'Watch a signal under a door, then make a choice that changes the ending.',
     brief:'Let the audience choose whether to open a door. Make sure the clue survives Skip. Follow each decision all the way to sunrise.'
   },
+  street:{
+    requestId:'cf3d7d52-852f-4612-a658-716550ec23fc',media:'game',title:'Lantern Lane',
+    description:'Bend a seaside market street. Walk it and watch the same place on film.',
+    brief:'Find three fallen stars and bring their light to the lighthouse. Let the film show the way. Check the bends before opening the street.'
+  },
   harbor:{
     requestId:'b093dbc7-5b56-4da3-ada8-5b4344f97ae4',media:'game',title:'The sunken observatory',
     description:'Explore a small persistent world with two boats.',
@@ -69,6 +74,7 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,scratchRoot
         if(name==='tram')return path+'/auditions';
         if(name==='clip')return path+'/content/launch-clips';
         if(name==='signal')return path+'/story-lab';
+        if(name==='street')return path+'/street';
         if(name==='harbor')return path+'/harbor';
         if(name==='rescue'){
           const id=await rescue(projectId,check);

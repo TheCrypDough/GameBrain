@@ -1,0 +1,45 @@
+
+.ll-editor { margin-block: 24px 52px; }
+.ll-path,.ll-street-label,.ll-controls label > span {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem;
+}
+.ll-path { font-size: .87rem; color: var(--muted); overflow-wrap: anywhere; }
+.ll-path a { color: #b7ded3; }
+.ll-editor h1 { font-size: clamp(1.93rem,3.7vw,3.32rem); margin: .39em 0 .56em; line-height: 1.07; letter-spacing: -.048em; }
+.ll-room,.ll-cols { display: grid; align-items: start; grid-template-columns: minmax(0,1.75fr) minmax(340px,1fr); gap: clamp(1rem,2vw,2rem); }
+.ll-controls,.ll-controls label,.ll-controls select { min-width: 0; }
+.ll-controls { background: var(--panel); border: 1px solid var(--rule); padding: clamp(.95rem,1.55vw,1.45rem); border-radius: 15px; }
+.ll-cols { grid-template-columns: 1fr 1fr; gap: .65rem; }
+.ll-controls p,.ll-bottom p { margin-block: .37rem .8rem; font-size: .9rem; color: #cecbbf; line-height: 1.52; }
+.ll-controls p:last-child,.ll-controls label:last-child { margin-bottom: 0; }
+.ll-controls h2 { margin-bottom: 0; }
+.ll-controls input,.ll-controls select { border-radius: 6px; }
+.ll-controls label > span { font-weight: 530; }
+.ll-controls output { color: #f9cf80; font-variant-numeric: tabular-nums; }
+.ll-controls input[type="range"],.ll-player input[type=range] { margin: 0; min-height: 26px; padding: 0; accent-color: #f6ca7b; }
+.ll-controls .ll-knots label { gap: .08rem; margin: .5rem 0; }
+.ll-controls label.ll-box { display: flex; align-items: flex-start; gap: .78rem; }
+.ll-box input,.ll-player input[type=checkbox] { width: 19px; height: 19px; min-height: 19px; margin: 2px 0 0; flex: none; accent-color: #f9cf80; }
+.ll-editor .ll-controls [data-moved] { color:#b5e5d1; font-size: .85rem; }
+.ll-controls a:not(.action),.ll-bottom a { color: #b5e5d1; }
+.ll-controls details,.ll-bottom,.ll-controls [data-survey] { border-top: 1px solid var(--rule); padding-top: .85rem; margin: 1rem 0; }
+.ll-controls details:last-child { margin-bottom: 0; }
+.ll-controls summary,.ll-bottom summary { font-size: .95rem; font-weight: 580; }
+.ll-controls details[open] summary,.ll-bottom[open] summary { margin-bottom: .9rem; }
+.ll-bottom { margin-block: 1.6rem .6rem; }
+.ll-bottom p { max-width: 72ch; }
+.ll-check-list { display: grid; grid-template-columns: 1fr auto; gap: .56rem; font-size: .89rem; }
+.ll-check-list dd { margin: 0; color: #b5e5d1; text-align: right; font-variant-numeric: tabular-nums; }
+.ll-delta { background: #2a3530; padding: .85rem; border-radius: 8px; }
+.ll-editor .ll-player .ll-slider input { min-height: 38px; }
+@media(min-width: 930px) and (min-height: 740px) {
+  .ll-room .ll-player:not(:has([data-strip]:not([hidden]),details[open])) { position: sticky; top: 12px; }
+}
+@media(max-width: 929px) {
+  .ll-room { grid-template-columns: minmax(0,1fr); }
+  .ll-controls input,.ll-controls select { font-size: 1rem; }
+}
+@media(max-width: 395px) {
+  .ll-cols { grid-template-columns: minmax(0,1fr); }
+  .ll-controls .ll-cols { gap: .08rem; margin-bottom: 1rem; }
+}

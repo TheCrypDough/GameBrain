@@ -123,10 +123,12 @@ import { motionModules } from './motion/manifest.mjs';
 import { serveStoryLab,storyLabRoute,sceneModules } from './story-lab/route.mjs';
 import { auditionDesk,auditionRoute as characterTestRoute } from './auditions/route.mjs';
 import { characterTestPage,storyLabPage,launchClipPage } from './studio-pages.mjs';
+import { streetRoute,serveStreet } from './street/route.mjs';
+import { streetModules } from './street/pack.mjs';
 import { harborRoute,serveHarbor } from './harbor/route.mjs';
 import { createHelms } from './harbor/helms.mjs';
 import { playerModules } from './harbor/pack.mjs';
-import { harborPage } from './studio-pages.mjs';
+import { harborPage,streetPage } from './studio-pages.mjs';
 import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
@@ -269,6 +271,8 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./responsibilities/crew.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./crew-review/review.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./review-rounds/rounds.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./street/player.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./street/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./floor/floor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./playtest-trailers/trailer.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./motion/launch.css', import.meta.url), 'utf8') + '\n' +
@@ -303,6 +307,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'floor/client.mjs','crew-review/filter.js','review-rounds/player.js', 'playtest-trailers/client.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
+  ...streetModules.map(file=>'street/'+file), 'street/client.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
   'production/editor.js','production/plan.mjs',
   'frames/editor.js','frames/spec.mjs','frames/stage.js','frames/key.mjs',
@@ -1453,8 +1458,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Security-Policy', storyRehearsal.policy);
         return page(response, storyRehearsal.html);
       }
-      if (method === 'GET' && (path.startsWith('/cast/')||path.startsWith('/harbor/vendor/')||path.startsWith('/story-lab/vendor/'))) {
-        const script = castModule(path.replace(/^\/(?:harbor|story-lab)\/vendor\//u,'/cast/vendor/'));
+      if (method === 'GET' && (path.startsWith('/cast/')||path.startsWith('/street/vendor/')||path.startsWith('/harbor/vendor/')||path.startsWith('/story-lab/vendor/'))) {
+        const script = castModule(path.replace(/^\/(?:harbor|story-lab|street)\/vendor\//u,'/cast/vendor/'));
         if (script) {
           response.setHeader('Content-Type', path.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
           response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -1905,7 +1910,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
-        if (firstVisit && (path === '/studio/tour/rescue' || path === '/studio/tour/wick' || path === '/studio/tour/harbor' || path === '/studio/tour/signal' || path === '/studio/tour/tram' || path === '/studio/tour/clip')) {
+        if (firstVisit && (path === '/studio/tour/rescue' || path === '/studio/tour/wick' || path === '/studio/tour/street' || path === '/studio/tour/harbor' || path === '/studio/tour/signal' || path === '/studio/tour/tram' || path === '/studio/tour/clip')) {
           if (method !== 'POST') throw new StudioError('Choose an example from Studio.', 405);
           if (url.search) throw new StudioError('Choose one Studio example.');
           await formData(request, 64, []);
@@ -1977,6 +1982,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+labMatch[1]+'/story-lab';
           return await serveStoryLab(labMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
             filmPrinter,libraryFiles,render:storyLabPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const streetMatch=path.match(streetRoute);
+        if(streetMatch){
+          back='/studio/projects/'+streetMatch[1]+'/street';
+          return await serveStreet(streetMatch,{store,request,response,formData,redirect,page,
+            render:streetPage,webBuilds,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
