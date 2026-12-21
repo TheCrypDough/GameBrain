@@ -307,6 +307,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
   'floor/client.mjs','crew-review/filter.js','review-rounds/player.js', 'playtest-trailers/client.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
+  'film-print/controls.mjs',
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...streetModules.map(file=>'street/'+file), 'street/client.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
@@ -1991,7 +1992,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(streetMatch){
           back='/studio/projects/'+streetMatch[1]+'/street';
           return await serveStreet(streetMatch,{store,request,response,formData,redirect,page,
-            render:streetPage,webBuilds,streetExporter,check(){
+            render:streetPage,webBuilds,streetExporter,filmPrinter,libraryFiles,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
@@ -6640,6 +6641,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             const board = store.storyboards.page(projectId, boardId, selected);
             return page(response, storyboardPage(project, board, {
+              street:store.streetMovies.origin(projectId,boardId),
               beat:store.storyLab.origin(projectId,boardId),
               change:store.storyEdits.origin(projectId,{kind:'film',id:boardId,version:board.selected.version}),
               reviews: store.missions.storyboardReviews(projectId, board.selected),

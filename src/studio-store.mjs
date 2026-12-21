@@ -27,6 +27,7 @@ import { createMotionStudio,motionSchema } from './motion/store.mjs';
 import { shotReviewSchema } from './shot-review/store.mjs';
 import { auditions,auditionSchema } from './auditions/store.mjs';
 import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
+import { streetMovies,streetFilmSchema } from './street/movie-store.mjs';
 import { streetKitSchema } from './street/library.mjs';
 import { streetSchema,streetSets } from './street/store.mjs';
 import { harborSchema,harborWorlds } from './harbor/store.mjs';
@@ -300,7 +301,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 133;
+export const studioSchemaVersion = 134;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -469,6 +470,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 130) db.exec(trailerSchema);
       if (version <= 131) db.exec(streetSchema);
       if (version <= 132) db.exec(streetKitSchema);
+      if (version <= 133) db.exec(streetFilmSchema);
     });
   } catch (error) {
     db.close();
@@ -753,6 +755,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);
   const library = createLibraryStore(db, write, project, revision, artDirection);
   const reviewRounds=rounds(db,write,{project,workbench,comparisons,library});
+  const streets=streetSets(db,write,project,insertRevision);
   const storyLab=createStoryLab(db,write,project,storyBible,storyboards,library);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
@@ -1254,7 +1257,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     studioIdea,
     production,
-    streets:streetSets(db,write,project,insertRevision),
+    streets,
+    streetMovies:streetMovies(db,write,streets,storyboards,library),
     harbor:harborWorlds(db,write,project,insertRevision),
     pairIdea(projectId, { briefId, direction }) {
       return write(() => {

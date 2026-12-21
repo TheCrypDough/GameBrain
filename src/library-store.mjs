@@ -443,6 +443,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveStreetMovie(projectId,title,version,file){
+      if(!db.isTransaction)throw new Error('Keep the movie with its street.');
+      const pin=saveVersion(null,{title:title+' · Street film',label:'Street set · v'+version,
+        tool:'GameBrain · Local street render',credit:'GameBrain · Street set',
+        rights:'Original street scenery, camera moves and score.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveStoryFilm(projectId,title,version,file){
       if(!db.isTransaction)throw new Error('Record the film and its approval together.');
       if(file.kind!=='video'||file.preview!=='video/mp4')throw new StudioError('Check the private scene render.',409);

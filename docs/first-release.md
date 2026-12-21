@@ -4232,3 +4232,14 @@ Use the GLB in [Blender](https://docs.blender.org/manual/en/5.3/addons/scene_glt
 Each editor may shade the set differently. Shop transforms alone cannot update the stored route. Use the street editor for changes that need to carry into gameplay. Versions stay independent. Restore missing files from the matching backup before reusing a kit.
 
 [Geometry and native tests](../test/street-kit.test.mjs) compare every vertex, direction and film position. Set `GAMEBRAIN_TEST_GODOT` or `GAMEBRAIN_TEST_BLENDER` to run the corresponding headless import. Test real devices and target editor versions before distribution.
+
+### Street film
+
+**Movie file** on a saved street uses the private renderer from [Story lab](#render-the-film). For a local tour, start with `npm run tour -- --media` and use Chrome or Chromium and FFmpeg on the Studio computer. The phone sends a request for the version you choose. Keep the page open until the film appears.
+
+1. **Watch 12 s** on the street. Check the four cameras. Turn off Blockout to see the finished set. **Render street film** saves a 1280 × 720 MP4 at 24 fps with the original score. The browser preview’s sound and performance switches do not change the movie.
+2. Use the four shot buttons under the movie to inspect each cut. Frame 0 starts at the gate, 72 follows the lamps, 156 takes the bend and 228 rises above the harbor. **Download MP4** saves the file locally.
+3. **Edit recording** loads the 288-frame movie. Save the edit and choose **Studio plan** in shot review to recover the four shot boundaries. Try the same edit with a shorter approach to the lighthouse.
+4. **Place shots on storyboard** makes a new private board. Version 1 holds the shot directions. Version 2 adds four placements from this exact movie, with the same shot IDs. Follow the street link from the board to revisit the original version.
+
+Each street version gets its own movie. Opening an earlier version and placing it again returns its board with no duplicate import. Keep the video pinned for editing. Confirm rights before sharing. [Street film checks](../test/street-film.test.mjs) cover the host render, private playback, media verification, board placement and the handoff to editing.
