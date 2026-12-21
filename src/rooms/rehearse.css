@@ -33,6 +33,9 @@ input[type=range] {accent-color:var(--mint);flex:1;min-width:50px;padding:0}
 input[type=number] {width:100%}
 .seek input {width:7rem}
 .ruler {flex-wrap:nowrap}
+#locator,#gate {display:grid;gap:11px}
+#view,#hits {cursor:pointer;image-rendering:pixelated}
+#hits {border-radius:3px}
 canvas {max-width:100%;width:100%;display:block;height:auto;border-radius:8px;background:#0d1515}
 .compare {display:grid;grid-template-columns:1.05fr .95fr 1fr;align-items:center;gap:8px;font-size:.89rem;font-variant-numeric:tabular-nums}
 #fields {display:grid;gap:6px}

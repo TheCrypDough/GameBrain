@@ -252,3 +252,74 @@ print("Verified 288 frames")
       '--python-exit-code','1','--python',join(dest,'verify.py')],{cwd:dest,windowsHide:true,timeout:50000});
     assert.match(stdout,/Verified 288 frames/u);
   });
+
+test('a linked Blender set moves as one folder, follows a prop edit and keeps the shot and shared appearance',
+  {skip:!blender,timeout:185000},async t=>{
+    const cwd=await prepare(t),manifest=JSON.parse(await readFile(join(cwd,'layout.json')));
+    const make=blenderSceneWriter(blender,fileURLToPath(new URL('../src/blender/layout.py',import.meta.url)));
+    const stage=join(cwd,'Stage.blend'),version=await make(cwd,stage,[stage,'linked']);
+    const {readSet}=await import('../src/rooms/linked.mjs');
+    const docs=await readSet(cwd,manifest,version);
+    const info=JSON.parse(docs['native/parts.json']);
+    assert.equal(info.format,'gamebrain.set.v1');
+    assert.equal(info.visual,manifest.files['layout.glb'].sha256);
+    assert.equal(info.collision,manifest.files['collision.glb'].sha256);
+    assert.equal(info.parts.length,manifest.geometry.objects);
+    assert.equal(info.parts.reduce((n,v)=>n+v.triangles,0),manifest.geometry.triangles);
+    assert.equal(info.parts.flatMap(v=>v.proxies).length,manifest.collision.objects);
+    assert.equal(info.frames,288);
+    assert.deepEqual(info.gate,{width:96,height:54});
+    const offline=JSON.parse(docs['native/Inspect.html'].split('type="application/json">')[1].split('</script>')[0]);
+    const {decodeGate,visibility}=await import('../src/rooms/gate.mjs');
+    const labels=decodeGate(offline);
+    const id=name=>info.parts.findIndex(v=>v.name===name)+1;
+    const visible=visibility(labels,offline.gate,id('bench-1'));
+    assert.equal(visible.hits[112],0);
+    assert.ok(visible.hits[visible.best]>65);
+    assert.ok(visible.best>=32&&visible.best<44);
+    const orrery=visibility(labels,offline.gate,id('model-1'));
+    assert.ok(orrery.hits[orrery.best]>1600);
+    assert.ok(orrery.best>=246);
+    assert.equal(visibility(labels,offline.gate,1023).best,-1);
+    const part=name=>info.parts.find(v=>v.name===name);
+    const seat=part('bench-1');
+    assert.equal(seat.file,'Props.blend');
+    align(seat.pivot,[-2.85,2.25,0]);
+    assert.ok(seat.min[0]<seat.pivot[0]&&seat.pivot[1]<seat.max[1]);
+    assert.deepEqual(seat.slots.find(v=>v.name==='oak').maps,['oak','oak-normal']);
+    assert.ok(seat.slots.some(v=>v.name==='brass'&&!v.maps.length));
+    assert.match(seat.proxies[0],/^proxy-prop-/u);
+    assert.equal(part('door-1').parent,'wall-1');
+    assert.match(part('door-1').proxies[0],/^proxy-lintel-/u);
+    assert.equal(part('ceiling-1').file,'Architecture.blend');
+    assert.equal(part('floor-1').file,'Ground.blend');
+    assert.ok(info.images.length>manifest.geometry.maps.length);
+    assert.ok(info.images.every(v=>v.width===512&&v.height===512&&v.packedBytes>100));
+    const readme=(await gameDocuments(manifest,version,true))['README.md'];
+    assert.match(readme,/native\/Stage\.blend/u);
+    assert.doesNotMatch(readme,/native\/layout\.blend/u);
+    assert.match(docs['native/Inspect.html'],/Props\.blend/u);
+    const dest=await mkdtemp(join(tmpdir(),'gb-relocated-set-'));
+    t.after(()=>rm(dest,{recursive:true,force:true,maxRetries:3}));
+    for(const name of ['Stage','Ground','Architecture','Props']){
+      const file=name+'.blend',data=docs['native/'+file];
+      assert.equal(data.subarray(0,7).toString(),'BLENDER');
+      for(const path of [cwd,cwd.slice(-14),process.env.USERPROFILE,process.env.HOME].filter(v=>v&&v.length>4)){
+        assert.ok(!data.includes(Buffer.from(path))&&!data.includes(Buffer.from(path.replaceAll('\\','/'))));
+      }
+      assert.ok(!data.includes('The Tide Room'));
+      await rename(join(cwd,file),join(dest,file));
+    }
+    const {stdout,stderr}=await run(blender,['--background','--factory-startup','--disable-autoexec',
+      '--python-exit-code','1','--python',fileURLToPath(new URL('./linked-set.py',import.meta.url))],
+    {cwd:dest,windowsHide:true,timeout:60000});
+    assert.doesNotMatch(stdout+stderr,/missing library|loading empty scene/iu);
+    assert.match(stdout,/Reopened 4 files and tracked the local edit/u);
+    const single=await model(await readFile(join(dest,'only.glb')));
+    assert.deepEqual(single.nodes.map(v=>v.name),['bench-1']);
+    align(single.nodes[0].translation,[-2.7,0,-2.25]);
+    for(const file of ['Stage.blend','Ground.blend','Architecture.blend','Props.blend']){
+      assert.equal(hex(await readFile(join(dest,file)))===hex(docs['native/'+file]),file!=='Props.blend');
+    }
+    assert.equal(hex(await readFile(join(cwd,'layout.glb'))),info.visual);
+  });

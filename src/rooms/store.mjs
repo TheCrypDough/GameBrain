@@ -63,7 +63,12 @@ export function layoutBook(db,write,project,open,pictures,reconstruction){
   function resolve(p,id){
     const row=db.prepare('SELECT space FROM place_layout WHERE project_id=? AND id=?').get(p,id);
     if(!row)throw new StudioError('Choose a saved layout in this project.',404);
-    return {space:row.space,plan:latest(p,row.space,id).plan};
+    const {plan,revision}=latest(p,row.space,id);
+    return {space:row.space,plan,revision};
+  }
+  function forCrew(p,id){
+    const {space,plan,revision}=resolve(p,id);
+    return {space,revision,plan:exportPlan(plan)};
   }
   function shapes(p,id){
     return exportPlan(resolve(p,id).plan);
@@ -95,5 +100,5 @@ export function layoutBook(db,write,project,open,pictures,reconstruction){
     return write(()=>commit(p,key,parent,plan));
   }
   const changes=changeBook(db,write,{latest,scope,commit});
-  return {latest,history,sources,save,scope,partners,shapes,pair,changes,marks:markBook(db,write,changes)};
+  return {latest,history,sources,save,scope,partners,shapes,forCrew,pair,changes,marks:markBook(db,write,changes)};
 }

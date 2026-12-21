@@ -753,3 +753,7 @@ A private estimate of camera overlap along a saved location shot and in the oppo
 **Distance check**
 
 An independent length compared with the original camera solution. The reference supplies scale. The second measurement tests one span. Either can use camera positions or two points triangulated from the original views. If a measured baseline was supplied to the solver it remains the reference. A private version binds the chosen inputs and tolerance to the exact solve. It changes neither the camera solution nor a trained splat.
+
+**Linked Blender set**
+
+A private layout export with one assembly and independent Ground, Architecture and Props files. The assembly owns the camera. Artists get a reference track. The offline part list and sampled views describe the export. They do not follow later Blender edits. The optional scan stays out of artist files. A crew question points back to one saved layout, independent of whether a kit was exported.

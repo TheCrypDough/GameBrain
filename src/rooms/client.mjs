@@ -28,7 +28,7 @@ let previous=0,scheduled=false,dirty=false,saving=false;
 const past=[],future=[];
 const photoLayer=plate($,path,refresh);
 const showMovie=screenings($,path,enterTake,pause);
-const kit=delivery($,path,savePlan,()=>({plan,frames,saved,dirty,saving}),showMovie);
+const kit=delivery($,path,savePlan,()=>({plan,frames,saved,dirty,saving}),showMovie,v=>replace(v,'Opened an earlier plan. Undo to return to the latest layout.'));
 const note=s=>{$('message').textContent=s;};
 const angles=photoCheck($,{
   path,save:savePlan,pause,refresh,warn:note,restore:v=>replace(v,''),
@@ -609,3 +609,4 @@ new ResizeObserver(refresh).observe($('view'));
 window.addEventListener('pagehide',e=>{if(!e.persisted){photoLayer.clean();resetWorld();}});
 revisions(history);
 update();
+kit.reopen?.();

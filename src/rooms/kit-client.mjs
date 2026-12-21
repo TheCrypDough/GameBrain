@@ -1,6 +1,6 @@
 import { printMovie } from './film-client.mjs';
 
-export function delivery($,path,save,state,showMovie){
+export function delivery($,path,save,state,showMovie,restore){
   const form=$('kit');
   if(!form)return ()=>{};
   const button=$('deliver'),status=$('kit-status'),photo=$('with-scan'),rights=$('rights'),credit=$('attribution');
@@ -27,6 +27,44 @@ export function delivery($,path,save,state,showMovie){
   const scene=k=>$(k).selectedOptions[0].textContent;
   let priorPlan,look;
 
+  const discussion=$('set-ask'),hint=$('set-note');
+  const planned='Use counts and timing only. Review the draft on Canvas before asking the team.';
+  let recall=null;
+  discussion.onclick=async()=>{
+    const {plan,saving,saved,dirty}=state();
+    if(exporting||saving)return;
+    if((dirty||!saved)&&!await save()){
+      hint.textContent='Check the save message first.';return;
+    }
+    const latest=state();
+    if(plan!==latest.plan||latest.dirty||!latest.saved||output.value!=='linked'||exporting){
+      hint.textContent='Review the layout and try again.';return;
+    }
+    location.assign(path.slice(0,path.lastIndexOf('/places/'))+'/canvas?studioWork=departments.'+latest.saved.id);
+  };
+  sync.reopen=async()=>{
+    const hash=location.hash,id=/^#linked-([a-f0-9-]{36})$/u.exec(hash)?.[1];
+    if(!id)return;
+    const {plan,saved}=state();
+    form.closest('details').open=true;
+    output.value='linked';output.onchange();
+    output.scrollIntoView({block:'center'});
+    if(saved?.id===id)return;
+    try{
+      const r=await fetch(path+'/'+id,{redirect:'error',cache:'no-store'});
+      if(!r.ok)throw new Error();
+      const version=await r.json();
+      const now=state();
+      if(output.value!=='linked'||location.hash!==hash)return;
+      if(now.plan!==plan||now.dirty||now.saving||exporting||saved!==now.saved||version.id!==id||
+          !restore(version.plan))throw new Error();
+      recall={plan:state().plan,revision:version.revision};
+      sync();
+    }catch{
+      hint.textContent='Could not load the earlier set. Check your plan and open the source version again.';
+    }
+  };
+
   function sync(){
     const {plan,saved,saving,dirty,frames}=state();
     const film=output.value==='film',current=['quality','sun','coast'].map(k=>$(k).value).join('/');
@@ -46,7 +84,12 @@ export function delivery($,path,save,state,showMovie){
     }
     $('with-photo').hidden=!plan.anchor;
     const page=output.value==='page',stage=output.value==='usd';
-    $('for-kit').hidden=$('native').hidden=page||stage||film;
+    const linked=output.value==='linked';
+    $('for-kit').hidden=$('native').hidden=page||stage||film||linked;
+    $('for-linked').hidden=!linked;
+    discussion.disabled=exporting||saving;
+    discussion.textContent=dirty||!saved?'Save & draft a crew question':'Draft a crew question';
+    hint.textContent=dirty&&recall?.plan===plan?'v'+recall.revision+' reopened as a draft. Save to make a new version or Undo to return.':planned;
     $('for-film').hidden=!film;
     $('foot-guide').hidden=$('film-sound').value!=='steps';
     $('shot-note').textContent=frames.length?'Credits stay with the saved version. Save them separately to share with the MP4.':
@@ -59,10 +102,10 @@ export function delivery($,path,save,state,showMovie){
     const usingPhoto=(page||film)&&photo.checked;
     $('kit-look').textContent=(usingPhoto?(paired?'Two photo models':'Photo model'):scene('quality')+' · '+scene('sun'))+' · '+
       (frames.length?frames.length+' frames at 24 fps':'Start camera only')+((page||film)&&!usingPhoto?' · '+scene('coast'):'');
-    button.disabled=saving||exporting||film&&(!permit||!frames.length);
+    button.disabled=saving||exporting||linked&&!$('blend')||film&&(!permit||!frames.length);
     const action=!saved||dirty?'Save & download ':'Download ';
     button.textContent=exporting?'Preparing…':film?(!saved||dirty?'Save & render MP4':'Render MP4'):
-      action+(page?'playable page':stage?'USD stage':'engine kit');
+      action+(page?'playable page':stage?'USD stage':linked?'linked set':'engine kit');
   }
   form.onsubmit=async e=>{
     e.preventDefault();
@@ -70,7 +113,9 @@ export function delivery($,path,save,state,showMovie){
     const {plan,saved,dirty}=state(),include=photo.checked;
     const page=output.value==='page',stage=output.value==='usd';
     const film=output.value==='film';
-    const editor=page||stage||film?output.value:$('blend')?.checked?'blender':'kit';
+    const linked=output.value==='linked';
+    if(linked&&!$('blend'))return;
+    const editor=page||stage||film||linked?output.value:$('blend')?.checked?'blender':'kit';
     const fields={quality:$('quality').value,time:$('sun').value,editor,scan:include?'include':'omit'};
     if(film){
       if(!permit?.checked)return;
@@ -98,18 +143,18 @@ export function delivery($,path,save,state,showMovie){
         status.textContent='Layout v'+revision+' · Verified MP4 in your Library.';
         return;
       }
-      status.textContent=(page?'Building a playable page':editor==='blender'?'Building the scene and kit':'Packing objects, surfaces and cameras')+' for v'+revision+'…';
+      status.textContent=(page?'Building a playable page':linked?'Linking three departments':editor==='blender'?'Building the scene and kit':'Packing objects, surfaces and cameras')+' for v'+revision+'…';
       const res=await fetch(path+'/kit',{method:'POST',body:new URLSearchParams({...fields,source:id,digest:sha256})});
       const type=res.headers.get('content-type')||'';
       if(type.includes('application/json'))throw new Error((await res.json()).error||'Check this saved plan.');
       if(!res.ok||!type.includes(page?'application/octet-stream':'application/zip'))throw new Error('Check your sign-in and try again.');
       const bytes=await res.blob();
       const url=URL.createObjectURL(bytes),a=document.createElement('a');
-      a.href=url;a.download=page?'walkthrough-v'+revision+'.html':(stage?'stage-v':'layout-v')+revision+'.zip';a.click();
+      a.href=url;a.download=page?'walkthrough-v'+revision+'.html':(stage?'stage-v':linked?'linked-v':'layout-v')+revision+'.zip';a.click();
       setTimeout(()=>URL.revokeObjectURL(url),30000);
       status.textContent='v'+revision+' · '+(bytes.size/1048576).toFixed(1)+' MiB · '+
         (include?'Includes the photo model. ':'Geometry only. ')+
-        (page?'Open the HTML in a browser.':stage?'Unzip and open Unreal/Check.html. See README.md to load the shot.':'Unzip and open project.godot to play.');
+        (page?'Open the HTML in a browser.':linked?'Unzip and open native/Inspect.html or native/Stage.blend.':stage?'Unzip and open Unreal/Check.html. See README.md to load the shot.':'Unzip and open project.godot to play.');
     }catch(error){
       status.classList.add('rm-trouble');
       status.textContent=error instanceof TypeError?'The download stopped. Check your connection and try again.':error.message;

@@ -52,12 +52,21 @@ function stageInstructions(stage,film){
   ];
 }
 
-function instructions({scan,checks,film,geometry,quality,light,stage},version){
+function instructions({scan,checks,film,geometry,quality,light,stage},version,linked){
   const lines=[
     '# Walkthrough · private working copy',
     '',
     'Keep this folder together. Physical layouts can identify a private place. Check permissions and credits before sharing.',
     '',
+    ...(linked?[
+      '## Build together in Blender '+version,
+      '',
+      'Open native/Inspect.html in a browser to find a part, its file, material slots and linked collision. Start from a copy of the entire folder.',
+      'Open native/Stage.blend for the shot. Keep Ground.blend, Architecture.blend and Props.blend beside it. Edit one department in its file, save and reopen Stage. Each artist has a reference camera and sun. The assembled shot uses the Stage camera and sun.',
+      'Blender uses metres with X east, Y north and Z up. Keep the world origin, layer names and object names. Use a single-user material to isolate a change. Check the same frame in both lights and walk the clearance again.',
+      'The part list, GLBs, gameplay and portable plan describe the original export. Blender edits only update the linked scene.',
+      ''
+    ]:[]),
     ...(stage?stageInstructions(stage,film):[]),
     '## Play',
     '',
@@ -84,7 +93,7 @@ function instructions({scan,checks,film,geometry,quality,light,stage},version){
     '- '+(checks.issues.length?checks.issues.join(' '):'Local layout checks clear. Try the imported route again in the target engine.'),
   ];
   if(checks.walkHit)lines.push('- Standing clearance fails at frame '+(checks.walkHit.frame+1)+'.');
-  if(version)lines.push('','Open native/layout.blend in Blender '+version+' or a compatible version. The active camera includes the lens changes. Collision is in a hidden collection. The scene includes its textures.');
+  if(version&&!linked)lines.push('','Open native/layout.blend in Blender '+version+' or a compatible version. The active camera includes the lens changes. Collision is in a hidden collection. The scene includes its textures.');
   if(scan)lines.push('','## Aligned photo model','',
     'See native/CREDITS.txt. native/view.ply contains the trained appearance. It can reveal faces, text and details around the subject. Inspect it privately.',
     scan.kept?'The two measured models were rotated and cropped at one doorway. A contributes '+scan.kept[0]+' centres and B contributes '+scan.kept[1]+'. Both shape and directional colour are in layout axes. Check the seam. Wide splats and reflections can cross it.':
@@ -96,10 +105,10 @@ function instructions({scan,checks,film,geometry,quality,light,stage},version){
     'https://dev.epicgames.com/documentation/unreal-engine/gaussian-splats-technical-reference-in-unreal-engine');
   return lines.join('\n')+'\n';
 }
-export async function gameDocuments(manifest,version){
+export async function gameDocuments(manifest,version,linked=false){
   return {'project.godot':project,'layout.tscn':scene,
     ...(manifest.stage?{'Unreal/Check.html':await rehearsalPage(manifest)}:{}),
     'layout.gd':(await readFile(new URL('./layout.gd',import.meta.url),'utf8')).replaceAll('\r\n','\n'),
-    'README.md':instructions(manifest,version),
+    'README.md':instructions(manifest,version,linked),
     ...(manifest.scan||version?{'native/.gdignore':''}:{})};
 }
