@@ -1469,6 +1469,19 @@ The USDA writer caps both layers at 320,000 vertices combined. Use Lightweight, 
 
 Run `node --test --test-concurrency=1 test/room-stage.test.mjs test/room-studio.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_BLENDER` set. Blender 5.3.1 includes the OpenUSD validators. The relocated Tide Room test checks 148 visual meshes, 67 collision meshes, relative textures, owners and all 288 positions, directions and lens samples. It renders an interior frame to catch missing or excessive illumination.
 
+### Shape a set in blocks
+
+In a game or film, choose **Build a place → Layout & walk → Block workshop**. Start with The Tide Room or a layout of your own. Opening the workshop saves the current plan if necessary. It generates a separate open-roof cutaway with voxel furniture, gridded windows and an invented garden. It reads shapes and materials only. The geometry can still identify a private place. It requires WebGL 2.
+
+1. Orbit the island by dragging. Zoom in. Choose **Cut**, a width of 15 and a wall. For a doorway, keep the ground protected, tap low and then higher up. **Walk** uses WASD and drag, or the on-screen arrows. It tests the edited blocks with a scaled avatar. Treat real clearance and accessibility as separate checks in Layout and the target engine.
+2. Choose **Add** or **Paint**, pick a material and tap a block. Try **Undo** and **Redo**. Select the light. Choose **Save → Save editable workshop** to keep an offline HTML copy with the current blocks. The original plan stays intact. The copy leaves out Studio links, notes, photographs, prompts, history and test results. Closing a tab discards unsaved changes.
+3. **Save** also offers a PNG and a [VOX 150 model](https://github.com/ephtracy/voxel-model/blob/master/MagicaVoxel-file-format-vox.txt). The model uses X east, Y north and Z up. Use the displayed cell size to scale it. The island, plants and edited blocks travel together. The water and clouds are scenery.
+4. Choose **Film** for a ten-second orbit. In a browser that offers recording, choose **Score** to add an original cue to the file, then **Record orbit**. Keep the tab visible and the window size fixed. Inspect the WebM for dropped frames before use. This records the actual browser view and can vary with device performance.
+5. **Test speed** compares a complete mesh rebuild after each edit with rebuilding the changed 16 × 16 × 16 chunks and their affected neighbors. Both methods use copies of your current work. Compare 30 idle frames, 36 frames with moving cuts and 30 frames around a mass cut. Run again with the other method first. Check the six previews, changed block count, peak and P95. A single hitch can hide above the 95th percentile. Timing includes browser scheduling. No GPU or engine performance is inferred.
+6. **Frame data** saves both runs as JSON. In [the offline shot checker](#check-a-shot-offline), choose the same file for both inputs and pick matching exercises. **6 stills** saves a comparison image. **Crew brief** prepares a text question for the voxel, terrain and performance specialists. Check the request before sharing.
+
+Run `node --test --test-concurrency=1 test/block-workshop.test.mjs test/room-studio.test.mjs test/room-rehearsal.test.mjs test/splat-film.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1`. The tests include seam shading, voxel occupancy, loading a model through Three.js, replayed collisions, offline editing, performance comparisons and the shared audio source.
+
 ### Check a shot offline
 
 Open `Unreal/Check.html` from the extracted kit. It works in a current browser without signing in. Keep the page private. It contains the plan and camera path. Choose `Engine/Build/Build.version` before gathering readings if you want a build label. The editor's About screen is a separate check. Use **Check the extracted scene files** to compare the three USDA files and the optional set of texture maps with the original bytes.

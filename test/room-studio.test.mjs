@@ -420,3 +420,122 @@ test('mark an exact camera view on a phone, export its PNG, and reopen the priva
     assert.equal(rooms.latest(p,'design').revision,1);
     assert.deepEqual(faults,[]);
   });
+
+test('only the chosen project and location can open that revision as a block set',async t=>{
+  const {path,base,store,p,id,send,request,picture}=await host(t);
+  const data={...observatory(),name:'hidden-locale',source:'survey-secret',
+    sheet:{pin:picture.version,angle:1,center:[.4,.3],width:13,aspect:1.5,measure:null}};
+  const rooms=store.library.places.rooms;
+  const saved=rooms.save(p,id,'',JSON.stringify(data));
+  const next=rooms.save(p,id,saved.id,JSON.stringify(empty()));
+  const game=project(store,'game');
+  const route='/layout/blocks/'+saved.id;
+  assert.equal((await send(path+route)).status,303);
+  assert.equal((await request(base+'/design'+route)).status,404);
+  assert.equal((await request((path+route).replace(p,game))).status,404);
+  assert.equal((await request(path+route,{})).status,405);
+  assert.equal((await request(path+'/layout/blocks')).status,404);
+  assert.equal((await request(path+'/layout/blocks/'+next.id)).status,400);
+  const result=await request(path+route);
+  assert.equal(result.status,200);
+  assert.match(result.headers.get('content-security-policy'),/script-src 'self' 'sha256-/);
+  assert.match(result.headers.get('cache-control'),/no-store/);
+  const html=await result.text();
+  assert.match(html,/Block workshop/);
+  for(const term of [id,p,saved.id,picture.version,'hidden-locale','survey-secret','private-plan.png','21.2468,12.332'])
+    assert.ok(!html.includes(term));
+  assert.equal(rooms.latest(p,id).id,next.id);
+});
+
+test('a phone opens a private cutaway, tests repeatable edits, and reopens the changed copy offline',
+  {skip:!chrome,timeout:130000},async t=>{
+    const {origin,base,page,q,fit,store,p,dir,faults}=await browser(t,true);
+    const path=origin+base+'/design/layout';
+    const el=id=>page.locator('#'+id);
+    const save=async id=>{
+      const task=page.waitForEvent('download');
+      await el(id).tap();
+      return readFile(await (await task).path());
+    };
+    page.on('console',m=>{if(m.type()==='error')faults.push(m.text().slice(0,125));});
+    await page.goto(path);
+    await q('block-tools').locator('summary').tap();
+    await q('blocks').tap();
+    await page.waitForURL('**/blocks/*');
+    await fit();
+    await page.locator('.gb-coach').waitFor({state:'attached'});
+    const initial=await el('count').textContent();
+    assert.match(initial,/blocks/);
+    const source=store.library.places.rooms.latest(p,'design');
+    assert.equal(source.revision,1);
+    await el('walk').tap();await el('pad').waitFor();
+    await el('orbit').tap();await el('zoom').waitFor();
+    assert.equal(await el('notice').textContent(),'');
+    await page.locator('[data-tool="cut"]').tap();
+    await page.locator('[data-width="7"]').tap();
+    const rect=await el('scene').boundingBox();
+    await page.touchscreen.tap(rect.x+rect.width*.50,rect.y+rect.height*.50);
+    assert.match(await el('notice').textContent(),/Ground is protected/);
+    await page.touchscreen.tap(rect.x+rect.width*.56,rect.y+rect.height*.58);
+    assert.equal(await el('notice').textContent(),'');
+    const cut=await el('count').textContent();
+    assert.notEqual(cut,initial);
+    await el('undo').tap();
+    assert.equal(await el('count').textContent(),initial);
+    await el('redo').tap();
+    assert.equal(await el('count').textContent(),cut);
+    await el('light').selectOption('warm');
+    await el('save').tap();await fit();
+    const file=await save('page'),model=await save('vox');
+    assert.equal(model.subarray(0,4).toString(),'VOX ');
+    assert.equal((await save('still')).subarray(1,4).toString(),'PNG');
+    for(const word of [source.id,p,origin,'studio-guide.js','The Tide Room','private-plan','studio.sqlite'])
+      assert.equal(file.includes(word),false);
+    const name=join(dir,'saved-island.html');
+    await (await import('node:fs/promises')).writeFile(name,file);
+    await el('dismiss').tap();
+    await el('back').tap();await page.waitForURL(path);
+    assert.deepEqual(store.library.places.rooms.latest(p,'design'),source);
+    await page.unrouteAll();
+    page.on('request',r=>{if(!r.url().startsWith('file:'))faults.push('network in offline file');});
+    await page.context().setOffline(true);
+    await page.goto((await import('node:url')).pathToFileURL(name).href);
+    await fit();
+    assert.equal(await el('count').textContent(),cut);
+    assert.equal(await el('light').inputValue(),'warm');
+    assert.ok(await el('back').isHidden());
+    await page.locator('[data-tab="test"]').tap();
+    await el('run').tap();
+    await el('cancel').tap();
+    await el('cancel').waitFor({state:'hidden'});
+    assert.match(await el('status').textContent(),/Stopped/);
+    assert.equal(await el('count').textContent(),cut);
+    await el('first').selectOption('nearby');
+    await el('run').tap();
+    await el('results').waitFor({timeout:85000});
+    assert.equal(await el('count').textContent(),cut);
+    const report=JSON.parse(await save('report'));
+    assert.equal(report.first,'nearby');
+    const {captures}=await import('../src/rooms/frame-budget.mjs');
+    assert.equal(captures(JSON.stringify(report)).length,6);
+    assert.deepEqual(report.trials.map(t=>t.strategy),['full','nearby']);
+    const [a,b]=report.trials.map(t=>t.samples);
+    assert.ok(a[2].removed>500&&a[2].chunks>b[2].chunks);
+    for(const [index,sample] of a.entries()){
+      assert.equal(sample.faces,b[index].faces);
+      assert.equal(sample.removed,b[index].removed);
+      assert.equal(sample.intervalsMs.length,sample.report.count);
+      assert.ok(sample.report.p95>0);
+    }
+    assert.ok(report.differentPixels<500,'the preview changed at more than 500 pixels');
+    assert.equal((await save('sheet')).subarray(1,4).toString(),'PNG');
+    const question=(await save('crew')).toString();
+    assert.match(question,/Voxel Specialist/);
+    assert.doesNotMatch(question,/The Tide Room|private-plan|[0-9a-f-]{36}/);
+    await fit();
+    await page.locator('[data-tab="shape"]').tap();
+    await el('light').selectOption('clear');
+    await page.locator('[data-tab="test"]').tap();
+    assert.ok(await el('results').isHidden());
+    assert.deepEqual(faults,[]);
+  });

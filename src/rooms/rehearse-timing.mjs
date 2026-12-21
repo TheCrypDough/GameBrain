@@ -34,7 +34,7 @@ export function timings(result,picker){
   function draw(){
     const fps=Number($('budget').value),note=$('timing-result');
     const mixed=rows[0]&&rows[1]&&(rows[0].source!==rows[1].source||
-      rows[0].frames.length!==rows[1].frames.length);
+      rows[0].exercise!==rows[1].exercise||rows[0].frames.length!==rows[1].frames.length);
     chart(rows.map((r,i)=>mixed&&i===1?null:r?.frames),fps?1000/fps:0);
     $('metrics').replaceChildren();delete note.dataset.error;
     if(!fps){
@@ -44,7 +44,7 @@ export function timings(result,picker){
     }
     result.timing=rows.map((entry,i)=>{
       if(!entry)return null;
-      const report={...frameReport(entry.frames,fps),label:entry.label,source:entry.source};
+      const report={...frameReport(entry.frames,fps),label:entry.label,source:entry.source,exercise:entry.exercise};
       const {count,p95,over,worst,row}=report;
       const el=document.createElement('p');
       const source=entry.source==='browser'?'Browser '+entry.label:'Profiler table';

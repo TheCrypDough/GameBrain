@@ -157,6 +157,13 @@ export function roomContent({site,project,path,back,state,changes,canExport,canB
           <p>Select a door, window or piece of furniture. Ask for one new width, compare the same view and consult your crew.</p>
           <div class="rm-history">${changes.map(v=>`<a href="${path}/change/${v.id}">v${v.revision} · ${e(v.target)} · ${e(({keep:'Kept',reject:'Dismissed',open:'Proposed',reverted:'Reverted'})[v.status])}</a>`).join('')}</div>
         </details>
+        <details data-block-tools>
+          <summary>Block workshop</summary>
+          <p>Turn the set into an island of editable blocks. Cut a passage and walk through it. Record an orbit or compare frame times. The roof comes off for this view.</p>
+          <p>We use the shapes in this version. Photos, scans and notes stay here. Save an edited workshop as a separate HTML file.</p>
+          <button type="button" class="rm-main" data-blocks>Save &amp; open workshop</button>
+          <output data-block-note role="status"></output>
+        </details>
         ${canExport?kit(canBlend):''}
         ${tracing()}
         <details data-info>

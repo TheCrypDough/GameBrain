@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta http-equiv="Content-Security-Policy" content="__POLICY__">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Block workshop · GameBrain</title>
+<style id="look">__STYLE__</style>
+</head>
+<body>
+<main id="content">
+  <header>
+    <div class="identity">
+      <svg class="sigil" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+        <path d="m16 1 13 7-13 7L3 8zm-14 9 13 7v14L2 24zM17 17l13-7v14l-13 7z"/>
+      </svg>
+      <div><a id="back" hidden>← Layout &amp; walk</a><span id="brand">GameBrain</span><h1>Block workshop</h1></div>
+    </div>
+    <div class="row">
+      <button id="undo" title="Undo edit" aria-label="Undo edit" disabled><svg viewBox="0 0 24 24"><path d="M9 5 3 11l6 6M4 11h10a7 7 0 0 1 7 7"/></svg></button>
+      <button id="redo" title="Redo edit" aria-label="Redo edit" disabled><svg viewBox="0 0 24 24"><path d="m15 5 6 6-6 6m5-6H10a7 7 0 0 0-7 7"/></svg></button>
+      <button class="major" id="save">Save</button>
+    </div>
+  </header>
+  <div id="work" data-workshop>
+    <section id="theatre" aria-label="Block world">
+      <canvas id="scene" width="900" height="650" tabindex="0" aria-label="Island. Drag to turn. With a tool selected, press Space to edit the centre."></canvas>
+      <div id="views" class="rail">
+        <button id="orbit" aria-pressed="true">Orbit</button>
+        <button id="walk" aria-pressed="false">Walk</button>
+        <button id="fly" aria-pressed="false">Film</button>
+      </div>
+      <div id="aim" aria-hidden="true" hidden></div>
+      <div id="zoom" class="rail">
+        <button id="out" aria-label="Zoom out">−</button>
+        <button id="home" aria-label="Restore view"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <button id="in" aria-label="Zoom in">+</button>
+      </div>
+      <div id="pad" class="rail" hidden>
+        <button data-step="KeyA" aria-label="Move left">←</button>
+        <button data-step="KeyW" aria-label="Walk forward">↑</button>
+        <button data-step="KeyS" aria-label="Step back">↓</button>
+        <button data-step="KeyD" aria-label="Move right">→</button>
+        <button id="spawn">Start</button>
+      </div>
+      <div id="play" class="rail" hidden>
+        <label id="with-score"><input type="checkbox" id="score"> Score</label>
+        <button id="record">Record orbit</button><button id="finish">Stop</button>
+      </div>
+      <button id="cancel" hidden>Stop test</button>
+      <div id="notice" role="status">Preparing the island…</div>
+    </section>
+    <aside>
+      <nav class="row" aria-label="Tools">
+        <button data-tab="shape" aria-pressed="true">Build</button>
+        <button data-tab="test" aria-pressed="false">Test speed</button>
+      </nav>
+      <section id="shape">
+        <h2>Shape the set</h2>
+        <div class="tools" role="group" aria-label="Edit mode">
+          <button data-tool="look" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 12Q12-4 22 12 12 28 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>Look</button>
+          <button data-tool="cut"><svg viewBox="0 0 24 24"><path d="M18 5 5 18m0-13 13 13M10 3h4M3 10v4m7 7h4m7-7v-4"/></svg>Cut</button>
+          <button data-tool="add"><svg viewBox="0 0 24 24"><path d="m4 7 8-4 8 4v10l-8 4-8-4Zm0 0 8 4 8-4m-8 4v10"/></svg>Add</button>
+          <button data-tool="paint"><svg viewBox="0 0 24 24"><path d="M15 8 9 2 2 9l8 8 7-7ZM5 5l6 6m8 4q-4 6 0 6t0-6Z"/></svg>Paint</button>
+        </div>
+        <p id="tip">Drag to turn the set. Choose Cut and tap a wall to make a doorway. Undo to put it back.</p>
+        <div class="line"><h3>Brush width</h3><span id="size"></span></div>
+        <div id="widths" class="row" role="group" aria-label="Brush width">
+          <button data-width="0">1</button><button data-width="1" aria-pressed="true">3</button>
+          <button data-width="3">7</button><button data-width="7">15</button>
+        </div>
+        <label id="protect" hidden><input id="floor" type="checkbox" checked> Protect the ground when cutting</label>
+        <div class="line"><h3>Material</h3><span id="finish-name"></span></div>
+        <div id="swatches" role="group" aria-label="Material"></div>
+        <div class="line"><h3>Light</h3><select id="light" aria-label="Light"><option value="clear">Daylight</option><option value="warm">Golden hour</option><option value="cool">Moonlight</option></select></div>
+      </section>
+      <section id="test" hidden>
+        <h2>Test one change</h2>
+        <p>Rebuild the entire mesh after edits, then repeat with only nearby chunks. Both runs start from your current set.</p>
+        <div class="line"><label for="fps">Target</label><select id="fps"><option>30</option><option selected>60</option><option>90</option><option>120</option></select><span>fps</span></div>
+        <div class="line"><label for="first">First run</label><select id="first"><option value="full">Full rebuild</option><option value="nearby">Nearby</option></select></div>
+        <button id="run" class="major">Compare both runs</button>
+        <p id="status" role="status">Keep this window visible and the same size. We’ll test a still view, small edits and one big cut.</p>
+        <div id="results" hidden>
+          <div id="metrics"></div>
+          <canvas id="proof" width="960" height="810" aria-label="Full and nearby rebuild screenshots for each test"></canvas>
+          <p id="finding"></p>
+          <div class="row"><button id="report">Frame data</button><button id="sheet">6 stills</button><button id="crew">Crew brief</button></div>
+        </div>
+      </section>
+      <footer><span id="count"></span><p id="meta"></p><details><summary>How to play</summary>
+        <p>Drag or use the arrow keys to turn. Scroll or use + and − to zoom. In Walk use WASD or hold an arrow on the screen. Tap a block to edit it. Space edits the crosshair.</p>
+        <p>In Film, watch one orbit. Select Score to include original music in the WebM recording. The live view stays quiet. Recording needs a compatible browser. A scene file keeps the current blocks. The original layout stays intact.</p>
+        <p>This is a stylized cutaway with open roofs and gridded windows. The plants and island border are invented. The layout can still reveal private details.</p>
+      </details></footer>
+    </aside>
+  </div>
+  <dialog id="save-dialog">
+    <div class="line"><h2>Keep this version</h2><button id="dismiss" aria-label="Close save options">×</button></div>
+    <p>Edits live here until you leave. Save a new copy before closing. The shape of a real building can identify a place.</p>
+    <button id="page" class="major">Save editable workshop · HTML</button>
+    <button id="vox">Export block model · VOX</button>
+    <button id="still">Save the current view · PNG</button>
+    <p id="save-note" role="status">The model uses one unit per block, Z up. The HTML reopens offline with your edits.</p>
+  </dialog>
+</main>
+<template id="license">__LICENSE__</template>
+<script id="seed" type="application/json">__VOLUME__</script>
+<script id="boot">__JS__</script>
+</body></html>

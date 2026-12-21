@@ -123,6 +123,8 @@ function status(){
   $('undo').disabled=!past.length;$('redo').disabled=!future.length;
   photoLayer.sync(plan.anchor,saved);
   kit();
+  $('blocks').disabled=saving;
+  $('blocks').textContent=dirty||!saved?'Save & open workshop':'Open workshop · v'+saved.revision;
   $('save').disabled=saving;
   $('save').textContent=saving?'Saving…':'Save plan';
 }
@@ -512,6 +514,19 @@ function example(){
   replace(observatory(),'An imagined coastal studio. Try walking through the central doors.');
   $('coast').value='sea';switchMode('walk');
 }
+$('blocks').onclick=async()=>{
+  const notice=$('block-note');
+  if(!plan.walls.length&&!plan.props.length&&!plan.floors.length){
+    notice.textContent='Draw a room or add an object first.';return;
+  }
+  const before=plan;
+  if(saving||(!saved||dirty)&&!await savePlan()||plan!==before||dirty||!saved){
+    notice.textContent='Check the saved version before opening the workshop.';return;
+  }
+  pause();
+  notice.textContent='Preparing the cutaway…';
+  location.assign(path+'/blocks/'+saved.id);
+};
 $('example').onclick=example;
 $('blank').onclick=()=>{
   replace(empty(),'New layout.');$('coast').value='flat';switchMode('plan');resetTool('room');
