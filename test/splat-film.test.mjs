@@ -68,6 +68,7 @@ test('a movie belongs to the exact listened mix, picture decision, private route
     }
     assert.throws(()=>picture(take,{...model,count:200},fields));
     const film=picture(take,model,fields);
+    assert.equal(film.version,2);
     assert.deepEqual(Object.keys(film).sort(),['branch','data','fps','frames','images','version']);
     assert.deepEqual(soundtrack(film),sound.score.pcm);
     assert.throws(()=>attest({...film}));
@@ -207,3 +208,35 @@ test('phone-width sound check plays to the last frame, invalidates edits, render
     assert.equal(await page.locator('[name=main]').inputValue(),movie.id);
     assert.deepEqual(errors,[]);
   });
+
+test('reopening an approved pre-adaptive pass preserves the old viewer and movie while a copy gets a fresh review',async t=>{
+  const {DatabaseSync}=await import('node:sqlite');
+  const dir=await mkdtemp(join(tmpdir(),'gb-splat-history-')),path=join(dir,'studio.sqlite');
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:4}));
+  const original=openStudio(path),p=project(original);
+  const {model,take,fields,approve}=pass(original,p);
+  assert.equal(take.renderer,2);
+  approve();original.close();
+  const db=new DatabaseSync(path);
+  const {key,stamp:asset,plan,report,id,version,parent}=take;
+  const record=JSON.stringify({key,stamp:asset,plan,report});
+  const legacy=stamp([p,id,version,parent,record]);
+  db.prepare('UPDATE splat_walk SET record=?,digest=? WHERE id=?').run(record,legacy,id);
+  db.close();
+  const store=openStudio(path);
+  try{
+    const s=store.captures,prior=s.open(p,id);
+    assert.equal(prior.renderer,1);
+    assert.equal(s.notes(p,id)[0].decision,'approve');
+    const replay={...fields,digest:legacy};
+    assert.throws(()=>picture(prior,model,replay),/mix changed/);
+    replay.audio=track(prior,replay).digest;
+    assert.equal(picture(prior,model,replay).version,1);
+    const edit={id:randomUUID(),key,stamp:asset,plan:JSON.stringify(plan),latest:id,from:id};
+    const copy=s.save(p,edit,model);
+    assert.equal(copy.renderer,2);
+    assert.deepEqual(s.notes(p,copy.id),[]);
+    assert.equal(s.open(p,id).renderer,1);
+    assert.equal(s.save(p,{...edit,id,from:'',latest:''},model).renderer,1);
+  }finally{store.close();}
+});

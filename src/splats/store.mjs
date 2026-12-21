@@ -48,7 +48,7 @@ export function captures(db,write,project) {
     if(!row)throw new StudioError('Open a camera pass from this project.',404);
     const {record,version,parent,created,digest}=row;
     if(hash([p,id,version,parent,record])!==digest)throw stale();
-    return {id,p,version,parent,created,digest,...JSON.parse(record)};
+    return {id,p,version,parent,created,digest,renderer:1,...JSON.parse(record)};
   }
   function save(p,fields,model) {
     const {id,latest,from,key,stamp}=fields;
@@ -64,10 +64,10 @@ export function captures(db,write,project) {
     return write(()=>{
       const {pin}=source(p,key,stamp);
       if(pin&&fields.permissions!=='yes')throw new StudioError('Confirm the rights for private use of this capture.');
-      const record=JSON.stringify({key,stamp,plan,report});
+      const record=JSON.stringify({key,stamp,plan,report,renderer:2});
       const existing=db.prepare('SELECT * FROM splat_walk WHERE id=?').get(id);
       if(existing){
-        if(existing.project_id!==p||existing.record!==record||(existing.parent??'')!==from)throw stale();
+        if(existing.project_id!==p||![record,JSON.stringify({key,stamp,plan,report})].includes(existing.record)||(existing.parent??'')!==from)throw stale();
         return open(p,id);
       }
       const last=list(p)[0];
