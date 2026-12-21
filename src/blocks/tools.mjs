@@ -106,7 +106,7 @@ function soundtrack(ctx){
 
 export function movie(canvas,finish){
   const type=globalThis.MediaRecorder&&canvas.captureStream&&
-    ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    ['video/webm;codecs=vp8','video/webm;codecs=vp9','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
   $('record').hidden=!type;
   $('with-score').hidden=!type||!globalThis.AudioContext;
   let active;
