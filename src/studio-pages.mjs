@@ -25,6 +25,7 @@ import { shotRoles } from './shot-direction.mjs';
 import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
 import { shotContent } from './shot-review/page.mjs';
+import {coverTrialContent} from './covers/page.mjs';
 import { frameNoteContent } from './frame-notes/page.mjs';
 import { editPage } from './edits/page.mjs';
 import { auditionContent } from './auditions/page.mjs';
@@ -659,6 +660,7 @@ export function listingPreviewPage(projectId, revisionId, listing, coverChoices,
       ${fromDraft && draftMatches ? `<p><a href="${project}/marketing?revision=${e(revisionId)}#launch-team">Prepare launch copy for this listing</a></p>` : ''}
     </section></div>
     ${!published ? `<section class="panel"><h2>Cover art</h2>
+      <p><a href="${project}/content/covers">Compare covers before choosing</a></p>
       ${Object.keys(artwork).length ? `<form method="post" action="${revision}/release-cover">${targetFields}
         ${fromDraft ? '<input type="hidden" name="savedDraft" value="yes">' : ''}
         <label for="listing-cover">Cover image</label>
@@ -1138,6 +1140,9 @@ export function sourceShotPage(view) {
   return layout('Shot review',shotContent(view,e),'studio');
 }
 
+export function coverTrialsPage(view){
+  return layout('Compare covers',coverTrialContent(view,e),'studio');
+}
 export function frameNotesPage(view){
   return layout('Frame notes',frameNoteContent(view,e),'studio');
 }
@@ -1203,7 +1208,8 @@ export function artDirectionPage(project, history) {
   return layout('Art Direction', `
     <div class="hero"><a class="back" href="${projectUrl}">← ${e(project.title)}</a>
       <h1>Art Direction</h1><p>Review concept art, textures, storyboards and other pinned images.</p>
-      <div class="row"><a class="quiet" href="${path}/generate">Generate artwork</a>
+      <div class="row"><a class="quiet" href="${projectUrl}/content/covers">Compare covers</a>
+        <a class="quiet" href="${path}/generate">Generate artwork</a>
         <a class="quiet" href="${path}/icons">Icon workshop</a></div></div>
     <section class="panel"><h2>Image versions</h2>
       ${history.rows.length ? `<ul class="index">${history.rows.map(asset => `<li class="device-row"><div>
@@ -4852,6 +4858,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/references">Shot references</a>
         <a class="quiet" href="${path}/content/recordings">Edit recordings</a>
         <a class="quiet" href="${path}/content/frame-notes">Frame notes</a>
+        <a class="quiet" href="${path}/content/covers">Compare covers</a>
         <a class="quiet" href="${path}/content/frames">Panels and sprites</a>
         <a class="quiet" href="${path}/content/materials">Poly Haven materials</a>
         <a class="quiet" href="${path}/art-direction/icons">Icon workshop</a>

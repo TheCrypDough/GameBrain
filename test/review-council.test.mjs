@@ -145,10 +145,22 @@ async function checkDraft(t,live) {
       assert.equal(await frames.count(), 2);
       const [left, right] = await Promise.all([frames.first().boundingBox(), frames.last().boundingBox()]);
       assert.ok(left.x + left.width < right.x);
-      await page.frameLocator('iframe').first().getByRole('button', { name: 'Inspect' }).click();
-      await page.frameLocator('iframe').first().getByText('Gate is shut', { exact: true }).waitFor();
-      await page.frameLocator('iframe').last().getByRole('button', { name: 'Inspect' }).click();
-      await page.frameLocator('iframe').last().getByText('Clue discovered', { exact: true }).waitFor();
+      async function inspectGate(game, expected) {
+        // The game DOM can be ready before Chromium routes pointers into the sandbox.
+        // Wait for the game itself to see the pointer before testing a single click.
+        const inspect = game.getByRole('button', { name: 'Inspect' });
+        const until = Date.now() + 4000;
+        let x = 8;
+        do {
+          assert.ok(Date.now() < until, 'The game must receive pointer movement before inspection');
+          await inspect.hover({ position: { x, y: 8 } });
+          x = x === 8 ? 12 : 8;
+        } while (!await inspect.evaluate(button => button.matches(':hover')));
+        await inspect.click();
+        await game.getByText(expected, { exact: true }).waitFor();
+      }
+      await inspectGate(page.frameLocator('iframe').first(), 'Gate is shut');
+      await inspectGate(page.frameLocator('iframe').last(), 'Clue discovered');
       await page.setViewportSize({ width: 390, height: 844 });
       const [top, bottom] = await Promise.all([frames.first().boundingBox(), frames.last().boundingBox()]);
       assert.ok(top.y + top.height < bottom.y);
