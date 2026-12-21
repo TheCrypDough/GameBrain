@@ -129,4 +129,5 @@ export function cameraPanel(study,result){
     $('measure').click();
   };
   frame(0);
+  return ()=>practice?prior.fields.some(Boolean):nodes.some(({input})=>input.value!=='');
 }

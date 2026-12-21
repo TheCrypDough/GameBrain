@@ -191,5 +191,12 @@ test('open the extracted checker offline, keep practice separate and return a bo
     assert.match(brief,/Unreal Specialist/);
     await tab('pose');await q('next').tap();await tab('summary');
     assert.equal(JSON.parse(await download('report')).camera,null);
+    await page.reload();
+    await q('reading-y').fill('17');
+    await q('example').tap();
+    await file('build',JSON.stringify({MajorVersion:5,MinorVersion:9,PatchVersion:0}));
+    await q('build-result').getByText(/Clear earlier readings/).waitFor();
+    await tab('summary');
+    assert.equal(JSON.parse(await download('report')).build,null);
     assert.deepEqual(faults,[]);
   });

@@ -30,7 +30,7 @@ async function verify(files,expected){
   return {count:names.length,match:!differences.length,differences};
 }
 
-export function inputs(result,study,update){
+export function inputs(result,study,hasReading,update){
   const {target,layers,maps}=study;
   const selected=new Map();
   let pending=0;
@@ -79,7 +79,7 @@ export function inputs(result,study,update){
     result.build=null;
     $('build-result').textContent=build.files.length?'Reading build file…':'Choose Build.version to label your test.';
   },v=>{
-    if(Object.keys(result.files).length||result.camera||pending>1)
+    if(Object.keys(result.files).length||result.camera||hasReading()||pending>1)
       throw new Error('Clear earlier readings before assigning a new build.');
     let fields;
     try{fields=JSON.parse(v.text.replace(/^\uFEFF/u,''));}

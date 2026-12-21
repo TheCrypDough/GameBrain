@@ -43,8 +43,8 @@ function save(name,text,type){
 }
 const tabs=Array.from(document.querySelectorAll('[data-view]'));
 $('target').textContent=study.target;
-const {picker,reading}=inputs(result,study,()=>{if(!$('summary').hidden)report();});
-cameraPanel(study,result);
+const hasReading=cameraPanel(study,result);
+const {picker,reading}=inputs(result,study,hasReading,()=>{if(!$('summary').hidden)report();});
 graphs(result,picker);
 timings(result,picker);
 
