@@ -12,7 +12,7 @@ import { createProductionRunner } from '../src/production-runner.mjs';
 import { skillReference } from '../src/skill-references.mjs';
 import { councilSeats } from '../src/review-council.mjs';
 import { practicePage } from '../src/skill-practice.mjs';
-import { councilSkillIds, rolePractice, roleSkill, skillAdvice } from '../src/role-skills.mjs';
+import { councilSkillIds, reviewSkillAdvice, rolePractice, roleSkill, skillAdvice } from '../src/role-skills.mjs';
 import { specialistConsultant, specialistTeams, studioLeadership } from '../src/specialist-roster.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -139,12 +139,28 @@ test('practice stays offline and a private lesson can offer a matching link on r
 
 test('a queued plan cannot substitute a different role, changed edition or content', () => {
   const {pin} = roleSkill('editor');
+  assert.equal(reviewSkillAdvice(undefined,'editor'),'');
   assert.equal(skillAdvice(undefined,'editor'),''); // a previously created job
   for (const invalid of [null, {}, roleSkill('animator').pin, {...pin,version:'2.0.0'}, {...pin,sha256:'a'.repeat(64)}]) {
+    assert.throws(() => reviewSkillAdvice(invalid,'editor'), /assigned Studio skill changed/u);
     assert.throws(() => skillAdvice(invalid,'editor'), /assigned Studio skill changed/u);
   }
   assert.throws(() => skillAdvice(pin,'producer-coordinator'),/assigned Studio skill/u);
   assert.equal(skillAdvice({...pin,steps:['Other instructions']},'editor'),skillAdvice(pin,'editor'));
+});
+
+test('the standard review roles can teach a check without a workshop recipe',()=>{
+  const roles=['editor','sound-effects-designer','concept-artist','store-copywriter','audience-researcher'];
+  const methods=roles.map(id=>{
+    const skill=roleSkill(id),guide=reviewSkillAdvice(skill.pin,id);
+    assert.ok(guide);
+    for(const step of skill.steps){
+      assert.ok(skillAdvice(skill.pin,id).includes(step));
+      assert.ok(!guide.includes(step));
+    }
+    return guide;
+  });
+  assert.equal(new Set(methods).size,roles.length);
 });
 
 test('each Studio conversation delivers its own skill through the real mission queue', async t => {

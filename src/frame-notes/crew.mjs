@@ -4,12 +4,12 @@ import {categories} from './notes.mjs';
 
 function region(note){
   const points=note.marks.flatMap(m=>m.points);
-  if(!points.length)return 'No drawing';
+  if(!points.length)return 'Check the whole picture.';
   function third(axis){
     const values=points.map(p=>p[axis]);
     return Math.min(2,Math.floor((Math.max(...values)+Math.min(...values))*1.5));
   }
-  return [['Upper left','Top centre','Upper right'],['Middle left','Centre','Middle right'],
+  return 'Area to watch in the picture · '+[['Upper left','Top centre','Upper right'],['Middle left','Centre','Middle right'],
     ['Lower left','Bottom centre','Lower right']][third('y')][third('x')];
 }
 
@@ -26,13 +26,15 @@ export const frameReview={
     const assembly=[
       'Frame '+note.frame+related+' · zero-based',
       Number(clock.fps.toFixed(3))+' fps · '+(source.clock?'render clock':'review grid, check playback'),
-      categories[note.category]+' · '+region(note)+(note.resolved?' · marked done':' · open')
+      (note.resolved?'Resolved':'Unresolved')+' review note about '+categories[note.category].toLowerCase()+'.',
+      region(note)
     ];
-    const cue=store.project(p).media==='game'?'the action and its visible response':'the action and its cut';
+    const cue=store.project(p).media==='game'?' after a player action':'';
+    const replay='the Replay cue button at review frame '+note.frame;
     return {title:'Frame notes',version:pass.version,assembly,
-      ...reviewQuestions(['Review pass '+pass.version+'. Timing and approximate region only.',...assembly],{
-        editor:'Editor, suggest a way to compare '+cue+' before and after this frame. Hand the same moment to Sound.',
-        'sound-effects-designer':'Sound Effects Designer, give one listening test on both sides. You have no picture, audio or written corrections. Ask before assuming what happened.'
+      ...reviewQuestions(['Review pass '+pass.version+'. You have no footage, audio or note text.',...assembly],{
+        editor:'Editor, ask what visible change I expect'+cue+'. Then give me a timing test using '+replay+'.',
+        'sound-effects-designer':'Sound Effects Designer, ask what sound, if any, I expect here. Then give me a listening test using '+replay+'.'
       }),link:'/content/frame-notes/'+file.id+'/'+pass.id,
       reopen:'Open the marked frame',
       disclosure:'Only the selected timing, topic, region and status enter this draft. Words, drawings, media and filenames stay out.'};
