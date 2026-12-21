@@ -1,0 +1,142 @@
+import { furniture } from './plan.mjs';
+
+const buttons=(key,labels)=>Object.entries(labels).map(([value,title])=>
+  `<button type="button" data-${key}="${value}">${title}</button>`).join('');
+const select=(label,name,opts)=>`<label>${label}<select data-${name}>${Object.entries(opts).map(([v,t])=>
+  `<option value="${v}">${t}</option>`).join('')}</select></label>`;
+const modeButtons=buttons('mode',{plan:'Plan',walk:'Walk',film:'Film'});
+const planTools=buttons('tool',{select:'Select',room:'Room',wall:'Wall',door:'Door',window:'Window',
+  prop:'Furniture',floor:'Floor',start:'Start',ruler:'Measure'});
+const options=Object.fromEntries(Object.entries(furniture).map(([k,[v]])=>[k,v]));
+
+function workspace(){
+  return `<div class="rm-scene">
+    <div class="rm-tools rm-row" data-only="plan" aria-label="Drawing tools">
+      ${planTools}
+      <div data-props hidden>${select('Add','furniture',options)}</div>
+      <button data-finish type="button" hidden>Close floor</button>
+      <button data-cancel type="button" hidden>Cancel</button>
+    </div>
+    <div class="rm-view" data-view>
+      <canvas data-map tabindex="0" aria-label="Room plan in metres. Pick a tool then click or tap to place it. Drag to pan."></canvas>
+      <canvas data-world tabindex="0" aria-label="3D view. Use WASD or arrows to move. Drag to look." hidden></canvas>
+      <canvas data-photo hidden></canvas>
+      <div class="rm-fit" data-only="plan">
+        <button data-minus type="button" aria-label="Zoom out">−</button>
+        <button data-fit type="button">Fit</button>
+        <button data-plus type="button" aria-label="Zoom in">+</button>
+      </div>
+      <div data-only="walk" class="rm-pad" hidden>
+        <button type="button" data-key="w" aria-label="Walk forward">↑</button>
+        <button type="button" data-key="a" aria-label="Step left">←</button>
+        <button type="button" data-key="s" aria-label="Walk back">↓</button>
+        <button type="button" data-key="d" aria-label="Step right">→</button>
+      </div>
+    </div>
+    <div class="rm-row rm-bar" data-only="plan">
+      <span data-hint></span>
+      <label class="rm-inline">Snap<select data-snap><option value=".25">25 cm</option><option value=".1">10 cm</option>
+        <option value="1">1 m</option><option value="0">Off</option></select></label>
+    </div>
+    <div data-only="walk" hidden>
+      <div class="rm-bar rm-row">
+        <button data-home type="button">Reset walk</button>
+        <button data-here type="button">Set start here</button>
+        <button data-add-camera class="rm-main" type="button">+ Camera mark</button>
+        <output data-position></output>
+      </div>
+      <p>Walk with WASD or the arrows. Drag to look around. Tap an object to edit it.</p>
+    </div>
+    <div data-only="film" hidden>
+      <div class="rm-row rm-bar">
+        <button type="button" class="rm-main" data-play>Play</button>
+        <input data-seek aria-label="Film frame" type="range" min="0" max="0" step="1" value="0">
+        <output data-timecode></output>
+        <button type="button" data-take>Walk from here</button>
+      </div>
+      <div data-marks class="rm-row"></div>
+      <label class="rm-inline"><input data-eye type="checkbox">Check the same route at standing height</label>
+    </div>
+    <div data-seeing hidden>
+      <div class="rm-options rm-row">
+        ${select('View','quality',{full:'Furnished',blockout:'Blockout',fast:'Lightweight'})}
+        ${select('Light','sun',{afternoon:'Afternoon',sunset:'Sunset',blue:'Blue hour'})}
+        ${select('Surroundings','coast',{flat:'Neutral ground',sea:'Coastal set'})}
+      </div>
+      <p data-performance></p>
+      <div data-match hidden class="rm-row">
+        <label>Compare a photo<select data-overlay></select></label>
+        <label>Photo strength<input data-alpha type="range" min="0" max="100" value="45"></label>
+        <p data-gate></p>
+      </div>
+    </div>
+    <p data-message role="status" aria-live="polite"></p>
+  </div>`;
+}
+
+function tracing(){
+  return `<details data-trace>
+    <summary>Trace a floor plan</summary>
+    <p data-trace-guide>Choose a floor plan you have permission to use. Set its scale before tracing. Recalibration moves only the image.</p>
+    <div data-paper hidden>
+      <label>Saved image<select data-sheet></select></label>
+      <form data-sheet-settings hidden>
+        <div data-sheet-fields class="rm-fields"></div>
+        <button type="submit">Align image</button>
+      </form>
+      <label>Known distance in metres<input type="number" data-length step="any" min=".01" max="800" value="3"></label>
+      <button data-tool="scale" type="button">Mark two points to set scale</button>
+      <p data-calibrated></p>
+    </div>
+  </details>`;
+}
+export function roomContent({site,project,path,back,state},e){
+  return `<section class="rm" data-rooms data-path="${path}">
+    <textarea hidden data-state>${e(JSON.stringify(state))}</textarea>
+    <nav class="rm-row rm-top"><a href="${back}">← ${e(site?.name||'Build a place')}</a>
+      <span>${e(project.title)} · Private</span></nav>
+    <header class="rm-row rm-head">
+      <h1 data-title>Layout &amp; walk</h1>
+      <div class="rm-row rm-mode" role="group" aria-label="View layout">${modeButtons}</div>
+      <div class="rm-row rm-changes">
+        <button type="button" data-undo>Undo</button><button type="button" data-redo>Redo</button>
+        <button type="button" class="rm-main" data-save>Save plan</button>
+      </div>
+    </header>
+    <div class="rm-columns">
+      ${workspace()}
+      <div class="rm-side">
+        <div class="rm-proof">
+          <div class="rm-row"><strong data-check>Walk check</strong><span data-revision></span></div>
+          <p data-totals></p><ul data-issues></ul><p data-path-test></p>
+        </div>
+        <div data-inspector></div>
+        ${tracing()}
+        <details data-info>
+          <summary>Name &amp; source</summary>
+          <form data-details>
+            <label>Plan name<input name="name" maxlength="80" required></label>
+            <label>How was this made?<select name="basis"><option value="design">Original design</option>
+              <option value="inferred">Inferred from references</option>
+              <option value="measured">Based on measurements</option></select></label>
+            <label>Evidence or assumptions<textarea name="source" maxlength="240" rows="3"></textarea></label>
+            <button type="submit">Apply details</button>
+          </form>
+        </details>
+        <details data-versions>
+          <summary>Plans &amp; revisions</summary>
+          <p data-history-tip>Open a previous version as a draft. Save to add a new revision.</p>
+          <div data-history class="rm-history"></div>
+          <div class="rm-row"><button type="button" data-blank>New blank</button>
+            <button data-example type="button">The Tide Room</button></div>
+          <p>The sample is an imagined coastal studio. The current site does not supply its rooms or surroundings.</p>
+          <button type="button" data-download>Download geometry</button>
+          <label>Open geometry file<input type="file" accept=".json" data-import></label>
+          <p>Local JSON includes the shapes, start and camera marks. It omits names, sources, images and the location.</p>
+        </details>
+      </div>
+    </div>
+    <noscript>Enable JavaScript for the room editor.</noscript>
+    <script type="module" src="/rooms/client.mjs"></script>
+  </section>`;
+}

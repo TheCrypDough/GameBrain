@@ -29,6 +29,7 @@ import { auditions,auditionSchema } from './auditions/store.mjs';
 import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
 import { scoutFilms,scoutFilmSchema } from './scout/films.mjs';
 import { splatFilms,splatFilmSchema } from './splats/films.mjs';
+import { layoutSchema } from './rooms/store.mjs';
 import { placeSchema } from './places/store.mjs';
 import { photoSchema } from './splats/photo-store.mjs';
 import { captures,splatSchema } from './splats/store.mjs';
@@ -307,7 +308,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 140;
+export const studioSchemaVersion = 141;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -483,6 +484,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 137) db.exec(splatFilmSchema);
       if (version <= 138) db.exec(photoSchema);
       if (version <= 139) db.exec(placeSchema);
+      if (version <= 140) db.exec(layoutSchema);
     });
   } catch (error) {
     db.close();

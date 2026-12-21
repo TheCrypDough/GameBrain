@@ -1,3 +1,4 @@
+import { layoutBook } from '../rooms/store.mjs';
 import { randomUUID,createHash } from 'node:crypto';
 import { choice,StudioError } from '../studio-fields.mjs';
 import { location,types,oneLine } from './location.mjs';
@@ -115,5 +116,5 @@ export function placeBook(db,write,project,saveVersion,pinVersion){
       return pins;
     });
   }
-  return {add,list,open,pictures,retain,edit};
+  return {add,list,open,pictures,retain,edit,rooms:layoutBook(db,write,project,open,pictures)};
 }

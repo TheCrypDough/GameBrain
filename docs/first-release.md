@@ -1396,6 +1396,20 @@ Open **Content Studio → Build a place** in a game or movie. This private locat
 
 [Place tests](../test/places.test.mjs) exercise public query boundaries with local responses, review and changed files, project isolation, uploads, phone input, the photo handoff and schema 140.
 
+### Layout and walk
+
+Open **Build a place → Walk through The Tide Room** in a game or film. Drag to look. Use WASD, arrow keys or the touch pad to walk from the terrace past the shelves to the brass orrery. Try **Film → Mark 3**. Change **Furnished** to **Blockout** or **Lightweight** at the same frame. Compare the opening and the size of the instrument. Return to **Furnished** and switch the light. **Walk from here** hands you control if there's space to stand. This fictional set needs no address or account.
+
+For a real location, open **Draw a layout & walk through** from a saved place. The origin is local to this plan. East is right, north is up and a heading of 90° looks east. A measured plan needs a note about its source. A place pin alone gives no dimensions or evidence of rooms.
+
+1. In **Plan**, use **Trace a floor plan** with your own or cleared saved image. Enter a known distance, press **Mark two points to set scale** and tap both ends of that length on the image. The first stays anchored. Align the sheet with east, north and rotation. Recheck another dimension with **Measure** before drawing. The drawing keeps its dimensions if you change the image.
+2. Tap **Room** and two opposite corners. An adjacent rectangle with an identical full edge shares that wall. For an irregular outline, place the corners with **Floor**, close it and add walls separately. Choose **Door** or **Window** and tap a wall. Edit widths and centres from end A. A window is solid. Click furniture to move it, change its finish, rotate it or type exact dimensions in metres. **Apply** commits the inspector fields to the draft.
+3. Set **Start** on open ground. In **Walk**, pass through each doorway in both directions. The local checks sample the centre of each approach and test the starting point. The player needs a 56 cm gap and 1.8 m headroom. These are simulation dimensions. They do not establish building safety, survey accuracy or access to the entire site.
+4. Add two to eight **Camera marks** in Walk. Choose **Film**, edit the timing to the next mark, order the marks and preview up to 20 seconds at 24 fps. Compare a private photo by adjusting the lens and eye height. The camera can travel above furniture. Check the separate standing route and watch the same frames at eye level. The path test uses solid bounds for furniture. A chair can block walking even under an open table.
+5. **Save plan** stores one revision history per place plus one practice history per project. Reopen a previous version under **Plans & revisions** and save to add a revision. The latest 100 appear in the picker. Save from a second stale tab and the Studio asks you to reopen. **Download geometry** keeps a local JSON draft without site or image metadata. Anyone with it can see the floor plan. Keep it private. The image stays pinned separately in Library.
+
+This editor works on one level. Its outdoor set, light, quality and photo overlay are temporary viewing choices. WebGL 2 powers the 3D view. Above 64 furnishings the preview simplifies furniture. The plan, marks and revisions still work without a GPU preview. Run `node --test test/room.test.mjs test/room-studio.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` for the drawing, saved version, mobile browser, 3D walk, shot and geometry checks.
+
 ### Splat camera
 
 Open **Content Studio → Splat camera** from a game or a movie. **The Orrery** is a self-contained practice capture. Press **Preview silent pass**. Notice how the nearest planets move across the star. Turn off **Draft** to inspect the same points at 960 × 540. WebGL 2 is required to inspect the picture. If only the map works, save the pass and open it on another Studio device.

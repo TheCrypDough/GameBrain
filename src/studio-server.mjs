@@ -125,6 +125,7 @@ import { auditionDesk,auditionRoute as characterTestRoute } from './auditions/ro
 import { characterTestPage,storyLabPage,launchClipPage } from './studio-pages.mjs';
 import { createStreetExporter } from './street/export.mjs';
 import { photoWorker as createPhotoWorker } from './splats/photo-worker.mjs';
+import { roomRoute,serveRoom } from './rooms/route.mjs';
 import { placeRoute,servePlace } from './places/route.mjs';
 import { createPlaceSearch } from './places/search.mjs';
 import { splatRoute,serveSplats } from './splats/route.mjs';
@@ -134,7 +135,7 @@ import { streetModules } from './street/pack.mjs';
 import { harborRoute,serveHarbor } from './harbor/route.mjs';
 import { createHelms } from './harbor/helms.mjs';
 import { playerModules } from './harbor/pack.mjs';
-import { harborPage,streetPage,scoutPage,splatPage,placePage } from './studio-pages.mjs';
+import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage } from './studio-pages.mjs';
 import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
@@ -279,6 +280,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./review-rounds/rounds.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./street/player.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./scout/scout.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./rooms/rooms.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./places/places.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./splats/splats.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./street/editor.css', import.meta.url), 'utf8') + '\n' +
@@ -316,6 +318,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'floor/client.mjs','crew-review/filter.js','review-rounds/player.js', 'playtest-trailers/client.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs','places/client.mjs',
+  ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...['client','align','map','renderer','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
@@ -1471,8 +1474,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         response.setHeader('Content-Security-Policy', storyRehearsal.policy);
         return page(response, storyRehearsal.html);
       }
-      if (method === 'GET' && (path.startsWith('/cast/')||path.startsWith('/scout/vendor/')||path.startsWith('/street/vendor/')||path.startsWith('/harbor/vendor/')||path.startsWith('/story-lab/vendor/'))) {
-        const script = castModule(path.replace(/^\/(?:harbor|story-lab|street|scout)\/vendor\//u,'/cast/vendor/'));
+      if (method === 'GET' && (path.startsWith('/cast/')||path.startsWith('/rooms/vendor/')||path.startsWith('/scout/vendor/')||path.startsWith('/street/vendor/')||path.startsWith('/harbor/vendor/')||path.startsWith('/story-lab/vendor/'))) {
+        const script = castModule(path.replace(/^\/(?:harbor|story-lab|street|scout|rooms)\/vendor\//u,'/cast/vendor/'));
         if (script) {
           response.setHeader('Content-Type', path.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
           response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
@@ -1997,6 +2000,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             filmPrinter,libraryFiles,render:storyLabPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
+        }
+        const roomMatch=path.match(roomRoute);
+        if(roomMatch){
+          back='/studio/projects/'+roomMatch[1]+'/places';
+          return await serveRoom(roomMatch,{store,request,response,formData,page,render:roomPage,check(){
+            if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+          }});
         }
         const placeMatch=path.match(placeRoute);
         if(placeMatch){

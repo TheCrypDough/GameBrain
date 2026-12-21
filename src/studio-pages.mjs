@@ -30,6 +30,7 @@ import { auditionContent } from './auditions/page.mjs';
 import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
+import { roomContent } from './rooms/page.mjs';
 import { placeContent } from './places/page.mjs';
 import { splatContent } from './splats/page.mjs';
 import { scoutContent } from './scout/page.mjs';
@@ -1076,6 +1077,10 @@ export function launchClipPage(view){
 
 export function storyLabPage(view) {
   return layout('Story lab',storyLabContent(view,e),'studio');
+}
+
+export function roomPage(view) {
+  return layout('Layout and walk',roomContent(view,e),'studio');
 }
 
 export function placePage(view) {
