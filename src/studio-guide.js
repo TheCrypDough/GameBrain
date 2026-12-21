@@ -248,6 +248,7 @@
   if (find('[data-edits]')) add('Edit a recording', [
     ['Choose a take', 'Pin a video from the Library. Choose its frame rate and mark the part to keep. End means the first frame after your selection.', '[name=main], .ed-card a'],
     ['Listen for a reason', 'Play a line once. Remove a repeated word, then switch to Original. Check that the speaker still means the same thing.', '[data-words]'],
+    ...(find('[data-labels]')?[['Place a name or objective', 'Pause on a face or a game action. Open On-screen labels and type a few words. Try Middle left if the score is at the top and controls are below. Check the whole shot.', '[data-labels]']]:[]),
     ...(find('[data-channels]')?[['Check left and right', 'Voice in one ear? Load sound at a spoken line and listen on headphones. Try each side in both ears. Keep the original for separate speakers or stereo sound.', '[data-channels]']]:[]),
     ...(find('[data-pauses]')?[['Hear a shorter pause', 'Load a pause on a saved edit. Listen to A, then B. Did a breath, a beat or a game cue disappear? Try leaving more time or keep the original.', '[data-pauses]']]:[]),
     ['Bring in a second picture', 'Align a screen recording to the same clap or click. Choose a range and try Screen + presenter. The original voice stays in time.', '[data-stems]'],
@@ -539,7 +540,7 @@
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
-      const reserved = [...main.querySelectorAll('[data-compose], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
+      const reserved = [...main.querySelectorAll('[data-compose], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ed [data-labels][open], .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
@@ -574,7 +575,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
-  for (const node of main.querySelectorAll('iframe, .lc-motion, .lc-queue, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .ed-save, .ed [data-pauses], .ed [data-channels], .ct-stage, .ct-result, [data-ct-cards], .cf-desk, .cf-inbox, [data-cf-status]')) games.observe(node);
+  for (const node of main.querySelectorAll('iframe, .lc-motion, .lc-queue, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .ed-save, .ed [data-pauses], .ed [data-channels], .ed [data-labels], .ct-stage, .ct-result, [data-ct-cards], .cf-desk, .cf-inbox, [data-cf-status]')) games.observe(node);
   new MutationObserver(changes => {
     let changed = false;
     for (const change of changes) for (const child of [...change.removedNodes, ...change.addedNodes]) {

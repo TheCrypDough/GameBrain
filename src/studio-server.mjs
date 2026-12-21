@@ -328,7 +328,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'references/editor.js','references/plan.mjs',
   'covers/client.mjs','covers/model.mjs','covers/picture.mjs','covers/feedback.mjs','covers/feedback-client.mjs','covers/compose-feedback.mjs',
   'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs','frame-notes/cover-still.mjs','frame-notes/match.mjs',
-  'edits/editor.js','edits/timeline.mjs','edits/monitor.js','edits/pauses.mjs',
+  'edits/editor.js','edits/timeline.mjs','edits/labels.mjs','edits/lettering.mjs','edits/label-editor.mjs','edits/monitor.js','edits/pauses.mjs',
   'edits/listen.mjs','edits/listen-samples.mjs','edits/channels.mjs','edits/channel-review.mjs',
   'shot-review/client.mjs',
   'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
@@ -9432,11 +9432,12 @@ export async function startStudio({ tour = false, tourBlender } = {}) {
     voice, sound, music, tripo, higgsfield, sorceress, googleImage, genieWorld, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
+  const filmPrinter=createFilmPrinter({enabled:!!ffmpeg,browser:ffmpeg&&filmBrowser(),scratchRoot:join(directory,'render-work')});
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, tour, photoWorker:createPhotoWorker(),
     reconstructionWorker:createReconstructionWorker(),
     trailerPrinter: ffmpeg && createTrailerPrinter({ libraryFiles, scratchRoot: join(directory, 'render-work') }),
-    recordingEditor:createRecordingEditor({libraryFiles,encode:!!ffmpeg,speech:localSpeechModel(),scratchRoot:join(directory,'render-work')}),
-    filmPrinter:createFilmPrinter({enabled:!!ffmpeg,browser:ffmpeg&&filmBrowser(),scratchRoot:join(directory,'render-work')}),
+    recordingEditor:createRecordingEditor({libraryFiles,encode:!!ffmpeg,speech:localSpeechModel(),labelPrinter:filmPrinter.labels,scratchRoot:join(directory,'render-work')}),
+    filmPrinter,
     sheetWorker:createSheetWorker({libraryFiles,encode:!!ffmpeg,scratchRoot:join(directory,'render-work')}),
     layoutExporter:createLayoutExporter({libraryFiles,executable:tour?tourBlender:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
     streetExporter:createStreetExporter({libraryFiles,executable:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),

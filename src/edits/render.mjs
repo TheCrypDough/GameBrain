@@ -8,11 +8,11 @@ import { maxLibraryFileBytes } from '../library-files.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import { inspectShots } from '../shot-review/scan.mjs';
 import {previewRange} from './pauses.mjs';
+import {labelWindows,position,presenterBox,screens as sizes} from './labels.mjs';
 import {channelWindow} from './channels.mjs';
 import { rates,speechWords } from './timeline.mjs';
 
 const run=promisify(execFile);
-const sizes={landscape:[1280,720],portrait:[720,1280]};
 const containers={'video/mp4':'mov','video/webm':'matroska,webm','audio/mpeg':'mp3','audio/wav':'wav'};
 function checkRange(stream,end,fps,role,duration){
   const time=stream?.durationSeconds??duration;
@@ -30,7 +30,7 @@ function expression(clips,active=()=>true,clock='n'){
 
 // Normalize both pictures and audio to one clock. At the supported rates,
 // every video exposure spans a whole number of 48 kHz samples.
-function graph(edit,sources) {
+function graph(edit,sources,plates) {
   const {plan:p,clips}=edit,{fps,format,to}=p;
   const [w,h]=sizes[format],g=[];
   const input=(key,track)=>`[${sources[key].index}:${track}:0]`;
@@ -46,12 +46,28 @@ function graph(edit,sources) {
     g.push(input('screen','v')+normalize+`,trim=start_frame=${Math.max(0,p.screenOffset)}:end_frame=${to+p.screenOffset},setpts=PTS-STARTPTS+${Math.max(0,-p.screenOffset)}[alt]`);
     g.push(`[base][alt]overlay=eof_action=pass:repeatlast=0:enable='${use}'[full]`);
     if(inset){
-      g.push(`[small]scale=${2*Math.floor(w/6)}:${2*Math.floor(h/6)}[corner]`);
-      g.push(`[full][corner]overlay=x=W-w-24:y=H-h-24:enable='${expression(clips,c=>c.source==='pip',clock)}'[pip]`);
+      const box=presenterBox(format);
+      g.push(`[small]scale=${box.width}:${box.height}[corner]`);
+      g.push(`[full][corner]overlay=x=${box.x}:y=${box.y}:enable='${expression(clips,c=>c.source==='pip',clock)}'[pip]`);
     }
   }
   const picture=inset?'pip':withScreen?'full':'base';
-  g.push(`[${picture}]select='${keep}',setpts=N/(${fps}*TB),format=yuv420p[outv]`);
+  const out=plates.length?'edit0':'outv';
+  g.push(`[${picture}]select='${keep}',setpts=N/(${fps}*TB),format=yuv420p[${out}]`);
+  // Place each PNG after the cut on the retained clock. Only generated
+  // coordinates and frame numbers enter the FFmpeg expression.
+  const tick=`round(t*${fps})`;
+  for(const [i,{run,plate,index}] of plates.entries()){
+    const {start,end,travel}=run;
+    const fixed=position(run,start+travel,format,plate);
+    let x=String(fixed.x);
+    for(let at=start+travel-1;at>=start;at--){
+      const left=position(run,at,format,plate).x;
+      x=`if(eq(${tick},${at}),${left},${x})`;
+    }
+    const next=i+1===plates.length?'outv':'edit'+(i+1);
+    g.push(`[edit${i}][${index}:v:0]overlay=x='${x}':y=${fixed.y}:repeatlast=1:enable='between(${tick},${start},${end-1})'[${next}]`);
+  }
   g.push(soundGraph(p,clips,sources));
   return g.join(';\n');
 }
@@ -114,7 +130,7 @@ async function inputs(directory,files,saved,check,checkChannels=false){
   }
   return {sources,args};
 }
-export function createRecordingEditor({scratchRoot,libraryFiles,encode,speech,executable=process.env.GAMEBRAIN_FFMPEG??'ffmpeg'}){
+export function createRecordingEditor({scratchRoot,libraryFiles,encode,speech,labelPrinter,executable=process.env.GAMEBRAIN_FFMPEG??'ffmpeg'}){
   if(!encode||!libraryFiles||!scratchRoot)return;
   let busy=false;
   async function render({edits,projectId,id,stamp,check}) {
@@ -133,7 +149,18 @@ export function createRecordingEditor({scratchRoot,libraryFiles,encode,speech,ex
       dir=await mkdtemp(join(scratchRoot,'edit-'));
       const {sources,args}=await inputs(dir,libraryFiles,saved,check);
       const output=join(dir,'edit.mp4'),script=join(dir,'timeline.txt');
-      await writeFile(script,graph(edit,sources),{flag:'wx',mode:0o600});
+      const plates=[],runs=labelWindows(edit).filter(run=>run.first!==null);
+      if(runs.length){
+        if(!labelPrinter)throw new StudioError('Enable the local film browser to render on-screen labels.',409);
+        const images=await labelPrinter({key:id,items:runs.map(run=>run.item),format,check});
+        for(const [i,run] of runs.entries()){
+          const path=join(dir,'label-'+i+'.png'),plate=images[i];
+          await writeFile(path,plate.bytes,{flag:'wx',mode:0o600});
+          args.push('-protocol_whitelist','file','-threads','1','-f','png_pipe','-i',path);
+          plates.push({run,plate,index:Object.keys(sources).length+i});
+        }
+      }
+      await writeFile(script,graph(edit,sources,plates),{flag:'wx',mode:0o600});
       check();
       await run(executable,['-nostdin','-v','error','-filter_complex_threads','1',...args,
         '-filter_complex_script',script,'-map','[outv]','-map','[outa]','-map_metadata','-1','-map_chapters','-1',
@@ -149,7 +176,7 @@ export function createRecordingEditor({scratchRoot,libraryFiles,encode,speech,ex
       const {handle,info}=await regularFile(output);
       try{
         const tracks=Object.fromEntries(Object.entries(sources).map(([k,s])=>[k,{audio:s.audio,seconds:s.seconds}]));
-        const receipt={fps,frames:v.frameCount,width:w,height:h,tracks};
+        const receipt={fps,frames:v.frameCount,width:w,height:h,tracks,...(plates.length&&{labels:plates.length})};
         return await libraryFiles.retainRender(handle,info,{id,type:'video/mp4'},file=>{
           check();
           return edits.pin(projectId,id,stamp,file,receipt);
@@ -241,5 +268,5 @@ export function createRecordingEditor({scratchRoot,libraryFiles,encode,speech,ex
     try{return await inspectShots({...job,scratchRoot,libraryFiles,executable})}
     finally{busy=false}
   }
-  return {render,shots,listen,channels:job=>listen(job,true),transcribe:speech?transcribe:null};
+  return {render,shots,listen,canLabel:!!labelPrinter,channels:job=>listen(job,true),transcribe:speech?transcribe:null};
 }

@@ -1,5 +1,6 @@
 import { compileEdit,readTimedText,clipAt,suggestWindows,modes } from './timeline.mjs';
 import { createMonitor,compare } from './monitor.js';
+import {labelEditor} from './label-editor.mjs';
 import {channelReview} from './channel-review.mjs';
 import {pauseReview} from './listen.mjs';
 
@@ -16,9 +17,11 @@ function start(form){
   let retained=new Set(),highlighted,wordPage=0,voiceRequest=0,lastRate=num('fps');
   const history=[];
   const pageSize=240;
-  let channels;
-  const monitor=createMonitor(form,config.pins,{note,focusWord,moved:f=>channels?.moved(f),duration:()=>{
-    if(!parent&&!words.length&&!ranges.length&&!field('to').dataset.chosen&&monitor.size())set('to',monitor.size());
+  let channels,graphics,labels=plan?.labels??[],labelDraft=false;
+  const monitor=createMonitor(form,config.pins,{note,focusWord,moved:(frame,original)=>{
+    channels?.moved(frame);graphics?.paint(frame,original);
+  },duration:()=>{
+    if(!parent&&!words.length&&!ranges.length&&!labels.length&&!field('to').dataset.chosen&&monitor.size())set('to',monitor.size());
     refresh();
   }});
   function stopVideo(){
@@ -49,11 +52,29 @@ function start(form){
       return true;
     }
   });
+  function lockSource(){
+    const fixed=!!parent||!!(words.length||ranges.length||labels.length||typing||labelDraft);
+    field('main').disabled=fixed&&!!field('main').value;
+    field('fps').disabled=fixed;
+  }
+  graphics=labelEditor(q('[data-labels]'),q('[data-label-overlay]'),{
+    note,position:()=>monitor.position,sketch:monitor.sketch,stop:stopVideo,
+    pending(active){labelDraft=active;lockSource();lockActions();},
+    apply:items=>{
+      if(busy||typing||revising)return note('Finish the current change before updating a label.',true);
+      remember();labels=items;changed();refresh();
+      return true;
+    },
+    show:frame=>{
+      q('[data-raw]').checked=false;monitor.seek(frame);
+      q('[data-play]').focus({preventScroll:true});q('[data-view]').scrollIntoView({block:'center'});
+    }
+  });
   function note(text,error=false){status.textContent=text;status.toggleAttribute('data-error',error)}
   function lockActions(){
     if(!print)return;
-    print.querySelector('.ed-dirty').hidden=!dirty;
-    for(const action of print.querySelectorAll('form button'))action.disabled=dirty||busy;
+    print.querySelector('.ed-dirty').hidden=!dirty&&!labelDraft;
+    for(const action of print.querySelectorAll('form button'))action.disabled=dirty||labelDraft||busy;
   }
   function changed(onlyChannel=false){
     pauses?.update(null);
@@ -63,7 +84,7 @@ function start(form){
   }
   function current(){
     const out={main:field('main').value,screen:field('screen').value,bed:field('bed').value,mic:field('mic').value,
-      micChannel:field('micChannel').value,title:field('title').value.trim()||'Untitled',format:field('format').value,ranges,words};
+      micChannel:field('micChannel').value,title:field('title').value.trim()||'Untitled',format:field('format').value,ranges,words,labels};
     for(const k of ['fps','from','to','micOffset','screenOffset','bedOffset','micGain','bedGain'])out[k]=num(k);
     return out;
   }
@@ -96,7 +117,7 @@ function start(form){
     return b;
   }
   function remember(){
-    history.push({words,ranges,from:field('from').value,to:field('to').value,
+    history.push({words,ranges,labels,from:field('from').value,to:field('to').value,
       side:field('micChannel').value,input:field('mic').value||field('main').value});
     if(history.length>30)history.shift();
   }
@@ -207,7 +228,8 @@ function start(form){
     let message='';
     try{edit=compileEdit(current())}
     catch(error){edit=null;message=error.message}
-    field('main').disabled=field('fps').disabled=!!parent||!!(words.length||ranges.length||typing);
+    lockSource();
+    graphics.update(edit,labels);
     q('[data-undo]').disabled=!history.length;
     showWords();showChanges();
     pauses?.update(typing||revising?null:edit);
@@ -256,10 +278,11 @@ function start(form){
     changeList(revising?ranges.map(r=>r===revising?next:r):[...ranges,next]);
   };
   q('[data-undo]').onclick=()=>{
+    if(labelDraft)return note('Place or discard the label before undoing.',true);
     const old=history.pop();
     if(!old)return;
     finishRevision();
-    words=old.words;ranges=old.ranges;windowBefore=null;
+    words=old.words;ranges=old.ranges;labels=old.labels;windowBefore=null;
     set('from',old.from);set('to',old.to);
     set('micChannel',old.input===(field('mic').value||field('main').value)?old.side:'');
     if(!typing)pasteWords();
@@ -309,6 +332,10 @@ function start(form){
   form.onsubmit=async e=>{
     e.preventDefault();
     if(busy)return;
+    if(labelDraft){
+      q('[data-labels]').open=true;q('[data-label-name]').focus();
+      return note('Place or discard the label draft before saving.',true);
+    }
     if(revising)return note('Update the selected range or cancel its changes before saving.',true);
     if(typing)return note('Apply or discard your transcript draft before saving.',true);
     if(transcribe?.disabled)return note('Wait for the local transcript before saving.',true);
@@ -326,7 +353,7 @@ function start(form){
   };
   if(print){
     for(const node of print.querySelectorAll('form'))node.onsubmit=event=>{
-      if(dirty||busy){event.preventDefault();return note('Save your changes first.',true)}
+      if(dirty||labelDraft||busy){event.preventDefault();return note('Save your changes first.',true)}
       stopVideo();pauses?.stop();channels.stop();
       if(node.action.endsWith('/render')){
         const status=node.querySelector('[role=status]');
@@ -337,7 +364,7 @@ function start(form){
     compare(print,config.previous,compileEdit(plan),monitor.stop);
   }
   window.addEventListener('beforeunload',event=>{
-    if(dirty){event.preventDefault();event.returnValue=''}
+    if(dirty||labelDraft){event.preventDefault();event.returnValue=''}
   });
   window.addEventListener('pageshow',e=>{if(e.persisted){busy=false;form.inert=false;lockActions()}});
   form.hidden=false;

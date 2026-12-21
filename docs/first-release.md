@@ -42,13 +42,25 @@ Set `GAMEBRAIN_LOCAL_FFMPEG=1` on the Studio host to enable rendering. Set `GAME
 
 ### Ask the crew about a specific edit
 
-From a saved recording, open **Review timing with Editing and Sound**. The Editor and Sound Effects Designer share one moment. The first join across a cut takes priority, then a change in picture or sound, then the opening. Removing frames 24 through 47 puts the next retained source frame, 48, at edit frame 24. Both specialists see those numbers. Check their advice against the footage yourself.
+From a saved recording, open **Review timing with Editing and Sound**. The Editor and Sound Effects Designer share one moment. The first join across a cut takes priority, followed by the first visible label, a change in picture or sound, then the opening. Removing frames 24 through 47 puts the next retained source frame, 48, at edit frame 24. Both specialists see those numbers. Check their advice against the footage yourself.
 
 Choose **Preview the standard questions** to see the shared facts and each assignment. When you ask for separate replies using the standard recording, frame or cover questions, each named specialist receives the shared facts and their own part. The Editor suggests a picture check and Sound suggests a listening test. The two frame questions name the same **Replay cue** frame even if a trim changed its number. A mark tells the crew where you drew on the picture. You judge what you actually see and hear. For a cover, the team can suggest a viewing test without seeing the artwork.
 
 Edit the wording to send the entire message to your chosen recipients. Asking for a led handoff keeps the full question together. A team comparison gives the Main Studio Agent the complete question and the replies. Check the proposed work before authorizing it.
 
 New Canvas questions linked to a Studio item, camera frame, reference set or recording use the project type and text you choose. The assigned models and built-in role skills still apply. The project name, pitch, design document, saved decisions and Library guides stay out of this review. The same applies to follow-ups on the linked discussion. A reply you select can include details its author already supplied. Review the text before sending it. Start a fresh question outside the review to use project background. Existing queued requests keep their original context.
+
+### On-screen labels
+
+In **Content Studio → Edit recordings**, pause on a speaker, a new location or a game objective. Open **On-screen labels**. A label becomes part of the rendered picture. Keep spoken dialogue in the separate caption track.
+
+1. Type a name and an optional detail. **Editorial** puts the detail above a serif title. **Signal** puts the main instruction first. Try “Bell Hill” with “Flight control” or “Find the first buoy” with “Rescue run”.
+2. Check the placement over the current frame. Try **Middle left** if a score occupies the top and controls sit below. Check the inset and subtitles, too. A browser that cannot decode a frame shows a neutral backdrop. The placement preview shows the settled position, even when the playhead is outside the label.
+3. Choose **Still** or **Slide in**. **Start here** sets up to three seconds from the playhead. Adjust the two boundaries on the source clock. The end is the first excluded frame. Use **Place label**, then **Play edit** to see it in motion. **Original** hides labels.
+4. **Show** returns to the first visible frame. **Reuse look** carries the style, position and entrance to the playhead, leaving the wording blank. Use up to twelve nonoverlapping labels. Change or remove any of them and **Undo** to go back. Finish or discard open drafts before saving.
+5. A trim shortens a label with the footage. Cutting a whole label leaves it in the list as **Outside cut**. Restore the frames to see it again. If a label is the review cue, **Review timing with Editing and Sound** asks the Editor for a readability test. The standard question gives the position and duration without the name or detail.
+
+**Save PNG** downloads just the transparent artwork at output scale. A local movie render uses the same drawing and timing code with a separate browser profile, installed fonts and FFmpeg. Set `GAMEBRAIN_LOCAL_FFMPEG=1` and, if needed, `GAMEBRAIN_BROWSER_EXECUTABLE` to an absolute path to Chrome or Chromium on the host. Use the original fonts or inspect fallback glyphs on the destination system. In the private ZIP, `settings.labels` includes all wording, even outside the current cut. The `onScreen` list maps visible label indices to edit frames. To finish in another editor, add the PNGs over the imported XML and redo their entrances.
 
 ### Check left and right
 

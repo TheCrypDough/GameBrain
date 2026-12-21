@@ -1101,3 +1101,210 @@ test('live edit playback centers the chosen input and the original keeps its rec
       assert.deepEqual(errors,[]);
     }
   });
+
+import {createFilmPrinter} from '../src/film-print/printer.mjs';
+const lowerThird=(from,to,overrides={})=>({name:'Penryn Sound',detail:'APPROACH · 05:40',corner:'lower-left',
+  look:'editorial',entry:'slide',from,to,...overrides});
+function withLettering(ctx){
+  const {scratchRoot,libraryFiles}=ctx;
+  const printer=createFilmPrinter({scratchRoot,enabled:true,browser:browserPath});
+  return createRecordingEditor({scratchRoot,libraryFiles,encode:true,labelPrinter:printer.labels});
+}
+
+test('on-screen labels reach the exact retained frames of both shapes and stay out of captions, filenames and editor XML',
+  {skip:!browserPath||!ffmpeg,timeout:95000},async t=>{
+    const ctx=await sources(t),{film,edits,editor,main,root,scratchRoot}=ctx;
+    const printer=withLettering(ctx);
+    const labels=[lowerThird(10,52),lowerThird(64,83,{corner:'upper-right',entry:'still',look:'signal',
+      name:"L'écho <1> 100% [\\] & α",detail:'ARRIVAL'})];
+    for(const format of ['landscape','portrait']){
+      const saved=edits.save(film,pausePlan(main,{labels,format,ranges:[change('cut',0,14),change('cut',36,48)]}));
+      const job={edits,projectId:film,id:saved.id,stamp:saved.stamp,check(){}};
+      await assert.rejects(editor.render(job),e=>e.status===409&&/browser/i.test(e.message));
+      assert.equal(edits.open(film,saved.id).output,null);
+      await printer.render(job);
+      const done=edits.open(film,saved.id),{documents,files}=assembly(done);
+      const manifest=JSON.parse(documents['decisions.json']);
+      assert.deepEqual(manifest.settings.labels,labels);
+      assert.deepEqual(manifest.onScreen.map(t=>[t.start,t.end]),[[0,26],[38,57]]);
+      assert.match(documents['Read me.txt'],/on-screen labels/i);
+      assert.doesNotMatch(documents['timeline.xml']+documents['captions.vtt']+files.map(f=>f.path),/Penryn|ARRIVAL/);
+      assert.deepEqual(done.receipt.labels,2);
+      const movie=join(root,done.output.id),portrait=format==='portrait';
+      const [w,h]=portrait?[108,192]:[192,108];
+      const pixels=await ff(['-i',movie,'-an','-vf','scale='+w+':'+h,'-pix_fmt','rgb24','-f','rawvideo','-']);
+      assert.equal(pixels.length,w*h*3*70);
+      const minX=[];
+      for(let i=0;i<70;i++){
+        let min=w,top=0,low=0;
+        for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+          if(pixels[((i*h+y)*w+x)*3+1]<112)continue;
+          if(y<h/2)top++;
+          else{low++;min=Math.min(min,x);}
+        }
+        minX.push(min);
+        assert.equal(low>4,i<26,format+' lower '+i);
+        assert.equal(top>4,i>=38&&i<57,format+' upper '+i);
+      }
+      assert.ok(minX[0]<minX[8]);
+      assert.ok(Math.abs(minX[9]-minX[24])<=1);
+    }
+    assert.deepEqual(await readdir(scratchRoot),[]);
+  });
+
+test('a creator can preview, reuse, export, revise and undo a label on a phone without sending its text',
+  {skip:!browserPath||!ffmpeg,timeout:70000},async t=>{
+    const base=await sources(t),ctx=await serverFor(t,base,withLettering(base));
+    const {ui,by,errors,fit}=await openBrowser(t,ctx,true);
+    const {main,film,edits,origin,home}=ctx;
+    const original=edits.save(film,pausePlan(main,{}));
+    const path=origin+home+'/'+original.id;
+    await ui.goto(path);
+    const root=by('[data-labels]'),open=root.locator('summary'),el=k=>root.locator('[data-label-'+k+']');
+    const plate=by('[data-label-overlay]');
+    const count=()=>el('row').count();
+    const seek=async n=>by('[data-time]').evaluate((node,n)=>{node.value=n;node.dispatchEvent(new Event('input'));},n);
+    await open.tap();
+    await el('name').fill('Penryn Sound');
+    await el('detail').fill('APPROACH · 05:40');
+    await el('from').fill('4');await el('to').fill('32');
+    await el('entry').selectOption('slide');
+    await el('sample').waitFor();
+    const sketch=el('sample').locator('canvas');
+    if(await ui.evaluate(()=>!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"'))){
+      await ui.waitForFunction(()=>{
+        const c=document.querySelector('[data-label-sample] canvas');
+        return c&&c.getContext('2d').getImageData(c.width-5,c.height-5,1,1).data[0]>240;
+      });
+      const left=async()=>sketch.evaluate(n=>n.getContext('2d').getImageData(42,176,1,1).data[0]);
+      await el('corner').selectOption('middle-left');
+      await ui.waitForFunction(()=>{
+        const c=document.querySelector('[data-label-sample] canvas');
+        return c.getContext('2d').getImageData(42,176,1,1).data[0]<70;
+      });
+      assert.ok(await left()<70);
+      await el('corner').selectOption('lower-left');
+    }
+    await by('[data-save]').click();
+    assert.equal(ui.url(),path);
+    assert.match(await by('[data-status]').innerText(),/label/i);
+    await el('apply').tap();await el('row').waitFor();await plate.waitFor();
+    assert.equal(await count(),1);
+    assert.equal(await plate.getAttribute('aria-label'),'Penryn Sound · APPROACH · 05:40');
+    await seek(3);assert.ok(await plate.isHidden());
+    await seek(4);await plate.waitFor();
+    const edge=await plate.evaluate(n=>n.getBoundingClientRect().left);
+    await seek(16);
+    assert.ok(await plate.evaluate(n=>n.getBoundingClientRect().left)>edge);
+    await by('[data-raw]').check();
+    assert.ok(await plate.isHidden());
+    await by('[data-raw]').uncheck();await plate.waitFor();
+    await seek(32);assert.ok(await plate.isHidden());
+    const [png]=await Promise.all([ui.waitForEvent('download'),el('png').tap()]);
+    assert.equal(png.suggestedFilename(),'label-1.png');
+    const file=await readFile(await png.path());
+    assert.equal(file.toString('ascii',1,4),'PNG');
+    assert.equal(file[25],6); // RGBA
+    await seek(44);await el('reuse').tap();
+    assert.equal(await el('from').inputValue(),'44');
+    assert.equal(await el('entry').inputValue(),'slide');
+    assert.equal(await el('name').inputValue(),'');
+    await el('name').fill('Unit <2> & "R&D"');
+    await el('look').selectOption('signal');
+    await el('corner').selectOption('upper-right');
+    await el('from').fill('24');
+    await el('apply').tap();
+    assert.match(await el('status').innerText(),/overlap/i);
+    await el('from').fill('44');await el('apply').tap();
+    await el('row').nth(1).waitFor();
+    for(const width of [320,375,820,1280]){
+      await ui.setViewportSize({width,height:812});await fit();
+    }
+    await ui.setViewportSize({width:375,height:812});
+    await el('edit').last().tap();
+    await el('name').fill('New wording');
+    await el('apply').tap();
+    assert.match(await el('row').last().innerText(),/New wording/);
+    await by('[data-undo]').click();
+    assert.match(await el('row').last().innerText(),/Unit <2>/);
+    await el('remove').first().tap();
+    assert.equal(await count(),1);
+    await by('[data-undo]').click();assert.equal(await count(),2);
+    await by('[data-save]').click();
+    await ui.waitForURL(url=>url.href!==path&&url.hash==='#print');
+    const id=new URL(ui.url()).pathname.split('/').at(-1),saved=edits.open(film,id);
+    assert.equal(saved.parent,original.id);
+    assert.equal(saved.edit.plan.labels[1].name,'Unit <2> & "R&D"');
+    assert.equal(edits.open(film,original.id).edit.plan.labels,undefined);
+    assert.match(await by('[data-print-labels]').innerText(),/2 on-screen/);
+    await open.tap();await el('see').last().tap();await plate.waitFor();
+    assert.match(await plate.getAttribute('aria-label'),/Unit <2>/);
+    await by('[name=format]').selectOption('portrait');
+    await plate.waitFor();await fit();
+    assert.ok(await plate.evaluate(n=>{
+      const r=n.getBoundingClientRect(),b=n.parentElement.getBoundingClientRect();
+      return r.left>=b.left-1&&r.right<=b.right+1&&r.bottom<=b.bottom+1&&r.top>=b.top-1;
+    }));
+    assert.deepEqual(errors,[]);
+  });
+
+test('a title started before the first recording can be placed once the picture arrives',
+  {skip:!browserPath||!ffmpeg,timeout:55000},async t=>{
+    const ctx=await serverFor(t,await sources(t)),{origin,home,main}=ctx;
+    const {ui,by,errors}=await openBrowser(t,ctx);
+    await ui.goto(origin+home);
+    await by('[data-recording-editor]').waitFor();
+    // Opening and typing can complete before the asynchronous toggle event.
+    await by('[data-labels]').evaluate(panel=>{
+      panel.open=true;
+      const name=panel.querySelector('[data-label-name]');
+      name.value='Bell Hill';name.dispatchEvent(new Event('input'));
+    });
+    assert.equal(await by('[data-label-from]').inputValue(),'0');
+    assert.equal(await by('[data-label-to]').inputValue(),'72');
+    assert.ok(await by('[name=main]').isEnabled());
+    await by('[name=main]').selectOption(main);
+    await by('[data-label-apply]').click();
+    await by('[data-label-row]').waitFor();
+    assert.ok(await by('[name=main]').isDisabled());
+    await by('[data-undo]').click();
+    assert.ok(await by('[name=main]').isEnabled());
+    assert.deepEqual(errors,[]);
+  });
+
+test('the placement sample shows the full rendered presenter inset when judging a label over a game',
+  {skip:!browserPath||!ffmpeg,timeout:47000},async t=>{
+    const ctx=await serverFor(t,await sources(t));
+    const {main,screen,home,edits,film,origin}=ctx;
+    const {ui,by,errors}=await openBrowser(t,ctx);
+    if(!await ui.evaluate(()=>!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')))
+      return t.skip('No H.264 preview');
+    const saved=edits.save(film,pausePlan(main,{screen,ranges:[change('pip',0,48)]}));
+    await ui.goto(origin+home+'/'+saved.id);
+    await ui.waitForFunction(()=>['main','screen'].every(k=>document.querySelector('[data-media='+k+']').readyState>=2));
+    await by('[data-labels] summary').click();
+    await by('[data-label-name]').fill('Rescue');
+    const c=by('[data-label-sample] canvas');
+    await c.waitFor();
+    const colors=await c.evaluate(node=>{
+      const pixel=(x,y)=>[...node.getContext('2d').getImageData(x,y,1,1).data].slice(0,3);
+      // In a 640 × 360 sample the inset starts at (415,228), 213 × 120.
+      return [pixel(408,240),pixel(432,245),pixel(618,339),pixel(635,355)];
+    });
+    assert.deepEqual(colors.map(c=>c.indexOf(Math.max(...c))),[2,0,0,2]);
+    await by('[name=format]').selectOption('portrait');
+    await ui.waitForFunction(()=>{
+      const canvas=document.querySelector('[data-label-sample] canvas');
+      return canvas.width===360&&canvas.getContext('2d').getImageData(245,519,1,1).data[0]>215;
+    });
+    const printer=withLettering(ctx);
+    for(const [format,w,h,x,y] of [['landscape',640,360,432,245],['portrait',360,640,245,519]]){
+      const label=lowerThird(0,24,{name:'Rescue',detail:'',entry:'still'});
+      const edit=edits.save(film,{...saved.edit.plan,labels:[label],format,id:randomUUID(),to:24});
+      await printer.render({projectId:film,edits,id:edit.id,stamp:edit.stamp,check(){}});
+      const movie=join(ctx.root,edits.open(film,edit.id).output.id);
+      const pixels=await ff(['-i',movie,'-vf','scale='+w+':'+h,'-frames:v','1','-an','-pix_fmt','rgb24','-f','rawvideo','-']);
+      assert.ok(pixels[(w*y+x)*3]>215,format+' presenter');
+    }
+    assert.deepEqual(errors,[]);
+  });
