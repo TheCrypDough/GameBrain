@@ -1,4 +1,5 @@
 import { actionLabels, productionActions } from './dispatch-task.mjs';
+import { visibleCueChecks } from './skill-contributions.mjs';
 import { portableSpecialist } from './portable-engine.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { cueLine, returnAnchors, returnSounds } from './transition-cues.mjs';
@@ -69,14 +70,18 @@ const plannersByName = new Map([...studioLeadership, ...specialistTeams.flatMap(
 // A creator can end a planning focus with an explicit assignment. Resolve
 // only a direct request to a named role. No source post or other agent's
 // message can nominate a model or widen the set of available workers.
-export function requestedPlanner(assignments, focus) {
+function namedPlanner(focus) {
   if (typeof focus !== 'string') return;
   const text = focus.trim().replace(/"[^"]*"|“[^”]*”/gu, '…');
   if (/["“”]/u.test(text) || text.match(/\bask\b/giu)?.length !== 1) return;
   const request = /(?:^|[.!?]\s+|\n)(?:(?:for|in) (?:the )?(?:second option|option 2|planning option),\s+)?(?:please )?ask (?:the )?(.{1,80}?) to plan(?: [^.!?\n]*)?\.?$/iu.exec(text);
   if (!request || /\b(?:instead|unless|either|maybe|or|except|if)\b/iu.test(request[0])) return;
   const key = request[1].trim().replace(/\s+/gu,' ').toLowerCase();
-  const role = plannersByName.get(key) ?? findSpecialist(leadReviewTeam.find(lead => lead.name.toLowerCase() === key)?.guideRoleId);
+  return plannersByName.get(key) ?? findSpecialist(leadReviewTeam.find(lead => lead.name.toLowerCase() === key)?.guideRoleId);
+}
+
+export function requestedPlanner(assignments, focus) {
+  const role = namedPlanner(focus);
   if (!role) return;
   const eligible = assignments.filter(entry => entry.actions.includes('plan') &&
     (entry.roleId ?? leadReviewTeam.find(lead => lead.id === entry.agentId)?.guideRoleId) === role.id);
@@ -375,6 +380,24 @@ export function canvasAssignmentTitle(tasks) {
   return title.length <= 100 ? title : title.slice(0, 99).replace(/[\ud800-\udbff]$/u, '').trimEnd() + '…';
 }
 
+function singleReference(focus) {
+  const literals = new Set(Array.from((focus ?? '').matchAll(/“([^“”"\r\n]+)”|"([^“”"\r\n]+)"/gu),
+    match => match[1] ?? match[2]));
+  const [literal] = literals;
+  return literals.size === 1 && literal.trim() && literal.length <= 120 ? literal : undefined;
+}
+
+function portableBuildCopy(literal) {
+  const reference = literal
+    ? ` Afterward, the creator can check the wording against “${literal}”.`
+    : ' The creator can check the result against the original Canvas request.';
+  return {
+    goal: 'Make a build you can inspect against the original request.',
+    tradeoff: 'You can try the current version now. Adding a missing feature requires a separate edit.',
+    instructions: 'Run the configured build on the existing source.' + reference
+  };
+}
+
 // A configured build runs on existing files. The lead picks an assignment,
 // but cannot turn a suggestion into a source edit or a test result. Only
 // replace the build card after validation, including the clipping check.
@@ -384,16 +407,9 @@ export function canvasBuildAdvice(report, focus) {
     tasks[0].agentId === portableSpecialist.id && tasks[0].action === 'build');
   if (builds.length !== 1) return report;
   const build = builds[0];
-  const literals = new Set(Array.from((focus ?? '').matchAll(/“([^“”"\r\n]+)”|"([^“”"\r\n]+)"/gu),
-    match => match[1] ?? match[2]));
-  const [literal] = literals;
-  const reference = literals.size === 1 && literal.trim() && literal.length <= 120
-    ? ` Afterward, the creator can check the wording against “${literal}”.`
-    : ' The creator can check the result against the original Canvas request.';
-  const task = { ...build.tasks[0], instructions: 'Run the configured build on the existing source.' + reference };
-  const card = { title: canvasAssignmentTitle([task]), tasks: [task],
-    goal: 'Make a build you can inspect against the original request.',
-    tradeoff: 'You can try the current version now. Adding a missing feature requires a separate edit.' };
+  const { goal, tradeoff, instructions } = portableBuildCopy(singleReference(focus));
+  const task = { ...build.tasks[0], instructions };
+  const card = { title: canvasAssignmentTitle([task]), tasks: [task], goal, tradeoff };
   const choices = options.map(option => option === build ? card : option);
   const other = options.find(option => option !== build);
   const rationale = options[recommendation - 1] === build
@@ -404,9 +420,70 @@ export function canvasBuildAdvice(report, focus) {
   return proposalReport(recommendation, rationale, choices);
 }
 
+// The creator has already chosen the build worker, the QA lead and the
+// wording to preserve. Let the coordinator choose the observation and order.
+// No model prose or suggested effect can enter either assignment.
+function currentCueComparison(assignments, focus) {
+  const builders = assignments.filter(a => a.actions.includes('build'));
+  const planners = assignments.filter(a => a.actions.includes('plan'));
+  if (builders.length !== 1 || builders[0].agentId !== portableSpecialist.id ||
+      planners.length !== 1 || planners[0].roleId !== 'qa-playtest-lead' ||
+      planners[0].agentId !== specialistConsultant.id) return;
+  const literal = singleReference(focus);
+  if (!literal) return;
+  const request = focus.trim().replace(/"[^"]*"|“[^”]*”/gu, '…');
+  const [keep, ...steps] = request.split(/[.!]\s+|\n+/u);
+  const ask = steps.pop();
+  // Recognize simple keep-and-test requests. Preserve the normal free-form
+  // comparison when the creator adds an edit, another condition or a choice.
+  if (!ask || namedPlanner(focus)?.id !== planners[0].roleId ||
+      !/^(?:keep|preserve) (?:the )?(?:(?:existing|exact|visible|current|on-screen|text|cue|label|message) )*…(?: (?:text|message|label|cue|wording|exactly|unchanged|visible|readable))*(?: with (?:the )?(?:audio|sound) (?:off|muted))?$/iu.test(keep) ||
+      !/\bto plan (?:an? )?(?:playtest|observation|test|check)(?: with (?:the )?(?:audio|sound) (?:off|muted))?\.?$/iu.test(ask)) return;
+  // Longer directions must explicitly end the build request with a
+  // commitment to use the current source. Keep the full focus on the draft.
+  if (steps.length && !/^(?:export|build|package) (?:the |this )?(?:current |existing )?(?:source|game|project|version|build) unchanged$/iu.test(steps.at(-1))) return;
+  const muted = /\b(?:audio|sound) (?:off|muted)\b/iu.test(keep + ' ' + ask);
+  const assignment = item => ({ type: 'integer', enum: [item.number] });
+  const format = object({ recommendation: recommendationFormat,
+    actNow: object({ assignment: assignment(builders[0]) }),
+    planFirst: object({ assignment: assignment(planners[0]), check: { type: 'string', enum: Object.keys(visibleCueChecks) } }) });
+  const fields = (data, names) => data && typeof data === 'object' && !Array.isArray(data) &&
+    Object.keys(data).length === names.length && names.every(key => Object.hasOwn(data, key));
+  return { format,
+    cueGuidance: ' Studio supplies both tasks, the exact message and the conditions from the creator’s focus. ' +
+      'Choose only the two assignment numbers, one QA check and a recommendation. ' +
+      'For planFirst select wording to compare letters, timing to locate the first readable frame or readability to check recognition. ' +
+      'Recommend 1 to build the existing source or 2 to plan the observation first. No new effects, edits or test results.',
+    proposal(answer) {
+      let value;
+      try { value = JSON.parse(answer); } catch { /* Rejected below. */ }
+      if (!fields(value, ['recommendation','actNow','planFirst']) || !fields(value.actNow, ['assignment']) ||
+          !fields(value.planFirst, ['assignment','check']) || typeof value.planFirst.check !== 'string' ||
+          !Object.hasOwn(visibleCueChecks, value.planFirst.check))
+        throw new Error('Choose the build worker, the QA lead and one check of the current cue.');
+      const build = portableBuildCopy(literal);
+      const step = visibleCueChecks[value.planFirst.check];
+      const test = (muted ? 'With sound off, ' + step : step[0].toUpperCase() + step.slice(1));
+      const options = [
+        { goal: build.goal, tradeoff: build.tradeoff, tasks: [
+          { assignment: value.actNow.assignment, action: 'build', instructions: build.instructions }] },
+        { goal: 'Plan a check of the existing game under the conditions in the creator’s Canvas focus.',
+          tradeoff: 'You can decide what to observe now. Only a playtest can tell you what happens.',
+          tasks: [{ assignment: value.planFirst.assignment, action: 'plan',
+            instructions: `Plan a check for “${literal}” on the unchanged build. ${test} Record missing wording separately from suggestions.` }] }
+      ];
+      return validateProposal(assignments, { recommendation: value.recommendation,
+        rationale: value.recommendation === 1 ? 'Inspect the existing build.' : 'Choose what to observe before building.', options },
+        studioLead.name, 1, false, canvasAssignmentTitle);
+    }
+  };
+}
+
 // Keep each alternative tied to one permitted operation even on backends
 // that treat JSON schemas as hints. Reuse the normal proposal validator.
-export function canvasComparison(assignments, action) {
+export function canvasComparison(assignments, action, focus) {
+  const cue = action === 'build' && currentCueComparison(assignments, focus);
+  if (cue) return cue;
   const route = operation => object({
     goal: text(380), tradeoff: text(300),
     assignment: { type: 'integer', enum: assignments.filter(item => item.actions.includes(operation)).map(item => item.number) },
