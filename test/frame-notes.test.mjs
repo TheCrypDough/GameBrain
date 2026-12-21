@@ -625,7 +625,7 @@ test('a paused movie leads to two clean cover options without carrying over the 
   assert.equal(await el('ct-frame').count(),0);
   ctx.store.library.pin(ctx.p,ctx.file.assetId,ctx.file.id);
   const differentRate=reviewClock({...grid,frames:50,fps:25});
-  ctx.store.frameNotes.save(ctx.p,ctx.file.id,{digest:ctx.file.sha256,clock:differentRate,notes:[{...note,frame:20}]});
+  ctx.store.frameNotes.save(ctx.p,ctx.file.id,{digest:ctx.file.sha256,parent:null,clock:differentRate,notes:[{...note,frame:20}]});
   assert.equal((await ctx.send(ctx.path+'?cover='+id)).status,409);
   await ui.reload();
   await el('ct-sheet').waitFor();
