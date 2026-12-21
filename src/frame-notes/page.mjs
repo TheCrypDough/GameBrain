@@ -16,7 +16,7 @@ function transport(locked){
     ${button('play','Play')}${button('back','−1','aria-label="Previous frame"')}${button('next','+1','aria-label="Next frame"')}
     <label class="fn-jump">Frame <input data-jump type="number" aria-label="Frame number" min="0" step="1" inputmode="numeric" value="0"></label>
     <span data-time>Loading…</span>
-    ${button('listen','Replay cue','title="Listen either side, then return to this frame"')}
+    ${button('listen','Replay cue','disabled title="Listen either side, then return to this frame"')}
   </div>
   <div class="fn-scrub"><input data-seek type="range" aria-label="Video frame" min="0" max="0" value="0">
     <canvas data-ticks height="10" aria-hidden="true"></canvas></div>
@@ -25,12 +25,12 @@ function transport(locked){
     <small data-clock></small><a data-return hidden></a></div>`;
 }
 function form(){
-  return `<form data-correction>
+  return `<form data-correction method="post" autocomplete="off" inert>
     <div class="fn-line"><h2 data-heading>Add a note</h2>
-      <label>Topic <select name="category">${options(categories)}</select></label></div>
+      <label>Topic <select name="category" disabled>${options(categories)}</select></label></div>
     <label for="fn-text">What should change?</label>
-    <textarea id="fn-text" name="correction" rows="3" maxlength="1000" placeholder="Let the footstep land before the cut." aria-describedby="fn-error"></textarea>
-    <div class="fn-line"><button type="submit" data-save>Save note</button>${button('discard','Discard draft','hidden')}</div>
+    <textarea disabled id="fn-text" name="correction" rows="3" maxlength="1000" placeholder="Let the footstep land before the cut." aria-describedby="fn-error"></textarea>
+    <div class="fn-line"><button disabled type="submit" data-save>Save note</button>${button('discard','Discard draft','hidden')}</div>
     <small data-help>Saving keeps the previous pass. Only you decide what to share.</small>
   </form>`;
 }
@@ -38,7 +38,7 @@ function exchange(pass){
   return `<details class="fn-exchange"><summary>Exchange notes</summary>
     <p>Vibe Note v1 · Video. A download includes every saved correction, mark and status, plus a video fingerprint. It leaves out footage and private filenames.</p>
     ${pass?`<div class="fn-line">${button('export','Download JSON') + button('plain','Download text')}</div>`:''}
-    <label data-pick>Preview Vibe notes <input type="file" accept=".json,application/json" data-upload></label>
+    <label data-pick>Preview Vibe notes <input type="file" accept=".json,application/json" disabled data-upload></label>
     <p data-result role="status"></p>
     <div data-preview hidden>
       <p>Check each moment against this cut. Quotes, authors, frame images and style rules stay out. Only selected notes will be saved.</p>

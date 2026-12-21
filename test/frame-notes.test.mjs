@@ -440,3 +440,21 @@ test('an editor can recover unsaved words and marks after a conflicting save in 
     assert.equal(ctx.store.frameNotes.open(ctx.p,ctx.file.id).pass.id,other.id);
     assert.deepEqual(errors,[]);
   });
+
+test('a delayed or unavailable client never submits private corrections in the URL',
+  {skip:!target,timeout:30000},async t=>{
+    const ctx=await recording(t);
+    const {chromium}=await import('playwright-core');
+    const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const page=await app.newPage({javaScriptEnabled:false});
+    const [name,value]=ctx.cookie.split('=');
+    await page.context().addCookies([{name,value,url:ctx.origin}]);
+    await page.goto(ctx.origin+ctx.path);
+    const form=page.locator('[data-correction]');
+    assert.equal(await form.getAttribute('method'),'post');
+    assert.ok(await form.evaluate(e=>e.inert));
+    for(const selector of ['[data-save]','#fn-text','[name=category]','[data-upload]'])
+      assert.ok(await page.locator(selector).isDisabled(),selector);
+    assert.equal(page.url(),ctx.origin+ctx.path);
+  });

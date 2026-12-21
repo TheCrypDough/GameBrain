@@ -164,4 +164,5 @@ function start(root){
   }});
   renderList();
   pad.set(initial?.marks??[]);
+  if(form){field.disabled=false;form.inert=false;}
 }
