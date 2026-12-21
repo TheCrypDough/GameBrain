@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { StudioError } from '../studio-fields.mjs';
 import { streamLibraryZip } from '../library-zip.mjs';
 import { blenderSceneWriter } from '../blender-scene.mjs';
+import { saveFilm } from './film-route.mjs';
 import { renderPair,sendPreview } from './pair-render.mjs';
 import { fit } from '../survey/frame.mjs';
 import { exportPlan,placement } from './transfer.mjs';
@@ -109,13 +110,15 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
         'Could not create the Blender scene. Check the native editor or download the kit alone.',409);
     }finally{await rm(scratch,{recursive:true,force:true,maxRetries:4});}
   }
-  async function download({store,p,key,response,fields,check}){
+  async function download({store,p,key,response,fields,check,filmPrinter}){
     if(busy)throw new StudioError('One layout is exporting. Wait for it to finish and try again.',409);
     const {quality,time,source,digest,editor}=fields;
     if(!['blockout','fast','full'].includes(quality)||!['sunset','afternoon','blue'].includes(time)||
-      !['kit','blender','page','usd'].includes(editor))throw new StudioError('Choose the scene, view and lighting again.');
-    if(editor==='page'&&(!['sea','flat'].includes(fields.coast)||typeof fields.label!=='string')||
-      editor!=='page'&&(fields.coast!==undefined||fields.label!==undefined))throw new StudioError('Check the walkthrough options.');
+      !['kit','blender','page','usd','film'].includes(editor))throw new StudioError('Choose the scene, view and lighting again.');
+    if(editor==='film'&&fields.confirm!=='yes')throw new StudioError('Confirm a private render to the Library first.');
+    if((editor==='page'||editor==='film'?!['sea','flat'].includes(fields.coast):fields.coast!==undefined)||
+      (editor==='page'?typeof fields.label!=='string':fields.label!==undefined)||
+      editor!=='film'&&(fields.confirm!==undefined||fields.sound!==undefined))throw new StudioError('Check the walkthrough options.');
     const places=store.library.places;
     function current(){
       check();
@@ -137,6 +140,11 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       if(pin)await libraryFiles.verify(pin);
       const {raw,scan}=pair?await renderPair(pair,libraryFiles,false,recheck):sourceData;
       recheck();
+      if(editor==='film'){
+        const settings={time,quality,sound:fields.sound,coast:fields.coast==='sea'};
+        return await saveFilm({store,p,key,saved,settings,filmPrinter,recheck,
+          picture:{pin,pins,scan,raw,credit,libraryFiles}});
+      }
       if(editor==='page'){
         const {packageVisit}=await import('./visit.mjs');
         const settings={time,quality,label:fields.label,coast:fields.coast==='sea'};

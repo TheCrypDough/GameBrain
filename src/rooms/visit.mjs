@@ -29,9 +29,8 @@ async function inputs(data,transferList){
   }
 }
 
-// One offline page. Ship only the geometry, editable viewing options and
-// requested display data. Never bundle the Studio database, URL or PLY.
-export async function packageVisit({plan,settings,scan,pin,raw:paired,credit,libraryFiles}){
+// A playable page and a recorded camera pass share the same display data.
+export async function visitFiles({plan,settings,scan,pin,raw:paired,credit,libraryFiles}){
   const {time,quality,coast,label}=settings;
   if(typeof label!=='string'||label.length>64||/[\x00-\x1f\x7f]/u.test(label))
     throw new StudioError('Give this walkthrough a title in up to 64 characters.');
@@ -51,11 +50,16 @@ export async function packageVisit({plan,settings,scan,pin,raw:paired,credit,lib
     Object.assign(data,{raw,scan,credit});
     transfer.push(raw.buffer);
   }
+  return inputs(data,transfer);
+}
+
+// One offline page. Never bundle the Studio database, URL or PLY.
+export async function packageVisit(options){
   const scratch=await mkdtemp(join(tmpdir(),'gb-visit-'));
   try{
     const paths=[];
     await stageThreeFiles(scratch,modules.map(([file,name])=>[new URL(file,import.meta.url),name]),paths);
-    const payloads=await inputs(data,transfer);
+    const payloads=await visitFiles(options);
     for(const [name,bytes] of Object.entries(payloads))
       await writeFile(join(scratch,name),bytes,{flag:'wx',mode:0o600});
     const output=await portableWorld({directory:scratch,scratch,files:Object.keys(payloads),modules:paths});

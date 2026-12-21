@@ -478,6 +478,15 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveRoomMovie(projectId,layout,version,style,file){
+      if(!db.isTransaction)throw new Error('Keep the movie and layout together.');
+      const pin=saveVersion(null,{title:'Walkthrough · layout '+layout+' · film '+version,label:'Layout and walk',
+        tool:'GameBrain · Local camera render',
+        credit:style.credit?'See both picture and sound credits in Layout and walk.':'GameBrain · Layout and walk',
+        rights:'Private study. Check the location and source terms before sharing.'+(style.sound==='silent'?'':' Original GameBrain sound.')},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveBlockMovie(projectId,layout,version,score,file){
       if(!db.isTransaction)throw new Error('Keep the shot and its private take together.');
       const pin=saveVersion(null,{title:'Block orbit · layout '+layout+' · take '+version,label:'Block workshop',

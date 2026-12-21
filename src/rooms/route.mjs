@@ -1,15 +1,22 @@
+import { serveFilm } from './film-route.mjs';
 import { StudioError } from '../studio-fields.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|joins|pair|change|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark))?)?)?$`);
+export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|joins|pair|film|change|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark|ask|progress))?)?)?$`);
 
-export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison,layoutExporter}){
+export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison,layoutExporter,filmPrinter}){
   const project=store.project(p),rooms=store.library.places.rooms;
   const base='/studio/projects/'+p+'/places';
   const site=rooms.scope(p,key),path=base+'/'+key+'/layout';
   function data(value,status=200){
     response.writeHead(status,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(value));
   }
+  if(id==='film'){
+    response.setHeader('Cache-Control','no-store');
+    try{return await serveFilm({p,key,id:changeId,action,store,request,filmPrinter,data,formData,check});}
+    catch(e){if(!(e instanceof StudioError))throw e;return data({error:e.message},e.status);}
+  }
+  if(action==='ask'||action==='progress')throw new StudioError('Choose a saved movie.',404);
   if(id==='joins'){
     if(action)throw new StudioError('Choose a layout for the second space.',404);
     if(request.method!=='GET')throw new StudioError('Open the layout list.',405);
@@ -18,7 +25,7 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
   }
   if(changeId&&id!=='change')throw new StudioError('Choose a saved layout.',404);
   const secure=()=>response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-    "; script-src 'self'; img-src 'self'; connect-src 'self'; style-src-attr 'none'");
+    "; script-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; style-src-attr 'none'");
   if(id==='pair'){
     response.setHeader('Cache-Control','no-store');
     if(request.method!=='POST')throw new StudioError('Choose two fitted layouts to combine.',405);
@@ -42,8 +49,13 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
     if(request.method!=='POST')throw new StudioError('Choose a saved version and export options.',405);
     try{
       if(!layoutExporter)throw new StudioError('Enable the private Library to export a layout.',409);
-      const fields=await formData(request,16384,['source','digest','editor','quality','time','scan'],['cleared','credit','partnerCredit','label','coast']);
-      return await layoutExporter.download({store,p,key,response,fields,check});
+      const fields=await formData(request,32768,['source','digest','editor','quality','time','scan'],['cleared','credit','partnerCredit','label','coast','sound','confirm']);
+      const result=await layoutExporter.download({store,p,key,response,fields,check,filmPrinter});
+      if(fields.editor==='film'){
+        response.setHeader('Cache-Control','no-store');
+        return data({movie:result});
+      }
+      return result;
     }catch(e){
       if(!(e instanceof StudioError)||response.headersSent||response.destroyed)throw e;
       return data({error:e.message},e.status);
@@ -100,6 +112,6 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
   const pictures=rooms.sources(p,key).map(v=>({pin:v.version,role:v.role,title:v.note||v.title,
     url:'/studio/library/assets/'+v.asset_id+'/versions/'+v.version+'/preview'}));
   secure();
-  return page(response,render({site,project,path,canExport:!!layoutExporter,canBlend:!!layoutExporter?.canBlend,back:site?base+'/'+key:base,changes:rooms.changes.history(p,key),blocks:store.blocks.history(p,key),
+  return page(response,render({site,project,path,canExport:!!layoutExporter,canBlend:!!layoutExporter?.canBlend,canFilm:!!filmPrinter?.ready,films:store.roomMovies.list(p,key),back:site?base+'/'+key:base,changes:rooms.changes.history(p,key),blocks:store.blocks.history(p,key),
     state:{pictures,version:rooms.latest(p,key),history:rooms.history(p,key),practice:!site}}));
 }

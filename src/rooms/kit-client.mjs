@@ -1,4 +1,6 @@
-export function delivery($,path,save,state){
+import { printMovie } from './film-client.mjs';
+
+export function delivery($,path,save,state,showMovie){
   const form=$('kit');
   if(!form)return ()=>{};
   const button=$('deliver'),status=$('kit-status'),photo=$('with-scan'),rights=$('rights'),credit=$('attribution');
@@ -10,11 +12,26 @@ export function delivery($,path,save,state){
     partner.required=photo.checked&&paired;
     if(!photo.checked)rights.checked=false;
   }
-  const output=$('output');
-  photo.onchange=consent;
-  output.onchange=()=>{photo.checked=false;consent();status.textContent='';sync();};
+  const output=$('output'),permit=$('approve-film');
+  const clear=()=>{if(permit)permit.checked=false;};
+  const start=$('print-film');
+  start.hidden=false;
+  start.onclick=()=>{
+    form.closest('details').open=true;
+    if(output.value!=='film'){output.value='film';output.onchange();}
+    output.focus();output.scrollIntoView({block:'center'});
+  };
+  photo.onchange=()=>{clear();consent();sync();};
+  output.onchange=()=>{clear();photo.checked=false;consent();status.textContent='';sync();};
+  $('film-sound').onchange=()=>{clear();sync();};
+  const scene=k=>$(k).selectedOptions[0].textContent;
+  let priorPlan,look;
+
   function sync(){
     const {plan,saved,saving,dirty,frames}=state();
+    const film=output.value==='film',current=['quality','sun','coast'].map(k=>$(k).value).join('/');
+    if(plan!==priorPlan||look!==current){clear();priorPlan=plan;look=current;}
+    start.disabled=exporting;
     const target=JSON.stringify(plan.anchor);
     if(prior!==target){
       paired=!!plan.anchor?.pair;
@@ -29,25 +46,36 @@ export function delivery($,path,save,state){
     }
     $('with-photo').hidden=!plan.anchor;
     const page=output.value==='page',stage=output.value==='usd';
-    $('for-kit').hidden=$('native').hidden=page||stage;
+    $('for-kit').hidden=$('native').hidden=page||stage||film;
+    $('for-film').hidden=!film;
+    $('foot-guide').hidden=$('film-sound').value!=='steps';
+    $('shot-note').textContent=frames.length?'Credits stay with the saved version. Save them separately to share with the MP4.':
+      'In Walk, add a camera mark at both ends of the move.';
+    if(permit)permit.required=film;
     $('for-stage').hidden=!stage;
     $('for-page').hidden=!page;
-    $('scan-tool').textContent=page?'The display data and credits will be inside the page.':
+    $('scan-tool').textContent=film?'The MP4 will show this appearance. The original photos and model stay in Studio.':page?'The display data and credits will be inside the page.':
       stage?'The PLY travels separately. Check placement before enabling a splat renderer.':'Godot uses the geometry. Blender needs 5.3 for the splats.';
-    const label=name=>$(name).selectedOptions[0].textContent;
-    $('kit-look').textContent=label('quality')+' · '+label('sun')+' · '+
-      (frames.length?frames.length+' frames at 24 fps':'Start camera only')+(page?' · '+label('coast'):'');
-    button.disabled=saving||exporting;
+    const usingPhoto=(page||film)&&photo.checked;
+    $('kit-look').textContent=(usingPhoto?(paired?'Two photo models':'Photo model'):scene('quality')+' · '+scene('sun'))+' · '+
+      (frames.length?frames.length+' frames at 24 fps':'Start camera only')+((page||film)&&!usingPhoto?' · '+scene('coast'):'');
+    button.disabled=saving||exporting||film&&(!permit||!frames.length);
     const action=!saved||dirty?'Save & download ':'Download ';
-    button.textContent=exporting?'Preparing…':action+(page?'playable page':stage?'USD stage':'engine kit');
+    button.textContent=exporting?'Preparing…':film?(!saved||dirty?'Save & render MP4':'Render MP4'):
+      action+(page?'playable page':stage?'USD stage':'engine kit');
   }
   form.onsubmit=async e=>{
     e.preventDefault();
     if(exporting||state().saving)return;
     const {plan,saved,dirty}=state(),include=photo.checked;
     const page=output.value==='page',stage=output.value==='usd';
-    const editor=page||stage?output.value:$('blend')?.checked?'blender':'kit';
+    const film=output.value==='film';
+    const editor=page||stage||film?output.value:$('blend')?.checked?'blender':'kit';
     const fields={quality:$('quality').value,time:$('sun').value,editor,scan:include?'include':'omit'};
+    if(film){
+      if(!permit?.checked)return;
+      Object.assign(fields,{sound:$('film-sound').value,coast:$('coast').value,confirm:'yes'});
+    }
     if(page)Object.assign(fields,{coast:$('coast').value,label:$('visit-label').value.trim()});
     if(include){
       if(!plan.anchor||!rights.checked||!credit.value.trim()||paired&&!partner.value.trim()){
@@ -56,7 +84,7 @@ export function delivery($,path,save,state){
       Object.assign(fields,{cleared:'yes',credit:credit.value.trim()});
       if(paired)fields.partnerCredit=partner.value.trim();
     }
-    const controls=[output,$('visit-label'),...[...form.elements].filter(v=>v.matches('input,textarea'))];
+    const controls=[output,$('visit-label'),...[...form.elements].filter(v=>v.matches('input,textarea,select'))];
     exporting=true;sync();for(const v of controls)v.disabled=true;
     status.classList.remove('rm-trouble');
     try{
@@ -64,6 +92,12 @@ export function delivery($,path,save,state){
       const now=state();
       if(plan!==now.plan||now.dirty||!now.saved)throw new Error('The plan changed. Check this version first.');
       const {id,revision,sha256}=now.saved;
+      if(film){
+        status.textContent='Rendering layout v'+revision+' on the Studio host…';
+        await printMovie($,path,{...fields,source:id,digest:sha256},showMovie);
+        status.textContent='Layout v'+revision+' · Verified MP4 in your Library.';
+        return;
+      }
       status.textContent=(page?'Building a playable page':editor==='blender'?'Building the scene and kit':'Packing objects, surfaces and cameras')+' for v'+revision+'…';
       const res=await fetch(path+'/kit',{method:'POST',body:new URLSearchParams({...fields,source:id,digest:sha256})});
       const type=res.headers.get('content-type')||'';
@@ -83,7 +117,7 @@ export function delivery($,path,save,state){
       exporting=false;
       for(const v of controls)v.disabled=false;
       rights.checked=false;
-      sync();
+      clear();sync();
     }
   };
   return sync;
