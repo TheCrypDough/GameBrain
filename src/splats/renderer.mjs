@@ -1,6 +1,18 @@
 // A position, opacity, three oriented standard deviations and DC color per point.
 // Depth keys are monotone in log distance to keep precision near the lens.
 const rad=Math.PI/180;
+// Each vertex group covers one row of the sorted indices texture. The last
+// row can be partial. Keep the same two triangles as the old strip.
+const rowSize=1024;
+function triangles(){
+  const indices=new Uint16Array(rowSize*6);
+  for(let i=0;i<rowSize;i++){
+    const q=i*4,k=i*6;
+    indices[k]=q;indices[k+1]=q+1;indices[k+2]=q+2;
+    indices[k+3]=q+2;indices[k+4]=q+1;indices[k+5]=q+3;
+  }
+  return indices;
+}
 export function cameraBasis(p) {
   const a=p.heading*rad,b=p.pitch*rad;
   const s=Math.sin(a),c=Math.cos(a),u=Math.sin(b),v=Math.cos(b);
@@ -9,7 +21,7 @@ export function cameraBasis(p) {
 
 export function sortFor(data) {
   const count=data.length/16, bins=new Uint32Array(65536);
-  const order=new Uint32Array(count),keys=new Int32Array(count);
+  const order=new Uint32Array(rowSize*Math.ceil(count/rowSize)),keys=new Int32Array(count);
   return ({eye,forward:[x,y,z]})=>{
     const shift=x*eye[0]+y*eye[1]+z*eye[2];
     bins.fill(0);
@@ -76,6 +88,7 @@ export function radiusLimit(data,order,{eye,forward:f,right:r,up:u},width,height
     const bin=Number.isFinite(area)?Math.max(0,Math.min(191,Math.ceil(Math.log2(area)*5))):191;
     bins[bin]++;active++;
   }
+  if(!active)return 0;
   let remaining=limit;
   for(let i=0;active>0&&i<bins.length;i++){
     if(!bins[i])continue;
@@ -84,6 +97,33 @@ export function radiusLimit(data,order,{eye,forward:f,right:r,up:u},width,height
     remaining-=cost*bins[i];active-=bins[i];
   }
   return ceiling;
+}
+
+// A walk can point outside the capture. Only run this on request. Group
+// visible material by direction from the eye, even across the north seam.
+// No calibration photos or synthetic surfaces are needed in the player.
+export function towardModel(data,{east,up,north}){
+  const bins=new Float64Array(24*12*4);
+  let best=-1;
+  for(let i=0;i<data.length;i+=16){
+    const weight=data[i+3];
+    if(weight<=0)continue;
+    const x=data[i]-east,y=data[i+1]-up,z=data[i+2]+north;
+    const side=Math.sqrt(x*x+z*z),length=Math.sqrt(side*side+y*y);
+    if(length<=.04)continue;
+    const column=(Math.round(Math.atan2(x,-z)*12/Math.PI)+24)%24;
+    const row=Math.min(11,Math.floor(Math.atan2(y,side)*12/Math.PI+6));
+    const k=(row*24+column)*4;
+    bins[k]+=weight;
+    bins[k+1]+=weight*x/length;
+    bins[k+2]+=weight*y/length;
+    bins[k+3]+=weight*z/length;
+    if(best===-1||bins[k]>bins[best])best=k;
+  }
+  if(best===-1)return null;
+  const x=bins[best+1],y=bins[best+2],z=bins[best+3];
+  return {heading:(Math.atan2(x,-z)/rad+360)%360,
+    pitch:Math.max(-85,Math.min(85,Math.atan2(y,Math.hypot(x,z))/rad))};
 }
 
 // Real spherical harmonics, camera to splat, in the input file's frame.
@@ -95,7 +135,7 @@ uniform mat3 toSource;
 vec3 term(int k) {
   return texelFetch(colors,ivec2(k&1023,k>>10),0).rgb;
 }
-vec3 shade(vec3 delta,vec3 fallback) {
+vec3 shade(uint idx,vec3 delta,vec3 fallback) {
   if(degree==0)return fallback;
   int n=degree+1;
   int i=int(idx)*n*n;
@@ -122,10 +162,14 @@ uniform sampler2D source;
 uniform vec3 eye, right, up, forward;
 uniform vec2 resolution;
 uniform float focal, budget, exposure, adaptive;
-layout(location=0) in uint idx;
+uniform highp usampler2D sorted;
+uniform int visible;
 flat out vec4 ink;
 out vec2 uv;
 ${version===3?directional:''}void main() {
+  int column=gl_VertexID>>2;
+  if(gl_InstanceID*${rowSize}+column>=visible){gl_Position=vec4(2,2,0,1);return;}
+  uint idx=texelFetch(sorted,ivec2(column,gl_InstanceID),0).r;
   ivec2 pos=ivec2(int(idx&255u)*4,int(idx>>8u));
   vec4 p=texelFetch(source,pos,0);
   vec3 delta=p.xyz-eye;
@@ -156,7 +200,7 @@ ${version===3?directional:''}void main() {
   uv=vec2((gl_VertexID&1)*2-1,(gl_VertexID&2)-1)*3.;
   vec2 offset=mat2(mainAxis,vec2(-mainAxis.y,mainAxis.x))*(uv*radii/3.);
   gl_Position=vec4(2.*(slope*focal+offset)/resolution,0.,1.);
-  ink=vec4(${version===3?'shade(delta,vec3(a.w,b.w,c.w))':'vec3(a.w,b.w,c.w)'}*exposure,p.w*weight);
+  ink=vec4(${version===3?'shade(idx,delta,vec3(a.w,b.w,c.w))':'vec3(a.w,b.w,c.w)'}*exposure,p.w*weight);
 }`;
 const fragment=`#version 300 es
 precision highp float;
@@ -201,12 +245,11 @@ export function viewer(canvas,version=2) {
   }
   const texture=create(0,'source');
   const colors=version===3?create(1,'colors'):null;
-  const buffer=gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribIPointer(0,1,gl.UNSIGNED_INT,0,0);
-  gl.vertexAttribDivisor(0,1);
-  let sort,points;
+  const sorted=create(2,'sorted');
+  const buffer=gl.createBuffer(),mesh=triangles();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,buffer);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,mesh,gl.STATIC_DRAW);
+  let sort,points,bytes,previous;
   function use(data,light=null) {
     if(light&&(!colors||![1,2,3].includes(light.degree)||light.axes?.length!==9||
         light.values?.length!==data.length/16*3*(light.degree+1)**2))throw new Error(unavailable);
@@ -226,7 +269,12 @@ export function viewer(canvas,version=2) {
     const padded=new Float32Array(4096*rows);
     padded.set(data);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,1024,rows,0,gl.RGBA,gl.FLOAT,padded);
-    points=data;
+    const depthRows=Math.ceil(data.length/(16*rowSize));
+    gl.activeTexture(gl.TEXTURE2);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.R32UI,rowSize,depthRows,0,gl.RED_INTEGER,gl.UNSIGNED_INT,null);
+    bytes=mesh.byteLength+padded.byteLength+depthRows*rowSize*4+
+      (light?Math.ceil(light.values.length/3072)*3072*4:colors?12:0);
+    previous=null;points=data;
     sort=sortFor(data);
     if(gl.getError()!==gl.NO_ERROR)throw new Error(unavailable);
   }
@@ -235,23 +283,50 @@ export function viewer(canvas,version=2) {
     gl.viewport(0,0,width,height);
     gl.clear(gl.COLOR_BUFFER_BIT);
     const order=sort(basis);
-    gl.bufferData(gl.ARRAY_BUFFER,order,gl.DYNAMIC_DRAW);
+    const focal=width/(2*Math.tan(pose.fov*rad/2));
+    const budget=!order.length?0:version===1?
+      Math.min(width*.5,Math.max(10,Math.sqrt(46*width*height/order.length))):
+      radiusLimit(points,order,basis,width,height,focal);
+    if(!budget){
+      if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw new Error(unavailable);
+      return false;
+    }
+    const rows=Math.ceil(order.length/rowSize);
+    // The sort returns the visible prefix of a row-aligned array. Upload the
+    // whole last row and let the vertex shader skip its unused slots.
+    gl.activeTexture(gl.TEXTURE2);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,rowSize,rows,gl.RED_INTEGER,gl.UNSIGNED_INT,new Uint32Array(order.buffer));
+    gl.uniform1i(uniform('visible'),order.length);
     for(const [name,v] of Object.entries(basis))gl.uniform3fv(uniform(name),v);
     gl.uniform2f(uniform('resolution'),width,height);
-    const focal=width/(2*Math.tan(pose.fov*rad/2));
     gl.uniform1f(uniform('focal'),focal);
     gl.uniform1f(uniform('exposure'),2**(pose.exposure??0));
     gl.uniform1f(uniform('adaptive'),version>=2?1:0);
-    gl.uniform1f(uniform('budget'),version===1?
-      Math.min(width*.5,Math.max(10,Math.sqrt(46*width*height/(order.length||1)))):
-      radiusLimit(points,order,basis,width,height,focal));
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,order.length);
+    gl.uniform1f(uniform('budget'),budget);
+    gl.drawElementsInstanced(gl.TRIANGLES,6*Math.min(rowSize,order.length),gl.UNSIGNED_SHORT,0,rows);
     if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw new Error(unavailable);
+    previous=pose;
+    return true;
   }
-  return {use,draw,dispose(){
+  function face(pose){
+    // Turning around twice in place should restore the camera exactly.
+    let target;
+    if(previous&&['east','up','north','pitch','fov'].every(k=>previous[k]===pose[k])&&
+        Math.abs(Math.abs(previous.heading-pose.heading)-180)<.00001)
+      target={heading:previous.heading,pitch:previous.pitch};
+    else target=towardModel(points,pose);
+    if(!target)return null;
+    // The gap between two clusters can be wider than a narrow lens. Check
+    // the proposed direction before returning it to the walk controls.
+    const basis=cameraBasis({...pose,...target});
+    const {width,height}=canvas,focal=width/(2*Math.tan(pose.fov*rad/2));
+    return radiusLimit(points,sort(basis),basis,width,height,focal)?target:null;
+  }
+  return {use,draw,face,payloadBytes:()=>bytes,dispose(){
     gl.deleteBuffer(buffer);
     gl.deleteProgram(program);
     gl.deleteTexture(texture);
+    gl.deleteTexture(sorted);
     if(colors)gl.deleteTexture(colors);
   }};
 }

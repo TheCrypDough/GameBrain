@@ -123,10 +123,11 @@ function draw(){
     const ratio=Math.min(1.75,window.devicePixelRatio||1,1800/w);
     const pose=current();
     engine.draw(pose,w*ratio,h*ratio);
-    photoLayer.draw(plan.anchor,pose,board.width,board.height);
+    const emptyView=photoLayer.draw(plan.anchor,pose,board.width,board.height)===false;
     showPhoto(board.width,board.height);
     angles.draw();
     const fullView=!$('plate').hidden&&$('backdrop').value==='photo';
+    $('view-gap').hidden=mode!=='walk'||!emptyView||!fullView||!$('photo').hidden;
     $('looks').classList.toggle('rm-image',fullView);
     $('pick').textContent=fullView?'Select Geometry to edit an object.':'Tap an object to edit it.';
     $('performance').textContent=fullView?'Photo model · Captured light. Walk checks use the editable geometry.':engine.triangles().toLocaleString()+' model triangles · '+
@@ -252,6 +253,7 @@ function modes(){
   for(const item of all('only'))item.hidden=mode!==item.dataset.only;
   for(const item of all('tool'))item.setAttribute('aria-pressed',String(tool===item.dataset.tool));
   $('map').hidden=mode!=='plan';board.hidden=mode==='plan';
+  if(mode!=='walk')$('view-gap').hidden=true;
   if(mode==='plan')photoLayer.hide();
   $('photo').hidden=mode==='plan'||!lens;
   entrance?.sync();
@@ -328,6 +330,19 @@ function panel(){
   }
 }
 $('eye').onchange=refresh;
+$('face-model').onclick=()=>{
+  if(mode!=='walk'||$('view-gap').hidden)return;
+  keys.clear();
+  const target=photoLayer.face(actor);
+  if(target){
+    Object.assign(actor,target);
+    note('Turned toward the scene. Your position is unchanged.');
+  }else{
+    $('backdrop').value='room';
+    note('No photo view here. Showing Geometry.');
+  }
+  board.focus({preventScroll:true});panel();refresh();
+};
 $('look-behind').onclick=()=>{keys.clear();actor.heading=heading(actor.heading+180);panel();refresh();note('Turned around in place.');};
 $('home').onclick=()=>{actor=start();id=null;panel();refresh();note('Back at your start.');};
 $('here').onclick=()=>change(n=>{n.start=actor;},actor.height===1.63&&actor.fov===72?'This is the new starting point.':'New starting point. Reset walk uses player height (1.63 m) and a 72° lens.');

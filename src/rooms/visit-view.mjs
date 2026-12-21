@@ -43,7 +43,7 @@ export function layers($,config,frames,refresh,notice,hold){
     $('mark').style.left=divider.value+'%';
   }
   $('still').onclick=()=>{
-    if(held)return clear();
+    if(held){clear();refresh();return;}
     if(!active)return;
     hold();
     reference.width=active.width;reference.height=active.height;
@@ -62,14 +62,15 @@ export function layers($,config,frames,refresh,notice,hold){
     const view=viewer(plate,scan.degree?3:2);
     try{
       view.use(points,color?{degree:scan.degree,axes:scan.axes,values:color}:null);
-      pointBytes=Math.ceil(points.length/4096)*4096*4+(color?Math.ceil(color.length/3072)*3072*4:0);
+      pointBytes=view.payloadBytes();
       photo=view;
     }catch(error){view.dispose();throw error;}
   }
+  let blank=false;
   function paint(pose,x,y){
     if(!photo)load();
     if(plate.width!==x||plate.height!==y){plate.width=x;plate.height=y;}
-    photo.draw({...pose,up:pose.height});
+    blank=!photo.draw({...pose,up:pose.height});
     return plate;
   }
   function dimensions(small=phone()){
@@ -131,6 +132,7 @@ export function layers($,config,frames,refresh,notice,hold){
       if(active)active.hidden=true;
       active=next;active.hidden=false;
     }
+    $('gap').hidden=id!=='photo'||!blank||held||document.body.dataset.mode!=='walk';
     const now=performance.now();
     if(!first)first=now;
     if(!stats.has(id))stats.set(id,{setup:now-before,samples:[],draws:0,label:prepared?'Prepared film':option(id).textContent});
@@ -166,5 +168,6 @@ export function layers($,config,frames,refresh,notice,hold){
     a.href=url;a.download='walkthrough-measurements.json';a.click();
     setTimeout(()=>URL.revokeObjectURL(url),30000);
   }
-  return {draw,report,save,preview,dispose(){engine?.dispose();photo?.dispose();clear();}};
+  const face=pose=>photo?.face({...pose,up:pose.height});
+  return {draw,face,report,save,preview,dispose(){engine?.dispose();photo?.dispose();clear();}};
 }

@@ -211,3 +211,7 @@
   .rm .rm-angle-lines button strong,.rm .rm-angle-lines button span{width:100%;text-align:left}
   .rm [data-pickups] button{flex-basis:40%}
 }
+
+.rm [data-view-gap]{position:absolute;top:43%;left:50%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:.55rem;color:#fff9eb;font-size:.9rem;white-space:nowrap;pointer-events:none;}
+.rm [data-view-gap] button{pointer-events:auto;min-height:44px;}
+@media(max-width:620px){.rm [data-view-gap]{top:30%;gap:.25rem;}}

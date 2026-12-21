@@ -126,3 +126,6 @@ dialog .row{position:sticky;top:-1.46rem;background:#10262b;padding:.6rem 0;marg
   #position #distance{min-width:0}
   #bearing{flex:none}
 }
+
+#gap{position:absolute;top:43%;left:50%;transform:translate(-50%,-50%);display:grid;justify-items:center;gap:.55rem;color:#fff9eb;font-size:.9rem;white-space:nowrap;pointer-events:none;}
+@media(max-height:510px){#gap{top:39%;gap:.2rem;}}
