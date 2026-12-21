@@ -63,7 +63,7 @@ renderer/rendering_method.mobile="gl_compatibility"
 [node name="Market" type="Node3D"]
 script = ExtResource("1_walker")
 `,
-    'street.gd':await readFile(new URL('./street.gd',import.meta.url)),
+    'street.gd':(await readFile(new URL('./street.gd',import.meta.url),'utf8')).replaceAll('\r\n','\n'),
     'README.md':`# Street set · game and film
 
 Keep the whole folder together. Open project.godot in Godot 4. Wait for import to finish, then press Play. Collect three lights and bring them to the lighthouse. Press F to see the four-shot film, then F again to return. R restarts the walk. Arrows and WASD move on the road. Include *.json in the non-resource file filter when exporting.

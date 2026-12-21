@@ -375,7 +375,8 @@ test('the tour goes from a new street and a draggable bend to a four-person brie
     assert.match(question,/Performance QA Specialist/u);
     assert.doesNotMatch(question,/My private location/u);
     await page.goto(origin+edited);
-    await page.locator('input[name=confirm]').check();
+    await by('make-copy').locator('input[name=confirm]').check();
+    assert.equal(await by('keep-kit').locator('input[name=confirm]').isChecked(),false);
     await click('Build playable version');
     await page.waitForURL(/\/revisions\/[^/]+\/play$/u);
     const play=path();

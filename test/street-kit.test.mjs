@@ -126,6 +126,7 @@ test('the engine kit records checksums and matches the score, road, light, frame
   const files=createStreetFiles(take);
   const script=await gameFiles();
   assert.deepEqual(Object.keys(script),['project.godot','street.tscn','street.gd','README.md']);
+  assert.ok(!script['street.gd'].includes('\r'));
   const plan=JSON.parse(files['street.json']);
   assert.equal(plan.layoutVersion,15);
   assert.equal(plan.geometry.lots.length,14);
