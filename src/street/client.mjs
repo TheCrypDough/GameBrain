@@ -60,3 +60,13 @@ function grip(key,x) {
 }
 if(by('compare'))by('compare').onchange=()=>view.compare(by('compare').checked);
 if(by('make-copy'))by('make-copy').onsubmit=()=>{by('build-note').textContent='Preparing the single-file game. Keep this page open.';};
+for(const form of root.querySelectorAll('[data-keep-kit]'))form.onsubmit=()=>{
+  form.querySelector('[data-progress]').textContent='Preparing private files on the Studio computer. Keep this page open.';
+  form.querySelector('button').disabled=true;
+};
+window.addEventListener('pageshow',()=>{
+  for(const form of root.querySelectorAll('[data-keep-kit]')){
+    form.querySelector('button').disabled=false;
+    form.querySelector('[data-progress]').textContent='';
+  }
+});

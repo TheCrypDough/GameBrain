@@ -4213,3 +4213,22 @@ Launch **Explore Lantern Lane** in the private tour. For your own project choose
 6. For a second project, **Download layout JSON**. In its Street set editor, use **Bring in a saved layout**. This reads just the name and generator settings from the file. Check the result before saving. It has no dependency on the first project.
 
 The market is a fictional 64 m outdoor set with 14 facades, local heights and decorative fixtures. Its modular geometry uses one original texture sheet. Movement is constrained to the public route. There are no shop interiors. The automated checks sample three tracks along the road, the centers of the buildings, one path through the pickups and the camera **positions**. Try the turns, watch the framing and check performance on your target device. [Street set tests](../test/street-set.test.mjs)
+
+### Street engine kit
+
+In **Street set**, save a street and choose **Engine kit**. Review the name and settings, then **Save engine kit**. This pins four files in the project’s private Library. **Download engine kit** packages those same files with a Godot project and a readme. You can do this from a film or game. The regular tour has this export even without a local 3D editor.
+
+| File | How to use it |
+| --- | --- |
+| `street.glb` | Open the embedded 3D scene in a [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) importer. Move a whole shop using its group pivot. The four cameras share a 24 fps animation. |
+| `street.json` | Inspect positions, shop and prop bounds, camera samples, lighting, file hashes, mesh and triangle counts and the eight texture regions. Use **Bring in a saved layout** to load its settings. |
+| `trims.png` | Check seams at windows, roof edges and paving. The original sheet embedded in the model uses 1 MiB uncompressed at 512 × 512 RGBA. Target density is 16 pixels per metre. Use vertex colors, horizontal repeat and linear filtering. |
+| `music.wav` | Start the mono 48 kHz score on the first frame. It ends at twelve seconds. |
+
+Unzip the folder. Open `project.godot` in Godot 4 and wait for [import](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/import_configuration.html). Press Play. Use WASD, the arrow keys or the buttons. **F** starts the film or returns to your walk. **R** resets the game. The project uses the same road and bounds with a simpler sky, water and pickups. It adds collision bodies for the shops and props. Add terrain physics for movement away from the lane. Keep the JSON in the export filter for native builds.
+
+Use the GLB in [Blender](https://docs.blender.org/manual/en/5.3/addons/scene_gltf2.html) for the geometry and animated cameras. For an editable cut with camera switches, light, water, packed score and texture, set `GAMEBRAIN_BLENDER` to the native executable in a regular Studio. After saving the kit, choose **Create Blender scene**. Download the separate `.blend`. Play frames 1 to 288, with cuts at 1, 73, 157 and 229. The tour deliberately clears inherited tool configuration.
+
+Each editor may shade the set differently. Shop transforms alone cannot update the stored route. Use the street editor for changes that need to carry into gameplay. Versions stay independent. Restore missing files from the matching backup before reusing a kit.
+
+[Geometry and native tests](../test/street-kit.test.mjs) compare every vertex, direction and film position. Set `GAMEBRAIN_TEST_GODOT` or `GAMEBRAIN_TEST_BLENDER` to run the corresponding headless import. Test real devices and target editor versions before distribution.

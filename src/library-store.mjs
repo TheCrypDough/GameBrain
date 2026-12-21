@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { rehearsalLibrary } from './cast/rehearsal-library.mjs';
+import { streetLibrary } from './street/library.mjs';
 import { cameraLibrary } from './moves/store.mjs';
 import { recordingEdits } from './edits/store.mjs';
 import { frameSheets } from './frames/store.mjs';
@@ -414,6 +415,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
   }
   return {
     rehearsals: rehearsalLibrary(db, write, saveVersion, pinVersion),
+    street:streetLibrary(db,write,saveVersion,pinVersion),
     moves: cameraLibrary(db,write,project,saveVersion,pinVersion),
     edits: recordingEdits(db,write,project,saveVersion,pinVersion),
     sheets: frameSheets(db,write,project,saveVersion,pinVersion),

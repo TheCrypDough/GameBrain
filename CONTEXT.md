@@ -653,3 +653,7 @@ A private, repeatable edit of gameplay tied to the project and recorded revision
 ### Street set
 
 A version of a fictional street shared by an explorable game and a four-shot film. One local, metre-based layout defines the buildings, road, elevation, collectibles and camera path. Editing a copy keeps its source version available for comparison. Saving a street, building a private game revision and releasing a game are separate decisions.
+
+### Street engine kit
+
+The 3D scene, surface sheet, camera and layout data and music from one saved street. The downloadable kit adds an editable Godot project. A Blender scene is a separately requested version in Library. Neither export creates a playable Studio revision or changes the source street.
