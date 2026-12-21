@@ -717,3 +717,7 @@ A private export of the saved Layout. Walkthrough and Collision are independent 
 **Marked view**
 
 A creator’s drawing on a specific Layout comparison. Its strokes, optional note, view, exact camera frame, highlight and divider belong to that comparison and stay available after a decision. The specialist question includes only the chosen focus, a coarse region and technical checks. Sending, saving a drawing and accepting an edit are separate actions. Film and USD frame numbers refer to the same sample with different starting indices.
+
+**Shot check**
+
+An offline comparison included in an OpenUSD rehearsal. It can identify the exported layers and textures by their bytes, compare one camera reading at a particular frame, compare text exports of a reversible graph change and summarize measured frame times. The selected version file labels the test. Only a target editor can establish what imported, compiled and ran. Practice readings stay out of the saved report.

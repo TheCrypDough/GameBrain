@@ -99,7 +99,7 @@ function kit(canBlend){
       <option value="page">Playable page · web browser</option>
       <option value="usd">Unreal &amp; film · OpenUSD</option></select></label>
     <p data-for-kit>Open a playable Godot 4 project, or edit the two GLBs in another tool. The set and its collision shapes share one origin.</p>
-    <p data-for-stage hidden>Open Walkthrough.usda in a film tool, or use the included Unreal 5.9 project to load it in USD Stage. Compare Collision.usda at the same frame. Play in Godot while you check the Unreal import.</p>
+    <p data-for-stage hidden>Open Walkthrough.usda in a film tool or load it in the Unreal 5.9 study. Compare Collision.usda at the same frame. Unreal/Check.html checks readings, text changes and frame times offline.</p>
     <div data-for-page hidden>
       <p>Watch and walk in a single HTML file with no sign-in. Hold a still to compare views. A plan works without 3D graphics.</p>
       <label>Title for this copy<input data-visit-label maxlength="64" placeholder="Walkthrough" autocomplete="off"></label>
