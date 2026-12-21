@@ -40,7 +40,7 @@ function work(points,count,directional) {
     if(request!==undefined)cancelAnimationFrame(request);
     start=null;
   }
-  try{gpu=viewer(lens);gpu.use(model.data);}
+  try{gpu=viewer(lens,info.renderer);gpu.use(model.data);}
   catch(e){dropped(e.message);}
   lens.addEventListener('webglcontextlost',()=>dropped('The graphics context closed. Save your path and reopen it to check the picture.'));
   function transport(){

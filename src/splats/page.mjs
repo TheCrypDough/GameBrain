@@ -136,10 +136,12 @@ function soundDesk({take,notes,base,project,canFilm,movie,source},e){
 export function splatContent(view,e) {
   const {base,take,edit,project,source:{key,stamp,pin},versions,next,frame}=view;
   const hidden=(k,v)=>`<input type="hidden" name="${k}" value="${e(v)}">`;
-  return `<section class="gs-desk sp-desk" data-splats data-info="${e(JSON.stringify({base,key,stamp,edit,frame,plan:take?.plan??view.photo?.recipe.plan}))}">
+  return `<section class="gs-desk sp-desk" data-splats data-info="${e(JSON.stringify({base,key,stamp,edit,frame,renderer:edit?2:take.renderer,plan:take?.plan??view.photo?.recipe.plan}))}">
     <nav class="gs-row gs-crumb"><a href="/studio/projects/${project.id}">← ${e(project.title)}</a>
       ${versions.length?`<a href="#passes">Saved passes · ${versions.length}</a>`:`<a href="/studio/projects/${project.id}/scout">Location scout</a>`}</nav>
     <header class="gs-head"><h1>Splat camera</h1>${choose(view,e)}${photoForm(view,e)}</header>
+    ${take?.renderer===1?`<p class="sp-note">${edit?'This copy previews the new surface detail. Save and review a new version to use it.':
+      'This saved pass keeps its original rendering. Edit a copy to try improved walls, sky and other broad surfaces.'}</p>`:''}
     <div class="gs-work"><div class="gs-main">
       <section class="gs-view">
         <div class="gs-picture">

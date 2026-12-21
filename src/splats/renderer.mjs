@@ -31,13 +31,60 @@ export function sortFor(data) {
   };
 }
 
+// Derive a radius ceiling from the projected area in this frame. A flat
+// point-count cap shrinks the few broad ellipses covering blank walls and
+// sky. Charge small ellipses only for their estimated work, leaving room
+// for larger ones while bounding a hostile pile of near-plane billboards.
+export function radiusLimit(data,order,{eye,forward:f,right:r,up:u},width,height,focal){
+  const bins=new Uint32Array(192);
+  const limit=Math.max(4e6,Math.min(420e6,229*width*height));
+  const ceiling=Math.max(width,height)*1.5;
+  let active=0;
+  for(let i=0;i<order.length;i++){
+    const p=order[i]*16;
+    const x=data[p]-eye[0],y=data[p+1]-eye[1],z=data[p+2]-eye[2];
+    const d=x*f[0]+y*f[1]+z*f[2];
+    if(d<=.035)continue;
+    const a=(x*r[0]+y*r[1]+z*r[2])/d,b=(x*u[0]+y*u[1]+z*u[2])/d;
+    const X=a*focal,Y=b*focal;
+    if(Math.abs(X)>.69*width||Math.abs(Y)>.69*height)continue;
+    const k=focal/d;
+    const rx=(r[0]-a*f[0])*k,ry=(r[1]-a*f[1])*k,rz=(r[2]-a*f[2])*k;
+    const ux=(u[0]-b*f[0])*k,uy=(u[1]-b*f[1])*k,uz=(u[2]-b*f[2])*k;
+    let xx=.23,xy=0,yy=.23;
+    for(let j=p+4;j<=p+12;j+=4){
+      const l=rx*data[j]+ry*data[j+1]+rz*data[j+2];
+      const m=ux*data[j]+uy*data[j+1]+uz*data[j+2];
+      xx+=l*l;yy+=m*m;xy+=l*m;
+    }
+    // Each screen axis is bounded by the projected standard deviation
+    // times three sqrt(2). Clip that rectangle to the image edges.
+    const px=3*Math.sqrt(2*xx)+1,py=3*Math.sqrt(2*yy)+1;
+    const sw=Math.min(width*.5,X+px)-Math.max(-width*.5,X-px);
+    const sh=Math.min(height*.5,Y+py)-Math.max(-height*.5,Y-py);
+    if(sw<=0||sh<=0)continue;
+    // A six-sigma quad has area 36 times the square root of det(C).
+    const area=Math.min(36*Math.sqrt(Math.max(.23*.23,xx*yy-xy*xy)),sw*sh);
+    const bin=Number.isFinite(area)?Math.max(0,Math.min(191,Math.ceil(Math.log2(area)*5))):191;
+    bins[bin]++;active++;
+  }
+  let remaining=limit;
+  for(let i=0;active>0&&i<bins.length;i++){
+    if(!bins[i])continue;
+    const cost=2**(i/5);
+    if(cost*active>=remaining)return Math.min(ceiling,Math.sqrt(remaining/(4*active)));
+    remaining-=cost*bins[i];active-=bins[i];
+  }
+  return ceiling;
+}
+
 const vertex=`#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D source;
 uniform vec3 eye, right, up, forward;
 uniform vec2 resolution;
-uniform float focal, budget, exposure;
+uniform float focal, budget, exposure, adaptive;
 layout(location=0) in uint idx;
 flat out vec4 ink;
 out vec2 uv;
@@ -48,6 +95,11 @@ void main() {
   float d=dot(forward,delta);
   if(d<.035){gl_Position=vec4(2,2,0,1);return;}
   vec2 slope=vec2(dot(delta,right),dot(delta,up))/d;
+  // A centre nearing the eye plane can project a huge lobe into the
+  // scene from far outside the view. Fade it only beyond the image edge.
+  vec2 edge=abs(slope*focal)/resolution;
+  float weight=adaptive>.5?1.-smoothstep(.59,.68,max(edge.x,edge.y)):1.;
+  if(weight<=0.){gl_Position=vec4(2,2,0,1);return;}
   vec4 a=texelFetch(source,pos+ivec2(1,0),0);
   vec4 b=texelFetch(source,pos+ivec2(2,0),0);
   vec4 c=texelFetch(source,pos+ivec2(3,0),0);
@@ -67,7 +119,7 @@ void main() {
   uv=vec2((gl_VertexID&1)*2-1,(gl_VertexID&2)-1)*3.;
   vec2 offset=mat2(mainAxis,vec2(-mainAxis.y,mainAxis.x))*(uv*radii/3.);
   gl_Position=vec4(2.*(slope*focal+offset)/resolution,0.,1.);
-  ink=vec4(vec3(a.w,b.w,c.w)*exposure,p.w);
+  ink=vec4(vec3(a.w,b.w,c.w)*exposure,p.w*weight);
 }`;
 const fragment=`#version 300 es
 precision highp float;
@@ -81,7 +133,8 @@ void main(){
 }`;
 
 const unavailable='The capture needs WebGL 2. Try another browser or machine, or use the overhead map to plan your path.';
-export function viewer(canvas) {
+export function viewer(canvas,version=2) {
+  if(![1,2].includes(version))throw new Error('Open this camera pass in a matching Studio version.');
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:true});
   if(!gl)throw new Error(unavailable);
   const program=gl.createProgram();
@@ -109,12 +162,13 @@ export function viewer(canvas) {
   gl.enableVertexAttribArray(0);
   gl.vertexAttribIPointer(0,1,gl.UNSIGNED_INT,0,0);
   gl.vertexAttribDivisor(0,1);
-  let sort;
+  let sort,points;
   function use(data) {
     const rows=Math.ceil(data.length/4096);
     const padded=new Float32Array(4096*rows);
     padded.set(data);
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,1024,rows,0,gl.RGBA,gl.FLOAT,padded);
+    points=data;
     sort=sortFor(data);
     if(gl.getError()!==gl.NO_ERROR)throw new Error(unavailable);
   }
@@ -127,9 +181,13 @@ export function viewer(canvas) {
     gl.bufferData(gl.ARRAY_BUFFER,order,gl.DYNAMIC_DRAW);
     for(const [name,v] of Object.entries(basis))gl.uniform3fv(uniform(name),v);
     gl.uniform2f(uniform('resolution'),width,height);
-    gl.uniform1f(uniform('focal'),width/(2*Math.tan(pose.fov*rad/2)));
+    const focal=width/(2*Math.tan(pose.fov*rad/2));
+    gl.uniform1f(uniform('focal'),focal);
     gl.uniform1f(uniform('exposure'),2**(pose.exposure??0));
-    gl.uniform1f(uniform('budget'),Math.min(width*.5,Math.max(10,Math.sqrt(46*width*height/(order.length||1)))));
+    gl.uniform1f(uniform('adaptive'),version===2?1:0);
+    gl.uniform1f(uniform('budget'),version===1?
+      Math.min(width*.5,Math.max(10,Math.sqrt(46*width*height/(order.length||1)))):
+      radiusLimit(points,order,basis,width,height,focal));
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,order.length);
     if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw new Error(unavailable);
   }

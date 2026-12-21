@@ -1423,6 +1423,8 @@ The saved numbers, source and decision survive restart. Each view is rendered lo
 
 ### Splat camera
 
+New passes size the Gaussian ellipses according to the work in each frame. This helps broad walls and skies hold together in detailed captures. Brush past a window, a railing or another fine edge to look for holes and check motion. A saved version keeps the rendering method it was approved with, including in the movie. Edit a copy to try the new detail, then review it again. The camera JSON identifies the renderer version.
+
 Open **Content Studio → Splat camera** from a game or a movie. **The Orrery** is a self-contained practice capture. Press **Preview silent pass**. Notice how the nearest planets move across the star. Turn off **Draft** to inspect the same points at 960 × 540. WebGL 2 is required to inspect the picture. If only the map works, save the pass and open it on another Studio device.
 
 1. Use the numbered stops to frame a 2–20 second walk. Each leg lasts 1–10 seconds. Tap the map to move a stop. Drag in the picture or focus it and press an arrow key to aim. Set eye height, field of view, travel time and the surface underfoot. Add a stop inside a turn to change the path.

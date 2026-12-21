@@ -25,7 +25,7 @@ export function picture(take,model,choice) {
   if(model.count!==report.count||model.points.length/14!==report.sampled||data.length/16!==report.visible||
     model.directional!==report.directional||stamp([size,center])!==stamp([report.size,report.center]))throw changed();
   // Only aligned, filtered numbers and lens poses enter the offline browser.
-  const plan={version:1,fps:24,branch:'splat',frames:path.images.length,images:path.images,
+  const plan={version:take.renderer??1,fps:24,branch:'splat',frames:path.images.length,images:path.images,
     data:Buffer.from(data.buffer,data.byteOffset,data.byteLength).toString('base64')};
   authorized.set(plan,{stamp:stamp(plan),digest:take.digest,review:choice.review,mix,audio:digest,pcm:score.pcm});
   return plan;

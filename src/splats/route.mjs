@@ -112,7 +112,7 @@ export async function serveSplats([,p,id,op],tools) {
   if(request.method==='GET'&&op==='path.json'){
     const {input:{pin}}=await verified(take);
     const {images,contacts}=preview(take.plan);
-    return json({format:'GameBrain splat camera 1',fps:24,aspect:[16,9],version:take.version,
+    return json({format:'GameBrain splat camera 1',fps:24,aspect:[16,9],version:take.version,renderer:take.renderer,
       units:'Metres east, north and up. Right-handed world (east, up, -north). Heading clockwise from north, positive pitch up. Horizontal field of view in degrees.',
       origin:'Rotate to Y up, subtract the center, then multiply by metres per source unit.',
       source:pin?{sha256:pin.sha256,credit:pin.credit,rights:pin.rights}:{example:'The Orrery 1'},

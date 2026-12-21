@@ -82,7 +82,21 @@ test('an up-axis correction rotates the ellipsoid, preserves handedness and leav
   assert.deepEqual(extent(data,'y').start,[points[0],points[1],points[2]]);
 });
 
-import { cameraBasis,sortFor } from '../src/splats/renderer.mjs';
+import { cameraBasis,sortFor,radiusLimit } from '../src/splats/renderer.mjs';
+test('a few broad surfaces keep their support in a detailed capture without giving unbounded work to a dense pile',()=>{
+  const pose=cameraBasis({east:0,north:0,up:0,pitch:0,heading:0});
+  const count=36000,values=new Float32Array(count*16);
+  for(let i=0;i<count;i++)values.set([0,0,-2,.93,.001,0,0,1,0,.001,0,1,0,0,.001,1],i*16);
+  for(let i=0;i<100;i++){values[i*16+4]=.18;values[i*16+9]=.21;}
+  const order=sortFor(values)(pose);
+  const limit=()=>radiusLimit(values,order,pose,720,480,465);
+  assert.ok(limit()>=146);
+  for(let i=0;i<count;i++){values[i*16+4]=19;values[i*16+9]=19;}
+  assert.ok(4*limit()**2*count<=720*480*230);
+  for(let i=1;i<count;i++)values[i*16]=1200;
+  assert.ok(limit()>=146);
+  assert.ok(Number.isFinite(radiusLimit(values,new Uint32Array(),pose,720,480,465)));
+});
 test('the camera looks north, then east, sorting far to near with stable ties and no points behind',()=>{
   const data=new Float32Array(16*6);
   [[5,0,-6],[4,0,-9],[2,0,-6],[2,0,1],[5,0,0],[-2,0,-4]].forEach((p,i)=>data.set(p,16*i));
@@ -364,7 +378,7 @@ test('WebGL draws an oriented ellipse, composites the nearer point last, and sup
     page.setDefaultTimeout(11000);
     await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
     await page.goto(origin+base);
-    const [a,b,h,v]=await page.evaluate(async()=>{
+    const [a,b,h,v,wall,legacyWall]=await page.evaluate(async()=>{
       const {viewer}=await import('/splats/renderer.mjs');
       const c=document.createElement('canvas');c.width=301;c.height=171;
       const picture=viewer(c);
@@ -381,10 +395,20 @@ test('WebGL draws an oriented ellipse, composites the nearer point last, and sup
       const a=read();
       picture.use(new Float32Array([...green,...red]));picture.draw(pose);
       const b=read(),h=read(14,0),v=read(0,14);
+      const interior=new Float32Array(16*36000);
+      interior.set([0,0,-2,1,.86,0,0,1,0,.76,0,1,0,0,.02,1]);
+      for(let i=1;i<36000;i++)interior.set([.7,0,-1,.2,.001,0,0,0,0,.001,0,0,0,0,.001,0],i*16);
+      picture.use(interior);picture.draw(pose);
+      const wall=read(-45,0);
       picture.dispose();
-      return [a,b,h,v];
+      const old=viewer(c,1);old.use(interior);old.draw(pose);
+      const legacy=read(-45,0);
+      old.dispose();
+      return [a,b,h,v,wall,legacy];
     });
     assert.deepEqual(a,b);
+    assert.ok(legacyWall[0]<55,'a saved original pass preserves its previous footprint limit');
+    assert.ok(wall[0]>170&&wall[1]>170,'the broad wall is still present away from its centre');
     assert.ok(a[0]>175&&a[1]>50&&a[1]<76);
     assert.ok(h[0]>90&&v[0]<12);
     await page.addInitScript(()=>{
