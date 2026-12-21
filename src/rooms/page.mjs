@@ -9,6 +9,41 @@ const planTools=buttons('tool',{select:'Select',room:'Room',wall:'Wall',door:'Do
   prop:'Furniture',floor:'Floor',start:'Start',ruler:'Measure'});
 const options=Object.fromEntries(Object.entries(furniture).map(([k,[v]])=>[k,v]));
 
+function connect(){
+  const side=(letter,depth)=>`<div class="rm-join-side">
+    <h3>${letter==='a'?'A · Here':'B · Add a space'}</h3>
+    ${letter==='a'?'<p data-here></p>':'<label>Layout<select data-other></select></label>'}
+    <label>Opening<select data-door-${letter}></select></label>
+    <label>Keep the side<select data-side-${letter}></select></label>
+    <label>Walk distance (m)<input type="number" inputmode="decimal" min="1" max="8" step=".1" data-depth-${letter} value="${depth}"></label>
+  </div>`;
+  return `<details data-link-tools>
+    <summary>Connect two spaces</summary>
+    <p>Line up a street and an interior using the same doorway in both plans. Keep one side of each. Try Lantern court with the front door of The Tide Room.</p>
+    <button type="button" data-connect>Match doorways</button>
+    <output data-connect-info role="status"></output>
+  </details>
+  <dialog class="rm-join" data-connect-dialog aria-labelledby="connect-title">
+    <div class="rm-row"><h2 id="connect-title">Match doorways</h2><button type="button" data-close-join>Close</button></div>
+    <p>Choose the same entrance, then the side of each space to keep. The map shows the result. A keeps its wall across the overlap. B moves and rotates without resizing.</p>
+    <div class="rm-join-grid">
+      <div class="rm-join-choose">
+        ${side('a',2.6)}${side('b',4.4)}
+      </div>
+      <div class="rm-join-result">
+        <canvas data-join-preview width="870" height="650" aria-label="Plan preview with the matched entrance circled and the route marked"></canvas>
+        <div class="rm-row"><span>A · Here</span><span>B · Added</span></div>
+        ${select('Route','direction',{intoA:'B → A',intoB:'A → B'})}
+        <p data-join-trim></p><p data-join-warn></p>
+        <output data-join-report role="status"></output>
+        <p>The draft replaces your start and camera marks. Only shapes come from B. Check scale and permissions before sharing.</p>
+        <label class="rm-inline" data-ack-line hidden><input type="checkbox" data-join-ack> I reviewed what the draft omits</label>
+        <button type="button" class="rm-main" data-use-join disabled>Try this crossing</button>
+      </div>
+    </div>
+  </dialog>`;
+}
+
 function workspace(){
   return `<div class="rm-scene">
     <div class="rm-tools rm-row" data-only="plan" aria-label="Drawing tools">
@@ -157,6 +192,7 @@ export function roomContent({site,project,path,back,state,changes,blocks=[],canE
           <p>Select a door, window or piece of furniture. Ask for one new width, compare the same view and consult your crew.</p>
           <div class="rm-history">${changes.map(v=>`<a href="${path}/change/${v.id}">v${v.revision} · ${e(v.target)} · ${e(({keep:'Kept',reject:'Dismissed',open:'Proposed',reverted:'Reverted'})[v.status])}</a>`).join('')}</div>
         </details>
+        ${connect()}
         <details data-block-tools>
           <summary>Block workshop</summary>
           <p>Turn the set into an island of editable blocks. Cut a passage and walk through it. Record an orbit or compare frame times. The roof comes off for this view.</p>

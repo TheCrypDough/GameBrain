@@ -14,6 +14,7 @@ import { backupStudio,restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { encodePng } from '../src/png.mjs';
 import { observatory } from '../src/rooms/practice.mjs';
+import { court } from '../src/rooms/join.mjs';
 import { empty,layout } from '../src/rooms/plan.mjs';
 
 const place={name:'North study',latitude:21.2468,longitude:12.332,heading:75,pitch:0,fov:68};
@@ -684,4 +685,74 @@ test('save a played edit, reopen its timing draft, pin the orbit and recover the
       await createLibraryFiles({storageDirectory:join(target,'library')}).verify(restored);
       assert.equal(recovered.blocks.history(p,id).length,2);
     }finally{recovered.close();}
+  });
+
+test('connect reads saved shapes across this project only, without reference images or donor identifiers',async t=>{
+  const {base,p,id,store,request,send,picture}=await host(t);
+  const rooms=store.library.places.rooms;
+  const donor=court();donor.name='Practice courtyard';donor.source='Hidden measurements';
+  donor.sheet={pin:picture.version,angle:0,center:[.4,.3],width:13,aspect:1.5,measure:null};
+  donor.props[0].id='private-lamp';
+  const saved=rooms.save(p,id,'',JSON.stringify(donor));
+  const game=project(store,'game');
+  const outside=rooms.save(game,'design','',JSON.stringify({...donor,sheet:null}));
+  rooms.save(p,'design','',JSON.stringify(empty()));
+  const where=base+'/design/layout/joins';
+  assert.equal((await send(where)).status,303);
+  assert.equal((await request(where+'/'+outside.id)).status,404);
+  assert.equal((await request(where+'/'+saved.id+'/mark')).status,404);
+  assert.equal((await request(where+'/'+saved.id,{})).status,405);
+  const list=await (await request(where)).json();
+  assert.deepEqual(list,[{id:saved.id,revision:1,name:donor.name,place:place.name}]);
+  const visit=await request(where+'/'+saved.id);
+  assert.match(visit.headers.get('cache-control'),/no-store/);
+  const data=await visit.text();
+  for(const s of [donor.source,donor.name,picture.version,'private-lamp',id,saved.id,'private-plan.png',place.name])
+    assert.ok(!data.includes(s),s);
+  const shapes=JSON.parse(data);
+  assert.equal(shapes.props.length,donor.props.length);
+  assert.equal(shapes.sheet,null);
+  assert.equal(shapes.source,'');
+});
+
+test('preview two private layouts on a phone, correct an invalid side, walk and reverse before saving one version',
+  {skip:!chrome,timeout:65000},async t=>{
+    const {base,origin,p,id,store,page,q,fit,faults}=await browser(t,true);
+    const rooms=store.library.places.rooms,where=origin+base+'/design/layout';
+    const source=rooms.save(p,'design','',JSON.stringify(observatory()));
+    const donor={...court(),name:'Quiet courtyard',source:'Keep this private'};
+    const other=rooms.save(p,id,'',JSON.stringify(donor));
+    await page.goto(where);
+    await q('link-tools').locator('summary').tap();
+    await q('connect').tap();
+    await fit();
+    const dialog=q('connect-dialog');
+    assert.ok(await dialog.evaluate(el=>el.clientWidth>=el.scrollWidth));
+    await q('other').selectOption(other.id);
+    await q('join-report').getByText(/144 clear/).waitFor();
+    await q('side-b').selectOption('-1');
+    assert.ok(await q('use-join').isDisabled());
+    assert.match(await q('join-report').innerText(),/Nothing on this side/);
+    await q('side-b').selectOption('1');
+    await q('direction').selectOption('intoB');
+    await q('use-join').tap();
+    await q('play').waitFor();await fit();
+    assert.equal(await q('seek').getAttribute('max'),'143');
+    assert.equal(rooms.latest(p,'design').id,source.id);
+    await q('seek').fill('75');
+    await q('take').tap();assert.equal(await q('mode="walk"').getAttribute('aria-pressed'),'true');
+    await q('undo').tap();await q('mode="film"').tap();
+    assert.equal(await q('seek').getAttribute('max'),'287');
+    await q('redo').tap();
+    assert.equal(await q('seek').getAttribute('max'),'143');
+    await q('save').tap();await q('revision').getByText('v2',{exact:true}).waitFor();
+    const joined=rooms.latest(p,'design');
+    assert.equal(joined.revision,2);
+    assert.ok(joined.plan.start.north>0);
+    assert.equal(joined.plan.floors.length,3);
+    assert.doesNotMatch(JSON.stringify(joined),/Keep this private|Quiet courtyard/);
+    assert.deepEqual(rooms.latest(p,id),other);
+    await page.reload();await q('mode="film"').tap();
+    assert.match(await q('path-test').innerText(),/144 frames/);
+    assert.deepEqual(faults,[]);
   });
