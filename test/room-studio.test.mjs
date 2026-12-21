@@ -825,7 +825,14 @@ test('render a private location movie, review an exact frame and take control fr
     assert.equal((await send(ask,note,cookie,'https://example.invalid')).status,403);
     for(const at of ['18','-1','1.1','00'])assert.equal((await request(ask,{...note,at})).status,400);
     assert.equal((await request(ask,{...note,focus:'any'})).status,400);
-    await q('next-frame').tap();await waitFrame(2);
+    const pending=await q('next-frame').evaluate(button=>{
+      button.click();
+      const $=k=>document.querySelector('[data-'+k+']');
+      return {seeking:$('screen').seeking,open:$('to-frame').disabled,ask:$('film-ask').disabled};
+    });
+    assert.deepEqual(pending,{seeking:true,open:true,ask:true});
+    await waitFrame(2);
+    assert.ok(await q('film-ask').isEnabled()&&await q('to-frame').isEnabled());
     await q('prev-frame').tap();await waitFrame(1);
     await q('next-frame').tap();await waitFrame(2);
     await q('film-topic').selectOption('sound');

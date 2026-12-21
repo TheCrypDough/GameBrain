@@ -7,11 +7,14 @@ function credits(movie){
 export function screenings($,path,enter,pause){
   const panel=$('screening'),player=$('screen'),menu=$('film-list'),note=$('screen-note');
   let movie,request,at=0,ready=false,asking=false;
+  // currentTime can change while the decoder still shows the prior frame.
+  const visible=()=>ready&&!player.seeking&&player.readyState>=2;
   function controls(){
-    $('prev-frame').disabled=!ready||at===0;
-    $('next-frame').disabled=!ready||at===movie.frames-1;
-    $('to-frame').disabled=!ready;
-    $('film-ask').disabled=!ready||asking;
+    const pending=!visible();
+    $('prev-frame').disabled=pending||at===0;
+    $('next-frame').disabled=pending||at===movie.frames-1;
+    $('to-frame').disabled=pending;
+    $('film-ask').disabled=pending||asking;
   }
   function loading(){
     player.onloadedmetadata=null;
@@ -21,7 +24,11 @@ export function screenings($,path,enter,pause){
   }
   const cap=n=>Math.max(0,Math.min(movie.frames-1,n));
   function read(){
-    if(!ready)return;
+    if(!visible()){
+      controls();
+      if(ready)$('film-frame').textContent='Loading…';
+      return;
+    }
     at=cap(Math.floor(player.currentTime*24+1e-6));
     $('film-frame').textContent='Frame '+(at+1)+' / '+movie.frames;
     controls();
@@ -65,7 +72,8 @@ export function screenings($,path,enter,pause){
     }catch{if(request===job)note.textContent='Choose a saved film from this layout history.';}
   }
   menu.onchange=()=>load(menu.value);
-  player.ontimeupdate=player.onpause=player.onseeked=()=>{if(movie)read();};
+  for(const event of ['timeupdate','pause','seeking','seeked','loadeddata','canplay','waiting'])
+    player.addEventListener(event,read);
   player.onplay=()=>pause();
   player.onerror=()=>{
     if(!movie)return;
@@ -77,7 +85,8 @@ export function screenings($,path,enter,pause){
   $('next-frame').onclick=()=>jump(at+1);
   $('to-frame').onclick=async()=>{
     player.pause();read();
-    const item=movie,frame=at,active=()=>movie===item&&frame===at&&ready;
+    if(!visible())return;
+    const item=movie,frame=at,active=()=>movie===item&&frame===at&&visible()&&player.paused;
     try{await enter(item,frame,active);if(active())note.textContent='';}
     catch(e){if(active())note.textContent=e.message;}
   };
@@ -89,6 +98,7 @@ export function screenings($,path,enter,pause){
   };
   $('film-ask').onclick=async()=>{
     player.pause();read();
+    if(!visible())return;
     const item=movie,frame=at,focus=$('film-topic').value;
     asking=true;controls();
     try{
@@ -96,7 +106,7 @@ export function screenings($,path,enter,pause){
         body:new URLSearchParams({at:String(frame),focus})});
       const result=await res.json();
       if(!res.ok)throw Error(result.error||'Check the frame.');
-      if(!ready||movie!==item||frame!==at||focus!==$('film-topic').value)return;
+      if(!visible()||!player.paused||movie!==item||frame!==at||focus!==$('film-topic').value)return;
       location.assign(path.split('/places/')[0]+'/canvas?studioWork='+encodeURIComponent(result.subject));
     }catch(e){if(movie===item)note.textContent=e.message;}
     finally{asking=false;controls();}
