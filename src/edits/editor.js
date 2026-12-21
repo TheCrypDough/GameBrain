@@ -224,7 +224,7 @@ function start(form){
     node.addEventListener('input',()=>{
       changed();
       if(node.name==='title')return;
-      if(node.name==='mic'||node.name==='main')set('micChannel','');
+      if(node.name==='mic'||(node.name==='main'&&!field('mic').value))set('micChannel','');
       if(node.name==='to')node.dataset.chosen='1';
       if(node.name==='fps'&&num('fps')!==lastRate){
         for(const k of ['from','to','start','end','micOffset','bedOffset','screenOffset'])

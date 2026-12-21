@@ -1016,6 +1016,7 @@ test('auditioning one side is private and reversible before saving a correction 
     assert.equal(current.edit.plan.bed,room);
     assert.equal(current.output,null);
     assert.equal(await side(),'left');
+    assert.ok(await by('[name=main]').isDisabled());
     assert.match(await by('[data-routed]').innerText(),/Left in both/);
     const {parts}=editReview(current,false);
     assert.match(parts.shared,/Left in both/);
@@ -1036,6 +1037,8 @@ test('auditioning one side is private and reversible before saving a correction 
     assert.ok(await el('original').isHidden());
     await el('prepare').tap();await el('original').waitFor();
     await by('[data-stems] summary').tap();
+    await by('[name=screen]').selectOption({value:ctx.screen});
+    assert.equal(await side(),'left');
     await by('[name=mic]').selectOption({value:''});
     assert.equal(await side(),'');
     assert.ok(await el('original').isHidden());
