@@ -1,7 +1,7 @@
 import { StudioError } from '../studio-fields.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|change|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark))?)?)?$`);
+export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|blocks|change|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark))?)?)?$`);
 
 export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison,layoutExporter}){
   const project=store.project(p),rooms=store.library.places.rooms;
@@ -9,6 +9,17 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
   const site=rooms.scope(p,key),path=base+'/'+key+'/layout';
   function data(value,status=200){
     response.writeHead(status,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(value));
+  }
+  if(id==='blocks'){
+    if(!changeId||action)throw new StudioError('Choose a layout version.',404);
+    if(request.method!=='GET')throw new StudioError('Open the block workshop.',405);
+    const saved=rooms.latest(p,key,changeId);
+    const {blockPage}=await import('../blocks/package.mjs');
+    const {policy,html}=await blockPage(saved.plan,{studio:true});
+    check();
+    response.setHeader('Cache-Control','no-store');
+    response.setHeader('Content-Security-Policy',policy);
+    return page(response,html);
   }
   if(changeId&&id!=='change')throw new StudioError('Choose a saved layout.',404);
   const secure=()=>response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+

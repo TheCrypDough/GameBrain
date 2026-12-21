@@ -60,11 +60,28 @@ export function parseFrames(text){
   return frames;
 }
 
+function blockTrials(file){
+  const {trials,width,height}=file;
+  const fail=()=>{throw new Error('Choose a complete six-pass Frame data file from Block workshop.');};
+  if(file.version!==1||!Array.isArray(trials)||trials.length!==2||
+     ![width,height].every(v=>Number.isInteger(v)&&v>0&&v<=32768))fail();
+  return trials.flatMap((trial,r)=>{
+    if(trial?.strategy!==['full','nearby'][r]||!Array.isArray(trial.samples)||trial.samples.length!==3)fail();
+    return trial.samples.map((sample,i)=>{
+      const exercise=['Idle','Moving cuts','Mass cut'][i];
+      const frames=sample?.intervalsMs;
+      if(sample?.label!==exercise||!Array.isArray(frames)||frames.length!==[30,36,30][i]||!frames.every(valid))fail();
+      return {source:'browser',label:(r?'Nearby':'Full')+' · '+exercise+' · '+width+' × '+height,exercise,frames};
+    });
+  });
+}
+
 export function captures(text){
   if(!text.trimStart().startsWith('{'))return [{label:'CSV',source:'table',frames:parseFrames(text)}];
   const fail=()=>{throw new Error('Choose saved walkthrough measurements with movement in at least one layer.');};
   let file;
   try{file=JSON.parse(text.replace(/^\uFEFF/u,''));}catch{fail();}
+  if(file?.format==='gamebrain.blocks.frames.v1')return blockTrials(file);
   if(file?.version!==1||!Array.isArray(file.layers)||file.layers.length>4)fail();
   const result=[];
   for(const row of file.layers){
@@ -90,6 +107,8 @@ export function frameReport(samples,fps){
 
 export function compareReports(first,second){
   if(first.source!==second.source)throw new Error('Browser intervals and profiler captures use different clocks. Compare like with like.');
+  if(first.exercise!==second.exercise)
+    throw new Error('Use the same block exercise for both reports or compare two walkthroughs.');
   if(first.fps!==second.fps||first.count!==second.count)
     throw new Error('Repeat the same route with the same frame count and frame budget.');
   return {p95:second.p95-first.p95,over:second.over-first.over,worst:second.worst-first.worst};

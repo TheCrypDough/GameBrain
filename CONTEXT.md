@@ -721,3 +721,7 @@ A creator’s drawing on a specific Layout comparison. Its strokes, optional not
 **Shot check**
 
 An offline comparison included in an OpenUSD rehearsal. It can identify the exported layers and textures by their bytes, compare one camera reading at a particular frame, compare text exports of a reversible graph change and summarize measured frame times. The selected version file labels the test. Only a target editor can establish what imported, compiled and ran. Practice readings stay out of the saved report.
+
+**Block workshop**
+
+A separate editable cutaway of one saved Layout. It rounds solids onto a bounded grid, opens the roof and adds a practice island. A nearby rebuild updates each chunk whose visible faces or corner shading could have changed. A full rebuild is the comparison. The two timed runs start from independent copies of the creator’s current blocks. Counts and small preview images help check the result. A portable workshop is a local editable copy. A VOX model is geometry and palette only.
