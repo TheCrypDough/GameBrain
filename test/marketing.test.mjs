@@ -275,10 +275,15 @@ test('SteamPipe exports only the accepted exact desktop builds and builds separa
       assert.match(await result.innerText(),/2 of 2 reviewed file hashes match[\s\S]*extra \(1\)/);
       await rm(extra);
       const log=ui.locator('[data-session]');
+      await log.locator('[name=note]').fill('Temporary observation');
+      assert.ok(await ui.locator('[data-step="idea"]').isDisabled());
+      await log.getByRole('button',{name:'Clear entry'}).tap();
+      assert.equal(await log.locator('[name=note]').inputValue(),'');
+      assert.ok(await ui.locator('[data-step="idea"]').isEnabled());
       await log.locator('[name=type]').selectOption('promise');
       await log.locator('[name=outcome]').selectOption('fail');
       await log.locator('[name=note]').fill('Controller prompt missing.');
-      await log.locator('button').tap();
+      await log.getByRole('button',{name:'Record observation'}).tap();
       await ui.getByText(/Test the store promise · fail/).first().waitFor();
       assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
       assert.equal(book.open(projectId,reviewId).notes.length,2);
