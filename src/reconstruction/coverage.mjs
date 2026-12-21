@@ -18,6 +18,15 @@ export function checkSettings(options){
   return {count:options.count,baseline:options.baseline,fov:options.fov};
 }
 
+export function poseRows(q){
+  const [w,x,y,z]=q;
+  return [
+    [1-2*(y*y+z*z),2*(x*y-w*z),2*(x*z+w*y)],
+    [2*(x*y+w*z),1-2*(x*x+z*z),2*(y*z-w*x)],
+    [2*(x*z-w*y),2*(y*z+w*x),1-2*(x*x+y*y)]
+  ];
+}
+
 // Each pose is an OpenCV world-to-camera transform (quaternion WXYZ, translation).
 // Recompute both the optical axis and centre before using a saved transform for training.
 export function checkReport(data,options){
@@ -34,12 +43,7 @@ export function checkReport(data,options){
     if(!int(index,previous+1,options.count-1)||!vec(q,4)||Math.abs(Math.hypot(...q)-1)>1e-6||
       !vec(t,3,60000)||!vec(center,3,19000)||center[1]<.5||center[1]>10000||
       !vec(forward,3)||!int(features,1,5_000_000))throw invalid();
-    const [w,x,y,z]=q;
-    const rows=[
-      [1-2*(y*y+z*z),2*(x*y-w*z),2*(x*z+w*y)],
-      [2*(x*y+w*z),1-2*(x*x+z*z),2*(y*z-w*x)],
-      [2*(x*z-w*y),2*(y*z+w*x),1-2*(x*x+y*y)]
-    ];
+    const rows=poseRows(q);
     if(dist(forward,rows[2])>1e-6||dist(t,rows.map(row=>-row.reduce((sum,v,i)=>sum+v*center[i],0)))>1e-5)
       throw invalid();
     previous=index;
@@ -107,6 +111,12 @@ export function connected(poses){
   return Array.from({length:n},(_,i)=>best[Math.round(i*(best.length-1)/(n-1))].index);
 }
 
+export function cameraMark({center:[x,y,z],forward:[a,b,c]},center,fov){
+  return {east:x-center[0],north:center[2]-z,height:y,
+    heading:(Math.atan2(a,-c)*180/Math.PI+360)%360,
+    pitch:Math.asin(Math.max(-1,Math.min(1,b)))*180/Math.PI,fov};
+}
+
 export function frameCapture(ply,report,kind){
   const {points,count,degree}=decode(ply,'reconstruction.ply');
   if(kind==='reflective'&&(degree!==2||count>118000))throw invalid();
@@ -115,11 +125,7 @@ export function frameCapture(ply,report,kind){
   const scale={...defaults,lift:range.start[1]};
   const {center}=alignmentInfo(range,scale);
   const selected=connected(report.poses);
-  const marks=report.poses.map(({index,center:[x,y,z],forward:[a,b,c]})=>({
-    index,east:x-center[0],north:center[2]-z,height:y,
-    heading:(Math.atan2(a,-c)*180/Math.PI+360)%360,
-    pitch:Math.asin(Math.max(-1,Math.min(1,b)))*180/Math.PI,fov:report.fov
-  }));
+  const marks=report.poses.map(p=>({index:p.index,...cameraMark(p,center,report.fov)}));
   const stops=marks.filter(m=>selected.includes(m.index)).map(m=>({...m,
     heading:Math.round(m.heading),pitch:Math.round(Math.max(-85,Math.min(85,m.pitch))),
     fov:Math.round(m.fov),surface:'silent',seconds:Math.min(4,Math.floor(18/(selected.length-1)))}));

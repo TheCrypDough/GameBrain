@@ -1,4 +1,5 @@
 import { presets } from './worker.mjs';
+import { newAngle } from './view-page.mjs';
 import { distanceLink } from '../survey/span-page.mjs';
 import { types } from '../places/location.mjs';
 
@@ -16,6 +17,7 @@ function collect({storage,site,pictures},e){
   if(!storage)return '';
   const has=pictures.length>0;
   return `<details data-add-photos ${has?'':'open'}><summary>${has?'Add another group of photos':'Bring in photos'}</summary>
+    <fieldset class="rc-setup" data-wait disabled>
     <div class="rc-duo">
       <div class="rc-tips">
         <h2>Plan a pass</h2>
@@ -31,7 +33,7 @@ function collect({storage,site,pictures},e){
           <button type="button" data-example>Make practice photos</button>
         </details>
       </div>
-      <form data-upload>
+      <form data-upload method="post" enctype="multipart/form-data">
         <label>Photos<input name="photos" type="file" multiple required accept="image/png,image/jpeg,image/webp"></label>
         <p data-batch>Choose 6–48 overlapping stills, or add a smaller group. Files are sorted by name.</p>
         <div class="pl-fields">
@@ -47,6 +49,7 @@ function collect({storage,site,pictures},e){
       </form>
     </div>
     <div role="status" data-upload-state></div><button data-stop-upload hidden>Stop adding</button>
+    </fieldset>
   </details>`;
 }
 function choose({pictures,base,path,ready,storage,previous},e){
@@ -55,8 +58,9 @@ function choose({pictures,base,path,ready,storage,previous},e){
   if(previous)list.sort((a,b)=>(selected.get(a.version)??99)-(selected.get(b.version)??99));
   if(!list.length)return '';
   return `<section id="choose-pass" data-choose>
+    <fieldset class="rc-setup" data-wait disabled>
     <header class="rc-row"><h2>Choose a continuous pass</h2><strong data-counter></strong></header>
-    <p>Keep photos in the order you moved. Move views with the arrows. Leave out floor plans and views of unrelated spaces.</p>
+    <p>Keep photos in the order you moved. Move views with the arrows. Leave out floor plans and views of unrelated spaces. If you have enough overlap, uncheck one separate angle to test the model later.</p>
     <div class="rc-row"><button data-all>Select ${list.length>48?'first 48':'all'}</button><button data-none>Clear</button>
       <button data-thumbs aria-pressed="false">Show previews</button>
       <a href="${base}#pictures">Check image rights</a></div>
@@ -66,7 +70,7 @@ function choose({pictures,base,path,ready,storage,previous},e){
       <button data-earlier aria-label="Move ${e(v.title)} earlier">↑</button><button data-later aria-label="Move ${e(v.title)} later">↓</button>
     </li>`).join('')}</ol>
     <dialog data-dialog><form method="dialog"><button>Close</button></form><img alt=""><p></p></dialog>
-    <form data-job action="${path}/check">
+    <form data-job method="post" action="${path}/check">
       <div class="pl-fields">
         <label>Horizontal view · °<input name="fov" type="number" min="25" max="100" step="any" value="${previous?.options.fov??''}" placeholder="Estimate lens"></label>
         <label>First to last camera · m<input name="baseline" type="number" min=".1" max="2000" step="any" value="${previous?.options.baseline??''}" placeholder="Use preview scale"></label>
@@ -76,6 +80,7 @@ function choose({pictures,base,path,ready,storage,previous},e){
       <button class="pl-go" data-start ${ready&&storage?'':'disabled'}>Check cameras</button>
       <p data-state role="status"></p><button type="button" data-stop hidden>Stop check</button>
     </form>
+    </fieldset>
   </section>`;
 }
 function details(view,e){
@@ -87,24 +92,28 @@ function details(view,e){
   const omitted=sources.map((_,i)=>i).filter(i=>!matched.has(i));
   const splats='/studio/projects/'+project.id+'/splats';
   const exact=path+'/'+capture;
-  const current={poses:report.poses.map(({index,q,forward})=>({index,q,forward})),marks:r.view.marks,
+  const check=newAngle(view,e,urls,grade);
+  const current={extra:check.extra,poses:report.poses.map(({index,q,forward})=>({index,q,forward})),marks:r.view.marks,
     scale:r.view.scale,urls,selected:r.view.selected,points:source?splats+'/points?source='+capture+'&stamp='+source.stamp:null};
   const nice=n=>n.toLocaleString('en-US');
   const siblings=history.filter(s=>s.parent===capture);
   return `<section data-report data-values="${e(JSON.stringify(current))}">
+    ${check.heading}
     <header class="rc-row"><h2>${grade(kind)}</h2><strong>${matched.size} of ${options.count} views matched</strong></header>
     <div class="rc-review">
       <div>
-        <canvas data-compare width="${report.width}" height="${report.height}" aria-label="Compare a source photograph with its recovered viewpoint"></canvas>
-        <div class="rc-controls"><button data-prev aria-label="Previous camera">←</button>
+        <canvas data-compare width="${report.width}" height="${report.height}" aria-label="${check.extra?'Compare an extra photo with the model':'Compare a source photograph with its recovered viewpoint'}"></canvas>
+        <div class="rc-controls" ${check.extra?'hidden':''}><button data-prev aria-label="Previous camera">←</button>
           <label><span class="rc-label">Photo</span><select data-camera aria-label="View a matched camera">
             ${report.poses.map((v,i)=>`<option value="${i}">Photo ${v.index+1} · ${v.features} matches</option>`).join('')}</select></label>
           <button data-next aria-label="Next camera">→</button>
         </div>
         <label class="rc-wipe"><span>Photo</span><input data-wipe aria-label="Photo and model divider" type="range" min="0" max="100" value="50"><span>${training?'Splat':'Points'}</span></label>
         <p data-compare-state role="status"></p>
+        ${check.compare}
       </div>
       <div>
+        ${check.details}
         <canvas data-map width="690" height="380" aria-label="Camera positions from above. The selected camera is gold."></canvas>
         <p data-view-label></p>
         <p><b>${nice(r.view.count)}</b> ${training?'Gaussians · '+nice(training.steps)+' training steps'+(training.degree?' · SH degree '+training.degree:''):'triangulated points · sparse preview'}<br>
@@ -119,15 +128,16 @@ function details(view,e){
       </div>
     </div>
     ${!source?`<p><a href="/studio/library/assets/${pin.asset_id}#version-${capture}">Pin the model again</a> to compare views.</p>`:''}
+    ${check.form}
     ${distanceLink(path,r,view.checks??[])}
     ${!training?`<div class="rc-more"><h3>Train a Gaussian splat</h3>
       <p>Use the matched cameras and photos on the Studio GPU. Draft is quickest. Fine detail spends more time resolving small features. View-dependent color trains for longer and uses more graphics memory to capture changes across angles. Reflections and unseen areas can still break up.</p>
       ${siblings.map(s=>`<a href="${path}/${s.capture}">Open saved ${grade(s.kind).toLowerCase()} →</a>`).join(' ')}
       ${!urls.every(Boolean)?'<p>Pin the original photos again to train.</p>':''}
-      <form data-job data-train action="${exact}/train">
+      <form data-job data-train method="post" data-show-extra="${view.selected?.id??''}" action="${exact}/train">
         <input name="digest" type="hidden" value="${r.digest}">
         <label>Training<select name="kind">${Object.entries(presets).map(([key,v])=>`<option value="${key}">${v.title} · ${v.resolution} px · ${nice(v.steps)} steps</option>`).join('')}</select></label>
-        ${consent}<button data-start class="pl-go" ${!source||!ready||!storage||!urls.every(Boolean)?'disabled':''}>Train on this host</button>
+        ${consent}<button data-start class="pl-go" disabled ${source&&ready&&storage&&urls.every(Boolean)?'data-wait':''}>Train on this host</button>
         <p role="status" data-state></p><button type="button" data-stop hidden>Stop training</button>
       </form></div>`:`<p><a href="${path}/${parent}">Back to the camera check</a> to compare training settings.</p>`}
     <nav class="rc-more">

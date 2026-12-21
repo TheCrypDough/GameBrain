@@ -1,4 +1,5 @@
 .pl-page.rc {max-width:1220px;}
+.rc fieldset.rc-setup {margin:0;padding:0;border:0;min-inline-size:0;}
 .rc [hidden] {display:none!important;}
 .rc *, .rc *::before,.rc *::after {box-sizing:border-box;min-width:0;}
 .pl-page.rc h1 {font-size:clamp(1.72rem,4vw,2.74rem);}
@@ -63,3 +64,28 @@
 }
 .rc [data-compare] {cursor:ew-resize;touch-action:pan-y pinch-zoom;}
 .rc [data-item] canvas {flex:none;width:min(18%,76px);height:48px;object-fit:contain;border-radius:.28rem;}
+
+.rc [data-new-view] {border-top:1px solid var(--pl-line);padding:.82rem 0 .1rem;}
+.rc [data-new-view]>summary {color:var(--pl-glow);font-weight:730;font-size:1.12rem;}
+.rc [data-new-view]>p,.rc [data-location-result] p,.rc [data-differences] p {margin:.48rem 0;}
+.rc [data-locate] {border-block:1px solid var(--pl-line);padding:.95rem 0;}
+.rc [data-locate] .rc-row {justify-content:flex-start;}
+.rc .rc-pick {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.8rem;align-items:center;}
+.rc .rc-pick img {justify-self:end;object-fit:contain;max-width:21vw;border-radius:.5rem;}
+.rc .rc-pick select,.rc [data-upload] input,.rc [data-upload] select {width:100%;}
+.rc [data-location-result] {margin-bottom:.8rem;}
+.rc .rc-view-title {margin-bottom:.8rem;padding-bottom:.8rem;border-bottom:1px solid var(--pl-line);}
+.rc .rc-view-title h2 {margin:.65rem 0 .2rem;}
+.rc .rc-view-title p {margin:0 0 .5rem;overflow-wrap:anywhere;}
+.rc .rc-view-title nav,.rc nav.rc-saved-views {justify-content:flex-start;gap:.55rem 1rem;align-items:center;}
+.rc .rc-view-title nav a,.rc .rc-saved-views a {display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:.24em;}
+.rc [data-map][data-fixed] {cursor:default;}
+.rc [data-differences] .rc-row {align-items:end;margin-bottom:.75rem;}
+.rc [data-differences] button[aria-pressed=true] {border-color:var(--pl-glow);color:var(--pl-glow);}
+.rc .rc-crops {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;}
+.rc .rc-crops figure {margin:0;}
+.rc .rc-crops figcaption {margin-top:.35rem;font-size:.86rem;}
+@media(max-width:520px){
+  .rc [data-differences] .rc-row>* {flex:auto;}
+  .rc [data-differences] [data-region] {width:100%;}
+}

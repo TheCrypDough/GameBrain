@@ -111,6 +111,16 @@ async function host(t,worker,print=false,executable){
       assert.ok(job.points.equals(ply));
       assert.deepEqual(job.report,report);
     }
+    if(job.kind==='locate'){
+      const check=await job.image(48);
+      assert.ok(check.equals(image(7)));
+      const data=demo().data;
+      const observations=Array.from({length:fake.weak?19:120},(_,i)=>{
+        const [x,y,z]=[0,1,2].map(k=>data.readFloatLE(i*15+4*k));
+        return [i,128+128*(x-.35)/-z,96+128*(1.6-y)/-z,[0,2,4]];
+      });
+      return {location:{q:[0,1,0,0],t:[-.35,1.6,0],observations}};
+    }
     return {ply,report};
   };
   const filmPrinter=print?createFilmPrinter({enabled:true,browser:chrome,scratchRoot:join(dir,'renders')}):null;
@@ -334,7 +344,11 @@ async function display(t,{origin,accessKey}){
     faults.push('outgoing request');return r.abort();
   });
   const by=k=>page.locator('[data-reconstruction] [data-'+k+']');
-  const fit=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  const fit=async()=>{
+    // A locator can be visible in a new document before the stylesheet arrives.
+    await page.waitForLoadState('domcontentloaded');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  };
   await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key:accessKey}});
   return {page,by,fit,faults};
 }
@@ -453,11 +467,29 @@ test('real host • solve a fresh set from the practice room and recover the mea
   await page.getByRole('link',{name:'Back to camera check'}).click();
   await by('report').waitFor();
   assert.match(await by('span-report').innerText(),/Last check · v1/);
+  await by('new-view').locator('summary').first().tap();
+  await by('example').tap();
+  await by('locate').waitFor({timeout:30000});await fit();
+  await by('locate').locator('[name=cleared]').check();
+  await by('locate-go').tap();
+  await page.waitForURL('**/reconstruct/*?extra=*',{timeout:250000});
+  await by('location-result').waitFor();await fit();
+  const extra=new URL(page.url()).searchParams.get('extra');
+  const checkPose=app.store.viewChecks.open(app.p,extra,source.capture).pose;
+  assert.equal(app.rows().length,25);
+  assert.ok(checkPose.features>=50);
+  assert.ok(checkPose.median<1);
+  assert.equal(checkPose.nearby,false);
+  for(const {index,center} of report.poses)
+    assert.ok(Math.abs(distance(checkPose.center,center)-distance(position(10.5),position(index)))<.18);
+  assert.deepEqual(app.book.get(app.p,app.place,source.capture),source);
   if(native==='gpu'){
     await by('train').locator('[name=cleared]').check();
     await by('start').tap();
     await page.locator('h2',{hasText:'Draft splat'}).waitFor({timeout:630000});
-    const trained=app.book.get(app.p,app.place,page.url().split('/').at(-1));
+    assert.equal(new URL(page.url()).searchParams.get('extra'),extra);
+    await by('differences').waitFor();await fit();
+    const trained=app.book.get(app.p,app.place,new URL(page.url()).pathname.split('/').at(-1));
     assert.ok(trained.view.count>report.retained);
     assert.deepEqual(trained.report,report);
     await page.waitForFunction(()=>document.querySelector('[data-wipe]')?.disabled===false);
@@ -1313,3 +1345,191 @@ test('linked departments keep the scan and credits in Stage and leave a geometry
     for(const file of ['layout.glb','collision.glb','native/parts.json','native/Inspect.html'])
       assert.deepEqual(plain[file],included[file],file);
   });
+
+async function moreImages(t){
+  const app=await trainedFixture(t);
+  const {request,path,rows,trained,record}=app;
+  const result=await request(path+'/upload',group(8,'New location · Private'));
+  assert.equal(result.status,200);
+  const fields=({version,revision})=>({photo:version,revision,digest:record.digest,cleared:'yes'});
+  const query=rows().at(-1);
+  return {...app,locate:trained+'/locate',query,extra:fields(query),options:fields};
+}
+
+test('a separate photo can test every variant of one camera solution without being trained into it',async t=>{
+  const app=await moreImages(t);
+  const {p,film,place,record,trained,store,api,book,request,send,locate,extra,query,options,rows,calls,cookie,home,dir}=app;
+  const {viewChecks}=store;
+  const original=book.get(p,place,record.parent),base=app.path+'/'+record.parent;
+  const route=(fields={})=>request(locate,{...extra,...fields});
+  assert.equal((await send(locate,extra)).status,401);
+  assert.equal((await send(locate,extra,cookie,'https://bad.example')).status,403);
+  assert.equal((await request(locate.replace(p,film),extra)).status,404);
+  assert.equal((await route({cleared:'no'})).status,400);
+  assert.equal((await route({pose:'[]'})).status,400);
+  assert.equal((await route({digest:original.digest})).status,409);
+  assert.equal((await route({revision:randomUUID()})).status,409);
+  assert.equal((await route(options(rows()[0]))).status,400);
+  assert.equal((await route(options(rows()[6]))).status,400);
+  assert.equal((await request(trained+'/train',{digest:record.digest,kind:'locate',cleared:'yes'})).status,400);
+  assert.deepEqual(calls,['coverage','draft']);
+  const response=await route();
+  assert.equal(response.status,200,response.ok?'':await response.text());
+  const {id}=await response.json();
+  const check=viewChecks.open(p,id,original.capture);
+  assert.equal(check.version,1);assert.equal(check.photo,query.version);assert.equal(check.pose.features,120);
+  assert.ok(check.pose.median<1e-5);
+  assert.deepEqual(viewChecks.history(p,place,record.capture),[check]);
+  assert.deepEqual(viewChecks.history(p,place,original.capture),[check]);
+  assert.throws(()=>viewChecks.open(p,id,record.capture));
+  assert.throws(()=>viewChecks.open(film,id));
+  assert.deepEqual(await (await request(base+'/locate',{...extra,digest:original.digest})).json(),{id});
+  assert.deepEqual(calls,['coverage','draft','locate']);
+  assert.equal((await request(trained+'?extra='+randomUUID())).status,404);
+  assert.equal((await request(trained.replace(p,film)+'?extra='+id)).status,404);
+  const {capture:another}=await (await request(app.path+'/check',{...app.fields(),order:JSON.stringify(original.sources
+    .toReversed().map(({version,revision})=>({version,revision})))})).json();
+  assert.ok(another);
+  assert.equal((await request(app.path+'/'+another+'?extra='+id)).status,404);
+  assert.deepEqual(book.get(p,place,record.capture),record);
+  assert.deepEqual(book.get(p,place,original.capture),original);
+  const cameras=await (await request(trained+'/cameras.json')).json();
+  assert.equal(cameras.report.poses.length,6);
+  assert.ok(!JSON.stringify(cameras).includes(query.version));
+  assert.equal(store.missions.list(p,10).length,0);
+  const backup=join(dir,'photo-backup'),dest=join(dir,'photo-result');
+  await backupStudio(home,backup);await restoreStudioBackup(backup,dest);
+  const again=openStudio(join(dest,'studio.sqlite'));
+  try{assert.deepEqual(again.viewChecks.open(p,id),check);}
+  finally{again.close();}
+  assert.ok(studioSchemaVersion>=152);
+  const db=new DatabaseSync(join(dest,'studio.sqlite'));
+  db.exec('DROP TABLE camera_view_check; PRAGMA user_version=151;');db.close();
+  const updated=openStudio(join(dest,'studio.sqlite'));
+  try{
+    assert.deepEqual(updated.viewChecks.history(p,place,record.capture),[]);
+    assert.deepEqual(updated.library.places.reconstruction.get(p,place,record.capture),record);
+  }finally{updated.close();}
+  api.edit(p,place,query.id,{revision:query.revision,role:'plan',note:''});
+  assert.equal((await route()).status,409);
+  assert.equal((await route(options(rows().at(-1)))).status,409);
+  assert.deepEqual(viewChecks.open(p,id),check);
+});
+
+test('no new view is saved for a weak match or changes while the worker runs',async t=>{
+  const {fake,store,p,api,request,locate,extra,rows,place,record,query}=await moreImages(t);
+  fake.weak=true;
+  assert.equal((await request(locate,extra)).status,422);
+  fake.weak=false;
+  fake.before=()=>{
+    const first=rows()[0];
+    api.edit(p,place,first.id,{revision:first.revision,role:first.role,note:'Another note'});
+  };
+  assert.equal((await request(locate,extra)).status,409);
+  fake.before=()=>store.library.unpin(p,query.version);
+  assert.equal((await request(locate,extra)).status,409);
+  assert.equal(store.viewChecks.history(p,place,record.capture).length,0);
+});
+
+test('an extra camera opens side by side crops, a colour difference view, another pass and a private crew draft',
+ {skip:!chrome,timeout:65000},async t=>{
+  const app=await moreImages(t);
+  const {store,p,record,query,extra,trained,path,origin}=app;
+  const {page,by,fit,faults}=await display(t,app);
+  await page.goto(origin+trained);await fit();
+  await by('new-view').getByText('Test a new angle',{exact:true}).tap();
+  const job=by('locate');
+  assert.equal(await job.locator('option').count(),2);
+  await job.locator('select').selectOption(query.version);
+  await by('sample-preview').waitFor();
+  await job.locator('[name=cleared]').check();
+  await by('locate-go').tap();
+  await page.waitForURL('**/reconstruct/*?extra=*');
+  const url=page.url(),id=new URL(url).searchParams.get('extra');
+  const check=store.viewChecks.open(p,id);
+  assert.equal(check.photo,extra.photo);
+  await by('differences').waitFor();await fit();
+  assert.ok(await by('camera').isHidden());
+  assert.ok(await by('wipe').isEnabled());
+  const cut=await by('compare').screenshot();
+  await by('heat').tap();assert.ok(await by('wipe').isDisabled());
+  assert.ok(!cut.equals(await by('compare').screenshot()));
+  assert.equal(await by('region').locator('option').count(),12);
+  const bounds=await by('compare').boundingBox();
+  await by('compare').tap({position:{x:Math.round(.62*bounds.width),y:Math.round(.45*bounds.height)}});
+  assert.equal(await by('region').inputValue(),'6');
+  assert.ok(await by('detail-help').isVisible());
+  await by('region').selectOption('0');
+  assert.match(await by('difference-note').textContent(),/Top left/);
+  await by('region').selectOption('11');
+  assert.match(await by('difference-note').textContent(),/Bottom right/);
+  await by('heat').tap();assert.ok(cut.equals(await by('compare').screenshot()));
+  assert.ok(await by('detail-help').isHidden());
+  const cells=[];
+  for(const x of ['photo-detail','render-detail'])cells.push(await by(x).evaluate(c=>c.toDataURL()));
+  assert.notEqual(...cells);
+  const train=path+'/'+record.parent+'/train';
+  const parent=app.book.get(p,app.place,record.parent);
+  const {capture:fine}=await (await app.request(train,{digest:parent.digest,kind:'detail',cleared:'yes'})).json();
+  assert.ok(fine);await page.reload();
+  await by('differences').waitFor();
+  await by('wipe').evaluate(el=>{el.value=33;el.dispatchEvent(new Event('input'));});
+  await by('heat').tap();await by('region').selectOption('8');
+  await by('same-angle').filter({hasText:'Fine detail'}).tap();
+  await page.waitForURL('**/reconstruct/'+fine+'?extra='+id+'#detail=8,33,1');
+  await by('differences').waitFor();await fit();
+  assert.equal(await by('wipe').inputValue(),'33');
+  assert.equal(await by('region').inputValue(),'8');
+  assert.ok(await by('wipe').isDisabled());
+  await by('same-angle').first().tap();
+  await page.waitForURL(origin+path+'/'+record.parent+'?extra='+id);
+  await by('location-result').waitFor();await fit();
+  assert.equal(await by('heat').count(),0);
+  assert.equal(await by('same-angle').filter({hasText:'Draft splat'}).getAttribute('href'),trained+'?extra='+id);
+  const review=studioWorkReview(store,p,'viewpoint.'+id);
+  assert.match(review.link,/extra=/);
+  await by('ask-location').tap();
+  await page.waitForURL('**/canvas?studioWork=viewpoint.*');
+  const team=page.locator('[data-reference-crew]');
+  assert.equal(await team.getAttribute('data-question'),review.question);
+  assert.match(review.question,/120 distinct matches/);
+  for(const secret of [p,record.capture,query.version,query.title,'The lobby','New location','Test Studio','.35',query.sha256])
+    assert.ok(!review.question.includes(secret));
+  assert.equal(store.missions.list(p,5).length,0);
+  store.library.unpin(p,query.version);
+  await page.goto(url);await fit();
+  assert.match(await by('compare-state').innerText(),/unavailable/);
+  assert.ok(await by('differences').isHidden());
+  assert.deepEqual(faults,[]);
+});
+
+test('photo and floor controls cannot lose the first tap when a module takes longer than the page',
+ {skip:!chrome,timeout:50000},async t=>{
+  const app=await moreImages(t);
+  const {page,by,fit,faults}=await display(t,app);
+  for(const [path,module,control] of [
+    [app.path,'reconstruction',by('example')],
+    [app.trained,'reconstruction',by('locate-go')],
+    [app.trained+'/floor','survey',page.locator('[data-survey] [data-confirm]')]
+  ]){
+    const gate=Promise.withResolvers(),pattern='**/'+module+'/client.mjs';
+    const entered=Promise.withResolvers();
+    await page.route(pattern,async route=>{
+      entered.resolve();
+      await gate.promise;
+      await route.continue();
+    });
+    try{
+      await page.goto(app.origin+path,{waitUntil:'commit'});
+      await entered.promise;
+      await control.waitFor({state:'attached'});
+      assert.ok(await control.isDisabled());
+      for(const form of await page.locator('[data-upload],[data-locate],[data-job]').all())
+        assert.equal(await form.getAttribute('method'),'post');
+    }finally{gate.resolve();}
+    await page.waitForLoadState('domcontentloaded');await fit();
+    assert.ok(await control.isEnabled());
+    await page.unroute(pattern);
+  }
+  assert.deepEqual(faults,[]);
+});

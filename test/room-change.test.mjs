@@ -155,9 +155,13 @@ test('a sketch follows one exact shot, change and version through a decision, re
   assert.match(draft.question,/frame 169.*168/i);
   assert.match(draft.question,/upper left/i);
   assert.match(draft.question,/framing/i);
-  assert.doesNotMatch(JSON.stringify(draft),/Personal|textarea|Never leave|612|1435|2\.65|Private room/);
+  // IDs can contain the same digits as a private stroke. Check each exact
+  // reference separately and search all remaining fields for leaked details.
+  const {subject:reference,link,...text}=draft;
+  assert.equal(reference,subject);
+  assert.doesNotMatch(JSON.stringify(text),/Personal|textarea|Never leave|612|1435|2\.65|Private room/);
   assert.deepEqual(draft.crew,['blender-camera-and-shots-specialist','level-designer','unreal-specialist','performance-qa-specialist']);
-  assert.equal(draft.link,'/places/design/layout/change/'+trial+'#mark-'+saved.id);
+  assert.equal(link,'/places/design/layout/change/'+trial+'#mark-'+saved.id);
   assert.equal(draft.version,1);
   assert.equal(changes.open(p,trial).choice,null);
   changes.decide(p,space,trial,'keep',true);

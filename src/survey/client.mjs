@@ -153,3 +153,4 @@ $('save').onclick=async()=>{
 window.addEventListener('beforeunload',e=>{if(changed||busy){e.preventDefault();e.returnValue='';}});
 focus(0);
 for(const camera of root.querySelectorAll('[data-camera]'))camera.disabled=false;
+$('floor-tools').disabled=false;

@@ -2,6 +2,7 @@ import { aligned } from '../splats/align.mjs';
 import { lighting,receive } from '../splats/radiance.mjs';
 import { viewer } from '../splats/renderer.mjs';
 import { matchedBasis } from './compare.mjs';
+import { closer } from './difference.mjs';
 import { diagram } from './guide.mjs';
 
 function overhead(canvas,marks,current){
@@ -23,7 +24,7 @@ function overhead(canvas,marks,current){
 }
 export async function inspect(root){
   const by=name=>root.querySelector('[data-'+name+']');
-  const {poses,marks,scale,urls,points}=JSON.parse(root.dataset.values);
+  const {poses,marks,scale,urls,points,extra}=JSON.parse(root.dataset.values);
   const canvas=by('compare'),map=by('map'),select=by('camera'),wipe=by('wipe'),notice=by('compare-state');
   const {width,height}=canvas;
   const ctx=canvas.getContext('2d');
@@ -31,8 +32,13 @@ export async function inspect(root){
   plate.width=width;plate.height=height;
   const still=document.createElement('canvas');
   still.width=width;still.height=height;
+  let highlight;
   let camera=0,image,dots,gpu,picture=false,problem='',sourceProblem='',loading=false;
   function paint(){
+    if(highlight?.draw(ctx)){
+      wipe.disabled=true;notice.textContent='';
+      return;
+    }
     ctx.fillStyle='#0e1c21';ctx.fillRect(0,0,width,height);
     if(picture)ctx.drawImage(still,0,0);
     if(image){
@@ -47,31 +53,36 @@ export async function inspect(root){
     wipe.disabled=!image||!picture;
     notice.textContent=problem||sourceProblem||(loading?'Loading this photo…':!picture?'Preparing the model…':'');
   }
+  function display(){
+    if(picture&&image&&extra&&!highlight)highlight=closer(by,still,image,paint);
+    paint();
+  }
   function render(){
     picture=false;
     if(gpu)try{
-      gpu.draw(marks[camera],matchedBasis(poses[camera],marks[camera]));
+      const pose=extra?.pose??poses[camera],mark=extra?.mark??marks[camera];
+      gpu.draw(mark,matchedBasis(pose,mark));
       still.getContext('2d').drawImage(plate,0,0);
       picture=true;
     }catch{problem='The model view needs WebGL 2. The camera map still works.';}
-    paint();
+    display();
   }
   let pending;
   function choose(i){
     camera=(i+poses.length)%poses.length;
     select.value=String(camera);
-    dots=overhead(map,marks,camera);
-    const n=poses[camera].index,url=urls[n];
-    by('view-label').textContent='Gold camera · Photo '+(n+1)+' of '+urls.length+' · Tap a position to inspect it.';
+    dots=extra?overhead(map,[...marks,extra.mark],marks.length):overhead(map,marks,camera);
+    const n=poses[camera].index,url=extra?extra.url:urls[n];
+    by('view-label').textContent=extra?'Gold is the extra camera. The line connects the original views.':'Gold camera · Photo '+(n+1)+' of '+urls.length+' · Tap a position to inspect it.';
     if(pending){pending.onload=pending.onerror=null;pending.removeAttribute('src');}
     image=null;
     loading=!!url;
-    sourceProblem=url?'':'Pin this original again to compare views.';
+    sourceProblem=url?'':extra?'The extra photo is unavailable.':'Pin this original again to compare views.';
     render();
     if(!url)return;
     const photo=new Image();
     pending=photo;
-    photo.onload=()=>{if(pending===photo){image=photo;loading=false;paint();}};
+    photo.onload=()=>{if(pending===photo){image=photo;loading=false;display();}};
     photo.onerror=()=>{if(pending===photo){loading=false;sourceProblem='Check the original in your private Library.';paint();}};
     photo.src=url;
   }
@@ -83,15 +94,20 @@ export async function inspect(root){
     if(wipe.disabled)return;
     const box=canvas.getBoundingClientRect();
     wipe.value=String(Math.round(100*(event.clientX-box.left)/box.width));
-    paint();
+    wipe.dispatchEvent(new Event('input'));
   }
   canvas.addEventListener('pointerdown',event=>{
-    if(wipe.disabled||!event.isPrimary||event.button!==0)return;
+    if(!event.isPrimary||event.button!==0)return;
+    if(wipe.disabled){
+      const box=canvas.getBoundingClientRect();
+      return highlight?.pick((event.clientX-box.left)/box.width,(event.clientY-box.top)/box.height);
+    }
     canvas.setPointerCapture(event.pointerId);
     slide(event);
   });
   canvas.addEventListener('pointermove',event=>{if(canvas.hasPointerCapture(event.pointerId))slide(event);});
-  map.addEventListener('click',event=>{
+  if(extra)map.dataset.fixed='';
+  else map.addEventListener('click',event=>{
     const rect=map.getBoundingClientRect();
     const x=(event.clientX-rect.left)*map.width/rect.width,y=(event.clientY-rect.top)*map.height/rect.height;
     const distances=dots.map(([a,b])=>Math.hypot(a-x,b-y));

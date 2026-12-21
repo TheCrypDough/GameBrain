@@ -1414,6 +1414,20 @@ Choose **Build a place → Reconstruct from photos** in any game or film. Name a
 
 On December 21, 2026 UTC, a Windows workstation recovered all 18 views in a continuous exterior pass from [Drone Building Scans](https://github.com/Matt1Up/drone-building-scans-dataset), Matthew Guertin, 2026, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). For this check GameBrain resized flat-roof photos 0714–0731, estimated the lens from the images, matched points, trained 116,000 Gaussians and reopened them alongside a registered photograph. Mean projection error was about 0.40 working pixels. The model softened glass reflections and lettering. The check establishes neither survey accuracy nor interior coverage. No photographs, model or project data ship with the repository.
 
+### Test a new angle
+
+Compare a picture that never entered the camera solution or the model. A crisp result from the original camera positions can hide blur when a player steps to one side. A director may need to check the exact angle of a pickup shot before trusting a virtual set.
+
+1. Keep a separate view with the same lens, crop, orientation and image size. Leave it unchecked before **Check cameras**, or add one later. Use a different position with sharp details spread across the picture. A copy, crop or edit of a source adds no independent evidence.
+2. Open **Test a new angle** on a camera check or its trained model. Choose the unused photo, or **Add one photo** with credit and terms. **Make a new practice photo** creates an angle between 11 and 12 on the original 24-view Tide Room set. Keep the camera check, model, matched views and extra photo pinned.
+3. Confirm permission and choose **Find this camera**. The CPU job uses the original lens and points. Look for the gold camera on the map. The median miss measures how far projected landmarks fell from their matches in this extra image. Repeated patterns can still produce the wrong pose. Check a second physical length separately.
+4. Train a draft or open an existing one from the same camera solution. Slide across a door frame. **Show differences** compares the extra photo to the rendered view. Touch an area or use **Look closer**. The same detail appears on both sides. Follow a link to another trained version to retain that area, divider and display mode. A brighter patch can mean missing geometry, a reflection, a moving object, lens distortion, a change in exposure or a slight camera offset. Check the two images before deciding to collect more photos.
+5. **Draft a crew question** asks Mapping, Camera, Lighting and Playability to plan a repeatable check. The question carries match statistics only. Studio keeps the pictures, poses, locations and notes private. The camera check and previous models retain their original inputs.
+
+The extra camera is estimated with [PyCOLMAP absolute pose estimation](https://colmap.github.io/pycolmap/pycolmap.html#pycolmap.estimate_and_refine_absolute_pose). Only matched originals and the new photo are staged, up to 320 MiB combined. Each candidate uses a landmark supported by at least two views. Studio projects the landmarks again and checks the count, distribution and residuals. The test rejects exact source files, decoded duplicates of a matched image and poorly supported fits. It cannot identify every derivative or certify physical accuracy.
+
+Schema 152 adds private camera checks with the extra image version and its caption revision. Back up the database and Library together before upgrading. Reopening a saved check does not require running the solver again. A retagged or unpinned extra photo cannot silently replace the comparison. The original camera file, training data, walk and exports do not gain another camera. [Camera tests](../test/new-photo.test.mjs) · [Private Studio and recovery tests](../test/reconstruction.test.mjs)
+
 ### Check a distance
 
 On the camera check or any splat trained from it, select **Compare a measurement**. You can use the sparse camera solution before training. A full set of recovered cameras with a small pixel error can still put two similar walls in the same place.

@@ -76,6 +76,17 @@ def normalize(rec, views, options):
     return offset
 
 
+def extract(c, params):
+    reader = c.ImageReaderOptions(camera_model="SIMPLE_PINHOLE", camera_params=params,
+                                  default_focal_length_factor=.92)
+    features = c.FeatureExtractionOptions(num_threads=4, max_image_size=1280)
+    features.sift.max_num_features = 5600
+    db = Path("features.db")
+    c.extract_features(db, images, camera_mode=c.CameraMode.SINGLE, reader_options=reader,
+                       extraction_options=features, device=c.Device.cpu)
+    return db
+
+
 def solve(options):
     import pycolmap as c
 
@@ -86,13 +97,7 @@ def solve(options):
     if angle is not None:
         focal = w / (2 * math.tan(math.radians(angle / 2)))
         params = f"{focal},{w / 2},{h / 2}"
-    reader = c.ImageReaderOptions(camera_model="SIMPLE_PINHOLE", camera_params=params,
-                                  default_focal_length_factor=.92)
-    features = c.FeatureExtractionOptions(num_threads=4, max_image_size=1280)
-    features.sift.max_num_features = 5600
-    db = Path("features.db")
-    c.extract_features(db, images, camera_mode=c.CameraMode.SINGLE, reader_options=reader,
-                       extraction_options=features, device=c.Device.cpu)
+    db = extract(c, params)
     c.match_exhaustive(db, matching_options=c.FeatureMatchingOptions(num_threads=4), device=c.Device.cpu)
     opts = c.IncrementalPipelineOptions(num_threads=4, random_seed=7, min_model_size=5, max_num_models=3,
                                         ba_refine_focal_length=angle is None, ba_refine_extra_params=False)
@@ -161,10 +166,117 @@ def restore(report):
             out.write(struct.pack("<Q3d3BdQ", i + 1, *cell["xyz"], *cell["rgb"], 0, 0))
 
 
+def reference_hits(c, view, xyz, keys, focal, size):
+    """For each detected feature, look for a projected landmark within two pixels.
+
+    A single ray can see multiple candidates. A vote is usable only if another
+    camera matches the same query feature to the same landmark.
+    """
+    width, height = size
+    rotation = c.Rotation3d(np.roll(view["q"], -1)).matrix()
+    points = xyz @ rotation.T + view["t"]
+    visible = np.flatnonzero(points[:, 2] > 1e-6)
+    uv = points[visible, :2] * focal / points[visible, 2:] + np.array([width, height]) / 2
+    mapped = np.full(len(keys), -1)
+    if not len(visible) or not len(keys):
+        return mapped
+    # Keep at most one candidate per projected pixel. A collision can cost
+    # a match, but memory stays bounded even on a dense model.
+    pixels = np.full((height, width), -1, np.int32)
+    valid = np.flatnonzero(((uv >= 0) & (uv < size)).all(axis=1))
+    x, y = uv[valid].astype(int).T
+    pixels[y, x] = valid
+    window = np.mgrid[-2:3, -2:3].reshape(2, -1).T
+    x, y = np.moveaxis(keys.astype(int)[:, None, :] + window, 2, 0)
+    indices = pixels[np.clip(y, 0, height - 1), np.clip(x, 0, width - 1)]
+    distances = np.linalg.norm(uv[indices] - keys[:, None, :], axis=2)
+    distances[indices == -1] = np.inf
+    good = np.flatnonzero(np.min(distances, axis=1) < 2)
+    mapped[good] = visible[indices[good, np.argmin(distances[good], axis=1)]]
+    return mapped
+
+
+def fixed_matches(c, db, views, xyz, focal, size, query):
+    """Use verified photo pairs and fixed geometry. Never run bundle adjustment here."""
+    from collections import defaultdict
+
+    votes = defaultdict(lambda: defaultdict(set))
+    for view in views:
+        ref = db.read_image_with_name(f"{view['index']:03d}.png").image_id
+        pairs = db.read_two_view_geometry(query.image_id, ref).inlier_matches
+        if not len(pairs):
+            continue
+        keys = db.read_keypoints(ref)[:, :2]
+        hits = reference_hits(c, view, xyz, keys, focal, size)
+        for feature, match in pairs:
+            landmark = hits[match]
+            if landmark >= 0:
+                votes[feature][landmark].add(view["index"])
+    chosen = {}
+    for feature, options in votes.items():
+        ranked = sorted(options.items(), key=lambda pair: -len(pair[1]))
+        key, supporters = ranked[0]
+        if len(supporters) < 2 or len(ranked) > 1 and len(ranked[1][1]) == len(supporters):
+            continue
+        if key not in chosen or len(chosen[key][1]) < len(supporters):
+            chosen[key] = (feature, supporters)
+    return chosen
+
+
+def locate(report):
+    import filecmp
+    import pycolmap as c
+
+    c.logging.minloglevel = c.logging.WARNING
+    references = [v["index"] for v in report["poses"]]
+    check = 48  # Source indices are 0 through 47.
+    width, height = size = prepare(references + [check])
+    if size != (report["width"], report["height"]):
+        sys.exit(4)
+    target = f"{check:03d}.png"
+    for ref in references:
+        if filecmp.cmp(images / target, images / f"{ref:03d}.png", shallow=False):
+            sys.exit(11)
+    xyz = np.fromfile(points_file, dtype=cloud_type)["xyz"].astype(float)
+    if len(xyz) != report["retained"]:
+        sys.exit(9)
+    focal = report["focal"]
+    path = extract(c, f"{focal},{width / 2},{height / 2}")
+    pairs = Path("pairs.txt")
+    pairs.write_text("".join(f"{target} {ref:03d}.png\n" for ref in references), encoding="ascii")
+    c.match_image_pairs(path, matching_options=c.FeatureMatchingOptions(num_threads=4),
+                        pairing_options=c.ImportedPairingOptions(match_list_path=pairs), device=c.Device.cpu)
+    db = c.Database.open(path)
+    try:
+        query = db.read_image_with_name(target)
+        camera = db.read_camera(query.camera_id)
+        keys = db.read_keypoints(query.image_id)[:, :2]
+        chosen = fixed_matches(c, db, report["poses"], xyz, focal, size, query)
+    finally:
+        db.close()
+    if len(chosen) < 20:
+        sys.exit(10)
+    pixels = keys[[v[0] for v in chosen.values()]].astype(float)
+    points = xyz[list(chosen)]
+    options = c.AbsolutePoseEstimationOptions()
+    options.ransac.max_error = 3
+    options.ransac.random_seed = 7
+    result = c.estimate_and_refine_absolute_pose(pixels, points, camera, estimation_options=options)
+    if result is None:
+        sys.exit(10)
+    pose = result["cam_from_world"]
+    x, y, z, w = pose.rotation.quat
+    observations = [[int(key), *point, sorted(support)] for point, (key, (_, support)) in zip(pixels, chosen.items())]
+    value = dict(q=[w, x, y, z], t=pose.translation.tolist(), observations=observations)
+    Path("location.json").write_text(json.dumps(value, allow_nan=False), encoding="utf-8")
+
+
 if __name__ == "__main__":
     task = json.loads(Path("task.json").read_text("utf8"))
     if task["action"] == "solve":
         solve(task)
+    elif task["action"] == "locate":
+        locate(task["report"])
     elif task["action"] == "prepare":
         restore(task["report"])
     else:

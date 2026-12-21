@@ -163,6 +163,7 @@
     ['Look for gaps', 'Check cameras first. If one view drops out, try an intermediate angle from each side. Add a group to the saved images and check again.', '[data-job]']]);
   if (find('[data-reconstruction] [data-report]')) add('Read the reconstruction', [
     ['Compare one edge', 'Pick a camera and slide between the original and the model. Check the outline of a door and look for doubled edges. Points show matches before training.', '[data-compare]'],
+    ['Check a new angle', 'In Test a new angle, use a picture you kept out of the pass. Find its camera and compare an edge. In a trained model, open Show differences. Light and movement also affect the colours.', '[data-new-view] summary'],
     ['Verify coverage', 'Trace the path on the map. A gap needs new evidence. Camera positions alone cannot reveal a room behind a wall.', '[data-map]'],
     ['Test the scale', 'Even a full camera match can be wrong. Compare a second length you know. Look closely at repeated patterns.', '[data-check-span]'],
     ['Plan the next pass', 'Try a draft first. Reflections can move and fine details may smear. Open Splat camera to frame a film. Use a measured layout to test a walking route.', '[data-train], .rc-cta']]);
