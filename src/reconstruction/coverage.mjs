@@ -108,7 +108,8 @@ export function connected(poses){
 }
 
 export function frameCapture(ply,report,kind){
-  const {points,count}=decode(ply,'reconstruction.ply');
+  const {points,count,degree}=decode(ply,'reconstruction.ply');
+  if(kind==='reflective'&&(degree!==2||count>118000))throw invalid();
   if(count>drawLimit||count<80||kind==='coverage'&&count!==report.retained)throw invalid();
   const range=extent(points,'y');
   const scale={...defaults,lift:range.start[1]};

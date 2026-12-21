@@ -90,8 +90,13 @@ export async function serveSplats([,p,id,op],tools) {
   if(!op&&id==='points'&&request.method==='GET'){
     const {data}=await verified({key:query.get('source'),stamp:query.get('stamp')});
     const bytes=Buffer.from(data.points.buffer,data.points.byteOffset,data.points.byteLength);
-    response.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':bytes.length,'Cache-Control':'no-store',
-      'X-Count':String(data.count),'X-Directional':data.directional?'yes':'no'}).end(bytes);
+    const use=query.get('color')==='sh'&&data.degree;
+    const extra=use?Buffer.from(data.color.buffer,data.color.byteOffset,data.color.byteLength):null;
+    response.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':bytes.length+(extra?.length??0),
+      'Cache-Control':'no-store','X-Count':String(data.count),'X-Directional':data.directional?'yes':'no',
+      'X-Harmonics':use?String(data.degree):'0'});
+    if(extra)response.write(bytes);
+    response.end(extra??bytes);
     return;
   }
   if(!op&&!id&&request.method==='POST'){

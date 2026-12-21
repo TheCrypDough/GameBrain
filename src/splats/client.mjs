@@ -3,6 +3,7 @@ import { listening } from './listen.mjs';
 import { fps } from '../scout/plan.mjs';
 import { aligned,defaults } from './align.mjs';
 import { cameraPlan,firstWalk,preview } from './plan.mjs';
+import { lighting,receive } from './radiance.mjs';
 import { viewer } from './renderer.mjs';
 import { mapView } from './map.mjs';
 
@@ -17,7 +18,9 @@ const round=n=>Math.round(n*10000)/10000;
 const rotation=h=>((Math.round(h)%360)+360)%360;
 const status=text=>{by('status').textContent=text;};
 
-function work(points,count,directional) {
+function work(file) {
+  const {points,count,directional,degree}=file;
+  const version=info.renderer===3&&!degree&&edit?2:info.renderer;
   let model=aligned(points,info.plan?.scale??defaults);
   let plan=cameraPlan(info.plan??firstWalk(model.size,key==='orrery'));
   let path=preview(plan),frame=info.frame,index=path.images[frame].leg;
@@ -40,7 +43,10 @@ function work(points,count,directional) {
     if(request!==undefined)cancelAnimationFrame(request);
     start=null;
   }
-  try{gpu=viewer(lens,info.renderer);gpu.use(model.data);}
+  try{
+    if(version===3&&!degree)throw new Error('The original color channels are unavailable. Reopen the saved capture.');
+    gpu=viewer(lens,version);gpu.use(model.data,lighting(file,plan.scale));
+  }
   catch(e){dropped(e.message);}
   lens.addEventListener('webglcontextlost',()=>dropped('The graphics context closed. Save your path and reopen it to check the picture.'));
   function transport(){
@@ -113,7 +119,9 @@ function work(points,count,directional) {
     by('metrics').textContent=`${path.images.length/fps} seconds · ${path.distance.toFixed(1)} m · ${path.contacts.length} foot cues`;
     by('size').textContent=`Approx. ${size[0].toFixed(2)} m wide × ${size[2].toFixed(2)} m deep × ${size[1].toFixed(2)} m high.`;
     const subset=points.length/14;
-    by('count').textContent=`${whole(model.data.length/16)} of ${whole(count)} points · ${subset<count?'Fixed sample of '+whole(subset):'All points loaded'}${directional?' · Constant color only. View-dependent lighting is omitted.':''}`;
+    const color=degree?' · View-dependent color · degree '+degree:
+      directional?' · Constant color only. View-dependent lighting is omitted.':'';
+    by('count').textContent=`${whole(model.data.length/16)} of ${whole(count)} points · ${subset<count?'Fixed sample of '+whole(subset):'All points loaded'}${color}`;
     const fast=path.contacts.length&&path.peak/plan.stride>3.5;
     by('caution').textContent=fast?'Fast for walking. Lengthen the shot or choose No footsteps for a moving camera.':'';
   }
@@ -154,7 +162,7 @@ function work(points,count,directional) {
       const next=cameraPlan(draft);
       if(JSON.stringify(next.scale)!==JSON.stringify(plan.scale)){
         const scene=aligned(points,next.scale);
-        if(ready())gpu.use(scene.data);
+        if(ready())gpu.use(scene.data,lighting(file,next.scale));
         model=scene;
       }
       if(remember){
@@ -252,9 +260,11 @@ function work(points,count,directional) {
 }
 
 async function start(){
-  const r=await fetch(base+'/points?'+new URLSearchParams({source:key,stamp}),{cache:'no-store'});
+  const query=new URLSearchParams({source:key,stamp});
+  if(info.renderer===3)query.set('color','sh');
+  const r=await fetch(base+'/points?'+query,{cache:'no-store',redirect:'error'});
   if(!r.ok)throw new Error('Cannot read the capture. Check its Library pin, size and Gaussian export format, then reload.');
-  work(new Float32Array(await r.arrayBuffer()),+r.headers.get('X-Count'),r.headers.get('X-Directional')==='yes');
+  work(await receive(r));
 }
 filmControls(root,'Check the camera pass, current review, source file, WebGL and local render tools. Reopen this version to look for the movie.');
 start().catch(e=>{by('mode').textContent='Unavailable';status(e.message);});

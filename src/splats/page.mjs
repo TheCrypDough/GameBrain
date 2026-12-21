@@ -136,12 +136,15 @@ function soundDesk({take,notes,base,project,canFilm,movie,source},e){
 export function splatContent(view,e) {
   const {base,take,edit,project,source:{key,stamp,pin},versions,next,frame}=view;
   const hidden=(k,v)=>`<input type="hidden" name="${k}" value="${e(v)}">`;
-  return `<section class="gs-desk sp-desk" data-splats data-info="${e(JSON.stringify({base,key,stamp,edit,frame,renderer:edit?2:take.renderer,plan:take?.plan??view.photo?.recipe.plan??view.reconstruction?.view.plan}))}">
+  return `<section class="gs-desk sp-desk" data-splats data-info="${e(JSON.stringify({base,key,stamp,edit,frame,renderer:edit?3:take.renderer,plan:take?.plan??view.photo?.recipe.plan??view.reconstruction?.view.plan}))}">
     <nav class="gs-row gs-crumb"><a href="/studio/projects/${project.id}">← ${e(project.title)}</a>
       ${versions.length?`<a href="#passes">Saved passes · ${versions.length}</a>`:`<a href="/studio/projects/${project.id}/scout">Location scout</a>`}</nav>
     <header class="gs-head"><h1>Splat camera</h1>${choose(view,e)}${photoForm(view,e)}</header>
     ${take?.renderer===1?`<p class="sp-note">${edit?'This copy previews the new surface detail. Save and review a new version to use it.':
       'This saved pass keeps its original rendering. Edit a copy to try improved walls, sky and other broad surfaces.'}</p>`:''}
+    ${take?.renderer===2&&take.report.directional?`<p class="sp-note">${edit?
+      'Complete color channels can change the picture with the viewing angle. Save and review this copy separately.':
+      'This saved pass keeps its original colors. Edit a copy to use any complete directional color channels.'}</p>`:''}
     <div class="gs-work"><div class="gs-main">
       <section class="gs-view">
         <div class="gs-picture">
@@ -176,7 +179,7 @@ export function splatContent(view,e) {
     ${edit?'':soundDesk(view,e)}
     <details class="gs-more"><summary>How the picture is made</summary>
       <p>${pin?`${e(pin.title)} · ${e(pin.credit||'No credit supplied')} · ${e(pin.rights||'Check rights before using this file')}`:'The Orrery is an original practice scene. Each brass step rises 20 cm. The star in the middle is 92 cm across.'}</p>
-      <p>The camera draws soft, oriented ellipses from the capture’s color and opacity. A fixed sample of up to 120,000 points stands in for larger files. Draft uses a smaller picture with the same points. Large footprints are capped. Gaps or softness can change with resolution. Use the map as a guide and check clearance by eye.</p>
+      <p>The camera draws soft, oriented ellipses from the capture’s color and opacity. Complete PLY color sets of degree 1–3 respond to the viewing angle. A fixed sample of up to 120,000 points stands in for larger files. Draft uses a smaller picture with the same points. Large footprints are capped. Gaps or softness can change with resolution. Use the map as a guide and check clearance by eye.</p>
       <p>In the map, the origin is the middle of the capture after trimming the outer 1% on each side. Heading 0° looks north. A capture provides no collision mesh.</p>
     </details>
     ${versions.length?`<section id="passes" class="gs-more"><h2>Saved passes</h2>

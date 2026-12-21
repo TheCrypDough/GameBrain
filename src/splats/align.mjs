@@ -4,6 +4,9 @@ export const axes={
 // Rigid rotations only. Changing orientation must rotate the footprint axes
 // as well as the centers, without mirroring the scene.
 const matrix={y:[1,2,3],ny:[1,-2,-3],z:[1,3,-2],nz:[1,-3,2],x:[-2,1,3],nx:[2,-1,3]};
+export function axisRows(axis){
+  return matrix[axis].map(k=>[0,1,2].map(i=>Math.abs(k)===i+1?Math.sign(k):0));
+}
 function component(key,x,y,z){
   const n=Math.abs(key);
   return (key<0?-1:1)*(n===1?x:n===2?y:z);

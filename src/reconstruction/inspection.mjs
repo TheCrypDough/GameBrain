@@ -1,4 +1,5 @@
 import { aligned } from '../splats/align.mjs';
+import { lighting,receive } from '../splats/radiance.mjs';
 import { viewer } from '../splats/renderer.mjs';
 import { matchedBasis } from './compare.mjs';
 import { diagram } from './guide.mjs';
@@ -99,11 +100,10 @@ export async function inspect(root){
   choose(0);
   if(!points){problem='Pin the model in this project to see the comparison.';paint();return;}
   try{
-    const r=await fetch(points,{redirect:'error',cache:'no-store'});
-    if(!r.ok||r.headers.get('content-type')!=='application/octet-stream')throw new Error();
-    const raw=new Float32Array(await r.arrayBuffer());
-    gpu=viewer(plate);
-    gpu.use(aligned(raw,scale).data);
+    const r=await fetch(points+'&color=sh',{redirect:'error',cache:'no-store'});
+    const file=await receive(r);
+    gpu=viewer(plate,file.degree?3:2);
+    gpu.use(aligned(file.points,scale).data,lighting(file,scale));
     render();
   }catch{
     problem='Check the pinned model and WebGL 2 support, then reopen this pass.';
