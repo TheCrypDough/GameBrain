@@ -9,7 +9,9 @@ import {artwork} from './artwork.mjs';
 
 const origin='https://studio.invalid';
 const files=new Map(motionModules.map(file=>['/motion/'+file,new URL(file,import.meta.url)]));
-async function pageFor(browser,layout,art){
+files.set('/edits/lettering.mjs',new URL('../edits/lettering.mjs',import.meta.url));
+
+async function typeStage(browser,layout,art=new Map()){
   const {width,height}=layout;
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,offline:true,serviceWorkers:'block'});
   await page.route('**/*',async route=>{
@@ -26,6 +28,38 @@ async function pageFor(browser,layout,art){
     return route.abort();
   });
   await page.goto(origin+'/',{timeout:10000});
+  return page;
+}
+
+export async function printLabels({items,format,check},{browser,env}){
+  // A fresh, offline profile reads only Studio's fonts and drawing code.
+  // No footage, account state or supplied HTML enters the browser.
+  const {chromium}=await import('playwright-core');
+  const engine=await chromium.launch({executablePath:browser,chromiumSandbox:true,timeout:15000,env});
+  const stop=setTimeout(()=>engine.close().catch(()=>{}),30000);
+  try{
+    const page=await typeStage(engine,{width:1280,height:720});
+    const plates=[];
+    for(const item of items){
+      check();
+      const plate=await page.evaluate(async ({item,format})=>{
+        const {lettering}=await import('/edits/lettering.mjs');
+        const picture=await lettering(item,format);
+        return {width:picture.width,height:picture.height,bytes:picture.toDataURL('image/png').split(',')[1]};
+      },{item,format});
+      if(!plate.bytes||plate.bytes.length>2048000)throw Error('Check label size.');
+      plates.push({...plate,bytes:Buffer.from(plate.bytes,'base64')});
+    }
+    check();
+    return plates;
+  }finally{
+    clearTimeout(stop);
+    await engine.close();
+  }
+}
+
+async function pageFor(browser,layout,art){
+  const page=await typeStage(browser,layout,art);
   await page.evaluate(async layout=>{
     const {loadType,setup}=await import('/motion/picture.mjs');
     await loadType();

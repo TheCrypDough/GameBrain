@@ -4,7 +4,7 @@ import {isAbsolute,join} from 'node:path';
 import {StudioError} from '../studio-fields.mjs';
 import {filmScore,filmStamp} from '../story-lab/film.mjs';
 import {encode} from './encode.mjs';
-import {printMotion} from '../motion/printer.mjs';
+import {printLabels,printMotion} from '../motion/printer.mjs';
 import {acceptPlan} from '../scout/delivery.mjs';
 import {attest,soundtrack} from '../splats/delivery.mjs';
 import {music as scoutScore} from '../scout/music.mjs';
@@ -93,6 +93,16 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
     progress(key){
       return current?.key===key?{done:current.done,total:current.total}:null;
     },
+    labels:ready?async job=>{
+      if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
+      current={key:job.key,done:0,total:job.items.length};
+      try{
+        return await printLabels(job,{browser,env:checkBrowserEnvironment()});
+      }catch(error){
+        if(error instanceof StudioError)throw error;
+        throw new StudioError('Could not draw the on-screen labels. Check their length and the local browser.',409);
+      }finally{current=null}
+    }:null,
     async motion(job){
       if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
       if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);

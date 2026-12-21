@@ -1,5 +1,6 @@
 // One source clock. All intervals include their first frame and stop BEFORE
 // their last boundary. The same edit list drives preview, captions and exports.
+import {cleanLabels,labelWindows,labelState} from './labels.mjs';
 export const rates=[24,25,30,48,50,60];
 export const modes={cut:'Remove',screen:'Show screen',mute:'Mute speech',pip:'Screen + presenter'};
 export const formats={landscape:'16:9',portrait:'9:16'};
@@ -84,7 +85,8 @@ function clean(input){
   const screen=input.screen?id(input.screen,'screen footage'):null;
   const mic=input.mic?id(input.mic,'the voice stem'):null;
   const bed=input.bed?id(input.bed,'the sound bed'):null;
-  const {micChannel=''}=input;
+  const {micChannel='',labels:rawLabels=[]}=input;
+  const labels=cleanLabels(rawLabels,limit);
   expect(['','left','right'].includes(micChannel),'Keep the original sound or choose the left or right channel.');
   expect(!(screen===main||mic&&mic===bed),'Use different recordings for the two tracks.');
   const screenOffset=screen?number(input.screenOffset??0,-limit,limit,'Screen offset'):0;
@@ -104,7 +106,7 @@ function clean(input){
   return {title,main,screen,mic,bed,format,fps,from,to,screenOffset,micOffset,bedOffset,
     micGain:number(micGain,0,200,'Speech level'),bedGain:number(bedGain,0,100,'Sound bed level'),
     // Omit the default so previously saved plans keep their exact stamp.
-    ...(micChannel&&{micChannel}),words:validWords(words,fps),ranges:changes};
+    ...(micChannel&&{micChannel}),...(labels.length&&{labels}),words:validWords(words,fps),ranges:changes};
 }
 function activeAt(clips,target,onSource) {
   let lo=0,hi=clips.length;
@@ -197,7 +199,15 @@ export function changedRanges(before,after){
   const a=before.plan,b=after.plan;
   expect(a.main===b.main&&a.fps===b.fps,'Compare versions of the same recording and frame rate.');
   const boundaries=new Set();
-  for(const edit of [before,after])for(const c of edit.clips){boundaries.add(c.start);boundaries.add(c.end)}
+  const [left,right]=[before,after].map(edit=>{
+    for(const c of edit.clips){boundaries.add(c.start);boundaries.add(c.end);}
+    const runs=labelWindows(edit);
+    for(const run of runs){
+      boundaries.add(run.item.from);boundaries.add(run.item.to);
+      for(let i=0;i<run.travel;i++)boundaries.add(sourceAt(edit,run.start+i)+1);
+    }
+    return runs;
+  });
   const positions=[...boundaries].sort((x,y)=>x-y),ranges=[];
   const sound=(p,c)=>JSON.stringify([c.muted?null:[p.mic,p.micOffset,p.micGain,p.micChannel],p.bed&&p.bedGain?[p.bed,p.bedOffset,p.bedGain]:null]);
   for(let i=1;i<positions.length;i++){
@@ -207,6 +217,7 @@ export function changedRanges(before,after){
     if(!!x!==!!y)kind='Edit';
     else if(x&&y){
       const picture=a.format!==b.format||x.source!==y.source||
+        labelState(left,clockAt(before,from))!==labelState(right,clockAt(after,from))||
         (x.source!=='main'&&(a.screen!==b.screen||a.screenOffset!==b.screenOffset));
       const mix=sound(a,x)!==sound(b,y);
       kind=picture&&mix?'Picture + sound':picture?'Picture':mix?'Sound':'';

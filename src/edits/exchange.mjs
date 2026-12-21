@@ -1,3 +1,4 @@
+import {labelWindows} from './labels.mjs';
 import { webVtt } from '../captions.mjs';
 import { streamLibraryZip } from '../library-zip.mjs';
 import { StudioError } from '../studio-fields.mjs';
@@ -62,6 +63,8 @@ export function assembly(saved) {
   const tracks=['main','screen','mic','bed'].filter(key=>sources[key]).map(key=>[key,sources[key]]);
   const files=tracks.map(([key,version])=>({path:name(key,version),version}));
   const manifest={format:'gamebrain.recording.v1',version,title:settings.title,length:edit.length,fps:settings.fps,
+    ...(settings.labels&&{onScreen:labelWindows(edit).flatMap(({first,start,end},index)=>
+      first===null?[]:[{index,start,end}])}),
     frameRule:'First frame included, end boundary excluded. Source time is measured from frame zero.',
     width:receipt.width,height:receipt.height,settings,decisions:ranges,words,flags:edit.risks,tracks:lanes(saved),
     sources:tracks.map(([role,v])=>({
@@ -69,9 +72,10 @@ export function assembly(saved) {
       frames:Math.round(receipt.tracks[role].seconds*settings.fps),video:v.preview.startsWith('video/'),audio:receipt.tracks[role].audio
     }))};
   const documents={'timeline.xml':xml(manifest),'decisions.json':JSON.stringify(manifest,null,2)+'\n',
-    'Read me.txt':'Private edit sources. Check original credits, embedded metadata and transcript before sharing.\n'+
+    'Read me.txt':'Private edit sources. Check all labels, original credits, embedded metadata and transcript before sharing.\n'+
       'Import timeline.xml as a Final Cut Pro 7 XML assembly. If asked to relink, select the media folder.\n'+
       'Compare it to the Studio render. Relink on the sequence clock. Check rate conversions, channel routing, levels, framing and inset placement in the destination editor.\n'+
+      (settings.labels?'The original XML clips have no on-screen labels. Use settings.labels and the zero-based onScreen indices and edit frames in decisions.json to reapply them. Check spelling before sharing.\n':'')+
       (settings.micChannel?'For speech, route the '+settings.micChannel+' input to both outputs in your editor. The XML uses the original channels. Leave the separate stereo bed as recorded.\n':'')+
       'The XML carries picture and sound cuts. The JSON keeps the original words, reasons, gains, offsets and source hashes. Captions omit partially cut or silenced words.\n'};
   const cues=captionRows(edit);

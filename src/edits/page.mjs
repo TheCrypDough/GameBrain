@@ -1,4 +1,5 @@
 import { rates,formats,modes,captionRows,changedRanges,suggestWindows } from './timeline.mjs';
+import {looks,corners,entries,labelWindows} from './labels.mjs';
 import { captionText,captionTextLimit } from '../captions.mjs';
 
 const playerUrl=f=>`/studio/library/assets/${f.asset_id}/versions/${f.id}/preview`;
@@ -33,6 +34,7 @@ function printReview(view,base,e) {
   const {saved:s,previous,canRender,copies}=view;
   if(!s)return '';
   const path=base+'/'+s.id,ready=Object.values(s.sources).every(f=>f.pinned);
+  const count=labelWindows(s.edit).filter(row=>row.first!==null).length;
   const long=captionText(captionRows(s.edit)).length>captionTextLimit;
   const show=record=>`<figure><figcaption>${record===s?'B · Current':'A · Earlier'} · v${record.version} · ${frames(record.edit)}</figcaption>
     <video preload="metadata" controls playsinline aria-label="Review ${record===s?'current':'earlier'} version ${record.version}" src="${playerUrl(record.output)}"></video></figure>`;
@@ -40,6 +42,7 @@ function printReview(view,base,e) {
     <div class="ed-flex"><h2>${s.output?'Review the render':'Make the movie'}</h2>
       <span>Saved v${s.version} · ${frames(s.edit)}</span></div>
     ${s.edit.plan.micChannel?`<p data-routed>${s.edit.plan.mic?'Microphone':'Primary sound'} · ${s.edit.plan.micChannel==='left'?'Left':'Right'} in both channels${s.edit.plan.bed?' · Separate bed stays stereo':''}</p>`:''}
+    ${s.edit.plan.labels?`<p data-print-labels>${count} on-screen label${count===1?'':'s'} in this cut. ${s.edit.plan.labels.length>count?'Some labels are outside the kept frames. ':''}${!s.output&&count&&!view.canLabel?'Set up the local film browser to render this version.':''}</p>`:''}
     <p class="ed-dirty" hidden>These actions are for the saved version. Save your changes or <a href="${path}#print">reopen v${s.version}</a>.</p>
     <p><a href="${path}/shots" data-shots>Review shots</a> · Study the primary picture and try a new join.</p>
     ${view.shotCopy?`<p data-source-review>
@@ -70,6 +73,7 @@ function printReview(view,base,e) {
     ${s.edit.risks.length?`<p class="ed-attention">Listen again. ${s.edit.risks.length} changes could alter the meaning or split speech.
       <a href="#ed-words">Check the transcript</a>.</p>`:''}
     ${!ready?'<p>Pin the missing versions above to finish this edit.</p>':!s.output?.pinned?
+      canRender&&count&&!view.canLabel?'<p>Check GAMEBRAIN_BROWSER_EXECUTABLE on the Studio host before rendering labels.</p>':
       canRender?`<form method="post" action="${path}/render">${stamp(s)}
         <label><input type="checkbox" name="review" value="yes" required> I reviewed the timing and have permission to use these sources.</label>
         <button>${s.output?'Pin the render again':'Render MP4 locally'}</button>
@@ -123,6 +127,7 @@ export function editPage(view,e){
           <video preload="metadata" playsinline data-media="main"></video>
           <audio preload="metadata" data-media="mic"></audio><audio preload="metadata" data-media="bed"></audio>
           <p data-welcome>Choose the recording that sets your clock. Then mark a pause or a phrase.</p>
+          <canvas data-label-overlay role="img" aria-label="On-screen label" hidden></canvas>
           <span data-sub hidden></span>
         </div>
         <div class="ed-transport">
@@ -134,6 +139,7 @@ export function editPage(view,e){
         <input aria-label="Source frame" type="range" min="0" max="239" value="0" step="1" data-time>
         <div class="ed-key"><span>Primary</span><span>Screen</span><span>Removed</span><span>Mute</span></div>
         <small>Preview follows your decisions. Render to check exact timing and levels.</small>
+        ${labelTools(view.canLabel)}
         <div class="ed-extent">${number('from','First frame',plan.from)}${number('to','End (excluded)',plan.to,1)}
           <button type="button" class="quiet" data-full>Full recording</button></div>
         <details data-stems><summary>Sync screen, microphone and music</summary>
@@ -184,6 +190,38 @@ export function editPage(view,e){
     ${printReview(view,base,e)}
     <script type="module" src="/edits/editor.js"></script>
   </div>`;
+}
+
+function labelTools(available){
+  const options=(key,label,values)=>`<label>${label}<select data-label-${key}>${Object.entries(values).map(
+    ([name,text])=>`<option value="${name}">${text}</option>`).join('')}</select></label>`;
+  return `<details data-labels>
+    <summary>On-screen labels <span data-label-count></span></summary>
+    <div class="ed-title-list" data-label-list></div>
+    <div class="ed-label-controls">
+      <p>Introduce a speaker, place or objective. Each label follows the retained footage.</p>
+      <div class="ed-sample" data-label-sample hidden></div>
+      <label>Name or place<input type="text" data-label-name placeholder="Penryn Sound" maxlength="42" autocomplete="off"></label>
+      <label>Detail (optional)<input type="text" data-label-detail placeholder="Final approach" maxlength="52" autocomplete="off"></label>
+      <div class="ed-label-pair">
+        ${options('look','Style',looks)}
+        ${options('corner','Position',corners)}
+        ${options('entry','Entrance',entries)}
+        <button type="button" class="quiet" data-label-here>Start here</button>
+      </div>
+      <div class="ed-label-pair">
+        <label>Label starts<input type="number" data-label-from min="0" max="215999"></label>
+        <label>Label ends before<input type="number" data-label-to min="1" max="216000"></label>
+      </div>
+      <small>Use source frames. Play through the shot to check faces, controls and captions.</small>
+      <div class="ed-flex">
+        <button type="button" data-label-apply>Place label</button>
+        <button type="button" class="quiet" data-label-cancel hidden>Discard draft</button>
+      </div>
+      <p role="status" data-label-status></p>
+      ${available?'':'<small>Preview and save here. To render labels, enable FFmpeg and a local film browser on the Studio host.</small>'}
+    </div>
+  </details>`;
 }
 
 function channelReview(saved,available){

@@ -97,7 +97,6 @@ export function createMonitor(form,pins,{note,focusWord,duration,moved}){
   }
   function show(at,playing=false){
     frame=clamp(Math.round(at),0,total-1);
-    moved(frame);
     time.value=String(frame);
     const seconds=frame/fps(),plan=edit?.plan,part=edit&&clipAt(edit,frame);
     const original=!part||raw.checked;
@@ -112,6 +111,7 @@ export function createMonitor(form,pins,{note,focusWord,duration,moved}){
     sync('screen',seconds+(plan?.screenOffset??0)/fps(),0,playing&&layer!=='main');
     sync('mic',seconds+(plan?.micOffset??0)/fps(),original?0:voice,playing&&!original);
     sync('bed',seconds+(plan?.bedOffset??0)/fps(),original?0:plan.bedGain,playing&&!original);
+    moved(frame,original);
     focusWord(frame,raw.checked);
     draw();
   }
@@ -166,7 +166,28 @@ export function createMonitor(form,pins,{note,focusWord,duration,moved}){
     time.max=String(total-1);
     show(frame);
   }
-  return {stop,seek,load,update,size,get position(){return frame}};
+  // Use the decoded frame already in this tab for positioning text.
+  // The sample never enters the artwork download or the saved plan.
+  function sketch(canvas){
+    const layer=view.dataset.display;
+    const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+    function fit(node,x,y,width,height){
+      if(node.seeking||node.readyState<2||!node.videoWidth)return false;
+      const scale=Math.min(width/node.videoWidth,height/node.videoHeight);
+      const a=node.videoWidth*scale,b=node.videoHeight*scale;
+      c.fillStyle='#000';c.fillRect(x,y,width,height);
+      c.drawImage(node,x+(width-a)/2,y+(height-b)/2,a,b);
+      return true;
+    }
+    if(!fit(layer==='main'?main:tracks.screen,0,0,w,h))return false;
+    if(layer!=='pip')return true;
+    const a=Math.floor(w/6),b=Math.floor(h/6);
+    return fit(main,w-a-12,h-b-12,a,b);
+  }
+  for(const node of [main,tracks.screen])node.addEventListener('seeked',()=>{
+    if(timer===null)moved(frame,!edit||!clipAt(edit,frame)||raw.checked);
+  });
+  return {stop,seek,load,update,size,sketch,get position(){return frame}};
 }
 
 // Match the source instant. Do not pretend different cuts always share it.
