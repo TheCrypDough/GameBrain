@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { mkdtemp,rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -322,3 +324,24 @@ test('the tour shows a film frame, hands it to the player and drafts a private q
     assert.equal(store.projects().length,1);
     assert.deepEqual(errors,[]);
   });
+
+test('stop a held tour with no model account and no worker error',async t=>{
+  const home=await mkdtemp(join(tmpdir(),'gb-tour-stop-'));
+  t.after(()=>rm(home,{recursive:true,force:true,maxRetries:3}));
+  const env=Object.fromEntries(Object.entries(process.env).filter(([name])=>
+    /^(?:PATH|SYSTEMROOT|WINDIR|HOME|USERPROFILE|TEMP|TMP|APPDATA|LOCALAPPDATA)$/iu.test(name)));
+  Object.assign(env,{GAMEBRAIN_DATA_DIR:home,GAMEBRAIN_PORT:'0',GAMEBRAIN_MISSION_DISPATCH:'0',
+    GAMEBRAIN_STUDIO_KEY:randomUUID(),OPENBOT_AUTOMATION_DIR:join(home,'offline-agents')});
+  const file=new URL('../src/studio-server.mjs',import.meta.url).href;
+  // Trigger the installed signal handler inside a child even on Windows,
+  // where child.kill() otherwise terminates the host immediately.
+  const code=`import {startStudio} from ${JSON.stringify(file)};
+    await startStudio({tour:true});
+    await new Promise(resolve=>setImmediate(resolve));
+    process.emit('SIGINT');`;
+  const {stdout,stderr}=await promisify(execFile)(process.execPath,['--input-type=module','-e',code],
+    {cwd:home,env,timeout:20000,windowsHide:true});
+  assert.match(stdout,/mission dispatch is held/);
+  assert.match(stdout,/GameBrain is running/);
+  assert.doesNotMatch(stderr,/mission worker|not a function|unhandled rejection/iu);
+});

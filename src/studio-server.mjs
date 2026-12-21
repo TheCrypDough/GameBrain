@@ -9271,10 +9271,10 @@ export async function startStudio({ tour = false, tourBlender } = {}) {
     { variable: 'GAMEBRAIN_ROLE_MODELS', minimum: 1, maximum: 8 }) : trialBackends;
   const textTransport = backend => localTransport === 'codex' ? createOpenBotTextBackend({ backend, scratchRoot: join(directory, 'codex-work') }) : backend;
   const webBuilds = createWebBuilds({ sourceDirectory: process.env.GAMEBRAIN_WEB_SOURCE_DIR, storageDirectory: join(directory, 'web-builds') });
-  const localText = (textBackend || subscriptions.enabled) && createLocalTextRunner({ jobs: store.ollamaJobs, loadReference, visionBackend, webBuilds,
+  const localText = textBackend || subscriptions.enabled ? createLocalTextRunner({ jobs: store.ollamaJobs, loadReference, visionBackend, webBuilds,
     loadArtImage: libraryImageLoader(store.artDirection, libraryFiles),
     loadQaFrame: workbenchFiles.readImage, backend: textBackend && textTransport(textBackend), subscriptions,
-    roleBackends: new Map([...availableRoleBackends].map(([id, backend]) => [id, textTransport(backend)])) });
+    roleBackends: new Map([...availableRoleBackends].map(([id, backend]) => [id, textTransport(backend)])) }) : undefined;
   const outputRoot = join(directory, 'editor-tests');
   const unity = process.env.GAMEBRAIN_UNITY_EDITOR ? createEditorTestRunner({ engine: 'unity', jobs: store.unityJobs,
     executable: process.env.GAMEBRAIN_UNITY_EDITOR, outputRoot, studioState: directory }) : undefined;
