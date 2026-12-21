@@ -117,6 +117,13 @@
   else if(find('[data-print-film]')) add('Make a film', [
     ['Choose the ending', 'Play the film from start to finish. Check which decision the character makes and who sees the result.', '[data-begin="film"]'],
     ['Send it to your host', 'Render a private movie on the Studio computer. Leave this page open. The film keeps the captions and score. The playable file includes both paths.', '[data-print-film] button']]);
+  if (find('[data-places] [data-lookup]')) add('Choose a location', [
+    ['Name the place', 'Use the public name and pick the right match. For a private location, enter coordinates below without searching.', '[data-lookup]'],
+    ['Check the angle', 'Heading zero looks north. Choose 90° for east. Save the place to compare viewpoints and gather photos.', '[data-new-place] summary']]);
+  if (find('[data-places] [data-around]')) add('Build the reference set', [
+    ['Choose a view', 'Open Earth or Street View to scout. Keep Google imagery on Google. Use independent records for shapes and textures.', '.pl-where'],
+    ['Try two searches', 'Nearby uses this point. Subject search works when a photo has a room name but no coordinates. Check dates, people, credit and rights.', '[data-around]'],
+    ['Check the doorway', 'Try to match both sides of the same door. A measured width and two views can reveal a scale error before you build the room.', '.pl-progress']]);
   if (find('[data-made-photo]')) add('Check the depth', [
     ['Look for a reversal', 'Compare photo and depth. Nearby objects should be light. If your map shows them dark, try the inverted setting when you make a new version.', '[data-made-photo] summary'],
     ['Test one edge', 'Run the short move and watch where a foreground object meets the background. A gap means this view is missing detail. A second photo from the side can help.', '[data-splats] [data-play]'],

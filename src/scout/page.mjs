@@ -28,6 +28,7 @@ function survey({key,photos,edit,base,project,take},e) {
       <p>The footprint uses a spherical projection. Bearings are grid-relative. Google may choose a nearby ground panorama.</p>
       <p>Opening Street View sends this position, angle and field of view to Google in another tab. Only open a location you can share.</p>
       <button type="button" data-street>Open in Street View ↗</button>
+      <a data-make-place target="_blank" rel="noreferrer">Find photos at this stop ↗</a>
       <p>Check the shot there. Keep Google imagery there too. No images or tile data come back into the project.</p>
     </details>`:'<p>Bell Hill is fictional. Choose a geographic asset for Street View.</p>'}
     <details data-compare><summary>Compare at this stop</summary>
@@ -127,6 +128,7 @@ export function scoutContent(view,e) {
   const hidden=(k,v)=>`<input type="hidden" name="${k}" value="${e(v)}">`;
   return `<section class="gs-desk" data-scout data-info="${e(JSON.stringify({key,stamp,base,plan:take?.plan,photos,edit}))}">
     <nav class="gs-row gs-crumb"><a href="/studio/projects/${project.id}">← ${e(project.title)}</a>
+      <a href="/studio/projects/${project.id}/places">Build a place</a>
       <a href="/studio/projects/${project.id}/content/city">City districts</a></nav>
     <header class="gs-head"><h1>Location scout</h1>
       <details><summary>${e(name)} · Change</summary>

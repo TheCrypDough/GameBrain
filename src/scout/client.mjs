@@ -90,6 +90,8 @@ function open(scene) {
     number('seconds').parentElement.hidden=active===plan.stops.length-1;
     if(geo) {
       for(const key of ['latitude','longitude'])number(key).value=geo[key].toFixed(7);
+      by('make-place').href=info.base.replace(/\/scout$/u,'/places')+'#scout='+
+        [geo.latitude.toFixed(7),geo.longitude.toFixed(7),stop.heading,stop.pitch,stop.fov].join(',');
       by('street').onclick=()=>window.open(streetLink(scene.anchor,stop),'_blank','noopener,noreferrer');
     }
     if(edit){

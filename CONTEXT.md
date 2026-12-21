@@ -681,3 +681,7 @@ A private sound check for an approved Splat camera pass. Foot cues follow distan
 ### Photo splat
 
 A private projection of one image onto a layer of Gaussian ellipsoids. The source image, optional depth input, near-white preview and portable PLY keep one recipe together in a project. A camera opens at the original view. The shift gives the creator a way to inspect depth errors. Only independent evidence can confirm scale, hidden surfaces and walkable space.
+
+### Place
+
+A named location in one game or film. A creator supplies a position or chooses a Wikidata point. Google Earth and Street View open separately for scouting. Independent photos and plans carry project pins, rights, credits and notes. A set of views can reveal missing evidence. It takes measurements and tests to establish a playable route.
