@@ -158,6 +158,13 @@ if(hasFilm)for(let i=0;i<plan.stops.length;i++){
 $('play').onclick=toggle;
 $('switch').onclick=switchMode;
 $('reset').onclick=reset;
+$('position').onclick=()=>{
+  if(!state.walking)return;
+  controls.release();
+  state.pose.heading=(state.pose.heading+180)%360;
+  notice('Turned around in place.');
+  refresh();
+};
 $('seek').max=Math.max(0,frames.length-1);
 $('seek').oninput=()=>{
   frame=$('seek').valueAsNumber;

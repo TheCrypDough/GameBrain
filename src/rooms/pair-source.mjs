@@ -1,4 +1,5 @@
 import { StudioError } from '../studio-fields.mjs';
+import { profiles } from '../survey/angles.mjs';
 import { fit } from '../survey/frame.mjs';
 import { layoutAnchor,localFrame } from '../survey/passage.mjs';
 import { doors,matchDoors } from './join.mjs';
@@ -22,7 +23,9 @@ export function pairSource(p,key,input,{resolve,reconstruction}){
     const {frame}=matchDoors(d,e,sideA,sideB);
     const cut={x:d.center[0],z:-d.center[1],nx:-Math.sin(d.angle*degree)*sideA,nz:-Math.cos(d.angle*degree)*sideA};
     const first=localFrame(frames[0],{from:[0,0],to:[0,0],turn:0});
-    return {pins:sources.map(v=>v.pin),cut,frames:[first,localFrame(frames[1],frame)]};
+    const aligned=[first,localFrame(frames[1],frame)];
+    const cameras=sources.map((v,i)=>profiles(v.report,aligned[i]));
+    return {pins:sources.map(v=>v.pin),cut,frames:aligned,cameras};
   }catch(error){
     if(error instanceof StudioError)throw error;
     throw new StudioError(error.message,409);

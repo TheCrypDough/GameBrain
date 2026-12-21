@@ -2,7 +2,7 @@ import { serveFilm } from './film-route.mjs';
 import { StudioError } from '../studio-fields.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|joins|pair|film|change|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark|ask|progress))?)?)?$`);
+export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(kit|joins|pair|film|angles|change|${uid})(?:/(${uid})(?:/(keep|reject|revert|mark|ask|progress))?)?)?$`);
 
 export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison,layoutExporter,filmPrinter}){
   const project=store.project(p),rooms=store.library.places.rooms;
@@ -10,6 +10,24 @@ export async function serveRoom([,p,key,id,changeId,action],{store,formData,requ
   const site=rooms.scope(p,key),path=base+'/'+key+'/layout';
   function data(value,status=200){
     response.writeHead(status,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(value));
+  }
+  if(id==='angles'){
+    response.setHeader('Cache-Control','no-store');
+    try{
+      if(action)throw new StudioError('Open a photo check.',404);
+      if(request.method==='GET'&&changeId){
+        const {layout,result}=store.angles.open(p,changeId,key);
+        return data({layout,result});
+      }
+      if(request.method!=='POST'||changeId)throw new StudioError('Choose an aligned layout first.',405);
+      if(!layoutExporter?.angles)throw new StudioError('Enable the private Library for a new photo check.',409);
+      const fields=await formData(request,512,['source','digest']);
+      const result=await layoutExporter.angles({store,p,key,response,fields,check});
+      return data({result});
+    }catch(e){
+      if(!(e instanceof StudioError)||response.headersSent||response.destroyed)throw e;
+      return data({error:e.message},e.status);
+    }
   }
   if(id==='film'){
     response.setHeader('Cache-Control','no-store');

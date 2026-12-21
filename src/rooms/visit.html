@@ -36,7 +36,7 @@
       <input id="divider" type="range" min="0" max="100" value="50" aria-label="Compare the held still with the live view">
       <span>Live</span>
     </div>
-    <div id="position" aria-hidden="true" hidden><span id="bearing">↑</span><span id="distance"></span></div>
+    <button id="position" hidden title="Turn around" aria-label="Turn around" aria-describedby="distance"><span id="bearing" aria-hidden="true">↑</span><span id="distance"></span><span id="turn">Turn</span></button>
     <nav id="marks" aria-label="Jump to a camera mark" hidden></nav>
     <footer>
       <div id="walk-tools" hidden>
@@ -62,7 +62,7 @@
       <div class="row"><h2 id="about">Explore the set</h2><button id="close">Close</button></div>
       <p id="directions"></p>
       <p id="scan-info" hidden>Keep the film path in sight. A photo model can have holes behind objects or outside the photographed area. Switch to the plan to see the movement boundaries.</p>
-      <p>Drag to look. Use the round pad or WASD to move. Turn with Q and E. The arrow shows your heading relative to the plan. R returns to the entrance. Glass and furniture block your path. Use Plan for a view from above.</p>
+      <p>Drag to look. Use the round pad or WASD to move. Turn with Q and E. The arrow shows your heading relative to the plan. Tap it to turn around. R returns to the entrance. Glass and furniture block your path. Use Plan for a view from above.</p>
       <p>Hold still pauses a playing film. Change the view, play again or move. Slide the divider to compare the two images. A resize clears the still.</p>
       <h3>On this device</h3>
       <p id="metrics"></p><button id="save-stats">Save measurements</button>

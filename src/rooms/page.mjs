@@ -9,6 +9,37 @@ const planTools=buttons('tool',{select:'Select',room:'Room',wall:'Wall',door:'Do
   prop:'Furniture',floor:'Floor',start:'Start',ruler:'Measure'});
 const options=Object.fromEntries(Object.entries(furniture).map(([k,[v]])=>[k,v]));
 
+function angles(){
+  return `<section data-angles aria-label="Photo coverage" hidden>
+    <div class="rm-row">
+      <button data-angle-run type="button">Check both directions</button>
+      <span data-angle-brief>Where do you need more photos?</span>
+    </div>
+    <div data-angle-panel hidden>
+      <div class="rm-angle-lines" aria-label="Average samples with two camera angles out of 108">
+        <button type="button" data-look-film><strong>Film</strong> <span data-average-film></span>
+          <canvas aria-hidden="true" data-band-film height="20"></canvas></button>
+        <button type="button" data-look-back><strong>Look back</strong> <span data-average-back></span>
+          <canvas aria-hidden="true" data-band-back height="20"></canvas></button>
+      </div>
+      <p data-angle-tip></p>
+      <p data-angle-score></p>
+      <label class="rm-inline"><input type="checkbox" data-angle-ink checked> Mark gaps in the view</label>
+      <div class="rm-row" data-pickups></div>
+      <div class="rm-row">
+        <button type="button" data-field-notes>Save shot list</button>
+        <a data-angle-ask>Draft a crew question</a>
+      </div>
+      <details><summary>How to read the check</summary>
+        <p>Each frame samples 108 areas. The bars show how many have at least two candidate camera angles. A short bar suggests a view to inspect. Use the film slider to move through the shot.</p>
+        <p>× means no sampled point. A ring means no close direction. A dash means only one. For a second direction, move sideways if safe and allowed. Keep the same detail in both photos.</p>
+        <p>This is an estimate of camera overlap. Glass, reflections, a poor camera match and unseen surfaces can fool it. Check a second known distance. A clear spot in the drawing cannot tell you if a real location is safe.</p>
+        <p>The shot list includes local positions. Keep it private. The crew draft uses counts, frame numbers and broad regions. It leaves the pictures, positions, names and notes here.</p>
+      </details>
+    </div>
+  </section>`;
+}
+
 function connect(){
   const side=(letter,depth)=>`<div class="rm-join-side">
     <h3>${letter==='a'?'A · Here':'B · Add a space'}</h3>
@@ -59,6 +90,7 @@ function workspace(){
       <canvas data-world tabindex="0" aria-label="3D view. Use WASD or arrows to move. Drag to look." hidden></canvas>
       <canvas data-plate aria-hidden="true" hidden></canvas>
       <canvas data-photo hidden></canvas>
+      <canvas data-angle-grid width="960" height="540" hidden aria-hidden="true"></canvas>
       <div class="rm-fit" data-only="plan">
         <button data-minus type="button" aria-label="Zoom out">−</button>
         <button data-fit type="button">Fit</button>
@@ -79,6 +111,7 @@ function workspace(){
     <div data-only="walk" hidden>
       <div class="rm-bar rm-row">
         <button data-home type="button">Reset walk</button>
+        <button data-look-behind type="button">Turn around</button>
         <button data-here type="button">Set start here</button>
         <button data-add-camera class="rm-main" type="button">+ Camera mark</button>
         <output data-position></output>
@@ -93,6 +126,7 @@ function workspace(){
         <button type="button" data-take>Walk from here</button>
         <button type="button" data-print-film hidden>Make a movie</button>
       </div>
+      ${angles()}
       <div data-marks class="rm-row"></div>
       <label class="rm-inline"><input data-eye type="checkbox">Check the same route at standing height</label>
     </div>
@@ -222,7 +256,7 @@ export function roomContent({site,project,path,back,state,changes,blocks=[],film
           <div class="rm-ground" data-registration hidden>
             <strong>Photo alignment</strong>
             <p data-capture-info></p>
-            <p>Only drawn walls and objects stop you. Switch to Geometry to inspect the boundaries. Local east runs from A to B.</p>
+            <p>Only drawn walls and objects stop you. Switch to Geometry to inspect the boundaries. In Film, check both directions for missing photos. Local east runs from A to B.</p>
             <div class="rm-row">
               <a data-original>Source views</a>
               <button type="button" data-unpair hidden>Keep only A’s model</button><a data-measure>Recheck floor</a>

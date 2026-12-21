@@ -158,8 +158,21 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   const recoveryRecord = await readFile(recordFile, 'utf8');
   assert.equal(JSON.parse(recoveryRecord).complete, true);
   await writeFile(recordFile, '{"complete":false}');
-  await assert.rejects(exec(process.execPath, [studioEntry], { timeout: 5000, cwd: root,
-    env: { ...studioEnv, GAMEBRAIN_MISSION_DISPATCH: '1' } }), /This Studio restore is incomplete/u);
+  // Use the same cold-start allowance as startStudio below. A timeout or
+  // unrelated crash must never count as a refusal, even on a mounted drive.
+  const restoredDb = join(restored, 'studio.sqlite');
+  const beforeRefusal = fingerprint(await readFile(restoredDb));
+  const beforeFiles = (await readdir(restored)).sort();
+  await assert.rejects(exec(process.execPath, [studioEntry], { timeout: 20_000, cwd: root,
+    env: { ...studioEnv, GAMEBRAIN_MISSION_DISPATCH: '1' } }), error => {
+    assert.equal(error.killed, false);
+    assert.equal(error.code, 1);
+    assert.match(error.stderr, /This Studio restore is incomplete/u);
+    assert.doesNotMatch(error.stdout, /GameBrain is running/u);
+    return true;
+  });
+  assert.deepEqual((await readdir(restored)).sort(), beforeFiles);
+  assert.equal(fingerprint(await readFile(restoredDb)), beforeRefusal);
   await writeFile(recordFile, recoveryRecord);
 
   let deliveries = 0;
