@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { photoLimit } from '../splats/photo-worker.mjs';
-import { checkSettings,checkReport,sparseCapture,trainingPoints,totalLimit } from './coverage.mjs';
+import { checkSettings,checkReport,sparseCapture,trainingPoints,totalLimit,maxImages } from './coverage.mjs';
 import { installedReconstructionTools } from './tools.mjs';
 
 export class ReconstructionError extends Error {}
@@ -23,7 +23,9 @@ const inputErrors={
   5:'Too few reliable matches. Add overlapping photos taken from different positions, with sharp stationary details.',
   6:'The lens estimate is outside 25–100 degrees. Check the lens and enter its horizontal angle.',
   7:'Keep the camera upright. Mix in level views and avoid rolling the camera.',
-  8:'Both end cameras must match and be clearly separated. Check their order or leave the distance empty.'
+  8:'Both end cameras must match and be clearly separated. Check their order or leave the distance empty.',
+  10:'Could not place this photo. Try a nearby view with more shared details and the same lens.',
+  11:'This photo duplicates a matched view. Choose another position.'
 };
 const missing='The workstation could not finish training. Check GPU support and memory. The camera check is still saved.';
 const cancelled=()=>new ReconstructionError('Stopped the reconstruction.');
@@ -66,18 +68,19 @@ async function verifyBrush({brush,brushHash}){
 
 async function job(tools,dir,{kind,options,report,points,image,signal}){
   options=checkSettings(options);
-  const training=kind!=='coverage';
+  const locate=kind==='locate',training=kind!=='coverage'&&!locate;
   if(training&&!Object.hasOwn(presets,kind))throw new Error('Choose a training preset.');
   const env=Object.fromEntries(['PATH','SystemRoot','WINDIR','HOME','USERPROFILE','LOCALAPPDATA',
     'APPDATA','SYSTEMDRIVE','PROGRAMDATA','NUMBER_OF_PROCESSORS','PROCESSOR_ARCHITECTURE','LANG','XDG_RUNTIME_DIR']
     .filter(key=>process.env[key]).map(key=>[key,process.env[key]]));
   Object.assign(env,{TEMP:dir,TMPDIR:dir,TMP:dir,OMP_NUM_THREADS:'3',OPENBLAS_NUM_THREADS:'2'});
-  if(training){
+  if(training||locate){
     report=checkReport(report,options);
-    await verifyBrush(tools);
+    if(training)await verifyBrush(tools);
     await writeFile(join(dir,'points.dat'),trainingPoints(points,report),{flag:'wx'});
   }
-  const indices=training?report.poses.map(p=>p.index):Array.from({length:options.count},(_,i)=>i);
+  const indices=training||locate?report.poses.map(p=>p.index):Array.from({length:options.count},(_,i)=>i);
+  if(locate)indices.push(maxImages);
   await mkdir(join(dir,'input'));
   let total=0;
   for(const i of indices){
@@ -88,8 +91,10 @@ async function job(tools,dir,{kind,options,report,points,image,signal}){
       throw new Error('Choose up to 16 MiB per photo and 320 MiB for the set.');
     await writeFile(join(dir,'input',String(i)),bytes,{flag:'wx',mode:0o600});
   }
-  await writeFile(join(dir,'task.json'),JSON.stringify(training?{action:'prepare',report}:{action:'solve',...options}),{flag:'wx'});
+  const task=locate?{action:'locate',report}:training?{action:'prepare',report}:{action:'solve',...options};
+  await writeFile(join(dir,'task.json'),JSON.stringify(task),{flag:'wx'});
   await run(tools.python,['-I','-B',script],dir,env,signal);
+  if(locate)return {location:JSON.parse(await bounded(join(dir,'location.json'),4*1024*1024))};
   if(!training){
     report=checkReport(JSON.parse(await bounded(join(dir,'report.json'),128*1024)),options);
     const data=await bounded(join(dir,'points.dat'),report.retained*15);

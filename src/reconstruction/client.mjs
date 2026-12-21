@@ -136,7 +136,7 @@ function work(job,order){
     const timer=setInterval(tick,1000);
     try{
       const {capture}=await post(job.action,body,controller.signal);
-      location.assign(path+'/'+capture);
+      location.assign(path+'/'+capture+(job.dataset.showExtra?'?extra='+job.dataset.showExtra:''));
     }catch(e){
       notice.textContent=controller.signal.aborted?'Stopped. Check saved passes before retrying.':e.message;
     }finally{
@@ -148,6 +148,44 @@ function work(job,order){
   });
 }
 
-if(by('add-photos'))addPhotos(root,path,post);
+
+function locate(form){
+  const dialog=by('new-view'),select=form.elements.photo,preview=by('sample-preview');
+  const stop=by('cancel-locate'),notice=by('locate-state');
+  let controller;
+  function display(){
+    if(!dialog.open)return;
+    preview.src=select.selectedOptions[0].dataset.preview;
+    preview.hidden=false;
+  }
+  preview.onerror=()=>{preview.hidden=true;};
+  dialog.addEventListener('toggle',display);
+  select.addEventListener('change',display);
+  display();
+  stop.addEventListener('click',()=>controller?.abort());
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(controller)return;
+    const fields=new URLSearchParams(new FormData(form));
+    fields.set('revision',select.selectedOptions[0].dataset.revision);
+    controller=new AbortController();
+    const controls=[...root.querySelectorAll('button:enabled,input:enabled,select:enabled')].filter(b=>b!==stop);
+    controls.forEach(b=>b.disabled=true);
+    stop.hidden=false;
+    notice.textContent='Matching the extra photo to fixed points on the host…';
+    try{
+      const {id}=await post(form.action,fields,controller.signal);
+      location.assign(location.pathname+'?extra='+id);
+    }catch(e){
+      notice.textContent=controller.signal.aborted?'Stopped. Reload to see any check that already finished.':e.message;
+    }finally{
+      controls.forEach(b=>b.disabled=false);
+      controller=null;stop.hidden=true;
+    }
+  });
+}
+
+if(by('add-photos')||by('add-view'))addPhotos(root,path,post);
+if(by('locate'))locate(by('locate'));
 if(by('report'))inspect(by('report'));
 if(by('job'))work(by('job'),by('order')?selection():null);

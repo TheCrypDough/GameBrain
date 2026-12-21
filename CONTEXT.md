@@ -761,3 +761,7 @@ A private layout export with one assembly and independent Ground, Architecture a
 **Returned prop placement**
 
 One proposed floor position and turn for an existing furnishing. A direction in Film specifies offsets at a saved frame. A linked Blender set supplies a version tag and its exported object carries an absolute position. Equivalent results in the same view and revision share a comparison. Keeping changes the layout across the whole shot and walk. Studio uses its saved geometry and checks the camera, player route and overlaps. The selected file stays on the creator’s device. A decision can save a new plan. Only a fresh export carries that decision to the game and film files.
+
+**Extra photo check**
+
+A camera estimated from a photo that was outside a saved camera solution. It tests how the model looks from a separate viewpoint. The estimate belongs to the original solution and applies to all the splats trained from it. The camera error compares projected landmarks. Colour differences compare pixels in the displayed photo and render. Neither provides a physical measurement or a guarantee about the rest of the scene.

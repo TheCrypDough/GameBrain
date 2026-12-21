@@ -5,7 +5,7 @@ import { upload } from '../places/files.mjs';
 import { ReconstructionError,setupHelp } from './worker.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const reconstructionRoute=new RegExp(`^/studio/projects/(${uid})/places/(${uid})/reconstruct(?:/(upload|check|${uid})(?:/(train|cameras[.]json|floor|basis[.]json|measure))?)?$`);
+export const reconstructionRoute=new RegExp(`^/studio/projects/(${uid})/places/(${uid})/reconstruct(?:/(upload|check|${uid})(?:/(train|cameras[.]json|floor|basis[.]json|measure|locate))?)?$`);
 const wrong=()=>new StudioError('Choose a reconstruction action.',405);
 const unavailable=()=>new StudioError('The private photo could not be read. Reopen the set and check the Library.',409);
 
@@ -23,11 +23,13 @@ async function read(files,pin,check){
   return data;
 }
 
-async function processSet(tools,p,place,capture,book){
+async function processSet(tools,p,place,capture,book,locate=false){
   const {request,response,formData,libraryFiles:files,reconstructionWorker:run}=tools;
   if(!run)throw new StudioError(setupHelp,409);
-  const fields=capture?{...await formData(request,2048,['digest','kind'],['cleared']),parent:capture}:
-    {...await formData(request,16000,['order','fov','baseline'],['cleared']),kind:'coverage'};
+  let fields;
+  if(locate)fields=await formData(request,2048,['digest','photo','revision'],['cleared']);
+  else if(capture)fields={...await formData(request,2048,['digest','kind'],['cleared']),parent:capture};
+  else fields={...await formData(request,16000,['order','fov','baseline'],['cleared']),kind:'coverage'};
   if(capture&&fields.kind==='coverage')throw wrong();
   const controller=new AbortController();
   const abort=()=>controller.abort();
@@ -36,11 +38,14 @@ async function processSet(tools,p,place,capture,book){
     tools.check();
   }
   check();
-  const task=book.inputs(p,place,fields);
-  if(task.prior)return task.prior.capture;
+  const views=tools.store.viewChecks;
+  const task=locate?views.inputs(p,place,capture,fields):book.inputs(p,place,fields);
+  if(task.prior)return locate?task.prior.id:task.prior.capture;
   response.once('close',abort);
   try{
-    const {kind,origin,pins,options,fingerprint}=task;
+    const {pins,fingerprint}=task;
+    const origin=locate?task.source:task.origin;
+    const kind=locate?'locate':task.kind,options=locate?origin.options:task.options;
     const image=i=>read(files,pins[i],check);
     const points=origin?await read(files,origin.pin,check):null;
     let result;
@@ -51,6 +56,7 @@ async function processSet(tools,p,place,capture,book){
         'This workstation could not verify the result. Check the local installation and try a smaller set.',422);
     }
     check();
+    if(locate)return views.keep(p,place,capture,fields,task,points,result?.location).id;
     const prepared=book.result(task,result);
     const [saved]=await files.retainGeneratedSet([{filename:'reconstruction.ply',bytes:result.ply}],([snapshot])=>{
       check();
@@ -78,6 +84,7 @@ export async function serveReconstruction([,p,id,key,op],tools){
   if(request.method==='POST'){
     try{
       if(!libraryFiles)throw new StudioError('Enable private Library storage on this host.',409);
+      if(capture&&op==='locate')return json({id:await processSet(tools,p,id,capture,book,true)});
       if(capture&&op==='measure')return await saveDistance(tools,p,id,capture,json);
       if(capture&&op==='floor')return await saveFloor(tools,p,id,base,capture,json);
       if(key==='upload'&&!op){
@@ -93,7 +100,7 @@ export async function serveReconstruction([,p,id,key,op],tools){
       return json({error:e.message},e.status);
     }
   }
-  if(request.method!=='GET'||key&&!capture||op==='train')throw wrong();
+  if(request.method!=='GET'||key&&!capture||op==='train'||op==='locate')throw wrong();
   const record=capture?book.get(p,id,capture):null;
   if(record&&op==='measure')return distancePage(tools,p,id,base,site,capture);
   if(record&&(op==='floor'||op==='basis.json'))return openFloor(tools,p,id,base,site,record,json,op);
@@ -110,11 +117,14 @@ export async function serveReconstruction([,p,id,key,op],tools){
   if(op)throw wrong();
   const resume=!record&&tools.query.get('resume');
   const previous=resume?book.get(p,id,resume):null;
+  const extra=tools.query.get('extra');
+  const selected=record&&extra!==null?store.viewChecks.open(p,extra,record.parent||record.capture):null;
   const pictures=places.pictures(p,id).reverse();
   const source=record?.pinned?store.captures.source(p,capture):null;
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; img-src 'self'; connect-src 'self'; style-src-attr 'none'");
-  return page(response,render({project,site,base,path,record,previous,pictures,source,
+  return page(response,render({project,site,base,path,record,previous,pictures,source,selected,choice:tools.query.get('choice'),
+    viewChecks:record?store.viewChecks.history(p,id,capture):[],
     checks:record?store.spans.history(p,id,capture):[],history:book.list(p,id),
     ready:!!tools.reconstructionWorker,storage:!!libraryFiles}));
 }

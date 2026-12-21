@@ -18,7 +18,7 @@ function packets(files){
   return groups;
 }
 
-async function practice(signal,progress){
+async function practice(signal,progress,extra){
   const [{world},{observatory},{layout}]=await Promise.all([
     import('/rooms/world.mjs'),import('/rooms/practice.mjs'),import('/rooms/plan.mjs')
   ]);
@@ -26,27 +26,29 @@ async function practice(signal,progress){
   const sample=world(canvas,layout(observatory()),{quality:'full',time:'afternoon',coast:true});
   const files=[];
   try{
-    for(let i=0;i<24;i++){
+    const count=extra?1:24;
+    for(let i=0;i<count;i++){
       signal.throwIfAborted();
-      sample.draw(practiceView(i),720,480);
+      sample.draw(practiceView(extra?10.5:i),720,480);
       const blob=await new Promise(resolve=>canvas.toBlob(resolve));
       if(!blob)throw new Error('WebGL could not draw the practice photos.');
       files.push(new File([blob],pad(i+1)+'.png',{type:'image/png'}));
-      progress('Making practice photos · '+files.length+' of 24');
+      progress('Making practice photos · '+files.length+' of '+count);
     }
     return files;
   }finally{sample.dispose();}
 }
 
 export function addPhotos(root,path,post){
-  captureGuide(root);
+  const extra=!!root.querySelector('[data-add-view]');
+  if(!extra)captureGuide(root);
   const by=name=>root.querySelector('[data-'+name+']');
   const form=by('upload'),files=form.elements.photos,stop=by('stop-upload'),sample=by('example');
   const progress=value=>{by('upload-state').textContent=value;};
   const sorted=()=>[...files.files].sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
   files.addEventListener('change',()=>{
     const chosen=sorted();
-    by('batch').textContent=chosen.length?chosen.length+' photos · '+chosen[0].name+' to '+chosen.at(-1).name:'Choose a group of stills.';
+    by('batch').textContent=extra?chosen[0]?.name||'Choose a photo.':chosen.length?chosen.length+' photos · '+chosen[0].name+' to '+chosen.at(-1).name:'Choose a group of stills.';
   });
   let controller;
   stop.addEventListener('click',()=>controller?.abort());
@@ -54,7 +56,7 @@ export function addPhotos(root,path,post){
     if(controller)return;
     controller=new AbortController();
     const {signal}=controller;
-    const all=[],fields=example?{role:'inside',title:'The Tide Room',credit:'GameBrain',
+    const all=[],fields=example?{role:'inside',title:extra?'Between 11 and 12':'The Tide Room',credit:'GameBrain',
       rights:practiceRights,cleared:'yes'}:
       Object.fromEntries(new FormData(form));
     delete fields.photos;
@@ -62,20 +64,22 @@ export function addPhotos(root,path,post){
     controls.forEach(b=>b.disabled=true);
     stop.hidden=false;
     try{
-      const chosen=example?await practice(signal,progress):sorted();
+      const chosen=example?await practice(signal,progress,extra):sorted();
+      if(extra&&chosen.length!==1)throw new Error('Choose one extra photo.');
       const groups=packets(chosen);
       for(const group of groups){
         signal.throwIfAborted();
         const data=new FormData();
         for(const [key,value] of Object.entries(fields))data.set(key,value);
         const first=all.length+1,last=all.length+group.length;
-        data.set('first',String(first));
+        if(!extra)data.set('first',String(first));
         for(const file of group)data.append('photos',file,'photo');
-        progress('Saving '+first+'–'+last+' of '+chosen.length+' on the Studio host…');
+        progress(extra?'Saving extra photo…':'Saving '+first+'–'+last+' of '+chosen.length+' on the Studio host…');
         const {versions}=await post(path+'/upload',data,signal);
         all.push(...versions);
       }
       const set=[...new Set(all)];
+      if(extra)return location.assign(location.pathname+'?choice='+set[0]+'#new-view');
       location.assign(path+'?select='+set.join(',')+(example?'&practice=1':'')+'#choose-pass');
     }catch(error){
       const count=all.length?' Saved '+all.length+' photos. Reload to see them, or retry the same group.':'';
@@ -86,6 +90,6 @@ export function addPhotos(root,path,post){
       controller=null;
     }
   }
-  sample.addEventListener('click',()=>send(true));
+  sample?.addEventListener('click',()=>send(true));
   form.addEventListener('submit',event=>{event.preventDefault();send(false);});
 }

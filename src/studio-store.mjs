@@ -31,6 +31,7 @@ import { scoutFilms,scoutFilmSchema } from './scout/films.mjs';
 import { splatFilms,splatFilmSchema } from './splats/films.mjs';
 import { reconstructionSchema } from './reconstruction/store.mjs';
 import { changeSchema } from './rooms/changes.mjs';
+import { viewCheckBook,viewCheckSchema } from './reconstruction/view-store.mjs';
 import { spanBook,spanSchema } from './survey/span-store.mjs';
 import { angleBook,angleSchema } from './survey/angle-store.mjs';
 import { movieStore,movieSchema } from './rooms/film-store.mjs';
@@ -316,7 +317,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 151;
+export const studioSchemaVersion = 152;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -505,6 +506,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 149) db.exec(spanSchema);
       // Width-only readers cannot reopen the new placement comparison records.
       if (version <= 150) db.exec('PRAGMA user_version = 151;');
+      if (version <= 151) db.exec(viewCheckSchema);
     });
   } catch (error) {
     db.close();
@@ -1304,6 +1306,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     roomMovies:movieStore(db,write,library),
     angles:angleBook(db,write,library.places.rooms),
     spans:spanBook(db,write,library.places),
+    viewChecks:viewCheckBook(db,write,library.places),
     streetMovies:streetMovies(db,write,streets,storyboards,library),
     harbor:harborWorlds(db,write,project,insertRevision),
     pairIdea(projectId, { briefId, direction }) {
