@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {NewerReview} from './feedback-store.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 export async function serveCoverTrials([,p,id,feedback,review],tools){
@@ -46,7 +47,11 @@ export async function serveCoverTrials([,p,id,feedback,review],tools){
   let saved;
   if(feedback){
     const digests=await verify(book.open(p,id).cards);
-    saved=book.feedback.save(p,id,digests,value);
+    try{saved=book.feedback.save(p,id,digests,value);}
+    catch(e){
+      if(!(e instanceof NewerReview)||value.mode!=='write'||!e.latest)throw e;
+      return response.writeHead(409,{'Content-Type':'application/json'}).end(JSON.stringify({latest:e.latest}));
+    }
   }else{
     await verify(value?.cards);
     saved=book.save(p,value);

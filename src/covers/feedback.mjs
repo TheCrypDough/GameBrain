@@ -2,6 +2,7 @@ import {drawing} from '../frame-notes/notes.mjs';
 
 export const topics={subject:'Subject',text:'Readability',contrast:'Light and contrast',clutter:'Simplicity',
   curiosity:'Curiosity',deadzone:'Crop',title_sync:'Title and image',other:'Other'};
+export const coverNoteLimit=200;
 export const letter=n=>String.fromCharCode(65+n);
 const slot=v=>typeof v==='string'&&/^[A-D]$/.test(v);
 const identifier=v=>typeof v==='string'&&/^[\w.:-]{1,128}$/.test(v);
@@ -29,7 +30,7 @@ export function readPackage(value,digests){
   const native=value.tool==='vibe-package';
   const images=native?value.images:value.source?.app==='GameBrain'?value.gamebrain?.images:null;
   check(Array.isArray(images)&&images.length>0&&images.length<=4&&Array.isArray(value.notes),unsupported);
-  check(value.notes.length<=200,'Choose a review with at most 200 notes.');
+  check(value.notes.length<=coverNoteLimit,'Choose a review with at most '+coverNoteLimit+' notes.');
   const bySlot=new Map(),groups=[];
   for(const image of images){
     check(slot(image?.label)&&(!native||identifier(image.id)),unsupported);
@@ -65,9 +66,11 @@ export function cleanPackage(groups,digests){
       'Choose the title that went with each original picture.');
     check(!assigned.has(index),'Assign each original letter to a different option or leave one out.');
     labels.add(label);assigned.add(index);
-    return {label,digest,index,notes:notes.map((row,i)=>{
+    const local=group.authored===true;
+    if(local)check(label===letter(index),invalid);
+    return {label,digest,index,...(local?{authored:true}:{}),notes:notes.map((row,i)=>{
       const item=note(row);
-      check(item&&!seen.has(item.id)&&seen.size<200,invalid);
+      check(item&&!seen.has(item.id)&&seen.size<coverNoteLimit,invalid);
       seen.add(item.id);return {...item,id:'gb-'+label+'-'+(i+1)};
     })};
   });

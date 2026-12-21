@@ -1,4 +1,5 @@
 import {topics,letter,readPackage,cleanPackage,exportPackage} from './feedback.mjs';
+import {composeFeedback} from './compose-feedback.mjs';
 import {trace} from '../frame-notes/draw.mjs';
 
 const root=document.querySelector('[data-cover-feedback]');
@@ -13,7 +14,8 @@ function start(root){
   const error=text=>{q('error').textContent=text;};
   let groups=[],rows=[],held=0,at=0,busy=false,visible=true;
   const selected=new Set(),changes=new Set();
-  const dirty=()=>busy||changes.size>0||!saved&&selected.size>0;
+  const writer=!saved&&composeFeedback(root,{cards,say,error,persist,path});
+  const dirty=()=>busy||changes.size>0||!saved&&(selected.size>0||writer.dirty());
   const leave=e=>{if(dirty()){e.preventDefault();e.returnValue='';}};
   window.addEventListener('beforeunload',leave);
   if(q('history'))q('history').onchange=e=>location.assign(path+(e.target.value?'/'+e.target.value:''));
@@ -73,7 +75,7 @@ function start(root){
     q('topic').textContent=topics[item.category]+(item.resolved?' · Done':' · Open');
     if(q('resolve'))q('resolve').textContent=item.resolved?'Reopen':'Mark done';
     include.disabled=!matched;
-    q('title').textContent='Their '+group.label+' → '+(matched?'Your '+letter(index):'Choose a title');
+    q('title').textContent=group.authored?'Cover '+group.label:'Their '+group.label+' → '+(matched?'Your '+letter(index):'Choose a title');
     const mark=item.marks[0],point=mark?.points[0];
     const alt=point?mark.kind+' starting at '+Math.round(point.x*100)+'% across and '+Math.round(point.y*100)+'% down':'No mark';
     visible=true;q('toggle').textContent='Hide mark';q('toggle').hidden=!mark;
@@ -134,23 +136,28 @@ function start(root){
   function selection(){
     return groups.map(g=>({...g,notes:g.notes.filter(n=>selected.has(n))})).filter(g=>g.notes.length);
   }
-  if(save)save.onclick=async()=>{
-    if(busy||save.disabled||archived)return;
+  if(save)save.onclick=()=>persist(saved?groups:selection(),saved?'progress':'import',save);
+  async function persist(items,mode,trigger,after=parent){
+    if(busy||trigger.disabled||archived)return;
     error('');
     try{
-      const send=cleanPackage(saved?groups:selection(),digests);
-      const data=JSON.stringify({mode:saved?'progress':'import',parent,groups:send});
+      const data=JSON.stringify({mode,parent:after,groups:cleanPackage(items,digests)});
       busy=true;root.inert=true;
       const result=await fetch(path,{method:'POST',redirect:'error',body:new URLSearchParams({data}),
         headers:{accept:'application/json'}});
       const answer=await result.json().catch(()=>null);
+      if(result.status===409&&mode==='write'&&answer?.latest){
+        busy=false;root.inert=false;
+        writer.conflict(answer.latest);
+        return;
+      }
       if(!result.ok||!answer?.id)throw Error(answer?.error||'Check your session before saving again.');
       window.removeEventListener('beforeunload',leave);
       location.assign(path+'/'+answer.id);
     }catch(e){
-      busy=false;root.inert=false;error(e.message);save.focus();
+      busy=false;root.inert=false;error(e.message);trigger.focus();
     }
-  };
+  }
   if(saved){
     open(saved);
     q('download').onclick=()=>{

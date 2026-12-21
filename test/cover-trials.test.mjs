@@ -477,3 +477,174 @@ test('a stopped schema 155 upgrade and rollback retain the chosen artwork and se
     assert.equal(digest(await readFile(join(prior,'library',image.id))),image.sha256);
   }finally{original.close();}
 });
+
+test('a creator can start with no file, draw a cover correction and keep notes on two distinct titles',
+  {skip:!browser,timeout:45000},async t=>{
+  const ctx=await host(t,'game',[second]),trial=ctx.s.coverTrials.save(ctx.p,plan(ctx.files[0]));
+  const path=ctx.path+'/'+trial.id+'/feedback';
+  const {ui,errors}=await viewer(t,ctx,path),el=k=>ui.locator('[data-'+k+']');
+  const posts=[];
+  ui.on('request',r=>{if(r.method()==='POST')posts.push(r.url());});
+  await el('cf-write').tap();
+  await el('cf-compose').waitFor();
+  assert.equal(await el('cw-card').inputValue(),String(trial.pick));
+  await el('cw-card').selectOption('0');
+  await el('cw-topic').selectOption('title_sync');
+  await el('tool').selectOption('arrow');
+  await el('draw').focus();
+  await el('draw').press('Enter');
+  await el('draw').press('Shift+ArrowRight');
+  await el('draw').press('Enter');
+  assert.equal(await el('cw-card').isDisabled(),true);
+  await el('cw-text').fill('Keep the ring visible behind the short title.');
+  await el('cw-add').tap();
+  assert.equal(await el('cw-list').locator('li').count(),1);
+  assert.equal(posts.length,0);
+  await el('cw-card').selectOption('1');
+  await el('draw').tap();
+  await el('cw-text').fill('Check the left edge.');
+  await el('cw-add').tap();
+  await el('cw-list').getByRole('button',{name:/Edit/}).last().tap();
+  await el('cw-text').fill('Move the second title clear of the circle.');
+  await el('undo').tap();
+  await el('centre').tap();
+  await el('cw-add').tap();
+  assert.equal(await el('cw-list').locator('li').count(),2);
+  await el('cw-text').fill('A third note to discard');
+  assert.ok(await el('cw-finish').isDisabled());
+  await el('cw-discard').tap();
+  assert.deepEqual(posts,[]);
+  await el('cw-finish').tap();
+  await ui.waitForURL(u=>u.pathname.startsWith(path+'/'));
+  await el('cf-resolve').waitFor();
+  assert.deepEqual(posts,[ctx.origin+path]);
+  const review=ctx.s.coverTrials.feedback.open(ctx.p,ui.url().split('/').at(-1));
+  assert.deepEqual(review.groups.map(g=>[g.index,g.label,g.notes[0].marks[0].kind]),[[0,'A','arrow'],[1,'B','point']]);
+  assert.equal(review.groups[0].authored,true);
+  assert.equal(review.groups[0].notes[0].category,'title_sync');
+  assert.match(await el('cf-text').innerText(),/short title/);
+  await el('cf-next').tap();
+  assert.match(await el('cf-text').innerText(),/second title/);
+  assert.match(await el('cf-caption').innerText(),/One minute to go/);
+  await el('cf-resolve').tap();
+  await el('cf-save').tap();
+  await ui.waitForURL(u=>!u.href.endsWith(review.id));
+  await el('cf-resolve').waitFor();
+  await el('cf-all').tap();
+  await el('cf-exchange').locator('summary').tap();
+  const [download]=await Promise.all([ui.waitForEvent('download'),el('cf-download').tap()]);
+  const returned=JSON.parse(await readFile(await download.path(),'utf8'));
+  assert.deepEqual(returned.notes.map(n=>[n.variant,n.resolved]),[['A',false],['B',true]]);
+  assert.doesNotMatch(JSON.stringify(returned),/One minute|Last signal|discard|authored/);
+  assert.deepEqual(ctx.s.coverTrials.open(ctx.p,trial.id),trial);
+  assert.equal(ctx.s.missions.list(ctx.p,10).length,0);
+  assert.deepEqual(errors,[]);
+});
+
+test('identical artwork still needs the exact title for a local note and import keeps a separate origin',async t=>{
+  const {s,p,files,path,send}=await host(t,'film',[second]);
+  const trial=s.coverTrials.save(p,plan(files[0])),uri=path+'/'+trial.id+'/feedback';
+  const submit=(mode,groups,parent=null)=>send(uri,{data:JSON.stringify({mode,parent,groups})});
+  const group={...imported(0)[0],authored:true};
+  const local=[group];
+  assert.equal((await submit('import',local)).status,400);
+  assert.equal((await submit('write',imported(0))).status,400);
+  assert.equal((await submit('write',[{...group,index:1}])).status,400);
+  assert.equal((await submit('write',[{...group,notes:[{...packageNote(),resolved:true}]}])).status,400);
+  const first=await submit('write',local);assert.equal(first.status,201);
+  const {id}=await first.json();
+  assert.equal((await submit('progress',imported(0),id)).status,409);
+  const done=structuredClone(local);done[0].notes[0].resolved=true;
+  const next=(await (await submit('progress',done,id)).json()).id;
+  assert.ok(next&&next!==id);
+  assert.equal((await (await submit('write',local,id)).json()).id,next);
+  const book=s.coverTrials.feedback;
+  assert.equal(book.open(p,next).groups[0].notes[0].resolved,true);
+  const incoming=(await (await submit('import',imported(0),next)).json()).id;
+  assert.ok(incoming&&incoming!==next);
+  assert.equal(book.open(p,incoming).groups[0].authored,undefined);
+  assert.equal(book.list(p,trial.id).length,3);
+  assert.equal((await submit('write',[{...group,index:1,label:'B'}],next)).status,409);
+  assert.equal((await submit('write',[{...group,index:1,label:'B'}],incoming)).status,201);
+});
+
+test('a new review in another tab can be checked twice without losing the local draft or replacing either save',
+  {skip:!browser,timeout:45000},async t=>{
+  const ctx=await host(t,'film',[second]),trial=ctx.s.coverTrials.save(ctx.p,plan(ctx.files[0]));
+  const path=ctx.path+'/'+trial.id+'/feedback',book=ctx.s.coverTrials.feedback;
+  const {ui,errors}=await viewer(t,ctx,path),el=k=>ui.locator('[data-cw-'+k+']');
+  await ui.locator('[data-cf-write]').tap();
+  await ui.locator('[data-draw][data-ready]').waitFor();
+  await ui.locator('[data-centre]').tap();
+  await el('text').fill('Keep the green light in frame.');
+  await el('add').tap();
+  let parent=null;
+  for(const index of [0,1]){
+    const data=JSON.stringify({mode:'import',parent,groups:imported(index)});
+    parent=(await (await ctx.send(path,{data})).json()).id;
+    assert.ok(parent);
+    await el('finish').tap();
+    await ui.getByRole('link',{name:'Open review '+(index+1)+' in a new tab',exact:true}).waitFor();
+    assert.equal(await el('latest').getAttribute('href'),path+'/'+parent);
+    assert.equal(await el('latest').getAttribute('target'),'_blank');
+    assert.match(await el('list').innerText(),/green light/);
+    assert.equal(book.list(ctx.p,trial.id).length,index+1);
+    assert.equal(book.open(ctx.p,parent).groups[0].index,index);
+  }
+  const [other]=await Promise.all([ui.waitForEvent('popup'),el('latest').click()]);
+  await other.locator('[data-cf-resolve]').waitFor();
+  assert.match(await other.locator('[data-cf-text]').innerText(),/bear/);
+  await other.close();
+  assert.equal(await el('finish').innerText(),'Save as review 3');
+  await el('finish').tap();
+  await ui.waitForURL(u=>u.pathname.startsWith(path+'/'));
+  await ui.locator('[data-cf-resolve]').waitFor();
+  const [next,prior]=book.list(ctx.p,trial.id);
+  assert.equal(next.version,3);
+  assert.equal(prior.id,parent);
+  const [kept]=book.open(ctx.p,next.id).groups[0].notes;
+  assert.equal(kept.text,'Keep the green light in frame.');
+  assert.equal(kept.marks[0].kind,'point');
+  assert.deepEqual(errors,[]);
+});
+
+test('a populated schema 156 keeps imported decisions separate from local notes through upgrade, restore and rollback',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-cover-origin-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const source=join(dir,'studio'),db=join(source,'studio.sqlite'),before=join(dir,'before'),after=join(dir,'after');
+  await mkdir(join(source,'library'),{recursive:true});
+  const s=openStudio(db),p=project(s,'game'),file=pin(s,p,'Beacon',second),trial=s.coverTrials.save(p,plan(file));
+  const hashes=[encoded(second),encoded(second)],book=s.coverTrials.feedback;
+  const original=book.save(p,trial.id,hashes,{mode:'import',groups:imported(0),parent:null});
+  await writeFile(join(source,'library',file.id),second);
+  s.close();
+  const old=new DatabaseSync(db);
+  old.exec('PRAGMA user_version=156');old.close();
+  assert.equal((await backupStudio(source,before)).schema,156);
+  const upgraded=openStudio(db);
+  let resolved,local;
+  try{
+    const current=upgraded.coverTrials.feedback;
+    assert.deepEqual(current.open(p,original.id,hashes),original);
+    const done=structuredClone(original.groups);done[0].notes[0].resolved=true;
+    resolved=current.save(p,trial.id,hashes,{mode:'progress',parent:original.id,groups:done});
+    local=current.save(p,trial.id,hashes,{mode:'write',parent:resolved.id,groups:[{...imported(0)[0],authored:true}]});
+    assert.notEqual(local.id,resolved.id);
+  }finally{upgraded.close();}
+  assert.equal((await backupStudio(source,after)).schema,studioSchemaVersion);
+  const copy=join(dir,'copy'),rollback=join(dir,'rollback');
+  await restoreStudioBackup(after,copy);
+  const reopened=openStudio(join(copy,'studio.sqlite'));
+  try{
+    for(const review of [original,resolved,local])assert.deepEqual(reopened.coverTrials.feedback.open(p,review.id,hashes),review);
+    assert.deepEqual(reopened.coverTrials.open(p,trial.id),trial);
+    assert.equal(digest(await readFile(join(copy,'library',file.id))),file.sha256);
+  }finally{reopened.close();}
+  await restoreStudioBackup(before,rollback);
+  const prior=new DatabaseSync(join(rollback,'studio.sqlite'),{readOnly:true});
+  try{
+    assert.equal(prior.prepare('PRAGMA user_version').get().user_version,156);
+    assert.deepEqual(prior.prepare('SELECT id FROM cover_feedback').all().map(r=>r.id),[original.id]);
+    assert.equal(digest(await readFile(join(rollback,'library',file.id))),file.sha256);
+  }finally{prior.close();}
+});
