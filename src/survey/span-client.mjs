@@ -1,6 +1,7 @@
+import { printedTargets } from './target-client.mjs';
 import { pane } from './photo.mjs';
 import { intersect } from './frame.mjs';
-import { compareSpan,lengthLabel,relative,solveSpan,suggestedPair } from './span.mjs';
+import { compareSpan,gapLabel,lengthLabel,relative,solveSpan,suggestedPair } from './span.mjs';
 
 const root=document.querySelector('[data-distance]');
 const $=key=>root.querySelector('[data-'+key+']');
@@ -59,6 +60,13 @@ const viewers=all('pane').map((node,i)=>pane(node,record,urls,{
   active:index=>isCamera()?null:marked().find(m=>m?.index===index)
 }));
 
+const showTargets=printedTargets($,{
+  digest:record.digest,
+  current:()=>isCamera()?null:{
+    label:'AB'[step],slot:step+(!fixed&&role==='sample'?2:0),pairs:part().pairs,index:step
+  },
+  apply(pair){part().pairs[step]=pair;choosePoint(step);edit();}
+});
 function choosePoint(n){
   step=n;
   const current=marked().filter(Boolean).map(m=>m.index);
@@ -96,15 +104,17 @@ function showResult(){
   const {pass,expected,estimate,difference,value}=current;
   $('outcome').textContent=(pass?'Within ':'Outside ')+value.tolerance+'% · '+relative(current)+' difference';
   $('lengths').textContent=lengthLabel(estimate)+' estimated · '+lengthLabel(expected)+' measured'+
-    (Math.abs(difference)>=.001?' · '+lengthLabel(Math.abs(difference))+(difference>0?' longer':' shorter'):'');
-  $('advice').textContent=pass?'This length agrees within your tolerance. Try a different feature farther away.':
-    'Before training, check the lengths, matching details and order of the cameras. Repeating patterns can put a camera on the wrong wall.';
+    (Math.abs(difference)>1e-8?' · '+gapLabel(Math.abs(difference))+(difference>0?' longer':' shorter'):'');
+  $('advice').textContent='Allowed at this length · '+gapLabel(expected*value.tolerance/100)+'. '+(pass?
+    'Does your shot or doorway need a tighter fit? Test a feature farther away.':
+    'Before training, check the lengths, matching details and order of the cameras. Repeating patterns can put a camera on the wrong wall.');
   const allPinned=[value.reference,value.sample].filter(Boolean).every(span=>
     (span.indices??span.pairs.flat().map(m=>m.index)).every(i=>urls[i]));
   if(!record.pinned||!allPinned)$('advice').textContent+=' Pin the check and the original photos to save another version.';
   else $('save').disabled=busy||check&&!dirty;
 }
 function draw(){
+  showTargets();
   const positions=isCamera(),{pairs}=part(),setting=role==='reference';
   root.classList.toggle('sv-cameras',positions);
   tabs.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.role===role)));

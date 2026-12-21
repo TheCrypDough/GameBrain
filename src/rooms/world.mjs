@@ -175,7 +175,23 @@ function contact(scene,plan){
   if(entries.length)scene.add(mesh);
 }
 
-export function world(canvas,plan,{quality='full',time='afternoon',coast=false,highlight=null}={}){
+function surveyCards(scene,cards){
+  for(const {east,north,pattern,size} of cards){
+    const data=new Uint8Array(100*4).fill(255);
+    for(let i=0;i<64;i++)if(pattern[i]==='0'){
+      const x=1+i%8,y=8-Math.floor(i/8);
+      for(let k=0;k<3;k++)data[(10*y+x)*4+k]=8;
+    }
+    const map=new T.DataTexture(data,10,10);
+    map.needsUpdate=true;
+    const card=new T.Mesh(new T.PlaneGeometry(size,size),new T.MeshBasicMaterial({map,toneMapped:false}));
+    card.rotation.x=-Math.PI/2;
+    card.position.set(east,.008,-north);
+    scene.add(card);
+  }
+}
+
+export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coast=false,highlight=null}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:quality==='full',preserveDrawingBuffer:true,alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(62,1,.04,2100);
   const profile=profiles[time]||profiles.afternoon;
@@ -188,11 +204,12 @@ export function world(canvas,plan,{quality='full',time='afternoon',coast=false,h
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
   scene.fog=new T.FogExp2(profile.air,.0063);
   const lookup=build(scene,plan,quality,maps,highlight);
+  if(cards.length)surveyCards(scene,cards);
   const sky=horizon(scene,profile,bounds,coast);
   lighting(scene,plan,bounds,profile,quality);
   ground(scene,bounds,coast,quality,maps);
   if(quality!=='blockout')contact(scene,plan);
-  const triangles=[...lookup.keys()].reduce((sum,m)=>sum+m.geometry.index.count/3,0);
+  const triangles=[...lookup.keys()].reduce((sum,m)=>sum+m.geometry.index.count/3,2*cards.length);
   function draw(pose,w,h){
     const {east,north,pitch,heading,height=1.63,fov=72}=pose;
     const width=Math.max(1,Math.round(w)),pixels=Math.max(1,Math.round(h));

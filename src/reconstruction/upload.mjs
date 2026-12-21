@@ -1,4 +1,5 @@
-import { practiceView,practiceRights } from './practice.mjs';
+import { practiceCards } from '../survey/cards.mjs';
+import { practiceView,practiceRights,markerRights } from './practice.mjs';
 import { captureGuide } from './guide.mjs';
 
 const MiB=1024*1024;
@@ -18,12 +19,12 @@ function packets(files){
   return groups;
 }
 
-async function practice(signal,progress,extra){
+async function practice(signal,progress,extra,marked){
   const [{world},{observatory},{layout}]=await Promise.all([
     import('/rooms/world.mjs'),import('/rooms/practice.mjs'),import('/rooms/plan.mjs')
   ]);
   const canvas=document.createElement('canvas');
-  const sample=world(canvas,layout(observatory()),{quality:'full',time:'afternoon',coast:true});
+  const sample=world(canvas,layout(observatory()),{quality:'full',time:'afternoon',coast:true,cards:marked?practiceCards:[]});
   const files=[];
   try{
     const count=extra?1:24;
@@ -56,15 +57,17 @@ export function addPhotos(root,path,post){
     if(controller)return;
     controller=new AbortController();
     const {signal}=controller;
-    const all=[],fields=example?{role:'inside',title:extra?'Between 11 and 12':'The Tide Room',credit:'GameBrain',
-      rights:practiceRights,cleared:'yes'}:
+    const marked=extra?sample?.hasAttribute('data-with-markers'):by('with-markers')?.checked;
+    const title=extra?'Between 11 and 12':'The Tide Room';
+    const all=[],fields=example?{role:'inside',title:title+(marked?' with markers':''),credit:'GameBrain',
+      rights:marked?markerRights:practiceRights,cleared:'yes'}:
       Object.fromEntries(new FormData(form));
     delete fields.photos;
     const controls=[...root.querySelectorAll('button:enabled,input:enabled,select:enabled')].filter(b=>b!==stop);
     controls.forEach(b=>b.disabled=true);
     stop.hidden=false;
     try{
-      const chosen=example?await practice(signal,progress,extra):sorted();
+      const chosen=example?await practice(signal,progress,extra,marked):sorted();
       if(extra&&chosen.length!==1)throw new Error('Choose one extra photo.');
       const groups=packets(chosen);
       for(const group of groups){

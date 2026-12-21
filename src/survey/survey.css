@@ -41,3 +41,31 @@
 .sv[data-distance] .rc-duo>*{min-width:0}
 .sv[data-distance] label input,.sv[data-distance] label select{width:100%;min-width:0}
 .sv[data-distance] [data-help]{font-size:.91rem}
+
+.sv [data-targets] summary {cursor:pointer;padding:.62rem 0;font-weight:700;}
+.sv [data-targets] select {width:100%;max-width:100%;}
+.sv [data-targets] [hidden] {display:none;}
+.sv [data-targets] .rc-row {margin:.55rem 0;}
+.sv [data-targets] [data-options] {margin:0 auto;padding:.75rem 0;}
+.sv [data-targets] [data-target-note] {font-variant-numeric:tabular-nums;}
+.sv-paper {margin:0;background:#172322;color:#fff;font:1rem/1.5 system-ui,sans-serif;}
+.sv-paper>header,.sv-paper>section {max-width:43rem;margin:auto;padding:1rem 1.4rem;}
+.sv-paper>header pre {white-space:pre-wrap;overflow-wrap:anywhere;}
+.sv-paper>header summary {cursor:pointer;}
+.sv-paper>section {background:white;color:#000;margin-bottom:1rem;}
+.sv-paper section div {display:flex;align-items:center;gap:1rem;}
+.sv-paper section strong {font-size:2.5rem;line-height:1;}
+.sv-paper section span {font-size:.92rem;font-weight:650;}
+.sv-paper section p {font-size:1.05rem;line-height:1.35;}
+.sv-paper svg {display:block;width:100%;margin:auto;max-width:155mm;}
+.sv-paper small {font-size:.68rem;}
+@media print {
+  .sv-paper {background:white;color:black;}
+  .sv-paper>header {display:none;}
+  .sv-paper>section {margin:0 auto;padding:0;max-width:160mm;break-inside:avoid;}
+  .sv-paper section+section {break-before:page;}
+}
+
+.sv-paper>header h1 {font-size:clamp(1.75rem,7vw,2.4rem);letter-spacing:-.03em;margin:.2em 0;}
+.sv-paper>header button {padding:.65rem 1rem;min-height:44px;margin-bottom:.65rem;border:none;border-radius:.4rem;background:#a1dbcb;color:#192622;font-weight:650;cursor:pointer;}
+.sv-paper>header p {margin-bottom:1em;}

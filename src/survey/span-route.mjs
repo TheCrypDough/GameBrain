@@ -1,3 +1,4 @@
+import { measuredSet } from '../reconstruction/practice.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import { lampCheck } from './lesson.mjs';
 import { sourceCheck } from './span-store.mjs';
@@ -14,11 +15,11 @@ export function distancePage(tools,p,place,base,site,capture){
   const selected=query.get('check');
   const check=selected===null?null:store.spans.open(p,selected,data.capture);
   const record={capture:data.capture,digest,report,options,pinned};
-  const state={record,urls,check:check?.value,example:lampCheck(data,urls)};
+  const state={record,urls,marked:measuredSet(data.sources),check:check?.value,example:lampCheck(data,urls)};
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; img-src 'self'; connect-src 'self'; style-src-attr 'none'");
   response.setHeader('Cache-Control','no-store');
-  return tools.page(response,tools.spanPage({site,base,state,history,check}));
+  return tools.page(response,tools.spanPage({site,base,ready:!!tools.reconstructionWorker&&!!tools.libraryFiles,state,history,check}));
 }
 
 export async function saveDistance(tools,p,place,capture,json){

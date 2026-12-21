@@ -150,15 +150,18 @@
     ['Try another screen', 'Choose Playable page for one offline file, Engine kit for Godot or GLB, or OpenUSD for Unreal and film tools. Compare a doorway at the same camera mark. Review any scan before sharing.', '[data-rooms] [data-engine] summary']]);
   if (find('[data-distance]')) add('Check a second distance', [
     ['Use a separate length', 'Measure a fixed feature or two lens positions. Use a second length to test the scale. Try the lamp bases in the practice set.', '[data-distance] [data-kind]'],
+    ['Try a printed marker', 'For the marked practice room, set the scale using #0 and #1 at 3.3 m. Compare #2 and #3 against 3 m. For another place use the distances you measured yourself.', '[data-distance] [data-targets] summary'],
     ['Compare the endpoints', 'Mark one end in two photos. Repeat at the other end. Change a view to see whether the predicted marks land on the same details.', '[data-distance] [data-image]'],
     ['Decide how close is enough', 'A distant background can hide a difference that would spoil a doorway. Choose your tolerance. Save and ask the crew before committing to the build.', '[data-distance] [data-verdict]']]);
   if (find('[data-survey]')) add('Ground the photo model', [
     ['Match one detail', 'Try a floor seam or the bottom corner of a post. Pick the same detail in two views. The gold line narrows the search. Use zoom to get closer.', '[data-survey] [data-image]'],
+    ['Use a marker', 'If you placed printed markers, find them on this host. Match sheets A and B to their centres, then choose C away from the line. Check the suggested images before saving.', '[data-survey] [data-targets] summary'],
     ['Check a third view', 'Once the pair matches, change one photo. The hollow ring predicts this detail. If it misses, return to the marked views and adjust.', '[data-survey] [data-camera]'],
     ['Set the scale', 'Use a measured length from A to B when available. Place C off that line on the same ground. The boundary is your proposed play area.', '[data-survey] [data-span]'],
     ['Trace the base', 'Tap both ends of a wall where it meets the floor. Open the walk and switch to Geometry to check collisions. Add doors and objects in Plan.', '[data-survey] [data-edge]']]);
   if (find('[data-reconstruction] [data-add-photos]')) add('Check a photo set', [
     ['Plan the angles', 'Choose room, façade or object. Move between overlapping views. Use the practice room to try this without a location.', '[data-add-photos]'],
+    ['Take a ruler', 'Before a shoot, print the four sheets and measure between their centres. Or put virtual markers on the practice floor to learn how scale works.', '[data-add-photos] a[href="/ground-markers"]'],
     ['Keep one lens', 'Use still photos in order with one zoom setting. First to last means a straight line, even if you walked a curve. Leave it empty for preview scale.', '[data-choose]'],
     ['Look for gaps', 'Check cameras first. If one view drops out, try an intermediate angle from each side. Add a group to the saved images and check again.', '[data-job]']]);
   if (find('[data-reconstruction] [data-report]')) add('Read the reconstruction', [

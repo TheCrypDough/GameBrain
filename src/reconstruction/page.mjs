@@ -28,8 +28,11 @@ function collect({storage,site,pictures},e){
         <canvas width="660" height="320" data-shot-map aria-label="Overlapping camera positions from above"></canvas>
         <p data-tips></p>
         <p>Use one lens, crop and orientation. Move between shots. Keep most of the last view in the next. A turn from a single spot gives little depth.</p>
+        <p><a class="sv-link" href="/ground-markers" target="_blank" rel="noopener">Print ground markers ↗</a> for easier floor and distance checks.</p>
         <details><summary>Practice with The Tide Room</summary>
           <p>Make 24 original views of the orrery in your browser. Add them privately to this set, then check the recovered path. Requires WebGL 2.</p>
+          <label class="pl-check"><input type="checkbox" data-with-markers>Add four printed markers to the floor</label>
+          <p>Try the marker reader without a printer. A to B measures 3.3 m. Check that C to D measures 3 m.</p>
           <button type="button" data-example>Make practice photos</button>
         </details>
       </div>

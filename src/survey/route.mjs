@@ -1,3 +1,4 @@
+import { measuredSet } from '../reconstruction/practice.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import { lesson } from './lesson.mjs';
 import { measure } from './draft.mjs';
@@ -27,7 +28,7 @@ export function openFloor(tools,p,id,base,site,record,json,op){
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; img-src 'self'; connect-src 'self'; style-src-attr 'none'");
   const previous=current?{parent:current.id,revision:current.revision}:{parent:'',revision:0};
-  return tools.page(response,tools.surveyPage({site,base,state:{record:data,urls,anchor,example:anchor?null:lesson(record,urls),...previous}}));
+  return tools.page(response,tools.surveyPage({site,base,ready:!!tools.reconstructionWorker&&!!tools.libraryFiles,state:{record:data,urls,anchor,marked:measuredSet(record.sources),example:anchor?null:lesson(record,urls),...previous}}));
 }
 
 export async function saveFloor(tools,p,id,base,capture,json){

@@ -1,11 +1,12 @@
 import { StudioError } from '../studio-fields.mjs';
 import { distancePage,saveDistance } from '../survey/span-route.mjs';
 import { openFloor,saveFloor } from '../survey/route.mjs';
+import { markerInputs,readTargets } from '../survey/targets.mjs';
 import { upload } from '../places/files.mjs';
 import { ReconstructionError,setupHelp } from './worker.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const reconstructionRoute=new RegExp(`^/studio/projects/(${uid})/places/(${uid})/reconstruct(?:/(upload|check|${uid})(?:/(train|cameras[.]json|floor|basis[.]json|measure|locate))?)?$`);
+export const reconstructionRoute=new RegExp(`^/studio/projects/(${uid})/places/(${uid})/reconstruct(?:/(upload|check|${uid})(?:/(train|cameras[.]json|floor|basis[.]json|measure|locate|targets))?)?$`);
 const wrong=()=>new StudioError('Choose a reconstruction action.',405);
 const unavailable=()=>new StudioError('The private photo could not be read. Reopen the set and check the Library.',409);
 
@@ -23,11 +24,13 @@ async function read(files,pin,check){
   return data;
 }
 
-async function processSet(tools,p,place,capture,book,locate=false){
+async function processSet(tools,p,place,capture,book,action){
+  const locate=action==='locate',markers=action==='targets';
   const {request,response,formData,libraryFiles:files,reconstructionWorker:run}=tools;
   if(!run)throw new StudioError(setupHelp,409);
   let fields;
-  if(locate)fields=await formData(request,2048,['digest','photo','revision'],['cleared']);
+  if(markers)fields=await formData(request,1024,['digest'],['cleared']);
+  else if(locate)fields=await formData(request,2048,['digest','photo','revision'],['cleared']);
   else if(capture)fields={...await formData(request,2048,['digest','kind'],['cleared']),parent:capture};
   else fields={...await formData(request,16000,['order','fov','baseline'],['cleared']),kind:'coverage'};
   if(capture&&fields.kind==='coverage')throw wrong();
@@ -39,15 +42,16 @@ async function processSet(tools,p,place,capture,book,locate=false){
   }
   check();
   const views=tools.store.viewChecks;
-  const task=locate?views.inputs(p,place,capture,fields):book.inputs(p,place,fields);
+  const scan=()=>markerInputs(tools.store.library.places,p,place,capture,fields);
+  const task=markers?scan():locate?views.inputs(p,place,capture,fields):book.inputs(p,place,fields);
   if(task.prior)return locate?task.prior.id:task.prior.capture;
   response.once('close',abort);
   try{
     const {pins,fingerprint}=task;
-    const origin=locate?task.source:task.origin;
-    const kind=locate?'locate':task.kind,options=locate?origin.options:task.options;
+    const origin=task.source??task.origin;
+    const kind=markers||locate?action:task.kind,options=origin?.options??task.options;
     const image=i=>read(files,pins[i],check);
-    const points=origin?await read(files,origin.pin,check):null;
+    const points=origin&&!markers?await read(files,origin.pin,check):null;
     let result;
     try{result=await run({kind,options,image,report:origin?.report,points,signal:controller.signal});}
     catch(e){
@@ -56,6 +60,7 @@ async function processSet(tools,p,place,capture,book,locate=false){
         'This workstation could not verify the result. Check the local installation and try a smaller set.',422);
     }
     check();
+    if(markers)return readTargets(scan().source.report,result?.targets);
     if(locate)return views.keep(p,place,capture,fields,task,points,result?.location).id;
     const prepared=book.result(task,result);
     const [saved]=await files.retainGeneratedSet([{filename:'reconstruction.ply',bytes:result.ply}],([snapshot])=>{
@@ -84,7 +89,8 @@ export async function serveReconstruction([,p,id,key,op],tools){
   if(request.method==='POST'){
     try{
       if(!libraryFiles)throw new StudioError('Enable private Library storage on this host.',409);
-      if(capture&&op==='locate')return json({id:await processSet(tools,p,id,capture,book,true)});
+      if(capture&&op==='targets')return json(await processSet(tools,p,id,capture,book,op));
+      if(capture&&op==='locate')return json({id:await processSet(tools,p,id,capture,book,op)});
       if(capture&&op==='measure')return await saveDistance(tools,p,id,capture,json);
       if(capture&&op==='floor')return await saveFloor(tools,p,id,base,capture,json);
       if(key==='upload'&&!op){

@@ -1,3 +1,5 @@
+import { scanControls } from './target-sheets.mjs';
+
 export function pane(i,record,urls){
   const title=i?'Second view':'First view';
   return `<div data-pane="${i}">
@@ -13,7 +15,7 @@ export function pane(i,record,urls){
     <p data-tip></p>
   </div>`;
 }
-export function floorContent({site,base,state},e){
+export function floorContent({site,base,state,ready},e){
   const {record,urls,revision}=state;
   const path=base+'/reconstruct/'+record.capture;
   return `<div class="pl-page rc sv" data-survey data-path="${path}">
@@ -35,6 +37,7 @@ export function floorContent({site,base,state},e){
         <button data-return hidden>Show marked views</button>
       </div>
       <p data-task></p>
+      ${scanControls(base,record.capture,ready,state.marked)}
       <div class="sv-photos">${pane(0,record,urls)}${pane(1,record,urls)}</div>
       <div class="rc-row">
         <p role="status" data-match></p>

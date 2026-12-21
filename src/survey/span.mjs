@@ -84,6 +84,12 @@ export function compareSpan(record,value){
 export function lengthLabel(n){
   return n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:3})+' m';
 }
+export function gapLabel(metres){
+  if(metres>=1)return lengthLabel(metres);
+  if(metres<.001)return 'under 1 mm';
+  return (metres*100).toLocaleString('en-US',{maximumFractionDigits:1})+' cm';
+}
+
 export function relative(stats){
   if(stats.percent>1e-9&&stats.percent<.01)return 'under 0.01%';
   if(!stats.pass&&Number(stats.percent.toFixed(2))===stats.value.tolerance)return 'just over '+stats.value.tolerance+'%';

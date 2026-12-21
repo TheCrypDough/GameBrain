@@ -271,10 +271,34 @@ def locate(report):
     Path("location.json").write_text(json.dumps(value, allow_nan=False), encoding="utf-8")
 
 
+def targets(report):
+    from pupil_apriltags import Detector
+    indices = [p["index"] for p in report["poses"]]
+    width, height = prepare(indices)
+    if (width, height) != (report["width"], report["height"]):
+        sys.exit(4)
+    reader = Detector(families="tag36h11", nthreads=1, quad_decimate=1.0)
+    found = []
+    for index in indices:
+        with Image.open(images / f"{index:03d}.png") as photo:
+            hits = reader.detect(np.array(photo.convert("L")))
+        if len(hits) > 32:
+            sys.exit(12)
+        for hit in hits:
+            x, y = hit.center
+            sides = hit.corners - np.roll(hit.corners, 1, axis=0)
+            edge = float(np.linalg.norm(sides, axis=1).min())
+            found.append(dict(index=index, id=int(hit.tag_id), u=float(x / width), v=float(y / height),
+                              edge=edge, margin=float(hit.decision_margin), hamming=int(hit.hamming)))
+    Path("targets.json").write_text(json.dumps(found, allow_nan=False), encoding="utf-8")
+
+
 if __name__ == "__main__":
     task = json.loads(Path("task.json").read_text("utf8"))
     if task["action"] == "solve":
         solve(task)
+    elif task["action"] == "targets":
+        targets(task["report"])
     elif task["action"] == "locate":
         locate(task["report"])
     elif task["action"] == "prepare":
