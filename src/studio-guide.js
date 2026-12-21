@@ -117,7 +117,11 @@
   else if(find('[data-print-film]')) add('Make a film', [
     ['Choose the ending', 'Play the film from start to finish. Check which decision the character makes and who sees the result.', '[data-begin="film"]'],
     ['Send it to your host', 'Render a private movie on the Studio computer. Leave this page open. The film keeps the captions and score. The playable file includes both paths.', '[data-print-film] button']]);
-  if (find('[data-splats]')) add('Direct a camera walk', [
+  if (find('[data-made-photo]')) add('Check the depth', [
+    ['Look for a reversal', 'Compare photo and depth. Nearby objects should be light. If your map shows them dark, try the inverted setting when you make a new version.', '[data-made-photo] summary'],
+    ['Test one edge', 'Run the short move and watch where a foreground object meets the background. A gap means this view is missing detail. A second photo from the side can help.', '[data-splats] [data-play]'],
+    ['Keep the view', 'Save a copy of the PLY for another viewer. Use a measured plan for walls and doors. The picture alone gives you an estimate.', '[data-made-photo] a']]);
+  else if (find('[data-splats]')) add('Direct a camera walk', [
     ['Look for a shift', 'Watch the silent pass first. On The Orrery, notice how the small planets move past the sun as you walk. Pause and scrub to a favorite frame.', '[data-splats] [data-play]'],
     ['Find eye level', 'Open Orientation & scale. Check a known distance and the direction of the floor. Adjust your height before judging the move.', '[data-splats] [data-align]'],
     ['Keep the decision', 'Save a pass to review it. Type a note to pin a frame, then hold or approve the picture. Editing a copy keeps the previous decision in place.', '[data-splats] [data-save], [data-splats] [data-note]']]);

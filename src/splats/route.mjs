@@ -4,10 +4,11 @@ import { StudioError } from '../studio-fields.mjs';
 import { produce } from './produce.mjs';
 import { orrery } from './example.mjs';
 import { decode,fileLimit } from './input.mjs';
+import { buildPhoto } from './photo-route.mjs';
 import { preview } from './plan.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const splatRoute=new RegExp(`^/studio/projects/(${uid})/splats(?:/(points|import|${uid})(?:/(review|edit|path[.]json|progress|listen|render))?)?$`);
+export const splatRoute=new RegExp(`^/studio/projects/(${uid})/splats(?:/(points|photo|import|${uid})(?:/(review|edit|path[.]json|progress|listen|render))?)?$`);
 const loading=new WeakSet();
 const stale=()=>new StudioError('Reopen the same capture and camera pass to continue.',409);
 const formKeys=['id','latest','from','key','stamp','plan'];
@@ -78,6 +79,10 @@ export async function serveSplats([,p,id,op],tools) {
   }
   if(['progress','listen','render'].includes(op))
     return produce({p,id,op,verified,base,json},tools);
+  if(!op&&id==='photo'&&request.method==='POST'){
+    const key=await read(()=>buildPhoto(p,tools));
+    return redirect(response,base+'?source='+key);
+  }
   if(!op&&id==='import'&&request.method==='POST'){
     const key=await read(()=>upload(p,tools));
     return redirect(response,base+'?source='+key);
@@ -95,6 +100,7 @@ export async function serveSplats([,p,id,op],tools) {
     const take=captures.save(p,fields,data);
     return redirect(response,base+'/'+take.id);
   }
+  if(id==='photo'||id==='import'||id==='points')throw new StudioError('Choose a camera action.',405);
   const take=id&&captures.open(p,id);
   if(request.method==='POST'&&op==='review'){
     const fields=await formData(request,8192,['id','previous','digest','decision','frame','note'],['checked']);
@@ -112,13 +118,15 @@ export async function serveSplats([,p,id,op],tools) {
       source:pin?{sha256:pin.sha256,credit:pin.credit,rights:pin.rights}:{example:'The Orrery 1'},
       scale:take.plan.scale,report:take.report,images,contacts},'camera-v'+take.version+'.json');
   }
-  if(request.method!=='GET'||op&&op!=='edit'||id==='import')throw new StudioError('Choose a camera action.',405);
+  if(request.method!=='GET'||op&&op!=='edit')throw new StudioError('Choose a camera action.',405);
   const source=captures.source(p,take?.key??query.get('source')??'orrery',take?.stamp);
   const options=captures.choices(p);
   if(source.pin&&!options.some(v=>v.id===source.key))options.push(source.pin);
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; style-src-attr 'none'; img-src 'self'; media-src 'self'; connect-src 'self'");
   return page(response,render({base,take,project,options,source,canImport:!!libraryFiles,
+    photo:source.pin?store.library.photos.get(p,source.key):null,
+    canMake:!!(tools.photoWorker&&libraryFiles),images:tools.photoWorker?store.library.photos.choices(p):[],
     movie:take&&op!=='edit'?store.splatFilms.open(p,id):null,canFilm:!!(tools.filmPrinter?.ready&&libraryFiles),
     versions:captures.list(p),edit:!take||op==='edit',next:randomUUID(),
     frame:Math.min(take?.report.frames-1||0,Math.max(0,Math.floor(Number(query.get('frame'))||0))),

@@ -258,3 +258,25 @@ async function start(){
 }
 filmControls(root,'Check the camera pass, current review, source file, WebGL and local render tools. Reopen this version to look for the movie.');
 start().catch(e=>{by('mode').textContent='Unavailable';status(e.message);});
+
+const photoForm=by('photo-form');
+if(photoForm){
+  const {photo,pin}=photoForm.elements;
+  photo.addEventListener('change',()=>{if(photo.files.length)pin.value='';});
+  pin.addEventListener('change',()=>{if(pin.value)photo.value='';});
+  photoForm.addEventListener('submit',event=>{
+    if(!photo.files.length&&!pin.value){
+      event.preventDefault();
+      photo.focus();
+      by('photo-progress').textContent='Choose a photograph or pick a pinned image.';
+      return;
+    }
+    if(photoForm.getAttribute('aria-busy')==='true'){event.preventDefault();return;}
+    photoForm.setAttribute('aria-busy','true');
+    by('photo-progress').textContent='Checking the photograph and building depth on the Studio host…';
+  });
+  window.addEventListener('pageshow',()=>{
+    photoForm.removeAttribute('aria-busy');
+    by('photo-progress').textContent='Runs on this Studio host. Keep the page open for up to a minute.';
+  });
+}

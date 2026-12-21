@@ -1,3 +1,4 @@
+import { photoLibrary } from './splats/photo-store.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { rehearsalLibrary } from './cast/rehearsal-library.mjs';
 import { streetLibrary } from './street/library.mjs';
@@ -443,6 +444,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    photos:photoLibrary(db,write,project,saveVersion,pinVersion),
     keepCapture(projectId,info,file){
       if(file.kind!=='model'||!/^capture[.](?:splat|ply)$/u.test(file.filename))throw new StudioError('Choose a Gaussian capture.');
       return write(()=>{

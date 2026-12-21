@@ -1,3 +1,4 @@
+import { photoForm,photoPanel } from './photo-page.mjs';
 import { axes } from './align.mjs';
 import { surfaces } from './plan.mjs';
 
@@ -135,10 +136,10 @@ function soundDesk({take,notes,base,project,canFilm,movie,source},e){
 export function splatContent(view,e) {
   const {base,take,edit,project,source:{key,stamp,pin},versions,next,frame}=view;
   const hidden=(k,v)=>`<input type="hidden" name="${k}" value="${e(v)}">`;
-  return `<section class="gs-desk sp-desk" data-splats data-info="${e(JSON.stringify({base,key,stamp,edit,frame,plan:take?.plan}))}">
+  return `<section class="gs-desk sp-desk" data-splats data-info="${e(JSON.stringify({base,key,stamp,edit,frame,plan:take?.plan??view.photo?.recipe.plan}))}">
     <nav class="gs-row gs-crumb"><a href="/studio/projects/${project.id}">← ${e(project.title)}</a>
       ${versions.length?`<a href="#passes">Saved passes · ${versions.length}</a>`:`<a href="/studio/projects/${project.id}/scout">Location scout</a>`}</nav>
-    <header class="gs-head"><h1>Splat camera</h1>${choose(view,e)}</header>
+    <header class="gs-head"><h1>Splat camera</h1>${choose(view,e)}${photoForm(view,e)}</header>
     <div class="gs-work"><div class="gs-main">
       <section class="gs-view">
         <div class="gs-picture">
@@ -154,6 +155,7 @@ export function splatContent(view,e) {
         <p role="status" data-status>Loading the private capture…</p>
         ${!edit&&view.notes[0]?.decision==='approve'&&!view.movie?'<a href="#film" data-to-mix>Sound check ↓</a>':''}
       </section>
+      ${photoPanel(view,e)}
       <div class="gs-summary"><strong data-metrics></strong><p data-count></p><p data-caution class="gs-alert"></p></div>
       ${edit?`<form class="gs-save" data-save method="post" action="${base}">
         ${hidden('id',next)}${hidden('latest',versions[0]?.id??'')}${hidden('from',take?.id??'')}

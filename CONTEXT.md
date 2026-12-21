@@ -677,3 +677,7 @@ A private camera pass through a Gaussian capture. A stop fixes framing in metres
 ### Camera mix
 
 A private sound check for an approved Splat camera pass. Foot cues follow distance and surface. The score follows the camera stops. Changing the room or levels requires another audition. The creator decides whether the exact mix works with the picture. The Studio host keeps one movie per pass.
+
+### Photo splat
+
+A private projection of one image onto a layer of Gaussian ellipsoids. The source image, optional depth input, near-white preview and portable PLY keep one recipe together in a project. A camera opens at the original view. The shift gives the creator a way to inspect depth errors. Only independent evidence can confirm scale, hidden surfaces and walkable space.
