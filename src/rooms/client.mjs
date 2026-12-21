@@ -1,4 +1,5 @@
 import { connectSpaces } from './join-client.mjs';
+import { photoCheck } from '../survey/angle-client.mjs';
 import { plate } from '../survey/plate.mjs';
 import { screenings } from './film-client.mjs';
 import { delivery } from './kit-client.mjs';
@@ -29,6 +30,15 @@ const photoLayer=plate($,path,refresh);
 const showMovie=screenings($,path,enterTake,pause);
 const kit=delivery($,path,savePlan,()=>({plan,frames,saved,dirty,saving}),showMovie);
 const note=s=>{$('message').textContent=s;};
+const angles=photoCheck($,{
+  path,save:savePlan,pause,refresh,warn:note,restore:v=>replace(v,''),
+  state:()=>({mode,frame,plan,frames,saved,saving,dirty,standing:p=>clear(model,p.east,p.north)}),
+  see(at){
+    frame=at;index=frames[at].leg;$('backdrop').value='photo';
+    $('overlay').value='';lens=null;requested.delete('overlay');
+    switchMode('film');
+  }
+});
 const fail=e=>note(e?.message||'Review the plan and try again.');
 const rounded=v=>Number(v.toFixed(3));
 const heading=deg=>((deg%360)+360)%360;
@@ -48,7 +58,7 @@ function resetWorld(){
 function current(){
   if(mode!=='film')return actor;
   const camera=frames[frame]||plan.stops[0]||actor;
-  return $('eye').checked?{...camera,height:1.63,pitch:0}:camera;
+  return $('eye').checked?{...camera,height:1.63,pitch:0}:angles.pose(camera);
 }
 function renderMap(){
   map.draw({plan,id,dots,hover,tool,photo:sheetImage?.pin===plan.sheet?.pin?sheetImage?.bitmap:null});
@@ -77,6 +87,7 @@ function draw(){
     engine.draw(pose,w*ratio,h*ratio);
     photoLayer.draw(plan.anchor,pose,board.width,board.height);
     showPhoto(board.width,board.height);
+    angles.draw();
     const fullView=!$('plate').hidden&&$('backdrop').value==='photo';
     $('looks').classList.toggle('rm-image',fullView);
     $('pick').textContent=fullView?'Select Geometry to edit an object.':'Tap an object to edit it.';
@@ -125,6 +136,7 @@ function status(){
   $('revision').textContent=(saved?'v'+saved.revision:'Draft')+(dirty?' · Changed':'');
   $('undo').disabled=!past.length;$('redo').disabled=!future.length;
   photoLayer.sync(plan.anchor,saved);
+  angles.sync();
   kit();
   $('blocks').disabled=saving;
   $('blocks').textContent=dirty||!saved?'Save & open workshop':'Open workshop · v'+saved.revision;
@@ -210,6 +222,7 @@ function modes(){
   $('marks').replaceChildren(...chips);
 }
 function switchMode(value){
+  if(value!=='film')angles.stop();
   pause();keys.clear();mode=value;dots=[];tool='select';id=null;hover=null;
   modes();panel();refresh();note('');
 }
@@ -268,6 +281,7 @@ function panel(){
   }
 }
 $('eye').onchange=refresh;
+$('look-behind').onclick=()=>{keys.clear();actor.heading=heading(actor.heading+180);panel();refresh();note('Turned around in place.');};
 $('home').onclick=()=>{actor=start();id=null;panel();refresh();note('Back at your start.');};
 $('here').onclick=()=>change(n=>{n.start=actor;},'This is the new starting point.');
 $('add-camera').onclick=()=>{
@@ -303,7 +317,7 @@ async function enterTake(clip,at,active){
     if(before!==plan||saving||dirty)throw Error('Check your layout changes first.');
     if(!replace(record.plan,''))throw Error('Reopen the original layout.');
   }
-  $('eye').checked=false;$('overlay').value='';lens=null;requested.delete('overlay');
+  angles.stop();$('eye').checked=false;$('overlay').value='';lens=null;requested.delete('overlay');
   $('backdrop').value=clip.mode==='set'?'room':'photo';
   if(clip.mode==='set'){
     $('quality').value=clip.quality;$('sun').value=clip.time;$('coast').value=clip.coast?'sea':'flat';

@@ -923,3 +923,182 @@ test('a location film in a game keeps both sets of credits private and shows the
   assert.equal((await request(movie.media+'/preview')).status,200);
   assert.equal(review('handoff').version,1);
 });
+
+test('route photo check binds the saved survey and does not turn missing angles into measurements',async t=>{
+  const {api,p,film,store,place,base,request,send,cookie,record,dir,home}=await trainedFixture(t);
+  const plan={...(await import('../src/rooms/practice.mjs')).observatory(),anchor:ground(record)};
+  const first=api.rooms.save(p,place,'',JSON.stringify(plan));
+  const input={source:first.id,digest:first.sha256},url=base+'/'+place+'/layout/angles';
+  assert.equal((await send(url,input)).status,401);
+  assert.equal((await send(url,input,cookie,'https://other.invalid')).status,403);
+  assert.equal((await request(url,{...input,cameras:'[]'})).status,400);
+  assert.equal((await request(url,{...input,digest:'0'.repeat(64)})).status,409);
+  assert.equal((await request(url.replace(p,film),input)).status,404);
+  assert.equal((await request(url+'/'+first.id)).status,404);
+  assert.equal(store.angles.exists(p,first.id),false);
+  const r=await request(url,input);
+  assert.equal(r.status,200,r.ok?'':await r.text());
+  assert.match(r.headers.get('cache-control'),/no-store/);
+  const {result}=await r.json();
+  assert.deepEqual(Object.keys(result).sort(),['back','counts','film','metric','version']);
+  assert.deepEqual(result.counts,[record.report.poses.length]);
+  assert.ok(result.metric);
+  assert.equal(result.film.length,288);assert.equal(result.back.length,288);
+  for(const row of result.film.concat(result.back))assert.match(row,/^[-012]{108}$/);
+  assert.equal((await request(url.replace(place,'design')+'/'+first.id)).status,404);
+  assert.deepEqual((await (await request(url,input)).json()).result,result);
+  assert.throws(()=>store.angles.keep(p,place,first.id,first.sha256,{...result,back:['missing']}));
+  const less=api.rooms.save(p,place,first.id,JSON.stringify({...plan,anchor:{...plan.anchor,span:null}}));
+  assert.equal((await request(url,input)).status,409);
+  assert.equal((await (await request(url,{source:less.id,digest:less.sha256})).json()).result.metric,false);
+  assert.equal((await (await request(url+'/'+first.id)).json()).layout.id,first.id);
+  const backup=join(dir,'angles-copy'),dest=join(dir,'other-host');
+  await backupStudio(home,backup);await restoreStudioBackup(backup,dest);
+  const path=join(dest,'studio.sqlite');
+  const after=openStudio(path);
+  try{
+    assert.deepEqual(after.angles.open(p,first.id).result,result);
+    assert.throws(()=>after.angles.open(film,first.id));
+  }finally{after.close();}
+  const db=new DatabaseSync(path);
+  db.prepare("UPDATE layout_angle_check SET digest=? WHERE source=?").run('0'.repeat(64),first.id);
+  db.close();
+  const replaced=openStudio(path);
+  try{assert.throws(()=>replaced.angles.open(p,first.id),e=>e.status===409);}
+  finally{replaced.close();}
+});
+
+test('photo check in a paired layout shows the return at eye height and takes a first step from that frame',
+ {skip:!chrome,timeout:85000},async t=>{
+  const app=await pairedFixture(t),{page,fit,faults}=await display(t,app);
+  const {p,api,store,a,plan,place,where,origin,request,donor,key}=app;
+  const head=api.rooms.save(p,place,a.id,JSON.stringify(plan)),url=where+'/angles';
+  const q=k=>page.locator('[data-rooms] [data-'+k+']');
+  await page.goto(origin+where+'#capture');
+  await q('plate').waitFor();
+  await q('mode="film"').tap();
+  await q('angle-run').tap();await q('angle-panel').waitFor();await fit();
+  const result=store.angles.open(p,head.id).result;
+  assert.equal(result.counts.length,2);
+  assert.equal(result.film.length,144);
+  await q('look-back').tap();await q('angle-grid').waitFor();
+  assert.equal(await q('look-back').getAttribute('aria-pressed'),'true');
+  assert.ok(await q('eye').isDisabled());
+  await q('angle-ink').uncheck();await q('angle-grid').waitFor({state:'hidden'});
+  await q('angle-ink').check();
+  await q('seek').fill('70');
+  await page.waitForFunction(()=>document.querySelector('[data-angle-score]').textContent.startsWith('Frame 71 '));
+  const back=await q('position').textContent();
+  await q('look-film').tap();
+  await page.waitForFunction(before=>document.querySelector('[data-position]').textContent!==before,back);
+  const forward=await q('position').textContent();
+  await q('look-back').tap();
+  const download=page.waitForEvent('download');
+  await q('field-notes').tap();
+  const text=await readFile(await (await download).path(),'utf8');
+  assert.match(text,/Look back · Frame/);assert.match(text,/local north/);
+  for(const secret of [place,donor.capture,key,p,'Private entrance','Lobby',origin])assert.ok(!text.includes(secret));
+  await q('take').tap();
+  assert.match(await q('message').innerText(),/Walking from frame 71/);
+  assert.equal(await q('position').textContent(),back);
+  await q('look-behind').tap();
+  await page.waitForFunction(before=>document.querySelector('[data-position]').textContent===before,forward);
+  await q('mode="film"').tap();await q('angle-run').tap();
+  await q('angle-ask').tap();await page.waitForURL('**/canvas?studioWork=angles.*');
+  const draft=page.locator('[data-reference-crew]');
+  assert.match(await draft.getAttribute('data-reference-crew'),/^geospatial-mapping-specialist,/);
+  const question=await draft.getAttribute('data-question');
+  assert.match(question,/Looking back, frame/);
+  for(const secret of [place,donor.capture,key,p,'Private entrance','Lobby',origin,'heading','pitch','"forward"'])
+    assert.ok(!question.includes(secret),secret);
+  assert.equal(store.missions.list(p,5).length,0);
+  const newer=api.rooms.save(p,place,head.id,JSON.stringify({...plan,stops:[]}));
+  await page.locator('a[href="'+where+'#angles-'+head.id+'"]').first().click();
+  await q('angle-panel').waitFor();await fit();
+  assert.match(await q('message').textContent(),/earlier/);
+  assert.equal(await q('seek').getAttribute('max'),'143');
+  await q('undo').tap();
+  assert.ok(await q('angle-panel').isHidden());
+  assert.equal(api.rooms.latest(p,place).id,newer.id);
+  assert.equal((await request(url,{source:newer.id,digest:newer.sha256})).status,400);
+  const latest=api.rooms.save(p,place,newer.id,JSON.stringify(plan));
+  store.library.unpin(p,donor.capture);
+  assert.equal((await request(url,{source:latest.id,digest:latest.sha256})).status,409);
+  assert.equal(store.angles.exists(p,latest.id),false);
+  assert.deepEqual(faults,[]);
+});
+
+test('schema 148 upgrades and preserves a fitted doorway before the first angle check',async t=>{
+  const {p,api,place,a,plan,dir,home}=await pairedFixture(t);
+  const v=api.rooms.save(p,place,a.id,JSON.stringify(plan));
+  const archive=join(dir,'old-angles'),out=join(dir,'upgraded-angles');
+  await backupStudio(home,archive);await restoreStudioBackup(archive,out);
+  const file=join(out,'studio.sqlite'),db=new DatabaseSync(file);
+  db.exec('DROP TABLE layout_angle_check; PRAGMA user_version=148;');
+  db.close();
+  for(let i=0;i<2;i++){
+    const studio=openStudio(file);
+    try{
+      assert.deepEqual(studio.library.places.rooms.latest(p,place),v);
+      assert.equal(studio.angles.exists(p,v.id),false);
+    }finally{studio.close();}
+  }
+});
+
+test('a photo check waits for its own preview, refuses more queued work and rechecks a changed layout',async t=>{
+  const {folder,store,p,place,a,plan,api}=await pairedFixture(t);
+  const {createLayoutExporter}=await import('../src/rooms/export.mjs');
+  const files=createLibraryFiles({storageDirectory:folder});
+  let gate;
+  const exporter=createLayoutExporter({libraryFiles:{...files,async *archiveChunks(pin){
+    if(gate){
+      gate.open.resolve();
+      await gate.release.promise;
+    }
+    yield*files.archiveChunks(pin);
+  }}});
+  const head=api.rooms.save(p,place,a.id,JSON.stringify(plan));
+  const input={store,p,key:place,rooms:api.rooms,check(){},anchor:plan.anchor,fields:{source:head.id,digest:head.sha256},
+    response:{destroyed:false,writeHead(){},write(){},end(){}}};
+  for(const action of ['hold','revise']){
+    gate={open:Promise.withResolvers(),release:Promise.withResolvers()};
+    const preview=exporter.preview(input);
+    await gate.open.promise;
+    await assert.rejects(exporter.angles({...input,key:'design'}),/in use/);
+    const angles=exporter.angles(input);
+    const settled=Promise.allSettled([preview,angles]);
+    try{
+      await assert.rejects(exporter.angles(input),/in use/);
+      if(action==='revise')api.rooms.save(p,place,head.id,JSON.stringify({...plan,stops:[]}));
+    }finally{gate.release.resolve();}
+    const [one,two]=await settled;
+    assert.equal(one.status,'fulfilled');
+    if(action==='hold')assert.equal(two.value?.film.length,144,two.reason?.message);
+    else assert.equal(two.reason?.status,409);
+  }
+});
+
+test('leaving a pending photo check keeps the chosen mode and viewpoint',
+ {skip:!chrome,timeout:60000},async t=>{
+  const app=await pairedFixture(t),{page,fit,faults}=await display(t,app);
+  const {api,a,place,plan,where,origin,p}=app;
+  api.rooms.save(p,place,a.id,JSON.stringify(plan));
+  const q=k=>page.locator('[data-rooms] [data-'+k+']');
+  const ready=Promise.withResolvers(),next=Promise.withResolvers();
+  await page.route('**/layout/angles',async route=>{
+    const response=await route.fetch();
+    ready.resolve(response.status());
+    await next.promise;
+    await route.fulfill({response});
+  });
+  await page.goto(origin+where+'#capture');await q('plate').waitFor();
+  await q('mode="film"').tap();await q('angle-run').tap();
+  try{
+    assert.equal(await ready.promise,200);
+    await q('mode="walk"').tap();await q('look-behind').tap();
+  }finally{next.resolve();}
+  await page.waitForFunction(()=>!document.querySelector('[data-angle-run]').disabled);
+  assert.ok(await q('look-behind').isVisible());
+  assert.ok(await q('angle-panel').isHidden());
+  await fit();assert.deepEqual(faults,[]);
+});

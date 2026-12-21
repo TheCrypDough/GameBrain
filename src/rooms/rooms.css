@@ -153,3 +153,22 @@
 .rm .rm-frames button{font-variant-numeric:tabular-nums;min-width:46px}
 .rm [data-printing]{grid-template-columns:minmax(0,1fr) auto;align-items:center}
 .rm [data-printing] progress{width:100%;accent-color:var(--mint)}
+
+.rm .rm-view [data-angle-grid]{position:absolute;inset:0;pointer-events:none;height:100%}
+.rm [data-angles]{margin:.68rem 0;border-block:1px solid var(--line);padding:.7rem 0}
+.rm [data-angle-panel]{display:grid;gap:.56rem;margin-top:.6rem}
+.rm [data-angle-brief]{flex:1 1 11rem}
+.rm .rm-angle-lines{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.48rem}
+.rm .rm-angle-lines button{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.38rem;padding:.54rem .58rem}
+.rm .rm-angle-lines button span{color:inherit}
+.rm .rm-angle-lines button canvas{width:100%;height:20px;background:#0b1921;border-radius:3px}
+.rm [data-angle-score]{font-variant-numeric:tabular-nums;color:var(--text)}
+.rm [data-angle-panel] details p{margin-top:.45rem}
+.rm [data-angles] button{min-height:44px}
+.rm [data-pickups] button{font-size:.82rem;flex:1 1 8.8rem;text-align:left}
+.rm [data-angles] a{display:inline-flex;align-items:center;min-height:44px}
+@media(max-width:520px){
+  .rm .rm-angle-lines button{gap:.18rem}
+  .rm .rm-angle-lines button strong,.rm .rm-angle-lines button span{width:100%;text-align:left}
+  .rm [data-pickups] button{flex-basis:40%}
+}

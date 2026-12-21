@@ -31,6 +31,7 @@ import { scoutFilms,scoutFilmSchema } from './scout/films.mjs';
 import { splatFilms,splatFilmSchema } from './splats/films.mjs';
 import { reconstructionSchema } from './reconstruction/store.mjs';
 import { changeSchema } from './rooms/changes.mjs';
+import { angleBook,angleSchema } from './survey/angle-store.mjs';
 import { movieStore,movieSchema } from './rooms/film-store.mjs';
 import { blockStore,blockSchema } from './blocks/store.mjs';
 import { markSchema } from './rooms/mark-store.mjs';
@@ -314,7 +315,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 148;
+export const studioSchemaVersion = 149;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -499,6 +500,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       // Older layout readers would silently drop the second photo source.
       if (version <= 146) db.exec('PRAGMA user_version = 147;');
       if (version <= 147) db.exec(movieSchema);
+      if (version <= 148) db.exec(angleSchema);
     });
   } catch (error) {
     db.close();
@@ -1296,6 +1298,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     scoutFilms:scoutFilms(db,write,locations,library),
     blocks:blockStore(db,write,library),
     roomMovies:movieStore(db,write,library),
+    angles:angleBook(db,write,library.places.rooms),
     streetMovies:streetMovies(db,write,streets,storyboards,library),
     harbor:harborWorlds(db,write,project,insertRevision),
     pairIdea(projectId, { briefId, direction }) {

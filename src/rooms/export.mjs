@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { StudioError } from '../studio-fields.mjs';
 import { streamLibraryZip } from '../library-zip.mjs';
 import { blenderSceneWriter } from '../blender-scene.mjs';
+import { checkAngles } from '../survey/check.mjs';
 import { saveFilm } from './film-route.mjs';
 import { renderPair,sendPreview } from './pair-render.mjs';
 import { fit } from '../survey/frame.mjs';
@@ -67,23 +68,35 @@ function checkPins(pins,fresh){
 export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
   const writer=executable&&scratchRoot&&blenderSceneWriter(executable,script);
   let busy=false;
+  // A tap can request both the first preview and the coverage check.
+  // Share the same worker slot with one waiting companion on this layout.
+  async function turn(kind,p,key){
+    if(busy&&busy.p===p&&busy.key===key&&busy.kind!==kind&&!busy.waiting){
+      busy.waiting=true;
+      await busy.done.promise;
+    }
+    if(busy)throw new StudioError('A layout is in use. Try again in a moment.',409);
+    const done=Promise.withResolvers();
+    busy={p,key,kind,done};
+    return ()=>{busy=false;done.resolve();};
+  }
   async function preview({rooms,p,key,response,anchor,check}){
-    if(busy)throw new StudioError('A layout is in use. Try Photo model again in a moment.',409);
     const pair=rooms.pair(p,key,anchor);
     function recheck(){
       check();
       if(response.destroyed)throw changed();
       checkPins(pair.pins,rooms.pair(p,key,anchor).pins);
     }
-    busy=true;
+    const finish=await turn('preview',p,key);
     try{
+      recheck();
       const data=await renderPair(pair,libraryFiles,true,recheck);
       recheck();
       return sendPreview(response,data);
     }catch(e){
       if(e instanceof StudioError||response.headersSent||response.destroyed)throw e;
       throw failed();
-    }finally{busy=false;}
+    }finally{finish();}
   }
   async function native(documents,pin,recheck,raw){
     if(!writer)throw new StudioError('Configure Blender on this host, or download the engine kit alone.',409);
@@ -172,5 +185,13 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       throw failed();
     }finally{busy=false;}
   }
-  return {download,preview,canBlend:!!writer};
+  async function angles(request){
+    const finish=await turn('angles',request.p,request.key);
+    try{return await checkAngles(request,libraryFiles);}
+    catch(error){
+      if(error instanceof StudioError||request.response.destroyed)throw error;
+      throw new StudioError('The photo check could not finish. Check your model pins and the saved layout.',409);
+    }finally{finish();}
+  }
+  return {download,preview,angles,canBlend:!!writer};
 }

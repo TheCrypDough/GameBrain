@@ -123,6 +123,12 @@ test('phone without WebGL keeps a playable overhead view and gives a reason when
     await q('close').tap();
     await q('reset').tap();
     await page.waitForFunction(()=>Number(document.body.dataset.north)===-5);
+    const original=await q('bearing').evaluate(el=>el.style.transform);
+    await q('position').tap();
+    await page.waitForFunction(angle=>document.getElementById('bearing').style.transform!==angle,original);
+    assert.equal(await page.evaluate(()=>Number(document.body.dataset.north)),-5);
+    await q('position').tap();
+    await page.waitForFunction(angle=>document.getElementById('bearing').style.transform===angle,original);
     assert.deepEqual(faults,[]);
   });
 

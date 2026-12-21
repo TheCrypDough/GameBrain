@@ -4,6 +4,7 @@ import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
 import { beatReview } from './story-lab/review.mjs';
 import { harborReview } from './harbor/review.mjs';
+import { angleReview } from './survey/angle-review.mjs';
 import { movieReview } from './rooms/film-review.mjs';
 import { blockReview } from './blocks/review.mjs';
 import { steamReview } from './steam-review/crew.mjs';
@@ -26,6 +27,7 @@ export const creativeReviewSchema=`
 
 const types={
   walk:movieReview,
+  angles:angleReview,
   blocks:blockReview,
   steam:steamReview,
   layout:layoutReview,

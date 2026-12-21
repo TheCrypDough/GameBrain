@@ -1495,6 +1495,22 @@ Each Gaussian belongs to one side based on its centre. The Studio rotates the fo
 
 Schema 147 preserves earlier layouts and prevents older Studio versions from silently dropping a second reference. Make a full Studio backup before upgrading. Restore the matching backup to another folder for a rollback. A downloaded geometry file cannot recover the photo models.
 
+### Check both directions
+
+A beautiful approach can leave a blank wall behind the player. In a location with one or two fitted photo models and at least two camera marks, choose **Film → Check both directions**. If asked, save your edits to check that version. This uses the private models and their solved cameras. It does not run another training job.
+
+1. Compare **Film** with **Look back**. The first uses your shot. The second turns 180° at the same floor position with a level 72° lens at 1.63 m. Both use a 16∶9 frame. Switching views leaves the shot and any movie unchanged.
+2. A taller bar means more of the 108 sampled areas have at least two candidate angles. The figure above it is the average across the whole move. Below it are the counts for the current frame. Drag the film slider or choose a suggested frame. Check the named region with **Mark gaps in the view** on and off. A cross means no sample, a ring means no close angle and a dash means only one direction.
+3. Choose **Walk from here** to try the current view. In Walk, **Turn around** keeps your feet in place. In a newly exported walkthrough use **Turn** on the compass. The layout only checks standing room against the drawing.
+4. **Save shot list** makes a private text file with local positions and lens settings. **Draft a crew question** prepares a brief for Mapping, Camera, Level Design and Playability with counts, broad regions and frame numbers. It excludes names, positions, camera poses and images. Review the draft before sending. Its link reopens the exact version. If you have since changed the plan, that earlier layout opens as an undoable draft.
+5. Review the real picture first. Blank sky, glass, reflections, duplicate edges, bad camera matches and missing fine detail can fool the check. Only where permitted and safe, photograph the same detail from several positions, with overlap. Check a second measured distance. Keep the earlier set and compare both versions at the same frames.
+
+The check samples a near, visible point in each of 12 × 9 cells, using a finer depth grid. Each point needs evidence from its own model. A possible source camera has to see the point in frame, near the front surface of its approximate depth map (3% tolerance) and within 25° of the viewing ray. A second direction needs at least 3° of separation. This estimates photographic overlap. It cannot prove which photos contributed to a point or certify accuracy, appearance or access.
+
+In a synthetic rehearsal we trained two adjoining rooms, 48 views each, and compared the same 144-frame move. The original approach averaged 105 of 108 areas with two angles and zero on the return. Redistributing those 96 views gave 101.9 on the approach and 100.5 on the return. The entrance became visible behind the player. The thin rings ahead lost definition. Keep a detail shot for the film when the wider capture works better for walking.
+
+Schema 149 adds a private result for each checked layout revision. Make a full Studio backup before upgrading. For rollback, restore the matching earlier backup in a separate folder.
+
 ### Film a walk and review one frame
 
 Try this in **The Tide Room** or a [doorway match](#connect-two-spaces) in a game or film project. In the private tour use `npm run tour -- --media`. A regular host needs local Chromium, WebGL, FFmpeg and ffprobe with H.264 and AAC support.

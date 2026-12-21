@@ -745,3 +745,7 @@ A doorway match can optionally align two individually scaled, trained captures. 
 **Location film**
 
 A private movie made from one saved layout’s camera marks at 24 frames per second. The picture uses the set or a separately authorised photo appearance. The movie pins a Library version, a picture and sound choice, credits and a render receipt. A frame review binds its exact movie, zero-based frame and topic. Creators see one-based numbers. A question can use measurements from that revision without attaching the film. Opening an older view restores the layout as a draft. Taking control checks standing clearance.
+
+**Photo coverage check**
+
+A private estimate of camera overlap along a saved location shot and in the opposite direction at standing height. Each sampled area uses only the registered cameras from its own model. The crew can review counts and frame numbers without receiving images or positions. A private shot list includes layout coordinates. The check does not certify picture quality, scale or real-world access.
