@@ -1410,6 +1410,17 @@ For a real location, open **Draw a layout & walk through** from a saved place. T
 
 This editor works on one level. Its outdoor set, light, quality and photo overlay are temporary viewing choices. WebGL 2 powers the 3D view. Above 64 furnishings the preview simplifies furniture. The plan, marks and revisions still work without a GPU preview. Run `node --test test/room.test.mjs test/room-studio.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` for the drawing, saved version, mobile browser, 3D walk, shot and geometry checks.
 
+### Compare one width change
+
+Open [The Tide Room](#layout-and-walk) in a game or film. In **Plan**, select the centre of the outside door. The inspector shows **Door · o1**. Try **20% wider** below the regular dimensions. You can also enter **10 cm narrower** or **1.8 m**. This is a small local width calculator. Apply any other inspector edits before making a comparison.
+
+- **Save plan & compare** saves the applied source and opens a private proposal. **Compare widths** works from an already saved source. Neither changes its width. Choose a view facing the object, the walk start or your current walking angle. The request text stays on the device. The host stores the width, selected ID and viewing choices against the saved revision.
+- Slide between the two views. Choose **Plan** to see the opening from above. Try **Highlight** or scrub a film frame. The sample door changes from 2 m to 2.4 m. The original, changed and restored versions retain the same camera marks. The checks apply to the local simulation. Verify the imported result separately in each engine.
+- **Prepare a crew question** opens Live Canvas. Choose to draft a note or, with a configured planning workspace, ask Level Design, Unreal, Blender Camera and Performance QA. The suggested text gives them the object category, widths, view settings and checks. It leaves out the address, photos, floor plan, source note and item ID. Read your draft and the workspace settings before sending. Each reply is advice. You can test a suggested width in the inspector.
+- A new route problem or contact with a previously clear adjacent solid can block the proposal. Review the results and choose **Keep** to create a revision or **Dismiss proposal** to leave the current plan in place. **Restore** adds the original as another revision while the changed revision is still current. Dismissing or restoring preserves the comparison. The latest 60 appear under **Compare one change**.
+
+The saved numbers, source and decision survive restart. Each view is rendered locally when opened. An author who changes a measured reference has made a design decision. Check that dimension against independent evidence before treating it as measured. Run `node --test test/room-change.test.mjs test/room-studio.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` for the local command, sibling comparison, crew selection, held mission link and revision checks.
+
 ### Splat camera
 
 Open **Content Studio → Splat camera** from a game or a movie. **The Orrery** is a self-contained practice capture. Press **Preview silent pass**. Notice how the nearest planets move across the star. Turn off **Draft** to inspect the same points at 960 × 540. WebGL 2 is required to inspect the picture. If only the map works, save the pass and open it on another Studio device.

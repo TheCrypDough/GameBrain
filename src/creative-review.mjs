@@ -4,6 +4,7 @@ import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
 import { beatReview } from './story-lab/review.mjs';
 import { harborReview } from './harbor/review.mjs';
+import { layoutReview } from './rooms/review.mjs';
 import { sheetReview } from './frames/review.mjs';
 
 // A private discussion keeps the source version that the creator actually
@@ -21,6 +22,7 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  layout:layoutReview,
   splat:{
     label:'Splat camera',
     reference:'SELECT version FROM splat_walk WHERE project_id=? AND id=?',

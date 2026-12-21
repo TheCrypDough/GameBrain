@@ -11,6 +11,7 @@
 .rm button {cursor:pointer;background:#20383f;font-weight:600;letter-spacing:-.01em;box-shadow:none;transition:background .16s ease;}
 .rm button:enabled:hover {background:#2e4b53;border-color:var(--mint);color:white;}
 .rm button:disabled {opacity:.52;cursor:default;}
+.rm button[aria-pressed] {transition:none;}
 .rm button[aria-pressed=true],.rm button.rm-main {border-color:var(--mint);background:var(--mint);color:#122c2c;}
 .rm button[aria-pressed=true]:hover,.rm button.rm-main:hover {background:#d1f6d4;color:#0a2b21;}
 .rm button.rm-remove,.rm .rm-trouble,.rm li {color:#ffbe9c;}
@@ -94,3 +95,11 @@
   .rm-view:has([data-only=walk]:not([hidden])) canvas[data-world] {aspect-ratio:6/5;}
 }
 @media (prefers-reduced-motion:reduce) {.rm button {transition:none;}}
+
+.rm .rm-verdict,.rm .rm-propose {display:grid;gap:.68rem;}
+.rm .rm-propose {border-top:1px solid var(--line);padding-top:.85rem;}
+.rm .rm-propose output {color:var(--gold);}
+.rm [data-diff] {aspect-ratio:16/9;}
+.rm .rm-inline input[type=checkbox] {flex:none;}
+.rm .rm-history a {padding:.56rem 0;}
+.rm [data-tests] summary {color:var(--gold);}

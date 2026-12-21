@@ -1,14 +1,42 @@
 import { StudioError } from '../studio-fields.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(${uid}))?$`);
+export const roomRoute=new RegExp(`^/studio/projects/(${uid})/places/(design|${uid})/layout(?:/(change|${uid})(?:/(${uid})(?:/(keep|reject|revert))?)?)?$`);
 
-export async function serveRoom([,p,key,id],{store,formData,request,response,check,page,render}){
+export async function serveRoom([,p,key,id,changeId,action],{store,formData,request,response,check,page,redirect,render,renderComparison}){
   const project=store.project(p),rooms=store.library.places.rooms;
   const base='/studio/projects/'+p+'/places';
   const site=rooms.scope(p,key),path=base+'/'+key+'/layout';
   function data(value,status=200){
     response.writeHead(status,{'Content-Type':'application/json; charset=utf-8'}).end(JSON.stringify(value));
+  }
+  if(changeId&&id!=='change')throw new StudioError('Choose a saved layout.',404);
+  const secure=()=>response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+    "; script-src 'self'; img-src 'self'; connect-src 'self'; style-src-attr 'none'");
+  if(id==='change'){
+    if(request.method==='POST'&&!changeId){
+      try{
+        const {source,job}=await formData(request,8192,['source','job']);
+        check();
+        const created=rooms.changes.propose(p,key,source,JSON.parse(job));
+        return data({url:path+'/change/'+created});
+      }catch(e){
+        if(e instanceof SyntaxError)return data({error:'Choose one width change.'},400);
+        if(!(e instanceof StudioError))throw e;
+        return data({error:e.message},e.status);
+      }
+    }
+    const url=path+'/change/'+changeId;
+    if(request.method==='POST'&&changeId&&action){
+      const fields=await formData(request,1024,[],['checked']);
+      check();
+      rooms.changes.decide(p,key,changeId,action,fields.checked==='yes');
+      return redirect(response,url);
+    }
+    if(request.method!=='GET'||!changeId||action)throw new StudioError('Open a saved comparison.',405);
+    const trial=rooms.changes.open(p,changeId,key);
+    secure();
+    return page(response,renderComparison({project,trial,path:url,base:path}));
   }
   if(request.method==='POST'&&!id){
     try{
@@ -24,8 +52,7 @@ export async function serveRoom([,p,key,id],{store,formData,request,response,che
   if(id)return data(rooms.latest(p,key,id));
   const pictures=rooms.sources(p,key).map(v=>({pin:v.version,role:v.role,title:v.note||v.title,
     url:'/studio/library/assets/'+v.asset_id+'/versions/'+v.version+'/preview'}));
-  response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-    "; script-src 'self'; img-src 'self'; connect-src 'self'; style-src-attr 'none'");
-  return page(response,render({site,project,path,back:site?base+'/'+key:base,
+  secure();
+  return page(response,render({site,project,path,back:site?base+'/'+key:base,changes:rooms.changes.history(p,key),
     state:{pictures,version:rooms.latest(p,key),history:rooms.history(p,key),practice:!site}}));
 }

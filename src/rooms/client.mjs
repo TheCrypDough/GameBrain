@@ -4,7 +4,8 @@ import { compile,follow,inspection,walk,clear } from './navigation.mjs';
 import { observatory } from './practice.mjs';
 import { world } from './world.mjs';
 import { pick,mapView } from './map.mjs';
-import { button,node,numeric,inspector,cameraControls } from './controls.mjs';
+import { requestWidth } from './correction.mjs';
+import { button,node,numeric,inspector,cameraControls,proposal } from './controls.mjs';
 
 const root=document.querySelector('[data-rooms]');
 const $=s=>root.querySelector('[data-'+s+']');
@@ -211,12 +212,14 @@ function panel(){
   const match=findItem(plan,id);
   if(match&&mode!=='film'){
     view.append(button('Done',()=>{id=null;panel();refresh();}));
-    return inspector(view,match,{
+    inspector(view,match,{
       onSelect:newId=>{id=newId;panel();refresh();},
       onMove:()=>{const old=id;switchMode('plan');id=old;resetTool('move');},
       onApply:patch=>change(next=>{Object.assign(findItem(next,id).item,patch);},'Updated '+id+'. Undo restores the previous shape.'),
       onRemove:()=>change(next=>{remove(next,id);},'Removed '+id+'. Undo to restore it.'),
     });
+    proposal(view,match,{saved:!!saved&&!dirty,walk:mode==='walk',propose,parse:requestWidth});
+    return;
   }
   if(mode==='film'){
     if(!plan.stops.length){
@@ -459,7 +462,21 @@ function revisions(items){
     }catch(e){fail(e);}
   })));
 }
-$('save').onclick=async()=>{
+async function propose(values){
+  const local=plan;
+  const job={...values,camera:{...actor},coast:$('coast').value==='sea',time:$('sun').value,quality:$('quality').value};
+  if(saving)throw new Error('Let the current save finish.');
+  if((!saved||dirty)&&!await savePlan())throw new Error('Save your latest plan first.');
+  if(local!==plan||dirty||!saved)throw new Error('The layout changed. Select your object again.');
+  const res=await fetch(path+'/change',{method:'POST',body:new URLSearchParams({source:saved.id,job:JSON.stringify(job)})});
+  if(!res.headers.get('content-type')?.includes('application/json'))throw new Error('Check your sign-in and try again.');
+  const data=await res.json();
+  if(!res.ok)throw new Error(data.error||'Check the width.');
+  if(local!==plan||dirty)throw new Error('The plan changed. Reopen the earlier proposal from Compare one change.');
+  location.assign(data.url);
+}
+$('save').onclick=savePlan;
+async function savePlan(){
   if(saving)return;
   saving=true;status();note('Saving the private plan…');
   try{
@@ -470,9 +487,13 @@ $('save').onclick=async()=>{
     if(!res.ok)throw new Error(json.error||'Plan could not be saved.');
     saved=json.version;revisions(json.history);
     note('Saved v'+saved.revision+'.'+(record!==JSON.stringify(plan)?' Newer changes remain on screen.':''));
-  }catch(e){fail(e);}
-  finally{saving=false;status();}
-};
+    return true;
+  }catch(e){fail(e);return false;}
+  finally{
+    saving=false;status();
+    if($('stage-width'))$('stage-width').textContent=saved&&!dirty?'Compare widths':'Save plan & compare';
+  }
+}
 function example(){
   replace(observatory(),'An imagined coastal studio. Try walking through the central doors.');
   $('coast').value='sea';switchMode('walk');
