@@ -274,3 +274,206 @@ test('schema 153 upgrades and a stopped restore retain the chosen title, mark an
     assert.equal(digest(await readFile(join(rollback,'library',file.id))),file.sha256);
   }finally{previous.close();}
 });
+
+import {encodePng} from '../src/png.mjs';
+const second=encodePng(48,32,Buffer.from(Array.from({length:32*145},(_,i)=>i%145===0?0:142)));
+const encoded=bytes=>digest(bytes.toString('base64'));
+const packageNote=(variant='A',id='fb_a')=>({id,variant,text:'Keep the bear on the chair.',category:'subject',resolved:false,
+  marks:[{kind:'point',points:[{x:.55,y:.25}],color:'#ffc244'}]});
+const imported=(index=1)=>[{index,label:'A',digest:encoded(second),notes:[packageNote()]}];
+const paired=files=>({...plan(files[0]),cards:[option(files[0],'Do not show this title'),option(files[1],'Who was here?')]});
+
+test('a saved review stays private, resists a stale overwrite and a repeated import preserves completed work',async t=>{
+  const {s,p,other,files,dir,path,send}=await host(t,'film',[png,second]);
+  const pick=s.coverTrials.save(p,paired(files)),uri=path+'/'+pick.id+'/feedback';
+  const post=(groups,parent=null,mode='import')=>({data:JSON.stringify({mode,parent,groups})});
+  const data=post(imported());
+  assert.equal((await send(uri)).status,200);
+  assert.notEqual((await send(uri,undefined,false)).status,200);
+  assert.notEqual((await send(uri,data,false)).status,201);
+  assert.notEqual((await send(uri,data,true,'https://unrelated.example')).status,201);
+  assert.equal((await send(uri.replace(p,other),data)).status,404);
+  assert.equal((await send(uri,post(imported(0)))).status,400);
+  const bare=imported();bare[0].digest=files[1].sha256;
+  assert.equal((await send(uri,post(bare))).status,400);
+  const saved=await send(uri,data);
+  assert.equal(saved.status,201);
+  const {id}=await saved.json(),book=s.coverTrials.feedback,original=book.open(p,id);
+  assert.equal(original.groups[0].index,1);
+  assert.equal(original.groups[0].notes[0].resolved,false);
+  assert.doesNotMatch(JSON.stringify(original.groups),/fb_a|private-mock/);
+  assert.equal((await send(uri+'/'+id)).status,200);
+  const otherPick=s.coverTrials.save(p,paired(files));
+  assert.equal((await send(path+'/'+otherPick.id+'/feedback/'+id)).status,404);
+  assert.equal((await send(uri+'/'+id,data)).status,405);
+  const done=structuredClone(original.groups);done[0].notes[0].resolved=true;
+  const altered=structuredClone(done);altered[0].notes[0].text='Changed elsewhere';
+  assert.equal((await send(uri,post(altered,id,'progress'))).status,409);
+  const next=await send(uri,post(done,id,'progress'));
+  assert.equal(next.status,201);
+  const nextId=(await next.json()).id;
+  assert.notEqual(nextId,id);
+  assert.equal(book.open(p,nextId).groups[0].notes[0].resolved,true);
+  assert.equal(book.open(p,id).groups[0].notes[0].resolved,false);
+  assert.equal((await send(uri,post(original.groups,id,'progress'))).status,409);
+  assert.equal((await (await send(uri,post(imported(),nextId))).json()).id,nextId);
+  assert.equal(book.list(p,pick.id).length,2);
+  assert.deepEqual(s.coverTrials.open(p,pick.id),pick);
+  const work=studioWorkReview(s,p,'feedback.'+nextId);
+  assert.equal(work.link,'/content/covers/'+pick.id+'/feedback/'+nextId);
+  assert.match(work.question,/Concept Artist/);
+  assert.doesNotMatch(JSON.stringify(work),/Do not show|bear|Who was|flare|fb_a|private-mock/);
+  assert.equal((await send('/studio/projects/'+p+'/canvas?studioWork=feedback.'+nextId)).status,200);
+  await writeFile(join(dir,files[1].id),'damaged');
+  assert.equal((await send(uri+'/'+id)).status,409);
+  assert.equal((await send(uri,post(done,nextId,'progress'))).status,409);
+  s.library.unpin(p,files[0].id);
+  assert.throws(()=>book.open(p,id),{status:409});
+});
+
+const reviewWith=(images,notes)=>({tool:'vibe-package',format:'vibe-note',version:1,
+  media:{kind:'image',label:'A'},images,notes,activeTitle:'Private claim',permanentRules:[{rule:'Do not share'}]});
+const upload=(el,review)=>el('file').setInputFiles({name:'private.json',mimeType:'application/json',
+  buffer:Buffer.from(JSON.stringify(review))});
+
+test('cover review follows the shuffled picture, keeps only selected notes and returns only checked corrections',
+  {skip:!browser,timeout:45000},async t=>{
+  const ctx=await host(t,'film',[png,second]);
+  const pick=ctx.s.coverTrials.save(ctx.p,paired(ctx.files));
+  const base=ctx.path+'/'+pick.id;
+  const {ui,el:cover,errors}=await viewer(t,ctx,base);
+  await cover('feedback').tap();
+  await ui.waitForURL(u=>u.pathname===base+'/feedback');
+  const el=k=>ui.locator('[data-cf-'+k+']');
+  const data=reviewWith([{id:'v1',label:'A',digest:encoded(second)},{id:'v2',label:'B',digest:encoded(png)}],[
+    {...packageNote(),promoteToRule:true,author:'Private name',text:'<img src="https://outside.invalid"> Move left.'},
+    packageNote('B','fb_b'),packageNote('C','fb_unknown')]);
+  await upload(el,data);
+  await el('desk').waitFor();
+  assert.match(await el('status').textContent(),/1 held back/);
+  assert.match(await el('title').textContent(),/Their A → Your B/);
+  assert.match(await el('caption').textContent(),/Who was here/);
+  assert.equal(await el('text').locator('img').count(),0);
+  assert.match(await el('text').textContent(),/Move left/);
+  await el('mark').waitFor();
+  assert.ok((await el('image').getAttribute('src')).includes(ctx.files[1].id));
+  await el('toggle').tap();
+  assert.equal(await el('mark').isHidden(),true);
+  await el('toggle').tap();
+  assert.equal(await el('save').isDisabled(),true);
+  await el('include').check();
+  await el('next').tap();
+  assert.match(await el('title').textContent(),/Their B → Your A/);
+  assert.equal(await el('include').isChecked(),false);
+  await el('save').tap();
+  await ui.waitForURL(u=>u.pathname.startsWith(base+'/feedback/'));
+  const first=ui.url();
+  await el('resolve').waitFor();
+  assert.equal(await el('note').locator('option').count(),1);
+  assert.equal(await el('include').isChecked(),false);
+  assert.doesNotMatch(await ui.locator('body').innerText(),/Private name|Private claim|Do not share|Keep the bear/);
+  await el('resolve').tap();
+  await el('save').tap();
+  await ui.waitForURL(u=>u.href!==first);
+  await el('resolve').waitFor();
+  assert.equal(await el('resolve').innerText(),'Reopen');
+  await el('include').check();
+  await el('exchange').locator('summary').tap();
+  assert.match(await el('exchange').innerText(),/replaces its feedback list/);
+  const [download]=await Promise.all([ui.waitForEvent('download'),el('download').tap()]);
+  const output=JSON.parse(await readFile(await download.path(),'utf8'));
+  assert.equal(output.notes.length,1);
+  assert.equal(output.notes[0].variant,'A');
+  assert.equal(output.notes[0].resolved,true);
+  assert.equal(output.notes[0].marks[0].kind,'point');
+  assert.equal(output.gamebrain.images[0].digest,encoded(second));
+  assert.doesNotMatch(JSON.stringify(output),/Private|fb_a|var_|promoteToRule|bear|Do not share|Who was|rules/);
+  await ui.goto(first);
+  await el('desk').waitFor();
+  assert.equal(await el('resolve').count(),0);
+  assert.match(await el('topic').textContent(),/Open/);
+  await el('crew').click();
+  await ui.getByText('Open these cover notes',{exact:true}).waitFor();
+  assert.doesNotMatch(await ui.locator('body').innerText(),/Move left|Private claim|Who was here/);
+  assert.deepEqual(errors,[]);
+});
+
+test('same picture with two titles stays unresolved until the creator chooses the intended option',
+  {skip:!browser,timeout:35000},async t=>{
+  const ctx=await host(t,'game');
+  const pick=ctx.s.coverTrials.save(ctx.p,plan(ctx.files[0]));
+  const {ui,errors}=await viewer(t,ctx,ctx.path+'/'+pick.id+'/feedback');
+  const el=k=>ui.locator('[data-cf-'+k+']');
+  await upload(el,reviewWith([{id:'src',label:'A',digest:encoded(second)}],[packageNote()]));
+  await ui.getByText(/No matching notes/).waitFor();
+  assert.ok(await el('desk').isHidden());
+  const data=reviewWith([{id:'src',label:'A',digest:encoded(png)}],[packageNote()]);
+  await upload(el,data);await el('target').waitFor();
+  assert.ok(await el('include').isDisabled());
+  assert.ok(await el('all').isDisabled());
+  assert.ok(await el('save').isDisabled());
+  await el('target').selectOption('0');
+  await el('all').tap();
+  await el('target').selectOption('1');
+  assert.equal(await el('include').isChecked(),false);
+  assert.match(await el('caption').textContent(),/One minute to go/);
+  await el('include').check();
+  await el('save').tap();
+  await ui.waitForURL(u=>u.pathname.includes('/feedback/'));
+  await el('resolve').waitFor();
+  assert.match(await el('title').innerText(),/Your B/);
+  assert.match(await el('caption').textContent(),/One minute to go/);
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),375);
+  assert.deepEqual(errors,[]);
+});
+
+test('a stopped schema 155 upgrade and rollback retain the chosen artwork and separate review history',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-feedback-restore-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const input=join(root,'source'),db=join(input,'studio.sqlite');
+  await mkdir(join(input,'library'),{recursive:true});
+  const before=openStudio(db),p=project(before,'game'),image=pin(before,p,'A small light',second);
+  const pick=before.coverTrials.save(p,plan(image));
+  await writeFile(join(input,'library',image.id),second);
+  before.close();
+  const old=new DatabaseSync(db);
+  old.exec('DROP TABLE cover_feedback; PRAGMA user_version=155;');old.close();
+  const backup=join(root,'before'),archive=join(root,'after'),output=join(root,'restored');
+  assert.equal((await backupStudio(input,backup)).schema,155);
+  const studio=openStudio(db),book=studio.coverTrials.feedback;
+  const fingerprints=[encoded(second),encoded(second)];
+  let first,last;
+  try{
+    first=book.save(p,pick.id,fingerprints,{mode:'import',parent:null,groups:imported()});
+    const edits=structuredClone(first.groups);edits[0].notes[0].resolved=true;
+    last=book.save(p,pick.id,fingerprints,{mode:'progress',parent:first.id,groups:edits});
+    const subject='feedback.'+last.id;
+    const post={id:randomUUID(),brief:'Ask which part to test.'};
+    assert.equal(studio.postBrief(p,post,undefined,undefined,{studioWork:subject}),post.id);
+  }finally{studio.close();}
+  assert.equal((await backupStudio(input,archive)).schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,output);
+  const copy=join(output,'studio.sqlite'),fresh=openStudio(copy);
+  try{
+    assert.deepEqual(fresh.coverTrials.open(p,pick.id),pick);
+    assert.deepEqual(fresh.coverTrials.feedback.open(p,first.id,fingerprints),first);
+    assert.deepEqual(fresh.coverTrials.feedback.open(p,last.id,fingerprints),last);
+    assert.equal(digest(await readFile(join(output,'library',image.id))),image.sha256);
+  }finally{fresh.close();}
+  const bad=new DatabaseSync(copy);
+  bad.prepare("UPDATE cover_feedback SET record=json_set(record,'$[0].index',0) WHERE id=?").run(last.id);
+  bad.close();
+  const reopened=openStudio(copy);
+  try{
+    assert.throws(()=>reopened.coverTrials.feedback.open(p,last.id),{status:409});
+    assert.deepEqual(reopened.coverTrials.feedback.open(p,first.id),first);
+  }finally{reopened.close();}
+  const prior=join(root,'rollback');
+  await restoreStudioBackup(backup,prior);
+  const original=new DatabaseSync(join(prior,'studio.sqlite'),{readOnly:true});
+  try{
+    assert.equal(original.prepare('PRAGMA user_version').get().user_version,155);
+    assert.equal(original.prepare('SELECT id FROM cover_trial').get().id,pick.id);
+    assert.equal(digest(await readFile(join(prior,'library',image.id))),image.sha256);
+  }finally{original.close();}
+});

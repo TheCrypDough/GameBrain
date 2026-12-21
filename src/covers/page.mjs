@@ -52,6 +52,7 @@ export function coverTrialContent({project,trial,from,images,history,next},e){
           <div class="ct-bar">
             ${from?`<a data-ct-frame href="${root}/content/frame-notes/${from.movie}?cover=${trial.id}">Watch frame ${from.frame} in context</a>`:''}
             <a data-ct-review href="${root}/art-direction/${selected.version}">Review the chosen artwork →</a>
+            <a data-ct-feedback href="${path}/${trial.id}/feedback">Review cover notes</a>
             <a data-ct-crew href="${root}/canvas?studioWork=covers.${trial.id}">Draft a crew question</a>
             <button type="button" class="quiet" data-ct-sheet>Download comparison</button>
             <button type="button" class="quiet" data-ct-again>Try a variation</button>

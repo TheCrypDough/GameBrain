@@ -25,6 +25,7 @@ import { shotRoles } from './shot-direction.mjs';
 import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
 import { shotContent } from './shot-review/page.mjs';
+import {coverFeedbackContent} from './covers/feedback-page.mjs';
 import {coverTrialContent} from './covers/page.mjs';
 import { frameNoteContent } from './frame-notes/page.mjs';
 import { editPage } from './edits/page.mjs';
@@ -1140,6 +1141,9 @@ export function sourceShotPage(view) {
   return layout('Shot review',shotContent(view,e),'studio');
 }
 
+export function coverFeedbackPage(view){
+  return layout('Cover feedback',coverFeedbackContent(view,e),'studio');
+}
 export function coverTrialsPage(view){
   return layout('Compare covers',coverTrialContent(view,e),'studio');
 }

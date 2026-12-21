@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {feedbackBook} from './feedback-store.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {canInspectLibraryImage} from '../library-files.mjs';
 import {formats,neat,validChoices} from './model.mjs';
@@ -55,7 +56,7 @@ export function coverTrials(db,write,art){
     check(data.id===id,missing,409);
     return {...data,version:row.version};
   }
-  return {open,files,options(p){
+  return {open,files,feedback:feedbackBook(db,write,open),options(p){
     return db.prepare(`SELECT v.id,v.asset_id,v.sha256,v.preview,v.size,v.label,a.title
       FROM project_library_version p JOIN library_version v ON v.id=p.version_id
       JOIN library_asset a ON a.id=v.asset_id WHERE p.project_id=? AND a.kind='image'

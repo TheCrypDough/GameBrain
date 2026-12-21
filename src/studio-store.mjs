@@ -34,6 +34,7 @@ import { changeSchema } from './rooms/changes.mjs';
 import { viewCheckBook,viewCheckSchema } from './reconstruction/view-store.mjs';
 import { spanBook,spanSchema } from './survey/span-store.mjs';
 import { angleBook,angleSchema } from './survey/angle-store.mjs';
+import {feedbackSchema} from './covers/feedback-store.mjs';
 import {coverTrialSchema,coverTrials} from './covers/store.mjs';
 import {stillSchema} from './frame-notes/stills.mjs';
 import { frameNotebook,frameNoteSchema } from './frame-notes/store.mjs';
@@ -320,7 +321,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 155;
+export const studioSchemaVersion = 156;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -513,6 +514,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 152) db.exec(frameNoteSchema);
       if (version <= 153) db.exec(coverTrialSchema);
       if (version <= 154) db.exec(stillSchema);
+      if (version <= 155) db.exec(feedbackSchema);
     });
   } catch (error) {
     db.close();

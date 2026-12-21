@@ -2888,6 +2888,19 @@ From **Content Studio**, **Art Direction** or an unreleased listing, choose **Co
 3. The saved test retains the original order shown during the choice, crop format, title proposals, subject points and exact Library versions. Re-pin those versions to reopen it. **Try a variation** keeps the saved result. The comparison PNG includes all cropped images, two-line titles and the pick. Private reasons and filenames stay out.
 4. **Review the chosen artwork** opens the original in Art Direction. Approve and describe a cover separately on the intended release. **Draft a crew question** asks Audience Research, Store Copy and Concept Art how to test a first impression. It uses the layout, counts, choice letter and whether images vary. The draft leaves out pictures, file names, proposed titles and your notes.
 
+#### Review cover notes
+
+In a saved comparison choose **Review cover notes**. Keep your Vibe Package project and original image files. Load the exported Vibe Note v1 review JSON. It stays in your browser until you choose what to keep.
+
+1. **Check the picture.** The reviewer’s A may now be your B. Studio checks the image fingerprint against the exact pinned files. When the same picture has multiple titles, choose which one the reviewer meant. Reassigning a letter clears its selection. A filename, position or similar title cannot identify a picture.
+2. **Inspect the full picture.** Read the note and toggle **Hide mark**. Option letters refer to complete originals even when the comparison shows a crop. Select the comments worth keeping. **Keep selected notes** stores a private version. A repeated selection reopens the existing review with its saved progress.
+3. **Track the changes.** Mark a correction done or reopen it on the latest review. **Save progress** preserves the earlier copy. **Draft a crew question** offers counts, open topics and the format to Concept Art, Store Copy and Audience Research. Review the draft before sending. It omits commentary, marks, artwork, titles and the winner.
+4. **Return a copy.** On a saved review, select the notes to download. The JSON uses original letters, image fingerprints, text, marks and current statuses. Check the text yourself before sharing. Session settings, source names, pictures, rule promotions, authors and scores stay out.
+
+**Protect the receiving review.** The tested [Vibe Package importer](https://github.com/paytonbilodeau/vibe-package/blob/8b2a2d88e74a354b8f5f70928b220d1ab8a6c73e/artifacts/vibe-package/VibePackage.jsx#L2128-L2132) replaces the current feedback list on a notes-only import. Back up the review first. Work in a copy with the original images in the original letter order. A text-only comment may display a center pin. Verify the letter and mark before keeping the result there.
+
+The reader takes image reviews up to 12 MiB with up to four source images and 200 notes. It supports a point, arrow, rectangle, circle or pen stroke of up to 1,024 points per comment. Missing fingerprints, conflicting IDs, unsupported drawings and unknown anchors stay out. Select a smaller set if the saved corrections exceed 1 MiB. This exchange has no Director placement or frame number.
+
 ### Discover cover art
 
 The private listing preview can select an approved, pinned Library image up to 4 MiB and save a description for assistive technology. Studio verifies the artwork before publication and locks the exact cover to that revision. The public page, catalog, share metadata, release JSON and private press kit use that version. [Open Graph image metadata](https://ogp.me/#structured)
