@@ -10,23 +10,27 @@ const stamp=s=>`<input type="hidden" name="stamp" value="${s.stamp}">`;
 const frames=edit=>`${edit.length} frames · ${(edit.length/edit.plan.fps).toFixed(2)} s`;
 
 function preference(view,base,e) {
-  const {previous,saved,decisions,next}=view;
+  const {previous,saved,decisions,next,cue}=view;
   if(!previous)return '';
   const windows=changedRanges(previous.edit,saved.edit);
-  const paths=windows.map(({from,to,kind})=>[from+'-'+to,kind+' · '+from+'–'+to]);
+  const paths=windows.map(({from,to,kind})=>[from+'-'+to,kind+' · '+(from===to-1?from:from+'–'+(to-1))]);
   return `<div id="preference">
     <p>Compare with <a href="${base}/${previous.id}#print">${e(previous.title)} · v${previous.version}</a>.</p>
     ${!windows.length?'<p>No changes in picture or sound settings on the source clock.</p>':
     previous.output?.pinned&&saved.output?.pinned?`<form action="${base}/${saved.id}/decide" method="post">
       <input type="hidden" name="id" value="${next}">
       <input type="hidden" name="previous" value="${previous.stamp}">${stamp(saved)}
-      ${choose('window','Changed source range',paths,paths[0][0],e)}
+      ${choose('window','Changed source range',paths,cue?.range??paths[0][0],e)}
+      <label>Source frame (optional)<input type="text" inputmode="numeric" name="cue" maxlength="6" value="${cue?.frame??''}" placeholder="Range start"></label>
       ${choose('choice','My preference',[['retry','Try again'],['A','A · Earlier'],['B','B · Current']],'retry',e)}
       <label>What changed for you?<input name="reason" maxlength="380" placeholder="The pause lets me see the clue." required></label>
       <button class="quiet">Keep my review</button></form>
-      <small>Self-review only. Every note stays on these two versions.</small>`:
+      <small>Self-review only. Choose a frame in the range or leave it blank to replay from the start. Every note stays on these two versions.</small>`:
       `<p>${windows.length} changed ranges. Pin both renders to record your preference.</p>`}
-    ${decisions.map(d=>`<p><strong>${e(d.kind)} · ${d.start}–${d.end} · ${d.choice==='retry'?'Try again':d.choice}</strong> ${e(d.reason)}</p>`).join('')}
+    ${decisions.map(d=>`<div class="ed-verdict" id="review-${e(d.id)}">
+      <p><strong>${e(d.kind)} · ${d.start===d.end-1?d.start:d.start+'–'+(d.end-1)}${d.cue!=null?' · Frame '+d.cue:''} · ${d.choice==='retry'?'Try again':d.choice}</strong> ${e(d.reason)}</p>
+      <a data-teach href="/studio/projects/${e(view.project.id)}/decisions?review=${e(d.id)}">${d.decision?'View project decision':'Decide what to teach the crew'}</a>
+    </div>`).join('')}
   </div>`;
 }
 
@@ -55,6 +59,7 @@ function printReview(view,base,e) {
       ${previous?.output?`<div class="ed-flex" data-ab><button type="button" class="quiet" data-a>Play A</button>
           <button type="button" class="quiet" data-b>Play B</button>
           <label><input type="checkbox" data-loop> Loop three seconds</label>
+          <button type="button" class="quiet" data-cue-here hidden>Mark this frame</button>
           ${view.shotCopy?`<button type="button" class="quiet" data-play-join="A" data-start="${view.shotCopy.from}" data-end="${view.shotCopy.to}">Replay A at join</button>
             <button type="button" class="quiet" data-play-join="B">Replay B at join</button>`:''}
           <span data-note role="status">Switch at the same source frame to compare.</span></div>`:''}

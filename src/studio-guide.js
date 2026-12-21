@@ -252,7 +252,12 @@
     ...(find('[data-channels]')?[['Check left and right', 'Voice in one ear? Load sound at a spoken line and listen on headphones. Try each side in both ears. Keep the original for separate speakers or stereo sound.', '[data-channels]']]:[]),
     ...(find('[data-pauses]')?[['Hear a shorter pause', 'Load a pause on a saved edit. Listen to A, then B. Did a breath, a beat or a game cue disappear? Try leaving more time or keep the original.', '[data-pauses]']]:[]),
     ['Bring in a second picture', 'Align a screen recording to the same clap or click. Choose a range and try Screen + presenter. The original voice stays in time.', '[data-stems]'],
-    ['Compare versions', 'Render two saved versions. Switch between them at a familiar action and listen again. Start a film cut when the timing works.', '.ed-save, #print']]);
+    ['Compare versions', 'Render two saved versions. Switch between them at a familiar action and listen again. Start a film cut when the timing works.', '.ed-save, #print'],
+    ...(find('#preference [name=cue]')?[['Keep one moment', 'Use Mark this frame while watching A or B. Check the range and keep your own preference. Clear the frame to replay from the start of that range.', '#preference']]:[]),
+    ...(find('[data-teach]')?[['Teach the crew', 'The review stays with this pair. To keep a lesson, write your own rule for this project. You can also reject a suggestion.', '[data-teach]']]:[])]);
+  if (find('[data-edit-decision] form')) add('Decide what to keep', [
+    ['Check the moment', 'Play A and B from the same source frame. Is this fix useful on other shots? For a one-time change, just go back.', '[data-compare-edits]'],
+    ['Write the rule', 'New specialist questions can use the decision. Blind recording reviews stay independent. Include the situation, the choice and why it helps the audience. Leave out private details.', '[data-edit-decision] form']]);
   if (find('[data-references]')) add('Match shot references', [
     ['Start with one action', 'Give the shot a visible change. Try “The lamp flickers as the pilot lands.” A saved camera path supplies the shape and timing.', '[name=action]'],
     ['Separate the jobs', 'Try a location and a prop. Choose a file for each, then say what it controls. A camera guide can set the timing without dictating the finished look.', '[data-add]'],
@@ -540,7 +545,7 @@
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
-      const reserved = [...main.querySelectorAll('[data-compose], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ed [data-labels][open], .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
+      const reserved = [...main.querySelectorAll('[data-compose], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ed [data-labels][open], [data-compare-edits][open], [data-edit-decision] form, [data-edit-decision] .decision-excerpt, .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
@@ -575,7 +580,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
-  for (const node of main.querySelectorAll('iframe, .lc-motion, .lc-queue, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .ed-save, .ed [data-pauses], .ed [data-channels], .ed [data-labels], .ct-stage, .ct-result, [data-ct-cards], .cf-desk, .cf-inbox, [data-cf-status]')) games.observe(node);
+  for (const node of main.querySelectorAll('iframe, .lc-motion, .lc-queue, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .ed-save, .ed [data-pauses], .ed [data-channels], .ed [data-labels], [data-edit-decision], .ct-stage, .ct-result, [data-ct-cards], .cf-desk, .cf-inbox, [data-cf-status]')) games.observe(node);
   new MutationObserver(changes => {
     let changed = false;
     for (const change of changes) for (const child of [...change.removedNodes, ...change.addedNodes]) {

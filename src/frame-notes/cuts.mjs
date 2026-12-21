@@ -53,5 +53,9 @@ export async function compareCut(p,movie,review,{store,query,response,libraryFil
     if(book.file(p,file.id).sha256!==file.sha256)throw new StudioError('Reopen the original render.',409);
   }
   response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
-  response.end(JSON.stringify({...result,version:other.version,clock,asset:after.output.asset_id}));
+  // Edit recordings compares one version with its direct parent. A distant
+  // revision could otherwise lead to a preference on the wrong pair.
+  const later=after.parent===before.id?after:before.parent===after.id?before:null;
+  const reviewEdit=later&&result.change?later.id:undefined;
+  response.end(JSON.stringify({...result,version:other.version,clock,asset:after.output.asset_id,reviewEdit}));
 }

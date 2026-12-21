@@ -28,6 +28,22 @@ export const decisionSourceSchema = `
   PRAGMA user_version = 109;
 `;
 
+// Only the creator can open the original review. Each revision of a decision
+// keeps its source. The specialist context query deliberately ignores it.
+export const decisionReviewSchema = `
+  CREATE TABLE IF NOT EXISTS recording_review_cue (
+    review_id TEXT PRIMARY KEY REFERENCES recording_choice(id),
+    frame INTEGER NOT NULL CHECK(frame>=0)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS project_decision_review (
+    decision_id TEXT PRIMARY KEY REFERENCES project_decision(id),
+    review_id TEXT NOT NULL REFERENCES recording_choice(id),
+    digest TEXT NOT NULL CHECK(length(digest) = 64)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS decisions_by_review ON project_decision_review(review_id);
+  PRAGMA user_version = 158;
+`;
+
 export const decisionOutcomes = { accepted: 'Accepted', rejected: 'Rejected' };
 export const decisionLimits = { title: 100, direction: 240, rationale: 240, context: 8 };
 const pageSize = 20;
@@ -36,7 +52,7 @@ const pageSize = 20;
 const lines = text => typeof text === 'string' ? text.replace(/\r\n?/gu, '\n') : text;
 const decisionId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
-export function createProjectDecisions(db, write, project, sharedReply) {
+export function createProjectDecisions(db, write, project, sharedReply, recordingReview) {
   function reply(projectId, taskId) {
     if (!decisionId.test(taskId ?? '')) throw new StudioError('Choose a shared reply in this project.', 404);
     const post = sharedReply(projectId, taskId);
@@ -54,11 +70,34 @@ export function createProjectDecisions(db, write, project, sharedReply) {
   }
 
   function sourceFor(id) {
-    return db.prepare('SELECT task_id, digest FROM project_decision_source WHERE decision_id = ?').get(id);
+    return db.prepare(`SELECT task_id, NULL AS review_id, digest FROM project_decision_source WHERE decision_id = ?
+      UNION ALL SELECT NULL, review_id, digest FROM project_decision_review WHERE decision_id = ?`).get(id, id);
+  }
+
+  function currentReviewDecision(projectId, id) {
+    return db.prepare(`SELECT d.id, d.title, d.outcome, d.direction, d.rationale, s.digest FROM project_decision_review s
+      JOIN project_decision d ON d.id = s.decision_id
+      WHERE s.review_id = ? AND d.project_id = ? AND NOT EXISTS (
+        SELECT 1 FROM project_decision newer WHERE newer.supersedes = d.id)`).get(id, projectId);
+  }
+
+  function context(projectId) {
+    return db.prepare(`SELECT d.id, d.title, d.outcome, d.direction, d.rationale FROM project_decision d
+      WHERE d.project_id = ? AND NOT EXISTS(SELECT 1 FROM project_decision newer WHERE newer.supersedes = d.id)
+      ORDER BY d.rowid DESC LIMIT ?`).all(projectId, decisionLimits.context).map(decision => ({ ...decision }));
   }
 
   function sourceLink(projectId, source) {
     if (!source) return;
+    if (source.review_id) {
+      try {
+        const review = recordingReview(projectId, source.review_id);
+        if (review.digest === source.digest) return { review: review.id, cue: review.cue ?? review.start };
+      } catch (error) {
+        if (!(error instanceof StudioError && [404, 409].includes(error.status))) throw error;
+      }
+      return { unavailable: true, review: source.review_id };
+    }
     try {
       const post = reply(projectId, source.task_id);
       if (post.digest === source.digest) return { author: post.author, taskId: post.taskId, missionId: post.missionId, label: post.label };
@@ -69,6 +108,14 @@ export function createProjectDecisions(db, write, project, sharedReply) {
   }
 
   return {
+    fromReview(projectId, id) {
+      const review = recordingReview(projectId, id);
+      const current = currentReviewDecision(projectId, id);
+      if (current && review.digest !== current.digest) {
+        throw new StudioError('The original review changed. Check your backup before using this comparison.', 409);
+      }
+      return { ...review, current, recent: !!current && context(projectId).some(d => d.id === current.id) };
+    },
     fromReply(projectId, taskId) {
       const source = reply(projectId, taskId);
       const current = db.prepare(`SELECT d.id, d.title, d.outcome FROM project_decision_source s
@@ -90,12 +137,17 @@ export function createProjectDecisions(db, write, project, sharedReply) {
       const rationale = required(lines(fields.rationale), 'Reason for deciding', decisionLimits.rationale);
       return write(() => {
         project(projectId);
-        const linked = fields.reply !== undefined || fields.digest !== undefined;
-        if (linked && (replaces || !fields.reply || !fields.digest)) {
-          throw new StudioError('Open a reply to record a new decision. Revisions keep their original source.');
+        const fromReply = fields.reply !== undefined, fromReview = fields.review !== undefined;
+        const linked = fromReply || fromReview || fields.digest !== undefined;
+        if (linked && (replaces || fromReply === fromReview || !fields.digest)) {
+          throw new StudioError('Open one source to record a new decision. Revisions keep their original source.');
         }
         let source;
-        if (linked) {
+        if (fromReview) {
+          const review = recordingReview(projectId, fields.review);
+          if (review.digest !== fields.digest) throw new StudioError('This review changed. Read it again before deciding.', 409);
+          source = { review_id: review.id, digest: review.digest };
+        } else if (fromReply) {
           const post = reply(projectId, fields.reply);
           if (post.digest !== fields.digest) throw new StudioError('This reply changed. Read it again before deciding.', 409);
           source = { task_id: post.taskId, digest: post.digest };
@@ -103,12 +155,16 @@ export function createProjectDecisions(db, write, project, sharedReply) {
         const existing = db.prepare('SELECT * FROM project_decision WHERE id = ?').get(id);
         if (existing) {
           const original = sourceFor(id);
-          if (original?.task_id !== source?.task_id || original?.digest !== source?.digest ||
+          if ((original?.task_id ?? null) !== (source?.task_id ?? null) || (original?.review_id ?? null) !== (source?.review_id ?? null) ||
+              original?.digest !== source?.digest ||
               existing.project_id !== projectId || existing.supersedes !== replaces || existing.title !== title ||
               existing.outcome !== outcome || lines(existing.direction) !== direction || lines(existing.rationale) !== rationale) {
             throw new StudioError('This decision form already saved different content. Open the decision again.', 409);
           }
           return id;
+        }
+        if (fromReview && currentReviewDecision(projectId, fields.review)) {
+          throw new StudioError('This review already has a project decision. Open it again to revise the direction.', 409);
         }
         if (replaces) {
           const prior = db.prepare(`SELECT id, EXISTS(SELECT 1 FROM project_decision newer WHERE newer.supersedes = prior.id) AS replaced
@@ -118,16 +174,14 @@ export function createProjectDecisions(db, write, project, sharedReply) {
         }
         db.prepare('INSERT INTO project_decision VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
           .run(id, projectId, replaces, title, outcome, direction, rationale, new Date().toISOString());
-        if (source) db.prepare('INSERT INTO project_decision_source (decision_id, task_id, digest) VALUES (?, ?, ?)')
+        if (source?.review_id) db.prepare('INSERT INTO project_decision_review (decision_id, review_id, digest) VALUES (?, ?, ?)')
+          .run(id, source.review_id, source.digest);
+        else if (source) db.prepare('INSERT INTO project_decision_source (decision_id, task_id, digest) VALUES (?, ?, ?)')
           .run(id, source.task_id, source.digest);
         return id;
       });
     },
-    context(projectId) {
-      return db.prepare(`SELECT d.id, d.title, d.outcome, d.direction, d.rationale FROM project_decision d
-        WHERE d.project_id = ? AND NOT EXISTS(SELECT 1 FROM project_decision newer WHERE newer.supersedes = d.id)
-        ORDER BY d.rowid DESC LIMIT ?`).all(projectId, decisionLimits.context).map(decision => ({ ...decision }));
-    },
+    context,
     history(projectId, page, saved) {
       const ownerProject = project(projectId);
       if (saved!=null) {

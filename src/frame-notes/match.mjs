@@ -91,7 +91,7 @@ function cue(box,{title,url,clock,frame,marks,join},stopBoth,warn){
 export function checkCut(q,info,url,getNote){
   const modal=q('match'),select=q('match-version'),source=q('match-source'),open=q('match-open');
   const original=q('match-original'),other=q('match-other'),error=q('match-error');
-  const {pass,path}=info,comment=q('match-note');
+  const {pass,path}=info,comment=q('match-note'),review=q('match-review');
   new ResizeObserver(()=>{
     if(comment.scrollHeight>comment.clientHeight)comment.tabIndex=0;
     else comment.removeAttribute('tabindex');
@@ -103,6 +103,7 @@ export function checkCut(q,info,url,getNote){
     for(const player of players)player.clear();
     players=[];other.replaceChildren();
     open.hidden=true;open.removeAttribute('href');source.textContent=error.textContent='';
+    review.hidden=true;review.removeAttribute('href');
   }
   const warn=message=>{error.textContent=message;};
   async function load(){
@@ -137,6 +138,10 @@ export function checkCut(q,info,url,getNote){
       open.href=path.slice(0,path.lastIndexOf('/')+1)+movie+'#frame-'+n;
       open.textContent='Open '+version+' →';
       open.setAttribute('aria-label','Open '+version+' at '+(match.join?'the join on ':'')+'frame '+n);
+      if(match.reviewEdit){
+        review.href=path.split('/content/')[0]+'/content/recordings/'+match.reviewEdit+'?cue='+match.source+'#preference';
+        review.hidden=false;
+      }
       open.hidden=false;
     }catch(e){
       if(!request.signal.aborted){source.textContent='';warn(e.message||'Reopen the original pass.');}

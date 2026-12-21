@@ -89,6 +89,11 @@
 .ed #shorts:empty{display:none}
 .ed #preference form>label:last-of-type{flex:1 1 16rem}
 .ed #preference form{align-items:end}
+.ed #preference form>label{flex:1 1 10rem}
+.ed #preference form>label:first-of-type{flex-basis:14rem}
+.ed .ed-verdict{border-left:2px solid var(--ed-line);padding:.25rem .85rem;overflow-wrap:anywhere;scroll-margin-block:6rem}
+.ed .ed-verdict:target{border-color:var(--ed-mint)}
+.ed .ed-verdict a{display:inline-block;padding-block:.6rem}
 .ed .ed-players{grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));align-items:start}
 .ed .ed-players video{width:100%;max-height:53vh;background:black;border-radius:8px}
 .ed [data-ab]{margin-bottom:.5rem}
@@ -99,6 +104,8 @@
 }
 @media (max-width:540px){
   .ed .ed-head label:nth-child(-n+2){grid-column:1/-1}
+  .ed #preference form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.7rem}
+  .ed #preference form>:is(label:first-of-type,label:last-of-type,button){grid-column:1/-1}
   .ed .ed-extent{grid-template-columns:1fr 1fr}
   .ed [data-full]{grid-column:1/-1}
   .ed .ed-operation{grid-template-columns:1fr}

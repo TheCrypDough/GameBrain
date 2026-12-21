@@ -1,9 +1,14 @@
-const players = document.querySelectorAll('.edit-options video');
+const players = document.querySelectorAll('.edit-options video, [data-edit-decision] video');
+const comparison = document.querySelector('[data-compare-edits]');
+if (comparison && matchMedia('(min-width: 1100px)').matches) comparison.open = true;
+comparison?.addEventListener('toggle', () => {
+  if (!comparison.open) for (const player of players) player.pause();
+});
 for (const player of players) {
   player.addEventListener('play', () => {
-    for (const other of players) if (other !== player) other.pause();
+    if (!player.paused) for (const other of players) if (other !== player) other.pause();
   });
-  const section = player.closest('section');
+  const section = player.closest('[data-edit-preview], section');
   const swap = section.querySelector('.switch-cut');
   if (swap && players.length === 2) {
     const other = players[0] === player ? players[1] : players[0];

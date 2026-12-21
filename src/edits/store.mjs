@@ -1,7 +1,7 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { StudioError,required,choice } from '../studio-fields.mjs';
 import { shotReviews } from '../shot-review/store.mjs';
-import { compileEdit,changedRanges,suggestWindows } from './timeline.mjs';
+import { compileEdit,changedRanges,suggestWindows,clockAt } from './timeline.mjs';
 
 export const recordingEditSchema=`
   CREATE TABLE IF NOT EXISTS recording_edit (
@@ -73,6 +73,13 @@ function compile(input){
   try{return compileEdit(input)}
   catch(e){throw new StudioError(e instanceof TypeError?'Choose a valid edit.':e.message)}
 }
+export function parseCue(value,ranges){
+  if(typeof value!=='string'||!/^(0|[1-9][0-9]{0,5})$/u.test(value))error('Choose a whole source frame.',400);
+  const frame=Number(value),range=ranges.find(r=>r.from<=frame&&frame<r.to);
+  if(!range)error('Choose a frame inside the changed source range.',400);
+  return {frame,range:range.from+'-'+range.to};
+}
+
 export function recordingEdits(db,write,project,saveVersion,pinVersion){
   function source(projectId,id){
     const match=db.prepare(pins+' WHERE v.id=?').get(projectId,id);
@@ -169,13 +176,37 @@ export function recordingEdits(db,write,project,saveVersion,pinVersion){
         const vote=choice(input.choice,{A:1,B:1,retry:1},'preference');
         const reason=required(input.reason,'What changed for you',380);
         const fields=[key(input.id),id,priorId,range.from,range.to,range.kind,vote,reason];
+        const cue=input.cue===undefined||input.cue===''?null:parseCue(input.cue,[range]).frame;
         const insert=db.prepare('INSERT INTO recording_choice VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').run(...fields);
-        if(!insert.changes&&!db.prepare(`SELECT 1 FROM recording_choice WHERE id=? AND edit_id=? AND before_id=?
-          AND start=? AND end=? AND kind=? AND choice=? AND reason=?`).get(...fields))error('Reopen the pair to add another review.');
+        if(insert.changes){
+          if(cue!==null)db.prepare('INSERT INTO recording_review_cue VALUES (?,?)').run(input.id,cue);
+        }else if(!db.prepare(`SELECT 1 FROM recording_choice c LEFT JOIN recording_review_cue t ON t.review_id=c.id
+          WHERE c.id=? AND edit_id=? AND before_id=? AND start=? AND end=? AND kind=? AND choice=? AND reason=? AND t.frame IS ?`)
+          .get(...fields,cue))error('Reopen the pair to add another review.');
       });
     },
+    review(projectId,id){
+      const row=idTest.test(id??'')&&db.prepare(`SELECT c.id,c.edit_id,c.before_id,c.start,c.end,c.kind,c.choice,c.reason,t.frame AS cue
+        FROM recording_choice c
+        LEFT JOIN recording_review_cue t ON t.review_id=c.id JOIN recording_edit e ON e.id=c.edit_id WHERE e.project_id=? AND c.id=?`).get(projectId,id);
+      if(!row)error('Review not found in this project.',404);
+      if(row.cue!==null&&(row.cue<row.start||row.cue>=row.end))error('Check the original review frame.',409);
+      const earlier=open(projectId,row.before_id),current=open(projectId,row.edit_id);
+      if((current.parent||current.origin_id)!==earlier.id||!earlier.output||!current.output)
+        error('Check the two original versions before using this review.');
+      // Pin the exact pair, even when two clips share a title or a version number.
+      // Unpinning and repinning a Library item never changes its identity.
+      const frame=saved=>({
+        id:saved.id,version:saved.version,stamp:saved.stamp,at:clockAt(saved.edit,row.cue??row.start),
+        print:saved.output.id,asset:saved.output.asset_id,sha256:saved.output.sha256
+      });
+      const value={projectId,...row,fps:current.edit.plan.fps,a:frame(earlier),b:frame(current)};
+      return {...value,digest:createHash('sha256').update(JSON.stringify(value)).digest('hex')};
+    },
     decisions(projectId,id){
-      return db.prepare(`SELECT c.* FROM recording_choice c JOIN recording_edit e ON e.id=c.edit_id
+      return db.prepare(`SELECT c.*, t.frame AS cue, EXISTS (SELECT 1 FROM project_decision_review r
+        WHERE r.review_id=c.id) AS decision FROM recording_choice c LEFT JOIN recording_review_cue t ON t.review_id=c.id
+        JOIN recording_edit e ON e.id=c.edit_id
         WHERE e.project_id=? AND c.edit_id=? ORDER BY c.rowid DESC`).all(projectId,id);
     },
     pins(projectId){
