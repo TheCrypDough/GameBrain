@@ -206,10 +206,10 @@ export function world(canvas,plan,{quality='full',time='afternoon',coast=false,h
     camera.updateProjectionMatrix();
     renderer.render(scene,camera);
   }
-  function pick(u,v){
+  function pick(u,v,throughGlass=false){
     const ray=new T.Raycaster();
     ray.setFromCamera({x:u*2-1,y:1-v*2},camera);
-    const hit=ray.intersectObjects([...lookup.keys()],false)[0];
+    const hit=ray.intersectObjects([...lookup.keys()],false).find(v=>!throughGlass||!v.object.material.transparent);
     if(!hit)return null;
     const i=hit.faceIndex*3;
     return lookup.get(hit.object).find(s=>i>=s.first&&i<s.first+s.count)?.id??null;

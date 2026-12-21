@@ -126,6 +126,22 @@ function workspace(){
         <button type="button" data-take>Walk from here</button>
         <button type="button" data-print-film hidden>Make a movie</button>
       </div>
+      <details data-direct hidden>
+        <summary>Try a prop move</summary>
+        <form data-prop-direction>
+          <div class="rm-row">
+            <label>Furnishing<select data-actor-prop required></select></label>
+            <label>Direction<input data-move-request type="text" maxlength="120" autocomplete="off"
+              placeholder="15 cm east, 15° left" required></label>
+          </div>
+          <output data-move-status role="status"></output>
+          <div class="rm-row">
+            <button type="submit" class="rm-main" data-move-compare disabled>Compare</button>
+            <button type="button" data-move-sample disabled>Try a move and turn</button>
+          </div>
+          <p>Move east, west, north or south in cm or m. Turn left or right in degrees. The crew can review the comparison.</p>
+        </form>
+      </details>
       ${angles()}
       <div data-marks class="rm-row"></div>
       <label class="rm-inline"><input data-eye type="checkbox">Check the same route at standing height</label>

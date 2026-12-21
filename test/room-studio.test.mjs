@@ -268,7 +268,7 @@ test('a private two-metre door proposal opens an exact Canvas draft and restores
     const changes=store.library.places.rooms.changes;
     const cmp=changes.open(p,trial);
     assert.equal(cmp.choice,null);assert.equal(cmp.source.revision,1);
-    const canvas=material.locator('canvas');
+    const canvas=material.getByLabel('Width comparison',{exact:true});
     await act('Before');await mode('before');
     const first=await canvas.screenshot();
     await act('After');await mode('after');
@@ -1044,3 +1044,99 @@ test('upgrade an existing width review, keep a placement and restore the exact r
     assert.equal(record.revision,3);assert.equal(record.sha256,initial.sha256);
   }finally{restored.close();}
 });
+
+test('tap through the window on a phone, direct the bench at frame 38 and compare the same crop without moving the markup',
+  {skip:!chrome,timeout:70000},async t=>{
+    const {origin,base,page,q,fit,store,p,faults}=await browser(t,true);
+    const posts=[],rooms=store.library.places.rooms,path=base+'/design/layout';
+    page.on('request',r=>{if(r.method()==='POST')posts.push([new URL(r.url()).pathname,r.postData()]);});
+    await page.goto(origin+path+'#tide-room');
+    await q('timecode').filter({hasText:'38 / 288'}).waitFor();
+    const tap=async(u,v)=>{
+      const board=q('world'),{width,height}=await board.boundingBox();
+      await board.tap({position:{x:Math.round(u*width),y:Math.round(v*height)}});
+    };
+    await tap(.21,.8);
+    assert.equal(await q('actor-prop').inputValue(),'','the opaque jamb blocks selection');
+    await tap(.087,.795);
+    await q('prop-direction').waitFor();
+    const bench=observatory().props[2].id;
+    assert.equal(await q('actor-prop').inputValue(),bench);
+    assert.match(await q('message').innerText(),/Bench 1/);
+    await q('move-request').fill('10 cm east and move a lamp');
+    assert.ok(await q('move-compare').isDisabled());
+    await q('move-request').fill('8 cm west');
+    await q('actor-prop').selectOption({label:'Bench 2'});
+    assert.match(await q('message').innerText(),/Bench 2/);
+    assert.equal(await q('move-request').inputValue(),'15° left');
+    await q('actor-prop').selectOption(bench);
+    assert.equal(await q('move-request').inputValue(),'8 cm west');
+    await q('eye').check();
+    await q('move-status').filter({hasText:'standing height'}).waitFor();
+    assert.ok(await q('move-compare').isDisabled());
+    await q('eye').uncheck();
+    await q('move-status').filter({hasText:'8 cm'}).waitFor();
+    await q('move-sample').tap();
+    assert.equal(await q('move-request').inputValue(),'15 cm east, 10 cm north, 15° left');
+    assert.equal(posts.length,0);await fit();
+    await q('move-compare').tap();await page.waitForURL('**/layout/change/*');
+    assert.deepEqual(posts.map(a=>a[0]),[path,path+'/change']);
+    const job=JSON.parse(new URLSearchParams(posts[1][1]).get('job'));
+    assert.deepEqual(job,{target:bench,move:{east:.15,north:.1,turn:15},focus:37,
+      quality:'full',time:'sunset',coast:true});
+    const r=s=>page.locator('[data-compare] [data-'+s+']');
+    await r('current').filter({hasText:'38 of 288'}).waitFor();
+    await r('crops').waitFor();
+    const [a,b]=await r('crops').locator('canvas').evaluateAll(cs=>cs.map(c=>c.toDataURL()));
+    assert.notEqual(a,b);
+    const split=await r('split').inputValue();
+    assert.ok(Number(split)>0&&Number(split)<25);
+    await r('frame-number').fill('113');
+    await r('crop-note').filter({hasText:'No clear difference'}).waitFor();
+    assert.ok(!await r('crops').isVisible());
+    await r('frame-number').fill('38');
+    await r('crops').waitFor();await fit();
+    assert.equal(await r('split').inputValue(),split);
+    await r('pen').tap();
+    assert.ok(!await r('closeup').isVisible());
+    await r('diff').tap({position:{x:29,y:148}});
+    await r('direction').fill('Leave this note behind');
+    await r('save-mark').tap();
+    await r('comment').filter({hasText:'Leave this note behind'}).waitFor();
+    const id=new URL(page.url()).pathname.split('/').pop();
+    const trial=rooms.changes.open(p,id);
+    assert.equal(rooms.latest(p,'design').id,trial.source.id);
+    assert.equal(trial.job.focus,37);
+    assert.deepEqual(trial.job.placement,{at:[-2.7,2.35],angle:105});
+    const [mark]=rooms.marks.comparison(p,'design',id).marks;
+    assert.equal(mark.record.frame,37);
+    assert.equal(mark.record.split,Number(split));
+    assert.ok(mark.record.strokes[0][0][0]<1200);
+    assert.ok(await r('crops').isVisible());
+    assert.deepEqual(faults,[]);
+  });
+
+test('direction follows the displayed camera, keeps a local draft while scrubbing and holds on touch down',
+  {skip:!chrome,timeout:60000},async t=>{
+    const {origin,base,page,q,store,p,faults}=await browser(t,true);
+    await page.goto(origin+base+'/design/layout#tide-room');
+    await q('timecode').filter({hasText:'38 / 288'}).waitFor();
+    await q('play').tap();
+    await q('play').filter({hasText:'Pause'}).waitFor();
+    await q('world').dispatchEvent('pointerdown',{button:0,pointerId:2,pointerType:'touch',isPrimary:true});
+    assert.equal(await q('play').innerText(),'Play');
+    await q('direct').locator('summary').focus();
+    await page.keyboard.press('Enter');
+    await q('actor-prop').selectOption({label:'Bench 1'});
+    await q('move-request').fill('Turn left 15 degrees and move 8 cm to the east');
+    await q('seek').fill('43');
+    await q('move-compare').filter({hasText:/frame 44/}).waitFor();
+    assert.equal(await q('move-request').inputValue(),'Turn left 15 degrees and move 8 cm to the east');
+    await q('move-request').press('Enter');
+    await page.waitForURL('**/layout/change/*');
+    const id=new URL(page.url()).pathname.split('/').pop();
+    const {job}=store.library.places.rooms.changes.open(p,id);
+    assert.equal(job.focus,43);
+    assert.deepEqual(job.placement,{at:[-2.77,2.25],angle:105});
+    assert.deepEqual(faults,[]);
+  });

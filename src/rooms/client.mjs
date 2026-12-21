@@ -10,6 +10,7 @@ import { observatory } from './practice.mjs';
 import { world } from './world.mjs';
 import { pick,mapView } from './map.mjs';
 import { requestWidth } from './correction.mjs';
+import { shotEdit } from './shot-edit.mjs';
 import { button,node,numeric,inspector,cameraControls,proposal } from './controls.mjs';
 
 const root=document.querySelector('[data-rooms]');
@@ -38,6 +39,12 @@ const angles=photoCheck($,{
     $('overlay').value='';lens=null;requested.delete('overlay');
     switchMode('film');
   }
+});
+const direct=shotEdit($,{
+  pause,propose,note,
+  state:()=>({plan,frame,count:frames.length,saved:saved&&!dirty,saving,
+    exact:mode==='film'&&!!frames.length&&current()===frames[frame]&&
+      !$('overlay').value&&!lens&&(!plan.anchor||$('backdrop').value==='room')})
 });
 const fail=e=>note(e?.message||'Review the plan and try again.');
 const rounded=v=>Number(v.toFixed(3));
@@ -96,6 +103,7 @@ function draw(){
       ($('coast').value==='sea'?'Imagined coast. ':'')+'Light and view are temporary.';
     $('position').textContent=rounded(pose.east)+' E · '+rounded(pose.north)+' N · '+Math.round(heading(pose.heading))+'°';
     if(mode==='film'){
+      if(!playing)direct.sync();
       $('seek').value=frame;
       $('timecode').textContent=frames.length?(frame+1)+' / '+frames.length+' · '+(frames.length/24).toFixed(2)+' s':'Add two marks';
     }
@@ -137,6 +145,7 @@ function status(){
   $('undo').disabled=!past.length;$('redo').disabled=!future.length;
   photoLayer.sync(plan.anchor,saved);
   angles.sync();
+  if(mode==='film')direct.sync();
   kit();
   $('blocks').disabled=saving;
   $('blocks').textContent=dirty||!saved?'Save & open workshop':'Open workshop · v'+saved.revision;
@@ -293,6 +302,7 @@ $('play').onclick=()=>{
   $('screen').pause();
   if(playing)return pause();
   if(frame>=frames.length-1)frame=0;
+  $('direct').open=false;
   playFrom=performance.now()-frame*1000/24;playing=true;$('play').textContent='Pause';refresh();
 };
 $('seek').oninput=()=>{pause();frame=Number($('seek').value);refresh();};
@@ -388,10 +398,19 @@ function relative(e,canvas){
   const r=canvas.getBoundingClientRect();
   return [e.clientX-r.left,e.clientY-r.top];
 }
+board.addEventListener('click',e=>{
+  if(mode!=='film'||!engine||!frames.length||!plan.props.length)return;
+  // Hold the authored frame. A window does not obscure a furnishing
+  // behind it, but a wall still does. Walk retains its normal window pick.
+  pause();
+  const [x,y]=relative(e,board);
+  direct.select(engine.pick(x/board.clientWidth,y/board.clientHeight,true));
+});
 for(const canvas of [$('map'),board]){
   const floor=canvas=== $('map');
   let drag=null;
   canvas.onpointerdown=e=>{
+    if(!floor&&mode==='film'&&e.button===0){pause();return;}
     if(!floor&&mode!=='walk'||drag||e.button!==0)return;
     canvas.setPointerCapture(e.pointerId);
     const [x,y]=relative(e,canvas);
@@ -618,5 +637,5 @@ if(firstShot){
   $('view').after($('message'));
 }
 update();
-if(firstShot)note('See the bench in the left window? Press Play, then Walk from here to reach the brass sun.');
+if(firstShot)note('Tap the bench in the left window to try a turn. Or press Play, then Walk from here.');
 kit.reopen?.();

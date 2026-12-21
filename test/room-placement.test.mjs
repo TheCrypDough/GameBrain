@@ -7,7 +7,7 @@ import { observatory } from '../src/rooms/practice.mjs';
 import { empty,addProp,layout } from '../src/rooms/plan.mjs';
 import { stampProps,fromBlender } from '../src/rooms/prop-source.mjs';
 import { placementFromGlb } from '../src/rooms/prop-file.mjs';
-import { compare,verifyChange } from '../src/rooms/correction.mjs';
+import { requestMove,compare,verifyChange } from '../src/rooms/correction.mjs';
 
 const defaults={focus:'auto',time:'afternoon',quality:'full',coast:false};
 function setup(t){
@@ -132,4 +132,69 @@ test('a turn in place can block both the moving camera and a standing player bet
   assert.equal(trial.from.walkHit,null);
   assert.match(trial.blockers.join(' '),/standing/i);
   assert.match(trial.blockers.join(' '),/camera/i);
+});
+
+test('direct one move in a held shot, bind it to the current layout and reuse the review of the same Blender pose',t=>{
+  const {store,p,rooms,src,propose}=setup(t);
+  const plan=src.plan,target=plan.props[2].id;
+  const phrase='Move it 15 cm east, 10 cm north and turn 15° left.';
+  const ask={...defaults,focus:37,target,move:requestMove(phrase)};
+  assert.deepEqual(ask.move,{east:.15,north:.1,turn:15});
+  const send=(change={})=>rooms.changes.propose(p,'design',src.id,{...ask,...change});
+  const id=send();
+  assert.equal(id,propose({},{focus:37}));
+  const trial=rooms.changes.open(p,id);
+  assert.equal(trial.job.target,target);
+  assert.equal(trial.job.focus,37);
+  assert.deepEqual(trial.job.placement,{at:[-2.7,2.35],angle:105});
+  assert.equal(trial.job.move,undefined);
+  const review=studioWorkReview(store,p,'layout.'+id);
+  assert.match(review.question,/Frame 38/);
+  assert.doesNotMatch(review.question,/move it|east|north|private-id|-2\.7|2\.35/iu);
+  assert.equal(rooms.latest(p,'design').revision,1);
+  for(const bad of [{target:'wall-1'},{target:plan.walls[0].openings[0].id},{focus:'auto'},{focus:288},
+    {focus:-1},{focus:'37'},{width:1},{placement:{}},{camera:{}},{fromBlender:{}},{move:0},{move:{}},
+    ...[{extra:2},{east:'25'},{north:NaN},{turn:181},{north:Infinity},{east:600},{east:0,north:0,turn:0}]
+      .map(v=>({move:{...ask.move,...v}}))])assert.throws(()=>send(bad));
+  const block=send({move:requestMove('2.85 m east, 2.25 m south')});
+  assert.match(rooms.changes.open(p,block).blockers.join(' '),/Clear both sides/);
+  assert.throws(()=>rooms.changes.decide(p,'design',block,'keep',true));
+  rooms.changes.decide(p,'design',id,'keep',true);
+  assert.throws(()=>send(),/newer/);
+  assert.deepEqual(rooms.latest(p,'design').plan,trial.next);
+  rooms.changes.decide(p,'design',id,'revert',true);
+  assert.deepEqual(rooms.latest(p,'design').plan,plan);
+});
+
+test('read a complete floor direction or leave the prop alone',()=>{
+  const read=requestMove;
+  assert.deepEqual(read('Shift 1.5 metres west, 25 CENTIMETERS south, rotate 90 degrees right'),
+    {east:-1.5,north:-.25,turn:-90});
+  assert.deepEqual(read('15° left'),{east:0,north:0,turn:15});
+  assert.deepEqual(read('turn it right 15 degrees , move it 20 cm to the south'),{east:0,north:-.2,turn:-15});
+  assert.deepEqual(read('0.2m north and turn it 180 deg right'),{east:0,north:.2,turn:-180});
+  assert.deepEqual(read('10cm west'),{east:-.1,north:0,turn:0});
+  for(const text of ['','1 m','move 100 left','20% wider','left','ten centimetres west',
+    '20 cm north, 5 cm north','5 cm south, 1 m north','20° right, 45° left','15° left, make the door wider',
+    '20 cm east and','2m south, 1m east, 15° left,','5 cm east or 5 cm west','1 cm left',
+    '-1m east','0 cm east','501 m north','1000° left','181° left',{},null,' '.repeat(121)+'15° left'])
+    assert.throws(()=>read(text),/amount/);
+});
+
+test('frame a matched detail at the edge, drop a stray sample and decline an invisible change',async()=>{
+  const {changedArea}=await import('../src/rooms/closeup.mjs');
+  const w=192,h=108;
+  const before=new Uint8ClampedArray(w*h*4),after=before.slice();
+  const region=()=>changedArea(before,after,w,h);
+  const paint=(x,y)=>{after[(y*w+x)*4]=150;};
+  assert.equal(region(),null);
+  paint(165,3);
+  assert.equal(region(),null);
+  for(let i=0;i<10;i++)for(let j=0;j<10;j++)paint(i,h-j-1);
+  const {x,y,size,split}=region();
+  assert.equal(x,0);
+  assert.equal(y+size,1);
+  assert.ok(size<.25&&split>=3&&split<10);
+  after.fill(190);
+  assert.deepEqual(region(),{x:0,y:0,size:1,split:50});
 });
