@@ -52,7 +52,7 @@ export const feedbackReview={
       ...reviewQuestions([...assembly,'Review a still cover at this preview size. You have no artwork, titles, reviewer comments or audience data.'],{
         'concept-artist':pending.length?'Concept Artist, give me one reversible change for '+topics[pending[0].category]+' on a copy of this cover. What should I check at this size?':
           'Concept Artist, give me one final crop check at this size.',
-        'store-copywriter':'Store Copywriter, keep the image fixed. How can I test Title A against Title B fairly with one person and a phone?',
+        'store-copywriter':'Store Copywriter, keep the picture fixed on a phone and flip a coin to show Title A or B first. After each, ask “What does this title promise you?” How can I spot a confusing word?',
         'audience-researcher':'Audience Researcher, give me one neutral question to say aloud after a five-second look at the cover. Ask what they expect after opening it.'
       }),
       link:'/content/covers/'+trial.id+'/feedback/'+id,reopen:'Open these cover notes',

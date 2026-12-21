@@ -322,6 +322,7 @@ test('a saved review stays private, resists a stale overwrite and a repeated imp
   const work=studioWorkReview(s,p,'feedback.'+nextId);
   assert.equal(work.link,'/content/covers/'+pick.id+'/feedback/'+nextId);
   assert.match(work.question,/Concept Artist/);
+  assert.match(work.parts.asks['store-copywriter'],/keep the picture fixed.*flip a coin.*What does this title promise you/i);
   assert.doesNotMatch(JSON.stringify(work),/Do not show|bear|Who was|flare|fb_a|private-mock/);
   assert.equal((await send('/studio/projects/'+p+'/canvas?studioWork=feedback.'+nextId)).status,200);
   await writeFile(join(dir,files[1].id),'damaged');
