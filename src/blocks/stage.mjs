@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from './vendor/three.module.js';
 import {sea} from './ocean.mjs';
 import {model} from './model.mjs';
 import {hits} from './volume.mjs';
@@ -9,6 +9,10 @@ const moods={
   cool:[0x243450,0x1f546c,0x637a9c,0x99d9ff,0x90baff,0xee8d5c,1.42,1.08,[56,96,-58]]
 };
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+export function orbit(from,portion){
+  return {...from,yaw:from.yaw+portion*Math.PI*2,
+    tilt:from.tilt-Math.min(.19,from.tilt-.09)*Math.sin(Math.PI*portion)};
+}
 export function createStage(canvas,world){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,preserveDrawingBuffer:true});
   renderer.shadowMap.enabled=true;

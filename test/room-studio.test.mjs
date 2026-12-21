@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { randomUUID } from 'node:crypto';
+import { randomUUID,createHash } from 'node:crypto';
+import { createFilmPrinter } from '../src/film-print/printer.mjs';
 import { mkdtemp,readFile,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,14 +18,20 @@ import { empty,layout } from '../src/rooms/plan.mjs';
 
 const place={name:'North study',latitude:21.2468,longitude:12.332,heading:75,pitch:0,fov:68};
 const project=(store,media)=>store.createProject({media,title:'New room',creator:'Studio',description:'Rehearsal'});
-async function host(t){
+async function host(t,render=false){
   const dir=await mkdtemp(join(tmpdir(),'gb-layout-'));
-  const accessKey=randomUUID(),store=openStudio(join(dir,'studio.sqlite'));
-  const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'files')});
-  const server=createStudioServer({accessKey,store,libraryFiles,missionDispatch:false,runner:{validateTask(){}}}).listen(0,'127.0.0.1');
-  t.after(async()=>{
+  const home=await mkdtemp(join(dir,'live-'));
+  const accessKey=randomUUID(),store=openStudio(join(home,'studio.sqlite'));
+  const libraryFiles=createLibraryFiles({storageDirectory:join(home,'library')});
+  const filmPrinter=render?createFilmPrinter({enabled:true,browser:chrome,scratchRoot:join(dir,'renders')}):null;
+  const server=createStudioServer({accessKey,store,libraryFiles,filmPrinter,missionDispatch:false,runner:{validateTask(){}}}).listen(0,'127.0.0.1');
+  async function stop(){
+    if(!server.listening)return;
     const done=once(server,'close');server.close();server.closeAllConnections();
-    await done;store.close();await rm(dir,{recursive:true,force:true,maxRetries:4});
+    await done;store.close();
+  }
+  t.after(async()=>{
+    await stop();await rm(dir,{recursive:true,force:true,maxRetries:4});
   });
   await once(server,'listening');
   const origin='http://127.0.0.1:'+server.address().port;
@@ -42,7 +49,7 @@ async function host(t){
   form.append('photos',new File([image],'private-plan.png'));
   assert.equal((await request(path+'/upload',form)).status,303);
   const [picture]=store.library.places.pictures(p,id);
-  return {store,p,id,base,path,dir,origin,accessKey,send,request,cookie,picture};
+  return {store,p,id,base,path,dir,home,stop,origin,accessKey,send,request,cookie,picture};
 }
 test('save against the current private revision, retry and restore without moving it to a different place',async t=>{
   const {p,id,base,path,store,request,send,cookie,picture}=await host(t);
@@ -131,8 +138,8 @@ test('a schema 143 width decision gains private drawings and survives relocation
     assert.equal(review.trial.choice,'keep');
   }finally{restored.close();}
 });
-async function browser(t,phone){
-  const h=await host(t);
+async function browser(t,phone,render=false){
+  const h=await host(t,render);
   const {chromium}=await import('playwright-core');
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
   t.after(()=>browser.close());
@@ -538,4 +545,143 @@ test('a phone opens a private cutaway, tests repeatable edits, and reopens the c
     await page.locator('[data-tab="test"]').tap();
     assert.ok(await el('results').isHidden());
     assert.deepEqual(faults,[]);
+  });
+
+test('a private block take needs its project, source and host session for every write',async t=>{
+  const {p,id,base,path,request,send,store,cookie}=await host(t);
+  const rooms=store.library.places.rooms;
+  const src=rooms.save(p,id,'',JSON.stringify(observatory()));
+  const next=rooms.save(p,id,src.id,JSON.stringify({...src.plan,name:'A later layout'}));
+  const start=path+'/layout/blocks/'+src.id;
+  const html=await (await request(start)).text();
+  const {blocks}=JSON.parse(html.match(/<script id="seed"[^>]*>([^<]+)<\/script>/)[1]);
+  const data={blocks,light:'cool',camera:{yaw:.45,tilt:.75,scale:1},score:false,test:null};
+  const fields={record:JSON.stringify(data)};
+  const save=start+'/save';
+  assert.equal((await send(save,fields)).status,401);
+  assert.equal((await send(save,fields,cookie,'https://example.invalid')).status,403);
+  assert.equal((await request(save,{record:'{'})).status,400);
+  assert.equal((await request(save,{record:'null'})).status,409);
+  assert.equal((await request(save,{record:'x'.repeat(3*1024*1024)})).status,413);
+  assert.equal((await request(save.replace(path,base+'/design'),fields)).status,404);
+  assert.equal((await request(save)).status,405);
+  const first=await (await request(save,fields)).json();
+  assert.deepEqual(await (await request(save,fields)).json(),first);
+  const saved=store.blocks.open(p,first.id);
+  assert.equal(store.blocks.history(p,id).length,1);
+  const take=start+'/'+saved.id,render=take+'/render';
+  const proof={digest:saved.digest,confirm:'yes'};
+  assert.equal((await request(take.replace(src.id,next.id))).status,404);
+  assert.equal((await request(take.replace(p,project(store,'game')))).status,404);
+  assert.equal((await request(render.replace(src.id,next.id),proof)).status,404);
+  assert.equal((await request(render)).status,405);
+  assert.equal((await request(render,{...proof,confirm:'no'})).status,400);
+  assert.equal((await request(render,{...proof,digest:'bad'})).status,409);
+  assert.equal((await request(render,proof)).status,409);
+  assert.equal((await send(render,proof)).status,401);
+  assert.equal((await send(render,proof,cookie,'https://example.invalid')).status,403);
+  assert.equal((await request(take+'/progress',proof)).status,405);
+  assert.equal(await (await request(take+'/progress')).json(),null);
+  assert.equal(store.blocks.movie(p,saved),null);
+  assert.equal(rooms.latest(p,id).id,next.id);
+});
+
+test('save a played edit, reopen its timing draft, pin the orbit and recover the exact take with its MP4',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:285000},async t=>{
+    const {p,path,id,origin,request,store,page,fit,faults,home,dir,stop,picture}=await browser(t,true,true);
+    const parent=store.library.places.rooms.save(p,id,'',JSON.stringify({...observatory(),name:'Hidden address'}));
+    const base=path+'/layout/blocks/'+parent.id;
+    await page.goto(origin+base);
+    const el=name=>page.locator('#'+name);
+    const tab=name=>page.locator('[data-tab="'+name+'"]').tap();
+    await el('light').selectOption('warm');
+    await page.locator('[data-tool="paint"]').tap();
+    await page.locator('[data-width="3"]').tap();
+    await el('scene').press('Space');
+    assert.ok(await el('undo').isEnabled());
+    await el('in').tap();
+    await tab('test');await el('run').tap();
+    await el('results').waitFor({timeout:85000});
+    await el('save').tap();await el('private-save').tap();
+    await el('music').check();
+    const text=await el('evidence').innerText();
+    assert.match(text,/P95/);
+    await page.route('**/blocks/*/save',r=>r.abort(),{times:1});
+    await el('store').tap();
+    await el('private-status').getByText(/still here/).waitFor();
+    assert.equal(store.blocks.history(p,id).length,0);
+    await el('store').tap();
+    await page.waitForURL('**/blocks/*/*#project');
+    await fit();
+    const [saved]=store.blocks.history(p,id);
+    const take=store.blocks.open(p,saved.id,parent.id,id);
+    assert.equal(take.record.test.trials.length,2);
+    assert.equal(take.record.light,'warm');
+    assert.equal(take.record.camera.scale,.82);
+    assert.equal(take.record.score,true);
+    assert.equal(await el('evidence').innerText(),text);
+    assert.ok(await el('render').isDisabled());
+    await el('permit').check();await el('out').tap();
+    assert.ok(await el('ask').isHidden());
+    assert.ok(await el('permit').isHidden());
+    await page.reload();
+    assert.ok(await el('music').isChecked());
+    await el('permit').check();
+    await el('render').tap();
+    await el('rendered').waitFor();
+    const url=base+'/'+saved.id;
+    assert.equal((await request(url+'/progress')).status,200);
+    await el('download').waitFor({timeout:200000});await fit();
+    const movie=store.blocks.movie(p,take);
+    assert.equal(movie.report.frames,240);
+    const proof={digest:take.digest,confirm:'yes'};
+    const retried=await (await request(url+'/render',proof)).json();
+    assert.equal(await el('download').getAttribute('href'),retried.movie+'/download');
+    assert.equal(await el('screen').getAttribute('src'),retried.movie+'/preview');
+    assert.ok(movie.size>10000);
+    const bytes=await (await request(retried.movie+'/download')).arrayBuffer();
+    assert.equal(createHash('sha256').update(new Uint8Array(bytes)).digest('hex'),movie.sha256);
+    await el('save').tap();
+    const file=page.waitForEvent('download');await el('page').tap();
+    const html=await readFile(await (await file).path(),'utf8');
+    for(const word of [id,p,picture.version,saved.id,take.digest,movie.id,origin,'<template id="private-controls"','Hidden address','id="host"','id="private-tab"'])
+      assert.ok(!html.includes(word),word);
+    const portable=JSON.parse(html.match(/<script id="seed"[^>]*>([^<]+)<\/script>/)[1]);
+    assert.deepEqual(Object.keys(portable).sort(),['blocks','cell','light']);
+    assert.deepEqual(portable.blocks,take.record.blocks);
+    await el('dismiss').tap();
+    await el('ask').tap();await page.waitForURL('**/canvas?studioWork=blocks.*');
+    const draft=page.locator('[data-reference-crew]');
+    assert.equal(await draft.getAttribute('data-reference-crew'),'voxel-specialist,terrain-generation-specialist,performance-qa-specialist,blender-camera-and-shots-specialist');
+    const question=await draft.getAttribute('data-question');
+    assert.match(question,/Moving cuts · full and nearby P95/);
+    assert.doesNotMatch(question,/Hidden address|Kitchen tracing|North study|private-plan|intervalsMs/);
+    assert.equal(store.missions.list(p,5).length,0);
+    await page.locator('a[href="'+url+'#project"]').first().click();
+    await el('download').waitFor();await el('back').tap();
+    await page.locator('[data-block-tools] summary').tap();
+    await page.locator('[data-block-versions] a').filter({hasText:'Layout 1 · Take 1 · MP4'}).tap();
+    await el('download').waitFor();await tab('shape');await el('light').selectOption('cool');await tab('project');
+    assert.ok(await el('ask').isHidden());
+    assert.match(await el('evidence').innerText(),/No timing/);
+    await el('store').tap();
+    await page.waitForURL(u=>u.hash==='#project'&&!u.pathname.endsWith(saved.id));
+    const [next]=store.blocks.history(p,id);
+    assert.equal(next.version,2);
+    assert.equal(next.movie,0);
+    assert.equal(store.blocks.open(p,next.id).record.test,null);
+    assert.deepEqual(store.library.places.rooms.latest(p,id),parent);
+    assert.deepEqual(faults,[]);
+    await page.close();await stop();
+    const archive=join(dir,'backup'),target=join(dir,'relocated');
+    await backupStudio(home,archive);await restoreStudioBackup(archive,target);
+    const recovered=openStudio(join(target,'studio.sqlite'));
+    try{
+      const reloaded=recovered.blocks.open(p,saved.id,parent.id,id);
+      assert.deepEqual(reloaded,take);
+      const restored=recovered.blocks.movie(p,reloaded);
+      assert.deepEqual(restored,movie);
+      await createLibraryFiles({storageDirectory:join(target,'library')}).verify(restored);
+      assert.equal(recovered.blocks.history(p,id).length,2);
+    }finally{recovered.close();}
   });

@@ -10,6 +10,7 @@ import {attest,soundtrack} from '../splats/delivery.mjs';
 import {music as scoutScore} from '../scout/music.mjs';
 import {score as streetScore} from '../street/sound.mjs';
 import {streetFilm,streetStamp} from '../street/film.mjs';
+import {blockFilm,blockStamp,blockScore} from '../blocks/film.mjs';
 
 // Never open Studio or run project code. An empty browser profile receives
 // only these installed modules and a plain description of the filmed route.
@@ -20,6 +21,11 @@ const files=new Map([
   ['/room.mjs',new URL('../story-lab/room.mjs',import.meta.url)],
   ['/vendor/three.module.js',three],
   ['/vendor/three.core.js',new URL('three.core.js',three)]
+]);
+const blockFiles=new Map([
+  ...['frame','stage','palette','volume','model','surface','ocean']
+    .map(name=>['/'+name+'.mjs',new URL('../blocks/'+name+'.mjs',import.meta.url)]),
+  ...[...files].filter(([key])=>key.startsWith('/vendor/'))
 ]);
 const streetFiles=new Map([
   ...['frame','world','light','mesh','plan','kit'].map(name=>['/'+name+'.mjs',new URL('../street/'+name+'.mjs',import.meta.url)]),
@@ -91,23 +97,29 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
     async print({key,plan,check,save,source='story'}){
       if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
       if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
-      const market=source==='street',scout=source==='scout',splat=source==='splat';
+      const market=source==='street',scout=source==='scout',splat=source==='splat',blocks=source==='blocks';
+      if(blocks){
+        const safe=blockFilm(plan);
+        if(blockStamp(plan)!==blockStamp(safe))throw new StudioError('Reopen this saved block version.');
+        plan=safe;
+      }
       if(splat)attest(plan);
       if(scout&&!acceptPlan(plan))throw new StudioError('Reopen the saved scout to render this route.');
-      if(!market&&!scout&&!splat&&source!=='story')throw new StudioError('Choose an installed film renderer.');
+      if(!blocks&&!market&&!scout&&!splat&&source!=='story')throw new StudioError('Choose an installed film renderer.');
       if(market){
         const safe=streetFilm({config:{...plan.config,name:'Street'}});
         if(streetStamp(safe)!==streetStamp(plan))throw new StudioError('Check the street camera plan.');
         plan=safe;
       }
-      const job=splat?{scripts:splatFiles,score:()=>soundtrack(plan),stamp:streetStamp,name:'splat-film.mp4'}:
+      const job=blocks?{scripts:blockFiles,score:()=>blockScore(plan),stamp:blockStamp,name:'block-orbit.mp4'}:
+        splat?{scripts:splatFiles,score:()=>soundtrack(plan),stamp:streetStamp,name:'splat-film.mp4'}:
         scout?{scripts:scoutFiles,score:()=>scoutScore(plan),stamp:streetStamp,name:'scout-film.mp4'}:
         market?{scripts:streetFiles,score:streetScore,stamp:streetStamp,name:'street-film.mp4'}:
         {scripts:files,score:()=>filmScore(plan),stamp:filmStamp,name:'story-film.mp4'};
       const {frames,fps,branch}=plan;
       if(!Number.isInteger(frames)||frames<1||frames>2160||fps!==24)throw new StudioError('Check the film timing.');
       current={key,done:0,total:frames};
-      const start=performance.now(),budget=60000+frames*(market||scout||splat?850:180);
+      const start=performance.now(),budget=60000+frames*(blocks||market||scout||splat?850:180);
       let work,output,runtime;
       try{
         check();

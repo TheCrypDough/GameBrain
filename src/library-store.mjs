@@ -478,6 +478,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveBlockMovie(projectId,layout,version,score,file){
+      if(!db.isTransaction)throw new Error('Keep the shot and its private take together.');
+      const pin=saveVersion(null,{title:'Block orbit · layout '+layout+' · take '+version,label:'Block workshop',
+        tool:'GameBrain · Local block render',credit:'GameBrain · Block workshop',
+        rights:'Private rehearsal. Check the layout before sharing.'+(score?' Original GameBrain score.':'')},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveStreetMovie(projectId,title,version,file){
       if(!db.isTransaction)throw new Error('Keep the movie with its street.');
       const pin=saveVersion(null,{title:title+' · Street film',label:'Street set · v'+version,

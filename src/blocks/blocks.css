@@ -89,3 +89,13 @@ dialog::backdrop{background:#10171f9e;backdrop-filter:blur(5px)}
   #pad,#play,#zoom{bottom:10px}
 }
 @media(max-width:380px){.sigil{display:none}h1{font-size:.96rem}#content .rail button{padding:7px 6px}}
+
+#ready,#screening,#print,#printing{display:grid;gap:12px}
+#project a{color:var(--accent);font-size:.93rem;font-weight:600;text-underline-offset:3px}
+#project h3{border-top:1px solid var(--rule);padding-top:14px}
+#project :is(video,progress){display:block;width:100%;min-width:0;max-width:100%;border-radius:9px;accent-color:var(--accent)}
+#project video{aspect-ratio:16/9;background:#10171f}
+#project :is(#saved,#ready,#screening,#printing){min-width:0}
+#project #private-status{color:var(--ink)}
+#private-status:empty{display:none}
+#content aside nav:has(#private-tab) button{padding:8px 6px}

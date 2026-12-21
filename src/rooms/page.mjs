@@ -122,7 +122,7 @@ function kit(canBlend){
     </form>
   </details>`;
 }
-export function roomContent({site,project,path,back,state,changes,canExport,canBlend},e){
+export function roomContent({site,project,path,back,state,changes,blocks=[],canExport,canBlend},e){
   return `<section class="rm" data-rooms data-path="${path}">
     <textarea hidden data-state>${e(JSON.stringify(state))}</textarea>
     <nav class="rm-row rm-top"><a href="${back}">← ${e(site?.name||'Build a place')}</a>
@@ -160,9 +160,11 @@ export function roomContent({site,project,path,back,state,changes,canExport,canB
         <details data-block-tools>
           <summary>Block workshop</summary>
           <p>Turn the set into an island of editable blocks. Cut a passage and walk through it. Record an orbit or compare frame times. The roof comes off for this view.</p>
-          <p>We use the shapes in this version. Photos, scans and notes stay here. Save an edited workshop as a separate HTML file.</p>
+          <p>We use the shapes in this version. Photos, scans and notes stay here. Keep edits in the project or save an offline HTML copy.</p>
           <button type="button" class="rm-main" data-blocks>Save &amp; open workshop</button>
           <output data-block-note role="status"></output>
+          ${blocks.length?`<h3>Saved block versions</h3>
+            <div class="rm-history" data-block-versions>${blocks.map(v=>`<a href="${path}/blocks/${v.source}/${v.id}#project">Layout ${v.layout} · Take ${v.version}${v.movie?' · MP4':''}</a>`).join('')}</div>`:''}
         </details>
         ${canExport?kit(canBlend):''}
         ${tracing()}

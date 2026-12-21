@@ -1469,6 +1469,15 @@ The USDA writer caps both layers at 320,000 vertices combined. Use Lightweight, 
 
 Run `node --test --test-concurrency=1 test/room-stage.test.mjs test/room-studio.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_BLENDER` set. Blender 5.3.1 includes the OpenUSD validators. The relocated Tide Room test checks 148 visual meshes, 67 collision meshes, relative textures, owners and all 288 positions, directions and lens samples. It renders an interior frame to catch missing or excessive illumination.
 
+### Save a block take, ask the crew and render a movie
+
+In **Layout & walk → Block workshop**, edit the set and frame the first view in Orbit. Run **Test speed** if you want the crew to compare costs. Choose **Studio**, decide whether to include the original score, then **Save to project**. The saved take keeps the starting angle and zoom. A different screen shape can show more of the sides. The movie uses 16:9.
+
+- Reopen a take from **Layout & walk → Block workshop → Saved block versions**. The list shows the last 60 saves for this location, newest first. Each take stays with its layout revision. Changing blocks or light clears the measurements. A different starting view, score or timing run also needs a save before review. Saving the same version twice reopens it.
+- **Prepare a crew question** opens a draft in Canvas. It asks the voxel, terrain, performance and camera specialists to propose checks. Inspect the question before sending. It contains counts, scale, light, score choice and timing summaries where available. The geometry, pictures and individual intervals stay private. The saved link takes you back to that take.
+- On a host with local film rendering enabled (Chromium, FFmpeg and FFprobe), confirm **Keep a private MP4 in the Library** and choose **Render MP4**. Leave the page open. The host renders a 10-second orbit at 1280 × 720, 24 fps and checks the encoded result before pinning it. Stop or reconnect, then reopen the take to see if it finished. Retry reuses the saved movie. Download the checked file from the same take.
+- The offline HTML, PNG, VOX and WebM options work separately. To review a timing result away from Studio, export **Frame data** and **6 stills** before leaving the test. Studio saves the intervals, without the preview images or temporary test edits.
+
 ### Shape a set in blocks
 
 In a game or film, choose **Build a place → Layout & walk → Block workshop**. Start with The Tide Room or a layout of your own. Opening the workshop saves the current plan if necessary. It generates a separate open-roof cutaway with voxel furniture, gridded windows and an invented garden. It reads shapes and materials only. The geometry can still identify a private place. It requires WebGL 2.
@@ -1480,7 +1489,7 @@ In a game or film, choose **Build a place → Layout & walk → Block workshop**
 5. **Test speed** compares a complete mesh rebuild after each edit with rebuilding the changed 16 × 16 × 16 chunks and their affected neighbors. Both methods use copies of your current work. Compare 30 idle frames, 36 frames with moving cuts and 30 frames around a mass cut. Run again with the other method first. Check the six previews, changed block count, peak and P95. A single hitch can hide above the 95th percentile. Timing includes browser scheduling. No GPU or engine performance is inferred.
 6. **Frame data** saves both runs as JSON. In [the offline shot checker](#check-a-shot-offline), choose the same file for both inputs and pick matching exercises. **6 stills** saves a comparison image. **Crew brief** prepares a text question for the voxel, terrain and performance specialists. Check the request before sharing.
 
-Run `node --test --test-concurrency=1 test/block-workshop.test.mjs test/room-studio.test.mjs test/room-rehearsal.test.mjs test/splat-film.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1`. The tests include seam shading, voxel occupancy, loading a model through Three.js, replayed collisions, offline editing, performance comparisons and the shared audio source.
+Run `node --test --test-concurrency=1 test/block-workshop.test.mjs test/block-takes.test.mjs test/room-studio.test.mjs test/room-rehearsal.test.mjs test/splat-film.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1`. The tests include seam shading, voxel occupancy, loading a model through Three.js, replayed collisions, offline editing, performance comparisons and the shared audio source.
 
 ### Check a shot offline
 

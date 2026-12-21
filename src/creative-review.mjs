@@ -4,6 +4,7 @@ import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
 import { beatReview } from './story-lab/review.mjs';
 import { harborReview } from './harbor/review.mjs';
+import { blockReview } from './blocks/review.mjs';
 import { layoutReview,markupReview } from './rooms/review.mjs';
 import { sheetReview } from './frames/review.mjs';
 
@@ -22,6 +23,7 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  blocks:blockReview,
   layout:layoutReview,
   markup:markupReview,
   splat:{

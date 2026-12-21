@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from './vendor/three.module.js';
 import {surface} from './surface.mjs';
 
 export function model(scene){

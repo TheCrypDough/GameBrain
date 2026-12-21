@@ -128,6 +128,7 @@ import { photoWorker as createPhotoWorker } from './splats/photo-worker.mjs';
 import { reconstructionRoute,serveReconstruction } from './reconstruction/route.mjs';
 import { reconstructionWorker as createReconstructionWorker } from './reconstruction/worker.mjs';
 import { roomRoute,serveRoom } from './rooms/route.mjs';
+import { blockRoute,serveBlocks } from './blocks/route.mjs';
 import { createLayoutExporter } from './rooms/export.mjs';
 import { placeRoute,servePlace } from './places/route.mjs';
 import { createPlaceSearch } from './places/search.mjs';
@@ -2009,10 +2010,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
-        const roomMatch=path.match(roomRoute);
+        const blockMatch=path.match(blockRoute);
+        const roomMatch=blockMatch??path.match(roomRoute);
         if(roomMatch){
           back='/studio/projects/'+roomMatch[1]+'/places';
-          return await serveRoom(roomMatch,{store,request,response,formData,page,redirect,layoutExporter,render:roomPage,renderComparison:roomComparisonPage,check(){
+          const serve=blockMatch?serveBlocks:serveRoom;
+          return await serve(roomMatch,{store,request,response,formData,page,redirect,layoutExporter,filmPrinter,libraryFiles,render:roomPage,renderComparison:roomComparisonPage,check(){
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
           }});
         }

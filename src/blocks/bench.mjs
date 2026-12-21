@@ -47,13 +47,15 @@ function compare(sheet,pictures){
   return changed;
 }
 
-export function bench({engine,canvas,world,light,lock,unlock,save,notify}){
+export function bench({engine,canvas,world,light,lock,unlock,save,notify,initial=null,refresh=()=>{}}){
   const run=$('run'),status=$('status'),cancel=$('cancel'),fps=$('fps');
-  let job=null;
+  let job=null,latest=initial;
+  if(initial){fps.value=String(initial.target);$('first').value=initial.first;}
   function stop(){if(job){job.cancel=true;status.textContent='Stopping and restoring your edits…';}}
   cancel.onclick=stop;
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
   function clear(){
+    latest=null;refresh();
     $('results').hidden=true;
     status.textContent='Keep the window visible and the same size. Each run starts fresh. Edits in the test disappear afterwards.';
     $('report').onclick=$('crew').onclick=$('sheet').onclick=null;
@@ -114,7 +116,7 @@ export function bench({engine,canvas,world,light,lock,unlock,save,notify}){
       }
       check();
       data.differentPixels=compare($('proof'),pictures);
-      display(data);
+      display(data);latest=data;refresh();
     }catch(error){status.textContent=error.message;}
     finally{
       job=null;cancel.hidden=true;engine.change(world,true);unlock();notify('');
@@ -154,5 +156,5 @@ export function bench({engine,canvas,world,light,lock,unlock,save,notify}){
     $('results').hidden=false;
   }
   run.onclick=measureAll;
-  return {stop,clear,running:()=>!!job};
+  return {stop,clear,running:()=>!!job,evidence:()=>latest};
 }
