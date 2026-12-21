@@ -1,3 +1,4 @@
+import { plate } from '../survey/plate.mjs';
 import { calibrate,clamp,range } from './geometry.mjs';
 import { empty,layout,mark,findItem,remove,addRoom,addWall,addOpening,addProp,addFloor } from './plan.mjs';
 import { compile,follow,inspection,walk,clear } from './navigation.mjs';
@@ -17,10 +18,11 @@ const keys=new Set();
 let saved=version,plan=layout(version?.plan??(practice?observatory():empty()));
 const initial=JSON.stringify(plan);
 let model=compile(plan),frames=follow(plan),report=inspection(plan);
-let mode=practice&&!version?'walk':'plan',tool='select',id=null,hover=null,dots=[],sheetImage=null;
+let mode=practice&&!version||plan.anchor&&location.hash==='#capture'?'walk':'plan',tool='select',id=null,hover=null,dots=[],sheetImage=null;
 let actor=start(),lens=null,engine=null,frame=0,index=0,playing=false,playFrom=0;
 let previous=0,scheduled=false,dirty=false,saving=false;
 const past=[],future=[];
+const photoLayer=plate($,path,refresh);
 const note=s=>{$('message').textContent=s;};
 const fail=e=>note(e?.message||'Review the plan and try again.');
 const rounded=v=>Number(v.toFixed(3));
@@ -68,8 +70,12 @@ function draw(){
     const ratio=Math.min(1.75,window.devicePixelRatio||1,1800/w);
     const pose=current();
     engine.draw(pose,w*ratio,h*ratio);
+    photoLayer.draw(plan.anchor,pose,board.width,board.height);
     showPhoto(board.width,board.height);
-    $('performance').textContent=engine.triangles().toLocaleString()+' model triangles · '+
+    const fullView=!$('plate').hidden&&$('backdrop').value==='photo';
+    $('looks').classList.toggle('rm-image',fullView);
+    $('pick').textContent=fullView?'Select Geometry to edit an object.':'Tap an object to edit it.';
+    $('performance').textContent=fullView?'Photo model · Captured light. Walk checks use the editable geometry.':engine.triangles().toLocaleString()+' model triangles · '+
       (plan.props.length>64?'Large plan uses simple furniture. ':'')+
       ($('coast').value==='sea'?'Imagined coast. ':'')+'Light and view are temporary.';
     $('position').textContent=rounded(pose.east)+' E · '+rounded(pose.north)+' N · '+Math.round(heading(pose.heading))+'°';
@@ -113,6 +119,7 @@ function status(){
   dirty=JSON.stringify(plan)!==(saved?JSON.stringify(saved.plan):initial);
   $('revision').textContent=(saved?'v'+saved.revision:'Draft')+(dirty?' · Changed':'');
   $('undo').disabled=!past.length;$('redo').disabled=!future.length;
+  photoLayer.sync(plan.anchor,saved);
   $('save').disabled=saving;
   $('save').textContent=saving?'Saving…':'Save plan';
 }
@@ -123,7 +130,8 @@ function update(){
   $('title').textContent=plan.name;
   $('check').textContent=report.issues.length?'Review the route':plan.walls.length?'Local checks clear':'Start drawing';
   $('check').classList.toggle('rm-trouble',!!report.issues.length);
-  $('totals').textContent=report.rooms+' floors · '+report.doors+' doors · '+report.windows+' windows · '+plan.stops.length+' marks';
+  $('totals').textContent=[[report.rooms,'floor'],[report.doors,'door'],[report.windows,'window'],[plan.stops.length,'mark']]
+    .map(([n,s])=>n+' '+s+(n===1?'':'s')).join(' · ');
   $('issues').replaceChildren(...report.issues.map(v=>node('li',v)));
   $('path-test').textContent=!frames.length?'Add two marks to test a continuous route.':report.walkHit?
     'Walking route meets '+report.walkHit.id+' at frame '+(report.walkHit.frame+1)+'.':
@@ -149,13 +157,14 @@ function change(fn,msg='',options={}){
   }catch(e){fail(e);return false;}
 }
 function replace(value,msg){
-  change(next=>{Object.assign(next,value);},msg,{reset:true,select:true});
+  change(next=>{delete next.anchor;Object.assign(next,value);},msg,{reset:true,select:true});
 }
 function undo(from,to){
   if(!from.length)return;
   remember(to);plan=from.pop();id=null;actor=start();tool='select';dots=[];hover=null;
   update();note(from===past?'Undone.':'Redone.');
 }
+$('detach').onclick=()=>change(n=>{delete n.anchor;},'Detached photo view. Geometry and camera marks kept. Undo to restore.');
 $('undo').onclick=()=>undo(past,future);
 $('redo').onclick=()=>undo(future,past);
 window.addEventListener('beforeunload',e=>{if(dirty||saving){e.preventDefault();e.returnValue='';}});
@@ -176,6 +185,7 @@ function modes(){
   for(const item of all('only'))item.hidden=mode!==item.dataset.only;
   for(const item of all('tool'))item.setAttribute('aria-pressed',String(tool===item.dataset.tool));
   $('map').hidden=mode!=='plan';board.hidden=mode==='plan';
+  if(mode==='plan')photoLayer.hide();
   $('photo').hidden=mode==='plan'||!lens;
   $('seeing').hidden=mode==='plan';$('props').hidden=tool!=='prop';
   $('hint').textContent=caption[tool];$('finish').hidden=tool!=='floor'||dots.length<3;
@@ -363,6 +373,7 @@ for(const canvas of [$('map'),board]){
     const [x,y]=relative(e,canvas);
     if(floor)place(x,y);
     else if(engine){
+      if(!$('plate').hidden&&$('backdrop').value==='photo')return note('Switch to Geometry to select the walls and objects behind this view.');
       id=engine.pick(x/canvas.clientWidth,y/canvas.clientHeight);
       panel();note(id?'Selected '+id+'. Edit its dimensions or choose Done.':'');
     }
@@ -504,7 +515,7 @@ $('blank').onclick=()=>{
 };
 $('download').onclick=()=>{
   const url=URL.createObjectURL(new Blob([JSON.stringify({format:'gamebrain.layout.v1',metres:true,
-    plan:{...plan,name:'Imported layout',source:'',basis:'design',sheet:null}},null,2)],{type:'application/json'}));
+    plan:{...plan,anchor:undefined,name:'Imported layout',source:'',basis:'design',sheet:null}},null,2)],{type:'application/json'}));
   const link=node('a');link.href=url;link.download='layout.json';link.click();
   setTimeout(()=>URL.revokeObjectURL(url),30000);
   note('Geometry can reveal the shape of a private building. Review it before sharing.');
@@ -517,11 +528,11 @@ $('import').onchange=async e=>{
     const data=JSON.parse(await file.text());
     if(data.format!=='gamebrain.layout.v1'||data.metres!==true)throw new Error('Choose a GameBrain layout in metres.');
     if(before!==plan)throw new Error('The plan changed. Open the file again.');
-    const value=layout({...data.plan,name:'Imported layout',source:'',basis:'design',sheet:null});
+    const value=layout({...data.plan,anchor:undefined,name:'Imported layout',source:'',basis:'design',sheet:null});
     replace(value,'Geometry loaded. Review the start and camera marks.');
   }catch(e){note(e instanceof TypeError||e instanceof SyntaxError?'Choose a complete layout JSON file.':e.message);}
 };
 new ResizeObserver(refresh).observe($('view'));
-window.addEventListener('pagehide',e=>{if(!e.persisted)resetWorld();});
+window.addEventListener('pagehide',e=>{if(!e.persisted){photoLayer.clean();resetWorld();}});
 revisions(history);
 update();

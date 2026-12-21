@@ -127,6 +127,11 @@
     ['Stage a shot', 'In Walk add a camera mark at each end of your move. Open Film to play it. Try the blockout at the same frame as the furnished set.', '[data-mode="film"]'],
     ['Change one width', 'Select a door, window or furnishing. Try 10% wider, compare the results and ask your specialists. A local preview can run without an account.', '[data-tests] summary'],
     ['Keep a version', 'Save the plan and its marks together. The tracing image stays in your private Library. Saving a layout does not prove it matches a real building.', '[data-rooms] [data-save]']]);
+  if (find('[data-survey]')) add('Ground the photo model', [
+    ['Match one detail', 'Try a floor seam or the bottom corner of a post. Pick the same detail in two views. The gold line narrows the search. Use zoom to get closer.', '[data-survey] [data-image]'],
+    ['Check a third view', 'Once the pair matches, change one photo. The hollow ring predicts this detail. If it misses, return to the marked views and adjust.', '[data-survey] [data-camera]'],
+    ['Set the scale', 'Use a measured length from A to B when available. Place C off that line on the same ground. The boundary is your proposed play area.', '[data-survey] [data-span]'],
+    ['Trace the base', 'Tap both ends of a wall where it meets the floor. Open the walk and switch to Geometry to check collisions. Add doors and objects in Plan.', '[data-survey] [data-edge]']]);
   if (find('[data-reconstruction] [data-add-photos]')) add('Check a photo set', [
     ['Plan the angles', 'Choose room, façade or object. Move between overlapping views. Use the practice room to try this without a location.', '[data-add-photos]'],
     ['Keep one lens', 'Use still photos in order with one zoom setting. First to last means a straight line, even if you walked a curve. Leave it empty for preview scale.', '[data-choose]'],

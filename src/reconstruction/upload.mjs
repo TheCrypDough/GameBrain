@@ -1,3 +1,4 @@
+import { practiceView,practiceRights } from './practice.mjs';
 import { captureGuide } from './guide.mjs';
 
 const MiB=1024*1024;
@@ -27,10 +28,7 @@ async function practice(signal,progress){
   try{
     for(let i=0;i<24;i++){
       signal.throwIfAborted();
-      const angle=(-99+i*8.5)*Math.PI/180;
-      const r=2.55+.24*Math.sin(angle*2.5),eye=1.55+.47*Math.cos(angle*2.18);
-      sample.draw({east:r*Math.sin(angle),north:8.8-r*Math.cos(angle),height:eye,heading:-angle*180/Math.PI,
-        pitch:Math.atan2(1.24-eye,r)*180/Math.PI,fov:75},720,480);
+      sample.draw(practiceView(i),720,480);
       const blob=await new Promise(resolve=>canvas.toBlob(resolve));
       if(!blob)throw new Error('WebGL could not draw the practice photos.');
       files.push(new File([blob],pad(i+1)+'.png',{type:'image/png'}));
@@ -57,7 +55,7 @@ export function addPhotos(root,path,post){
     controller=new AbortController();
     const {signal}=controller;
     const all=[],fields=example?{role:'inside',title:'The Tide Room',credit:'GameBrain',
-      rights:'Original synthetic practice views for a private camera check.',cleared:'yes'}:
+      rights:practiceRights,cleared:'yes'}:
       Object.fromEntries(new FormData(form));
     delete fields.photos;
     const controls=[...root.querySelectorAll('button:enabled,input:enabled,select:enabled')].filter(b=>b!==stop);

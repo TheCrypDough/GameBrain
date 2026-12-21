@@ -697,3 +697,7 @@ A proposed width change to one door, window or furnishing in a saved layout. The
 ### Camera check
 
 A private recovery of camera positions and shared points from a set of overlapping stills. Each match keeps the input version, credit and terms. The projection error describes agreement at observed points. A measured separation can set scale. A local training pass uses the recovered poses to fit a Gaussian splat for visual review. Playable geometry needs its own evidence.
+
+### Photo alignment
+
+An editable layout can use a pinned, trained photo model as its view. A pair of sightings locates each ground point. A and B set the local east line, and C sets the plane. A measured span or camera baseline gives the scene scale. Traced wall bases and a proposed perimeter become editable geometry. The creator reviews this proposal before saving. The layout controls collisions and camera movement. Unseen surfaces and objects still need evidence.

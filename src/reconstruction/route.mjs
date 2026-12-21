@@ -1,9 +1,10 @@
 import { StudioError } from '../studio-fields.mjs';
+import { openFloor,saveFloor } from '../survey/route.mjs';
 import { upload } from '../places/files.mjs';
 import { ReconstructionError,setupHelp } from './worker.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const reconstructionRoute=new RegExp(`^/studio/projects/(${uid})/places/(${uid})/reconstruct(?:/(upload|check|${uid})(?:/(train|cameras[.]json))?)?$`);
+export const reconstructionRoute=new RegExp(`^/studio/projects/(${uid})/places/(${uid})/reconstruct(?:/(upload|check|${uid})(?:/(train|cameras[.]json|floor|basis[.]json))?)?$`);
 const wrong=()=>new StudioError('Choose a reconstruction action.',405);
 const unavailable=()=>new StudioError('The private photo could not be read. Reopen the set and check the Library.',409);
 
@@ -76,6 +77,7 @@ export async function serveReconstruction([,p,id,key,op],tools){
   if(request.method==='POST'){
     try{
       if(!libraryFiles)throw new StudioError('Enable private Library storage on this host.',409);
+      if(capture&&op==='floor')return await saveFloor(tools,p,id,base,capture,json);
       if(key==='upload'&&!op){
         const saved=await upload(tools,p,id,true);
         return json({versions:saved.map(v=>v.versionId)});
@@ -91,6 +93,7 @@ export async function serveReconstruction([,p,id,key,op],tools){
   }
   if(request.method!=='GET'||key&&!capture||op==='train')throw wrong();
   const record=capture?book.get(p,id,capture):null;
+  if(record&&(op==='floor'||op==='basis.json'))return openFloor(tools,p,id,base,site,record,json,op);
   if(op==='cameras.json'&&record){
     const {report,options,sources,view,pin,kind,training}=record;
     response.setHeader('Content-Disposition','attachment; filename="recovered-cameras.json"');

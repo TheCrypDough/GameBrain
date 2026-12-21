@@ -20,6 +20,7 @@ function workspace(){
     <div class="rm-view" data-view>
       <canvas data-map tabindex="0" aria-label="Room plan in metres. Pick a tool then click or tap to place it. Drag to pan."></canvas>
       <canvas data-world tabindex="0" aria-label="3D view. Use WASD or arrows to move. Drag to look." hidden></canvas>
+      <canvas data-plate aria-hidden="true" hidden></canvas>
       <canvas data-photo hidden></canvas>
       <div class="rm-fit" data-only="plan">
         <button data-minus type="button" aria-label="Zoom out">−</button>
@@ -45,7 +46,7 @@ function workspace(){
         <button data-add-camera class="rm-main" type="button">+ Camera mark</button>
         <output data-position></output>
       </div>
-      <p>Walk with WASD or the arrows. Drag to look around. Tap an object to edit it.</p>
+      <p>Walk with WASD or the arrows. Drag to look around. <span data-pick>Tap an object to edit it.</span></p>
     </div>
     <div data-only="film" hidden>
       <div class="rm-row rm-bar">
@@ -58,7 +59,8 @@ function workspace(){
       <label class="rm-inline"><input data-eye type="checkbox">Check the same route at standing height</label>
     </div>
     <div data-seeing hidden>
-      <div class="rm-options rm-row">
+      <div class="rm-options rm-row" data-looks>
+        <div data-layer hidden>${select('Layer','backdrop',{photo:'Photo model',blend:'Blend both',room:'Geometry'})}</div>
         ${select('View','quality',{full:'Furnished',blockout:'Blockout',fast:'Lightweight'})}
         ${select('Light','sun',{afternoon:'Afternoon',sunset:'Sunset',blue:'Blue hour'})}
         ${select('Surroundings','coast',{flat:'Neutral ground',sea:'Coastal set'})}
@@ -108,6 +110,15 @@ export function roomContent({site,project,path,back,state,changes},e){
       <div class="rm-side">
         <div class="rm-proof">
           <div class="rm-row"><strong data-check>Walk check</strong><span data-revision></span></div>
+          <div class="rm-ground" data-registration hidden>
+            <strong>Photo alignment</strong>
+            <p data-capture-info></p>
+            <p>Only drawn walls and objects stop you. Switch to Geometry to inspect the boundaries. Local east runs from A to B.</p>
+            <div class="rm-row">
+              <a data-original>Source views</a><a data-measure>Recheck floor</a>
+              <button type="button" data-detach>Detach</button>
+            </div>
+          </div>
           <p data-totals></p><ul data-issues></ul><p data-path-test></p>
         </div>
         <div data-inspector></div>

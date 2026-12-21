@@ -273,6 +273,8 @@ test('restore moves the exact PLY, pins, registered camera set and source terms 
   const sparse=book.get(p,place,capture);
   const {capture:model}=await (await request(path+'/'+capture+'/train',{cleared:'yes',digest:sparse.digest,kind:'detail'})).json();
   const before=book.get(p,place,model);
+  const groundPlan=await (await request(path+'/'+model+'/floor',{checked:'yes',parent:'',anchor:JSON.stringify(ground(before))})).json();
+  assert.equal(groundPlan.revision,1);
   const archive=join(dir,'archive'),target=join(dir,'restored');
   const saved=await backupStudio(home,archive);
   assert.equal(saved.files.length,9);
@@ -283,6 +285,9 @@ test('restore moves the exact PLY, pins, registered camera set and source terms 
     const after=restored.library.places.reconstruction.get(p,place,model);
     assert.deepEqual(after,before);
     assert.equal(after.training.steps,6000);
+    const head=restored.library.places.rooms.latest(p,place);
+    assert.equal(head.id,groundPlan.key);
+    assert.deepEqual(head.plan.anchor,ground(after));
     const bytes=await readFile(join(target,'library',model));
     assert.equal(hashes(bytes),before.pin.sha256);
     for(const row of after.sources)assert.equal(row.sha256,hashes(await readFile(join(target,'library',row.version))));
@@ -435,7 +440,158 @@ test('real host • solve a fresh set from the practice room and recover the mea
     assert.ok(trained.view.count>report.retained);
     assert.deepEqual(trained.report,report);
     await page.waitForFunction(()=>document.querySelector('[data-wipe]')?.disabled===false);
+    await by('ground').tap();
+    await page.locator('[data-survey] [data-example]').tap();
+    const s=k=>page.locator('[data-survey] [data-'+k+']');
+    assert.match(await s('size').textContent(),/6.4 m/);
+    await s('confirm').check();
+    await s('save').tap();
+    await page.locator('[data-rooms] [data-plate]').waitFor();
+    const {fit:groundFrame}=await import('../src/survey/frame.mjs');
+    const {plan}=app.api.rooms.latest(app.p,app.place);
+    const {cameras}=groundFrame(trained,plan.anchor);
+    for(const c of cameras)assert.ok(distance([c.east-3.2,c.height,c.north+1.2],position(c.index))<.25);
+    assert.equal(plan.stops.length,8);
   }
   await fit();
   assert.deepEqual(faults,[]);
+});
+
+function ground(record){
+  const pair=(x,d)=>[1,3].map(index=>({index,u:.5+(x+2-index)/d/2,v:.5+1.6/d*2/3}));
+  return {capture:record.capture,digest:record.digest,area:'path',span:2,pairs:[pair(-1,4),pair(1,4),pair(-1,7)]};
+}
+async function trainedFixture(t){
+  const app=await host(t);
+  const {request,path,fields,p,place,book}=app;
+  await request(path+'/upload',group());
+  const {capture}=await (await request(path+'/check',fields())).json();
+  const select={cleared:'yes',digest:book.get(p,place,capture).digest,kind:'draft'};
+  const model=await (await request(path+'/'+capture+'/train',select)).json();
+  const trained=book.get(p,place,model.capture);
+  return {...app,record:trained,trained:path+'/'+trained.capture};
+}
+test('a floor draft is bound to the exact place, source model, marked photos, match digest and layout revision',async t=>{
+  const {request,send,api,store,p,film,path,place,base,cookie,rows,record,trained}=await trainedFixture(t);
+  const route=trained+'/floor',dest=base+'/'+place+'/layout',anchor=ground(record);
+  const body={parent:'',anchor:JSON.stringify(anchor),checked:'yes'};
+  assert.equal((await request(path+'/'+record.parent+'/floor')).status,409);
+  assert.equal((await send(route,body)).status,401);
+  assert.equal((await send(route,body,cookie,'https://example.invalid')).status,403);
+  assert.equal((await request(route.replace(p,film))).status,404);
+  assert.equal((await request(route,{...body,checked:'no'})).status,400);
+  assert.equal((await request(route,{...body,anchor:'['})).status,400);
+  assert.equal((await request(route,{...body,anchor:JSON.stringify({...anchor,digest:'a'.repeat(64)})})).status,400);
+  assert.equal((await request(route+'?from='+randomUUID())).status,404);
+  assert.equal((await send(trained+'/basis.json')).status,303);
+  const model=await (await request(trained+'/basis.json')).json();
+  assert.equal(model.digest,record.digest);
+  assert.equal(model.sources,undefined);
+  assert.equal(model.points.startsWith('/studio/projects/'+p+'/splats/points?source='),true);
+  const image=rows()[1];
+  store.library.unpin(p,image.version);
+  assert.equal((await request(route,body)).status,409);
+  store.library.pin(p,image.asset_id,image.version);
+  assert.equal(api.rooms.latest(p,place),null);
+  const result=await (await request(route,body)).json();
+  const saved=api.rooms.latest(p,place);
+  assert.equal(saved.revision,1);
+  assert.deepEqual(result,{revision:1,key:saved.id,url:dest+'#capture'});
+  assert.deepEqual(saved.plan.anchor,anchor);
+  assert.equal(saved.plan.stops.length,6);
+  assert.equal(saved.plan.walls.length,4);
+  assert.equal((await request(route+'?from='+saved.id)).status,200);
+  assert.deepEqual(await (await request(route,body)).json(),result);
+  const next={...saved.plan,name:'My changes'};
+  assert.equal((await request(dest,{record:JSON.stringify(next),parent:saved.id})).status,200);
+  assert.equal((await request(route,{...body,parent:saved.id})).status,409);
+  assert.equal(api.rooms.latest(p,place).plan.name,next.name);
+  const other=api.add(p,{name:'Other'},null,true);
+  const save=(key,plan)=>api.rooms.save(p,key,api.rooms.latest(p,key)?.id??'',JSON.stringify(plan));
+  for(const key of ['design',other])assert.throws(()=>save(key,next),/this place/);
+  assert.throws(()=>save(place,{...next,anchor:{...anchor,digest:'3'.repeat(64)}}));
+  store.library.unpin(p,record.capture);
+  assert.equal((await request(trained+'/basis.json')).status,409);
+  assert.equal((await request(route,body)).status,409);
+  assert.throws(()=>save(place,next),/pinned/);
+  delete next.anchor;
+  assert.equal(save(place,next).revision,3);
+  assert.deepEqual(api.rooms.latest(p,place,saved.id).plan.anchor,anchor);
+});
+
+test('touch and keys match a ground plane, visit the aligned model and film, then remove private references from geometry',
+ {skip:!chrome,timeout:90000},async t=>{
+  const app=await trainedFixture(t),{page,fit,faults}=await display(t,app);
+  const target=k=>page.locator('[data-survey] [data-'+k+']');
+  const room=k=>page.locator('[data-rooms] [data-'+k+']');
+  await page.goto(app.origin+app.trained);
+  await page.locator('[data-ground]').tap();
+  await target('image').first().waitFor();
+  const camera=async(side,n)=>{
+    await target('camera').nth(side).selectOption(''+n);
+    assert.equal(await target('camera').nth(side).inputValue(),String(n));
+    await page.waitForFunction(side=>!document.querySelectorAll('[data-zoom]')[side].disabled,side);
+  };
+  await camera(1,3);await camera(0,1);
+  const {pairs}=ground(app.record);
+  async function tap(i,m){
+    const canvas=target('image').nth(i),r=await canvas.boundingBox();
+    await canvas.tap({position:{x:m.u*r.width,y:m.v*r.height}});
+  }
+  await fit();
+  for(const [i,pair] of pairs.entries()){
+    await target('mark').nth(i).tap();
+    for(const [j,m] of pair.entries())await tap(j,m);
+    assert.match(await target('match').innerText(),/px miss/);
+    if(!i){
+      await target('zoom').first().tap();
+      assert.equal(await target('zoom').first().innerText(),'3×');
+      await target('image').first().press('ArrowRight');
+      await target('image').first().press('ArrowLeft');
+      await camera(0,0);
+      await target('return').tap();
+      assert.equal(await target('camera').first().inputValue(),'1');
+    }
+  }
+  await target('span').fill('2');
+  assert.match(await target('size').innerText(),/6 editable/);
+  assert.equal(await target('save').isEnabled(),false);
+  await target('confirm').check();
+  await target('edge').tap();
+  await tap(0,{u:.4,v:.85});await tap(0,{u:.56,v:.85});
+  assert.match(await target('wall-info').innerText(),/1 traced/);
+  assert.equal(await target('confirm').isChecked(),false);
+  await target('confirm').check();
+  await target('save').tap();
+  await room('plate').waitFor();
+  await fit();
+  assert.match(await room('capture-info').innerText(),/Supplied scale/);
+  await room('mode=film').tap();
+  await room('seek').fill('71');
+  await room('take').tap();
+  assert.match(await room('message').innerText(),/frame 72/);
+  await room('backdrop').selectOption('blend');
+  await page.waitForFunction(()=>document.querySelector('[data-plate]').classList.contains('rm-blend'));
+  await room('backdrop').selectOption('room');
+  await room('plate').waitFor({state:'hidden'});
+  await room('versions').locator('summary').tap();
+  const ready=page.waitForEvent('download');
+  await room('download').tap();
+  const bytes=await readFile(await (await ready).path(),'utf8');
+  assert.equal(JSON.parse(bytes).plan.walls.length,5);
+  for(const field of ['"anchor"',app.record.capture,app.record.digest,'The lobby'])assert.equal(bytes.includes(field),false);
+  await room('blank').tap();
+  assert.equal(await room('registration').isVisible(),false);
+  await room('undo').tap();
+  await room('mode=walk').tap();
+  await room('plate').waitFor();
+  await room('detach').tap();
+  assert.equal(await room('plate').isVisible(),false);
+  await room('undo').tap();
+  await room('plate').waitFor();
+  await room('measure').tap();
+  await target('preview').waitFor();
+  assert.equal(await target('span').inputValue(),'2');
+  assert.match(await target('wall-info').innerText(),/1 traced/);
+  await fit();assert.deepEqual(faults,[]);
 });

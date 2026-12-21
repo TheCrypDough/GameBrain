@@ -117,6 +117,6 @@ export function placeBook(db,write,project,saveVersion,pinVersion){
       return pins;
     });
   }
-  return {add,list,open,pictures,retain,edit,rooms:layoutBook(db,write,project,open,pictures),
-    reconstruction:reconstructionBook(db,write,open,pictures,saveVersion,pinVersion)};
+  const reconstruction=reconstructionBook(db,write,open,pictures,saveVersion,pinVersion);
+  return {add,list,open,pictures,retain,edit,rooms:layoutBook(db,write,project,open,pictures,reconstruction),reconstruction};
 }

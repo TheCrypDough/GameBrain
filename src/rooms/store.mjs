@@ -1,5 +1,6 @@
 import { createHash,randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
+import { fit } from '../survey/frame.mjs';
 import { layout } from './plan.mjs';
 import { changeBook } from './changes.mjs';
 
@@ -23,7 +24,7 @@ function parse(raw){
     throw new StudioError(error.message);
   }
 }
-export function layoutBook(db,write,project,open,pictures){
+export function layoutBook(db,write,project,open,pictures,reconstruction){
   function scope(p,key){
     if(key==='design'){project(p);return null;}
     return open(p,key);
@@ -52,6 +53,11 @@ export function layoutBook(db,write,project,open,pictures){
     const before=latest(p,key);
     if(plan.sheet&&!sources(p,key).some(row=>row.version===plan.sheet.pin))
       throw new StudioError('Pin the original plan in this place again, or remove the tracing image.',409);
+    if(plan.anchor){
+      const record=reconstruction.get(p,key,plan.anchor.capture);
+      try{fit(record,plan.anchor);}
+      catch(e){throw new StudioError(e.message,409);}
+    }
     if(before?.sha256===sha256)return before;
     if((before?.id??'')!==parent)
       throw new StudioError('A newer version is saved. Download your plan before reopening.',409);
