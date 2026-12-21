@@ -1,3 +1,4 @@
+import { reconstructionBook } from '../reconstruction/store.mjs';
 import { layoutBook } from '../rooms/store.mjs';
 import { randomUUID,createHash } from 'node:crypto';
 import { choice,StudioError } from '../studio-fields.mjs';
@@ -46,8 +47,8 @@ export function placeBook(db,write,project,saveVersion,pinVersion){
     project(p);
     return db.prepare('SELECT * FROM studio_place WHERE project_id=? ORDER BY rowid DESC').all(p).map(readPlace);
   }
-  function add(p,fields,point){
-    const site=location(fields);
+  function add(p,fields,point,privateSet=false){
+    const site=privateSet?{name:oneLine(fields.name,'Place name',96),localOnly:true}:location(fields);
     if(point&&(point.latitude!==site.latitude||point.longitude!==site.longitude))throw stale();
     const record=JSON.stringify({...site,...(point&&{source:{name:point.name,qid:point.qid}})});
     return write(()=>{
@@ -116,5 +117,6 @@ export function placeBook(db,write,project,saveVersion,pinVersion){
       return pins;
     });
   }
-  return {add,list,open,pictures,retain,edit,rooms:layoutBook(db,write,project,open,pictures)};
+  return {add,list,open,pictures,retain,edit,rooms:layoutBook(db,write,project,open,pictures),
+    reconstruction:reconstructionBook(db,write,open,pictures,saveVersion,pinVersion)};
 }

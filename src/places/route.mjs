@@ -3,7 +3,7 @@ import { kml } from './location.mjs';
 import { collect,attach,upload,notebook } from './files.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const placeRoute=new RegExp(`^/studio/projects/(${uid})/places(?:/(lookup|point|${uid})(?:/(search|collect|pin|upload|label|place[.]kml|sources[.]json|thumbnail)(?:/(${uid}))?)?)?$`);
+export const placeRoute=new RegExp(`^/studio/projects/(${uid})/places(?:/(local|lookup|point|${uid})(?:/(search|collect|pin|upload|label|place[.]kml|sources[.]json|thumbnail)(?:/(${uid}))?)?)?$`);
 const apiFields={lookup:['words'],point:['token'],search:['mode','radius','words'],
   collect:['token','role','note','credit','terms']};
 const wrong=()=>new StudioError('Choose a location action.',405);
@@ -13,9 +13,16 @@ export async function servePlace([,p,id,op,key],tools){
   const {places,photos}=store.library;
   const base='/studio/projects/'+p+'/places';
   const project=store.project(p);
+  if(id==='local'){
+    if(request.method!=='POST'||op)throw wrong();
+    const fields=await formData(request,1024,['name']);
+    check();
+    return redirect(response,base+'/'+places.add(p,fields,null,true)+'/reconstruct');
+  }
   const global=id==='lookup'||id==='point';
   if(global&&op||!!key!==(op==='thumbnail'))throw wrong();
   const site=id&&!global?places.open(p,id):null;
+  if(site?.localOnly&&['search','collect','thumbnail','place.kml'].includes(op))throw wrong();
   const path=site?base+'/'+id:base;
   const post=request.method==='POST';
   if(!post&&request.method!=='GET')throw wrong();

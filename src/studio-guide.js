@@ -127,6 +127,14 @@
     ['Stage a shot', 'In Walk add a camera mark at each end of your move. Open Film to play it. Try the blockout at the same frame as the furnished set.', '[data-mode="film"]'],
     ['Change one width', 'Select a door, window or furnishing. Try 10% wider, compare the results and ask your specialists. A local preview can run without an account.', '[data-tests] summary'],
     ['Keep a version', 'Save the plan and its marks together. The tracing image stays in your private Library. Saving a layout does not prove it matches a real building.', '[data-rooms] [data-save]']]);
+  if (find('[data-reconstruction] [data-add-photos]')) add('Check a photo set', [
+    ['Plan the angles', 'Choose room, façade or object. Move between overlapping views. Use the practice room to try this without a location.', '[data-add-photos]'],
+    ['Keep one lens', 'Use still photos in order with one zoom setting. First to last means a straight line, even if you walked a curve. Leave it empty for preview scale.', '[data-choose]'],
+    ['Look for gaps', 'Check cameras first. If one view drops out, try an intermediate angle from each side. Add a group to the saved images and check again.', '[data-job]']]);
+  if (find('[data-reconstruction] [data-report]')) add('Read the reconstruction', [
+    ['Compare one edge', 'Pick a camera and slide between the original and the model. Check the outline of a door and look for doubled edges. Points show matches before training.', '[data-compare]'],
+    ['Verify coverage', 'Trace the path on the map. A gap needs new evidence. Camera positions alone cannot reveal a room behind a wall.', '[data-map]'],
+    ['Plan the next pass', 'Try a draft first. Reflections can move and fine details may smear. Open Splat camera to frame a film. Use a measured layout to test a walking route.', '[data-train], .rc-cta']]);
   if (find('[data-places] [data-lookup]')) add('Choose a location', [
     ['Name the place', 'Use the public name and pick the right match. For a private location, enter coordinates below without searching.', '[data-lookup]'],
     ['Check the angle', 'Heading zero looks north. Choose 90° for east. Save the place to compare viewpoints and gather photos.', '[data-new-place] summary']]);
