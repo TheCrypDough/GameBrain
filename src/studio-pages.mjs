@@ -31,6 +31,7 @@ import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
 import { comparisonContent } from './rooms/compare-page.mjs';
+import { spanContent } from './survey/span-page.mjs';
 import { floorContent } from './survey/page.mjs';
 import { reconstructionContent } from './reconstruction/page.mjs';
 import { roomContent } from './rooms/page.mjs';
@@ -1085,6 +1086,10 @@ export function storyLabPage(view) {
 
 export function roomComparisonPage(view) {
   return layout('Compare one change',comparisonContent(view,e),'studio');
+}
+
+export function spanPage(view) {
+  return layout('Check a distance',spanContent(view,e),'studio');
 }
 
 export function surveyPage(view) {

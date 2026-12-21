@@ -144,6 +144,10 @@
     ['Make a movie', 'In Film, choose Make a movie. Try Score with footsteps. Save the MP4, pause at the door and step a frame at a time. Open that frame in Film to walk from it, or ask the crew to check the handoff.', '[data-rooms] [data-engine] summary'],
     ['Change blocks', 'Open Block workshop to build a separate island, cut a wall, walk through it and compare performance. Keep block edits in your project or take an editable HTML copy offline.', '[data-block-tools] summary'],
     ['Try another screen', 'Choose Playable page for one offline file, Engine kit for Godot or GLB, or OpenUSD for Unreal and film tools. Compare a doorway at the same camera mark. Review any scan before sharing.', '[data-rooms] [data-engine] summary']]);
+  if (find('[data-distance]')) add('Check a second distance', [
+    ['Use a separate length', 'Measure a fixed feature or two lens positions. Use a second length to test the scale. Try the lamp bases in the practice set.', '[data-distance] [data-kind]'],
+    ['Compare the endpoints', 'Mark one end in two photos. Repeat at the other end. Change a view to see whether the predicted marks land on the same details.', '[data-distance] [data-image]'],
+    ['Decide how close is enough', 'A distant background can hide a difference that would spoil a doorway. Choose your tolerance. Save and ask the crew before committing to the build.', '[data-distance] [data-verdict]']]);
   if (find('[data-survey]')) add('Ground the photo model', [
     ['Match one detail', 'Try a floor seam or the bottom corner of a post. Pick the same detail in two views. The gold line narrows the search. Use zoom to get closer.', '[data-survey] [data-image]'],
     ['Check a third view', 'Once the pair matches, change one photo. The hollow ring predicts this detail. If it misses, return to the marked views and adjust.', '[data-survey] [data-camera]'],
@@ -156,6 +160,7 @@
   if (find('[data-reconstruction] [data-report]')) add('Read the reconstruction', [
     ['Compare one edge', 'Pick a camera and slide between the original and the model. Check the outline of a door and look for doubled edges. Points show matches before training.', '[data-compare]'],
     ['Verify coverage', 'Trace the path on the map. A gap needs new evidence. Camera positions alone cannot reveal a room behind a wall.', '[data-map]'],
+    ['Test the scale', 'Even a full camera match can be wrong. Compare a second length you know. Look closely at repeated patterns.', '[data-check-span]'],
     ['Plan the next pass', 'Try a draft first. Reflections can move and fine details may smear. Open Splat camera to frame a film. Use a measured layout to test a walking route.', '[data-train], .rc-cta']]);
   if (find('[data-places] [data-lookup]')) add('Choose a location', [
     ['Name the place', 'Use the public name and pick the right match. For a private location, enter coordinates below without searching.', '[data-lookup]'],

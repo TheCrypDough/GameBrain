@@ -140,7 +140,7 @@ import { streetModules } from './street/pack.mjs';
 import { harborRoute,serveHarbor } from './harbor/route.mjs';
 import { createHelms } from './harbor/helms.mjs';
 import { playerModules } from './harbor/pack.mjs';
-import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage,roomComparisonPage,reconstructionPage,surveyPage } from './studio-pages.mjs';
+import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage,roomComparisonPage,reconstructionPage,surveyPage,spanPage } from './studio-pages.mjs';
 import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
@@ -327,7 +327,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs','places/client.mjs',
   'steam-review/client.mjs','steam-review/files.mjs','steam-review/form.mjs',
-  ...['client','draft','frame','photo','plate','plot','passage','retakes','angle-client'].map(file=>'survey/'+file+'.mjs'),
+  ...['client','draft','frame','photo','plate','plot','passage','retakes','angle-client','span','span-client'].map(file=>'survey/'+file+'.mjs'),
   ...['client','compare','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
   ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','kit-client','film-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
@@ -2026,7 +2026,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(reconstructionMatch){
           back='/studio/projects/'+reconstructionMatch[1]+'/places/'+reconstructionMatch[2]+'/reconstruct';
           return await serveReconstruction(reconstructionMatch,{store,request,response,formData,page,query:url.searchParams,
-            render:reconstructionPage,surveyPage,libraryFiles,reconstructionWorker,check(){
+            render:reconstructionPage,surveyPage,spanPage,libraryFiles,reconstructionWorker,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

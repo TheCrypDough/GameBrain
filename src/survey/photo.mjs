@@ -36,7 +36,7 @@ export function pane(root,record,urls,{select,place,clear,active}){
     el('zoom').textContent=zoom+'×';
     canvas.classList.toggle('sv-magnified',zoom>1);
     const fixed=here?Math.round(here.u*report.width)+', '+Math.round(here.v*report.height)+' px':'';
-    el('tip').textContent=message||fixed||(step===3?'Tap where the wall meets the ground.':
+    el('tip').textContent=message||fixed||(step===-1?'Camera position · Photo '+(index+1):step===3?'Tap where the wall meets the ground.':
       predictions[step]?'Hollow ring · predicted position':'Tap the same detail in both views.');
     if(!image)return;
     const [sx,sy]=screen(0,0);
@@ -48,7 +48,7 @@ export function pane(root,record,urls,{select,place,clear,active}){
       if(xy.every(p=>p&&Math.max(Math.abs(p.u),Math.abs(p.v))<25))
         path(ctx,xy.map(p=>screen(p.u,p.v)),orange,3);
     }
-    for(const i of [0,1,2].sort((a,b)=>Number(a===step)-Number(b===step))){
+    for(const i of pairs.map((_,i)=>i).sort((a,b)=>Number(a===step)-Number(b===step))){
       const p=pairs[i].find(m=>m?.index===index);
       const point=p||(predictions[i]&&project(report,predictions[i],index));
       if(!point||point.u<0||point.u>1||point.v<0||point.v>1)continue;

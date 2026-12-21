@@ -1,4 +1,4 @@
-function pane(i,record,urls){
+export function pane(i,record,urls){
   const title=i?'Second view':'First view';
   return `<div data-pane="${i}">
     <div class="sv-strip">
