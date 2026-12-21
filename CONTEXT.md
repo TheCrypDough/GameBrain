@@ -685,3 +685,7 @@ A private projection of one image onto a layer of Gaussian ellipsoids. The sourc
 ### Place
 
 A named location in one game or film. A creator supplies a position or chooses a Wikidata point. Google Earth and Street View open separately for scouting. Independent photos and plans carry project pins, rights, credits and notes. A set of views can reveal missing evidence. It takes measurements and tests to establish a playable route.
+
+### Layout
+
+A one-level arrangement of floors, walls, openings, furniture, a starting position and timed camera marks. Each saved place has its own revision history. A practice layout can belong to the project without an address. Image calibration scales the tracing layer. The creator describes the evidence behind the plan. A camera clearance check and a standing route check answer different questions about the same move.

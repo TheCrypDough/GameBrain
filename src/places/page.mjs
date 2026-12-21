@@ -30,6 +30,7 @@ function dial({heading,fov}){
 }
 function start({base},e){
   return `<h1>Build a place</h1>
+    <nav class="pl-jumps"><a href="${base}/design/layout">Walk through The Tide Room or draw a plan →</a></nav>
     <section class="pl-start">
       <h2>Where should we start?</h2>
       <form data-lookup>
@@ -174,6 +175,7 @@ export function placeContent(view,e){
     <nav><a href="${projectPath(project)}">← ${e(project.title)}</a>
       ${site?`<a href="${base}">All places</a>`:`<a href="${projectPath(project)}/scout">Location scout</a>`}</nav>
     ${site?`${intro(view,e)}<nav class="pl-jumps">
+      <a href="${path}/layout">Draw a layout &amp; walk through</a>
       <a href="#search">Find photographs</a>${view.storage?'<a href="#own" data-open-add>Add images</a>':''}
       <a href="#pictures">Saved images · ${view.pictures.length}</a></nav>
       ${coverage(view,e)+add(view,e)+find(view,e)+gallery(view,e)}`:start(view,e)}

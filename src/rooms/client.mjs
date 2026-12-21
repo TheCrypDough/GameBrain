@@ -1,0 +1,506 @@
+import { calibrate,clamp,range } from './geometry.mjs';
+import { empty,layout,mark,findItem,remove,addRoom,addWall,addOpening,addProp,addFloor } from './plan.mjs';
+import { compile,follow,inspection,walk,clear } from './navigation.mjs';
+import { observatory } from './practice.mjs';
+import { world } from './world.mjs';
+import { pick,mapView } from './map.mjs';
+import { button,node,numeric,inspector,cameraControls } from './controls.mjs';
+
+const root=document.querySelector('[data-rooms]');
+const $=s=>root.querySelector('[data-'+s+']');
+const all=s=>[...root.querySelectorAll('[data-'+s+']')];
+const {pictures,version,history,practice}=JSON.parse($('state').value);
+const path=root.dataset.path;
+const map=mapView($('map')),board=$('world');
+const keys=new Set();
+let saved=version,plan=layout(version?.plan??(practice?observatory():empty()));
+const initial=JSON.stringify(plan);
+let model=compile(plan),frames=follow(plan),report=inspection(plan);
+let mode=practice&&!version?'walk':'plan',tool='select',id=null,hover=null,dots=[],sheetImage=null;
+let actor=start(),lens=null,engine=null,frame=0,index=0,playing=false,playFrom=0;
+let previous=0,scheduled=false,dirty=false,saving=false;
+const past=[],future=[];
+const note=s=>{$('message').textContent=s;};
+const fail=e=>note(e?.message||'Review the plan and try again.');
+const rounded=v=>Number(v.toFixed(3));
+const heading=deg=>((deg%360)+360)%360;
+const caption={select:'Select an object to edit it. Drag to pan.',room:'Pick opposite corners. Four walls and a floor form the room.',
+  wall:'Mark the start and end of a wall.',door:'Tap the centre of a door on a wall. Allow 1.2 m.',
+  window:'Tap a wall to add a window. Glass stops walking.',prop:'Tap where the centre of the furniture belongs.',
+  start:'Tap an open spot for the start.',floor:'Tap each corner in order, then close the floor.',
+  ruler:'Pick two points to measure between them.',scale:'Mark both ends of the known length on the image.',
+  move:'Tap the new centre of the selected piece.'};
+$('coast').value=practice?'sea':'flat';
+
+function start(){return {...plan.start,height:1.63,fov:72,seconds:2};}
+function resetWorld(){
+  if(engine)engine.dispose();
+  engine=null;
+}
+function current(){
+  if(mode!=='film')return actor;
+  const camera=frames[frame]||plan.stops[0]||actor;
+  return $('eye').checked?{...camera,height:1.63,pitch:0}:camera;
+}
+function renderMap(){
+  map.draw({plan,id,dots,hover,tool,photo:sheetImage?.pin===plan.sheet?.pin?sheetImage?.bitmap:null});
+}
+function showPhoto(width,height){
+  const overlay=$('photo');
+  if(!lens){overlay.hidden=true;return;}
+  overlay.hidden=false;
+  if(overlay.width!==width||overlay.height!==height){overlay.width=width;overlay.height=height;}
+  const c=overlay.getContext('2d'),w=lens.naturalWidth,h=lens.naturalHeight;
+  const scale=Math.min(width/w,height/h);
+  c.clearRect(0,0,width,height);
+  c.globalAlpha=Number($('alpha').value)/100;
+  c.drawImage(lens,(width-w*scale)/2,(height-h*scale)/2,w*scale,h*scale);
+  $('gate').textContent=Math.abs(w/h-width/height)>.015?'Different proportions. Image fitted without cropping or stretching. Compare the centre first.':
+    'Match the eye height, vertical lines and horizon. The photo stays private.';
+}
+function draw(){
+  if(mode==='plan'){renderMap();return;}
+  const w=board.clientWidth,h=board.clientHeight;
+  if(!w||!h)return;
+  try{
+    if(!engine)engine=world(board,plan,{time:$('sun').value,quality:$('quality').value,coast:$('coast').value==='sea'});
+    const ratio=Math.min(1.75,window.devicePixelRatio||1,1800/w);
+    const pose=current();
+    engine.draw(pose,w*ratio,h*ratio);
+    showPhoto(board.width,board.height);
+    $('performance').textContent=engine.triangles().toLocaleString()+' model triangles · '+
+      (plan.props.length>64?'Large plan uses simple furniture. ':'')+
+      ($('coast').value==='sea'?'Imagined coast. ':'')+'Light and view are temporary.';
+    $('position').textContent=rounded(pose.east)+' E · '+rounded(pose.north)+' N · '+Math.round(heading(pose.heading))+'°';
+    if(mode==='film'){
+      $('seek').value=frame;
+      $('timecode').textContent=frames.length?(frame+1)+' / '+frames.length+' · '+(frames.length/24).toFixed(2)+' s':'Add two marks';
+    }
+  }catch(e){
+    switchMode('plan');
+    note('3D needs WebGL 2. The plan and your changes are available here. '+e.message);
+  }
+}
+function tick(now){
+  scheduled=false;
+  const dt=Math.min(.09,(now-previous)/1000);previous=now;
+  if(mode==='walk'&&keys.size){
+    const held=k=>Number(keys.has(k));
+    const f=Math.max(held('w'),held('arrowup'))-Math.max(held('s'),held('arrowdown'));
+    const side=held('d')-held('a'),turn=held('arrowright')-held('arrowleft');
+    actor.heading=heading(actor.heading+turn*dt*90);
+    const step=dt*2.45/Math.max(1,Math.hypot(f,side));
+    const after=walk(model,actor,f*step,side*step);
+    if(!engine||after.north<=engine.edge)actor=after;
+  }
+  if(playing){
+    frame=clamp(Math.floor((now-playFrom)*.024),0,frames.length-1);
+    if(frame>=frames.length-1)pause();
+  }
+  draw();
+  if(playing||keys.size)refresh();
+}
+function refresh(){
+  if(!scheduled){scheduled=true;requestAnimationFrame(tick);}
+}
+function pause(){playing=false;$('play').textContent='Play';}
+function remember(stack){
+  if(stack.length===40)stack.shift();
+  stack.push(plan);
+}
+function status(){
+  dirty=JSON.stringify(plan)!==(saved?JSON.stringify(saved.plan):initial);
+  $('revision').textContent=(saved?'v'+saved.revision:'Draft')+(dirty?' · Changed':'');
+  $('undo').disabled=!past.length;$('redo').disabled=!future.length;
+  $('save').disabled=saving;
+  $('save').textContent=saving?'Saving…':'Save plan';
+}
+function update(){
+  pause();keys.clear();resetWorld();
+  model=compile(plan);frames=follow(plan);report=inspection(plan);
+  frame=clamp(frame,0,Math.max(0,frames.length-1));index=clamp(index,0,Math.max(0,plan.stops.length-1));
+  $('title').textContent=plan.name;
+  $('check').textContent=report.issues.length?'Review the route':plan.walls.length?'Local checks clear':'Start drawing';
+  $('check').classList.toggle('rm-trouble',!!report.issues.length);
+  $('totals').textContent=report.rooms+' floors · '+report.doors+' doors · '+report.windows+' windows · '+plan.stops.length+' marks';
+  $('issues').replaceChildren(...report.issues.map(v=>node('li',v)));
+  $('path-test').textContent=!frames.length?'Add two marks to test a continuous route.':report.walkHit?
+    'Walking route meets '+report.walkHit.id+' at frame '+(report.walkHit.frame+1)+'.':
+    'Standing clearance along all '+frames.length+' frames.';
+  status();details();tracing();modes();panel();refresh();
+}
+function change(fn,msg='',options={}){
+  try{
+    const next=structuredClone(plan);
+    const selection=fn(next);
+    const valid=layout(next);
+    if(JSON.stringify(valid)!==JSON.stringify(plan)){
+      remember(past);future.length=0;plan=valid;
+    }
+    if(typeof selection==='string')id=selection;
+    if(id&&!findItem(plan,id))id=null;
+    if(options.reset){actor=start();frame=index=0;map.fit();id=null;}
+    if(options.home)actor=start();
+    if(options.fit)map.fit();
+    dots=[];hover=null;
+    if(options.select)tool='select';
+    update();note(msg);return true;
+  }catch(e){fail(e);return false;}
+}
+function replace(value,msg){
+  change(next=>{Object.assign(next,value);},msg,{reset:true,select:true});
+}
+function undo(from,to){
+  if(!from.length)return;
+  remember(to);plan=from.pop();id=null;actor=start();tool='select';dots=[];hover=null;
+  update();note(from===past?'Undone.':'Redone.');
+}
+$('undo').onclick=()=>undo(past,future);
+$('redo').onclick=()=>undo(future,past);
+window.addEventListener('beforeunload',e=>{if(dirty||saving){e.preventDefault();e.returnValue='';}});
+function details(){
+  for(const k of ['name','basis','source'])$('details').elements.namedItem(k).value=plan[k];
+}
+$('details').onsubmit=e=>{
+  e.preventDefault();const fields=Object.fromEntries(new FormData(e.target));
+  change(next=>{Object.assign(next,fields);},'Plan details updated.');
+};
+function resetTool(next){
+  tool=next;dots=[];hover=null;
+  if(tool!=='move')id=null;
+  modes();panel();refresh();
+}
+function modes(){
+  for(const item of all('mode'))item.setAttribute('aria-pressed',String(mode===item.dataset.mode));
+  for(const item of all('only'))item.hidden=mode!==item.dataset.only;
+  for(const item of all('tool'))item.setAttribute('aria-pressed',String(tool===item.dataset.tool));
+  $('map').hidden=mode!=='plan';board.hidden=mode==='plan';
+  $('photo').hidden=mode==='plan'||!lens;
+  $('seeing').hidden=mode==='plan';$('props').hidden=tool!=='prop';
+  $('hint').textContent=caption[tool];$('finish').hidden=tool!=='floor'||dots.length<3;
+  $('cancel').hidden=!dots.length&&tool==='select';
+  $('trace').hidden=mode!=='plan';
+  $('play').disabled=$('seek').disabled=!frames.length;
+  $('seek').max=Math.max(0,frames.length-1);
+  $('take').disabled=!plan.stops.length;
+  const chips=plan.stops.map((s,j)=>{
+    const b=button('Mark '+(j+1),()=>selectMark(j));
+    b.setAttribute('aria-pressed',String(j===index));return b;
+  });
+  $('marks').replaceChildren(...chips);
+}
+function switchMode(value){
+  pause();keys.clear();mode=value;dots=[];tool='select';id=null;hover=null;
+  modes();panel();refresh();note('');
+}
+for(const b of all('mode'))b.onclick=()=>switchMode(b.dataset.mode);
+for(const b of all('tool'))b.onclick=()=>{
+  if(b.dataset.tool==='scale'&&!plan.sheet)return note('Choose a tracing image first.');
+  resetTool(b.dataset.tool);note('');
+};
+$('cancel').onclick=()=>resetTool('select');
+function selectMark(j){
+  index=j;pause();
+  frame=Math.min(Math.max(frames.length-1,0),Math.round(plan.stops.slice(0,j).reduce((n,m)=>n+m.seconds,0)*24));
+  modes();panel();refresh();
+}
+
+function panel(){
+  const view=$('inspector');
+  view.replaceChildren();
+  const match=findItem(plan,id);
+  if(match&&mode!=='film'){
+    view.append(button('Done',()=>{id=null;panel();refresh();}));
+    return inspector(view,match,{
+      onSelect:newId=>{id=newId;panel();refresh();},
+      onMove:()=>{const old=id;switchMode('plan');id=old;resetTool('move');},
+      onApply:patch=>change(next=>{Object.assign(findItem(next,id).item,patch);},'Updated '+id+'. Undo restores the previous shape.'),
+      onRemove:()=>change(next=>{remove(next,id);},'Removed '+id+'. Undo to restore it.'),
+    });
+  }
+  if(mode==='film'){
+    if(!plan.stops.length){
+      view.append(node('h2','Plan your shot'),node('p','Walk to the start of the shot. Add a camera mark there and another where you want to finish.'),
+        button('Walk to a mark',()=>switchMode('walk')));
+      return;
+    }
+    const swap=delta=>{
+      const j=index+delta;
+      if(change(n=>{[n.stops[j],n.stops[index]]=[n.stops[index],n.stops[j]];}))selectMark(j);
+    };
+    cameraControls(view,plan.stops[index],mode,{index,count:plan.stops.length,
+      apply:fields=>{if(change(n=>{Object.assign(n.stops[index],fields);},'Camera updated.'))selectMark(index);},
+      remove:()=>{if(change(n=>{n.stops.splice(index,1);},'Camera mark removed.'))selectMark(index);},
+      up:()=>swap(-1),down:()=>swap(1)});
+    if(plan.stops.length===1)view.append(node('p','Walk to a second position and add another mark to play the move.'));
+    return;
+  }
+  if(mode==='walk'){
+    cameraControls(view,actor,mode,{apply:fields=>{
+      try{actor=mark({...actor,...fields});panel();refresh();note('Eye and lens updated.');}catch(e){fail(e);}
+    }});
+    if(!clear(model,actor.east,actor.north))view.append(node('p','You are inside a solid. Reset the walk or move Start in Plan.'));
+  }else{
+    cameraControls(view,plan.start,mode,{apply:fields=>change(n=>{n.start=fields;},'Starting point updated.',{home:true})});
+    if(!plan.walls.length)view.prepend(button('Try The Tide Room',example));
+  }
+}
+$('eye').onchange=refresh;
+$('home').onclick=()=>{actor=start();id=null;panel();refresh();note('Back at your start.');};
+$('here').onclick=()=>change(n=>{n.start=actor;},'This is the new starting point.');
+$('add-camera').onclick=()=>{
+  if(change(n=>{n.stops.push({...actor,seconds:2});},'Camera mark added. Open Film to play or edit the shot.')){
+    index=plan.stops.length-1;frame=Math.max(0,frames.length-1);
+  }
+};
+$('play').onclick=()=>{
+  if(playing)return pause();
+  if(frame>=frames.length-1)frame=0;
+  playFrom=performance.now()-frame*1000/24;playing=true;$('play').textContent='Pause';refresh();
+};
+$('seek').oninput=()=>{pause();frame=Number($('seek').value);refresh();};
+$('take').onclick=()=>{
+  const p=current();
+  if(!clear(model,p.east,p.north))return note('The camera is above a solid. Choose a frame with room to stand.');
+  actor=mark({...p,seconds:2});switchMode('walk');
+  note('Walking from frame '+(frame+1)+'. Your film is unchanged.');
+};
+for(const name of ['quality','sun','coast'])$(name).onchange=()=>{
+  resetWorld();refresh();
+};
+
+function distance(){
+  return Number($('snap').value);
+}
+const snap=(x,k)=>k?rounded(Math.round(x/k)*k):Number(x.toFixed(5));
+function point(x,y){
+  const p=map.world(x,y);
+  if(['select','ruler','scale'].includes(tool))return p;
+  if(['floor','wall','room'].includes(tool)&&distance()){
+    let best=8/map.scale,target;
+    for(const w of plan.walls)for(const v of [w.a,w.b]){
+      const d=range(v,p);if(d<best){best=d;target=v;}
+    }
+    if(target)return target;
+  }
+  return p.map(v=>snap(v,distance()));
+}
+function place(x,y){
+  const p=point(x,y);
+  if(tool==='select'){
+    id=pick(plan,p,Math.min(.5,8/map.scale))?.id??null;
+    panel();refresh();return;
+  }
+  if(tool==='start'){
+    change(n=>{n.start={...plan.start,east:p[0],north:p[1]};},'Start moved.',{home:true,select:true});return;
+  }
+  if(tool==='door'||tool==='window'){
+    const w=pick(plan,map.world(x,y),Math.min(1,16/map.scale),true);
+    if(!w)return note('Tap a wall where you want the opening.');
+    change(n=>addOpening(n,w.id,snap(w.x,distance()),tool).id,'Edit the opening in the selection panel.',{select:true});return;
+  }
+  if(tool==='prop'||tool==='move'){
+    change(n=>{
+      if(tool==='prop')return addProp(n,$('furniture').value,p).id;
+      findItem(n,id).item.at=p;return id;
+    },'Furniture placed.',{select:true});return;
+  }
+  if(!dots.length||tool==='floor'){
+    if(dots.length===128)return note('Close the floor before adding more points.');
+    dots.push(p);modes();refresh();note(tool==='floor'?dots.length+' points. Pick the next corner.':'Pick the second point.');return;
+  }
+  const a=dots[0];
+  if(tool==='scale'){
+    change(n=>{n.sheet=calibrate(n.sheet,a,p,$('length').valueAsNumber);},'Image rescaled. Existing drawings kept their dimensions.',{fit:true,select:true});
+  }else if(tool==='ruler'){
+    dots=[];modes();refresh();note('Distance · '+rounded(range(a,p))+' m');
+  }else if(tool==='room'||tool==='wall'){
+    change(n=>(tool==='room'?addRoom:addWall)(n,a,p).id,'Placed. Select an edge to edit its exact dimensions.',{select:true});
+  }
+}
+$('finish').onclick=()=>change(n=>addFloor(n,dots).id,'Floor added. Draw the walls separately.',{select:true});
+$('fit').onclick=()=>{map.fit();refresh();};
+$('plus').onclick=()=>{map.zoom(1.4);refresh();};
+$('minus').onclick=()=>{map.zoom(1/1.4);refresh();};
+
+function relative(e,canvas){
+  const r=canvas.getBoundingClientRect();
+  return [e.clientX-r.left,e.clientY-r.top];
+}
+for(const canvas of [$('map'),board]){
+  const floor=canvas=== $('map');
+  let drag=null;
+  canvas.onpointerdown=e=>{
+    if(!floor&&mode!=='walk'||drag||e.button!==0)return;
+    canvas.setPointerCapture(e.pointerId);
+    const [x,y]=relative(e,canvas);
+    drag={pointer:e.pointerId,x,y,moved:false};canvas.focus({preventScroll:true});
+  };
+  canvas.onpointermove=e=>{
+    const [x,y]=relative(e,canvas);
+    if(!drag){
+      if(floor){hover=point(x,y);refresh();}
+      return;
+    }
+    if(drag.pointer!==e.pointerId)return;
+    const dx=x-drag.x,dy=y-drag.y;
+    if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+    drag.moved=true;drag.x=x;drag.y=y;
+    if(floor){map.pan(dx,dy);hover=null;}
+    else{
+      actor.heading=heading(actor.heading+dx*.28);
+      actor.pitch=clamp(actor.pitch-dy*.23,-85,85);
+    }
+    refresh();
+  };
+  canvas.onpointerup=e=>{
+    if(drag?.pointer!==e.pointerId)return;
+    const click=!drag.moved;drag=null;
+    if(!click)return;
+    const [x,y]=relative(e,canvas);
+    if(floor)place(x,y);
+    else if(engine){
+      id=engine.pick(x/canvas.clientWidth,y/canvas.clientHeight);
+      panel();note(id?'Selected '+id+'. Edit its dimensions or choose Done.':'');
+    }
+  };
+  canvas.onlostpointercapture=e=>{if(drag?.pointer===e.pointerId)drag=null;};
+  canvas.onpointerleave=()=>{if(floor){hover=null;refresh();}};
+}
+$('map').addEventListener('wheel',e=>{
+  e.preventDefault();map.zoom(e.deltaY>0?.84:1/.84,...relative(e,$('map')));refresh();
+},{passive:false});
+for(const b of all('key')){
+  b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);refresh();};
+  b.onlostpointercapture=b.onpointerup=b.onpointercancel=()=>keys.delete(b.dataset.key);
+}
+window.addEventListener('keydown',e=>{
+  if(e.target.closest?.('input,textarea,select,dialog')||e.metaKey||e.altKey||e.ctrlKey)return;
+  const k=e.key.toLowerCase();
+  if(k==='escape'){resetTool('select');pause();return;}
+  if(mode!=='walk'||!['a','s','d','w','arrowup','arrowdown','arrowleft','arrowright'].includes(k))return;
+  e.preventDefault();keys.add(k);refresh();
+});
+window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+window.addEventListener('blur',()=>keys.clear());
+document.addEventListener('visibilitychange',()=>{if(document.hidden){pause();keys.clear();}});
+
+const picture=pin=>pictures.find(v=>v.pin===pin);
+const requested=new Map();
+async function image(channel,pin){
+  requested.set(channel,pin);
+  if(!pin)return null;
+  const v=picture(pin);
+  if(!v)return null;
+  const bitmap=new Image();bitmap.src=v.url;
+  try{await bitmap.decode();}
+  catch{if(requested.get(channel)===pin)note('The saved image could not be opened. Check its exact Library version.');return null;}
+  if(requested.get(channel)!==pin)return null;
+  return bitmap;
+}
+for(const target of ['sheet','overlay']){
+  $(target).add(new Option('No image',''));
+  for(const v of pictures)$(target).add(new Option(v.role+' · '+v.title,v.pin));
+}
+$('match').hidden=!pictures.length;
+$('alpha').oninput=refresh;
+$('overlay').onchange=async()=>{
+  const pin=$('overlay').value;
+  const img=await image('overlay',pin);
+  if($('overlay').value===pin){lens=img;refresh();}
+};
+$('sheet').onchange=async()=>{
+  const pin=$('sheet').value,snapshot=plan.sheet;
+  if(!pin){change(n=>{n.sheet=null;},'Tracing image removed.');return;}
+  const img=await image('sheet',pin);
+  if($('sheet').value!==pin||snapshot!==plan.sheet)return;
+  if(!img){$('sheet').value=plan.sheet?.pin||'';return;}
+  sheetImage={pin,bitmap:img};
+  if(!change(n=>{n.sheet={pin,center:[0,0],width:14,angle:0,aspect:img.naturalWidth/img.naturalHeight,measure:null};},
+    'Set a known distance, then pick the two ends on the plan.',{fit:true,select:true})){
+    sheetImage=null;tracing();refresh();
+  }
+};
+function tracing(){
+  const s=plan.sheet;
+  $('paper').hidden=!pictures.length&&!s;
+  $('sheet-settings').hidden=!s;
+  root.querySelector('[data-tool="scale"]').disabled=!s;
+  $('sheet').value=s?.pin??'';
+  if(!pictures.length&&!s)$('trace-guide').textContent='Add a floor plan to a saved place, then open the layout from that place.';
+  if(!s){sheetImage=null;$('calibrated').textContent='';return;}
+  const missing=!picture(s.pin);
+  $('calibrated').textContent=missing?'Pin this exact version again to see the image.':
+    s.measure?'Measured span · '+s.measure.metres+' m':'Scale has not been measured.';
+  if(missing&&![...$('sheet').options].some(v=>v.value===s.pin))$('sheet').add(new Option('Unavailable image',s.pin,true,true));
+  if(s.pin!==sheetImage?.pin&&!missing){
+    image('sheet',s.pin).then(bitmap=>{
+      if(bitmap&&plan.sheet?.pin===s.pin){sheetImage={pin:s.pin,bitmap};refresh();}
+    });
+  }
+  const fields=$('sheet-fields');fields.replaceChildren();
+  const values=numeric(fields,[['x','East (m)',s.center[0]],['y','North (m)',s.center[1]],
+    ['angle','Turn (°)',s.angle],['width','Width (m)',s.width]]);
+  $('sheet-settings').onsubmit=e=>{
+    e.preventDefault();const {x,y,angle,width}=values();
+    change(n=>{n.sheet={...s,center:[x,y],width,angle,measure:width===s.width?s.measure:null};},
+      'Image aligned. Drawings unchanged.',{fit:true});
+  };
+}
+function revisions(items){
+  $('history').replaceChildren(...items.map(v=>button('v'+v.revision+' · '+v.name,async()=>{
+    try{
+      const settled=plan;
+      const r=await fetch(path+'/'+v.id);
+      if(!r.ok)throw new Error('Open a saved version of this plan.');
+      const record=await r.json();
+      if(settled!==plan)throw new Error('Plan changed. Choose the revision again.');
+      replace(record.plan,'Opened v'+v.revision+'. Save to keep this as a new revision.');
+    }catch(e){fail(e);}
+  })));
+}
+$('save').onclick=async()=>{
+  if(saving)return;
+  saving=true;status();note('Saving the private plan…');
+  try{
+    const record=JSON.stringify(plan);
+    const res=await fetch(path,{method:'POST',body:new URLSearchParams({record,parent:saved?.id??''})});
+    if(!res.headers.get('content-type')?.includes('application/json'))throw new Error('Check your sign-in and try saving again.');
+    const json=await res.json();
+    if(!res.ok)throw new Error(json.error||'Plan could not be saved.');
+    saved=json.version;revisions(json.history);
+    note('Saved v'+saved.revision+'.'+(record!==JSON.stringify(plan)?' Newer changes remain on screen.':''));
+  }catch(e){fail(e);}
+  finally{saving=false;status();}
+};
+function example(){
+  replace(observatory(),'An imagined coastal studio. Try walking through the central doors.');
+  $('coast').value='sea';switchMode('walk');
+}
+$('example').onclick=example;
+$('blank').onclick=()=>{
+  replace(empty(),'New layout.');$('coast').value='flat';switchMode('plan');resetTool('room');
+};
+$('download').onclick=()=>{
+  const url=URL.createObjectURL(new Blob([JSON.stringify({format:'gamebrain.layout.v1',metres:true,
+    plan:{...plan,name:'Imported layout',source:'',basis:'design',sheet:null}},null,2)],{type:'application/json'}));
+  const link=node('a');link.href=url;link.download='layout.json';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+  note('Geometry can reveal the shape of a private building. Review it before sharing.');
+};
+$('import').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{
+    if(file.size>1024*1024)throw new Error('Choose a layout file up to 1 MiB.');
+    const before=plan;
+    const data=JSON.parse(await file.text());
+    if(data.format!=='gamebrain.layout.v1'||data.metres!==true)throw new Error('Choose a GameBrain layout in metres.');
+    if(before!==plan)throw new Error('The plan changed. Open the file again.');
+    const value=layout({...data.plan,name:'Imported layout',source:'',basis:'design',sheet:null});
+    replace(value,'Geometry loaded. Review the start and camera marks.');
+  }catch(e){note(e instanceof TypeError||e instanceof SyntaxError?'Choose a complete layout JSON file.':e.message);}
+};
+new ResizeObserver(refresh).observe($('view'));
+window.addEventListener('pagehide',e=>{if(!e.persisted)resetWorld();});
+revisions(history);
+update();
