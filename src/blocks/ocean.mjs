@@ -1,4 +1,4 @@
-import * as T from 'three';
+import * as T from './vendor/three.module.js';
 import {noise} from './palette.mjs';
 
 // The tide is scenery outside the editable land. Freeze time for comparisons.

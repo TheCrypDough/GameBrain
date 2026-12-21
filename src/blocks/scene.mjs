@@ -1,8 +1,9 @@
 import {restore,edit} from './volume.mjs';
-import {createStage} from './stage.mjs';
+import {createStage,orbit} from './stage.mjs';
 import {controls} from './input.mjs';
 import {walker} from './walker.mjs';
 import {bench} from './bench.mjs';
+import {projectPanel} from './project.mjs';
 import {editingUI,fileTools,movie,save} from './tools.mjs';
 
 const $=id=>document.getElementById(id);
@@ -27,12 +28,15 @@ function start(){
     engine.light(state.light);
   }
   let dish=engine.initial(),view=dish,mode='orbit',at=0,time=0;
+  if(state.camera)Object.assign(dish,state.camera);
+  let refresh=()=>{};
   let changed=true,locked=false,active=true,tool,hovered=null,count=0;
   let last=0,animation=0,paused=false;
   const reduce=matchMedia('(prefers-reduced-motion: reduce)');
   const history=[],later=[];
   function viewChanged(){
     hovered=null;engine.marker(null);changed=true;
+    if(mode==='orbit')refresh();
   }
   function summary(){
     count=world.data.reduce((sum,v)=>sum+(v?1:0),0);
@@ -64,10 +68,11 @@ function start(){
     $('aim').hidden=mode==='fly'||tool.mode==='look';
     canvas.focus({preventScroll:true});
   }
+  const controlsSelector='#content button,#content select,#content input';
   function lock(){
     locked=true;
     movement.clear();engine.marker(null);
-    for(const el of document.querySelectorAll('#content button,#content select,#floor,#score')){
+    for(const el of document.querySelectorAll(controlsSelector)){
       if(el.id==='cancel'||el.id==='finish')continue;
       el.disabled=true;
     }
@@ -75,12 +80,15 @@ function start(){
     $('views').hidden=$('pad').hidden=$('zoom').hidden=true;
   }
   function unlock(){
-    for(const el of document.querySelectorAll('#content button,#content select,#floor,#score'))el.disabled=false;
+    for(const el of document.querySelectorAll(controlsSelector))el.disabled=false;
     locked=false;$('views').hidden=false;
-    setMode('orbit');summary();
+    setMode('orbit');summary();refresh();
   }
   const film=movie(canvas,msg=>{unlock();notify(msg);});
-  const test=bench({engine,world,canvas,light:$('light'),lock,unlock,save,notify:text=>notify(text,true)});
+  const test=bench({engine,world,canvas,light:$('light'),lock,unlock,save,notify:text=>notify(text,true),
+    initial:state.test,refresh:()=>refresh()});
+  refresh=projectPanel({state,world,test,lock,unlock,busy:()=>locked,
+    camera:()=>({yaw:dish.yaw%(2*Math.PI),tilt:dish.tilt,scale:dish.scale})});
   function recover(){
     if(mode==='walk'&&!body.valid(view)){
       setMode('orbit');
@@ -100,7 +108,7 @@ function start(){
       n+=to[i].length;
       if(n>90000||to.length-i>60){to.splice(0,i+1);break;}
     }
-    test.clear();viewChanged();summary();recover();
+    test.clear();refresh(true);viewChanged();summary();recover();
     return true;
   }
   function replay(from,to){
@@ -169,8 +177,7 @@ function start(){
       time+=dt;
       if(mode==='fly'){
         const portion=Math.max(0,Math.min(1,(now-at)/10000));
-        view.yaw=dish.yaw+portion*Math.PI*2;
-        view.tilt=dish.tilt-Math.min(.19,dish.tilt-.09)*Math.sin(Math.PI*portion);
+        view=orbit(dish,portion);
         if(portion===1){
           if(film.running())film.stop();
           else {setMode('orbit');notify('Orbit complete.');}
@@ -186,6 +193,7 @@ function start(){
     requestAnimationFrame(frame);
   }
   notify('');summary();frame(performance.now());
+  if($('private-tab')&&location.hash==='#project')$('private-tab').click();
 }
 
 try{start();}

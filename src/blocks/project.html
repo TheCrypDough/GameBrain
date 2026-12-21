@@ -1,0 +1,34 @@
+<template id="private-controls">
+  <button id="private-tab" data-tab="project" aria-pressed="false">Studio</button>
+  <button id="private-save" class="major">Keep in this project</button>
+  <section id="project" hidden>
+    <h2 id="project-title"></h2>
+    <p id="project-intro"></p>
+    <label><input type="checkbox" id="music"> Include music in the orbit</label>
+    <p id="evidence"></p>
+    <button id="store" class="major">Save to project</button>
+    <div id="saved" hidden>
+      <div id="ready">
+        <a id="ask">Prepare a crew question →</a>
+        <p>Review the draft with the measurements before sending. The crew gets no geometry or images.</p>
+        <h3>Orbit · 10 seconds</h3>
+        <div id="print">
+          <p>Render 240 frames on the Studio host. Leave this page open.</p>
+          <label><input type="checkbox" id="permit"> Keep a private MP4 in the Library</label>
+          <button id="render" disabled>Render MP4</button>
+        </div>
+        <p id="setup" hidden>Enable local film rendering and the private Library on the Studio host. You can still try Record orbit in Film.</p>
+        <div id="screening" hidden>
+          <video id="screen" controls playsinline preload="metadata" aria-label="Saved block orbit"></video>
+          <a id="download">Download MP4 · 720p</a>
+        </div>
+      </div>
+      <p id="changed" hidden>Save your changes to ask the crew or film this version. The earlier take is still in Layout &amp; walk.</p>
+    </div>
+    <div id="printing" hidden>
+      <progress id="rendered" max="240" value="0" aria-label="Frames rendered"></progress>
+      <button id="interrupt">Stop render</button>
+    </div>
+    <p id="private-status" role="status"></p>
+  </section>
+</template>

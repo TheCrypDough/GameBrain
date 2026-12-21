@@ -725,3 +725,7 @@ An offline comparison included in an OpenUSD rehearsal. It can identify the expo
 **Block workshop**
 
 A separate editable cutaway of one saved Layout. It rounds solids onto a bounded grid, opens the roof and adds a practice island. A nearby rebuild updates each chunk whose visible faces or corner shading could have changed. A full rebuild is the comparison. The two timed runs start from independent copies of the creator’s current blocks. Counts and small preview images help check the result. A portable workshop is a local editable copy. A VOX model is geometry and palette only.
+
+**Block take**
+
+A private snapshot of a block set under one saved layout revision. It keeps the edited blocks, cell size, starting orbit, light, score choice and optional browser frame intervals. The Studio derives the counts and statistics again. Measurements are observations from a device. A question can refer back to the exact take. A verified MP4 belongs to that take and has its own pin in the Library. Later edits and measurements use another take.

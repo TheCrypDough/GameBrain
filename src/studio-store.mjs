@@ -31,6 +31,7 @@ import { scoutFilms,scoutFilmSchema } from './scout/films.mjs';
 import { splatFilms,splatFilmSchema } from './splats/films.mjs';
 import { reconstructionSchema } from './reconstruction/store.mjs';
 import { changeSchema } from './rooms/changes.mjs';
+import { blockStore,blockSchema } from './blocks/store.mjs';
 import { markSchema } from './rooms/mark-store.mjs';
 import { layoutSchema } from './rooms/store.mjs';
 import { placeSchema } from './places/store.mjs';
@@ -311,7 +312,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 144;
+export const studioSchemaVersion = 145;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -491,6 +492,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 141) db.exec(changeSchema);
       if (version <= 142) db.exec(reconstructionSchema);
       if (version <= 143) db.exec(markSchema);
+      if (version <= 144) db.exec(blockSchema);
     });
   } catch (error) {
     db.close();
@@ -1284,6 +1286,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     splatFilms:splatFilms(db,write,walks,library),
     scouts:locations,
     scoutFilms:scoutFilms(db,write,locations,library),
+    blocks:blockStore(db,write,library),
     streetMovies:streetMovies(db,write,streets,storyboards,library),
     harbor:harborWorlds(db,write,project,insertRevision),
     pairIdea(projectId, { briefId, direction }) {
