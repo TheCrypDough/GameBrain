@@ -70,7 +70,7 @@ test('specialists get their own review question and the planner sees the complet
     assert.deepEqual(packets[i].project,{media:'film'});
   }
   assert.doesNotMatch(systems[0],/play mode/i);
-  assert.doesNotMatch(systems[1],/front and side study/i);
+  assert.doesNotMatch(systems[1],/front and side study|begin with “What”/i);
   assert.match(systems[0],/title/i);
   assert.match(systems[1],/crop/i);
   const combined=packets[2].canvasReply;
