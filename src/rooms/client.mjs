@@ -615,7 +615,8 @@ const firstShot=practice&&!version&&location.hash==='#tide-room';
 if(firstShot){
   mode='film';frame=37;index=frames[frame].leg;
   $('sun').value='sunset';
+  $('view').after($('message'));
 }
 update();
-if(firstShot)note('Look through the left window at frame 38. Play, pause and choose Walk from here. Can you reach the brass sun?');
+if(firstShot)note('See the bench in the left window? Press Play, then Walk from here to reach the brass sun.');
 kit.reopen?.();

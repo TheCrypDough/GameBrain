@@ -101,6 +101,8 @@ test('an agent can tour a playable film on a phone, make a new draft and return 
   for(const width of [320,390,768,1280,360]){
     await ui.setViewportSize({width,height:800});
     assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.ok(await tour.locator('.tour-choices .quiet + .quiet').evaluateAll(actions=>actions.length>=6&&
+      actions.every(e=>e.getBoundingClientRect().top>=e.previousElementSibling.getBoundingClientRect().bottom+7)));
   }
   await ui.getByRole('button',{name:'Open Studio guide'}).click();
   await ui.getByRole('button',{name:'Show me where'}).click();
@@ -294,6 +296,8 @@ test('the tour shows a film frame, hands it to the player and drafts a private q
     const first=page.url();
     await q('timecode').filter({hasText:'38 / 288'}).waitFor();
     assert.match(await q('message').innerText(),/left window/);
+    assert.ok(await q('message').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight));
+    assert.ok(await q('take').evaluate(e=>e.getBoundingClientRect().bottom<=innerHeight));
     assert.equal(await q('sun').inputValue(),'sunset');
     const p=new URL(first).pathname.split('/')[3],rooms=store.library.places.rooms;
     assert.ok(!rooms.latest(p,'design'));
