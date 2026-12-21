@@ -1,3 +1,4 @@
+import { registration } from '../survey/frame.mjs';
 import { range,triangles,ontoPlan } from './geometry.mjs';
 
 export const materials={
@@ -119,7 +120,8 @@ export function layout(value){
   const stops=list(value.stops,8,'camera marks').map(mark);
   if(stops.slice(0,-1).reduce((n,m)=>n+m.seconds,0)>20.000001)
     throw new Error('Keep the camera run to 20 seconds or less.');
-  return {name:words(value.name,80,'a layout name'),basis,source,sheet,start:pose(value.start),walls,floors,props,stops};
+  return {name:words(value.name,80,'a layout name'),basis,source,sheet,start:pose(value.start),walls,floors,props,stops,
+    ...(value.anchor!==undefined&&{anchor:registration(value.anchor)})};
 }
 
 function next(plan,prefix){

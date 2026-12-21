@@ -1,0 +1,30 @@
+.rc a.sv-link {display:inline-block;font-weight:710;text-decoration:underline;text-underline-offset:.25em;padding:.72rem .05rem;margin-right:.8rem;}
+.sv .sv-photos {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(.55rem,1.55vw,1.2rem);}
+.sv .sv-strip {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:.42rem;margin:.4rem 0;}
+.sv .sv-strip button {padding:.46rem .7rem;}
+.sv .sv-strip [data-zoom] {font-variant-numeric:tabular-nums;min-width:3.2rem;}
+.sv canvas[data-image] {cursor:crosshair;user-select:none;touch-action:pan-y;}
+.sv canvas.sv-magnified[data-image] {cursor:move;touch-action:none;}
+.sv p[data-tip],.sv p[data-match],.sv p[data-size] {font-variant-numeric:tabular-nums;}
+.sv p[data-tip] {margin:.3rem 0;font-size:.84rem;}
+.sv .sv-stage details {margin-top:.7rem;border-top:1px solid var(--pl-line);padding-top:.52rem;}
+.sv [data-result] p {margin:.67rem 0;}
+.sv .rc-row p {margin:.38rem 0;flex:1 1 54%;}
+.sv [data-plot] {margin:0 auto;}
+.sv .rc-toggle {flex:1 1 15rem;max-width:26rem;}
+.sv .rc-toggle button {min-width:2.75rem;}
+.sv :focus-visible {outline:3px solid #ffd692;outline-offset:3px;}
+.rm-view canvas[data-plate] {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+.rm-view canvas[data-plate].rm-blend {opacity:.56;}
+.rm .rm-options.rm-image>label {display:none;}
+.rm .rm-options.rm-image [data-layer] label {display:flex;align-items:center;gap:.6rem;}
+.rm .rm-options.rm-image [data-layer] select {width:auto;}
+.rm .rm-ground {background:var(--deep);border-radius:.56rem;padding:.62rem;margin:.48rem 0;}
+.rm .rm-ground p {margin:.32rem 0;}
+@media(max-width:740px){
+  .sv .sv-photos {grid-template-columns:1fr;gap:.2rem;}
+  .sv .sv-stage {padding:.67rem;}
+  .sv .sv-strip button,.sv .sv-strip select {font-size:.93rem;}
+  .sv .rc-toggle button {font-size:.88rem;padding:.37rem .55rem;}
+  .sv [data-image] {width:100%;}
+}

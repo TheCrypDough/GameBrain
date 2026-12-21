@@ -113,6 +113,7 @@ function details(view,e){
           'All camera positions matched. Check windows, fine edges and details between the views.'}</p>
         <p>${r.view.plan?`The camera pass uses photos ${r.view.selected.map(i=>i+1).join(', ')}.`:
           'No continuous path. Add adjacent views to plan a camera pass.'} A good match cannot prove dimensions or clear a walkable floor.</p>
+        ${source&&training?`<a class="sv-link" data-ground href="${exact}/floor">Mark a floor &amp; walk →</a>`:''}
         ${source&&r.view.plan?`<a class="rc-cta" href="${splats}?source=${capture}">Open in Splat camera →</a>`:''}
       </div>
     </div>

@@ -137,7 +137,7 @@ import { streetModules } from './street/pack.mjs';
 import { harborRoute,serveHarbor } from './harbor/route.mjs';
 import { createHelms } from './harbor/helms.mjs';
 import { playerModules } from './harbor/pack.mjs';
-import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage,roomComparisonPage,reconstructionPage } from './studio-pages.mjs';
+import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage,roomComparisonPage,reconstructionPage,surveyPage } from './studio-pages.mjs';
 import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
@@ -283,6 +283,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./street/player.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./scout/scout.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./reconstruction/reconstruction.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./survey/survey.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rooms/rooms.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./places/places.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./splats/splats.css', import.meta.url), 'utf8') + '\n' +
@@ -321,7 +322,8 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'floor/client.mjs','crew-review/filter.js','review-rounds/player.js', 'playtest-trailers/client.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs','places/client.mjs',
-  ...['client','compare','inspection','upload','guide'].map(file=>'reconstruction/'+file+'.mjs'),
+  ...['client','draft','frame','photo','plate','plot'].map(file=>'survey/'+file+'.mjs'),
+  ...['client','compare','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
   ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   ...['client','align','map','renderer','plan','listen'].map(file=>'splats/'+file+'.mjs'),
@@ -2016,7 +2018,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(reconstructionMatch){
           back='/studio/projects/'+reconstructionMatch[1]+'/places/'+reconstructionMatch[2]+'/reconstruct';
           return await serveReconstruction(reconstructionMatch,{store,request,response,formData,page,query:url.searchParams,
-            render:reconstructionPage,libraryFiles,reconstructionWorker,check(){
+            render:reconstructionPage,surveyPage,libraryFiles,reconstructionWorker,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
