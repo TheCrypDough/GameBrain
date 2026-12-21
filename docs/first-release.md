@@ -1428,6 +1428,19 @@ The extra camera is estimated with [PyCOLMAP absolute pose estimation](https://c
 
 Schema 152 adds private camera checks with the extra image version and its caption revision. Back up the database and Library together before upgrading. Reopening a saved check does not require running the solver again. A retagged or unpinned extra photo cannot silently replace the comparison. The original camera file, training data, walk and exports do not gain another camera. [Camera tests](../test/new-photo.test.mjs) · [Private Studio and recovery tests](../test/reconstruction.test.mjs)
 
+### Step into a photo
+
+A film camera and a player's eyes might be at different heights. Test them at the same spot. Start with a [trained model](#test-a-new-angle). For a private rehearsal, use the 24 practice photos and the [four markers](#use-printed-markers). Keep the extra photo out of training.
+
+1. Open a trained pass and select an original camera or an extra photo check. Choose **Step into photo**. A matching saved layout opens in Walk. If you still need a floor, follow the three ground marks and confirm your boundary. Only the floor step saves a version.
+2. Choose **Compare**. Move the divider across a door frame. The left side shows the actual photo turned to match a level horizon. The rest shows the current scene, which can extend beyond the picture. Check the **Geometry** view for collisions. The photo disappears when you move.
+3. Try **Eye level**. You stay at the same floor coordinates but stand at 1.63 m and look straight ahead through a 72° horizontal lens. Look for stretched textures and missing surfaces. **Set start here** changes the start of the walk. **Go to camera** returns to the recovered height, direction and lens.
+4. Open **Put this camera in Film**. Replace a specific mark to keep the existing timing. Alternatively, choose **Try a 2 s handoff** to replace the entire route and walk start in the draft. Play the 48 frames and choose **Walk from here** at the end. **Undo** restores your previous route. Use **Save plan** to keep the change, then check the approach in both directions.
+
+For another viewpoint, open **Walk → Start at a photo**. A joined layout labels the two sets A and B. Each position must be on its retained side, inside a drawn floor and clear of obstacles. A high lens may allow only the player position. A near-vertical view has no reliable heading. If you edit the geometry, save and reopen to check the positions against the new layout. A model trained at preview scale still needs a measured distance.
+
+The photo check stays in Studio. Only **Compare** requests the reference in Walk, and only for the current layout and pinned picture. A camera mark carries its local position and lens. A playable page can include an approved model and credits. It omits the original images, the private check and the source camera names. An exterior shot supplies no evidence about an unseen interior.
+
 ### Use printed markers
 
 A measured object can make a model the right size. A different object can expose a mistake. Use markers when you can stage a room or a street with permission. For existing photos, keep the ordinary point picker.

@@ -328,7 +328,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs','places/client.mjs',
   'steam-review/client.mjs','steam-review/files.mjs','steam-review/form.mjs',
-  ...['client','draft','frame','photo','plate','plot','passage','retakes','angle-client','span','span-client','target-client','cards','print'].map(file=>'survey/'+file+'.mjs'),
+  ...['client','draft','frame','photo','plate','plot','passage','retakes','angle-client','span','span-client','target-client','entry-client','cards','print'].map(file=>'survey/'+file+'.mjs'),
   ...['client','compare','difference','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
   ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','closeup','kit-client','prop-client','prop-file','shot-edit','film-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
@@ -1428,7 +1428,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const npcDialogue = path.match(npcDialogueRoute);
       const environmentTarget = path.match(environmentRoute);
       const iconTarget = path.match(iconRoute);
-      const privateMedia = motif || scoreTarget?.[4] || shotDirection?.[4] === 'preview' || iconTarget?.[2] || preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
+      const privateMedia = path.match(roomRoute)?.[3] === 'reference' || motif || scoreTarget?.[4] || shotDirection?.[4] === 'preview' || iconTarget?.[2] || preview?.[3] || studioPlay?.[3] || materialsTarget?.[3] || androidApk || androidBundle || revisionPackage || blenderModelsTarget?.[3] === 'download' || assetMedia || renderPreview
         || environmentTarget?.[3] === 'course-map' || ['blend', 'bvh'].includes(motionGenerationTarget?.[4])
         || ['blend', 'cache'].includes(nedoTarget?.[4])
         || tripoModelsTarget?.[3] === 'download' || higgsfieldTarget?.[3] === 'preview' || geniePreviewTarget?.[3] === 'video' || generation?.[3] === 'preview'
@@ -2024,7 +2024,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(roomMatch){
           back='/studio/projects/'+roomMatch[1]+'/places';
           const serve=blockMatch?serveBlocks:serveRoom;
-          return await serve(roomMatch,{store,request,response,formData,page,redirect,layoutExporter,filmPrinter,libraryFiles,render:roomPage,renderComparison:roomComparisonPage,check(){
+          return await serve(roomMatch,{store,request,response,formData,page,query:url.searchParams,redirect,layoutExporter,filmPrinter,libraryFiles,render:roomPage,renderComparison:roomComparisonPage,check(){
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
           }});
         }

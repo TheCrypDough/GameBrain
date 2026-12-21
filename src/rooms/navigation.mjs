@@ -149,6 +149,9 @@ export function walkingPath(model,frames){
   }
   return null;
 }
+export function cameraHit(model,a,b=a){
+  return model.parts.find(p=>spans(p,a,b))||model.ceilings.find(f=>crossesRoof(f,a,b));
+}
 export function inspection(plan){
   const model=compile(plan),issues=[],blocked=[];
   let doors=0,windows=0;
@@ -170,7 +173,7 @@ export function inspection(plan){
   const frames=follow(plan);
   for(let i=0;i<frames.length;i++){
     const a=frames[Math.max(i-1,0)],b=frames[i];
-    const hit=model.parts.find(p=>spans(p,a,b))||model.ceilings.find(f=>crossesRoof(f,a,b));
+    const hit=cameraHit(model,a,b);
     if(hit)blocked.push({frame:i,id:hit.id});
   }
   if(blocked.length)issues.push(`Camera crosses ${blocked[0].id} at frame ${blocked[0].frame+1}. Move a mark.`);

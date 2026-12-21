@@ -1,3 +1,4 @@
+import { samePicture } from '../survey/entry.mjs';
 import { presets } from './worker.mjs';
 import { newAngle } from './view-page.mjs';
 import { distanceLink } from '../survey/span-page.mjs';
@@ -86,6 +87,18 @@ function choose({pictures,base,path,ready,storage,previous},e){
     </fieldset>
   </section>`;
 }
+function visitPhoto({record,base,path,matchedFloor,selected,canVisit},extra){
+  if(!canVisit)return '';
+  const model=path+'/'+record.capture;
+  const next=matchedFloor?base+'/layout?on='+matchedFloor.id+'&amp;at=a.':model+'/floor?at=';
+  const note=matchedFloor?'Revisit this camera in layout v'+matchedFloor.revision+'.':
+    'Mark a floor first. You can start at this camera if there’s room.';
+  return `<div data-rehearse hidden>
+    <a class="sv-link" data-go-photo data-dest="${next}" ${matchedFloor?'data-fitted':''} data-ticket="${extra?'c'+selected.id:''}" hidden></a>
+    <p>${note}</p>
+  </div>`;
+}
+
 function details(view,e){
   const {record:r,pictures,path,source,ready,storage,project,base,history}=view;
   const {report,options,kind,sources,capture,parent,pin,training}=r;
@@ -96,7 +109,9 @@ function details(view,e){
   const splats='/studio/projects/'+project.id+'/splats';
   const exact=path+'/'+capture;
   const check=newAngle(view,e,urls,grade);
-  const current={extra:check.extra,poses:report.poses.map(({index,q,forward})=>({index,q,forward})),marks:r.view.marks,
+  const poses=report.poses.map(({index,q,forward})=>({index,q,forward,
+    visit:samePicture(byVersion.get(sources[index].version),sources[index])}));
+  const current={extra:check.extra,poses,marks:r.view.marks,
     scale:r.view.scale,urls,selected:r.view.selected,points:source?splats+'/points?source='+capture+'&stamp='+source.stamp:null};
   const nice=n=>n.toLocaleString('en-US');
   const siblings=history.filter(s=>s.parent===capture);
@@ -113,6 +128,7 @@ function details(view,e){
         </div>
         <label class="rc-wipe"><span>Photo</span><input data-wipe aria-label="Photo and model divider" type="range" min="0" max="100" value="50"><span>${training?'Splat':'Points'}</span></label>
         <p data-compare-state role="status"></p>
+        ${visitPhoto(view,check.extra)}
         ${check.compare}
       </div>
       <div>

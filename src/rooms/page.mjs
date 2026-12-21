@@ -77,7 +77,40 @@ function connect(){
   </dialog>`;
 }
 
-function workspace(){
+function cameraEntry(){
+  return `<details class="rm-camera-entry" data-origin hidden>
+    <summary>Start at a photo</summary>
+    <p data-origin-warning class="rm-trouble" role="status"></p>
+    <div data-origin-choices>
+      <div class="rm-row">
+        <select aria-label="Choose a recovered camera" data-origin-photo></select>
+        <button type="button" data-origin-eye>Go to camera</button>
+        <button type="button" data-origin-feet>Eye level</button>
+        <button type="button" data-origin-compare aria-pressed="false">Compare</button>
+      </div>
+      <label class="rm-split" data-origin-wipe hidden>Photo
+        <input data-origin-pct aria-label="Photo and scene divider" type="range" min="0" max="100" value="50">Scene
+      </label>
+      <p data-origin-info></p>
+      <details data-origin-film hidden>
+        <summary>Put this camera in Film</summary>
+        <div data-origin-replace>
+          <div class="rm-row">
+            <select data-origin-mark aria-label="Camera mark to replace"></select>
+            <button type="button" data-origin-swap>Replace mark</button>
+          </div>
+          <p>Keep the timing and change one viewpoint. Check the route in Film. Undo restores the previous mark.</p>
+        </div>
+        <div data-origin-move>
+          <p>Start at this camera and finish at player height. This replaces the route and walk start in your draft. Undo restores both.</p>
+          <button type="button" data-origin-landing>Try a 2 s handoff</button>
+        </div>
+      </details>
+    </div>
+  </details>`;
+}
+
+function workspace(entries){
   return `<div class="rm-scene">
     <div class="rm-tools rm-row" data-only="plan" aria-label="Drawing tools">
       ${planTools}
@@ -109,6 +142,7 @@ function workspace(){
         <option value="1">1 m</option><option value="0">Off</option></select></label>
     </div>
     <div data-only="walk" hidden>
+      ${entries?cameraEntry():''}
       <div class="rm-bar rm-row">
         <button data-home type="button">Reset walk</button>
         <button data-look-behind type="button">Turn around</button>
@@ -282,7 +316,7 @@ export function roomContent({site,project,path,back,state,changes,blocks=[],film
       </div>
     </header>
     <div class="rm-columns">
-      ${workspace()}
+      ${workspace(state.entries)}
       <div class="rm-side">
         <div class="rm-proof">
           <div class="rm-row"><strong data-check>Walk check</strong><span data-revision></span></div>

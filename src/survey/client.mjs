@@ -7,7 +7,7 @@ import { inspection } from '../rooms/navigation.mjs';
 
 const root=document.querySelector('[data-survey]');
 const $=key=>root.querySelector('[data-'+key+']');
-const {record,urls,anchor,parent,example}=JSON.parse($('state').value);
+const {record,urls,anchor,parent,example,arrival}=JSON.parse($('state').value);
 const {capture,digest,report}=record;
 const available=report.poses.map(p=>p.index).filter(i=>urls[i]);
 const pairs=anchor?.pairs??Array.from({length:3},()=>[null,null]);
@@ -147,7 +147,7 @@ $('save').onclick=async()=>{
   root.inert=true;
   $('saving').textContent='Checking the route and saving your plan…';
   try{
-    const reply=await fetch(root.dataset.path+'/floor',{method:'POST',body:new URLSearchParams({anchor,parent,checked:'yes'})});
+    const reply=await fetch(root.dataset.path+'/floor',{method:'POST',body:new URLSearchParams({anchor,parent,checked:'yes',...(arrival&&{at:arrival.key})})});
     if(!reply.headers.get('content-type')?.includes('application/json'))throw new Error('Sign in to Studio again before saving.');
     const result=await reply.json();
     if(!reply.ok)throw new Error(result.error||'Check your marks and try again.');
