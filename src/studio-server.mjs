@@ -124,13 +124,14 @@ import { serveStoryLab,storyLabRoute,sceneModules } from './story-lab/route.mjs'
 import { auditionDesk,auditionRoute as characterTestRoute } from './auditions/route.mjs';
 import { characterTestPage,storyLabPage,launchClipPage } from './studio-pages.mjs';
 import { createStreetExporter } from './street/export.mjs';
+import { splatRoute,serveSplats } from './splats/route.mjs';
 import { scoutRoute,serveScout } from './scout/route.mjs';
 import { streetRoute,serveStreet } from './street/route.mjs';
 import { streetModules } from './street/pack.mjs';
 import { harborRoute,serveHarbor } from './harbor/route.mjs';
 import { createHelms } from './harbor/helms.mjs';
 import { playerModules } from './harbor/pack.mjs';
-import { harborPage,streetPage,scoutPage } from './studio-pages.mjs';
+import { harborPage,streetPage,scoutPage,splatPage } from './studio-pages.mjs';
 import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
@@ -275,6 +276,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./review-rounds/rounds.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./street/player.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./scout/scout.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./splats/splats.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./street/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./floor/floor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./playtest-trailers/trailer.css', import.meta.url), 'utf8') + '\n' +
@@ -311,6 +313,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs',
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
+  ...['client','align','map','renderer','plan'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
   ...streetModules.map(file=>'street/'+file), 'street/client.mjs',
   ...playerModules.map(file=>'harbor/'+file), 'harbor/client.mjs',
@@ -1988,6 +1991,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+labMatch[1]+'/story-lab';
           return await serveStoryLab(labMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
             filmPrinter,libraryFiles,render:storyLabPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const splatMatch=path.match(splatRoute);
+        if(splatMatch){
+          back='/studio/projects/'+splatMatch[1]+'/splats';
+          return await serveSplats(splatMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
+            render:splatPage,libraryFiles,filmPrinter,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

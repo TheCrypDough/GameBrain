@@ -111,6 +111,10 @@
   else if(find('[data-print-film]')) add('Make a film', [
     ['Choose the ending', 'Play the film from start to finish. Check which decision the character makes and who sees the result.', '[data-begin="film"]'],
     ['Send it to your host', 'Render a private movie on the Studio computer. Leave this page open. The film keeps the captions and score. The playable file includes both paths.', '[data-print-film] button']]);
+  if (find('[data-splats]')) add('Direct a camera walk', [
+    ['Look for a shift', 'Watch the silent pass first. On The Orrery, notice how the small planets move past the sun as you walk. Pause and scrub to a favorite frame.', '[data-splats] [data-play]'],
+    ['Find eye level', 'Open Orientation & scale. Check a known distance and the direction of the floor. Adjust your height before judging the move.', '[data-splats] [data-align]'],
+    ['Keep the decision', 'Save a pass to review it. Type a note to pin a frame, then hold or approve the picture. Editing a copy keeps the previous decision in place.', '[data-splats] [data-save], [data-splats] [data-note]']]);
   if (find('[data-scout]')) add('Scout a location', [
     ['See the whole route', 'Preview the move. Pause at a turn and choose Step into this frame. If the ground is clear, look around on foot, then return to the same frame.', '[data-scout] [data-play]'],
     ['Get to ground level', 'Choose a numbered stop on open ground, then Walk here. The first-person view can reveal a wall a flying camera misses.', '[data-scout] [data-walk]'],

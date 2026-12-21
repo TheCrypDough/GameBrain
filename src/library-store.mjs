@@ -443,6 +443,19 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    keepCapture(projectId,info,file){
+      if(file.kind!=='model'||!/^capture[.](?:splat|ply)$/u.test(file.filename))throw new StudioError('Choose a Gaussian capture.');
+      return write(()=>{
+        project(projectId);
+        const known=db.prepare(`SELECT v.* FROM project_library_version p JOIN library_version v ON v.id=p.version_id
+          JOIN library_asset a ON a.id=v.asset_id WHERE p.project_id=? AND v.sha256=? AND v.filename=? AND
+          v.credit=? AND v.rights=? AND a.title=? LIMIT 1`).get(projectId,file.sha256,file.filename,info.credit,info.rights,info.title);
+        if(known)return {assetId:known.asset_id,versionId:known.id};
+        const pin=saveVersion(null,{...info,label:'Original capture',tool:'GameBrain · Splat camera'},file);
+        pinVersion(projectId,pin.versionId);
+        return pin;
+      });
+    },
     saveScoutMovie(projectId,take,credits,file){
       if(!db.isTransaction)throw new Error('Keep the film with its location.');
       const where='Location scout · v'+take.version;

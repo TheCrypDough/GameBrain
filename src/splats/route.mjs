@@ -1,0 +1,122 @@
+import { randomUUID } from 'node:crypto';
+import { readMultipartForm } from '../multipart-form.mjs';
+import { StudioError } from '../studio-fields.mjs';
+import { orrery } from './example.mjs';
+import { decode,fileLimit } from './input.mjs';
+import { preview } from './plan.mjs';
+
+const uid='[a-f0-9-]{36}';
+export const splatRoute=new RegExp(`^/studio/projects/(${uid})/splats(?:/(points|import|${uid})(?:/(review|edit|path[.]json))?)?$`);
+const loading=new WeakSet();
+const stale=()=>new StudioError('Reopen the same capture and camera pass to continue.',409);
+const formKeys=['id','latest','from','key','stamp','plan'];
+
+function parse(bytes,filename){
+  try{return decode(bytes,filename);}
+  catch(e){throw new StudioError(e.message,422);}
+}
+async function upload(p,{request,store,libraryFiles,check}){
+  if(!libraryFiles)throw new StudioError('Enable private Library storage on this host.',409);
+  const form=await readMultipartForm(request,{fileLimit,wrongForm:'Choose a file in the capture form.',
+    unreadable:'Try one file and a short source credit again.',tooLarge:'Choose a capture up to 64 MiB.'});
+  if(form.get('clear')!=='yes')throw new StudioError('Confirm private capture rights before adding a file.');
+  const file=form.get('file');
+  if(!file?.size||file.size>fileLimit||form.getAll('file').length!==1||!/\.(?:ply|splat)$/iu.test(file.name))
+    throw new StudioError('Choose one Gaussian .splat or binary .ply file up to 64 MiB.');
+  const info={};
+  for(const key of ['title','credit','rights']){
+    if(typeof form.get(key)!=='string'||!form.get(key).trim())throw new StudioError('Include a title, author credit and rights for this source.');
+    info[key]=form.get(key).trim();
+  }
+  check();
+  const filename=/[.]ply$/iu.test(file.name)?'capture.ply':'capture.splat';
+  const bytes=Buffer.from(await file.arrayBuffer());
+  parse(bytes,filename);
+  const [saved]=await libraryFiles.retainGeneratedSet([{bytes,filename}],([snapshot])=>{
+    check();
+    return [store.library.keepCapture(p,info,snapshot)];
+  });
+  return saved.versionId;
+}
+
+async function model({pin},files){
+  if(!pin)return parse(orrery(),'orrery.splat');
+  if(!files)throw new StudioError('Enable private Library storage to reopen a capture.',409);
+  const bytes=Buffer.alloc(pin.size);
+  let at=0;
+  for await(const chunk of files.archiveChunks(pin)){
+    if(at+chunk.length>pin.size)throw stale();
+    bytes.set(chunk,at);
+    at+=chunk.length;
+  }
+  if(at!==pin.size)throw stale();
+  return parse(bytes,pin.filename);
+}
+
+export async function serveSplats([,p,id,op],tools) {
+  const {store,libraryFiles,request,response,formData,page,redirect,query,render,check}=tools;
+  const {captures}=store,project=store.project(p);
+  const base='/studio/projects/'+p+'/splats';
+  const json=(data,name)=>{
+    const bytes=Buffer.from(JSON.stringify(data));
+    response.writeHead(200,{'Content-Type':'application/json; charset=utf-8','Content-Length':bytes.length,
+      ...(name&&{'Content-Disposition':'attachment; filename="'+name+'"'}),'Cache-Control':'no-store'}).end(bytes);
+  };
+  async function read(operation){
+    if(loading.has(store))throw new StudioError('The host is loading another capture. Try again in a moment.',409);
+    loading.add(store);
+    try{return await operation();}
+    finally{loading.delete(store);}
+  }
+  async function verified({key,stamp}) {
+    const input=captures.source(p,key,stamp);
+    const data=await read(()=>model(input,libraryFiles));
+    check();
+    captures.source(p,key,stamp);
+    return {data,input};
+  }
+  if(!op&&id==='import'&&request.method==='POST'){
+    const key=await read(()=>upload(p,tools));
+    return redirect(response,base+'?source='+key);
+  }
+  if(!op&&id==='points'&&request.method==='GET'){
+    const {data}=await verified({key:query.get('source'),stamp:query.get('stamp')});
+    const bytes=Buffer.from(data.points.buffer,data.points.byteOffset,data.points.byteLength);
+    response.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':bytes.length,'Cache-Control':'no-store',
+      'X-Count':String(data.count),'X-Directional':data.directional?'yes':'no'}).end(bytes);
+    return;
+  }
+  if(!op&&!id&&request.method==='POST'){
+    const fields=await formData(request,48*1024,formKeys,['permissions']);
+    const {data}=await verified(fields);
+    const take=captures.save(p,fields,data);
+    return redirect(response,base+'/'+take.id);
+  }
+  const take=id&&captures.open(p,id);
+  if(request.method==='POST'&&op==='review'){
+    const fields=await formData(request,8192,['id','previous','digest','decision','frame','note'],['checked']);
+    if(fields.decision==='approve')await verified(take);
+    check();
+    captures.review(p,id,fields);
+    return redirect(response,base+'/'+take.id+'?frame='+Number(fields.frame));
+  }
+  if(request.method==='GET'&&op==='path.json'){
+    const {input:{pin}}=await verified(take);
+    const {images,contacts}=preview(take.plan);
+    return json({format:'GameBrain splat camera 1',fps:24,aspect:[16,9],version:take.version,
+      units:'Metres east, north and up. Right-handed world (east, up, -north). Heading clockwise from north, positive pitch up. Horizontal field of view in degrees.',
+      origin:'Rotate to Y up, subtract the center, then multiply by metres per source unit.',
+      source:pin?{sha256:pin.sha256,credit:pin.credit,rights:pin.rights}:{example:'The Orrery 1'},
+      scale:take.plan.scale,report:take.report,images,contacts},'camera-v'+take.version+'.json');
+  }
+  if(request.method!=='GET'||op&&op!=='edit'||id==='import')throw new StudioError('Choose a camera action.',405);
+  const source=captures.source(p,take?.key??query.get('source')??'orrery',take?.stamp);
+  const options=captures.choices(p);
+  if(source.pin&&!options.some(v=>v.id===source.key))options.push(source.pin);
+  response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; style-src-attr 'none'; img-src 'self'; media-src 'self'; connect-src 'self'");
+  return page(response,render({base,take,project,options,source,canImport:!!libraryFiles,
+    versions:captures.list(p),edit:!take||op==='edit',next:randomUUID(),
+    frame:Math.min(take?.report.frames-1||0,Math.max(0,Math.floor(Number(query.get('frame'))||0))),
+    notes:id?captures.notes(p,id):[]}));
+}

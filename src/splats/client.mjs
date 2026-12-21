@@ -1,0 +1,248 @@
+import { fps } from '../scout/plan.mjs';
+import { aligned,defaults } from './align.mjs';
+import { cameraPlan,firstWalk,preview } from './plan.mjs';
+import { viewer } from './renderer.mjs';
+import { mapView } from './map.mjs';
+
+const root=document.querySelector('[data-splats]');
+const by=k=>root.querySelector('[data-'+k+']');
+const info=JSON.parse(root.dataset.info);
+const {base,key,stamp,edit}=info;
+const clock=n=>String(Math.floor(n/fps)).padStart(2,'0')+':'+String(n%fps).padStart(2,'0');
+const whole=n=>new Intl.NumberFormat('en-US').format(n);
+const clamp=(v,min,max)=>Math.max(min,Math.min(v,max));
+const round=n=>Math.round(n*10000)/10000;
+const rotation=h=>((Math.round(h)%360)+360)%360;
+const status=text=>{by('status').textContent=text;};
+
+function work(points,count,directional) {
+  let model=aligned(points,info.plan?.scale??defaults);
+  let plan=cameraPlan(info.plan??firstWalk(model.size,key==='orrery'));
+  let path=preview(plan),frame=info.frame,index=path.images[frame].leg;
+  let start=null,request,undo=[],drag;
+  let gpu,error;
+  const lens=by('view'),range=by('frame'),map=mapView(by('map'));
+  const fields=[...root.querySelectorAll('[data-key]')];
+  const note=by('note'),permission=by('checked');
+  const approve=note?.querySelector('[value=approve]'),hold=note?.querySelector('[value=hold]');
+  const ready=()=>!!gpu&&!error;
+  const scaleOf=(draft,k)=>Object.hasOwn(draft.scale,k)?draft.scale:
+    Object.hasOwn(draft,k)?draft:draft.stops[index];
+  function dropped(message){
+    error=message;
+    status(message);
+    by('mode').textContent='Map only';
+    by('lite').disabled=by('play').disabled=true;
+    if(approve)approve.disabled=true;
+    if(request!==undefined)cancelAnimationFrame(request);
+    start=null;
+  }
+  try{gpu=viewer(lens);gpu.use(model.data);}
+  catch(e){dropped(e.message);}
+  lens.addEventListener('webglcontextlost',()=>dropped('The graphics context closed. Save your path and reopen it to check the picture.'));
+  function transport(){
+    by('play').textContent=start!==null?'Pause':frame>0&&frame<path.images.length-1?'Resume':'Preview silent pass';
+    if(ready())by('mode').textContent=start===null?'Silent · '+lens.width+' px':'Silent pass';
+  }
+  function pinNote(){
+    if(!note||note.elements.note.value)return;
+    note.elements.frame.value=frame;
+    by('anchor').textContent='Note on frame '+frame;
+  }
+  function picture(f){
+    frame=clamp(f,0,path.images.length-1);
+    const pose=path.images[frame];
+    if(ready()){
+      try{gpu.draw(pose);}catch(e){dropped(e.message);}
+    }
+    map.show(plan,path,index,frame);
+    by('time').textContent='Frame '+frame;
+    by('clock').textContent=clock(frame)+' / '+clock(path.images.length);
+    range.value=frame;
+    pinNote();
+    transport();
+  }
+  function pause(){
+    cancelAnimationFrame(request);
+    start=null;transport();
+  }
+  function seek(f){
+    pause();
+    picture(f);
+    if(ready())status('Paused on frame '+frame+'. '+(edit?'Choose a stop to change the path.':'Type a note to pin it here.'));
+  }
+  function run(t){
+    if(start===null)return;
+    const f=Math.floor((t-start)*fps/1000);
+    if(f>=path.images.length-1){
+      pause();picture(path.images.length-1);
+      if(ready())status(edit?'Save a version to pin notes to its frames.':'Check for gaps, distracting edges and people before approving.');
+      return;
+    }
+    if(f>=0&&f!==frame)picture(f);
+    if(start!==null)request=requestAnimationFrame(run);
+  }
+  by('play').onclick=()=>{
+    if(start!==null){seek(frame);return;}
+    if(frame===path.images.length-1)picture(0);
+    start=performance.now()-frame*1000/fps;
+    status('Watching at 24 fps. On a slower device, pause and scrub for precise frames.');
+    transport();
+    request=requestAnimationFrame(run);
+  };
+  by('back').onclick=()=>seek(0);
+  range.oninput=()=>seek(range.valueAsNumber);
+  by('lite').onclick=()=>{
+    const draft=by('lite').getAttribute('aria-pressed')!=='true';
+    by('lite').setAttribute('aria-pressed',String(draft));
+    lens.width=draft?640:960;lens.height=draft?360:540;
+    picture(frame);
+    if(ready()&&start===null)status(draft?'Draft uses 640 × 360 for smoother playback.':'Inspect the same points at 960 × 540.');
+  };
+  function metrics(){
+    const {size}=model;
+    by('metrics').textContent=`${path.images.length/fps} seconds · ${path.distance.toFixed(1)} m · ${path.contacts.length} foot cues`;
+    by('size').textContent=`Approx. ${size[0].toFixed(2)} m wide × ${size[2].toFixed(2)} m deep × ${size[1].toFixed(2)} m high.`;
+    const subset=points.length/14;
+    by('count').textContent=`${whole(model.data.length/16)} of ${whole(count)} points · ${subset<count?'Fixed sample of '+whole(subset):'All points loaded'}${directional?' · Constant color only. View-dependent lighting is omitted.':''}`;
+    const fast=path.contacts.length&&path.peak/plan.stride>3.5;
+    by('caution').textContent=fast?'Fast for walking. Lengthen the shot or choose No footsteps for a moving camera.':'';
+  }
+  function set(indexOfStop,at){
+    pause();
+    index=indexOfStop;
+    map.use(model,plan.stops);
+    by('mark').textContent='Stop '+(index+1);
+    by('step').textContent='Frame '+path.stops[index];
+    by('stops').replaceChildren(...plan.stops.map((_,i)=>{
+      const b=document.createElement('button');
+      b.type='button';b.textContent=i+1;
+      b.setAttribute('aria-label','Stop '+(i+1));
+      b.setAttribute('aria-pressed',String(i===index));
+      b.onclick=()=>{set(i);by('stops').children[i].focus({preventScroll:true});};
+      return b;
+    }));
+    for(const field of fields){
+      const k=field.dataset.key;
+      field.value=scaleOf(plan,k)[k];
+      if(['seconds','surface'].includes(k))field.disabled=!edit||index===plan.stops.length-1;
+    }
+    if(edit){
+      by('undo').disabled=!undo.length;
+      by('remove').disabled=plan.stops.length<=2;
+      by('add').disabled=plan.stops.length>=8||path.images.length>=fps*20;
+      by('submit').disabled=false;
+    }
+    range.max=path.images.length-1;
+    by('back').disabled=false;
+    by('lite').disabled=by('play').disabled=!ready();
+    metrics();
+    picture(at??path.stops[index]);
+    if(ready())status(edit?'Move a stop on the map or drag this view to aim.':'Scrub to a frame, then write a note to hold or approve this version.');
+  }
+  function change(draft,to=index,remember=true) {
+    try{
+      const next=cameraPlan(draft);
+      if(JSON.stringify(next.scale)!==JSON.stringify(plan.scale)){
+        const scene=aligned(points,next.scale);
+        if(ready())gpu.use(scene.data);
+        model=scene;
+      }
+      if(remember){
+        undo.push({plan,index});
+        if(undo.length>40)undo.shift();
+      }
+      plan=next;path=preview(plan);set(to);
+    }catch(e){set(index);status(e.message);}
+  }
+  function adjust(values){
+    const draft=structuredClone(plan);
+    for(const [k,v] of Object.entries(values))scaleOf(draft,k)[k]=v;
+    change(draft);
+  }
+  by('map').onclick=event=>{
+    const {near,east,north}=map.point(event,plan.stops);
+    if(near>=0)set(near);
+    else if(edit)adjust({east:round(east),north:round(north)});
+  };
+  if(edit){
+    by('title').value=plan.name;
+    for(const field of fields)field.onchange=()=>{
+      if(!field.checkValidity()){set(index);status('Use a value within the indicated range.');return;}
+      adjust({[field.dataset.key]:field.type==='number'?field.valueAsNumber:field.value});
+    };
+    by('undo').onclick=()=>{
+      const before=undo.pop();
+      if(before)change(before.plan,before.index,false);
+    };
+    by('fit').onclick=()=>{
+      const next=firstWalk(model.size,false,plan.scale);
+      change({...plan,stops:next.stops},0);
+    };
+    by('add').onclick=()=>{
+      const draft=structuredClone(plan);
+      const i=Math.min(index,draft.stops.length-2);
+      const a=draft.stops[i],b=draft.stops[i+1];
+      const point=path.images[Math.round((path.stops[i]+path.stops[i+1])/2)];
+      const split=Math.max(1,Math.floor(a.seconds/2));
+      const seconds=Math.max(1,a.seconds-split);
+      a.seconds=split;
+      draft.stops.splice(i+1,0,{...a,east:round(point.east),north:round(point.north),height:(a.height+b.height)/2,
+        heading:rotation(point.heading),pitch:clamp(Math.round(point.pitch),-85,85),fov:Math.round(point.fov),seconds});
+      change(draft,i+1);
+    };
+    by('remove').onclick=()=>{
+      const draft=structuredClone(plan);
+      draft.stops.splice(index,1);
+      change(draft,Math.min(index,draft.stops.length-1));
+    };
+    lens.onkeydown=e=>{
+      if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+      e.preventDefault();
+      const m=plan.stops[index];
+      adjust({heading:rotation(m.heading+(e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0)),
+        pitch:clamp(m.pitch+(e.key==='ArrowUp'?1:e.key==='ArrowDown'?-1:0),-85,85)});
+    };
+    lens.onpointerdown=e=>{
+      if(!e.isPrimary||e.button!==0)return;
+      set(index);
+      lens.setPointerCapture(e.pointerId);
+      drag={x:e.clientX,y:e.clientY,stop:plan.stops[index],id:e.pointerId};
+    };
+    lens.onpointermove=e=>{
+      if(drag?.id!==e.pointerId)return;
+      const {stop,x,y}=drag,ratio=stop.fov/lens.clientWidth;
+      const draft=structuredClone(plan);
+      Object.assign(draft.stops[index],{heading:rotation(stop.heading+(x-e.clientX)*ratio),
+        pitch:clamp(Math.round(stop.pitch+(e.clientY-y)*ratio),-85,85)});
+      change(draft,index,!drag.moved);
+      drag.moved=true;
+    };
+    lens.onlostpointercapture=()=>{drag=null;};
+    by('save').onsubmit=e=>{
+      pause();
+      try{
+        const clean=cameraPlan({...plan,name:by('title').value});
+        by('save').elements.plan.value=JSON.stringify(clean);
+      }catch(error){e.preventDefault();status(error.message);}
+    };
+  }else{
+    hold.disabled=false;
+    permission.onchange=()=>{approve.disabled=!permission.checked||!ready();};
+    note.elements.note.onfocus=()=>{pause();pinNote();};
+    note.elements.note.oninput=()=>{pause();pinNote();};
+    for(const seekButton of root.querySelectorAll('[data-seek]'))seekButton.onclick=()=>{
+      seek(+seekButton.dataset.seek);
+      lens.scrollIntoView({block:'center'});lens.focus({preventScroll:true});
+    };
+  }
+  lens.width=640;lens.height=360;
+  set(path.stops.includes(frame)?path.stops.indexOf(frame):index,frame);
+}
+
+async function start(){
+  const r=await fetch(base+'/points?'+new URLSearchParams({source:key,stamp}),{cache:'no-store'});
+  if(!r.ok)throw new Error('Cannot read the capture. Check its Library pin, size and Gaussian export format, then reload.');
+  work(new Float32Array(await r.arrayBuffer()),+r.headers.get('X-Count'),r.headers.get('X-Directional')==='yes');
+}
+start().catch(e=>{by('mode').textContent='Unavailable';status(e.message);});

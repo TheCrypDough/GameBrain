@@ -17,7 +17,7 @@ const previewTypes = new Map(Object.entries({
   '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.flac': 'audio/flac',
   '.mp4': 'video/mp4', '.webm': 'video/webm'
 }));
-const modelFiles = new Set(['.blend', '.glb', '.gltf', '.fbx', '.obj', '.usdz', '.usd', '.usdc', '.uasset', '.prefab', '.tres', '.tscn']);
+const modelFiles = new Set(['.ply', '.splat', '.blend', '.glb', '.gltf', '.fbx', '.obj', '.usdz', '.usd', '.usdc', '.uasset', '.prefab', '.tres', '.tscn']);
 const documentFiles = new Set(['.md', '.txt', '.pdf', '.docx', '.odt', '.rtf', '.json', '.canvas', '.csv', '.srt', '.vtt']);
 
 function classify(filename) {

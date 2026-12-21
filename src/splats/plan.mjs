@@ -1,0 +1,93 @@
+import { fps, frames, route } from '../scout/plan.mjs';
+import { alignment, defaults } from './align.mjs';
+
+export const surfaces={stone:'Stone',wood:'Wood',gravel:'Gravel',paving:'Asphalt',silent:'No footsteps'};
+const bound=20000;
+const field={ground:(x,y)=>Math.max(Math.abs(x),Math.abs(y))<=bound?0:NaN};
+const fraction=(x,lo,hi,name)=>{
+  if(!Number.isFinite(x)||x<lo||x>hi)throw new Error(`Choose ${name} from ${lo} to ${hi}.`);
+  return x;
+};
+export function cameraPlan(input) {
+  const {name,stops}=route(input,field);
+  if(frames({stops})>fps*20)throw new Error('Keep this camera pass to 20 seconds or less.');
+  const scale=alignment(input.scale);
+  const motion=fraction(input.motion,0,100,'handheld movement');
+  const stride=fraction(input.stride,.25,1.5,'a step length in metres');
+  const exposure=fraction(input.exposure,-2,2,'exposure compensation');
+  const marks=stops.map(({east,north,heading,height,pitch,fov,seconds},i)=>{
+    const {surface}=input.stops[i];
+    if(typeof surface!=='string'||!Object.hasOwn(surfaces,surface))throw new Error('Choose a floor surface for every leg.');
+    return {east,north,heading,height,pitch,fov,seconds,surface};
+  });
+  return {name,scale,motion,stride,exposure,stops:marks};
+}
+
+export function firstWalk([w,h,d],sample=false,scale=defaults) {
+  const span=Math.max(.5,w,d);
+  const height=Math.max(.5,Math.min(1.64,h*.44));
+  const coords=sample?
+    [[2.85,-5.28,1.61,331,9,74],[.7,-5.31,1.66,353,11,68],[-1.44,-4.23,1.62,19,13,71],[-3.03,-2.5,1.75,51,13,74]]:
+    [[0,-Math.min(19500,span*.84),height,0,0,75],[0,-span*.4,height,0,0,75],[span*.1,-span*.24,height,338,0,70]];
+  const stops=coords.map(([east,north,height,heading,pitch,fov])=>({
+    east,north,height,heading,pitch,fov,seconds:4,surface:'stone'
+  }));
+  return {name:sample?'The Orrery':'New camera path',scale,stops,stride:.7,motion:sample?41:0,exposure:0};
+}
+
+// A continuous tangent at each join with no overshoot on either axis.
+// Angles unwrap before interpolation, so a turn through north takes the short way.
+const wrap=v=>((v%360)+360)%360;
+function curve(values,times) {
+  const slopes=times.slice(1).map((v,i)=>(values[i+1]-values[i])/(v-times[i]));
+  const tangent=values.map((_,i)=>{
+    const a=slopes[i-1],b=slopes[i];
+    if(!i)return b;
+    if(i===slopes.length)return a;
+    return a*b>0?2*a*b/(a+b):0;
+  });
+  return (i,t)=>{
+    const d=times[i+1]-times[i];
+    return values[i]+(values[i+1]-values[i])*t*t*(3-2*t)+
+      t*(1-t)*d*((1-t)*tangent[i]-t*tangent[i+1]);
+  };
+}
+export function preview(plan) {
+  const stops=[0];
+  const marks=plan.stops;
+  for(const m of marks.slice(0,-1))stops.push(stops.at(-1)+m.seconds*fps);
+  stops[stops.length-1]--;
+  const headings=[marks[0].heading];
+  for(const m of marks.slice(1))headings.push(headings.at(-1)+wrap(m.heading-headings.at(-1)+180)-180);
+  const yaw=curve(headings,stops);
+  const keys=['east','north','height','pitch','fov'];
+  const [x,y,h,pitch,lens]=keys.map(k=>curve(marks.map(m=>m[k]),stops));
+  const images=[],contacts=[];
+  let leg=0,distance=0,oldX,oldY,peak=0;
+  for(let f=0;f<=stops.at(-1);f++){
+    if(leg+2<stops.length&&f===stops[leg+1])leg++;
+    const t=(f-stops[leg])/(stops[leg+1]-stops[leg]);
+    const east=x(leg,t),north=y(leg,t),heading=yaw(leg,t);
+    const dl=f?Math.hypot(east-oldX,north-oldY):0;
+    oldX=east;oldY=north;
+    const speed=dl*fps;
+    peak=Math.max(peak,speed);
+    distance+=dl;
+    const steps=distance/plan.stride;
+    const surface=marks[leg].surface;
+    // One event per frame at most. Impossible gaits are flagged for review.
+    if(surface!=='silent'&&Math.floor(steps)>Math.floor((distance-dl)/plan.stride))
+      contacts.push({frame:f,surface,left:contacts.length%2===0});
+    const rad=heading*Math.PI/180;
+    const keep=Math.min(1,(f-stops[leg])/8,(stops[leg+1]-f)/8);
+    const motion=keep*keep*(3-2*keep)*plan.motion/100;
+    const pace=Math.min(1,speed*1.7),phase=steps*Math.PI;
+    const offset=motion*(.028*Math.sin(phase-.65)*pace+.012*Math.sin(.061*f));
+    images.push({leg,east:east+Math.cos(rad)*offset,north:north-Math.sin(rad)*offset,
+      up:h(leg,t)-motion*pace*.031*Math.cos(2*phase),
+      heading:wrap(heading+motion*(.33*Math.sin(phase-.9)*pace+.43*Math.sin(f*.054))),
+      pitch:pitch(leg,t)+motion*(.32*Math.cos(phase*2-.77)*pace+.28*Math.cos(.113*f)),
+      fov:lens(leg,t),exposure:plan.exposure});
+  }
+  return {stops,images,contacts,distance,peak};
+}

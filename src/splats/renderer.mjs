@@ -1,0 +1,141 @@
+// A position, opacity, three oriented standard deviations and DC color per point.
+// Depth keys are monotone in log distance to keep precision near the lens.
+const rad=Math.PI/180;
+export function cameraBasis(p) {
+  const a=p.heading*rad,b=p.pitch*rad;
+  const s=Math.sin(a),c=Math.cos(a),u=Math.sin(b),v=Math.cos(b);
+  return {eye:[p.east,p.up,-p.north],right:[c,0,s],up:[-s*u,v,c*u],forward:[s*v,u,-c*v]};
+}
+
+export function sortFor(data) {
+  const count=data.length/16, bins=new Uint32Array(65536);
+  const order=new Uint32Array(count),keys=new Int32Array(count);
+  return ({eye,forward:[x,y,z]})=>{
+    const shift=x*eye[0]+y*eye[1]+z*eye[2];
+    bins.fill(0);
+    for(let i=0,p=0;i<count;i++,p+=16){
+      const d=data[p]*x+data[p+1]*y+data[p+2]*z-shift;
+      if(d<=.035){keys[i]=-1;continue;}
+      const bucket=Math.min(65535,Math.floor((Math.log2(d)+5)*1280));
+      keys[i]=bucket;
+      bins[bucket]++;
+    }
+    let n=0;
+    for(let i=bins.length-1;i>=0;i--){
+      const value=bins[i];
+      bins[i]=n;
+      n+=value;
+    }
+    for(let i=0;i<count;i++)if(keys[i]>=0)order[bins[keys[i]]++]=i;
+    return order.subarray(0,n);
+  };
+}
+
+const vertex=`#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D source;
+uniform vec3 eye, right, up, forward;
+uniform vec2 resolution;
+uniform float focal, budget, exposure;
+layout(location=0) in uint idx;
+flat out vec4 ink;
+out vec2 uv;
+void main() {
+  ivec2 pos=ivec2(int(idx&255u)*4,int(idx>>8u));
+  vec4 p=texelFetch(source,pos,0);
+  vec3 delta=p.xyz-eye;
+  float d=dot(forward,delta);
+  if(d<.035){gl_Position=vec4(2,2,0,1);return;}
+  vec2 slope=vec2(dot(delta,right),dot(delta,up))/d;
+  vec4 a=texelFetch(source,pos+ivec2(1,0),0);
+  vec4 b=texelFetch(source,pos+ivec2(2,0),0);
+  vec4 c=texelFetch(source,pos+ivec2(3,0),0);
+  // Differentiate the perspective projection along each world basis vector.
+  // The dot products form the 2D covariance. Diagonalize in pixel units.
+  mat3 axes=mat3(a.xyz,b.xyz,c.xyz);
+  vec3 dx=(right-slope.x*forward)*axes*(focal/d);
+  vec3 dy=(up-slope.y*forward)*axes*(focal/d);
+  float xx=dot(dx,dx)+.23,xy=dot(dx,dy),yy=dot(dy,dy)+.23;
+  float average=.5*(xx+yy);
+  vec2 vector=vec2((xx-yy)*.5,xy);
+  float disc=length(vector);
+  float angle=disc>.00001?.5*atan(vector.y,vector.x):0.;
+  vec2 mainAxis=vec2(cos(angle),sin(angle));
+  // Avoid filling a frame with thousands of giant near-plane billboards.
+  vec2 radii=min(vec2(budget),3.*sqrt(max(vec2(.23),vec2(average+disc,average-disc))));
+  uv=vec2((gl_VertexID&1)*2-1,(gl_VertexID&2)-1)*3.;
+  vec2 offset=mat2(mainAxis,vec2(-mainAxis.y,mainAxis.x))*(uv*radii/3.);
+  gl_Position=vec4(2.*(slope*focal+offset)/resolution,0.,1.);
+  ink=vec4(vec3(a.w,b.w,c.w)*exposure,p.w);
+}`;
+const fragment=`#version 300 es
+precision highp float;
+flat in vec4 ink;
+in vec2 uv;
+out vec4 pixel;
+void main(){
+  float r2=dot(uv,uv);
+  if(r2>9.)discard;
+  pixel=vec4(ink.rgb,ink.a*exp(-.5*r2));
+}`;
+
+const unavailable='The capture needs WebGL 2. Try another browser or machine, or use the overhead map to plan your path.';
+export function viewer(canvas) {
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:true});
+  if(!gl)throw new Error(unavailable);
+  const program=gl.createProgram();
+  for(const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+    const shader=gl.createShader(type);
+    gl.shaderSource(shader,source);
+    gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw new Error(unavailable);
+    gl.attachShader(program,shader);
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw new Error(unavailable);
+  gl.useProgram(program);
+  const uniform=name=>gl.getUniformLocation(program,name);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.clearColor(.018,.026,.06,1);
+  const texture=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,texture);
+  for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])
+    gl.texParameteri(gl.TEXTURE_2D,param,gl.NEAREST);
+  const buffer=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribIPointer(0,1,gl.UNSIGNED_INT,0,0);
+  gl.vertexAttribDivisor(0,1);
+  let sort;
+  function use(data) {
+    const rows=Math.ceil(data.length/4096);
+    const padded=new Float32Array(4096*rows);
+    padded.set(data);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,1024,rows,0,gl.RGBA,gl.FLOAT,padded);
+    sort=sortFor(data);
+    if(gl.getError()!==gl.NO_ERROR)throw new Error(unavailable);
+  }
+  function draw(pose) {
+    const basis=cameraBasis(pose);
+    const {width,height}=canvas;
+    gl.viewport(0,0,width,height);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    const order=sort(basis);
+    gl.bufferData(gl.ARRAY_BUFFER,order,gl.DYNAMIC_DRAW);
+    for(const [name,v] of Object.entries(basis))gl.uniform3fv(uniform(name),v);
+    gl.uniform2f(uniform('resolution'),width,height);
+    gl.uniform1f(uniform('focal'),width/(2*Math.tan(pose.fov*rad/2)));
+    gl.uniform1f(uniform('exposure'),2**(pose.exposure??0));
+    gl.uniform1f(uniform('budget'),Math.min(width*.5,Math.max(10,Math.sqrt(46*width*height/(order.length||1)))));
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,order.length);
+    if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw new Error(unavailable);
+  }
+  return {use,draw,dispose(){
+    gl.deleteBuffer(buffer);
+    gl.deleteProgram(program);
+    gl.deleteTexture(texture);
+  }};
+}
