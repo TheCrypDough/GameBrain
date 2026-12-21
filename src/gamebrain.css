@@ -1215,6 +1215,18 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .reply-decision > section { min-width: 0; overflow-wrap: anywhere; }
 .reply-decision details { margin: 12px 0; }
 .reply-decision summary { cursor: pointer; }
+.edit-decision-heading.hero { padding-block: 1.5rem; margin-bottom: 1.2rem; }
+.edit-decision-heading h1 { font-size: clamp(2rem, 4.5vw, 3.4rem); text-wrap: balance; }
+.edit-decision-heading p { margin-top: .9rem; font-size: 1rem; }
+[data-edit-decision] summary { color: var(--accent); line-height: 1.4; padding-block: .65rem; }
+[data-edit-decision] .decision-excerpt { max-height: none; }
+[data-edit-decision] .edit-previews { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap: .85rem; }
+[data-edit-preview] p { display: flex; align-items: center; gap: .65rem; font-size: .9rem; color: var(--muted); margin-bottom: .5rem; }
+[data-edit-preview] button { color: var(--ink); background: transparent; font-weight: 600; padding: .5rem .8rem;
+  min-height: 44px; border: 1px solid var(--rule); border-radius: 6px; }
+[data-edit-preview] button:hover, [data-edit-preview] button:focus-visible { border-color: var(--accent); }
+[data-edit-decision] video { width: 100%; display: block; max-height: 32svh; background: #090a0a; }
+[data-edit-decision] section :is(h2, details, strong) + p, [data-edit-decision] section p + p { margin-top: .8rem; }
 .reply-decision .decision-excerpt { margin: 16px 0; padding: 0 14px; border-left: 3px solid var(--accent);
   max-height: clamp(10rem, 42dvh, 26rem); overflow-y: auto; }
 .reply-decision form { margin-top: 16px; }

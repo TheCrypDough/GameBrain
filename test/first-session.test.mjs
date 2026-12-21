@@ -438,6 +438,31 @@ test('hear the letter box in two edits, keep the correction local and reopen the
     assert.equal(store.projects().length,1);
     assert.equal(store.missions.list(p,5).length,0);
     assert.equal(store.frameNotes.open(p,original.output.id).versions.length,2);
+    await el('check-cut').tap();
+    assert.equal(await el('match-version').inputValue(),revised.output.id);
+    await el('match-review').tap();
+    await ui.waitForURL(origin+'/studio/projects/'+p+'/content/recordings/'+revised.id+'?cue=44#preference');
+    const field=key=>ui.locator('#preference [name='+key+']');
+    assert.equal(await field('cue').inputValue(),'44');
+    assert.equal(await field('window').inputValue(),'8-72');
+    assert.equal(await field('reason').inputValue(),'');
+    await field('choice').selectOption('B');
+    await field('reason').fill('The light answers the knock.');
+    await ui.getByRole('button',{name:'Keep my review'}).tap();
+    await ui.locator('[data-teach]').tap();
+    await ui.locator('[data-compare-edits] summary').tap();
+    const compare=ui.locator('[data-compare-edits]');
+    assert.match(await compare.innerText(),/source frame 44/);
+    for(const [i,frame] of [44,36].entries()){
+      await ui.waitForFunction(({i,frame})=>{
+        const v=document.querySelectorAll('[data-compare-edits] video')[i];
+        return v.readyState>=2&&!v.seeking&&Math.floor(v.currentTime*24)===frame;
+      },{i,frame});
+    }
+    assert.deepEqual(store.projectDecisions.context(p),[]);
+    assert.equal(edits.decisions(p,revised.id)[0].cue,44);
+    assert.equal(store.missions.list(p,5).length,0);
+    assert.equal(store.frameNotes.open(p,revised.output.id).pass,null);
     assert.deepEqual(errors,[]);
   });
 

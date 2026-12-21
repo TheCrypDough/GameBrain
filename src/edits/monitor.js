@@ -201,8 +201,9 @@ export function compare(container,before,current,stop){
   function pause(){
     for(const movie of movies)movie.pause();
   }
+  const pausedFrame=index=>clamp(Math.floor(movies[index].currentTime*fps+.001),0,edits[index].length-1);
   function reset(index){
-    const frame=clamp(Math.floor(movies[index].currentTime*fps+.001),0,edits[index].length-1);
+    const frame=pausedFrame(index);
     begin=frame/fps;
     anchor=sourceAt(edits[index],frame);
   }
@@ -223,6 +224,38 @@ export function compare(container,before,current,stop){
         movie.currentTime=begin;
         play(index,++request);
       }
+    };
+  }
+  const mark=container.querySelector('[data-cue-here]');
+  const cue=container.querySelector('#preference [name=cue]');
+  if(cue){
+    const range=container.querySelector('#preference [name=window]');
+    const ranges=[...range.options].map(o=>o.value.split('-').map(Number));
+    const validate=()=>{
+      const [from,to]=ranges[range.selectedIndex],value=cue.value,frame=Number(value);
+      const valid=/^(0|[1-9][0-9]{0,5})$/u.test(value)&&frame>=from&&frame<to;
+      cue.setCustomValidity(!value||valid?'':'Use source frame '+from+(to>from+1?' to '+(to-1):'')+' or leave it blank.');
+    };
+    range.onchange=cue.oninput=validate;
+    validate();
+    mark.hidden=false;
+    mark.onclick=()=>{
+      const movie=movies[last];
+      if(movies.some(v=>v.seeking)||movie.readyState<2){
+        msg.textContent='Wait for a picture, then mark the frame.';
+        return;
+      }
+      pause();
+      const point=sourceAt(edits[last],pausedFrame(last));
+      const index=ranges.findIndex(([from,to])=>point>=from&&point<to);
+      if(index<0){
+        msg.textContent='Source frame '+point+' is unchanged. Choose a changed moment to review.';
+        return;
+      }
+      range.selectedIndex=index;
+      cue.value=String(point);
+      validate();
+      msg.textContent='Source frame '+point+' selected. Choose a preference below.';
     };
   }
   loop.onchange=()=>reset(last);

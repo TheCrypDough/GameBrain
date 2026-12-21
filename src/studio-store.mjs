@@ -53,7 +53,7 @@ import { harborSchema,harborWorlds } from './harbor/store.mjs';
 import { productions, productionSchema } from './production/store.mjs';
 import { frameSchema } from './frames/store.mjs';
 import { creativeReviewSchema } from './creative-review.mjs';
-import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema } from './project-decisions.mjs';
+import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema, decisionReviewSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
 import { gameCopies,gameCopySchema } from './review-rounds/game-copies.mjs';
 import { playtestTrailers, trailerSchema } from './playtest-trailers/store.mjs';
@@ -321,7 +321,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 157;
+export const studioSchemaVersion = 158;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -517,6 +517,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 155) db.exec(feedbackSchema);
       // Older feedback readers would lose the origin of a locally written review.
       if (version <= 156) db.exec('PRAGMA user_version = 157;');
+      if (version <= 157) db.exec(decisionReviewSchema);
     });
   } catch (error) {
     db.close();
@@ -794,12 +795,12 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const releaseCovers = createReleaseCoverStore(db, write, revision);
   const gameDesign = createGameDesignStore(db, write, project);
   const storyBible = createStoryBible(db,write,project);
-  const projectDecisions = createProjectDecisions(db, write, project,
-    (projectId, taskId) => missions.canvasQuestionSource(projectId, 'handoff', taskId));
   const toolSearch = createToolSearchStore(db, write, project);
   const rehearsalSaves = createRehearsalSaves(db, (...args) => missions.rehearsalReview(...args));
   const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);
   const library = createLibraryStore(db, write, project, revision, artDirection);
+  const projectDecisions = createProjectDecisions(db, write, project,
+    (projectId, taskId) => missions.canvasQuestionSource(projectId, 'handoff', taskId), library.edits.review);
   const roomMovies=movieStore(db,write,library);
   const reviewRounds=rounds(db,write,{project,workbench,comparisons,library});
   const streets=streetSets(db,write,project,insertRevision);

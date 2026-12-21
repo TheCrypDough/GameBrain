@@ -45,6 +45,7 @@ function matchDialog(cuts,marked,e){
     </div>
     <div class="fn-line">
       <small>Note stays on v${marked}.</small>
+      <a data-match-review hidden>Review this change</a>
       <a data-match-open hidden></a>
     </div>
   </dialog>`;

@@ -4285,18 +4285,65 @@ function replyDecision(project, reply) {
     </div>`, 'studio');
 }
 
+function reviewDecision(project, review) {
+  const base = projectPath(project.id), path = base + '/decisions';
+  const { id, a, b, current } = review;
+  const play = (side, edit) => {
+    const name = side + ' · v' + edit.version;
+    if (edit.at === null) return `<p>${name} · This frame was cut.</p>`;
+    const url = `/studio/library/assets/${e(edit.asset)}/versions/${e(edit.print)}/preview`;
+    const time = Math.ceil(edit.at * 1e6 / review.fps) / 1e6;
+    return `<div data-edit-preview>
+      <p><span data-time="${time}">Replay ${side}</span> v${edit.version} · Edit frame ${edit.at}</p>
+      <video preload="metadata" controls playsinline aria-label="${name} from edit frame ${edit.at}"
+        src="${url}#t=${time}"></video></div>`;
+  };
+  const verdict = review.choice === 'retry' ? 'Try again' : 'Preferred ' + review.choice;
+  const frames = review.start + 1 === review.end ? 'frame ' + review.start : 'frames ' + review.start + '–' + (review.end - 1);
+  return layout('Decision from an edit', `<div class="hero edit-decision-heading">
+    <a class="back" href="${base}/content/recordings/${e(b.id)}#review-${e(id)}">← Back to this review</a>
+    <h1>${current ? 'Your decision for this edit' : 'What should the crew remember?'}</h1>
+    <p>${e(project.title)} · <a href="${path}">Project decisions</a></p></div>
+    <div class="detail-grid studio-grid reply-decision" data-edit-decision>
+      <section class="panel">
+        <h2>Your private review</h2>
+        <p>${e(verdict)} · ${e(review.kind)} · Source ${frames}</p>
+        <p class="prose decision-excerpt">${e(review.reason)}</p>
+        <details data-compare-edits><summary>Compare A and B at source frame ${review.cue ?? review.start}</summary>
+          <div class="edit-previews">${play('A', a)}${play('B', b)}</div>
+        </details>
+        <p class="muted">The crew won’t get this note or the movies.${current ? '' : ' If this was a one-time fix, you’re done.'}</p>
+      </section>
+      <section class="panel"><h2>${current ? 'Current project decision' : 'For this project'}</h2>
+        ${current ? `${decisionEntry(current)}
+          <p><a href="${path}?saved=${e(current.id)}#decision-${e(current.id)}">Open or revise this decision</a></p>
+          ${review.recent ? `<p>Included in your recent decisions. Ask the <a href="${base}/team/editor">Editor</a>
+            or <a href="${base}/team/sound-effects-designer">Sound Effects Designer</a> how to test the rule. Blind recording reviews stay independent.</p>` :
+            `<p>This decision is outside the latest ${decisionLimits.context}. New specialist questions won’t include it automatically.</p>`}` : `
+          <p>Write a rule, like “Let the clue appear before the chime.” Future crew tasks can use every field below.</p>
+          <details><summary>Who will see this?</summary>
+            <p>Lead reviews and specialist tasks can include your latest ${decisionLimits.context} decisions, even rejected ideas. Blind recording reviews leave them out. Saving won’t start a mission.</p>
+          </details>
+          ${decisionForm(path + '?review=' + e(id), null, null, review.digest)}`}
+      </section>
+    </div><script src="/edit-playback.js" defer></script>`, 'studio');
+}
+
 function decisionOrigin(base, origin) {
   if (!origin) return '';
+  if (origin.review) return origin.unavailable ? '<p class="muted">The original edit review changed or is unavailable.</p>'
+    : `<p><a href="${base}/decisions?review=${e(origin.review)}">Original edit review · source frame ${origin.cue}</a></p>`;
   if (origin.unavailable) return '<p class="muted">The original reply changed or is unavailable.</p>';
   return `<p><a href="${base}/missions/${e(origin.missionId)}#task-${e(origin.taskId)}">Original reply · ${e(origin.author)}${origin.label ? ' · ' + e(origin.label) : ''}</a></p>`;
 }
 
-function decisionForm(path, decision, reply) {
+function decisionForm(path, decision, reply, reviewDigest) {
   return `<form method="post" action="${path}">
     <input type="hidden" name="id" value="${randomUUID()}">
     ${decision ? `<input type="hidden" name="supersedes" value="${e(decision.id)}">` : ''}
     <label>Decision title<input name="title" maxlength="${decisionLimits.title}" value="${e(decision?.title ?? '')}" required></label>
     <label>Outcome<select name="outcome" required><option value="">Choose an outcome</option>${options(decisionOutcomes, decision?.outcome)}</select></label>
+    ${reviewDigest ? `<input type="hidden" name="digest" value="${e(reviewDigest)}">` : ''}
     ${reply ? sourceNotes(reply) : ''}
     ${area('direction', 'Direction or option', decisionLimits.direction, decision?.direction)}
     ${area('rationale', 'Reason for deciding', decisionLimits.rationale, decision?.rationale)}
@@ -4445,7 +4492,8 @@ export function canvasQuestionPage(project, source, scope, guideId, configured =
     </section></div>`, 'studio');
 }
 
-export function projectDecisionsPage({ project, page, hasOlder, decisions, reply }) {
+export function projectDecisionsPage({ project, page, hasOlder, decisions, reply, review }) {
+  if (review) return reviewDecision(project, review);
   if (reply) return replyDecision(project, reply);
   const back = projectPath(project.id);
   const path = back + '/decisions';

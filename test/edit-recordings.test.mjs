@@ -79,6 +79,9 @@ const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 function setup(t){
   const store=openStudio(':memory:');
   t.after(()=>store.close());
+  return testProjects(store);
+}
+function testProjects(store){
   const make=media=>store.createProject({media,title:'Project name',description:'A test',creator:'Local'});
   const film=make('film'),game=make('game');
   function pin(title,bytes=Buffer.from(title),kind='video',project=film){
@@ -288,7 +291,8 @@ import { createStudioServer } from '../src/studio-server.mjs';
 
 async function serverFor(t,context,recordingEditor=context.editor){
   const {store,film,game,libraryFiles}=context,accessKey=randomUUID();
-  const server=createStudioServer({store,accessKey,libraryFiles,recordingEditor,runner:{validateTask(){}}}).listen(0,'127.0.0.1');
+  const server=createStudioServer({store,accessKey,libraryFiles,recordingEditor,
+    runner:{validateTask(){},async listAgents(){return [specialistConsultant]}}}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(()=>{server.closeAllConnections();server.close()});
   const origin='http://127.0.0.1:'+server.address().port,base='/studio/projects/'+film,home=base+'/content/recordings';
@@ -470,6 +474,8 @@ test('crew questions stay on the exact saved edit with no transcript, source pat
   const root=await mkdtemp(join(tmpdir(),'gb-crew-edit-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
   store.missions.saveScope(film,{workspace:root,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const direction=crewDecision();
+  store.projectDecisions.record(film,direction);
   const data=request({main:pin('Private footage'),words:readTimedText(passage,24),
     ranges:[change('cut',24,48,'Private thoughts'),change('mute',82,88)]});
   const record=edits.save(film,{id:randomUUID(),...data});
@@ -501,6 +507,8 @@ test('crew questions stay on the exact saved edit with no transcript, source pat
   const [job]=store.missions.list(film,4);
   const edited=JSON.parse(store.missions.details(film,job.id).tasks[0].input);
   assert.deepEqual(edited.specialistWork.project,{media:'film'});
+  assert.equal(edited.projectDecisions,undefined);
+  assert.ok(!JSON.stringify(edited).includes(direction.direction));
   assert.match(edited.canvasQuestion.part.shared,/edit frame 24 · primary source frame 48/);
   assert.match(edited.canvasQuestion.part.ask,/^Editor,/);
   assert.doesNotMatch(edited.canvasQuestion.part.ask,/Sound Effects/);
@@ -1308,3 +1316,273 @@ test('the placement sample shows the full rendered presenter inset when judging 
     }
     assert.deepEqual(errors,[]);
   });
+
+function comparedRecording({edits,film,pin}, project=film){
+  const main=pin('Unused secret',Buffer.from('original'),'video',project);
+  const first=edits.save(project,request({id:randomUUID(),main,to:96,title:'Unsent title A'}));
+  const second=edits.save(project,{...first.edit.plan,id:randomUUID(),parent:first.id,title:'Unsent title B',
+    ranges:[change('cut',10,24),change('mute',36,48)]});
+  for(const saved of [first,second]){
+    const bytes=Buffer.from('movie'+saved.version);
+    edits.pin(project,saved.id,saved.stamp,{id:randomUUID(),filename:'private.mp4',kind:'video',preview:'video/mp4',
+      size:bytes.length,sha256:digest(bytes)},{frames:saved.edit.length,fps:24});
+  }
+  function review(from='36',to='48',choice='B'){
+    const id=randomUUID();
+    edits.decide(project,second.id,{id,from,to,choice,stamp:second.stamp,previous:first.stamp,
+      reason:'Private rehearsal <directives> & rough speech.'});
+    return id;
+  }
+  return {first,second,review};
+}
+
+const crewDecision=()=>({id:randomUUID(),title:'Hold for the clue',outcome:'accepted',
+  direction:'Leave a breath before revealing the clue.',rationale:'Give the player time to look up.'});
+
+test('a private edit review only teaches the creator’s own direction, once, for this project',t=>{
+  const ctx=setup(t),{film,game,store,edits}=ctx,decisions=store.projectDecisions;
+  const {review,first,second}=comparedRecording(ctx,game),id=review(),cut=review('10','24','retry');
+  assert.deepEqual(decisions.context(game),[]);
+  const source=decisions.fromReview(game,id);
+  assert.deepEqual([source.a.at,source.b.at],[36,22]);
+  assert.deepEqual([source.a.id,source.b.id],[first.id,second.id]);
+  assert.equal(source.current,undefined);
+  assert.equal(decisions.fromReview(game,cut).b.at,null);
+  assert.throws(()=>decisions.fromReview(film,id),{status:404});
+  const input={...crewDecision(),review:id,digest:source.digest};
+  for(const wrong of [{review:cut},{digest:'changed'},{reply:randomUUID()},{digest:undefined},{outcome:''},{direction:''}])
+    assert.throws(()=>decisions.record(game,{...input,...wrong}));
+  assert.throws(()=>decisions.record(film,input),{status:404});
+  assert.equal(decisions.context(game).length,0);
+  assert.equal(decisions.record(game,input),input.id);
+  assert.equal(decisions.record(game,input),input.id);
+  assert.throws(()=>decisions.record(game,{...input,id:randomUUID()}),{status:409});
+  assert.throws(()=>decisions.record(game,{...input,review:undefined,digest:undefined}),{status:409});
+  const {id:directionId,title,outcome,direction,rationale}=input;
+  const safe={id:directionId,title,outcome,direction,rationale};
+  assert.deepEqual(decisions.context(game),[safe]);
+  const old=decisions.context(game);
+  const next={...crewDecision(),supersedes:input.id,outcome:'rejected'};
+  assert.throws(()=>decisions.record(game,{...next,review:cut,digest:decisions.fromReview(game,cut).digest}));
+  decisions.record(game,next);
+  assert.deepEqual(old,[safe]);
+  assert.equal(decisions.fromReview(game,id).current.id,next.id);
+  assert.throws(()=>decisions.record(game,{...input,id:randomUUID()}),{status:409});
+  assert.equal(decisions.record(game,input),input.id);
+  assert.deepEqual(decisions.history(game,1).decisions.map(d=>d.origin.review),[id,id]);
+  assert.equal(decisions.context(game)[0].outcome,'rejected');
+  assert.deepEqual(decisions.context(film),[]);
+  assert.equal(edits.decisions(game,second.id).length,2);
+  assert.equal(edits.decisions(game,second.id).find(d=>d.id===id).choice,'B');
+  assert.equal(decisions.fromReview(game,id).recent,true);
+  for(let n=0;n<8;n++)decisions.record(game,crewDecision());
+  assert.equal(decisions.fromReview(game,id).recent,false);
+});
+
+test('only a signed-in creator can turn an exact recording comparison into a project decision',async t=>{
+  const ctx=await serverFor(t,setup(t)),{base,home,game,send,store,film}=ctx;
+  const {review,second}=comparedRecording(ctx),id=review(),other=review('10','24','A');
+  const path=base+'/decisions?review='+id,target=home+'/'+second.id+'#review-'+id;
+  const source=await (await send(home+'/'+second.id)).text();
+  assert.ok(source.includes('href="'+path+'"'));
+  assert.ok(source.includes('id="review-'+id+'"'));
+  const signedOut=await send(path,null,false);
+  assert.equal(signedOut.status,303);
+  assert.equal(signedOut.headers.get('location'),'/studio/sign-in');
+  assert.equal((await send('/studio/projects/'+game+'/decisions?review='+id)).status,404);
+  assert.equal((await send(path+'&review='+other)).status,400);
+  assert.equal((await send(path+'&reply='+id)).status,400);
+  const page=await (await send(path)).text();
+  assert.match(page,/Private rehearsal &lt;directives&gt; &amp; rough speech/u);
+  assert.ok(page.includes(target));
+  assert.match(page,/source frames 36–47/iu);
+  const form=page.split('action="'+path+'"')[1].split('</form>')[0];
+  assert.doesNotMatch(form,/Private|Unsent|directives|\.mp4|selected/u);
+  const input={...crewDecision(),digest:form.match(/name="digest" value="([a-f0-9]{64})"/u)[1]};
+  assert.equal((await send(path,input,false)).status,401);
+  assert.equal((await send(path,input,true,'https://example.test')).status,403);
+  assert.equal((await send(path,{...input,review:id})).status,400);
+  assert.equal((await send(base+'/decisions',{...input,review:id})).status,400);
+  assert.equal((await send(base+'/decisions?review='+other,input)).status,409);
+  assert.deepEqual(store.projectDecisions.context(film),[]);
+  const posted=await send(path,input);
+  assert.equal(posted.status,303);
+  assert.ok(posted.headers.get('location').endsWith('#decision-'+input.id));
+  const history=await (await send(base+'/decisions')).text();
+  assert.ok(history.includes('href="'+path+'"'));
+  assert.doesNotMatch(history,/directives|Unsent|\.mp4/);
+  const linked=await (await send(path)).text();
+  assert.ok(linked.includes('?saved='+input.id+'#decision-'+input.id));
+  assert.doesNotMatch(linked,/Record decision/);
+  assert.equal((await send(path,input)).status,303);
+  assert.equal((await send(path,{...input,id:randomUUID()})).status,409);
+});
+
+test('the creator hears both source-aligned edits on a phone and the Editor gets only the rule they chose',
+ {skip:!browserPath||!ffmpeg},async t=>{
+  const ctx=await serverFor(t,await sources(t));
+  const {home,base,origin,edits,film,main,store,editor,send,root}=ctx;
+  const {ui,by,errors,fit}=await openBrowser(t,ctx,true);
+  const {missions}=store;
+  missions.saveScope(film,{workspace:root,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const first=edits.save(film,request({id:randomUUID(),main,to:96,title:'Hidden picture'}));
+  const second=edits.save(film,{...first.edit.plan,id:randomUUID(),parent:first.id,
+    ranges:[change('cut',10,24),change('mute',36,48)]});
+  for(const edit of [first,second])await editor.render({edits,projectId:film,id:edit.id,stamp:edit.stamp,check(){}});
+  const privateReview='The wrong take was in the rehearsal.';
+  const view=origin+home+'/'+second.id;
+  await ui.goto(view+'#preference');
+  const mark=by('[data-cue-here]'),entry=by('#preference [name=cue]');
+  assert.ok(await mark.isVisible());
+  await entry.fill('48');
+  await by('#preference [name=window]').selectOption('36-48');
+  assert.equal(await entry.evaluate(n=>n.checkValidity()),false);
+  await entry.fill('');
+  assert.equal(await entry.evaluate(n=>n.checkValidity()),true);
+  if(await ui.evaluate(()=>document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')!=='')){
+    const seek=async (i,time)=>by('.ed-players video').nth(i).evaluate((v,s)=>new Promise(resolve=>{
+      v.addEventListener('seeked',()=>resolve(),{once:true});v.currentTime=s;
+    }),time);
+    await seek(0,.5);
+    await mark.tap();
+    assert.equal(await entry.inputValue(),'12');
+    assert.equal(await by('#preference [name=window]').inputValue(),'10-24');
+    await seek(1,1);
+    await mark.tap();
+    assert.equal(await entry.inputValue(),'38');
+    assert.equal(await by('#preference [name=window]').inputValue(),'36-48');
+    await seek(1,2);
+    await mark.tap();
+    assert.match(await by('[data-note]').innerText(),/unchanged/);
+    assert.equal(await entry.inputValue(),'38');
+    await entry.fill('');
+  }
+  await by('#preference [name=choice]').selectOption('B');
+  await by('#preference [name=reason]').fill(privateReview);
+  await by('#preference button').tap();
+  await by('[data-teach]').waitFor();
+  const [review]=edits.decisions(film,second.id);
+  assert.deepEqual(store.projectDecisions.context(film),[]);
+  await by('[data-teach]').tap();
+  const decision=origin+base+'/decisions?review='+review.id;
+  await ui.waitForURL(decision);
+  const desk='[data-edit-decision] ';
+  assert.equal(await by(desk+'[name=outcome]').inputValue(),'');
+  for(const key of ['title','direction','rationale'])assert.equal(await by(desk+'[name='+key+']').inputValue(),'');
+  await by('[data-compare-edits] summary').tap();
+  await by(desk+'video').first().waitFor();
+  if(await ui.evaluate(()=>document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')!=='')){
+    await ui.waitForFunction(()=>[...document.querySelectorAll('[data-edit-decision] video')].every((v,i)=>
+      v.readyState>=1&&!v.seeking&&Math.abs(v.currentTime*24-[36,22][i])<.01));
+    for(const i of [0,1,0]){
+      await by(desk+'details button').nth(i).tap();
+      await ui.waitForFunction(n=>[...document.querySelectorAll('[data-edit-decision] video')].every((v,i)=>
+        i===n?!v.paused:v.paused),i);
+    }
+    await by('[data-compare-edits] summary').tap();
+    await ui.waitForFunction(()=>[...document.querySelectorAll('[data-edit-decision] video')].every(v=>v.paused));
+  }
+  for(const width of [320,1280,375]){
+    await ui.setViewportSize({width,height:812});
+    assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await by('.back').first().tap();
+  await ui.waitForURL(view+'#review-'+review.id);
+  await fit();
+  assert.deepEqual(store.projectDecisions.context(film),[]);
+  await by('[data-teach]').tap();
+  await ui.waitForURL(decision);
+  const rule=crewDecision();
+  rule.id=await by(desk+'[name=id]').inputValue();
+  await by(desk+'[name=outcome]').selectOption(rule.outcome);
+  for(const key of ['title','direction','rationale'])await by(desk+'[name='+key+']').fill(rule[key]);
+  await by(desk+'form button').tap();
+  await ui.waitForURL(origin+base+'/decisions#decision-'+rule.id);
+  assert.equal(missions.list(film,4).length,0);
+  await by('a[href*="?review="]').tap();
+  await ui.waitForURL(decision);
+  assert.equal(await by(desk+'form').count(),0);
+  assert.equal(await by(desk+'a[href$="/team/editor"]').count(),1);
+  assert.ok((await by(desk+'section').last().innerText()).includes(rule.direction));
+  const ask=await send(base+'/team/editor',{id:randomUUID(),message:'How can I test the clue timing?'});
+  assert.equal(ask.status,303);
+  const [job]=missions.list(film,4);
+  const input=()=>JSON.parse(missions.details(film,job.id).tasks[0].input);
+  assert.deepEqual(input().projectDecisions,[rule]);
+  for(const secret of [privateReview,'Hidden picture',review.id,first.id,second.id,main])
+    assert.ok(!JSON.stringify(input()).includes(secret));
+  store.projectDecisions.record(film,{...crewDecision(),outcome:'rejected',supersedes:rule.id});
+  assert.deepEqual(input().projectDecisions,[rule]);
+  await ui.reload();
+  assert.match(await by(desk+'section').last().innerText(),/Rejected/u);
+  assert.deepEqual(errors,[]);
+});
+
+test('schema 157 keeps one-off feedback private and a changed review cannot silently replace its decision source',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-edit-decision-')),path=join(dir,'studio.sqlite');
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  let store=openStudio(path);
+  const prior=crewDecision(),next=crewDecision();
+  let project,id,original;
+  try{
+    const ctx=testProjects(store);
+    project=ctx.film;
+    id=comparedRecording(ctx).review();
+    store.projectDecisions.record(project,prior);
+  }finally{store.close()}
+  const old=new DatabaseSync(path);
+  try{old.exec('DROP TABLE project_decision_review; DROP TABLE recording_review_cue; PRAGMA user_version = 157;')}finally{old.close()}
+  store=openStudio(path);
+  try{
+    assert.deepEqual(store.projectDecisions.context(project),[prior]);
+    const review=store.projectDecisions.fromReview(project,id);
+    assert.equal(review.current,undefined);
+    original=review.digest;
+    store.projectDecisions.record(project,{...next,digest:original,review:id});
+  }finally{store.close()}
+  store=openStudio(path);
+  try{
+    assert.deepEqual(store.projectDecisions.context(project),[next,prior]);
+    assert.equal(store.projectDecisions.history(project,1).decisions[0].origin.review,id);
+    assert.equal(store.projectDecisions.fromReview(project,id).digest,original);
+  }finally{store.close()}
+  const changed=new DatabaseSync(path);
+  try{
+    assert.deepEqual(changed.prepare('PRAGMA foreign_key_check').all(),[]);
+    changed.prepare('UPDATE recording_choice SET reason=? WHERE id=?').run('Changed after backup',id);
+  }finally{changed.close()}
+  store=openStudio(path);
+  try{
+    assert.throws(()=>store.projectDecisions.fromReview(project,id),{status:409});
+    assert.equal(store.projectDecisions.history(project,1).decisions[0].origin.unavailable,true);
+    assert.deepEqual(store.projectDecisions.context(project),[next,prior]);
+  }finally{store.close()}
+});
+
+test('comparison cues keep exact zero-based frames inside one changed range',async t=>{
+  const ctx=await serverFor(t,setup(t)),{home,film,edits,send}=ctx;
+  const {first,second}=comparedRecording(ctx);
+  const path=home+'/'+second.id;
+  const fields={id:randomUUID(),stamp:second.stamp,previous:first.stamp,choice:'A',
+    from:'36',to:'48',cue:'47',reason:'Hold the moment.'};
+  for(const cue of ['35','48','046','-1','37.5','9e0','-0','+4','38&cue=39']){
+    assert.throws(()=>edits.decide(film,second.id,{...fields,cue}));
+    assert.ok([400,409].includes((await send(path+'?cue='+cue)).status));
+  }
+  const target=await send(path+'?cue=47');
+  assert.equal(target.status,200);
+  assert.match(await target.text(),/value="36-48" selected/);
+  edits.decide(film,second.id,fields);
+  edits.decide(film,second.id,fields);
+  assert.throws(()=>edits.decide(film,second.id,{...fields,cue:'44'}),{status:409});
+  const review=edits.review(film,fields.id);
+  assert.deepEqual([review.a.at,review.b.at],[47,33]);
+  const zero=edits.save(film,{...first.edit.plan,id:randomUUID(),copyOf:first.id,from:1});
+  const file=Buffer.from('skip the opening');
+  edits.pin(film,zero.id,zero.stamp,{id:randomUUID(),filename:'short.mp4',kind:'video',preview:'video/mp4',
+    size:file.length,sha256:digest(file)},{frames:zero.edit.length,fps:24});
+  const id=randomUUID();
+  edits.decide(film,zero.id,{...fields,id,from:'0',to:'1',cue:'0',stamp:zero.stamp});
+  assert.equal(edits.review(film,id).cue,0);
+  assert.equal(edits.review(film,id).b.at,null);
+});

@@ -8826,6 +8826,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (resource === 'decisions' && !revisionId) {
             back += '/decisions';
             const reply = url.searchParams.get('reply');
+            const review = url.searchParams.get('review');
+            if (review !== null && url.searchParams.size !== 1) throw new StudioError('Open one recording review.');
+            if (method === 'GET' && review !== null) {
+              const model = { project: store.project(projectId), review: store.projectDecisions.fromReview(projectId, review) };
+              response.setHeader('Content-Security-Policy',
+                response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
+              return page(response, projectDecisionsPage(model));
+            }
             if (method === 'GET') {
               const model = reply !== null ? { project: store.project(projectId), reply: store.projectDecisions.fromReply(projectId, reply) }
                 : store.projectDecisions.history(projectId, Number(url.searchParams.get('page') ?? 1),url.searchParams.get('saved'));
@@ -8834,11 +8842,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return page(response, projectDecisionsPage(model));
             }
             if (method === 'POST') {
-              const fields = await formData(request);
-              if (fields.reply !== undefined || (reply === null && fields.digest !== undefined)) {
-                throw new StudioError('Reopen the reply to record a decision.');
+              const fields = review !== null
+                ? await formData(request, 8192, ['id', 'title', 'outcome', 'direction', 'rationale', 'digest'])
+                : await formData(request);
+              if (fields.review !== undefined || fields.reply !== undefined ||
+                  (reply === null && review === null && fields.digest !== undefined)) {
+                throw new StudioError('Reopen the source to record a decision.');
               }
-              const id = store.projectDecisions.record(projectId, reply === null ? fields : { ...fields, reply });
+              const source = review !== null ? { review } : reply !== null ? { reply } : {};
+              const id = store.projectDecisions.record(projectId, { ...fields, ...source });
               return redirect(response, `${back}#decision-${id}`);
             }
           }

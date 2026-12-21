@@ -1,14 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
 import { downloadEdit } from './exchange.mjs';
+import { parseCue } from './store.mjs';
+import { changedRanges } from './timeline.mjs';
 
 export async function serveRecordingEdit([,projectId,words,id,action],tools){
   const {store,libraryFiles,request,response,query,formData,redirect,page,render,recordingEditor,check}=tools;
   const project=store.project(projectId),edits=store.library.edits;
   const base='/studio/projects/'+projectId+'/content/recordings';
   const json=(status,value)=>response.writeHead(status,{'Content-Type':'application/json'}).end(JSON.stringify(value));
-  if(query.size&&(id||words||request.method!=='GET'||query.size!==1||!query.get('source')))
-    throw new StudioError('Start from a single pinned video.');
+  if(query.size&&(action||words||request.method!=='GET'||query.size!==1||!query.get(id?'cue':'source')))
+    throw new StudioError('Open a pinned video or a single review cue.');
   if(!action&&!words&&request.method==='GET'){
     const pins=edits.pins(projectId);
     const source=query.get('source');
@@ -17,12 +19,14 @@ export async function serveRecordingEdit([,projectId,words,id,action],tools){
     const history=saved?edits.history(projectId,id):[];
     const priorId=saved?.parent||saved?.origin_id;
     const previous=priorId?edits.open(projectId,priorId):null;
+    const cue=query.has('cue')?parseCue(query.get('cue'),previous?changedRanges(previous.edit,saved.edit):[]):null;
+    if(cue&&(!previous.output?.pinned||!saved.output?.pinned))throw new StudioError('Pin both renders before comparing.',409);
     const copies=id?edits.copies(projectId,id):[];
     const shotCopy=id?edits.shots.origin(projectId,saved):null;
     const decisions=id?edits.decisions(projectId,id):[];
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; media-src 'self'; connect-src 'self'; font-src 'self'");
-    return page(response,render({project,pins,source,saved,previous,history,copies,decisions,shotCopy,latest:edits.list(projectId),
+    return page(response,render({project,pins,source,saved,previous,history,copies,decisions,cue,shotCopy,latest:edits.list(projectId),
       canRender:!!recordingEditor,canLabel:!!recordingEditor?.canLabel,canListen:!!recordingEditor?.listen,canCheck:!!recordingEditor?.channels,canSpeak:!!recordingEditor?.transcribe,next:randomUUID()}));
   }
   if(request.method==='POST'){
@@ -69,7 +73,7 @@ export async function serveRecordingEdit([,projectId,words,id,action],tools){
       return redirect(response,base+'/'+id+'#shorts');
     }
     if(action==='decide'){
-      const fields=await formData(request,6144,['id','stamp','previous','window','choice','reason']);
+      const fields=await formData(request,6144,['id','stamp','previous','window','choice','reason'],['cue']);
       check();
       const parts=fields.window.split('-');
       if(parts.length!==2)throw new StudioError('Choose one changed range.');
@@ -81,7 +85,7 @@ export async function serveRecordingEdit([,projectId,words,id,action],tools){
       for(const item of [current,other])await libraryFiles.verify(item.output);
       check();
       edits.decide(projectId,id,{...fields,from:parts[0],to:parts[1]});
-      return redirect(response,base+'/'+id+'#preference');
+      return redirect(response,base+'/'+id+(fields.cue?'#review-'+fields.id:'#preference'));
     }
     if(action==='package'||action==='cut'){
       const {stamp}=await formData(request,256,['stamp']);

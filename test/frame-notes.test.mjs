@@ -776,6 +776,9 @@ test('only a retained render in the same edit history can check a saved note, wi
   assert.equal(kept.join,null);
   assert.equal(kept.change,null);
   assert.equal((await moment(next,3)).change,'Sound');
+  assert.equal((await moment(next,3)).reviewEdit,next.id);
+  assert.equal(kept.reviewEdit,undefined);
+  assert.equal((await moment(last,3)).reviewEdit,undefined);
   assert.equal((await moment(last,2)).frame,104);
   assert.equal((await moment(last,0)).frame,0);
   const removed=await moment(next,1);
