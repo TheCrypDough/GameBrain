@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-__SCRIPT__'; style-src 'sha256-__STYLE__'">
+<title>Inspect the set · GameBrain</title>
+<style>__CSS__</style>
+</head>
+<body>
+<main>
+  <header><strong><span class="iris" aria-hidden="true"></span>GameBrain</strong><span>Offline · private</span></header>
+  <section id="lead">
+    <div>
+      <p class="kicker" id="edition"></p>
+      <h1>Inspect the set</h1>
+      <p id="scope"></p>
+    </div>
+    <aside>
+      <h2>Start in Stage.blend</h2>
+      <p>Keep the four files together. Edit a part in its own file and reopen Stage to see the change. This guide shows the original export.</p>
+    </aside>
+  </section>
+  <nav aria-label="Art department" id="departments"></nav>
+  <section class="view">
+    <article>
+      <div class="actions">
+        <label for="part">Part</label>
+        <select id="part"></select>
+        <b id="file"></b>
+      </div>
+      <div id="locator" hidden>
+        <div id="gate">
+          <canvas id="view" width="96" height="54" aria-label="Approximate camera picture with the chosen part in gold"></canvas>
+          <p>Choose a part above or tap its shape. Gold marks the selection.</p>
+        </div>
+        <div class="actions"><button id="find" class="primary">Find in shot</button><button id="mode">Show plan</button></div>
+        <canvas id="hits" width="960" height="48" aria-label="Relative area of the part across the camera move"></canvas>
+        <p id="seen"></p>
+      </div>
+      <canvas id="route" width="860" height="550" aria-label="The camera route and the selected part from above"></canvas>
+      <p id="legend">Crosshair · pivot &nbsp; Box · outer limits &nbsp; Gold · camera</p>
+      <div class="ruler">
+        <label for="frame">Frame</label>
+        <input type="range" min="1" value="1" id="frame">
+        <b id="index"></b>
+      </div>
+      <div class="actions"><button id="nearest">Closest frame</button><span id="distance"></span></div>
+      <p id="lens"></p>
+      <details>
+        <summary>What the camera check measures</summary>
+        <p id="method">Find in shot picks the first frame with the largest sampled area of this part. The green line shows that area relative to its peak. Closest frame uses distance to the pivot, even when the part is out of shot.</p>
+        <p>Each camera test traces 96 × 54 rays against the original mesh, passing through glass. It skips the practice ground, scan, lighting and reflections. A thin or hidden part may get no samples. Check the frame in Blender.</p>
+      </details>
+    </article>
+    <article>
+      <p class="kicker">X east · Y north · Z up</p>
+      <h2 id="part-title" aria-live="polite"></h2>
+      <dl id="dimensions"></dl>
+      <h2>Material slots</h2>
+      <p>Duplicate a shared material before changing a single part.</p>
+      <dl id="slots"></dl>
+      <p id="cost"></p>
+    </article>
+  </section>
+  <footer>
+    <details open>
+      <summary>Check one edit with your team</summary>
+      <ol>
+        <li id="owner"></li>
+        <li>Work on a copy. Use the eye in the Outliner to show the Collision collection. Check the wire shape against the surface after moving a part. Keep metres, names and the origin intact.</li>
+        <li>Reopen Stage.blend. If an aligned photo model is visible, hide Photo model and show Geometry for the edit. Use the same frame, lens and exposure. Compare the original sun with a second angle in a copy of Stage.</li>
+        <li>Test player clearance in the target engine. The exported GLBs and Godot game still contain the original layout. Keep both results before choosing which to carry forward.</li>
+      </ol>
+    </details>
+    <details>
+      <summary>How the budget was counted</summary>
+      <p id="budget"></p>
+      <p>Sizes use a box along the world axes. Rotation can increase them. Distances are from the camera to the pivot, including height. Check visibility in Blender.</p>
+      <p><b>Source layout.glb</b> <code id="visual"></code></p>
+      <p><b>Source collision.glb</b> <code id="collision"></code></p>
+    </details>
+    Original measurements only · Open parts.json for the complete list. Nothing is sent from this page.
+  </footer>
+</main>
+<script id="study" type="application/json">__STUDY__</script>
+<script>__JS__</script>
+</body>
+</html>

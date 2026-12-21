@@ -145,7 +145,7 @@
   .rm .rm-join input,.rm .rm-join select{font-size:1rem}
 }
 
-.rm [data-screen-box],.rm [data-for-film],.rm [data-printing]{display:grid;gap:.65rem}
+.rm [data-screen-box],.rm [data-for-linked],.rm [data-for-film],.rm [data-printing]{display:grid;gap:.65rem}
 .rm [data-screen]{display:block;width:100%;aspect-ratio:16/9;background:#080d12;border-radius:10px}
 .rm [data-screening] [data-film-terms]{white-space:pre-wrap}
 .rm [data-screen-facts]{color:var(--mint)}

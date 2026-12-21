@@ -1,6 +1,7 @@
 """Build a portable scene from the host's freshly generated room kit."""
 import json
 import math
+import runpy
 import sys
 from pathlib import Path
 
@@ -123,7 +124,7 @@ def photo(scene, scan):
     scene.eevee.taa_render_samples = 144
 
 
-def build(target):
+def build(target, linked=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.name = "Walkthrough"
@@ -162,8 +163,13 @@ def build(target):
             space.shading.color_type = "TEXTURE"
             if scan:
                 space.shading.type = "RENDERED"
-    bpy.ops.wm.save_as_mainfile(filepath=target, compress=False, relative_remap=False)
+    if linked:
+        write_set = runpy.run_path(str(Path(__file__).with_name("linked.py")))["write_set"]
+        write_set(target, scene, kit)
+    else:
+        bpy.ops.wm.save_as_mainfile(filepath=target, compress=False, relative_remap=False)
     print("GameBrain Blender version: " + bpy.app.version_string)
 
 
-build(sys.argv[sys.argv.index("--") + 1])
+args = sys.argv[sys.argv.index("--") + 1:]
+build(args[0], args[1:] == ["linked"])

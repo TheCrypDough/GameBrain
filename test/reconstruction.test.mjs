@@ -94,7 +94,7 @@ function group(count=6,title='Doorway'){
   return body;
 }
 const makeProject=(store,media)=>store.createProject({title:'Walkthrough',creator:'Studio',media,description:'A room'});
-async function host(t,worker,print=false){
+async function host(t,worker,print=false,executable){
   const dir=await mkdtemp(join(tmpdir(),'gb-reconstruct-')),home=join(dir,'state'),folder=join(home,'library'),file=join(home,'studio.sqlite');
   await mkdir(home);
   const store=openStudio(file);
@@ -114,7 +114,9 @@ async function host(t,worker,print=false){
     return {ply,report};
   };
   const filmPrinter=print?createFilmPrinter({enabled:true,browser:chrome,scratchRoot:join(dir,'renders')}):null;
-  const server=createStudioServer({store,libraryFiles,accessKey,filmPrinter,reconstructionWorker:worker===undefined?fake:worker,
+  const layoutExporter=executable?(await import('../src/rooms/export.mjs')).createLayoutExporter({
+    libraryFiles,executable,scratchRoot:join(dir,'native')}):undefined;
+  const server=createStudioServer({store,libraryFiles,accessKey,filmPrinter,layoutExporter,reconstructionWorker:worker===undefined?fake:worker,
     runner:{},missionDispatch:false}).listen(0,'127.0.0.1');
   t.after(async()=>{
     const done=once(server,'close');
@@ -480,8 +482,8 @@ function ground(record){
   const pair=(x,d)=>[1,3].map(index=>({index,u:.5+(x+2-index)/d/2,v:.5+1.6/d*2/3}));
   return {capture:record.capture,digest:record.digest,area:'path',span:2,pairs:[pair(-1,4),pair(1,4),pair(-1,7)]};
 }
-async function trainedFixture(t,print){
-  const app=await host(t,undefined,print);
+async function trainedFixture(t,print,executable){
+  const app=await host(t,undefined,print,executable);
   const {request,path,fields,p,place,book}=app;
   await request(path+'/upload',group());
   const {capture}=await (await request(path+'/check',fields())).json();
@@ -1255,3 +1257,59 @@ test('schema 149 upgrades to distance checks without changing a camera solve',as
     }finally{studio.close();}
   }
 });
+
+test('linked departments keep the scan and credits in Stage and leave a geometry-only set for artists',
+  {skip:!process.env.GAMEBRAIN_TEST_BLENDER,timeout:240000},async t=>{
+    const {request,record,trained,api,dir,p,base,place,rows}=await trainedFixture(t,false,process.env.GAMEBRAIN_TEST_BLENDER);
+    const body={parent:'',anchor:JSON.stringify(ground(record)),checked:'yes'};
+    assert.equal((await request(trained+'/floor',body)).status,200);
+    const url=base+'/'+place+'/layout/kit',saved=api.rooms.latest(p,place);
+    const draft={...saved.plan,name:'Secret workshop',source:'Private room concept',props:[],stops:[]};
+    const source=api.rooms.save(p,place,saved.id,JSON.stringify(draft));
+    const fields={source:source.id,digest:source.sha256,quality:'blockout',time:'blue',editor:'linked',scan:'omit'};
+    const approval={...fields,scan:'include',credit:'Sample makers only',cleared:'yes'};
+    assert.equal((await request(url,{...approval,cleared:'no'})).status,400);
+    assert.equal((await request(url,{...approval,credit:''})).status,400);
+    assert.equal((await request(url,{...approval,source:saved.id})).status,409);
+    async function get(data){
+      const result=await request(url,data);
+      assert.equal(result.status,200,result.ok?'':await result.text());
+      assert.match(result.headers.get('content-disposition'),/linked-v2\.zip/u);
+      assert.equal(result.headers.get('cache-control'),'no-store');
+      const zip=await yauzl.fromBufferPromise(Buffer.from(await result.arrayBuffer()),{strictFileNames:true});
+      const entries={};
+      try{
+        for await(const file of zip.eachEntry()){
+          const stream=await promisify(zip.openReadStream.bind(zip))(file),chunks=[];
+          for await(const piece of stream)chunks.push(piece);
+          const content=Buffer.concat(chunks);
+          assert.equal(entries[file.fileName],undefined);
+          entries[file.fileName]=content;
+          for(const text of [p,place,source.id,record.digest,record.capture,'Secret workshop','Private room concept',rows()[0].version,dir])
+            assert.ok(!content.includes(text),file.fileName);
+          if(!['native/Stage.blend','native/CREDITS.txt'].includes(file.fileName))
+            assert.ok(!content.includes(approval.credit),file.fileName);
+        }
+      }finally{zip.close();}
+      for(const file of ['Props.blend','Architecture.blend','Ground.blend']){
+        const bytes=entries['native/'+file];
+        assert.ok(bytes?.includes('BLENDER'));
+        for(const text of ['CREDITS.txt','Photo model','view.ply','layout.json'])assert.ok(!bytes.includes(text));
+      }
+      const info=JSON.parse(entries['native/parts.json']);
+      assert.equal(info.frames,1);
+      assert.deepEqual(info.images,[]);
+      assert.equal(entries['native/layout.blend'],undefined);
+      assert.ok(!entries['native/Inspect.html'].includes('view.ply'));
+      return entries;
+    }
+    const included=await get(approval);
+    assert.ok(included['native/Stage.blend'].includes(approval.credit));
+    assert.ok(included['native/view.ply'].length);
+    const plain=await get(fields);
+    assert.equal(plain['native/view.ply'],undefined);
+    assert.equal(plain['native/CREDITS.txt'],undefined);
+    assert.ok(!plain['native/Stage.blend'].includes('Photo model'));
+    for(const file of ['layout.glb','collision.glb','native/parts.json','native/Inspect.html'])
+      assert.deepEqual(plain[file],included[file],file);
+  });

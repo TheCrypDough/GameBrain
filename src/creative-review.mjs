@@ -9,7 +9,7 @@ import { angleReview } from './survey/angle-review.mjs';
 import { movieReview } from './rooms/film-review.mjs';
 import { blockReview } from './blocks/review.mjs';
 import { steamReview } from './steam-review/crew.mjs';
-import { layoutReview,markupReview } from './rooms/review.mjs';
+import { layoutReview,markupReview,departmentReview } from './rooms/review.mjs';
 import { sheetReview } from './frames/review.mjs';
 
 // A private discussion keeps the source version that the creator actually
@@ -33,6 +33,7 @@ const types={
   blocks:blockReview,
   steam:steamReview,
   layout:layoutReview,
+  departments:departmentReview,
   markup:markupReview,
   splat:{
     label:'Splat camera',

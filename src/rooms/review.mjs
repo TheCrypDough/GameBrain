@@ -59,3 +59,30 @@ export const markupReview={
       disclosure:'Only the focus, approximate screen area, view, widths and check results enter the draft. The strokes, picture, plan, location and note stay private.'};
   }
 };
+
+export const departmentReview={
+  label:'Linked Blender set',
+  reference:'SELECT revision AS version FROM place_layout WHERE project_id=? AND id=?',
+  view(store,p,id){
+    const {space,revision,plan}=store.library.places.rooms.forCrew(p,id);
+    const frames=follow(plan).length;
+    const openings=plan.walls.reduce((n,v)=>n+v.openings.length,0);
+    const assembly=[
+      'Ground · '+plan.floors.length+' floors',
+      'Architecture · '+plan.walls.length+' walls · '+openings+' openings',
+      'Props · '+plan.props.length+' furnishings',
+      'Stage · '+(frames?frames+' frames at 24 fps':'Start camera only')
+    ];
+    return {title:'Plan a linked Blender set',version:revision,assembly,
+      crew:['level-designer','blender-build-specialist','texture-and-materials-artist','blender-camera-and-shots-specialist'],
+      question:[
+        'Use these layout counts to plan one reversible art change. No scene, pictures or editor results are available.',
+        ...assembly,
+        'Level Designer, pick a clearance check to hand to Architecture. Blender Build Specialist, describe the linked collection and collision check at one origin.',
+        'Materials, propose one isolated surface change with a control part. Camera, show how to compare the same frame under a second light and check player height.',
+        'Give the creator one reason to undo. Explain each step for a beginner.'
+      ].join('\n'),
+      link:'/places/'+space+'/layout#linked-'+id,reopen:'Open the source layout',
+      disclosure:'Only counts and camera timing enter the draft. No location, geometry, media, names, credits or notes are included.'};
+  }
+};

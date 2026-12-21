@@ -13,6 +13,7 @@ import { renderPair,sendPreview } from './pair-render.mjs';
 import { fit } from '../survey/frame.mjs';
 import { exportPlan,placement } from './transfer.mjs';
 import { gameDocuments } from './package.mjs';
+import { readSet } from './linked.mjs';
 
 const script=fileURLToPath(new URL('../blender/layout.py',import.meta.url));
 const changed=()=>new StudioError('The saved plan or photo model changed. Reopen the layout and check this version.',409);
@@ -98,7 +99,7 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       throw failed();
     }finally{finish();}
   }
-  async function native(documents,pin,recheck,raw){
+  async function native(documents,pin,recheck,raw,linked){
     if(!writer)throw new StudioError('Configure Blender on this host, or download the engine kit alone.',409);
     await mkdir(scratchRoot,{recursive:true,mode:0o700});
     const scratch=await mkdtemp(join(scratchRoot,'layout-'));
@@ -112,10 +113,14 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
         else await pipeline(libraryFiles.archiveChunks(pin),createWriteStream(join(scratch,'view.ply'),{flags:'wx',mode:0o600}));
       }
       recheck();
-      const file=join(scratch,'layout.blend');
-      const version=await writer(scratch,file,[file]);
-      if((await stat(file)).size>160*1024*1024)throw failed();
-      documents['native/layout.blend']=await readFile(file);
+      const file=join(scratch,linked?'Stage.blend':'layout.blend');
+      const version=await writer(scratch,file,linked?[file,'linked']:[file]);
+      recheck();
+      if(linked)Object.assign(documents,await readSet(scratch,JSON.parse(documents['layout.json']),version));
+      else{
+        if((await stat(file)).size>160*1024*1024)throw failed();
+        documents['native/layout.blend']=await readFile(file);
+      }
       return version;
     }catch(e){
       if(e instanceof StudioError)throw e;
@@ -127,7 +132,7 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
     if(busy)throw new StudioError('One layout is exporting. Wait for it to finish and try again.',409);
     const {quality,time,source,digest,editor}=fields;
     if(!['blockout','fast','full'].includes(quality)||!['sunset','afternoon','blue'].includes(time)||
-      !['kit','blender','page','usd','film'].includes(editor))throw new StudioError('Choose the scene, view and lighting again.');
+      !['kit','blender','linked','page','usd','film'].includes(editor))throw new StudioError('Choose the scene, view and lighting again.');
     if(editor==='film'&&fields.confirm!=='yes')throw new StudioError('Confirm a private render to the Library first.');
     if((editor==='page'||editor==='film'?!['sea','flat'].includes(fields.coast):fields.coast!==undefined)||
       (editor==='page'?typeof fields.label!=='string':fields.label!==undefined)||
@@ -172,12 +177,13 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       if(pins.length)documents['native/CREDITS.txt']=credit;
       if(raw)documents['native/view.ply']=raw;
       recheck();
-      const version=editor==='blender'?await native(documents,pin,recheck,raw):null;
-      Object.assign(documents,await gameDocuments(JSON.parse(documents['layout.json']),version));
+      const linked=editor==='linked';
+      const version=linked||editor==='blender'?await native(documents,pin,recheck,raw,linked):null;
+      Object.assign(documents,await gameDocuments(JSON.parse(documents['layout.json']),version,linked));
       for(const v of pins)await libraryFiles.verify(v);
       response.setHeader('Cache-Control','no-store');
       return await streamLibraryZip(response,libraryFiles,{
-        filename:(editor==='usd'?'stage-v':'layout-v')+saved.revision+'.zip',timestamp:saved.created,documents,recheck,
+        filename:(linked?'linked-v':editor==='usd'?'stage-v':'layout-v')+saved.revision+'.zip',timestamp:saved.created,documents,recheck,
         files:pin?[{version:pin,path:'native/view.ply'}]:[]
       });
     }catch(e){

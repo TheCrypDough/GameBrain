@@ -198,9 +198,16 @@ function kit(canBlend,canFilm){
     <label>Output<select data-output><option value="kit">Engine kit · Godot &amp; GLB</option>
       <option value="page">Playable page · web browser</option>
       <option value="usd">Unreal &amp; film · OpenUSD</option>
+      <option value="linked">Linked set · Blender</option>
       <option value="film">Movie · MP4 to Library</option></select></label>
     <p data-for-kit>Open a playable Godot 4 project, or edit the two GLBs in another tool. The set and its collision shapes share one origin.</p>
     <p data-for-stage hidden>Open Walkthrough.usda in a film tool or load it in the Unreal 5.9 study. Compare Collision.usda at the same frame. Unreal/Check.html checks readings, text changes and frame times offline.</p>
+    <div data-for-linked hidden>
+      <p>Edit Ground, Architecture and Props separately. Open Stage.blend for the shared shot and Inspect.html to find a part. The Godot project keeps the original layout.</p>
+      ${canBlend?'':'<p>Configure Blender on the Studio host to download this set. You can plan the work now.</p>'}
+      <button type="button" data-set-ask>Draft a crew question</button>
+      <p data-set-note role="status"></p>
+    </div>
     <div data-for-page hidden>
       <p>Watch and walk in a single HTML file with no sign-in. Hold a still to compare views. A plan works without 3D graphics.</p>
       <label>Title for this copy<input data-visit-label maxlength="64" placeholder="Walkthrough" autocomplete="off"></label>

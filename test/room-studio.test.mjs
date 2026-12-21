@@ -881,3 +881,47 @@ test('render a private location movie, review an exact frame and take control fr
     try{assert.throws(()=>changed.roomMovies.note(p,id),e=>e.status===409);}
     finally{changed.close();}
   });
+
+test('plan the linked set with four specialists from a phone, reopen the correct layout and undo the recall',
+  {skip:!chrome,timeout:60000},async t=>{
+    const {origin,base,p,page,q,fit,store,request,faults,dir}=await browser(t,true);
+    const workspace=await mkdtemp(join(dir,'mission-'));
+    store.missions.saveScope(p,{workspace,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+    const path=base+'/design/layout',rooms=store.library.places.rooms;
+    const url='/studio/projects/'+p+'/canvas';
+    await page.goto(origin+path);
+    await q('engine').locator('summary').tap();
+    await q('output').selectOption('linked');
+    assert.ok(await q('deliver').isDisabled());
+    assert.match(await q('set-ask').textContent(),/Save/);
+    await fit();
+    await q('set-ask').tap();
+    await page.waitForURL('**/canvas?studioWork=departments.*');
+    const before=rooms.latest(p,'design'),token='departments.'+before.id;
+    const team=page.locator('[data-reference-crew]');
+    assert.equal(await team.getAttribute('data-reference-crew'),
+      'level-designer,blender-build-specialist,texture-and-materials-artist,blender-camera-and-shots-specialist');
+    const question=await team.getAttribute('data-question');
+    assert.match(question,/16 furnishings/);assert.match(question,/288 frames/);
+    assert.doesNotMatch(question,/Tide Room|observatory|latitude|model-1|8\.8|coastal/i);
+    assert.equal((await request(url,{id:randomUUID(),brief:question,studioWork:token})).status,303);
+    assert.ok((await request('/studio/projects/'+project(store,'game')+'/canvas?studioWork='+token)).status>=400);
+    const settings={quality:'full',time:'afternoon',editor:'linked',scan:'omit',digest:before.sha256,source:before.id};
+    assert.equal((await request(path+'/kit',settings)).status,409);
+    await team.tap();
+    assert.equal(await page.locator('#lc-text').inputValue(),question);
+    assert.equal(await page.locator('[data-member]:checked').count(),4);
+    assert.equal(store.missions.list(p,2).length,0);
+    await page.keyboard.press('Escape');
+    const latest=rooms.save(p,'design',before.id,JSON.stringify({...before.plan,name:'Newer layout'}));
+    await page.locator('a[href="'+path+'#linked-'+before.id+'"]').first().click();
+    await q('for-linked').waitFor();
+    await q('set-note').filter({hasText:/v1.*draft/i}).waitFor();
+    assert.equal(await q('title').textContent(),before.plan.name);
+    assert.match(await q('set-note').textContent(),/v1.*draft/i);
+    assert.equal(rooms.latest(p,'design').id,latest.id);
+    await q('undo').click();
+    assert.equal(await q('title').textContent(),'Newer layout');
+    assert.doesNotMatch(await q('set-note').textContent(),/v1/);
+    await fit();assert.deepEqual(faults,[]);
+});

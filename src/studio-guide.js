@@ -143,6 +143,7 @@
     ['Match two photo models', 'Fit a floor and a measured distance for each model. Save both layouts with the same doorway. Match them and select Line up both photo models. Look back for gaps and compare the view with Geometry.', '[data-link-tools] summary'],
     ['Make a movie', 'In Film, choose Make a movie. Try Score with footsteps. Save the MP4, pause at the door and step a frame at a time. Open that frame in Film to walk from it, or ask the crew to check the handoff.', '[data-rooms] [data-engine] summary'],
     ['Change blocks', 'Open Block workshop to build a separate island, cut a wall, walk through it and compare performance. Keep block edits in your project or take an editable HTML copy offline.', '[data-block-tools] summary'],
+    ['Share the set', 'Select Linked set for Blender. Ask the crew to plan one change. Open Inspect.html to find the part, edit its file and reopen Stage.blend at the same frame.', '[data-rooms] [data-engine] summary'],
     ['Try another screen', 'Choose Playable page for one offline file, Engine kit for Godot or GLB, or OpenUSD for Unreal and film tools. Compare a doorway at the same camera mark. Review any scan before sharing.', '[data-rooms] [data-engine] summary']]);
   if (find('[data-distance]')) add('Check a second distance', [
     ['Use a separate length', 'Measure a fixed feature or two lens positions. Use a second length to test the scale. Try the lamp bases in the practice set.', '[data-distance] [data-kind]'],
