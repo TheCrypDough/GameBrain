@@ -2,6 +2,7 @@ import {categories,cleanPass} from './notes.mjs';
 import {coverStill} from './cover-still.mjs';
 import {transport} from './transport.mjs';
 import {drawing} from './draw.mjs';
+import {checkCut} from './match.mjs';
 import {exchange,exportPass} from './exchange.mjs';
 
 const root=document.querySelector('[data-frame-notes]');
@@ -29,10 +30,15 @@ function start(root){
     change:()=>player.sync(),say,alert});
   const next=()=>player.ready()&&!busy&&!pad.active;
   const canOpen=()=>next()&&!archived&&!dirty()&&!preview;
-  const still=q('still');
+  const still=q('still'),compare=q('check-cut');
+  if(compare)checkCut(q,info,root.querySelector('video').src,()=>selected);
   if(still)coverStill(q,info,player,canOpen);
   function update(){
     if(still)still.disabled=!canOpen();
+    if(compare){
+      compare.hidden=!selected||!!preview;
+      compare.disabled=!next()||selected?.frame!==player.frame;
+    }
     const locked=dirty(),watching=!!selected||!!preview;
     pad.paint();
     if(form){

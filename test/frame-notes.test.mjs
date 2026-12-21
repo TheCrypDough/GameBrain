@@ -725,3 +725,163 @@ test('a fractional-rate WebM holds the prior picture across a long seek and down
     assert.ok(frame===131?r>235&&g<15:g>235&&r<15);
   }
 });
+
+
+test('only a retained render in the same edit history can check a saved note, with no text or marks copied',async t=>{
+  const {file,store,p,q,dir,base,send}=await host(t,Buffer.from('timing source'),'game');
+  const edits=store.library.edits,book=store.frameNotes;
+  const print=async (fields,bytes,project=p)=>{
+    const saved=edits.save(project,{id:randomUUID(),title:'Do not forward my private title',main:file.id,
+      fps:24,from:0,to:180,ranges:[],format:'landscape',...fields});
+    const out=video(Buffer.from(bytes));
+    const frames=saved.edit.length;
+    edits.pin(project,saved.id,saved.stamp,out,{...movie.clock,frames,duration:frames/24});
+    await writeFile(join(dir,out.id),bytes);
+    return {id:saved.id,movie:out.id};
+  };
+  const cut=(from,to)=>({kind:'cut',from,to,why:'An unpublished reason'});
+  const original=await print({ranges:[cut(48,72)]},'original');
+  const a=book.save(p,original.movie,payload(book.file(p,original.movie),
+    [0,31,80,81,155].map((frame,i)=>({...note,frame,id:'private-id-'+i}))));
+  const page=base+'/content/frame-notes/'+original.movie+'/'+a.id;
+  const next=await print({parent:original.id,from:12,to:172,ranges:[cut(24,48),{kind:'mute',from:105,to:107,why:'draft'}]},'alternative');
+  const last=await print({parent:next.id},'same bytes');
+  const other=await print({copyOf:original.id},'same bytes');
+  const again=await print({},'same bytes');
+  store.library.pin(q,file.assetId,file.id);
+  const foreign=await print({},'same bytes',q);
+  const nextClock=book.open(p,next.movie).clock;
+  const unrelated=book.save(p,next.movie,{...payload(book.file(p,next.movie),[{...note,frame:2,text:'Keep separate'}]),clock:nextClock});
+  book.save(p,original.movie,payload(book.file(p,original.movie),[{...note,frame:18}],a.id));
+  const html=await (await send(page)).text();
+  assert.match(html,/Check another cut/);
+  for(const print of [next,last])assert.ok(html.includes(print.movie));
+  for(const print of [other,again,foreign])assert.ok(!html.includes(print.movie));
+  const path=(b,n)=>page+'?compare='+b.movie+'&at='+n;
+  const moment=async (b,n)=>{
+    const res=await send(path(b,n));
+    assert.equal(res.status,200);
+    const text=await res.text();
+    assert.doesNotMatch(text,/private|unpublished|door|separate|mark|circle|\.mp4|\.wav|\.webm/i);
+    return JSON.parse(text);
+  };
+  const kept=await moment(next,2);
+  assert.equal(kept.version,2);
+  assert.equal(kept.source,104);
+  assert.equal(kept.frame,68);
+  assert.equal(kept.join,null);
+  assert.equal(kept.change,null);
+  assert.equal((await moment(next,3)).change,'Sound');
+  assert.equal((await moment(last,2)).frame,104);
+  assert.equal((await moment(last,0)).frame,0);
+  const removed=await moment(next,1);
+  assert.equal(removed.frame,null);
+  assert.deepEqual(removed.join,{first:24,last:47,frame:12});
+  for(const n of [0,4]){
+    const gone=await moment(next,n);
+    assert.equal(gone.frame,null);
+    assert.equal(gone.join,null);
+  }
+  assert.equal((await send(path(next,0),null,false)).status,303);
+  for(const url of [path(original,0),path(other,0),path(again,0),path(foreign,0),path({movie:file.id},0),
+    path(next,5),path(next,'0.0'),path(next,'-1'),path(next,''),path(next,'0&at=1'),path(next,'0&name=1'),
+    path(next,0).replace('/'+a.id,''),path(next,0).replace(a.id,unrelated.id),path(next,0).replace(p,q)]){
+    assert.ok([400,404,409].includes((await send(url)).status),url);
+  }
+  assert.equal(book.open(p,next.movie).pass.id,unrelated.id);
+  assert.equal(book.open(p,original.movie,a.id).pass.notes[2].resolved,false);
+  store.library.unpin(p,last.movie);
+  assert.ok([404,409].includes((await send(path(last,0))).status));
+  assert.ok(!(await (await send(page)).text()).includes(last.movie));
+  await writeFile(join(dir,next.movie),'changed file');
+  assert.equal((await send(path(next,0))).status,409);
+  assert.equal((await send(page)).status,200);
+});
+
+test('check the same moment or hear a removal without moving a correction to another game cut',
+  {skip:!target,timeout:75000},async t=>{
+    const ctx=await recording(t,true);
+    const {dir,store,p,file,base}=ctx,edits=store.library.edits;
+    const editor=createRecordingEditor({libraryFiles:createLibraryFiles({storageDirectory:dir}),
+      scratchRoot:join(dir,'scratch'),encode:true});
+    async function render(parent,from,start,end,format){
+      const saved=edits.save(p,{id:randomUUID(),title:'Over the ridge',main:file.id,fps:24,from,to:144,
+        parent,format,ranges:[{kind:'cut',from:start,to:end,why:'Make room'}]});
+      const out=await editor.render({edits,projectId:p,id:saved.id,stamp:saved.stamp,check(){}});
+      return {id:saved.id,movie:out.versionId};
+    }
+    const a=await render(null,0,48,72,'landscape'),b=await render(a.id,12,24,48,'portrait');
+    const book=store.frameNotes,original=book.open(p,a.movie);
+    const notes=[{...note,frame:0,id:'intro'},{...note,frame:31,id:'cut'},
+      {...note,frame:80,id:'first'},{...note,frame:80,id:'last',text:'Private last correction.'}];
+    const pass=book.save(p,a.movie,{...payload(original.file,notes),clock:original.clock,focus:'last'});
+    const path=base+'/content/frame-notes/'+a.movie+'/'+pass.id;
+    const {ui,el,errors,settled}=await viewer(t,{...ctx,path});
+    await settled();
+    const calls=[];
+    ui.on('request',r=>{if(r.url().includes('compare=')||r.method()!=='GET')calls.push(r.url());});
+    const first=el('match-original'),other=el('match-other');
+    const at=async (player,frame)=>{
+      await player.locator('button:enabled').waitFor();
+      const n=await player.locator('video').evaluate(v=>Math.floor(v.currentTime*24));
+      assert.equal(n,frame);
+    };
+    await el('check-cut').tap();
+    await at(first,80);await at(other,68);
+    assert.match(await el('match-source').innerText(),/Source frame 104/);
+    assert.match(await el('match-note').innerText(),/Private last/);
+    assert.match(await el('match-open').getAttribute('href'),new RegExp(b.movie+'#frame-68$'));
+    assert.equal(await other.locator('canvas').count(),0);
+    assert.ok(await first.locator('canvas').isVisible());
+    for(const width of [320,375,768,1280]){
+      await ui.setViewportSize({width,height:812});
+      assert.ok(await el('match').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+    }
+    const running=async box=>ui.waitForFunction(n=>!n.paused,await box.locator('video').elementHandle());
+    await first.locator('button').click();await running(first);
+    await other.locator('button').click();await running(other);
+    assert.ok(await first.locator('video').evaluate(v=>v.paused));
+    await ui.waitForFunction(()=>document.querySelector('[data-match-other] video').paused);
+    await at(first,80);await at(other,68);
+    await ui.keyboard.press('Escape');
+    await el('match').waitFor({state:'hidden'});
+    assert.ok(await el('check-cut').evaluate(n=>document.activeElement===n));
+    assert.equal(await el('jump').inputValue(),'80');
+    assert.match(await el('message').innerText(),/Private last/);
+    assert.deepEqual(calls,[ctx.origin+path+'?compare='+b.movie+'&at=3']);
+    const choose=async id=>{
+      await el('list').locator('button[value="'+id+'"]').click();await settled();
+      await el('check-cut').click();
+    };
+    await choose('cut');
+    await at(other,12);
+    assert.match(await el('match-source').innerText(),/31.*removed/i);
+    assert.match(await other.innerText(),/join/i);
+    await el('match-close').click();
+    await choose('intro');
+    await el('match-source').filter({hasText:/removed/i}).waitFor();
+    assert.equal(await other.locator('video').count(),0);
+    assert.equal(await el('match-open').isVisible(),false);
+    await el('match-close').click();
+    assert.equal(book.open(p,b.movie).pass,null);
+    assert.deepEqual(book.open(p,a.movie).pass,pass);
+
+    // Another pass changes the focus. The original still checks exactly the
+    // selected comment, even as different renders become available.
+    const c=await render(b.id,0,12,24,'landscape');
+    const latest=book.save(p,a.movie,{...payload(original.file,notes,pass.id),clock:original.clock,focus:'first'});
+    await ui.reload();await settled();
+    await el('check-cut').click();
+    await at(other,92);
+    assert.equal(await el('match-version').inputValue(),c.movie);
+    assert.match(await el('match-note').innerText(),/Private last/);
+    await el('match-version').selectOption(b.movie);
+    await at(other,68);
+    await el('match-open').click();
+    await ui.waitForURL('**/'+b.movie+'#frame-68');await settled();
+    assert.equal(await el('jump').inputValue(),'68');
+    assert.equal(await el('total').textContent(),'0');
+    assert.equal(book.open(p,a.movie).pass.id,latest.id);
+    assert.equal(book.open(p,b.movie).pass,null);
+    assert.deepEqual(errors,[]);
+  });

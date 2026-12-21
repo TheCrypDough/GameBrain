@@ -242,6 +242,7 @@
     ['Listen across the cut', 'Replay cue plays up to one second on each side and returns to your frame. Listen for the first sound after the cut.', '[data-listen]'],
     ...(find('[data-still]')?[['Pick a cover', 'Pause where the picture makes you curious. Try as cover shows the frame without your marks. Save it and pick another moment to compare them at phone size.', '[data-still]']]:[]),
     ['Point to the change', 'Make a note on the paused picture. Keep it specific. Say what should change and what the viewer should notice.', '[data-correction], [data-read]'],
+    ...(find('[data-check-cut]')?[['Check the next cut', 'Choose a saved note, then Check another cut. Replay both versions at the same source moment. If the frame is gone, listen at the join when available. You decide when to mark the original done.', '[data-check-cut], [data-list]']]:[]),
     ['Choose what to share', 'A crew question starts with timing and an approximate region. Exchange notes downloads the saved text and drawings. Check them before sharing.', '.fn-exchange']]);
   if (find('[data-edits]')) add('Edit a recording', [
     ['Choose a take', 'Pin a video from the Library. Choose its frame rate and mark the part to keep. End means the first frame after your selection.', '[name=main], .ed-card a'],

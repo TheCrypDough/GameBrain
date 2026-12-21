@@ -25,6 +25,31 @@ function stillDialog(root){
     </div>
   </dialog>`;
 }
+function matchDialog(cuts,marked,e){
+  return `<dialog class="fn-still fn-match" data-match aria-labelledby="fn-match-title">
+    <div class="fn-line">
+      <h2 id="fn-match-title" data-match-title tabindex="-1" autofocus>Check another cut</h2>
+      ${button('match-close','Close')}
+    </div>
+    <p data-match-note dir="auto"></p>
+    <div class="fn-line">
+      <label ${cuts.length===1?'hidden':''}>Compare with
+        <select data-match-version>${cuts.map(c=>`<option value="${e(c.movie)}">Edit v${c.version}</option>`).join('')}</select>
+      </label>
+      <div data-match-source role="status"></div>
+    </div>
+    <p data-match-error role="alert"></p>
+    <div class="fn-pair">
+      <div data-match-original></div>
+      <div data-match-other></div>
+    </div>
+    <div class="fn-line">
+      <small>Note stays on v${marked}.</small>
+      <a data-match-open hidden></a>
+    </div>
+  </dialog>`;
+}
+
 function transport(locked,canStill){
   return `<div class="fn-line fn-controls" data-transport>
     ${button('play','Play')}${button('back','−1','aria-label="Previous frame"')}${button('next','+1','aria-label="Next frame"')}
@@ -67,6 +92,7 @@ function review(view,base,root,e){
   const path=base+'/'+file.id;
   const archived=pass&&pass.id!==versions[0].id;
   const canStill=view.canStill&&!archived;
+  const canCheck=!!view.cuts?.length;
   const info={path,clock,source,pass,coverFrame:view.cover?.frame,digest:file.sha256,name:file.filename,webm:file.preview==='video/webm',archived:!!archived};
   return `<div data-frame-notes="${e(JSON.stringify(info))}">
     <div class="fn-line fn-top">
@@ -101,6 +127,7 @@ function review(view,base,root,e){
         ${archived?'':button('rescue','Download unsaved pass','hidden title="Includes this draft and all saved corrections, marks, status and video fingerprint."')}
         <div data-read hidden><div class="fn-line"><h2 data-read-title></h2><b data-resolved></b></div>
           <p data-message dir="auto"></p><small data-range hidden></small>
+          ${canCheck?button('check-cut','Check another cut','hidden aria-haspopup="dialog"'):''}
           <div class="fn-line" data-actions>${button('revise','Edit note')+button('resolve','Mark done')+button('new','New note')}</div>
           ${pass?`<a href="${root}/canvas?studioWork=notes.${pass.id}" data-crew>Draft a crew question →</a>
             ${button('focus','Set as crew focus','hidden')}
@@ -114,6 +141,7 @@ function review(view,base,root,e){
       </section>
     </div>
     ${canStill?stillDialog(root):''}
+    ${canCheck?matchDialog(view.cuts,source.edit.version,e):''}
     <noscript>Enable JavaScript to review the pinned movie.</noscript>
     <script type="module" src="/frame-notes/client.mjs"></script>
   </div>`;

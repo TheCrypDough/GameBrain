@@ -1,3 +1,4 @@
+import {compareCut,otherCuts} from './cuts.mjs';
 import {serveStill} from './stills.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
@@ -5,14 +6,16 @@ export async function serveFrameNotes([,p,movie,review],tools){
   const {store,libraryFiles,request,response,query,page,formData,check,render}=tools;
   const project=store.project(p),book=store.frameNotes;
   const cover=request.method==='GET'&&movie&&!review&&query.size===1&&query.get('cover');
-  if(query.size&&!cover)throw new StudioError('Choose a project video or saved review.');
+  const compare=request.method==='GET'&&review&&review!=='still'&&query.size===2&&query.has('compare')&&query.has('at');
+  if(query.size&&!cover&&!compare)throw new StudioError('Choose a project video or saved review.');
   if(review==='still')return serveStill(p,movie,tools);
   if(request.method==='GET'){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; media-src 'self'; connect-src 'self'; img-src 'self' blob:");
     if(!movie)return page(response,render({project,videos:book.list(p)}));
-    const view=book.open(p,movie,review);
     if(!libraryFiles)throw new StudioError('Connect the project Library to watch this movie.',409);
+    if(compare)return compareCut(p,movie,review,tools);
+    const view=book.open(p,movie,review);
     if(cover){
       const source=book.chosenFrame(p,store.coverTrials.open(p,cover));
       if(!source||source.movie!==movie)throw new StudioError('Reopen the saved choice with its original video and clock.',409);
@@ -22,6 +25,7 @@ export async function serveFrameNotes([,p,movie,review],tools){
     }
     await libraryFiles.verify(view.file);
     check();
+    view.cuts=otherCuts(store.library.edits,p,view);
     return page(response,render({project,...view,canStill:!!(tools.sheetWorker?.canRender&&tools.sheetWorker.still)}));
   }
   if(request.method!=='POST'||!movie||review)throw new StudioError('Use the video to save another review.',405);
