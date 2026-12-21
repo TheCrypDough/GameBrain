@@ -64,6 +64,16 @@ Recording and walkthrough renders supply their own clock. For other video, choos
 
 Director review still uses its original snapshot digest, revision, placement and frame offset. A Vibe file carries no Director placement. Never assign a note to a later use of the same shot by matching its time or title.
 
+#### Save a cover still
+
+With local FFmpeg enabled, pause a pinned MP4 or WebM on the latest pass and choose **Try as cover**. The host decodes the picture at the selected time. Check it before saving, especially for a phone recording with changing frame rates. Dismiss the preview to return to that frame. Finish or discard an open correction first.
+
+**Save still** pins a PNG in this project. The video’s credit, source URL and usage terms come with it. Review drawings, correction text and audio stay out. A second save at the same time on the same review clock reuses the exact image. If you chose a different time, Studio asks for the corresponding preview even when the pictures look identical.
+
+Pick another moment in this session, then choose [**Compare covers**](#compare-covers). The last four distinct stills you picked on the page can start the comparison. Pins survive a reload. The draft comparison stays local to the page until you choose and save. On a saved choice, **Watch frame in context** returns to the original when the movie is pinned and the review clock still matches. Use **Review artwork** to inspect a single pin. Saving the still gives no new rights and leaves release decisions with you.
+
+Use a video up to one hour, 16 megapixels and 8,192 pixels per edge. Studio preserves orientation, fits the longer edge within 1,280 pixels and limits the picture to 921,600 pixels. Smaller pictures stay at source size. If the host cannot confirm the picture size, timing or original file, check the source or render a shorter clip first.
+
 ### Shot references
 
 Open **Content Studio → Shot references** in a film, video or game. Starting on a saved storyboard shot keeps its exact placement, including when the shot later moves. Starting from **Camera moves** also picks up that version’s pinned guide and Blender scene. Choosing a path in the editor sets the frame shape and timing.

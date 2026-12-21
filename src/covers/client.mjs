@@ -152,13 +152,14 @@ function start(panel){
     q('reason').value='';
     render();q('image').focus();
   }
+  const option=id=>({version:id,sha256:info.get(id).sha256,title:panel.dataset.projectName.slice(0,100),point:null});
   q('add').onclick=async()=>{
     if(waiting||cards.length>=4)return;
-    const id=q('image').value,file=info.get(id);
+    const id=q('image').value;
     guard(true);status('Opening the pinned image…');error('');
     try{
       await load(id);
-      cards.push({version:id,sha256:file.sha256,title:panel.dataset.projectName.slice(0,100),point:null});
+      cards.push(option(id));
       mark();render();guard(false);
       const title=[...panel.querySelectorAll('[data-ct-title]')].at(-1);
       title.focus();title.select();
@@ -212,5 +213,18 @@ function start(panel){
       for(const child of work.children)if(child!==q('warning'))child.hidden=true;
       guard(false);
     });
-  }else render();
+  }else{
+    render();
+    if(location.hash.startsWith('#art-')){
+      const ids=location.hash.slice(5).split(',');
+      if(ids.length>4||ids.some(id=>!info.has(id))||new Set(ids).size!==ids.length){
+        error('Check the original project pins before comparing these stills.');return;
+      }
+      guard(true);status('Opening your chosen stills…');
+      Promise.all(ids.map(load)).then(()=>{
+        cards=ids.map(id=>option(id));
+        render();
+      }).catch(e=>{error(e.message);status('');}).finally(()=>guard(false));
+    }
+  }
 }

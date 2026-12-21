@@ -83,7 +83,7 @@ const project=(store,media)=>store.createProject({media,title:'First shoot',desc
 const video=(bytes=Buffer.from('test bytes'))=>({id:randomUUID(),filename:'private-desk.mp4',
   kind:'video',preview:'video/mp4',size:bytes.length,sha256:sha(bytes)});
 function pinned(store,p,file=video()){
-  const {assetId}=store.library.save(null,{title:'Private cut',label:'Take 1',rights:'Local rehearsal'},file);
+  const {assetId}=store.library.save(null,{title:'Private cut',label:'Take 1',rights:'Local rehearsal',credit:'Stage crew',source:'https://example.org/credit'},file);
   store.library.pin(p,assetId,file.id);
   return {...file,assetId};
 }
@@ -151,17 +151,18 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {mkdtemp,rm,writeFile,readFile} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile,readFile,readdir} from 'node:fs/promises';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 
-async function host(t,bytes,media='film'){
+async function host(t,bytes,media='film',source=video(bytes)){
   const dir=await mkdtemp(join(tmpdir(),'gb-frame-notes-'));
   const store=openStudio(':memory:'),accessKey=randomUUID();
   const p=project(store,media),q=project(store,media==='film'?'game':'film');
-  const file=pinned(store,p,video(bytes)),libraryFiles=createLibraryFiles({storageDirectory:dir});
+  const file=pinned(store,p,source),libraryFiles=createLibraryFiles({storageDirectory:dir});
   await writeFile(join(dir,file.id),bytes);
-  const server=createStudioServer({store,accessKey,libraryFiles,runner:{validateTask(){}},missionDispatch:false}).listen(0,'127.0.0.1');
+  const sheetWorker=createSheetWorker({libraryFiles,scratchRoot:join(dir,'scratch'),encode:stillTarget});
+  const server=createStudioServer({store,accessKey,libraryFiles,sheetWorker,runner:{validateTask(){}},missionDispatch:false}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{server.closeAllConnections();server.close();store.close();await rm(dir,{recursive:true,force:true})});
   const origin='http://127.0.0.1:'+server.address().port;
@@ -458,3 +459,269 @@ test('a delayed or unavailable client never submits private corrections in the U
       assert.ok(await page.locator(selector).isDisabled(),selector);
     assert.equal(page.url(),ctx.origin+ctx.path);
   });
+
+import {inflateSync} from 'node:zlib';
+import {createSheetWorker} from '../src/frames/render.mjs';
+const stillTarget=process.env.GAMEBRAIN_TEST_FFMPEG==='1';
+const sendFrame=(ctx,frame,clock,extra={})=>({data:JSON.stringify({mode:'preview',frame,clock,digest:ctx.file.sha256,...extra})});
+
+async function cutFilm(t,variable=false){
+  const filters='color=red:s=320x180:r=24:d=1[r];color=lime:s=320x180:r=24:d=1[g];'+
+    '[r][g]concat=n=2:v=1:a=0,fps=24'+(variable?',select=not(between(n\\,21\\,32))':'');
+  const {stdout}=await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i',filters,
+    '-c:v','libx264','-threads','1','-bf','0','-fps_mode','vfr','-pix_fmt','yuv420p',
+    '-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'],{encoding:'buffer',windowsHide:true});
+  return host(t,stdout);
+}
+
+const grid=reviewClock({width:320,height:180,fps:24,duration:2});
+async function stillAt(ctx,frame,clock=grid){
+  const r=await ctx.send(ctx.path+'/still',sendFrame(ctx,frame,clock));
+  assert.equal(r.status,200);
+  assert.equal(r.headers.get('content-type'),'image/png');
+  assert.match(r.headers.get('cache-control'),/no-store/);
+  const proof=r.headers.get('x-still-proof'),bytes=Buffer.from(await r.arrayBuffer());
+  assert.match(proof,/^[a-f0-9]{64}$/);
+  assert.ok(bytes.length<4*1024*1024);
+  return {proof,bytes};
+}
+const pinFrame=(ctx,frame,proof,clock=grid)=>ctx.send(ctx.path+'/still',sendFrame(ctx,frame,clock,{mode:'pin',proof}));
+
+test('the still follows the visible picture at both sides of an edit and across a variable-rate hold',
+  {skip:!stillTarget},async t=>{
+  for(const variable of [false,true]){
+    const ctx=await cutFilm(t,variable),cut=variable?33:24;
+    for(const frame of new Set([0,23,cut-1,cut,47])){
+      const {bytes}=await stillAt(ctx,frame);
+      assert.equal(bytes.readUInt32BE(16),320);
+      assert.equal(bytes.readUInt32BE(20),180);
+      const [filter,r,g]=inflateSync(bytes.subarray(41,41+bytes.readUInt32BE(33)));
+      assert.equal(filter,0);
+      assert.ok(frame<cut?r>235&&g<15:g>235&&r<15,JSON.stringify({frame,variable,r,g}));
+    }
+    assert.equal(ctx.store.library.projectAssets(ctx.p).length,1);
+  }
+});
+
+test('previewing adds nothing and pinning rechecks the project, clock, time and every source byte',
+  {skip:!stillTarget},async t=>{
+  const ctx=await cutFilm(t),{store,dir,p,q,file,path,send}=ctx;
+  const url=path+'/still',preview=sendFrame(ctx,4,grid);
+  assert.notEqual((await send(url,preview,false)).status,200);
+  assert.notEqual((await send(url,preview,true,'https://other.example')).status,200);
+  assert.equal((await send(url.replace(p,q),preview)).status,404);
+  assert.equal((await send(url)).status,405);
+  for(const frame of [-1,1.5,48,'4',null])
+    assert.equal((await send(url,sendFrame(ctx,frame,grid))).status,400);
+  assert.equal((await send(url,sendFrame(ctx,4,grid,{digest:'a'.repeat(64)}))).status,409);
+  assert.equal((await send(url,sendFrame(ctx,4,{...grid,width:400}))).status,409);
+  assert.equal((await send(url,sendFrame(ctx,4,{...grid,frames:47}))).status,400);
+  const {proof,bytes}=await stillAt(ctx,4);
+  assert.ok(bytes.equals((await stillAt(ctx,5)).bytes),'adjacent frames are the same colour');
+  assert.equal((await pinFrame(ctx,5,proof)).status,409);
+  assert.equal((await pinFrame(ctx,4,proof,reviewClock({...grid,frames:50,fps:25}))).status,409);
+  assert.equal((await pinFrame(ctx,4,'')).status,400);
+  assert.equal(store.library.projectAssets(p).length,1);
+  const saved=await pinFrame(ctx,4,proof);
+  assert.equal(saved.status,201);
+  const result=await saved.json(),{assetId,versionId}=result;
+  assert.deepEqual(result,{assetId,versionId});
+  const [pin]=store.library.details(assetId).versions;
+  assert.equal(pin.id,versionId);
+  assert.equal(pin.sha256,sha(bytes));
+  assert.equal(pin.preview,'image/png');
+  assert.match(pin.label,/24 fps · 0\.167 s/);
+  assert.equal(store.library.projectAssets(p).find(a=>a.version_id===versionId).title,'Private cut · Frame 4');
+  assert.equal(pin.rights,'Local rehearsal');
+  assert.equal(pin.credit,'Stage crew');
+  assert.equal(pin.source,'https://example.org/credit');
+  assert.ok(bytes.equals(await readFile(join(dir,versionId))));
+  assert.equal(store.frameNotes.open(p,file.id).pass,null);
+  assert.equal(store.coverTrials.options(p).some(o=>o.id===versionId),true);
+  assert.deepEqual(store.coverTrials.options(q),[]);
+  assert.deepEqual(await (await pinFrame(ctx,4,proof)).json(),result);
+  store.library.unpin(p,versionId);
+  assert.deepEqual(await (await pinFrame(ctx,4,proof)).json(),result);
+  assert.equal(store.library.projectAssets(p).length,2);
+  assert.deepEqual((await readdir(dir)).filter(name=>name!=='scratch').sort(),[file.id,versionId].sort());
+  assert.deepEqual(await readdir(join(dir,'scratch')),[]);
+  store.library.unpin(p,file.id);
+  assert.equal((await pinFrame(ctx,4,proof)).status,404);
+  store.library.pin(p,file.assetId,file.id);
+  await writeFile(join(dir,versionId),'changed picture');
+  assert.equal((await pinFrame(ctx,4,proof)).status,409);
+  await writeFile(join(dir,file.id),'changed video');
+  assert.equal((await send(url,preview)).status,409);
+  assert.equal(store.library.projectAssets(p).length,2);
+});
+
+test('a paused movie leads to two clean cover options without carrying over the frame note',
+  {skip:!target,timeout:45000},async t=>{
+  const ctx=await cutFilm(t),{ui,el,settled,errors}=await viewer(t,ctx);
+  await settled();
+  const draft=ui.locator('textarea[name=correction]');
+  await draft.fill('Do not put these words on the cover');
+  assert.ok(await el('still').isDisabled());
+  await el('discard').click();
+  const dialog=ui.getByRole('dialog');
+  await el('still').tap();
+  await dialog.waitFor();
+  await el('keep-still').waitFor();
+  assert.equal(ctx.store.library.projectAssets(ctx.p).length,1);
+  await ui.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(await el('still').evaluate(n=>document.activeElement===n),true);
+  for(const frame of [23,24]){
+    await el('jump').fill(String(frame));
+    await el('jump').press('Enter');
+    await settled();
+    await el('still').click();
+    await el('keep-still').waitFor();
+    assert.match(await dialog.innerText(),new RegExp('Frame '+frame+'\\b'));
+    assert.equal(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth),true);
+    const img=el('still-image');
+    assert.equal(await img.evaluate(n=>n.naturalWidth),320);
+    await el('keep-still').tap();
+    await el('compare-stills').waitFor();
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),375);
+    if(frame===23){
+      await el('close-still').click();
+      await settled();
+      assert.equal(await el('jump').inputValue(),'23');
+    }
+  }
+  await el('compare-stills').tap();
+  await ui.waitForURL(url=>url.pathname===ctx.base+'/content/covers');
+  await el('ct-title').nth(1).waitFor();
+  const body=await ui.locator('body').innerText();
+  assert.doesNotMatch(body,/Do not put these words/);
+  assert.match(body,/Frame 23/);
+  assert.match(body,/Frame 24/);
+  assert.ok(await el('ct-shuffle').isEnabled());
+  assert.deepEqual(errors,[]);
+  assert.equal(ctx.store.library.projectAssets(ctx.p).length,3);
+  await el('ct-shuffle').tap();
+  await el('ct-pick').first().tap();
+  await el('ct-reason').fill('The first image caught my eye.');
+  await Promise.all([ui.waitForURL(u=>u.pathname.startsWith(ctx.base+'/content/covers/')),el('ct-save').tap()]);
+  const choice=ui.url(),id=choice.split('/').at(-1);
+  const trial=ctx.store.coverTrials.open(ctx.p,id),winner=trial.cards[trial.pick].version;
+  const pinned=ctx.store.library.projectAssets(ctx.p).find(a=>a.version_id===winner);
+  const n=Number(pinned.title.split(' ').at(-1));
+  assert.ok([23,24].includes(n));
+  await el('ct-frame').tap();
+  await ui.waitForURL(u=>u.pathname===ctx.path);
+  await settled();
+  assert.equal(await el('jump').inputValue(),String(n));
+  await el('cover-back').tap();
+  await ui.waitForURL(choice);
+  await el('ct-frame').waitFor();
+  assert.equal((await ctx.send(ctx.path+'?cover='+randomUUID())).status,404);
+  assert.equal((await ctx.send(ctx.path+'?cover='+id+'&cover='+id)).status,400);
+  ctx.store.library.unpin(ctx.p,ctx.file.id);
+  assert.equal((await ctx.send(ctx.path+'?cover='+id)).status,404);
+  await ui.reload();
+  await el('ct-sheet').waitFor();
+  assert.equal(await el('ct-frame').count(),0);
+  ctx.store.library.pin(ctx.p,ctx.file.assetId,ctx.file.id);
+  const differentRate=reviewClock({...grid,frames:50,fps:25});
+  ctx.store.frameNotes.save(ctx.p,ctx.file.id,{digest:ctx.file.sha256,clock:differentRate,notes:[{...note,frame:20}]});
+  assert.equal((await ctx.send(ctx.path+'?cover='+id)).status,409);
+  await ui.reload();
+  await el('ct-sheet').waitFor();
+  assert.equal(await el('ct-frame').count(),0);
+  assert.deepEqual(errors,[]);
+});
+
+import {movieFrame} from '../src/frame-notes/stills.mjs';
+
+test('a schema 154 backup restores the movie and its exact cover pin together and an older copy remains usable',
+  {skip:!stillTarget},async t=>{
+  const ctx=await cutFilm(t);
+  const root=await mkdtemp(join(tmpdir(),'gb-still-check-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const input=join(root,'src'),dir=join(input,'library'),db=join(input,'studio.sqlite');
+  await mkdir(dir,{recursive:true});
+  const first=openStudio(db),p=project(first,'game'),file=pinned(first,p,ctx.file);
+  first.close();
+  await writeFile(join(dir,file.id),await readFile(join(ctx.dir,file.id)));
+  const old=new DatabaseSync(db);
+  old.exec('DROP TABLE frame_still; PRAGMA user_version=154;');old.close();
+  await backupStudio(input,join(root,'original'));
+  const source=openStudio(db);
+  const files=createLibraryFiles({storageDirectory:dir});
+  const sheetWorker=createSheetWorker({libraryFiles:files,scratchRoot:join(root,'work'),encode:true});
+  const key={p,file:source.frameNotes.file(p,file.id),clock:grid,frame:24};
+  let versionId,bytes;
+  try{
+    const args={store:source,libraryFiles:files,sheetWorker,check(){}};
+    const value={mode:'preview',frame:key.frame,clock:grid,digest:file.sha256};
+    const preview=await movieFrame(p,file.id,value,args);
+    bytes=preview.bytes;
+    const saved=await movieFrame(p,file.id,{...value,mode:'pin',proof:preview.proof},args);
+    versionId=saved.versionId;
+    assert.equal(source.library.stills.cached(key).id,versionId);
+  }finally{source.close();}
+  const archive=join(root,'backup'),restored=join(root,'relocated');
+  assert.equal((await backupStudio(input,archive)).schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,restored);
+  const copied=join(restored,'studio.sqlite'),dest=openStudio(copied);
+  try{
+    const picture=dest.library.stills.cached(key);
+    assert.equal(picture.id,versionId);
+    assert.equal(picture.sha256,sha(bytes));
+    assert.equal(dest.coverTrials.options(p)[0].id,versionId);
+    for(const f of [file,picture])assert.equal(sha(await readFile(join(restored,'library',f.id))),f.sha256);
+  }finally{dest.close();}
+  const corrupt=new DatabaseSync(copied);
+  corrupt.exec("UPDATE frame_still SET frame=25; PRAGMA user_version=154;");corrupt.close();
+  const changed=openStudio(copied);
+  try{assert.throws(()=>changed.library.stills.cached({...key,frame:25}),{status:409});}
+  finally{changed.close();}
+  const prior=join(root,'rollback');
+  await restoreStudioBackup(join(root,'original'),prior);
+  const previous=new DatabaseSync(join(prior,'studio.sqlite'),{readOnly:true});
+  try{
+    assert.equal(previous.prepare('PRAGMA user_version').get().user_version,154);
+    assert.equal(previous.prepare('SELECT count(*) AS n FROM library_version').get().n,1);
+    assert.equal(sha(await readFile(join(prior,'library',file.id))),file.sha256);
+  }finally{previous.close();}
+});
+
+test('a rotated phone movie can start after the audio without advancing the selected picture',
+  {skip:!stillTarget},async t=>{
+  const original=await cutFilm(t),path=join(original.dir,'phone.mp4');
+  await promisify(execFile)('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i','sine=f=200:d=2.25',
+    '-itsoffset','0.25','-display_rotation:v:0','90','-i',join(original.dir,original.file.id),
+    '-map','1:v:0','-map','0:a:0','-c:v','copy','-c:a','aac',path],{windowsHide:true});
+  const ctx=await host(t,await readFile(path),'game');
+  const clock=reviewClock({width:180,height:320,fps:24,duration:2.25});
+  for(const frame of [24,29,30,53]){
+    const {bytes}=await stillAt(ctx,frame,clock);
+    assert.equal(bytes.readUInt32BE(16),180);
+    assert.equal(bytes.readUInt32BE(20),320);
+    const [,r,g]=inflateSync(bytes.subarray(41,41+bytes.readUInt32BE(33)));
+    assert.ok(frame<30?r>235&&g<15:g>235&&r<15);
+  }
+});
+
+test('a fractional-rate WebM holds the prior picture across a long seek and downsizes a full HD image',
+  {skip:!stillTarget},async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-frame-hold-'));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const path=join(dir,'recording.webm');
+  const filters='color=red:s=160x90:r=30:d=2[r];color=lime:s=160x90:r=30:d=3[g];'+
+    '[r][g]concat=n=2:v=1:a=0,fps=30000/1001,select=not(between(n\\,5\\,131)),scale=1920:1080';
+  await promisify(execFile)('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i',filters,
+    '-fps_mode','vfr','-c:v','libvpx-vp9','-g','100','-deadline','realtime','-threads','2',path],{windowsHide:true});
+  const bytes=await readFile(path);
+  const ctx=await host(t,bytes,'game',{...video(bytes),filename:'screen.webm',preview:'video/webm'});
+  const clock=reviewClock({width:1920,height:1080,fps:30000/1001,duration:150*1001/30000});
+  for(const frame of [131,132]){
+    const {bytes}=await stillAt(ctx,frame,clock);
+    assert.equal(bytes.readUInt32BE(16),1280);
+    assert.equal(bytes.readUInt32BE(20),720);
+    const [,r,g]=inflateSync(bytes.subarray(41,41+bytes.readUInt32BE(33)));
+    assert.ok(frame===131?r>235&&g<15:g>235&&r<15);
+  }
+});

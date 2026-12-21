@@ -5,6 +5,7 @@ import { rehearsalLibrary } from './cast/rehearsal-library.mjs';
 import { streetLibrary } from './street/library.mjs';
 import { cameraLibrary } from './moves/store.mjs';
 import { recordingEdits } from './edits/store.mjs';
+import { movieStills } from './frame-notes/stills.mjs';
 import { frameSheets } from './frames/store.mjs';
 import { isBrowserAsset } from './browser-assets.mjs';
 import { assetKinds, maxReferenceBytes } from './library-files.mjs';
@@ -420,6 +421,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     street:streetLibrary(db,write,saveVersion,pinVersion),
     moves: cameraLibrary(db,write,project,saveVersion,pinVersion),
     edits: recordingEdits(db,write,project,saveVersion,pinVersion),
+    stills: movieStills(db,write,saveVersion,pinVersion),
     sheets: frameSheets(db,write,project,saveVersion,pinVersion),
     savePlaytestTrailer(projectId, plan, file) {
       if (!db.isTransaction) throw new Error('Save the trailer and its cut list together.');

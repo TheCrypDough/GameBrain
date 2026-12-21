@@ -1,6 +1,6 @@
 import {formats} from './model.mjs';
 
-export function coverTrialContent({project,trial,images,history,next},e){
+export function coverTrialContent({project,trial,from,images,history,next},e){
   const root='/studio/projects/'+project.id,path=root+'/content/covers';
   const info={root,path,trial,next,images:images.map(({id,asset_id,sha256,title,label})=>({id,asset_id,sha256,title,label}))};
   const selected=trial?.cards[trial.pick];
@@ -50,6 +50,7 @@ export function coverTrialContent({project,trial,images,history,next},e){
         ${selected?`<div data-ct-saved>
           <p dir="auto">${e(trial.note)}</p>
           <div class="ct-bar">
+            ${from?`<a data-ct-frame href="${root}/content/frame-notes/${from.movie}?cover=${trial.id}">Watch frame ${from.frame} in context</a>`:''}
             <a data-ct-review href="${root}/art-direction/${selected.version}">Review the chosen artwork →</a>
             <a data-ct-crew href="${root}/canvas?studioWork=covers.${trial.id}">Draft a crew question</a>
             <button type="button" class="quiet" data-ct-sheet>Download comparison</button>

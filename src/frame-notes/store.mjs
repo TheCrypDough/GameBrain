@@ -94,7 +94,22 @@ export function frameNotebook(db,write,library,roomMovies){
       return review(p,row.id).pass;
     });
   }
-  return {file,open,save,review,list(p){
+  function chosenFrame(p,trial){
+    const id=trial.cards[trial.pick].version;
+    const row=db.prepare(`SELECT s.movie,s.clock,s.frame FROM frame_still s
+      JOIN project_library_version m ON m.project_id=s.project_id AND m.version_id=s.movie
+      WHERE s.project_id=? AND s.version_id=?`).get(p,id);
+    if(!row)return null;
+    const view=open(p,row.movie);
+    let clock;
+    try{clock=reviewClock(JSON.parse(row.clock));}catch{throw changed();}
+    // A later review might use a different grid. Never reinterpret a picked frame.
+    if(view.clock&&!same(view.clock,clock))return null;
+    const image=library.stills.cached({p,file:view.file,clock,frame:row.frame});
+    if(image?.id!==id||row.frame>=clock.frames)throw changed();
+    return {movie:row.movie,frame:row.frame,trial:trial.id,clock,image};
+  }
+  return {file,open,save,review,chosenFrame,list(p){
     const recent=new Map(db.prepare(`SELECT movie,max(version) AS revision FROM frame_note_pass
       WHERE project_id=? GROUP BY movie`).all(p).map(r=>[r.movie,r.revision]));
     return videos(p).map(({id,title,label})=>({id,title,label,revision:recent.get(id)}));
