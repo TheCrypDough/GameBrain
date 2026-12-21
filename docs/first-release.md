@@ -1443,9 +1443,22 @@ For a real location, open **Draw a layout & walk through** from a saved place. T
 
 This editor works on one level. Its outdoor set, light, quality and photo overlay are temporary viewing choices. WebGL 2 powers the 3D view. Above 64 furnishings the preview simplifies furniture. The plan, marks and revisions still work without a GPU preview. Run `node --test test/room.test.mjs test/room-studio.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` for the drawing, saved version, mobile browser, 3D walk, shot and geometry checks.
 
+### Play the layout offline
+
+Open **Layout & walk → Play offline or take to an engine** in a game or a film. Choose **Playable page**. Set a title for this copy or leave it blank. Choose **Walk** to change lighting, detail and surroundings before export. The page uses the saved geometry and camera marks. In a registered layout, turn on the model only if you can distribute that view and provide the credit for this copy. Switching the download format clears the model choice.
+
+Select **Download playable page** or **Save & download playable page**. The result is a single HTML file. Keep it private until you review the floor plan, visible details and rights. The model can identify a place even when you leave out the address. The page contains no original photographs, host URLs, calibration pairs or private notes. What you type into the title and credit fields is visible to anyone with the file.
+
+1. Open the file in a browser that allows local JavaScript. Choose **Play**. Use the speaker for the original score. A layout without a camera move opens at the walking start.
+2. Seek along the timeline. **Walk here** starts at that camera if there's room to stand. Drag to look, use the round pad or WASD to walk and Q or E to turn. The arrow follows your heading on the plan. **To film** restores the same frame. No edits or scores are sent back to Studio.
+3. **Hold still** pauses playback. Choose a different view and drag the divider. Press **Play** to compare motion against the held frame. Compare the model and the drawn walls. Try **Lightweight** at the same mark as **Furnished**. Small windows can start with lower detail. When 3D is unavailable, **Plan** uses the same movement boundaries in two dimensions.
+4. Open the information button for credits, first draw time, layer sizes and frame intervals. Move or play to collect samples. **Save measurements** writes the most recent 240 movement intervals per view to local JSON. Sizes estimate geometry and base texture data, or the plan's pixels. Actual GPU allocation, display latency and sustained frame rate require hardware tests.
+
+Run `node --test test/room-visit.test.mjs test/reconstruction.test.mjs` with `GAMEBRAIN_TEST_CHROMIUM` to check offline playback, takeover, photo permission, data separation and the fallback with WebGL disabled.
+
 ### Take a layout to an engine
 
-From **Layout & walk**, choose **Walk** to set the light and level of detail, then **Take to an engine → Download engine kit**. If you have applied changes, **Save & download engine kit** saves a new plan revision first. A later save from another window will stop an export of the older plan. Unzip into a new folder. No account, publishing step or extra copy in Library is required.
+From **Layout & walk**, choose **Walk** to set the light and level of detail, then **Play offline or take to an engine → Download engine kit**. If you have applied changes, **Save & download engine kit** saves a new plan revision first. A later save from another window will stop an export of the older plan. Unzip into a new folder. No account, publishing step or extra copy in Library is required.
 
 1. **Play in Godot 4.** Import `project.godot`, wait for the GLBs and press Play. The Tide Room is a good first test. Walk through both doorways and stop at the instrument. The windows block movement. Drag to look, move with WASD or the arrows, press F to watch and Space to step in where there's room. Press R to restart. Look for instructions and warnings in `README.md`.
 2. **Edit the geometry.** Import `layout.glb` as a scene. The named walls, openings, furnishings, floors and ceilings have separate pivots. Move their matching shapes from `collision.glb` as well. View the collision layer separately. Test a corner, a pane and the narrowest opening on the actual target. A single level, a flat practice surface and simplified solid furniture let you test movement early.

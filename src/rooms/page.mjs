@@ -94,17 +94,23 @@ function tracing(){
 }
 function kit(canBlend){
   return `<details data-engine>
-    <summary>Take to an engine</summary>
-    <p>Open a playable Godot 4 project, or edit the two GLBs in another tool. The set and its collision shapes share one origin.</p>
+    <summary>Play offline or take to an engine</summary>
+    <label>Download<select data-output><option value="kit">Engine kit · Godot &amp; GLB</option>
+      <option value="page">Playable page · web browser</option></select></label>
+    <p data-for-kit>Open a playable Godot 4 project, or edit the two GLBs in another tool. The set and its collision shapes share one origin.</p>
+    <div data-for-page hidden>
+      <p>Watch and walk in a single HTML file with no sign-in. Hold a still to compare views. A plan works without 3D graphics.</p>
+      <label>Title for this copy<input data-visit-label maxlength="64" placeholder="Walkthrough" autocomplete="off"></label>
+    </div>
     <p data-kit-look></p>
-    <p>Use Walk to change the light or detail level. The coast, reference photos, address and private notes stay here. Floor plans can still identify a place.</p>
+    <p>Use Walk to change the light or detail level. Source photos, addresses and notes stay here. Floor plans can still identify a place.</p>
     <form data-kit class="rm-kit">
-      ${canBlend?'<label class="rm-inline"><input type="checkbox" data-blend>Add an editable Blender scene</label>':
-        '<p>For an additional .blend file, configure Blender on the Studio host.</p>'}
+      <div data-native>${canBlend?'<label class="rm-inline"><input type="checkbox" data-blend>Add an editable Blender scene</label>':
+        '<p>For an additional .blend file, configure Blender on the Studio host.</p>'}</div>
       <div data-with-photo hidden>
         <label class="rm-inline"><input type="checkbox" data-with-scan>Include the aligned photo model</label>
         <div data-model-terms hidden>
-          <p>The PLY can reveal faces, signs and private spaces. Godot uses the geometry. Blender needs 5.3 for the splats.</p>
+          <p>A model can reveal faces, signs and private spaces. <span data-scan-tool>Godot uses the geometry. Blender needs 5.3 for the splats.</span></p>
           <label>Credits and reuse terms for this copy<textarea data-attribution rows="3" maxlength="1200" placeholder="Creator, source, licence and changes"></textarea></label>
           <label class="rm-inline"><input type="checkbox" data-rights>I have permission to export this model.</label>
         </div>

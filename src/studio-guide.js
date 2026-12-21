@@ -126,7 +126,8 @@
     ['Try the opening', 'Switch to Walk. Drag to look and use the arrows or WASD to move. A person needs 56 cm of width and 1.8 m of headroom here. Glass stops movement.', '[data-mode="walk"]'],
     ['Stage a shot', 'In Walk add a camera mark at each end of your move. Open Film to play it. Try the blockout at the same frame as the furnished set.', '[data-mode="film"]'],
     ['Change one width', 'Select a door, window or furnishing. Try 10% wider, compare the results and ask your specialists. A local preview can run without an account.', '[data-tests] summary'],
-    ['Keep a version', 'Save the plan and its marks together. The tracing image stays in your private Library. Saving a layout does not prove it matches a real building.', '[data-rooms] [data-save]']]);
+    ['Keep a version', 'Save the plan and its marks together. The tracing image stays in your private Library. Saving a layout does not prove it matches a real building.', '[data-rooms] [data-save]'],
+    ['Try another screen', 'Choose Playable page for one offline file or Engine kit to edit in other tools. Check the doorway and a camera mark. Review the layout before including a scan or sharing.', '[data-rooms] [data-engine] summary']]);
   if (find('[data-survey]')) add('Ground the photo model', [
     ['Match one detail', 'Try a floor seam or the bottom corner of a post. Pick the same detail in two views. The gold line narrows the search. Use zoom to get closer.', '[data-survey] [data-image]'],
     ['Check a third view', 'Once the pair matches, change one photo. The hollow ring predicts this detail. If it misses, return to the marked views and adjust.', '[data-survey] [data-camera]'],

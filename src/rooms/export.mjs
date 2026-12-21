@@ -77,7 +77,9 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
     if(busy)throw new StudioError('One layout is exporting. Wait for it to finish and try again.',409);
     const {quality,time,source,digest,editor}=fields;
     if(!['blockout','fast','full'].includes(quality)||!['sunset','afternoon','blue'].includes(time)||
-      !['kit','blender'].includes(editor))throw new StudioError('Choose the scene, view and lighting again.');
+      !['kit','blender','page'].includes(editor))throw new StudioError('Choose the scene, view and lighting again.');
+    if(editor==='page'&&(!['sea','flat'].includes(fields.coast)||typeof fields.label!=='string')||
+      editor!=='page'&&(fields.coast!==undefined||fields.label!==undefined))throw new StudioError('Check the walkthrough options.');
     const places=store.library.places;
     function current(){
       check();
@@ -100,6 +102,16 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
     try{
       if(pin)await libraryFiles.verify(pin);
       recheck();
+      if(editor==='page'){
+        const {packageVisit}=await import('./visit.mjs');
+        const settings={time,quality,label:fields.label,coast:fields.coast==='sea'};
+        const file=await packageVisit({plan,settings,scan,pin,credit,libraryFiles});
+        if(pin)await libraryFiles.verify(pin);
+        recheck();
+        response.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':file.length,
+          'Content-Disposition':'attachment; filename="walkthrough-v'+saved.revision+'.html"','Cache-Control':'no-store'});
+        return response.end(file);
+      }
       const documents=await build({plan,quality,time,scan});
       if(pin)documents['native/CREDITS.txt']=credit;
       recheck();

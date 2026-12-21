@@ -705,3 +705,7 @@ An editable layout can use a pinned, trained photo model as its view. A pair of 
 ### Layout engine kit
 
 A private, editable export of a saved room plan, its current light and level of detail, the movement boundaries and a camera sampled at 24 frames per second. The plan uses metres east and north. The model uses east, up and south. Separate collision shapes let a game use the same set as the film. An aligned photo model is a separate choice for each export and requires credit and permission. Import checks in one editor apply to that editor only.
+
+### Playable page
+
+A single offline HTML file with a walkable layout and its optional film path. Watching and walking share the same entry point, doors and props. A held still lets a viewer compare the framing across levels of detail. The plan works without WebGL. Each copy carries its own explicit title and, for a photo model, credit. The page has no review, publishing or project-edit permissions.
