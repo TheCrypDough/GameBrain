@@ -1,6 +1,7 @@
+import { propReturn } from './prop-client.mjs';
 import { printMovie } from './film-client.mjs';
 
-export function delivery($,path,save,state,showMovie,restore){
+export function delivery($,path,save,state,showMovie,restore,propose){
   const form=$('kit');
   if(!form)return ()=>{};
   const button=$('deliver'),status=$('kit-status'),photo=$('with-scan'),rights=$('rights'),credit=$('attribution');
@@ -27,6 +28,7 @@ export function delivery($,path,save,state,showMovie,restore){
   const scene=k=>$(k).selectedOptions[0].textContent;
   let priorPlan,look;
 
+  const back=propReturn($,state,propose);
   const discussion=$('set-ask'),hint=$('set-note');
   const planned='Use counts and timing only. Review the draft on Canvas before asking the team.';
   let recall=null;
@@ -87,6 +89,7 @@ export function delivery($,path,save,state,showMovie,restore){
     const linked=output.value==='linked';
     $('for-kit').hidden=$('native').hidden=page||stage||film||linked;
     $('for-linked').hidden=!linked;
+    back(linked,exporting);
     discussion.disabled=exporting||saving;
     discussion.textContent=dirty||!saved?'Save & draft a crew question':'Draft a crew question';
     hint.textContent=dirty&&recall?.plan===plan?'v'+recall.revision+' reopened as a draft. Save to make a new version or Undo to return.':planned;

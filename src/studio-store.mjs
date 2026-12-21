@@ -316,7 +316,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 150;
+export const studioSchemaVersion = 151;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -503,6 +503,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 147) db.exec(movieSchema);
       if (version <= 148) db.exec(angleSchema);
       if (version <= 149) db.exec(spanSchema);
+      // Width-only readers cannot reopen the new placement comparison records.
+      if (version <= 150) db.exec('PRAGMA user_version = 151;');
     });
   } catch (error) {
     db.close();

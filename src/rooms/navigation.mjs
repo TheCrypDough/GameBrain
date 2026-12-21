@@ -177,7 +177,7 @@ export function inspection(plan){
   return {rooms:plan.floors.length,doors,windows,issues,blocked,walkHit:walkingPath(model,frames)};
 }
 
-// For a width-only correction the parts retain their order and ownership.
+// A width or placement change keeps the order and ownership of parts.
 // Visit each changed solid on every segment. An earlier collision or even
 // another hit in the same video frame cannot conceal a newly blocked leg.
 export function newObstructions(before,after){
@@ -187,7 +187,7 @@ export function newObstructions(before,after){
   current.forEach((p,i)=>{
     const a=prior[i];
     if(p.id!==a.id||p.kind!==a.kind)throw new Error('The selected parts changed.');
-    if(p.width!==a.width||p.center[0]!==a.center[0]||p.center[1]!==a.center[1])
+    if(p.angle!==a.angle||p.width!==a.width||p.center[0]!==a.center[0]||p.center[1]!==a.center[1])
       changed.push([a,p]);
   });
   const frames=follow(before);

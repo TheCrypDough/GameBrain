@@ -125,8 +125,8 @@
   if (find('.rm[data-compare]')) add('Check one change', [
     ['Match the views', 'Slide between both views. Select Highlight or Plan to find a small object. Inspect a film frame from the same position.', '[data-show="split"]'],
     ['Circle a detail', 'Choose Mark this view. Circle the edge of the door and pick Player clearance. Save the drawing. The team can use the region and measurements. Your picture and note stay private.', '[data-pen], [data-palette]'],
-    ['Ask the crew', 'The link beside a saved drawing prepares a question about that area. Review both widths asks about the full comparison. Check the draft and crew before sending.', '[data-mark-crew][href], [data-layout-crew]'],
-    ['Keep or dismiss', 'Check the route and compare the widths before saving a new revision. You can restore its source while that revision is current.', '[data-choice]']]);
+    ['Ask the crew', 'The link beside a saved drawing prepares a question about that area. The crew link near the decision asks about both versions. Check the draft and crew before sending.', '[data-mark-crew][href], [data-layout-crew]'],
+    ['Keep or dismiss', 'Check the route and compare both versions before saving a new revision. You can restore its source while that revision is current.', '[data-choice]']]);
   if (find('[data-workshop]')) add('Try a block edit', [
     ['Open a new passage', 'Choose Cut and a brush width of 15. Leave ground protection on. Tap low on a wall, then tap above the opening for headroom. Undo restores a cut.', '[data-tool="cut"]'],
     ['Walk through', 'Choose Walk. Drag to look and hold the arrows to move. Check whether your opening clears the top of the view and both shoulders.', '#walk'],
@@ -144,6 +144,7 @@
     ['Make a movie', 'In Film, choose Make a movie. Try Score with footsteps. Save the MP4, pause at the door and step a frame at a time. Open that frame in Film to walk from it, or ask the crew to check the handoff.', '[data-rooms] [data-engine] summary'],
     ['Change blocks', 'Open Block workshop to build a separate island, cut a wall, walk through it and compare performance. Keep block edits in your project or take an editable HTML copy offline.', '[data-block-tools] summary'],
     ['Share the set', 'Select Linked set for Blender. Ask the crew to plan one change. Open Inspect.html to find the part, edit its file and reopen Stage.blend at the same frame.', '[data-rooms] [data-engine] summary'],
+    ['Bring a prop back', 'In the linked set, select one furnishing in Props.blend and move it in Object Mode. Export a GLB with Selected Objects and Custom Properties on. Bring back a prop compares the placement. Try a frame from Inspect.html.', '[data-prop-open], [data-rooms] [data-engine] summary'],
     ['Try another screen', 'Choose Playable page for one offline file, Engine kit for Godot or GLB, or OpenUSD for Unreal and film tools. Compare a doorway at the same camera mark. Review any scan before sharing.', '[data-rooms] [data-engine] summary']]);
   if (find('[data-distance]')) add('Check a second distance', [
     ['Use a separate length', 'Measure a fixed feature or two lens positions. Use a second length to test the scale. Try the lamp bases in the practice set.', '[data-distance] [data-kind]'],
@@ -504,7 +505,7 @@
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
-      const reserved = [...main.querySelectorAll('[data-compose], iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice')]
+      const reserved = [...main.querySelectorAll('[data-compose], iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();

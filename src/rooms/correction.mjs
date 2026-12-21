@@ -29,6 +29,30 @@ export function verifyWidth(before,after,{target:id,width}){
     throw new Error('Another property changed. Keep the placement, siblings and camera marks intact.');
   return true;
 }
+export function verifyChange(before,after,job){
+  if(!job.placement)return verifyWidth(before,after,job);
+  const expected=structuredClone(before);
+  const {item,group}=target(expected,job.target);
+  if(group!=='props'||job.width!==undefined)throw new Error('Move one furnishing at a time.');
+  item.at=job.placement.at;
+  item.angle=job.placement.angle;
+  if(JSON.stringify(expected)!==JSON.stringify(after))
+    throw new Error('Another property changed. Preserve the dimensions, finish, siblings and camera.');
+  return true;
+}
+function tryPlacement(before,job){
+  const base=layout(before),copy=structuredClone(base);
+  const {item,group}=target(copy,job.target);
+  if(group!=='props')throw new Error('Choose one furnishing.');
+  const {at,angle}=job.placement;
+  item.at=at;
+  item.angle=angle;
+  const next=layout(copy);
+  verifyChange(base,next,job);
+  if(JSON.stringify(next)===JSON.stringify(base))throw new Error('The prop is still in its original position. Move or turn it in Object Mode first.');
+  return {next,kind:furniture[item.kind][0]};
+}
+
 export function tryWidth(before,job){
   const base=layout(before),copy=structuredClone(base);
   const {item,wall}=target(copy,job.target);
@@ -56,7 +80,7 @@ function conflicts(plan,id){
   return [...new Set(parts.filter(p=>p!==selected&&p.base<selected.height&&overlaps(selected,p)).map(p=>p.id))];
 }
 export function compare(before,job){
-  const proof=tryWidth(before,job),{next}=proof;
+  const proof=job.placement?tryPlacement(before,job):tryWidth(before,job),{next}=proof;
   const from=inspection(before),to=inspection(next);
   const localIssues=to.blocked.length?to.issues.slice(0,-1):to.issues;
   const blockers=localIssues.filter(v=>!from.issues.includes(v));
@@ -70,16 +94,18 @@ export function compare(before,job){
 
 function viewpoint(plan,job){
   const {item,wall}=target(plan,job.target);
-  const center=wall?local(wall,item.center):item.at;
+  const center=wall?local(wall,item.center):job.placement?
+    item.at.map((v,i)=>(v+job.placement.at[i])/2):item.at;
   const yaw=wall?bearing(wall.a,wall.b):item.angle;
   const height=(item.sill||0)+item.height*.5;
-  const w=Math.max(item.width,job.width);
-  const model=compile(plan);
+  const w=job.placement?Math.hypot(item.width,item.depth)+2*Math.hypot(center[0]-item.at[0],center[1]-item.at[1]):
+    Math.max(item.width,job.width);
+  const model=compile(plan),after=job.placement?compile(tryPlacement(plan,job).next):null;
   const d=clamp(Math.max(w*.94,item.height*1.46),1.7,14)+(item.depth||0)*.5;
   for(const k of [1,.82,.64,.52,1.3,1.6])for(const off of [0,180,25,-25,155,205]){
     const dist=d*k;
     const [east,north]=plus(center,rotate([0,-dist],yaw+off));
-    if(!clear(model,east,north))continue;
+    if(!clear(model,east,north)||after&&!clear(after,east,north))continue;
     const eye=clamp(height+.9,.85,2.5),pitch=Math.atan2(height-eye,dist)/degree;
     return mark({east,north,heading:(360-yaw-off)%360,pitch,height:eye,fov:70,seconds:2});
   }
@@ -98,6 +124,10 @@ export function settings(plan,input){
     !['full','fast','blockout'].includes(input.quality)||typeof input.coast!=='boolean')
     throw new Error('Choose a view and light for this comparison.');
   const {target,width,time,coast,quality,focus}=input;
+  if(input.placement){
+    tryPlacement(plan,input);
+    return {target,placement:input.placement,time,coast,quality,focus,camera:frameFor(plan,input)};
+  }
   tryWidth(plan,input);
   const camera=frameFor(plan,input);
   return {target,width,time,coast,quality,focus,camera};

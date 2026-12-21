@@ -64,7 +64,9 @@ function instructions({scan,checks,film,geometry,quality,light,stage},version,li
       'Open native/Inspect.html in a browser to find a part, its file, material slots and linked collision. Start from a copy of the entire folder.',
       'Open native/Stage.blend for the shot. Keep Ground.blend, Architecture.blend and Props.blend beside it. Edit one department in its file, save and reopen Stage. Each artist has a reference camera and sun. The assembled shot uses the Stage camera and sun.',
       'Blender uses metres with X east, Y north and Z up. Keep the world origin, layer names and object names. Use a single-user material to isolate a change. Check the same frame in both lights and walk the clearance again.',
-      'The part list, GLBs, gameplay and portable plan describe the original export. Blender edits only update the linked scene.',
+      'To compare one furnishing in Studio, use Object Mode in Props.blend. Keep the name and scale. Use G then Shift+Z to move along the floor or R then Z to turn. Select only that prop. Export glTF 2.0 as GLB with Selected Objects, Custom Properties and +Y Up. Leave animations off.',
+      'In the same saved layout open Linked set → Bring back a prop. Review the move before keeping it. GameBrain reads the position and turn. Geometry, materials and the GLB stay on the device.',
+      'The part list, GLBs, gameplay and portable plan describe the original export. Re-export the plan after keeping a placement.',
       ''
     ]:[]),
     ...(stage?stageInstructions(stage,film):[]),

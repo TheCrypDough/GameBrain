@@ -78,6 +78,9 @@ for layer in ["Ground", "Architecture", "Props"]:
 
 target = department.objects["bench-1"]
 target.location.x += .15
+target.location.y += .1
+target.rotation_mode = "XYZ"
+target.rotation_euler.z = math.radians(15)
 slot = target.material_slots["oak"]
 slot.material = slot.material.copy()
 slot.material.name = "Paint test"
@@ -92,7 +95,8 @@ bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(Path("Props.blend").resolve()), compress=False, relative_remap=False)
 changed = load("Stage")
 poses(changed, frames)
-delta = Vector((.15, 0, 0))
+delta = Vector((.15, .1, 0))
+assert abs(changed.objects["bench-1"].rotation_euler.z - math.radians(15)) < .00001
 assert (pivot(changed.objects["bench-1"]) - where - delta).length < .00001
 assert (pivot(changed.objects[proxy]) - solid - delta).length < .00001
 assert "Paint test" in detail(changed.objects["bench-1"])

@@ -130,6 +130,14 @@ def write_set(target, stage, kit):
     geometry = bpy.data.collections["Geometry"]
     collision = bpy.data.collections["Collision"]
     visible = {o.name: o for o in geometry.objects}
+    # The tag binds the anonymized prop to the exported revision. It carries
+    # no original object identifier, project ID, path or project title.
+    tags = json.loads(target.with_name("prop-tags.json").read_text(encoding="utf8"))
+    if set(tags) != {p["id"] for p in kit["plan"]["props"]}:
+        raise ValueError("Incomplete prop tags")
+    for key, value in tags.items():
+        visible[key]["gamebrain_set"] = value
+        visible[key]["gamebrain_part"] = key
     walls = {p["id"]: w["id"] for w in kit["plan"]["walls"] for p in w["openings"]}
     bpy.context.view_layer.update()
     for obj in list(geometry.objects):

@@ -28,7 +28,7 @@ let previous=0,scheduled=false,dirty=false,saving=false;
 const past=[],future=[];
 const photoLayer=plate($,path,refresh);
 const showMovie=screenings($,path,enterTake,pause);
-const kit=delivery($,path,savePlan,()=>({plan,frames,saved,dirty,saving}),showMovie,v=>replace(v,'Opened an earlier plan. Undo to return to the latest layout.'));
+const kit=delivery($,path,savePlan,()=>({plan,frames,saved,dirty,saving}),showMovie,v=>replace(v,'Opened an earlier plan. Undo to return to the latest layout.'),propose);
 const note=s=>{$('message').textContent=s;};
 const angles=photoCheck($,{
   path,save:savePlan,pause,refresh,warn:note,restore:v=>replace(v,''),
@@ -523,15 +523,18 @@ function revisions(items){
 }
 async function propose(values){
   const local=plan;
-  const job={...values,camera:{...actor},coast:$('coast').value==='sea',time:$('sun').value,quality:$('quality').value};
+  if(values.fromBlender&&(dirty||!saved))throw new Error('Reopen the layout used to export the set.');
+  const job={...values,coast:$('coast').value==='sea',time:$('sun').value,quality:$('quality').value};
+  if(values.focus==='walk')job.camera={...actor};
   if(saving)throw new Error('Let the current save finish.');
   if((!saved||dirty)&&!await savePlan())throw new Error('Save your latest plan first.');
   if(local!==plan||dirty||!saved)throw new Error('The layout changed. Select your object again.');
+  const submitted=saved.id;
   const res=await fetch(path+'/change',{method:'POST',body:new URLSearchParams({source:saved.id,job:JSON.stringify(job)})});
   if(!res.headers.get('content-type')?.includes('application/json'))throw new Error('Check your sign-in and try again.');
   const data=await res.json();
-  if(!res.ok)throw new Error(data.error||'Check the width.');
-  if(local!==plan||dirty)throw new Error('The plan changed. Reopen the earlier proposal from Compare one change.');
+  if(!res.ok)throw new Error(data.error||'Check this change.');
+  if(local!==plan||dirty||submitted!==saved.id)throw new Error('The plan changed. Reopen the earlier proposal from Compare one change.');
   location.assign(data.url);
 }
 $('save').onclick=savePlan;

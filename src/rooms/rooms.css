@@ -104,6 +104,14 @@
 .rm .rm-history a {padding:.56rem 0;}
 .rm [data-tests] summary {color:var(--gold);}
 .rm .rm-kit,.rm [data-model-terms] {display:grid;gap:.75rem;}
+.rm [data-prop-return] {display:grid;gap:.72rem;border-left:2px solid var(--rim);padding-left:.8rem}
+.rm [data-prop-return] input {display:block;width:100%;margin-top:.3rem}
+.rm .rm-choose-prop {position:relative;display:grid;place-items:center;align-content:center;min-height:44px;background:#20383f;border:1px solid var(--rim);border-radius:.48rem;overflow:hidden}
+.rm .rm-choose-prop:focus-within {outline:2px solid var(--gold);outline-offset:2px}
+.rm .rm-choose-prop span {color:var(--text);font-weight:600}
+.rm .rm-choose-prop:has(:disabled) {opacity:.6}
+.rm .rm-choose-prop input[type=file] {position:absolute;inset:0;margin:0;opacity:0;cursor:pointer;height:100%}
+.rm [data-prop-result] {display:block;color:var(--mint)}
 .rm .rm-kit label.rm-inline {display:grid;grid-template-columns:auto 1fr;align-items:start;gap:.5rem;}
 .rm [data-model-terms] {margin-top:.75rem;}
 .rm [data-kit-look],.rm [data-engine] summary {color:var(--mint);}
