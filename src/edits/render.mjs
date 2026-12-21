@@ -8,7 +8,7 @@ import { maxLibraryFileBytes } from '../library-files.mjs';
 import { StudioError } from '../studio-fields.mjs';
 import { inspectShots } from '../shot-review/scan.mjs';
 import {previewRange} from './pauses.mjs';
-import {labelWindows,position,screens as sizes} from './labels.mjs';
+import {labelWindows,position,presenterBox,screens as sizes} from './labels.mjs';
 import {channelWindow} from './channels.mjs';
 import { rates,speechWords } from './timeline.mjs';
 
@@ -46,8 +46,9 @@ function graph(edit,sources,plates) {
     g.push(input('screen','v')+normalize+`,trim=start_frame=${Math.max(0,p.screenOffset)}:end_frame=${to+p.screenOffset},setpts=PTS-STARTPTS+${Math.max(0,-p.screenOffset)}[alt]`);
     g.push(`[base][alt]overlay=eof_action=pass:repeatlast=0:enable='${use}'[full]`);
     if(inset){
-      g.push(`[small]scale=${2*Math.floor(w/6)}:${2*Math.floor(h/6)}[corner]`);
-      g.push(`[full][corner]overlay=x=W-w-24:y=H-h-24:enable='${expression(clips,c=>c.source==='pip',clock)}'[pip]`);
+      const box=presenterBox(format);
+      g.push(`[small]scale=${box.width}:${box.height}[corner]`);
+      g.push(`[full][corner]overlay=x=${box.x}:y=${box.y}:enable='${expression(clips,c=>c.source==='pip',clock)}'[pip]`);
     }
   }
   const picture=inset?'pip':withScreen?'full':'base';

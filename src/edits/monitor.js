@@ -1,3 +1,4 @@
+import {presenterBox} from './labels.mjs';
 import { clipAt,clockAt,sourceAt } from './timeline.mjs';
 
 const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
@@ -181,8 +182,8 @@ export function createMonitor(form,pins,{note,focusWord,duration,moved}){
     }
     if(!fit(layer==='main'?main:tracks.screen,0,0,w,h))return false;
     if(layer!=='pip')return true;
-    const a=Math.floor(w/6),b=Math.floor(h/6);
-    return fit(main,w-a-12,h-b-12,a,b);
+    const inset=presenterBox(view.dataset.format);
+    return fit(main,inset.x/2,inset.y/2,inset.width/2,inset.height/2);
   }
   for(const node of [main,tracks.screen])node.addEventListener('seeked',()=>{
     if(timer===null)moved(frame,!edit||!clipAt(edit,frame)||raw.checked);

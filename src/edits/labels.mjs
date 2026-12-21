@@ -1,6 +1,11 @@
 // On-screen labels are timed to the original recording. The monitor,
 // revision comparison and local encoder use the same retained frames.
 export const screens={landscape:[1280,720],portrait:[720,1280]};
+export function presenterBox(format){
+  const [w,h]=screens[format];
+  const width=2*Math.floor(w/6),height=2*Math.floor(h/6);
+  return {x:w-width-24,y:h-height-24,width,height};
+}
 export const corners={'lower-left':'Lower left','middle-left':'Middle left','upper-left':'Upper left','upper-right':'Upper right','middle-right':'Middle right','lower-right':'Lower right'};
 export const looks={editorial:'Editorial',signal:'Signal'};
 export const entries={still:'Still',slide:'Slide in'};

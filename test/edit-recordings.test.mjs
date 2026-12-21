@@ -1264,3 +1264,40 @@ test('a title started before the first recording can be placed once the picture 
     assert.ok(await by('[name=main]').isEnabled());
     assert.deepEqual(errors,[]);
   });
+
+test('the placement sample shows the full rendered presenter inset when judging a label over a game',
+  {skip:!browserPath||!ffmpeg,timeout:47000},async t=>{
+    const ctx=await serverFor(t,await sources(t));
+    const {main,screen,home,edits,film,origin}=ctx;
+    const {ui,by,errors}=await openBrowser(t,ctx);
+    if(!await ui.evaluate(()=>!!document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"')))
+      return t.skip('No H.264 preview');
+    const saved=edits.save(film,pausePlan(main,{screen,ranges:[change('pip',0,48)]}));
+    await ui.goto(origin+home+'/'+saved.id);
+    await ui.waitForFunction(()=>['main','screen'].every(k=>document.querySelector('[data-media='+k+']').readyState>=2));
+    await by('[data-labels] summary').click();
+    await by('[data-label-name]').fill('Rescue');
+    const c=by('[data-label-sample] canvas');
+    await c.waitFor();
+    const colors=await c.evaluate(node=>{
+      const pixel=(x,y)=>[...node.getContext('2d').getImageData(x,y,1,1).data].slice(0,3);
+      // In a 640 × 360 sample the inset starts at (415,228), 213 × 120.
+      return [pixel(408,240),pixel(432,245),pixel(618,339),pixel(635,355)];
+    });
+    assert.deepEqual(colors.map(c=>c.indexOf(Math.max(...c))),[2,0,0,2]);
+    await by('[name=format]').selectOption('portrait');
+    await ui.waitForFunction(()=>{
+      const canvas=document.querySelector('[data-label-sample] canvas');
+      return canvas.width===360&&canvas.getContext('2d').getImageData(245,519,1,1).data[0]>215;
+    });
+    const printer=withLettering(ctx);
+    for(const [format,w,h,x,y] of [['landscape',640,360,432,245],['portrait',360,640,245,519]]){
+      const label=lowerThird(0,24,{name:'Rescue',detail:'',entry:'still'});
+      const edit=edits.save(film,{...saved.edit.plan,labels:[label],format,id:randomUUID(),to:24});
+      await printer.render({projectId:film,edits,id:edit.id,stamp:edit.stamp,check(){}});
+      const movie=join(ctx.root,edits.open(film,edit.id).output.id);
+      const pixels=await ff(['-i',movie,'-vf','scale='+w+':'+h,'-frames:v','1','-an','-pix_fmt','rgb24','-f','rawvideo','-']);
+      assert.ok(pixels[(w*y+x)*3]>215,format+' presenter');
+    }
+    assert.deepEqual(errors,[]);
+  });
