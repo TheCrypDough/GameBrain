@@ -51,11 +51,14 @@ export function radiusLimit(data,order,{eye,forward:f,right:r,up:u},width,height
     const k=focal/d;
     const rx=(r[0]-a*f[0])*k,ry=(r[1]-a*f[1])*k,rz=(r[2]-a*f[2])*k;
     const ux=(u[0]-b*f[0])*k,uy=(u[1]-b*f[1])*k,uz=(u[2]-b*f[2])*k;
-    let xx=.23,xy=0,yy=.23;
+    let xx=.23,yy=.23,l0=0,l1=0,m0=0,m1=0,minor=0;
     for(let j=p+4;j<=p+12;j+=4){
       const l=rx*data[j]+ry*data[j+1]+rz*data[j+2];
       const m=ux*data[j]+uy*data[j+1]+uz*data[j+2];
-      xx+=l*l;yy+=m*m;xy+=l*m;
+      xx+=l*l;yy+=m*m;
+      if(j===p+4){l0=l;m0=m;}
+      else if(j===p+8){l1=l;m1=m;}
+      else minor=(l0*m1-l1*m0)**2+(l1*m-l*m1)**2+(l*m0-l0*m)**2;
     }
     // Each screen axis is bounded by the projected standard deviation
     // times three sqrt(2). Clip that rectangle to the image edges.
@@ -64,7 +67,12 @@ export function radiusLimit(data,order,{eye,forward:f,right:r,up:u},width,height
     const sh=Math.min(height*.5,Y+py)-Math.max(-height*.5,Y-py);
     if(sw<=0||sh<=0)continue;
     // A six-sigma quad has area 36 times the square root of det(C).
-    const area=Math.min(36*Math.sqrt(Math.max(.23*.23,xx*yy-xy*xy)),sw*sh);
+    // The projected row cross product plus the diagonal regularizer
+    // avoids the cancellation of xx*yy - xy² on thin diagonal splats.
+    // If the smaller eigenvalue is below reliable shader precision,
+    // charge the enclosing box even when the input looks needle-thin.
+    const det=minor+.23*(xx+yy-.23);
+    const area=det<.00001*(xx+yy)**2?sw*sh:Math.min(36*Math.sqrt(det),sw*sh);
     const bin=Number.isFinite(area)?Math.max(0,Math.min(191,Math.ceil(Math.log2(area)*5))):191;
     bins[bin]++;active++;
   }

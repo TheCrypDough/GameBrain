@@ -93,6 +93,8 @@ test('a few broad surfaces keep their support in a detailed capture without givi
   assert.ok(limit()>=146);
   for(let i=0;i<count;i++){values[i*16+4]=19;values[i*16+9]=19;}
   assert.ok(4*limit()**2*count<=720*480*230);
+  for(let i=0;i<count;i++)values.set([0,0,-2,.9,707106.75,707106.75,0,1,-.0007071068,.0007071068,0,1,0,0,.001,1],i*16);
+  assert.ok(4*limit()**2*count<=720*480*230,'a long diagonal cannot escape the cap by cancellation');
   for(let i=1;i<count;i++)values[i*16]=1200;
   assert.ok(limit()>=146);
   assert.ok(Number.isFinite(radiusLimit(values,new Uint32Array(),pose,720,480,465)));
