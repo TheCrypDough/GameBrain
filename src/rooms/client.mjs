@@ -611,5 +611,12 @@ connectSpaces($,{
 new ResizeObserver(refresh).observe($('view'));
 window.addEventListener('pagehide',e=>{if(!e.persisted){photoLayer.clean();resetWorld();}});
 revisions(history);
+const firstShot=practice&&!version&&location.hash==='#tide-room';
+if(firstShot){
+  mode='film';frame=37;index=frames[frame].leg;
+  $('sun').value='sunset';
+  $('view').after($('message'));
+}
 update();
+if(firstShot)note('See the bench in the left window? Press Play, then Walk from here to reach the brass sun.');
 kit.reopen?.();

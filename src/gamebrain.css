@@ -2170,6 +2170,7 @@ textarea { resize: vertical; }
 .tour-choices h2 { font-size:clamp(1.3rem,2vw,1.6rem); margin:7px 0; }
 .tour-choices p { margin:0 0 18px; color:var(--muted); }
 .tour-choices .quiet { display:inline-flex; align-items:center; min-height:44px; margin-top:auto; }
+.tour-choices .quiet + .quiet { margin-top:8px; }
 .tour-info { max-width:none; padding:16px 0 20px; font-size:.92rem; color:var(--muted); border-bottom:1px solid var(--rule); }
 .tour-intro + .studio-home { padding-top:12px; }
 @media(max-width:760px) {

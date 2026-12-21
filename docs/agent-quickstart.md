@@ -31,6 +31,17 @@ npm run tour
 
 Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media` instead for the four-shot editing exercise. A working H.264 encoder is required for extraction. If the tools are missing, the tour opens the sprite exercise. The regular game and playable film work without these media tools. Use a WebGL 2 browser with hardware acceleration.
 
+**To try a 3D set**, choose **Walk The Tide Room**. You can play it, plan an edit with your crew or export a Godot project without another editor. For the linked Blender files, use one of these optional launch commands. Run one tour at a time.
+
+| On this computer | Start from the repository folder |
+| --- | --- |
+| Blender on PATH | `npm run tour -- --blender` |
+| Blender and media tools on PATH | `npm run tour -- --media --blender` |
+| PowerShell with Blender in its standard 5.3 folder | `npm.cmd run tour -- "--blender=$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe"` |
+| A Blender binary elsewhere | `npm run tour -- "--blender=/absolute/path/to/blender"` |
+
+Choose a local executable you trust. The tour checks its version on startup, then enables Blender only for **Layout & walk** exports. If the check fails, the tour still opens. It ignores inherited Studio settings. You decide whether to download a set. Stopping and restarting the tour in the same checkout keeps your examples.
+
 For a movie file from **The night signal**, use media mode with a local Chromium browser and H.264 and AAC encoders. Save a proposal and review the two outcomes. After you approve the take, **Render film to Library** makes a 720p MP4 on the Studio host. Try **Reaction** and **Payoff** under the movie, then take the four shots to the storyboard. [Film render requirements and controls](first-release.md#render-the-film).
 
 For a short ad, choose [**Make a launch clip**](first-release.md#make-a-launch-clip). Check the three numbered shots on a phone. Try the score, then change just the number in a separate revision. The sample brand is fictional. An approved render saves the MP4 and reusable silent shots in the private Library.
@@ -53,7 +64,7 @@ Open the address printed by Studio on this computer. Choose **Studio** and enter
 | **Photo to 3D** | With the host's permission, [set up photo depth](first-release.md#make-a-splat-from-one-photograph), then open **Splat camera → Make from a photo**. | Bring in a cleared photo, compare the depth map and check an edge during the eight-second move. Keep the Gaussian PLY and list what another angle must show. |
 | **The Orrery** | Open [Splat camera](first-release.md#splat-camera) in a project's Content Studio. Preview the 12-second move. Look for the moon passing across the sun. | Save a pass, pin a note on frame 127 and change the camera in a copy. Which version keeps the clearest silhouette? Approve the picture and [listen to the camera walk](first-release.md#listen-to-the-camera-walk). |
 | **Build a place** | Use [Build a place](first-release.md#build-a-place) to enter a position locally. With permission, scout in Earth or Street View and search independently licensed photos by location or subject. | Collect the street view you own, both sides of an entrance and a room. Identify missing measurements and keep their sources private. |
-| **The Tide Room** | In [Layout and walk](first-release.md#layout-and-walk), walk indoors and switch to Film. Stop at mark 3, compare the blockout with the furnished shot, then take control. Try [a 20% wider door](first-release.md#compare-one-width-change), prepare a crew question and show the original, changed and restored revisions. |
+| **The Tide Room** | Choose **Walk The Tide Room**. Look through the left window at frame 38. Play the shot and choose **Walk from here**. Compare both doors at standing height. | In [Layout & walk](first-release.md#layout-and-walk) try [a 20% wider door](first-release.md#compare-one-width-change). Ask the crew and compare the original, changed and restored revisions. |
 | **Lantern court** | [Match the front door](first-release.md#connect-two-spaces) of The Tide Room to the practice court. Cross from court to reading room in Film, take control before the entrance and walk the last few metres. Undo or save the new version. |
 | **Step into a saved movie** | In The Tide Room or Lantern court choose **Film → Make a movie** in media mode. Include footsteps, render and stop just inside the door. | [Open the same frame](first-release.md#film-a-walk-and-review-one-frame) and walk the rest. Draft a question for the handoff crew. Keep the MP4 and credits together. |
 | **Build the set together** | Choose [Linked set · Blender](first-release.md#build-a-linked-blender-set) in The Tide Room. Draft a question for the four specialists. With Blender configured, open the downloaded `native/Inspect.html` and find bench-1 in the shot. | Move one bench in a copy of Props.blend, check the wire shape and reopen Stage.blend. The game still uses the original plan. |

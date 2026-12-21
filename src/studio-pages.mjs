@@ -862,7 +862,7 @@ function studioPageNav(overview, view, hasNext, label) {
     <span>Page ${page}</span>${hasNext ? `<a href="${e(studioHomeUrl(overview, view, page + 1))}">Next page</a>` : ''}</nav>` : '';
 }
 
-function tourIntro(media) {
+function tourIntro({media, blender}) {
   return `<section class="tour-intro" aria-labelledby="tour-title">
     <div class="tour-lead">
       <div><p class="tour-kicker">GAMEBRAIN &nbsp; / &nbsp; FIRST SESSION</p>
@@ -893,7 +893,8 @@ function tourIntro(media) {
       <form action="/studio/tour/tram" method="post">
         <span class="tour-kicker">PRODUCTION &nbsp; / &nbsp; AGENTS</span>
         <h2>Meet your crew</h2>
-        <p>Find a lead and a specialist. What would you ask each one to change in a scene you just tried?</p>
+        <p>Direct a camera move, then walk through the same set. Ask the crew about one change.${blender?' Blender layout export is on.':''}</p>
+        <button class="quiet" formaction="/studio/tour/tide">Walk The Tide Room</button>
         <a class="quiet" href="#organization">Explore departments</a>
         <button class="quiet">Test two characters</button>
       </form>
@@ -959,7 +960,7 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
   const attentionPanel = studioWorkPanel(attention, overview, 'attention', 'Needs attention', 'No items need attention on this page.');
   const activePanel = studioWorkPanel(active, overview, 'active', 'Active deliveries', 'No active deliveries on this page.');
   return layout('Studio', `
-    ${tour && start ? tourIntro(tour.media) : ''}
+    ${tour && start ? tourIntro(tour) : ''}
     <div class="hero studio-home">${tour && start ? '<h2>Start your own project</h2>' : '<h1>Studio</h1>'}
       ${start ? `<form class="idea-start" method="post" action="/studio/idea/explore">
         <input type="hidden" name="requestId" value="${randomUUID()}">
