@@ -28,3 +28,16 @@
   .sv .rc-toggle button {font-size:.88rem;padding:.37rem .55rem;}
   .sv [data-image] {width:100%;}
 }
+.sv .sv-setup {display:grid;gap:1rem;min-inline-size:0;margin:0;padding:0;border:0}
+.sv[data-distance] [data-verdict] {scroll-margin-top:1rem}
+.sv[data-distance] [data-verdict] strong{display:block;font-size:1.13rem}
+.sv[data-distance] [data-steps][hidden],.sv[data-distance] [data-marker][hidden],.sv[data-distance] [data-recorded][hidden]{display:none}
+.sv.sv-cameras [data-clear]{display:none}
+.sv.sv-cameras [data-image]{cursor:default}
+.sv.sv-cameras [data-image].sv-magnified{cursor:move}
+.sv.sv-cameras .sv-strip{grid-template-columns:minmax(0,1fr) auto}
+.sv[data-distance] [data-point],.sv[data-distance] [data-role]{flex:1}
+.sv[data-distance] [data-lengths],.sv[data-distance] [data-outcome]{font-variant-numeric:tabular-nums}
+.sv[data-distance] .rc-duo>*{min-width:0}
+.sv[data-distance] label input,.sv[data-distance] label select{width:100%;min-width:0}
+.sv[data-distance] [data-help]{font-size:.91rem}

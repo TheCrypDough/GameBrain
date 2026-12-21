@@ -1,10 +1,11 @@
 import { StudioError } from '../studio-fields.mjs';
+import { distancePage,saveDistance } from '../survey/span-route.mjs';
 import { openFloor,saveFloor } from '../survey/route.mjs';
 import { upload } from '../places/files.mjs';
 import { ReconstructionError,setupHelp } from './worker.mjs';
 
 const uid='[a-f0-9-]{36}';
-export const reconstructionRoute=new RegExp(`^/studio/projects/(${uid})/places/(${uid})/reconstruct(?:/(upload|check|${uid})(?:/(train|cameras[.]json|floor|basis[.]json))?)?$`);
+export const reconstructionRoute=new RegExp(`^/studio/projects/(${uid})/places/(${uid})/reconstruct(?:/(upload|check|${uid})(?:/(train|cameras[.]json|floor|basis[.]json|measure))?)?$`);
 const wrong=()=>new StudioError('Choose a reconstruction action.',405);
 const unavailable=()=>new StudioError('The private photo could not be read. Reopen the set and check the Library.',409);
 
@@ -77,6 +78,7 @@ export async function serveReconstruction([,p,id,key,op],tools){
   if(request.method==='POST'){
     try{
       if(!libraryFiles)throw new StudioError('Enable private Library storage on this host.',409);
+      if(capture&&op==='measure')return await saveDistance(tools,p,id,capture,json);
       if(capture&&op==='floor')return await saveFloor(tools,p,id,base,capture,json);
       if(key==='upload'&&!op){
         const saved=await upload(tools,p,id,true);
@@ -93,6 +95,7 @@ export async function serveReconstruction([,p,id,key,op],tools){
   }
   if(request.method!=='GET'||key&&!capture||op==='train')throw wrong();
   const record=capture?book.get(p,id,capture):null;
+  if(record&&op==='measure')return distancePage(tools,p,id,base,site,capture);
   if(record&&(op==='floor'||op==='basis.json'))return openFloor(tools,p,id,base,site,record,json,op);
   if(op==='cameras.json'&&record){
     const {report,options,sources,view,pin,kind,training}=record;
@@ -111,6 +114,7 @@ export async function serveReconstruction([,p,id,key,op],tools){
   const source=record?.pinned?store.captures.source(p,capture):null;
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; img-src 'self'; connect-src 'self'; style-src-attr 'none'");
-  return page(response,render({project,site,base,path,record,previous,pictures,source,history:book.list(p,id),
+  return page(response,render({project,site,base,path,record,previous,pictures,source,
+    checks:record?store.spans.history(p,id,capture):[],history:book.list(p,id),
     ready:!!tools.reconstructionWorker,storage:!!libraryFiles}));
 }

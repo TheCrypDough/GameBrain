@@ -749,3 +749,7 @@ A private movie made from one saved layout’s camera marks at 24 frames per sec
 **Photo coverage check**
 
 A private estimate of camera overlap along a saved location shot and in the opposite direction at standing height. Each sampled area uses only the registered cameras from its own model. The crew can review counts and frame numbers without receiving images or positions. A private shot list includes layout coordinates. The check does not certify picture quality, scale or real-world access.
+
+**Distance check**
+
+An independent length compared with the original camera solution. The reference supplies scale. The second measurement tests one span. Either can use camera positions or two points triangulated from the original views. If a measured baseline was supplied to the solver it remains the reference. A private version binds the chosen inputs and tolerance to the exact solve. It changes neither the camera solution nor a trained splat.

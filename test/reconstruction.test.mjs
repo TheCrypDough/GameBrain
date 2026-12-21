@@ -435,6 +435,22 @@ test('real host • solve a fresh set from the practice room and recover the mea
   for(const {index,center} of report.poses)
     assert.ok(Math.abs(distance(first,center)-distance(position(0),position(index)))<.15);
   assert.ok(view.plan);
+  const source=app.book.get(app.p,app.place,page.url().split('/').at(-1));
+  const {lampCheck}=await import('../src/survey/lesson.mjs');
+  assert.equal(lampCheck({...source,sources:source.sources.toReversed()},source.sources),null);
+  await by('check-span').tap();
+  const check=k=>page.locator('[data-distance] [data-'+k+']');
+  await check('try').tap();
+  assert.ok(await check('steps').isHidden());
+  assert.match(await check('outcome').innerText(),/Within 5%/);
+  await check('save').tap();
+  await check('recorded').waitFor();await fit();
+  const [measured]=app.store.spans.history(app.p,app.place,source.capture);
+  assert.equal(measured.value.reference,null);
+  assert.ok(Math.abs(measured.stats.estimate-6.4)<.25);
+  await page.getByRole('link',{name:'Back to camera check'}).click();
+  await by('report').waitFor();
+  assert.match(await by('span-report').innerText(),/Last check · v1/);
   if(native==='gpu'){
     await by('train').locator('[name=cleared]').check();
     await by('start').tap();
@@ -1101,4 +1117,141 @@ test('leaving a pending photo check keeps the chosen mode and viewpoint',
   assert.ok(await q('look-behind').isVisible());
   assert.ok(await q('angle-panel').isHidden());
   await fit();assert.deepEqual(faults,[]);
+});
+
+test('distance checks are verified locally, pinned to the original solve, recoverable and read from trained variants',
+ async t=>{
+  const app=await trainedFixture(t);
+  const {p,film,book,place,record,store,cookie,request,send,trained,path,home,dir}=app;
+  const source=book.get(p,place,record.parent);
+  const view=path+'/'+source.capture,route=view+'/measure';
+  const example={tolerance:5,reference:{kind:'cameras',indices:[0,5],actual:5},
+    sample:{kind:'cameras',indices:[1,4],actual:3.2}};
+  const post=value=>({digest:source.digest,measurement:JSON.stringify(value)});
+  const fields=post(example);
+  assert.equal((await send(route,fields)).status,401);
+  assert.equal((await send(route,fields,cookie,'https://invalid.example')).status,403);
+  assert.equal((await request(route.replace(p,film),fields)).status,404);
+  assert.equal((await request(route,{...fields,pass:'yes'})).status,400);
+  assert.equal((await request(route,{...fields,digest:record.digest})).status,409);
+  assert.equal((await request(trained+'/measure',fields)).status,409);
+  assert.equal((await request(route,post({...example,reference:example.sample}))).status,400);
+  assert.equal((await request(route,post({...example,tolerance:-1}))).status,400);
+  assert.equal((await request(route,{...fields,measurement:'null'})).status,400);
+  assert.equal(store.spans.history(p,place,record.capture).length,0);
+  const response=await request(route,fields);
+  assert.equal(response.status,200,response.ok?'':await response.text());
+  const result=await response.json();
+  assert.equal(result.version,1);
+  assert.deepEqual((await (await request(route,post({...example,pass:true,actual:0}))).json()),result);
+  const one=store.spans.open(p,result.id);
+  assert.equal(one.stats.pass,false);assert.equal(one.stats.estimate,3);
+  assert.ok(Math.abs(one.stats.percent-6.25)<1e-7);
+  const two=await (await request(route,post({...example,tolerance:7}))).json();
+  assert.equal(two.version,2);assert.equal(store.spans.open(p,two.id).stats.pass,true);
+  assert.equal(store.spans.open(p,result.id).stats.pass,false);
+  assert.throws(()=>store.spans.open(film,result.id));
+  assert.throws(()=>store.spans.open(p,result.id,record.capture));
+  const saved=route+'?check='+result.id;
+  assert.match(await (await request(saved)).text(),/Saved check v1/);
+  assert.match(await (await request(trained)).text(),/Last check · v2/);
+  assert.equal((await request(route+'?check=missing')).status,404);
+  assert.equal((await request(saved.replace(p,film))).status,404);
+  assert.equal(book.get(p,place,source.capture).digest,source.digest);
+  assert.equal(store.missions.list(p,5).length,0);
+  const backup=join(dir,'measure-backup'),dest=join(dir,'measure-result');
+  await backupStudio(home,backup);await restoreStudioBackup(backup,dest);
+  const file=join(dest,'studio.sqlite');
+  const fresh=openStudio(file);
+  try{assert.deepEqual(fresh.spans.open(p,result.id),one);}
+  finally{fresh.close();}
+  const db=new DatabaseSync(file);
+  db.prepare('UPDATE camera_distance_check SET evidence=? WHERE id=?').run('null',result.id);
+  db.close();
+  const replaced=openStudio(file);
+  try{assert.throws(()=>replaced.spans.open(p,result.id),e=>e.status===409);}
+  finally{replaced.close();}
+  store.library.unpin(p,source.sources[4].version);
+  assert.equal((await request(route,fields)).status,409);
+  assert.equal((await request(saved)).status,200);
+  assert.deepEqual(store.spans.open(p,result.id),one);
+});
+
+test('phone distance check triangulates two features, shows a prediction and reopens its own crew draft',
+ {skip:!chrome,timeout:60000},async t=>{
+  const app=await trainedFixture(t);
+  const {page,fit,faults}=await display(t,app);
+  const {store,p,trained,path,origin,record,place,book}=app;
+  const source=book.get(p,place,record.parent);
+  const q=k=>page.locator('[data-distance] [data-'+k+']');
+  await page.goto(origin+trained);
+  await page.locator('[data-check-span]').tap();await q('metre').waitFor();await fit();
+  await q('kind').selectOption('cameras');
+  await q('camera').nth(0).selectOption('1');
+  await q('camera').nth(1).selectOption('4');
+  await q('metre').fill('3');
+  assert.equal(await q('kind').inputValue(),'cameras');
+  assert.equal(await q('next').isEnabled(),true,JSON.stringify([await q('match').innerText(),await q('help').innerText(),...faults]));
+  await q('next').tap();
+  assert.equal(await q('kind').inputValue(),'detail');
+  await q('metre').fill('2.25');
+  await q('camera').nth(0).selectOption('0');
+  await q('camera').nth(1).selectOption('3');
+  const {project}=await import('../src/survey/frame.mjs');
+  for(const [j,x] of [-1,1].entries()){
+    await q('point').nth(j).tap();
+    for(const [side,i] of [0,3].entries()){
+      const image=q('image').nth(side);
+      await page.waitForFunction(index=>!document.querySelectorAll('[data-pane] [data-zoom]')[index].disabled,side);
+      const {u,v}=project(source.report,[x,.4,-5],i);
+      const box=await image.boundingBox();
+      await image.tap({position:{x:u*box.width,y:v*box.height}});
+    }
+  }
+  await page.waitForFunction(()=>!document.querySelector('[data-distance] [data-save]').disabled);
+  assert.match(await q('outcome').innerText(),/Outside/);
+  await q('camera').nth(0).selectOption('1');
+  await q('return').tap();
+  assert.equal(await q('camera').nth(0).inputValue(),'0');
+  await q('image').nth(0).focus();
+  await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowLeft');
+  await q('save').tap();
+  const where=path+'/'+source.capture+'/measure';
+  await page.waitForURL('**/measure?check=*');await q('recorded').waitFor();await fit();
+  const id=new URL(page.url()).searchParams.get('check');
+  const saved=store.spans.open(p,id);
+  assert.ok(Math.abs(saved.stats.estimate-2)<.08);
+  assert.equal(saved.stats.pass,false);
+  assert.equal(saved.value.sample.kind,'detail');
+  await q('ask').tap();
+  const draft=page.locator('[data-reference-crew]');
+  assert.match(await draft.getAttribute('data-reference-crew'),/^geospatial-mapping-specialist,/);
+  const question=await draft.getAttribute('data-question');
+  assert.match(question,/outside/);
+  for(const v of [id,place,record.capture,'The lobby','Doorway','2.25','Camera 1','"center"',origin])
+    assert.equal(question.includes(v),false);
+  assert.equal(store.missions.list(p,5).length,0);
+  await page.locator('a[href="'+where+'?check='+id+'"]').first().click();await q('ask').waitFor();
+  await q('tolerance').fill('30');await q('recorded').waitFor({state:'hidden'});
+  assert.match(await q('outcome').textContent(),/Within/);
+  await q('save').tap();
+  await page.waitForFunction(old=>new URL(location.href).searchParams.get('check')!==old,id);
+  assert.equal(store.spans.history(p,place,source.capture).length,2);
+  assert.equal(store.spans.open(p,id).stats.pass,false);
+  assert.deepEqual(faults,[]);
+});
+
+test('schema 149 upgrades to distance checks without changing a camera solve',async t=>{
+  const {p,record,place,home,dir}=await trainedFixture(t);
+  const backup=join(dir,'scale-old'),dest=join(dir,'scale-upgrade');
+  await backupStudio(home,backup);await restoreStudioBackup(backup,dest);
+  const file=join(dest,'studio.sqlite'),db=new DatabaseSync(file);
+  db.exec('DROP TABLE camera_distance_check; PRAGMA user_version=149;');db.close();
+  for(let i=0;i<2;i++){
+    const studio=openStudio(file);
+    try{
+      assert.deepEqual(studio.library.places.reconstruction.get(p,place,record.capture),record);
+      assert.deepEqual(studio.spans.history(p,place,record.capture),[]);
+    }finally{studio.close();}
+  }
 });

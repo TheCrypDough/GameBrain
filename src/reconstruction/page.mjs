@@ -1,4 +1,5 @@
 import { presets } from './worker.mjs';
+import { distanceLink } from '../survey/span-page.mjs';
 import { types } from '../places/location.mjs';
 
 const link=v=>'/studio/library/assets/'+v.asset_id+'/versions/'+(v.version??v.id);
@@ -118,6 +119,7 @@ function details(view,e){
       </div>
     </div>
     ${!source?`<p><a href="/studio/library/assets/${pin.asset_id}#version-${capture}">Pin the model again</a> to compare views.</p>`:''}
+    ${distanceLink(path,r,view.checks??[])}
     ${!training?`<div class="rc-more"><h3>Train a Gaussian splat</h3>
       <p>Use the matched cameras and photos on the Studio GPU. Draft is quickest. Fine detail spends more time resolving small features. View-dependent color trains for longer and uses more graphics memory to capture changes across angles. Reflections and unseen areas can still break up.</p>
       ${siblings.map(s=>`<a href="${path}/${s.capture}">Open saved ${grade(s.kind).toLowerCase()} →</a>`).join(' ')}
