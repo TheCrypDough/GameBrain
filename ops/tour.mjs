@@ -5,11 +5,9 @@ import { lstat,mkdir,realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { checkBlender,tourOptions } from './tour-tools.mjs';
 
-const options=process.argv.slice(2);
-if(options.length>1||options.length===1&&options[0]!=='--media'){
-  throw new Error('Start with npm run tour or npm run tour -- --media.');
-}
+const {media,blender}=tourOptions(process.argv.slice(2));
 const root=await realpath(fileURLToPath(new URL('..',import.meta.url)));
 const directory=join(root,'.gamebrain-tour');
 await mkdir(directory,{recursive:true,mode:0o700});
@@ -21,7 +19,7 @@ for(const name of Object.keys(process.env)){
 }
 Object.assign(process.env,{GAMEBRAIN_DATA_DIR:directory,GAMEBRAIN_MISSION_DISPATCH:'0',GAMEBRAIN_PORT:'0',
   OPENBOT_AUTOMATION_DIR:join(directory,'offline-agents')});
-if(options[0]==='--media'){
+if(media){
   try{
     for(const tool of ['ffmpeg','ffprobe']){
       const {stdout}=await promisify(execFile)(tool,['-version'],{timeout:5000,windowsHide:true});
@@ -32,7 +30,10 @@ if(options[0]==='--media'){
     console.log('FFmpeg or ffprobe is unavailable. Starting with the playable scene and sprite preview.');
   }
 }
+const editor=await checkBlender(blender);
+if(editor)console.log('Blender '+editor.version+' · available for layout exports only');
+else if(blender)console.log('Blender could not start. Use the playable page, scene or engine kit without the Blender files.');
 console.log('GameBrain tour · separate projects in .gamebrain-tour · no automatic missions');
 console.log('Open the local address and choose Studio. Enter the key in your browser only. Press Ctrl+C here to stop.');
 const {startStudio}=await import('../src/studio-server.mjs');
-await startStudio({tour:true});
+await startStudio({tour:true,tourBlender:editor?.executable});

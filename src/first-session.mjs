@@ -5,6 +5,11 @@ import { StudioError } from './studio-fields.mjs';
 // Fixed brief identities scoped to the isolated tour database. The same
 // buttons resume the demonstrations, including after a host restart.
 const examples={
+  tide:{
+    requestId:'9db776bf-a302-4e1e-a798-1ded0f555d40',media:'film',title:'The Tide Room',
+    description:'Walk through a coastal reading room into the observatory beyond it.',
+    brief:'Follow the light to the brass sun. Frame a bench through the left window. Let the player walk the camera route. Ask the crew how to keep both doors clear.'
+  },
   tram:{
     requestId:'8d88df11-b157-41e5-8432-f87bfb2bab76',media:'game',title:'The last tram',
     description:'Two actors must hear you and finish their lines to send the tram home.',
@@ -37,7 +42,9 @@ const examples={
   }
 };
 
-export function createTour({store,libraryFiles,webBuilds,sheetWorker,scratchRoot}){
+const known=name=>name==='clip'||Object.hasOwn(examples,name);
+
+export function createTour({store,libraryFiles,webBuilds,sheetWorker,layoutExporter,scratchRoot}){
   let active=false;
   async function rescue(projectId,check){
     const label='Three crews · First crossing';
@@ -63,14 +70,20 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,scratchRoot
   }
   return {
     media:sheetWorker.canRender,
+    blender:!!layoutExporter?.canBlend,
+    match(path){
+      const name=/^\/studio\/tour\/([a-z]+)$/u.exec(path)?.[1];
+      return name&&known(name)?name:null;
+    },
     async open(name,check){
-      if(name!=='clip'&&!Object.hasOwn(examples,name))throw new StudioError('Choose a Studio example.');
+      if(!known(name))throw new StudioError('Choose a Studio example.');
       if(active)throw new StudioError('The Studio is preparing another example. Try again when it opens.',409);
       active=true;
       try{
         check();
         const {projectId}=store.startIdea({...examples[name==='clip'?'signal':name],creator:'GameBrain demo crew',action:'rehearse'});
         const path='/studio/projects/'+projectId;
+        if(name==='tide')return path+'/places/design/layout#tide-room';
         if(name==='tram')return path+'/auditions';
         if(name==='clip')return path+'/content/launch-clips';
         if(name==='signal')return path+'/story-lab';

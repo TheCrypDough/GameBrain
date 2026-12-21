@@ -980,7 +980,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   }
   if (tour && missionDispatch) throw new Error('Use the tour with automatic missions held.');
   const serveAudition=auditionDesk();
-  const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, scratchRoot: environmentScratchRoot });
+  const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, layoutExporter, scratchRoot: environmentScratchRoot });
   let packingIcons = false;
   const expectedKey = digest(accessKey);
   async function savedEdits(project, missionId, inline = true, scene, crewResult) {
@@ -1938,11 +1938,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
-        if (firstVisit && (path === '/studio/tour/rescue' || path === '/studio/tour/wick' || path === '/studio/tour/street' || path === '/studio/tour/harbor' || path === '/studio/tour/signal' || path === '/studio/tour/tram' || path === '/studio/tour/clip')) {
+        const tourExample = firstVisit && firstVisit.match(path);
+        if (tourExample) {
           if (method !== 'POST') throw new StudioError('Choose an example from Studio.', 405);
           if (url.search) throw new StudioError('Choose one Studio example.');
           await formData(request, 64, []);
-          return redirect(response, await firstVisit.open(path.split('/').at(-1), () => {
+          return redirect(response, await firstVisit.open(tourExample, () => {
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id)
               throw new StudioError('Sign in again before saving the example.', 401);
           }));
@@ -9216,7 +9217,7 @@ function openingClip(fields) {
   return choice(fields.storyClip ?? 'opening', { opening: true, full: true }, 'recording length') === 'opening';
 }
 
-export async function startStudio({ tour = false } = {}) {
+export async function startStudio({ tour = false, tourBlender } = {}) {
   const subscriptions = subscriptionRegistry(process.argv[2]==='--subscriptions' ? launchClients(process.argv.slice(3)) : undefined);
   const { GAMEBRAIN_OMARCHY_MODEL: omarchyModel, GAMEBRAIN_OLLAMA_MODEL: ollamaModel, GAMEBRAIN_LM_STUDIO_MODEL: lmStudioModel,
     GAMEBRAIN_LOCAL_TEXT_TRANSPORT: localTransport = 'direct', GAMEBRAIN_MISSION_DISPATCH: dispatch } = process.env;
@@ -9406,7 +9407,7 @@ export async function startStudio({ tour = false } = {}) {
     recordingEditor:createRecordingEditor({libraryFiles,encode:!!ffmpeg,speech:localSpeechModel(),scratchRoot:join(directory,'render-work')}),
     filmPrinter:createFilmPrinter({enabled:!!ffmpeg,browser:ffmpeg&&filmBrowser(),scratchRoot:join(directory,'render-work')}),
     sheetWorker:createSheetWorker({libraryFiles,encode:!!ffmpeg,scratchRoot:join(directory,'render-work')}),
-    layoutExporter:createLayoutExporter({libraryFiles,executable:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
+    layoutExporter:createLayoutExporter({libraryFiles,executable:tour?tourBlender:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
     streetExporter:createStreetExporter({libraryFiles,executable:process.env.GAMEBRAIN_BLENDER,scratchRoot:join(directory,'render-work')}),
     moveExporter:createMoveExporter({executable:process.env.GAMEBRAIN_BLENDER,encode:!!ffmpeg,
       scratchRoot:join(directory,'render-work'),libraryFiles}),

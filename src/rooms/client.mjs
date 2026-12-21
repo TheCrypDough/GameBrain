@@ -611,5 +611,11 @@ connectSpaces($,{
 new ResizeObserver(refresh).observe($('view'));
 window.addEventListener('pagehide',e=>{if(!e.persisted){photoLayer.clean();resetWorld();}});
 revisions(history);
+const firstShot=practice&&!version&&location.hash==='#tide-room';
+if(firstShot){
+  mode='film';frame=37;index=frames[frame].leg;
+  $('sun').value='sunset';
+}
 update();
+if(firstShot)note('Look through the left window at frame 38. Play, pause and choose Walk from here. Can you reach the brass sun?');
 kit.reopen?.();

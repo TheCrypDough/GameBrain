@@ -11,6 +11,7 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 import { createGameplayIntake } from '../src/gameplay-footage.mjs';
 import { createSheetWorker } from '../src/frames/render.mjs';
+import { checkBlender,tourOptions } from '../ops/tour-tools.mjs';
 
 async function sample(t,{tour=true,media=false}={}){
   const dir=await mkdtemp(join(tmpdir(),'gb-tour-'));
@@ -44,6 +45,7 @@ test('the tour is optional and held regular studios do not gain starter projects
   await enter();
   assert.doesNotMatch(await(await send('/studio')).text(),/tour-intro/u);
   assert.equal((await send('/studio/tour/rescue',{})).status,404);
+  assert.equal((await send('/studio/tour/tide',{})).status,404);
   assert.equal(store.projects().length,0);
 });
 
@@ -221,4 +223,98 @@ test('record and stop sit beside the private rescue player and the clip opens fo
     await ui.getByRole('link', { name: 'Make a trailer' }).waitFor();
     assert.equal(store.library.gameplayFootage(p, r).length, 1);
     assert.equal(store.catalog().length, 0);
+  });
+
+test('the tour accepts only explicit media and layout export options',async()=>{
+  const local=join(tmpdir(),'Editor 5.3','blender');
+  assert.deepEqual(tourOptions([]),{media:false,blender:undefined});
+  assert.deepEqual(tourOptions(['--media']),{media:true,blender:undefined});
+  assert.deepEqual(tourOptions(['--blender']),{media:false,blender:'blender'});
+  for(const flags of [['--media','--blender='+local],['--blender='+local,'--media']])
+    assert.deepEqual(tourOptions(flags),{media:true,blender:local});
+  for(const flags of [['--subscriptions'],['--media','--media'],['--blender','--blender='+local],
+    ['--blender='],['--blender=./blender'],['--blender='+local+'\nargument'],['--media','--live']])
+    assert.throws(()=>tourOptions(flags),/npm run tour/);
+  assert.equal(await checkBlender(),undefined);
+  assert.equal(await checkBlender(join(tmpdir(),randomUUID(),'blender')),undefined);
+});
+
+const native=process.env.GAMEBRAIN_TEST_BLENDER;
+test('the tour can check an explicitly selected native Blender', {skip:!native},async()=>{
+  const editor=await checkBlender(tourOptions(['--blender='+native]).blender);
+  assert.equal(editor.executable,native);
+  assert.match(editor.version,/^\d+\.\d+/u);
+});
+
+test('a private Tide Room starts one film project and keeps the creator’s latest layout',
+  async t=>{
+    const {enter,send,store}=await sample(t),path='/studio/tour/tide';
+    assert.equal((await send(path,{})).status,401);
+    await enter();
+    assert.equal((await send(path)).status,405);
+    assert.equal((await send(path+'?id=other',{})).status,400);
+    assert.equal((await send(path,{},'https://example.org')).status,403);
+    assert.equal((await send(path,{bad:'field'})).status,400);
+    for(const name of ['unknown','constructor','tide/extra'])
+      assert.equal((await send('/studio/tour/'+name,{})).status,404);
+    assert.equal(store.projects().length,0);
+    const entry=(await send(path,{})).headers.get('location');
+    assert.match(entry,/\/places\/design\/layout#tide-room$/u);
+    const p=entry.split('/')[3],rooms=store.library.places.rooms;
+    assert.equal(store.project(p).media,'film');
+    assert.ok(!rooms.latest(p,'design'));
+    const {observatory}=await import('../src/rooms/practice.mjs');
+    const plan=observatory();plan.name='A late arrival';plan.stops=[];
+    const saved=rooms.save(p,'design','',JSON.stringify(plan));
+    assert.equal((await send(path,{})).headers.get('location'),entry);
+    assert.equal(store.projects().length,1);
+    assert.equal(rooms.latest(p,'design').id,saved.id);
+    assert.equal(store.catalog().length,0);
+  });
+
+test('the tour shows a film frame, hands it to the player and drafts a private question without Blender',
+  {skip:!chrome,timeout:40000},async t=>{
+    const {chromium}=await import('playwright-core');
+    const {origin,accessKey,store}=await sample(t);
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+    const errors=[];
+    page.setDefaultTimeout(9000);
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(/^https?:/u.test(r.url())&&new URL(r.url()).origin!==origin)errors.push('network')});
+    await page.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{origin}});
+    const open=async()=>{
+      await page.goto(origin+'/studio');
+      await page.getByRole('button',{name:'Walk The Tide Room'}).tap();
+      await page.waitForURL('**/places/design/layout#tide-room');
+    };
+    const q=k=>page.locator('[data-rooms] [data-'+k+']');
+    await open();
+    const first=page.url();
+    await q('timecode').filter({hasText:'38 / 288'}).waitFor();
+    assert.match(await q('message').innerText(),/left window/);
+    assert.equal(await q('sun').inputValue(),'sunset');
+    const p=new URL(first).pathname.split('/')[3],rooms=store.library.places.rooms;
+    assert.ok(!rooms.latest(p,'design'));
+    await q('take').tap();
+    assert.equal(await q('mode="walk"').getAttribute('aria-pressed'),'true');
+    assert.match(await q('message').innerText(),/Walking from frame 38/);
+    await q('engine').locator('summary').tap();
+    await q('output').selectOption('linked');
+    assert.ok(await q('deliver').isDisabled());
+    await q('set-ask').tap();
+    await page.waitForURL('**/canvas?studioWork=departments.*');
+    const id=rooms.latest(p,'design').id;
+    assert.equal(new URL(page.url()).searchParams.get('studioWork'),'departments.'+id);
+    const draft=page.locator('[data-reference-crew]');
+    assert.match(await draft.getAttribute('data-question'),/288 frames/);
+    assert.equal((await draft.getAttribute('data-reference-crew')).split(',').length,4);
+    await open();
+    assert.equal(first,page.url());
+    await q('revision').filter({hasText:'v1'}).waitFor();
+    assert.equal(await q('mode="plan"').getAttribute('aria-pressed'),'true');
+    assert.equal(rooms.latest(p,'design').id,id);
+    assert.equal(store.projects().length,1);
+    assert.deepEqual(errors,[]);
   });
