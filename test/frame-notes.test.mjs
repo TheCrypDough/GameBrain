@@ -883,5 +883,22 @@ test('check the same moment or hear a removal without moving a correction to ano
     assert.equal(await el('total').textContent(),'0');
     assert.equal(book.open(p,a.movie).pass.id,latest.id);
     assert.equal(book.open(p,b.movie).pass,null);
+
+    const long=book.save(p,a.movie,{...payload(original.file,[{...notes[2],text:'Listen for the third beat. '.repeat(30)}],latest.id),clock:original.clock});
+    const deep=base+'/content/frame-notes/'+a.movie+'/'+long.id;
+    await ui.setViewportSize({width:320,height:660});
+    await ui.goto(ctx.origin+deep+'#check-cut-'+b.movie);
+    await at(other,68);
+    assert.equal(await el('match-version').inputValue(),b.movie);
+    await el('match-note').filter({hasText:'third beat'}).waitFor();
+    await ui.waitForFunction(()=>document.querySelector('[data-match-note]').tabIndex===0);
+    await el('match-note').focus();
+    await ui.keyboard.press('End');
+    await ui.waitForFunction(()=>document.querySelector('[data-match-note]').scrollTop>0);
+    await el('match-close').click();
+    assert.equal(ui.url(),ctx.origin+deep);
+    await ui.goto(ctx.origin+path+'#check-cut-'+file.id);
+    await settled();
+    assert.equal(await el('match').isVisible(),false);
     assert.deepEqual(errors,[]);
   });

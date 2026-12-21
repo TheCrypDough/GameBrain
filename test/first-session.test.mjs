@@ -13,6 +13,9 @@ import { createLibraryFiles } from '../src/library-files.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 import { createGameplayIntake } from '../src/gameplay-footage.mjs';
 import { createSheetWorker } from '../src/frames/render.mjs';
+import { createRecordingEditor } from '../src/edits/render.mjs';
+import { createTour } from '../src/first-session.mjs';
+import { backupStudio,restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { checkBlender,tourOptions } from '../ops/tour-tools.mjs';
 
 async function sample(t,{tour=true,media=false}={}){
@@ -24,6 +27,7 @@ async function sample(t,{tour=true,media=false}={}){
   const sheetWorker=createSheetWorker({libraryFiles,scratchRoot,encode:media});
   const accessKey=randomUUID();
   const server=createStudioServer({store,accessKey,runner:{},libraryFiles,webBuilds,sheetWorker,
+    recordingEditor:createRecordingEditor({libraryFiles,scratchRoot,encode:media}),
     gameplay:media && createGameplayIntake({libraryFiles,scratchRoot}),environmentScratchRoot:scratchRoot,missionDispatch:false,tour}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{
@@ -39,7 +43,7 @@ async function sample(t,{tour=true,media=false}={}){
     const response=await send('/studio/sign-in',{key:accessKey});
     cookie=response.headers.get('set-cookie').split(';')[0];
   }
-  return {store,accessKey,origin,send,enter};
+  return {store,accessKey,origin,send,enter,dir};
 }
 
 test('the tour is optional and held regular studios do not gain starter projects',async t=>{
@@ -48,6 +52,7 @@ test('the tour is optional and held regular studios do not gain starter projects
   assert.doesNotMatch(await(await send('/studio')).text(),/tour-intro/u);
   assert.equal((await send('/studio/tour/rescue',{})).status,404);
   assert.equal((await send('/studio/tour/tide',{})).status,404);
+  assert.equal((await send('/studio/tour/chime',{})).status,404);
   assert.equal(store.projects().length,0);
 });
 
@@ -59,6 +64,8 @@ test('a private first visit starts only the chosen example and returns to the or
   const home=await(await send('/studio')).text();
   assert.match(home,/tour-intro/u);
   assert.match(home,/Animate Wick/u);
+  assert.doesNotMatch(home,/Hear two cuts/u);
+  assert.equal((await send('/studio/tour/chime',{})).status,404);
   assert.equal((await send(sail,{},'https://unrelated.invalid')).status,403);
   assert.equal((await send(sail)).status,405);
   assert.equal((await send(sail,{source:'other'})).status,400);
@@ -345,3 +352,147 @@ test('stop a held tour with no model account and no worker error',async t=>{
   assert.match(stdout,/GameBrain is running/);
   assert.doesNotMatch(stderr,/mission worker|not a function|unhandled rejection/iu);
 });
+
+
+test('hear the letter box in two edits, keep the correction local and reopen the same project',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:75000},async t=>{
+    const {store,origin,accessKey,send,enter,dir}=await sample(t,{media:true});
+    const path='/studio/tour/chime';
+    assert.equal((await send(path,{})).status,401);
+    await enter();
+    assert.equal((await send(path,{},'https://other.invalid')).status,403);
+    assert.equal((await send(path,{owner:'a'})).status,400);
+    assert.equal(store.projects().length,0);
+    const {chromium}=await import('playwright-core');
+    const chrome=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+    t.after(()=>chrome.close());
+    const ui=await chrome.newPage({hasTouch:true,viewport:{width:375,height:812}});
+    ui.setDefaultTimeout(15000);
+    const errors=[],el=k=>ui.locator('[data-'+k+']');
+    ui.on('pageerror',e=>errors.push(e.message));
+    ui.on('request',r=>{if(/^https?:/u.test(r.url())&&new URL(r.url()).origin!==origin)errors.push('external request');});
+    await ui.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{origin}});
+    await ui.goto(origin+'/studio');
+    assert.equal(await ui.getByRole('button',{name:'Hear two cuts'}).count(),1);
+    await ui.getByRole('button',{name:'Hear two cuts'}).tap();
+    await el('match').waitFor({timeout:40000});
+    const initial=ui.url(),p=new URL(initial).pathname.split('/')[3];
+    const [project]=store.projects();
+    assert.equal(project.id,p);
+    assert.equal(project.media,'film');
+    assert.equal(store.projects().length,1);
+    assert.match(await el('message').innerText(),/chime/i);
+    assert.equal(new URL(initial).hash,'');
+    const views=[el('match-original'),el('match-other')];
+    for(const [i,view] of views.entries()){
+      const button=view.locator('button:enabled');
+      await button.waitFor();
+      assert.equal(await view.locator('video').evaluate(v=>Math.floor(v.currentTime*24)),[44,36][i]);
+      await button.tap();
+      await ui.waitForFunction(v=>!v.paused,await view.locator('video').elementHandle());
+    }
+    await el('match-close').tap();
+    const edits=store.library.edits,[latest]=edits.list(p);
+    const original=edits.open(p,latest.parent),revised=edits.open(p,latest.id);
+    assert.equal(original.edit.plan.main,revised.edit.plan.main);
+    assert.equal(original.edit.plan.micOffset,209);
+    assert.equal(revised.edit.plan.micOffset,216);
+    assert.equal(revised.edit.plan.bedOffset,216);
+    assert.deepEqual([original.receipt.frames,revised.receipt.frames],[72,64]);
+
+    // Check the actual MP4s. The letter box lights up near the lower
+    // right corner. Its first glass chime is A5 (880 Hz) over the score.
+    for(const [render,light,bell] of [[original,44,51],[revised,36,36]]){
+      const ff=async args=>(await promisify(execFile)('ffmpeg',['-nostdin','-v','error','-threads','1','-i',
+        join(dir,'library',render.output.id),...args,'pipe:1'],{encoding:'buffer',windowsHide:true})).stdout;
+      const lamp=await ff(['-an','-vf','crop=88:8:1072:448,scale=1:1:flags=area','-pix_fmt','gray','-f','rawvideo']);
+      assert.equal(lamp.length,render.receipt.frames);
+      assert.ok(lamp[light]-lamp[light-1]>64);
+      const sound=await ff(['-vn','-ac','1','-ar','48000','-f','s16le']);
+      const glass=frame=>{
+        let x=0,y=0;
+        for(let i=0;i<2000;i++){
+          const sample=sound.readInt16LE((frame*2000+i)*2)/32768,angle=2*Math.PI*880*i/48000;
+          x+=sample*Math.cos(angle);y+=sample*Math.sin(angle);
+        }
+        return Math.hypot(x,y)/1000;
+      };
+      assert.ok(glass(bell)>.01&&glass(bell)>4*glass(bell-1));
+    }
+    assert.equal(store.frameNotes.open(p,revised.output.id).pass,null);
+    const before=edits.pins(p).map(f=>f.id);
+    await el('crew').tap();
+    await ui.waitForURL(/\/canvas\?studioWork=notes\./);
+    assert.doesNotMatch(await ui.locator('body').innerText(),/which chime fits/i);
+    await ui.getByText('Open the marked frame',{exact:true}).first().click();
+    await ui.waitForURL(initial);
+    await el('resolve').click();
+    await ui.waitForURL(url=>url.href!==initial);
+    const mine=ui.url();
+    await ui.goto(origin+'/studio');
+    await ui.getByRole('button',{name:'Hear two cuts'}).click();
+    await ui.waitForURL(mine);
+    await el('match-close').click();
+    await el('resolved').filter({hasText:'Done'}).waitFor();
+    assert.deepEqual(edits.pins(p).map(f=>f.id),before);
+    assert.equal(store.projects().length,1);
+    assert.equal(store.missions.list(p,5).length,0);
+    assert.equal(store.frameNotes.open(p,original.output.id).versions.length,2);
+    assert.deepEqual(errors,[]);
+  });
+
+test('an interrupted chime render reuses the first cut and both return after a stopped relocated restore',
+  {skip:process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:60000},async t=>{
+    const root=await mkdtemp(join(tmpdir(),'gb-tour-chime-'));
+    t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+    const archive=join(root,'snapshot'),next=join(root,'relocated');
+    const working=await mkdtemp(join(root,'studio-'));
+    const check=()=>{};
+    function setup(dir){
+      const store=openStudio(join(dir,'studio.sqlite'));
+      const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
+      const settings={libraryFiles,scratchRoot:join(dir,'scratch'),encode:true};
+      const editor=createRecordingEditor(settings);
+      let calls=0;
+      const recordingEditor={render(job){
+        if(dir===next)throw Error('Unexpected render after restore');
+        if(++calls===2)throw Error('Interrupted after first render');
+        return editor.render(job);
+      }};
+      const tour=createTour({store,libraryFiles,recordingEditor,sheetWorker:createSheetWorker(settings)});
+      return {store,tour,libraryFiles};
+    }
+    let jump,p,pins;
+    const host=setup(working);
+    try{
+      const {tour,store}=host;
+      await assert.rejects(tour.open('chime',check),/Interrupted after first/);
+      p=store.projects()[0].id;
+      const edits=store.library.edits;
+      const [work]=edits.list(p);
+      const original=edits.open(p,work.parent);
+      assert.ok(original.output.pinned);
+      assert.equal(store.frameNotes.open(p,original.output.id).pass,null);
+      jump=await tour.open('chime',check);
+      assert.ok(jump.includes('/'+original.output.id+'/'));
+      pins=edits.pins(p).map(f=>[f.id,f.sha256]);
+      assert.equal(edits.history(p,original.id).length,2);
+      assert.equal(store.projects().length,1);
+    }finally{host.store.close();}
+    await backupStudio(working,archive);
+    await restoreStudioBackup(archive,next);
+    const restored=setup(next);
+    try{
+      const {store,tour,libraryFiles}=restored;
+      assert.equal(await tour.open('chime',check),jump);
+      const files=store.library.edits.pins(p);
+      assert.deepEqual(files.map(f=>[f.id,f.sha256]),pins);
+      for(const file of files)await libraryFiles.verify(file);
+      const [path,b]=jump.split('#check-cut-'),pass=path.split('/').at(-1);
+      assert.equal(store.frameNotes.review(p,pass).pass.notes[0].frame,44);
+      assert.equal(store.frameNotes.open(p,b).pass,null);
+      store.library.unpin(p,b);
+      await assert.rejects(tour.open('chime',check),/pin the original/);
+      assert.equal(store.library.edits.pins(p).length,pins.length-1);
+    }finally{restored.store.close();}
+  });

@@ -1,6 +1,7 @@
 import { buildEnvironmentKit, environmentDefaults, environmentInput } from './environment-kit.mjs';
 import { stageThreeEnvironment } from './environment-three.mjs';
 import { StudioError } from './studio-fields.mjs';
+import { chimeReview } from './frames/chime.mjs';
 
 // Fixed brief identities scoped to the isolated tour database. The same
 // buttons resume the demonstrations, including after a host restart.
@@ -35,6 +36,11 @@ const examples={
     description:'Recover three crews before the next squall.',
     brief:'Let the player spot a raft, steer into the swell and pull alongside. Keep the nearest crew readable against the waves. Test one change to the route.'
   },
+  chime:{
+    requestId:'7dc100fc-c481-4ac6-bfbc-837d625be717',media:'film',title:'The last chime',
+    description:'A courier lands. A letter box answers with a flash and three glass notes.',
+    brief:'Play the cue on the marked frame and another cut. Decide whether the chime should land on the flash or answer it a beat later.'
+  },
   wick:{
     requestId:'72537d8a-04cd-492f-924b-822b048bc233',media:'film',title:'Special delivery',
     description:'A night courier crosses the city before the lamps go out.',
@@ -44,7 +50,9 @@ const examples={
 
 const known=name=>name==='clip'||Object.hasOwn(examples,name);
 
-export function createTour({store,libraryFiles,webBuilds,sheetWorker,layoutExporter,scratchRoot}){
+export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEditor,layoutExporter,scratchRoot}){
+  const chime=!!(sheetWorker.canRender&&recordingEditor?.render);
+  const available=name=>known(name)&&(name!=='chime'||chime);
   let active=false;
   async function rescue(projectId,check){
     const label='Three crews · First crossing';
@@ -69,20 +77,24 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,layoutExpor
     });
   }
   return {
-    media:sheetWorker.canRender,
+    media:sheetWorker.canRender,chime,
     blender:!!layoutExporter?.canBlend,
     match(path){
       const name=/^\/studio\/tour\/([a-z]+)$/u.exec(path)?.[1];
-      return name&&known(name)?name:null;
+      return name&&available(name)?name:null;
     },
     async open(name,check){
-      if(!known(name))throw new StudioError('Choose a Studio example.');
+      if(!available(name))throw new StudioError('Choose a Studio example.');
       if(active)throw new StudioError('The Studio is preparing another example. Try again when it opens.',409);
       active=true;
       try{
         check();
         const {projectId}=store.startIdea({...examples[name==='clip'?'signal':name],creator:'GameBrain demo crew',action:'rehearse'});
         const path='/studio/projects/'+projectId;
+        if(name==='chime'){
+          const review=await chimeReview({store,projectId,sheetWorker,recordingEditor,libraryFiles,check});
+          return path+'/content/frame-notes/'+review;
+        }
         if(name==='tide')return path+'/places/design/layout#tide-room';
         if(name==='tram')return path+'/auditions';
         if(name==='clip')return path+'/content/launch-clips';

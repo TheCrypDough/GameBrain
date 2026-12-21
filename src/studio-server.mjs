@@ -990,7 +990,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   }
   if (tour && missionDispatch) throw new Error('Use the tour with automatic missions held.');
   const serveAudition=auditionDesk();
-  const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, layoutExporter, scratchRoot: environmentScratchRoot });
+  const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, recordingEditor, layoutExporter, scratchRoot: environmentScratchRoot });
   let packingIcons = false;
   const expectedKey = digest(accessKey);
   async function savedEdits(project, missionId, inline = true, scene, crewResult) {

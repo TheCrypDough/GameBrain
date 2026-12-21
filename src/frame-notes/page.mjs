@@ -28,7 +28,7 @@ function stillDialog(root){
 function matchDialog(cuts,marked,e){
   return `<dialog class="fn-still fn-match" data-match aria-labelledby="fn-match-title">
     <div class="fn-line">
-      <h2 id="fn-match-title" data-match-title tabindex="-1" autofocus>Check another cut</h2>
+      <h2 id="fn-match-title">Check another cut</h2>
       ${button('match-close','Close')}
     </div>
     <p data-match-note dir="auto"></p>
