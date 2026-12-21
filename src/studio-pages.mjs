@@ -30,6 +30,7 @@ import { auditionContent } from './auditions/page.mjs';
 import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
+import { scoutContent } from './scout/page.mjs';
 import { streetContent } from './street/page.mjs';
 import { harborContent } from './harbor/page.mjs';
 import { planPage } from './production/page.mjs';
@@ -1073,6 +1074,10 @@ export function launchClipPage(view){
 
 export function storyLabPage(view) {
   return layout('Story lab',storyLabContent(view,e),'studio');
+}
+
+export function scoutPage(view) {
+  return layout('Location scout',scoutContent(view,e),'studio');
 }
 
 export function streetPage(view) {
@@ -4825,6 +4830,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/earth-camera">Google Earth cameras</a>
         <a class="quiet" href="${path}/content/terrain">Geographic terrain</a>
         <a class="quiet" href="${path}/content/city">City districts</a>
+        <a class="quiet" href="${path}/scout">Location scout</a>
         <a class="quiet" href="${path}/content/deformation">Cloth and deformation</a>
         <a class="quiet" href="${path}/content/environment">Weather and water</a>
         <a class="quiet" href="${path}/content/project-genie">Project Genie playthroughs</a>
@@ -5832,6 +5838,7 @@ export function terrainPage(project, ready, cameras, tiles, selected, source, re
           <a href="${assetPath(tile.kit_asset)}/versions/${e(tile.kit_version)}/download">Download terrain kit</a>
           <a href="${base}/content/city?terrain=${e(tile.id)}">Build city on this terrain</a>
           <a href="${base}/content/environment?terrain=${e(tile.id)}">Use terrain in a weather scene</a>
+          <a href="${base}/scout?site=tile-${e(tile.id)}">Scout this terrain</a>
           ${tile.receipt.source.kind === 'procedural' ? `<a href="${path}?source=procedural&amp;tile=${e(tile.id)}">Reuse terrain recipe</a>` : ''}
           ${tile.receipt.camera ? `<a href="${assetPath(tile.receipt.camera.sceneAsset)}#version-${e(tile.receipt.camera.sceneVersion)}">Source camera</a>` : ''}
         </div></li>`).join('')}</ul>` : '<p class="empty">No terrain imported yet.</p>'}
@@ -6277,6 +6284,7 @@ export function cityPage(project, ready, tiles, districts, selected, region = []
     <div class="row"><a class="quiet" href="${path}?${e(query.toString())}#district-settings">${generate ? 'Import footprints' : 'Generate a district'}</a>
       <a class="quiet" href="${base}/content/terrain">Geographic terrain</a>
       <a class="quiet" href="${base}/street">Build a playable street</a>
+      <a class="quiet" href="${base}/scout">Location scout</a>
       <a class="quiet" href="https://docs.overturemaps.org/getting-data/" rel="noreferrer" target="_blank">Get Overture building data ↗</a></div></div>
     ${preview ? districtPreview(path, preview) : ''}
     <div class="detail-grid studio-grid"><section id="district-settings" class="panel"><h2>${generate ? 'Generate a district' : 'Build a district'}</h2>
@@ -6314,6 +6322,7 @@ export function cityPage(project, ready, tiles, districts, selected, region = []
           <a class="quiet" href="${assetPath(district.asset_id)}/versions/${e(district.id)}/download">Download Blender district</a>
           <a href="${assetPath(district.kit_asset)}/versions/${e(district.kit_version)}/download">Download city kit</a>
           <a href="${base}/content/environment?city=${e(district.id)}">Use district in a weather scene</a>
+          <a href="${base}/scout?site=city-${e(district.id)}">Scout this district</a>
           ${district.receipt.companions ? `<a href="${path}?${e(new URLSearchParams([district.receipt.terrain, ...district.receipt.companions]
             .map(tile => ['region', tile.sceneVersion])).toString())}">Use the same terrain region</a>` :
             `<a href="${assetPath(district.receipt.terrain.sceneAsset)}#version-${e(district.receipt.terrain.sceneVersion)}">Source terrain</a>`}

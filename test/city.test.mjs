@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import yauzl from 'yauzl';
+import { loadScene, sources } from '../src/scout/scene.mjs';
+import { measure, route } from '../src/scout/plan.mjs';
 import { createCityIntake, citySettings } from '../src/city-intake.mjs';
 import { cityDefaults, cityRecipe, districtPlan, districtStyles } from '../src/city-generator.mjs';
 import { streetBoxes, streetClearance, streetModels } from '../src/city-streets.mjs';
@@ -285,6 +287,63 @@ test('Studio builds a terrain-aligned district, preserves footprint topology and
   } else anchor = new URL(await post(path, cityForm()), origin).hash;
   const [district] = store.library.cities(project);
   assert.equal(anchor, '#city-' + district.id);
+  async function checkScout(id, tileCount) {
+    const input = sources(store.library, project, 'city-' + id);
+    assert.equal(input.tiles.length, tileCount);
+    const { field, scene } = await loadScene(input, libraryFiles);
+    assert.deepEqual(scene.counts, { placed: 3, reported: 1, floors: 1, fallback: 1 });
+    assert.equal(scene.city.length, 68 * 9);
+    assert.equal(scene.terrain.length, 8192 * tileCount * 9);
+    assert.equal(field.roof(0,0), -Infinity);
+    assert.ok(Number.isFinite(field.ground(0,0)));
+    assert.ok(field.roof(25,0) > field.ground(0,0) + 20);
+    assert.equal(measure(route(scene.plan,field),field).blocked, 0);
+    assert.throws(()=>sources(store.library, other, 'city-' + id), /Pin/);
+    t.diagnostic('Checked scout triangles for ' + tileCount + ' tiles. Ground ' + field.ground(0,0) +
+      ', courtyard roof ' + field.roof(25,0) + '.');
+  }
+  await checkScout(district.id,1);
+  if(page) {
+    const target=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await target.context().addCookies(await page.context().cookies());
+    target.setDefaultTimeout(10000);
+    // Observe the outbound parameters without sending any coordinates to a provider.
+    await target.addInitScript(()=>{window.open=(...args)=>{window.requested=args;};});
+    const outside=[];
+    await target.route('**/*',r=>{
+      if(new URL(r.request().url()).origin===origin)return r.continue();
+      outside.push(r.request().url());return r.abort();
+    });
+    await target.goto(origin+path+'#city-'+district.id);
+    await target.getByRole('link',{name:'Scout this district'}).click();
+    await target.getByRole('button',{name:'Stop 2'}).click();
+    const by=k=>target.locator('[data-scout] [data-'+k+']');
+    await by('geo').locator('summary').click();
+    assert.equal(await by('num=longitude').inputValue(),'-122.3450000');
+    await by('num=latitude').fill('47.62');
+    await by('num=longitude').fill('-122.34467');
+    await by('locate').click();
+    assert.ok(Math.abs(Number(await by('num=east').inputValue())-24.73)<.1);
+    assert.match(await by('floor').textContent(),/Roof/);
+    assert.equal(await target.evaluate(()=>window.requested),undefined);
+    await by('street').click();
+    const [url,tab,privacy]=await target.evaluate(()=>window.requested);
+    assert.equal(new URL(url).searchParams.get('viewpoint'),'47.6200000,-122.3446700');
+    assert.equal(tab,'_blank');
+    assert.equal(privacy,'noopener,noreferrer');
+    assert.deepEqual(outside,[]);
+    await by('submit').click();
+    await target.waitForURL(/\/scout\/[a-f\d-]{36}$/u);
+    const result=await target.request.get(target.url()+'/path.json');
+    assert.equal(result.status(),200, result.ok()?'':(await result.text()).match(/<main[^>]*>[\s\S]{0,570}/u)?.[0]);
+    const data=await result.json();
+    assert.equal(data.sources.length,2);
+    assert.equal(data.positions.length,192);
+    assert.ok(Math.abs(data.stops[1].longitude+122.34467)<1e-7);
+    assert.ok(data.credit.some(row=>row.credit===fields.credit));
+    assert.equal(await target.evaluate(()=>document.documentElement.scrollWidth),390);
+    await target.close();
+  }
   assert.equal(district.receipt.terrain.sceneSha256, tile.sha256);
   assert.equal(district.receipt.source.sha256, hash(source));
   assert.equal(district.receipt.terrain.camera.sceneVersion, camera.id);
@@ -397,6 +456,7 @@ func verify():
       saved = new URL(await post(path, regionalForm()), origin);
     }
     const built = store.library.pinnedCity(project, saved.hash.slice(6));
+    await checkScout(built.id,4);
     assert.deepEqual([built.receipt.terrain.sceneVersion, ...built.receipt.companions.map(entry => entry.sceneVersion)].sort(), versions.sort());
     assert.deepEqual(built.receipt.buildings.map(entry => entry.id), ['courtyard', 'floor-count', 'multiple-parts']);
     const bundle = await zipContents(Buffer.from(await (await download(built.kit_asset, built.kit_version)).arrayBuffer()));
@@ -587,6 +647,10 @@ func verify():
         await page.goto(saved.href);
       } else created = new URL(await post(path, form({ operation: 'generate', previewKey })), origin);
       const skyline = store.library.pinnedCity(project, created.hash.slice(6));
+      const scout = await loadScene(sources(store.library,project,'city-'+skyline.id),libraryFiles);
+      assert.ok(scout.scene.city.length>0 && scout.scene.street.length>0);
+      assert.equal(scout.scene.generated,true);
+      assert.equal(scout.scene.counts.placed,skyline.receipt.summary.placed);
       const { summary, source, chunks } = skyline.receipt;
       const pavement = skyline.receipt.streets;
       assert.equal(source.release, 'GameBrain district generator v2');

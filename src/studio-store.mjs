@@ -27,6 +27,7 @@ import { createMotionStudio,motionSchema } from './motion/store.mjs';
 import { shotReviewSchema } from './shot-review/store.mjs';
 import { auditions,auditionSchema } from './auditions/store.mjs';
 import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
+import { scouts,scoutSchema } from './scout/store.mjs';
 import { streetMovies,streetFilmSchema } from './street/movie-store.mjs';
 import { streetKitSchema } from './street/library.mjs';
 import { streetSchema,streetSets } from './street/store.mjs';
@@ -301,7 +302,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 134;
+export const studioSchemaVersion = 135;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -471,6 +472,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 131) db.exec(streetSchema);
       if (version <= 132) db.exec(streetKitSchema);
       if (version <= 133) db.exec(streetFilmSchema);
+      if (version <= 134) db.exec(scoutSchema);
     });
   } catch (error) {
     db.close();
@@ -1258,6 +1260,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     studioIdea,
     production,
     streets,
+    scouts:scouts(db,write,project,library),
     streetMovies:streetMovies(db,write,streets,storyboards,library),
     harbor:harborWorlds(db,write,project,insertRevision),
     pairIdea(projectId, { briefId, direction }) {

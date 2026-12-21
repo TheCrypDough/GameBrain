@@ -108,6 +108,17 @@ function meshPoint(dataset, mesh) {
   };
 }
 
+// Verified district kits store terrain and facades together for a single
+// tile, and buildings separately for a region. Keep their exact triangles.
+export async function districtTriangles(glb, terrainMesh, visit) {
+  const dataset = await meshSignatures(glb);
+  for (const mesh of dataset.meshes) {
+    if (terrainMesh && isDeepStrictEqual(mesh.signature, terrainMesh)) continue;
+    const point = meshPoint(dataset, mesh);
+    for (let i = 0; i < mesh.indices.count; i += 3) visit(point(i), point(i+1), point(i+2));
+  }
+}
+
 export async function streetTriangles(glb, visit) {
   const dataset = await meshSignatures(glb);
   if (dataset.meshes.length !== 1) throw new Error('Invalid street mesh.');
