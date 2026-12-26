@@ -131,6 +131,8 @@ export function manuscriptContent(view,e){
       <a href="${root}/production">Production plan</a><a href="${root}/bible">Story bible</a><a href="${root}/story-lab">Story lab</a>
     </nav>
     <div class="ms-heading"><strong>Manuscript</strong>${contents(view,e)}</div>
+    ${view.rule?`<details class="ms-reference" data-plan-rule><summary>${e(view.rule.title)}</summary>
+      <p class="prose">${e(view.rule.body)}</p><p>This stays outside your chapter. <a href="${root}/production">Review the plan</a></p></details>`:''}
     ${edit?compose(view,e):read(view,e)}
   </div><script type="module" src="/manuscript/client.mjs"></script>`;
 }

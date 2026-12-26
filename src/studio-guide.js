@@ -354,6 +354,10 @@
   else if (!path.startsWith('/studio')) add('Explore GameBrain', [
     ['Try a release', 'Look for the first choice or the opening shot. What did you expect to happen next? Use that moment as a starting point for feedback.', '#ratings, article a, a[href*="/games/"]'],
     ['Give useful feedback', 'Describe one moment and the device you used. Separate what happened from your suggestion. Leave private information out of public comments.', '#ratings, textarea']]);
+  else if (find('[data-shared-plan]')) add('Start from a shared idea', [
+    ['Keep the pieces together', 'Check the formats. You can adjust them in the production plan. Save a rule for every piece without choosing a release or sending anything.', '[data-shared-plan]'],
+    ['Test one moment', 'Try the same moment on the page, on camera and under player control. Pick one detail the audience should understand in every version.', '.idea-demo a, [data-shared-plan] .action'],
+    ['Bring in the leads', 'Adding a rule to your plan leaves it out of your team note. Check the project context, recipients, model choices and words you intend to send.', '#idea-discussion'], scope]);
   else if (find('#idea-direction')) add('Choose a format', [
     ['Who controls the moment?', 'Imagine the same turning point twice. In the film you choose when to reveal the secret. In the game the player chooses whether to open the letter. Which version gives the feeling you want?', '#idea-direction'],
     scope, team]);

@@ -2671,6 +2671,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const saved = manual && (idea.direction === 'game' ? store.ideaStory(projectId, idea.brief_id) :
               store.storyboards.list(projectId).find(board => board.rehearsal && board.sourceBriefId === idea.brief_id));
             return page(response, ideaRoom(project, idea, { ...options, manual, saved,
+              production:store.production.latest(projectId),
               directionNote: idea.direction && store.ideaDirectionNote(projectId, idea.plan_id),
               destinations:ideaDestinations(idea,runner,store.missions.consultations),review,
               intro: meeting(idea.intro_mission), plan: meeting(idea.plan_mission), other: meeting(idea.other_mission),

@@ -1,4 +1,5 @@
 import { creativeGuides } from './creative-guide.mjs';
+import { firstDiscussion,ideaProduction,kickoffTitle,sharedPanel } from './production/opening.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { studioLead } from './lead-review.mjs';
 import { clientAssignments } from './subscriptions/routing.mjs';
@@ -27,7 +28,7 @@ const directions = {
 
 export function ideaDiscussion(idea) {
   const guide = idea.direction === 'content' ? 'audience' : idea.direction || undefined;
-  const { team, focus, question, lead } = guide ? creativeGuides[guide] : opening;
+  const { team, focus, question, lead } = guide ? creativeGuides[guide] : firstDiscussion(idea,opening);
   return { guide, lead, focus, question, roles: team.map(([id]) => id),
     requestId: guide ? idea.plan_id : idea.intro_id };
 }
@@ -205,11 +206,12 @@ export function meetingReport(idea, mission, dispatch, refresh, options) {
   return { html, live };
 }
 
-function choiceForm(base, idea, project) {
+function choiceForm(base, idea, project, together) {
   if (idea.has_revision) return `<h2>Work has started</h2><a href="${base}/canvas">Continue with your revision</a>`;
   if (idea.announced) return `<h2>Already announced</h2><p>Withdraw the public announcement before changing the format, title or credit.</p>
     <a href="${base}/marketing/announcement">Manage announcement</a>`;
-  return `<h2>Choose a direction</h2>
+  return `<h2>${together?'Choose a first release':'Choose a direction'}</h2>
+    ${together?'<p>Optional. Set up the production tools and listing for one release. The other pieces can stay in your plan.</p>':''}
     <form method="post" action="${base}/idea">
       <input type="hidden" name="intent" value="choose"><input type="hidden" name="briefId" value="${idea.brief_id}">
       <fieldset><legend class="sr-only">Project format</legend>
@@ -384,6 +386,10 @@ export function ideaRoom(project, idea, options) {
     return `<div data-meeting="${mission.id}"${live ? ' data-live' : ''}>${html}</div>`;
   };
   const current = idea.direction ? plan : intro;
+  const together=ideaProduction(idea,options.production);
+  const goToTeam=current?'See discussion':options.configured&&options.permitted&&!options.destinations.missing.length?
+    'Ask the leads':'Set up the team';
+  const launch=together?sharedPanel(base,together,e,goToTeam):'';
   const chosen = options.plans.length > 0;
   const discussion = `<section id="idea-discussion"><h2>${!idea.direction ? current ? 'From the leads' : 'Ask the leads' : chosen ? 'Team discussion' : 'Plan the first moment'}</h2>
     ${options.directionNote ? `<aside class="idea-note"><strong>My direction · Private</strong>
@@ -399,15 +405,17 @@ export function ideaRoom(project, idea, options) {
     · Write six lines and try two endings. <a href="${base}/story-lab/tide" target="_blank" rel="noopener">Walk into a scene ↗</a></p>`;
   // Make the way back to an existing production the first action on a phone.
   const resume = chosen || options.saved;
-  const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project)}${resume?practice:''}</section>`;
+  const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project,together)}${resume?practice:''}</section>`;
   return layout(idea.direction ? project.title : 'Explore an idea', `<div class="idea-room">
     <nav aria-label="Idea navigation"><a href="/studio">← Studio</a><a href="${base}/production">Production plan</a><a href="${base}/manuscript">Manuscript</a><a href="${base}">Project</a>
       <a href="${base}/canvas">Canvas</a></nav>
-    <h1>${idea.direction ? e(project.title) : 'Watch, play or both?'}</h1>
+    <h1>${idea.direction ? e(project.title) : together?kickoffTitle(together):'Watch, play or both?'}</h1>
     <blockquote class="prose">${e(idea.body)}</blockquote>
+    ${!idea.direction?launch:''}
     ${resume?'':practice}
     ${versions(base, idea)}
     ${!dispatch ? '<p class="notice">Mission dispatch is held. You can still plan by hand.</p>' : ''}
     <div class="idea-columns">${chosen || options.saved || (!current && (!options.configured || !options.permitted || !dispatch)) ? work + discussion : discussion + work}</div>
+    ${idea.direction?launch:''}
     </div><script defer src="/idea-progress.js"></script>`, 'studio');
 }

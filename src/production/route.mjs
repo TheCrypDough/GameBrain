@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { StudioError } from '../studio-fields.mjs';
 import { keys } from './plan.mjs';
+import { startTogether } from './opening.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit)|/(${id})/(${id})(?:/(project|observe|packet|edit))?)?$`);
+export const productionRoute=new RegExp(`^/studio/projects/(${id})/production(?:/(edit|start)|/(${id})/(${id})(?:/(project|observe|packet|edit))?)?$`);
 
 function parse(raw){
   try{return JSON.parse(raw)}catch{throw new StudioError('Check the production plan.')}
@@ -25,6 +26,13 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
   const plans=store.production,project=store.project(owner);
   const base='/studio/projects/'+owner+'/production',link=base+'/'+plan+'/'+piece;
   if(query.size)throw new StudioError('Open a single production plan.');
+  if(editing==='start'){
+    if(request.method!=='POST')throw new StudioError('Start a plan from your private idea.',405);
+    const fields=await formData(request,3600,['id','seed','rule']);
+    check();
+    startTogether(store,owner,fields);
+    return redirect(response,'/studio/projects/'+owner+'/idea#shared-plan');
+  }
   const saved=plan?plans.open(owner,plan):plans.latest(owner);
   if(piece&&!saved.outputs.some(o=>o.id===piece))throw new StudioError('Choose a piece in this plan.',404);
   if(request.method==='GET'&&(!action||action==='edit')){
@@ -34,7 +42,7 @@ export async function serveProduction([,owner,editing,plan,piece,action],tools){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
     const current=plans.history(owner);
     if(edit&&saved&&saved.id!==current[0]?.id)throw new StudioError('Edit the current production plan.',409);
-    return page(response,render({base,project,saved,selected,current,focus,next:randomUUID(),
+    return page(response,render({base,project,saved,selected,current,focus,next:randomUUID(),hasIdea:!!store.studioIdea(owner),
       origin:plans.origin(owner),latest:saved?.id===current[0]?.id,
       sources:selected?plans.sources(owner,selected.id):null,
       active:selected?.project?store.project(selected.project):project,

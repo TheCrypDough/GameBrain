@@ -2,12 +2,15 @@ import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {momentFields,momentScene} from './sketch.mjs';
 import {directLocation} from './location.mjs';
+import {sharedRule} from '../production/opening.mjs';
 
 // A private reading rail. Keep the source material outside all forms, in
 // particular when the same project has a separate interactive film plan.
 export function momentSources(store,p,idea){
   if(!idea)return [];
   const items=[{title:'Your original idea',body:idea.body}];
+  const rule=sharedRule(store.production.latest(p));
+  if(rule)items.push(rule);
   const note=store.ideaDirectionNote(p,idea.plan_id);
   if(note)items.push({title:'My direction',body:note});
   for(const [id,topic] of [[idea.plan_mission,'Plan'],[idea.intro_mission,'First discussion']]){

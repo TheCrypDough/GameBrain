@@ -272,6 +272,15 @@ Schema 102 added private results. Schema 103 links new directions to those resul
 
 ### Start with one sentence
 
+Try “A book, film and game about a lighthouse keeper who can lend an hour to a stranger.” Choose **Explore this idea**. Check the suggested formats, tools and targets. Open **Who would work on each piece?** to compare the first crews and tests.
+
+- **Save shared plan** keeps the pieces in one private project. The optional rule goes on each piece. For instance, “Only the keeper remembers the missing hour.” Use **Adjust formats** first if the suggestions missed something. A book on its own can start with **Save book plan**.
+- **Open manuscript** starts the writing. **Rehearse one scene** tries both endings. The shared rule is a private reference in both places. It stays out of the text fields until you choose to use it. Edit the rule for one piece and the shared reference disappears.
+- Select the name of a piece to review its targets, keep test results or create a separate linked project. Choosing a first release sets up tools for that release and keeps the plan.
+- The first discussion asks the six leads to consider the formats suggested by the original brief. The Main Studio Agent compares two experiments. A shared rule stays out of this invitation unless you use **Use in team note** or type it yourself. Read the text, recipients and model choices before sending. Under each saved piece you can also prepare a question for its own specialists in Canvas. Including creative details is a separate choice.
+
+Saving a plan neither launches a mission nor approves story material. A later plan edit keeps the previous version. [Planning checks](../test/production.test.mjs) and [first discussion checks](../test/subscriptions.test.mjs) cover a phone-sized browser, two model changes, duplicate saves, author notes and the writing crew.
+
 In **Studio**, describe what you want someone to experience. Type or [dictate](#speak-a-draft) up to 1,600 characters and choose **Explore this idea**. Studio saves a private project and its first brief. You can leave and search for a phrase in the open idea later. Saving the sentence needs no model, engine, team permissions or public listing.
 
 Try **“The last train arrives empty. My voice is calling from inside.”** Decide which moment to test first.

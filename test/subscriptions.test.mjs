@@ -1154,6 +1154,15 @@ test('first meeting on a phone keeps the private pitch and format through two ch
   await el('[data-invite] > summary').tap();
   await el('[name=emphasis]').fill('Do not show the lift doors.');
   await el('[name=mode]').selectOption('yolo');
+  await el('[name=rule]').fill('A secret choice for all three forms');
+  await el('[data-start-together] button').tap();
+  await el('[data-shared-rule]').waitFor();
+  assert.equal(questions.length,0);
+  assert.equal(await el('[name=emphasis]').inputValue(),'Do not show the lift doors.');
+  assert.equal(await el('[name=mode]').inputValue(),'yolo');
+  await el('[data-copy-rule] button').tap();
+  assert.equal(await el('[name=emphasis]').inputValue(),'Do not show the lift doors.\nA secret choice for all three forms');
+  await el('[name=emphasis]').fill('Do not show the lift doors.');
   const submit=el('[data-invite] form button'),check=el('[data-invite] [role=alert] input[type=checkbox]');
   for(const [role,client] of [['main-studio-agent','codex'],['creative-director','antigravity']]){
     await assign(role,client);
@@ -1181,6 +1190,8 @@ test('first meeting on a phone keeps the private pitch and format through two ch
   await ui.getByRole('button',{name:'Resume team'}).waitFor();
   assert.equal(missions.details(p,id).state,'paused');
   assert.equal(missions.list(p).length,1);
+  assert.match(missions.details(p,id).goal,/Book, Film, Game/u);
+  assert.doesNotMatch(JSON.stringify(missions.details(p,id).tasks),/A secret choice for all three forms/u);
   assert.equal(questions.length,0);
   assert.deepEqual(errors,[]);
 });
