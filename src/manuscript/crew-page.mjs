@@ -3,6 +3,7 @@ export function crewPanel(view,e){
   const {offer,base,root,chapter,crewId,film}=view;
   const {scopeId,mode,requestId,receipt,seats,blocked,recent}=offer;
   const automatic=mode==='yolo';
+  const custom=seats.some(seat=>seat.assigned);
   const submit=automatic?'Ask the crew now':!scopeId?'Allow planning and draft mission':'Draft crew mission';
   const disclosure=automatic?'Automatic planning is on. Asking starts this mission.':
     scopeId?'Review the exact assignments before approving the mission.':
@@ -23,7 +24,8 @@ export function crewPanel(view,e){
         <label>After action A<input data-keep-a maxlength="100" placeholder="What is gained or lost?"></label>
         <label>After action B<input data-keep-b maxlength="100" placeholder="What changes instead?"></label>
       </details>`}
-      <details class="ms-assignments"${seats.some(seat=>seat.route!=='Local default')?' open':''}>
+      ${custom?'':`<p data-crew-model>${e(seats[0].route)}</p>`}
+      <details class="ms-assignments"${custom?' open':''}>
         <summary>Who receives this passage?</summary>
         <ol>${seats.map(({name,job,route})=>`<li><strong>${e(name)}</strong>
           <small>${e(route)}</small><span>${e(job)}</span></li>`).join('')}</ol>

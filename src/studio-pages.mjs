@@ -100,7 +100,7 @@ import { leadMission,leadView } from './responsibilities/lead-page.mjs';
 import { responsibilityView } from './responsibilities/page.mjs';
 import { floorView } from './floor/page.mjs';
 import { studioTeam } from './team-directory.mjs';
-import { providerContent, savedModelTasks, draftDestinations, replyService, clientName, consent, privacy, questionModels } from './subscriptions/page.mjs';
+import { providerContent, savedModelTasks, draftDestinations, replyService, clientName, consent, privacy, questionModels, specialistModelName, localDefaultName } from './subscriptions/page.mjs';
 import { originNote } from './story-edit-page.mjs';
 import { continuityReport } from './story-check-page.mjs';
 import { inputMethods } from './control-measure.mjs';
@@ -8224,26 +8224,23 @@ function specialistGuidePanel(path, { active, available }) {
   </details>`;
 }
 
-function specialistModelName({ provider, model }) {
-  if (clientName(provider)) return clientName(provider)+' · '+model;
-  const throughOpenBot = provider.startsWith('openbot-');
-  const type = throughOpenBot ? provider.slice('openbot-'.length) : provider;
-  return `${throughOpenBot ? 'OpenBot / ' : ''}${modelTrialProviders[type] ?? type} · ${model}`;
-}
-
 export function providerPage(project,context) {
   return layout('Providers & models',providerContent(project,context,specialistModelName,e,utcTime),'studio');
 }
 
 function specialistModelPanel(path, selection) {
   const { selected, options: available, stamp, requiresChoice, work, roleId, historyPage } = selection;
-  if (!available.length && !selected && !work?.total && !work?.opened) return '';
-  const choices = { '': requiresChoice?'Unassigned':'Studio default', ...Object.fromEntries(available.map(model => [model.id, specialistModelName(model)])) };
+  const base=path.slice(0,path.lastIndexOf('/team/'));
+  const providers=base+'/providers';
+  const label=selection.configuredLocalModel?localDefaultName(selection.configuredLocalModel):'Studio default';
+  if (!available.length && !selected && !work?.total && !work?.opened) {
+    return selection.configuredLocalModel&&!requiresChoice?
+      `<p class="panel muted" id="specialist-model">${e(label)} · <a href="${providers}">Providers &amp; models</a></p>`:'';
+  }
+  const choices = { '': requiresChoice?'Unassigned':label, ...Object.fromEntries(available.map(model => [model.id, specialistModelName(model)])) };
   const missing=selected && !available.some(m=>m.id===selected.id && m.provider===selected.provider && m.model===selected.model);
   if (missing) choices[selected.id] = `${specialistModelName(selected)} · unavailable`;
   const online=available.some(m=>clientName(m.provider));
-  const base=path.slice(0,path.lastIndexOf('/team/'));
-  const providers=base+'/providers';
   return `<details class="panel" id="specialist-model"${selected || work?.opened || work?.total ? ' open' : ''}>
     <summary>Specialist model</summary>
     ${savedModelTasks(base,work,available,new Map([[roleId,selected]]),specialistModelName,e,utcTime,

@@ -107,6 +107,29 @@ async function setup(t,{live=false,invalid=false,film=false}={}){
   return {store,book,missions,p,other,requests,origin,key,worker,runner,base,home,endpoint,json,ask,step,action,revision,pin,send,source,stop,root};
 }
 
+test('film and game invitations name the configured local model while replies keep their actual model',async t=>{
+  for(const film of [true,false]){
+    const {runner,send,base,home,endpoint,json,ask,action,step,requests}=await setup(t,{film});
+    const html=await (await send(home+(film?'?format=film':''))).text();
+    assert.match(html,/data-crew-model>Local default now · Ollama · crew</u);
+    assert.doesNotMatch(html,/class="ms-assignments" open/u);
+    const actor=await (await send(base+'/team/screenwriter')).text();
+    assert.match(actor,/id="specialist-model">Local default now · Ollama · crew/u);
+    const draft=await json(endpoint,ask);
+    assert.ok(draft.replies.every(r=>r.usesDefault&&r.route==='Local default now · Ollama · crew'));
+    assert.equal(requests.length,0);
+    await action(draft);
+    await step();await step();
+    assert.equal(requests.length,1);
+    runner.configuredLocalModel={provider:'openbot-omarchy',model:'new default'};
+    const review=await json(endpoint+'?mission='+draft.id);
+    assert.equal(review.replies[0].route,'Ollama · crew');
+    assert.equal(review.replies[0].usesDefault,false);
+    assert.ok(review.replies.slice(1).every(r=>r.usesDefault&&r.route==='Local default now · OpenBot / Omarchy · new default'));
+    assert.equal(requests.length,1);
+  }
+});
+
 test('the film crew hands an exact final image to six roles and brings a timed proposal back without saving it',
   {timeout:320000},async t=>{
   const {store,book,missions,p,other,requests,worker,base,home,endpoint,json,ask,step,action,revision,pin,send}=await setup(t,{live:!!model,film:true});
@@ -751,6 +774,7 @@ test('a phone can approve a reading, keep typed lines, undo suggestions and retu
   assert.equal(await el('[data-keep-b]').inputValue(),outcomes.rightValue);
   await el('[data-ask-crew]').tap();
   await btn('Approve the six assignments').waitFor();
+  assert.equal(await el('[data-crew-destinations]').innerText(),'Models · Local default now · Ollama · crew');
   assert.equal(requests.length,0);
   const [mission]=missions.list(p);
   assert.equal(mission.state,'draft');

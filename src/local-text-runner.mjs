@@ -853,6 +853,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     ...worker,
     async ready() { if (!backend) return false; await backend.installedDigest(); return true; },
     hasDefault: Boolean(backend),
+    // Configuration only. Rendering a crew invitation must not start a
+    // model or expose its address, digest, credentials or client options.
+    configuredDefault: backend?.provider&&backend.model ? Object.freeze({provider:backend.provider,model:backend.model}) : null,
     subscriptions,
     async defaultModel() {
       return { provider: backend.provider, model: backend.model, digest: await backend.installedDigest() };

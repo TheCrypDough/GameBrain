@@ -1,10 +1,11 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {canConsultSpecialists} from '../specialist-roster.mjs';
-import {clientName} from '../subscriptions/page.mjs';
+import {localDefaultName,specialistModelName} from '../subscriptions/page.mjs';
 
-function destination(model){
-  return model?(clientName(model.provider)??'Local')+' · '+model.model:'Local default';
+function localDefault(runner){
+  if(runner.needsRoleModel||runner.localTextConfigured===false)return 'Unassigned';
+  return localDefaultName(runner.configuredLocalModel);
 }
 const available=runner=>Boolean((runner.specialistTextConfigured??runner.localTextConfigured)&&
   typeof runner.validateTask==='function');
@@ -18,7 +19,7 @@ export function crewOffer(p,chapter,tools,film=false){
     (scope?!canConsultSpecialists(scope):!initialWorkspace)?'Allow planning for Local specialist conversations in Missions.':
     members.some(m=>runner.roleModelAvailable?.(m.model)===false)?'Review missing models in Providers & models.':'';
   return {scopeId:scope?.id??'',mode:scope?.mode??'mission',requestId:randomUUID(),receipt,recent,blocked,
-    seats:members.map(({name,job,model})=>({name,job,route:destination(model)}))};
+    seats:members.map(({name,job,model})=>({name,job,route:model?specialistModelName(model):localDefault(runner),assigned:!!model}))};
 }
 
 export async function serveCrew(p,revision,offset,tools,film){
@@ -62,7 +63,13 @@ export async function serveCrew(p,revision,offset,tools,film){
   }
   const review=inspect();
   for(const row of review.replies??[]){
-    row.route=row.service?destination(row.service):row.body&&row.local||destination(row.model);
+    // Current configuration describes unassigned work only. Even a partially
+    // completed run can span a host change. Keep actual receipts separate.
+    row.usesDefault=!row.model&&!row.service&&!row.local&&!row.body;
+    if(row.service)row.route=specialistModelName(row.service);
+    else if(row.body)row.route=row.local||'No model recorded';
+    else if(row.model)row.route=specialistModelName(row.model);
+    else row.route=row.local||localDefault(runner);
     delete row.model;
     delete row.service;
     delete row.local;

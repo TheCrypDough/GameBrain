@@ -1,12 +1,24 @@
 import { allRoles, groupsByModel, teams } from './routing.mjs';
 import { isSubscription, messages, providers } from './host.mjs';
 import { supportsLimits } from './limits.mjs';
+import { localModelProviders } from '../local-model-options.mjs';
 
 export const consent = 'I allow this service to receive future Plan text for the selected roles in this project, including automatic assignments.';
 export const privacy = 'The service can receive questions, project briefs, design notes, decisions, relevant history, guide and reference text, and other crew replies. Its account limits, data handling and any enabled extra usage apply.';
 const shortName = {codex:'ChatGPT',claude:'Claude Code',antigravity:'Google'};
 const stateText = {ready:'Signed in',unchecked:'Check sign-in',account:'Check account',login:'Sign in',missing:'Client missing',off:'Off'};
 export const clientName = provider => isSubscription(provider) ? providers[provider].name : undefined;
+
+export function specialistModelName({ provider, model }) {
+  if (clientName(provider)) return clientName(provider)+' · '+model;
+  const throughOpenBot = provider.startsWith('openbot-');
+  const type = throughOpenBot ? provider.slice('openbot-'.length) : provider;
+  return `${throughOpenBot ? 'OpenBot / ' : ''}${localModelProviders[type] ?? type} · ${model}`;
+}
+
+export function localDefaultName(model){
+  return model?'Local default now · '+specialistModelName(model):'Local default';
+}
 
 // This is a historical receipt. A later assignment tells us nothing about
 // who answered an earlier question.
@@ -168,7 +180,7 @@ export function savedModelTasks(base,work,available,selected,nameOf,e,utcTime,{r
   </details>`;
 }
 
-export function providerContent(project,{clients,available,routing,requiresChoice,review,saved,limits,work,replies=new Map()},nameOf,e,utcTime) {
+export function providerContent(project,{clients,available,routing,requiresChoice,configuredLocalModel,review,saved,limits,work,replies=new Map()},nameOf,e,utcTime) {
   const base='/studio/projects/'+project.id;
   const {selected,stamp}=routing;
   const online=clients.some(c=>c.models.length);
@@ -246,6 +258,7 @@ export function providerContent(project,{clients,available,routing,requiresChoic
     <header class="stage-heading"><a class="back" href="${base}/team">← ${e(project.title)} · Studio team</a>
       <h1>Providers &amp; models</h1>
       <p>${selected.size?`${onlineCount} on subscriptions · ${selected.size-onlineCount} on selected local models · `:''}${allRoles.length-selected.size} ${selected.size?'':'roles '}${requiresChoice?'unassigned':'on Studio default'}</p>
+      ${configuredLocalModel&&!requiresChoice?`<p>${e(localDefaultName(configuredLocalModel))}</p>`:''}
     </header>
     <div class="provider-strip">${clients.map(({kind,code,models})=>`<a href="#client-${kind}"><strong>${shortName[kind]}</strong>
       <span class="provider-state${code==='ready'?' ready':''}">${code==='ready'?models.length+(models.length===1?' model':' models'):stateText[code]??'Check client'}</span>
