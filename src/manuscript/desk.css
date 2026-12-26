@@ -40,6 +40,38 @@
 .ms-adapt section { border-top:1px solid var(--rule); margin:1rem 0 }
 .ms :is(#takes,.ms-adapt) { padding-bottom:1rem; margin-bottom:1rem; border-bottom:1px solid var(--rule) }
 .ms #takes a { display:block }
+.ms #film-boards a { display:block }
+.ms .ms-format { display:flex; flex-wrap:wrap; align-items:stretch; margin:.85rem 0 1rem; gap:.25rem; padding:.25rem;
+  max-width:max-content; background:var(--panel); border:1px solid var(--rule); border-radius:10px }
+.ms .ms-format :is(a,span) { display:block; text-align:center; align-content:center; min-height:44px; padding:.45rem .85rem;
+  border-radius:6px; flex:auto; font-weight:600 }
+.ms .ms-format span { background:var(--source); color:#10211b }
+.ms-adapt fieldset.ms-shot { margin:1rem 0 }
+.ms-shot legend { color:var(--source); font:.91rem var(--mono); padding:0 .45rem }
+.ms.ms-film-board { margin:1rem 0 }
+.ms-film-board details, .ms-reel { width:min(100%,46rem); margin:.5rem 0 }
+.ms-film-board li { border-top:1px solid var(--rule); padding-block:1rem }
+.ms-film-board li p { margin:.25rem 0; color:var(--ink); white-space:pre-line }
+.ms-film-board summary { padding:.65rem 0 }
+.ms-film, .ms-reel { overflow-wrap:anywhere; --film-cue:#9ee1cc }
+.ms-reel .ms-reel-top { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .65rem; margin:.5rem 0 }
+.ms-reel .ms-reel-top:first-child { font:.86rem/1.45 var(--mono); justify-content:space-between; color:var(--film-cue) }
+.ms-picture { display:grid; align-content:center; gap:.75rem; padding:clamp(.85rem,4vw,2.5rem); min-height:clamp(10rem,30vh,20rem);
+  border-block:1px solid var(--rule); background:#101315; color:#f9f5e9; white-space:pre-line }
+.ms-reel .ms-picture span { color:var(--film-cue); font:.93rem/1.4 var(--mono) }
+.ms-reel .ms-picture p { font:normal clamp(1.18rem,2.4vw,1.58rem)/1.4 Georgia,serif; color:inherit; margin:0; text-wrap:pretty }
+.ms-reel .ms-picture [data-shot-sound] { font:1rem/1.5 system-ui,sans-serif; color:#ffd390 }
+.ms-picture [data-shot-sound]:empty { display:none }
+.ms-reel label { display:block; margin:.7rem 0 0; color:var(--muted); font-size:.88rem }
+.ms-reel input[type=range] { display:block; padding:0; margin:0; width:100%; min-height:44px; accent-color:var(--film-cue); cursor:pointer }
+.ms-reel .ms-cuts { display:flex; flex-wrap:wrap; gap:.4rem; margin:1rem 0 }
+.ms-reel .ms-cuts button { flex:1 0 5rem; font:.87rem/1.4 var(--mono); padding:.55rem .3rem }
+.ms-reel :is(button,input) { min-height:44px; max-width:100% }
+.ms-reel button[aria-current] { background:var(--film-cue); border-color:var(--film-cue); color:#10211b }
+.ms-reel small { display:block; color:var(--muted); font-size:.9rem; line-height:1.5 }
+@media(forced-colors:active) {
+  .ms-format span,.ms-reel button[aria-current] { outline:3px solid Highlight; outline-offset:-3px }
+}
 .ms [role=status] { color:var(--accent); margin:.8rem 0; font-weight:530 }
 .ms [role=status]:empty { display:none }
 .ms [data-count] { margin-left:auto }

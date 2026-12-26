@@ -31,6 +31,7 @@ import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs'
 import { locationSchema } from './story-lab/location.mjs';
 import { directorTiming } from './director/store.mjs';
 import { createManuscript,manuscriptSchema } from './manuscript/store.mjs';
+import { createChapterFilms,chapterFilmSchema } from './manuscript/film-store.mjs';
 import { scoutFilms,scoutFilmSchema } from './scout/films.mjs';
 import { splatFilms,splatFilmSchema } from './splats/films.mjs';
 import { reconstructionSchema } from './reconstruction/store.mjs';
@@ -325,7 +326,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 161;
+export const studioSchemaVersion = 162;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -525,6 +526,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 158) db.exec(manuscriptSchema);
       if (version <= 159) db.exec(directionNoteSchema);
       if (version <= 160) db.exec(locationSchema);
+      if (version <= 161) db.exec(chapterFilmSchema);
     });
   } catch (error) {
     db.close();
@@ -1176,6 +1178,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     storyLab,
     storyMovies:createStoryMovies(db,write,storyLab,insertRevision),
     manuscript,
+    chapterFilms:createChapterFilms(db,write,manuscript,storyboards),
     motion:createMotionStudio(db,write,project,library,storyLab),
     storyEdits: createStoryEdits({db,write,missions,storyboards,webBuild,insertRevision}),
     projectDecisions,

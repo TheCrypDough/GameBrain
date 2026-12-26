@@ -353,6 +353,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/draft-file.mjs','story-lab/compare.mjs','story-lab/movie-client.mjs',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'manuscript/client.mjs','manuscript/reading-client.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',
+  'manuscript/film-client.mjs','manuscript/film.mjs','director/clock.mjs',
   'director/client.mjs',
   ...['client','align','map','renderer','radiance','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
@@ -6809,8 +6810,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             const board = store.storyboards.page(projectId, boardId, selected);
             const director=store.directorTiming(projectId,board.selected);
-            if(director?.source)response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
+            const chapterFilm=store.chapterFilms.origin(projectId,boardId,board.selected.version);
+            if(director?.source||chapterFilm?.frames)response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
             return page(response, storyboardPage(project, board, {
+              chapterFilm,
               street:store.streetMovies.origin(projectId,boardId),
               beat:store.storyLab.origin(projectId,boardId),
               director,

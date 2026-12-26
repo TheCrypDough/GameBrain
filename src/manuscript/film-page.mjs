@@ -1,0 +1,96 @@
+import {filmShots} from './film.mjs';
+import {filmClock} from '../director/clock.mjs';
+
+export function formatChoice({base,chapter,film}){
+  const options=[['film','Film only'],['play','Film and game']];
+  return `<nav class="ms-format" aria-label="Adaptation type">
+    ${options.map(([id,name])=>film===(id==='film')?`<span aria-current="page">${name}</span>`:
+      `<a data-format="${id}" rel="noopener" href="${base}/${chapter.id}?format=${id}#adapt">${name}</a>`).join('')}
+  </nav>`;
+}
+
+export function filmFieldsPage(){
+  return `<section>
+    <h3>Direct three shots</h3>
+    <p>Describe the pictures and any sounds. Try the timing here, then add footage or more shots in Storyboards. Only your directions go on the board.</p>
+    <div class="ms-pair">
+      <label>Film title<input name="title" required maxlength="100"></label>
+      <label>Frame shape<select name="format"><option value="landscape">Landscape 16:9</option><option value="portrait">Portrait 9:16</option></select></label>
+    </div>
+    <label>What should we feel by the end?<textarea rows="2" name="intent" required maxlength="1400"></textarea></label>
+    ${filmShots.map(({name,hint,frames},i)=>`<fieldset class="ms-shot">
+      <legend>Shot 0${i+1}</legend>
+      <div class="ms-pair">
+        <label>Shot name<input name="name${i+1}" value="${name}" required maxlength="80"></label>
+        <label>Frames at 24 fps<input type="number" inputmode="numeric" name="frames${i+1}" value="${frames}" min="1" max="1440" step="1" required></label>
+      </div>
+      <label>Picture<textarea name="picture${i+1}" rows="2" required maxlength="380" placeholder="${hint}"></textarea></label>
+      <label>Sound or transition · Optional<textarea name="notes${i+1}" rows="2" maxlength="240"></textarea></label>
+    </fieldset>`).join('')}
+    <p data-film-total>24 frames make one second.</p>
+    <button type="button" class="quiet" data-reel-open disabled>Preview timing</button>
+  </section>`;
+}
+
+function player(editing){
+  return `<div data-film-player class="ms-reel">
+    <div class="ms-reel-top"><span data-clock></span><span data-duration></span></div>
+    <div class="ms-picture">
+      <span data-shot-title dir="auto"></span>
+      <p data-shot-line dir="auto"></p>
+      <p data-shot-sound dir="auto"></p>
+    </div>
+    <label>Timeline frame<input type="range" min="0" step="1" data-scrub value="0"></label>
+    <div class="ms-reel-top">
+      <button type="button" class="action" data-film-play>Play</button>
+      <button type="button" class="quiet" data-step="-1" aria-label="Previous frame">−1</button>
+      <button type="button" class="quiet" data-step="1" aria-label="Next frame">+1</button>
+      ${editing?'<button type="button" class="quiet" data-edit-shot>Edit shot</button>':''}
+    </div>
+    <div role="group" aria-label="Go to shot" class="ms-cuts">
+      ${filmShots.map((_,i)=>`<button type="button" class="quiet" data-cut="${i}"></button>`).join('')}
+    </div>
+    <small data-film-hint></small>
+  </div>`;
+}
+
+export function filmPreview(){
+  return `<dialog class="ms-preview ms-film" data-film-dialog aria-labelledby="film-title">
+    <header><div><small>Timing rehearsal · Unsaved</small>
+      <h2 id="film-title" dir="auto">Film preview</h2></div>
+      <button type="button" class="quiet" data-dismiss autofocus>Close</button>
+    </header>
+    ${player(true)}
+  </dialog>`;
+}
+
+export function filmList({root,chapter,films},e){
+  if(!films.length)return '';
+  return `<details open id="film-boards"><summary>Film boards from v${chapter.version} · ${films.length}</summary>
+    ${films.map(f=>`<a href="${root}/content/storyboards/${f.id}#film-timing">
+      ${e(f.title)} · Board v${f.version}${f.changed?' · Earlier approval':''}</a>`).join('')}
+  </details>`;
+}
+
+export function chapterFilmPanel(root,board,source,e){
+  const {revision,version,decision,start,end,changed,frames}=source;
+  const url=root+'/manuscript/'+revision+(changed?'':`?format=film&amp;decision=${decision}&amp;start=${start}&amp;end=${end}#adapt`);
+  const link=`<a href="${url}">${changed?'Original chapter':'Source passage'} · v${version}</a>`;
+  const notice=changed?'<p>The chapter approval changed. Check the source before using these directions again.</p>':'';
+  if(!frames)return `<div id="film-timing">${link} · <a href="${root}/content/storyboards/${board.id}/1#film-timing">Original timing · Board v1</a>${notice}</div>`;
+  const timing=filmClock(frames);
+  return `<div class="ms ms-film-board">
+    ${link}${notice}
+    <details id="film-timing" data-saved-film data-format="${board.format}">
+      <summary>Shot timing · Board v1 · ${timing.at(-1).end} frames</summary>
+      ${player(false)}
+      <noscript><p>Enable JavaScript to play through your directions.</p></noscript>
+      <details><summary>Read all directions</summary><ol>
+        ${board.shots.map((shot,i)=>`<li data-film-cue data-frames="${frames[i]}">
+          <strong>F${timing[i].start}–${timing[i].end-1}</strong> · <b dir="auto">${e(shot.title)}</b>
+          <p dir="auto">${e(shot.picture)}</p><span dir="auto">${e(shot.notes)}</span>
+        </li>`).join('')}
+      </ol></details>
+    </details>
+  </div><script type="module" src="/manuscript/film-client.mjs"></script>`;
+}

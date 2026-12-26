@@ -4650,11 +4650,22 @@ Try “A book, a film for cinemas and a game in Godot for PC.” In **Production
 
 1. Write a chapter or paste up to 60,000 characters. **Save private draft** adds a version. Revising it keeps earlier words available under **Versions**.
 2. **Approve for adaptations** makes that version available for private scenes. A newer draft can wait until you approve it. Story bible facts, scene approvals and publication have their own decisions.
-3. Choose a paragraph or highlight up to 1,100 characters. Check the excerpt. Write the opening, the clue, two choices and their consequences, or [ask the scene crew](#ask-the-scene-crew). Choose one path for the film.
+3. Choose a paragraph or highlight up to 1,100 characters. Check the excerpt. For a linear sequence choose [Film only](#film-only). For **Film and game**, write the opening, the clue, two choices and their consequences, or [ask the scene crew](#ask-the-scene-crew). Choose one path for the film.
 4. **Watch and play this scene** saves a proposal in Story lab. Try the film, then skip the opening and play the other path. Studio estimates reading time for text cards. Revise the timing, staging, character notes and lines to suit your story. The local exercise uses no model.
 5. Compare the scene with **Original passage**. Approve a revised chapter or withdraw its approval and reopen the old take. You can still play it. New production from that take stops. **Choose a new passage** creates another proposal with the earlier scene text so you can decide what to change. Already created boards, films and downloads remain separate.
 
 The selected passage starts as private scene prose. The interview and prose stay out of the playable download and film plan. The private storyboard can include the scene prose. Check audience text and both outcomes before sharing anything. Each passage refers to the exact author approval and an exclusive-end range in LF text measured in UTF-16 code units. Identical sentences in different paragraphs stay distinct.
+
+### Film only
+
+Choose **Film only** in an approved chapter. If you already started writing, the other format opens in a separate tab to keep your draft. Both use the same selection.
+
+1. Name the film and choose the shape. Describe three shots. Try the station, the cable car and the same station after the car leaves. What changed? Add a sound or transition where it matters.
+2. **Preview timing** plays the written directions silently without saving. At 24 fps, 48, 72 and 36 frames give you 6.5 seconds. Select shot 3 and press the timeline’s right arrow seven times to reach frame 127. **Edit shot** goes back to that picture.
+3. **Save storyboard** creates a private three-shot board. Read the cues or replay them under **Shot timing**. Use the regular storyboard editor to add more shots and pinned footage. The rehearsal times are a guide. Footage uses its own trims. Shots shorter than 0.1 s need longer footage for a rough cut.
+4. **Source passage** returns to the exact occurrence in the approved chapter. If approval changes, the old board remains available with a warning. Later edits link back to the original board for timing. A new adaptation requires a current chapter approval.
+
+Schema 162 stores the reference and three frame counts separately. The board never receives the manuscript automatically. The text you write as directions does become board content. The [chapter film checks](../test/chapter-film.test.mjs) cover selection, timing, privacy and migration. The [recovery test](../test/studio-recovery.test.mjs) opens a restored board.
 
 ### Ask the scene crew
 

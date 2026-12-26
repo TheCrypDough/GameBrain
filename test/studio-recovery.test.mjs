@@ -68,7 +68,7 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   keeper.exec('BEGIN');
   keeper.prepare('SELECT count(*) FROM project').get();
   let project, revision, release, pendingRevision, asset, mission, trackedFeedback;
-  const chapterId=randomUUID(),approvalId=randomUUID(),takeId=randomUUID();
+  const chapterId=randomUUID(),approvalId=randomUUID(),takeId=randomUUID(),boardId=randomUUID();
   const player = { handle: 'recovery-player', password: 'A synthetic recovery password.' };
   const reply = 'The captured frame will help us reproduce this.';
   const brief = 'Recover this project brief and the exact pinned assets.';
@@ -77,6 +77,11 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
     store.postBrief(project, { id: randomUUID(), brief });
     store.manuscript.save(project,{id:chapterId,parent:null,title:'The third pulse',body:sceneExample.prose});
     store.manuscript.decide(project,{id:approvalId,prior:null,action:'approve',revision:chapterId});
+    store.chapterFilms.save(project,chapterId,{decision:approvalId,start:0,end:sceneExample.prose.length},
+      {id:boardId,title:'The third pulse',intent:'Make the return feel inevitable.',format:'landscape',
+        name1:'Under glass',picture1:'Water gathers.',notes1:'',frames1:'48',
+        name2:'A gust',picture2:'The lantern turns.',notes2:'Wind rises.',frames2:'72',
+        name3:'Under glass',picture3:'One drop stays.',notes3:'',frames3:'36'});
     store.storyLab.save(project,{id:takeId,parent:null,fact:null,scene:sceneExample,
       passage:{decision:approvalId,start:0,end:sceneExample.prose.length}});
     store.manuscript.save(project,{id:randomUUID(),parent:chapterId,title:'The third pulse',body:'An unapproved change.'});
@@ -256,6 +261,10 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
     assert.equal(recovered.passage.changed,false);
     assert.equal(recovered.passage.text,sceneExample.prose);
     assert.equal(probe.manuscript.list(project)[0].version,2);
+    assert.equal(probe.storyboards.get(project,boardId,1).shots[2].picture,'One drop stays.');
+    const sourceFilm=probe.chapterFilms.origin(project,boardId,1);
+    assert.equal(sourceFilm.decision,approvalId);
+    assert.deepEqual(sourceFilm.frames,[48,72,36]);
     assert.equal(probe.missions.details(project, mission).tasks[0].run_state, null);
   } finally {
     probe.close();

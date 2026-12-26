@@ -7,9 +7,10 @@ import {sharedRule} from '../production/opening.mjs';
 import {readingCopy,verifyCopy} from './reading-copy.mjs';
 import {epub,readingHtml} from './formats.mjs';
 import {crewOffer,serveCrew} from './crew-route.mjs';
+import {filmFields} from './film.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|relink|crew))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|film|relink|crew))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -68,7 +69,10 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
   const book=store.manuscript,lab=store.storyLab;
   const get=request.method==='GET';
   if(op==='crew')return serveCrew(p,revision,offset,tools);
-  if(query.size&&!(get&&revision&&!op&&query.size===1&&(query.has('take')||query.has('crew'))))
+  const format=query.get('format');
+  const selecting=['film','play'].includes(format)&&(query.size===1||
+    (query.size===4&&['start','end','decision'].every(k=>query.has(k))));
+  if(query.size&&!(get&&revision&&!op&&(selecting||(query.size===1&&(query.has('take')||query.has('crew'))))))
     throw new StudioError('Open one chapter at a time.');
   if(reading)return readingDesk(p,step,{root,base,project},tools);
   if(get&&(!op||op==='edit')){
@@ -79,13 +83,19 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     const prior=query.has('take')?lab.open(p,query.get('take')):null;
     const crewId=query.get('crew');
     if(query.has('crew')&&!new RegExp('^'+id+'$').test(crewId))throw new StudioError('Choose a saved crew discussion.');
-    const offer=chapter&&!op&&!prior&&chapter.accepted?.revision===revision?crewOffer(p,chapter,tools):null;
+    const film=format==='film';
+    if(selecting&&chapter.accepted?.revision!==revision)throw new StudioError('Open the approved chapter first.',409);
+    const selection=selecting&&query.size===4?{decision:query.get('decision'),start:offset(query.get('start')),end:offset(query.get('end'))}:null;
+    if(selection&&(chapter.accepted.id!==selection.decision||book.passage(p,selection).changed))
+      throw new StudioError('The passage changed. Select it again.',409);
+    const offer=chapter&&!op&&!prior&&!film&&chapter.accepted?.revision===revision?crewOffer(p,chapter,tools):null;
     if(prior&&(prior.passage?.chapter!==chapter.chapter||prior.latest!==prior.id||chapter.accepted?.revision!==revision))
       throw new StudioError('Choose the active chapter and the latest take.',409);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
     const plan=store.production.latest(p);
     const rule=plan?.outputs.some(row=>row.kind==='book')?sharedRule(plan):null;
     return page(response,render({base,root,project,items,chapter,edit:!chapter||op==='edit',prior,rule,offer,crewId,
+      film,selection,films:chapter&&!op?store.chapterFilms.list(p,revision):[],
       lines:!chapter||op==='edit'?proposedLines(store,p):null,
       facts:prior?.source?lab.sources(p):[],takes:chapter?book.takes(p,revision):[],next:randomUUID(),approval:randomUUID()}));
   }
@@ -101,6 +111,12 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     check();
     book.decide(p,{...input,revision,prior:input.prior||null});
     return redirect(response,base+'/'+revision+(input.action==='approve'?'#adapt':''));
+  }
+  if(op==='film'){
+    const {decision,start,end,...fields}=await formData(request,42*1024,[...passageFormFields,...filmFields]);
+    check();
+    const id=store.chapterFilms.save(p,revision,{decision,start:offset(start),end:offset(end)},fields);
+    return redirect(response,root+'/content/storyboards/'+id+'#film-timing');
   }
   if(op!=='adapt'&&op!=='relink')throw new StudioError('Method not allowed.',405);
   const relink=op==='relink';
