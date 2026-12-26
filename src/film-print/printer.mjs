@@ -113,7 +113,7 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
         return await printMotion(job,{progress:current,scratchRoot,browser,executable,probe,env:checkBrowserEnvironment()});
       }finally{current=null}
     },
-    async print({key,plan,check,save,source='story'}){
+    async print({key,plan,check,save,source='story',range=null}){
       if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
       if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
       const market=source==='street',scout=source==='scout',splat=source==='splat',blocks=source==='blocks';
@@ -138,9 +138,14 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
         scout?{scripts:scoutFiles,score:()=>scoutScore(plan),stamp:streetStamp,name:'scout-film.mp4'}:
         market?{scripts:streetFiles,score:streetScore,stamp:streetStamp,name:'street-film.mp4'}:
         {scripts:files,score:()=>filmScore(plan),stamp:filmStamp,name:'story-film.mp4'};
-      const {frames,fps,branch}=plan;
-      if(!Number.isInteger(frames)||frames<1||frames>2160||fps!==24)throw new StudioError('Check the film timing.');
-      current={key,done:0,total:frames};
+      const {fps,branch}=plan;
+      if(!Number.isInteger(plan.frames)||plan.frames<1||plan.frames>2160||fps!==24)throw new StudioError('Check the film timing.');
+      const {start:first,end,offset,total}=range??{start:0,end:plan.frames,offset:0,total:plan.frames};
+      const frames=end-first;
+      if(range&&(source!=='story'||![first,end,offset,total].every(Number.isSafeInteger)||
+        first<0||end>plan.frames||frames<1||offset<0||total>4320||total<offset+frames))
+        throw new StudioError('Check the movie frame range.');
+      current={key,done:offset,total};
       const start=performance.now(),budget=60000+frames*(walk||blocks||market||scout||splat||plan.set?850:180);
       let work,output,runtime;
       try{
@@ -157,19 +162,22 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
           async function* stream(){
             for(let i=0;i<frames;i++){
               if(i%12===0)check();
-              const jpeg=await page.evaluate(n=>window.studioFrame(n),i);
+              const jpeg=await page.evaluate(n=>window.studioFrame(n),first+i);
               if(!jpeg||jpeg.length>4096000)throw Error('Frame size');
               yield Buffer.from(jpeg,'base64');
-              current.done=i+1;
+              current.done=offset+i+1;
             }
           }
-          output=await encode({work,executable,probe,frames,fps,pcm:job.score(),stream:stream(),timeout:budget});
+          // Keep the original camera and sound clock on both sides of a cut.
+          const score=job.score();
+          const pcm=range?score.subarray(first*48000/fps,end*48000/fps):score;
+          output=await encode({work,executable,probe,frames,fps,pcm,stream:stream(),timeout:budget});
         }finally{
           clearTimeout(stop);
           await engine.close();
         }
         check();
-        const report={version:1,status:'verified',closed:true,runtime,budget,
+        const report={version:1,status:'verified',closed:true,runtime,budget,...(range&&{start:first,end}),
           elapsed:Math.ceil(performance.now()-start),stamp:job.stamp(plan),frames,fps,branch,bytes:output.bytes};
         return await save({path:output.path,filename:job.name},report);
       }catch(error){

@@ -7,9 +7,10 @@ import {filmPlan,filmCaptions} from './film.mjs';
 import {directLocation,hasSetGeometry} from './location.mjs';
 import {borrowedHour,tideMarks} from './borrowed-hour.mjs';
 import {serveMoment} from './moment.mjs';
+import {makeStoryMovie} from './movie.mjs';
 
 const id='[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}';
-export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|desk)|/(${id})(?:/(edit|review|board|export|godot|blender|render|progress|place|captions|location))?)?$`);
+export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|desk)|/(${id})(?:/(edit|review|board|export|godot|blender|render|progress|playable|movie-progress|place|captions|location))?)?$`);
 
 function input({id,parent,fact,...scene}){
   for(const [key,[,rule]] of Object.entries(sceneFields))if(Array.isArray(rule)){
@@ -51,9 +52,10 @@ export async function serveStoryLab([,p,blank,id,op],tools){
     return redirect(response,base+'/'+saved.id);
   }
   const canPrint=Boolean(filmPrinter?.ready&&libraryFiles);
-  if(request.method==='GET'&&op==='progress'){
+  const canMakeMovie=Boolean(filmPrinter?.ready&&tools.webBuilds);
+  if(request.method==='GET'&&(op==='progress'||op==='movie-progress')){
     const take=lab.open(p,id);
-    const progress=filmPrinter?.progress(take.id)||null;
+    const progress=filmPrinter?.progress(op==='progress'?take.id:take.id+'/playable')||null;
     return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(progress));
   }
   if(request.method==='GET'&&op==='captions'){
@@ -74,7 +76,9 @@ export async function serveStoryLab([,p,blank,id,op],tools){
     const canPlace=take?.print&&take.print.review===take.reviews[0]?.id&&take.status==='approved'&&
       filmPlan(take.scene,take.location).canPlace&&(!take.board||store.storyboards.get(p,take.board.id).version===1);
     const discussion=take?lab.discussion(p,take,query.get('discussion')):null;
+    const movie=take?.reviews[0]&&store.storyMovies.find(p,id,take.reviews[0].id);
     return page(response,render({base,project,canPrint,canPlace,canBlend:!!tools.cutExporter.canBlend,items:lab.list(p),take,edit:!take||op==='edit',blank,discussion,
+      movie,canMakeMovie,
       sources,seed,history:id?lab.history(p,id):[],next:randomUUID(),locations:id&&!op?lab.locations(p,take?.location?.source):[],
       previous:take?.parent?lab.open(p,take.parent):null}));
   }
@@ -102,7 +106,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       lab.review(p,id,{id:reviewId,prior:prior||null,note,decision,answers});
       return redirect(response,base+'/'+id+'#review');
     }
-    if(['board','export','godot','blender','render','place'].includes(op)){
+    if(['board','export','godot','blender','render','playable','place'].includes(op)){
       const {review}=await formData(request,120,['review']);
       const current=()=>{
         check();
@@ -110,6 +114,12 @@ export async function serveStoryLab([,p,blank,id,op],tools){
         return lab.approved(p,id,review);
       };
       const saved=current();
+      if(op==='playable'){
+        if(!canMakeMovie)throw new StudioError('Enable local rendering and browser build storage on this host.',409);
+        const revision=store.storyMovies.find(p,id,review)??await makeStoryMovie({take:saved,filmPrinter,
+          webBuilds:tools.webBuilds,check:current,save:build=>store.storyMovies.save(p,id,review,build)});
+        return redirect(response,root+'/revisions/'+revision+'/play');
+      }
       if(op==='godot'||op==='blender'){
         if(!hasSetGeometry(saved.location))throw new StudioError('Stage the scene with a wall, floor or furnishing and approve that take first.',409);
         return tools.cutExporter.scene({response,saved,recheck:current,engine:op});

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import {createStoryMovies} from './story-lab/movie.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { rehearsalLibrarySchema } from './cast/rehearsal-library.mjs';
 import { directionNote, directionNoteSchema, ideaDirectionNote, pairedIdeaSchema, readIdea } from './idea-paths.mjs';
@@ -1173,6 +1174,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     gameDesign,
     storyBible,
     storyLab,
+    storyMovies:createStoryMovies(db,write,storyLab,insertRevision),
     manuscript,
     motion:createMotionStudio(db,write,project,library,storyLab),
     storyEdits: createStoryEdits({db,write,missions,storyboards,webBuild,insertRevision}),

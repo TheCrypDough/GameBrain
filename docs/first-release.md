@@ -4743,6 +4743,17 @@ On **The Tide Room**, **Action on the clock** has an optional **Two boats** effe
 
 Schema 161 pins the room shapes, finishes, marks, action and light to the take. Rebuilding a room later leaves existing rehearsals alone. The portable file includes that geometry and both routes. Even an unnamed layout can identify a private place. Review before sharing. Tracing images, photo models, survey notes and local layout IDs stay out of the file. This is a staged interpretation of a place. The [walkthrough tests](../test/story-location.test.mjs) check privacy, navigation and approval history. The [film tests](../test/story-film.test.mjs) follow the selected route into the recording editor and storyboard.
 
+### Make a playable movie
+
+In **Story lab**, approve a take and choose **Make playable movie** under **Author review**. Use the same local browser and FFmpeg setup as [Render the film](#render-the-film), with Studio’s browser build storage available. There is no extra model call. The host renders an opening and two endings with sound and words drawn on the picture. Each ending uses the camera and audio clock starting at the handoff frame.
+
+- For *A Borrowed Hour*, the opening covers frames 0–227. Both outcomes begin at frame 228. Watch one, **Start over** and choose the other. Try waiting five seconds at the decision. The film continues with the author’s chosen path. **Give me unlimited time to choose** turns off that timer.
+- Use **Stop rendering** to disconnect. If the host had already saved the movie, reopen the take to find it. A changed source or approval stops unfinished work. Repeating the same approved request opens the existing revision. A new approval can produce a new revision.
+- **Review outcomes** distinguishes an active choice from waiting. **Download playable film ZIP** includes the player and three clips. Extract the folder and open `index.html` with its script and media alongside it. Anyone with the extracted files can see both endings and everything visible in the filmed set.
+- The clips come directly from the approved take. To change them, revise and approve another take. The [editable film draft](#playable-films), storyboard and standalone Library film keep their own histories. Testing, acceptance and publishing remain separate.
+
+[Story film tests](../test/story-film.test.mjs) check the frame ranges, private access, source changes, cancellation and timed playback.
+
 ### Render the film
 
 For the [tour](agent-quickstart.md), use `npm run tour -- --media` with FFmpeg, ffprobe, H.264, AAC and a system installation of Chrome, Chromium or Edge. The tour looks in standard application directories. For a regular Studio set `GAMEBRAIN_LOCAL_FFMPEG=1` and, if necessary, set `GAMEBRAIN_BROWSER_EXECUTABLE` to an absolute Chromium executable. Keep the optional Playwright dependency installed and the browser sandbox available. The signal room needs WebGL 2. Text cards can render without a 3D context.

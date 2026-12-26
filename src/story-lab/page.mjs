@@ -199,6 +199,29 @@ function movie(view,e,proof,available){
   return `<div id="film"><h3>Film cut</h3>${reel}${available&&!current?create:''}</div>`;
 }
 
+function playableMovie({take,base,project,canMakeMovie,movie},e,proof,available){
+  if(movie)return `<div class="sl-movie">
+    <h3>Playable movie</h3>
+    <a class="action" href="/studio/projects/${project.id}/revisions/${movie}/play">Play both endings</a>
+    <p>Reopen the private movie from this review. Try each action and let the timer run out once.</p>
+  </div>`;
+  if(!available)return '';
+  if(!canMakeMovie)return '<p>To make a playable movie, enable local film rendering and browser build storage on the Studio host.</p>';
+  const s=take.scene,total=s.handoff+2*(s.reaction+s.payoff);
+  return `<div class="sl-movie">
+    <h3>Playable movie</h3>
+    <p>Watch the opening, then choose <b>${e(s.left)}</b> or <b>${e(s.right)}</b>. After five seconds the film continues with <b>${e(s[s.film])}</b>. Viewers can turn off the timer.</p>
+    <p>The host renders one opening and two endings with sound and on-screen words. This creates a private browser revision and keeps your other films intact.</p>
+    <form method="post" action="${base}/${take.id}/playable" data-print-movie>
+      ${proof}
+      <button class="action" data-make-movie>Make playable movie</button>
+      <button class="quiet" type="button" data-stop-movie hidden>Stop rendering</button>
+      <progress hidden max="${total}" value="0" aria-label="Playable movie frames"></progress>
+      <p role="status"></p>
+    </form>
+  </div>`;
+}
+
 function authorize(view,e){
   const {take:t,base,project,next}=view;
   const url=base+'/'+t.id,prior=t.reviews[0],latest=t.id===t.latest;
@@ -245,6 +268,7 @@ function authorize(view,e){
         '<p>Configure Blender on the Studio host with <code>GAMEBRAIN_BLENDER</code> to make this download available.</p>'}</details>`:
         t.location?'<p>Add a floor, wall or furnishing to a new layout and stage another take to export to Godot or Blender.</p>':''}`:link}
     ${movie(view,e,proof,available)}
+    ${playableMovie(view,e,proof,available)}
   </section>`;
 }
 
