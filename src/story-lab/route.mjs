@@ -97,7 +97,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
     if(op==='location'){
       // A removal sends only id and source. directLocation validates the
       // complete, mutually exclusive shapes for removal and for staging.
-      const staging=await formData(request,900,['id','source'],['light','control','left','right']);
+      const staging=await formData(request,900,['id','source'],['light','control','left','right','event']);
       check();
       const saved=lab.direct(p,id,staging);
       if(request.headers.accept==='application/json')

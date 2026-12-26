@@ -26,4 +26,4 @@ export const borrowedHour=Object.freeze({
   film:'right',reaction:120,payoff:168
 });
 
-export const tideMarks=Object.freeze({source:'tide',control:'3',left:'4',right:'2',light:'sunset'});
+export const tideMarks=Object.freeze({source:'tide',control:'3',left:'4',right:'2',light:'sunset',event:'ferries'});

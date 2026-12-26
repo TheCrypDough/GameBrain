@@ -105,7 +105,7 @@ function editor(view,e){
 function stageSummary(location){
   if(!location)return 'Original stage';
   const {source,revision,set}=location;
-  return `${source==='tide'?'The Tide Room':'Saved layout v'+revision} · ${set.light} · control ${set.control} · A ${set.left} · B ${set.right}`;
+  return `${source==='tide'?'The Tide Room':'Saved layout v'+revision} · ${set.light} · control ${set.control} · A ${set.left} · B ${set.right}${set.event==='ferries'?' · Two boats':''}`;
 }
 
 function impact(view,e){
@@ -246,7 +246,7 @@ function setControls(view,e){
   };
   const summary=set?`<p class="sl-quote" data-staging>${location.source==='tide'?'The Tide Room':'Saved layout v'+location.revision}
       · ${e(set.light)} · Control at mark ${set.control} on frame ${t.scene.handoff}.
-      A goes to mark ${set.left}, B to mark ${set.right}.</p>`:'';
+      A goes to mark ${set.left}, B to mark ${set.right}.${set.event==='ferries'?' A brings the ferry back. B brings the school boat back.':''}</p>`:'';
   if(t.latest!==t.id||t.status==='source-changed')return summary;
   return summary+`<details data-direct><summary>${set?'Change the camera or set':'Direct on a walkable set'}</summary>
     <p>The camera starts at mark 1. Give the player control where the choice becomes clear. Each action takes a different route through the room.</p>
@@ -259,6 +259,9 @@ function setControls(view,e){
         ${mark('left','A · '+t.scene.left,1,4)}
         ${mark('right','B · '+t.scene.right,1,2)}
       </div>
+      <label data-set-event${location&&location.source!=='tide'?' hidden':''}>Action on the clock
+        <select name="event"${location&&location.source!=='tide'?' disabled':''}>${options({none:'None',ferries:'Two boats · A saves the ferry, B saves the school boat'},set?.event??'none',e)}</select>
+      </label>
       <p class="sl-help">Pick three marks at least 1.5 m apart. Each route needs room to walk. A new take keeps the writing and needs its own review.</p>
       <button class="action" data-save-location disabled hidden>Stage a new take</button>
       <noscript><button class="action">Stage a new take</button></noscript>

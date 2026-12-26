@@ -287,7 +287,7 @@ test('a directed location renders the approved film choice and carries exact sho
   {skip:!enabled,timeout:180000},async t=>{
   const {store,p,lab,home,send,dir}=await launch(t,{enabled:true});
   const original=prepare(store,p,{...shot,style:'cards'});
-  const take=lab.direct(p,original.id,{id:randomUUID(),source:'tide',control:'3',left:'4',right:'2',light:'sunset'});
+  const take=lab.direct(p,original.id,{id:randomUUID(),source:'tide',control:'3',left:'4',right:'2',light:'sunset',event:'ferries'});
   const path=home+'/'+take.id;
   assert.equal((await send(path+'/render',{review:original.reviews[0].id})).status,409);
   const author=approve();
@@ -310,6 +310,7 @@ test('a directed location renders the approved film choice and carries exact sho
   assert.deepEqual(pass.cuts.map(c=>c.frame),[26,43]);
   assert.equal((await send(path+'/place',{review:author.id})).status,303);
   const board=lab.open(p,take.id).board;
+  assert.match(store.storyboards.get(p,board.id,2).shots[2].notes,/school boat returns/u);
   assert.deepEqual(store.storyboards.get(p,board.id,2).shots.map(s=>s.video.id),Array(4).fill(film.versionId));
   assert.deepEqual(await readdir(join(dir,'work')),[]);
 });

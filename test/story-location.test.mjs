@@ -233,16 +233,20 @@ test('the walkable example creates only a requested private copy and a staging f
   assert.equal(lab.list(p).length,2);
   assert.equal(lab.open(p,id).status,'draft');
   const direct=base+'/'+id+'/location';
+  assert.equal(lab.open(p,id).location.set.event,'ferries');
   const change={id:uuid(),...assignment('tide',{light:'blue'})};
   assert.equal((await send(direct,change,false)).status,401);
   assert.equal((await send(direct.replace(p,other),change)).status,404);
   assert.equal((await send(direct,{...change,plan:'custom'})).status,400);
+  assert.equal((await send(direct,{...change,event:'custom'})).status,400);
   assert.equal((await send(direct,change)).status,303);
   assert.equal(lab.open(p,change.id).location.set.light,'blue');
+  assert.equal(lab.open(p,change.id).location.set.event,undefined);
   assert.match(await (await send(base+'/'+change.id)).text(),/data-set-change[\s\S]*sunset[\s\S]*blue/u);
   const remove=base+'/'+change.id+'/location',cleared=uuid();
   assert.equal((await send(remove,{id:cleared,source:'tide'})).status,400);
   assert.equal((await send(remove,{id:cleared,source:'none',left:'1'})).status,400);
+  assert.equal((await send(remove,{id:cleared,source:'none',event:'none'})).status,400);
   assert.equal((await send(remove,{id:cleared,source:'none'})).headers.get('location'),base+'/'+cleared);
   assert.equal(lab.open(p,cleared).location,null);
   assert.equal(lab.open(p,change.id).location.set.light,'blue');
@@ -253,7 +257,8 @@ test('the walkable example creates only a requested private copy and a staging f
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('walking stays under player control on phone and desktop, with an editable copy and the same two routes offline',
   {skip:!chrome,timeout:100000},async t=>{
-  const {send,lab,p,base,origin,key}=await hosted(t);
+  const {send,lab,p,base,origin,key,rooms}=await hosted(t);
+  const custom=rooms.save(p,'design','',JSON.stringify(observatory()));
   const {chromium}=await import('playwright-core');
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
   t.after(()=>browser.close());
@@ -303,6 +308,16 @@ test('walking stays under player control on phone and desktop, with an editable 
   const id=page.url().split('/').at(-1);
   assert.equal(lab.open(p,id).status,'draft');
   await at('[data-direct] summary').tap();
+  const effect=at('[data-set-event] select');
+  await at('[data-save-location]:enabled').waitFor();
+  assert.equal(await effect.inputValue(),'ferries');
+  const source=at('[data-stage-form] [name=source]');
+  await source.selectOption(custom.id);
+  assert.equal(await effect.isEnabled(),false);
+  assert.equal(await effect.isVisible(),false);
+  await source.selectOption('tide');
+  assert.equal(await effect.inputValue(),'ferries');
+  assert.equal(await effect.isEnabled(),true);
   await at('[data-stage-form] [name=control]').selectOption('4');
   await at('[data-save-location]').tap();
   await at('[data-stage-form] [role=status]').filter({hasText:'different marks'}).waitFor();
@@ -313,6 +328,7 @@ test('walking stays under player control on phone and desktop, with an editable 
   await at('[data-staging]').filter({hasText:'blue'}).waitFor();
   const next=page.url().split('/').at(-1);
   assert.equal(lab.open(p,next).parent,id);
+  assert.equal(lab.open(p,next).location.set.event,'ferries');
   assert.equal(lab.open(p,id).location.set.light,'sunset');
   const review=approve(lab,p,next);
   const download=await send(base+'/'+next+'/export',{review});
