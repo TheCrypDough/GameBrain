@@ -8,12 +8,15 @@ export function beatReview({id,version,scene,impact,checks,location}){
   const set=location?.set;
   if(set)assembly.push(`Control at mark ${set.control}. A to mark ${set.left}, B to mark ${set.right}. Test where to stand after Skip.`);
   const scope=set?'Timing and mark numbers only.':'Timing only.';
-  const draft=reviewQuestions([`Story lab v${version}. ${scope} Ask for missing details. Leave author decisions intact.`,...assembly],{
-    screenwriter:'Screenwriter, suggest one way to test whether a change in motive would make both choices believable.',
-    'dialogue-specialist':'Dialogue Specialist, ask for one line that would let you test subtext before the decision. Explain what to listen for.',
-    'narrative-continuity-specialist':'Narrative Continuity Specialist, propose a test for a clue the character might know too soon or miss after Skip.',
-    'film-director':'Film Director, propose a timing adjustment between the reveal and the cut. What should the audience notice?',
-    'gameplay-designer':'Gameplay Designer, suggest one check that the player can make an informed choice immediately after Skip.'
+  const shared=[`Story lab v${version} · ${scope} Keep author decisions.`,assembly[0],
+    `${checks.paths.length} routes · ${checks.blocks.length} issues · ${checks.warnings.length} warnings`];
+  if(set)shared.push(`Control at mark ${set.control}. A to mark ${set.left}, B to mark ${set.right}.`);
+  const draft=reviewQuestions(shared,{
+    screenwriter:'Screenwriter, how would you test the motive behind both choices?',
+    'dialogue-specialist':'Dialogue Specialist, ask for one line to test subtext. What should I hear?',
+    'narrative-continuity-specialist':'Narrative Continuity Specialist, test what the character knows after Skip.',
+    'film-director':'Film Director, would you move the cut? Give a frame and reason.',
+    'gameplay-designer':'Gameplay Designer, test if the player has a fair choice after Skip.'
   });
   const chosen=['line','clue','reminder','left','leftLater','right','rightLater'];
   const direction=chosen.map(key=>sceneFields[key][0]+' · '+scene[key]).join('\n')+'\n'+focus;

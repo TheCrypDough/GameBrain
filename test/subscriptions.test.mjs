@@ -1237,6 +1237,7 @@ test('the scene team gets individual questions and returns confirmed replies to 
   const take=store.storyLab.save(one,{id:randomUUID(),fact:null,parent:null,scene:sceneExample});
   const studioWork='beat.'+take.id;
   const review=studioWorkReview(store,one,studioWork);
+  assert.ok(review.question.length<=600);
   const cast=review.crew;
   assert.deepEqual(cast,['screenwriter','dialogue-specialist','narrative-continuity-specialist','film-director','gameplay-designer']);
   const services=['codex','claude','antigravity','claude','codex'];
