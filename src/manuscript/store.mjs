@@ -52,6 +52,14 @@ export function createManuscript(db,write,project){
         SELECT max(version) FROM chapter_version WHERE chapter=first.chapter)
       WHERE first.project_id=? AND first.version=1 ORDER BY first.rowid`).all(p);
   }
+  // The reading desk needs each version's label, never every draft's text.
+  function catalog(p){
+    project(p);
+    const rows=db.prepare(`SELECT v.id,v.chapter,v.version,v.title,length(v.body) AS characters
+      FROM chapter_version first JOIN chapter_version v ON v.chapter=first.chapter AND v.project_id=first.project_id
+      WHERE first.project_id=? AND first.version=1 ORDER BY first.rowid,v.version DESC`).all(p);
+    return [...Map.groupBy(rows,v=>v.chapter).values()];
+  }
   function open(p,id){
     const row=db.prepare(chapterRevisionSql).get(p,requireUuid(id));
     if(!row)throw new StudioError('Choose a chapter from this project.',404);
@@ -122,5 +130,5 @@ export function createManuscript(db,write,project){
         WHERE s.story=t.story AND c.revision=d.revision)
       ORDER BY t.rowid DESC`).all(revision,p);
   }
-  return {list,open,save,decide,passage,takes};
+  return {list,catalog,open,save,decide,passage,takes};
 }

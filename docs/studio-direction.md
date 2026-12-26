@@ -2,6 +2,8 @@
 
 Recorded from the founder interview on 2026-12-05. The founder is the first user. GameBrain should take him from an idea he cannot yet build to running a studio that can finish his own ambitious games, films, playable movies and other creative projects.
 
+[Make a private reading copy](first-release.md#make-a-private-reading-copy) to read selected chapters as a book alongside an adapted film or game.
+
 ## One creator studio
 
 On December 26 the founder named a project intended for a book, a film and a game. The first conversation should combine a recommendation and alternatives from the main agent with the department heads’ reasoning. Keep the author’s work separate from proposed changes. Support writing, location work, camera direction and player decisions in the same project. The first private implementation uses [Manuscript](first-release.md#manuscript) and [Story lab](first-release.md#story-lab). Keeping drafts separate from the approved adaptation source is a Studio design choice. The author decides which story events and endings to preserve.

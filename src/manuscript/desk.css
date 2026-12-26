@@ -49,6 +49,59 @@
 .ms-ideas blockquote { margin:1rem 0; font:normal 1.35rem/1.5 Georgia,serif; border-left:2px solid var(--source); padding-left:1rem }
 .ms-ideas small { display:block; color:var(--source); margin-top:.65rem }
 .ms-ideas button[hidden] { display:none }
+.ms-book [hidden],.ms-book [data-included] [data-add],.ms-book [data-remaining] button:not([data-add]) { display:none }
+.ms-book .ms-heading span,.ms-book small,.ms-book output { color:var(--muted);font-weight:400 }
+.ms.ms-book { max-width:63rem;margin-inline:auto }
+.ms-book .ms-book-info { display:grid;grid-template-columns:1.2fr 1fr minmax(9rem,.5fr);gap:1rem;margin:1.3rem 0 .5rem }
+.ms-book .ms-book-info label { margin:0;align-content:start }
+.ms-book .ms-book-info input { display:block;width:100% }
+.ms-book .ms-book-actions { padding:.85rem 0 1.4rem;border-bottom:1px solid var(--rule) }
+.ms-book .ms-book-lists { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr));gap:1.5rem;margin:1.2rem 0 1rem }
+.ms-book .ms-book-lists section:has(ol:empty,ul:empty) { display:none }
+.ms-book .ms-book-lists section>.ms-line { justify-content:space-between }
+.ms-book h2 { margin:0;font:normal 1.65rem/1.25 Georgia,serif;min-height:44px;align-content:center }
+.ms-book .ms-line { gap:.6rem }
+.ms-book .ms-line button { margin:0 }
+.ms-book li .ms-line { gap:.25rem }
+.ms-book li button { padding:.54rem .78rem }
+.ms-book ol,.ms-book ul { margin:.65rem 0 1rem }
+.ms-book li { border-top:1px solid var(--rule);padding:.86rem 0 }
+.ms-book li::marker { font:normal .92rem/1.5 var(--mono);color:var(--source) }
+.ms-book ol { padding-inline-start:2rem;list-style-type:decimal-leading-zero }
+.ms-book ul { padding:0;list-style:none }
+.ms-book ul li { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem;align-items:end }
+.ms-book li label { margin:0;min-width:0;font-size:1rem;color:var(--ink) }
+.ms-book li select { display:block;margin:.5rem 0 0;width:100%;text-overflow:ellipsis }
+.ms-book li select:disabled { opacity:1;appearance:none;border:0;background:none;color:var(--muted);padding:0;min-height:0;height:1.4rem;margin-top:.2rem;font-size:.91rem }
+.ms-book li:has(select:disabled) { align-items:center }
+.ms-book ol li .ms-line { margin-top:.6rem }
+.ms-book .ms-book-check { max-width:min(48rem,100%);margin:auto }
+.ms-book .ms-book-check li { padding:.3rem 0 }
+.ms-book .ms-book-check summary { font-size:1.12rem }
+.ms-book .ms-book-check form { margin:1.5rem 0 1rem }
+.ms-book .ms-book-check .ms-quote { max-height:min(58vh,38rem) }
+@media(max-width:850px) {
+  .ms-book .ms-book-lists { grid-template-columns:minmax(0,1fr);gap:.85rem }
+  .ms-book .ms-book-info { grid-template-columns:minmax(0,1fr) minmax(6rem,29%);gap:.75rem;margin:.8rem 0 0 }
+  .ms-book .ms-book-info label:first-child { grid-column:1/-1 }
+  .ms-book .ms-book-info label { margin:0 }
+  .ms-book .ms-book-actions { padding:.85rem 0 }
+  .ms-book .ms-book-lists { margin-top:1rem }
+  .ms-book h2 { font-size:1.35rem }
+  .ms-book .ms-heading { margin-bottom:1.1rem }
+  .ms-book output { font-size:.9rem }
+}
+@media(min-width:851px) {
+  .ms-book-lists:has(ul:empty) ol li { display:list-item flow-root }
+  .ms-book-lists:has(ul:empty) ol li label { float:left;width:53% }
+  .ms-book-lists:has(ul:empty) ol li .ms-line { float:right }
+}
+@media(max-width:425px) {
+  .ms-book ol { padding-inline-start:1.4rem }
+  .ms-book li::marker { font-size:.78rem }
+  .ms-book li button { padding:.52rem .48rem;font-size:.94rem }
+}
+
 @media(min-width:901px) and (min-height:680px) {
   .ms-page { position:sticky; top:1rem }
 }

@@ -1090,7 +1090,7 @@ export function launchClipPage(view){
 }
 
 export function manuscriptPage(view) {
-  return layout('Manuscript',manuscriptContent(view,e),'studio');
+  return layout(view.reading?'Reading copy':'Manuscript',manuscriptContent(view,e),'studio');
 }
 
 export function storyLabPage(view) {
