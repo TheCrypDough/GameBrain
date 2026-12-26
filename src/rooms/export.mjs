@@ -15,6 +15,7 @@ import { exportPlan,placement } from './transfer.mjs';
 import { gameDocuments } from './package.mjs';
 import { readSet } from './linked.mjs';
 import { stampProps } from './prop-source.mjs';
+import { sceneProject } from '../story-lab/engine/project.mjs';
 
 const script=fileURLToPath(new URL('../blender/layout.py',import.meta.url));
 const changed=()=>new StudioError('The saved plan or photo model changed. Reopen the layout and check this version.',409);
@@ -202,5 +203,19 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       throw new StudioError('The photo check could not finish. Check your model pins and the saved layout.',409);
     }finally{finish();}
   }
-  return {download,preview,angles,canBlend:!!writer};
+  async function scene({response,saved,recheck}){
+    if(busy)throw new StudioError('One layout is exporting. Wait for it to finish and try again.',409);
+    busy=true;
+    try{
+      recheck();
+      const documents=await sceneProject(saved,build);
+      response.setHeader('Cache-Control','no-store');
+      return await streamLibraryZip(response,libraryFiles,{filename:'story-godot-v'+saved.version+'.zip',
+        timestamp:saved.created,documents,files:[],recheck});
+    }catch(error){
+      if(error instanceof StudioError||response.headersSent)throw error;
+      throw failed();
+    }finally{busy=false}
+  }
+  return {download,preview,angles,scene,canBlend:!!writer};
 }

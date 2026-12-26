@@ -1,6 +1,7 @@
 import {filmPlan} from './film.mjs';
 import {momentContent} from './moment-page.mjs';
 import {sceneNotes,comparison} from './notes-page.mjs';
+import {hasSetGeometry} from './location.mjs';
 import {publicScene,sceneExample,sceneFields,rubric,storyShots} from './scene.mjs';
 
 const statuses={'source-changed':'Review the source',draft:'Proposal',approved:'Author approved',revise:'Revision requested'};
@@ -232,7 +233,12 @@ function authorize(view,e){
       <div class="sl-actions">
         ${link||`<form method="post" action="${url}/board">${proof}<button class="quiet" data-board>Make storyboard</button></form>`}
         <form method="post" action="${url}/export">${proof}<button class="action" data-export>Download rehearsal</button></form>
-      </div>`:link}
+      </div>
+      ${hasSetGeometry(t.location)?`<details data-engine-cut><summary>Open this scene in Godot</summary>
+        <p>Download an editable Godot 4 project. Watch the cut or walk through the set and choose either ending. Includes both paths, on-screen words, camera moves and collision. Sound and photo models stay out.</p>
+        <form method="post" action="${url}/godot">${proof}<button class="action" data-download-godot>Download Godot project</button></form>
+        <p>Unzip into a new folder, import <code>project.godot</code> and press F5. Changes in the engine stay in that copy.</p></details>`:
+        t.location?'<p>Add a floor, wall or furnishing to a new layout and stage another take to export a Godot project.</p>':''}`:link}
     ${movie(view,e,proof,available)}
   </section>`;
 }

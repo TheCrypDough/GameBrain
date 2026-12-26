@@ -6,7 +6,7 @@ import {distance} from '../rooms/story-path.mjs';
 
 // The authenticated player, portable file and isolated renderer share these
 // installed modules. Project data never selects an import or script path.
-export const setModules=['story-path','story-stage','tide-action','tide-time','world','surface','geometry','mesh','shell','navigation',
+export const setModules=['story-path','story-stage','tide-action','tide-time','tide-vessel','world','surface','geometry','mesh','shell','navigation',
   'furnish','visit-input','visit-plan'];
 
 export const locationSchema=`
@@ -27,6 +27,11 @@ export function locationFor(db,take){
 export function saveLocation(db,id,location){
   if(location)db.prepare('INSERT INTO beat_location (take,layout,revision,stage) VALUES (?,?,?,?)')
     .run(id,location.source==='tide'?null:location.source,location.revision,JSON.stringify(location.set));
+}
+
+export function hasSetGeometry(location){
+  const plan=location?.set.plan;
+  return Boolean(plan&&(plan.walls.length||plan.floors.length||plan.props.length));
 }
 
 export function stageChoices(db,p,selected=''){
