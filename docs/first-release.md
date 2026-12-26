@@ -4648,6 +4648,8 @@ The set, separate collision model, two camera paths, selected film cut, clues an
 
 The zip includes `smoke.gd` for a local check after import, GameBrain workspace settings, and desktop, Android and single-threaded Web presets. The matching Godot templates and platform SDKs are separate. A preset does not prove a build on a device. The [native tests](../test/scene-engine.test.mjs) import the downloaded project, compare its film frame by frame and reopen a desktop resource pack in a separate folder. Set `GAMEBRAIN_TEST_GODOT` to run them.
 
+For a separate test with matching release templates, set `GAMEBRAIN_TEST_PLAYER_DESKTOP` to the editor executable and run `node --test test/scene-engine.test.mjs` on Windows or Linux. Set `GAMEBRAIN_TEST_GODOT_WEB` to the editor for a Web build. With `GAMEBRAIN_TEST_CHROMIUM` set too, the test opens the exported game in the Studio player, skips to the decision and checks the caption and consequence of each action. The browser canvas describes the current beat and available choices.
+
 ### Compare a line with the scene team
 
 Return from Canvas or a mission through **Scene notes**. Each question, its completed replies and any confirmed model credits stay with the take under discussion. A personal direction note also works. Use **Earlier** and **Newer** to read a different discussion on that take. Older takes keep their history.

@@ -209,3 +209,93 @@ for(const withBoats of [true,false]){
     assert.ok(result.includes('SCENE OK '+(withBoats?'right':'left')));
   });
 }
+
+async function workspace(t){
+  const {save,approve,send,base}=await studio(t);
+  const take=save();
+  const files=await unpack(await send(base+'/'+take.id+'/godot',{review:approve(take)}));
+  const root=await mkdtemp(join(tmpdir(),'gb-story-build-')),directory=join(root,'scene');
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:4}));
+  await mkdir(directory);
+  for(const [name,bytes] of Object.entries(files))await writeFile(join(directory,name),bytes);
+  return {root,directory};
+}
+
+const desktop=process.env.GAMEBRAIN_TEST_PLAYER_DESKTOP;
+test('GameBrain exports the approved scene with a desktop template and boots the packaged game',
+  {skip:!desktop||!['win32','linux'].includes(process.platform)},async t=>{
+    const {buildGodotDesktopRelease}=await import('../src/godot-release.mjs');
+    const {root,directory}=await workspace(t);
+    const {smokeScript,startupMarker}=JSON.parse(await readFile(join(directory,'gamebrain-godot.json')));
+    await run(desktop,['--headless','--path',directory,'--import'],{cwd:directory,windowsHide:true,timeout:120000});
+    const manifest=await buildGodotDesktopRelease(process.platform==='win32'?'windows':'linux',{
+      directory,executable:desktop,entry:smokeScript,readyMarker:startupMarker,outputDirectory:join(root,'release')});
+    assert.equal(manifest.boot.passed,true);
+    assert.equal(manifest.smoke.passed,true);
+    assert.equal(manifest.boot.marker,'GameBrain scene ready.');
+  });
+
+const web=process.env.GAMEBRAIN_TEST_GODOT_WEB;
+test('the Studio Web builder stages the unmodified downloaded project and packs the complete game',{skip:!web},async t=>{
+  const {freezeGodotWeb,buildGodotWeb}=await import('../src/godot-web.mjs');
+  const {createWebBuilds}=await import('../src/web-build.mjs');
+  const {root,directory}=await workspace(t);
+  const state=join(root,'state');
+  await mkdir(state);
+  const webBuilds=createWebBuilds({storageDirectory:join(state,'builds')});
+  const config={workspace:directory,executable:web,webBuilds,scratchRoot:join(root,'scratch'),studioState:state};
+  const plan=await freezeGodotWeb({...config,preset:'Web'});
+  const build=await buildGodotWeb({...config,plan});
+  await webBuilds.verify(build);
+  assert.equal(build.provenance.smoke,'res://smoke.gd');
+  assert.equal(build.provenance.sourceSha256,plan.sourceSha256);
+  assert.ok(build.files.some(f=>f.path==='index.wasm'&&f.bytes>1000000));
+  const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+  if(!chrome)return;
+  const {chromium}=await import('playwright-core');
+  const {createServer}=await import('node:http');
+  const server=createServer((request,response)=>{
+    const path=request.url.split('?')[0];
+    if(!path.startsWith('/play/'))return response.writeHead(404).end();
+    webBuilds.serve(request,response,build,path.slice(6),origin,'/play/').catch(()=>response.writeHead(404).end());
+  }).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  try{
+    const page=await browser.newPage({viewport:{width:1024,height:640}});
+    const errors=[];
+    page.on('pageerror',err=>errors.push(err.message));
+    page.on('request',request=>{if(!request.url().startsWith(origin+'/')&&/^https?:/u.test(request.url()))errors.push('unexpected request')});
+    page.on('console',message=>{if(/SCRIPT ERROR|^ERROR:/u.test(message.text()))errors.push(message.text().slice(0,165))});
+    const ready=page.waitForEvent('console',{predicate:m=>m.text().includes('GameBrain scene ready.'),timeout:45000});
+    await page.goto(origin+'/play/');
+    await ready.catch(error=>{throw new Error(errors.join(' ')||error.message)});
+    const canvas=page.locator('canvas').first();
+    await canvas.focus();
+    const verify=async line=>{
+      await page.waitForFunction(v=>document.querySelector('canvas')?.getAttribute('aria-label')?.includes(v),line,{timeout:17000});
+      return canvas.getAttribute('aria-label');
+    };
+    await verify(borrowedHour.opening);
+    for(const [digit,key,other] of [['Digit1','left','right'],['Digit2','right','left']]){
+      await page.keyboard.press('KeyP');
+      await verify(borrowedHour.opening);
+      await page.keyboard.press('KeyK');
+      const prompt=await verify(borrowedHour.reminder);
+      assert.ok(prompt.includes(borrowedHour.clue)&&prompt.includes(borrowedHour[key]));
+      assert.ok(!prompt.includes(borrowedHour[key+'Later']));
+      await page.keyboard.press(digit);
+      const reply=await verify(borrowedHour[key+'Reply']);
+      assert.ok(reply.includes(borrowedHour[key+'Value']));
+      await page.keyboard.press('KeyN');
+      const ending=await verify(borrowedHour[key+'Later']);
+      assert.ok(!ending.includes(borrowedHour[other+'Later']));
+    }
+    assert.deepEqual(errors,[]);
+  }finally{
+    await browser.close();
+    server.closeAllConnections();
+    await new Promise(resolve=>server.close(resolve));
+  }
+});

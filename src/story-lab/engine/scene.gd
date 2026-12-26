@@ -23,10 +23,16 @@ var choices := HBoxContainer.new()
 var paths: Dictionary = {}
 var bar := HBoxContainer.new()
 var compact := false
+var web_canvas: JavaScriptObject
+var announced := ""
 
 func _ready():
     cut = JSON.parse_string(FileAccess.get_file_as_string("res://story.json"))
     story = cut.scene
+    if OS.has_feature("web"):
+        web_canvas = JavaScriptBridge.get_interface("document").getElementById("canvas")
+        if web_canvas:
+            web_canvas.setAttribute("aria-description", "F for film. P to play. K to skip. N for next beat. Space to pause. R to reset.")
     super._ready()
     if cut.coast:
         coast = Coast.new()
@@ -288,6 +294,18 @@ func go_to(requested: int):
     advance.disabled = pause_button.disabled
     pause_button.text = "Resume" if paused and not pause_button.disabled else "Pause"
     status.text = "%s   ·   %s   %03d / %03d" % [story.title, "End" if ended else "F", frame, duration()]
+    if web_canvas:
+        # Describe the current public beat once, never the unreached ending.
+        var label := words.text
+        if clue.visible:
+            label += " " + clue.text
+        if walking:
+            label += " Press 1 for " + story.left + ". Press 2 for " + story.right + "."
+        elif not consequence.is_empty():
+            label += " " + consequence
+        if announced != label:
+            announced = label
+            web_canvas.setAttribute("aria-label", label)
 
 func choose_path(key: String):
     if not walking or not paths.has(key):
