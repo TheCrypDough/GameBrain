@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID,createHash} from 'node:crypto';
 import {mkdtemp,readFile,rm,readdir,writeFile} from 'node:fs/promises';
 import {join,isAbsolute} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
 import {once} from 'node:events';
 import {DatabaseSync} from 'node:sqlite';
@@ -258,7 +259,8 @@ test('an approved take builds both outcomes as one private playable movie with i
       frames:end-start,start,end,fps:24,branch:plan.branch,bytes:data.length});
   }};
   const {dir,p,other,root,store,lab,webBuilds,send,home}=await launch(t,{worker});
-  const take=prepare(store,p,{...shot,film:'right',title:'The last <boat>'}),url=home+'/'+take.id;
+  const take=prepare(store,p,{...shot,film:'right',title:'The last <boat>',
+    reminder:'</script><script>alert("story")</script> & silence.'}),url=home+'/'+take.id;
   const path=url+'/playable',data={review:take.reviews[0].id};
   assert.equal((await send(path,data,false)).status,401);
   assert.equal((await send(path,data,true,'https://elsewhere.invalid')).status,403);
@@ -285,6 +287,30 @@ test('an approved take builds both outcomes as one private playable movie with i
   const player=await readFile(join(dir,'builds',build.id,'index.html'),'utf8');
   for(const secret of [p,take.id,data.review,take.scene.prose,take.scene.secret,'Internal note'])assert.ok(!player.includes(secret));
   assert.doesNotMatch(player,/<boat>/);
+  const download=location+'/export?format=html';
+  assert.equal((await send(download,undefined,false)).status,401);
+  const single=await send(download);
+  assert.equal(single.status,200);
+  assert.equal(single.headers.get('content-type'),'application/octet-stream');
+  const packed=await single.text();
+  assert.match(packed,/default-src 'none'; media-src blob:/);
+  assert.ok(!packed.includes('src="player.js"'));
+  for(const secret of [p,take.id,data.review,take.scene.prose,take.scene.secret,'Internal note','<script>alert'])
+    assert.ok(!packed.includes(secret));
+  assert.ok(packed.includes((await readFile(join(dir,'builds',build.id,'player.js'),'utf8')).replaceAll('\r\n','\n')));
+  const embedded=[...packed.matchAll(/<script type="application\/octet-stream" data-media="([^"]+)">([^<]+)<\/script>/gu)];
+  assert.equal(embedded.length,3);
+  for(const [,name,body] of embedded){
+    const file=build.files.find(f=>f.path===name);
+    assert.equal(hash(Buffer.from(body,'base64')),file.sha256);
+  }
+  const stored=JSON.parse(packed.match(/<script type="application\/json" id="film">([^<]+)</u)[1]);
+  assert.equal(stored.scenes[0].pictureText.afterSkip,take.scene.reminder);
+  assert.equal(stored.scenes[0].pictureText.cues[1].start,9);
+  assert.equal(stored.scenes[1].pictureText.cues[1].start,17);
+  assert.equal(stored.scenes[2].pictureText.cues[1].line,take.scene.rightLater);
+  assert.ok(!stored.scenes[2].pictureText.afterSkip);
+
   assert.equal((await send(path,data)).headers.get('location'),location);
   assert.equal(cuts.length,3);
   assert.ok((await (await send(url)).text()).includes(location));
@@ -296,6 +322,10 @@ test('an approved take builds both outcomes as one private playable movie with i
   assert.equal(second.status,303);
   assert.notEqual(second.headers.get('location'),location);
   await webBuilds.verify(build);
+  assert.equal(await (await send(download)).text(),packed);
+  const clip=build.files.find(f=>f.path.endsWith('.mp4'));
+  await writeFile(join(dir,'builds',build.id,clip.path),Buffer.alloc(clip.bytes+1));
+  assert.equal((await send(download)).status,409);
 });
 
 test('a changed approval during the second clip cancels the whole playable movie',async t=>{
@@ -455,6 +485,8 @@ test('a phone renders a playable movie and can choose, replay or let the film ru
   assert.deepEqual(video.map(([v])=>v.frameCount).sort((a,b)=>a-b),[26,46,46]);
   assert.ok(video.every(([v,a])=>v.frameRate==='24/1'&&v.codec==='h264'&&a.codec==='aac'));
   assert.notEqual(paths.get('s1-s2').to.sha256,paths.get('s1-s3').to.sha256);
+  const link=await ui.getByRole('link',{name:'Download offline movie'}).getAttribute('href');
+  assert.equal(link,path+'/play/export?format=html');
   const film=ui.frameLocator('iframe'),btn=name=>film.getByRole('button',{name,exact:true});
   await film.locator('#untimed').check();
   await btn('Start film').tap();
@@ -469,6 +501,37 @@ test('a phone renders a playable movie and can choose, replay or let the film ru
     }
   }
   assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const exported=await send(link);
+  assert.equal(exported.status,200);
+  const file=join(dir,'private-movie.html');
+  await writeFile(file,Buffer.from(await exported.arrayBuffer()));
+  const offline=await browser.newPage({viewport:{width:320,height:812},isMobile:true,hasTouch:true,offline:true});
+  offline.setDefaultTimeout(9000);
+  const urlToOpen=pathToFileURL(file).href;
+  offline.on('pageerror',error=>errors.push(error.message));
+  offline.on('request',r=>{if(r.url()!==urlToOpen&&!r.url().startsWith('blob:'))errors.push(r.url())});
+  await offline.goto(urlToOpen);
+  const el=selector=>offline.locator(selector);
+  await el('#untimed').check();
+  await el('#start-film').tap();
+  await el('video').evaluate(v=>v.pause());
+  await el('#skip-opening').tap();
+  await el('#decision:visible').waitFor();
+  assert.equal(await el('#picture-text p').textContent(),take.scene.reminder);
+  assert.equal(await el('#picture-text strong').textContent(),take.scene.clue);
+  assert.equal(await el('#skip-opening').isVisible(),false);
+  assert.equal(await el('#choice-timer').isVisible(),false);
+  assert.ok(await offline.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await offline.getByRole('button',{name:take.scene.right,exact:true}).tap();
+  await offline.getByRole('button',{name:'Start over'}).waitFor();
+  assert.equal(await el('#picture-text p').textContent(),take.scene.rightLater);
+  assert.equal(await el('#picture-text strong').textContent(),'');
+  await offline.getByRole('button',{name:'Start over'}).tap();
+  await el('#decision:visible').waitFor();
+  assert.equal(await el('#picture-text p').textContent(),take.scene.line);
+  assert.equal(await el('#picture-text strong').textContent(),take.scene.clue);
+  assert.ok(await el('video').evaluate(v=>v.ended&&!v.error&&v.src.startsWith('blob:')));
+  await offline.close();
   assert.deepEqual(errors,[]);
   assert.deepEqual(await readdir(join(dir,'work')),[]);
 });

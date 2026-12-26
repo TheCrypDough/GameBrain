@@ -162,10 +162,15 @@ function showDirections(panel, html) {
   const note = focused && focused.closest('[data-saved-note]')?.dataset.savedNote;
   const open = new Set(Array.from(panel.querySelectorAll('[data-more-edits][open]'),
     details => details.closest('[data-saved-note]').dataset.savedNote));
-  panel.innerHTML = html;
-  for (const details of panel.querySelectorAll('[data-more-edits]')) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  for (const details of template.content.querySelectorAll('[data-more-edits]')) {
     details.open = open.has(details.closest('[data-saved-note]').dataset.savedNote);
   }
+  // The first poll can repeat the directions already served in the page.
+  // Keep the actual control under a finger or a focused keyboard user.
+  if (panel.innerHTML === template.innerHTML) return;
+  panel.replaceChildren(template.content);
   if (focused) {
     const item = Array.from(panel.querySelectorAll('[data-saved-note]')).find(row => row.dataset.savedNote === note);
     const action = Array.from(item?.querySelectorAll('a,button,summary') ?? [])

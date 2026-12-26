@@ -306,14 +306,16 @@ function captionSource(captions, path) {
 }
 
 function filmPlayback({ title, opening, scenes }, sceneMedia) {
-  return { title, opening, scenes: scenes.map(({ id, label, renderId, choices, timing }) =>
-    ({ id, label, choices, ...(timing && { timing }), ...sceneMedia(renderId) })) };
+  return { title, opening, scenes: scenes.map(({ id, label, renderId, choices, timing, pictureText }) =>
+    ({ id, label, choices, ...(timing && { timing }), ...(pictureText && { pictureText }), ...sceneMedia(renderId) })) };
 }
 
 export function filmPlayerBody(film, script) {
   return `${film.scenes.some(scene => scene.timing) ? `<p class="play-settings"><label class="check"><input type="checkbox" id="untimed"> Give me unlimited time to choose</label></p>` : ''}
 <button type="button" id="start-film" class="action" disabled>Start film</button>
 <section id="screen" hidden><h2 id="scene-title" tabindex="-1"></h2><video class="review-video" controls playsinline preload="metadata"></video>
+${film.scenes.some(scene=>scene.pictureText)?`<div id="picture-text" aria-live="polite" aria-atomic="true" hidden><p></p><strong></strong></div>
+<button type="button" id="skip-opening" hidden>Skip to choice</button>`:''}
 <p id="playback-status" role="status"></p></section>
 <section id="decision" hidden aria-labelledby="decision-title"><h2 id="decision-title" tabindex="-1"></h2>
 <p id="choice-timer" hidden></p><div class="actions row"></div></section>
@@ -355,6 +357,12 @@ button:hover{border-color:#f3c47b}button[aria-pressed=true],#start-film{backgrou
 #decision:not([hidden]){border-top:1px solid #343b40;padding-top:.8rem;display:grid;grid-template-columns:1fr auto;gap:.45rem 1rem;align-items:center}
 #decision-title{margin:0;font-size:1rem}#choice-timer{margin:0;color:#f3c47b;font-size:.94rem;font-variant-numeric:tabular-nums}
 .actions{grid-column:2;grid-row:1/3;justify-content:flex-end;max-width:36rem}
+#picture-text{margin:1rem 0 0;padding:0 0 0 .9rem;border-left:2px solid #f3c47b;overflow-wrap:anywhere}
+#picture-text p{font-size:clamp(1.04rem,2vw,1.19rem);line-height:1.45}
+#picture-text strong{display:block;color:#f3d4a0;font-weight:500}
+#picture-text strong:empty{display:none}
+#skip-opening{display:block;margin:.85rem 0 0;font-size:.94rem;padding:.46rem 1rem}
+#skip-opening[hidden]{display:none}
 @media(max-width:760px){main,#decision:not([hidden]){display:block}main{max-width:100%}#screen{position:relative}
 #start-film:not([hidden]){display:block;margin:.75rem auto;width:100%}#start-film:not([hidden]) + #screen video{filter:none}
 .play-settings{margin:.35rem 0 .55rem}#decision{margin-top:1rem}#choice-timer{margin-top:.45rem}

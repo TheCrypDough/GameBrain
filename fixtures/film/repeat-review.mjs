@@ -514,14 +514,28 @@ export async function discussFilmObservation({ store, project, revisionId, other
   const button = page.getByRole('button', { name: interactive ? 'Copy the outcome timeline' : 'Copy the screened timeline' });
   await button.waitFor();
   const reviewUrl = base + '/canvas?comparison=' + id + '&revision=' + otherCut + '&discussion=' + mission.id;
-  await page.goto(origin + reviewUrl);
+  const firstFeed = Promise.withResolvers();
+  await page.route(origin + base + '/canvas/feed', async route => {
+    await firstFeed.promise;
+    await route.continue();
+  }, { times: 1 });
   const resume = page.locator('[data-saved-note="' + noteId + '"]');
-  assert.ok((await resume.innerText()).includes('Editor'));
-  assert.ok((await resume.innerText()).includes(next.direction));
-  assert.equal(await page.locator('[data-saved-note="' + freshNote + '"]').count(), 0);
   const makeCopy = resume.getByRole('button', { name: interactive ? 'Copy the outcome timeline' : 'Copy the screened timeline' });
-  assert.ok(await makeCopy.isVisible(), await resume.innerText());
-  await makeCopy.scrollIntoViewIfNeeded();
+  let pressed;
+  try {
+    await page.goto(origin + reviewUrl);
+    assert.ok((await resume.innerText()).includes('Editor'));
+    assert.ok((await resume.innerText()).includes(next.direction));
+    assert.equal(await page.locator('[data-saved-note="' + freshNote + '"]').count(), 0);
+    assert.ok(await makeCopy.isVisible(), await resume.innerText());
+    await makeCopy.scrollIntoViewIfNeeded();
+    pressed = await makeCopy.elementHandle();
+  } finally {
+    firstFeed.resolve();
+  }
+  await page.locator('.lc [data-state]').filter({ hasText: /^Live$/u }).waitFor();
+  assert.ok(await pressed.evaluate(button => button.isConnected), 'An unchanged first refresh must keep the button in place');
+  await pressed.dispose();
   const [editor] = await Promise.all([page.waitForEvent('popup', { timeout: 7000 }), makeCopy.click()]);
   await editor.waitForURL('**/content/cuts/*');
   const copyId = store.content.screeningCopy(project, noteId);

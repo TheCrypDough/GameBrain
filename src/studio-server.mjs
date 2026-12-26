@@ -151,6 +151,7 @@ import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage,roomCompar
 import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
+import {downloadMovie} from './portable-film.mjs';
 import { createSheetWorker } from './frames/render.mjs';
 import { createTour } from './first-session.mjs';
 import { frameSheetPage, productionPage } from './studio-pages.mjs';
@@ -3813,6 +3814,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const flightProjects = hasFlightCourse(build) && Boolean(libraryFiles && environmentScratchRoot);
           const launchProject = hasSeaLaunch(build) && Boolean(libraryFiles && environmentScratchRoot);
           const format = url.searchParams.get('format');
+          if(operation==='export'&&format==='html'&&build.playableFilm){
+            return await downloadMovie(response,build,webBuilds,()=>{
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
+                throw new StudioError('Sign in again before downloading the movie.',401);
+            });
+          }
           if (operation === 'export' && ['story-json', 'godot-story'].includes(format)) {
             const project = await storyProject(webBuilds, build, format === 'godot-story');
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to export the game.', 401);

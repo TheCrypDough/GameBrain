@@ -47,7 +47,7 @@ function cutsFor({scene,location}){
   ];
 }
 
-function graphFor(scene,previews){
+function graphFor(scene,previews,cuts){
   const route=(label,next)=>({label,next});
   const graph={title:scene.title,opening:'s1',scenes:[
     {id:'s1',renderId:previews[0].id,label:'Opening',
@@ -56,6 +56,14 @@ function graphFor(scene,previews){
     {id:'s2',renderId:previews[1].id,label:scene.left,choices:[]},
     {id:'s3',renderId:previews[2].id,label:scene.right,choices:[]}
   ]};
+  // Only the text visible on the picture and the audience's recovery cue
+  // can be repeated by the player. Keep the private manuscript out.
+  graph.scenes.forEach((node,i)=>{
+    const {plan,range}=cuts[i];
+    const cues=plan.shots.filter(shot=>shot.start>=range.start&&shot.end<=range.end)
+      .map(({start,line,clue})=>({start:start-range.start,line,clue}));
+    node.pictureText={fps:plan.fps,cues,...(i===0&&{afterSkip:scene.reminder})};
+  });
   validateFilm(graph);
   return graph;
 }
@@ -66,7 +74,8 @@ export async function makeStoryMovie({take,filmPrinter,webBuilds,check,save}){
   const work=await mkdtemp(join(tmpdir(),'gb-story-movie-'));
   try{
     const reviewMedia=createReviewMedia({storageDirectory:work}),previews=[];
-    for(const {plan,range} of cutsFor(take)){
+    const cuts=cutsFor(take);
+    for(const {plan,range} of cuts){
       check();
       const preview=await filmPrinter.print({key:take.id+'/playable',plan,range,check,save:async(file,report)=>{
         check();
@@ -81,7 +90,7 @@ export async function makeStoryMovie({take,filmPrinter,webBuilds,check,save}){
       previews.push(preview);
     }
     check();
-    const graph=graphFor(take.scene,previews);
+    const graph=graphFor(take.scene,previews,cuts);
     const renders=new Map(previews.map(preview=>[preview.id,{id:preview.id,preview}]));
     return await assemblePlayableFilm({graph,renders},{webBuilds,reviewMedia},async build=>{
       await webBuilds.verify(build);

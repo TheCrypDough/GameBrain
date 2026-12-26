@@ -35,6 +35,7 @@ import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
 import { directorContent,directorPanel } from './director/page.mjs';
 import { manuscriptContent } from './manuscript/page.mjs';
+import {canCarryMovie} from './portable-film.mjs';
 import { comparisonContent } from './rooms/compare-page.mjs';
 import { spanContent } from './survey/span-page.mjs';
 import { floorContent } from './survey/page.mjs';
@@ -2587,7 +2588,7 @@ function preferredExport(base, variant) {
     <strong>${e(variant.label)}</strong> · ${e(variant.id.slice(0, 8))}
     <div class="row">
       ${build ? `<a class="action" href="${target}/play/export">Download ${build.playableFilm ? 'playable film' : 'browser game'} ZIP</a>
-        ${build.provenance?.offlineHtml ? `<a class="quiet" href="${target}/play/export?format=html">Download offline HTML</a>` : ''}` : ''}
+        ${build.provenance?.offlineHtml||canCarryMovie(build) ? `<a class="quiet" href="${target}/play/export?format=html">Download offline HTML</a>` : ''}` : ''}
       ${native}
       ${video ? `<a class="${build || native ? 'quiet' : 'action'}" download="${filename}.${format}" href="${target}/preview/media">Download ${build || native ? 'preview ' : ''}${format.toUpperCase()}</a>
         ${variant.captions ? `<a class="quiet" download="${filename}.vtt" href="${target}/preview/captions">Download captions · VTT</a>` : ''}` : ''}
@@ -3304,6 +3305,7 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
           <a class="quiet" href="${e(download)}?format=godot">Download Godot flight project</a>
           ${editorDownloads(download, 'flight')}
         </div></section>` : ''}
+      ${capture&&download&&canCarryMovie(build)?`<a class="quiet" href="${e(download)}?format=html">Download offline movie</a>`:''}
       ${download && !capture?.plan ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${capture && desktopGame ? playerDesktopPanel(desktopGame, capture.projectId, build) : ''}
     ${capture && desktopGame?.android ? playerAndroidPanel(desktopGame, capture.projectId, build) : ''}
