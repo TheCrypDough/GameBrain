@@ -346,7 +346,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
   'story-lab/sketch.mjs','story-lab/moment-client.mjs','story-lab/moment-desk.mjs',
   'story-lab/draft-file.mjs','story-lab/compare.mjs',
-  'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
+  'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'manuscript/client.mjs',
   ...['client','align','map','renderer','radiance','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
@@ -999,6 +999,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   }
   if (tour && missionDispatch) throw new Error('Use the tour with automatic missions held.');
   const serveAudition=auditionDesk();
+  const cutExporter=layoutExporter??createLayoutExporter({});
   const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, recordingEditor, layoutExporter, scratchRoot: environmentScratchRoot });
   let packingIcons = false;
   const expectedKey = digest(accessKey);
@@ -2042,7 +2043,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(labMatch){
           back='/studio/projects/'+labMatch[1]+'/story-lab';
           return await serveStoryLab(labMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
-            filmPrinter,libraryFiles,render:storyLabPage,check(){
+            filmPrinter,libraryFiles,cutExporter,render:storyLabPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

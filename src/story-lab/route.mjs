@@ -4,12 +4,12 @@ import {sceneFields,rubric} from './scene.mjs';
 import {offlineScene,offlineDesk} from './portable.mjs';
 export {offlineScene,sceneModules} from './portable.mjs';
 import {filmPlan,filmCaptions} from './film.mjs';
-import {directLocation} from './location.mjs';
+import {directLocation,hasSetGeometry} from './location.mjs';
 import {borrowedHour,tideMarks} from './borrowed-hour.mjs';
 import {serveMoment} from './moment.mjs';
 
 const id='[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}';
-export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|desk)|/(${id})(?:/(edit|review|board|export|render|progress|place|captions|location))?)?$`);
+export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|desk)|/(${id})(?:/(edit|review|board|export|godot|render|progress|place|captions|location))?)?$`);
 
 function input({id,parent,fact,...scene}){
   for(const [key,[,rule]] of Object.entries(sceneFields))if(Array.isArray(rule)){
@@ -102,7 +102,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       lab.review(p,id,{id:reviewId,prior:prior||null,note,decision,answers});
       return redirect(response,base+'/'+id+'#review');
     }
-    if(['board','export','render','place'].includes(op)){
+    if(['board','export','godot','render','place'].includes(op)){
       const {review}=await formData(request,120,['review']);
       const current=()=>{
         check();
@@ -110,6 +110,10 @@ export async function serveStoryLab([,p,blank,id,op],tools){
         return lab.approved(p,id,review);
       };
       const saved=current();
+      if(op==='godot'){
+        if(!hasSetGeometry(saved.location))throw new StudioError('Stage the scene with a wall, floor or furnishing and approve that take first.',409);
+        return tools.cutExporter.scene({response,saved,recheck:current});
+      }
       if(op==='render'){
         if(!canPrint)throw new StudioError('Enable Chromium and local film rendering on this host.',409);
         if(saved.print?.review!==review){

@@ -7,11 +7,11 @@ import { layoutMesh } from './kit-mesh.mjs';
 
 const hex=v=>'#'+v.toString(16).padStart(6,'0');
 
-export function kitFiles({plan:input,quality,time,scan,stage=false}){
+export function kitFiles({plan:input,quality,time,scan,stage=false,directedFilm}){
   if(!['blockout','fast','full'].includes(quality)||!Object.hasOwn(profiles,time))throw new Error('Choose a view and light.');
   const plan=exportPlan(input);
   if(!plan.walls.length&&!plan.floors.length&&!plan.props.length)throw new Error('Add a wall, floor or furnishing first.');
-  const film={fps:24,start:sample(plan.start),frames:follow(plan).map(sample)};
+  const film=directedFilm??{fps:24,start:sample(plan.start),frames:follow(plan).map(sample)};
   const visual=layoutMesh(plan,quality,film);
   const collision=layoutMesh(plan,'blockout',null);
   const {sky,sun,air,bounce,intensity,exposure}=profiles[time];

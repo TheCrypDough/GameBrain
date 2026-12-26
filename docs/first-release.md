@@ -4638,6 +4638,18 @@ Try this in a film or game project, or use **Write a playable scene** in the [pr
 
 Schema 120 stores the immutable takes, decisions and exact first board links. [Story lab tests](../test/story-lab.test.mjs) cover route timing, dependency forecasts, private drafts, revision conflicts, offline playback and a cold reopen. [Tour tests](../test/first-session.test.mjs) check that trying the example creates no automatic author decision or assignment.
 
+### Open this scene in Godot
+
+Stage a take in the Tide Room or on a saved layout with at least one floor, wall or furnishing. Review the film and both choices. Once you approve the latest take, under **Author review** choose **Open this scene in Godot → Download Godot project**. Changing an approval or saving a newer take before the download starts stops the earlier export.
+
+Unzip in a new folder. In [Godot 4.8](https://godotengine.org/download/archive/4.8-stable/) import `project.godot` and press F5. Choose **Watch film**. Then choose **Play scene** and skip the opening. The clock waits while you walk. Approach a mark and press Enter within 0.65 m or select an action. Try both routes. In the original *A Borrowed Hour*, watch the two miniatures on the clock as well as the ships outside.
+
+The set, separate collision model, two camera paths, selected film cut, clues and on-screen consequences are editable copies. Timing uses 24 fps and the saved horizontal lens angles. The Godot version is silent and renders its own lighting and sea. It excludes source photos, scans, addresses, manuscript context, interviews, team notes and author review. Any private words copied into on-screen text are included. The geometry and camera positions alone may identify a real location. Review before sharing.
+
+The zip includes `smoke.gd` for a local check after import, GameBrain workspace settings, and desktop, Android and single-threaded Web presets. The matching Godot templates and platform SDKs are separate. A preset does not prove a build on a device. The [native tests](../test/scene-engine.test.mjs) import the downloaded project, compare its film frame by frame and reopen a desktop resource pack in a separate folder. Set `GAMEBRAIN_TEST_GODOT` to run them.
+
+For a separate test with matching release templates, set `GAMEBRAIN_TEST_PLAYER_DESKTOP` to the editor executable and run `node --test test/scene-engine.test.mjs` on Windows or Linux. Set `GAMEBRAIN_TEST_GODOT_WEB` to the editor for a Web build. With `GAMEBRAIN_TEST_CHROMIUM` set too, the test opens the exported game in the Studio player, skips to the decision and checks the caption and consequence of each action. The browser canvas describes the current beat and available choices.
+
 ### Compare a line with the scene team
 
 Return from Canvas or a mission through **Scene notes**. Each question, its completed replies and any confirmed model credits stay with the take under discussion. A personal direction note also works. Use **Earlier** and **Newer** to read a different discussion on that take. Older takes keep their history.

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { rehearsalPage } from './rehearse.mjs';
 
-const project=`config_version=5
+export const layoutProject=`config_version=5
 
 [application]
 config/name="Walkthrough"
@@ -108,7 +108,7 @@ function instructions({scan,checks,film,geometry,quality,light,stage},version,li
   return lines.join('\n')+'\n';
 }
 export async function gameDocuments(manifest,version,linked=false){
-  return {'project.godot':project,'layout.tscn':scene,
+  return {'project.godot':layoutProject,'layout.tscn':scene,
     ...(manifest.stage?{'Unreal/Check.html':await rehearsalPage(manifest)}:{}),
     'layout.gd':(await readFile(new URL('./layout.gd',import.meta.url),'utf8')).replaceAll('\r\n','\n'),
     'README.md':instructions(manifest,version,linked),

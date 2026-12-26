@@ -16,7 +16,9 @@ var keys: Array[Button] = []
 
 func _ready():
     data = JSON.parse_string(FileAccess.get_file_as_string("res://layout.json"))
-    add_child(LAYOUT.instantiate())
+    # A playable scene can also expose the set directly in the editor.
+    if not has_node("Set"):
+        add_child(LAYOUT.instantiate())
     build_proxies()
     set_light()
     var holder := CollisionShape3D.new()
@@ -78,6 +80,7 @@ func set_light():
     add_child(sun)
     sun.look_at(-vec(data.light.sun))
     var ground := MeshInstance3D.new()
+    ground.name = "Ground"
     var plane := PlaneMesh.new()
     plane.size = Vector2(2100, 2100)
     ground.mesh = plane
