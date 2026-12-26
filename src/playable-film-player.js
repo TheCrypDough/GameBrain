@@ -19,6 +19,62 @@ let reportedStart = false;
 let reportedCompletion = false;
 if (location.protocol !== 'file:') video.crossOrigin = 'anonymous';
 
+// A real camera cut already has words in the picture. Keep a second,
+// scalable line clear of the phone's native video controls at the decision.
+const lines=document.getElementById('picture-text');
+const skipOpening=document.getElementById('skip-opening');
+let skipping=false;
+let visibleCue;
+
+function showLines(time=video.currentTime){
+  if(!lines)return;
+  const text=current?.pictureText;
+  const skip=!!text?.afterSkip&&!video.ended&&!video.error;
+  if(skipOpening.hidden===skip)skipOpening.hidden=!skip;
+  const disabled=skipping||!Number.isFinite(video.duration);
+  if(skipOpening.disabled!==disabled)skipOpening.disabled=disabled;
+  if(!text||video.error){lines.hidden=true;visibleCue=undefined;return}
+  const position=Math.floor(time*text.fps+1e-4);
+  const cue=skipping||video.ended?text.cues.at(-1):
+    text.cues.findLast(row=>row.start<=position)??text.cues[0];
+  const words=skipping?text.afterSkip:cue.line;
+  if(visibleCue?.cue===cue&&visibleCue.words===words)return;
+  visibleCue={cue,words};
+  const display=(node,value)=>{if(node.textContent!==value)node.textContent=value};
+  display(lines.querySelector('p'),words);
+  display(lines.querySelector('strong'),cue.clue);
+  lines.hidden=false;
+}
+
+if(lines){
+  for(const event of ['loadedmetadata','seeked','ended','error'])
+    video.addEventListener(event,()=>showLines());
+  // timeupdate can lag the rendered picture by several frames. Follow the
+  // frame on screen when available, including after a pause or a seek.
+  if(video.requestVideoFrameCallback){
+    function onFrame(_,frame){
+      showLines(frame.mediaTime);
+      video.requestVideoFrameCallback(onFrame);
+    }
+    video.requestVideoFrameCallback(onFrame);
+  }else video.addEventListener('timeupdate',()=>showLines());
+  video.addEventListener('seeking',()=>{
+    if(video.currentTime+0.1<video.duration)skipping=false;
+  });
+  skipOpening.addEventListener('click',()=>{
+    if(!current?.pictureText?.afterSkip||!Number.isFinite(video.duration)||video.ended||skipping)return;
+    const scene=current;
+    skipping=true;
+    // Let the last actual frame play. The normal ended event opens both
+    // paths and handles the five-second hold, including unlimited time.
+    video.currentTime=Math.max(0,video.duration-1/current.pictureText.fps);
+    showLines();
+    video.play().catch(()=>{
+      if(current===scene&&!video.error)status.textContent='Select Play on the video to continue.';
+    });
+  });
+}
+
 function reportExperience(phase) {
   if (window.parent !== window) window.parent.postMessage({ type: 'gamebrain:experience', phase }, '*');
 }
@@ -30,6 +86,7 @@ function playScene(id, trigger = 'button') {
   else if (current) watchedPath = watchedPath && mediaMostlyPlayed(video);
   const scene = scenes.get(id);
   current = scene;
+  skipping = false;
   start.hidden = true;
   screen.hidden = false;
   video.controls = true;
@@ -39,6 +96,7 @@ function playScene(id, trigger = 'button') {
   screen.dataset.scene = id;
   video.replaceChildren();
   video.src = scene.clip;
+  showLines(0);
   if (scene.captions) {
     const track = document.createElement('track');
     track.kind = 'captions';

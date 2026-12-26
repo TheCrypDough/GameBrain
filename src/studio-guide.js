@@ -122,7 +122,7 @@
     ['Keep a clue', 'Give the player a reason to hesitate. Write two different consequences, then decide which one belongs in the film.', '[name="clue"]'],
     ['Try it both ways', 'Try changes, choose Play and skip the opening. Can you still decide what to do? Save a proposal to compare the results.', '[data-preview]']]);
   else if (find('[data-lab]')) add('Follow the choice', [
-    ['Screen both endings', 'Build the playable movie from the approved take. Pick each response once, then wait five seconds at the choice. Is the ending you chose for the film the one you see?', '.sl-movie'],
+    ['Screen both endings', 'Pick each response once. Try Skip to choice. Does the clue still make sense? Wait five seconds on another run to check the film ending.', '.sl-movie'],
     ['Play in Godot', 'Download the approved walkable cut. Import project.godot and press F5. Watch the film, then choose Play and skip the opening to test the other ending.', '[data-engine-cut] summary'],
     ['Test the handoff', 'Watch the film, then play the scene twice. Skip the opening on your second play. Can you still spot the clue?', '[data-theater]:not([hidden]) [data-begin="play"], [data-edit], [data-changed]'],
     ['Trace the result', 'Compare what changed in the world and what happened later. Ask the scene team for a second opinion on Canvas.', '[data-checks]'],

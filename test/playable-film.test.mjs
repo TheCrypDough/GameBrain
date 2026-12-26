@@ -477,6 +477,28 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
   }
   if (page) {
     assert.equal(await page.getByRole('link', { name: 'Download playable film ZIP' }).getAttribute('href'), privatePlay + '/export');
+    const single = await page.getByRole('link', { name: 'Download offline movie' }).getAttribute('href');
+    assert.equal(single, privatePlay + '/export?format=html');
+    const copy = await send(single);
+    assert.equal(copy.status, 200);
+    const file = join(root, 'offline-film.html');
+    await writeFile(file, Buffer.from(await copy.arrayBuffer()));
+    const phone = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, offline: true });
+    phone.setDefaultTimeout(8000);
+    const errors = [];
+    phone.on('pageerror', error => errors.push(error.message));
+    phone.on('request', r => { if (!/^(?:blob:|file:)/u.test(r.url())) errors.push(r.url()); });
+    await phone.goto(pathToFileURL(file).href);
+    await startPhoneFilm(phone, story[0].label);
+    const next = phone.getByRole('button', { name: 'Restore the beacon' });
+    await next.waitFor();
+    assert.equal(await phone.locator('track').evaluate(t => t.track.cues?.[0]?.text), story[0].caption);
+    assert.ok(await phone.locator('track').evaluate(t => t.src.startsWith('blob:') && t.track.mode === 'showing'));
+    await next.tap();
+    await phone.getByRole('heading', { name: 'The end' }).waitFor();
+    assert.equal(await phone.locator('track').evaluate(t => t.track.cues?.[0]?.text), story[1].caption);
+    assert.deepEqual(errors, []);
+    await phone.close();
     const screening = page.frameLocator('iframe');
     await startPhoneFilm(screening, story[0].label);
     await screening.getByRole('button', { name: 'Restore the beacon' }).click();
@@ -491,7 +513,8 @@ async function filmStudio(t, { planning = false, timing = false, outcomes = fals
   assert.match(await (await send(release, undefined, { auth: false })).text(), /Play in browser/u);
   const publicShare = await (await send(release + '/export', undefined, { auth: false })).json();
   assert.equal(publicShare.destination.url, origin + release + '/play');
-  assert.doesNotMatch(await (await send(release + '/play', undefined, { auth: false })).text(), /Review outcomes|\/outcomes/u);
+  assert.doesNotMatch(await (await send(release + '/play', undefined, { auth: false })).text(),
+    /Review outcomes|\/outcomes|Download offline movie/u);
   const copy = await post(base + '/marketing/assets', { revisionId: revision.id, channel: 'social',
     title: 'Play The Last Relay', copy: 'Pick the beacon or the echo and watch how the story ends.' });
   const copyId = copy.split('#asset-')[1];
