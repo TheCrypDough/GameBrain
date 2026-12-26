@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { checkBlender,tourOptions } from './tour-tools.mjs';
 
-const {media,blender}=tourOptions(process.argv.slice(2));
+const {media,blender,open}=tourOptions(process.argv.slice(2));
 const root=await realpath(fileURLToPath(new URL('..',import.meta.url)));
 const directory=join(root,'.gamebrain-tour');
 await mkdir(directory,{recursive:true,mode:0o700});
@@ -34,6 +34,6 @@ const editor=await checkBlender(blender);
 if(editor)console.log('Blender '+editor.version+' · available for layout exports only');
 else if(blender)console.log('Blender could not start. Use the playable page, scene or engine kit without the Blender files.');
 console.log('GameBrain tour · separate projects in .gamebrain-tour · no automatic missions');
-console.log('Open the local address and choose Studio. Enter the key in your browser only. Press Ctrl+C here to stop.');
+console.log((open?'Opening Studio.':'Open the local address and choose Studio.')+' Enter the key in your browser only. Press Ctrl+C here to stop.');
 const {startStudio}=await import('../src/studio-server.mjs');
-await startStudio({tour:true,tourBlender:editor?.executable});
+await startStudio({tour:true,tourBlender:editor?.executable,open});

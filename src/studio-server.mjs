@@ -100,6 +100,7 @@ import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
 import { subscriptionRegistry } from './subscriptions/registry.mjs';
 import { isSubscription, launchClients } from './subscriptions/host.mjs';
+import { studioOptions, openLocalStudio } from './open-local-studio.mjs';
 import { supportsLimits } from './subscriptions/limits.mjs';
 import { confirmedModel, reviewAssignment, clientAssignments, reviewedTeam, TeamModelsChanged, verifyTeamModels } from './subscriptions/routing.mjs';
 import { providerPage } from './studio-pages.mjs';
@@ -9347,8 +9348,8 @@ function openingClip(fields) {
   return choice(fields.storyClip ?? 'opening', { opening: true, full: true }, 'recording length') === 'opening';
 }
 
-export async function startStudio({ tour = false, tourBlender } = {}) {
-  const subscriptions = subscriptionRegistry(process.argv[2]==='--subscriptions' ? launchClients(process.argv.slice(3)) : undefined);
+export async function startStudio({ tour = false, tourBlender, open = false, openPage = openLocalStudio, subscriptionArgs } = {}) {
+  const subscriptions = subscriptionRegistry(tour ? [] : subscriptionArgs ? launchClients(subscriptionArgs) : undefined);
   const { GAMEBRAIN_OMARCHY_MODEL: omarchyModel, GAMEBRAIN_OLLAMA_MODEL: ollamaModel, GAMEBRAIN_LM_STUDIO_MODEL: lmStudioModel,
     GAMEBRAIN_LOCAL_TEXT_TRANSPORT: localTransport = 'direct', GAMEBRAIN_MISSION_DISPATCH: dispatch } = process.env;
   const configuredModels = [omarchyModel, ollamaModel, lmStudioModel].filter(Boolean);
@@ -9570,8 +9571,9 @@ export async function startStudio({ tour = false, tourBlender } = {}) {
     else console.log('GameBrain mission dispatch is held for this session.');
     console.log(`GameBrain is running at http://127.0.0.1:${listeningPort}`);
     if (suppliedKey === undefined) console.log(`Studio access key: ${accessKey}`);
+    if (open) void openPage(listeningPort);
   });
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close());
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await startStudio();
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) await startStudio(studioOptions(process.argv.slice(2)));

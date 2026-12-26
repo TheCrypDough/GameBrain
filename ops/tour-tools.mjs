@@ -5,10 +5,11 @@ import { promisify } from 'node:util';
 // The only external editor the tour can opt into is a local layout writer.
 // Never restore inherited provider, dispatch, path or workspace settings.
 export function tourOptions(args){
-  const fail=()=>new Error('Try npm run tour -- --media --blender. Each flag is optional. To pick Blender use --blender=<absolute path>.');
-  let media=false,blender;
+  const fail=()=>new Error('Try npm run tour -- --open --media --blender. Each flag is optional. To pick Blender use --blender=<absolute path>.');
+  let media=false,blender,open=false;
   for(const flag of args){
     if(flag==='--media'&&!media)media=true;
+    else if(flag==='--open'&&!open)open=true;
     else if(flag==='--blender'&&!blender)blender='blender';
     else if(flag.startsWith('--blender=')&&!blender){
       const path=flag.slice('--blender='.length);
@@ -16,7 +17,7 @@ export function tourOptions(args){
       blender=path;
     }else throw fail();
   }
-  return {media,blender};
+  return {media,blender,...(open?{open}:undefined)};
 }
 
 export async function checkBlender(executable){

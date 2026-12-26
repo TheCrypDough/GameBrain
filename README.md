@@ -93,6 +93,17 @@ Use **[Keep this version](docs/first-release.md#keep-a-working-version)** to mak
 
 From the repo, run `npm ci` and `npm start` with Node.js 24 or later. Open the printed local address and select **Studio**. Paste the access key printed in the terminal to open the single-operator workspace. Supply a key of 20–256 characters via `GAMEBRAIN_STUDIO_KEY` or point `GAMEBRAIN_STUDIO_KEY_FILE` to an owner-only file containing the key. Project data is saved in `.gamebrain/studio.sqlite`. Set `GAMEBRAIN_DATA_DIR` to use a different folder.
 
+To open the sign-in page automatically on a desktop, use one of these commands. Keep the terminal open while working. Press Ctrl+C there to stop. The browser gets the local address and still requires your key.
+
+| Session | Command |
+| --- | --- |
+| Private examples, automatic missions held | `npm run tour -- --open` |
+| Examples with local FFmpeg and ffprobe | `npm run tour -- --media --open` |
+| Working Studio with your current host settings | `npm start -- --open` |
+| Working Studio with subscription client checks | `npm run start:subscriptions -- --open` |
+
+With Claude Code installed in Ubuntu on Windows, append `--claude-wsl=Ubuntu` to the last command. The browser flag only opens Studio on this computer. It leaves account sign-in, model selection, approval and network settings alone. A host without a desktop can use the printed address. The installed Omarchy app launcher continues to use its existing user service.
+
 GameBrain's primary self-hosted platform is native Omarchy 4.6.0 on x86-64. The official installer confirms the current target as of December 5, 2026. Omarchy 4.5.0 remains a compatibility target. Studio and project data run directly on Linux. Build and rendering jobs use the toolchain available on the assigned worker. [Omarchy 4.6.0 announcement and installers](https://omarchy.org/news/2026/12/omarchy-4-6/) · [Native host acceptance](https://github.com/TheCrypDough/GameBrain/issues/20)
 
 ### Run Studio as an Omarchy user service
