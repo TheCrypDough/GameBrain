@@ -81,15 +81,20 @@ function preparePreview(form){
   const status=dialog.querySelector('[data-preview-status]');
   const ready=dialog.querySelector('[data-preview-ready]');
   let back,last,playback;
-  dialog.querySelector('[data-dismiss]').onclick=()=>dialog.close();
-  dialog.onclose=()=>{
+  // The native close event is queued. Restore focus in the same operation
+  // so an old event cannot stop a new rehearsal or steal the next edit.
+  function dismiss(){
     last=null;
     playback?.stop();
+    dialog.close();
     back?.focus();
-  };
+    back=null;
+  }
+  dialog.querySelector('[data-dismiss]').onclick=dismiss;
+  dialog.oncancel=event=>{event.preventDefault();dismiss()};
   const edit=(key,copy)=>{
     back=copy?null:form.elements.namedItem(key);
-    dialog.close();
+    dismiss();
     if(copy)copy();
   };
   return async (trigger,crew)=>{
