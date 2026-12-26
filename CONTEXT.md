@@ -608,6 +608,10 @@ A private game exercise with two persistent boat positions and one server-contro
 
 Private chapters in a Studio project. Each chapter has an ordered history of drafts. The author can approve the latest version as an adaptation source or withdraw an approval. Saving a later draft leaves the approved version in place. A chapter approval concerns private adaptation only. It grants no publication, model or sharing permission.
 
+### Reading copy
+
+A private book assembled from one exact draft per selected chapter, in the author’s chosen order. The author previews the text before downloading it for a browser or e-reader. Approval for adaptation is a separate decision. A reading copy contains no working notes outside the selected texts and byline.
+
 ### Source passage
 
 The selected text in one approved chapter version, identified by the approval and an exact range. A scene can have different words from its source. A replacement approval holds further production from earlier takes, including when the same chapter version is approved again. Relinking makes a new proposal and preserves the old one.

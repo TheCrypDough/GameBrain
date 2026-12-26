@@ -86,6 +86,13 @@
   else if (find('[data-director-home]')) add('Bring a sequence into Studio', [
     ['Try the lift', 'The same wide shot appears twice. Watch for the moment the doors move on the return.', '[data-dr-example]'],
     ['Keep the footage separate', 'Use a sequence of approved text cues. Bring footage into your own storyboard later.', '[name=sequence]']]);
+  else if (find('[data-book-form]')) add('Make a reading copy', [
+    ['Choose your draft', 'Pick a version beside each chapter and use Add. You can include an earlier draft without changing the version used for the film or game.', '#available'],
+    ['Set the order', 'Use Earlier and Later to place the chapters. Remove leaves the draft in your manuscript.', '#in-copy'],
+    ['Preview before downloading', 'Check your title and byline. Leave the author blank if you prefer to read anonymously.', '[data-book-form] button[type=submit]']]);
+  else if (find('[data-preview-text]')) add('Check your reading copy', [
+    ['Read a chapter', 'Open each title to check the text. Change selection brings back this order and these exact versions.', '[data-preview-text]'],
+    ['Choose a format', 'Use EPUB in a reading app or HTML in a browser. Keep the file private. It includes the complete text you chose.', '.ms-book-check form']]);
   else if (find('[data-manuscript] [data-compose]')) add('Write a private chapter', [
     ['Begin with a decision', 'Try a moment when someone can do one of two things. Let the reader see what is at stake.', '[name=body]'],
     ['Keep a draft', 'Save your prose. You choose separately when to make a version available for adaptation.', '[data-compose] button']]);

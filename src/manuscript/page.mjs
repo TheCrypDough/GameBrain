@@ -1,5 +1,6 @@
 import {chapterLimit} from './store.mjs';
 import {sceneFields} from '../story-lab/scene.mjs';
+import {readingPage} from './reading-page.mjs';
 
 function contents({items,base,chapter},e){
   return `<div class="ms-contents">
@@ -11,7 +12,7 @@ function contents({items,base,chapter},e){
       <ol>${chapter.history.map(row=>`<li><a href="${base}/${row.id}"${row.id===chapter.id?' aria-current="page"':''}>
         <span>v${row.version}</span>${e(row.title)}${chapter.accepted?.revision===row.id?' · Source':''}</a></li>`).join('')}</ol>
     </details>`:''}
-    ${items.length?`<a href="${base}/new">New chapter</a>`:''}
+    ${items.length?`<a href="${base}/new">New chapter</a><a href="${base}/reading">Reading copy</a>`:''}
   </div>`;
 }
 
@@ -137,6 +138,7 @@ ${e(c.body)}</textarea></label>
 }
 
 export function manuscriptContent(view,e){
+  if(view.reading)return readingPage(view,e);
   const {root,project,edit}=view;
   return `<div class="ms" data-manuscript>
     <nav aria-label="Manuscript navigation"><a href="${root}">← ${e(project.title)}</a>

@@ -4,9 +4,11 @@ import {sceneFields,storyChecks} from '../story-lab/scene.mjs';
 import {adaptFields as fields,paperScene} from '../story-lab/sketch.mjs';
 import {chapterLimit} from './store.mjs';
 import {sharedRule} from '../production/opening.mjs';
+import {readingCopy,verifyCopy} from './reading-copy.mjs';
+import {epub,readingHtml} from './formats.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|relink))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|relink))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -34,13 +36,39 @@ function sketch(input,prose){
   return scene;
 }
 
-export async function serveManuscript([,p,blank,revision,op],tools){
+async function readingDesk(p,step,view,tools){
+  const {store,request,response,formData,check,page,render}=tools;
+  const book=store.manuscript;
+  const arrange=copy=>{
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
+    return page(response,render({...view,reading:true,catalog:book.catalog(p),copy}));
+  };
+  if(request.method==='GET'&&!step)return arrange(null);
+  if(request.method!=='POST'||!step)throw new StudioError('Method not allowed.',405);
+  const fields=['title','byline','language','selection'];
+  if(step!=='preview')fields.push('review');
+  const input=await formData(request,32*1024,fields);
+  check();
+  const copy=readingCopy(book,p,input);
+  if(step==='preview')return page(response,render({...view,reading:true,copy}));
+  verifyCopy(copy,input.review);
+  if(step==='arrange')return arrange(copy);
+  const portable=step==='epub';
+  const bytes=portable?await epub(copy):Buffer.from(readingHtml(copy));
+  check();
+  response.setHeader('Content-Type',portable?'application/epub+zip':'text/html; charset=utf-8');
+  response.setHeader('Content-Disposition',`attachment; filename="reading-copy.${step}"`);
+  response.end(bytes);
+}
+
+export async function serveManuscript([,p,blank,revision,op,reading,step],tools){
   const {store,request,response,query,formData,check,page,render,redirect}=tools;
   const root='/studio/projects/'+p,base=root+'/manuscript',project=store.project(p);
   const book=store.manuscript,lab=store.storyLab;
   const get=request.method==='GET';
   if(query.size&&!(get&&revision&&!op&&query.size===1&&query.has('take')))
     throw new StudioError('Open one chapter at a time.');
+  if(reading)return readingDesk(p,step,{root,base,project},tools);
   if(get&&(!op||op==='edit')){
     const items=book.list(p);
     if(!revision&&!blank&&items.length)return redirect(response,base+'/'+items[0].id);

@@ -11,6 +11,7 @@ import {chromium} from 'playwright-core';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 
 const status=code=>error=>error.status===code;
@@ -221,7 +222,157 @@ test('schema 158 upgrades without changing independent takes and a later reopen 
   }finally{reopened.close()}
 });
 
+test('a reading preview and both formats use the same private selection without granting adaptation rights',async t=>{
+  const {p,q,lab,book,send,home}=await serverFor(t),url=home+'/reading';
+  assert.equal((await send(url,undefined,false)).status,303);
+  assert.match(await (await send(url)).text(),/Write a chapter/);
+  const a=book.save(p,draft()),b=book.save(p,{...draft(),title:'Hold back',body:'Unchosen'});
+  const decided=book.decide(p,choose(b.id));
+  const other=book.save(q,draft());
+  const view=await (await send(url)).text();
+  assert.match(view,/Reading copy/);
+  assert.doesNotMatch(view,/Private notes|Unchosen/);
+  const fields={title:'A > B',byline:'Author & Co',language:'en',selection:JSON.stringify([a.id])};
+  const preview=url+'/preview';
+  assert.equal((await send(preview)).status,405);
+  assert.equal((await send(preview,fields,false)).status,401);
+  assert.equal((await send(preview,fields,true,'https://another.example')).status,403);
+  assert.equal((await send(preview+'?t='+a.id,fields)).status,400);
+  assert.equal((await send(preview,{...fields,selection:JSON.stringify([other.id])})).status,404);
+  assert.equal((await send(preview,{...fields,extra:'no'})).status,400);
+  assert.equal((await send(preview,{...fields,byline:'a'.repeat(50000)})).status,413);
+  const review=await send(preview,fields);
+  assert.equal(review.status,200);
+  assert.match(review.headers.get('cache-control'),/no-store/);
+  const html=await review.text();
+  assert.match(html,/Private notes/);
+  assert.doesNotMatch(html,/Hold back|Unchosen/);
+  const checked={...fields,review:html.match(/name="review" value="([0-9a-f]{64})"/u)[1]};
+  book.save(p,{...draft(a.id),title:'Newest',body:'Later changes'});
+  for(const type of ['html','epub']){
+    const path=url+'/'+type;
+    assert.equal((await send(path)).status,405);
+    assert.equal((await send(path,checked,false)).status,401);
+    assert.equal((await send(path,checked,true,'https://another.example')).status,403);
+    assert.equal((await send(path,fields)).status,400);
+    assert.equal((await send(path,{...checked,byline:'Substitute'})).status,409);
+    assert.equal((await send(path.replace(p,q),checked)).status,404);
+    const response=await send(path,checked);
+    assert.equal(response.status,200);
+    assert.match(response.headers.get('cache-control'),/no-store/);
+    assert.equal(response.headers.get('content-disposition'),'attachment; filename="reading-copy.'+type+'"');
+    if(type==='html'){
+      assert.match(response.headers.get('content-type'),/^text\/html/u);
+      const out=await response.text();
+      assert.match(out,/Private notes/);
+      assert.doesNotMatch(out,/Hold back|Unchosen|Later changes/);
+    }else{
+      assert.equal(response.headers.get('content-type'),'application/epub+zip');
+      assert.equal(Buffer.from(await response.arrayBuffer()).subarray(30,38).toString(),'mimetype');
+    }
+  }
+  assert.equal(book.open(p,a.id).accepted,null);
+  assert.deepEqual(book.open(p,b.id).accepted,decided.accepted);
+  assert.deepEqual(lab.list(p),[]);
+});
+
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('a phone assembles specific drafts, checks them and reads the downloaded book with no server',{skip:!chrome},async t=>{
+  const {key,origin,p,home,book}=await serverFor(t);
+  const one=book.save(p,{...draft(),title:'Before the lift',body:'A lantern.\n\nBack at noon.\n\n'+
+    'A morning ferry was waiting in the mist. The bell rang twice before she stepped aboard.\n\n'.repeat(30)+'Across.'});
+  book.save(p,{...draft(one.id),title:'An unchosen revision',body:'Do not export this text'});
+  const two=book.save(p,{...draft(),title:'The pier <script> & '+('雨'.repeat(67)),body:'What the girl saw.\n\n'+'In the distance.\n\n'.repeat(30)+'Fog.'});
+  const three=book.save(p,{...draft(),title:'Dawn',body:'One gull.'});
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:810}});
+  ui.setDefaultTimeout(8000);
+  const errors=[],find=s=>ui.locator(s),click=name=>ui.getByRole('button',{name,exact:true}).click();
+  const fits=async width=>{
+    await ui.setViewportSize({width,height:812});
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  };
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.on('request',r=>{if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('file:'))errors.push('Unexpected host')});
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(origin+home);
+  await ui.getByRole('link',{name:'Reading copy'}).click();
+  await fits(320);
+  await click('Open Studio guide');
+  assert.match(await find('dialog.gb-tutor').innerText(),/Choose your draft/);
+  await ui.keyboard.press('Escape');
+  assert.equal(await find('[data-book-form] [type=submit]').isEnabled(),false);
+  await find('[name=title]').fill('Lift & sea <script>');
+  await find('[name=byline]').fill('R. Martin');
+  await find('[data-remaining] select').first().selectOption(one.id);
+  await find('[data-add]').first().click();
+  await click('Add all');
+  await find('[data-down]').first().click();
+  await find('[data-up]').last().click();
+  await find('[data-included] [data-remove]').nth(1).click();
+  const chosen=JSON.stringify([two.id,one.id]);
+  assert.equal(await find('[name=selection]').inputValue(),chosen);
+  assert.equal(await find('[data-remaining] select').inputValue(),three.id);
+  for(const width of [320,375,800,910,1280])await fits(width);
+  await fits(375);
+  await click('Preview reading copy');
+  await find('[data-preview-text] summary').first().click();
+  assert.equal(await find('[data-preview-text] .ms-quote').first().innerText(),two.body);
+  await click('Open Studio guide');
+  assert.match(await find('dialog.gb-tutor').innerText(),/Read a chapter/);
+  await ui.keyboard.press('Escape');
+  await click('Change selection');
+  assert.equal(await find('[name=selection]').inputValue(),chosen);
+  assert.equal(await find('[name=byline]').inputValue(),'R. Martin');
+  await click('Preview reading copy');
+  await fits(320);
+  const tmp=mkdtempSync(join(tmpdir(),'gb-reader-'));
+  t.after(()=>rmSync(tmp,{recursive:true,force:true}));
+  for(const type of ['EPUB','HTML']){
+    const saved=ui.waitForEvent('download');
+    await click('Download '+type);
+    const file=await saved;
+    assert.equal(file.suggestedFilename(),'reading-copy.'+type.toLowerCase());
+    await file.saveAs(join(tmp,file.suggestedFilename()));
+  }
+  const outside=[];
+  ui.on('request',r=>{if(!r.url().startsWith('file:'))outside.push(r.url())});
+  await ui.context().setOffline(true);
+  await ui.goto(pathToFileURL(join(tmp,'reading-copy.html')).href);
+  assert.equal(await ui.title(),'Lift & sea <script>');
+  assert.equal(await find('script').count(),1);
+  assert.equal(await find('article').count(),2);
+  assert.equal(await find('article h2').first().innerText(),two.title);
+  assert.doesNotMatch(await find('body').innerText(),/One gull|unchosen|Do not export/i);
+  await find('#large').check();
+  await find('#night').check();
+  for(const width of [320,375,1280])await fits(width);
+  await find('.begin').click();
+  assert.ok(ui.url().endsWith('#ch1'));
+  await ui.getByText('Next chapter',{exact:true}).click();
+  assert.ok(ui.url().endsWith('#ch2'));
+  await fits(375);
+  const line=find('#ch2 .text p').nth(12);
+  await line.evaluate(node=>node.scrollIntoView());
+  const font=()=>line.evaluate(node=>parseFloat(getComputedStyle(node).fontSize));
+  const size=await font();
+  const toggle=await find('#large').boundingBox();
+  const changeSize=()=>ui.mouse.click(toggle.x+5,toggle.y+5);
+  await changeSize();
+  assert.ok(await font()<size);
+  const place=()=>line.evaluate(node=>node.getBoundingClientRect().top);
+  assert.ok(Math.abs(await place()-72)<64,'Keep the visible line when shrinking the text');
+  await changeSize();
+  assert.ok(Math.abs(await place()-72)<64,'Keep the visible line when enlarging the text');
+  await ui.getByText('Previous',{exact:true}).click();
+  assert.ok(ui.url().endsWith('#ch1'));
+  await ui.emulateMedia({media:'print'});
+  assert.equal(await find('.tools').isVisible(),false);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(outside,[]);
+});
+
 test('a phone can write, choose a repeated passage, watch, play after Skip and move an edited scene to a new chapter version',{skip:!chrome},async t=>{
   const {key,home,origin,p,base,book,lab}=await serverFor(t);
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});

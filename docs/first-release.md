@@ -4658,6 +4658,14 @@ The selected passage starts as private scene prose. The interview and prose stay
 
 Schema 159 adds chapter versions, author decisions and passage links. Take a [stopped Studio backup](#verified-studio-backup-and-restore) before upgrading. To go back, restore that backup and matching files with the earlier build. [Manuscript tests](../test/manuscript.test.mjs) cover upgrade, revision conflicts, privacy and a phone-sized browser. [Recovery test](../test/studio-recovery.test.mjs) checks the exact passage and a separate later draft after relocation.
 
+### Make a private reading copy
+
+After saving a chapter, open **Manuscript → Reading copy**. Enter a title and a language code such as `en`, `es` or `pt-BR`. The author field starts blank. Choose a draft and **Add**, or use **Add all** to take the versions currently shown. Try **Earlier**, **Later** and **Remove** to change the reading order. Your manuscript order and approved adaptation sources stay the same.
+
+Choose **Preview reading copy** and open a chapter to check the text. **Change selection** brings back the order and versions you just saw. Download **EPUB** for a reading app or **HTML** for a self-contained browser copy with contents, larger text, night mode and print styles. Use the browser’s print dialog to save a PDF. A new draft saved elsewhere cannot replace a reviewed version in a download.
+
+This selection lasts through preview. Keep the file if you want to read it later. A copy can include up to 300 chapters and 3 million characters. It includes the title, language, optional byline, selected chapter titles and all their text, including any notes typed into the prose. Anyone holding the file can read it. Nothing is sent to a model or uploaded to Discover. [Format tests](../test/reading-copy.test.mjs) inspect the EPUB archive and check that unrelated text stays out.
+
 ## Story lab
 
 Try this in a film or game project, or use **Write a playable scene** in the [private tour](agent-quickstart.md). This is one decision with two outcomes. The rehearsal runs locally. Sound starts off.
