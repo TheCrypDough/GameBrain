@@ -395,14 +395,17 @@ export function ideaRoom(project, idea, options) {
       ${current ? `<a href="${base}?team=${idea.direction || 'leads'}#project-team">Project conversation</a>` : ''}
       <a href="${base}/team">Team</a><a href="${base}/providers">Providers &amp; models</a>
     </nav></section>`;
-  const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project)}</section>`;
+  const practice = `<p class="idea-demo"><a href="${base}/story-lab/moment${idea.secondary?'?view='+idea.direction:''}" target="_blank" rel="noopener">Rehearse your idea ↗</a>
+    · Write six lines and try two endings. <a href="${base}/story-lab/tide" target="_blank" rel="noopener">Walk into a scene ↗</a></p>`;
+  // Make the way back to an existing production the first action on a phone.
+  const resume = chosen || options.saved;
+  const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project)}${resume?practice:''}</section>`;
   return layout(idea.direction ? project.title : 'Explore an idea', `<div class="idea-room">
     <nav aria-label="Idea navigation"><a href="/studio">← Studio</a><a href="${base}/production">Production plan</a><a href="${base}/manuscript">Manuscript</a><a href="${base}">Project</a>
       <a href="${base}/canvas">Canvas</a></nav>
     <h1>${idea.direction ? e(project.title) : 'Watch, play or both?'}</h1>
     <blockquote class="prose">${e(idea.body)}</blockquote>
-    <p class="idea-demo"><a href="${base}/story-lab/moment${idea.secondary?'?view='+idea.direction:''}" target="_blank" rel="noopener">Rehearse your idea ↗</a>
-      · Write six lines and try two endings. <a href="${base}/story-lab/tide" target="_blank" rel="noopener">Walk into a scene ↗</a></p>
+    ${resume?'':practice}
     ${versions(base, idea)}
     ${!dispatch ? '<p class="notice">Mission dispatch is held. You can still plan by hand.</p>' : ''}
     <div class="idea-columns">${chosen || options.saved || (!current && (!options.configured || !options.permitted || !dispatch)) ? work + discussion : discussion + work}</div>
