@@ -1,3 +1,4 @@
+import {scenePanel} from './crew-client.mjs';
 const desk=document.querySelector('[data-manuscript]');
 const area=desk.querySelector('textarea[name=body], [data-body]');
 const adapt=desk.querySelector('[data-adapt]');
@@ -22,19 +23,29 @@ function selectPassage(form){
   const index=form.querySelector('[data-index]'),excerpt=form.querySelector('[data-excerpt]');
   const status=form.querySelector('[data-selected]'),submit=form.querySelector('button[type=submit]');
   const prev=form.querySelector('[data-previous]'),next=form.querySelector('[data-next]');
-  let cursor=0;
+  let cursor=0,valid=false,filling=false;
+  const updateSubmit=()=>{submit.disabled=!valid||filling};
+  form.addEventListener('submit',event=>{
+    if(!filling)return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  });
   function choose(start,end,manual){
     const raw=source.slice(start,end);
     if(!raw.trim()){
+      form.elements.start.value=form.elements.end.value='';
       excerpt.textContent='';
       status.textContent='Choose a passage with words in it.';
-      submit.disabled=true;
+      valid=false;
+      updateSubmit();
+      form.dispatchEvent(new Event('passagechange'));
       return;
     }
     start+=raw.length-raw.trimStart().length;
     end=start+raw.trim().length;
     cursor=Math.max(0,paragraphs.findLastIndex(m=>m.index<=start));
-    const size=end-start,valid=size<=limit&&source.slice(start,end).isWellFormed();
+    const size=end-start;
+    valid=size<=limit&&source.slice(start,end).isWellFormed();
     prev.disabled=cursor===0;
     next.disabled=cursor===paragraphs.length-1;
     index.textContent=(manual?'Selection':'Paragraph '+(cursor+1)+' of '+paragraphs.length);
@@ -42,13 +53,15 @@ function selectPassage(form){
     status.textContent=valid?size+' of 1,100 characters selected.':'Highlight a shorter passage in the chapter. Up to 1,100 characters.';
     form.elements.start.value=String(start);
     form.elements.end.value=String(end);
-    submit.disabled=!valid;
+    updateSubmit();
+    form.dispatchEvent(new Event('passagechange'));
   }
   function selectParagraph(i){
     const m=paragraphs[i];
     if(m)choose(m.index,m.index+m[0].length,false);
   }
   selectParagraph(0);
+  scenePanel(form,choose,()=>{dirty=true},active=>{filling=active;updateSubmit()});
   area.addEventListener('select',()=>{
     if(area.selectionStart!==area.selectionEnd)choose(area.selectionStart,area.selectionEnd,true);
   });

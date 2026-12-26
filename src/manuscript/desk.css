@@ -49,6 +49,32 @@
 .ms-ideas blockquote { margin:1rem 0; font:normal 1.35rem/1.5 Georgia,serif; border-left:2px solid var(--source); padding-left:1rem }
 .ms-ideas small { display:block; color:var(--source); margin-top:.65rem }
 .ms-ideas button[hidden] { display:none }
+.ms .ms-crew { border-block:1px solid var(--rule); margin-bottom:1rem; padding:.25rem 0 }
+.ms .ms-crew[open] { padding:0 0 .8rem }
+.ms .ms-crew [hidden],.ms-crew :is([data-crew-history],[data-crew-message],[data-crew-warnings],[data-crew-kept],[data-crew-destinations]):empty { display:none }
+.ms-crew [data-crew-literal] { flex:0 0 20px }
+.ms-crew small,.ms-crew li span { display:block; line-height:1.5; font-weight:400 }
+.ms-crew small,.ms-crew [data-crew-count] { color:var(--source) }
+.ms-crew [data-crew-turns] summary { padding:.55rem 0 }
+.ms-crew [data-crew-turns] summary small { display:inline; margin-left:.6rem }
+.ms-crew li,.ms-crew [data-crew-turns] details { border-top:1px solid var(--rule) }
+.ms-crew li { padding:.7rem 0 }
+.ms-crew [data-crew-board] { border-left:2px solid var(--source); padding-left:.85rem }
+.ms-crew [data-crew-turns] .prose,.ms-crew [data-crew-message] { color:inherit; white-space:pre-wrap }
+.ms-crew [data-crew-ruling] h3 { margin-top:1rem }
+.ms-crew [data-crew-ruling] small { margin-top:.5rem }
+.ms-crew [data-crew-kept] { white-space:pre-wrap }
+.ms-crew [data-crew-paths] div { border-top:1px solid var(--rule); padding-top:.75rem }
+.ms-crew [data-crew-paths] p { color:var(--ink); margin-bottom:.65rem }
+.ms-crew [data-crew-paths] strong { display:block; font-size:1.05rem; line-height:1.35 }
+.ms-crew [data-crew-destinations] { font-size:.95rem; color:var(--source) }
+.ms-crew [data-crew-turns] summary small { overflow-wrap:anywhere }
+.ms-crew .ms-kept { margin-block:.5rem }
+.ms-crew .ms-kept[open] { padding:0 0 1rem }
+.ms-crew [data-direction] { min-height:5rem }
+.ms-crew .ms-line { justify-content:flex-start; margin:.85rem 0 }
+.ms-crew button { max-width:100%; white-space:normal; overflow-wrap:anywhere }
+.ms-crew [data-crew-id][aria-pressed=true] { border-color:var(--source) }
 .ms-book [hidden],.ms-book [data-included] [data-add],.ms-book [data-remaining] button:not([data-add]) { display:none }
 .ms-book .ms-heading span,.ms-book small,.ms-book output { color:var(--muted);font-weight:400 }
 .ms.ms-book { max-width:63rem;margin-inline:auto }

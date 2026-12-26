@@ -21,6 +21,7 @@ import { skillCalculation } from './skill-calculation.mjs';
 import { councilSkillIds, reviewSkillAdvice, skillAdvice } from './role-skills.mjs';
 import { assertSubscriptionScope } from './subscriptions/registry.mjs';
 import { sharedPitch } from './production/story-meeting.mjs';
+import { proposeScene } from './manuscript/scene-crew.mjs';
 import { isSubscription, ProviderError } from './subscriptions/host.mjs';
 import { panelPlan } from './panel-pair.mjs';
 import { shortReplyPrompt, shortReply } from './short-replies.mjs';
@@ -229,6 +230,9 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     const craftAdvice = craftMethod => input.addressedReview ? reviewSkillAdvice(input.specialistSkill, skillOwner)
       : skillAdvice(input.specialistSkill, skillOwner, Boolean(consultation && !consultation.maxWords),
         Boolean(work?.creatorHandoff?.watchPlay), consultation ? input.context.instructions : '', craftMethod);
+    if(input.sceneRequest&&work){
+      return proposeScene({...input.sceneRequest,role,craftAdvice,model:selected,connected:isSubscription(provider),digest:input.digest});
+    }
     const method = craftAdvice();
     const marketingAdvice = work?.invitationReview ? invitationAdvice(work.invitationReview, role.name, input.context.reports)
       : work?.teaserReview ? teaserAdvice(work.teaserReview, role.name, input.context.previousReport)
@@ -896,6 +900,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         projectDecisions: request.input?.projectDecisions, sourceCoordination: request.input?.sourceCoordination,
         ...(part && { addressedReview: true }),
         ...(request.input?.storyMeeting && {storyMeeting:request.input.storyMeeting}),
+        ...(request.input?.sceneRequest && {sceneRequest:request.input.sceneRequest}),
         canvasTextUse: request.input?.canvasTextUse,
         productionDebrief: request.input?.productionDebrief, canvasReplyPlan: request.input?.canvasReplyPlan };
       return worker.queue({ ...request, input });

@@ -126,6 +126,7 @@ import { deliveryReports } from './delivery-reports.mjs';
 import { researchRecords } from './research-evidence.mjs';
 import { inputCrew } from './control-feedback.mjs';
 import { createStoryChecks } from './story-checks.mjs';
+import { createSceneMissions } from './manuscript/scene-missions.mjs';
 import { continuityCrew, continuityGoal, storyLead } from './story-direction.mjs';
 import { createControlChecks } from './control-mission.mjs';
 import { researchTrials } from './research-trials.mjs';
@@ -242,7 +243,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript) {
   const teamChecks = createTeamChecks(db, canvasOption, browserReports);
   const revisionCrew = createRevisionCrew(db, canvas, playableFilms, canvasOption);
   const crewTests = createCrewTests(db, write, canvasOption, revisionCrew);
@@ -2895,6 +2896,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady, library, projectDecisions });
+  const sceneCrew = createSceneMissions({db,write,scope,insertScope,mission,create,tasks,insertTask,startReady,
+    reviewWork,questionRequest,repairResult,batchIdPattern,consultations,manuscript});
 
   const duties=responsibilities(db,write,{create,requireProject});
   const pairedLeads=twoLeads(db,write,{responsibilities:duties,scope,consultations,create,insertTask,startReady,validId:batchIdPattern});
@@ -2937,7 +2940,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     radioFilms,
     casting,
     syncReviews,
-    controlChecks, storyChecks,
+    controlChecks, storyChecks, sceneCrew,
     characterScenes,
     teamChecks,
     revisionCrew,
@@ -7252,6 +7255,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         clueReview: firstInput?.clueReview,
         prototype: firstInput?.prototype && !repair && { ...firstInput.prototype, saved: Boolean(db.prepare(
           'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
+        chapterSource: firstInput?.chapterScene?.revision,
         storyCheck: firstInput?.specialistWork?.continuity && storyChecks.summary(projectId, missionId, firstInput.specialistWork.continuity),
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource,
           advice: firstInput.specialistWork.checkAdvice },
@@ -7508,6 +7512,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           const practice = input?.specialistWork?.creatorHandoff?.practice;
           if (input?.specialistWork?.continuity) storyChecks.verify(projectId,missionId,input.specialistWork.continuity);
+          if (input?.chapterScene && task.position===1) sceneCrew.prepare(projectId,missionId,input,1);
           if (input?.specialistWork?.creatorHandoff?.clarification) verifyBriefSource(projectId,input,task.position);
           if (practice?.kind === 'control') controlChecks.verifyPractice(projectId,practice,missionId);
           if (input?.canvasQuestion && input.canvasQuestion.scopeId !== current.id) {
@@ -8123,6 +8128,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           if (input.canvasQuestion.scopeId !== scope(claim.project_id)?.id) return { blockedReason: 'Reopen the story check under the current planning permissions.' };
           input.specialistWork.storyNotes = storyChecks.verify(claim.project_id,claim.mission_id,input.specialistWork.continuity,claim.position);
         } catch { return { blockedReason: 'Review the selected facts and the original story handoffs before continuing.' }; }
+      }
+      if (input?.chapterScene) {
+        try { input.sceneRequest=sceneCrew.prepare(claim.project_id,claim.mission_id,input,claim.position); }
+        catch { return {blockedReason:'Check the approved passage, permissions and original crew before continuing.'}; }
       }
       if (input?.canvasQuestion?.leadTask || input?.launchLead) {
         const leadTask = input.launchLead ?? input.canvasQuestion.leadTask;

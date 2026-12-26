@@ -352,7 +352,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/sketch.mjs','story-lab/moment-client.mjs','story-lab/moment-desk.mjs',
   'story-lab/draft-file.mjs','story-lab/compare.mjs','story-lab/movie-client.mjs',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
-  'manuscript/client.mjs','manuscript/reading-client.mjs',
+  'manuscript/client.mjs','manuscript/reading-client.mjs','manuscript/crew-client.mjs',
   'director/client.mjs',
   ...['client','align','map','renderer','radiance','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
@@ -2041,6 +2041,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         if(manuscriptMatch){
           back='/studio/projects/'+manuscriptMatch[1]+'/manuscript';
           return await serveManuscript(manuscriptMatch,{store,request,response,query:url.searchParams,formData,page,
+            runner,dispatch:missionDispatch,reply:canvasReply,initialWorkspace:prototypeWorkspace&& (async projectId=>{
+              const directory=join(prototypeWorkspace,projectId);
+              await mkdir(directory,{recursive:true,mode:0o700});
+              return resolveWorkspace(directory);
+            }),
             redirect:method==='POST'&&request.headers.accept==='application/json'?(res,location)=>canvasReply(res,{location}):redirect,
             render:manuscriptPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
