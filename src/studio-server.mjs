@@ -307,6 +307,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./auditions/auditions.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/stage.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/lab.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./story-lab/moment.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./harbor/player.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./production/editor.css', import.meta.url), 'utf8') + '\n' +
@@ -343,6 +344,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...['client','compare','difference','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
   ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','closeup','kit-client','prop-client','prop-file','shot-edit','film-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
+  'story-lab/sketch.mjs','story-lab/moment-client.mjs','story-lab/moment-desk.mjs',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'manuscript/client.mjs',
   ...['client','align','map','renderer','radiance','plan','listen'].map(file=>'splats/'+file+'.mjs'),

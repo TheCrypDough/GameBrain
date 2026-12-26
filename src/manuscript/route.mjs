@@ -1,30 +1,19 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError,choice} from '../studio-fields.mjs';
 import {sceneFields,storyChecks} from '../story-lab/scene.mjs';
+import {adaptFields as fields,paperScene} from '../story-lab/sketch.mjs';
 import {chapterLimit} from './store.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|relink))?)?$`);
-const fields=['title','actor','want','opening','clue','line','left','leftReply','leftLater','right','rightReply','rightLater','film'];
 const passageFormFields=['id','decision','start','end'];
 function offset(raw){
   if(!/^(?:0|[1-9]\d{0,4})$/u.test(raw))throw new StudioError('Select a passage in this chapter.');
   return Number(raw);
 }
-// A local paper rehearsal. Only the creator's audience cues enter the cards.
-// The manuscript, character's goal and staging notes remain private.
 function sketch(input,prose){
-  const s=Object.fromEntries(fields.map(k=>[k,input[k].trim()]));
-  const read=(...lines)=>Math.min(360,Math.max(72,...lines.map(t=>Math.ceil(t.split(/\s+/u).length*8))));
-  const reveal=read(s.opening);
-  const scene={...s,prose,style:'cards',secret:'',forbidden:'',
-    pov:'Stay with '+s.actor+'. Limit the scene to the clue on screen.',
-    voice:'Read as a caption. Check the voice before recording.',
-    turn:'From noticing the clue to acting on it.',bridge:s.clue,
-    theme:'What does this decision cost?',picture:s.opening,sound:'Leave space for the clue.',
-    reminder:s.line,echo:s.clue,leftValue:s.left,rightValue:s.right,
-    reveal,handoff:reveal+read(s.clue+' '+s.line),reaction:read(s.leftReply,s.rightReply),payoff:read(s.leftLater,s.rightLater)};
-  choice(s.film,sceneFields.film[1],'film path');
+  const scene=paperScene(input,prose);
+  choice(scene.film,sceneFields.film[1],'film path');
   const checks=storyChecks(scene);
   if(checks.blocks.length)throw new StudioError(checks.blocks[0]);
   return scene;

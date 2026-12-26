@@ -4638,6 +4638,18 @@ Try this in a film or game project, or use **Write a playable scene** in the [pr
 
 Schema 120 stores the immutable takes, decisions and exact first board links. [Story lab tests](../test/story-lab.test.mjs) cover route timing, dependency forecasts, private drafts, revision conflicts, offline playback and a cold reopen. [Tour tests](../test/first-session.test.mjs) check that trying the example creates no automatic author decision or assignment.
 
+### Rehearse your idea
+
+In the idea room, choose **Rehearse your idea**. It opens in another tab, so you can keep talking to the team. You can also start in **Story lab**. No model, format decision, mission or approved chapter is required.
+
+1. Use **Try an example** to watch a lift open on a missing floor. **Back to writing** leaves your draft alone. **Use these lines** copies the example after checking for unsaved work.
+2. Write what we see first and the detail that makes us hesitate. Give the viewer two actions and a different consequence for each. The six lines are audience material. Under **Read alongside your scene** you can consult your original pitch, the current version’s private direction, completed replies and the Main Studio Agent’s alternatives. Highlight only what you want to copy. Opening the desk calls no model.
+3. Pick **Film follows A** or **Film follows B**. Watch the cut, then play the other ending. Try Skip. Does the player still get the clue? Switch from text to **Walk the Tide Room** to try a camera handoff. This uses an undecorated rehearsal of the room without the two-boat effect.
+4. Change the title, decision line, reactions or private character notes if you wish. By default the opening supplies a working title, the audience sees “What do you do?” and the action appears before its result. Reading time is estimated at 24 fps. The creator can change every cue and duration on the saved take.
+5. **Save as a proposal** adds an independent private take. It leaves the original conversation, story facts, chapters, project format, missions and public work alone. To link an exact approved passage instead, use [Manuscript](#manuscript) first.
+
+The [desk tests](../test/first-moment.test.mjs) follow editing and preview through a failed save, a second version’s private sources, Skip and a successful retry. The [crew tests](../test/creative-guide.test.mjs) check the six actual stored replies and both recommendations with controlled provider responses.
+
 ### Walk into a scene
 
 1. In **Explore an idea** or **Story lab**, open **Walk into a scene**. Watch the 21.5-second film *A Borrowed Hour*. Play it again, skip the opening and try to bring Mara’s father home. What changes for the other boat? Nothing is saved until you choose **Save an editable copy**.

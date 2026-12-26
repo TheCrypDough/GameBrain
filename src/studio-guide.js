@@ -93,6 +93,10 @@
   else if (find('[data-manuscript]')) add('Choose the adaptation source', [
     ['Read this version', 'What has to stay true in every adaptation? Keep a note of anything the audience should only learn later.', '[data-body]'],
     ['Approve a version', 'Use this chapter as a private source for a film and game. A new draft leaves that source intact until you approve the change.', '.ms-decision button']]);
+  else if (find('[data-desk] [data-lines]')) add('Rehearse your idea', [
+    ['Find the moment', 'Name something a camera can show. A detail that changes what the player believes makes a good clue.', '[name=opening]'],
+    ['Try the opposite', 'Give each action a different consequence. Which ending should someone see if they only watch?', '[name=left]'],
+    ['Check the handoff', 'Play once and skip the opening. Would the player still understand the choice? Go back to writing and try another line.', '[data-try=play]']]);
   else if (find('[data-lab] [data-example]')) add('Walk into a film', [
     ['See the director’s cut', 'Watch Mara’s choice. When do you first suspect the price of winding the clock?', '[data-begin="film"]'],
     ['Take control', 'Play, then skip the opening. Drag to look and use the pad to move. Try the other action. You can choose it even without walking.', '[data-begin="play"]'],

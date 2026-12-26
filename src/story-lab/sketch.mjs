@@ -1,0 +1,59 @@
+import {sceneFields,storyChecks} from './scene.mjs';
+
+export const adaptFields=['title','actor','want','opening','clue','line','left','leftReply','leftLater','right','rightReply','rightLater','film'];
+
+// A local paper rehearsal. Only the creator's audience cues enter the cards.
+// The manuscript, character's goal and staging notes remain private.
+export function paperScene(input,prose){
+  const s=Object.fromEntries(adaptFields.map(k=>[k,input[k].trim()]));
+  const read=(...lines)=>Math.min(360,Math.max(72,...lines.map(t=>Math.ceil(t.split(/\s+/u).length*8))));
+  const reveal=read(s.opening);
+  const scene={...s,prose,style:'cards',secret:'',forbidden:'',
+    pov:'Stay with '+s.actor+'. Limit the scene to the clue on screen.',
+    voice:'Read as a caption. Check the voice before recording.',
+    turn:'From noticing the clue to acting on it.',bridge:s.clue,
+    theme:'What does this decision cost?',picture:s.opening,sound:'Leave space for the clue.',
+    reminder:s.line,echo:s.clue,leftValue:s.left,rightValue:s.right,
+    reveal,handoff:reveal+read(s.clue+' '+s.line),reaction:read(s.leftReply,s.rightReply),payoff:read(s.leftLater,s.rightLater)};
+  return scene;
+}
+
+// Six visible cues make a first pass. No project, brief or conversation
+// object is accepted here. The same calculation runs before and after POST.
+export const firstLines=Object.freeze({
+  opening:'The last lift opens on a floor that was never built.',
+  clue:'Someone inside is wearing your missing sister’s coat.',
+  left:'Hold the doors',leftLater:'The lift never moves again. A staircase appears in every mirror.',
+  right:'Step inside',rightLater:'You get home before she disappeared. The coat is in your hands.'
+});
+export const momentFields=Object.freeze([...adaptFields,'setting']);
+
+export function momentScene(input){
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==momentFields.length||
+      !momentFields.every(k=>Object.hasOwn(input,k)&&typeof input[k]==='string'))
+    throw new Error('Use only the fields on this page.');
+  if(!['cards','tide'].includes(input.setting))throw new Error('Choose a stage.');
+  if(!['left','right'].includes(input.film))throw new Error('Choose a film ending.');
+  const values={film:input.film};
+  for(const k of adaptFields){
+    if(k==='film')continue;
+    const [label,max]=sceneFields[k],raw=input[k].replace(/\r\n?/gu,'\n');
+    if(!raw.isWellFormed()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(raw)||raw.length>max)
+      throw new Error('Use up to '+max+' plain text characters for '+label+'.');
+    values[k]=raw.trim();
+    if(Object.hasOwn(firstLines,k)&&!values[k])throw new Error('Add a few words for '+label+'.');
+  }
+  const {opening,clue,left,right}=values;
+  const heading=opening.replace(/\s+/gu,' ');
+  values.title||=heading.length<=80?heading:heading.slice(0,79).replace(/[\ud800-\udbff]$/u,'').trimEnd()+'…';
+  values.actor||='The player';
+  values.want||='Choose between “'+left+'” and “'+right+'”.';
+  values.line||='What do you do?';
+  values.leftReply||=left;
+  values.rightReply||=right;
+  const scene=paperScene(values,opening+'\n'+clue);
+  scene.reminder=opening;
+  const checks=storyChecks(scene);
+  if(checks.blocks.length)throw new Error(checks.blocks[0]);
+  return scene;
+}

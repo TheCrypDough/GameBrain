@@ -1,0 +1,80 @@
+.sl.fm { --sea:#a5dfcd; margin:1rem auto 5rem; max-width:71rem; line-height:1.45 }
+.fm header,.fm-use,.fm-top,.fm-save,.fm-actions,.fm-footer { display:flex; gap:.75rem; align-items:center; flex-wrap:wrap }
+.fm header { justify-content:space-between; border-bottom:1px solid var(--rule); padding:1.45rem 0 1.25rem }
+.fm h1 { font-size:clamp(1.8rem,3.7vw,3.3rem); margin:.18em 0 .22em; letter-spacing:-.045em; line-height:1.08 }
+.fm h2 { margin:0 0 .85rem; font-size:clamp(1.15rem,1.6vw,1.5rem); letter-spacing:-.02em; line-height:1.25 }
+.fm p { color:var(--muted); margin:0; max-width:64ch }
+.fm :is(form,details,aside,fieldset,div,label,select,input,textarea) { min-width:0 }
+.fm :is(label,summary,small,.fm-save p,.fm-block p,.fm-extra p) { font-size:.92rem }
+.fm label { display:grid; gap:.38rem; margin:0 0 .7rem; color:#e4e4dd }
+.fm :is(input:not([type=radio]),textarea,select) { border-radius:7px; background:#101312; border:1px solid #50554f; width:100%; font-weight:400; color:var(--ink); padding:.54rem .75rem; font-size:1rem }
+.fm :is(input,textarea)::placeholder { color:#a4aaa3; opacity:1 }
+.fm textarea { resize:vertical }
+.fm label:focus-within { color:var(--sea) }
+.fm :is(header,.fm-use,.fm-top,.fm-actions) button { display:inline-flex; align-items:center; justify-content:center; color:var(--ink); background:#202523; border:1px solid #5d6961; border-radius:8px; padding:.58rem .84rem; min-height:44px; font-weight:550 }
+.fm :is(header,.fm-use,.fm-top,.fm-actions) button:hover { border-color:var(--sea) }
+.fm .fm-actions button:disabled { opacity:.6; cursor:wait }
+.fm .fm-actions [data-try=play] { color:#a7eddb; border-color:#658b81 }
+.fm-work { display:grid; grid-template-columns:minmax(0,1.19fr) minmax(0,1fr); gap:clamp(1.5rem,4vw,4.2rem); align-items:start; margin-top:1.4rem }
+.fm-work form { grid-area:1/1 }
+.fm-work aside { grid-area:1/2; position:sticky; top:1.6rem }
+.fm-source { margin-bottom:1.1rem; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule) }
+.fm summary { display:list-item; padding:.83rem 0; font-weight:600; color:var(--ink); cursor:pointer }
+.fm summary small { color:var(--sea); font-weight:400; margin-left:.3rem }
+.fm-source textarea { background:#202420 }
+.fm-use { gap:.5rem; align-items:end; margin-bottom:.7rem }
+.fm-use label { flex:auto; margin:0 }
+.fm-use button { margin:0 }
+.fm .fm-block+.fm-block,.fm-extra { padding-top:1.35rem; margin-top:1.15rem; border-top:1px solid var(--rule) }
+.fm .fm-extra { padding:0; border-bottom:1px solid var(--rule); margin:1rem 0 }
+.fm-extra p { margin-bottom:1rem }
+.fm-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem }
+.fm-pair textarea { min-height:5.8rem }
+.fm-pair .fm-film { display:flex; align-items:center; gap:.6rem; min-height:44px; margin:0; font-weight:600; cursor:pointer; color:var(--muted) }
+.fm-pair .fm-film:has(:checked) { color:var(--accent) }
+.fm label.fm-film input { min-height:0; width:1.12rem; height:1.12rem; accent-color:var(--accent); margin:0 }
+.fm .fm-setting { display:flex; align-items:center; gap:.7rem; flex:1 1 13.8rem; margin:0; white-space:nowrap }
+.fm .fm-setting select { width:auto; flex:auto }
+.fm-save { margin-top:1rem }
+.fm-save p { flex:1 1 15rem }
+.fm [role=status]:not(:empty) { color:#ffd897; margin:.7rem 0 }
+.fm-monitor { --label:#93cabb; border-radius:11px; border:1px solid #394544; overflow:hidden; background:#0e1416 }
+.fm-monitor>div:not(.fm-frame) { display:flex; justify-content:space-between; color:var(--label); padding:.62rem 1rem; font:.81rem/1.35 var(--mono,monospace); gap:.9rem }
+.fm-monitor>div span:first-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.fm-monitor>div span+span { flex-shrink:0 }
+.fm-track { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px; margin-top:.9rem }
+.fm-track button { font:.82rem/1.2 var(--mono,monospace); color:#b5bcb9; background:#1e2423; border:0; border-top:3px solid #49524e; border-radius:1px 1px 5px 5px; padding:3px; min-height:44px }
+.fm-track button.written { border-top-color:var(--sea); color:#ceeae5 }
+.fm-track button[aria-current=true] { color:#ffdfab; border-top-color:var(--accent); background:#3b3227 }
+.fm-frame { position:relative; aspect-ratio:16/9; display:grid; place-items:center; padding:2rem; text-align:center;
+  background:linear-gradient(176deg,#172832,#305053 64%,#273b3c 64.3%,#0c191e 88%) }
+.fm-frame::before { content:""; position:absolute; inset:1rem; border:1px solid #e6fbf282;
+  clip-path:polygon(0 0,12% 0,12% 16%,88% 16%,88% 0,100% 0,100% 19%,89% 19%,89% 81%,100% 81%,100% 100%,88% 100%,88% 84%,12% 84%,12% 100%,0 100%,0 81%,10% 81%,10% 19%,0 19%) }
+.fm-frame strong { font:500 clamp(1.08rem,1.55vw,1.45rem)/1.35 Georgia,serif; white-space:pre-line; text-wrap:balance; text-shadow:0 1px 6px #051110 }
+.fm .fm-teach { color:#c4cec6; margin-top:.9rem; font-size:.98rem }
+.fm dialog { width:min(58rem,97vw); max-width:none; padding:clamp(.5rem,2vw,1.15rem); max-height:96dvh; background:#131a1b; color:var(--ink); border:1px solid #455553; border-radius:15px; overflow-y:auto; overscroll-behavior:contain }
+.fm dialog::backdrop { background:#05090bed }
+.fm .fm-top { justify-content:space-between; padding:0 0 .7rem }
+.fm .fm-top h2 { flex:1 0 44%; margin:0; min-width:0; font-size:1.2rem }
+.fm .fm-top button { min-height:44px; padding-inline:.65rem }
+@media (max-height:780px) { .fm-work aside:has([open]) { position:static } }
+@media (max-width:790px) {
+  .fm header { padding:1rem 0 }
+  .fm-work { display:flex; flex-direction:column; gap:1.2rem; margin-top:.9rem }
+  .fm-work aside,.fm-work form { position:static; width:100% }
+  .fm-monitor,.fm-track { display:none }
+  .fm .fm-teach { margin:.1rem 0; font-size:.925rem }
+  .fm-source { margin-bottom:.8rem; border-top:none }
+  .fm header button { padding-inline:.7rem }
+  .fm dialog .fm-top { position:sticky; top:0; z-index:3; background:#131a1b }
+}
+@media (max-width:505px) {
+  .fm-pair { grid-template-columns:1fr }
+  .fm-pair>div+div { padding-top:1rem; border-top:1px solid var(--rule) }
+  .fm-top:has([data-keep-lines]:not([hidden])) h2 { flex-basis:100% }
+  .fm .fm-footer { gap:1rem }
+  .fm .fm-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; gap:.5rem }
+  .fm .fm-actions button { padding:.5rem .2rem }
+  .fm dialog { padding:.55rem }
+  .fm .fm-top h2 { font-size:1.02rem }
+}

@@ -2658,6 +2658,16 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
     return tasks;
   };
   const openingTasks = await run(intro);
+  const beforeRehearsal = packets.length;
+  const rehearsal = await (await send(base + '/story-lab/moment')).text();
+  assert.match(rehearsal,/First discussion · Recommendation/);
+  assert.match(rehearsal,/First discussion · Alternative/);
+  if(!model){
+    for(const advice of responses)assert.ok(rehearsal.includes(advice));
+    assert.ok(rehearsal.includes('Waiting can feel like a decision if the light changes.'));
+  }
+  assert.equal(packets.length,beforeRehearsal);
+  assert.equal(store.storyLab.list(project).length,0);
   assert.match(await steps(), /Choose a direction[\s\S]*\?team=leads#project-team/u);
   assert.equal(openingTasks.length, 7);
   const leads = await (await send(base + '/team-discussion?panel=leads&meeting=' + intro)).json();

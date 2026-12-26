@@ -1,0 +1,151 @@
+import {firstLines,momentScene,momentFields} from './sketch.mjs';
+import {publicScene,storyChecks} from './scene.mjs';
+import {player} from './player.mjs';
+import {fps,endFrame} from './rehearsal.mjs';
+
+const hints={
+  opening:['Opening','Start with a detail a camera could catch. Save the explanation for later.'],
+  clue:['Clue','What single detail would change your mind? Give it to someone who skipped the opening, too.'],
+  left:['Action A','Use a verb. Make the character do something the audience can picture.'],
+  right:['Action B','A second action should let the player pursue a different goal.'],
+  leftLater:['After A','Jump ahead. What does the character have to live with now?'],
+  rightLater:['After B','Compare the two futures. Would a player notice which choice they made?']
+};
+
+export function mountDesk(loadWalk){
+  const root=document.querySelector('[data-desk]'),find=key=>root.querySelector('[data-'+key+']');
+  const form=find('lines'),fields=form.elements,dialog=find('screen'),feedback=find('feedback');
+  const playButtons=[...root.querySelectorAll('[data-try]')];
+  const views=new Map(),names=Object.keys(firstLines),example=find('example-lines');
+  const jumps=[...root.querySelectorAll('[data-jump]')];
+  for(const button of jumps)button.onclick=()=>fields[button.dataset.jump].focus();
+  let dirty=false,showing='opening',current,busy=false;
+  const read=()=>Object.fromEntries(momentFields.map(k=>[k,fields[k].value]));
+
+  function refresh(key){
+    if(Object.hasOwn(hints,key))showing=key;
+    const data=read(),ready=names.filter(k=>data[k].trim()).length;
+    const [label,lesson]=hints[showing];
+    for(const button of jumps){
+      const k=button.dataset.jump;
+      button.setAttribute('aria-current',String(showing===k));
+      button.classList.toggle('written',Boolean(data[k].trim()));
+    }
+    find('caption').textContent=label;
+    find('monitor').textContent=data[showing].trim()||(showing==='opening'?'Your opening goes here.':label);
+    find('lesson').textContent=lesson;
+    find('title').textContent=data.title.trim()||'First cut';
+    find('duration').textContent=ready+' of 6';
+    if(ready===6)try{
+      const scene=momentScene(data);
+      find('duration').textContent=(endFrame(scene)/fps).toFixed(1)+' s · Film '+(data.film==='left'?'A':'B');
+      if(!feedback.textContent)feedback.textContent=storyChecks(scene).warnings.join(' ');
+    }catch(error){feedback.textContent=error.message}
+  }
+  function changed(key){
+    dirty=true;
+    feedback.textContent='';
+    refresh(key);
+  }
+  form.addEventListener('focusin',event=>refresh(event.target.name));
+  form.addEventListener('input',event=>changed(event.target.name));
+  form.addEventListener('invalid',event=>{const parent=event.target.closest('details');if(parent)parent.open=true},true);
+  window.addEventListener('beforeunload',event=>{
+    if(dirty){event.preventDefault();event.returnValue=true}
+  });
+  function populate(data){
+    for(const k of momentFields)fields[k].value=data[k];
+    changed('opening');
+  }
+  const demo={...Object.fromEntries(momentFields.map(k=>[k,''])),...firstLines,film:'left',setting:'cards'};
+  example.onclick=()=>preview('film',true);
+  find('keep-lines').onclick=()=>{
+    if(dirty&&!confirm('Replace your work with the example?'))return;
+    dialog.close();
+    populate(demo);
+    fields.opening.focus();
+  };
+  const source=find('sources');
+  if(source){
+    const list=JSON.parse(source.dataset.sources),area=find('reference');
+    const note=find('reading').querySelector('[role=status]');
+    source.onchange=()=>{area.value=list[source.value].body;note.textContent=''};
+    find('use').onclick=()=>{
+      const selected=area.value.slice(area.selectionStart,area.selectionEnd).trim();
+      const target=find('target').value,field=fields[target];
+      if(!selected||selected.length>field.maxLength||!selected.isWellFormed()){
+        note.textContent='Highlight up to '+field.maxLength+' characters in the reference.';
+        return;
+      }
+      if(field.value.trim()&&!confirm('Replace that line with the selected words?'))return;
+      field.value=selected;
+      changed(target);
+      field.focus();
+      note.textContent='Copied to the rehearsal. Check the line before sharing.';
+    };
+  }
+  function compose(){
+    if(!form.reportValidity())return;
+    try{return momentScene(read())}
+    catch(error){feedback.textContent=error.message}
+  }
+  function lock(on){
+    busy=on;
+    root.setAttribute('aria-busy',String(on));
+    for(const field of root.querySelectorAll('form input,form textarea,form button,form select,[data-use],[data-example-lines]'))
+      field.disabled=on;
+  }
+  dialog.addEventListener('close',()=>{current?.stop();current=null});
+  find('close').onclick=()=>dialog.close();
+  async function preview(mode,sample=false){
+    if(busy||dialog.open)return;
+    const scene=sample?momentScene(demo):compose();
+    if(!scene)return;
+    const setting=sample?'cards':fields.setting.value;
+    find('keep-lines').hidden=!sample;
+    const location=setting==='tide'?{set:JSON.parse(root.dataset.set)}:null;
+    const slot=root.querySelector('[data-viewer="'+setting+'"]');
+    try{
+      lock(true);
+      feedback.textContent='Preparing the rehearsal…';
+      const walker=location?await loadWalk():null;
+      for(const other of root.querySelectorAll('[data-viewer]'))other.hidden=slot!==other;
+      dialog.querySelector('h2').textContent=scene.title;
+      dialog.showModal();
+      dialog.scrollTop=0;
+      if(!views.has(setting))views.set(setting,player(slot.querySelector('[data-stage]'),walker));
+      current=views.get(setting);
+      current.setup(publicScene(scene,location));
+      slot.querySelector('[data-begin="'+mode+'"]').click();
+      feedback.textContent=storyChecks(scene).warnings.join(' ');
+    }catch{
+      if(dialog.open)dialog.close();
+      feedback.textContent='Could not open this preview. Try Text on screen. Your lines are still here.';
+    }finally{lock(false)}
+  }
+  for(const button of playButtons){
+    button.onclick=()=>preview(button.dataset.try);
+    button.disabled=false;
+  }
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(busy||!compose())return;
+    const body=new URLSearchParams(new FormData(form));
+    lock(true);
+    feedback.textContent='Saving this proposal…';
+    try{
+      const response=await fetch(form.action,{method:'POST',body,headers:{Accept:'application/json'},redirect:'error'});
+      const result=await response.json();
+      if(!response.ok){
+        feedback.textContent=(response.status===409?'This draft was saved in another tab. Compare it before starting a new one.':
+          response.status===401?'Sign in again in a new tab.':result.error||'Check your entries.')+' Your lines are still here.';
+        return;
+      }
+      if(result.location!==new URL('./'+fields.id.value,form.action).pathname)throw new Error('Unexpected rehearsal destination.');
+      dirty=false;
+      location.assign(result.location);
+    }catch{feedback.textContent='The save was not confirmed. Your lines are still here. Check saved scenes before trying again.'}
+    finally{lock(false)}
+  };
+  refresh();
+}

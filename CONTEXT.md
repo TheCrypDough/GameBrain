@@ -614,6 +614,10 @@ A private rehearsal of one beat as both a film and a player decision. A take is 
 
 The rehearsal carries the chosen world state into the later payoff. A mechanical check follows Film, both Play paths and both Skip paths. A change forecast lists downstream details that the writer may need to revisit. The writer judges the meaning. Staging makes one private storyboard from the reviewed film route. A portable rehearsal contains both routes.
 
+### First rehearsal
+
+Six audience cues from the creator can form a Story lab proposal before the project has a format. An opening and clue lead to two actions and their later consequences. The director chooses one film path. The player can follow either and still sees the clue after Skip. The idea and completed team replies are private references. Only deliberately copied lines enter the rehearsal. Saving this proposal makes no claim about an approved source passage.
+
 ### Walkable set
 
 A Story lab take can pin a saved layout revision or use the Tide Room. The handoff mark is where the camera gives way to a standing player. Two other marks identify the destinations of the two actions. A player can move freely while deciding or choose immediately. Film and play share the same directed route to each consequence. Changing the set, light or marks makes a new proposal. The portable rehearsal carries the room geometry but leaves the private source material behind.
