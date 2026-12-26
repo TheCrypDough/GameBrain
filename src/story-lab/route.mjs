@@ -9,7 +9,7 @@ import {borrowedHour,tideMarks} from './borrowed-hour.mjs';
 import {serveMoment} from './moment.mjs';
 
 const id='[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}';
-export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|desk)|/(${id})(?:/(edit|review|board|export|godot|render|progress|place|captions|location))?)?$`);
+export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|desk)|/(${id})(?:/(edit|review|board|export|godot|blender|render|progress|place|captions|location))?)?$`);
 
 function input({id,parent,fact,...scene}){
   for(const [key,[,rule]] of Object.entries(sceneFields))if(Array.isArray(rule)){
@@ -74,7 +74,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
     const canPlace=take?.print&&take.print.review===take.reviews[0]?.id&&take.status==='approved'&&
       filmPlan(take.scene,take.location).canPlace&&(!take.board||store.storyboards.get(p,take.board.id).version===1);
     const discussion=take?lab.discussion(p,take,query.get('discussion')):null;
-    return page(response,render({base,project,canPrint,canPlace,items:lab.list(p),take,edit:!take||op==='edit',blank,discussion,
+    return page(response,render({base,project,canPrint,canPlace,canBlend:!!tools.cutExporter.canBlend,items:lab.list(p),take,edit:!take||op==='edit',blank,discussion,
       sources,seed,history:id?lab.history(p,id):[],next:randomUUID(),locations:id&&!op?lab.locations(p,take?.location?.source):[],
       previous:take?.parent?lab.open(p,take.parent):null}));
   }
@@ -102,7 +102,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       lab.review(p,id,{id:reviewId,prior:prior||null,note,decision,answers});
       return redirect(response,base+'/'+id+'#review');
     }
-    if(['board','export','godot','render','place'].includes(op)){
+    if(['board','export','godot','blender','render','place'].includes(op)){
       const {review}=await formData(request,120,['review']);
       const current=()=>{
         check();
@@ -110,9 +110,9 @@ export async function serveStoryLab([,p,blank,id,op],tools){
         return lab.approved(p,id,review);
       };
       const saved=current();
-      if(op==='godot'){
+      if(op==='godot'||op==='blender'){
         if(!hasSetGeometry(saved.location))throw new StudioError('Stage the scene with a wall, floor or furnishing and approve that take first.',409);
-        return tools.cutExporter.scene({response,saved,recheck:current});
+        return tools.cutExporter.scene({response,saved,recheck:current,engine:op});
       }
       if(op==='render'){
         if(!canPrint)throw new StudioError('Enable Chromium and local film rendering on this host.',409);

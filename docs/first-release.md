@@ -4650,6 +4650,16 @@ The zip includes `smoke.gd` for a local check after import, GameBrain workspace 
 
 For a separate test with matching release templates, set `GAMEBRAIN_TEST_PLAYER_DESKTOP` to the editor executable and run `node --test test/scene-engine.test.mjs` on Windows or Linux. Set `GAMEBRAIN_TEST_GODOT_WEB` to the editor for a Web build. With `GAMEBRAIN_TEST_CHROMIUM` set too, the test opens the exported game in the Studio player, skips to the decision and checks the caption and consequence of each action. The browser canvas describes the current beat and available choices.
 
+### Edit this film in Blender
+
+Use **Author review → Edit this film in Blender → Download Blender film** on the approved, staged take. Set `GAMEBRAIN_BLENDER` to the native executable when starting the Studio host. This is a local download. You can keep using the rehearsal or Godot path without Blender.
+
+Unzip the download and open `Film.blend`. Press Space to watch the selected ending. In the timeline, the four markers mark the opening, clue, reaction and payoff. Studio counts from zero. Blender starts at 1, so the reaction at frame 228 in *A Borrowed Hour* starts on Blender frame 229. Select the active camera to edit movement and lens keys. F12 renders a still with the scene lighting.
+
+The set and textures travel inside the file. The Tide Room has its own water and daylight. When boat action is on, a full-size boat and its clock miniature share editable mesh data. The film is silent. Find the selected captions in `Film.vtt` or in the Blender Text Editor. The alternate ending, manuscript, private direction, source photos, scans and reviews stay in Studio. Check the layout and captions for identifying details before sharing. Edits remain in that copy.
+
+Set `GAMEBRAIN_TEST_BLENDER` and run `node --test test/scene-blender.test.mjs` to [reopen both film types in an empty folder](../test/scene-blender.test.mjs) and compare all camera frames, lenses, active ship transforms, visibility and captions.
+
 ### Compare a line with the scene team
 
 Return from Canvas or a mission through **Scene notes**. Each question, its completed replies and any confirmed model credits stay with the take under discussion. A personal direction note also works. Use **Earlier** and **Newer** to read a different discussion on that take. Older takes keep their history.

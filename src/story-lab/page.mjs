@@ -237,8 +237,13 @@ function authorize(view,e){
       ${hasSetGeometry(t.location)?`<details data-engine-cut><summary>Open this scene in Godot</summary>
         <p>Download an editable Godot 4 project. Watch the cut or walk through the set and choose either ending. Includes both paths, on-screen words, camera moves and collision. Sound and photo models stay out.</p>
         <form method="post" action="${url}/godot">${proof}<button class="action" data-download-godot>Download Godot project</button></form>
-        <p>Unzip into a new folder, import <code>project.godot</code> and press F5. Changes in the engine stay in that copy.</p></details>`:
-        t.location?'<p>Add a floor, wall or furnishing to a new layout and stage another take to export a Godot project.</p>':''}`:link}
+        <p>Unzip into a new folder, import <code>project.godot</code> and press F5. Changes in the engine stay in that copy.</p></details>
+      <details data-film-cut><summary>Edit this film in Blender</summary>
+        <p>Edit the set, lighting and camera for your chosen ending. Includes captions. The scene is silent and leaves out photo models.</p>
+        ${view.canBlend?`<form method="post" action="${url}/blender">${proof}<button class="action" data-download-blender>Download Blender film</button></form>
+        <p>Unzip and open <code>Film.blend</code>. Press Space to play. Four markers show where each shot starts. Edits stay in your copy.</p>`:
+        '<p>Configure Blender on the Studio host with <code>GAMEBRAIN_BLENDER</code> to make this download available.</p>'}</details>`:
+        t.location?'<p>Add a floor, wall or furnishing to a new layout and stage another take to export to Godot or Blender.</p>':''}`:link}
     ${movie(view,e,proof,available)}
   </section>`;
 }
