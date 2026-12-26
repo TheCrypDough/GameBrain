@@ -10,7 +10,7 @@ import {crewOffer,serveCrew} from './crew-route.mjs';
 import {filmFields} from './film.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|film|relink|crew))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -68,11 +68,12 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
   const root='/studio/projects/'+p,base=root+'/manuscript',project=store.project(p);
   const book=store.manuscript,lab=store.storyLab;
   const get=request.method==='GET';
-  if(op==='crew')return serveCrew(p,revision,offset,tools);
+  if(op==='crew'||op==='film-crew')return serveCrew(p,revision,offset,tools,op==='film-crew');
   const format=query.get('format');
   const selecting=['film','play'].includes(format)&&(query.size===1||
     (query.size===4&&['start','end','decision'].every(k=>query.has(k))));
-  if(query.size&&!(get&&revision&&!op&&(selecting||(query.size===1&&(query.has('take')||query.has('crew'))))))
+  const resume=query.size===1&&['take','crew','filmCrew'].some(k=>query.has(k));
+  if(query.size&&!(get&&revision&&!op&&(selecting||resume)))
     throw new StudioError('Open one chapter at a time.');
   if(reading)return readingDesk(p,step,{root,base,project},tools);
   if(get&&(!op||op==='edit')){
@@ -81,14 +82,14 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     const chapter=revision?book.open(p,revision):null;
     if(op==='edit'&&chapter.latest!==revision)throw new StudioError('Open the latest draft to make changes.',409);
     const prior=query.has('take')?lab.open(p,query.get('take')):null;
-    const crewId=query.get('crew');
-    if(query.has('crew')&&!new RegExp('^'+id+'$').test(crewId))throw new StudioError('Choose a saved crew discussion.');
-    const film=format==='film';
+    const crewId=query.get('crew')??query.get('filmCrew');
+    if(crewId!==null&&!new RegExp('^'+id+'$').test(crewId))throw new StudioError('Choose a saved crew discussion.');
+    const film=format==='film'||query.has('filmCrew');
     if(selecting&&chapter.accepted?.revision!==revision)throw new StudioError('Open the approved chapter first.',409);
     const selection=selecting&&query.size===4?{decision:query.get('decision'),start:offset(query.get('start')),end:offset(query.get('end'))}:null;
     if(selection&&(chapter.accepted.id!==selection.decision||book.passage(p,selection).changed))
       throw new StudioError('The passage changed. Select it again.',409);
-    const offer=chapter&&!op&&!prior&&!film&&chapter.accepted?.revision===revision?crewOffer(p,chapter,tools):null;
+    const offer=chapter&&!op&&!prior&&chapter.accepted?.revision===revision?crewOffer(p,chapter,tools,film):null;
     if(prior&&(prior.passage?.chapter!==chapter.chapter||prior.latest!==prior.id||chapter.accepted?.revision!==revision))
       throw new StudioError('Choose the active chapter and the latest take.',409);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");

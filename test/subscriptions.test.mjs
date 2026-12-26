@@ -1014,6 +1014,48 @@ test('a selected chapter passage stays with six reviewed role assignments across
   assert.equal(store.manuscript.takes(p,revision).length,0);
 });
 
+test('a standalone film respects each reviewed provider, exact final picture and editor clock across the six handoffs',async t=>{
+  const {store,one:p,missions,scopeId,base,choose,send,state,questions,tick}=await studio(t);
+  const passage='The courier watches the last lamp go out on the pier.';
+  const secret='Another chapter in the room',finalImage='The keeper opens the shutter. The lamp stays dark.';
+  const revision=randomUUID(),decision=randomUUID();
+  store.manuscript.save(p,{id:revision,parent:null,title:secret,body:passage+'\n\n'+secret});
+  store.manuscript.decide(p,{id:decision,revision,prior:null,action:'approve'});
+  const path=base+'/manuscript/'+revision+'/film-crew';
+  const people=['screenwriter','film-director','storyboard-artist','sound-effects-designer','editor','continuity-editor'];
+  const services=['claude','antigravity','codex','claude','antigravity','codex'];
+  for(const [i,role] of people.entries())await choose(base+'/team/'+role,services[i]);
+  const ask={scopeId,requestId:randomUUID(),mode:'yolo',decision,start:'0',end:String(passage.length),direction:'Stay at the pier.',
+    finalImage,format:'landscape',receipt:missions.sceneCrew.roster(p,true).receipt};
+  await choose(base+'/team/editor','codex');
+  assert.equal((await send(path,ask)).status,409);
+  assert.equal(missions.list(p).length,0);
+  services[4]='codex';
+  const response=await send(path,{...ask,receipt:missions.sceneCrew.roster(p,true).receipt});
+  assert.equal(response.status,200);
+  const discussion=await response.json();
+  assert.equal(discussion.action,'pause');
+  assert.equal(questions.length,0);
+  const replies=[
+    {title:'A dark tide',intent:'Leave the viewer looking for a signal.'},
+    {name1:'Empty pier',name2:'A faint light',name3:'The keeper'},
+    {picture1:'The courier walks the pier.',picture2:'The last lamp dims.'},
+    {notes1:'A creak.',notes2:'A clink.',notes3:'A long breath.'},
+    {frames1:48,frames2:72,frames3:36,reason:'Hold the dimming light before the shutter moves.'},
+    {check:'Is the light already out before the shutter opens?'}
+  ];
+  for(const reply of replies){state.reply=json(reply);await tick()}
+  const result=await (await send(path+'?mission='+discussion.id)).json();
+  assert.ok(result.proposal,JSON.stringify(missions.details(p,discussion.id).tasks.map(r=>r.last_error)));
+  assert.deepEqual(questions.map(q=>q.kind),services);
+  assert.ok(questions.every(q=>q.packet.includes(passage)&&q.packet.includes(finalImage)&&!q.packet.includes(secret)));
+  assert.ok(questions.at(-1).packet.includes(replies[4].reason));
+  assert.equal(result.proposal.fields.picture3,finalImage);
+  assert.equal(result.proposal.fields.frames2,'72');
+  assert.ok(result.replies.every(r=>r.route&&!r.route.startsWith('Local')));
+  assert.deepEqual(store.chapterFilms.list(p,revision),[]);
+});
+
 async function firstMeeting(t,options){
   const ctx=await studio(t,options);
   const {store,conversations,save,get,send}=ctx;

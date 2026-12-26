@@ -9,14 +9,13 @@ export function formatChoice({base,chapter,film}){
   </nav>`;
 }
 
-export function filmFieldsPage(){
+export function filmFieldsPage(crew){
   return `<section>
     <h3>Direct three shots</h3>
     <p>Describe the pictures and any sounds. Try the timing here, then add footage or more shots in Storyboards. Only your directions go on the board.</p>
-    <div class="ms-pair">
-      <label>Film title<input name="title" required maxlength="100"></label>
-      <label>Frame shape<select name="format"><option value="landscape">Landscape 16:9</option><option value="portrait">Portrait 9:16</option></select></label>
-    </div>
+    <label>Frame shape<select name="format"><option value="landscape">Landscape 16:9</option><option value="portrait">Portrait 9:16</option></select></label>
+    ${crew}
+    <label>Film title<input name="title" required maxlength="100"></label>
     <label>What should we feel by the end?<textarea rows="2" name="intent" required maxlength="1400"></textarea></label>
     ${filmShots.map(({name,hint,frames},i)=>`<fieldset class="ms-shot">
       <legend>Shot 0${i+1}</legend>
@@ -56,11 +55,21 @@ function player(editing){
 
 export function filmPreview(){
   return `<dialog class="ms-preview ms-film" data-film-dialog aria-labelledby="film-title">
-    <header><div><small>Timing rehearsal · Unsaved</small>
+    <header><div><small data-reel-origin>Timing rehearsal · Unsaved</small>
       <h2 id="film-title" dir="auto">Film preview</h2></div>
       <button type="button" class="quiet" data-dismiss autofocus>Close</button>
     </header>
+    <div data-versions hidden>
+      <div role="group" aria-label="Compare film timings">
+        <button type="button" data-version="crew">Crew proposal</button>
+        <button type="button" data-version="mine">With my edits</button>
+      </div>
+      <p data-what-changed></p>
+    </div>
     ${player(true)}
+    <footer data-reel-credit hidden><div><strong data-reel-role></strong><p data-reel-lesson></p></div>
+      <button type="button" class="quiet" data-use-shot>Use picture</button>
+    </footer>
   </dialog>`;
 }
 

@@ -5,16 +5,18 @@ import {canConsultSpecialists,findSpecialist,specialistConsultant} from '../spec
 import {studioLead} from '../lead-review.mjs';
 import {isSubscription} from '../subscriptions/host.mjs';
 import {contribution,proposal,sceneCrew} from './scene-crew.mjs';
+import {filmContribution,filmProposal,filmCrew} from './film-crew.mjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const changed=()=>new StudioError('Reopen the approved passage and review the scene crew again.',409);
 const missing=()=>new StudioError('Open the original crew discussion for this passage.',409);
-const goal=({direction,kept})=>'Propose one scene for the film and two choices for the game.'+
+const goal=({direction,kept,format})=>(format?'Plan three shots for one '+format+' film at 24 fps.':'Propose one scene for the film and two choices for the game.')+
   (direction?'\nMy direction · '+direction:'')+
-  (kept?'\nKeep outcome A · '+kept.leftValue+'\nKeep outcome B · '+kept.rightValue:'')+
+  (!kept?'':format?'\nKeep final image · '+kept.picture3:'\nKeep outcome A · '+kept.leftValue+'\nKeep outcome B · '+kept.rightValue)+
   '\nLeave the chapter and story decisions intact.';
-const crew=sceneCrew.map(seat=>({...seat,role:findSpecialist(seat.id)}));
-const names=crew.map(seat=>seat.role.name);
+const members=seats=>seats.map(seat=>({...seat,role:findSpecialist(seat.id)}));
+const playable=members(sceneCrew),linear=members(filmCrew);
+const crewFor=format=>format?linear:playable;
 
 // This is a fixed Canvas question. Keep the selected occurrence and approval
 // in the local mission, outside the model packet. No new store or queue.
@@ -22,10 +24,11 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
   reviewWork,questionRequest,repairResult,batchIdPattern,consultations,manuscript}){
   const recent=db.prepare(`SELECT m.id,m.state,first.input ->> '$.chapterScene.pin.start' AS start
     FROM mission m JOIN mission_task first ON first.mission_id=m.id AND first.position=1
-    WHERE m.project_id=? AND first.input ->> '$.chapterScene.pin.decision'=? ORDER BY m.rowid DESC LIMIT 8`);
-  function roster(p){
+    WHERE m.project_id=? AND first.input ->> '$.chapterScene.pin.decision'=? AND first.input ->> '$.chapterScene.version'=?
+    ORDER BY m.rowid DESC LIMIT 8`);
+  function roster(p,film=false){
     const selected=consultations.routing(p).selected;
-    const members=crew.map(({role,job})=>({name:role.name,job,model:selected.get(role.id)}));
+    const members=crewFor(film).map(({role,job})=>({name:role.name,job,model:selected.get(role.id)}));
     return {members,receipt:hash([p,members])};
   }
   function source(p,request){
@@ -34,21 +37,25 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
     return passage;
   }
   function checkRequest(p,request){
-    const {requestId,scopeId,mode,direction,receipt,kept}=request;
+    const {requestId,scopeId,mode,direction,receipt,kept,format}=request;
     const line=(value,max)=>typeof value==='string'&&value.length<=max&&value.isWellFormed()&&!/[\p{Cc}]/u.test(value);
     if(!batchIdPattern.test(requestId??'')||!['yolo','mission'].includes(mode)||!line(direction,240))throw changed();
-    if(kept&&(!isDeepStrictEqual(Object.keys(kept).sort(),['leftValue','rightValue'])||
+    if(format!==undefined&&!['portrait','landscape'].includes(format))throw new StudioError('Choose a film shape.');
+    if(format&&kept&&(!isDeepStrictEqual(Object.keys(kept),['picture3'])||typeof kept.picture3!=='string'||
+      !line(kept.picture3.replaceAll('\n',' '),380)||!kept.picture3.trim()))
+      throw new StudioError('Enter a final image of up to 380 characters or leave it blank.');
+    if(!format&&kept&&(!isDeepStrictEqual(Object.keys(kept).sort(),['leftValue','rightValue'])||
       Object.values(kept).some(v=>!line(v,100)||!v.trim())||
       kept.leftValue.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ')===
         kept.rightValue.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ')))
       throw new StudioError('Enter two different outcomes of up to 100 characters each or leave both blank.');
-    const signature=hash(['chapter-scene',p,requestId,scopeId,mode,direction,receipt,request.revision,request.pin,kept]);
-    if(!questionRequest(p,requestId)&&receipt!==roster(p).receipt)throw changed();
+    const signature=hash(['chapter-scene',p,requestId,scopeId,mode,direction,receipt,request.revision,request.pin,kept,...(format?[format]:[])]);
+    if(!questionRequest(p,requestId)&&receipt!==roster(p,!!format).receipt)throw changed();
     return signature;
   }
   function draft(p,request,initial,validate){
     return write(()=>{
-      const {requestId,scopeId,mode,direction,kept}=request;
+      const {requestId,scopeId,mode,direction,kept,format}=request;
       const signature=checkRequest(p,request);
       const old=questionRequest(p,requestId);
       if(old){
@@ -64,10 +71,12 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
         current=scope(p);
       }else if(!current||current.id!==scopeId||current.mode!==mode)throw changed();
       if(!canConsultSpecialists(current))throw new StudioError('Allow Plan for Local specialist conversations in Missions.',409);
-      const id=create(p,{title:'Adapt a passage · Chapter v'+passage.version,goal:goal(request)});
+      const crew=crewFor(format);
+      const names=crew.map(seat=>seat.role.name);
+      const id=create(p,{title:(format?'Film only':'Adapt a passage')+' · Chapter v'+passage.version,goal:goal(request)});
       for(const [index,{role,job}] of crew.entries()){
         const input=reviewWork(p,role,current);
-        input.chapterScene={version:1,revision:request.revision,pin:request.pin,direction,...(kept&&{kept})};
+        input.chapterScene={version:format?2:1,revision:request.revision,pin:request.pin,direction,...(kept&&{kept}),...(format&&{format})};
         input.specialistWork.canvasSource={kind:'direct',author:'Selected passage',body:passage.text,excerpt:true};
         input.canvasQuestion={scopeId:current.id,...(!index&&{requestId,signature,direct:true,recipients:names})};
         const task={roleId:role.id,specialist:role.name,agentId:specialistConsultant.id,action:'plan',instructions:job};
@@ -84,7 +93,8 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
   function inspect(p,id,ref,count){
     const passage=source(p,ref);
     const rows=tasks(id);
-    if(ref.version!==1||mission(p,id).goal!==goal(ref)||rows.length!==crew.length)throw missing();
+    const crew=crewFor(ref.format);
+    if(ref.version!==(ref.format?2:1)||mission(p,id).goal!==goal(ref)||rows.length!==crew.length)throw missing();
     const notes=[];
     for(const [i,row] of rows.entries()){
       const input=JSON.parse(row.input);
@@ -97,7 +107,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       const data=repairResult(id,row.id,'ollama');
       if(row.run_state!=='completed'||!data?.scenePart||
         (isSubscription(input.specialistModel?.provider)&&!row.reply_service))throw missing();
-      const saved=contribution(role.id,data.scenePart,ref.kept);
+      const saved=(ref.format?filmContribution:contribution)(role.id,data.scenePart,ref.kept);
       if(row.answer!==saved.answer||!isDeepStrictEqual(data.scenePart,saved.data.scenePart))throw missing();
       notes.push(saved.data.scenePart);
     }
@@ -107,14 +117,15 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
     if(scope(p)?.id!==input.canvasQuestion.scopeId)throw changed();
     const ref=input.chapterScene;
     const notes=inspect(p,id,ref,position-1);
-    return {direction:ref.direction,passage:input.specialistWork.canvasSource.body,notes,...(ref.kept&&{kept:ref.kept})};
+    return {direction:ref.direction,passage:input.specialistWork.canvasSource.body,notes,...(ref.kept&&{kept:ref.kept}),
+      ...(ref.format&&{format:ref.format})};
   }
-  function status(p,detail,revision){
+  function status(p,detail,revision,film=false){
     const first=JSON.parse(detail.tasks[0]?.input||'null');
     const ref=first?.chapterScene;
-    if(!ref||ref.revision!==revision)throw new StudioError('No scene discussion for this chapter.',404);
+    if(!ref||ref.revision!==revision||!!ref.format!==film)throw new StudioError('No scene discussion for this chapter.',404);
     const {id,state}=detail;
-    const out={id,state,pin:ref.pin,direction:ref.direction,kept:ref.kept};
+    const out={id,state,pin:ref.pin,direction:ref.direction,kept:ref.kept,format:ref.format};
     const current=scope(p);
     if(current?.id!==first.canvasQuestion.scopeId||detail.stale)return {...out,stale:true};
     const replies=detail.tasks.map(row=>({
@@ -129,8 +140,9 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       for(let i=0;i<n;i++)replies[i].body=detail.tasks[i].answer;
       const action=detail.complete?null:state==='draft'&&current.mode==='mission'?'approve':
         state==='ready'?'pause':state==='paused'?'resume':null;
-      return {...out,replies,action,reviewed:detail.reviewKey,...(detail.complete&&{proposal:proposal(notes,source(p,ref).text,ref.kept)})};
+      const suggestion=detail.complete&&(film?filmProposal(notes,ref.format,ref.kept):proposal(notes,source(p,ref).text,ref.kept));
+      return {...out,replies,action,reviewed:detail.reviewKey,...(suggestion&&{proposal:suggestion})};
     }catch{return {...out,stale:true}}
   }
-  return {checkRequest,draft,prepare,status,roster,list:(p,decision)=>recent.all(p,decision)};
+  return {checkRequest,draft,prepare,status,roster,list:(p,decision,film=false)=>recent.all(p,decision,film?2:1)};
 }

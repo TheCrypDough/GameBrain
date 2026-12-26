@@ -5,12 +5,15 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   const {endpoint,project,receipt,reopen}=panel.dataset;
   const permission=el('mode');
   const keepA=panel.querySelector('[data-keep-a]'),keepB=panel.querySelector('[data-keep-b]');
+  const finalImage=panel.querySelector('[data-final-image]');
+  const film=!!finalImage;
+  const edited=new Set();
   const ask=panel.querySelector('[data-ask-crew]'),direction=panel.querySelector('[data-direction]');
   const button=el('control'),note=el('message'),use=el('use'),restore=el('restore');
   const value=key=>form.elements.namedItem(key).value;
   const selected=pin=>pin.decision===value('decision')&&pin.start===Number(value('start'))&&pin.end===Number(value('end'));
   const actions={approve:'Approve the six assignments',pause:'Pause crew',resume:'Resume crew'};
-  const match=()=>review?.pin&&selected(review.pin);
+  const match=()=>review?.pin&&selected(review.pin)&&(!film||value('format')===review.format);
   const fields=new Map();
   let review,active,timer,pending=false,undo,request=panel.dataset.request,sequence=0;
   const tell=text=>{if(note.textContent!==text)note.textContent=text};
@@ -25,9 +28,10 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     el('again').disabled=pending;
     el('retry').disabled=pending;
     el('undo').hidden=!undo;
-    const mismatch=[...fields.values()].some(pin=>!selected(pin));
+    const mismatch=[...fields.values()].some(origin=>!selected(origin.pin)||(film&&origin.format!==value('format')));
     el('source').hidden=!mismatch;
-    el('source').textContent=mismatch?'Some of these lines came from a different passage. Return to that passage or check the lines before saving.':'';
+    el('source').textContent=mismatch?(film?'Some directions came from a different passage or frame shape. Check them before saving.':
+      'Some of these lines came from a different passage. Return to that passage or check the lines before saving.'):'';
     panel.querySelectorAll('[data-crew-id]').forEach(b=>{b.disabled=pending;b.setAttribute('aria-pressed',String(active===b.dataset.crewId))});
   }
   if(permission){
@@ -41,23 +45,25 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   // Directions and explicit outcomes belong to the selected occurrence.
   // Switching paragraphs must never silently send the previous one's notes.
   const drafts=new Map(),key=()=>value('start')+'-'+value('end');
-  const notes=[direction,keepA,keepB];
+  const notes=film?[direction,finalImage]:[direction,keepA,keepB];
   for(const field of notes)field.addEventListener('input',()=>drafts.set(key(),notes.map(f=>f.value)));
   form.addEventListener('passagechange',()=>{
     const saved=drafts.get(key());
     notes.forEach((f,i)=>{f.value=saved?.[i]??''});
-    if(keepA.value||keepB.value)keepA.closest('details').open=true;
+    if(!film&&(keepA.value||keepB.value))keepA.closest('details').open=true;
     sync();
   });
   form.addEventListener('input',event=>{
     const name=event.target.name;
     if(!name)return;
+    edited.add(name);
     fields.delete(name);
     if(undo?.some(([key])=>key===name))undo=null;
     sync();
   });
   form.addEventListener('submit',event=>{
-    if(!el('source').hidden&&!window.confirm('Keep suggestions from a different passage in this take?')){
+    if(!el('source').hidden&&!window.confirm(film?'Keep suggestions from a different passage or frame shape on this board?':
+      'Keep suggestions from a different passage in this take?')){
       event.preventDefault();
       event.stopImmediatePropagation();
       el('source').scrollIntoView({block:'center'});
@@ -65,29 +71,38 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   });
   function suggestions(){
     const suggested={...review.proposal.fields};
-    if(review.kept&&el('literal').checked){
+    if(!film&&review.kept&&el('literal').checked){
       suggested.leftLater=review.kept.leftValue;
       suggested.rightLater=review.kept.rightValue;
     }
     return suggested;
   }
+  function canFill(key){
+    const field=form.elements.namedItem(key);
+    if(!field)return false;
+    if(!field.value.trim())return true;
+    return film&&el('literal').checked&&/^(?:name|frames)[123]$/u.test(key)&&
+      !edited.has(key)&&!fields.has(key)&&field.value===field.defaultValue;
+  }
   function apply(lines=suggestions()){
     const changes=[];
     for(const [key,text] of Object.entries(lines)){
       const field=form.elements.namedItem(key);
-      if(!field||field.value.trim())continue;
+      if(!canFill(key)||field.value===text)continue;
       changes.push([key,field.value]);
       field.value=text;
-      fields.set(key,review.pin);
+      fields.set(key,{pin:review.pin,format:review.format});
     }
     if(!changes.length){
       tell('Every field already has an entry. Clear one to try a crew suggestion.');
     }else{
       undo=changes;
       onChange();
-      tell((undo.length===1?'Filled one empty field.':'Filled '+undo.length+' empty fields.')+
+      tell((film?'Updated '+undo.length+(undo.length===1?' field.':' fields.'):
+        undo.length===1?'Filled one empty field.':'Filled '+undo.length+' empty fields.')+
         ' Review the wording before saving. Your existing words are unchanged.');
     }
+    if(film)form.dispatchEvent(new Event('timingchange'));
     sync();
   }
   async function verified(next){
@@ -99,7 +114,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       const refreshed=await load(active);
       if(!refreshed?.proposal||last.id!==active||!match()||form.closest('[aria-busy="true"]'))return;
       if(last.reviewed!==refreshed.reviewed||JSON.stringify(last.proposal)!==JSON.stringify(refreshed.proposal)){
-        tell('The reading changed. Check both paths again before filling.');
+        tell('The reading changed. Check the proposal again before filling.');
         return;
       }
       next();
@@ -122,7 +137,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   }
   el('preview').onclick=()=>verified(()=>screen(el('preview'),{
     proposed:review.proposal.fields,fill:suggestions(),kept:review.kept,literal:el('literal').checked,
-    replies:review.replies.map(r=>r.name),useLine
+    replies:review.replies.map(r=>r.name),useLine,canFill,reason:review.proposal.reason,check:review.proposal.check
   }));
   el('undo').onclick=()=>{
     for(const [key,text] of undo??[]){
@@ -132,11 +147,13 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       fields.delete(key);
     }
     undo=null;
+    if(film)form.dispatchEvent(new Event('timingchange'));
     tell('Removed the last fill.');
     sync();
     use.focus();
   };
   restore.onclick=()=>{
+    if(film)form.elements.namedItem('format').value=review.format;
     selectPassage(review.pin.start,review.pin.end,true);
     sync();
     (review.proposal?use:button).focus();
@@ -162,6 +179,21 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   function compare({fields:f,reason,check,warnings},data){
     const {start,end}=data.pin;
     el('quote').textContent=document.querySelector('[data-body]').value.slice(start,end);
+    el('check').textContent=check;
+    el('warnings').textContent=warnings.join(' ');
+    if(film){
+      el('clue').textContent=f.title;
+      el('reminder').textContent=f.intent;
+      el('paths').replaceChildren(...[1,2,3].map(n=>{
+        const part=document.createElement('div');
+        part.append(element('strong','0'+n+' · '+f['name'+n]),element('small',f['frames'+n]+' frames · 24 fps'));
+        if(n===3&&data.kept)part.append(element('small','Your last picture'));
+        part.append(element('p',f['picture'+n]),element('p',f['notes'+n]));
+        return part;
+      }));
+      el('why').textContent=reason;
+      return;
+    }
     el('clue').textContent=f.clue;
     el('reminder').textContent=f.reminder;
     el('paths').replaceChildren(...['left','right'].map((key,i)=>{
@@ -173,32 +205,34 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       return part;
     }));
     el('why').textContent=f[f.film]+' · '+reason;
-    el('check').textContent=check;
-    el('warnings').textContent=warnings.join(' ');
   }
   function show(data,select){
     if(review?.id!==data.id){
       el('turns').replaceChildren();
-      el('literal').checked=!!data.kept;
+      el('literal').checked=film||!!data.kept;
     }
     review=data;
     active=data.id;
     const {action,replies,proposal,stale,dispatch}=data;
-    if(select&&!stale)selectPassage(data.pin.start,data.pin.end,true);
+    if(select&&!stale){
+      if(film&&!edited.has('format'))form.elements.namedItem('format').value=data.format;
+      selectPassage(data.pin.start,data.pin.end,true);
+    }
     el('compose').hidden=true;
     el('board').hidden=false;
     el('open').href=project+'/missions/'+active;
     el('again').hidden=false;
     el('retry').hidden=true;
     el('ruling').hidden=!proposal;
-    el('ending').hidden=!data.kept;
+    el('ending').hidden=!film&&!data.kept;
     use.hidden=!proposal;
     el('preview').hidden=!proposal;
     button.hidden=!action;
     if(action)button.textContent=actions[action];
     el('count').textContent=stale?'Earlier discussion':replies.filter(r=>r.body).length+' of '+replies.length+' replies';
     el('destinations').textContent=stale?'':'Models · '+[...new Set(replies.map(r=>r.route))].join(' / ');
-    el('kept').textContent=data.kept&&!stale&&!proposal?'Your outcome A · '+data.kept.leftValue+'\nYour outcome B · '+data.kept.rightValue:'';
+    el('kept').textContent=stale?'':film?('Film · '+data.format+(data.kept?'\nYour last picture · '+data.kept.picture3:'')):
+      data.kept&&!proposal?'Your outcome A · '+data.kept.leftValue+'\nYour outcome B · '+data.kept.rightValue:'';
     if(stale){
       el('turns').replaceChildren();
       el('paths').replaceChildren();
@@ -270,7 +304,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   el('retry').onclick=()=>load(active);
   if(ask)ask.onclick=()=>{
     const {scope,mode}=panel.dataset;
-    const leftValue=keepA.value.trim(),rightValue=keepB.value.trim();
+    const leftValue=keepA?.value.trim(),rightValue=keepB?.value.trim();
     if(!!leftValue!==!!rightValue){
       tell('Give the crew both outcomes or leave both blank.');
       keepA.closest('details').open=true;
@@ -278,18 +312,22 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       return;
     }
     load(null,{requestId:request,scopeId:scope,mode:!scope&&permission?permission.value:mode,receipt,
-      decision:value('decision'),start:value('start'),end:value('end'),direction:direction.value,leftValue,rightValue});
+      decision:value('decision'),start:value('start'),end:value('end'),direction:direction.value,
+      ...(film?{format:value('format'),finalImage:finalImage.value}:{leftValue,rightValue})});
   };
   el('again').onclick=()=>{
     clearTimeout(timer);
     sequence++;
     if(match()&&!review.stale&&!drafts.has(key())){
       direction.value=review.direction;
-      keepA.value=review.kept?.leftValue??'';
-      keepB.value=review.kept?.rightValue??'';
+      if(film)finalImage.value=review.kept?.picture3??'';
+      else{
+        keepA.value=review.kept?.leftValue??'';
+        keepB.value=review.kept?.rightValue??'';
+      }
       drafts.set(key(),notes.map(f=>f.value));
     }
-    if(keepA.value||keepB.value)keepA.closest('details').open=true;
+    if(!film&&(keepA.value||keepB.value))keepA.closest('details').open=true;
     review=active=null;
     el('compose').hidden=false;
     el('board').hidden=true;

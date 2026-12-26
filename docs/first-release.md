@@ -4667,6 +4667,17 @@ Choose **Film only** in an approved chapter. If you already started writing, the
 
 Schema 162 stores the reference and three frame counts separately. The board never receives the manuscript automatically. The text you write as directions does become board content. The [chapter film checks](../test/chapter-film.test.mjs) cover selection, timing, privacy and migration. The [recovery test](../test/studio-recovery.test.mjs) opens a restored board.
 
+### Ask the film crew
+
+For a linear sequence, choose **Film only**, select portrait or landscape and open **Ask the film crew**. Give one direction. Try “Stay on her face until the bell stops.” If you know the end, type the exact picture under **Keep my last picture**. This reserves shot three for your words.
+
+1. Open **Who receives this passage?**. The Screenwriter gives the film a purpose. The Film Director names three shots. The Storyboard Artist gives them pictures, the Sound Effects Designer suggests sound or silence, the Editor times the cuts and the Continuity Editor offers a screening check.
+2. Review the assignments and models before sending. Automatic planning starts the mission when you ask. Each model receives the chosen passage, frame shape, your crew direction, any last picture you supplied and the earlier handoffs. Your other chapters and edits in the shot form stay out. Opening an assignment shows its actual reply. The production crew and a playable scene use separate discussions.
+3. **Try the crew’s timing** plays silent directions. Select **With my edits** to compare at the same shot and offset. On a shorter shot the preview stops at its last frame. A blank field uses the crew’s suggestion. The two versions share no playback state with the saved board.
+4. **Use picture** brings a single picture into a blank field. **Try these directions** fills the remaining spaces. Clear the checkbox to keep the original default names and durations. Typed changes stay in place. **Undo fill** removes the latest addition until you edit one of those fields. Only **Save storyboard** creates the board.
+
+The [crew tests](../test/scene-crew.test.mjs) check the exact ending, shot-by-shot handoffs, incomplete answers, authorization and editing. Use `GAMEBRAIN_TEST_ADAPT_OPENBOT` with a local Ollama model to repeat the model run. The [subscription tests](../test/subscriptions.test.mjs) use controlled clients for role changes and receipts. A successful model response is a suggestion. Check the staging against your own intent before using it.
+
 ### Ask the scene crew
 
 On an approved chapter, select a passage and open **Ask the scene crew**. Try “Keep both boats visible until the choice.” For a decision you have already made, open **Set the two outcomes yourself**. Write what the world should remember on each path. For example, the ferry returns and a school boat disappears on A. The school boat docks and the ferry stays lost on B. Leave both spaces empty for the crew to propose a pair.
