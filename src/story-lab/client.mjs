@@ -1,6 +1,7 @@
 import {player} from './player.mjs';
 import {filmControls} from '../film-print/controls.mjs';
 import {publicScene,sceneFields,storyChecks} from './scene.mjs';
+import {compareCues} from './compare.mjs';
 
 const lab=document.querySelector('[data-lab]');
 const initial=JSON.parse(lab.dataset.lab),form=lab.querySelector('[data-scene-form]');
@@ -10,11 +11,11 @@ const staging=lab.querySelector('[data-stage-form]');
 if(staging)setupCamera(staging);
 const makeSet=initial?.set?(await import('../rooms/story-stage.mjs')).stageWalk:null;
 let preview;
-function show(scene){
+function show(scene,pose){
   theater.hidden=false;
   lab.querySelector('[data-empty]').hidden=true;
   preview??=player(theater,makeSet);
-  preview.setup(scene);
+  preview.setup(scene,pose);
 }
 if(initial&&!theater.hidden)show(initial);
 if(form){
@@ -35,17 +36,23 @@ if(form){
     notice.textContent='Draft changed. Choose Try changes to update the rehearsal.';
   });
   const tryChanges=form.querySelector('[data-preview]');
-  tryChanges.onclick=()=>{
-    if(!form.reportValidity())return;
+  function updatedScene(){
+    if(!form.reportValidity())return null;
     const data=new FormData(form);
     const scene=Object.fromEntries(Object.entries(sceneFields).map(([key,[,type]])=>
       [key,Array.isArray(type)?Number(data.get(key)):data.get(key).trim()]));
     const checks=storyChecks(scene);
-    if(checks.blocks.length){notice.textContent=checks.blocks.join(' ');return}
-    show(publicScene(scene,initial?.set?{set:initial.set}:null));
+    if(checks.blocks.length){notice.textContent=checks.blocks.join(' ');return null}
     notice.textContent='Rehearsing unsaved changes. '+checks.warnings.join(' ');
+    return publicScene(scene,initial?.set?{set:initial.set}:null);
+  }
+  tryChanges.onclick=()=>{
+    const scene=updatedScene();
+    if(!scene)return;
+    show(scene);
     theater.scrollIntoView({block:'start'});
   };
+  if(lab.querySelector('[data-compare-cue]'))compareCues({lab,form,initial,updatedScene,show});
   tryChanges.disabled=false;
 }
 

@@ -100,10 +100,12 @@ export function player(root,makeSet){
   document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running)hold();sound.pause(true)}});
   new ResizeObserver(()=>{if(p&&!running)paint()}).observe(box);
   return {
-    setup(scene){
-      p=scene;mode='';last='';state=begin(p,'film');
+    setup(scene,pose=null){
+      sound.hush();
+      p=scene;mode=pose?.mode||'';state=pose||begin(p,'film');
+      last=pose?readScene(p,state).stage:'';
       select.forEach(button=>button.textContent=p[button.dataset.choice]);
-      for(const button of root.querySelectorAll('[data-begin]'))button.setAttribute('aria-pressed','false');
+      for(const button of root.querySelectorAll('[data-begin]'))button.setAttribute('aria-pressed',String(button.dataset.begin===mode));
       if(!stage&&p.set)stage=makeSet(pic,p.set,root);
       if(!stage&&p.style==='door')try{stage=signalRoom(pic)}catch{stage=null}
       pic.hidden=(!p.set&&p.style!=='door')||!stage;

@@ -2,6 +2,7 @@ import {StudioError,choice} from '../studio-fields.mjs';
 import {filmPlan,filmStamp,millis} from './film.mjs';
 import {forecast,sceneFields,rubric,storyChecks,storyShots} from './scene.mjs';
 import {directLocation,locationFor,saveLocation,stageChoices} from './location.mjs';
+import {sceneDiscussion} from './scene-discussion.mjs';
 
 export const beatSchema=`
   CREATE TABLE IF NOT EXISTS beat_take (
@@ -255,5 +256,13 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
     }
     return byFact;
   }
-  return {open,save,review,list,history,board,sources,origin,related,approved,print,place,locations,direct};
+  function discussion(p,take,key){
+    return sceneDiscussion(db,p,take,key);
+  }
+  function missionTake(p,mission){
+    return db.prepare(`SELECT b.id,b.version FROM creative_discussion d
+      JOIN beat_take b ON b.project_id=d.project_id AND 'beat.'||b.id=d.subject AND b.version=d.version
+      WHERE d.project_id=? AND d.mission_id=?`).get(p,mission);
+  }
+  return {open,save,review,list,history,board,sources,origin,related,approved,print,place,locations,direct,discussion,missionTake};
 }

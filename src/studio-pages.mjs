@@ -1682,6 +1682,10 @@ export function comparisonIndex(project, revisions, history, experiment) {
 }
 
 export function questionContext(base, post) {
+  if(post.studio_work?.startsWith('beat.')){
+    const key=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
+    return `<a class="lc-reference" href="${base}/story-lab/${e(post.studio_work.slice(5))}?discussion=${e(key)}#scene-notes">Scene notes · Take ${post.work_version}</a>`+discussionContext(base,post);
+  }
   if(post.studio_work)return `<a class="lc-reference" href="${base}/canvas?studioWork=${e(post.studio_work)}">${e(post.work_label)} v${post.work_version}</a>`+discussionContext(base,post);
   if(post.recording_edit)return `<a class="lc-reference" href="${base}/canvas?recordingEdit=${e(post.recording_edit)}">Recording edit v${post.recording_version}</a>`+discussionContext(base,post);
   if(post.reference_set)return `<a class="lc-reference" href="${base}/canvas?referenceSet=${e(post.reference_set)}">Shot references v${post.reference_version}</a>`+discussionContext(base,post);
@@ -10200,7 +10204,7 @@ function clarificationReport(mission,index) {
 }
 
 export function missionPage(project, mission, scope, groups, { experiment, canContinueRepair = false, canSaveDocuments = false, documents = [], references = [], previewTools, canRetestProposal = false, canRetestMappedGodot = false, canRetestGodotRepair = false,
-  godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [] } = {}) {
+  godotDesktopRepairPlatform, canRepairAndroid, editorRepairEngines = [], testedBuildEngines = [], scene } = {}) {
   const index = `${projectPath(project.id)}/missions`;
   const path = `${index}/${e(mission.id)}`;
   const source = mission.canvasReplyPlan?.source;
@@ -10236,6 +10240,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
   const previousCrew = mission.canvasQuestion?.delegate === 'custom' && mission.complete && finishedCrew(mission);
   return layout(mission.title, `
     <div class="hero${mission.production ? ' production-mission' : ''}"><a class="back" href="${index}">← Missions</a>
+      ${scene?`<a class="back" href="${projectPath(project.id)}/story-lab/${e(scene.id)}?discussion=mission.${e(mission.id)}#scene-notes">Scene notes · Take ${scene.version}</a>`:''}
       ${mission.projectTeam ? `<a class="back" href="${projectPath(project.id)}?team=${e(mission.projectTeam)}#project-team">Return to the team discussion</a>` : ''}
       ${mission.fromIdea ? `<a class="back" href="${projectPath(project.id)}/idea${mission.ideaView ? '?view=' + mission.ideaView : ''}">Back to your idea</a>` : ''}
       <h1>${e(mission.title)}</h1>

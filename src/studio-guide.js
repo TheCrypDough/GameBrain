@@ -102,6 +102,8 @@
     ['Take control', 'Play, then skip the opening. Drag to look and use the pad to move. Try the other action. You can choose it even without walking.', '[data-begin="play"]'],
     ['Make it yours', 'Save an editable copy to change the story, select another layout or move the decision to a new camera mark.', '[data-keep-example]']]);
   else if (find('[data-lab] [data-scene-form]')) add('Write a playable scene', [
+    ['Compare a moment', 'Choose a moment and edit its wording. Switch between the saved take and My draft to compare the same moment, even if the timing changed.', '[data-compare-cue]'],
+    ['Try a suggestion', 'Highlight just the words you want in a scene note. Try selected words puts them in your draft. You can undo the selection before saving.', '[data-borrow]'],
     ['Pick a reason', 'Interview your character. Start with what they need, what they know and what they cannot bring themselves to say.', '[data-actor] summary'],
     ['Keep a clue', 'Give the player a reason to hesitate. Write two different consequences, then decide which one belongs in the film.', '[name="clue"]'],
     ['Try it both ways', 'Try changes, choose Play and skip the opening. Can you still decide what to do? Save a proposal to compare the results.', '[data-preview]']]);

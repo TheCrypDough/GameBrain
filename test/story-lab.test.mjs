@@ -237,6 +237,40 @@ async function serverFor(t){
   cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
   return {...ctx,send,origin,base,home,outside,key};
 }
+test('direction notes reopen on their take, including an older discussion, never on another cut or in the audience file',async t=>{
+  const {home,outside,send,store,project,lab}=await serverFor(t);
+  const first=lab.save(project,payload());
+  const review=approve();
+  lab.review(project,first.id,review);
+  const note=brief=>store.postBrief(project,{id:randomUUID(),brief},undefined,undefined,{studioWork:'beat.'+first.id});
+  const old=note('Private bell <script>ring()</script>');
+  const recent=note('Private shutter idea');
+  const url=home+'/'+first.id,query='?discussion=brief.'+old;
+  const newest=await (await send(url)).text();
+  assert.ok(newest.includes('Private shutter idea'));
+  assert.ok(newest.includes(query+'#scene-notes'));
+  assert.ok(!newest.includes('Private bell'));
+  const earlier=await (await send(url+query)).text();
+  assert.match(earlier,/Private bell &lt;script&gt;/u);
+  assert.ok(earlier.includes('?discussion=brief.'+recent+'#scene-notes'));
+  assert.doesNotMatch(earlier,/Private shutter|<script>ring/u);
+  assert.equal((await send(url+query,undefined,false)).status,303);
+  assert.equal((await send(url+query+'&discussion=brief.'+old)).status,400);
+  assert.equal((await send(url+query.replace('brief','mission'))).status,404);
+  assert.equal((await send(outside+'/'+first.id+query)).status,404);
+  assert.equal((await send(url+'/export'+query,{review:review.id})).status,400);
+  const reader=await send(url+'/export',{review:review.id});
+  assert.equal(reader.status,200);
+  assert.doesNotMatch(await reader.text(),/Private bell|Private shutter|data-scene-notes/u);
+  const later=lab.save(project,payload({line:'A different clue.'},first.id));
+  assert.doesNotMatch(await (await send(home+'/'+later.id)).text(),/Private shutter|Private bell/u);
+  assert.equal((await send(home+'/'+later.id+'/edit'+query)).status,404);
+  const pinned=await (await send(url+query)).text();
+  assert.match(pinned,/Private bell/u);
+  assert.doesNotMatch(pinned,/data-try-note/u);
+  assert.equal(lab.open(project,first.id).status,'approved');
+});
+
 test('story lab is private across read, revision, review, staging and export. A request cannot send a private scene by itself',async t=>{
   const {home,outside,send,store,project,base,lab}=await serverFor(t);
   const form={id:randomUUID(),parent:'',fact:'',...scene({title:'Secret <script>alert(1)</script>'})};
@@ -364,4 +398,105 @@ test('private film and play rehearsal, author review, offline handoff, and stale
   assert.equal(await el('[data-export]').count(),0);
   assert.equal((await send(url+'/export',{review:receipt})).status,409);
   assert.deepEqual(errors,[]);
+});
+
+test('checking a cue follows the exact timing of the cut and can reach the unchosen branch',async()=>{
+  const {atCue}=await import('../src/story-lab/compare.mjs');
+  for(const film of ['left','right']){
+    const p=publicScene(scene({film,reveal:32,handoff:111,reaction:78}));
+    const at=cue=>readScene(p,atCue(p,cue));
+    assert.equal(at('opening').line,p.opening);
+    assert.equal(atCue(p,'line').frame,32);
+    assert.equal(at('line').line,p.line);
+    assert.equal(at('clue').clue,p.clue);
+    assert.equal(at('reminder').line,p.reminder);
+    assert.equal(at('reminder').control,true);
+    assert.equal(at('echo').clue,p.echo);
+    assert.equal(at('echo').line,p[film+'Reply']);
+    for(const key of ['left','right']){
+      assert.equal(at(key).control,true);
+      assert.equal(at(key+'Reply').line,p[key+'Reply']);
+      assert.equal(at(key+'Later').line,p[key+'Later']);
+      assert.equal(atCue(p,key+'Later').frame,189);
+      assert.equal(atCue(p,key+'Later').value,p[key+'Value']);
+    }
+  }
+});
+
+test('creators try advice on mobile and inspect saved versus draft cues without changing the approved scene',{skip:!chrome},async t=>{
+  const {home,project,origin,key,store,lab}=await serverFor(t);
+  const first=lab.save(project,payload({style:'cards'}));
+  lab.review(project,first.id,approve());
+  const note='Try this. Two flashes. Wait. '+'Cutaway. '.repeat(22);
+  store.postBrief(project,{id:randomUUID(),brief:note},undefined,undefined,{studioWork:'beat.'+first.id});
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:812}});
+  const el=s=>ui.locator(s);
+  ui.setDefaultTimeout(6500);
+  const issues=[];
+  ui.on('pageerror',err=>issues.push(err.message));
+  ui.on('request',r=>{if(!r.url().startsWith(origin+'/')||r.method()!=='GET')issues.push(r.method())});
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(origin+home+'/'+first.id);
+  await el('[data-try-note]').click();
+  const stage=el('[data-line]'),field=el('[name=line]'),cue=el('[data-cue]'),draft=el('[data-cue-words]');
+  const saved=el('[data-inspect="saved"]'),trial=el('[data-inspect="draft"]');
+  await el('[data-borrow]').click();
+  assert.match(await el('[data-note-status]').innerText(),/Select/u);
+  assert.equal(await field.inputValue(),sceneExample.line);
+  await el('[data-note-text]').evaluate(v=>v.select());
+  await el('[data-borrow]').click();
+  assert.match(await el('[data-note-status]').innerText(),/160/u);
+  assert.equal(await field.inputValue(),sceneExample.line);
+  await el('[data-note-text]').evaluate(v=>v.setSelectionRange(10,28));
+  await el('[data-borrow]').click();
+  assert.equal(await draft.inputValue(),'Two flashes. Wait.');
+  assert.equal(await stage.textContent(),'Two flashes. Wait.');
+  assert.equal(await field.inputValue(),'Two flashes. Wait.');
+  await saved.click();
+  assert.equal(await stage.textContent(),sceneExample.line);
+  await trial.click();
+  assert.equal(await stage.textContent(),'Two flashes. Wait.');
+  await el('[data-undo-words]').click();
+  assert.equal(await field.inputValue(),sceneExample.line);
+  assert.equal(await draft.inputValue(),sceneExample.line);
+  await cue.selectOption('reminder');
+  await draft.fill('Count it again.');
+  await trial.click();
+  assert.equal(await stage.textContent(),'Count it again.');
+  assert.ok(await el('[data-control]').isVisible());
+  await saved.click();
+  assert.equal(await stage.textContent(),sceneExample.reminder);
+  await cue.selectOption('rightLater');
+  await draft.fill('A moon rises over the empty dock.');
+  await trial.click();
+  assert.equal(await stage.textContent(),'A moon rises over the empty dock.');
+  assert.equal(await el('[data-frame]').textContent(),'F276');
+  await el('summary').filter({hasText:'Time the handoff'}).click();
+  await el('[name=reaction]').fill('116');
+  await trial.click();
+  assert.equal(await el('[data-frame]').textContent(),'F284');
+  await saved.click();
+  assert.equal(await el('[data-frame]').textContent(),'F276');
+  assert.equal(await stage.textContent(),sceneExample.rightLater);
+  assert.equal(await draft.inputValue(),'A moon rises over the empty dock.');
+  await el('summary').filter({hasText:'Choice and consequence'}).click();
+  await el('[name=rightLater]').fill('A chalk mark appears on the hull.');
+  assert.equal(await draft.inputValue(),'A chalk mark appears on the hull.');
+  await trial.click();
+  assert.equal(await stage.textContent(),'A chalk mark appears on the hull.');
+  assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(issues,[]);
+  assert.equal(lab.list(project)[0].id,first.id);
+  assert.equal(lab.open(project,first.id).status,'approved');
+  await el('[data-save-take]').click();
+  await el('[data-impact]').waitFor();
+  const later=lab.open(project,lab.list(project)[0].id);
+  assert.equal(later.status,'draft');
+  assert.equal(later.scene.reminder,'Count it again.');
+  assert.equal(later.scene.rightLater,'A chalk mark appears on the hull.');
+  assert.equal(later.parent,first.id);
+  assert.equal(lab.open(project,first.id).scene.rightLater,sceneExample.rightLater);
+  assert.equal(await el('[data-scene-notes]').count(),0);
 });

@@ -1230,6 +1230,65 @@ test('another device can change a specialist without rerouting or duplicating a 
   assert.ok(!questions[0].packet.includes(changed));
 });
 
+test('the scene team gets individual questions and returns confirmed replies to the exact saved take',async t=>{
+  const {sceneExample}=await import('../src/story-lab/scene.mjs');
+  const {studioWorkReview}=await import('../src/creative-review.mjs');
+  const {base,store,one,scopeId,choose,send,questions,origin,cookie,tick,state,missions}=await studio(t);
+  const take=store.storyLab.save(one,{id:randomUUID(),fact:null,parent:null,scene:sceneExample});
+  const studioWork='beat.'+take.id;
+  const review=studioWorkReview(store,one,studioWork);
+  assert.ok(review.question.length<=600);
+  const cast=review.crew;
+  assert.deepEqual(cast,['screenwriter','dialogue-specialist','narrative-continuity-specialist','film-director','gameplay-designer']);
+  const services=['codex','claude','antigravity','claude','codex'];
+  const body={id:randomUUID(),scopeId,askTeam:'yes',brief:review.question.replaceAll('\n','\r\n'),studioWork};
+  for(const [index,role] of cast.entries()){
+    await choose(base+'/team/'+role,services[index]);
+    body['role-'+role]='yes';
+  }
+  const post=async status=>{
+    const reply=await fetch(origin+base+'/canvas',{method:'POST',headers:{Origin:origin,Cookie:cookie,Accept:'application/json'},
+      body:new URLSearchParams(body)});
+    const data=await reply.json();
+    assert.equal(reply.status,status,json(data));
+    return data;
+  };
+  const {teamModels}=await post(409);
+  for(const role of cast)body['model-'+role]=teamModels[role].key;
+  const {id}=await post(201);
+  const path=base+'/story-lab/'+take.id+'?discussion=mission.'+id;
+  const read=async()=>await (await send(path)).text();
+  assert.ok((await read()).includes('/missions/'+id));
+  assert.ok((await (await send(base+'/missions/'+id)).text()).includes(path+'#scene-notes'));
+  assert.equal(questions.length,0);
+  const tasks=missions.details(one,id).tasks;
+  assert.equal(tasks.length,5);
+  const answers=['Keep the first knock.','Drop the last word.','Let her recognize only a sound.','Hold two beats longer.','Make the clue visible after Skip.'];
+  for(const [i,task] of tasks.entries()){
+    const {specialistWork,canvasQuestion}=JSON.parse(task.input);
+    const role=specialistWork.roleId;
+    assert.deepEqual(canvasQuestion.part,{shared:review.parts.shared,ask:review.parts.asks[role]});
+    state.reply=answers[cast.indexOf(role)];
+    await tick();
+    assert.equal(questions[i].kind,services[cast.indexOf(role)]);
+    const sent=questions[i].packet;
+    assert.ok(sent.includes(review.parts.asks[role]));
+    for(const other of cast.filter(k=>k!==role))assert.ok(!sent.includes(review.parts.asks[other]));
+    for(const hidden of [take.id,sceneExample.prose,sceneExample.line,sceneExample.secret,sceneExample.title,'The last ferry'])assert.ok(!sent.includes(hidden));
+    const beforeSwitch=await read();
+    assert.ok(beforeSwitch.includes(state.reply));
+    assert.equal(beforeSwitch.match(/class="reply-service"/gu)?.length,i+1);
+  }
+  await choose(base+'/team/screenwriter','claude');
+  const result=await read();
+  assert.ok((await (await send(base+'/canvas/feed')).json()).posts.includes(path+'#scene-notes'));
+  assert.equal(result.match(/Via ChatGPT/gu)?.length,2);
+  assert.equal(result.match(/Via Claude Code/gu)?.length,2);
+  assert.equal(result.match(/Via Google · Antigravity/gu)?.length,1);
+  assert.equal(questions.length,5);
+  assert.equal(store.storyLab.open(one,take.id).status,'draft');
+});
+
 test('a subscription accepts only the reviewed Canvas text for its named role',()=>{
   const lead=leadReviewTeam.find(role=>role.guideRoleId==='main-studio-agent');
   const roleId='editor';

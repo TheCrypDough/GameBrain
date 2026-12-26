@@ -1,0 +1,35 @@
+import {StudioError} from '../studio-fields.mjs';
+import {confirmedReplyServiceSql} from '../specialist-conversations.mjs';
+
+// Use the private Canvas link, never a title, matching words, date or the
+// current crew assignments. A conversation about a different take stays there.
+export function sceneDiscussion(db,project,{id,version},key=null){
+  const post=db.prepare(`WITH posts AS (
+      SELECT d.rowid AS position,d.mission_id AS mission,
+        coalesce('mission.'||d.mission_id,'brief.'||d.brief_id) AS token,
+        coalesce(m.goal,b.body) AS body
+      FROM creative_discussion d
+      LEFT JOIN project_brief b ON b.project_id=d.project_id AND b.id=d.brief_id
+      LEFT JOIN mission m ON m.project_id=d.project_id AND m.id=d.mission_id
+      WHERE d.project_id=? AND d.subject=? AND d.version=? AND (m.id IS NOT NULL OR b.id IS NOT NULL)
+    ), numbered AS (
+      SELECT *,lag(token) OVER (ORDER BY position) AS older,lead(token) OVER (ORDER BY position) AS newer
+      FROM posts
+    ) SELECT token,body,mission,older,newer FROM numbered
+    WHERE ? IS NULL OR token=? ORDER BY position DESC LIMIT 1`).get(project,'beat.'+id,version,key,key);
+  if(!post){
+    if(key!==null)throw new StudioError('Choose a discussion linked to this take.',404);
+    return null;
+  }
+  // Match Canvas visibility. An incomplete job or unshared conversation is
+  // never a reply, even when an agent or model is already assigned.
+  const replies=post.mission?db.prepare(`SELECT t.specialist AS author,r.answer AS body,
+      ${confirmedReplyServiceSql} AS reply_service
+    FROM mission_task t JOIN mission_run r ON r.task_id=t.id
+    LEFT JOIN local_job j ON j.id=r.delivery_id AND j.task_id=t.id AND j.provider='ollama'
+    LEFT JOIN specialist_message c ON c.mission_id=t.mission_id
+    WHERE t.mission_id=? AND r.state='completed' AND r.answer IS NOT NULL
+      AND (c.id IS NULL OR c.shared_at IS NOT NULL)
+    ORDER BY t.position`).all(post.mission):[];
+  return {...post,replies};
+}

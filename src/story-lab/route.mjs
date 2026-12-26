@@ -25,7 +25,9 @@ export async function serveStoryLab([,p,blank,id,op],tools){
   const {store,request,response,query,formData,check,redirect,page,render,filmPrinter,libraryFiles}=tools;
   const project=store.project(p),lab=store.storyLab;
   const root='/studio/projects/'+p,base=root+'/story-lab';
-  if(query.size&&!(blank==='new'&&request.method==='GET'&&query.size===1&&query.has('fact')))throw new StudioError('Open a single take.');
+  const notes=id&&(!op||op==='edit')&&query.has('discussion');
+  if(query.size&&!(request.method==='GET'&&query.size===1&&(notes||blank==='new'&&query.has('fact'))))
+    throw new StudioError('Open a single take.');
   if(blank==='desk'){
     if(request.method!=='POST')throw new StudioError('Download the blank desk from the idea rehearsal.',405);
     const {kind}=await formData(request,32,['kind']);
@@ -71,7 +73,8 @@ export async function serveStoryLab([,p,blank,id,op],tools){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; media-src 'self'; connect-src 'self'");
     const canPlace=take?.print&&take.print.review===take.reviews[0]?.id&&take.status==='approved'&&
       filmPlan(take.scene,take.location).canPlace&&(!take.board||store.storyboards.get(p,take.board.id).version===1);
-    return page(response,render({base,project,canPrint,canPlace,items:lab.list(p),take,edit:!take||op==='edit',blank,
+    const discussion=take?lab.discussion(p,take,query.get('discussion')):null;
+    return page(response,render({base,project,canPrint,canPlace,items:lab.list(p),take,edit:!take||op==='edit',blank,discussion,
       sources,seed,history:id?lab.history(p,id):[],next:randomUUID(),locations:id&&!op?lab.locations(p,take?.location?.source):[],
       previous:take?.parent?lab.open(p,take.parent):null}));
   }
