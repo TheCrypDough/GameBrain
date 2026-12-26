@@ -33,6 +33,7 @@ import { auditionContent } from './auditions/page.mjs';
 import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
+import { manuscriptContent } from './manuscript/page.mjs';
 import { comparisonContent } from './rooms/compare-page.mjs';
 import { spanContent } from './survey/span-page.mjs';
 import { floorContent } from './survey/page.mjs';
@@ -1085,6 +1086,10 @@ export function playtestTrailerPage(view) {
 
 export function launchClipPage(view){
   return layout('Launch clip',motionPage(view,e),'studio');
+}
+
+export function manuscriptPage(view) {
+  return layout('Manuscript',manuscriptContent(view,e),'studio');
 }
 
 export function storyLabPage(view) {
@@ -4757,6 +4762,7 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
       ${idea ? `<a class="quiet" href="${path}/idea">Idea and team</a>` : ''}
       <a class="quiet" href="${path}/production">Production plan</a>
       <a class="quiet" href="${path}/responsibilities">Crew responsibilities</a>
+      <a class="quiet" href="${path}/manuscript">Manuscript</a>
       <a class="quiet" href="${path}/story-lab">Story lab</a>
       <a class="quiet" href="${path}/street">Street set</a>
       ${project.media==='game'?`<a class="quiet" href="${path}/harbor">Shared world</a>`:''}
@@ -4909,6 +4915,7 @@ export function contentPage(project, cuts, canRecord) {
       <p>Assemble pinned Library clips into a film, trailer, or social cut.</p>
       <div class="row"><a class="quiet" href="${path}/production">Production plan</a>
         <a class="quiet" href="${path}/street">Street set</a>
+        <a class="quiet" href="${path}/manuscript">Manuscript</a>
         <a class="quiet" href="${path}/story-lab">Story lab</a>
         <a class="quiet" href="${storyboardPath(project.id)}">Storyboards</a>
         <a class="quiet" href="${path}/content/shots">Blender shots</a>

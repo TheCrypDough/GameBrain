@@ -124,6 +124,8 @@ import { serveMotion,motionRoute } from './motion/route.mjs';
 import { fontUrls,readFont } from './motion/fonts.mjs';
 import { motionModules } from './motion/manifest.mjs';
 import { serveStoryLab,storyLabRoute,sceneModules } from './story-lab/route.mjs';
+import { serveManuscript,manuscriptRoute } from './manuscript/route.mjs';
+import { manuscriptPage } from './studio-pages.mjs';
 import { auditionDesk,auditionRoute as characterTestRoute } from './auditions/route.mjs';
 import { characterTestPage,storyLabPage,launchClipPage } from './studio-pages.mjs';
 import { createStreetExporter } from './street/export.mjs';
@@ -305,6 +307,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./auditions/auditions.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/stage.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/lab.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./manuscript/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./harbor/player.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./production/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./frames/editor.css', import.meta.url), 'utf8') + '\n' +
@@ -340,6 +343,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...['client','compare','difference','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
   ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','closeup','kit-client','prop-client','prop-file','shot-edit','film-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
+  'manuscript/client.mjs',
   ...['client','align','map','renderer','radiance','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
   ...streetModules.map(file=>'street/'+file), 'street/client.mjs',
@@ -2018,6 +2022,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+clipMatch[1]+'/content/launch-clips';
           return await serveMotion(clipMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
             filmPrinter,libraryFiles,render:launchClipPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const manuscriptMatch=path.match(manuscriptRoute);
+        if(manuscriptMatch){
+          back='/studio/projects/'+manuscriptMatch[1]+'/manuscript';
+          return await serveManuscript(manuscriptMatch,{store,request,response,query:url.searchParams,formData,page,
+            redirect:method==='POST'&&request.headers.accept==='application/json'?(res,location)=>canvasReply(res,{location}):redirect,
+            render:manuscriptPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

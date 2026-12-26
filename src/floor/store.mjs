@@ -44,6 +44,7 @@ const jobs = `WITH work AS (
 SELECT * FROM work ORDER BY priority, at DESC, mission, position LIMIT ?`;
 
 const desks = {
+  chapter_version:['Manuscript', '/manuscript/'],
   beat_take:['Story lab', '/story-lab/'],
   actor_pair:['Character test', '/auditions/'],
   harbor_world:['Shared world', '/harbor/'],

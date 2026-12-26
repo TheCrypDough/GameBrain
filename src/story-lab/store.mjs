@@ -73,7 +73,9 @@ const approval='SELECT * FROM beat_review WHERE take=? ORDER BY rowid DESC';
 const projectFacts=book=>book.facts.filter(f=>!f.replacedBy&&f.medium==='both'&&f.place.kind==='project');
 const sourceOf=fact=>fact?{id:fact.id,version:fact.version,decision:fact.decision,title:fact.title,direction:fact.direction}:null;
 
-export function createStoryLab(db,write,project,bible,boards,library){
+export function createStoryLab(db,write,project,bible,boards,library,manuscript){
+  const pinFor=id=>db.prepare('SELECT decision,start,end FROM beat_passage WHERE take=?').get(id)??null;
+  const samePassage=(a,b)=>a?.decision===b?.decision&&a?.start===b?.start&&a?.end===b?.end;
   function film(p,id){
     const row=db.prepare(`SELECT v.id AS versionId,v.asset_id AS assetId,v.sha256,v.size,f.review,
       f.board_version AS boardVersion,f.report,f.created,p.project_id IS NOT NULL AS pinned
@@ -97,13 +99,17 @@ export function createStoryLab(db,write,project,bible,boards,library){
     const latest=db.prepare(current).get(story).id;
     const before=parent?db.prepare(select).get(p,parent):null;
     const {source,changed}=reference(row);
+    const pin=pinFor(id),passage=pin?manuscript.passage(p,pin):null;
     const scene=JSON.parse(row.content),checks=storyChecks(scene);
     const impact=forecast(before?JSON.parse(before.content):null,scene,before&&
       (row.fact!==before.fact||row.fact_version!==before.fact_version));
     const reviews=db.prepare(approval).all(id).map(r=>({...r,answers:JSON.parse(r.answers)}));
-    const status=changed?'source-changed':!reviews.length?'draft':reviews[0].decision==='approve'?'approved':'revise';
+    if(before&&!samePassage(pin,pinFor(parent))){
+      if(!impact.changed.includes('prose')&&!impact.revisit.includes('prose'))impact.revisit.unshift('prose');
+    }
+    const status=changed||passage?.changed?'source-changed':!reviews.length?'draft':reviews[0].decision==='approve'?'approved':'revise';
     const board=db.prepare('SELECT board AS id,review FROM beat_board WHERE take=?').get(id);
-    return {id,story,version,parent,created,latest,source,scene,status,reviews,checks,impact,
+    return {id,story,version,parent,created,latest,source,passage,scene,status,reviews,checks,impact,
       print:film(p,id),board:board?{...board,version:1}:null};
   }
   function list(p){
@@ -118,7 +124,7 @@ export function createStoryLab(db,write,project,bible,boards,library){
   }
   function sources(p){return projectFacts(bible.read(p)).map(sourceOf)}
   function save(p,data){
-    exact(data,['id','parent','fact','scene']);
+    exact(data,['id','parent','fact','scene','passage']);
     const id=validId(data.id),parent=data.parent===null?null:validId(data.parent);
     const content=normalize(data.scene);
     if(data.fact!==null){
@@ -129,16 +135,21 @@ export function createStoryLab(db,write,project,bible,boards,library){
     const fact=data.fact?.id??null,fv=data.fact?.version??null;
     return write(()=>{
       project(p);
+      const previous=parent?open(p,parent):null;
+      const pin=data.passage??(parent?pinFor(parent):null);
+      const passage=pin===null?null:manuscript.passage(p,pin);
       const prior=db.prepare('SELECT * FROM beat_take WHERE id=?').get(id);
       if(prior){
-        if(prior.project_id!==p||prior.parent!==parent||prior.content!==content||prior.fact!==fact||prior.fact_version!==fv)stale();
+        if(prior.project_id!==p||prior.parent!==parent||prior.content!==content||prior.fact!==fact||prior.fact_version!==fv||
+          !samePassage(pin,pinFor(id)))stale();
         return open(p,id);
       }
       if(fact&&!sources(p).some(f=>f.id===fact&&f.version===fv))stale();
-      const previous=parent?open(p,parent):null;
+      if(passage?.changed||previous&&previous.passage?.chapter!==passage?.chapter)stale();
       if(previous&&previous.latest!==parent)stale();
       const story=previous?.story||id,version=(previous?.version||0)+1;
       db.prepare('INSERT INTO beat_take VALUES (?,?,?,?,?,?,?,?,?)').run(id,p,story,version,parent,fact,fv,content,now());
+      if(pin)db.prepare('INSERT INTO beat_passage VALUES(?,?,?,?)').run(id,pin.decision,pin.start,pin.end);
       return open(p,id);
     });
   }

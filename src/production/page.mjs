@@ -3,6 +3,8 @@ import { caption,formats,guideFor,keys,limits,mediaFor,stages,verdicts,visionLim
 
 const options=(items,selected)=>Object.entries(items).map(([key,name])=>`<option value="${key}"${selected===key?' selected':''}>${name}</option>`).join('');
 const url=row=>row.plan+'/'+row.id;
+const stagesFor=kind=>kind==='book'?{...stages,study:'Story outline',first:'First chapter',device:'Page proof',
+  outside:'Reader feedback',candidate:'Final manuscript'}:stages;
 const projectLabel={game:'game',film:'film',content:'content'};
 const labels={
   name:'Working title',tool:'Engine or tool and version',target:'Devices or screens',channel:'Stores or channels',
@@ -63,6 +65,7 @@ function linksFor(kind,media){
   const shots=['/content/storyboards','Storyboards'],recordings=['/content/recordings','Edit recordings'];
   const frames=['/content/frames','Panels and sprites'],launch=['/marketing','Marketing'];
   const base=[['/story-lab','Story lab'],['/content','Content Studio'],['/tools','Project tools']];
+  if(kind==='book')return [['/manuscript','Manuscript'],['/bible','Story bible'],...base];
   if(kind==='mmo')return [...(media==='game'?[['/harbor','Shared world'],design]:[]),['/content/terrain','Terrain'],['/content/city','City districts'],weather,...base];
   if(mediaFor(kind)==='game')return [...(media==='game'?[design,['/harbor','Shared world']]:[]),frames,weather,['/content/models','Blender models'],...base];
   if(kind==='interactive')return [...(media==='film'?[['/content/playable-film','Playable film']]:[]),shots,['/content/moves','Camera moves'],...base];
@@ -84,6 +87,7 @@ function work({selected,active,base,latest},e){
 
 function observations({selected,base,latest,sources,next,project},e){
   const item=selected,here=base+'/'+url(item),list=item.notes;
+  const stages=stagesFor(item.kind);
   const choices=Object.entries(sources).map(([type,items])=>items.length?`<optgroup label="${type==='revision'?'Project revisions':'Library versions'}">${items.map(s=>
     `<option value="${type}:${s.id}">${s.project===project.id?'Here':'Linked'} · ${e(s.label)} · ${s.id.slice(0,8)}</option>`).join('')}</optgroup>`:'').join('');
   return `<section class="pp-block" id="observations">
@@ -132,7 +136,7 @@ function detail(view,e){
     <div class="pp-columns"><aside class="pp-rail">
       <div class="pp-between"><h2>Pieces</h2>${latest?`<a href="${here}/edit">Edit plan</a>`:`<a href="${base}">Open latest</a>`}</div>
       <nav class="pp-lineup" aria-label="Pieces">${saved.outputs.map((o,i)=>`<a href="${base}/${url(o)}"${r.id===o.id?' aria-current="page"':''}>
-        <span>${String(i+1).padStart(2,'0')}</span><span>${e(o.name)}<small>${e(caption(o))}</small>${o.last?`<small class="pp-last">${stages[o.last.stage]} · ${verdicts[o.last.result]}</small>`:''}</span></a>`).join('')}</nav>
+        <span>${String(i+1).padStart(2,'0')}</span><span>${e(o.name)}<small>${e(caption(o))}</small>${o.last?`<small class="pp-last">${stagesFor(o.kind)[o.last.stage]} · ${verdicts[o.last.result]}</small>`:''}</span></a>`).join('')}</nav>
       <details class="pp-history"><summary>${current.length} saved version${current.length===1?'':'s'}</summary>
         ${current.map(h=>`<a href="${base}/${h.id}/${h.output}" data-version="${h.id}">v${h.version} · ${e(h.created_at.slice(0,10))}${h.id===saved.id?' · Open':''}</a>`).join('')}</details>
     </aside>

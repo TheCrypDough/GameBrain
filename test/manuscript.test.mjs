@@ -1,0 +1,301 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID as uuid} from 'node:crypto';
+import {openStudio} from '../src/studio-store.mjs';
+import {rubric,sceneExample,publicScene} from '../src/story-lab/scene.mjs';
+import {studioWorkReview} from '../src/creative-review.mjs';
+import {once} from 'node:events';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {filmPlan} from '../src/story-lab/film.mjs';
+import {chromium} from 'playwright-core';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+
+const status=code=>error=>error.status===code;
+const project={title:'Lift 17',creator:'Studio',media:'content',description:'One impossible floor.'};
+const passage='The arrow blinks twice. The doors open between floors.';
+const draft=(parent=null)=>({id:uuid(),parent,title:'The missing floor',body:'✦ Private notes.\r\n\r\n'+passage+'\n\n'+passage});
+const choose=(revision,prior=null,action='approve')=>({id:uuid(),revision,prior,action});
+function setup(t){
+  const studio=openStudio(':memory:');
+  t.after(()=>studio.close());
+  const p=studio.createProject(project),q=studio.createProject({...project,media:'film'});
+  return {studio,p,q,book:studio.manuscript,lab:studio.storyLab};
+}
+
+test('private chapters keep draft history separate from the exact version the author opens to adaptations',t=>{
+  const {p,q,book}=setup(t);
+  const first=draft(),v1=book.save(p,first);
+  assert.equal(v1.version,1);
+  assert.equal(v1.body,first.body.replaceAll('\r\n','\n'));
+  assert.equal(v1.accepted,null);
+  assert.deepEqual(book.save(p,first),v1);
+  assert.throws(()=>book.save(p,{...first,title:'Other'}),status(409));
+  assert.throws(()=>book.save(q,first),status(409));
+  assert.throws(()=>book.open(q,v1.id),status(404));
+  assert.throws(()=>book.save(q,draft(v1.id)),status(404));
+  assert.throws(()=>book.save(p,{...draft(),body:' '}),status(400));
+  assert.throws(()=>book.save(p,{...draft(),body:'x'.repeat(60001)}),status(400));
+  assert.throws(()=>book.save(p,{...draft(),body:'x\u0000x'}),status(400));
+  assert.throws(()=>book.save(p,{...draft(),author:true}),status(400));
+  const approve=choose(v1.id);
+  assert.throws(()=>book.decide(q,approve),status(404));
+  const accepted=book.decide(p,approve);
+  assert.deepEqual(accepted.accepted,{id:approve.id,revision:v1.id,version:1});
+  assert.deepEqual(book.decide(p,approve),accepted);
+  const second=book.save(p,{...draft(),title:'Roof garden'});
+  const v2=book.save(p,{...draft(v1.id),title:'A silent floor',body:'The doors close.'});
+  assert.deepEqual(v2.accepted,accepted.accepted);
+  assert.equal(v2.latest,v2.id);
+  assert.equal(book.open(p,v1.id).latest,v2.id);
+  assert.deepEqual(v2.history.map(x=>x.id),[v2.id,v1.id]);
+  assert.deepEqual(book.list(p).map(x=>x.id),[v2.id,second.id]);
+  assert.deepEqual(book.list(q),[]);
+  assert.doesNotMatch(JSON.stringify(book.list(p)),/Private notes/);
+  assert.throws(()=>book.save(p,draft(v1.id)),status(409));
+  assert.throws(()=>book.decide(p,choose(v1.id,approve.id)),status(409));
+  assert.throws(()=>book.decide(p,choose(v2.id)),status(409));
+  const stop=choose(v1.id,approve.id,'withdraw');
+  const withdrawn=book.decide(p,stop);
+  assert.equal(withdrawn.accepted,null);
+  assert.equal(withdrawn.lastDecision,stop.id);
+  assert.throws(()=>book.decide(p,choose(v2.id,approve.id)),status(409));
+  const active=book.decide(p,choose(v2.id,stop.id));
+  assert.equal(active.accepted.revision,v2.id);
+  assert.equal(book.decide(p,approve).accepted.revision,v2.id);
+  assert.throws(()=>book.decide(p,{...approve,action:'withdraw'}),status(409));
+});
+
+function accept(){
+  return {id:uuid(),prior:null,decision:'approve',note:'Tested in both modes.',
+    answers:Object.fromEntries(Object.keys(rubric).map(name=>[name,'holds']))};
+}
+test('a take keeps the exact occurrence, author decision and revision through adaptation edits and a source replacement',t=>{
+  const {studio,lab,book,p,q}=setup(t);
+  const first=book.save(p,draft()),decision=choose(first.id);
+  const start=first.body.lastIndexOf(passage),end=start+passage.length;
+  const pin={decision:decision.id,start,end};
+  const source={id:uuid(),parent:null,fact:null,scene:{...sceneExample,prose:passage},passage:pin};
+  assert.throws(()=>lab.save(p,source),status(404));
+  book.decide(p,decision);
+  assert.throws(()=>lab.save(q,source),status(404));
+  for(const [a,b] of [[-1,end],[0,0],[start,start],[1.5,3],[start,end+1],['1',3]])
+    assert.throws(()=>lab.save(p,{...source,passage:{...pin,start:a,end:b}}),status(400));
+  const take=lab.save(p,source);
+  assert.equal(take.passage.text,passage);
+  assert.equal(take.passage.revision,first.id);
+  assert.equal(take.passage.start,start);
+  assert.equal(take.passage.changed,false);
+  assert.deepEqual(lab.save(p,source),take);
+  const earlier=first.body.indexOf(passage);
+  assert.throws(()=>lab.save(p,{...source,passage:{...pin,start:earlier,end:earlier+passage.length}}),status(409));
+  const revision={id:uuid(),parent:take.id,scene:{...source.scene,prose:'A shorter adaptation.'},fact:null};
+  const cut=lab.save(p,revision);
+  assert.deepEqual(cut.passage,take.passage);
+  assert.deepEqual(book.takes(p,first.id).map(row=>row.id),[cut.id]);
+  assert.throws(()=>book.takes(q,first.id),status(404));
+  assert.doesNotMatch(JSON.stringify(publicScene(take.scene)),/arrow blinks|Private notes/);
+  assert.doesNotMatch(JSON.stringify(studioWorkReview(studio,p,'beat.'+take.id)),/arrow blinks|Private notes/);
+  const review=accept();
+  lab.review(p,cut.id,review);
+  const updated=book.save(p,{...draft(first.id),body:'The lift has stopped.'});
+  assert.equal(lab.approved(p,cut.id,review.id).status,'approved');
+  book.decide(p,choose(updated.id,decision.id));
+  const old=lab.open(p,cut.id);
+  assert.equal(old.status,'source-changed');
+  assert.equal(old.passage.changed,true);
+  assert.equal(old.passage.text,passage);
+  assert.equal(old.passage.active,updated.id);
+  assert.throws(()=>lab.approved(p,cut.id,review.id),status(409));
+  assert.throws(()=>lab.board(p,cut.id),status(409));
+  assert.throws(()=>lab.save(p,{...revision,id:uuid(),parent:cut.id}),status(409));
+  const next=book.open(p,updated.id);
+  const rebase={...revision,id:uuid(),parent:cut.id,passage:{decision:next.accepted.id,start:0,end:next.body.length}};
+  const other=book.save(p,draft()),unrelated=book.decide(p,choose(other.id));
+  assert.throws(()=>lab.save(p,{...rebase,passage:{...rebase.passage,decision:unrelated.accepted.id}}),status(409));
+  const replacement=lab.save(p,rebase);
+  assert.equal(replacement.status,'draft');
+  assert.equal(replacement.passage.text,updated.body);
+  assert.deepEqual(replacement.scene,cut.scene);
+  assert.equal(replacement.reviews.length,0);
+  assert.deepEqual(book.takes(p,first.id).map(row=>row.id),[cut.id]);
+  assert.deepEqual(book.takes(p,next.id).map(row=>row.id),[replacement.id]);
+  const revoked=book.decide(p,choose(next.id,next.accepted.id,'withdraw'));
+  assert.equal(lab.open(p,replacement.id).status,'source-changed');
+  book.decide(p,choose(next.id,revoked.lastDecision));
+  assert.equal(lab.open(p,replacement.id).status,'source-changed');
+  assert.equal(lab.save(p,rebase).status,'source-changed');
+});
+
+const sketch={
+  title:'Level 17',actor:'Iona',want:'Find the vanished caretaker before midnight.',
+  opening:'The lift stops inside a blank wall.',clue:'A brass arrow lights up twice.',
+  line:'There was no seventeenth floor yesterday.',
+  left:'Ring the bell',leftReply:'All the lifts answer in unison.',leftLater:'At dawn he comes down the stairs.',
+  right:'Climb through the hatch',rightReply:'A small hand reaches down.',rightLater:'In the morning the building has one floor less.',
+  film:'right'
+};
+async function serverFor(t){
+  const ctx=setup(t),key=uuid(),server=createStudioServer({store:ctx.studio,accessKey:key,runner:{}}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(async()=>{const stopped=once(server,'close');server.close();server.closeAllConnections();await stopped});
+  const origin='http://127.0.0.1:'+server.address().port,base='/studio/projects/'+ctx.p;
+  let cookie='';
+  const send=(path,fields,auth=true,from=origin)=>fetch(origin+path,{headers:{cookie:auth?cookie:'',Origin:from},redirect:'manual',
+    ...(fields!==undefined?{method:'POST',body:new URLSearchParams(fields)}:{})});
+  cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
+  return {...ctx,send,key,origin,base,home:base+'/manuscript'};
+}
+test('the private desk adapts only the selected passage into an editable film and two playable outcomes',async t=>{
+  const {p,q,lab,book,send,base,home}=await serverFor(t);
+  const fields={...draft(),title:'A & B </textarea><script>0</script>',parent:''},url=home+'/'+fields.id;
+  assert.equal((await send(home,undefined,false)).status,303);
+  assert.equal((await send(home,fields,false)).status,401);
+  assert.equal((await send(home,fields,true,'https://another.example')).status,403);
+  assert.equal((await send(home,{...fields,approved:'yes'})).status,400);
+  assert.equal((await send(home,fields)).headers.get('location'),url);
+  assert.equal((await send(url.replace(p,q))).status,404);
+  const own=await (await send(url)).text();
+  assert.doesNotMatch(own,/<script>0|name="left"/);
+  assert.match(own,/A &amp; B/);
+  assert.equal((await send(url+'?text=oops')).status,400);
+  const v1=book.open(p,fields.id),start=v1.body.lastIndexOf(passage),end=start+passage.length;
+  const pin={decision:uuid(),start,end};
+  const adapt={...sketch,id:uuid(),...pin};
+  assert.equal((await send(url+'/adapt',adapt)).status,404);
+  assert.equal((await send(url+'/decide',{id:pin.decision,prior:'',action:'approve'})).status,303);
+  assert.equal((await send(url+'/adapt',{...adapt,prose:'Injected'})).status,400);
+  assert.equal((await send(url+'/adapt',{...adapt,start:'1.5'})).status,400);
+  assert.equal((await send(url+'/adapt',{...adapt,start:'1e1'})).status,400);
+  assert.equal((await send(url+'/adapt',{...adapt,right:adapt.left})).status,400);
+  assert.equal((await send(url+'/adapt',adapt)).headers.get('location'),base+'/story-lab/'+adapt.id);
+  const take=lab.open(p,adapt.id);
+  assert.equal(take.status,'draft');
+  assert.equal(take.scene.prose,passage);
+  assert.equal(take.scene.style,'cards');
+  assert.equal(take.passage.start,start);
+  assert.deepEqual(take.checks.blocks,[]);
+  assert.deepEqual(take.checks.paths.map(x=>x.paid),[sketch.rightLater,sketch.leftLater,sketch.leftLater,sketch.rightLater,sketch.rightLater]);
+  const film=filmPlan(take.scene);
+  assert.equal(film.shots.at(-1).line,sketch.rightLater);
+  assert.doesNotMatch(JSON.stringify(film),/arrow blinks|Private notes|vanished|bell|dawn/);
+  assert.equal((await send(url+'/adapt',adapt)).status,303);
+  assert.equal(lab.list(p).length,1);
+  const newer=book.save(p,{...draft(v1.id),body:'The lift moves.'});
+  const approved=book.decide(p,choose(newer.id,pin.decision));
+  const bind={id:uuid(),parent:take.id,start:0,end:newer.body.length,decision:approved.accepted.id};
+  assert.equal((await send(url+'/adapt',{...adapt,id:uuid()})).status,409);
+  assert.equal((await send(url+'/relink',bind)).status,409);
+  const fresh=home+'/'+newer.id;
+  assert.equal((await send(fresh+'/relink',bind)).headers.get('location'),base+'/story-lab/'+bind.id);
+  assert.equal(lab.open(p,bind.id).status,'draft');
+  assert.equal(lab.open(p,bind.id).passage.text,newer.body);
+  assert.equal(lab.open(p,take.id).passage.text,passage);
+  assert.equal(book.open(p,v1.id).body,v1.body);
+});
+
+test('schema 158 upgrades without changing independent takes and a later reopen preserves the manuscript',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'gb-chapter-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true,maxRetries:3}));
+  const file=join(dir,'studio.sqlite'),initial=openStudio(file);
+  const p=initial.createProject(project);
+  const take=initial.storyLab.save(p,{id:uuid(),parent:null,fact:null,scene:sceneExample});
+  initial.close();
+  const db=new DatabaseSync(file);
+  try{
+    db.exec('DROP TABLE beat_passage; DROP TABLE chapter_decision; DROP TABLE chapter_version; PRAGMA user_version=158;');
+  }finally{db.close()}
+  const next=openStudio(file);
+  let saved;
+  try{
+    assert.deepEqual(next.storyLab.open(p,take.id),take);
+    const chapter=next.manuscript.save(p,draft());
+    saved=next.manuscript.decide(p,choose(chapter.id));
+  }finally{next.close()}
+  const reopened=openStudio(file);
+  try{
+    assert.deepEqual(reopened.storyLab.open(p,take.id),take);
+    assert.deepEqual(reopened.manuscript.open(p,saved.id),saved);
+  }finally{reopened.close()}
+});
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('a phone can write, choose a repeated passage, watch, play after Skip and move an edited scene to a new chapter version',{skip:!chrome},async t=>{
+  const {key,home,origin,p,base,book,lab}=await serverFor(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812}});
+  ui.setDefaultTimeout(12000);
+  const errors=[],find=s=>ui.locator(s);
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.on('request',r=>{if(!r.url().startsWith(origin+'/'))errors.push('Unexpected host')});
+  const fits=async()=>{
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  };
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(origin+base);
+  await find('a[href="'+home+'"]').first().click();
+  await find('[data-compose] input[name=title]').fill('A stop between floors');
+  await find('[name=body]').fill('\n'+draft().body);
+  await fits();
+  await find('[data-compose] button').click();
+  await find('.ms-decision button').waitFor();
+  const original=book.open(p,book.list(p)[0].id);
+  assert.equal(original.body[0],'\n');
+  assert.equal(await find('[data-body]').inputValue(),original.body);
+  await find('.ms-decision button').click();
+  await find('[data-adapt] button[type=submit]:enabled').waitFor();
+  await fits();
+  await ui.getByRole('button',{name:'Open Studio guide'}).click();
+  assert.match(await find('dialog.gb-tutor').innerText(),/Choose a passage/);
+  await ui.keyboard.press('Escape');
+  await find('[data-adapt] [data-next]').click();
+  assert.equal(await find('[data-excerpt]').innerText(),passage);
+  await find('[data-body]').selectText();
+  await find('[data-body]').evaluate(el=>el.setSelectionRange(el.value.lastIndexOf('The arrow'),el.value.length));
+  await ui.waitForFunction(()=>document.querySelector('[name=start]').value===String(document.querySelector('[data-body]').value.lastIndexOf('The arrow')));
+  for(const [field,value] of Object.entries(sketch)){
+    if(field==='film')await find('[name=film][value='+value+']').check();
+    else await find('[data-adapt] [name='+field+']').fill(value);
+  }
+  await find('[name=right]').fill(sketch.left);
+  await find('[data-adapt] button[type=submit]').click();
+  await find('[data-adapt] [role=status]').filter({hasText:/distinct choices/}).waitFor();
+  assert.equal(await find('[name=rightLater]').inputValue(),sketch.rightLater);
+  await find('[name=right]').fill(sketch.right);
+  await find('[data-adapt] button[type=submit]').click();
+  await find('[data-passage]').waitFor();
+  const originalURL=ui.url(),take=lab.open(p,lab.list(p)[0].id);
+  assert.equal(take.passage.start,original.body.lastIndexOf(passage));
+  await fits();
+  await find('[data-begin=film]').click();
+  for(let i=0;i<3;i++)await find('[data-next-beat]').click();
+  assert.equal(await find('[data-line]').innerText(),sketch.rightLater);
+  await find('[data-begin=play]').click();
+  await find('[data-skip]').click();
+  assert.equal(await find('[data-clue]').innerText(),sketch.clue);
+  await find('[data-choice=left]').click();
+  await find('[data-next-beat]').click();
+  assert.equal(await find('[data-line]').innerText(),sketch.leftLater);
+  await find('[data-passage] > a').first().click();
+  await ui.getByRole('link',{name:'Revise chapter'}).click();
+  await find('[name=body]').fill('A bell rings at the lost floor.');
+  await find('[data-compose] button').click();
+  await find('.ms-decision button').click();
+  await find('[data-adapt]').waitFor();
+  await ui.goto(originalURL);
+  await find('[data-changed]').waitFor();
+  assert.equal(await find('[data-edit]').count(),0);
+  await ui.getByRole('link',{name:'Choose a new passage'}).click();
+  await ui.setViewportSize({width:320,height:690});
+  await fits();
+  await find('[data-adapt] button[type=submit]').click();
+  await find('[data-passage]').waitFor();
+  const newTake=lab.open(p,lab.list(p)[0].id);
+  assert.equal(newTake.version,2);
+  assert.equal(newTake.passage.text,'A bell rings at the lost floor.');
+  assert.equal(newTake.scene.prose,passage);
+  assert.deepEqual(errors,[]);
+});

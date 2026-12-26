@@ -1,0 +1,136 @@
+import {chapterLimit} from './store.mjs';
+import {sceneFields} from '../story-lab/scene.mjs';
+
+function contents({items,base,chapter},e){
+  return `<div class="ms-contents">
+    ${items.length?`<details><summary>Chapters · ${items.length}</summary>
+      <ol>${items.map((row,i)=>`<li><a href="${base}/${row.id}"${chapter?.latest===row.id?' aria-current="page"':''}>
+        <span>${String(i+1).padStart(2,'0')}</span>${e(row.title)}</a></li>`).join('')}</ol>
+    </details>`:''}
+    ${chapter?`<details><summary>Versions · ${chapter.history.length}</summary>
+      <ol>${chapter.history.map(row=>`<li><a href="${base}/${row.id}"${row.id===chapter.id?' aria-current="page"':''}>
+        <span>v${row.version}</span>${e(row.title)}${chapter.accepted?.revision===row.id?' · Source':''}</a></li>`).join('')}</ol>
+    </details>`:''}
+    ${items.length?`<a href="${base}/new">New chapter</a>`:''}
+  </div>`;
+}
+
+function compose({base,chapter:c,next},e){
+  return `<form class="ms-write" method="post" action="${base}" data-compose>
+    <input type="hidden" name="id" value="${next}"><input type="hidden" name="parent" value="${c?.id||''}">
+    <p class="ms-kicker">Private draft · ${c?'Version '+(c.version+1):'New chapter'}</p>
+    <h1>${c?'Revise the chapter':'Write a chapter'}</h1>
+    <p>Write or paste your prose here. You choose which version the film and game can draw from.</p>
+    <label>Chapter title<input required name="title" maxlength="100" value="${e(c?.title||'')}" autocomplete="off"></label>
+    <label>Manuscript<textarea class="ms-text" required name="body" maxlength="${chapterLimit}" rows="13" spellcheck="true">
+${e(c?.body||'')}</textarea></label>
+    <div class="ms-line"><button type="submit" class="action">Save private draft</button>
+      ${c?`<a href="${base}/${c.id}">Cancel</a>`:''}<span data-count></span></div>
+    <p role="status"></p>
+  </form>`;
+}
+
+function decision({base,chapter:c,approval}){
+  const current=c.accepted?.revision===c.id;
+  const explain=c.accepted&&!current?`<p>Film and game use <a href="${base}/${c.accepted.revision}">version ${c.accepted.version}</a>.</p>`:'';
+  const action=current?'withdraw':'approve';
+  if(!current&&c.latest!==c.id)return explain;
+  const form=`<form class="ms-decision" method="post" action="${base}/${c.id}/decide">
+    <input type="hidden" name="id" value="${approval}"><input type="hidden" name="prior" value="${c.lastDecision||''}">
+    <input type="hidden" name="action" value="${action}">
+    ${current||c.accepted?'<p>Existing takes keep their original source. Review them again before further production.</p>':
+      '<p>Approve this version for private adaptations. You’ll choose the passage and the words the audience sees.</p>'}
+    <button type="submit" class="${current?'quiet':'action'}">${current?'Withdraw approval':'Approve v'+c.version+' for adaptations'}</button>
+    <p role="status"></p></form>`;
+  return current?`<details><summary>Change approval</summary>${form}</details>`:explain+form;
+}
+
+function screens(){
+  const field=(key,label,hint='')=>{
+    const max=sceneFields[key][1];
+    const attr=`required name="${key}" maxlength="${max}" placeholder="${hint}"`;
+    return `<label>${label}${max>135?`<textarea rows="2" ${attr}></textarea>`:`<input ${attr}>`}</label>`;
+  };
+  return `<section>
+    <h3>Direct the opening</h3>
+    <p>The audience sees the scene title, captions and choices. Your passage and character notes stay in Studio.</p>
+    ${field('title','Scene title')}
+    <div class="ms-pair">${field('actor','Whose scene is it?') }${field('want','What do they want? · Private')}</div>
+    ${field('opening','Opening caption','What can we see or hear?')}
+    ${field('clue','A clue that survives Skip','What must the player notice?')}
+    ${field('line','A line before the decision','What puts the choice under pressure?')}
+    </section>
+    <section><h3>Give the player two ways out</h3>
+    <p>Let each action change something now and something later. The film follows one path.</p>
+    <div class="ms-pair">${['left','right'].map((k,i)=>`<fieldset><legend>Path ${'AB'[i]}</legend>
+      ${field(k,'Action') }${field(k+'Reply','What happens now?') }${field(k+'Later','What changes later?')}
+      <label class="ms-radio"><input type="radio" name="film" value="${k}" required>Film path ${'AB'[i]}</label>
+    </fieldset>`).join('')}</div></section>
+    <p>Studio sets reading time and starts with text cards. You can change the staging, timing and story details in Story lab.</p>`;
+}
+function relink({prior,facts},e){
+  const current=facts.some(f=>prior.source?.id===f.id&&prior.source?.version===f.version);
+  return `<input type="hidden" name="parent" value="${prior.id}">
+    <h3>Compare with the previous source</h3>
+    <p class="ms-quote">${e(prior.passage.text)}</p>
+    ${prior.source?`<label>Story bible fact<select name="fact" required>
+      ${!current?'<option value="" disabled selected>Choose again after a source change</option>':''}
+      <option value="none">Continue without a fact</option>
+      ${facts.map(f=>`<option value="${f.id}.${f.version}"${current&&f.id===prior.source.id?' selected':''}>${e(f.title)} · v${f.version}</option>`).join('')}
+    </select></label>`:''}
+    <p>This creates a new take with the selected source. The existing scene text and choices carry over for you to review. Previous approvals stay on the original take.</p>`;
+}
+function adapt(view,e){
+  const {base,chapter:c,next,prior}=view;
+  return `<form class="ms-adapt" method="post" action="${base}/${c.id}/${prior?'relink':'adapt'}" data-adapt>
+    <input type="hidden" name="id" value="${next}"><input type="hidden" name="decision" value="${c.accepted.id}">
+    <input type="hidden" name="start"><input type="hidden" name="end">
+    <p class="ms-kicker">Source · v${c.version}</p>
+    <h2>${prior?'Update the source for '+e(prior.scene.title):'Adapt a passage'}</h2>
+    <p>Choose a paragraph or highlight up to 1,100 characters in the chapter.</p>
+    <div class="ms-line"><button type="button" class="quiet" data-previous>Previous</button>
+      <span data-index></span><button type="button" class="quiet" data-next>Next</button></div>
+    <p class="ms-quote" data-excerpt></p>
+    <p data-selected aria-live="polite"></p>
+    <noscript>Enable JavaScript to select a passage.</noscript>
+    ${prior?relink(view,e):screens()}
+    <button class="action" type="submit" disabled>${prior?'Save another take':'Watch and play this scene'}</button>
+    <p role="status"></p>
+  </form>`;
+}
+function read(view,e){
+  const {chapter:c,root,base,takes}=view;
+  const approved=c.accepted?.revision===c.id,latest=c.latest===c.id;
+  return `<div class="ms-desk">
+    <section class="ms-page">
+      <p class="ms-kicker">${approved?'Approved for adaptations':latest?'Private draft':'Earlier draft'} · v${c.version}</p>
+      <h1>${e(c.title)}</h1>
+      <div class="ms-line">
+        <a href="${base}/${latest?c.id+'/edit':c.latest}">${latest?'Revise chapter':'Open latest draft'}</a>
+        ${approved?'<a href="#adapt">Adapt a passage</a>':''}
+        ${takes.length?'<a href="#takes">Scenes · '+takes.length+'</a>':''}
+        <span data-count></span>
+      </div>
+      <label class="ms-reader">Chapter text<textarea class="ms-text" readonly rows="14" data-body>
+${e(c.body)}</textarea></label>
+    </section>
+    <div id="adapt">
+      ${!approved?`<h2>Film and game</h2>${decision(view)}`:''}
+      ${takes.length?`<details id="takes" open><summary>Scenes from v${c.version} · ${takes.length}</summary>
+        ${takes.map(t=>`<a href="${root}/story-lab/${t.id}">${e(t.title)} · Take ${t.version}${t.version<t.latest?' · Earlier':''}</a>`).join('')}
+      </details>`:''}
+      ${approved?adapt(view,e)+decision(view):''}
+    </div>
+  </div>`;
+}
+
+export function manuscriptContent(view,e){
+  const {root,project,edit}=view;
+  return `<div class="ms" data-manuscript>
+    <nav aria-label="Manuscript navigation"><a href="${root}">← ${e(project.title)}</a>
+      <a href="${root}/production">Production plan</a><a href="${root}/bible">Story bible</a><a href="${root}/story-lab">Story lab</a>
+    </nav>
+    <div class="ms-heading"><strong>Manuscript</strong>${contents(view,e)}</div>
+    ${edit?compose(view,e):read(view,e)}
+  </div><script type="module" src="/manuscript/client.mjs"></script>`;
+}

@@ -351,7 +351,7 @@ export function ideaRoom(project, idea, options) {
     ${current ? report(current) : invite(base, idea, options)}</section>`;
   const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project)}</section>`;
   return layout(idea.direction ? project.title : 'Explore an idea', `<div class="idea-room">
-    <nav aria-label="Idea navigation"><a href="/studio">← Studio</a><a href="${base}/production">Production plan</a><a href="${base}">Project</a>
+    <nav aria-label="Idea navigation"><a href="/studio">← Studio</a><a href="${base}/production">Production plan</a><a href="${base}/manuscript">Manuscript</a><a href="${base}">Project</a>
       ${current ? `<a href="${base}?team=${idea.direction || 'leads'}#project-team">Project conversation</a>` : ''}
       <a href="${base}/canvas">Canvas</a><a href="${base}/team">Team</a></nav>
     <h1>${idea.direction ? e(project.title) : 'Watch, play or both?'}</h1>

@@ -27,6 +27,7 @@ import { createMotionStudio,motionSchema } from './motion/store.mjs';
 import { shotReviewSchema } from './shot-review/store.mjs';
 import { auditions,auditionSchema } from './auditions/store.mjs';
 import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
+import { createManuscript,manuscriptSchema } from './manuscript/store.mjs';
 import { scoutFilms,scoutFilmSchema } from './scout/films.mjs';
 import { splatFilms,splatFilmSchema } from './splats/films.mjs';
 import { reconstructionSchema } from './reconstruction/store.mjs';
@@ -321,7 +322,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 158;
+export const studioSchemaVersion = 159;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -518,6 +519,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       // Older feedback readers would lose the origin of a locally written review.
       if (version <= 156) db.exec('PRAGMA user_version = 157;');
       if (version <= 157) db.exec(decisionReviewSchema);
+      if (version <= 158) db.exec(manuscriptSchema);
     });
   } catch (error) {
     db.close();
@@ -806,7 +808,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const streets=streetSets(db,write,project,insertRevision);
   const locations=scouts(db,write,project,library);
   const walks=captures(db,write,project);
-  const storyLab=createStoryLab(db,write,project,storyBible,storyboards,library);
+  const manuscript=createManuscript(db,write,project);
+  const storyLab=createStoryLab(db,write,project,storyBible,storyboards,library,manuscript);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
@@ -1162,6 +1165,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     gameDesign,
     storyBible,
     storyLab,
+    manuscript,
     motion:createMotionStudio(db,write,project,library,storyLab),
     storyEdits: createStoryEdits({db,write,missions,storyboards,webBuild,insertRevision}),
     projectDecisions,

@@ -31,6 +31,18 @@ export function stage(){
   </section>`;
 }
 
+function passageInfo(take,project,e){
+  const pin=take?.passage;
+  if(!pin)return '';
+  const base='/studio/projects/'+project.id+'/manuscript/';
+  const choose=pin.active&&take.latest===take.id?`<a href="${base}${pin.active}?take=${take.id}#adapt">Choose a new passage</a>`:'';
+  return `<div data-passage>
+    <a href="${base}${pin.revision}">${e(pin.title)} · Chapter v${pin.version}</a>
+    <details><summary>Original passage</summary><p class="sl-quote">${e(pin.text)}</p>
+    ${!pin.changed?choose:''}</details>
+    ${pin.changed?choose:''}</div>`;
+}
+
 function editor(view,e){
   const {take,base,project,sources,blank,next}=view;
   const source=take?.source||view.seed;
@@ -56,6 +68,7 @@ function editor(view,e){
     </select></label>
     <p class="sl-help">Available facts apply to the whole project in both film and play. <a href="/studio/projects/${project.id}/bible">Open Story bible</a></p>
     <p data-source-line class="sl-quote"${source?'':' hidden'}>${source?e(source.direction):''}</p>
+    ${passageInfo(take,project,e)}
     ${write('prose')}
     <details data-actor><summary>Character interview</summary>
       <p>Ask what they need and what they would leave unsaid. Keep the answers specific to this story.</p>
@@ -210,11 +223,12 @@ function takeInfo(view,e){
   return `<aside class="sl-info">
     <span class="sl-tag">${statuses[take.status]} · Take ${take.version}</span>
     ${source?`<p class="sl-quote">${e(source.direction)}</p><a href="/studio/projects/${project.id}/bible?v=${source.version}#fact-${source.id}">${e(source.title)} · Story bible v${source.version}</a>`:''}
+    ${passageInfo(take,project,e)}
     <p class="sl-prose">${e(scene.prose)}</p>
     <details><summary>Character and direction</summary>
       <dl>${Object.entries(sceneFields).filter(([k])=>!['title','prose'].includes(k)).map(([key,[label]])=>`<dt>${label}</dt><dd>${e(scene[key]||'—')}</dd>`).join('')}</dl>
     </details>
-    <div class="sl-actions">${take.latest===take.id?`<a class="action" data-edit href="${url}/edit">Revise this take</a>`:
+    <div class="sl-actions">${take.latest===take.id?(take.passage?.changed?'':`<a class="action" data-edit href="${url}/edit">Revise this take</a>`):
       `<a class="action" href="${base}/${take.latest}">Return to latest</a>`}
       <a href="#review">Author review</a>
       <a data-ask href="/studio/projects/${project.id}/canvas?studioWork=beat.${take.id}">Ask the scene team</a>
@@ -230,13 +244,14 @@ export function storyLabContent(view,e){
   const p='/studio/projects/'+project.id;
   const initial=blank?null:publicScene(take?.scene||sceneExample);
   return `<div class="sl" data-lab="${e(JSON.stringify(initial))}" data-facts="${e(JSON.stringify(edit?view.sources:[]))}">
-    <nav><a href="${p}">← ${e(project.title)}</a><a href="${p}/bible">Story bible</a><a href="${p}/auditions">Test two characters</a><a href="${p}/content/storyboards">Storyboards</a><a href="${p}/canvas">Canvas</a></nav>
+    <nav><a href="${p}">← ${e(project.title)}</a><a href="${p}/manuscript">Manuscript</a><a href="${p}/bible">Story bible</a><a href="${p}/auditions">Test two characters</a><a href="${p}/content/storyboards">Storyboards</a><a href="${p}/canvas">Canvas</a></nav>
     <div class="sl-between"><div><span class="sl-tag">Story lab · Private</span>
       <h1>${e(take?.scene.title||(blank?'Write a scene':sceneExample.title))}</h1></div>
       <nav><a href="${base}/new">New scene</a>${blank||take?`<a href="${base}">Try the example</a>`:''}
       ${items.length?'<a href="#scenes">Saved scenes</a>':''}</nav>
     </div>
-    ${take?.status==='source-changed'?'<p class="sl-issue" data-changed>The source fact changed. Check the author’s current direction before taking this further. The old rehearsal is preserved.</p>':''}
+    ${take?.passage?.changed?`<p class="sl-issue" data-changed>The chapter approval changed. ${take.passage.active?'Choose a passage from the approved version for a new take.':'Approve a chapter in Manuscript before making a new take.'} The old rehearsal is preserved.</p>`:
+      take?.status==='source-changed'?'<p class="sl-issue" data-changed>The source fact changed. Check the author’s current direction before taking this further. The old rehearsal is preserved.</p>':''}
     ${!take?`<p class="sl-intro">${blank?'Start with one moment. Choose a motive, a clue and two consequences.':'An original example. Watch the film, then play. Skip the opening and see which clue survives.'}</p>`:''}
     <div class="sl-layout">
       <div><div data-theater${blank||take?.checks.blocks.length?' hidden':''}>${stage()}</div>

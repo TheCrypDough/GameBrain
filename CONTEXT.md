@@ -596,9 +596,17 @@ A creator’s report of a test on one piece in one plan version. It names the se
 
 A private game exercise with two persistent boat positions and one server-controlled tide. Each saved version fixes the map, light, titles and turn limit. A voyage holds the ordered actions on that version. A helm gives a signed-in Studio window temporary control of one boat. The game can also become a separate solo browser revision with both boats controlled locally.
 
+### Manuscript
+
+Private chapters in a Studio project. Each chapter has an ordered history of drafts. The author can approve the latest version as an adaptation source or withdraw an approval. Saving a later draft leaves the approved version in place. A chapter approval concerns private adaptation only. It grants no publication, model or sharing permission.
+
+### Source passage
+
+The selected text in one approved chapter version, identified by the approval and an exact range. A scene can have different words from its source. A replacement approval holds further production from earlier takes, including when the same chapter version is approved again. Relinking makes a new proposal and preserves the old one.
+
 ### Story lab
 
-A private rehearsal of one beat as both a film and a player decision. A take is an immutable proposal containing prose, character answers, timing and two consequences. Its optional source is a specific current project fact for film and play in the Story bible. Each take has its own author review history. A new take, a request for changes or a superseded source stops new production from the prior approval. The author can approve a deliberate exception with a reason. Approval never changes a story fact.
+A private rehearsal of one beat as both a film and a player decision. A take is an immutable proposal containing prose, character answers, timing and two consequences. It can draw from a source passage, a specific current project fact for film and play in the Story bible, or both. Each take has its own author review history. A new take, a request for changes or a superseded source stops new production from the prior approval. The author can approve a deliberate exception with a reason. Approval never changes a story fact or chapter.
 
 The rehearsal carries the chosen world state into the later payoff. A mechanical check follows Film, both Play paths and both Skip paths. A change forecast lists downstream details that the writer may need to revisit. The writer judges the meaning. Staging makes one private storyboard from the reviewed film route. A portable rehearsal contains both routes.
 
