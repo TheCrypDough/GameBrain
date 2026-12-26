@@ -114,6 +114,10 @@ export function storyShots(scene,location){
     const {set}=location;
     const moves=['From mark 1','Control at mark '+set.control,'To mark '+set[film],'Hold mark '+set[film]];
     shots.forEach((s,i)=>{s.notes+=' · '+moves[i]});
+    if(set.event==='ferries'){
+      shots[1].notes+=' · Both boats on the dial.';
+      shots[2].notes+=film==='left'?' · The ferry returns.':' · The school boat returns.';
+    }
   }
   return shots;
 }

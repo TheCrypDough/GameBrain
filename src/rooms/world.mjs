@@ -191,7 +191,7 @@ function surveyCards(scene,cards){
   }
 }
 
-export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coast=false,highlight=null}={}){
+export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coast=false,highlight=null,action=null}={}){
   const renderer=new T.WebGLRenderer({canvas,antialias:quality==='full',preserveDrawingBuffer:true,alpha:false});
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(62,1,.04,2100);
   const profile=profiles[time]||profiles.afternoon;
@@ -206,11 +206,13 @@ export function world(canvas,plan,{cards=[],quality='full',time='afternoon',coas
   const lookup=build(scene,plan,quality,maps,highlight);
   if(cards.length)surveyCards(scene,cards);
   const sky=horizon(scene,profile,bounds,coast);
+  const animate=action?.(scene);
   lighting(scene,plan,bounds,profile,quality);
   ground(scene,bounds,coast,quality,maps);
   if(quality!=='blockout')contact(scene,plan);
   const triangles=[...lookup.keys()].reduce((sum,m)=>sum+m.geometry.index.count/3,2*cards.length);
-  function draw(pose,w,h){
+  function draw(pose,w,h,cue){
+    animate?.(cue);
     const {east,north,pitch,heading,height=1.63,fov=72}=pose;
     const width=Math.max(1,Math.round(w)),pixels=Math.max(1,Math.round(h));
     if(canvas.width!==width||canvas.height!==pixels)renderer.setSize(width,pixels,false);

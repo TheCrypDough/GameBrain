@@ -1,11 +1,13 @@
 import {world} from './world.mjs';
+import {tideAction} from './tide-action.mjs';
 import {movement} from './visit-input.mjs';
 import {planView} from './visit-plan.mjs';
 import {compile,walk} from './navigation.mjs';
 import {closestAction,distance,markAt,shotPaths} from './story-path.mjs';
 
 function renderSet(canvas,set,full){
-  const renderer=world(canvas,set.plan,{quality:full?'full':'light',time:set.light,coast:set.coast});
+  const renderer=world(canvas,set.plan,{quality:full?'full':'light',time:set.light,coast:set.coast,
+    action:set.coast&&set.event==='ferries'?tideAction:null});
   return {draw:renderer.draw,edge:renderer.edge};
 }
 
@@ -15,7 +17,7 @@ export function stageCamera(canvas,set){
   const view=renderSet(canvas,set,true);
   const paths=shotPaths(set);
   return {draw({scene,frame,branch}){
-    view.draw(markAt(paths,scene,frame,branch),1280,720);
+    view.draw(markAt(paths,scene,frame,branch),1280,720,{scene,frame,branch});
   }};
 }
 
@@ -46,7 +48,7 @@ export function stageWalk(canvas,set,root){
   function draw(){
     const size=canvas.getBoundingClientRect();
     const scale=Math.min(devicePixelRatio||1,1280/Math.max(size.width,1),900/Math.max(size.height,1));
-    view.draw(state.pose,Math.max(1,size.width*scale),Math.max(1,size.height*scale));
+    view.draw(state.pose,Math.max(1,size.width*scale),Math.max(1,size.height*scale),state.cue);
     if(!state.walking)return;
     const near=closestAction(set,state.pose);
     for(const {button,key} of choices){
@@ -109,11 +111,10 @@ export function stageWalk(canvas,set,root){
       canvas.setAttribute('aria-label',walking?'Walk with WASD, turn with Q or E, Enter chooses a nearby mark':'Rehearsal stage');
       if(walking)state.pose={...start};
     }
-    if(!walking){
-      // Respect reduced motion by cutting directly to the mark on each beat.
-      const at=!reduced?frame:branch?scene.handoff+scene.reaction:moment==='opening'?0:scene.handoff;
-      state.pose=markAt(paths,scene,at,branch);
-    }
+    // Cut both staging and action to their resting pose for reduced motion.
+    const at=!reduced?frame:branch?scene.handoff+scene.reaction:moment==='opening'?0:scene.handoff;
+    state.cue={scene,frame:at,branch};
+    if(!walking)state.pose=markAt(paths,scene,at,branch);
     draw();
   }};
 }

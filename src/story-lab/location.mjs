@@ -6,7 +6,7 @@ import {distance} from '../rooms/story-path.mjs';
 
 // The authenticated player, portable file and isolated renderer share these
 // installed modules. Project data never selects an import or script path.
-export const setModules=['story-path','story-stage','world','surface','geometry','mesh','shell','navigation',
+export const setModules=['story-path','story-stage','tide-action','tide-time','world','surface','geometry','mesh','shell','navigation',
   'furnish','visit-input','visit-plan'];
 
 export const locationSchema=`
@@ -61,8 +61,10 @@ function checkRoute({plan,control,left,right}){
 // Store only the exported shape and the directed marks. Never take a plan,
 // place name, tracing image, survey note or photo model from the form.
 export function directLocation(rooms,p,input){
-  const {source,light,...selection}=input;
+  const {source,light,event='none',...selection}=input;
   if(source==='none'&&Object.keys(input).length===1)return null;
+  if(event!=='none'&&(event!=='ferries'||source!=='tide'))
+    throw new StudioError('The boats belong to the Tide Room. Choose that set or turn off the action.');
   if(typeof source!=='string'||(source!=='tide'&&!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(source))||
       Object.keys(selection).some(k=>!['control','left','right'].includes(k)))
     throw new StudioError('Select a saved location and three camera marks.');
@@ -70,6 +72,7 @@ export function directLocation(rooms,p,input){
   const read=k=>markNumber(selection[k],plan.stops.length);
   const set={plan,control:read('control'),left:read('left'),right:read('right'),
     light:choice(light,{afternoon:1,sunset:1,blue:1},'light'),coast:source==='tide'};
+  if(event!=='none')set.event=event;
   checkRoute(set);
   return {source,revision,set};
 }

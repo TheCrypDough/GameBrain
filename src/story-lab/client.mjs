@@ -54,6 +54,8 @@ function setupCamera(form){
   const status=form.querySelector('[role=status]');
   const submit=form.querySelector('button');
   function marks(reset){
+    const effect=form.elements.event;
+    effect.closest('label').hidden=effect.disabled=source.value!=='tide';
     const count=Number(source.selectedOptions[0].dataset.marks);
     for(const field of [control,left,right])for(const option of field.options)
       option.disabled=Number(option.value)>count;
@@ -74,7 +76,7 @@ function setupCamera(form){
       return;
     }
     const body=new URLSearchParams(new FormData(form));
-    const fields=[...form.elements];
+    const fields=[...form.elements].filter(field=>!field.disabled);
     for(const field of fields)field.disabled=true;
     status.textContent='Checking camera and walking routes…';
     try{
