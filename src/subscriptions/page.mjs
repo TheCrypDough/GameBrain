@@ -11,8 +11,11 @@ export const clientName = provider => isSubscription(provider) ? providers[provi
 // This is a historical receipt. A later assignment tells us nothing about
 // who answered an earlier question.
 export function replyService(post,e) {
-  if (post.kind!=='handoff' || !post.reply_service) return '';
-  const {provider,model}=JSON.parse(post.reply_service);
+  return post.kind==='handoff'?confirmedService(post,e):'';
+}
+export function confirmedService({reply_service},e) {
+  if (!reply_service) return '';
+  const {provider,model}=JSON.parse(reply_service);
   const service=clientName(provider);
   return service && model ? `<small class="reply-service">Via ${e(service)} · <code>${e(model)}</code></small>` : '';
 }

@@ -20,6 +20,9 @@ export const confirmedPlanSql = `t.action='plan' AND r.state='completed' AND j.s
   AND j.input ->> '$.model'=t.input ->> '$.specialistModel.model'
   AND j.input ->> '$.digest'=t.input ->> '$.specialistModel.digest'`;
 
+export const confirmedReplyServiceSql=`CASE WHEN ${confirmedPlanSql} AND j.answer=r.answer
+  THEN json_object('provider',j.input ->> '$.provider','model',j.input ->> '$.model') END`;
+
 export const specialistConversationSchema = `
   CREATE TABLE specialist_message (
     id TEXT PRIMARY KEY,

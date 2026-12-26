@@ -285,7 +285,7 @@ async function studio(t,{backend,media='film',database=':memory:'}={}) {
   const runner=createProductionRunner({localText,openBot:{async listAgents(){return []}}});
   const worker=createMissionWorker({missions,runner,interval:0});
   const accessKey=randomUUID();
-  const server=createStudioServer({runner,store,accessKey}).listen(0,'127.0.0.1');
+  const server=createStudioServer({runner,store,accessKey,prototypeWorkspace:workspace}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{
     // Browser cleanup is registered later. A request still uploading when a
@@ -968,6 +968,222 @@ test('a confirmed model label follows a private reply only after sharing, throug
 });
 
 const modelFields=html=>Object.fromEntries(Array.from(html.matchAll(/name="(model-[a-z0-9-]+)" value="([0-9a-f]{32})"/gu),match=>[match[1],match[2]]));
+
+const openingRoles=['creative-director','game-systems-lead','cinematics-editorial-lead','marketing-audience-lead',
+  'producer-coordinator','project-lead','main-studio-agent'];
+async function firstMeeting(t,options){
+  const ctx=await studio(t,options);
+  const {store,conversations,save,get,send}=ctx;
+  const p=store.exploreIdea({requestId:randomUUID(),brief:'A book, film and game about an unlisted floor. A bell rings twice.'});
+  const base='/studio/projects/'+p,path=base+'/idea';
+  const assign=(role,kind)=>save(base+'/team/'+role+'/model',
+    {modelId:get(kind).id,stamp:conversations.routing(p).stamp,allow:'yes'});
+  const html=async()=>await (await send(path)).text();
+  const fields={intent:'team',scopeId:'',requestId:store.studioIdea(p).intro_id,mode:'mission',emphasis:'Keep the bell.'};
+  return {...ctx,p,base,path,assign,html,fields};
+}
+
+test('the first meeting rechecks a late service change and can recover a disconnected role without sending',async t=>{
+  const {base,p,runner,missions,assign,html,fields,path,send,save,questions,conversations}=await firstMeeting(t);
+  for(const role of openingRoles)await assign(role,'claude');
+  const submit={...fields,mode:'yolo',...modelFields(await html())};
+  const list=runner.listAgents;
+  runner.listAgents=async()=>{
+    runner.listAgents=list;
+    await assign('main-studio-agent','codex');
+    return list();
+  };
+  const race=await send(path,submit);
+  assert.equal(race.status,409);
+  assert.match(await race.text(),/Use updated choices/);
+  assert.equal(missions.scope(p),undefined);
+  const reviewed={...submit,...modelFields(await html())};
+  await save(base+'/team/creative-director/model',{modelId:'',stamp:conversations.routing(p).stamp});
+  const missing=await send(path,reviewed);
+  assert.equal(missing.status,409);
+  const offer=await missing.text();
+  assert.match(offer,/Choose a model for Creative Director/);
+  assert.match(offer,/Check models again/);
+  assert.match(offer,/Keep the bell\./);
+  assert.doesNotMatch(offer,/Use updated choices/);
+  await assign('creative-director','antigravity');
+  const reconnected=await send(path,{...fields,...modelFields(await html()),checkModels:'yes',mode:'yolo'});
+  assert.equal(reconnected.status,409);
+  assert.match(await reconnected.text(),/Use updated choices/);
+  assert.equal(missions.scope(p),undefined);
+  assert.equal(missions.list(p).length,0);
+  assert.equal(questions.length,0);
+});
+
+test('before choosing a format, six leads and a comparison use the explicitly reviewed accounts without a local model',async t=>{
+  const {store,p,missions,assign,html,fields,path,send,save,tick,state,questions}=await firstMeeting(t);
+  const providers=['codex','claude','antigravity','codex','antigravity','claude','codex'];
+  const before=await html();
+  assert.match(before,/Choose models/);
+  assert.match(before,/Creative Director/);
+  assert.doesNotMatch(before,/data-invite/);
+  for(const [i,role] of openingRoles.entries())await assign(role,providers[i]);
+  await assign('screenwriter','claude');
+  const page=await html();
+  assert.match(page,/Up to 7 subscription requests/);
+  assert.match(page,/Claude Code/);
+  assert.match(page,/Antigravity/);
+  assert.match(page,/ChatGPT/);
+  assert.doesNotMatch(page,/Allows local planning only|model-screenwriter|test@example/);
+  const receipt=modelFields(page);
+  assert.deepEqual(Object.keys(receipt).sort(),openingRoles.map(id=>'model-'+id).sort());
+  assert.equal((await send(path,fields)).status,409);
+  assert.equal(missions.scope(p),undefined);
+  await assign('project-lead','antigravity');
+  assert.equal((await send(path,{...fields,...receipt})).status,409);
+  assert.equal(missions.scope(p),undefined);
+  assert.equal(missions.list(p).length,0);
+  providers[5]='antigravity';
+  const valid={...fields,...modelFields(await html())};
+  assert.equal(await save(path,valid),path);
+  assert.equal(await save(path,valid),path);
+  const id=store.studioIdea(p).intro_mission,read=()=>missions.details(p,id),draft=read();
+  assert.equal(draft.state,'draft');
+  assert.equal(questions.length,0);
+  assert.deepEqual(draft.tasks.map(row=>JSON.parse(row.input).specialistModel.provider),providers);
+  await assign('creative-director','antigravity');
+  const reviewed=await html();
+  assert.match(reviewed,/Creative Director · ChatGPT/);
+  assert.doesNotMatch(reviewed,/Local planning only/);
+  assert.equal(await save(path,{intent:'approve',missionId:id,reviewed:draft.reviewKey}),path+'#idea-discussion');
+  const input=JSON.parse(draft.tasks.at(-1).input);
+  const tasks=[{assignment:input.leadReview.assignments[0].number,action:'plan',instructions:'Check the sound cue.'}];
+  const discussion=['Hold on the empty doorway.','Let the player ring twice.','Cut before the second bell.',
+    'Show the unanswered question.','Use one room for both.','Compare the silence with the bell.'];
+  const proposal={recommendation:1,rationale:'We can hear the difference in a single cut.',options:[
+    {title:'Film in silence',goal:'Cut to the stairwell.',tradeoff:'The floor stays hidden.',tasks},
+    {title:'Game in the lift',goal:'Ring the bell.',tradeoff:'Players may wait.',tasks}
+  ]};
+  for(const reply of [...discussion,json(proposal)]){state.reply=reply;await tick()}
+  const finished=read();
+  assert.equal(finished.complete,true,JSON.stringify(finished.tasks.map(row=>[row.run_state,row.last_error])));
+  assert.deepEqual(questions.map(q=>q.kind),providers);
+  assert.ok(questions.every(q=>q.packet.includes('unlisted floor')));
+  assert.ok(discussion.every(line=>questions.at(-1).packet.includes(line)));
+  assert.equal(missions.list(p).length,1);
+  assert.equal(store.studioIdea(p).direction,null);
+  const completed=await html();
+  assert.ok(completed.includes('Cut to the stairwell.'));
+  assert.match(completed,/Creative Director<.*?Via ChatGPT · Codex/u);
+  assert.match(completed,/Main Studio Agent · Recommendation.*?Via ChatGPT · Codex/su);
+  assert.doesNotMatch(completed,/Creative Director<[^>]+>[^<]*<small[^>]+>Via Google/);
+  assert.equal((completed.match(/class="reply-service"/gu)||[]).length,7);
+  assert.doesNotMatch(completed,/temporary-codex|test@example/);
+});
+
+for(const [direction,lead,roles] of [
+  ['game','game-systems-lead',['gameplay-designer','playability-specialist']],
+  ['film','cinematics-editorial-lead',['film-director','editor','sound-effects-designer']],
+  ['interactive','cinematics-editorial-lead',['film-director','gameplay-designer','playability-specialist']],
+  ['content','marketing-audience-lead',['audience-researcher','positioning-strategist']]
+])test('the first meeting for '+direction+' can compare two text plans on named clients and review a separate assignment',async t=>{
+  const {store,p,base,missions,assign,html,fields,path,send,save,tick,state,questions}=await firstMeeting(t);
+  store.chooseIdea(p,{briefId:store.studioIdea(p).brief_id,direction,title:'The lift',description:'A new floor.',creator:'Studio'});
+  const members=[lead,...roles,'main-studio-agent'];
+  for(const [i,role] of members.entries())await assign(role,['claude','codex','antigravity'][i%3]);
+  const page=await html(),requestId=store.studioIdea(p).plan_id;
+  assert.match(page,/Compare two text plans/);
+  const data={...fields,requestId,mode:'yolo',...modelFields(page)};
+  assert.equal((await send(path,data)).status,409);
+  assert.equal(missions.scope(p),undefined);
+  await save(path,{...data,comparison:'text'});
+  const id=store.studioIdea(p).plan_mission,read=()=>missions.details(p,id);
+  const draft=read();
+  assert.equal(draft.tasks.length,members.length);
+  const leadWork=JSON.parse(draft.tasks.at(-1).input);
+  const picked=leadWork.leadReview.assignments.find(a=>a.roleId===roles[0]);
+  const tasks=[{assignment:picked.number,action:'plan',instructions:'Test how long the audience will wait.'}];
+  const discussion=[json(Object.fromEntries(roles.map(role=>[role,'Plan one cue for '+role+'.']))),
+    ...roles.map((_,i)=>'Hold on the door for '+(i+1)+' seconds.'),
+    json({recommendation:2,rationale:'The extra beat leaves more time.',options:[
+      {title:'Ring once',goal:'Cue the door.',tradeoff:'May be too early.',tasks},
+      {title:'Ring twice',goal:'Cue the silence.',tradeoff:'Adds a beat.',tasks}
+    ]})];
+  for(const reply of discussion){state.reply=reply;await tick()}
+  const complete=read();
+  assert.equal(complete.complete,true,JSON.stringify(complete.tasks.map(row=>[row.run_state,row.last_error])));
+  assert.equal(questions.length,members.length);
+  assert.ok(questions[1].packet.includes('Plan one cue for '+roles[0]));
+  assert.ok(questions[2].packet.includes('Hold on the door for 1 seconds.'));
+  const step=complete.tasks.at(-1);
+  const url=base+'/missions/'+id+'/tasks/'+step.id+'/proposal';
+  await save(url,{option:'1',fromIdea:direction});
+  const [plan]=store.ideaPlans(p);
+  assert.equal(plan.state,'draft');
+  assert.equal(plan.textOnly,true);
+  assert.equal(questions.length,members.length);
+  const latest=await html();
+  assert.doesNotMatch(latest,/fromPlan=|Rehearse without footage/);
+  assert.match(latest,/Text plan/);
+  assert.match(latest,/Up to 1 subscription request/);
+  const followUp=base+'/missions/'+plan.id;
+  const assignment=missions.details(p,plan.id);
+  assert.equal(assignment.tasks.length,1);
+  await save(followUp+'/authorize',{mode:'yolo',reviewed:assignment.reviewKey});
+  state.reply='Test whether the second cue gives a clearer signal.';
+  await tick();
+  assert.equal(missions.details(p,plan.id).complete,true);
+  assert.equal(questions.length,members.length+1);
+  assert.equal(questions.at(-1).kind,'codex');
+  const outcome=await html();
+  assert.match(outcome,/second cue gives/);
+  assert.match(outcome,/second cue gives[\s\S]*Via ChatGPT · Codex/u);
+  assert.doesNotMatch(outcome,/fromPlan=|Rehearse without footage|Prepare this game build/);
+});
+
+test('first meeting on a phone keeps the private pitch and format through two changes of destination before YOLO',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {store,p,assign,path,origin,cookie,missions,questions}=await firstMeeting(t);
+  const {chromium}=await import('playwright-core');
+  for(const role of openingRoles)await assign(role,'claude');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  ui.setDefaultTimeout(7000);
+  await ui.context().addCookies([{name:cookie.split('=')[0],value:cookie.split('=')[1],url:origin}]);
+  const el=s=>ui.locator(s),errors=[];
+  ui.on('pageerror',err=>errors.push(err.message));
+  await ui.goto(origin+path);
+  await el('[name=title]').fill('The lost floor');
+  await el('[name=direction][value=film]').check();
+  await el('[data-invite] > summary').tap();
+  await el('[name=emphasis]').fill('Do not show the lift doors.');
+  await el('[name=mode]').selectOption('yolo');
+  const submit=el('[data-invite] form button'),check=el('[data-invite] [role=alert] input[type=checkbox]');
+  for(const [role,client] of [['main-studio-agent','codex'],['creative-director','antigravity']]){
+    await assign(role,client);
+    const reply=ui.waitForResponse(r=>r.url().split('#')[0]===origin+path&&r.request().method()==='POST');
+    await submit.tap();
+    assert.equal((await reply).status(),409);
+    await el('[data-invite] [role=alert]').filter({hasText:client==='codex'?'ChatGPT':'Antigravity'}).waitFor();
+    assert.equal(await check.isChecked(),false);
+    assert.equal(await el('[name=emphasis]').inputValue(),'Do not show the lift doors.');
+    assert.equal(await el('[name=title]').inputValue(),'The lost floor');
+    assert.equal(await el('[name=direction][value=film]').isChecked(),true);
+    assert.equal(await el('[name=mode]').inputValue(),'yolo');
+    assert.equal(missions.scope(p),undefined);
+    assert.equal(questions.length,0);
+    await check.check();
+    assert.equal(missions.scope(p),undefined);
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  }
+  await submit.tap();
+  await el('[data-meeting] [data-control] button').waitFor();
+  const id=store.studioIdea(p).intro_mission;
+  assert.equal(missions.details(p,id).state,'ready');
+  assert.equal(missions.scope(p).mode,'yolo');
+  await el('[data-meeting] [data-control] button').tap();
+  await ui.getByRole('button',{name:'Resume team'}).waitFor();
+  assert.equal(missions.details(p,id).state,'paused');
+  assert.equal(missions.list(p).length,1);
+  assert.equal(questions.length,0);
+  assert.deepEqual(errors,[]);
+});
 
 test('another device can change a specialist without rerouting or duplicating a pending question',async t=>{
   const {base,writer,director,choose,send,save,scopeId,one,two,missions,questions,origin,cookie,get,tick}=await studio(t);
