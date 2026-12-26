@@ -1,5 +1,5 @@
 import {sceneFields,storyChecks} from '../story-lab/scene.mjs';
-import {paperScene} from '../story-lab/sketch.mjs';
+import {adaptationScene} from '../story-lab/sketch.mjs';
 
 export const sceneCrew=Object.freeze([
   {id:'screenwriter',job:'Find the viewpoint, the immediate want and the two possible outcomes.',
@@ -59,10 +59,7 @@ export function contribution(id,raw,kept){
 export function proposal(notes,passage,kept){
   if(notes.length!==sceneCrew.length)throw invalid();
   const {reason,check,...fields}=Object.assign({},...notes,kept);
-  const scene=paperScene(fields,passage);
-  scene.reminder=fields.reminder;
-  scene.leftValue=fields.leftValue;
-  scene.rightValue=fields.rightValue;
+  const scene=adaptationScene(fields,passage);
   const checks=storyChecks(scene);
   if(checks.blocks.length)throw invalid();
   return {fields,reason,check,warnings:checks.warnings};

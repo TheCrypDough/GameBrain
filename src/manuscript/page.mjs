@@ -2,6 +2,7 @@ import {chapterLimit} from './store.mjs';
 import {sceneFields} from '../story-lab/scene.mjs';
 import {readingPage} from './reading-page.mjs';
 import {crewPanel} from './crew-page.mjs';
+import {stage} from '../story-lab/page.mjs';
 
 function contents({items,base,chapter},e){
   return `<div class="ms-contents">
@@ -111,9 +112,36 @@ function adapt(view,e){
     <p data-selected aria-live="polite"></p>
     <noscript>Enable JavaScript to select a passage.</noscript>
     ${prior?relink(view,e):crewPanel(view,e)+screens()}
-    <button class="action" type="submit" disabled>${prior?'Save another take':'Watch and play this scene'}</button>
+    <div class="ms-line">
+      ${prior?'':'<button type="button" class="quiet" data-preview-mine disabled>Preview my scene</button>'}
+      <button class="action" type="submit" disabled>${prior?'Save another take':'Watch and play this scene'}</button>
+    </div>
     <p role="status"></p>
   </form>`;
+}
+
+function rehearsal(){
+  return `<dialog class="ms-preview sl" data-preview aria-labelledby="preview-scene">
+    <header><div><small>Private rehearsal · Unsaved</small>
+      <h2 id="preview-scene" dir="auto">Scene preview</h2></div>
+      <button type="button" class="quiet" data-dismiss autofocus>Close</button>
+    </header>
+    <p data-preview-status role="status"></p>
+    <div data-preview-ready hidden>
+      <div data-versions hidden>
+        <div role="group" aria-label="Compare versions">
+          <button type="button" data-version="crew">Crew proposal</button>
+          <button type="button" data-version="mine">With my lines</button>
+        </div>
+        <p data-what-changed></p>
+      </div>
+      ${stage()}
+      <footer>
+        <div><strong data-credit></strong><p data-lesson></p></div>
+        <button type="button" class="quiet" data-find-cue>Edit this cue</button>
+      </footer>
+    </div>
+  </dialog>`;
 }
 function read(view,e){
   const {chapter:c,root,base,takes}=view;
@@ -152,5 +180,5 @@ export function manuscriptContent(view,e){
     ${view.rule?`<details class="ms-reference" data-plan-rule><summary>${e(view.rule.title)}</summary>
       <p class="prose">${e(view.rule.body)}</p><p>This stays outside your chapter. <a href="${root}/production">Review the plan</a></p></details>`:''}
     ${edit?compose(view,e):read(view,e)}
-  </div><script type="module" src="/manuscript/client.mjs"></script>`;
+  </div>${view.offer?rehearsal():''}<script type="module" src="/manuscript/client.mjs"></script>`;
 }

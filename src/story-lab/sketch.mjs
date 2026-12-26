@@ -18,6 +18,14 @@ export function paperScene(input,prose){
   return scene;
 }
 
+// Use exactly the same timing, Skip recovery and route state during a
+// manuscript rehearsal and on the later, explicit save.
+export function adaptationScene(input,prose){
+  const scene=paperScene(input,prose);
+  for(const key of ['reminder','leftValue','rightValue'])if(input[key]?.trim())scene[key]=input[key].trim();
+  return scene;
+}
+
 // Six visible cues make a first pass. No project, brief or conversation
 // object is accepted here. The same calculation runs before and after POST.
 export const firstLines=Object.freeze({

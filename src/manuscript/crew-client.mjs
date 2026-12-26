@@ -1,4 +1,4 @@
-export function scenePanel(form,selectPassage,onChange,setFilling){
+export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   const panel=form.querySelector('[data-crew]');
   if(!panel)return;
   const el=tag=>form.querySelector('[data-crew-'+tag+']');
@@ -21,6 +21,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling){
     restore.hidden=!changed||review.stale;
     button.disabled=pending||changed&&review.action!=='pause';
     use.disabled=pending||changed;
+    el('preview').disabled=use.disabled;
     el('again').disabled=pending;
     el('retry').disabled=pending;
     el('undo').hidden=!undo;
@@ -62,15 +63,17 @@ export function scenePanel(form,selectPassage,onChange,setFilling){
       el('source').scrollIntoView({block:'center'});
     }
   });
-  function apply(){
-    if(!match()||pending||!review.proposal)return;
-    const changes=[];
+  function suggestions(){
     const suggested={...review.proposal.fields};
     if(review.kept&&el('literal').checked){
       suggested.leftLater=review.kept.leftValue;
       suggested.rightLater=review.kept.rightValue;
     }
-    for(const [key,text] of Object.entries(suggested)){
+    return suggested;
+  }
+  function apply(lines=suggestions()){
+    const changes=[];
+    for(const [key,text] of Object.entries(lines)){
       const field=form.elements.namedItem(key);
       if(!field||field.value.trim())continue;
       changes.push([key,field.value]);
@@ -82,27 +85,45 @@ export function scenePanel(form,selectPassage,onChange,setFilling){
     }else{
       undo=changes;
       onChange();
-      tell('Filled '+undo.length+' empty fields. Edit the suggestions below before saving. Your existing words are unchanged.');
+      tell((undo.length===1?'Filled one empty field.':'Filled '+undo.length+' empty fields.')+
+        ' Review the wording before saving. Your existing words are unchanged.');
     }
     sync();
   }
-  use.onclick=async()=>{
-    if(pending||form.closest('[aria-busy="true"]'))return;
+  async function verified(next){
+    if(pending||!match()||form.closest('[aria-busy="true"]'))return;
     const last=review;
     setFilling(true);
+    tell('Checking the passage and crew…');
     try{
       const refreshed=await load(active);
-      if(!refreshed?.proposal||last.id!==active||form.closest('[aria-busy="true"]'))return;
+      if(!refreshed?.proposal||last.id!==active||!match()||form.closest('[aria-busy="true"]'))return;
       if(last.reviewed!==refreshed.reviewed||JSON.stringify(last.proposal)!==JSON.stringify(refreshed.proposal)){
         tell('The reading changed. Check both paths again before filling.');
         return;
       }
-      apply();
+      next();
     }finally{
       setFilling(false);
       sync();
     }
-  };
+  }
+  use.onclick=()=>verified(apply);
+  async function useLine(key,text){
+    let focus=note;
+    await verified(()=>{
+      const field=form.elements.namedItem(key);
+      if(!field||suggestions()[key]!==text)return;
+      if(!field.value.trim())apply({[key]:text});
+      else tell('Your entry is still in place.');
+      focus=field;
+    });
+    focus.focus();
+  }
+  el('preview').onclick=()=>verified(()=>screen(el('preview'),{
+    proposed:review.proposal.fields,fill:suggestions(),kept:review.kept,literal:el('literal').checked,
+    replies:review.replies.map(r=>r.name),useLine
+  }));
   el('undo').onclick=()=>{
     for(const [key,text] of undo??[]){
       const field=form.elements.namedItem(key);
@@ -172,6 +193,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling){
     el('ruling').hidden=!proposal;
     el('ending').hidden=!data.kept;
     use.hidden=!proposal;
+    el('preview').hidden=!proposal;
     button.hidden=!action;
     if(action)button.textContent=actions[action];
     el('count').textContent=stale?'Earlier discussion':replies.filter(r=>r.body).length+' of '+replies.length+' replies';

@@ -1,15 +1,14 @@
 import {begin,tick,skip,choose,readScene,fps,endFrame} from './rehearsal.mjs';
-import {signalRoom} from './room.mjs';
 import {createScore} from './sound.mjs';
 
-export function player(root,makeSet){
+export function player(root,makeSet,{signalRoom,onCue}={}){
   const find=s=>root.querySelector(s);
   const select=[...root.querySelectorAll('[data-choice]')];
   const labels={opening:'Opening',reveal:'The clue',choice:'Your move',reaction:'After the choice',payoff:'Later'};
   const status=find('[data-live-status]'),pause=find('[data-pause]'),next=find('[data-next-beat]');
   const pass=find('[data-skip]'),pic=find('[data-stage-picture]'),box=pic.parentElement;
   const sound=createScore(find('[data-sound]'));
-  let stage,p,state,last='',mode='',running=false,timer=0,started=0,offset=0;
+  let stage,p,state,last='',mode='',running=false,timer=0,started=0,offset=0,reported;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const display=(el,text)=>{if(el.textContent!==text)el.textContent=text};
   function paint(){
@@ -49,6 +48,10 @@ export function player(root,makeSet){
     const visual=state.frame<endFrame(p)?state.frame:endFrame(p)-1;
     stage?.draw({frame:visual,scene:p,view:shown.stage,branch:state.branch,reduced});
     box.dataset.beat=shown.stage;
+    if(onCue&&reported!==shown.stage){
+      reported=shown.stage;
+      onCue({stage:shown.stage,mode,branch:state.branch,skipped:state.skipped});
+    }
   }
   function loop(now){
     if(!running)return;
@@ -71,6 +74,7 @@ export function player(root,makeSet){
     paint();
   }
   function start(nextMode){
+    reported=undefined;
     if(p.set&&root.getBoundingClientRect().bottom>innerHeight)root.scrollIntoView({block:'start'});
     mode=nextMode;
     state=begin(p,nextMode);
@@ -102,12 +106,13 @@ export function player(root,makeSet){
   return {
     setup(scene,pose=null){
       sound.hush();
+      reported=undefined;
       p=scene;mode=pose?.mode||'';state=pose||begin(p,'film');
       last=pose?readScene(p,state).stage:'';
       select.forEach(button=>button.textContent=p[button.dataset.choice]);
       for(const button of root.querySelectorAll('[data-begin]'))button.setAttribute('aria-pressed',String(button.dataset.begin===mode));
       if(!stage&&p.set)stage=makeSet(pic,p.set,root);
-      if(!stage&&p.style==='door')try{stage=signalRoom(pic)}catch{stage=null}
+      if(!stage&&p.style==='door'&&signalRoom)try{stage=signalRoom(pic)}catch{stage=null}
       pic.hidden=(!p.set&&p.style!=='door')||!stage;
       box.classList.toggle('sl-cards',pic.hidden);
       hold();

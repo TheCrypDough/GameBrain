@@ -352,7 +352,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/sketch.mjs','story-lab/moment-client.mjs','story-lab/moment-desk.mjs',
   'story-lab/draft-file.mjs','story-lab/compare.mjs','story-lab/movie-client.mjs',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
-  'manuscript/client.mjs','manuscript/reading-client.mjs','manuscript/crew-client.mjs',
+  'manuscript/client.mjs','manuscript/reading-client.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',
   'director/client.mjs',
   ...['client','align','map','renderer','radiance','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
