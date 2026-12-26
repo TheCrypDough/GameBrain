@@ -6,7 +6,7 @@ import {chapterLimit} from './store.mjs';
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|relink))?)?$`);
 const fields=['title','actor','want','opening','clue','line','left','leftReply','leftLater','right','rightReply','rightLater','film'];
-const range=['id','decision','start','end'];
+const passageFormFields=['id','decision','start','end'];
 function offset(raw){
   if(!/^(?:0|[1-9]\d{0,4})$/u.test(raw))throw new StudioError('Select a passage in this chapter.');
   return Number(raw);
@@ -64,7 +64,7 @@ export async function serveManuscript([,p,blank,revision,op],tools){
   }
   if(op!=='adapt'&&op!=='relink')throw new StudioError('Method not allowed.',405);
   const relink=op==='relink';
-  const input=await formData(request,28000,[...range,...(relink?['parent']:fields)],relink?['fact']:[]);
+  const input=await formData(request,28000,[...passageFormFields,...(relink?['parent']:fields)],relink?['fact']:[]);
   check();
   const pin={decision:input.decision,start:offset(input.start),end:offset(input.end)};
   const source=book.passage(p,pin);

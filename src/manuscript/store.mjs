@@ -25,7 +25,7 @@ export const manuscriptSchema=`
 `;
 const now=()=>new Date().toISOString();
 const stale=()=>{throw new StudioError('The chapter or its approval changed. Reopen it before continuing.',409)};
-function key(value){
+function requireUuid(value){
   if(typeof value!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value))
     throw new StudioError('Choose a saved chapter or reopen the form.');
   return value;
@@ -40,9 +40,9 @@ function clean(value,size,label){
     throw new StudioError(label+' needs 1–'+size+' characters of plain text.');
   return s;
 }
-const entry='SELECT * FROM chapter_version WHERE project_id=? AND id=?';
-const summary=`SELECT v.id,v.title,v.version,v.created FROM chapter_version v WHERE v.project_id=? AND v.chapter=? ORDER BY v.version DESC`;
-const last=`SELECT d.id,d.revision,d.action,v.version FROM chapter_decision d JOIN chapter_version v ON v.id=d.revision
+const chapterRevisionSql='SELECT * FROM chapter_version WHERE project_id=? AND id=?';
+const chapterHistorySql=`SELECT v.id,v.title,v.version,v.created FROM chapter_version v WHERE v.project_id=? AND v.chapter=? ORDER BY v.version DESC`;
+const latestChapterDecisionSql=`SELECT d.id,d.revision,d.action,v.version FROM chapter_decision d JOIN chapter_version v ON v.id=d.revision
   WHERE d.chapter=? ORDER BY d.rowid DESC LIMIT 1`;
 export function createManuscript(db,write,project){
   function list(p){
@@ -53,16 +53,16 @@ export function createManuscript(db,write,project){
       WHERE first.project_id=? AND first.version=1 ORDER BY first.rowid`).all(p);
   }
   function open(p,id){
-    const row=db.prepare(entry).get(p,key(id));
+    const row=db.prepare(chapterRevisionSql).get(p,requireUuid(id));
     if(!row)throw new StudioError('Choose a chapter from this project.',404);
-    const history=db.prepare(summary).all(p,row.chapter);
-    const decision=db.prepare(last).get(row.chapter);
+    const history=db.prepare(chapterHistorySql).all(p,row.chapter);
+    const decision=db.prepare(latestChapterDecisionSql).get(row.chapter);
     const accepted=decision?.action==='approve'?{id:decision.id,revision:decision.revision,version:decision.version}:null;
     return {...row,history,latest:history[0].id,lastDecision:decision?.id??null,accepted};
   }
   function save(p,input){
     shape(input,['id','title','parent','body']);
-    const id=key(input.id),parent=input.parent===null?null:key(input.parent);
+    const id=requireUuid(input.id),parent=input.parent===null?null:requireUuid(input.parent);
     const title=clean(input.title,100,'Chapter title').trim();
     if(title.includes('\n'))throw new StudioError('Keep the chapter title on one line.');
     const body=clean(input.body,chapterLimit,'Chapter');
@@ -82,7 +82,7 @@ export function createManuscript(db,write,project){
   }
   function decide(p,input){
     shape(input,['id','revision','action','prior']);
-    const id=key(input.id),revision=key(input.revision),prior=input.prior===null?null:key(input.prior);
+    const id=requireUuid(input.id),revision=requireUuid(input.revision),prior=input.prior===null?null:requireUuid(input.prior);
     const action=choice(input.action,{approve:true,withdraw:true},'chapter decision');
     return write(()=>{
       const chapter=open(p,revision);
@@ -103,12 +103,12 @@ export function createManuscript(db,write,project){
     shape(pin,['decision','start','end']);
     const {decision,start,end}=pin;
     const row=db.prepare(`SELECT v.id,v.version,v.chapter,v.title,v.body FROM chapter_decision d
-      JOIN chapter_version v ON v.id=d.revision WHERE d.id=? AND v.project_id=? AND d.action='approve'`).get(key(decision),p);
+      JOIN chapter_version v ON v.id=d.revision WHERE d.id=? AND v.project_id=? AND d.action='approve'`).get(requireUuid(decision),p);
     if(!row)throw new StudioError('Choose a chapter approved for this project.',404);
     if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end>row.body.length||end<=start||end-start>1100)
       throw new StudioError('Select 1–1100 characters from the approved version.');
     const text=clean(row.body.slice(start,end),1100,'Passage');
-    const active=db.prepare(last).get(row.chapter);
+    const active=db.prepare(latestChapterDecisionSql).get(row.chapter);
     return {decision,start,end,text,title:row.title,revision:row.id,version:row.version,chapter:row.chapter,
       active:active?.action==='approve'?active.revision:null,changed:active?.id!==decision};
   }
