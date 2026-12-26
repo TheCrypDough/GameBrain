@@ -78,7 +78,7 @@ import { completedCheckIn, createReleaseGuide } from './release-guide.mjs';
 import { mappedAndroidRevision } from './godot-android-receipt.mjs';
 import { leadReviewSchema } from './lead-review.mjs';
 import { automaticCouncilSchema, reviewCouncilSchema } from './review-council.mjs';
-import { confirmedPlanSql, specialistConversationSchema, specialistGuideSchema, specialistModelSchema } from './specialist-conversations.mjs';
+import { confirmedReplyServiceSql, specialistConversationSchema, specialistGuideSchema, specialistModelSchema } from './specialist-conversations.mjs';
 import { createWorkbenchStore, feedbackDetailSchema, findingLimits, workbenchBrowserSchema, workbenchDesktopSchema, workbenchSchema } from './workbench-store.mjs';
 import { createEditorTestStore } from './editor-test-store.mjs';
 import { listDesktopStartupChecks } from './desktop-startup.mjs';
@@ -1033,7 +1033,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   }
 
   function plansForMeeting(projectId, { direction, briefId, meetingId, openings = false }) {
-    const plans = db.prepare(`SELECT m.id, m.title, m.state, t.specialist, r.state AS delivery
+    const plans = db.prepare(`SELECT m.id, m.title, m.state, t.specialist, r.state AS delivery,
+      lead.input ->> '$.canvasTeamReview.ideaTextPlan' AS comparison
       FROM mission_task lead JOIN mission_proposal_draft d ON d.source_task_id = lead.id
       JOIN mission m ON m.id = d.mission_id JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
       LEFT JOIN mission_run r ON r.task_id = t.id
@@ -1043,6 +1044,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       plans.unshift(...playableFilms.choices.list(projectId).map(item => ({ ...item, creatorChoice: true })));
     }
     for (const plan of plans) {
+      const textOnly=plan.comparison===1;
+      delete plan.comparison;
+      if(textOnly){plan.textOnly=true;continue}
       if (direction === 'interactive') plan.film = playableFilms.progress(projectId, plan.id);
       if (plan.delivery !== 'completed') continue;
       if (direction === 'game') {
@@ -1591,8 +1595,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           json_extract(t.input, '$.canvasTeamReview.comparisonId'), coalesce(j.result ->> '$.rehearsalLead', j.result ->> '$.kitLead'),
           CASE WHEN t.input ->> '$.specialistWork.suggestCrew' = 1 AND j.status = 'completed' AND j.answer = r.answer
             THEN j.result -> '$.crewSuggestion' END,
-          CASE WHEN ${confirmedPlanSql} AND j.answer=r.answer
-            THEN json_object('provider',j.input ->> '$.provider','model',j.input ->> '$.model') END
+          ${confirmedReplyServiceSql}
         FROM mission m JOIN mission_task t ON t.mission_id = m.id JOIN mission_run r ON r.task_id = t.id
         LEFT JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.provider = 'ollama'
         LEFT JOIN specialist_message c ON c.mission_id = m.id

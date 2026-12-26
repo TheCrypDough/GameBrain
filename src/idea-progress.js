@@ -1,7 +1,8 @@
 const invite = document.querySelector('[data-invite]');
 if (invite && matchMedia('(min-width: 761px)').matches) invite.open = true;
-const mode = invite?.querySelector('[name=mode]');
-if (mode) {
+function labelMode(){
+  const mode = invite?.querySelector('[name=mode]');
+  if(!mode||mode.form.elements.checkModels)return;
   const label = () => {
     mode.form.querySelector('button').textContent = mode.value === 'yolo'
       ? 'Allow planning and run now' : 'Allow planning and draft discussion';
@@ -9,6 +10,7 @@ if (mode) {
   mode.addEventListener('change', label);
   label();
 }
+labelMode();
 
 // A suggestion stays editable. Moving it into the note never sends a request.
 function offerSuggestions() {
@@ -57,9 +59,28 @@ if (invite && document.querySelector('.idea-format')) {
     submit.disabled = true;
     try {
       const response = await fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)) });
-      if (!response.ok || new URL(response.url).pathname !== location.pathname) throw new Error();
+      if ((!response.ok&&response.status!==409) || new URL(response.url).pathname !== location.pathname) throw new Error();
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
       const discussion = page.querySelector('#idea-discussion');
+      if(response.status===409){
+        const updated=discussion?.querySelector('[data-invite]');
+        const notice=updated?.querySelector('[role=alert]');
+        if(!updated||!notice||!page.querySelector('.idea-format'))throw new Error();
+        // Leave the format, credits and even keystrokes during the request intact.
+        updated.querySelector('[name=emphasis]').value=form.elements.emphasis.value;
+        const before=form.elements.mode,after=updated.querySelector('[name=mode]');
+        if(before&&after)after.value=before.value;
+        const incoming=updated.querySelector('form');
+        form.replaceChildren(...incoming.childNodes);
+        const roster=invite.querySelector('details');
+        const replacement=updated.querySelector('details');
+        replacement.open=roster.open;
+        roster.replaceWith(replacement);
+        labelMode();
+        notice.tabIndex=-1;
+        notice.focus();
+        return;
+      }
       const node = discussion?.querySelector('[data-meeting]');
       if (!node || !page.querySelector('.idea-format')) throw new Error();
       const inside = form.contains(document.activeElement) || document.activeElement === document.body;

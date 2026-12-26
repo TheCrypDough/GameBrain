@@ -76,6 +76,14 @@ If another screen changes a participating role’s subscription choice before yo
 
 This check covers the team questions you compose. Automatic assignments and other Plan workflows still follow the project permissions you granted. To review future work before it starts, use mission approval.
 
+### Invite a team from an idea
+
+Open **Explore this idea → Providers & models**. Assign a model to each missing role, including the Main Studio Agent. The first discussion can run entirely through signed-in clients or mix them with local models. Only the participating roles appear on the invitation. Check the model beside each name and the maximum subscription request count. A role can share the private brief, your direction, project context and earlier replies with its assigned provider.
+
+**Review each mission first** lets you inspect the assignments and destinations before sending. **Scoped YOLO** starts the discussion when you submit. A changed subscription assignment prompts a new review. If a role loses its model, set one in the linked tab and choose **Check models again**. This check sends no prompt. A saved draft keeps its original destinations. Confirmed replies show which client and model answered.
+
+After choosing a game, film, playable film or other content, the department can **Compare two text plans**. When any participating role uses a subscription, the result is a written recommendation. **Draft this plan** prepares a separate specialist assignment for review, even under Scoped YOLO. Open the production tools separately to try the result. A local crew can also produce structured plans for the built-in editors.
+
 ### Compare the team’s advice
 
 Ask two specialists a text question and select **Ask the Main Studio Agent to compare replies**. Your lead can use another client. The lead sees the question, the source text, the team’s replies or excerpts, and your planning focus. You get two choices and decide what happens next.

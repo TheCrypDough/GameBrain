@@ -59,7 +59,7 @@ import { councilSkillIds, roleSkill, skillPlanningWork } from './role-skills.mjs
 import { isSubscription, ProviderError } from './subscriptions/host.mjs';
 import { assertSubscriptionScope, canvasTextSource } from './subscriptions/registry.mjs';
 import { canConveneCouncil, councilScorePairs, councilSeats, councilSpecialist } from './review-council.mjs';
-import { createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
+import { confirmedReplyServiceSql, createSpecialistConversations, specialistMessageLimit } from './specialist-conversations.mjs';
 import { selectedReply } from './crew-clarification.mjs';
 import { selectAdvice } from './advice-check.mjs';
 import { scoreMissions } from './score-missions.mjs';
@@ -463,6 +463,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   function tasks(missionId) {
     return db.prepare(`
       SELECT t.*, r.state AS run_state, r.delivery_id, r.answer, r.attention_count, r.last_error, r.updated_at,
+        ${confirmedReplyServiceSql} AS reply_service,
         json_extract(j.result, '$.teaserEdit') AS teaser_edit,
         json_extract(j.result, '$.filmWork.completed') AS film_frames,
         json_extract(j.input, '$.specialistWork.delegatedTask') AS delegated_task,
@@ -3872,13 +3873,13 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         roles.unshift(lead);
       }
       const planningFocus = teamPlan && focus?.trim() ? required(focus, 'Planning focus', debriefQuestionLimit) : '';
-      const playable = kind === 'brief' && (delegate === 'interactive' || (!delegate && playableGuide)) &&
+      const playable = !ideaMeeting?.textOnly && kind === 'brief' && (delegate === 'interactive' || (!delegate && playableGuide)) &&
         !compareAction && planningFocus === creativeGuides.interactive.focus;
-      const audiencePlan = kind === 'brief' && (delegate === 'audience' || (!delegate && audienceGuide)) &&
+      const audiencePlan = !ideaMeeting?.textOnly && kind === 'brief' && (delegate === 'audience' || (!delegate && audienceGuide)) &&
         !compareAction && planningFocus === creativeGuides.audience.focus &&
         creativeGuides.audience.team.every(([id]) => roleIds.includes(id));
       const guide = creativeGuides[productionGuide];
-      const productionKind = kind === 'brief' && ['game', 'film'].includes(productionGuide) &&
+      const productionKind = !ideaMeeting?.textOnly && kind === 'brief' && ['game', 'film'].includes(productionGuide) &&
         (!delegate || delegate === productionGuide) && !compareAction && planningFocus === guide.focus &&
         (productionGuide === 'film' || (requireProject(projectId).media === 'game' && !canvas.note(projectId, postId))) &&
         guide.team.every(([id]) => roleIds.includes(id)) && productionGuide;
@@ -3903,7 +3904,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               choice(mode, { mission: 1, yolo: 1 }, 'planning mode'), [specialistConsultant.id, studioLead.id].sort(), ['plan']);
             current = scope(projectId);
           }
-          assignments = assignments?.filter(item => item.roleId && item.actions.includes('plan'));
+          assignments = assignments?.filter(item => item.roleId && item.actions.includes('plan')&&
+            (!ideaMeeting.textOnly||roleIds.includes(item.roleId)));
         }
         if (current?.id !== scopeId || !canConsultSpecialists(current)) {
           throw new StudioError('Reopen the Canvas question and allow Plan for Local specialist conversations.', 409);
@@ -3934,6 +3936,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(recordingEdit ? ['recording', recordingEdit] : []),
           ...(studioWork ? ['work',studioWork] : []),
           ...(delegate ? ['delegate', delegate] : []),
+          ...(ideaMeeting?.textOnly ? ['idea-text-plan'] : []),
           ...(watchPlay ? ['watch-play', watchPlay] : []),
           ...(practice ? ['second-bell', practice] : []),
           ...(clarification ? ['clarify',clarification] : []),
@@ -4203,7 +4206,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
                 experiment: { roles: repeat.roles, action: repeatAction, changes: repeat.changes,
                   ...(investigation && { detail: investigation.detail }) } }),
               ...(singlePlan && { singlePlan }), ...(playable && { playable }), ...(audiencePlan && { audiencePlan }),
-              ...(productionKind && { productionKind }),
+              ...(productionKind && { productionKind }), ...(ideaMeeting?.textOnly&&{ideaTextPlan:true}),
               ...(cueDelay && { cueDelay }) } },
             validateTask, compareAction, teamReceipt, planningFocus);
         }

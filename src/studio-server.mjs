@@ -101,7 +101,7 @@ import { readLocalModelOptions } from './local-model-options.mjs';
 import { subscriptionRegistry } from './subscriptions/registry.mjs';
 import { isSubscription, launchClients } from './subscriptions/host.mjs';
 import { supportsLimits } from './subscriptions/limits.mjs';
-import { confirmedModel, reviewAssignment, clientAssignments, reviewedTeam, TeamModelsChanged } from './subscriptions/routing.mjs';
+import { confirmedModel, reviewAssignment, clientAssignments, reviewedTeam, TeamModelsChanged, verifyTeamModels } from './subscriptions/routing.mjs';
 import { providerPage } from './studio-pages.mjs';
 import { assetPage, audiencePage, blenderModelsPage, blenderShotsPage, browserAssetsPage, browserQaPage, catalogPage, charactersPage, communityPage, contentPage, councilPage, creatorLeaderboardPage, cutPage, editComparisonPage, editorRegressionPage, errorPage, findingPage, libraryPage, marketingPage, missionIndex, missionPage, clarificationPage, moderationPage, playPage, playableFilmPage, playableTeaserPage, previewPage, productionDebriefPage, projectDecisionsPage, projectPage, publicRelease, sessionsPage, signInPage, sourceReviewPage, exitRetestPage, specialistConversationPage, specialistDirectory, specialistOpinionPage, spotlightPage, spotlightRoundPage, steamKitPage, steamReviewPage, studioHome, floorPage, responsibilityPage, studioSpotlightPage, transcriptPage, voiceTakesPage, watchPage, workbenchPage } from './studio-pages.mjs';
 import { shotPageStyle } from './shot-page.mjs';
@@ -258,7 +258,7 @@ import { readTimingReference } from './engine-timing-reference.mjs';
 import { issueSources, readIssue, searchIssues } from './engine-issues.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
 import { firstSequence, firstStory } from './idea-rehearsal.mjs';
-import { ideaAction, ideaDiscussion, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
+import { ideaAction, ideaDiscussion, ideaDestinations, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
 import { canvasTeamDecisions, projectDiscussion, projectTeam } from './project-team.mjs';
 import { firstChoicePage, planStagePage } from './plan-stage-page.mjs';
 import { stagePlacements } from './plan-stage.mjs';
@@ -657,7 +657,7 @@ async function askCanvas(runner, store, projectId, fields, source, meeting) {
     }
   }
   const id = store.missions.draftCanvasQuestion(projectId, { ...source, roleIds, scopeId, teamPlan, focus, assignments, compareAction, delegate,
-    ideaMeeting: meeting && { initial: meeting.initial, view: meeting.view },
+    ideaMeeting: meeting && { initial: meeting.initial, view: meeting.view, textOnly: meeting.textOnly },
     playableGuide: fields.guide === 'interactive',
     audienceGuide: fields.guide === 'audience',
     productionGuide: fields.guide,
@@ -2635,7 +2635,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const meeting = id => id && store.missions.details(projectId, id);
           const scope = store.missions.scope(projectId);
           const permitted = scope ? canConsultSpecialists(scope) && canPlanCanvasReply(scope) : Boolean(prototypeWorkspace);
-          const configured = Boolean(runner.localTextConfigured && typeof runner.validateTask === 'function');
+          const configured = Boolean((runner.specialistTextConfigured??runner.localTextConfigured) && typeof runner.validateTask === 'function');
           const options = { configured, permitted, scope, dispatch: missionDispatch, meeting };
           if ((method === 'GET' && url.searchParams.has('progress')) || (method === 'POST' && ['approve', 'pause', 'resume'].includes(fields.intent))) {
             const id = fields ? fields.missionId : url.searchParams.get('progress');
@@ -2657,14 +2657,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return canvasReply(response, discussion ? meetingReport(idea, meeting(id), missionDispatch, undefined, options) :
               planReport(`/studio/projects/${projectId}`, idea, fields ? findPlan() : plan, meeting(id), options));
           }
-          if (method === 'GET') {
+          function renderIdea(review) {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; connect-src 'self'");
             const saved = manual && (idea.direction === 'game' ? store.ideaStory(projectId, idea.brief_id) :
               store.storyboards.list(projectId).find(board => board.rehearsal && board.sourceBriefId === idea.brief_id));
             return page(response, ideaRoom(project, idea, { ...options, manual, saved,
+              destinations:ideaDestinations(idea,runner,store.missions.consultations),review,
               intro: meeting(idea.intro_mission), plan: meeting(idea.plan_mission), other: meeting(idea.other_mission),
-              plans: store.ideaPlans(projectId, view) }));
+              plans: store.ideaPlans(projectId, view) }),review?409:200);
           }
+          if(method==='GET')return renderIdea();
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           if (fields.intent === 'pair' && !view) {
             return redirect(response, path + '?view=' + store.pairIdea(projectId, fields));
@@ -2685,18 +2687,32 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (!permitted || !configured || fields.scopeId !== (scope?.id ?? '') || (scope && fields.mode !== undefined)) {
             throw new StudioError('Check local planning permissions and reopen your idea.', 409);
           }
-          let initial;
-          if (!scope) {
-            const mode = choice(fields.mode, { mission: 1, yolo: 1 }, 'planning mode');
-            const directory = join(prototypeWorkspace, projectId);
-            await mkdir(directory, { recursive: true, mode: 0o700 });
-            initial = { id: '', workspace: await resolveWorkspace(directory), mode,
-              agents: [specialistConsultant.id, studioLead.id], actions: ['plan'] };
+          try {
+            const teamReceipt=reviewedTeam(fields);
+            const {seats,missing,textOnly}=ideaDestinations(idea,runner,store.missions.consultations);
+            verifyTeamModels(projectId,store.missions.consultations.routing(projectId),seats,teamReceipt);
+            if(missing.length || fields.checkModels==='yes')return renderIdea({
+              fields,members:seats,message:'Check the current choices before starting this discussion.'
+            });
+            if(fields.comparison!==(textOnly?'text':undefined))throw new StudioError('Review the planning format and reopen this idea.',409);
+            let initial;
+            if (!scope) {
+              const mode = choice(fields.mode, { mission: 1, yolo: 1 }, 'planning mode');
+              const directory = join(prototypeWorkspace, projectId);
+              await mkdir(directory, { recursive: true, mode: 0o700 });
+              initial = { id: '', workspace: await resolveWorkspace(directory), mode,
+                agents: [specialistConsultant.id, studioLead.id], actions: ['plan'] };
+            }
+            await askCanvas(runner, store, projectId, {
+              scopeId: fields.scopeId, guide, delegate: guide, teamPlan: 'yes',
+              focus:textOnly?'Compare two text plans for this brief. Give one named specialist a small planning task for each option. Explain the tradeoff and one check the creator can try.':focus,
+              ...Object.fromEntries(roles.map(role => ['role-' + role, 'yes']))
+            }, { kind: 'brief', postId: idea.brief_id, requestId, question: goal,teamReceipt }, { initial, checkSession, view,textOnly });
+          } catch(error) {
+            if(!(error instanceof TeamModelsChanged))throw error;
+            checkSession();
+            return renderIdea({fields,members:error.members,message:error.message});
           }
-          await askCanvas(runner, store, projectId, {
-            scopeId: fields.scopeId, guide, delegate: guide, focus, teamPlan: 'yes',
-            ...Object.fromEntries(roles.map(role => ['role-' + role, 'yes']))
-          }, { kind: 'brief', postId: idea.brief_id, requestId, question: goal }, { initial, checkSession, view });
           return redirect(response, back);
         }
         if (path === '/studio/idea/video') {
