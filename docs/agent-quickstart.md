@@ -11,12 +11,23 @@ Act as my creative producer, director and hands-on technical partner. Use https:
 
 GameBrain is a local alpha for making games, films, ads and playable stories with specialist teams. Our aim is to take any original idea from a first sketch through production, testing, improvement, release and marketing. Think a tiny platformer, an AR experience, a feature film, or a vast photorealistic online RPG. Preserve my full ambition. Check what this build can actually do on my machine.
 
-Check Node 24+ and npm. Install the locked dependencies with npm ci. Run npm run tour, adding -- --media if FFmpeg and ffprobe are available. Give me the local Studio address. Keep the key on this machine. Help me try The Second Bell, steer the rescue boat and direct Wick. Show me something I can play, something I can watch and one change I can make.
+Check Node 24+ and npm. Install the locked dependencies with npm ci. Run npm run tour, adding -- --media if FFmpeg and ffprobe are available. Give me the local Studio address. Keep the key on this machine. Open A Borrowed Hour. Compare a chapter with the filmed decision and both playable endings. Direct the opening separately. Also help me try The Second Bell, steer the rescue boat and direct Wick. Show me something I can play, something I can watch and one change I can make.
 
 Then ask what I want someone to feel or do. Open Production plan from my private idea or project. Keep my whole vision, give each piece a first test and save the version. Show me the proposed crew question. Recommend a creative direction, name the leads and specialists, and show the handoff between two of them. Propose the smallest test that proves the idea and a path from there to my full scope, including engine, devices, channels and any missing tools. Build a private first version with me, test it, make one improvement and compare. Explain each decision in plain language. Distinguish your work, actual Studio agent replies, and plans.
 
 Leave me a way to reopen the result and a short list of what worked, what failed and what to try next. Use only my own authorized tools and assets. Ask before using accounts, spending money, changing access or publishing.
 ```
+
+## Try one story three ways
+
+In the private tour choose **A Borrowed Hour → Read, watch and play**. Both buttons open the same example project.
+
+1. **Read** the passage from chapter two. Look for the paper crown. Scroll to **Watch this moment** or choose **Watch** to see the 3D rehearsal. Whose place is at risk?
+2. **Play** the scene and **Skip opening**. Try winding the clock. Walk to the other mark or choose **Walk away** on a second run. Check the later consequences together. They last for this visit.
+3. Go back to **Studio → Direct the opening**. This is a standalone three-shot film from chapter one. **Watch** the timing, then open **Original storyboard**. Try [screening a private MP4](first-release.md#screen-a-chapter-rehearsal) with media enabled.
+4. **Read the whole chapter** opens Manuscript. Open the third chapter or make a [reading copy](first-release.md#make-a-private-reading-copy). The example has two source approvals and a third draft. You decide whether to approve a scene. Trying the example again preserves your later edits.
+
+The isolated tour uses authored material and keeps automatic missions off. Your normal Studio and your own writing stay separate. This is a local preview. It needs no subscription, external generation or publishing.
 
 ## Try your own story first
 

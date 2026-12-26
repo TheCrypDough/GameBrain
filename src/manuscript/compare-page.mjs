@@ -86,7 +86,10 @@ export function comparisonPage({root,base,project,comparison},e){
         <article data-book-screen>
           <p class="ms-kicker">Chapter v${pin.version} · Selected text</p>
           <blockquote dir="auto">${e(pin.text)}</blockquote>
-          <a href="${chapter}">Read the whole chapter</a>
+          <div class="ms-line">
+            ${pin.text.length>240&&(film||playable)?'<button class="action" type="button" data-watch-next hidden>Watch this moment</button>':''}
+            <a href="${chapter}">Read the whole chapter</a>
+          </div>
         </article>
         ${film?screen(film,root,e):''}
         ${take?scene(take,root,e):''}

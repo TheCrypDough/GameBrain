@@ -126,10 +126,19 @@ if(film){
 window.addEventListener('pagehide',stop);
 root.closest('main').addEventListener('gamebrain:guide',stop);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)movie?.pause()});
+const continueReading=find('[data-watch-next]');
+if(continueReading){
+  const watch=find('[data-view=watch]');
+  continueReading.onclick=()=>{
+    watch.focus({preventScroll:true});
+    watch.click();
+  };
+}
 for(const b of tabs){
   b.onclick=()=>show(b.dataset.view);
   if(b.dataset.view==='watch'&&film)b.disabled=false;
 }
+if(continueReading&&film)continueReading.hidden=false;
 if(game){
   if(game.dataset.sceneScreen){
     scene=JSON.parse(game.dataset.sceneScreen);
@@ -151,4 +160,5 @@ if(game){
     }
   }
   for(const b of tabs)b.disabled=false;
+  if(continueReading)continueReading.hidden=false;
 }

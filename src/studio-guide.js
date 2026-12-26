@@ -76,6 +76,7 @@
     ['Change a game', 'Steer to the nearest raft. In Test and edit rescue, move just that raft. Play it again and check if you spot the crew sooner.', '.tour-intro form[action$="/rescue"] button'],
     ['Direct the courier', 'Check the courier’s landing. With local media tools, review all four shots and make a film cut. The sprite exercise lets you change the poses.', '.tour-intro form[action$="/wick"] button'],
     ...(find('.tour-intro button[formaction$="/chime"]')?[['Hear two cuts', 'Watch the light on the letter box. Choose Check another cut, replay each cue and listen for the first glass note. Which timing makes the box feel alive?', '.tour-intro button[formaction$="/chime"]']]:[]),
+    ['Turn the page into a decision', 'Open A Borrowed Hour. Read the selected lines. Watch what Mara does, then play and choose for her. Use Direct the opening for a standalone film.', '.tour-intro form[action$="/hour"] button'],
     ['From shot to game', 'Look through the left window at frame 38. Play the shot, then choose Walk from here. Can you cross both doors? In Linked set you can draft a question for the crew.', '.tour-intro button[formaction$="/tide"]'],
     ['Choose your crew', 'Find a designer to make one change and a tester to check it. In tour mode you direct the work. Automatic assignments stay off.', '.tour-intro a[href="#organization"]'],
     ['Pitch the whole idea', 'Describe your audience, the experience you want and where you want them to play or watch. Keep the big ambition in your brief.', '#idea-brief']]);

@@ -882,6 +882,27 @@ function tourIntro({media, blender, chime}) {
       </div>
       ${tourHarbor()}
     </div>
+    <form class="tour-book" action="/studio/tour/hour" method="post">
+      <svg viewBox="0 0 96 116" aria-hidden="true" width="96" height="116">
+        <rect x="1" y="1" width="94" height="114" rx="4" fill="#24353a" stroke="#566970"/>
+        <path d="M9 2v112M13 2v112" stroke="#749a9d" opacity=".54"/>
+        <circle cx="52" cy="49" r="31" fill="#13262e" stroke="#ecb769" stroke-width="1.8"/>
+        <circle cx="52" cy="49" r="27" fill="none" stroke="#ecb769" stroke-width="4" stroke-dasharray="1.2 12.94" transform="rotate(-2 52 49)"/>
+        <path d="M52 24v26l16-7" stroke="#ffd99d" stroke-width="2" fill="none"/>
+        <path d="M38 46l7 5 7-10 7 10 8-5-5 15H42z" fill="#f3ce92" stroke="#182c31" stroke-width="1.5"/>
+        <path d="M22 83c11-6 19 6 30 0s19 6 30 0M27 90c9-5 16 5 25 0s16 5 25 0M33 97c6-4 12 4 19 0s13 4 19 0" stroke="#a7d8d0" fill="none" stroke-width="2"/>
+      </svg>
+      <div>
+        <span class="tour-kicker">BOOK &nbsp; / &nbsp; FILM &nbsp; / &nbsp; GAME</span>
+        <h2>A Borrowed Hour</h2>
+        <p>Mara can bring her father’s ferry back after twenty years. Who loses their place at the pier?</p>
+      </div>
+      <div class="tour-book-actions">
+        <button class="action">Read, watch and play</button>
+        <button class="quiet" formaction="/studio/tour/opening">Direct the opening</button>
+      </div>
+    </form>
+
     <div class="tour-choices">
       <form action="/studio/tour/rescue" method="post">
         <span class="tour-kicker">GAME &nbsp; / &nbsp; THREE.JS</span>
@@ -910,8 +931,8 @@ function tourIntro({media, blender, chime}) {
         <button class="quiet">Test two characters</button>
       </form>
     </div>
-    <p class="tour-info">Private tour · The scene and its launch clip share a project. Other examples save separately.
-      Automatic missions are off. Use Guide whenever you get stuck.</p>
+    <p class="tour-info">Private tour · Both parts of A Borrowed Hour open one example project with three chapters.
+      The night signal and its launch clip also share a project. Automatic missions are off. Try Guide at any step.</p>
   </section>`;
 }
 

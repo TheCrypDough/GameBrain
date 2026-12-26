@@ -2,6 +2,7 @@ import { buildEnvironmentKit, environmentDefaults, environmentInput } from './en
 import { stageThreeEnvironment } from './environment-three.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { chimeReview } from './frames/chime.mjs';
+import { openHour } from './first-hour.mjs';
 
 // Fixed brief identities scoped to the isolated tour database. The same
 // buttons resume the demonstrations, including after a host restart.
@@ -48,7 +49,7 @@ const examples={
   }
 };
 
-const known=name=>name==='clip'||Object.hasOwn(examples,name);
+const known=name=>['hour','opening','clip'].includes(name)||Object.hasOwn(examples,name);
 
 export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEditor,layoutExporter,scratchRoot}){
   const chime=!!(sheetWorker.canRender&&recordingEditor?.render);
@@ -89,6 +90,7 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEd
       active=true;
       try{
         check();
+        if(name==='hour'||name==='opening')return openHour(store,name==='opening');
         const {projectId}=store.startIdea({...examples[name==='clip'?'signal':name],creator:'GameBrain demo crew',action:'rehearse'});
         const path='/studio/projects/'+projectId;
         if(name==='chime'){
