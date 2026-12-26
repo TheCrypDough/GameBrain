@@ -8,7 +8,7 @@ const rate=48000;
 const frameSamples=rate/fps;
 export const millis=frame=>Math.round(frame*1000/fps);
 
-export function filmPlan(scene){
+export function filmPlan(scene,location){
   if(storyChecks(scene).blocks.length)throw new StudioError('Resolve the route checks before making a film.');
   const {style,film:branch,reveal,handoff,reaction,payoff}=scene;
   const frames=endFrame(scene);
@@ -22,7 +22,8 @@ export function filmPlan(scene){
   });
   const canPlace=shots.every(s=>millis(s.end)-millis(s.start)>=100);
   // The render process needs audience text and the filmed choice only.
-  return {version:1,style,branch,reveal,handoff,reaction,payoff,frames,fps,shots,canPlace};
+  return {version:1,style,branch,reveal,handoff,reaction,payoff,frames,fps,shots,canPlace,
+    ...(location&&{set:location.set})};
 }
 export const filmStamp=plan=>createHash('sha256').update(JSON.stringify(plan)).digest('hex');
 

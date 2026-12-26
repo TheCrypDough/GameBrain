@@ -1,5 +1,6 @@
 // This module runs on a fresh, offline page. Audience copy is drawn as text.
 import {signalRoom} from './room.mjs';
+import {stageCamera} from './story-stage.mjs';
 
 const w=1280,h=720;
 function canvas(){
@@ -65,12 +66,12 @@ function setCard(ctx,index,progress){
 }
 export function setup(plan){
   const print=canvas(),ctx=print.getContext('2d',{alpha:false});
-  const cards=plan.style==='cards';
+  const cards=!plan.set&&plan.style==='cards';
   const picture=canvas();
   let stage;
   if(!cards){
     document.body.append(picture);
-    stage=signalRoom(picture);
+    stage=plan.set?stageCamera(picture,plan.set):signalRoom(picture);
   }
   ctx.textAlign='center';
   ctx.textBaseline='middle';

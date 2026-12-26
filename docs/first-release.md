@@ -4638,6 +4638,15 @@ Try this in a film or game project, or use **Write a playable scene** in the [pr
 
 Schema 120 stores the immutable takes, decisions and exact first board links. [Story lab tests](../test/story-lab.test.mjs) cover route timing, dependency forecasts, private drafts, revision conflicts, offline playback and a cold reopen. [Tour tests](../test/first-session.test.mjs) check that trying the example creates no automatic author decision or assignment.
 
+### Walk into a scene
+
+1. In **Explore an idea** or **Story lab**, open **Walk into a scene**. Watch the 21.5-second film *A Borrowed Hour*. Play it again, skip the opening and try to bring Mara’s father home. What changes for the other boat? Nothing is saved until you choose **Save an editable copy**.
+2. At the choice, walk with WASD or the pad. Turn with Q and E or drag the view. Choose an action wherever you are, or press Enter near its mark. Use the return control to reset your position. A plan view is available if 3D fails. The film renderer needs WebGL 2.
+3. Open any saved take, including a chapter adaptation. **Direct on a walkable set** lets you use the Tide Room or a project layout with at least three camera marks. The camera starts at mark 1. Choose a later mark to hand control to the player and a different destination for each action. Keep all three at least 1.5 metres apart. Give the camera a clear path and make sure a standing player can walk the route.
+4. **Stage a new take** keeps the writing and its sources. Compare the staging with the prior take. Check the clue from the new angle and rehearse both outcomes before approving. Text edits preserve the saved set. **Change the camera or set** lets you pick another layout revision or make a take without the set. Each version needs its own review.
+
+Schema 161 pins the room shapes, finishes, marks and light to the take. Rebuilding a room later leaves existing rehearsals alone. The portable file includes that geometry and both routes. Even an unnamed layout can identify a private place. Review before sharing. Tracing images, photo models, survey notes and local layout IDs stay out of the file. This is a staged interpretation of a place. The [walkthrough tests](../test/story-location.test.mjs) check privacy, navigation and approval history. The [film tests](../test/story-film.test.mjs) follow the selected route into the recording editor and storyboard.
+
 ### Render the film
 
 For the [tour](agent-quickstart.md), use `npm run tour -- --media` with FFmpeg, ffprobe, H.264, AAC and a system installation of Chrome, Chromium or Edge. The tour looks in standard application directories. For a regular Studio set `GAMEBRAIN_LOCAL_FFMPEG=1` and, if necessary, set `GAMEBRAIN_BROWSER_EXECUTABLE` to an absolute Chromium executable. Keep the optional Playwright dependency installed and the browser sandbox available. The signal room needs WebGL 2. Text cards can render without a 3D context.

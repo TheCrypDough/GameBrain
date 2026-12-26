@@ -283,6 +283,37 @@ test('a new take while rendering rolls the file back and preserves the proposal'
   assert.deepEqual(await readdir(join(dir,'library')).catch(e=>e.code==='ENOENT'?[]:Promise.reject(e)),[]);
 });
 
+test('a directed location renders the approved film choice and carries exact shot boundaries into both editors',
+  {skip:!enabled,timeout:180000},async t=>{
+  const {store,p,lab,home,send,dir}=await launch(t,{enabled:true});
+  const original=prepare(store,p,{...shot,style:'cards'});
+  const take=lab.direct(p,original.id,{id:randomUUID(),source:'tide',control:'3',left:'4',right:'2',light:'sunset'});
+  const path=home+'/'+take.id;
+  assert.equal((await send(path+'/render',{review:original.reviews[0].id})).status,409);
+  const author=approve();
+  lab.review(p,take.id,author);
+  const response=await send(path+'/render',{review:author.id});
+  assert.equal(response.status,303,(await response.text()).slice(-450));
+  const current=lab.open(p,take.id);
+  const film=current.print;
+  assert.equal(film.report.frames,72);
+  assert.equal(film.report.branch,'right');
+  assert.equal(film.report.stamp,filmStamp(filmPlan(take.scene,take.location)));
+  assert.notEqual(film.report.stamp,filmStamp(filmPlan(take.scene)));
+  const captions=await (await send(path+'/captions')).text();
+  assert.ok(captions.includes(take.scene.rightLater));
+  assert.ok(!captions.includes(take.scene.leftLater));
+  const edits=store.library.edits;
+  const cut=edits.save(p,{title:'On location',id:randomUUID(),main:film.versionId,from:0,to:72,fps:24,format:'landscape'});
+  assert.deepEqual(edits.shots.sourcePlan(p,cut),[0,9,26,43]);
+  const pass=edits.shots.prepare(p,cut.id,{id:randomUUID(),stamp:cut.stamp,mode:'plan',from:'9',to:'44'});
+  assert.deepEqual(pass.cuts.map(c=>c.frame),[26,43]);
+  assert.equal((await send(path+'/place',{review:author.id})).status,303);
+  const board=lab.open(p,take.id).board;
+  assert.deepEqual(store.storyboards.get(p,board.id,2).shots.map(s=>s.video.id),Array(4).fill(film.versionId));
+  assert.deepEqual(await readdir(join(dir,'work')),[]);
+});
+
 test('a phone can render a reviewed take on the host, play it, download captions and place the shots',
   {skip:!enabled,timeout:120000},async t=>{
   const {store,p,lab,home,send,origin,key,dir,root}=await launch(t,{enabled:true});

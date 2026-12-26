@@ -24,6 +24,10 @@
 .sl .sl-layout summary { color:var(--accent); padding:.73rem 0; min-height:46px; font-weight:600 }
 .sl .sl-layout details { border-top:1px solid var(--rule) }
 .sl .sl-layout details label { margin-top:.6rem }
+.sl .sl-set-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,9rem),1fr)); gap:.3rem 1rem; align-items:end }
+.sl .sl-set label,.sl .sl-set select { width:100%; min-width:0; font-size:1rem }
+.sl .sl-set [role=status] { color:#ffce85 }
+.sl .sl-set [role=status]:empty { margin:0 }
 .sl .sl-layout fieldset { padding:.8rem; min-width:0; margin:1rem 0; border:1px solid var(--rule) }
 .sl .sl-layout legend { color:var(--sea) }
 .sl .sl-layout dt { font-size:.92rem; color:var(--sea) }
