@@ -4632,11 +4632,19 @@ Try this in a film or game project, or use **Write a playable scene** in the [pr
 2. **Save proposal** keeps the example editable as another take. For an original setting, start a **New scene** with text on screen. You can also start from an accepted project-wide fact that applies to both film and play in the Story bible. Keep the interview private. Write what the character wants, what they cannot see, a phrase they would avoid and the moment that could change their mind.
 3. Set the frame of the clue and the handoff at 24 fps. Write a different world change and later outcome for each action. Pick which action belongs in the film. Try the change before saving. A rehearsal can use a fixed 3D set or text cards. The picture and sound directions on the form guide the storyboard.
 4. **Revise this take** and change just the motive. Keep the old take. Read the changed line alongside the previous version. Trace which replies and consequences might no longer fit. The forecast follows field relationships. It cannot judge your story. The five local route checks confirm the timing and the state that survives Skip.
-5. **Ask the scene team** prepares a Canvas question for writing, dialogue, continuity, directing and gameplay. The default draft uses measurements. You can inspect and edit selected lines before including them. Review recipients, models and permissions before sending. No agent can approve a take here.
+5. **Ask the scene team** prepares five questions on Canvas. The screenwriter tests motive, the dialogue specialist listens for subtext and continuity checks what the character knows. The director and gameplay designer check the cut and Skip. The unchanged draft shares measurements and one question per specialist. Edited questions can share the whole message. Check selected lines, recipients, models and permissions before sending. No agent can approve a take here.
 6. In **Author review**, judge voice, point of view, motive, emotional change, pace, theme and payoff. Explain any intentional exception or revision request. Open questions and mechanical failures block approval. An approved current take can make a private four-shot storyboard and download a single-file rehearsal. The file contains the title, text seen by the audience, both choices, states, timing and endings. It leaves out the interview, private prose, source and review notes. Read both routes before sharing.
 7. Change the source decision or retire its fact. Production from that approval stops. The original take and any board already made stay available. Choose a current fact or explicitly make an independent draft and review the new take. Board edits have their own version history.
 
 Schema 120 stores the immutable takes, decisions and exact first board links. [Story lab tests](../test/story-lab.test.mjs) cover route timing, dependency forecasts, private drafts, revision conflicts, offline playback and a cold reopen. [Tour tests](../test/first-session.test.mjs) check that trying the example creates no automatic author decision or assignment.
+
+### Compare a line with the scene team
+
+Return from Canvas or a mission through **Scene notes**. Each question, its completed replies and any confirmed model credits stay with the take under discussion. A personal direction note also works. Use **Earlier** and **Newer** to read a different discussion on that take. Older takes keep their history.
+
+On the latest take choose **Try a change**, or **Revise this take** to work alone. Choose **Jump to a moment** and try **After Skip**. Type a recovery line in **Draft wording**, or highlight a few words from a note and choose **Try selected words**. That changes the corresponding field in the unsaved form. Undo the selection or edit the line yourself. Switch between the saved take and **My draft**. Each version pauses at its own frame for the same moment. Compare the later consequence of either choice, even the one the film skips.
+
+**Save another take** keeps a private proposal. Replies and previous approvals stay on the original. Nothing in this comparison sends a new question or changes the manuscript.
 
 ### Rehearse your idea
 

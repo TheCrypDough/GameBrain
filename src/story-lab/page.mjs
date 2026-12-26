@@ -1,5 +1,6 @@
 import {filmPlan} from './film.mjs';
 import {momentContent} from './moment-page.mjs';
+import {sceneNotes,comparison} from './notes-page.mjs';
 import {publicScene,sceneExample,sceneFields,rubric,storyShots} from './scene.mjs';
 
 const statuses={'source-changed':'Review the source',draft:'Proposal',approved:'Author approved',revise:'Revision requested'};
@@ -290,6 +291,7 @@ function takeInfo(view,e){
       <a href="#review">Author review</a>
       <a data-ask href="/studio/projects/${project.id}/canvas?studioWork=beat.${take.id}">Ask the scene team</a>
     </div>
+    ${sceneNotes(view,e)}
     <details><summary>${view.history.length} saved take${view.history.length===1?'':'s'}</summary>
       ${view.history.map(v=>`<p><a href="${base}/${v.id}">Take ${v.version} · ${e(v.created.slice(0,10))}</a></p>`).join('')}
     </details>
@@ -329,8 +331,16 @@ export function storyLabContent(view,e){
       take?.status==='source-changed'?'<p class="sl-issue" data-changed>The source fact changed. Check the author’s current direction before taking this further. The old rehearsal is preserved.</p>':''}
     ${!rehearsal?`<p class="sl-intro">${blank?'Start with one moment. Choose a motive, a clue and two consequences.':'An original example. Watch the film, then play. Skip the opening and see which clue survives.'}</p>`:''}
     <div class="sl-layout">
-      <div><div data-theater${blank||take?.checks.blocks.length?' hidden':''}>${stage(rehearsal?.location)}</div>
+      <div>${edit&&take?comparison(take):''}
+        <div data-theater${blank||take?.checks.blocks.length?' hidden':''}>${stage(rehearsal?.location)}</div>
         <div class="sl-empty" data-empty${blank||take?.checks.blocks.length?'':' hidden'}>${blank?'Write your scene, then choose Try changes.':'Resolve the rehearsal issues in another take to try this scene.'}</div>
+        ${edit&&take?`<div data-wording hidden><label>Draft wording
+          <textarea rows="2" data-cue-words></textarea></label>
+          <small data-limit></small>
+          <p data-note-status role="status"></p>
+          <button type="button" class="quiet" hidden data-undo-words>Undo selection</button>
+          <p class="sl-help">Changes also appear in the scene form. Save another take to keep them.</p>
+        </div>${sceneNotes(view,e)}`:''}
         ${!edit&&take?impact(view,e)+evidence(view,e)+authorize(view,e):''}
       </div>
       ${view.sample?example(view,e):edit?editor(view,e):takeInfo(view,e)}
