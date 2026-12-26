@@ -1,4 +1,5 @@
 import {player} from './player.mjs';
+import {signalRoom} from './room.mjs';
 import {movieControls} from './movie-client.mjs';
 import {filmControls} from '../film-print/controls.mjs';
 import {publicScene,sceneFields,storyChecks} from './scene.mjs';
@@ -15,7 +16,7 @@ let preview;
 function show(scene,pose){
   theater.hidden=false;
   lab.querySelector('[data-empty]').hidden=true;
-  preview??=player(theater,makeSet);
+  preview??=player(theater,makeSet,{signalRoom});
   preview.setup(scene,pose);
 }
 if(initial&&!theater.hidden)show(initial);

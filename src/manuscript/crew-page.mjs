@@ -34,11 +34,12 @@ export function crewPanel(view,e){
       <div class="ms-line"><a href="${root}/providers" target="_blank" rel="noopener">Providers &amp; models ↗</a>
         <a href="${root}/missions" target="_blank" rel="noopener">Missions ↗</a></div>
     </div>
-    <p data-crew-message aria-live="polite"></p>
+    <p data-crew-message tabindex="-1" aria-live="polite"></p>
     <div data-crew-board hidden>
       <p class="ms-kicker" data-crew-count></p>
       <p data-crew-destinations></p>
       <p data-crew-kept></p>
+      <button type="button" class="quiet" data-crew-preview hidden>Try the crew’s scene</button>
       <div data-crew-turns></div>
       <div data-crew-ruling hidden>
         <h3>Check the two paths</h3>

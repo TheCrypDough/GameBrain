@@ -23,8 +23,12 @@ function selectPassage(form){
   const index=form.querySelector('[data-index]'),excerpt=form.querySelector('[data-excerpt]');
   const status=form.querySelector('[data-selected]'),submit=form.querySelector('button[type=submit]');
   const prev=form.querySelector('[data-previous]'),next=form.querySelector('[data-next]');
+  const mine=form.querySelector('[data-preview-mine]');
   let cursor=0,valid=false,filling=false;
-  const updateSubmit=()=>{submit.disabled=!valid||filling};
+  const updateSubmit=()=>{
+    submit.disabled=!valid||filling;
+    if(mine)mine.disabled=submit.disabled;
+  };
   form.addEventListener('submit',event=>{
     if(!filling)return;
     event.preventDefault();
@@ -61,12 +65,57 @@ function selectPassage(form){
     if(m)choose(m.index,m.index+m[0].length,false);
   }
   selectParagraph(0);
-  scenePanel(form,choose,()=>{dirty=true},active=>{filling=active;updateSubmit()});
+  if(mine){
+    const screen=preparePreview(form);
+    mine.onclick=()=>{if(form.reportValidity())screen(mine)};
+    scenePanel(form,choose,()=>{dirty=true},active=>{filling=active;updateSubmit()},screen);
+  }
   area.addEventListener('select',()=>{
     if(area.selectionStart!==area.selectionEnd)choose(area.selectionStart,area.selectionEnd,true);
   });
   prev.addEventListener('click',()=>selectParagraph(cursor-1));
   next.addEventListener('click',()=>selectParagraph(cursor+1));
+}
+function preparePreview(form){
+  const dialog=document.querySelector('[data-preview]');
+  const status=dialog.querySelector('[data-preview-status]');
+  const ready=dialog.querySelector('[data-preview-ready]');
+  let back,last,playback;
+  // The native close event is queued. Restore focus in the same operation
+  // so an old event cannot stop a new rehearsal or steal the next edit.
+  function dismiss(){
+    last=null;
+    playback?.stop();
+    dialog.close();
+    back?.focus();
+    back=null;
+  }
+  dialog.querySelector('[data-dismiss]').onclick=dismiss;
+  dialog.oncancel=event=>{event.preventDefault();dismiss()};
+  const edit=(key,copy)=>{
+    back=copy?null:form.elements.namedItem(key);
+    dismiss();
+    if(copy)copy();
+  };
+  return async (trigger,crew)=>{
+    if(dialog.open)return;
+    const generation=last={};
+    back=trigger;
+    ready.hidden=true;
+    status.textContent='Preparing your scene…';
+    dialog.querySelector('h2').textContent='Scene preview';
+    dialog.showModal();
+    try{
+      const {preview}=await import('./preview.mjs');
+      if(last!==generation||!dialog.open)return;
+      playback??=preview(dialog,edit);
+      const problem=playback.show(form,crew);
+      status.textContent=problem;
+      ready.hidden=!!problem;
+    }catch{
+      status.textContent='The preview could not open. Your writing is still here. Check your connection and try again.';
+    }
+  };
 }
 if(adapt)selectPassage(adapt);
 

@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError,choice} from '../studio-fields.mjs';
 import {sceneFields,storyChecks} from '../story-lab/scene.mjs';
-import {adaptFields as fields,paperScene} from '../story-lab/sketch.mjs';
+import {adaptFields as fields,adaptationScene} from '../story-lab/sketch.mjs';
 import {chapterLimit} from './store.mjs';
 import {sharedRule} from '../production/opening.mjs';
 import {readingCopy,verifyCopy} from './reading-copy.mjs';
@@ -30,8 +30,7 @@ function offset(raw){
   return Number(raw);
 }
 function sketch(input,prose){
-  const scene=paperScene(input,prose);
-  for(const key of ['reminder','leftValue','rightValue'])if(input[key]?.trim())scene[key]=input[key].trim();
+  const scene=adaptationScene(input,prose);
   choice(scene.film,sceneFields.film[1],'film path');
   const checks=storyChecks(scene);
   if(checks.blocks.length)throw new StudioError(checks.blocks[0]);
