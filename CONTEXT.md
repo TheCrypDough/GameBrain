@@ -608,6 +608,10 @@ A private game exercise with two persistent boat positions and one server-contro
 
 Private chapters in a Studio project. Each chapter has an ordered history of drafts. The author can approve the latest version as an adaptation source or withdraw an approval. Saving a later draft leaves the approved version in place. A chapter approval concerns private adaptation only. It grants no publication, model or sharing permission.
 
+### Passage comparison
+
+A private view of one selection and its adaptations. A film board and a playable take belong together here only when the project, chapter approval and character positions match. A repeated sentence can have a different meaning later in the book. Each adaptation keeps its own clock and history. Trying a route adds its outcome to this visit without deciding which outcome belongs in the book.
+
 ### Chapter storyboard
 
 A private, linear film proposal from one approved passage. The author specifies a sequence intent and three ordered shots. Each has its own picture, optional sound or transition cue and whole-frame duration at 24 fps. The passage reference and clock belong to the original board. A later edit can change shot order, footage or length without moving that clock. Changing chapter approval marks the earlier link as historical. The board carries only the author's directions. No playable choice, Director exchange or release decision is implied.

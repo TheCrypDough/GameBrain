@@ -3,7 +3,7 @@ import {filmFields,filmScript,filmShots} from './film.mjs';
 
 const seconds=frames=>+(frames/24).toFixed(3)+' s';
 
-function reel(root,onShot){
+export function reel(root,onShot){
   const find=s=>root.querySelector(s);
   const slider=find('[data-scrub]'),play=find('[data-film-play]'),steps=[...root.querySelectorAll('[data-step]')];
   const buttons=[...root.querySelectorAll('[data-cut]')],edit=find('[data-edit-shot]');
@@ -44,13 +44,14 @@ function reel(root,onShot){
     if(value>last)return stop();
     task=requestAnimationFrame(tick);
   }
-  play.onclick=()=>{
-    if(task!=null)return stop();
+  function resume(){
+    if(task!=null)return;
     if(frame===last)show(0);
     start=performance.now()-frame*1000/24;
     play.textContent='Pause';
     task=requestAnimationFrame(tick);
-  };
+  }
+  play.onclick=()=>task!=null?stop():resume();
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
   window.addEventListener('pagehide',stop);
   function load({board,frames},retain=false){
@@ -71,7 +72,7 @@ function reel(root,onShot){
       (timing.some(t=>t.endMs-t.startMs<100)?' Shots under 0.1 s need longer footage for the rough cut.':'');
     seek(previous?timing[previous.index].start+Math.min(previous.offset,frames[previous.index]-1):0);
   }
-  return {stop,load,shot:()=>index+1};
+  return {stop,load,resume,seek,frame:()=>frame,shot:()=>index+1};
 }
 
 export function prepareFilm(form,trigger){

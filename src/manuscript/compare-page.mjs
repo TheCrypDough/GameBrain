@@ -1,0 +1,116 @@
+import {timingPlayer} from './film-page.mjs';
+import {stage} from '../story-lab/page.mjs';
+import {publicScene} from '../story-lab/scene.mjs';
+
+function versions({film,take,takes,boards},chapter,e){
+  if(takes.length<2&&boards.length<2)return '';
+  const open=(board,scene)=>chapter+'/compare?'+
+    [board?'board='+board:'',scene?'take='+scene:''].filter(Boolean).join('&amp;');
+  return `<details class="ms-matches"><summary>Other versions of this passage</summary>
+    ${boards.length>1?`<h3>Film boards</h3>
+      ${boards.map((b,i)=>`<a href="${open(b.id,take?.id)}"${b.id===film.id?' aria-current="page"':''}>
+        ${boards.length-i} · ${e(b.title)} · v1</a>`).join('')}`:''}
+    ${takes.length>1?`<h3>Scenes</h3>
+      ${takes.map((t,i)=>`<a href="${open(film?.id,t.id)}"${t.id===take.id?' aria-current="page"':''}>
+        ${takes.length-i} · ${e(t.title)} · Take ${t.version}</a>`).join('')}`:''}
+  </details>`;
+}
+
+function screen(film,root,e){
+  const {id,latest,title,script,print}=film;
+  const board=root+'/content/storyboards/'+id;
+  return `<section class="ms-film-board" data-board-screen="${e(JSON.stringify(script))}" hidden>
+    <h2 dir="auto">${e(title)}</h2>
+    <p>Board v1 · Silent ${print?'movie and shot directions':'timing rehearsal'}</p>
+    ${print?`<div data-print-screen>
+      <video controls playsinline preload="metadata" aria-label="Latest chapter rehearsal"
+        src="/studio/library/assets/${print.assetId}/versions/${print.versionId}/preview"></video>
+      <p role="status" data-film-error hidden>Could not load this movie. Check its Library version or follow the shot directions.</p>
+    </div>`:''}
+    <div data-script-screen${print?' hidden':''}>${timingPlayer(false)}</div>
+    ${print?'<button class="quiet" type="button" data-toggle-print>Show directions here</button>':''}
+    <div class="ms-line">
+      <a href="${board}/1#film-timing">Original storyboard</a>
+      ${latest>1?`<a href="${board}/${latest}#sequence-actions">Later edits · Board v${latest}</a>`:''}
+      <a href="${board}/1/reel${print?'?print='+print.versionId+'#film':''}">${print?'Movie and other passes':'Rehearsal MP4'}</a>
+    </div>
+  </section>`;
+}
+
+function scene(take,root,e){
+  const url=root+'/story-lab/'+take.id;
+  const state=take.status==='source-changed'?'Source changed':take.status==='approved'?'Author approved':
+    take.status==='revise'?'Revision requested':'Proposal';
+  const earlier=take.id!==take.latest;
+  const blocked=take.checks.blocks;
+  return `<section class="sl" data-scene-screen="${blocked.length?'':e(JSON.stringify(publicScene(take.scene,take.location)))}" hidden>
+    <h2 dir="auto">${e(take.scene.title)}</h2>
+    <p>${earlier?'Earlier take':'Take'} ${take.version} · ${state}</p>
+    ${blocked.length?`<div data-blocks>${blocked.map(b=>`<p>${e(b)}</p>`).join('')}</div>`:
+      `${stage(!!take.location)}
+      <div data-results hidden><h3>What changed?</h3>
+        <p>Only paths you reached here. Try the other decision or skip the opening and compare.</p>
+        <ol data-observed></ol>
+      </div>`}
+    <div class="ms-line">
+      <a href="${url}">Open take ${take.version}</a>
+      <a href="${root}/canvas?studioWork=beat.${take.id}">Ask the scene team</a>
+      ${earlier?`<a href="${root}/story-lab/${take.latest}">Latest take</a>`:''}
+    </div>
+  </section>`;
+}
+
+export function comparisonPage({root,base,project,comparison},e){
+  const {passage:pin,film,take}=comparison;
+  const chapter=base+'/'+pin.revision;
+  const adapt=kind=>chapter+'?format='+kind+'&amp;decision='+pin.decision+'&amp;start='+pin.start+'&amp;end='+pin.end+'#adapt';
+  const playable=take&&!take.checks.blocks.length;
+  return `<div class="ms ms-compare" data-passage-compare>
+    <nav aria-label="Passage navigation">
+      <a href="${chapter}">← Chapter v${pin.version}</a>
+      <a href="${root}">${e(project.title)}</a>
+    </nav>
+    <header>
+      <p class="ms-kicker">Compare passage · Private</p>
+      <h1 dir="auto">${e(pin.title)}</h1>
+      ${pin.changed?`<p class="ms-stale">Earlier approval · These versions use the original passage.
+        ${pin.active?`<a href="${base}/${pin.active}">Open current chapter</a>`:''}</p>`:''}
+    </header>
+    <div class="ms-modes" role="group" aria-label="Experience the passage">
+      <button type="button" data-view="read" aria-pressed="true">Read</button>
+      ${film||playable?'<button type="button" disabled data-view="watch" aria-pressed="false">Watch</button>':''}
+      ${take?`<button type="button" disabled data-view="play" aria-pressed="false">${playable?'Play':'Check take'}</button>`:''}
+    </div>
+    <div class="ms-screening">
+      <div>
+        <article data-book-screen>
+          <p class="ms-kicker">Chapter v${pin.version} · Selected text</p>
+          <blockquote dir="auto">${e(pin.text)}</blockquote>
+          <a href="${chapter}">Read the whole chapter</a>
+        </article>
+        ${film?screen(film,root,e):''}
+        ${take?scene(take,root,e):''}
+        <noscript>Enable JavaScript to watch and play.</noscript>
+      </div>
+      <aside>
+        <div data-compare-coach>
+          <h2 data-question>What would you keep?</h2>
+          <p data-direction>Pick a detail the reader needs. ${film?'Watch for it in the three shots.':playable?'Watch for it in the scripted ending.':''}
+            ${playable?'Then try skipping the opening. Can you still make an informed choice?':''}</p>
+        </div>
+        <div class="ms-matched">
+          <span>Book</span><a href="${chapter}">Chapter v${pin.version}</a>
+          ${film?`<span>Film</span><a href="${root}/content/storyboards/${film.id}/1#film-timing">${e(film.title)} · v1</a>`:
+            playable?`<span>Film path</span><a href="${root}/story-lab/${take.id}">Take ${take.version}</a>`:''}
+          ${take?`<span>Game</span><a href="${root}/story-lab/${take.id}">${e(take.scene.title)} · ${take.id===take.latest?'Take':'Earlier take'} ${take.version}</a>`:''}
+        </div>
+        ${versions(comparison,chapter,e)}
+        ${!pin.changed?`<details><summary>Develop this passage</summary>
+          <p>Start with the same words. Write your own version or invite the specialists before saving.</p>
+          <a href="${adapt('film')}">Direct a standalone film</a>
+          <a href="${adapt('play')}">Shape a film and game</a>
+        </details>`:''}
+      </aside>
+    </div>
+  </div><script type="module" src="/manuscript/compare-client.mjs"></script>`;
+}

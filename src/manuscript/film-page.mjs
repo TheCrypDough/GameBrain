@@ -31,7 +31,7 @@ export function filmFieldsPage(crew){
   </section>`;
 }
 
-function player(editing){
+export function timingPlayer(editing){
   return `<div data-film-player class="ms-reel">
     <div class="ms-reel-top"><span data-clock></span><span data-duration></span></div>
     <div class="ms-picture">
@@ -66,7 +66,7 @@ export function filmPreview(){
       </div>
       <p data-what-changed></p>
     </div>
-    ${player(true)}
+    ${timingPlayer(true)}
     <footer data-reel-credit hidden><div><strong data-reel-role></strong><p data-reel-lesson></p></div>
       <button type="button" class="quiet" data-use-shot>Use picture</button>
     </footer>
@@ -76,8 +76,9 @@ export function filmPreview(){
 export function filmList({root,chapter,films},e){
   if(!films.length)return '';
   return `<details open id="film-boards"><summary>Film boards from v${chapter.version} · ${films.length}</summary>
-    ${films.map(f=>`<a href="${root}/content/storyboards/${f.id}#film-timing">
-      ${e(f.title)} · Board v${f.version}${f.changed?' · Earlier approval':''}</a>`).join('')}
+    ${films.map(f=>`<div class="ms-line"><a href="${root}/content/storyboards/${f.id}#film-timing">
+      ${e(f.title)} · Board v${f.version}${f.changed?' · Earlier approval':''}</a>
+      <a href="${root}/manuscript/${chapter.id}/compare?board=${f.id}" aria-label="Compare passage for ${e(f.title)}">Compare passage</a></div>`).join('')}
   </details>`;
 }
 
@@ -89,10 +90,10 @@ export function chapterFilmPanel(root,board,source,e){
   if(!frames)return `<div id="film-timing">${link} · <a href="${root}/content/storyboards/${board.id}/1#film-timing">Original timing · Board v1</a>${notice}</div>`;
   const timing=filmClock(frames);
   return `<div class="ms ms-film-board">
-    <div class="ms-line">${link}</div>${notice}
+    <div class="ms-line">${link}<a href="${root}/manuscript/${revision}/compare?board=${board.id}">Compare passage</a></div>${notice}
     <details id="film-timing" data-saved-film data-format="${board.format}">
       <summary>Shot timing · Board v1 · ${timing.at(-1).end} frames</summary>
-      ${player(false)}
+      ${timingPlayer(false)}
       <a class="action" href="${root}/content/storyboards/${board.id}/1/reel">${changed?'Earlier rehearsals':'Make a rehearsal MP4'}</a>
       <noscript><p>Enable JavaScript to play through your directions.</p></noscript>
       <details><summary>Read all directions</summary><ol>

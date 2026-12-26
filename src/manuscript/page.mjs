@@ -3,6 +3,7 @@ import {sceneFields} from '../story-lab/scene.mjs';
 import {readingPage} from './reading-page.mjs';
 import {crewPanel} from './crew-page.mjs';
 import {stage} from '../story-lab/page.mjs';
+import {comparisonPage} from './compare-page.mjs';
 import {filmFieldsPage,filmList,filmPreview,formatChoice} from './film-page.mjs';
 
 function contents({items,base,chapter},e){
@@ -166,7 +167,8 @@ ${e(c.body)}</textarea></label>
       ${!approved?`<h2>Film and game</h2>${decision(view)}`:''}
       ${filmList(view,e)}
       ${takes.length?`<details id="takes" open><summary>Scenes from v${c.version} · ${takes.length}</summary>
-        ${takes.map(t=>`<a href="${root}/story-lab/${t.id}">${e(t.title)} · Take ${t.version}${t.version<t.latest?' · Earlier':''}</a>`).join('')}
+        ${takes.map(t=>`<div class="ms-line"><a href="${root}/story-lab/${t.id}">${e(t.title)} · Take ${t.version}${t.version<t.latest?' · Earlier':''}</a>
+          <a href="${base}/${c.id}/compare?take=${t.id}" aria-label="Compare passage for ${e(t.title)}">Compare passage</a></div>`).join('')}
       </details>`:''}
       ${approved?adapt(view,e)+decision(view):''}
     </div>
@@ -174,6 +176,7 @@ ${e(c.body)}</textarea></label>
 }
 
 export function manuscriptContent(view,e){
+  if(view.comparison)return comparisonPage(view,e);
   if(view.reading)return readingPage(view,e);
   const {root,project,edit}=view;
   return `<div class="ms" data-manuscript>

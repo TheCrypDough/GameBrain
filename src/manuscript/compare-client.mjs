@@ -1,0 +1,154 @@
+import {reel} from './film-client.mjs';
+
+import {player} from '../story-lab/player.mjs';
+import {signalRoom} from '../story-lab/room.mjs';
+
+const root=document.querySelector('[data-passage-compare]');
+const find=s=>root.querySelector(s);
+const book=find('[data-book-screen]'),film=find('[data-board-screen]'),game=find('[data-scene-screen]');
+const tabs=[...root.querySelectorAll('[data-view]')];
+const bookQuestion=find('[data-question]').textContent,bookTip=find('[data-direction]').textContent;
+const observed=new Set();
+const positions=new Map();
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const movie=find('video'),display=find('[data-print-screen]'),script=find('[data-script-screen]');
+let clock,preview,scene,mode='read',lastRun,started=false,lastTip;
+function notice(question,tip){
+  find('[data-question]').textContent=question;
+  find('[data-direction]').textContent=tip;
+}
+function note({stage,branch,mode,skipped}){
+  if(!mode)return;
+  if(stage==='opening')lastRunNotice();
+  if(stage==='choice'){
+    notice('What did you know at the choice?',skipped?
+      'Look for the clue that survived Skip. Is it enough to decide?':'Pause here. Which detail gives the choice a cost?');
+  }
+  if(stage==='reaction')notice('What happened first?','Wait for the later consequence before deciding whether the scene works.');
+  if(stage!=='payoff')return;
+  notice('What did the choice cost?',mode==='film'?
+    'Play the other path. Look for a difference that lasts beyond the immediate reaction.':
+    'Check the later consequence against the words in the chapter.');
+  const route=mode==='film'?'Film path':skipped?'Skipped opening':'Played opening';
+  const id=route+'-'+branch;
+  if(observed.has(id))return;
+  observed.add(id);
+  const item=document.createElement('li'),heading=document.createElement('strong'),body=document.createElement('p');
+  heading.textContent=route+' · '+scene[branch];
+  body.textContent=scene[branch+'Later'];
+  item.append(heading,body);
+  find('[data-observed]').append(item);
+  find('[data-results]').hidden=false;
+}
+
+function lastRunNotice(){
+  if(lastRun==='film')notice('What does the film decide?','Watch the ending chosen for the film. Play gives you that decision.');
+  else notice('Who makes the choice?','Play with the opening, then try Skip. Does the clue still give you a reason to choose?');
+}
+
+function stop(){
+  movie?.pause();
+  clock?.stop();
+  preview?.stop();
+}
+
+function show(next){
+  if(mode===next)return;
+  if(game&&!game.hidden)lastTip=[find('[data-question]').textContent,find('[data-direction]').textContent];
+  stop();
+  if(lastRun)positions.set(lastRun,preview.position());
+  mode=next;
+  const showBoard=mode==='watch'&&!!film;
+  const showGame=mode==='play'||mode==='watch'&&!film;
+  book.hidden=mode!=='read';
+  if(film)film.hidden=!showBoard;
+  if(game)game.hidden=!showGame;
+  for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.view===mode));
+  if(mode==='read')notice(bookQuestion,bookTip);
+  if(showBoard){
+    notice('Where does the meaning change?','Try the cut one frame at a time. Which picture tells you that something has changed?');
+    if(!started&&!reduced.matches){
+      if(movie)movie.play().catch(()=>{}); // Native controls stay available when autoplay is restricted.
+      else clock.resume();
+    }
+    started=true;
+  }
+  if(showGame){
+    if(!preview)notice('Check the scene','Resolve the rehearsal issues in Story lab, then compare again.');
+    else{
+      const run=mode==='play'?'play':'film';
+      for(const button of game.querySelectorAll('[data-begin]'))button.hidden=button.dataset.begin!==run;
+      if(lastRun!==run){
+        lastRun=run;
+        lastRunNotice();
+        if(positions.get(run))preview.setup(scene,positions.get(run));
+        else if(reduced.matches)preview.setup(scene);
+        else preview.start(run);
+      }else if(lastTip)notice(...lastTip);
+    }
+  }
+  const controls=find('.ms-modes');
+  const bounds=controls.getBoundingClientRect();
+  if(bounds.top<0||bounds.top>innerHeight*.16)controls.scrollIntoView({block:'start'});
+}
+if(film){
+  clock=reel(film);
+  clock.load(JSON.parse(film.dataset.boardScreen));
+  if(movie){
+    let pending;
+    const failure=find('[data-film-error]');
+    movie.onerror=()=>{failure.hidden=false};
+    if(movie.error)failure.hidden=false;
+    const seek=()=>{
+      if(pending!==undefined&&movie.readyState>0){
+        movie.currentTime=pending/24;
+        pending=undefined;
+      }
+    };
+    movie.addEventListener('loadedmetadata',seek);
+    const toggle=find('[data-toggle-print]');
+    toggle.onclick=()=>{
+      stop();
+      if(display.hidden){
+        pending=clock.frame();
+        seek();
+        toggle.textContent='Show directions here';
+      }else{
+        clock.seek(pending??Math.floor(movie.currentTime*24+.0001));
+        toggle.textContent='Show movie here';
+      }
+      display.hidden=!display.hidden;
+      script.hidden=!display.hidden;
+    };
+  }
+}
+// These events can fire while the optional walking modules are in flight.
+window.addEventListener('pagehide',stop);
+root.closest('main').addEventListener('gamebrain:guide',stop);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)movie?.pause()});
+for(const b of tabs){
+  b.onclick=()=>show(b.dataset.view);
+  if(b.dataset.view==='watch'&&film)b.disabled=false;
+}
+if(game){
+  if(game.dataset.sceneScreen){
+    scene=JSON.parse(game.dataset.sceneScreen);
+    let makeSet;
+    if(scene.set){
+      try{makeSet=(await import('../rooms/story-stage.mjs')).stageWalk}
+      catch{
+        scene={...scene,set:null,style:'cards'};
+        const note=find('[data-map-only]');
+        note.textContent='The set could not load. Try the same choices with words, or reload for the 3D scene.';
+        note.hidden=false;
+      }
+    }
+    preview=player(game,makeSet,{signalRoom,onCue:note});
+    preview.setup(scene);
+    for(const button of game.querySelectorAll('[data-begin]')){
+      const name=button.dataset.begin==='play'?'scene':'film';
+      button.textContent=(reduced.matches?'Start ':'Replay ')+name;
+    }
+  }
+  for(const b of tabs)b.disabled=false;
+}

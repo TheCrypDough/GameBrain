@@ -48,6 +48,7 @@ function passageInfo(take,project,e){
   const choose=pin.active&&take.latest===take.id?`<a href="${base}${pin.active}?take=${take.id}#adapt">Choose a new passage</a>`:'';
   return `<div data-passage>
     <a href="${base}${pin.revision}">${e(pin.title)} · Chapter v${pin.version}</a>
+    <a href="${base}${pin.revision}/compare?take=${take.id}">Compare passage</a>
     <details><summary>Original passage</summary><p class="sl-quote">${e(pin.text)}</p>
     ${!pin.changed?choose:''}</details>
     ${pin.changed?choose:''}</div>`;

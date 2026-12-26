@@ -4656,6 +4656,19 @@ Try “A book, a film for cinemas and a game in Godot for PC.” In **Production
 
 The selected passage starts as private scene prose. The interview and prose stay out of the playable download and film plan. The private storyboard can include the scene prose. Check audience text and both outcomes before sharing anything. Each passage refers to the exact author approval and an exclusive-end range in LF text measured in UTF-16 code units. Identical sentences in different paragraphs stay distinct.
 
+### Read, watch and play one passage
+
+Choose **Compare passage** beside a saved film board or scene in Manuscript. You can also open it from the original chapter storyboard or its linked Story lab take.
+
+1. **Read** the exact words. Pick one detail a reader would understand that a viewer might miss.
+2. **Watch** the three shots of the original board. With a rendered rehearsal, **Show directions here** pauses the movie at that frame. Step through a cut and return to the same moment in the movie. Without a separate board, Watch follows the ending chosen in the scene.
+3. **Play** hands the decision to you. Try skipping the opening. Reach the later consequence on both paths to see the differences together. The list records only what you reached during this visit. For a walkable take, move to a mark or use either choice button.
+4. Switch back to the words or open the floating Guide to pause. A board and a game keep separate positions. Use the playback controls to continue. On a device set to reduce motion, start playback with the controls inside the selected view.
+
+The comparison starts with the version you opened and the newest matching adaptation in the other format, when available. **Other versions of this passage** lets you pick a different pairing. An identical sentence elsewhere or a new approval of the same words stays separate. Later storyboard edits keep their own link. Without a playable scene, **Develop this passage** can start one with the same selection. No chapter approval changes, saves, crew requests or publication happen during comparison.
+
+The [comparison checks](../test/compare-chapter.test.mjs) exercise repeated passages, approval history, phone controls, Guide and both endings. The [movie check](../test/chapter-reel.test.mjs) switches between the MP4 and written directions on frame 127.
+
 ### Film only
 
 Choose **Film only** in an approved chapter. If you already started writing, the other format opens in a separate tab to keep your draft. Both use the same selection.

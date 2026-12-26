@@ -86,6 +86,11 @@
   else if (find('[data-director-home]')) add('Bring a sequence into Studio', [
     ['Try the lift', 'The same wide shot appears twice. Watch for the moment the doors move on the return.', '[data-dr-example]'],
     ['Keep the footage separate', 'Use a sequence of approved text cues. Bring footage into your own storyboard later.', '[name=sequence]']]);
+  else if (find('[data-passage-compare]')) add('One passage in different forms', [
+    ['Pick a detail', 'Look for a detail in the passage that changes what the reader knows. Can you find it in the adaptation?', '[data-view=read]'],
+    ...(find('[data-view=watch]')?[['Watch for a change', 'Pause just before the important detail appears. What would someone expect to see next?', '[data-view=watch]']]:[]),
+    ...(find('[data-blocks]')?[['Check the take', 'Read what stopped the rehearsal. Open the saved take and revise the scene there.', '[data-view=play]']]:
+      find('[data-view=play]')?[['Try the other choice', 'Play once. Play again and skip the opening. Reach the later consequence on both paths to compare them.', '[data-view=play]']]:[])]);
   else if (find('[data-book-form]')) add('Make a reading copy', [
     ['Choose your draft', 'Pick a version beside each chapter and use Add. You can include an earlier draft without changing the version used for the film or game.', '#available'],
     ['Set the order', 'Use Earlier and Later to place the chapters. Remove leaves the draft in your manuscript.', '#in-copy'],
@@ -100,6 +105,10 @@
     ['Choose a passage', 'Select the moment in this version that should guide the existing scene.', '[data-body]'],
     ['Read both passages', 'Compare what the character knew. Do they still have a reason to make each choice?', '[data-adapt] input[name=parent] ~ h3'],
     ['Keep the previous take', 'Save another take. Check the scene against its new source and revise the lines before approving again.', '[data-adapt] button[type=submit]']]);
+  else if (find('[data-adapt] [data-reel-open]')) add('Direct a film from a chapter', [
+    ['Start with the passage', 'Choose the exact words you want to film. What should someone understand from the pictures?', '[data-body]'],
+    ['Give each shot a job', 'Try a place, a change and a reaction. Use silence or a sound to connect them.', '[name=picture1]'],
+    ['Check the timing', 'At 24 frames a second, twelve extra frames give someone half a second more to notice a detail. Try it before you save.', '[data-reel-open]']]);
   else if (find('[data-manuscript] [data-adapt]')) add('From page to play', [
     ['Choose a passage', 'Highlight a moment in the chapter or use the paragraph buttons. Check the excerpt before continuing.', '[data-body]'],
     ['Invite the crew', 'Give the six specialists one thing to protect. Check who receives your words, then try their suggestions in empty fields. Your book stays intact.', '[data-crew] summary'],
@@ -160,6 +169,12 @@
   else if (find('[data-ll] [data-print-film]')) add('Film the walk', [
     ['Inspect the full set', 'Turn off Blockout. Watch all four shots. The movie will include the score even with preview sound off.', '[data-view=film]'],
     ['Save the movie', 'Your Studio computer makes the MP4. Keep this page open until the movie appears. The game and the engine kit stay separate.', '[data-print-film] button']]);
+  else if (find('[data-reel] [data-film-output]')) add('Review the three shots', [
+    ['Compare the cuts', 'Jump to each cut. Does the third picture change how you understand the first?', '[data-film-frame]:nth-child(3)'],
+    ['Keep the timing', 'Placing the shots creates a new board version. For very short shots or a board with edits, work on the movie as one recording.', '[data-film-output] form button, [data-film-output] a[href*="/content/recordings"], [data-film-output] a']]);
+  else if (find('[data-reel] [data-print-film]')) add('Screen a silent rehearsal', [
+    ['Choose a picture', 'Start with written directions. Replace a card with a project still when you want to check the framing. A still takes the place of the words.', '[name=still1]'],
+    ['Save a private movie', 'Leave this page open while Studio checks the frames. Changing a picture gives you a new pass to compare.', '[data-print-film] button']]);
   else if (find('[data-film-output]')) add('Review the film', [
     ['Check the handoff', 'Play the reaction shot. Does the audience see a consequence, and does it match the film choice?', '[data-film-frame]:nth-child(3)'],
     ['Make an edit', 'Edit the recording to change pacing. Placing the shots on the storyboard keeps the original directions on version 1.', '[data-place-film] button, [data-film-output] a[href*="/content/recordings"], [data-film-output] a']]);
@@ -566,6 +581,7 @@
     document.body.append(panel);
     render();
     panel.showModal();
+    main.dispatchEvent(new Event('gamebrain:guide'));
     select.focus();
   };
 

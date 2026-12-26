@@ -21,6 +21,44 @@
 .ms h3 { font-size:1.18rem; margin:1.5rem 0 .65rem }
 .ms :is(button,input,textarea,select) { font-size:1rem; white-space:normal; font-weight:400 }
 .ms .action { font-weight:640 }
+
+.ms-compare [hidden] { display:none!important }
+.ms-compare { max-width:70rem; margin-inline:auto }
+.ms-compare header { margin-top:1rem }
+.ms-compare .ms-stale { color:var(--accent) }
+.ms-modes { display:flex; gap:clamp(.5rem,1.4vw,1.2rem); margin:0 0 1.4rem; border-bottom:1px solid var(--rule); scroll-margin-top:.5rem }
+.ms .ms-modes button { background:none; color:var(--muted); border:0; border-bottom:3px solid transparent; border-radius:0; padding:.65rem 1rem; font-weight:600 }
+.ms-modes button[aria-pressed=true] { color:var(--source); border-color:currentColor }
+.ms-modes button:is(:hover,:focus-visible) { color:var(--ink); background:var(--panel) }
+.ms-screening { display:grid; grid-template-columns:minmax(0,2fr) minmax(14rem,1fr); gap:clamp(1rem,4vw,4rem); align-items:start }
+.ms-screening aside { padding-left:clamp(1rem,2.5vw,2.3rem); border-left:1px solid var(--rule) }
+.ms-screening article { padding-top:.2rem }
+.ms-screening blockquote { margin:.5rem 0 1.1rem; font:normal clamp(1.28rem,1.95vw,1.58rem)/1.57 Georgia,serif; max-width:50ch; white-space:pre-wrap; text-wrap:pretty }
+.ms-screening h2 { font-size:clamp(1.25rem,2vw,1.5rem); margin:0; line-height:1.25 }
+.ms-screening .ms-matched { border-block:1px solid var(--rule); display:grid; grid-template-columns:auto minmax(0,1fr); gap:.5rem 1rem; margin:0 0 .3rem; padding:.6rem 0 }
+.ms-matched span { font:.85rem/1.5 var(--mono); color:var(--source); align-self:center }
+.ms-screening details { margin:0 }
+.ms-screening details>a { display:block; padding-block:.4rem; width:fit-content }
+.ms-screening details [aria-current] { color:var(--source); font-weight:600 }
+.ms-screening [data-results] { margin-top:1rem }
+.ms-screening [data-results] li { padding-left:1rem; border-left:2px solid var(--source); margin:.6rem 0 }
+.ms-screening [data-results] li p { color:var(--ink) }
+.ms-screening .ms-line { margin-top:1rem }
+.ms-screening video { display:block; background:#000; width:100%; max-height:54vh; margin-bottom:1rem }
+.ms-screening .sl-stage [data-live-status] { padding-inline:.8rem }
+@media (max-width:48rem) {
+  .ms-compare { margin-top:.2rem }
+  .ms-screening { grid-template-columns:minmax(0,1fr) }
+  .ms-screening aside { padding:1rem 0 0; border:0; border-top:1px solid var(--rule) }
+  .ms .ms-modes button { flex:1 1 0; padding:.65rem .2rem }
+  .ms-screening .sl-stage { display:flex; flex-direction:column }
+  .ms-screening .sl-walk,.ms-screening [data-map-only] { order:1 }
+  .ms-screening [data-live-status] { order:2 }
+  .ms-screening .sl-transport { padding-block:.2rem }
+}
+@media (forced-colors:active) {
+  .ms-modes button[aria-pressed=true] { outline:3px solid Highlight; outline-offset:-3px }
+}
 .ms textarea { white-space:pre-wrap }
 .ms textarea.ms-text,.ms .ms-quote { color:var(--ink); font:normal clamp(1.1rem,1.6vw,1.25rem)/1.66 Georgia,serif; padding:clamp(.9rem,2vw,1.55rem); white-space:pre-wrap }
 .ms .ms-text::selection { background:#9ee1cc; color:#101810 }
