@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {maxStoryboardShots} from '../storyboard-store.mjs';
 import {StudioError} from '../studio-fields.mjs';
+import {filmClock} from './clock.mjs';
 
 export const limit=64*1024;
 const id=/^[a-z][a-z0-9_]{1,47}$/u;
@@ -17,7 +18,6 @@ function cue(value,max,optional=false){
   if(typeof value!=='string'||!value.isWellFormed()||value.length>max||(!optional&&!value.trim())||
     /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(value))throw malformed();
 }
-const millis=f=>Math.round(f*1000/24);
 
 // The digest covers the original file, including whitespace and line endings.
 // Decode only after bounding the bytes. No path, media ID or script is read.
@@ -41,9 +41,8 @@ export function readSequence(bytes){
   // catches duplicates, including escaped spellings, in this fixed shape.
   const keys=[...text.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/gu)].filter(m=>m[1]).length;
   if(keys!==9+seq.placements.length*6)throw malformed();
-  let frames=0;
   const seen=new Set();
-  const shots=seq.placements.map(item=>{
+  for(const item of seq.placements){
     exact(item,['placement','shot','frames','title','picture','sound']);
     identity(item.placement);
     identity(item.shot);
@@ -52,11 +51,10 @@ export function readSequence(bytes){
     cue(item.title,80);
     cue(item.picture,380);
     cue(item.sound,240,true);
-    const start=frames;
-    frames+=item.frames;
-    return {...item,start,end:frames,startMs:millis(start),endMs:millis(frames)};
-  });
-  return {seq,shots,frames,sha256:createHash('sha256').update(bytes).digest('hex')};
+  }
+  const timing=filmClock(seq.placements.map(s=>s.frames));
+  const shots=seq.placements.map((item,i)=>({...item,...timing[i]}));
+  return {seq,shots,frames:timing.at(-1).end,sha256:createHash('sha256').update(bytes).digest('hex')};
 }
 
 export function locateNote(source,{sha256,revision,placement,shot,offset}){

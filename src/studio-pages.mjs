@@ -35,6 +35,7 @@ import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
 import { directorContent,directorPanel } from './director/page.mjs';
 import { manuscriptContent } from './manuscript/page.mjs';
+import { chapterFilmPanel } from './manuscript/film-page.mjs';
 import {canCarryMovie} from './portable-film.mjs';
 import { comparisonContent } from './rooms/compare-page.mjs';
 import { spanContent } from './survey/span-page.mjs';
@@ -5176,7 +5177,7 @@ export function rehearsalPage(project, board, { crew = '', team, renders, latest
     ${crew ? '<script type="module" src="/rehearsal-crew.js"></script>' : ''}`, 'studio');
 }
 
-export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview, reviews = [], change, beat, street, director }) {
+export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview, reviews = [], change, beat, street, director, chapterFilm }) {
   const base = storyboardPath(project.id);
   const path = storyboardPath(project.id, selected.id);
   const saved = storyboardPath(project.id, selected.id, selected.version);
@@ -5194,6 +5195,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
       ${selected.shots.length ? `<div class="row"><a class="action" href="${saved}/rehearse">${allFootage ? 'Rehearse the sequence' : 'Rehearse missing shots'}</a>
         <span>${allFootage ? 'Try a new take or a shorter cut.' : 'Try motion and sound alongside your clips.'}</span></div>` : ''}
       ${editing ? '' : `<p><a href="${path}">Edit latest version</a></p>`}</div>
+    ${chapterFilm?chapterFilmPanel(projectPath(project.id),selected,chapterFilm,e):''}
     ${director?directorPanel(director,path,e):''}
     <div class="detail-grid studio-grid"><section><h2>Shots</h2>
       ${selected.shots.length ? `<ol class="mission-steps">${selected.shots.map((shot, index) => {

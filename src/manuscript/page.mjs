@@ -3,6 +3,7 @@ import {sceneFields} from '../story-lab/scene.mjs';
 import {readingPage} from './reading-page.mjs';
 import {crewPanel} from './crew-page.mjs';
 import {stage} from '../story-lab/page.mjs';
+import {filmFieldsPage,filmList,filmPreview,formatChoice} from './film-page.mjs';
 
 function contents({items,base,chapter},e){
   return `<div class="ms-contents">
@@ -99,22 +100,24 @@ function relink({prior,facts},e){
     <p>This creates a new take with the selected source. The existing scene text and choices carry over for you to review. Previous approvals stay on the original take.</p>`;
 }
 function adapt(view,e){
-  const {base,chapter:c,next,prior}=view;
-  return `<form class="ms-adapt" method="post" action="${base}/${c.id}/${prior?'relink':'adapt'}" data-adapt>
+  const {base,chapter:c,next,prior,film,selection}=view;
+  const action=prior?'relink':film?'film':'adapt';
+  return `<form class="ms-adapt" method="post" action="${base}/${c.id}/${action}" data-adapt>
     <input type="hidden" name="id" value="${next}"><input type="hidden" name="decision" value="${c.accepted.id}">
-    <input type="hidden" name="start"><input type="hidden" name="end">
+    <input type="hidden" name="start" value="${selection?.start??''}"><input type="hidden" name="end" value="${selection?.end??''}">
     <p class="ms-kicker">Source · v${c.version}</p>
     <h2>${prior?'Update the source for '+e(prior.scene.title):'Adapt a passage'}</h2>
+    ${prior?'':formatChoice(view)}
     <p>Choose a paragraph or highlight up to 1,100 characters in the chapter.</p>
     <div class="ms-line"><button type="button" class="quiet" data-previous>Previous</button>
       <span data-index></span><button type="button" class="quiet" data-next>Next</button></div>
     <p class="ms-quote" data-excerpt></p>
     <p data-selected aria-live="polite"></p>
     <noscript>Enable JavaScript to select a passage.</noscript>
-    ${prior?relink(view,e):crewPanel(view,e)+screens()}
+    ${prior?relink(view,e):film?filmFieldsPage():crewPanel(view,e)+screens()}
     <div class="ms-line">
-      ${prior?'':'<button type="button" class="quiet" data-preview-mine disabled>Preview my scene</button>'}
-      <button class="action" type="submit" disabled>${prior?'Save another take':'Watch and play this scene'}</button>
+      ${prior||film?'':'<button type="button" class="quiet" data-preview-mine disabled>Preview my scene</button>'}
+      <button class="action" type="submit" disabled>${prior?'Save another take':film?'Save storyboard':'Watch and play this scene'}</button>
     </div>
     <p role="status"></p>
   </form>`;
@@ -161,6 +164,7 @@ ${e(c.body)}</textarea></label>
     </section>
     <div id="adapt">
       ${!approved?`<h2>Film and game</h2>${decision(view)}`:''}
+      ${filmList(view,e)}
       ${takes.length?`<details id="takes" open><summary>Scenes from v${c.version} · ${takes.length}</summary>
         ${takes.map(t=>`<a href="${root}/story-lab/${t.id}">${e(t.title)} · Take ${t.version}${t.version<t.latest?' · Earlier':''}</a>`).join('')}
       </details>`:''}
@@ -180,5 +184,5 @@ export function manuscriptContent(view,e){
     ${view.rule?`<details class="ms-reference" data-plan-rule><summary>${e(view.rule.title)}</summary>
       <p class="prose">${e(view.rule.body)}</p><p>This stays outside your chapter. <a href="${root}/production">Review the plan</a></p></details>`:''}
     ${edit?compose(view,e):read(view,e)}
-  </div>${view.offer?rehearsal():''}<script type="module" src="/manuscript/client.mjs"></script>`;
+  </div>${view.film?filmPreview():view.offer?rehearsal():''}<script type="module" src="/manuscript/client.mjs"></script>`;
 }

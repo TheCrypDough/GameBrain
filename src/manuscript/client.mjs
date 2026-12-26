@@ -12,7 +12,16 @@ function count(){
 }
 count();
 area.addEventListener('input',count);
-desk.addEventListener('input',()=>{dirty=true});
+function markDirty(){
+  dirty=true;
+  const link=desk.querySelector('a[data-format]');
+  if(link&&!link.target){
+    link.target='_blank';
+    link.textContent+=' ↗';
+    link.setAttribute('aria-label',link.textContent.slice(0,-2)+' · Opens in a new tab to keep your draft');
+  }
+}
+desk.addEventListener('input',markDirty);
 window.addEventListener('beforeunload',event=>{
   if(dirty){event.preventDefault();event.returnValue=true}
 });
@@ -24,10 +33,18 @@ function selectPassage(form){
   const status=form.querySelector('[data-selected]'),submit=form.querySelector('button[type=submit]');
   const prev=form.querySelector('[data-previous]'),next=form.querySelector('[data-next]');
   const mine=form.querySelector('[data-preview-mine]');
+  const film=form.querySelector('[data-reel-open]');
+  const link=form.querySelector('a[data-format]');
   let cursor=0,valid=false,filling=false;
   const updateSubmit=()=>{
     submit.disabled=!valid||filling;
     if(mine)mine.disabled=submit.disabled;
+    if(film)film.disabled=!film.onclick||submit.disabled;
+    if(link){
+      const query=new URLSearchParams({format:link.dataset.format});
+      if(valid)for(const name of ['decision','start','end'])query.set(name,form.elements.namedItem(name).value);
+      link.search=query.toString();
+    }
   };
   form.addEventListener('submit',event=>{
     if(!filling)return;
@@ -64,11 +81,18 @@ function selectPassage(form){
     const m=paragraphs[i];
     if(m)choose(m.index,m.index+m[0].length,false);
   }
-  selectParagraph(0);
+  if(form.elements.end.value)choose(Number(form.elements.start.value),Number(form.elements.end.value),true);
+  else selectParagraph(0);
   if(mine){
     const screen=preparePreview(form);
     mine.onclick=()=>{if(form.reportValidity())screen(mine)};
-    scenePanel(form,choose,()=>{dirty=true},active=>{filling=active;updateSubmit()},screen);
+    scenePanel(form,choose,markDirty,active=>{filling=active;updateSubmit()},screen);
+  }
+  if(film){
+    import('./film-client.mjs').then(({prepareFilm})=>{prepareFilm(form,film);updateSubmit()}).catch(()=>{
+      film.hidden=true;
+      form.querySelector('[data-film-total]').textContent='Preview unavailable. Your directions can still be saved.';
+    });
   }
   area.addEventListener('select',()=>{
     if(area.selectionStart!==area.selectionEnd)choose(area.selectionStart,area.selectionEnd,true);
