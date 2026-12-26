@@ -30,13 +30,12 @@ const directions = {
 export function ideaDiscussion(idea) {
   const guide = idea.direction === 'content' ? 'audience' : idea.direction || undefined;
   const { team, focus, question, lead } = guide ? creativeGuides[guide] : firstDiscussion(idea,opening);
-  return { guide, lead, focus, question, roles: team.map(([id]) => id),
+  return { guide, lead, focus, question, team, roles: team.map(([id]) => id),
     requestId: guide ? idea.plan_id : idea.intro_id };
 }
 
 function crew(idea) {
-  const { guide, lead } = ideaDiscussion(idea);
-  const { team } = guide ? creativeGuides[guide] : opening;
+  const { team, lead } = ideaDiscussion(idea);
   return [
     ...(lead ? [[findSpecialist(lead).name, 'Divide the brief into assignments for this crew.']] : []),
     ...team.map(([id, work]) => [findSpecialist(id).name, work]),
@@ -151,10 +150,17 @@ function proposalOptions(base, mission, task, proposal, production) {
   return `<p class="type">${e(task.specialist)} · Recommendation</p>${confirmedService(task,e)}
     <h3>${e(proposal.options[proposal.recommendation - 1].title)}</h3>
     <p>${e(proposal.rationale)}</p>
+    ${proposal.storyAnchor ? `<aside class="idea-note" data-story-anchor><strong>Check against your pitch</strong>
+      <p class="prose">${e(proposal.storyAnchor)}</p><small>The Project Lead picked these words. Check the cost in each suggestion before using it.</small>
+      <small>Book by the Creative Director · Film by the Cinematics &amp; Editorial Lead · Game by the Game Systems Lead</small></aside>` : ''}
     ${proposal.options.map((option, index) => `<details${production && index === proposal.recommendation - 1 ? ' open' : ''}>
       <summary>${index === proposal.recommendation - 1 ? 'How to try it' : 'Alternative · ' + e(option.title)}</summary>
       <p class="prose" data-suggestion>${e(option.goal)}</p><p class="muted">${e(option.tradeoff)}</p>
       ${option.tasks.map(item => `<p><strong>${e(item.specialist)}</strong> · ${e(item.instructions)}</p>`).join('')}
+      ${option.storyDraft && !mission.stale ? `<div class="row">
+        <a data-try-book target="_blank" rel="noopener" href="${base}/manuscript/new#experiment-${index}">Try the book line ↗</a>
+        <a data-try-scene target="_blank" rel="noopener" href="${base}/story-lab/moment#experiment-${index}">Rehearse the scene ↗</a>
+      </div><small>Read the proposal alongside a blank draft. You choose the words to use.</small>` : ''}
       ${!production ? '' : saved[index] ? `<a href="#plan-${e(saved[index])}">Open plan</a>` :
         `<form method="post" action="${base}/missions/${mission.id}/tasks/${task.id}/proposal">
           <input type="hidden" name="fromIdea" value="${e(production)}">
@@ -182,7 +188,8 @@ export function meetingReport(idea, mission, dispatch, refresh, options) {
   const { last, proposal, draft, pending, live, status, replies, latest } = meetingProgress(mission, dispatch);
   const action = options && ideaAction(idea, mission, null, options);
   if (action === 'approve') {
-    const members = crew(idea);
+    const members = mission.id === idea.intro_mission
+      ? mission.tasks.map(t => [t.specialist, t.instructions]) : crew(idea);
     return { live: false, html: `<p role="status">Waiting for your approval.</p>
       <ol class="idea-assignments">${members.map(([name, duty]) =>
         `<li><strong>${e(name)}</strong> · ${e(duty)}</li>`).join('')}</ol>
@@ -192,7 +199,8 @@ export function meetingReport(idea, mission, dispatch, refresh, options) {
       </details>${draftDestinations(mission.tasks,e)}${controls(base, idea, mission, action)}` };
   }
   const excerpt = latest && [...latest.answer];
-  const work = live && idea && crew(mission.id === idea.intro_mission ? {} : idea).find(([name]) => name === pending.specialist);
+  const work = live && idea && (mission.id === idea.intro_mission ? [pending.specialist,pending.instructions]
+    : crew(idea).find(([name]) => name === pending.specialist));
   const handoff = latest && !proposal ? `<p class="idea-handoff"><strong>${e(latest.specialist)}</strong>
     ${e(excerpt.slice(0, 160).join('').trimEnd())}${excerpt.length > 160 ? '…' : ''}</p>` : '';
   const html = `${proposal ? proposalOptions(base, mission, last, proposal, idea?.plan_mission === mission.id && idea.direction)

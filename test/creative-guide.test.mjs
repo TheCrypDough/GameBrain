@@ -481,7 +481,7 @@ const executable = process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg';
 const probe = process.env.GAMEBRAIN_FFPROBE ?? 'ffprobe';
 const renderEnabled = process.env.GAMEBRAIN_TEST_FFMPEG === '1';
 
-async function crewStudio(t, { model, delegate, fixture, packets, recovery, transport = false, offline = false, reader = false }) {
+async function crewStudio(t, { model, delegate, fixture, packets, recovery, transport = false, offline = false, reader = false, storyMeeting = false }) {
   const mediaRoot = await mkdtemp(join(tmpdir(), 'gamebrain-guide-film-'));
   const state = join(mediaRoot, 'studio');
   if (recovery) await mkdir(state);
@@ -489,7 +489,8 @@ async function crewStudio(t, { model, delegate, fixture, packets, recovery, tran
   const local = model ? createOllamaBackend({ model }) : fixture;
   const observed = { ...local, complete(request) {
     const packet = JSON.parse(request.messages[1].content);
-    if ((packet.crew && packets.at(-1)?.crew) || (packet.assignments && packets.at(-1)?.assignments) ||
+    if ((storyMeeting && packet.sourcePost && packet.instructions && packets.at(-1)?.instructions===packet.instructions) ||
+        (packet.crew && packets.at(-1)?.crew) || (packet.assignments && packets.at(-1)?.assignments) ||
         (packet.comparison && packets.at(-1)?.comparison && packet.instructions === packets.at(-1).instructions) ||
         (packet.directing?.director && packets.at(-1)?.directing?.director)) {
       assert.deepEqual(packets.pop(), packet);
@@ -2556,33 +2557,42 @@ test('a book, film and game keep one private opening discussion', {timeout:600_0
   const packets = [];
   const fixture = {
     provider:'ollama', model:'private-opening', async installedDigest(){return 'a'.repeat(64);},
-    async complete({messages}) {
+    async complete({messages,format}) {
       const input = JSON.parse(messages[1].content);
-      const content = input.assignments ? JSON.stringify({
-        recommendation:2, rationale:'Use the school uniforms to signal the price.',
-        options:['Film · A second boat','Book · Last light'].map((title,i)=>({
-          title, goal:i?'Hold the question in prose.':'Show both boats together.',
-          tradeoff:i?'A longer wait risks losing the reader.':'A cut risks giving the game away.',
-          tasks:[{assignment:input.assignments[i].number,action:'plan',instructions:'Choose the moment to reveal the passengers.'}]
-        }))
-      }) : 'Check the second boat before turning the key. <img src="//example.invalid"> ' + packets.length;
+      const [what,check]=format.required;
+      const pairs={
+        firstPersonThought:{firstPersonThought:'I counted the schoolchildren twice.',sensoryLine:'My fingers stopped a tooth short.',questionForReader:'What might this cost?'},
+        inspectControl:{inspectControl:'Point at the glass to see the children.',compareControl:'Hold to see both boats.',essentialInformation:'Who can see them?'},
+        closeDetail:{closeDetail:'Hold on the crown.',wideShot:'Show both boats together.',cutOn:'Use the last chime.'}
+      };
+      const content = JSON.stringify(input.assignments ? {
+        recommendation:2, rationale:'The Game Systems Lead and Creative Director put the price before the turn.',
+        pageFirst:{audienceRisk:'The long view may lose urgency.',observerTest:'Ask what the two boats share.'},
+        playFirst:{audienceRisk:'The cut risks hiding the cost.',observerTest:'Ask who else might vanish.'}
+      } : input.sourceLines ? {sourceNumber:input.sourceLines.find(r=>r.text.includes('school boat vanishes')).number,
+        continuityCheck:'Who else will have to pay?'} : pairs[what] ?? {[what]:'Check the second boat before turning the key. <img src="//example.invalid"> '+packets.length,
+        [check]:'Ask when the second boat first became visible.'});
       return {complete:true,message:{role:'assistant',content}};
     }
   };
-  const {store,runner,worker,post,send,origin,screen} = await crewStudio(t,{model,fixture,packets,delegate:true});
+  const {store,runner,worker,post,send,origin,screen} = await crewStudio(t,{model,fixture,packets,delegate:true,storyMeeting:true});
   const requestId = randomUUID();
   const brief = 'A Borrowed Hour. A book, film and game. Mara, keeper of the tide clock, can bring home the ferry that took her father twenty winters ago. If she winds the clock, a school boat vanishes in its place. She sees both boats in the glass. She can also walk away. Who pays when we turn back time?';
   const room = await post('/studio/idea/explore',{requestId,brief});
   const project = room.split('/')[3];
   const hidden = 'PRIVATE MANUSCRIPT CANARY';
   store.manuscript.save(project,{id:randomUUID(),parent:null,title:'A locked drawer',body:hidden});
-  const emphasis = 'The audience must know both costs before Mara decides. Offer one concrete test without adding new lore.';
+  const emphasis = 'The audience must know both costs before Mara decides. Winding the clock brings Dad home but costs the school boat. Walking away keeps the children safe and leaves him lost. Test the choice without adding new lore.';
   const ask = {intent:'team',requestId:store.studioIdea(project).intro_id,mode:'mission',scopeId:'',emphasis};
   await post(room,ask);
   const id = store.studioIdea(project).intro_mission;
   const mission = () => store.missions.details(project,id);
   const copy = room + '/discussion/' + id;
   assert.equal(mission().state,'draft');
+  assert.ok(mission().tasks.every(task=>JSON.parse(task.input).storyMeeting==='book-film-game'));
+  assert.equal(new Set(mission().tasks.map(t=>t.instructions)).size,7);
+  assert.match(mission().tasks[0].instructions,/book/);
+  assert.match(mission().tasks[1].instructions,/skips/);
   assert.equal(await worker.tick(),false);
   assert.equal(packets.length,0);
   assert.equal((await send(copy)).status,409);
@@ -2607,6 +2617,22 @@ test('a book, film and game keep one private opening discussion', {timeout:600_0
   assert.deepEqual(quotes.map(q=>q.postId),tasks.slice(0,-1).map(t=>t.id));
   const plan = JSON.parse(tasks.at(-1).lead_proposal);
   assert.equal(plan.options.length,2);
+  assert.ok(brief.includes(plan.storyAnchor) && tasks[5].answer.includes(plan.storyAnchor));
+  assert.equal(packets.at(-1).sourceLine,plan.storyAnchor);
+  if(!model)assert.equal(plan.storyAnchor,'If she winds the clock, a school boat vanishes in its place.');
+  for(const [i,option] of plan.options.entries()){
+    assert.match(option.goal,/^Book · .+\nFilm · .+\nGame · .+$/u);
+    assert.equal(option.tasks.length,1);
+    assert.equal(option.tasks[0].action,'plan');
+    assert.equal(option.tasks[0].roleId,i?'game-systems-lead':'creative-director');
+    const {book,film,game}=option.storyDraft;
+    for(const [j,words] of [book,game,film].entries()){
+      assert.ok(tasks[j].answer.includes(words));
+      assert.ok(packets.at(-1).canvasReply.replies[j].text.includes(words));
+    }
+    assert.equal(option.goal,`Book · ${book}\nFilm · ${film}\nGame · ${game}`);
+  }
+  assert.ok(tasks.slice(0,-1).every(t=>t.answer.length<=512 && t.answer.includes('\n\n')));
   const res = await send(copy);
   assert.equal(res.status,200);
   assert.match(res.headers.get('content-disposition'),/^attachment; filename="gamebrain-first-discussion.html"$/);
@@ -2643,6 +2669,44 @@ test('a book, film and game keep one private opening discussion', {timeout:600_0
       assert.equal(await screen.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     }
     await screen.context().setOffline(false);
+    await screen.goto(origin+room);
+    assert.equal(await screen.locator('[data-story-anchor] p').textContent(),plan.storyAnchor);
+    const compose = screen.locator('[data-meeting] a[data-try-book]');
+    const stage = screen.locator('[data-meeting] a[data-try-scene]');
+    assert.equal(await compose.count(),2);
+    assert.equal(await stage.count(),2);
+    const manuscript = await compose.last().getAttribute('href');
+    const scene = await stage.first().getAttribute('href');
+    const [first,second] = plan.options;
+    await screen.goto(origin+manuscript);
+    const write = screen.locator('[data-compose] [name=body]');
+    const reference = screen.locator('[data-line-source]');
+    assert.equal(await write.inputValue(),'');
+    assert.equal(await reference.innerText(),second.storyDraft.book);
+    assert.ok(!await screen.locator('body').innerText().then(s=>s.includes(hidden)));
+    assert.equal(await screen.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await screen.setViewportSize({width:320,height:720});
+    await write.fill('A private paragraph.');
+    await screen.getByRole('button',{name:'Add as a paragraph'}).tap();
+    const expected = 'A private paragraph.\n\n'+second.storyDraft.book;
+    assert.equal(await write.inputValue(),expected);
+    await screen.getByRole('button',{name:'Add as a paragraph'}).tap();
+    assert.equal(await write.inputValue(),expected);
+    await screen.getByRole('button',{name:'Undo addition'}).tap();
+    assert.equal(await write.inputValue(),'A private paragraph.');
+    await screen.getByRole('button',{name:'Add as a paragraph'}).tap();
+    await write.fill(expected+' Revised.');
+    assert.equal(await screen.getByRole('button',{name:'Undo addition'}).count(),0);
+    assert.equal(await screen.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    const saved = store.manuscript.list(project);
+    assert.equal(saved.length,1);
+    assert.equal(store.manuscript.open(project,saved[0].id).body,hidden);
+    await screen.goto(origin+scene);
+    const reading=screen.locator('[data-reference]');
+    await reading.waitFor();
+    assert.ok((await reading.inputValue()).includes(first.goal));
+    assert.equal(await screen.locator('[name=opening]').inputValue(),'');
+    assert.equal(store.storyLab.list(project).length,0);
   }
   await post(room,{intent:'choose',briefId:requestId,direction:'film',title:'Private title',
     creator:'An author',description:'For a later listing.',directionNote:'Never transfer this decision.'});

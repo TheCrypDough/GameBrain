@@ -61,6 +61,9 @@ export function firstDiscussionCopy(store, project, id) {
   <article id="options">
     <small>${e(lead.specialist)} · Recommendation</small>
     <p class="reason words" dir="auto">${e(plan.rationale)}</p>
+    ${plan.storyAnchor?`<p class="note"><strong>From your pitch · Selected by the Project Lead</strong></p>
+      <p class="words" dir="auto">${e(plan.storyAnchor)}</p>`:''}
+    ${plan.storyAnchor?`<p class="note">The Creative Director wrote the book lines. The Cinematics &amp; Editorial Lead framed the shots. The Game Systems Lead proposed the controls. Both versions keep their words.</p>`:''}
     <div class="ideas">${experiment(plan.options[first],true)}${experiment(plan.options[1-first],false)}</div>
     <p class="test">Before choosing, name the one thing your audience should notice. Which experiment could show you if they did?</p>
   </article>

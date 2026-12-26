@@ -15,12 +15,24 @@ function contents({items,base,chapter},e){
   </div>`;
 }
 
-function compose({base,chapter:c,next},e){
+function compose({base,chapter:c,next,lines},e){
   return `<form class="ms-write" method="post" action="${base}" data-compose>
     <input type="hidden" name="id" value="${next}"><input type="hidden" name="parent" value="${c?.id||''}">
     <p class="ms-kicker">Private draft · ${c?'Version '+(c.version+1):'New chapter'}</p>
     <h1>${c?'Revise the chapter':'Write a chapter'}</h1>
     <p>Write or paste your prose here. You choose which version the film and game can draw from.</p>
+    ${lines?`<details data-ideas class="ms-ideas">
+      <summary>Two possible lines from the first discussion</summary>
+      ${lines[0].anchor?`<p><strong>From your pitch</strong> · ${e(lines[0].anchor)}</p>`:''}
+      <label>Proposed experiment<select data-experiments>
+        ${lines.map(item=>`<option data-words="${e(item.line)}" data-check="${e(item.check)}">${e(item.label)}</option>`).join('')}
+      </select></label>
+      <blockquote data-line-source dir="auto">${e(lines[0].line)}</blockquote>
+      <p data-line-check>${e(lines[0].check)}</p>
+      <div class="ms-line"><button type="button" class="quiet" data-append hidden>Add as a paragraph</button>
+        <button type="button" class="quiet" data-undo hidden>Undo addition</button></div>
+      <small data-insert-status aria-live="polite">Nothing changes until you add a line. Save the draft separately.</small>
+    </details>`:''}
     <label>Chapter title<input required name="title" maxlength="100" value="${e(c?.title||'')}" autocomplete="off"></label>
     <label>Manuscript<textarea class="ms-text" required name="body" maxlength="${chapterLimit}" rows="13" spellcheck="true">
 ${e(c?.body||'')}</textarea></label>

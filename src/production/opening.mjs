@@ -2,6 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {formats,guideFor,limits,mediaFor,suggestOutputs} from './plan.mjs';
+import {storyDuties,threeForms,crossFocus} from './story-meeting.mjs';
 
 const containsBook=rows=>rows.some(row=>row.kind==='book');
 const eligible=rows=>rows.length>1||containsBook(rows);
@@ -34,6 +35,10 @@ export function firstDiscussion(idea,opening){
   const draft=suggestions(idea);
   if(!draft)return opening;
   const labels=draft.outputs.map(r=>formats[r.kind]).join(', ');
+  if(threeForms(draft.outputs))return {...opening,
+    team:opening.team.map(([id])=>[id,storyDuties[id]]),
+    question:`Consider these possible formats together — ${labels}. Keep one decision consistent. Give one concrete suggestion from your craft and one quick check. Treat new ideas as proposals. Keep the reader, viewer and player in mind.`,
+    focus:crossFocus};
   const book=containsBook(draft.outputs);
   return {...opening,
     question:`Consider these possible formats together — ${labels}. From your specialty, choose one moment in the written brief. ${book?'Name what the reader knows when the character commits. ':''}Suggest what to preserve and what could change for a different audience. Give one test in three short sentences. Treat all new story details as proposals.`,

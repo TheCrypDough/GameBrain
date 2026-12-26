@@ -20,6 +20,7 @@ import { sourceReview } from './skill-sources.mjs';
 import { skillCalculation } from './skill-calculation.mjs';
 import { councilSkillIds, reviewSkillAdvice, skillAdvice } from './role-skills.mjs';
 import { assertSubscriptionScope } from './subscriptions/registry.mjs';
+import { sharedPitch } from './production/story-meeting.mjs';
 import { isSubscription, ProviderError } from './subscriptions/host.mjs';
 import { panelPlan } from './panel-pair.mjs';
 import { shortReplyPrompt, shortReply } from './short-replies.mjs';
@@ -631,6 +632,26 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
           ...(image && { images: [image.toString('base64')] }) }
       ]
     };
+    if (input.storyMeeting === 'book-film-game') {
+      const pitch = sharedPitch(work?.roleId,assignments,origin.body,canvasPlan?.team.replies);
+      const context = request.messages[1];
+      if (pitch.context) context.content = JSON.stringify({...JSON.parse(context.content),...pitch.context});
+      const system = `You are the ${role.name} in GameBrain. ${craftAdvice(pitch.craft) || pitch.craft}${decisionGuidance} ` +
+        (guides.length ? 'Apply the supplied guides within this assignment. ' : '') + pitch.guidance;
+      const changes = 'The last reply was incomplete or invalid. Use shorter sentences in the requested fields only. ';
+      for (let attempt = 0; attempt < (isSubscription(provider) ? 1 : 2); attempt++) {
+        const result = await complete({ ...request, format:pitch.format, structured:true,
+          messages:[{role:'system',content:(attempt ? changes : '') + system},context] });
+        if (input.digest !== await installedDigest()) throw new Error('The selected model changed during the discussion.');
+        if (result?.message?.tool_calls?.length || result?.message?.function_call)
+          throw new Error('This discussion accepts text only.');
+        if (!result?.truncated) {
+          try { return pitch.read(completeAnswer(result)); }
+          catch { /* Only a valid proposal or reply may enter the conversation. */ }
+        }
+      }
+      throw new Error('The response did not fit the book, film and game discussion. Review the assignment before retrying.');
+    }
     const planningFromReply = canvasPlan && assignments && (!comparison || review?.compareAction);
     if (planningFromReply) request.messages[0].content += comparison?.cueGuidance ??
       ' Treat an excerpt as partial advice. Never fill in its missing ending. Write one complete sentence under 24 words each for rationale, goal, tradeoff and task instructions.';
@@ -874,6 +895,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         qaPlanning: request.input?.qaPlanning, artInspection: request.input?.artInspection, editInspection: request.input?.editInspection,
         projectDecisions: request.input?.projectDecisions, sourceCoordination: request.input?.sourceCoordination,
         ...(part && { addressedReview: true }),
+        ...(request.input?.storyMeeting && {storyMeeting:request.input.storyMeeting}),
         canvasTextUse: request.input?.canvasTextUse,
         productionDebrief: request.input?.productionDebrief, canvasReplyPlan: request.input?.canvasReplyPlan };
       return worker.queue({ ...request, input });

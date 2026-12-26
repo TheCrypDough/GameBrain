@@ -19,6 +19,8 @@ import { impressionSource } from './impression-advice.mjs';
 import { releaseObservation } from './release-guide.mjs';
 import { outcomeBrief, outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
 import { adviceExcerpt, productionActions } from './dispatch-task.mjs';
+import { suggestOutputs } from './production/plan.mjs';
+import { storyDuties, threeForms, crossFocus } from './production/story-meeting.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { kimodoSpecialist } from './kimodo-runner.mjs';
@@ -2777,9 +2779,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     // Only the specialist tasks of this shared question count. A later plan,
     // another question on the same brief and private consultations stay out.
     const rows = db.prepare(`SELECT m.goal, t.id, t.specialist, t.input, r.state, r.answer,
-        j.result -> '$.replayEdit' AS replay_edit
+        j.result -> '$.replayEdit' AS replay_edit, j.result -> '$.storyMaterial' AS story_material
       FROM mission m JOIN mission_task t ON m.id = t.mission_id LEFT JOIN mission_run r ON r.task_id = t.id
-      LEFT JOIN local_job j ON t.position = 2 AND j.id = r.delivery_id AND j.task_id = t.id
+      LEFT JOIN local_job j ON (t.position = 2 OR t.input ->> '$.storyMeeting' = 'book-film-game')
+        AND j.id = r.delivery_id AND j.task_id = t.id
         AND j.provider = 'ollama' AND j.status = 'completed' AND j.answer = r.answer
       WHERE m.project_id = ? AND m.id = ? AND t.agent_id = ? AND json_type(t.input, '$.canvasQuestion') = 'object'
       ORDER BY t.position`).all(projectId, missionId, specialistConsultant.id);
@@ -2790,6 +2793,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     const limit = Math.min(specialistMessageLimit, Math.floor(6400 / rows.length));
     const replies = rows.map(row => ({ postId: row.id, author: row.specialist, roleId: JSON.parse(row.input).specialistWork.roleId,
       ...(row.replay_edit && { replayEdit: JSON.parse(row.replay_edit) }),
+      ...(row.story_material && { storyMaterial: JSON.parse(row.story_material) }),
       ...adviceExcerpt(row.answer, limit) }));
     return { source: specialistWork.canvasSource, team: { missionId, question: rows[0].goal, replies } };
   }
@@ -2837,6 +2841,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       instructions: metadata.canvasTeamReview || metadata.canvasReplyPlan?.team
         ? 'Weigh the team replies against the creator’s question and focus. Explain where the advice agrees or conflicts. Recommend one of two distinct scoped missions. Give each an observable test and a tradeoff.'
         : 'Use the creator’s focus and the selected specialist reply to propose two scoped missions. Give each option an observable outcome and say what evidence the creator should review.' };
+    if (metadata.storyMeeting) task.instructions = crossFocus;
     if (compareAction) task.instructions += ` Option 1 (actNow) uses one ${compareAction} assignment on existing material. Option 2 (planFirst) uses one plan assignment. Recommend 1 or 2.`;
     if (planner) task.instructions += ` The creator chose the ${planner.role.name} for the planning option.`;
     validateTask(task, input);
@@ -4132,6 +4137,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             transition ? 'Plan the return to play' : ideaMeeting && !delegate ? 'Explore the idea with the leads' :
             crewReview?.testId ? 'Discuss my test result' : crewReview ? 'Review this version with the team' : handoffLead ? 'Crew handoff' : delegate ? 'Guided team discussion' : checkAdvice ? 'Canvas advice check' :
             teamPlan ? 'Canvas team plan' : 'Canvas specialist question';
+        // Pin the discussion style in the draft so previously approved
+        // teams keep their original assignments and answer formats.
+        const storyMeeting = ideaMeeting && !delegate && threeForms(suggestOutputs(idea.body,'content'));
         const id = create(projectId, { briefId: source.briefId, title, goal });
         attachCamera(db, projectId, camera, { mission:id });
         attachReference(db, projectId, referenceSet, { mission:id });
@@ -4144,6 +4152,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             continuity || controlPractice || source.experimentNoteId || source.pathNoteId || source.revisionReview?.resultId || cueEdit ? experimentWork(projectId, role, current)
             : specialistWork(projectId, source.briefId, role, current);
           if (continuity || controlPractice) delete input.specialistWork.project.title;
+          if (storyMeeting) input.storyMeeting = 'book-film-game';
           if (continuity) input.specialistWork.continuity = continuity;
           if (moment || cueEdit || viewer) input.specialistWork.editorialReview = { movingCue: Boolean(study || cueEdit),
             ...(viewer && { firstScreening: { muted: viewer.muted, captions: viewer.captions } }),
@@ -4194,13 +4203,15 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               input.canvasQuestion.part ? 'Give one practical action and one observable check. Keep the supplied labels and timing. Answer in two short sentences.' :
               reviewOnly ? 'Respond to the creator from your own craft. Treat new ideas as suggestions. You have no access to the reviewed media or project background.' :
               'Answer the creator’s Canvas question directly from your role. Explain a practical next step and how the creator can judge it.' };
+          if (storyMeeting) task.instructions = storyDuties[role.id];
           validateTask(task, input);
           taskIds.push(insertTask(id, index + 1, task, input));
         }
         if (teamPlan) {
           const singlePlan = Boolean(ideaMeeting || comparison || review || productionKind || transition || crewReview) || playable || audiencePlan || outcomeReview || (delegate && !compareAction && planningFocus === creativeGuides[delegate]?.focus);
           addCanvasPlanner(projectId, current, id, roles.length + 1, source, assignments,
-            { ...(reviewOnly && { reviewOnly }), canvasQuestion: { scopeId }, canvasTeamReview: { focus: planningFocus || goal,
+            { ...(reviewOnly && { reviewOnly }), ...(storyMeeting && {storyMeeting:'book-film-game'}),
+              canvasQuestion: { scopeId }, canvasTeamReview: { focus: storyMeeting ? crossFocus : planningFocus || goal,
               ...(comparison && { comparisonId: comparison.id }),
               ...(repeat && { ...(firstReport ? { firstReportRevision: repeat.reference.revisionId } : { repeatCheckId: repeat.checkId }),
                 experiment: { roles: repeat.roles, action: repeatAction, changes: repeat.changes,

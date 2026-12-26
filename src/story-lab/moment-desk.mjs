@@ -73,6 +73,13 @@ export function mountDesk(loadWalk){
     const list=JSON.parse(source.dataset.sources),area=find('reference');
     const note=find('reading').querySelector('[role=status]');
     source.onchange=()=>{area.value=list[source.value].body;note.textContent=''};
+    const experiment=list.findIndex(item=>Number.isInteger(item.experiment)&&location.hash==='#experiment-'+item.experiment);
+    if(experiment!==-1){
+      source.selectedIndex=experiment;
+      source.onchange();
+      find('reading').open=true;
+      source.focus();
+    }
     find('use').onclick=()=>{
       const selected=area.value.slice(area.selectionStart,area.selectionEnd).trim();
       const target=find('target').value,field=fields[target];
