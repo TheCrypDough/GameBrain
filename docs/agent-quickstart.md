@@ -46,7 +46,9 @@ npm ci
 npm run tour
 ```
 
-Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media` for the editing and sound exercises. A working H.264 encoder is required for extraction. If the tools are missing, the tour opens the sprite exercise. The regular game and playable film work without these media tools. Use a WebGL 2 browser with hardware acceleration.
+For the sign-in page to open on this computer, run `npm run tour -- --open`. The terminal prints a private key. Enter it in Studio. Keep the terminal open, then press Ctrl+C there when you finish. If your system cannot open a desktop browser, use the printed local address.
+
+Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media --open` for the editing and sound exercises. A working H.264 encoder is required for extraction. If the tools are missing, the tour opens the sprite exercise. The regular game and playable film work without these media tools. Use a WebGL 2 browser with hardware acceleration.
 
 **To try a 3D set**, choose **Walk The Tide Room**. You can play it, plan an edit with your crew or export a Godot project without another editor. For the linked Blender files, use one of these optional launch commands. Run one tour at a time.
 
