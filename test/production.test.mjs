@@ -56,6 +56,24 @@ test('one ambition, separate build, device, and distribution decisions. Any form
   }
 });
 
+test('a book, film and game can share a private plan while keeping separate teams and targets',t=>{
+  const {store,plans}=setup(t);
+  const brief='A novel, a film for cinemas and a game in Godot for PC and Steam.';
+  const owner=store.exploreIdea({requestId:randomUUID(),brief});
+  const plan=plans.save(owner,input(plans.start(owner)));
+  const [book,film,play]=plans.open(owner,plan.id).outputs;
+  assert.deepEqual([book,film,play].map(row=>[row.kind,row.target,row.tool,row.channel]),[
+    ['book','','',''],['film','cinemas','','cinemas'],['game','PC','Godot','Steam']
+  ]);
+  assert.ok(guideFor(book).crew.includes('narrative-continuity-specialist'));
+  assert.match(guideFor(book).first,/chapter/);
+  assert.equal(store.project(plans.separate(owner,book.id)).media,'content');
+  assert.deepEqual(suggestOutputs('A book, film and game','content').map(x=>x.kind),['book','film','game']);
+  assert.deepEqual(suggestOutputs('A visual novel in Godot','game').map(x=>x.kind),['game']);
+  assert.deepEqual(suggestOutputs('A novel combat system for a game','game').map(x=>x.kind),['game']);
+  assert.deepEqual(suggestOutputs('A game about a lost book','game').map(x=>x.kind),['game']);
+});
+
 test('the original vision, private output versions, and a linked game keep separate histories and survive retries',t=>{
   const {store,plans,project,other}=setup(t);
   const idea=store.exploreIdea({requestId:randomUUID(),brief:concept});

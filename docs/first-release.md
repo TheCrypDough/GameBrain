@@ -4604,6 +4604,20 @@ Open **Try a two-boat game** in the private tour, **Shared world** in a game pro
 
 Schema 119 keeps saved worlds, their voyages and linked browser builds. [Rule, server and browser tests](../test/harbor.test.mjs) cover 500 map seeds, competing clients, recovery, playback and the offline victory. [Tour checks](../test/first-session.test.mjs) cover sign-in and reopening the project.
 
+## Manuscript
+
+Try “A book, a film for cinemas and a game in Godot for PC.” In **Production plan**, check the three suggested pieces, their first crews and their separate tests. You can also open **Manuscript** directly from an idea, a project or Story lab. Keep the chapters and their adaptations in one project. A linked project starts blank.
+
+1. Write a chapter or paste up to 60,000 characters. **Save private draft** adds a version. Revising it keeps earlier words available under **Versions**.
+2. **Approve for adaptations** makes that version available for private scenes. A newer draft can wait until you approve it. Story bible facts, scene approvals and publication have their own decisions.
+3. Choose a paragraph or highlight up to 1,100 characters. Check the excerpt. Write the opening, the clue, two choices and their consequences. Choose one path for the film.
+4. **Watch and play this scene** saves a proposal in Story lab. Try the film, then skip the opening and play the other path. Studio estimates reading time for text cards. Revise the timing, staging, character notes and lines to suit your story. The local exercise uses no model.
+5. Compare the scene with **Original passage**. Approve a revised chapter or withdraw its approval and reopen the old take. You can still play it. New production from that take stops. **Choose a new passage** creates another proposal with the earlier scene text so you can decide what to change. Already created boards, films and downloads remain separate.
+
+The selected passage starts as private scene prose. The interview and prose stay out of the playable download and film plan. The private storyboard can include the scene prose. Check audience text and both outcomes before sharing anything. Each passage refers to the exact author approval and an exclusive-end range in LF text measured in UTF-16 code units. Identical sentences in different paragraphs stay distinct.
+
+Schema 159 adds chapter versions, author decisions and passage links. Take a [stopped Studio backup](#verified-studio-backup-and-restore) before upgrading. To go back, restore that backup and matching files with the earlier build. [Manuscript tests](../test/manuscript.test.mjs) cover upgrade, revision conflicts, privacy and a phone-sized browser. [Recovery test](../test/studio-recovery.test.mjs) checks the exact passage and a separate later draft after relocation.
+
 ## Story lab
 
 Try this in a film or game project, or use **Write a playable scene** in the [private tour](agent-quickstart.md). This is one decision with two outcomes. The rehearsal runs locally. Sound starts off.

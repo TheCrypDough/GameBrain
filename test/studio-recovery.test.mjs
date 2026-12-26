@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { openStudio } from '../src/studio-store.mjs';
+import { sceneExample } from '../src/story-lab/scene.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
 
 const exec = promisify(execFile);
@@ -67,12 +68,18 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   keeper.exec('BEGIN');
   keeper.prepare('SELECT count(*) FROM project').get();
   let project, revision, release, pendingRevision, asset, mission, trackedFeedback;
+  const chapterId=randomUUID(),approvalId=randomUUID(),takeId=randomUUID();
   const player = { handle: 'recovery-player', password: 'A synthetic recovery password.' };
   const reply = 'The captured frame will help us reproduce this.';
   const brief = 'Recover this project brief and the exact pinned assets.';
   try {
     project = store.createProject({ title: 'Recovery fixture', media: 'game', creator: 'Fixture director', description: 'A saved project.' });
     store.postBrief(project, { id: randomUUID(), brief });
+    store.manuscript.save(project,{id:chapterId,parent:null,title:'The third pulse',body:sceneExample.prose});
+    store.manuscript.decide(project,{id:approvalId,prior:null,action:'approve',revision:chapterId});
+    store.storyLab.save(project,{id:takeId,parent:null,fact:null,scene:sceneExample,
+      passage:{decision:approvalId,start:0,end:sceneExample.prose.length}});
+    store.manuscript.save(project,{id:randomUUID(),parent:chapterId,title:'The third pulse',body:'An unapproved change.'});
     const library = createLibraryFiles({ sourceDirectory: inputs, storageDirectory: join(source, 'library') });
     asset = await library.attach('radio.md', file => store.library.save(null, { title: 'Radio script', label: 'Approved' }, file));
     store.library.pin(project, asset.assetId, asset.versionId);
@@ -243,6 +250,12 @@ test('verified cold backup restores the actual Studio, with mission dispatch hel
   assert.equal(deliveries, 0);
   const probe = openStudio(join(restored, 'studio.sqlite'));
   try {
+    const recovered=probe.storyLab.open(project,takeId);
+    assert.equal(recovered.passage.decision,approvalId);
+    assert.equal(recovered.passage.revision,chapterId);
+    assert.equal(recovered.passage.changed,false);
+    assert.equal(recovered.passage.text,sceneExample.prose);
+    assert.equal(probe.manuscript.list(project)[0].version,2);
     assert.equal(probe.missions.details(project, mission).tasks[0].run_state, null);
   } finally {
     probe.close();

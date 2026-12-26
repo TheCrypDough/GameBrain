@@ -4,6 +4,8 @@ Recorded from the founder interview on 2026-12-05. The founder is the first user
 
 ## One creator studio
 
+On December 26 the founder named a project intended for a book, a film and a game. The first conversation should combine a recommendation and alternatives from the main agent with the department heads’ reasoning. Keep the author’s work separate from proposed changes. Support writing, location work, camera direction and player decisions in the same project. The first private implementation uses [Manuscript](first-release.md#manuscript) and [Story lab](first-release.md#story-lab). Keeping drafts separate from the approved adaptation source is a Studio design choice. The author decides which story events and endings to preserve.
+
 On December 13, 2026 the founder chose a single app that keeps Director’s filmmaking tools and GameBrain’s game production tools. The separate Director interface stays available until the combined workflow proves that creators can finish their work and recover it. The [GameBrain and Director integration Wayfinder](https://github.com/TheCrypDough/GameBrain/issues/341) tracks the decisions and evidence for that transition.
 
 Specialist interactions should guide the work. Use OpenBot as the starting point for agent coordination, Marker as a reference for the game workspace and Director for filmmaking. A creator can begin with a description of the experience and decide whether it should be watched, played or both. Keep the project, brief, conversation and reviewed work together as the format evolves.

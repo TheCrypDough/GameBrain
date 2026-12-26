@@ -79,7 +79,21 @@
     ['From shot to game', 'Look through the left window at frame 38. Play the shot, then choose Walk from here. Can you cross both doors? In Linked set you can draft a question for the crew.', '.tour-intro button[formaction$="/tide"]'],
     ['Choose your crew', 'Find a designer to make one change and a tester to check it. In tour mode you direct the work. Automatic assignments stay off.', '.tour-intro a[href="#organization"]'],
     ['Pitch the whole idea', 'Describe your audience, the experience you want and where you want them to play or watch. Keep the big ambition in your brief.', '#idea-brief']]);
-  if (find('[data-lab] [data-scene-form]')) add('Write a playable scene', [
+  if (find('[data-manuscript] [data-compose]')) add('Write a private chapter', [
+    ['Begin with a decision', 'Try a moment when someone can do one of two things. Let the reader see what is at stake.', '[name=body]'],
+    ['Keep a draft', 'Save your prose. You choose separately when to make a version available for adaptation.', '[data-compose] button']]);
+  else if (find('[data-manuscript] [data-adapt] input[name=parent]')) add('Check the new source', [
+    ['Choose a passage', 'Select the moment in this version that should guide the existing scene.', '[data-body]'],
+    ['Read both passages', 'Compare what the character knew. Do they still have a reason to make each choice?', '[data-adapt] input[name=parent] ~ h3'],
+    ['Keep the previous take', 'Save another take. Check the scene against its new source and revise the lines before approving again.', '[data-adapt] button[type=submit]']]);
+  else if (find('[data-manuscript] [data-adapt]')) add('From page to play', [
+    ['Choose a passage', 'Highlight a moment in the chapter or use the paragraph buttons. Check the excerpt before continuing.', '[data-body]'],
+    ['Plant one clue', 'Write just enough for someone who skips the opening. Keep private motives out of the captions.', '[name=clue]'],
+    ['Follow both paths', 'Try changing what the player can do later. Choose one outcome for the film, then test both in Story lab.', '[name=film]']]);
+  else if (find('[data-manuscript]')) add('Choose the adaptation source', [
+    ['Read this version', 'What has to stay true in every adaptation? Keep a note of anything the audience should only learn later.', '[data-body]'],
+    ['Approve a version', 'Use this chapter as a private source for a film and game. A new draft leaves that source intact until you approve the change.', '.ms-decision button']]);
+  else if (find('[data-lab] [data-scene-form]')) add('Write a playable scene', [
     ['Pick a reason', 'Interview your character. Start with what they need, what they know and what they cannot bring themselves to say.', '[data-actor] summary'],
     ['Keep a clue', 'Give the player a reason to hesitate. Write two different consequences, then decide which one belongs in the film.', '[name="clue"]'],
     ['Try it both ways', 'Try changes, choose Play and skip the opening. Can you still decide what to do? Save a proposal to compare the results.', '[data-preview]']]);

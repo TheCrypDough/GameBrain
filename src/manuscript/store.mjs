@@ -1,0 +1,126 @@
+import {StudioError,choice} from '../studio-fields.mjs';
+
+export const chapterLimit=60000;
+export const manuscriptSchema=`
+  CREATE TABLE IF NOT EXISTS chapter_version (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id),
+    chapter TEXT NOT NULL, version INTEGER NOT NULL, parent TEXT REFERENCES chapter_version(id),
+    title TEXT NOT NULL, body TEXT NOT NULL, created TEXT NOT NULL,
+    UNIQUE(chapter,version)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS manuscript_chapters ON chapter_version(project_id,chapter,version);
+  CREATE TABLE IF NOT EXISTS chapter_decision (
+    id TEXT PRIMARY KEY, chapter TEXT NOT NULL, revision TEXT NOT NULL REFERENCES chapter_version(id),
+    prior TEXT REFERENCES chapter_decision(id), action TEXT NOT NULL CHECK(action IN ('approve','withdraw')),
+    created TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS chapter_decisions ON chapter_decision(chapter);
+  CREATE TABLE IF NOT EXISTS beat_passage (
+    take TEXT PRIMARY KEY REFERENCES beat_take(id),
+    decision TEXT NOT NULL REFERENCES chapter_decision(id),
+    start INTEGER NOT NULL CHECK(start>=0), end INTEGER NOT NULL CHECK(end>start)
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS passage_decisions ON beat_passage(decision);
+  PRAGMA user_version=159;
+`;
+const now=()=>new Date().toISOString();
+const stale=()=>{throw new StudioError('The chapter or its approval changed. Reopen it before continuing.',409)};
+function key(value){
+  if(typeof value!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value))
+    throw new StudioError('Choose a saved chapter or reopen the form.');
+  return value;
+}
+function shape(input,fields){
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==fields.length||
+    !fields.every(field=>Object.hasOwn(input,field)))throw new StudioError('Check the chapter fields.');
+}
+function clean(value,size,label){
+  const s=typeof value==='string'?value.replace(/\r\n?/gu,'\n'):'';
+  if(!s.trim()||s.length>size||!s.isWellFormed()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(s))
+    throw new StudioError(label+' needs 1–'+size+' characters of plain text.');
+  return s;
+}
+const entry='SELECT * FROM chapter_version WHERE project_id=? AND id=?';
+const summary=`SELECT v.id,v.title,v.version,v.created FROM chapter_version v WHERE v.project_id=? AND v.chapter=? ORDER BY v.version DESC`;
+const last=`SELECT d.id,d.revision,d.action,v.version FROM chapter_decision d JOIN chapter_version v ON v.id=d.revision
+  WHERE d.chapter=? ORDER BY d.rowid DESC LIMIT 1`;
+export function createManuscript(db,write,project){
+  function list(p){
+    project(p);
+    return db.prepare(`SELECT v.id,v.version,v.title,v.created FROM chapter_version first
+      JOIN chapter_version v ON first.chapter=v.chapter AND v.version=(
+        SELECT max(version) FROM chapter_version WHERE chapter=first.chapter)
+      WHERE first.project_id=? AND first.version=1 ORDER BY first.rowid`).all(p);
+  }
+  function open(p,id){
+    const row=db.prepare(entry).get(p,key(id));
+    if(!row)throw new StudioError('Choose a chapter from this project.',404);
+    const history=db.prepare(summary).all(p,row.chapter);
+    const decision=db.prepare(last).get(row.chapter);
+    const accepted=decision?.action==='approve'?{id:decision.id,revision:decision.revision,version:decision.version}:null;
+    return {...row,history,latest:history[0].id,lastDecision:decision?.id??null,accepted};
+  }
+  function save(p,input){
+    shape(input,['id','title','parent','body']);
+    const id=key(input.id),parent=input.parent===null?null:key(input.parent);
+    const title=clean(input.title,100,'Chapter title').trim();
+    if(title.includes('\n'))throw new StudioError('Keep the chapter title on one line.');
+    const body=clean(input.body,chapterLimit,'Chapter');
+    return write(()=>{
+      project(p);
+      const old=db.prepare('SELECT * FROM chapter_version WHERE id=?').get(id);
+      if(old){
+        if(old.project_id!==p||old.parent!==parent||old.title!==title||old.body!==body)stale();
+        return open(p,id);
+      }
+      const previous=parent?open(p,parent):null;
+      if(previous&&previous.latest!==parent)stale();
+      db.prepare('INSERT INTO chapter_version VALUES(?,?,?,?,?,?,?,?)').run(
+        id,p,previous?.chapter??id,(previous?.version??0)+1,parent,title,body,now());
+      return open(p,id);
+    });
+  }
+  function decide(p,input){
+    shape(input,['id','revision','action','prior']);
+    const id=key(input.id),revision=key(input.revision),prior=input.prior===null?null:key(input.prior);
+    const action=choice(input.action,{approve:true,withdraw:true},'chapter decision');
+    return write(()=>{
+      const chapter=open(p,revision);
+      const old=db.prepare('SELECT * FROM chapter_decision WHERE id=?').get(id);
+      if(old){
+        if(old.revision!==revision||old.action!==action||old.prior!==prior)stale();
+        return chapter;
+      }
+      if(chapter.lastDecision!==prior)stale();
+      if(action==='approve'?(chapter.latest!==revision||chapter.accepted?.revision===revision):chapter.accepted?.revision!==revision)stale();
+      db.prepare('INSERT INTO chapter_decision VALUES(?,?,?,?,?,?)').run(id,chapter.chapter,revision,prior,action,now());
+      return open(p,revision);
+    });
+  }
+  // Textarea offsets and String.slice both count UTF-16 code units in LF text.
+  // A repeated sentence is a different source even if its wording is identical.
+  function passage(p,pin){
+    shape(pin,['decision','start','end']);
+    const {decision,start,end}=pin;
+    const row=db.prepare(`SELECT v.id,v.version,v.chapter,v.title,v.body FROM chapter_decision d
+      JOIN chapter_version v ON v.id=d.revision WHERE d.id=? AND v.project_id=? AND d.action='approve'`).get(key(decision),p);
+    if(!row)throw new StudioError('Choose a chapter approved for this project.',404);
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end>row.body.length||end<=start||end-start>1100)
+      throw new StudioError('Select 1–1100 characters from the approved version.');
+    const text=clean(row.body.slice(start,end),1100,'Passage');
+    const active=db.prepare(last).get(row.chapter);
+    return {decision,start,end,text,title:row.title,revision:row.id,version:row.version,chapter:row.chapter,
+      active:active?.action==='approve'?active.revision:null,changed:active?.id!==decision};
+  }
+  function takes(p,revision){
+    open(p,revision);
+    return db.prepare(`SELECT t.id,t.version,json_extract(t.content,'$.title') AS title,t.story,
+      (SELECT max(version) FROM beat_take WHERE story=t.story) AS latest
+      FROM chapter_decision d JOIN beat_passage b ON b.decision=d.id JOIN beat_take t ON t.id=b.take
+      WHERE d.revision=? AND t.project_id=? AND t.version=(
+        SELECT max(s.version) FROM beat_take s JOIN beat_passage a ON a.take=s.id JOIN chapter_decision c ON c.id=a.decision
+        WHERE s.story=t.story AND c.revision=d.revision)
+      ORDER BY t.rowid DESC`).all(revision,p);
+  }
+  return {list,open,save,decide,passage,takes};
+}

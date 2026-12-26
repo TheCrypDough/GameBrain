@@ -3,7 +3,7 @@
 export const formats={
   game:'Game',mmo:'Online world',ar:'Augmented reality',vr:'VR or mixed reality',
   film:'Film',series:'Series',interactive:'Playable film',ad:'Ad',trailer:'Trailer',
-  short:'Short video',other:'Custom work'
+  short:'Short video',book:'Book',other:'Custom work'
 };
 export const mediaFor=kind=>['game','mmo','ar','vr'].includes(kind)?'game':
   ['film','series','interactive'].includes(kind)?'film':'content';
@@ -48,6 +48,9 @@ const unique=list=>[...new Set(list.filter(Boolean))];
 function kinds(text){
   const found=[];
   const scan=(kind,re)=>{const index=text.search(re);if(index>=0)found.push({index,kind});return index>=0};
+  // “A game about a lost book” and “a novel mechanic” aren't requests for a manuscript.
+  if(!/\b(?:game|film|movie|trailer|ad|visual)\b.*\b(?:books?|novels?)\b/i.test(text))
+    scan('book',/\b(?:books?|novels?)\b(?=\s*(?:$|[,;:.!?+&]|\b(?:about|called|titled|in|on|with|for|and|plus|series|set|where|that)\b))/i);
   const interactive=scan('interactive',/\b(?:interactive|playable|branching) (?:film|cinema|movie|story|video)s?\b/i);
   const online=scan('mmo',/\b(?:MMO(?:RPG|FPS)?s?|massively multiplayer|persistent (?:online |shared )?worlds?|online (?:worlds?|RPGs?|multiplayer)|multiplayer online)\b/i);
   const ar=scan('ar',/\b(?:AR|augmented reality|WebAR|ARKit|ARCore)\b/i);
@@ -60,13 +63,13 @@ function kinds(text){
     scan('film',/\b(?:movies?|films?|documentar(?:y|ies))\b/i);
   const embedded=/\b(?:trailer|ad|advert|teaser|commercial) (?:of|for) (?:a |the )?/i.test(text);
   if(!online&&!embedded&&(!(ar||vr)||/\b(?:and|plus|with) (?:an? )?(?:AR|VR|XR|game|platformer)\b/i.test(text)))
-    scan('game',/\b(?:games?|multiplayer|platformers?|side[- ]?scrollers?|RPGs?|shooters?|simulators?|roguelikes?|puzzlers?|RTS|FPS)\b/i);
+    scan('game',/\b(?:games?|visual novels?|multiplayer|platformers?|side[- ]?scrollers?|RPGs?|shooters?|simulators?|roguelikes?|puzzlers?|RTS|FPS)\b/i);
   return found.sort((a,b)=>a.index-b.index).map(f=>f.kind);
 }
 export function suggestOutputs(vision,media){
   // Split coordinated formats only when a new format starts the phrase.
   // “iOS and Android” stays intact, as do “Game in Godot 4.8” and tool names.
-  const pieces=vision.split(/(?:[.!?](?=\s|$)|[;\n]|(?:,|\b(?:and|plus|with)\b|\+)\s*(?:(?:and|plus)\s+)?(?=(?:(?:an?|the|my|our)\s+)?(?:(?:\d+[- ]second|interactive|feature|standalone|playable|vertical|short|social)\s+)?(?:films?|movies?|shorts?|games?|AR|VR|XR|augmented reality|ads?|trailers?|teasers?|series|MMO(?:RPG)?|commercials?|platformers?)\b))/iu),groups=new Map();
+  const pieces=vision.split(/(?:[.!?](?=\s|$)|[;\n]|(?:,|\b(?:and|plus|with)\b|\+)\s*(?:(?:and|plus)\s+)?(?=(?:(?:an?|the|my|our)\s+)?(?:(?:\d+[- ]second|interactive|feature|standalone|playable|vertical|short|social)\s+)?(?:books?|novels?|films?|movies?|shorts?|games?|AR|VR|XR|augmented reality|ads?|trailers?|teasers?|series|MMO(?:RPG)?|commercials?|platformers?)\b))/iu),groups=new Map();
   for(const piece of pieces){
     for(const kind of kinds(piece))groups.set(kind,((groups.get(kind)||'')+' '+piece).trim());
   }
@@ -93,11 +96,19 @@ export function caption(row){
   return row.target||row.channel||row.tool||({
     mmo:'Shared world test',ar:'Surface placement',vr:'Reach and movement',game:'Core loop',
     film:'First cut',ad:'One offer',trailer:'First look',short:'Opening hook',interactive:'First decision',
-    series:'Pilot',other:'First study'
+    series:'Pilot',book:'First chapter',other:'First study'
   })[row.kind];
 }
 
 const direction={
+  book:{
+    crew:['storyline-specialist','character-development-specialist','narrative-continuity-specialist'],
+    roles:['narrative-worlds-lead','worldbuilding-specialist','dialogue-specialist','continuity-editor'],
+    first:'Write a chapter around a decision. Mark what the reader knows when the character commits.',
+    checks:['Can a reader tell what the character wants and what it could cost?',
+      'Trace one detail to its payoff. Check the point of view on both pages.',
+      'Compare a passage with the shot and the player’s choices. Which facts should hold in every version?']
+  },
   game:{
     crew:['gameplay-designer','playability-specialist'],
     roles:['controls-designer','level-designer','gdd-specialist','performance-qa-specialist'],

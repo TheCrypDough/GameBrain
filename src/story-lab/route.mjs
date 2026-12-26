@@ -64,6 +64,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
     const seed=query.has('fact')?sources.find(f=>f.id+'.'+f.version===query.get('fact')):null;
     if(query.has('fact')&&!seed)throw new StudioError('Choose a current fact that applies to the whole project in film and play.',409);
     if(op==='edit'&&take.latest!==id)throw new StudioError('Revise the most recent take.',409);
+    if(op==='edit'&&take.passage?.changed)throw new StudioError('Choose an approved passage for a new take first.',409);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; media-src 'self'; connect-src 'self'");
     const canPlace=take?.print&&take.print.review===take.reviews[0]?.id&&take.status==='approved'&&
       filmPlan(take.scene).canPlace&&(!take.board||store.storyboards.get(p,take.board.id).version===1);
