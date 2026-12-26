@@ -18,6 +18,12 @@ Then ask what I want someone to feel or do. Open Production plan from my private
 Leave me a way to reopen the result and a short list of what worked, what failed and what to try next. Use only my own authorized tools and assets. Ask before using accounts, spending money, changing access or publishing.
 ```
 
+## Try your own story first
+
+Once Studio is open, start with **Explore this idea**. Open **Rehearse your idea** beside the team conversation. Enter a moment, one clue, two actions and their consequences. **Watch cut** follows the ending you pick. **Play choices** lets you skip the opening and try either ending. **Save as a proposal** opens your take in Story lab. To use an approved book passage, start with **Manuscript**.
+
+Need a writing desk away from the host? **Get blank offline desk** downloads a self-contained HTML file. Open it in a browser. Use **Save draft file** and bring the JSON back through **Open draft** in Studio. Drafts contain your writing and any character notes in plain text. Keep them private.
+
 ## Run the tour yourself
 
 Use a fresh folder, Git, Node.js 24 or later and npm. If you already have a checkout with your work in it, leave it intact.

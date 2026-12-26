@@ -44,7 +44,7 @@ test('six lines can be screened, skipped and played without adding private chara
 
 async function fixture(t){
   const store=openStudio(':memory:'),key=uuid(),requestId=uuid();
-  const secret='Only in the room <desk> & never on screen.';
+  const secret='Only in the room <desk> & never on screen.\nWait here.';
   const p=store.exploreIdea({requestId,brief:secret});
   const srv=createStudioServer({store,accessKey:key,runner:{}}).listen(0,'127.0.0.1');
   await once(srv,'listening');
@@ -121,6 +121,12 @@ test('a creator on a narrow screen can screen a draft locally, reject a suggesti
   await q('[data-lines] [data-try=play]:enabled').waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await q('[data-reading] summary').tap();
+  await q('[data-target]').selectOption('left');
+  await q('[data-reference]').evaluate(a=>a.select());
+  await q('[data-use]').tap();
+  assert.equal(await field('left').inputValue(),'');
+  assert.match(await q('[data-reading] [role=status]').textContent(),/single line/u);
+  await q('[data-target]').selectOption('opening');
   await q('[data-reference]').evaluate(a=>a.setSelectionRange(0,16));
   await q('[data-use]').tap();
   assert.equal(await field('opening').inputValue(),secret.slice(0,16).trim());

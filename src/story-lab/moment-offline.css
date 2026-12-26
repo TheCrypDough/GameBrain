@@ -1,0 +1,16 @@
+:root { color-scheme:dark; --ink:#f5f1e7; --canvas:#141514; --rule:#3a3c34; --accent:#f3bf67; --muted:#bbb9ae; --mono:Consolas,monospace }
+body.sl-offline { background:var(--canvas); font-family:Inter,system-ui,sans-serif }
+.sl-offline .sl.fm { width:calc(100% - 2rem); max-width:71rem }
+.fm-brand { display:flex; align-items:center; gap:.5rem; font-weight:700; min-height:3.3rem; border-bottom:1px solid var(--rule) }
+.fm-brand b { color:var(--accent); font:600 1rem var(--mono); border:1px solid; padding:.13rem .38rem; border-radius:3px }
+.fm-brand span { margin-left:auto; color:var(--muted); font:500 .85rem var(--mono) }
+.fm :is(select,input,textarea) { width:100%; min-width:0; font:inherit }
+.fm label { font-weight:600 }
+.fm :is(select,summary,button) { cursor:pointer }
+.fm :is(input,textarea,button,select,summary):focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+.fm .sl-tag { color:var(--sea); text-transform:uppercase; font:.81rem var(--mono); letter-spacing:.07em }
+.fm-file-row button { font-size:1rem }
+.fm .fm-file-row [data-export] { color:#19180d; background:var(--accent); border-color:var(--accent); font-weight:650 }
+.fm textarea { line-height:1.4 }
+.fm .fm-files { margin-top:1.1rem }
+.fm .fm-block p { line-height:1.5 }

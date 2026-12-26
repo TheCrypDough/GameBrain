@@ -23,14 +23,30 @@ function references(sources,e){
     <p role="status"></p></details>`;
 }
 
+function fileBar(offline,base){
+  return `<section class="fm-files" aria-label="Draft files">
+    <div class="fm-file-row">
+      <button type="button" data-export disabled>Save draft file</button>
+      ${offline?'':`<form action="${base}/desk" target="_blank" rel="noopener" method="post">
+        <button type="submit" name="kind" value="blank">Get blank offline desk</button></form>`}
+    </div>
+    <p>Draft files include your lines and private character notes in plain text. You can save an unfinished scene.
+      ${offline?'Open the file here or in Studio under Rehearse your idea. This page keeps no copy when you close it.':
+        'Opening a file only fills in the fields. The offline desk downloads without project data.'}</p>
+    <p role="status" data-export-note></p>
+  </section>`;
+}
+
 export function momentContent(view,e,stage){
-  const {base,home,next,project,sources,set}=view;
-  return `<div class="sl fm" data-desk data-set="${e(JSON.stringify(set))}">
-    <nav><a href="${home||base}">← ${home?'Idea room':'Story lab'}</a>
-      <a href="${base}">Saved scenes</a><a href="/studio/projects/${project.id}/manuscript">Manuscript</a></nav>
+  const {base,home,next,project,sources,set,offline=false}=view;
+  return `<div class="sl fm" data-desk${offline?' data-portable':''} data-set="${e(JSON.stringify(set))}">
+    ${offline?'<div class="fm-brand"><b aria-hidden="true">G</b>GameBrain <span>Offline</span></div>':`<nav><a href="${home||base}">← ${home?'Idea room':'Story lab'}</a>
+      <a href="${base}">Saved scenes</a><a href="/studio/projects/${project.id}/manuscript">Manuscript</a></nav>`}
     <header><div><span class="sl-tag">Story lab · Private rehearsal</span><h1>Rehearse your idea</h1>
       <p>Choose the film ending. Let the player change it.</p></div>
-      <button type="button" data-example-lines>Try an example</button></header>
+      <div class="fm-file-row"><label class="fm-picker">Open draft<input type="file" accept=".json,application/json" data-import disabled></label>
+      <button type="button" data-example-lines>Try an example</button></div></header>
+    <p role="status" data-file-note></p>
     <div class="fm-work">
     <aside>${references(sources,e)}
       <div class="fm-monitor" aria-hidden="true">
@@ -43,8 +59,8 @@ export function momentContent(view,e,stage){
       </div>
       <p class="fm-teach" data-lesson>Start with a detail a camera could catch. Save the explanation for later.</p>
     </aside>
-    <form action="${base}/moment" method="post" data-lines>
-      <input type="hidden" name="id" value="${next}">
+    <form data-lines ${offline?'autocomplete="off"':`action="${base}/moment" method="post"`}>
+      ${offline?'':`<input type="hidden" name="id" value="${next}">`}
       <div class="fm-block"><h2>Set the scene</h2>
         ${cue('opening') }${cue('clue')}
         <p>Players who skip the opening still get both lines.</p></div>
@@ -64,13 +80,14 @@ export function momentContent(view,e,stage){
           <button type="button" data-try="play" disabled>Play choices</button></div>
       </div>
       <p data-feedback role="status"></p>
-      <div class="fm-save"><button type="submit" class="action">Save as a proposal</button>
-        <p>Try as often as you like. Saving adds a private take to Story lab. No model, mission or approval is needed to rehearse.</p></div>
+      ${offline?'':`<div class="fm-save"><button type="submit" class="action">Save as a proposal</button>
+        <p>Try as often as you like. Saving adds a private take to Story lab. No model, mission or approval is needed to rehearse.</p></div>`}
     </form></div>
+    ${fileBar(offline,base)}
     <dialog data-screen aria-labelledby="fm-preview-title">
       <div class="fm-top"><h2 id="fm-preview-title"></h2><button type="button" data-keep-lines hidden>Use these lines</button><button type="button" data-close>Back to writing</button></div>
       <div data-viewer="cards" hidden>${stage(false)}</div><div data-viewer="tide" hidden>${stage(true)}</div>
       <p class="fm-teach">Try the other ending. After Skip, is the choice still clear?</p>
     </dialog>
-  </div><script type="module" src="/story-lab/moment-client.mjs"></script>`;
+  </div>${offline?'':'<script type="module" src="/story-lab/moment-client.mjs"></script>'}`;
 }

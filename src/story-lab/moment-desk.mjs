@@ -2,6 +2,7 @@ import {firstLines,momentScene,momentFields} from './sketch.mjs';
 import {publicScene,storyChecks} from './scene.mjs';
 import {player} from './player.mjs';
 import {fps,endFrame} from './rehearsal.mjs';
+import {draftFiles} from './draft-file.mjs';
 
 const hints={
   opening:['Opening','Start with a detail a camera could catch. Save the explanation for later.'],
@@ -44,6 +45,8 @@ export function mountDesk(loadWalk){
   }
   function changed(key){
     dirty=true;
+    find('file-note').textContent='';
+    find('export-note').textContent='';
     feedback.textContent='';
     refresh(key);
   }
@@ -77,6 +80,10 @@ export function mountDesk(loadWalk){
         note.textContent='Highlight up to '+field.maxLength+' characters in the reference.';
         return;
       }
+      if(field.tagName==='INPUT'&&selected.includes('\n')){
+        note.textContent='Highlight a single line for this action.';
+        return;
+      }
       if(field.value.trim()&&!confirm('Replace that line with the selected words?'))return;
       field.value=selected;
       changed(target);
@@ -92,9 +99,10 @@ export function mountDesk(loadWalk){
   function lock(on){
     busy=on;
     root.setAttribute('aria-busy',String(on));
-    for(const field of root.querySelectorAll('form input,form textarea,form button,form select,[data-use],[data-example-lines]'))
+    for(const field of root.querySelectorAll('form input,form textarea,form button,form select,[data-use],[data-example-lines],[data-import],[data-export]'))
       field.disabled=on;
   }
+  draftFiles(root,{read,replace:populate,dirty:()=>dirty,lock});
   dialog.addEventListener('close',()=>{current?.stop();current=null});
   find('close').onclick=()=>dialog.close();
   async function preview(mode,sample=false){
@@ -129,6 +137,7 @@ export function mountDesk(loadWalk){
   }
   form.onsubmit=async event=>{
     event.preventDefault();
+    if(root.hasAttribute('data-portable'))return;
     if(busy||!compose())return;
     const body=new URLSearchParams(new FormData(form));
     lock(true);
