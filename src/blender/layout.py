@@ -124,7 +124,7 @@ def photo(scene, scan):
     scene.eevee.taa_render_samples = 144
 
 
-def build(target, linked=False):
+def build(target, mode):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     scene.name = "Walkthrough"
@@ -147,6 +147,14 @@ def build(target, linked=False):
     proxy.hide_viewport = proxy.hide_render = True
     camera_track(scene, kit["film"])
     lighting(scene, kit, geometry)
+    if mode == ["cut"]:
+        cut = json.loads(Path("cut.json").read_text(encoding="utf8"))
+        if cut.get("boats"):
+            ships = group(scene, "Boats")
+            import_scene("ferry.glb", ships)
+            import_scene("school.glb", ships)
+        add_cut = runpy.run_path(str(Path(__file__).with_name("cut.py")))["add_cut"]
+        add_cut(scene, cut, kit["light"]["time"], group, move, xyz)
     if scan:
         photo(scene, scan)
         geometry.hide_viewport = geometry.hide_render = True
@@ -163,7 +171,7 @@ def build(target, linked=False):
             space.shading.color_type = "TEXTURE"
             if scan:
                 space.shading.type = "RENDERED"
-    if linked:
+    if mode == ["linked"]:
         write_set = runpy.run_path(str(Path(__file__).with_name("linked.py")))["write_set"]
         write_set(target, scene, kit)
     else:
@@ -172,4 +180,4 @@ def build(target, linked=False):
 
 
 args = sys.argv[sys.argv.index("--") + 1:]
-build(args[0], args[1:] == ["linked"])
+build(args[0], args[1:])

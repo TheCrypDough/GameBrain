@@ -15,7 +15,7 @@ import { exportPlan,placement } from './transfer.mjs';
 import { gameDocuments } from './package.mjs';
 import { readSet } from './linked.mjs';
 import { stampProps } from './prop-source.mjs';
-import { sceneProject } from '../story-lab/engine/project.mjs';
+import { sceneProject,filmSource } from '../story-lab/engine/project.mjs';
 
 const script=fileURLToPath(new URL('../blender/layout.py',import.meta.url));
 const changed=()=>new StudioError('The saved plan or photo model changed. Reopen the layout and check this version.',409);
@@ -101,7 +101,7 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       throw failed();
     }finally{finish();}
   }
-  async function native(documents,pin,recheck,raw,tags){
+  async function native(documents,recheck,{pin,raw,tags,film=false}){
     const linked=!!tags;
     if(!writer)throw new StudioError('Configure Blender on this host, or download the engine kit alone.',409);
     await mkdir(scratchRoot,{recursive:true,mode:0o700});
@@ -110,6 +110,10 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
     try{
       for(const name of ['layout.glb','collision.glb','layout.json'])
         await writeFile(join(scratch,name),documents[name],options);
+      if(film){
+        for(const name of ['cut.json','Film.vtt','ferry.glb','school.glb'])
+          if(documents[name])await writeFile(join(scratch,name),documents[name],options);
+      }
       if(linked)await writeFile(join(scratch,'prop-tags.json'),JSON.stringify(tags),options);
       if(pin||raw){
         await writeFile(join(scratch,'CREDITS.txt'),documents['native/CREDITS.txt'],options);
@@ -117,17 +121,18 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
         else await pipeline(libraryFiles.archiveChunks(pin),createWriteStream(join(scratch,'view.ply'),{flags:'wx',mode:0o600}));
       }
       recheck();
-      const file=join(scratch,linked?'Stage.blend':'layout.blend');
-      const version=await writer(scratch,file,linked?[file,'linked']:[file]);
+      const file=join(scratch,linked?'Stage.blend':film?'Film.blend':'layout.blend');
+      const version=await writer(scratch,file,linked?[file,'linked']:film?[file,'cut']:[file]);
       recheck();
       if(linked)Object.assign(documents,await readSet(scratch,JSON.parse(documents['layout.json']),version));
       else{
         if((await stat(file)).size>160*1024*1024)throw failed();
-        documents['native/layout.blend']=await readFile(file);
+        documents[film?'Film.blend':'native/layout.blend']=await readFile(file);
       }
       return version;
     }catch(e){
       if(e instanceof StudioError)throw e;
+      if(film)throw new StudioError('The Blender film could not be prepared. Check Blender on the Studio host and try again.',409);
       throw new StudioError(pin||raw?'Use Blender 5.3 with Gaussian splat support or export the kit alone.':
         'Could not create the Blender scene. Check the native editor or download the kit alone.',409);
     }finally{await rm(scratch,{recursive:true,force:true,maxRetries:4});}
@@ -182,7 +187,7 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       if(raw)documents['native/view.ply']=raw;
       recheck();
       const linked=editor==='linked';
-      const version=linked||editor==='blender'?await native(documents,pin,recheck,raw,linked?stampProps(saved):null):null;
+      const version=linked||editor==='blender'?await native(documents,recheck,{pin,raw,tags:linked?stampProps(saved):null}):null;
       Object.assign(documents,await gameDocuments(JSON.parse(documents['layout.json']),version,linked));
       for(const v of pins)await libraryFiles.verify(v);
       response.setHeader('Cache-Control','no-store');
@@ -203,14 +208,32 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       throw new StudioError('The photo check could not finish. Check your model pins and the saved layout.',409);
     }finally{finish();}
   }
-  async function scene({response,saved,recheck}){
+  async function blenderFilm(saved,recheck){
+    if(!writer)throw new StudioError('Configure Blender on the Studio host to make an editable film.',409);
+    const source=await filmSource(saved,build);
+    recheck();
+    const version=await native(source,recheck,{film:true});
+    return {'Film.blend':source['Film.blend'],'Film.vtt':source['Film.vtt'],'README.md':`# Edit your film
+
+Open Film.blend in Blender ${version} or a compatible version. Press Space in the 3D view to play.
+The active camera follows the chosen film ending. The four timeline markers start each shot.
+Blender frame 1 corresponds to Studio frame 0. The frame rate is 24 fps.
+
+Use the camera view to adjust framing and the Graph Editor to change the keys.
+Render a still with F12. The viewport uses simpler lighting than a render.
+This scene is silent. The separate Film.vtt captions also appear in Blender’s Text Editor.
+Your edits stay in this copy. Check the layout and on-screen words before sharing.
+`};
+  }
+  async function scene({response,saved,recheck,engine='godot'}){
     if(busy)throw new StudioError('One layout is exporting. Wait for it to finish and try again.',409);
     busy=true;
     try{
       recheck();
-      const documents=await sceneProject(saved,build);
+      const film=engine==='blender';
+      const documents=film?await blenderFilm(saved,recheck):await sceneProject(saved,build);
       response.setHeader('Cache-Control','no-store');
-      return await streamLibraryZip(response,libraryFiles,{filename:'story-godot-v'+saved.version+'.zip',
+      return await streamLibraryZip(response,libraryFiles,{filename:'story-'+(film?'blender':'godot')+'-v'+saved.version+'.zip',
         timestamp:saved.created,documents,files:[],recheck});
     }catch(error){
       if(error instanceof StudioError||response.headersSent)throw error;

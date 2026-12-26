@@ -7,9 +7,10 @@ import {shotPaths,markAt} from '../../rooms/story-path.mjs';
 import {boatPose,tideAt} from '../../rooms/tide-time.mjs';
 import {publicScene} from '../scene.mjs';
 import {fps} from '../rehearsal.mjs';
+import {filmPlan,filmCaptions} from '../film.mjs';
 import {vesselFile} from './boats.mjs';
 
-export function cutData({scene:source,location:{set}}){
+function sequence({scene:source,location:{set}}){
   const scene=publicScene(source),paths=shotPaths(set);
   const frame=(index,branch)=>{
     const camera=sample(markAt(paths,scene,index,branch));
@@ -19,7 +20,12 @@ export function cutData({scene:source,location:{set}}){
   };
   const side=key=>Array.from({length:scene.reaction+scene.payoff},(_,i)=>frame(scene.handoff+i,key));
   const opening=Array.from({length:scene.handoff},(_,i)=>frame(i,null));
-  return {format:'gamebrain.scene.v1',scene,fps,coast:set.coast,control:frame(scene.handoff,null),
+  return {scene,coast:set.coast,frame,opening,side};
+}
+
+export function cutData(take){
+  const {scene,coast,frame,opening,side}=sequence(take);
+  return {format:'gamebrain.scene.v1',scene,fps,coast,control:frame(scene.handoff,null),
     shots:{opening,left:side('left'),right:side('right')}};
 }
 
@@ -37,15 +43,31 @@ const installed=async name=>(await readFile(new URL(name,import.meta.url),'utf8'
 
 // Use only the set frozen into the approved take. Never reopen a working
 // layout, follow an external path or interpolate creator text into code.
-export async function sceneProject(take,build){
-  const cut=cutData(take);
-  const frames=[...cut.shots.opening,...cut.shots[cut.scene.film]].map(f=>f.camera);
-  const {plan,light}=take.location.set;
+async function setFiles({plan,light},track,build){
+  const frames=track.map(f=>f.camera);
   const files=await build({plan,quality:'full',time:light,directedFilm:{fps,start:frames[0],frames}});
-  if(cut.control.boats){
+  if(track[0].boats){
     files['ferry.glb']=vesselFile(true);
     files['school.glb']=vesselFile(false);
   }
+  return files;
+}
+
+// A film needs the selected route only. Keep even the intermediate files
+// free of the other outcome, the chapter and all direction or review notes.
+export async function filmSource(take,build){
+  const film=filmPlan(take.scene);
+  const {coast,opening,side}=sequence(take);
+  const track=[...opening,...side(film.branch)];
+  const files=await setFiles(take.location.set,track,build);
+  const boats=track[0].boats&&track.map(f=>f.boats);
+  const cut={coast,starts:film.shots.map(s=>s.start),boats};
+  return {...files,'cut.json':JSON.stringify(cut),'Film.vtt':filmCaptions(film)};
+}
+
+export async function sceneProject(take,build){
+  const cut=cutData(take);
+  const files=await setFiles(take.location.set,[...cut.shots.opening,...cut.shots[cut.scene.film]],build);
   const bundle={...files,'story.json':JSON.stringify(cut)+'\n',
     'project.godot':layoutProject.replace('Walkthrough','Playable scene'),
     'layout.tscn':sceneFile,'layout.gd':await installed('../../rooms/layout.gd'),

@@ -7,12 +7,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {buffer} from 'node:stream/consumers';
-import yauzl from 'yauzl';
-import {openStudio} from '../src/studio-store.mjs';
-import {createStudioServer} from '../src/studio-server.mjs';
+import {studio,unpack} from './fixtures/scene-studio.mjs';
 import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
-import {publicScene,rubric} from '../src/story-lab/scene.mjs';
+import {publicScene} from '../src/story-lab/scene.mjs';
 import {observatory} from '../src/rooms/practice.mjs';
 import {empty} from '../src/rooms/plan.mjs';
 import {shotPaths,markAt} from '../src/rooms/story-path.mjs';
@@ -22,55 +19,6 @@ import {runGodotSmoke} from '../src/godot-smoke.mjs';
 
 const run=promisify(execFile);
 const godot=process.env.GAMEBRAIN_TEST_GODOT;
-
-async function studio(t,options={}){
-  const store=openStudio(':memory:'),key=uuid();
-  const server=createStudioServer({store,accessKey:key,runner:{},...options}).listen(0,'127.0.0.1');
-  await once(server,'listening');
-  t.after(async()=>{
-    const done=once(server,'close');
-    server.close();
-    server.closeAllConnections();
-    await done;
-    store.close();
-  });
-  const origin='http://127.0.0.1:'+server.address().port;
-  const project=title=>store.createProject({title,creator:'Private author',media:'content',description:'Secret ending.'});
-  const p=project('Private book'),other=project('Wrong project'),lab=store.storyLab;
-  const base='/studio/projects/'+p+'/story-lab';
-  let cookie='';
-  const send=(path,fields,auth=true,from=origin)=>fetch(origin+path,{headers:{Origin:from,Cookie:auth?cookie:''},redirect:'manual',
-    ...(fields?{method:'POST',body:new URLSearchParams(fields)}:{})});
-  cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
-  function save(scene=borrowedHour,where=tideMarks,parent=null){
-    return lab.save(p,{id:uuid(),parent,scene,fact:null},where);
-  }
-  function approve(take){
-    const id=uuid();
-    lab.review(p,take.id,{id,prior:null,decision:'approve',note:'Hidden author notes.',
-      answers:Object.fromEntries(Object.keys(rubric).map(k=>[k,'holds']))});
-    return id;
-  }
-  return {p,other,lab,store,base,send,save,approve};
-}
-
-async function unpack(response){
-  assert.equal(response.status,200);
-  assert.equal(response.headers.get('content-type'),'application/zip');
-  assert.equal(response.headers.get('cache-control'),'no-store');
-  assert.match(response.headers.get('content-disposition'),/^attachment; filename="story-godot-v\d+\.zip"$/u);
-  const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
-  const files={};
-  try{
-    for await(const entry of zip.eachEntry()){
-      const name=entry.fileName;
-      assert.match(name,/^[a-zA-Z0-9_-]+\.[a-z]+$/u);
-      assert.ok(!Object.hasOwn(files,name));
-      files[name]=await buffer(await zip.openReadStreamPromise(entry));
-    }
-  }finally{zip.close()}
-  return files;
-}
 
 test('only a current author approval exports a native set. Both cuts use their own 24 fps cameras',async t=>{
   const {p,other,base,save,approve,send,store}=await studio(t);
@@ -155,10 +103,12 @@ test('camera marks alone can rehearse, but cannot produce an empty engine downlo
   assert.equal((await send(link+'/godot',{review})).status,409);
 });
 
-test('the scene download checks the current approval again after work starts',async t=>{
+for(const target of ['godot','blender'])test(target+' checks the current approval again after work starts',async t=>{
   const started=Promise.withResolvers(),finish=Promise.withResolvers();
   const {save,approve,send,base}=await studio(t,{layoutExporter:{
-    async scene({recheck}){
+    canBlend:true,
+    async scene({recheck,engine}){
+      assert.equal(engine,target);
       started.resolve();
       await finish.promise;
       recheck();
@@ -166,7 +116,7 @@ test('the scene download checks the current approval again after work starts',as
     }
   }});
   const take=save(),review=approve(take);
-  const pending=send(base+'/'+take.id+'/godot',{review});
+  const pending=send(base+'/'+take.id+'/'+target,{review});
   await started.promise;
   save({...take.scene,film:'left'},undefined,take.id);
   finish.resolve();
