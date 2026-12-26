@@ -4658,6 +4658,8 @@ The selected passage starts as private scene prose. The interview and prose stay
 
 ### Read, watch and play one passage
 
+For a ready-made example, start the [private tour](agent-quickstart.md#try-one-story-three-ways) and choose **Read, watch and play** under *A Borrowed Hour*. The [first visit checks](../test/first-session.test.mjs) cover both routes, the independent opening and returning to your project after a change of source.
+
 Choose **Compare passage** beside a saved film board or scene in Manuscript. You can also open it from the original chapter storyboard or its linked Story lab take.
 
 1. **Read** the exact words. Pick one detail a reader would understand that a viewer might miss.
