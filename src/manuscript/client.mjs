@@ -89,8 +89,14 @@ function selectPassage(form){
     scenePanel(form,choose,markDirty,active=>{filling=active;updateSubmit()},screen);
   }
   if(film){
-    import('./film-client.mjs').then(({prepareFilm})=>{prepareFilm(form,film);updateSubmit()}).catch(()=>{
+    import('./film-client.mjs').then(({prepareFilm})=>{
+      const screen=prepareFilm(form,film);
+      updateSubmit();
+      scenePanel(form,choose,markDirty,active=>{filling=active;updateSubmit()},screen);
+    }).catch(()=>{
       film.hidden=true;
+      const panel=form.querySelector('[data-crew]');
+      if(panel)panel.hidden=true;
       form.querySelector('[data-film-total]').textContent='Preview unavailable. Your directions can still be saved.';
     });
   }

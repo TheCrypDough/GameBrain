@@ -1,9 +1,9 @@
 import {filmClock} from '../director/clock.mjs';
-import {filmScript,filmShots} from './film.mjs';
+import {filmFields,filmScript,filmShots} from './film.mjs';
 
 const seconds=frames=>+(frames/24).toFixed(3)+' s';
 
-function reel(root){
+function reel(root,onShot){
   const find=s=>root.querySelector(s);
   const slider=find('[data-scrub]'),play=find('[data-film-play]'),steps=[...root.querySelectorAll('[data-step]')];
   const buttons=[...root.querySelectorAll('[data-cut]')],edit=find('[data-edit-shot]');
@@ -21,6 +21,7 @@ function reel(root){
       find('[data-shot-line]').textContent=shot.picture;
       find('[data-shot-sound]').textContent=shot.notes?'↳ '+shot.notes:'';
       if(edit)edit.textContent='Edit shot '+n;
+      onShot?.(n);
     }
     find('[data-clock]').textContent='F'+frame+' / '+last+' · +'+offset;
     slider.value=String(frame);
@@ -52,7 +53,9 @@ function reel(root){
   };
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
   window.addEventListener('pagehide',stop);
-  function load({board,frames}){
+  function load({board,frames},retain=false){
+    const previous=retain?{index,offset:frame-timing[index].start}:null;
+    stop();
     timing=filmClock(frames);
     shots=board.shots;
     index=undefined;
@@ -64,16 +67,20 @@ function reel(root){
     });
     const shape=board.format==='portrait'?'9:16':'16:9';
     find('[data-duration]').textContent=shape+' · '+seconds(last+1)+' · 24 fps';
-    find('[data-film-hint]').textContent='Silent picture and sound directions. Frames start at zero.'+
+    find('[data-film-hint]').textContent='Silent cues · Frames start at zero.'+
       (timing.some(t=>t.endMs-t.startMs<100)?' Shots under 0.1 s need longer footage for the rough cut.':'');
-    seek(0);
+    seek(previous?timing[previous.index].start+Math.min(previous.offset,frames[previous.index]-1):0);
   }
   return {stop,load,shot:()=>index+1};
 }
 
 export function prepareFilm(form,trigger){
   const dialog=document.querySelector('[data-film-dialog]');
-  const screen=reel(dialog);
+  const el=s=>dialog.querySelector(s);
+  const use=el('[data-use-shot]'),versions=el('[data-versions]'),credit=el('[data-reel-credit]');
+  const switches=[...versions.querySelectorAll('button')];
+  let crew,proposal,mine,current,back;
+  const screen=reel(dialog,explain);
   const status=form.querySelector('[role=status]');
   const total=form.querySelector('[data-film-total]');
   function count(){
@@ -83,28 +90,78 @@ export function prepareFilm(form,trigger){
       length+' frames · '+seconds(length)+' · 24 frames make one second.':'Use 1–1,440 whole frames per shot.';
   }
   form.addEventListener('input',count);
+  form.addEventListener('timingchange',count);
   count();
-  trigger.onclick=()=>{
-    if(!form.reportValidity())return;
-    let script;
-    try{script=filmScript(Object.fromEntries(new FormData(form)))}catch(error){
-      status.textContent=error.message;
-      return;
-    }
-    status.textContent='';
-    dialog.querySelector('h2').textContent=script.board.title;
-    screen.load(script);
-    dialog.showModal();
-    dialog.scrollTop=0;
-  };
+  function explain(n){
+    if(!crew)return;
+    const k='picture'+n;
+    const own=current.board.shots[n-1].picture!==crew.proposed[k];
+    const kept=n===3&&crew.kept;
+    el('[data-reel-role]').textContent=own?'Your picture':kept?'Your last picture':crew.replies[2];
+    el('[data-reel-lesson]').textContent=(n===3?crew.replies[5]+' · '+crew.check:crew.replies[4]+' · '+crew.reason);
+    use.hidden=own||!crew.canFill(k);
+    use.textContent=kept?'Use my picture':'Use picture '+n;
+  }
+  function select(key,retain){
+    current=key==='crew'?proposal:mine;
+    switches.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.version===key)));
+    el('[data-reel-origin]').textContent=!crew?'Timing rehearsal · Unsaved':
+      key==='crew'?'Film crew · Proposal':'Your edits · Unsaved';
+    el('h2').textContent=current.board.title;
+    screen.load(current,retain);
+  }
+  switches.forEach(b=>b.onclick=()=>select(b.dataset.version,true));
   function close(target){
     screen.stop();
     dialog.close();
     target.focus();
   }
-  dialog.querySelector('[data-edit-shot]').onclick=()=>close(form.elements.namedItem('picture'+screen.shot()));
-  dialog.querySelector('[data-dismiss]').onclick=()=>close(trigger);
-  dialog.oncancel=event=>{event.preventDefault();close(trigger)};
+  // Keep the displayed shot through pointer release and keyboard activation.
+  const edit=el('[data-edit-shot]');
+  for(const button of [use,edit]){
+    button.addEventListener('pointerdown',screen.stop);
+    button.addEventListener('focus',screen.stop);
+  }
+  use.onclick=()=>{
+    const k='picture'+screen.shot(),source=crew;
+    close(back);
+    source.useLine(k,source.proposed[k]);
+  };
+  edit.onclick=()=>close(form.elements.namedItem('picture'+screen.shot()));
+  el('[data-dismiss]').onclick=()=>close(back);
+  dialog.oncancel=event=>{event.preventDefault();close(back)};
+  function open(button,suggestion){
+    if(dialog.open)return;
+    back=button;
+    crew=suggestion;
+    const values=Object.fromEntries(new FormData(form));
+    const data=crew?{...crew.proposed,format:values.format}:values;
+    try{proposal=filmScript(data)}catch(error){
+      status.textContent=error.message;
+      return;
+    }
+    status.textContent='';
+    versions.hidden=credit.hidden=!crew;
+    if(crew){
+      const overlay=Object.fromEntries(filmFields.map(k=>[k,crew.canFill(k)?data[k]:values[k]]));
+      let text;
+      try{
+        mine=filmScript(overlay);
+        const same=JSON.stringify(mine)===JSON.stringify(proposal);
+        switches[1].disabled=same;
+        text=same?'Edit any shot in the form to compare it here.':'Same shot. Crew cues fill the gaps.';
+      }catch(error){
+        switches[1].disabled=true;
+        text='To try your edits, '+error.message[0].toLowerCase()+error.message.slice(1);
+      }
+      el('[data-what-changed]').textContent=text;
+    }
+    select('crew',false);
+    dialog.showModal();
+    dialog.scrollTop=0;
+  }
+  trigger.onclick=()=>{if(form.reportValidity())open(trigger)};
+  return open;
 }
 
 const saved=document.querySelector('[data-saved-film]');

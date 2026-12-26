@@ -616,6 +616,10 @@ A private, linear film proposal from one approved passage. The author specifies 
 
 An optional planning mission for one occurrence of an approved passage. Six named specialists pass a scene proposal along in order. The author sees the assigned models, chooses whether to ask them and can try their words in empty fields. A pair of outcomes supplied by the author travels separately from the crew’s suggestions. Each is the state that the corresponding choice leaves behind, even when a viewer skips the opening. An approval to adapt, a request to the crew, a proposed take and a decision to film it are distinct events.
 
+### Film crew
+
+A linear alternative to the scene crew. The author chooses the frame shape and can supply an exact last picture. Six assignments pass a proposed title, staging, pictures, sound cues, frame counts and a continuity check forward. The author can compare their edits at the same shot, keep individual directions or leave the entire proposal alone. A discussion never saves a board by itself.
+
 ### Reading copy
 
 A private book assembled from one exact draft per selected chapter, in the author’s chosen order. The author previews the text before downloading it for a browser or e-reader. Approval for adaptation is a separate decision. A reading copy contains no working notes outside the selected texts and byline.

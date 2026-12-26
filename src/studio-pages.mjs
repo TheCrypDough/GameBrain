@@ -10380,7 +10380,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           : mission.canvasReference.tests.length ? '' : '<p class="muted">No browser checks were supplied to the team.</p>'}
         ${comparison ? '' : mission.canvasReference.tests.map(test => `<p><a href="${browserReportLink(projectPath(project.id), mission.canvasReference.revisionId, test.id)}">${e(test.profile)} ${e(test.storyRun ?? 'playtest')} · ${e(test.outcome)}</a> · ${e(test.passed)} checks passed</p>`).join('')}
         </div>` : ''}
-      ${mission.chapterSource?`<p><a class="action" href="${projectPath(project.id)}/manuscript/${e(mission.chapterSource)}?crew=${mission.id}#adapt">Review the passage and crew suggestions</a></p>`:''}
+      ${mission.chapterSource?`<p><a class="action" href="${projectPath(project.id)}/manuscript/${e(mission.chapterSource)}?${mission.chapterFilm?'filmCrew':'crew'}=${mission.id}#adapt">Review the passage and crew suggestions</a></p>`:''}
       ${mission.storyCheck ? continuityReport(projectPath(project.id),mission.storyCheck,mission.id) :
         mission.canvasQuestion?.clarification ? clarificationReport(mission,index) : mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>
         ${mission.canvasQuestion.direct && mission.canvasReference?.view ? `<a href="${projectPath(project.id)}/canvas?question=${e(mission.id)}">Reopen question on ${e(mission.canvasReference.label)}${mission.canvasReference.view.ms === null ? '' : ' · ' + (mission.canvasReference.view.ms / 1000).toFixed(3) + ' s'}</a>` : ''}

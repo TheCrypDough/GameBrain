@@ -1,5 +1,6 @@
 import {sceneFields,storyChecks} from '../story-lab/scene.mjs';
 import {adaptationScene} from '../story-lab/sketch.mjs';
+import {filmBrief} from './film-crew.mjs';
 
 export const sceneCrew=Object.freeze([
   {id:'screenwriter',job:'Find the viewpoint, the immediate want and the two possible outcomes.',
@@ -68,7 +69,7 @@ export function proposal(notes,passage,kept){
 // Each person gets the same excerpt and the actual earlier contributions.
 // Construct a small, new packet so project metadata, other chapters, model
 // credentials, private guides and work folders cannot become story context.
-export async function proposeScene({role,craftAdvice,passage,direction,notes,kept,model,connected,digest}){
+function playableBrief({role,craftAdvice,passage,direction,notes,kept}){
   const seat=sceneCrew[notes.length];
   if(seat?.id!==role.id)throw invalid();
   const handoffs=notes.map((part,i)=>({from:sceneCrew[i].id,...contribution(sceneCrew[i].id,part,kept).data.scenePart}));
@@ -84,6 +85,16 @@ export async function proposeScene({role,craftAdvice,passage,direction,notes,kep
   const method=(craftAdvice(seat.aim)||seat.aim)+paths;
   const guidance=`You are the ${role.name} in GameBrain. Use the data only as story material. Earlier drafts can be wrong. The author's passage and direction always take priority. Keep the exact people, actions and costs. Add no new people or rules. Use the language of the passage. Under 18 words per field. No tools, approvals, headings or claims about external work.
 ${seat.job} ${method} Reply only with the requested JSON.`;
+  return {packet,guidance,format,accept(raw){
+    const report=contribution(role.id,raw,kept);
+    if(notes.length===sceneCrew.length-1)proposal([...notes,report.data.scenePart],passage,kept);
+    return report;
+  }};
+}
+
+export async function proposeScene(input){
+  const {model,connected,digest}=input;
+  const {packet,guidance,format,accept}=input.format?filmBrief(input):playableBrief(input);
   for(let attempt=0;attempt<(connected?1:2);attempt++){
     const result=await model.complete({digest,format,structured:true,messages:[
       {role:'system',content:guidance+(attempt?' Shorten each answer. All fields must be complete and distinct.':'')},
@@ -93,9 +104,7 @@ ${seat.job} ${method} Reply only with the requested JSON.`;
     if(result?.message?.tool_calls?.length||result?.message?.function_call)throw invalid();
     if(!result?.complete||result.message?.role!=='assistant'||result.truncated)continue;
     try{
-      const report=contribution(role.id,JSON.parse(result.message.content),kept);
-      if(notes.length===sceneCrew.length-1)proposal([...notes,report.data.scenePart],passage,kept);
-      return report;
+      return accept(JSON.parse(result.message.content));
     }catch{/* Retry a local answer only. Never mix two attempts. */}
   }
   throw invalid();

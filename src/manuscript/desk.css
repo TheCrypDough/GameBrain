@@ -91,6 +91,24 @@
 .ms-crew [data-crew-turns] summary small { display:inline; margin-left:.6rem }
 .ms-crew li,.ms-crew [data-crew-turns] details { border-top:1px solid var(--rule) }
 .ms-crew li { padding:.7rem 0 }
+.ms-film-cues { padding-left:.95rem; border-left:2px solid var(--source) }
+.ms-film-cues>div { padding:.8rem 0 }
+.ms-film-cues>div+div { border-top:1px solid var(--rule) }
+.ms-film-cues>div p { margin:.3rem 0; color:var(--ink) }
+.ms-film-cues>div p:last-child { color:var(--muted) }
+.ms-film [hidden] { display:none }
+.ms-film [data-what-changed] { margin:.65rem 0 1rem; font-size:.92rem; color:var(--muted); line-height:1.5 }
+.ms-film footer p { margin:.3rem 0; line-height:1.5 }
+.ms-film footer { flex-wrap:wrap }
+.ms-film footer>div { flex:1 1 17rem }
+.ms-film .ms-picture { min-height:clamp(9rem,20vh,13rem); gap:.55rem; padding:clamp(.85rem,3vw,1.35rem) }
+.ms-film .ms-cuts { margin:.65rem 0 }
+.ms-film .ms-reel>label { margin:.35rem 0 0 }
+.ms-film .ms-reel .ms-reel-top { margin:.2rem 0 }
+.ms-film .ms-reel { margin-bottom:0 }
+.ms-film .ms-reel small { font-size:.85rem }
+.ms-film .ms-picture [data-shot-line] { font-size:clamp(1.14rem,2.2vw,1.4rem) }
+.ms-film .ms-picture [data-shot-sound] { font-size:.95rem }
 .ms-crew [data-crew-board] { border-left:2px solid var(--source); padding-left:.85rem }
 .ms-crew [data-crew-turns] .prose,.ms-crew [data-crew-message] { color:inherit; white-space:pre-wrap }
 .ms-crew [data-crew-ruling] h3 { margin-top:1rem }

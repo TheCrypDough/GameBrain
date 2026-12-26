@@ -16,6 +16,7 @@ import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
 import {borrowedHour} from '../src/story-lab/borrowed-hour.mjs';
 import {trace,readScene} from '../src/story-lab/rehearsal.mjs';
 import {matchCue} from '../src/manuscript/preview.mjs';
+import {filmContribution} from '../src/manuscript/film-crew.mjs';
 
 const secret='NEVER SENT';
 const passage='Mara sees two boats. Winding the tide clock will bring her father home on the missing ferry. A school boat will vanish in its place. Walking away leaves the ferry lost, but saves the children.';
@@ -27,7 +28,17 @@ const values={...borrowedHour,reason:'Mara leaves her father at sea to let the c
 const model=process.env.GAMEBRAIN_TEST_ADAPT_OPENBOT;
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 
-async function setup(t,{live=false,invalid=false}={}){
+const locked='The children step onto the pier. The ferry berth stays empty.';
+const filmDirection='Mara refuses to wind the tide clock. Her father stays lost. The children arrive safely.';
+const filmWords={title:'An empty berth',intent:'Let relief and loss share the pier.',
+  name1:'Both boats',name2:'An open hand',name3:'At the pier',
+  picture1:'Two lamps swing in opposite directions across the water.',picture2:'Mara lets go of the clock.',picture3:'Children run ashore.',
+  notes1:'Two horns call.',notes2:'Cut to silence.',notes3:'Wet shoes slap the boards.',
+  frames1:48,frames2:72,frames3:36,reason:'Hold on the hand until we understand what Mara gave up.',
+  check:'On the last cut, can you still see the empty berth?'};
+const filmPeople=['Screenwriter','Film Director','Storyboard Artist','Sound Effects Designer','Editor','Continuity Editor'];
+
+async function setup(t,{live=false,invalid=false,film=false}={}){
   const root=await realpath(await mkdtemp(join(tmpdir(),'gb-passage-')));
   const source=join(root,'studio');
   await mkdir(source);
@@ -36,8 +47,9 @@ async function setup(t,{live=false,invalid=false}={}){
   const requests=[];
   const local=live?createOllamaBackend({model}):{provider:'ollama',model:'crew',async installedDigest(){return 'e'.repeat(64)},
     async complete({format}){
-      const fields=Object.fromEntries(format.required.map(k=>[k,values[k]]));
+      const fields=Object.fromEntries(format.required.map(k=>[k,(film?filmWords:values)[k]]));
       if(invalid&&fields.left)fields.right=fields.left;
+      if(invalid&&fields.frames1)fields.frames2=1.5;
       return {complete:true,message:{role:'assistant',content:JSON.stringify(fields)}};
     }
   };
@@ -75,7 +87,7 @@ async function setup(t,{live=false,invalid=false}={}){
   book.decide(p,{id:decision,revision,action:'approve',prior:null});
   const start=body.lastIndexOf(passage);
   const pin={decision,start,end:start+passage.length};
-  const home=base+'/manuscript/'+revision,endpoint=home+'/crew';
+  const home=base+'/manuscript/'+revision,endpoint=home+(film?'/film-crew':'/crew');
   let cookie='';
   const send=(path,fields,site=origin)=>fetch(origin+path,{redirect:'manual',
     headers:{cookie,origin:site,accept:'application/json'},...(fields&&{method:'POST',body:new URLSearchParams(fields)})});
@@ -87,11 +99,258 @@ async function setup(t,{live=false,invalid=false}={}){
     assert.equal(result.status,200,data.error);
     return data;
   };
-  const ask={...pin,requestId:uuid(),scopeId:'',mode:'mission',direction,receipt:missions.sceneCrew.roster(p).receipt};
+  const ask={...pin,requestId:uuid(),scopeId:'',mode:'mission',direction,receipt:missions.sceneCrew.roster(p,film).receipt,
+    ...(film&&{direction:filmDirection,format:'portrait',finalImage:locked})};
   const step=async()=>{assert.ok(await worker.tick());await runner.stop()};
   const action=(review,intent=review.action)=>json(endpoint+'?mission='+review.id,{intent,reviewed:review.reviewed});
   return {store,book,missions,p,other,requests,origin,key,worker,runner,base,home,endpoint,json,ask,step,action,revision,pin,send,source,stop,root};
 }
+
+test('the film crew hands an exact final image to six roles and brings a timed proposal back without saving it',
+  {timeout:320000},async t=>{
+  const {store,book,missions,p,other,requests,worker,base,home,endpoint,json,ask,step,action,revision,pin,send}=await setup(t,{live:!!model,film:true});
+  assert.equal((await send(endpoint.replace(p,other),ask)).status,404);
+  assert.equal((await send(endpoint,{...ask,format:'square'})).status,400);
+  assert.equal((await send(endpoint,{...ask,finalImage:'x'.repeat(381)})).status,400);
+  assert.equal((await send(endpoint,{...ask,rightValue:'later'})).status,400);
+  assert.equal((await send(endpoint,{...ask,receipt:missions.sceneCrew.roster(p).receipt})).status,409);
+  assert.equal(missions.scope(p),undefined);
+  const draft=await json(endpoint,ask);
+  assert.equal(draft.action,'approve');
+  assert.equal((await json(endpoint,ask)).id,draft.id);
+  assert.equal((await send(endpoint,{...ask,format:'landscape'})).status,409);
+  assert.equal((await send(endpoint,{...ask,finalImage:''})).status,409);
+  const path=endpoint+'?mission='+draft.id,otherPath=home+'/crew?mission='+draft.id;
+  for(const path of [otherPath,endpoint.replace(p,other)+'?mission='+draft.id]){
+    assert.equal((await send(path)).status,404);
+    assert.equal((await send(path,{intent:'approve',reviewed:draft.reviewed})).status,404);
+  }
+  assert.equal(await worker.tick(),false);
+  assert.deepEqual(draft.replies.map(r=>r.name),filmPeople);
+  assert.equal(draft.format,'portrait');
+  assert.ok((await (await send(base+'/missions/'+draft.id)).text()).includes('?filmCrew='+draft.id+'#adapt'));
+  assert.equal(missions.sceneCrew.list(p,pin.decision).length,0);
+  assert.equal(missions.sceneCrew.list(p,pin.decision,true).length,1);
+  const active=await action(draft);
+  assert.equal(active.action,'pause');
+  const paused=await action(active);
+  assert.equal(paused.action,'resume');
+  assert.equal(await worker.tick(),false);
+  await action(paused);
+  for(let i=0;i<6;i++){
+    await step();
+    await step();
+    const details=missions.details(p,draft.id);
+    if(details.tasks.some(row=>row.last_error))assert.fail(JSON.stringify(details.tasks.map(r=>[r.specialist,r.last_error])));
+    assert.ok(JSON.parse(details.tasks[i].input).specialistSkill);
+    if(i!==5)assert.equal((await json(path)).proposal,undefined);
+  }
+  const completed=await json(path);
+  assert.ok(completed.proposal);
+  assert.deepEqual(completed.pin,pin);
+  assert.deepEqual(completed.kept,{picture3:locked});
+  assert.equal(book.takes(p,revision).length,0);
+  assert.equal(store.chapterFilms.list(p,revision).length,0);
+  assert.ok(!JSON.stringify(requests).includes(secret));
+  assert.ok(!JSON.stringify(requests).includes(revision));
+  const prior=[];
+  for(const [index,{packet,reply}] of requests.entries()){
+    assert.equal(packet.passage,passage);
+    assert.equal(packet.direction,filmDirection);
+    assert.equal(packet.format,'portrait');
+    assert.equal(packet.finalImage,locked);
+    assert.deepEqual(packet.handoffs.map(({from,...part})=>part),prior);
+    if(requests[index+1]?.packet.handoffs.length===packet.handoffs.length)continue;
+    prior.push(Object.fromEntries(Object.entries(JSON.parse(reply)).map(([k,v])=>[k,typeof v==='string'?v.trim().replace(/\s+/gu,' '):v])));
+  }
+  assert.equal(prior.length,6);
+  assert.ok(!Object.hasOwn(prior[2],'picture3'));
+  const {fields,reason,check}=completed.proposal;
+  assert.equal(fields.picture3,locked);
+  assert.equal(fields.left,undefined);
+  assert.equal(fields.right,undefined);
+  assert.ok(reason&&check);
+  if(model){
+    t.diagnostic(JSON.stringify({fields,reason,check}));
+    assert.ok(missions.details(p,draft.id).tasks.every(row=>row.model_provider==='OpenBot transport / Ollama'));
+    assert.match(fields.picture1+' '+fields.picture2,/clock|Mara/iu);
+  }else{
+    for(const [k,value] of Object.entries(fields))assert.equal(value,k==='picture3'?locked:String(filmWords[k]));
+  }
+  const id=uuid();
+  assert.equal((await json(home+'/film',{...pin,...fields,id,format:completed.format})).location,base+'/content/storyboards/'+id+'#film-timing');
+  const board=store.storyboards.get(p,id,1);
+  assert.equal(board.shots[2].picture,locked);
+  assert.equal(board.format,'portrait');
+  assert.deepEqual(store.chapterFilms.origin(p,id,1).frames,[1,2,3].map(i=>Number(fields['frames'+i])));
+  assert.equal(book.open(p,revision).accepted.id,pin.decision);
+  assert.deepEqual(store.catalog(),[]);
+  book.decide(p,{id:uuid(),action:'withdraw',prior:pin.decision,revision});
+  assert.equal((await json(path)).stale,true);
+  assert.equal((await json(path)).proposal,undefined);
+});
+
+test('the last image belongs to the author and malformed film notes cannot become directions',async t=>{
+  const {json,endpoint,ask,step,requests}=await setup(t,{film:true});
+  const locked={picture3:'An open gate.\nNo one enters.'};
+  const shots={picture1:'A pier.',picture2:'A lamp.'};
+  for(const invalid of [{picture3:'An empty gate.'},{picture2:'An unfinished…'},{picture1:'The ferry arrives,'},
+    {picture1:'A camera follows the boat as '.repeat(9)},{picture2:'\u0000'},{picture1:'One","extra":"hidden'}]){
+    assert.throws(()=>filmContribution('storyboard-artist',{...shots,...invalid},locked));
+  }
+  assert.deepEqual(filmContribution('storyboard-artist',shots,locked).data.scenePart,shots);
+  const draft=await json(endpoint,{...ask,mode:'yolo',finalImage:locked.picture3.replace('\n','\r\n')});
+  assert.deepEqual(draft.kept,locked);
+  for(let i=0;i<12;i++)await step();
+  const done=await json(endpoint+'?mission='+draft.id);
+  assert.equal(done.proposal.fields.picture3,locked.picture3);
+  assert.ok(requests.every(r=>r.packet.finalImage===locked.picture3));
+});
+
+test('film timing must be whole frames and a broken handoff never reaches editorial review',async t=>{
+  const {worker,runner,requests,endpoint,json,ask,step,store,p,revision}=await setup(t,{film:true,invalid:true});
+  const draft=await json(endpoint,{...ask,mode:'yolo',finalImage:''});
+  for(let i=0;i<10;i++)await step();
+  const result=await json(endpoint+'?mission='+draft.id);
+  assert.equal(result.replies[4].state,'failed',JSON.stringify(result.replies.map(r=>r.state)));
+  assert.equal(requests.length,6);
+  await worker.tick();
+  await runner.stop();
+  assert.equal(requests.length,6);
+  assert.equal(result.proposal,undefined);
+  assert.equal(result.replies.filter(r=>r.body).length,4);
+  assert.equal(requests.at(-1).packet.finalImage,undefined);
+  assert.equal(requests.at(-1).packet.handoffs[2].picture3,filmWords.picture3);
+  assert.equal(store.chapterFilms.list(p,revision).length,0);
+});
+
+test('film-only crew on a phone keeps author edits, scrubs both timings and recovers the discussion', {skip:!chrome,timeout:75000},async t=>{
+  const {origin,key,p,home,step,missions,store,pin,requests,revision,book}=await setup(t,{film:true});
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({hasTouch:true,viewport:{width:375,height:812}});
+  const page=await context.newPage();
+  const failures=[];
+  page.on('pageerror',err=>failures.push(err.message));
+  page.setDefaultTimeout(8000);
+  const el=s=>page.locator(s),field=k=>el('[data-adapt] [name='+k+']');
+  const fits=async width=>{
+    await page.setViewportSize({width,height:812});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+      [...document.querySelectorAll('dialog[open], [data-film-player]')].every(s=>s.scrollWidth<=s.clientWidth)));
+  };
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await page.goto(origin+home+'?format=film#adapt');
+  for(let i=0;i<3;i++)await el('[data-next]').tap();
+  await field('format').selectOption('portrait');
+  await el('[data-crew]>summary').tap();
+  assert.equal(await el('[data-keep-a]').count(),0);
+  await el('[data-direction]').fill(filmDirection);
+  await el('[data-final-image]').fill(locked);
+  await el('[data-previous]').tap();
+  assert.equal(await el('[data-final-image]').inputValue(),'');
+  await el('[data-next]').tap();
+  assert.equal(await el('[data-final-image]').inputValue(),locked);
+  await field('title').fill('My cut');
+  await field('picture2').fill('An open palm. Nothing moves.');
+  await field('frames1').fill('24');
+  await field('frames3').fill('4');
+  await field('name2').fill('My shot');
+  await field('name2').fill('Turn');
+  await el('[data-ask-crew]').tap();
+  await el('[data-crew-control]').waitFor();
+  assert.equal(requests.length,0);
+  assert.match(await el('[data-crew-kept]').textContent(),/last picture/);
+  await field('format').selectOption('landscape');
+  assert.equal(await el('[data-crew-control]').isDisabled(),true);
+  await el('[data-crew-restore]').tap();
+  assert.equal(await field('format').inputValue(),'portrait');
+  await el('[data-crew-control]').tap();
+  await page.getByRole('button',{name:'Pause crew'}).waitFor();
+  for(let i=0;i<12;i++)await step();
+  await el('[data-crew-preview]').waitFor();
+  assert.equal(requests.length,6);
+  assert.ok(!JSON.stringify(requests).includes('open palm'));
+  assert.equal(await el('[data-crew-quote]').textContent(),passage);
+  assert.ok((await el('[data-crew-paths]').textContent()).includes(locked));
+  assert.equal(await el('[data-crew-why]').textContent(),filmWords.reason);
+  await el('[data-crew-preview]').tap();
+  await el('[data-cut="2"]').tap();
+  for(let i=0;i<7;i++)await el('[data-step="1"]').tap();
+  assert.equal(await el('[data-scrub]').inputValue(),'127');
+  assert.equal(await el('[data-reel-role]').textContent(),'Your last picture');
+  assert.equal(await el('[data-shot-line]').textContent(),locked);
+  await el('[data-version=mine]').tap();
+  assert.equal(await el('[data-scrub]').getAttribute('aria-valuetext'),'Frame 99, shot 3, offset 3');
+  await el('[data-cut="1"]').tap();
+  assert.equal(await el('[data-shot-line]').textContent(),'An open palm. Nothing moves.');
+  assert.equal(await el('[data-use-shot]').isVisible(),false);
+  for(const width of [320,375,1280])await fits(width);
+  await el('[data-version=crew]').tap();
+  assert.equal(await el('[data-shot-line]').textContent(),filmWords.picture2);
+  await el('[data-cut="0"]').tap();
+  // Start one frame before the cut. A keyboard reader or a finger held
+  // over the command must keep the same target through release.
+  const frozen=await page.evaluate(async()=>{
+    const get=s=>document.querySelector(s);
+    const play=get('[data-film-play]'),slider=get('[data-scrub]'),result=[];
+    const settle=()=>new Promise(resolve=>setTimeout(resolve,140));
+    for(const [target,input] of [['[data-edit-shot]','keyboard'],['[data-use-shot]','pointer']]){
+      slider.value='47';
+      slider.dispatchEvent(new Event('input'));
+      play.click();
+      if(input==='keyboard')get(target).focus();
+      else get(target).dispatchEvent(new PointerEvent('pointerdown'));
+      await settle();
+      result.push([play.textContent,slider.value]);
+    }
+    return result;
+  });
+  assert.deepEqual(frozen,[['Play','47'],['Play','47']]);
+  await el('[data-use-shot]').tap();
+  await page.waitForFunction(()=>document.activeElement.name==='picture1');
+  assert.equal(await field('picture1').inputValue(),filmWords.picture1);
+  await el('[data-crew-undo]').tap();
+  assert.equal(await field('picture1').inputValue(),'');
+  await el('[data-crew-use]').tap();
+  await page.waitForFunction(()=>document.querySelector('[name=picture3]').value);
+  assert.equal(await field('title').inputValue(),'My cut');
+  assert.equal(await field('name1').inputValue(),filmWords.name1);
+  assert.equal(await field('name2').inputValue(),'Turn');
+  assert.equal(await field('frames1').inputValue(),'24');
+  assert.equal(await field('picture3').inputValue(),locked);
+  assert.match(await el('[data-film-total]').textContent(),/^100 frames/);
+  await el('[data-crew-undo]').tap();
+  assert.equal(await field('name1').inputValue(),'Opening');
+  assert.equal(await field('frames3').inputValue(),'4');
+  assert.equal(await field('picture2').inputValue(),'An open palm. Nothing moves.');
+  assert.deepEqual(store.chapterFilms.list(p,revision),[]);
+  const [mission]=missions.list(p);
+  const restored=await context.newPage();
+  restored.setDefaultTimeout(7000);
+  await restored.goto(origin+home+'?filmCrew='+mission.id+'#adapt');
+  await restored.locator('[data-crew-use]').waitFor();
+  assert.equal(await restored.locator('[data-adapt] [name=start]').inputValue(),String(pin.start));
+  assert.equal(await restored.locator('[data-adapt] [name=format]').inputValue(),'portrait');
+  assert.equal(await restored.locator('[name=picture2]').inputValue(),'');
+  await restored.close();
+  await el('[data-crew-literal]').uncheck();
+  await el('[data-crew-use]').tap();
+  await page.waitForFunction(()=>document.querySelector('[name=picture3]').value);
+  assert.equal(await field('name1').inputValue(),'Opening');
+  await el('[data-adapt] button[type=submit]').tap();
+  await el('[data-saved-film][open]').waitFor();
+  const [saved]=store.chapterFilms.list(p,revision);
+  const board=store.storyboards.get(p,saved.id,1);
+  assert.equal(board.title,'My cut');
+  assert.equal(board.shots[1].picture,'An open palm. Nothing moves.');
+  assert.equal(board.shots[2].picture,locked);
+  assert.deepEqual(store.chapterFilms.origin(p,saved.id,1).frames,[24,72,4]);
+  assert.equal(requests.length,6);
+  assert.equal(book.takes(p,revision).length,0);
+  assert.deepEqual(failures,[]);
+});
 
 test('only the selected occurrence reaches all six crew members and the author keeps the final decision',
   {timeout:300000},async t=>{

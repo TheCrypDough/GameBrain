@@ -114,7 +114,7 @@ function adapt(view,e){
     <p class="ms-quote" data-excerpt></p>
     <p data-selected aria-live="polite"></p>
     <noscript>Enable JavaScript to select a passage.</noscript>
-    ${prior?relink(view,e):film?filmFieldsPage():crewPanel(view,e)+screens()}
+    ${prior?relink(view,e):film?filmFieldsPage(crewPanel(view,e)):crewPanel(view,e)+screens()}
     <div class="ms-line">
       ${prior||film?'':'<button type="button" class="quiet" data-preview-mine disabled>Preview my scene</button>'}
       <button class="action" type="submit" disabled>${prior?'Save another take':film?'Save storyboard':'Watch and play this scene'}</button>

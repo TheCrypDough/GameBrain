@@ -7256,6 +7256,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         prototype: firstInput?.prototype && !repair && { ...firstInput.prototype, saved: Boolean(db.prepare(
           'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
         chapterSource: firstInput?.chapterScene?.revision,
+          chapterFilm: firstInput?.chapterScene?.version===2,
         storyCheck: firstInput?.specialistWork?.continuity && storyChecks.summary(projectId, missionId, firstInput.specialistWork.continuity),
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource,
           advice: firstInput.specialistWork.checkAdvice },
