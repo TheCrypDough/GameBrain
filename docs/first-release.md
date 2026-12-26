@@ -3954,6 +3954,8 @@ On 2026-12-05, an authenticated Studio run on Ubuntu under WSL used the installe
 
 Studio links private Markdown or text versions from Library to a specialist in one project. New questions, named Plan assignments and leadership reviews include the guide versions available when the task is drafted. Mission review shows those versions and their hashes. The local model sees the checked guide text alongside the approved scope and instructions.
 
+If a guide changes mid-conversation, the earlier answers remain in the thread. A new question puts that history before its own guide text and asks the specialist to use the assigned edition and project decisions over conflicting replies. Check the answer against the guide before treating a suggestion as a story fact.
+
 At 390 CSS pixels, Windows Chrome added a guide to the NPC Writer from the Team page. An Ollama fixture recorded the old guide in a previously drafted question and the replacement in a new question and a named assignment. The tests reject unpinned and cross-project additions, preserve bindings across restart, and stop altered guide files before sending a model request. The live Windows check used two guide versions with LM Studio. Set `GAMEBRAIN_TEST_SPECIALIST_GUIDE_LM_MODEL` for a loaded LM Studio instance or `GAMEBRAIN_TEST_SPECIALIST_GUIDE_MODEL` for an installed Ollama model, then run `node --test test/specialist-conversations.test.mjs` to repeat the check. Native Omarchy acceptance remains open. [Specialist guide verification](../test/specialist-conversations.test.mjs)
 
 ### Specialist model selection
