@@ -34,7 +34,9 @@ const contribution = {
 };
 
 function words(raw, max) {
-  if(typeof raw !== 'string' || !raw.isWellFormed()) throw new Error();
+  // Match manuscript text rules before collapsing whitespace. Otherwise
+  // a control character can change the line on the way through HTML.
+  if(typeof raw !== 'string' || !raw.isWellFormed() || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(raw)) throw new Error();
   const clean = raw.replace(/\s+/gu,' ').trim();
   if(!/[\p{L}\p{N}]/u.test(clean) || clean.length > max || /(?:\.{3}|…|[,;:])$/u.test(clean) ||
       /["”]\s*:\s*["“{\[]/u.test(clean) ||

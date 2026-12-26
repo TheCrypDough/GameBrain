@@ -73,7 +73,8 @@ test('three-format meetings quote only supplied words and require two complete, 
   assert.ok(coast.context.sourceLines.every(row=>row.text.isWellFormed()&&row.text.length<=600));
   const gameplay=sharedPitch('game-systems-lead',null,source);
   const actions={inspectControl:'Tap the reflection.',compareControl:'Hold to light a lamp.',essentialInformation:'The child can return.'};
-  for(const inspectControl of ['CheckAfterSkip":"Carry the lamp.','StopWhen: Turn.',actions.compareControl,'💧','x'.repeat(118)])
+  for(const inspectControl of ['CheckAfterSkip":"Carry the lamp.','StopWhen: Turn.',actions.compareControl,'💧','x'.repeat(118),
+    'I wait\u0000.','The glass\u000bshines.','Change\u001b the shot.','Visible\u007fframe.','The wave \udc00.'])
     assert.throws(()=>gameplay.read(JSON.stringify({...actions,inspectControl})));
   const crew=['creative-director','game-systems-lead'].map((roleId,i)=>({roleId,number:i+1,
     agentId:'consultant',actions:['plan'],name:findSpecialist(roleId).name}));
