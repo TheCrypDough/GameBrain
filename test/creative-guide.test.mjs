@@ -1,4 +1,5 @@
 import { roleSkill } from '../src/role-skills.mjs';
+import { adviceExcerpt } from '../src/dispatch-task.mjs';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -2550,16 +2551,119 @@ test('one idea leads to a creator choice, a crew rehearsal and a private playabl
   };
 });
 
+test('a book, film and game keep one private opening discussion', {timeout:600_000}, async t => {
+  const model = process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const packets = [];
+  const fixture = {
+    provider:'ollama', model:'private-opening', async installedDigest(){return 'a'.repeat(64);},
+    async complete({messages}) {
+      const input = JSON.parse(messages[1].content);
+      const content = input.assignments ? JSON.stringify({
+        recommendation:2, rationale:'Use the school uniforms to signal the price.',
+        options:['Film · A second boat','Book · Last light'].map((title,i)=>({
+          title, goal:i?'Hold the question in prose.':'Show both boats together.',
+          tradeoff:i?'A longer wait risks losing the reader.':'A cut risks giving the game away.',
+          tasks:[{assignment:input.assignments[i].number,action:'plan',instructions:'Choose the moment to reveal the passengers.'}]
+        }))
+      }) : 'Check the second boat before turning the key. <img src="//example.invalid"> ' + packets.length;
+      return {complete:true,message:{role:'assistant',content}};
+    }
+  };
+  const {store,runner,worker,post,send,origin,screen} = await crewStudio(t,{model,fixture,packets,delegate:true});
+  const requestId = randomUUID();
+  const brief = 'A Borrowed Hour. A book, film and game. Mara, keeper of the tide clock, can bring home the ferry that took her father twenty winters ago. If she winds the clock, a school boat vanishes in its place. She sees both boats in the glass. She can also walk away. Who pays when we turn back time?';
+  const room = await post('/studio/idea/explore',{requestId,brief});
+  const project = room.split('/')[3];
+  const hidden = 'PRIVATE MANUSCRIPT CANARY';
+  store.manuscript.save(project,{id:randomUUID(),parent:null,title:'A locked drawer',body:hidden});
+  const emphasis = 'The audience must know both costs before Mara decides. Offer one concrete test without adding new lore.';
+  const ask = {intent:'team',requestId:store.studioIdea(project).intro_id,mode:'mission',scopeId:'',emphasis};
+  await post(room,ask);
+  const id = store.studioIdea(project).intro_mission;
+  const mission = () => store.missions.details(project,id);
+  const copy = room + '/discussion/' + id;
+  assert.equal(mission().state,'draft');
+  assert.equal(await worker.tick(),false);
+  assert.equal(packets.length,0);
+  assert.equal((await send(copy)).status,409);
+  assert.ok(!(await (await send(room)).text()).includes(copy));
+  await post(room,{intent:'approve',missionId:id,reviewed:mission().reviewKey});
+  for(let i=0;i<14 && !mission().complete;i++){
+    await worker.tick();
+    await runner.stop();
+  }
+  const {tasks,complete} = mission();
+  assert.equal(complete,true,JSON.stringify(tasks.map(t=>[t.run_state,t.last_error])));
+  assert.equal(tasks.length,7);
+  assert.equal(packets.length,7);
+  if(model) for(const task of tasks) assert.equal(task.model_provider,'OpenBot transport / Ollama');
+  assert.ok(!JSON.stringify(packets).includes(hidden));
+  assert.ok(packets.slice(0,-1).every(p=>p.sourcePost.text===brief && p.missionGoal.includes(emphasis) &&
+    /Book, Film, Game/.test(p.missionGoal)));
+  assert.match(packets.at(-1).canvasReply.focus,/without dropping the other formats/);
+  assert.deepEqual(packets.at(-1).canvasReply.replies.map(r=>r.author),tasks.slice(0,-1).map(t=>t.specialist));
+  const quotes = store.missions.openingQuotes(project,id);
+  assert.deepEqual(quotes.map(q=>({author:q.author,text:q.body,excerpt:q.excerpt})),packets.at(-1).canvasReply.replies);
+  assert.deepEqual(quotes.map(q=>q.postId),tasks.slice(0,-1).map(t=>t.id));
+  const plan = JSON.parse(tasks.at(-1).lead_proposal);
+  assert.equal(plan.options.length,2);
+  const res = await send(copy);
+  assert.equal(res.status,200);
+  assert.match(res.headers.get('content-disposition'),/^attachment; filename="gamebrain-first-discussion.html"$/);
+  assert.match(res.headers.get('cache-control'),/no-store/);
+  const html = await res.text();
+  assert.ok(html.includes(brief) && html.includes(emphasis));
+  assert.doesNotMatch(html,/<(?:script|img|iframe|base|link|video|audio|form)\b|\b(?:src|href)="(?!#)/i);
+  for(const key of [project,id,requestId,hidden,'guided-specialists-fixture','A locked drawer',...tasks.map(t=>t.id)])
+    assert.ok(!html.includes(key));
+  assert.ok((await (await send(room)).text()).includes(copy));
+  assert.equal((await send(copy+'?view=film')).status,400);
+  assert.equal((await send(copy,{})).status,405);
+  assert.equal((await send(room+'/discussion/'+randomUUID())).status,404);
+  const other = await post('/studio/idea/explore',{requestId:randomUUID(),brief:'A different private story.'});
+  assert.equal((await send(other+'/discussion/'+id)).status,404);
+  assert.deepEqual(store.missions.openingQuotes(other.split('/')[3],id),[]);
+  assert.ok((await (await send(room.slice(0,-5)+'/team-discussion?panel=leads&meeting='+id)).json()).form.includes(copy));
+  assert.notEqual((await fetch(origin+copy,{redirect:'manual'})).status,200);
+  if (screen) {
+    await screen.goto(origin+room);
+    await screen.locator('[data-history] > summary').tap();
+    const download = screen.waitForEvent('download');
+    await screen.getByRole('link',{name:'Download first discussion'}).tap();
+    assert.equal(await readFile(await (await download).path(),'utf8'),html);
+    await screen.context().setOffline(true);
+    await screen.goto('about:blank');
+    await screen.setContent(html);
+    assert.equal(await screen.locator('[data-pick] h2').textContent(),plan.options[plan.recommendation-1].title);
+    assert.deepEqual(await screen.locator('[data-answer]').allTextContents(),tasks.slice(0,-1).map(t=>t.answer));
+    assert.deepEqual(await screen.locator('[data-answer] u').allTextContents(),quotes.filter(q=>q.excerpt).map(q=>q.body));
+    assert.equal(await screen.locator('[data-experiment]').count(),2);
+    for(const width of [320,375,1080]){
+      await screen.setViewportSize({width,height:800});
+      assert.equal(await screen.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }
+    await screen.context().setOffline(false);
+  }
+  await post(room,{intent:'choose',briefId:requestId,direction:'film',title:'Private title',
+    creator:'An author',description:'For a later listing.',directionNote:'Never transfer this decision.'});
+  assert.equal(await (await send(copy)).text(),html);
+  assert.equal(store.missions.list(project).length,1);
+  assert.equal(packets.length,7);
+  if(model && process.env.GAMEBRAIN_TEST_DISCUSSION_HTML)
+    await writeFile(process.env.GAMEBRAIN_TEST_DISCUSSION_HTML,html,{flag:'wx'});
+});
+
 test('one idea keeps the opening discussion and playable-film handoffs in one private project', { timeout: 900_000 }, async t => {
   const packets = [], recovery = {};
   const model = process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
-  const responses = ['Keep the sound of the bell.', 'Let me press twice.', 'Cut to darkness before the doors open.',
+  const longReply = 'Cut to darkness before the doors open. ' + 'Wait until you can hear the bell fade. '.repeat(28) + 'Try it twice.';
+  const responses = ['Keep the sound of the bell.', 'Let me press twice.', longReply,
     'Ask when people expect a reveal.', 'Test it with a single light.', 'Hold the first shot for one more beat.'];
   const fixture = {
     provider: 'ollama', model: 'idea-room', async installedDigest() { return 'a'.repeat(64); },
     async complete({ messages }) {
       const packet = JSON.parse(messages[1].content);
-      let content = responses[packets.length % responses.length];
+      let content = responses[(packets.length - 1) % responses.length];
       if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Plan a cue for ' + id])));
       if (packet.assignments) {
         const gameplay = packet.assignments.find(a => a.roleId === 'gameplay-designer');
@@ -2648,9 +2752,10 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
     assert.equal(complete, true, JSON.stringify(tasks.map(item => [item.run_state, item.last_error])));
     if (model) for (const task of tasks) assert.equal(task.model_provider, 'OpenBot transport / Ollama');
     const limit = Math.min(1600, Math.floor(6400 / (tasks.length - 1)));
-    assert.deepEqual(packets.at(-1).canvasReply.replies, tasks.slice(0, -1).map(task => ({
-      author: task.specialist, text: task.answer.slice(0, limit), excerpt: task.answer.length > limit
-    })));
+    assert.deepEqual(packets.at(-1).canvasReply.replies, tasks.slice(0, -1).map(task => {
+      const { body, excerpt } = adviceExcerpt(task.answer, limit);
+      return { author: task.specialist, text: body, excerpt };
+    }));
     assert.equal(packets.at(-1).canvasReply.text, brief);
     const fragment = await (await send(room + '?progress=' + id)).json();
     assert.equal(fragment.live, false);
@@ -2658,6 +2763,14 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
     return tasks;
   };
   const openingTasks = await run(intro);
+  if (!model) {
+    const take = packets.at(-1).canvasReply.replies[2];
+    assert.equal(take.excerpt, true);
+    assert.ok(longReply.startsWith(take.text) && take.text.endsWith('fade.'));
+    assert.equal(openingTasks[2].answer, longReply);
+    const copy = await (await send(room+'/discussion/'+intro)).text();
+    assert.ok(copy.includes('<u>'+take.text+'</u>'+longReply.slice(take.text.length)));
+  }
   const beforeRehearsal = packets.length;
   const rehearsal = await (await send(base + '/story-lab/moment')).text();
   assert.match(rehearsal,/First discussion · Recommendation/);
@@ -2697,17 +2810,42 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
     assert.equal(await voices.nth(0).locator('option:disabled').textContent(), openingTasks[2].specialist);
     const carry = screen.locator('[name=directionNote]');
     await carry.fill('Something to keep.');
-    await compare.getByRole('button', {name:'Keep this thought'}).last().tap();
-    assert.equal(await carry.inputValue(), 'Something to keep.\n' + openingTasks[2].answer);
+    const keep = compare.getByRole('button', {name:'Keep this thought'}).last();
+    const dialog = screen.getByRole('dialog', {name:'Choose what to keep'});
+    const add = dialog.getByRole('button', { name:'Add to my direction' });
+    const excerpt = dialog.getByRole('textbox');
+    const long = openingTasks[2].answer.length > 600 - 'Something to keep.\n'.length;
+    await keep.tap();
+    if (long) {
+      assert.equal(await carry.inputValue(), 'Something to keep.');
+      assert.equal(await add.isDisabled(), true);
+      await dialog.locator('[data-lines] button').first().tap();
+      assert.ok(openingTasks[2].answer.includes(await excerpt.inputValue()));
+      if (!model) assert.equal(await excerpt.inputValue(), 'Cut to darkness before the doors open.');
+      await excerpt.fill('Keep the quiet.');
+      await add.tap();
+    }
+    assert.equal(await carry.inputValue(), 'Something to keep.\n' + (long ? 'Keep the quiet.' : openingTasks[2].answer));
     assert.equal(await carry.evaluate(el => el === document.activeElement), true);
     const firstCopy = await carry.inputValue();
-    await compare.getByRole('button', {name:'Keep this thought'}).last().tap();
+    await keep.tap();
+    if (long) {
+      await excerpt.fill('Keep the quiet.');
+      await add.tap();
+    }
     assert.equal(await carry.inputValue(), firstCopy);
     assert.equal(await screen.locator('[data-note-length]').textContent(), firstCopy.length + ' / 600');
     await carry.fill('z'.repeat(596));
-    await compare.getByRole('button', {name:'Keep this thought'}).first().tap();
+    await keep.tap();
+    await excerpt.fill('Dark');
+    assert.equal(await add.isDisabled(), true);
+    assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    await dialog.getByRole('button', {name:'Cancel'}).tap();
     assert.equal(await carry.inputValue(), 'z'.repeat(596));
+    await carry.fill('z'.repeat(600));
+    await keep.tap();
     await compare.getByText(/Shorten/).waitFor();
+    assert.equal(await carry.inputValue(), 'z'.repeat(600));
     await screen.locator('[data-meeting] details > summary').first().tap();
     await carry.fill('');
     await screen.getByRole('button', {name:'Keep this direction'}).first().tap();
@@ -2739,6 +2877,14 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
     assert.equal(await field.inputValue(), '');
     await screen.getByRole('button', {name:'Use in team note'}).tap();
     assert.equal(await field.inputValue(), directionNote);
+    await field.fill('x'.repeat(580));
+    await screen.getByRole('button', {name:'Use in team note'}).tap();
+    const clip = screen.getByRole('dialog', {name:'Choose what to keep'});
+    await clip.getByRole('textbox').fill('Wait for the light.');
+    await clip.getByRole('button', {name:'Add to team note'}).tap();
+    assert.equal(await field.inputValue(), 'x'.repeat(580) + '\nWait for the light.');
+    assert.equal(store.missions.list(project).length, 1);
+    assert.equal(store.ideaDirectionNote(project, idea().plan_id), directionNote);
     await field.fill(note);
     await screen.locator('.idea-earlier > summary').tap();
     await screen.locator('.idea-earlier [data-meeting] > details > summary').first().tap();
@@ -2752,6 +2898,7 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
   assert.equal(await post(room, { ...plan, emphasis: emphasis.replaceAll('\n', '\r\n') }), room);
   const second = idea().plan_mission;
   const tasks = await run(second);
+  assert.equal((await send(room+'/discussion/'+second)).status,404);
   assert.ok(!JSON.stringify(packets).includes('pencil mark'));
   assert.equal((await send(base + '/team-discussion?panel=interactive&meeting=' + intro)).status, 409);
   assert.equal((await send(base + '/team-discussion?panel=leads&meeting=' + second)).status, 409);
@@ -3257,7 +3404,7 @@ test('a repeat report gets a private team comparison tied to the checked revisio
   const { complete, tasks } = discussion();
   assert.equal(complete, true, JSON.stringify(tasks.map(task => [task.run_state, task.last_error, task.answer?.slice(0, 120)])));
   assert.equal(packets[2].delegatedTask.previous.text, tasks[1].answer.slice(0, 1600));
-  assert.deepEqual(packets[3].canvasReply.replies.map(item => item.text), tasks.slice(0, 3).map(task => task.answer.slice(0, 1600)));
+  assert.deepEqual(packets[3].canvasReply.replies.map(item => item.text), tasks.slice(0, 3).map(task => adviceExcerpt(task.answer, 1600).body));
   assert.ok(packets.every(packet => packet.canvasReference.revisionId === revision && JSON.stringify(packet).includes(observation)));
   const chat = await (await send(base + '/canvas/feed')).json();
   assert.ok(chat.posts.includes(observation) && chat.posts.includes(path + '#repeat-review'));
@@ -3690,7 +3837,7 @@ async function planRevision({ store, post, send, project, base, canvas, origin, 
   assert.ok(sent[0].sourcePost.text.includes(criterion));
   assert.equal(sent[0].missionGoal, message);
   assert.ok(!JSON.stringify(sent).includes(observations));
-  assert.deepEqual(sent.at(-1).canvasReply.replies.map(reply => reply.text), tasks.slice(0, -1).map(task => task.answer.slice(0, 1600)));
+  assert.deepEqual(sent.at(-1).canvasReply.replies.map(reply => reply.text), tasks.slice(0, -1).map(task => adviceExcerpt(task.answer, 1600).body));
   const last = tasks.at(-1);
   const options = JSON.parse(last.lead_proposal).options;
   assert.deepEqual(options.map(option => option.tasks.map(t => t.action)), [['plan'], ['plan']]);
@@ -9967,7 +10114,7 @@ async function exercise(t, delegate, guideId = 'film', game = guideId === 'game'
     assert.equal(task.model_provider, 'OpenBot transport / Ollama');
     assert.equal(task.model_digest, await backend.installedDigest());
   }
-  assert.deepEqual(packets.at(-1).canvasReply.replies.map(r => r.text), tasks.slice(0, -1).map(task => task.answer.slice(0, 1600)));
+  assert.deepEqual(packets.at(-1).canvasReply.replies.map(r => r.text), tasks.slice(0, -1).map(task => adviceExcerpt(task.answer, 1600).body));
   const replies = packets.slice(0, -1);
   assert.ok(replies.every(p => p.sourcePost.text === brief && p.missionGoal === guide.question));
   assert.equal(packets.at(-1).canvasReply.focus, guide.focus);

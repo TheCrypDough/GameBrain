@@ -14,6 +14,65 @@ labelMode();
 
 // Explicit copying only. The private direction and the note the next crew
 // can receive are separate fields, even when the two crews share a project.
+function withThought(note, thought) {
+  return note === thought || note.endsWith('\n' + thought)
+    ? note : [note, thought].filter(Boolean).join('\n');
+}
+
+function chooseLines(note, thought, commit) {
+  const before = note.value;
+  const personal = note.name === 'directionNote';
+  const dialog = document.createElement('dialog');
+  dialog.className = 'idea-clip';
+  dialog.setAttribute('aria-labelledby', 'clip-title');
+  dialog.innerHTML = `<h2 id="clip-title" tabindex="-1" autofocus>Choose what to keep</h2>
+    <p>${personal ? 'For your private direction.' : 'The team gets your note when you send the question.'}
+      Pick lines or write your own. Your existing text stays.</p>
+    <div data-lines></div>
+    <label>Words to add<textarea rows="3" aria-describedby="clip-space"></textarea></label>
+    <small id="clip-space" role="status"></small>
+    <div class="row"><button class="action" type="button">${personal ? 'Add to my direction' : 'Add to team note'}</button>
+      <button class="quiet" type="button">Cancel</button></div>`;
+  const words = dialog.querySelector('textarea');
+  const status = dialog.querySelector('[role=status]');
+  const add = dialog.querySelector('.action');
+  const value = () => withThought(before, words.value.trim());
+  function measure() {
+    const left = note.maxLength - value().length - (!words.value.trim() && before ? 1 : 0);
+    status.textContent = left < 0 ? `Shorten by ${-left} to fit.` : `${left} characters left`;
+    add.disabled = left < 0 || !words.value.trim();
+  }
+  const lines = dialog.querySelector('[data-lines]');
+  const parts = Intl.Segmenter ? new Intl.Segmenter(undefined, {granularity:'sentence'}).segment(thought)
+    : thought.split('\n').map(segment => ({segment}));
+  for (const { segment } of parts) {
+    if (!segment.trim()) continue;
+    const line = document.createElement('button');
+    line.type = 'button';
+    line.textContent = segment.trim();
+    line.addEventListener('click', () => {
+      words.value = withThought(words.value, line.textContent);
+      measure();
+    });
+    lines.append(line);
+  }
+  words.addEventListener('input', measure);
+  add.addEventListener('click', () => {
+    if (!note.isConnected || note.value !== before || note.readOnly || note.disabled) {
+      status.textContent = 'The destination changed. Copy your words before closing this window.';
+      add.disabled = true;
+      return;
+    }
+    dialog.close();
+    commit(value());
+  });
+  dialog.querySelector('.quiet').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  measure();
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 function copyThought(host, label, read, destination) {
   const button = document.createElement('button');
   button.type = 'button';
@@ -25,19 +84,19 @@ function copyThought(host, label, read, destination) {
     const note = document.querySelector(destination);
     if (!note) return;
     const thought = read();
-    const next = note.value === thought || note.value.endsWith('\n' + thought)
-      ? note.value : [note.value, thought].filter(Boolean).join('\n');
-    if (next.length > note.maxLength) {
-      status.textContent = 'Shorten your note or copy a smaller passage. Your text is unchanged.';
-      return;
-    }
+    const next = withThought(note.value, thought);
     status.textContent = '';
-    note.value = next;
-    note.dispatchEvent(new Event('input', { bubbles: true }));
-    const panel = note.closest('details');
-    if (panel) panel.open = true;
-    note.focus();
-    note.scrollIntoView({ block: 'center' });
+    const commit = text => {
+      note.value = text;
+      note.dispatchEvent(new Event('input', { bubbles: true }));
+      const panel = note.closest('details');
+      if (panel) panel.open = true;
+      note.focus();
+      note.scrollIntoView({ block: 'center' });
+    };
+    if (next.length <= note.maxLength) commit(next);
+    else if (note.value.length + 1 < note.maxLength) chooseLines(note, thought, commit);
+    else status.textContent = 'Shorten your note to make room. Your text is unchanged.';
   });
   host.append(button, status);
 }

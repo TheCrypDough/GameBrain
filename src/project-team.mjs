@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { creativeGuides } from './creative-guide.mjs';
 import { ideaDiscussion, meetingProgress, meetingReport, pickedPlan, planNavigation } from './idea-room.mjs';
+import { readingLink } from './production/discussion.mjs';
 import { specialistMessageLimit } from './specialist-conversations.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { canvasQuestionLink, e, projectPath } from './studio-pages.mjs';
@@ -166,6 +167,7 @@ function ask(base, key, meeting, scope, dispatch) {
           <p class="meta">Ask about this reply. Your question and their answer stay in the project conversation.</p>
           <button class="action">${scope.mode === 'yolo' ? dispatch ? 'Ask now · Scoped YOLO' : 'Queue question · Dispatch held' : 'Draft question for approval'}</button>
         </form></details>` : ''}</article>`).join('')}
+    ${key === 'leads' ? readingLink(base,meeting) : ''}
     <p><a href="${base}/missions/${meeting.id}">Full discussion</a></p>
   </details>`;
 }

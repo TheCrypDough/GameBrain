@@ -1,5 +1,6 @@
 import { creativeGuides } from './creative-guide.mjs';
 import { firstDiscussion,ideaProduction,kickoffTitle,sharedPanel } from './production/opening.mjs';
+import { readingLink } from './production/discussion.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { studioLead } from './lead-review.mjs';
 import { clientAssignments } from './subscriptions/routing.mjs';
@@ -199,6 +200,7 @@ export function meetingReport(idea, mission, dispatch, refresh, options) {
     <details data-history><summary>Discussion · ${replies.length} of ${mission.tasks.length - 1} replies</summary>
       <p class="prose"><strong>You</strong> · ${e(mission.goal)}</p>
       ${replies.map(task => `<p class="prose"><strong>${e(task.specialist)}</strong>${confirmedService(task,e)} · <span data-voice="${e(task.specialist)}">${e(task.answer)}</span></p>`).join('')}
+      ${idea?.intro_mission === mission.id ? readingLink(base,mission) : ''}
     </details>
     ${controls(base, idea, mission, action)}
     <div class="row"><a data-mission class="${draft ? 'action' : ''}" href="${path}">${draft ? 'Review and approve' : 'Full mission'}</a>
