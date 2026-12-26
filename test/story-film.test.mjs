@@ -9,6 +9,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
+import {createWebBuilds} from '../src/web-build.mjs';
+import {filmOutcomes} from '../src/film-outcomes.mjs';
 import {sceneExample,rubric} from '../src/story-lab/scene.mjs';
 import {filmPlan,filmCaptions,filmScore,filmStamp} from '../src/story-lab/film.mjs';
 import {createFilmPrinter} from '../src/film-print/printer.mjs';
@@ -226,7 +228,8 @@ async function launch(t,options={}){
   const scratchRoot=join(dir,'work');
   const filmPrinter=options.worker||createFilmPrinter({scratchRoot,browser:chrome,enabled:options.enabled});
   const key=randomUUID();
-  const server=createStudioServer({store,libraryFiles,runner:{},accessKey:key,filmPrinter}).listen(0,'127.0.0.1');
+  const webBuilds=createWebBuilds({storageDirectory:join(dir,'builds')});
+  const server=createStudioServer({store,libraryFiles,webBuilds,runner:{},accessKey:key,filmPrinter}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{
     const done=once(server,'close');
@@ -239,8 +242,82 @@ async function launch(t,options={}){
   const send=(url,fields,auth=true,from=origin)=>fetch(origin+url,{method:fields?'POST':'GET',
     headers:{cookie:auth?cookie:'',Origin:from},redirect:'manual',body:fields&&new URLSearchParams(fields)});
   cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
-  return {store,p,other,origin,key,home,root,lab,send,dir,filmPrinter};
+  return {store,p,other,origin,key,home,root,lab,send,dir,filmPrinter,webBuilds};
 }
+
+test('an approved take builds both outcomes as one private playable movie with its own review link',async t=>{
+  const cuts=[];
+  const worker={ready:true,progress:()=>null,async print({plan,range,check,save}){
+    check();
+    const {start,end}=range;
+    cuts.push([plan.branch,start,end,range.offset,range.total]);
+    const path=join(dir,'clip-'+cuts.length+'.mp4');
+    const data=Buffer.from('0000ftyp'+plan.branch+'-'.repeat(cuts.length*100));
+    await writeFile(path,data);
+    return save({path},{version:1,closed:true,status:'verified',stamp:filmStamp(plan),
+      frames:end-start,start,end,fps:24,branch:plan.branch,bytes:data.length});
+  }};
+  const {dir,p,other,root,store,lab,webBuilds,send,home}=await launch(t,{worker});
+  const take=prepare(store,p,{...shot,film:'right',title:'The last <boat>'}),url=home+'/'+take.id;
+  const path=url+'/playable',data={review:take.reviews[0].id};
+  assert.equal((await send(path,data,false)).status,401);
+  assert.equal((await send(path,data,true,'https://elsewhere.invalid')).status,403);
+  assert.equal((await send(path.replace(p,other),data)).status,404);
+  assert.equal((await send(path,{...data,branch:'left'})).status,400);
+  assert.equal((await send(path,{review:randomUUID()})).status,409);
+  assert.equal((await send(path)).status,405);
+  assert.match(await (await send(url)).text(),/Make playable movie/);
+  assert.equal(cuts.length,0);
+  const response=await send(path,data);
+  assert.equal(response.status,303);
+  const location=response.headers.get('location'),revision=location.split('/').at(-2);
+  assert.equal(location,root+'/revisions/'+revision+'/play');
+  assert.deepEqual(cuts,[['right',0,26,0,118],['left',26,72,26,118],['right',26,72,72,118]]);
+  const {build}=store.revisionWebBuild(p,revision);
+  assert.equal(build.playableFilm.scenes,3);
+  assert.deepEqual(build.playableFilm.sourceRenders,[]);
+  await webBuilds.verify(build);
+  const paths=await filmOutcomes(build,webBuilds);
+  assert.deepEqual([...paths.keys()],['s1-s2','s1-s3','s1-s3-wait']);
+  assert.equal(paths.get('s1-s2').reference.action,take.scene.left);
+  assert.equal(paths.get('s1-s3').reference.action,take.scene.right);
+  assert.equal(paths.get('s1-s3-wait').to.sha256,paths.get('s1-s3').to.sha256);
+  const player=await readFile(join(dir,'builds',build.id,'index.html'),'utf8');
+  for(const secret of [p,take.id,data.review,take.scene.prose,take.scene.secret,'Internal note'])assert.ok(!player.includes(secret));
+  assert.doesNotMatch(player,/<boat>/);
+  assert.equal((await send(path,data)).headers.get('location'),location);
+  assert.equal(cuts.length,3);
+  assert.ok((await (await send(url)).text()).includes(location));
+  assert.equal(lab.open(p,take.id).print,null);
+  const again=lab.review(p,take.id,{...approve(),prior:data.review});
+  assert.equal((await send(path,data)).status,409);
+  assert.equal(cuts.length,3);
+  const second=await send(path,{review:again.reviews[0].id});
+  assert.equal(second.status,303);
+  assert.notEqual(second.headers.get('location'),location);
+  await webBuilds.verify(build);
+});
+
+test('a changed approval during the second clip cancels the whole playable movie',async t=>{
+  let cuts=0;
+  const worker={ready:true,async print({plan,range,check,save}){
+    check();
+    if(++cuts===2){
+      lab.review(p,take.id,{...approve(),prior:take.reviews[0].id});
+      check();
+      assert.fail('Stale work cannot continue');
+    }
+    const path=join(dir,'opening.mp4'),data=Buffer.from('0000ftyp'+'A'.repeat(128));
+    await writeFile(path,data);
+    return save({path},{version:1,closed:true,status:'verified',stamp:filmStamp(plan),
+      frames:range.end-range.start,start:range.start,end:range.end,fps:24,branch:plan.branch,bytes:data.length});
+  }};
+  const {store,lab,p,dir,home,send}=await launch(t,{worker}),take=prepare(store,p);
+  assert.equal((await send(home+'/'+take.id+'/playable',{review:take.reviews[0].id})).status,409);
+  assert.equal(cuts,2);
+  assert.ok(!(await readdir(dir)).includes('builds'));
+  assert.equal(lab.open(p,take.id).print,null);
+});
 
 test('printing is never triggered by read, wrong scope, a retired approval or a cross-origin form',async t=>{
   const {store,p,other,lab,home,send}=await launch(t);
@@ -312,6 +389,87 @@ test('a directed location renders the approved film choice and carries exact sho
   const board=lab.open(p,take.id).board;
   assert.match(store.storyboards.get(p,board.id,2).shots[2].notes,/school boat returns/u);
   assert.deepEqual(store.storyboards.get(p,board.id,2).shots.map(s=>s.video.id),Array(4).fill(film.versionId));
+  assert.deepEqual(await readdir(join(dir,'work')),[]);
+});
+
+test('Stop rendering on a phone disconnects the movie and cannot save a late result',{skip:!chrome,timeout:30000},async t=>{
+  const begun=Promise.withResolvers(),cancelled=Promise.withResolvers();
+  const worker={
+    ready:true,
+    progress:()=>({done:10,total:118}),
+    async print({check}){
+      begun.resolve();
+      for(let i=0;i<120;i++){
+        await new Promise(resolve=>setTimeout(resolve,50));
+        try{check()}catch(error){cancelled.resolve(error.status);throw error}
+      }
+      throw Error('No cancellation');
+    }
+  };
+  const {key,p,store,origin,home}=await launch(t,{worker}),take=prepare(store,p);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:812},hasTouch:true});
+  ui.setDefaultTimeout(8000);
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(origin+home+'/'+take.id);
+  await ui.locator('[data-make-movie]').tap();
+  await begun.promise;
+  await ui.locator('[data-print-movie] progress[value="10"]').waitFor();
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await ui.locator('[data-stop-movie]').tap();
+  assert.equal(await cancelled.promise,409);
+  assert.equal(await ui.locator('[data-make-movie]').isEnabled(),true);
+  assert.match(await ui.locator('[data-print-movie] p').innerText(),/Stop requested/);
+  assert.equal(store.projectDetails(p).revisions.length,0);
+});
+
+test('a phone renders a playable movie and can choose, replay or let the film run through',{skip:!enabled,timeout:150000},async t=>{
+  const {store,p,home,dir,root,send,origin,key,webBuilds}=await launch(t,{enabled:true});
+  const take=prepare(store,p,{...shot,style:'cards',film:'left'}),url=home+'/'+take.id;
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  ui.setDefaultTimeout(13000);
+  const errors=[];
+  ui.on('pageerror',error=>errors.push(error.message));
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(origin+url);
+  const progress=ui.waitForResponse(r=>r.url().endsWith('/movie-progress')&&r.ok());
+  await ui.locator('[data-make-movie]').tap();
+  await progress;
+  await ui.waitForURL('**/revisions/*/play',{timeout:85000});
+  const revisions=store.projectDetails(p).revisions;
+  assert.equal(revisions.length,1);
+  const path=root+'/revisions/'+revisions[0].id;
+  assert.equal(ui.url(),origin+path+'/play');
+  assert.equal((await send(path+'/play',undefined,false)).headers.get('location'),'/studio/sign-in');
+  assert.equal(store.catalog().length,0);
+  const {build}=store.revisionWebBuild(p,revisions[0].id);
+  const paths=await filmOutcomes(build,webBuilds);
+  assert.deepEqual([...paths.keys()],['s1-s2','s1-s2-wait','s1-s3']);
+  const video=(await Promise.all(build.files.filter(f=>f.path.endsWith('.mp4')).map(f=>
+    inspectMedia(join(dir,'builds',build.id,f.path),{formatWhitelist:'mov'})))).map(v=>v.streams);
+  assert.deepEqual(video.map(([v])=>v.frameCount).sort((a,b)=>a-b),[26,46,46]);
+  assert.ok(video.every(([v,a])=>v.frameRate==='24/1'&&v.codec==='h264'&&a.codec==='aac'));
+  assert.notEqual(paths.get('s1-s2').to.sha256,paths.get('s1-s3').to.sha256);
+  const film=ui.frameLocator('iframe'),btn=name=>film.getByRole('button',{name,exact:true});
+  await film.locator('#untimed').check();
+  await btn('Start film').tap();
+  for(const [choice,id] of [[take.scene.left,'s2'],[take.scene.right,'s3'],[null,'s2']]){
+    if(choice)await btn(choice).tap();
+    else await film.locator('#choice-timer:visible').waitFor();
+    await film.locator('#screen[data-scene="'+id+'"]').waitFor();
+    await btn('Start over').waitFor();
+    if(choice){
+      if(id==='s3')await film.locator('#untimed').uncheck();
+      await btn('Start over').tap();
+    }
+  }
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(errors,[]);
   assert.deepEqual(await readdir(join(dir,'work')),[]);
 });
 

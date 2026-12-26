@@ -1,4 +1,5 @@
 import {player} from './player.mjs';
+import {movieControls} from './movie-client.mjs';
 import {filmControls} from '../film-print/controls.mjs';
 import {publicScene,sceneFields,storyChecks} from './scene.mjs';
 import {compareCues} from './compare.mjs';
@@ -101,3 +102,4 @@ function setupCamera(form){
   submit.hidden=false;
 }
 filmControls(lab,'The film was not confirmed. Reopen this take to check its approval, or try again when the renderer is free.');
+movieControls(lab);
