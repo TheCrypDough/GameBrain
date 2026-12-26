@@ -122,6 +122,10 @@ if(film){
     };
   }
 }
+// These events can fire while the optional walking modules are in flight.
+window.addEventListener('pagehide',stop);
+root.closest('main').addEventListener('gamebrain:guide',stop);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)movie?.pause()});
 for(const b of tabs){
   b.onclick=()=>show(b.dataset.view);
   if(b.dataset.view==='watch'&&film)b.disabled=false;
@@ -129,7 +133,16 @@ for(const b of tabs){
 if(game){
   if(game.dataset.sceneScreen){
     scene=JSON.parse(game.dataset.sceneScreen);
-    const makeSet=scene.set?(await import('../rooms/story-stage.mjs')).stageWalk:null;
+    let makeSet;
+    if(scene.set){
+      try{makeSet=(await import('../rooms/story-stage.mjs')).stageWalk}
+      catch{
+        scene={...scene,set:null,style:'cards'};
+        const note=find('[data-map-only]');
+        note.textContent='The set could not load. Try the same choices with words, or reload for the 3D scene.';
+        note.hidden=false;
+      }
+    }
     preview=player(game,makeSet,{signalRoom,onCue:note});
     preview.setup(scene);
     for(const button of game.querySelectorAll('[data-begin]')){
@@ -139,6 +152,3 @@ if(game){
   }
   for(const b of tabs)b.disabled=false;
 }
-window.addEventListener('pagehide',stop);
-root.closest('main').addEventListener('gamebrain:guide',stop);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)movie?.pause()});

@@ -127,13 +127,20 @@ test('read, watch and play keep the shot and the choice across phone switches wi
     if(r.method()!=='GET'||!r.url().startsWith(origin+'/'))writes.push(r.method());
   });
   await ui.goto(origin+home);
+  // The film is available before the optional 3D scene arrives. The Guide
+  // must still pause the clock if it opens during this interval.
+  const room=Promise.withResolvers();
+  t.after(()=>room.resolve());
+  await ui.route('**/rooms/story-stage.mjs',async route=>{await room.promise;await route.continue()},{times:1});
   await el('#film-boards a[href*="/compare?"]').tap();
   await el('[data-book-screen]').waitFor();
   assert.equal(await el('blockquote').textContent(),passage);
   await fit();
   await tab('watch');
+  assert.equal(await el('[data-view=play]').isDisabled(),true);
   await ui.getByRole('button',{name:'Open Studio guide'}).tap();
   assert.match(await el('.gb-tutor').textContent(),/Pick a detail/);
+  room.resolve();
   assert.equal(await el('[data-film-play]').textContent(),'Play');
   await ui.keyboard.press('Escape');
   await el('[data-cut="2"]').tap();
@@ -182,6 +189,13 @@ test('read, watch and play keep the shot and the choice across phone switches wi
   assert.match(await notes.textContent(),/Film path/);
   await tab('play');
   assert.equal(await el('[data-frame]').textContent(),'F228');
+  assert.equal(await el('[data-choice=left]').isVisible(),true);
+  await ui.route('**/rooms/story-stage.mjs',route=>route.abort(),{times:1});
+  await ui.goto(origin+compare+'take='+game1.id);
+  await tab('play');
+  await el('[data-skip]').tap();
+  assert.match(await el('[data-map-only]').textContent(),/set could not load/);
+  assert.equal(await el('[data-stage-picture]').isVisible(),false);
   assert.equal(await el('[data-choice=left]').isVisible(),true);
   assert.deepEqual(writes,[]);
   assert.deepEqual(errors,[]);
