@@ -279,6 +279,15 @@ Try “A book, film and game about a lighthouse keeper who can lend an hour to a
 - Select the name of a piece to review its targets, keep test results or create a separate linked project. Choosing a first release sets up tools for that release and keeps the plan.
 - The first discussion asks the six leads to consider the formats suggested by the original brief. The Main Studio Agent compares two experiments. A shared rule stays out of this invitation unless you use **Use in team note** or type it yourself. Read the text, recipients and model choices before sending. Under each saved piece you can also prepare a question for its own specialists in Canvas. Including creative details is a separate choice.
 
+If the original idea suggests exactly **Book**, **Film** and **Game**, the first discussion compares a page with a playable choice. The Creative Director writes two proposed lines, the Cinematics & Editorial Lead frames two shots and the Game Systems Lead proposes two controls. The marketing lead proposes a hook and the producer suggests a quick rehearsal. The Project Lead picks a passage from the pitch. Check it against each suggestion, particularly what the player knows after skipping the film.
+
+The Main Studio Agent recommends where to begin and gives a risk and a question for each test. Studio keeps the three contributors’ words in both experiments. It checks the source passage and the handoff, but you decide whether the proposed story makes sense. Open **How to try it** or **Alternative**.
+
+- **Try the book line** opens a blank private chapter with the proposal alongside. You can add the sentence as a paragraph, undo that addition or edit it yourself. Saving still requires **Save private draft**. Choosing a source version for an adaptation remains separate.
+- **Rehearse the scene** opens the matching proposal alongside a blank scene. Highlight the words you want and choose a field. No new take exists until you save.
+
+Other formats and older meetings keep their own assignments. A local model can retry an invalid response once. Each named subscription receives at most the single request for each seat it serves. This discussion does not require a manuscript or a primary release.
+
 Saving a plan neither launches a mission nor approves story material. A later plan edit keeps the previous version. [Planning checks](../test/production.test.mjs) and [first discussion checks](../test/subscriptions.test.mjs) cover a phone-sized browser, two model changes, duplicate saves, author notes and the writing crew.
 
 In **Studio**, describe what you want someone to experience. Type or [dictate](#speak-a-draft) up to 1,600 characters and choose **Explore this idea**. Studio saves a private project and its first brief. You can leave and search for a phrase in the open idea later. Saving the sentence needs no model, engine, team permissions or public listing.

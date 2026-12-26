@@ -1052,14 +1052,23 @@ test('before choosing a format, six leads and a comparison use the explicitly re
   assert.doesNotMatch(reviewed,/Local planning only/);
   assert.equal(await save(path,{intent:'approve',missionId:id,reviewed:draft.reviewKey}),path+'#idea-discussion');
   const input=JSON.parse(draft.tasks.at(-1).input);
-  const tasks=[{assignment:input.leadReview.assignments[0].number,action:'plan',instructions:'Check the sound cue.'}];
+  assert.equal(input.storyMeeting,'book-film-game');
   const discussion=['Hold on the empty doorway.','Let the player ring twice.','Cut before the second bell.',
     'Show the unanswered question.','Use one room for both.','Compare the silence with the bell.'];
-  const proposal={recommendation:1,rationale:'We can hear the difference in a single cut.',options:[
-    {title:'Film in silence',goal:'Cut to the stairwell.',tradeoff:'The floor stays hidden.',tasks},
-    {title:'Game in the lift',goal:'Ring the bell.',tradeoff:'Players may wait.',tasks}
-  ]};
-  for(const reply of [...discussion,json(proposal)]){state.reply=reply;await tick()}
+  const proposal={recommendation:1,rationale:'We can hear the difference in a single cut.',
+    pageFirst:{audienceRisk:'The floor stays hidden.',observerTest:'Check where a reader imagines the extra floor.'},
+    playFirst:{audienceRisk:'Players may wait.',observerTest:'Check who calls the lift a second time.'}
+  };
+  const speakers=[
+    {firstPersonThought:discussion[0],sensoryLine:'It rang twice.',questionForReader:'What is missing?'},
+    {inspectControl:discussion[1],compareControl:'Hold to call the lift.',essentialInformation:'Remember both chimes.'},
+    {closeDetail:discussion[2],wideShot:'Cut to the stairwell.',cutOn:'Listen for the second chime.'},
+    {teaser:discussion[3],questionForAudience:'Where will it arrive?'},
+    {paperTest:discussion[4],stopWhen:'Listen for the second chime.'}
+  ].map(person=>json(person));
+  for(const reply of [...speakers,json({sourceNumber:2,continuityCheck:discussion.at(-1)}),json(proposal)]){
+    state.reply=reply;await tick();
+  }
   const finished=read();
   assert.equal(finished.complete,true,JSON.stringify(finished.tasks.map(row=>[row.run_state,row.last_error])));
   assert.deepEqual(questions.map(q=>q.kind),providers);

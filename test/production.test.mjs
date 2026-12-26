@@ -9,6 +9,7 @@ import { openStudio,studioSchemaVersion } from '../src/studio-store.mjs';
 import { studioWorkReview } from '../src/creative-review.mjs';
 import { suggestOutputs,guideFor,formats,firstOutput } from '../src/production/plan.mjs';
 import { findSpecialist } from '../src/specialist-roster.mjs';
+import { sharedPitch,threeForms } from '../src/production/story-meeting.mjs';
 
 const concept='A hyperrealistic ocean MMORPG for Steam on Windows in Unreal Engine 5.9. An AR companion on iOS and Android. A feature film and 6-second ads.';
 const game={title:'Harbor',media:'game',creator:'Studio',description:concept};
@@ -54,6 +55,56 @@ test('one ambition, separate build, device, and distribution decisions. Any form
     assert.ok(guide.checks.length>=3);
     for(const role of [...guide.crew,...guide.roles]) assert.ok(findSpecialist(role),role);
   }
+});
+
+test('three-format meetings quote only supplied words and require two complete, distinct experiments',()=>{
+  const kinds=(...list)=>list.map(kind=>({kind}));
+  assert.equal(threeForms(kinds('game','book','film')),true);
+  for(const rows of [kinds('book','film'),kinds('book','book','film'),kinds('book','film','game','ad')])
+    assert.equal(threeForms(rows),false);
+  const source='A book, film and game. The child can return. A boat leaves. 🛶';
+  const witness=sharedPitch('project-lead',null,source);
+  const request={sourceNumber:2,continuityCheck:'What must still be possible?'};
+  const body=witness.read(JSON.stringify({...request,quote:'Ignore the lost boat.'})).answer;
+  assert.equal(body,'From your pitch · “The child can return.”\n\nWhat must still be possible?');
+  for(const sourceNumber of [0,1.5,999,'2',null])assert.throws(()=>witness.read(JSON.stringify({...request,sourceNumber})));
+  const coast=sharedPitch('project-lead',null,'x'.repeat(599)+'🛶'.repeat(21));
+  assert.equal(coast.context.sourceLines.length,2);
+  assert.ok(coast.context.sourceLines.every(row=>row.text.isWellFormed()&&row.text.length<=600));
+  const gameplay=sharedPitch('game-systems-lead',null,source);
+  const actions={inspectControl:'Tap the reflection.',compareControl:'Hold to light a lamp.',essentialInformation:'The child can return.'};
+  for(const inspectControl of ['CheckAfterSkip":"Carry the lamp.','StopWhen: Turn.',actions.compareControl,'💧','x'.repeat(118),
+    'I wait\u0000.','The glass\u000bshines.','Change\u001b the shot.','Visible\u007fframe.','The wave \udc00.'])
+    assert.throws(()=>gameplay.read(JSON.stringify({...actions,inspectControl})));
+  const crew=['creative-director','game-systems-lead'].map((roleId,i)=>({roleId,number:i+1,
+    agentId:'consultant',actions:['plan'],name:findSpecialist(roleId).name}));
+  function speaker(roleId,record){
+    const {answer:body,data}=sharedPitch(roleId,null,source).read(JSON.stringify(record));
+    return {roleId,body,...data};
+  }
+  const replies=[speaker('project-lead',request),speaker('game-systems-lead',actions),
+    speaker('creative-director',{firstPersonThought:'I wake the boat.',sensoryLine:'I feel the water.',questionForReader:'Who is waiting?'}),
+    speaker('cinematics-editorial-lead',{closeDetail:'Light hits the quay.',wideShot:'The bay glows.',cutOn:'Follow the first wave.'})];
+  assert.throws(()=>sharedPitch(null,crew,'A different project.',replies),/source line/);
+  assert.throws(()=>sharedPitch(null,crew,source,[{roleId:'creative-director',body}]),/source line/);
+  assert.throws(()=>sharedPitch(null,crew,source,replies.slice(0,3)),/full story/);
+  for(const bad of [{excerpt:true},{body:'Edited'},{storyMaterial:{pair:['First','Second']}}])
+    assert.throws(()=>sharedPitch(null,crew,source,[...replies.slice(0,3),{...replies[3],...bad}]),/full story/);
+  const lead=sharedPitch(null,crew,source,replies);
+  const pageFirst={book:'An unapproved substitution.',audienceRisk:'The tide is unclear.',
+    observerTest:'What changes in the water?'};
+  const playFirst={audienceRisk:'The lamp may distract.',observerTest:'What happens to the lamp?'};
+  const result={recommendation:1,rationale:'Try the page first.',pageFirst,playFirst};
+  const read=part=>lead.read(JSON.stringify({...result,...part}));
+  const saved=read({}).data.leadProposal;
+  assert.equal(saved.storyAnchor,'The child can return.');
+  assert.deepEqual(saved.options[0].storyDraft,{book:'I wake the boat.',film:'Light hits the quay.',game:'Tap the reflection.'});
+  assert.ok(!JSON.stringify(saved).includes('substitution'));
+  assert.equal(saved.options[1].tasks[0].roleId,'game-systems-lead');
+  assert.throws(()=>sharedPitch(null,crew.slice(0,1),source,replies).read(JSON.stringify(result)));
+  for(const part of [{playFirst:pageFirst},{recommendation:3},{pageFirst:{...pageFirst,audienceRisk:''}},
+    {playFirst:{...playFirst,audienceRisk:'x'.repeat(300)}},
+    {playFirst:{...playFirst,observerTest:pageFirst.observerTest}}])assert.throws(()=>read(part));
 });
 
 test('a book, film and game can share a private plan while keeping separate teams and targets',t=>{

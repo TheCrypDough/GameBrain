@@ -23,7 +23,8 @@ export function momentSources(store,p,idea){
       items.push({title:topic+' · '+task.specialist,body:advice.rationale});
       advice.options.forEach((option,i)=>items.push({
         title:topic+' · '+(i===advice.recommendation-1?'Recommendation':'Alternative'),
-        body:[option.title,option.goal,option.tradeoff].join('\n\n')}));
+        ...(id===idea.intro_mission && option.storyDraft && {experiment:i}),
+        body:[option.title,option.goal,option.tradeoff,...(advice.storyAnchor?['From your pitch · '+advice.storyAnchor]:[])].join('\n\n')}));
     }
     for(const task of completed.filter(t=>t.answer&&!t.lead_proposal))
       items.push({title:topic+' · '+task.specialist,body:task.answer});

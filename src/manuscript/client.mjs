@@ -57,6 +57,55 @@ function selectPassage(form){
 }
 if(adapt)selectPassage(adapt);
 
+const ideas=desk.querySelector('[data-ideas]');
+if(ideas){
+  const select=ideas.querySelector('[data-experiments]'),quote=ideas.querySelector('[data-line-source]');
+  const append=ideas.querySelector('[data-append]'),undo=ideas.querySelector('[data-undo]');
+  const status=ideas.querySelector('[data-insert-status]');
+  let last;
+  function show(){
+    const item=select.selectedOptions[0].dataset;
+    quote.textContent=item.words;
+    ideas.querySelector('[data-line-check]').textContent=item.check;
+  }
+  select.addEventListener('change',show);
+  const selected=/^#experiment-([01])$/u.exec(location.hash);
+  if(selected){
+    select.selectedIndex=Number(selected[1]);
+    ideas.open=true;
+    select.focus();
+  }
+  show();
+  append.hidden=false;
+  function change(text){
+    area.value=text;
+    area.dispatchEvent(new Event('input',{bubbles:true}));
+    area.setSelectionRange(text.length,text.length);
+    area.scrollTop=area.scrollHeight;
+  }
+  area.addEventListener('input',()=>{last=undefined;undo.hidden=true;status.textContent=''});
+  append.onclick=()=>{
+    const before=area.value,line=quote.textContent;
+    const after=before+(!before||before.endsWith('\n\n')?'':before.endsWith('\n')?'\n':'\n\n')+line;
+    if(before===line||before.endsWith('\n'+line)){
+      status.textContent='This line is already at the end of the chapter.';
+    }else if(after.length>area.maxLength){
+      status.textContent='This line would exceed the chapter limit. Your text is unchanged.';
+    }else{
+      change(after);
+      last={before,after};
+      undo.hidden=false;
+      status.textContent='Added at the end of your draft. Edit or undo before saving.';
+    }
+  };
+  undo.onclick=()=>{
+    if(last?.after!==area.value)return;
+    change(last.before);
+    status.textContent='Undid the last addition.';
+    append.focus();
+  };
+}
+
 // A conflict must not replace an unsaved chapter or a half-written adaptation.
 for(const form of desk.querySelectorAll('form')){
   form.addEventListener('submit',async event=>{

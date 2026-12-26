@@ -8,6 +8,20 @@ import {sharedRule} from '../production/opening.mjs';
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|relink))?)?$`);
 const passageFormFields=['id','decision','start','end'];
+
+// Keep the approved chapter and its editable text independent of the pitch.
+function proposedLines(store,owner){
+  const id=store.studioIdea(owner)?.intro_mission;
+  if(!id)return;
+  const meeting=store.missions.details(owner,id);
+  const reply=meeting.tasks.at(-1)?.lead_proposal;
+  if(!meeting.complete||meeting.stale||!reply)return;
+  const {options,recommendation,storyAnchor}=JSON.parse(reply);
+  if(options.every(o=>o.storyDraft?.book))return options.map((option,i)=>({
+    label:(i===recommendation-1?'Recommendation':'Alternative')+' · '+option.title,
+    line:option.storyDraft.book,check:option.tasks[0].instructions,anchor:storyAnchor
+  }));
+}
 function offset(raw){
   if(!/^(?:0|[1-9]\d{0,4})$/u.test(raw))throw new StudioError('Select a passage in this chapter.');
   return Number(raw);
@@ -39,6 +53,7 @@ export async function serveManuscript([,p,blank,revision,op],tools){
     const plan=store.production.latest(p);
     const rule=plan?.outputs.some(row=>row.kind==='book')?sharedRule(plan):null;
     return page(response,render({base,root,project,items,chapter,edit:!chapter||op==='edit',prior,rule,
+      lines:!chapter||op==='edit'?proposedLines(store,p):null,
       facts:prior?.source?lab.sources(p):[],takes:chapter?book.takes(p,revision):[],next:randomUUID(),approval:randomUUID()}));
   }
   if(request.method!=='POST'||blank||op==='edit')throw new StudioError('Method not allowed.',405);

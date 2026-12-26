@@ -132,6 +132,10 @@ A version of a pinned picture or video layout. An ordered list of **panels** sep
 
 The Library owns the source and results. A **sheet review** marks each output keep, redo or drop. A saved selection of kept panels starts one editable film cut. Rewording a note or revisiting that selection preserves the existing cut. A changed layout gets another version.
 
+### First discussion across a book, film and game
+
+When the pitch calls for these three formats, the same six leads compare two ways of approaching one moment. The Project Lead selects an exact passage from the original pitch. Each experiment combines the Creative Director’s proposed line, the Cinematics & Editorial Lead’s shot and the Game Systems Lead’s control. These must match the replies attached to the comparison. The Main Studio Agent owns the recommendation, risks and questions. The creator separately chooses what to write, rehearse or approve.
+
 ### Creative discussion
 
 A private Canvas brief or mission tied to a specific saved work and version in its own project. A suggested question can describe layout facts before any notes or media are shared. A later revision does not move the discussion.

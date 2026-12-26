@@ -43,6 +43,12 @@
 .ms [role=status] { color:var(--accent); margin:.8rem 0; font-weight:530 }
 .ms [role=status]:empty { display:none }
 .ms [data-count] { margin-left:auto }
+.ms-ideas { margin:1.2rem 0; padding:.2rem .95rem; border:1px solid var(--rule); border-radius:.7rem }
+.ms-ideas[open] { padding-bottom:1rem }
+.ms-ideas select { width:100%; text-overflow:ellipsis }
+.ms-ideas blockquote { margin:1rem 0; font:normal 1.35rem/1.5 Georgia,serif; border-left:2px solid var(--source); padding-left:1rem }
+.ms-ideas small { display:block; color:var(--source); margin-top:.65rem }
+.ms-ideas button[hidden] { display:none }
 @media(min-width:901px) and (min-height:680px) {
   .ms-page { position:sticky; top:1rem }
 }
