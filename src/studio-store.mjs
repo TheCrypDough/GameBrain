@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { rehearsalLibrarySchema } from './cast/rehearsal-library.mjs';
-import { pairedIdeaSchema, readIdea } from './idea-paths.mjs';
+import { directionNote, directionNoteSchema, ideaDirectionNote, pairedIdeaSchema, readIdea } from './idea-paths.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { matchesPreviewCheck } from './browser-qa-plan.mjs';
 import { iosDestination } from './apple-distribution.mjs';
@@ -322,7 +322,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 159;
+export const studioSchemaVersion = 160;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -520,6 +520,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 156) db.exec('PRAGMA user_version = 157;');
       if (version <= 157) db.exec(decisionReviewSchema);
       if (version <= 158) db.exec(manuscriptSchema);
+      if (version <= 159) db.exec(directionNoteSchema);
     });
   } catch (error) {
     db.close();
@@ -1316,6 +1317,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return write(() => insertProject(input));
     },
     studioIdea,
+    ideaDirectionNote: (projectId, planId) => ideaDirectionNote(db, projectId, planId),
     production,
     streets,
     captures:walks,
@@ -1379,6 +1381,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     chooseIdea(projectId, input) {
       const direction = choice(input.direction, { game: 1, film: 1, interactive: 1, content: 1 }, 'direction');
+      const note = directionNote(input.directionNote);
       const title = required(input.title, 'Title', 120);
       const creator = required(input.creator, 'Creator name', 100);
       const description = required(input.description?.replace(/\r\n?/gu, '\n'), 'Description', 1600);
@@ -1388,7 +1391,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         if (idea.direction) {
           const current = project(projectId);
           if (idea.direction === direction && title === current.title && creator === current.creator &&
-              description === current.description) return;
+              description === current.description && note === ideaDirectionNote(db, projectId, idea.plan_id)) return;
           throw new StudioError('This project already has a direction. Reopen the idea to continue.', 409);
         }
         if (idea.has_revision) throw new StudioError('This project already has a revision. Continue in Canvas.', 409);
@@ -1399,6 +1402,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         db.prepare('UPDATE project SET media = ?, title = ?, creator = ?, description = ? WHERE id = ?')
           .run(direction === 'interactive' ? 'film' : direction, title, creator, description, projectId);
         db.prepare('UPDATE studio_idea SET direction = ? WHERE project_id = ?').run(direction, projectId);
+        if (note) db.prepare('INSERT INTO idea_direction_note (plan_id, body) VALUES (?, ?)').run(idea.plan_id, note);
       });
     },
     startIdea({ requestId, title, creator, description, brief, media = 'game', action }, build, validateTask) {

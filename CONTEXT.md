@@ -16,6 +16,10 @@ One game, film or other creative work in production, with its own design decisio
 
 A private project that begins with a brief before the creator chooses a format. The leads can discuss different directions. The creator sets the project’s format and decides what advice to pass to its production team. Each discussion belongs to the original brief. A standalone film and a playable film can use separate teams and plans inside that project. The creator can pass an edited recommendation between them. Switching versions preserves each plan and the existing work.
 
+### Direction note
+
+The creator’s private take on what the first version should keep. They can write it or edit a suggestion from the opening discussion. It stays with the first direction. Only text the creator chooses to put in a team question goes to that crew. The note has no effect on story approval, author decisions or listing copy.
+
 ### Game Design Document (GDD)
 
 The project's living record of the intended player experience. It describes the core loop, controls, game systems, progression, and criteria for judging whether they work. Studio preserves each saved version and records which version informed a roundtable or planning mission.

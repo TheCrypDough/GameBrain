@@ -12,30 +12,112 @@ function labelMode(){
 }
 labelMode();
 
-// A suggestion stays editable. Moving it into the note never sends a request.
+// Explicit copying only. The private direction and the note the next crew
+// can receive are separate fields, even when the two crews share a project.
+function copyThought(host, label, read, destination) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'quiet';
+  button.textContent = label;
+  const status = document.createElement('small');
+  status.setAttribute('role', 'status');
+  button.addEventListener('click', () => {
+    const note = document.querySelector(destination);
+    if (!note) return;
+    const thought = read();
+    const next = note.value === thought || note.value.endsWith('\n' + thought)
+      ? note.value : [note.value, thought].filter(Boolean).join('\n');
+    if (next.length > note.maxLength) {
+      status.textContent = 'Shorten your note or copy a smaller passage. Your text is unchanged.';
+      return;
+    }
+    status.textContent = '';
+    note.value = next;
+    note.dispatchEvent(new Event('input', { bubbles: true }));
+    const panel = note.closest('details');
+    if (panel) panel.open = true;
+    note.focus();
+    note.scrollIntoView({ block: 'center' });
+  });
+  host.append(button, status);
+}
+
+function compareVoices(report, destination) {
+  const history = report.querySelector('[data-history]');
+  const replies = history?.querySelectorAll('[data-voice]');
+  if (!report.querySelector('h3') || !replies || replies.length < 2 || report.querySelector('[data-perspectives]')) return;
+  const details = document.createElement('details');
+  details.dataset.perspectives = '';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Compare two perspectives';
+  details.append(summary);
+  const question = document.createElement('p');
+  question.textContent = 'Where do they agree? What could you test in one take?';
+  details.append(question);
+  const columns = document.createElement('div');
+  columns.className = 'idea-voices';
+  details.append(columns);
+  const voices = [0, 1].map(index => {
+    const part = document.createElement('div');
+    const label = document.createElement('label');
+    const select = document.createElement('select');
+    label.textContent = index ? 'Second voice' : 'First voice';
+    label.append(select);
+    for (const reply of replies) select.add(new Option(reply.dataset.voice));
+    select.selectedIndex = index;
+    const opinion = document.createElement('p');
+    opinion.className = 'prose';
+    opinion.dataset.opinion = '';
+    part.append(label, opinion);
+    if (destination) copyThought(part, 'Keep this thought', () => opinion.textContent, destination);
+    columns.append(part);
+    return { select, opinion };
+  });
+  function show() {
+    for (const [index, { select, opinion }] of voices.entries()) {
+      const other = voices[1 - index].select.selectedIndex;
+      for (const option of select.options) option.disabled = option.index === other;
+      opinion.textContent = replies[select.selectedIndex].textContent;
+      const notice = opinion.parentElement.querySelector('[role=status]');
+      if (notice) notice.textContent = '';
+    }
+  }
+  columns.addEventListener('change', show);
+  show();
+  history.before(details);
+}
+
 function offerSuggestions() {
-  const note = invite?.isConnected && invite.querySelector('[name=emphasis]');
-  if (!note) return;
-  for (const goal of document.querySelectorAll('.idea-earlier [data-suggestion]')) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'quiet';
-    button.textContent = 'Add to my note';
-    button.addEventListener('click', () => {
-      const next = note.value ? note.value + '\n' + goal.textContent : goal.textContent;
-      if (next.length > note.maxLength) {
-        button.textContent = 'Shorten your note to fit this idea';
-        return;
-      }
-      note.value = next;
-      invite.open = true;
-      note.focus();
-    });
-    goal.parentElement.append(button);
+  const carry = '[name=directionNote]';
+  const emphasis = '[data-invite] [name=emphasis]';
+  const choosing = document.querySelector(carry);
+  const planning = document.querySelector(emphasis);
+  for (const report of document.querySelectorAll('[data-meeting]')) {
+    const destination = choosing ? carry : planning && report.closest('.idea-earlier') ? emphasis : null;
+    compareVoices(report, destination);
+  }
+  if (!choosing && !planning) return;
+  const selector = choosing ? '[data-meeting] [data-suggestion]' : '.idea-earlier [data-suggestion]';
+  for (const goal of document.querySelectorAll(selector)) {
+    copyThought(goal.parentElement, choosing ? 'Keep this direction' : 'Add to my note',
+      () => goal.textContent, choosing ? carry : emphasis);
     goal.removeAttribute('data-suggestion');
+  }
+  const kept = document.querySelector('[data-kept]');
+  if (planning && kept) {
+    copyThought(kept.parentElement, 'Use in team note', () => kept.textContent, emphasis);
+    kept.removeAttribute('data-kept');
   }
 }
 offerSuggestions();
+
+const personal = document.querySelector('[name=directionNote]');
+if (personal) {
+  const count = document.querySelector('[data-note-length]');
+  function measure() { count.textContent = personal.value.length + ' / ' + personal.maxLength; }
+  personal.addEventListener('input', measure);
+  measure();
+}
 
 // Keep an unsent note in its own tab. Never persist or copy it to a different crew.
 for (const link of document.querySelectorAll('[data-switch]')) {
