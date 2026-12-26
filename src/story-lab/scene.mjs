@@ -76,6 +76,30 @@ export function publicScene(scene,location){
   return result;
 }
 const fold=value=>value.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
+
+// Look for production language only where the audience would see it.
+// A self-aware narrator may mean every word. Never change or block a cue.
+const productionNotes=[
+  /\b(?:both|these|the|two) (?:outcomes|endings|branches) (?:are|remain) (?:fixed|locked|unchanged)\b/u,
+  /\b(?:show|tell|remind|inform|explain to) the (?:viewer|player|audience) (?:that|about|what|why|how|to)\b/u,
+  /\b(?:leftvalue|rightvalue|authoroutcomes|leftlater|rightlater)\b/u,
+  /\b(?:author|creator) (?:fixed|specified|approved|locked) (?:the|both|these) (?:endings|outcomes)\b/u
+];
+const audienceCues={
+  opening:'Opening',clue:'Clue',line:'Spoken line',reminder:'After Skip',
+  left:'First choice',right:'Second choice',leftReply:'First reaction',rightReply:'Second reaction',
+  leftLater:'First ending',rightLater:'Second ending'
+};
+export function cueAdvice(scene,key){
+  if(!Object.hasOwn(audienceCues,key))return '';
+  const text=fold(scene[key]??'');
+  if(!productionNotes.some(pattern=>pattern.test(text)))return '';
+  const tip=key==='line'?'What would this person say out loud?':
+    key==='clue'||key==='reminder'?'Name what the character could gain and what they risk losing.':
+    key==='left'||key==='right'?'Give the player a specific action.':'Show what someone in this scene can see or hear.';
+  return audienceCues[key]+' may read like a production note. '+tip;
+}
+
 export function storyChecks(scene){
   const blocks=[],warnings=[];
   const p=publicScene(scene);
@@ -87,6 +111,10 @@ export function storyChecks(scene){
   if(fold(scene.forbidden)&&fold(p.line).includes(fold(scene.forbidden)))blocks.push('The spoken line contains the phrase marked out of character.');
   if(p.handoff-p.reveal<fps)warnings.push('The clue is on screen for less than a second before control.');
   if(fold(p.leftReply)===fold(p.rightReply))warnings.push('The first response to both actions is the same.');
+  for(const key of Object.keys(audienceCues)){
+    const tip=cueAdvice(p,key);
+    if(tip)warnings.push(tip);
+  }
   const lengths=[[p.opening,p.reveal],[p.line,p.handoff-p.reveal],[p.leftReply,p.reaction],[p.rightReply,p.reaction],
     [p.leftLater,p.payoff],[p.rightLater,p.payoff]];
   if(lengths.some(([text,frames])=>text.split(/\s+/u).length>frames/fps*3.6))

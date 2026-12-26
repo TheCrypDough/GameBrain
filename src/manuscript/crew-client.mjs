@@ -195,6 +195,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       return;
     }
     el('clue').textContent=f.clue;
+    el('line').textContent=f.line;
     el('reminder').textContent=f.reminder;
     el('paths').replaceChildren(...['left','right'].map((key,i)=>{
       const part=document.createElement('div');
