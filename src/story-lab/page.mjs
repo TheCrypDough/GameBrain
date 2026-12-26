@@ -260,7 +260,8 @@ function setControls(view,e){
         ${mark('right','B · '+t.scene.right,1,2)}
       </div>
       <p class="sl-help">Pick three marks at least 1.5 m apart. Each route needs room to walk. A new take keeps the writing and needs its own review.</p>
-      <button class="action" data-save-location>Stage a new take</button>
+      <button class="action" data-save-location disabled hidden>Stage a new take</button>
+      <noscript><button class="action">Stage a new take</button></noscript>
       <p role="status"></p>
     </form>
     <p><a href="/studio/projects/${project.id}/places/design/layout">Direct camera marks</a> or <a href="/studio/projects/${project.id}/places">open a saved place</a>. Save a layout with at least three marks. Only shapes, finishes and camera marks come across.</p>

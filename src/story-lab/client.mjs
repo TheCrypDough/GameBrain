@@ -88,5 +88,7 @@ function setupCamera(form){
     }catch{status.textContent='Could not confirm the take. Check saved scenes before trying again.'}
     finally{for(const field of fields)field.disabled=false}
   });
+  submit.disabled=false;
+  submit.hidden=false;
 }
 filmControls(lab,'The film was not confirmed. Reopen this take to check its approval, or try again when the renderer is free.');

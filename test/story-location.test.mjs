@@ -240,6 +240,12 @@ test('the walkable example creates only a requested private copy and a staging f
   assert.equal((await send(direct,change)).status,303);
   assert.equal(lab.open(p,change.id).location.set.light,'blue');
   assert.match(await (await send(base+'/'+change.id)).text(),/data-set-change[\s\S]*sunset[\s\S]*blue/u);
+  const remove=base+'/'+change.id+'/location',cleared=uuid();
+  assert.equal((await send(remove,{id:cleared,source:'tide'})).status,400);
+  assert.equal((await send(remove,{id:cleared,source:'none',left:'1'})).status,400);
+  assert.equal((await send(remove,{id:cleared,source:'none'})).headers.get('location'),base+'/'+cleared);
+  assert.equal(lab.open(p,cleared).location,null);
+  assert.equal(lab.open(p,change.id).location.set.light,'blue');
   assert.equal(store.missions.list(p).length,0);
   assert.equal(store.latestRevision(p),undefined);
 });
@@ -315,6 +321,11 @@ test('walking stays under player control on phone and desktop, with an editable 
   const payload=JSON.parse(Buffer.from(html.match(/id="file:scene.json">([a-zA-Z0-9+/=]+)/u)[1],'base64').toString());
   assert.deepEqual(payload,publicScene(borrowedHour,lab.open(p,next).location));
   for(const value of [borrowedHour.prose,borrowedHour.secret,p,next,key,'The Tide Room'])assert.ok(!JSON.stringify(payload).includes(value));
+  await at('[data-direct] summary').tap();
+  await page.getByRole('button',{name:'Make a take without the set'}).tap();
+  await page.waitForURL(u=>!u.pathname.endsWith(next));
+  assert.equal(await at('[data-staging]').count(),0);
+  assert.equal(lab.open(p,page.url().split('/').at(-1)).location,null);
   await page.goto('about:blank');
   await page.context().setOffline(true);
   const attempts=[];
