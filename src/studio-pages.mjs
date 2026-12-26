@@ -33,6 +33,7 @@ import { auditionContent } from './auditions/page.mjs';
 import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
+import { directorContent,directorPanel } from './director/page.mjs';
 import { manuscriptContent } from './manuscript/page.mjs';
 import { comparisonContent } from './rooms/compare-page.mjs';
 import { spanContent } from './survey/span-page.mjs';
@@ -4976,11 +4977,16 @@ function draftShotFields(shot, i) {
     <label>Sound or transition notes<textarea name="notes${i}" maxlength="240" rows="3">${e(shot.notes)}</textarea></label>`;
 }
 
+export function directorPage(view){
+  return layout('Director sequences',directorContent(view,e),'studio');
+}
+
 export function storyboardListPage(project, boards, brief, plan) {
   const base = projectPath(project.id);
   const path = storyboardPath(project.id);
   return layout('Storyboards', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
-      <h1>Storyboards</h1><p>${e(project.title)}</p></div>
+      <h1>Storyboards</h1><p>${e(project.title)}</p>
+      <a href="${base}/content/director">Review a Director sequence</a></div>
     <div class="detail-grid studio-grid"><section class="panel"><h2>Sequences</h2>
       ${boards.length ? `<ul class="index">${boards.map(board => `<li><a href="${path}/${e(board.id)}">${e(board.title)}</a>
         <p class="muted">${board.shots.length} ${board.shots.length === 1 ? 'shot' : 'shots'} · Version ${board.version}</p></li>`).join('')}</ul>`
@@ -5168,7 +5174,7 @@ export function rehearsalPage(project, board, { crew = '', team, renders, latest
     ${crew ? '<script type="module" src="/rehearsal-crew.js"></script>' : ''}`, 'studio');
 }
 
-export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview, reviews = [], change, beat, street }) {
+export function storyboardPage(project, { selected, versions, cut, stills, footage, sourceBrief }, { editing, canPlan, canPreview, reviews = [], change, beat, street, director }) {
   const base = storyboardPath(project.id);
   const path = storyboardPath(project.id, selected.id);
   const saved = storyboardPath(project.id, selected.id, selected.version);
@@ -5186,6 +5192,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
       ${selected.shots.length ? `<div class="row"><a class="action" href="${saved}/rehearse">${allFootage ? 'Rehearse the sequence' : 'Rehearse missing shots'}</a>
         <span>${allFootage ? 'Try a new take or a shorter cut.' : 'Try motion and sound alongside your clips.'}</span></div>` : ''}
       ${editing ? '' : `<p><a href="${path}">Edit latest version</a></p>`}</div>
+    ${director?directorPanel(director,path,e):''}
     <div class="detail-grid studio-grid"><section><h2>Shots</h2>
       ${selected.shots.length ? `<ol class="mission-steps">${selected.shots.map((shot, index) => {
         const shotPath = `${path}/shots/${e(shot.id)}`;
