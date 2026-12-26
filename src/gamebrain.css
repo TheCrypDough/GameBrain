@@ -477,6 +477,21 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-voices > div + div p { border-color: #80e5c5; }
 .idea-voices button { margin-top: auto; min-height: 44px; }
 .idea-voices small:empty, .idea-note small:empty { display: none; }
+.idea-clip { width: min(35rem, calc(100% - 20px)); max-height: 92dvh; padding: clamp(14px,4vw,26px); background: var(--panel); color: var(--ink); border: 1px solid var(--rule); border-radius: 14px; overscroll-behavior: contain; }
+.idea-clip::backdrop { background: #000b; }
+.idea-clip h2 { margin: 0; }
+.idea-clip p { color: var(--muted); margin: 5px 0 12px; }
+.idea-clip [data-lines] { overflow-y: auto; max-height: min(28dvh,16rem); margin-bottom: 14px; background: var(--canvas); border-radius: 6px; }
+.idea-clip [data-lines] button { display: block; background: transparent; color: var(--ink); text-align: start; width: 100%; min-height: 44px; border: 0; border-bottom: 1px solid var(--rule); padding: 11px 12px; overflow-wrap: anywhere; }
+.idea-clip [data-lines] button:is(:hover,:focus-visible) { color: var(--accent); background: #26251f; outline-offset: -3px; }
+.idea-clip label { margin: 0; }
+.idea-clip small { display: block; margin: 4px 0 16px; color: var(--muted); }
+.idea-clip:has(.action:disabled) small:not(:empty) { color: var(--ink); }
+.idea-clip .row button { min-height:44px; }
+@media(max-width:360px){
+  .idea-clip .row button { padding-inline: 9px; font-size: .9rem; }
+}
+.idea-clip .action:disabled { opacity: .6; cursor: default; }
 .idea-room .idea-pair { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-bottom: 18px; }
 .idea-room .idea-pair button { margin: 0; }
 body:has(.listening, .icon-workshop, .voice-audition, .shot-room, .radio-room, .cast-room) .header-inner { flex-wrap: wrap; row-gap: 0; overflow-wrap: anywhere; }

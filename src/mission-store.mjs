@@ -7174,6 +7174,19 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     previewStatus(projectId, missionId) {
       return previewStatus(mission(projectId, missionId), tasks(missionId), scope(projectId));
     },
+    // Read exactly what was attached to the final task. Recomputing a
+    // quotation today could misrepresent an older discussion after a restore.
+    openingQuotes(projectId, missionId) {
+      const row = db.prepare(`SELECT json_extract(j.input, '$.canvasReplyPlan.team') AS team
+        FROM studio_idea i JOIN mission m ON m.id = i.intro_mission AND m.project_id = i.project_id
+        JOIN mission_task t ON t.mission_id = m.id JOIN mission_run r ON r.task_id = t.id
+        JOIN local_job j ON j.id = r.delivery_id AND j.task_id = t.id AND j.answer = r.answer
+        WHERE i.project_id = ? AND i.intro_mission = ? AND m.brief_id = i.brief_id AND t.agent_id = ?
+        AND r.state = 'completed' AND j.status = 'completed' AND j.provider = 'ollama'`)
+        .get(projectId, missionId, studioLead.id);
+      const team = row?.team && JSON.parse(row.team);
+      return team?.missionId === missionId ? team.replies : [];
+    },
     details(projectId, missionId) {
       const row = mission(projectId, missionId);
       const steps = tasks(missionId);

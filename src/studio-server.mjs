@@ -261,6 +261,7 @@ import { issueSources, readIssue, searchIssues } from './engine-issues.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
 import { firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaDestinations, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
+import { firstDiscussionCopy } from './production/discussion.mjs';
 import { canvasTeamDecisions, projectDiscussion, projectTeam } from './project-team.mjs';
 import { firstChoicePage, planStagePage } from './plan-stage-page.mjs';
 import { stagePlacements } from './plan-stage.mjs';
@@ -410,6 +411,7 @@ const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|
 const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/scene-discussion$`);
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
 const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea(/rehearse)?$`);
+const firstDiscussionRoute = new RegExp(`^/studio/projects/(${uuid})/idea/discussion/(${uuid})$`);
 const teamDiscussionRoute = new RegExp(`^/studio/projects/(${uuid})/team-discussion$`);
 const providersRoute = new RegExp(`^/studio/projects/(${uuid})/providers(?:/(refresh|limits|review|save))?$`);
 const storyEditorRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/story$`);
@@ -2593,6 +2595,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, question.mode === 'yolo' ? back : `/studio/projects/${projectId}/missions/${question.id}`);
           }
           throw new StudioError('Choose a team discussion.', 400);
+        }
+        const reading = path.match(firstDiscussionRoute);
+        if (reading) {
+          if (method !== 'GET') throw new StudioError('Download a finished discussion.',405);
+          if (url.searchParams.size) throw new StudioError('Open one discussion at a time.');
+          const html = firstDiscussionCopy(store,reading[1],reading[2]);
+          response.setHeader('Content-Disposition','attachment; filename="gamebrain-first-discussion.html"');
+          return page(response, html);
         }
         const room = path.match(ideaRoomRoute);
         if (room) {
