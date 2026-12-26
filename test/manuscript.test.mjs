@@ -279,9 +279,10 @@ test('a reading preview and both formats use the same private selection without 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('a phone assembles specific drafts, checks them and reads the downloaded book with no server',{skip:!chrome},async t=>{
   const {key,origin,p,home,book}=await serverFor(t);
-  const one=book.save(p,{...draft(),title:'Before the lift',body:'A lantern.\n\nBack at noon.'});
+  const one=book.save(p,{...draft(),title:'Before the lift',body:'A lantern.\n\nBack at noon.\n\n'+
+    'A morning ferry was waiting in the mist. The bell rang twice before she stepped aboard.\n\n'.repeat(30)+'Across.'});
   book.save(p,{...draft(one.id),title:'An unchosen revision',body:'Do not export this text'});
-  const two=book.save(p,{...draft(),title:'The pier <script> & '+('雨'.repeat(67)),body:'What the girl saw.'});
+  const two=book.save(p,{...draft(),title:'The pier <script> & '+('雨'.repeat(67)),body:'What the girl saw.\n\n'+'In the distance.\n\n'.repeat(30)+'Fog.'});
   const three=book.save(p,{...draft(),title:'Dawn',body:'One gull.'});
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
   t.after(()=>browser.close());
@@ -340,7 +341,7 @@ test('a phone assembles specific drafts, checks them and reads the downloaded bo
   await ui.context().setOffline(true);
   await ui.goto(pathToFileURL(join(tmp,'reading-copy.html')).href);
   assert.equal(await ui.title(),'Lift & sea <script>');
-  assert.equal(await find('script').count(),0);
+  assert.equal(await find('script').count(),1);
   assert.equal(await find('article').count(),2);
   assert.equal(await find('article h2').first().innerText(),two.title);
   assert.doesNotMatch(await find('body').innerText(),/One gull|unchosen|Do not export/i);
@@ -351,6 +352,19 @@ test('a phone assembles specific drafts, checks them and reads the downloaded bo
   assert.ok(ui.url().endsWith('#ch1'));
   await ui.getByText('Next chapter',{exact:true}).click();
   assert.ok(ui.url().endsWith('#ch2'));
+  await fits(375);
+  const line=find('#ch2 .text p').nth(12);
+  await line.evaluate(node=>node.scrollIntoView());
+  const font=()=>line.evaluate(node=>parseFloat(getComputedStyle(node).fontSize));
+  const size=await font();
+  const toggle=await find('#large').boundingBox();
+  const changeSize=()=>ui.mouse.click(toggle.x+5,toggle.y+5);
+  await changeSize();
+  assert.ok(await font()<size);
+  const place=()=>line.evaluate(node=>node.getBoundingClientRect().top);
+  assert.ok(Math.abs(await place()-72)<64,'Keep the visible line when shrinking the text');
+  await changeSize();
+  assert.ok(Math.abs(await place()-72)<64,'Keep the visible line when enlarging the text');
   await ui.getByText('Previous',{exact:true}).click();
   assert.ok(ui.url().endsWith('#ch1'));
   await ui.emulateMedia({media:'print'});

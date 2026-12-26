@@ -43,7 +43,7 @@ footer span{font-weight:400}
 }
 @media screen{
   body:has(#night:checked){--paper:#161e1d;--ink:#efebdd;--sea:#a3d9c7;--rule:#465754;color-scheme:dark}
-  body:has(#large:checked){font-size:1.55rem}
+  html:not(.sizing) body:has(#large:checked),html.large body{font-size:1.55rem}
 }
 @media print{
   @page{margin:20mm}

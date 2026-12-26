@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID as uuid} from 'node:crypto';
+import {createHash,randomUUID as uuid} from 'node:crypto';
 import {promisify} from 'node:util';
 import {text} from 'node:stream/consumers';
 import yauzl from 'yauzl';
@@ -97,7 +97,10 @@ test('EPUB begins with uncompressed mimetype, then a local book navigable in the
   assert.match(html,/<html lang="en-US"/);
   assert.match(html,/href="#ch1"[^]*The pier &amp; moon[^]*href="#ch2"[^]*Arrival/);
   assert.match(html,/default-src 'none'/);
-  for(const output of [html,...files.values()]){
+  const [tag,code]=html.match(/<script>([^]*?)<\/script>/u);
+  assert.ok(html.includes(`script-src 'sha256-${createHash('sha256').update(code).digest('base64')}'`));
+  assert.doesNotMatch(code,/https?:|fetch\(|storage|alert\(|Arrival/i);
+  for(const output of [html.replace(tag,''),...files.values()]){
     assert.doesNotMatch(output,/Newer draft|Closed files|Real name|private pitch|Another project|<script|<iframe|<img/i);
     for(const secret of [one.id,two.id,draft.id,p,copy.review])assert.ok(!output.includes(secret));
   }

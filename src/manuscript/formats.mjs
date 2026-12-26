@@ -1,9 +1,12 @@
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {buffer} from 'node:stream/consumers';
 import {ZipFile} from 'yazl';
 
-const styles=readFileSync(new URL('reader.css',import.meta.url),'utf8');
+const asset=file=>readFileSync(new URL(file,import.meta.url),'utf8').replaceAll('\r\n','\n');
+const styles=asset('reader.css'),sizing=asset('reader.js');
+const hash=text=>createHash('sha256').update(text).digest('base64');
+const policy=`default-src 'none'; style-src 'sha256-${hash(styles)}'; script-src 'sha256-${hash(sizing)}'; base-uri 'none'; form-action 'none'`;
 const xml='<?xml version="1.0" encoding="UTF-8"?>\n';
 const escape=value=>value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
   .replaceAll('"','&quot;').replaceAll("'",'&#39;');
@@ -34,7 +37,7 @@ export function readingHtml(copy){
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="${policy}">
 <title>${escape(copy.title)}</title>
 <style>${styles}</style>
 </head>
@@ -60,6 +63,7 @@ ${chapters.map((row,i)=>`<article id="${key(i+1)}" tabindex="-1">
   </footer>
 </article>`).join('\n')}
 </main>
+<script>${sizing}</script>
 </body></html>`;
 }
 
