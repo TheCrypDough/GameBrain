@@ -385,13 +385,15 @@ export function ideaRoom(project, idea, options) {
   const discussion = `<section id="idea-discussion"><h2>${!idea.direction ? 'Ask the leads' : chosen ? 'Team discussion' : 'Plan the first moment'}</h2>
     ${idea.direction && intro ? `<details class="idea-earlier"><summary>From the first discussion</summary>${report(intro)}</details>` : ''}
     ${!current && options.configured && options.permitted ? borrow(options.other, idea) : ''}
-    ${current ? report(current) : invite(base, idea, options)}</section>`;
+    ${current ? report(current) : invite(base, idea, options)}
+    <nav aria-label="Team tools">
+      ${current ? `<a href="${base}?team=${idea.direction || 'leads'}#project-team">Project conversation</a>` : ''}
+      <a href="${base}/team">Team</a><a href="${base}/providers">Providers &amp; models</a>
+    </nav></section>`;
   const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project)}</section>`;
   return layout(idea.direction ? project.title : 'Explore an idea', `<div class="idea-room">
     <nav aria-label="Idea navigation"><a href="/studio">← Studio</a><a href="${base}/production">Production plan</a><a href="${base}/manuscript">Manuscript</a><a href="${base}">Project</a>
-      <a href="${base}/providers">Providers &amp; models</a>
-      ${current ? `<a href="${base}?team=${idea.direction || 'leads'}#project-team">Project conversation</a>` : ''}
-      <a href="${base}/canvas">Canvas</a><a href="${base}/team">Team</a></nav>
+      <a href="${base}/canvas">Canvas</a></nav>
     <h1>${idea.direction ? e(project.title) : 'Watch, play or both?'}</h1>
     <blockquote class="prose">${e(idea.body)}</blockquote>
     ${versions(base, idea)}

@@ -8411,7 +8411,8 @@ test('one idea keeps both crews, a film storyboard and a playable rehearsal thro
     const rehearse = screen.getByRole('link', { name: 'Rehearse without footage' });
     for (const width of [320, 375, 1280]) {
       await screen.setViewportSize({ width, height: 812 });
-      assert.ok(await rehearse.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+      const bottom = await rehearse.evaluate(el => el.getBoundingClientRect().bottom);
+      assert.ok(bottom <= 812, `The rehearsal link ends at ${bottom}px in the ${width} × 812 viewport.`);
       assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth), width);
     }
     await screen.setViewportSize({ width: 375, height: 812 });
