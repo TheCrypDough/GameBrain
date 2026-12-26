@@ -1,0 +1,55 @@
+import {randomUUID} from 'node:crypto';
+import {StudioError} from '../studio-fields.mjs';
+import {momentFields,momentScene} from './sketch.mjs';
+import {directLocation} from './location.mjs';
+
+// A private reading rail. Keep the source material outside all forms, in
+// particular when the same project has a separate interactive film plan.
+export function momentSources(store,p,idea){
+  if(!idea)return [];
+  const items=[{title:'Your original idea',body:idea.body}];
+  const note=store.ideaDirectionNote(p,idea.plan_id);
+  if(note)items.push({title:'My direction',body:note});
+  for(const [id,topic] of [[idea.plan_mission,'Plan'],[idea.intro_mission,'First discussion']]){
+    if(!id)continue;
+    const mission=store.missions.details(p,id);
+    if(mission.stale)continue;
+    const completed=mission.tasks.filter(t=>t.run_state==='completed');
+    for(const task of completed.filter(t=>t.lead_proposal)){
+      const advice=JSON.parse(task.lead_proposal);
+      items.push({title:topic+' · '+task.specialist,body:advice.rationale});
+      advice.options.forEach((option,i)=>items.push({
+        title:topic+' · '+(i===advice.recommendation-1?'Recommendation':'Alternative'),
+        body:[option.title,option.goal,option.tradeoff].join('\n\n')}));
+    }
+    for(const task of completed.filter(t=>t.answer&&!t.lead_proposal))
+      items.push({title:topic+' · '+task.specialist,body:task.answer});
+  }
+  return items;
+}
+
+export const roomMarks=Object.freeze({source:'tide',light:'sunset',control:'3',left:'4',right:'2'});
+export function momentSet(){return directLocation(null,null,roomMarks).set}
+
+export async function serveMoment(p,tools){
+  const {store,request,response,query,formData,check,redirect,page,render}=tools;
+  const project=store.project(p),root='/studio/projects/'+p,base=root+'/story-lab';
+  if(request.method==='GET'){
+    if(query.size&&!(query.size===1&&query.has('view')))throw new StudioError('Open one idea.');
+    const idea=store.studioIdea(p,query.get('view'));
+    if(query.size&&!idea)throw new StudioError('Open a version in this project.',404);
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
+    return page(response,render({project,base,next:randomUUID(),moment:true,set:momentSet(),
+      home:idea?root+'/idea'+(idea.secondary?'?view='+idea.direction:''):null,sources:momentSources(store,p,idea)}));
+  }
+  if(request.method!=='POST'||query.size)throw new StudioError('Open the rehearsal desk before saving.',405);
+  const {id,...input}=await formData(request,28000,['id',...momentFields]);
+  check();
+  let scene;
+  try{scene=momentScene(input)}catch(error){throw new StudioError(error.message)}
+  const saved=store.storyLab.save(p,{id,parent:null,fact:null,scene},input.setting==='tide'?roomMarks:undefined);
+  const target=base+'/'+saved.id;
+  if(request.headers.accept==='application/json')
+    return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({location:target}));
+  return redirect(response,target);
+}

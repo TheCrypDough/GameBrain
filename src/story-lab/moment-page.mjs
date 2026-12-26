@@ -1,0 +1,76 @@
+import {sceneFields} from './scene.mjs';
+import {firstLines} from './sketch.mjs';
+
+const prompts={opening:'What do we see first?',clue:'What makes us hesitate?',left:'Action A',right:'Action B',
+  leftLater:'After A',rightLater:'After B'};
+const sample={title:'Use the opening line',line:'What do you do?',actor:'The player',want:'Choose between the two actions',
+  leftReply:'Repeat action A',rightReply:'Repeat action B'};
+
+function cue(k,label=prompts[k]){
+  const max=sceneFields[k][1],required=Object.hasOwn(firstLines,k);
+  const attrs=`name="${k}" maxlength="${max}" placeholder="${firstLines[k]??sample[k]}"${required?' required':''}`;
+  return `<label><span>${label}</span>${max>100?`<textarea ${attrs} rows="2"></textarea>`:`<input ${attrs}>`}</label>`;
+}
+function references(sources,e){
+  if(!sources?.length)return '';
+  return `<details class="fm-source" data-reading>
+    <summary>Read alongside your scene <small>Private · ${sources.length} ${sources.length===1?'source':'sources'}</small></summary>
+    <label>Reference<select data-sources="${e(JSON.stringify(sources))}">${sources.map((s,i)=>`<option value="${i}">${e(s.title)}</option>`).join('')}</select></label>
+    <label><span>Highlight only the words you want the audience to see.</span>
+      <textarea data-reference rows="4" readonly>${e(sources[0].body)}</textarea></label>
+    <div class="fm-use"><label>Copy to<select data-target>${Object.entries(prompts).map(([k,label])=>`<option value="${k}">${label}</option>`).join('')}</select></label>
+      <button type="button" data-use>Use selection</button></div>
+    <p role="status"></p></details>`;
+}
+
+export function momentContent(view,e,stage){
+  const {base,home,next,project,sources,set}=view;
+  return `<div class="sl fm" data-desk data-set="${e(JSON.stringify(set))}">
+    <nav><a href="${home||base}">← ${home?'Idea room':'Story lab'}</a>
+      <a href="${base}">Saved scenes</a><a href="/studio/projects/${project.id}/manuscript">Manuscript</a></nav>
+    <header><div><span class="sl-tag">Story lab · Private rehearsal</span><h1>Rehearse your idea</h1>
+      <p>Choose the film ending. Let the player change it.</p></div>
+      <button type="button" data-example-lines>Try an example</button></header>
+    <div class="fm-work">
+    <aside>${references(sources,e)}
+      <div class="fm-monitor" aria-hidden="true">
+        <div><span data-title>First cut</span><span>24 FPS</span></div>
+        <div class="fm-frame"><strong data-monitor>Your opening goes here.</strong></div>
+        <div><span data-caption>Opening</span><span data-duration>0 of 6</span></div>
+      </div>
+      <div class="fm-track" data-track aria-label="Jump to a line">
+        ${Object.keys(firstLines).map(k=>`<button type="button" data-jump="${k}" aria-label="Edit ${prompts[k]}">${({opening:'Open',clue:'Clue',left:'A',leftLater:'After A',right:'B',rightLater:'After B'})[k]}</button>`).join('')}
+      </div>
+      <p class="fm-teach" data-lesson>Start with a detail a camera could catch. Save the explanation for later.</p>
+    </aside>
+    <form action="${base}/moment" method="post" data-lines>
+      <input type="hidden" name="id" value="${next}">
+      <div class="fm-block"><h2>Set the scene</h2>
+        ${cue('opening') }${cue('clue')}
+        <p>Players who skip the opening still get both lines.</p></div>
+      <div class="fm-block"><h2>Give the choice a cost</h2>
+      <div class="fm-pair">${['left','right'].map((k,i)=>`<div>${cue(k)}${cue(k+'Later')}
+      <label class="fm-film"><input type="radio" value="${k}" name="film"${i?'':' checked'}> Film follows ${'AB'[i]}</label></div>`).join('')}</div></div>
+      <details class="fm-extra"><summary>Title, dialogue and character <small>Optional</small></summary>
+        <p>The opening doubles as a working title. Each action appears before its ending. Replace these defaults here.</p>
+        ${cue('title','Working title') }${cue('line','Before the choice')}
+        <div class="fm-pair">${cue('leftReply','Immediate reaction to A') }${cue('rightReply','Immediate reaction to B')}</div>
+        ${cue('actor','Whose scene is this? · Private') }${cue('want','What do they want? · Private')}
+      </details>
+      <div class="fm-footer">
+        <label class="fm-setting">Stage<select name="setting"><option value="cards">Text on screen</option>
+          <option value="tide">Walk the Tide Room</option></select></label>
+        <div class="fm-actions"><button type="button" data-try="film" disabled>Watch cut</button>
+          <button type="button" data-try="play" disabled>Play choices</button></div>
+      </div>
+      <p data-feedback role="status"></p>
+      <div class="fm-save"><button type="submit" class="action">Save as a proposal</button>
+        <p>Try as often as you like. Saving adds a private take to Story lab. No model, mission or approval is needed to rehearse.</p></div>
+    </form></div>
+    <dialog data-screen aria-labelledby="fm-preview-title">
+      <div class="fm-top"><h2 id="fm-preview-title"></h2><button type="button" data-keep-lines hidden>Use these lines</button><button type="button" data-close>Back to writing</button></div>
+      <div data-viewer="cards" hidden>${stage(false)}</div><div data-viewer="tide" hidden>${stage(true)}</div>
+      <p class="fm-teach">Try the other ending. After Skip, is the choice still clear?</p>
+    </dialog>
+  </div><script type="module" src="/story-lab/moment-client.mjs"></script>`;
+}

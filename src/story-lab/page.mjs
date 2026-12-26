@@ -1,4 +1,5 @@
 import {filmPlan} from './film.mjs';
+import {momentContent} from './moment-page.mjs';
 import {publicScene,sceneExample,sceneFields,rubric,storyShots} from './scene.mjs';
 
 const statuses={'source-changed':'Review the source',draft:'Proposal',approved:'Author approved',revise:'Revision requested'};
@@ -311,6 +312,7 @@ function example(view,e){
 }
 
 export function storyLabContent(view,e){
+  if(view.moment)return momentContent(view,e,stage);
   const {project,base,take,items,edit,blank}=view;
   const p='/studio/projects/'+project.id;
   const rehearsal=take??view.sample;
@@ -319,7 +321,7 @@ export function storyLabContent(view,e){
     <nav><a href="${p}">← ${e(project.title)}</a><a href="${p}/manuscript">Manuscript</a><a href="${p}/bible">Story bible</a><a href="${p}/auditions">Test two characters</a><a href="${p}/content/storyboards">Storyboards</a><a href="${p}/canvas">Canvas</a></nav>
     <div class="sl-between"><div><span class="sl-tag">Story lab · Private</span>
       <h1>${e(rehearsal?.scene.title||(blank?'Write a scene':sceneExample.title))}</h1></div>
-      <nav><a href="${base}/new">New scene</a>${blank||take?`<a href="${base}">Try the example</a>`:''}
+      <nav><a href="${base}/moment">Rehearse your idea</a><a href="${base}/new">New scene</a>${blank||take?`<a href="${base}">Try the example</a>`:''}
       ${!view.sample?`<a href="${base}/tide">Walk into a scene</a>`:`<a href="${base}">Try the writing desk</a>`}
       ${items.length?'<a href="#scenes">Saved scenes</a>':''}</nav>
     </div>

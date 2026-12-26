@@ -110,6 +110,6 @@ export function player(root,makeSet){
       box.classList.toggle('sl-cards',pic.hidden);
       hold();
     },
-    stop(){hold()}
+    stop(){hold();sound.hush()}
   };
 }
