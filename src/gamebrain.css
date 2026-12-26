@@ -389,6 +389,8 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-room h2 { font-size: 1.35rem; margin-bottom: 12px; }
 .idea-room .type { margin-bottom: 12px; }
 .idea-room h3 { margin-bottom: 6px; }
+.idea-demo { font-size:.94rem; color:var(--muted); margin:.35rem 0 1rem; }
+.idea-demo a { color:#addcc7; }
 .picked-plan { margin-top: 20px; padding-block: 14px; border-block: 1px solid var(--rule); }
 .picked-plan + .picked-plan { margin-top: 0; border-top: none; }
 .idea-room .picked-plan .row { margin-bottom: 0; }

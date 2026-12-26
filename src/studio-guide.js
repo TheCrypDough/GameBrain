@@ -93,6 +93,10 @@
   else if (find('[data-manuscript]')) add('Choose the adaptation source', [
     ['Read this version', 'What has to stay true in every adaptation? Keep a note of anything the audience should only learn later.', '[data-body]'],
     ['Approve a version', 'Use this chapter as a private source for a film and game. A new draft leaves that source intact until you approve the change.', '.ms-decision button']]);
+  else if (find('[data-lab] [data-example]')) add('Walk into a film', [
+    ['See the director’s cut', 'Watch Mara’s choice. When do you first suspect the price of winding the clock?', '[data-begin="film"]'],
+    ['Take control', 'Play, then skip the opening. Drag to look and use the pad to move. Try the other action. You can choose it even without walking.', '[data-begin="play"]'],
+    ['Make it yours', 'Save an editable copy to change the story, select another layout or move the decision to a new camera mark.', '[data-keep-example]']]);
   else if (find('[data-lab] [data-scene-form]')) add('Write a playable scene', [
     ['Pick a reason', 'Interview your character. Start with what they need, what they know and what they cannot bring themselves to say.', '[data-actor] summary'],
     ['Keep a clue', 'Give the player a reason to hesitate. Write two different consequences, then decide which one belongs in the film.', '[name="clue"]'],
@@ -100,6 +104,7 @@
   else if (find('[data-lab]')) add('Follow the choice', [
     ['Test the handoff', 'Watch the film, then play the scene twice. Skip the opening on your second play. Can you still spot the clue?', '[data-theater]:not([hidden]) [data-begin="play"], [data-edit], [data-changed]'],
     ['Trace the result', 'Compare what changed in the world and what happened later. Ask the scene team for a second opinion on Canvas.', '[data-checks]'],
+    ['Stage the choice', 'Pick three marks. The first is where you take control. The two others are where each action leads. Watch, skip and walk the same room.', '[data-direct] summary'],
     ['Keep the final say', 'Use Author review to decide what holds. Explain any exception. An approved take can become a storyboard or a playable download.', '#review']]);
   if (find('[data-launch-clip]')) add('Make a launch clip', [
     ['Show one idea', 'Start with a question. The second shot needs one number a viewer can check. End with one invitation. Compare those three shots without sound first.', '[data-mg-go="1"]'],

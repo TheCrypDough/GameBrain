@@ -1,6 +1,7 @@
 import {StudioError,choice} from '../studio-fields.mjs';
 import {filmPlan,filmStamp,millis} from './film.mjs';
 import {forecast,sceneFields,rubric,storyChecks,storyShots} from './scene.mjs';
+import {directLocation,locationFor,saveLocation,stageChoices} from './location.mjs';
 
 export const beatSchema=`
   CREATE TABLE IF NOT EXISTS beat_take (
@@ -109,7 +110,7 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
     }
     const status=changed||passage?.changed?'source-changed':!reviews.length?'draft':reviews[0].decision==='approve'?'approved':'revise';
     const board=db.prepare('SELECT board AS id,review FROM beat_board WHERE take=?').get(id);
-    return {id,story,version,parent,created,latest,source,passage,scene,status,reviews,checks,impact,
+    return {id,story,version,parent,created,latest,source,passage,scene,status,reviews,checks,impact,location:locationFor(db,id),
       print:film(p,id),board:board?{...board,version:1}:null};
   }
   function list(p){
@@ -123,7 +124,14 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
     return db.prepare('SELECT id,version,created FROM beat_take WHERE project_id=? AND story=? ORDER BY version DESC').all(p,story);
   }
   function sources(p){return projectFacts(bible.read(p)).map(sourceOf)}
-  function save(p,data){
+  function locations(p,selected){project(p);return stageChoices(db,p,selected)}
+  function direct(p,key,{id,...selection}){
+    const take=open(p,key);
+    if(take.status==='source-changed')stale();
+    const fact=take.source?{id:take.source.id,version:take.source.version}:null;
+    return save(p,{id,parent:key,scene:take.scene,fact},selection);
+  }
+  function save(p,data,selection){
     exact(data,['id','parent','fact','scene','passage']);
     const id=validId(data.id),parent=data.parent===null?null:validId(data.parent);
     const content=normalize(data.scene);
@@ -136,12 +144,13 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
     return write(()=>{
       project(p);
       const previous=parent?open(p,parent):null;
+      const location=selection?directLocation(library.places.rooms,p,selection):previous?.location??null;
       const pin=data.passage??(parent?pinFor(parent):null);
       const passage=pin===null?null:manuscript.passage(p,pin);
       const prior=db.prepare('SELECT * FROM beat_take WHERE id=?').get(id);
       if(prior){
         if(prior.project_id!==p||prior.parent!==parent||prior.content!==content||prior.fact!==fact||prior.fact_version!==fv||
-          !samePassage(pin,pinFor(id)))stale();
+          !samePassage(pin,pinFor(id))||JSON.stringify(location)!==JSON.stringify(locationFor(db,id)))stale();
         return open(p,id);
       }
       if(fact&&!sources(p).some(f=>f.id===fact&&f.version===fv))stale();
@@ -150,6 +159,7 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
       const story=previous?.story||id,version=(previous?.version||0)+1;
       db.prepare('INSERT INTO beat_take VALUES (?,?,?,?,?,?,?,?,?)').run(id,p,story,version,parent,fact,fv,content,now());
       if(pin)db.prepare('INSERT INTO beat_passage VALUES(?,?,?,?)').run(id,pin.decision,pin.start,pin.end);
+      saveLocation(db,id,location);
       return open(p,id);
     });
   }
@@ -187,7 +197,7 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
     if(take.board)return take.board;
     if(take.latest!==take.id||take.status!=='approved'||take.checks.blocks.length)stale();
     const {scene}=take;
-    const id=boards.fromBeat(p,{title:scene.title,format:'landscape',intent:scene.prose},storyShots(scene));
+    const id=boards.fromBeat(p,{title:scene.title,format:'landscape',intent:scene.prose},storyShots(scene,take.location));
     db.prepare('INSERT INTO beat_board VALUES (?,?,?)').run(take.id,take.reviews[0].id,id);
     return open(p,take.id).board;
   }
@@ -201,7 +211,7 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
         const {assetId,versionId}=take.print;
         return {assetId,versionId};
       }
-      const plan=filmPlan(take.scene);
+      const plan=filmPlan(take.scene,take.location);
       exact(report,['version','status','closed','elapsed','runtime','budget','stamp','frames','fps','branch','bytes']);
       if(report.version!==1||report.status!=='verified'||report.closed!==true||report.stamp!==filmStamp(plan)||
         report.frames!==plan.frames||report.fps!==plan.fps||report.branch!==plan.branch||report.bytes!==snapshot.size||
@@ -216,7 +226,7 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
     return write(()=>{
       const take=approved(p,key,review),film=take.print;
       if(!film||film.review!==review||!film.pinned)stale();
-      const plan=filmPlan(take.scene);
+      const plan=filmPlan(take.scene,take.location);
       if(!plan.canPlace||filmStamp(plan)!==film.report.stamp)
         throw new StudioError('Use the recording editor or give each shot at least three frames.',409);
       const original=originalBoard(p,take);
@@ -245,5 +255,5 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
     }
     return byFact;
   }
-  return {open,save,review,list,history,board,sources,origin,related,approved,print,place};
+  return {open,save,review,list,history,board,sources,origin,related,approved,print,place,locations,direct};
 }

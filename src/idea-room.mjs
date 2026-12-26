@@ -210,6 +210,7 @@ function choiceForm(base, idea, project) {
   if (idea.announced) return `<h2>Already announced</h2><p>Withdraw the public announcement before changing the format, title or credit.</p>
     <a href="${base}/marketing/announcement">Manage announcement</a>`;
   return `<h2>Choose a direction</h2>
+    <p class="idea-demo"><a href="${base}/story-lab/tide" target="_blank" rel="noopener">Walk into a scene ↗</a> · Try a short film with two playable endings.</p>
     <form method="post" action="${base}/idea">
       <input type="hidden" name="intent" value="choose"><input type="hidden" name="briefId" value="${idea.brief_id}">
       <fieldset><legend class="sr-only">Project format</legend>

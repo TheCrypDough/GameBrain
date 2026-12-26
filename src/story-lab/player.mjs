@@ -2,7 +2,7 @@ import {begin,tick,skip,choose,readScene,fps,endFrame} from './rehearsal.mjs';
 import {signalRoom} from './room.mjs';
 import {createScore} from './sound.mjs';
 
-export function player(root){
+export function player(root,makeSet){
   const find=s=>root.querySelector(s);
   const select=[...root.querySelectorAll('[data-choice]')];
   const labels={opening:'Opening',reveal:'The clue',choice:'Your move',reaction:'After the choice',payoff:'Later'};
@@ -37,7 +37,12 @@ export function player(root){
         const spans={opening:p.reveal,reveal:p.handoff-p.reveal,choice:60,reaction:p.reaction,payoff:p.payoff};
         sound.cue(shown.stage,state.branch,p.style==='door',spans[shown.stage]/fps);
       }
-      if(shown.control)select[0].focus({preventScroll:true});
+      if(shown.control&&(root.contains(document.activeElement)||document.activeElement===document.body)){
+        (p.set?pic:select[0]).focus({preventScroll:true});
+        if(p.set&&select[0].getBoundingClientRect().bottom>innerHeight){
+          root.scrollIntoView({block:'start'});
+        }
+      }
       last=shown.stage;
     }
     if(!mode||shown.ended)sound.hush();
@@ -66,6 +71,7 @@ export function player(root){
     paint();
   }
   function start(nextMode){
+    if(p.set&&root.getBoundingClientRect().bottom>innerHeight)root.scrollIntoView({block:'start'});
     mode=nextMode;
     state=begin(p,nextMode);
     last='';
@@ -98,8 +104,9 @@ export function player(root){
       p=scene;mode='';last='';state=begin(p,'film');
       select.forEach(button=>button.textContent=p[button.dataset.choice]);
       for(const button of root.querySelectorAll('[data-begin]'))button.setAttribute('aria-pressed','false');
+      if(!stage&&p.set)stage=makeSet(pic,p.set,root);
       if(!stage&&p.style==='door')try{stage=signalRoom(pic)}catch{stage=null}
-      pic.hidden=p.style!=='door'||!stage;
+      pic.hidden=(!p.set&&p.style!=='door')||!stage;
       box.classList.toggle('sl-cards',pic.hidden);
       hold();
     },

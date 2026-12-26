@@ -70,8 +70,10 @@ export function forecast(before,after,sourceChanged=false){
 }
 const visible=['title','style','opening','reveal','handoff','clue','line','reminder','echo',
   'left','leftReply','leftValue','leftLater','right','rightReply','rightValue','rightLater','film','reaction','payoff'];
-export function publicScene(scene){
-  return Object.fromEntries(visible.map(k=>[k,scene[k]]));
+export function publicScene(scene,location){
+  const result=Object.fromEntries(visible.map(k=>[k,scene[k]]));
+  if(location)result.set=location.set;
+  return result;
 }
 const fold=value=>value.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ').trim();
 export function storyChecks(scene){
@@ -99,13 +101,19 @@ export function storyChecks(scene){
   return {blocks,warnings,paths};
 }
 
-export function storyShots(scene){
+export function storyShots(scene,location){
   const {reveal,handoff,reaction,payoff,film}=scene;
   const shot=(title,picture,sound,start,length)=>({title,picture,notes:`${start}–${start+length-1} · 24 fps · ${sound}`});
-  return [
+  const shots=[
     shot('Opening',scene.picture,scene.sound,0,reveal),
     shot('Reveal the clue',scene.clue,scene.line,reveal,handoff-reveal),
     shot(scene[film],scene[film+'Reply'],scene.echo,handoff,reaction),
     shot('What follows',scene[film+'Later'],scene[film+'Value'],handoff+reaction,payoff)
   ];
+  if(location){
+    const {set}=location;
+    const moves=['From mark 1','Control at mark '+set.control,'To mark '+set[film],'Hold mark '+set[film]];
+    shots.forEach((s,i)=>{s.notes+=' · '+moves[i]});
+  }
+  return shots;
 }

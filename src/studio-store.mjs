@@ -27,6 +27,7 @@ import { createMotionStudio,motionSchema } from './motion/store.mjs';
 import { shotReviewSchema } from './shot-review/store.mjs';
 import { auditions,auditionSchema } from './auditions/store.mjs';
 import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
+import { locationSchema } from './story-lab/location.mjs';
 import { createManuscript,manuscriptSchema } from './manuscript/store.mjs';
 import { scoutFilms,scoutFilmSchema } from './scout/films.mjs';
 import { splatFilms,splatFilmSchema } from './splats/films.mjs';
@@ -322,7 +323,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 160;
+export const studioSchemaVersion = 161;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -521,6 +522,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 157) db.exec(decisionReviewSchema);
       if (version <= 158) db.exec(manuscriptSchema);
       if (version <= 159) db.exec(directionNoteSchema);
+      if (version <= 160) db.exec(locationSchema);
     });
   } catch (error) {
     db.close();

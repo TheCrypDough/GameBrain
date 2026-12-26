@@ -54,10 +54,11 @@ export function shotReviews(db,write,{ready,open,insert}){
   }
   function sourcePlan(p,saved){
     if(saved.edit.plan.fps!==24)return null;
-    const record=db.prepare(`SELECT t.content,f.report FROM beat_film f JOIN beat_take t ON t.id=f.take
+    const record=db.prepare(`SELECT t.content,f.report,l.stage FROM beat_film f JOIN beat_take t ON t.id=f.take
+      LEFT JOIN beat_location l ON l.take=t.id
       WHERE t.project_id=? AND f.version_id=?`).get(p,saved.sources.main.id);
     if(!record)return motionFrames(db,p,saved.sources.main.id)??streetFrames(db,p,saved.sources.main.id);
-    const plan=filmPlan(JSON.parse(record.content));
+    const plan=filmPlan(JSON.parse(record.content),record.stage&&{set:JSON.parse(record.stage)});
     if(filmStamp(plan)!==JSON.parse(record.report).stamp)return null;
     return plan.shots.map(s=>s.start);
   }

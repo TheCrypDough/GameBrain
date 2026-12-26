@@ -5,11 +5,15 @@ import {publicScene,sceneFields,storyChecks} from './scene.mjs';
 const lab=document.querySelector('[data-lab]');
 const initial=JSON.parse(lab.dataset.lab),form=lab.querySelector('[data-scene-form]');
 const theater=lab.querySelector('[data-theater]');
+// The camera form can be used while the optional 3D modules are loading.
+const staging=lab.querySelector('[data-stage-form]');
+if(staging)setupCamera(staging);
+const makeSet=initial?.set?(await import('../rooms/story-stage.mjs')).stageWalk:null;
 let preview;
 function show(scene){
   theater.hidden=false;
   lab.querySelector('[data-empty]').hidden=true;
-  preview??=player(theater);
+  preview??=player(theater,makeSet);
   preview.setup(scene);
 }
 if(initial&&!theater.hidden)show(initial);
@@ -38,11 +42,53 @@ if(form){
       [key,Array.isArray(type)?Number(data.get(key)):data.get(key).trim()]));
     const checks=storyChecks(scene);
     if(checks.blocks.length){notice.textContent=checks.blocks.join(' ');return}
-    show(publicScene(scene));
+    show(publicScene(scene,initial?.set?{set:initial.set}:null));
     notice.textContent='Rehearsing unsaved changes. '+checks.warnings.join(' ');
     theater.scrollIntoView({block:'start'});
   };
   tryChanges.disabled=false;
 }
 
+function setupCamera(form){
+  const {source,control,left,right}=form.elements;
+  const status=form.querySelector('[role=status]');
+  const submit=form.querySelector('button');
+  function marks(reset){
+    const count=Number(source.selectedOptions[0].dataset.marks);
+    for(const field of [control,left,right])for(const option of field.options)
+      option.disabled=Number(option.value)>count;
+    if(reset||[control,left,right].some(field=>Number(field.value)>count)){
+      const handoff=count>=4?3:2;
+      control.value=String(handoff);
+      left.value=String(handoff+1);
+      right.value=String(handoff-1);
+    }
+  }
+  source.addEventListener('change',()=>marks(true));
+  marks(false);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(submit.disabled)return;
+    if(new Set([control.value,left.value,right.value]).size!==3){
+      status.textContent='Choose three different marks for control and the two outcomes.';
+      return;
+    }
+    const body=new URLSearchParams(new FormData(form));
+    const fields=[...form.elements];
+    for(const field of fields)field.disabled=true;
+    status.textContent='Checking camera and walking routes…';
+    try{
+      const result=await fetch(form.action,{method:'POST',body,headers:{Accept:'application/json'},redirect:'error'});
+      const data=await result.json();
+      if(!result.ok){
+        status.textContent=(data.error||'Open the latest take before continuing.')+' Your marks are still here.';
+        return;
+      }
+      location.assign(new URL('../'+data.id,form.action));
+    }catch{status.textContent='Could not confirm the take. Check saved scenes before trying again.'}
+    finally{for(const field of fields)field.disabled=false}
+  });
+  submit.disabled=false;
+  submit.hidden=false;
+}
 filmControls(lab,'The film was not confirmed. Reopen this take to check its approval, or try again when the renderer is free.');

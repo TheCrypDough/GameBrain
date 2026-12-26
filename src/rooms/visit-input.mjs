@@ -48,11 +48,12 @@ export function movement($,state,actions){
   }
   const moveKeys=['w','a','s','d','arrowright','arrowleft','arrowup','arrowdown','q','e'];
   window.addEventListener('keydown',e=>{
-    if(e.altKey||e.ctrlKey||e.metaKey||$('notes').open||e.target.closest?.('select,input'))return;
+    if(e.altKey||e.ctrlKey||e.metaKey||$('notes')?.open||e.target.closest?.('select,input,textarea,[contenteditable]'))return;
+    if(actions.within&&(!state.walking||!actions.within.contains(e.target)))return;
     const key=e.key.toLowerCase();
-    if(!e.repeat&&key==='r')reset();
-    if(!e.repeat&&key==='f')switchMode();
-    if(e.code==='Space'&&!e.target.closest?.('button')){
+    if(!e.repeat&&key==='r')reset?.();
+    if(!e.repeat&&key==='f')switchMode?.();
+    if(toggle&&e.code==='Space'&&!e.target.closest?.('button')){
       e.preventDefault();
       if(!e.repeat)toggle();
     }
@@ -61,6 +62,11 @@ export function movement($,state,actions){
     }
   });
   window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+  actions.within?.addEventListener('focusout',e=>{
+    // A press on the thumb pad blurs the canvas after pointer capture.
+    // End held keys without cancelling the new drag.
+    if(!e.relatedTarget?.nodeType||!actions.within.contains(e.relatedTarget))keys.clear();
+  });
   window.addEventListener('blur',release);
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden){release();pause();}

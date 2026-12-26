@@ -3,6 +3,7 @@ import {statSync} from 'node:fs';
 import {isAbsolute,join} from 'node:path';
 import {StudioError} from '../studio-fields.mjs';
 import {filmScore,filmStamp} from '../story-lab/film.mjs';
+import {setModules} from '../story-lab/location.mjs';
 import {encode} from './encode.mjs';
 import {printLabels,printMotion} from '../motion/printer.mjs';
 import {acceptPlan} from '../scout/delivery.mjs';
@@ -20,6 +21,7 @@ const files=new Map([
   ['/frame.mjs',new URL('../story-lab/film-frame.mjs',import.meta.url)],
   ['/coast.mjs',new URL('../story-lab/coast.mjs',import.meta.url)],
   ['/room.mjs',new URL('../story-lab/room.mjs',import.meta.url)],
+  ...setModules.map(name=>['/'+name+'.mjs',new URL('../rooms/'+name+'.mjs',import.meta.url)]),
   ['/vendor/three.module.js',three],
   ['/vendor/three.core.js',new URL('three.core.js',three)]
 ]);
@@ -139,7 +141,7 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       const {frames,fps,branch}=plan;
       if(!Number.isInteger(frames)||frames<1||frames>2160||fps!==24)throw new StudioError('Check the film timing.');
       current={key,done:0,total:frames};
-      const start=performance.now(),budget=60000+frames*(walk||blocks||market||scout||splat?850:180);
+      const start=performance.now(),budget=60000+frames*(walk||blocks||market||scout||splat||plan.set?850:180);
       let work,output,runtime;
       try{
         check();
