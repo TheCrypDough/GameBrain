@@ -28,7 +28,7 @@ export async function openLocalStudio(port,{platform=process.platform,env=proces
   launch=launchBrowser,warn=console.warn}={}){
   if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Check the Studio port.');
   const url='http://127.0.0.1:'+port+'/studio';
-  const options={windowsHide:true,shell:false,stdio:'ignore',
+  const options={windowsHide:true,shell:false,stdio:'ignore',detached:platform==='linux',
     env:Object.fromEntries(Object.entries(env).filter(([key])=>desktop.test(key)))};
   try{
     if(platform==='win32'){

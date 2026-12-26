@@ -36,6 +36,8 @@ test('only the bound local address goes to the desktop opener, including on Wind
     assert.equal(args.at(-1),url);
     assert.equal(options.windowsHide,true);
     assert.equal(options.shell,false);
+    assert.equal(options.detached,platform==='linux');
+    assert.equal(options.stdio,'ignore');
     assert.doesNotMatch(JSON.stringify(options),/secret|untrusted/);
     if(platform==='win32'){
       assert.equal(command,'C:\\Windows\\System32\\rundll32.exe');
@@ -86,6 +88,9 @@ test('Linux hands the actual bound port to xdg-open without inheriting a Studio 
   const program=`#!/bin/sh
 set -eu
 test "$#" -eq 1
+read -r pid name state ppid group session rest < /proc/self/stat
+test "$pid" = "$group"
+test "$pid" = "$session"
 test -z "\${GAMEBRAIN_STUDIO_KEY:-}"
 test -z "\${BROWSER:-}"
 printf '%s' "$1" > "$HOME/reached"
