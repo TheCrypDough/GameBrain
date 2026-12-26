@@ -2553,11 +2553,13 @@ test('one idea leads to a creator choice, a crew rehearsal and a private playabl
 test('one idea keeps the opening discussion and playable-film handoffs in one private project', { timeout: 900_000 }, async t => {
   const packets = [], recovery = {};
   const model = process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const responses = ['Keep the sound of the bell.', 'Let me press twice.', 'Cut to darkness before the doors open.',
+    'Ask when people expect a reveal.', 'Test it with a single light.', 'Hold the first shot for one more beat.'];
   const fixture = {
     provider: 'ollama', model: 'idea-room', async installedDigest() { return 'a'.repeat(64); },
     async complete({ messages }) {
       const packet = JSON.parse(messages[1].content);
-      let content = 'Leave the doors closed for one beat. Check when someone reaches for the bell.';
+      let content = responses[packets.length % responses.length];
       if (packet.crew) content = JSON.stringify(Object.fromEntries(packet.crew.map(({ id }) => [id, 'Plan a cue for ' + id])));
       if (packet.assignments) {
         const gameplay = packet.assignments.find(a => a.roleId === 'gameplay-designer');
@@ -2665,20 +2667,53 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
     assert.ok(leads.form.includes('Question for ' + seat.specialist.replaceAll('&', '&amp;')) && leads.form.includes(seat.id), seat.specialist);
   }
   assert.ok(packets.slice(0, -1).every(p => p.sourcePost.text === brief && p.missionGoal.includes(ask.emphasis)));
+  const directionNote = 'A private timing pencil mark.\nWait two beats before showing the doors.';
   const choose = { intent: 'choose', briefId: requestId, direction: 'interactive', title: 'Between floors',
-    creator: 'Studio', description: 'A project in development.' };
+    creator: 'Studio', description: 'A project in development.', directionNote };
   if (screen) {
     await screen.locator('[data-meeting] h3').waitFor();
     assert.equal(await screen.locator('[data-history]').evaluate(el => el.open), true);
     assert.equal(await screen.getByLabel('Project title').inputValue(), choose.title);
     assert.equal(await screen.getByLabel('Project title').evaluate(el => el === document.activeElement), true);
     assert.equal(await screen.locator('input[value=interactive]').isChecked(), true);
+    const compare = screen.locator('[data-perspectives]');
+    await compare.locator('summary').tap();
+    const voices = compare.locator('select');
+    const heard = compare.locator('[data-opinion]');
+    assert.equal(await voices.nth(0).locator('option').count(), 6);
+    assert.deepEqual(await heard.allTextContents(), openingTasks.slice(0,2).map(item => item.answer));
+    await voices.nth(1).selectOption({label:openingTasks[2].specialist});
+    assert.equal(await heard.nth(1).textContent(), openingTasks[2].answer);
+    assert.equal(await voices.nth(0).locator('option:disabled').textContent(), openingTasks[2].specialist);
+    const carry = screen.locator('[name=directionNote]');
+    await carry.fill('Something to keep.');
+    await compare.getByRole('button', {name:'Keep this thought'}).last().tap();
+    assert.equal(await carry.inputValue(), 'Something to keep.\n' + openingTasks[2].answer);
+    assert.equal(await carry.evaluate(el => el === document.activeElement), true);
+    const firstCopy = await carry.inputValue();
+    await compare.getByRole('button', {name:'Keep this thought'}).last().tap();
+    assert.equal(await carry.inputValue(), firstCopy);
+    assert.equal(await screen.locator('[data-note-length]').textContent(), firstCopy.length + ' / 600');
+    await carry.fill('z'.repeat(596));
+    await compare.getByRole('button', {name:'Keep this thought'}).first().tap();
+    assert.equal(await carry.inputValue(), 'z'.repeat(596));
+    await compare.getByText(/Shorten/).waitFor();
+    await screen.locator('[data-meeting] details > summary').first().tap();
+    await carry.fill('');
+    await screen.getByRole('button', {name:'Keep this direction'}).first().tap();
+    assert.equal(await carry.inputValue(), JSON.parse(openingTasks.at(-1).lead_proposal).options[0].goal);
+    await carry.fill(directionNote);
+    assert.equal(store.missions.list(project).length, 1);
     assert.equal(await screen.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await screen.getByRole('button', { name: 'Set project direction' }).tap();
     await screen.getByText('Create a choice', { exact: true }).waitFor();
   }
   assert.equal(await post(room, choose), room);
   assert.equal(await post('/studio/idea/explore', { requestId, brief }), room);
+  assert.equal(await post(room, { ...choose, directionNote: directionNote.replace('\n','\r\n') }), room);
+  assert.equal((await send(room, { ...choose, directionNote:'Different direction' })).status, 409);
+  assert.equal(store.ideaDirectionNote(project, idea().plan_id), directionNote);
+  assert.ok(!JSON.stringify(store.project(project)).includes('pencil mark'));
   assert.equal(store.project(project).media, 'film');
   assert.equal((await send(room, ask)).status, 409);
   assert.equal((await send(room, { ...choose, direction: 'game' })).status, 409);
@@ -2691,6 +2726,9 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
   if (screen) {
     await screen.locator('[data-invite] > summary').tap();
     const field = screen.locator('textarea[name=emphasis]');
+    assert.equal(await field.inputValue(), '');
+    await screen.getByRole('button', {name:'Use in team note'}).tap();
+    assert.equal(await field.inputValue(), directionNote);
     await field.fill(note);
     await screen.locator('.idea-earlier > summary').tap();
     await screen.locator('.idea-earlier [data-meeting] > details > summary').first().tap();
@@ -2704,6 +2742,7 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
   assert.equal(await post(room, { ...plan, emphasis: emphasis.replaceAll('\n', '\r\n') }), room);
   const second = idea().plan_mission;
   const tasks = await run(second);
+  assert.ok(!JSON.stringify(packets).includes('pencil mark'));
   assert.equal((await send(base + '/team-discussion?panel=interactive&meeting=' + intro)).status, 409);
   assert.equal((await send(base + '/team-discussion?panel=leads&meeting=' + second)).status, 409);
   assert.match((await (await send(base + '/team-discussion?panel=leads&meeting=' + intro)).json()).result, /Original recommendation/u);
@@ -2725,6 +2764,7 @@ test('one idea keeps the opening discussion and playable-film handoffs in one pr
   const expected = idea();
   recovery.verify = saved => {
     assert.deepEqual(saved.studioIdea(project), expected);
+    assert.equal(saved.ideaDirectionNote(project, expected.plan_id), directionNote);
     assert.equal(saved.missions.details(project, intro).tasks.at(-1).lead_proposal, openingTasks.at(-1).lead_proposal);
     assert.equal(saved.missions.details(project, second).tasks.at(-1).lead_proposal, tasks.at(-1).lead_proposal);
   };

@@ -567,6 +567,56 @@ test('one idea retains its private revision on upgrade and adds a standalone cut
   } finally { check.close(); }
 });
 
+test('an open idea from schema 159 can keep a private direction through a restart', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'gamebrain-direction-'));
+  t.after(() => rm(root, { recursive:true, force:true, maxRetries:3 }));
+  const file = join(root, 'studio.sqlite'), briefId = randomUUID();
+  const first = openStudio(file);
+  let project;
+  try { project = first.exploreIdea({requestId:briefId, brief:'The station has moved.'}); }
+  finally { first.close(); }
+  const old = new DatabaseSync(file);
+  try { old.exec('DROP TABLE idea_direction_note; PRAGMA user_version = 159;'); }
+  finally { old.close(); }
+  const migrated = openStudio(file);
+  const directionNote = 'Leave one ticket in the machine.';
+  try {
+    assert.equal(migrated.studioIdea(project).body, 'The station has moved.');
+    migrated.chooseIdea(project,{direction:'game', briefId, title:'Ticket', creator:'Studio', description:'One stop.', directionNote});
+  } finally { migrated.close(); }
+  const restored = openStudio(file);
+  try {
+    assert.equal(restored.ideaDirectionNote(project,restored.studioIdea(project).plan_id), directionNote);
+  } finally { restored.close(); }
+  const check = new DatabaseSync(file, { readOnly:true });
+  try {
+    assert.deepEqual(check.prepare('PRAGMA foreign_key_check').all(), []);
+    assert.equal(check.prepare('PRAGMA user_version').get().user_version, studioSchemaVersion);
+  } finally { check.close(); }
+});
+
+test('a direction note belongs only to the chosen crew and stays private until deliberately copied', async t => {
+  const { store, post, send, page } = await studio(t, { offline: true });
+  const briefId = randomUUID();
+  const path = await post('/studio/idea/explore', { requestId: briefId, brief:'A vanishing street.' });
+  const project = path.split('/')[3];
+  const choose = { intent:'choose', briefId, direction:'film', title:'Still here', creator:'Studio', description:'A mystery.' };
+  for (const bad of ['a'.repeat(601), 'text\0control']) {
+    assert.equal((await send(path, { ...choose, directionNote:bad })).status, 400);
+    assert.equal(store.studioIdea(project).direction, null);
+  }
+  const directionNote = 'Private cut <b>fade</b> & hide the reveal.';
+  await post(path, { ...choose, directionNote });
+  const privateIdea = await page(path);
+  assert.match(privateIdea, /Private cut &lt;b&gt;fade&lt;\/b&gt;/);
+  assert.doesNotMatch(privateIdea, /Use in team note|<b>fade/);
+  const second = await post(path, { intent:'pair', briefId, direction:'interactive' });
+  assert.doesNotMatch(await page(second), /Private cut/);
+  assert.equal(store.ideaDirectionNote(project, store.studioIdea(project,'interactive').plan_id), '');
+  assert.equal(store.ideaDirectionNote(randomUUID(), store.studioIdea(project).plan_id), '');
+  assert.equal(store.missions.list(project).length, 0);
+});
+
 test('a creator choice works offline, stays in one project and cannot replace another draft', async t => {
   const { store, post, page, send } = await studio(t, { offline: true });
   const briefId = randomUUID(), brief = 'A key turns in the empty house.';

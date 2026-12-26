@@ -7,7 +7,7 @@ import { canvasQuestionLink, e, layout, projectPath } from './studio-pages.mjs';
 
 const opening = {
   question: 'The format is open. From your specialty, pick one moment in my brief. Show me what changes if someone watches it, plays it or takes control during a film. Teach me one tradeoff and a quick way to test it. Use three short sentences. You have only the written idea.',
-  focus: 'Compare two different first experiments for this moment. Name the format in each title and explain what the audience sees or does. Use one small planning task per experiment. Explain what the choice costs and how the creator can try it.',
+  focus: 'Compare two first experiments. Name the format in each title. Show what the audience sees or does. Give each one small planning task. Explain which two leads shaped your recommendation and how to test their tradeoff. Never invent disagreement.',
   team: [
     ['creative-director', 'Find the moment worth keeping in every version.'],
     ['game-systems-lead', 'Suggest a move that could change the outcome.'],
@@ -197,7 +197,7 @@ export function meetingReport(idea, mission, dispatch, refresh, options) {
     : `${handoff}<p role="status">${e(status)}${work ? `<small>${e(work[1])}</small>` : ''}</p>`}
     <details data-history><summary>Discussion · ${replies.length} of ${mission.tasks.length - 1} replies</summary>
       <p class="prose"><strong>You</strong> · ${e(mission.goal)}</p>
-      ${replies.map(task => `<p class="prose"><strong>${e(task.specialist)}</strong>${confirmedService(task,e)} · ${e(task.answer)}</p>`).join('')}
+      ${replies.map(task => `<p class="prose"><strong>${e(task.specialist)}</strong>${confirmedService(task,e)} · <span data-voice="${e(task.specialist)}">${e(task.answer)}</span></p>`).join('')}
     </details>
     ${controls(base, idea, mission, action)}
     <div class="row"><a data-mission class="${draft ? 'action' : ''}" href="${path}">${draft ? 'Review and approve' : 'Full mission'}</a>
@@ -217,6 +217,9 @@ function choiceForm(base, idea, project) {
           <input type="radio" required name="direction" value="${key}"><span><strong>${name}</strong>${prompt}</span></label>`).join('')}
       </fieldset>
       <label>Project title<input name="title" required maxlength="120" placeholder="Last train"></label>
+      <label><span>My direction <small>Optional · Private</small><small data-note-length aria-hidden="true"></small></span>
+        <textarea name="directionNote" maxlength="600" rows="2" placeholder="What should survive the first cut?"></textarea></label>
+      <small>Save a thought for this version. You decide later what to share with the team.</small>
       <details><summary>Credit and listing text · ${e(project.creator)}</summary>
         <label>Creator name<input name="creator" required maxlength="100" value="${e(project.creator)}"></label>
         <label>Description<textarea name="description" maxlength="1600" required rows="2">${e(project.description)}</textarea></label>
@@ -382,7 +385,9 @@ export function ideaRoom(project, idea, options) {
   };
   const current = idea.direction ? plan : intro;
   const chosen = options.plans.length > 0;
-  const discussion = `<section id="idea-discussion"><h2>${!idea.direction ? 'Ask the leads' : chosen ? 'Team discussion' : 'Plan the first moment'}</h2>
+  const discussion = `<section id="idea-discussion"><h2>${!idea.direction ? current ? 'From the leads' : 'Ask the leads' : chosen ? 'Team discussion' : 'Plan the first moment'}</h2>
+    ${options.directionNote ? `<aside class="idea-note"><strong>My direction · Private</strong>
+      <p class="prose" data-kept>${e(options.directionNote)}</p></aside>` : ''}
     ${idea.direction && intro ? `<details class="idea-earlier"><summary>From the first discussion</summary>${report(intro)}</details>` : ''}
     ${!current && options.configured && options.permitted ? borrow(options.other, idea) : ''}
     ${current ? report(current) : invite(base, idea, options)}

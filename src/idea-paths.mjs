@@ -1,3 +1,30 @@
+import { StudioError } from './studio-fields.mjs';
+
+// Keep the creator's note apart from the brief. Project context, public
+// listing copy and the other film crew all read the original idea.
+export const directionNoteSchema = `
+  CREATE TABLE IF NOT EXISTS idea_direction_note (
+    plan_id TEXT PRIMARY KEY REFERENCES studio_idea(plan_id),
+    body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 600)
+  ) STRICT;
+  PRAGMA user_version = 160;
+`;
+
+export function directionNote(raw = '') {
+  if (typeof raw !== 'string' || !raw.isWellFormed() || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(raw)) {
+    throw new StudioError('Use plain text for your direction note.');
+  }
+  const text = raw.replace(/\r\n?/gu, '\n').trim();
+  if (text.length > 600) throw new StudioError('Keep your direction note to 600 characters.');
+  return text;
+}
+
+export function ideaDirectionNote(db, projectId, planId) {
+  return db.prepare(`SELECT n.body FROM idea_direction_note n
+    JOIN studio_idea i ON i.plan_id = n.plan_id WHERE i.project_id = ? AND n.plan_id = ?`)
+    .get(projectId, planId)?.body ?? '';
+}
+
 // Both versions are private work in the same film project. The original
 // request and mission stay put, even when two tabs are planning at once.
 export const pairedIdeaSchema = `
