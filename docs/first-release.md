@@ -4667,6 +4667,19 @@ Choose **Film only** in an approved chapter. If you already started writing, the
 
 Schema 162 stores the reference and three frame counts separately. The board never receives the manuscript automatically. The text you write as directions does become board content. The [chapter film checks](../test/chapter-film.test.mjs) cover selection, timing, privacy and migration. The [recovery test](../test/studio-recovery.test.mjs) opens a restored board.
 
+### Screen a chapter rehearsal
+
+On the first version of a chapter storyboard, open **Shot timing** and choose **Make a rehearsal MP4**. This is a silent animatic. You can check the rhythm with written cards before shooting or generating any footage.
+
+1. Keep the name and picture direction on a card or replace it with a PNG or JPEG pinned to the project. You can use the same picture twice. Pictures fit without cropping. Each must be a still of at most 4 MiB, 16 megapixels and 8,192 pixels per side.
+2. Choose **Make rehearsal MP4** and keep the page open. Studio uses local Chromium, FFmpeg and ffprobe. The 24 fps movie is 1280 × 720 or 720 × 1280. Sound cues, intent and chapter text stay out unless you put them on a card or picture. Download the MP4 or the separate **Picture directions** VTT. The latter includes directions even for shots with stills.
+3. Select a frame button to check a cut. Change a picture for another pass. **All rehearsals** opens earlier versions. The same choices on this board reuse the saved movie.
+4. Choose **Place shots on storyboard** and then **Create rough cut**. This creates board v2 with three trims of the same recording. The editor rounds each cut point once, using elapsed time from the start. For example, five frames per shot gives boundaries at 0, 208, 417 and 625 milliseconds. Keep the rehearsal and the source pictures pinned.
+
+If you already edited the board or any shot lasts less than 0.1 s, open **Edit recording** to work on the film as one clip. A changed chapter approval prevents new renders and placement from the old board. Saved versions remain available. Keep the database and managed Library together when [backing up](../test/studio-recovery.test.mjs).
+
+Schema 163 adds the picture choices, render receipt and optional board placement. The [rehearsal checks](../test/chapter-reel.test.mjs) cover upgrades, retries, stale approvals and a stopped, relocated restore. Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1` to run the browser, decoding and restore checks.
+
 ### Ask the film crew
 
 For a linear sequence, choose **Film only**, select portrait or landscape and open **Ask the film crew**. Give one direction. Try “Stay on her face until the bell stops.” If you know the end, type the exact picture under **Keep my last picture**. This reserves shot three for your words.

@@ -41,6 +41,35 @@
 .ms :is(#takes,.ms-adapt) { padding-bottom:1rem; margin-bottom:1rem; border-bottom:1px solid var(--rule) }
 .ms #takes a { display:block }
 .ms #film-boards a { display:block }
+.ms-reel-page { width:min(100%,66rem); margin-inline:auto }
+.ms-reel-page [hidden] { display:none }
+.ms-reel-page nav { justify-content:space-between; margin-bottom:1rem }
+.ms-reel-page [data-film-output] { max-width:46rem; margin:1.5rem auto; padding-block:1rem; scroll-margin-top:1rem }
+.ms-reel-page video { display:block; width:100%; max-height:55vh; margin-bottom:.75rem; background:#000 }
+.ms-reel-page .ms-cuts { display:flex; flex-wrap:wrap; gap:.5rem; margin:.6rem 0 }
+.ms-reel-page .ms-cuts button { flex:1 0 5rem; padding:.55rem .3rem; font:.9rem var(--mono) }
+.ms-reel-page .ms-cuts [aria-pressed=true] { background:var(--source); color:#10211b }
+.ms-reel-page [data-quote] { color:var(--ink); font:1.16rem/1.5 Georgia,serif }
+.ms-reel-page [data-print-film] { border-top:1px solid var(--rule); padding:1.3rem 0; margin:1.5rem 0 }
+.ms-reel-page [data-film-output] form { margin:1rem 0 }
+.ms-reel-page [data-film-progress] { margin-block:1rem }
+.ms-reel-page progress { width:100%; accent-color:var(--source) }
+.ms-reel-page .ms-reel-shots { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr)); gap:1rem; margin:1rem 0 }
+.ms-reel-shots fieldset { border:1px solid var(--rule); padding:.85rem; margin:0 }
+.ms-reel-shots legend { font:.9rem var(--mono); color:var(--source); padding-inline:.35rem }
+.ms-reel-shots select { width:100%; text-overflow:ellipsis; margin-top:.45rem }
+.ms-reel-still { background:#101b21; color:#f9f4e9; display:grid; place-items:center; aspect-ratio:16/9; overflow:auto }
+.ms-reel-page[data-shape=portrait] .ms-reel-still { aspect-ratio:9/16; max-height:46vh; margin:auto }
+.ms-reel-page [data-film-output] video { aspect-ratio:16/9 }
+.ms-reel-page[data-shape=portrait] [data-film-output] video { aspect-ratio:9/16 }
+.art-reference.ms-board-art { height:240px }
+@media (max-width:620px) {
+  .ms-reel-page[data-shape=portrait] .ms-reel-still { aspect-ratio:auto; min-height:9rem; max-height:13rem; width:100% }
+  .ms-reel-page[data-shape=portrait] .ms-reel-still img { height:13rem }
+}
+.ms-reel-still blockquote { margin:0; padding:1rem; font:1.1rem/1.5 Georgia,serif }
+.ms-reel-still img { object-fit:contain; width:100%; height:100%; min-height:0 }
+.ms-reel-page a[aria-current] { color:var(--source) }
 .ms .ms-format { display:flex; flex-wrap:wrap; align-items:stretch; margin:.85rem 0 1rem; gap:.25rem; padding:.25rem;
   max-width:max-content; background:var(--panel); border:1px solid var(--rule); border-radius:10px }
 .ms .ms-format :is(a,span) { display:block; text-align:center; align-content:center; min-height:44px; padding:.45rem .85rem;

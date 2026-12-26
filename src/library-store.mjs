@@ -505,6 +505,13 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveChapterReel(projectId,title,file){
+      if(!db.isTransaction)throw new Error('Record the private reel with its storyboard.');
+      const pin=saveVersion(null,{title:title+' · Rehearsal',label:'Chapter board · v1',tool:'GameBrain · Local film render',
+        rights:'Private silent rehearsal. Check text and image rights before sharing.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveStoryFilm(projectId,title,version,file){
       if(!db.isTransaction)throw new Error('Record the film and its approval together.');
       if(file.kind!=='video'||file.preview!=='video/mp4')throw new StudioError('Check the private scene render.',409);

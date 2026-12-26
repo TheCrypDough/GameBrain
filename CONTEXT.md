@@ -612,6 +612,10 @@ Private chapters in a Studio project. Each chapter has an ordered history of dra
 
 A private, linear film proposal from one approved passage. The author specifies a sequence intent and three ordered shots. Each has its own picture, optional sound or transition cue and whole-frame duration at 24 fps. The passage reference and clock belong to the original board. A later edit can change shot order, footage or length without moving that clock. Changing chapter approval marks the earlier link as historical. The board carries only the author's directions. No playable choice, Director exchange or release decision is implied.
 
+### Chapter rehearsal
+
+A silent movie of the original three-shot board. Each shot holds a written card or a specific project picture for its full frame count. Trying different pictures creates an alternative in the private Library. The author may place one rehearsal onto the untouched board as three clips, leaving the original intact. Editing a rough cut, recording sound and sharing a film remain separate decisions.
+
 ### Scene crew
 
 An optional planning mission for one occurrence of an approved passage. Six named specialists pass a scene proposal along in order. The author sees the assigned models, chooses whether to ask them and can try their words in empty fields. A pair of outcomes supplied by the author travels separately from the crew’s suggestions. Each is the state that the corresponding choice leaves behind, even when a viewer skips the opening. An approval to adapt, a request to the crew, a proposed take and a decision to film it are distinct events.

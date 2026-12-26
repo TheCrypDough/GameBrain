@@ -11,7 +11,7 @@ const origin='https://studio.invalid';
 const files=new Map(motionModules.map(file=>['/motion/'+file,new URL(file,import.meta.url)]));
 files.set('/edits/lettering.mjs',new URL('../edits/lettering.mjs',import.meta.url));
 
-async function typeStage(browser,layout,art=new Map()){
+export async function typeStage(browser,layout,art=new Map()){
   const {width,height}=layout;
   const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,offline:true,serviceWorkers:'block'});
   await page.route('**/*',async route=>{

@@ -44,7 +44,12 @@ export function filmControls(lab,retry){
         const reply=await result;
         if(!reply.ok||!reply.redirected||new URL(reply.url).pathname!==base)throw Error('Not saved');
         working=false;
-        history.replaceState(null,'',base+'#film');
+        const resultUrl=new URL(reply.url);
+        if(resultUrl.search&&resultUrl.search!==location.search){
+          location.replace(base+resultUrl.search+'#film');
+          return;
+        }
+        history.replaceState(null,'',base+resultUrl.search+'#film');
         location.reload();
       }catch{
         finish();
