@@ -1,0 +1,370 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID as uuid} from 'node:crypto';
+import {once} from 'node:events';
+import {mkdir,mkdtemp,realpath,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {openStudio} from '../src/studio-store.mjs';
+import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {createLocalTextRunner} from '../src/local-text-runner.mjs';
+import {createMissionWorker} from '../src/mission-worker.mjs';
+import {createProductionRunner} from '../src/production-runner.mjs';
+import {createOllamaBackend} from '../src/ollama-runner.mjs';
+import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
+import {borrowedHour} from '../src/story-lab/borrowed-hour.mjs';
+import {trace} from '../src/story-lab/rehearsal.mjs';
+
+const secret='NEVER SENT';
+const passage='Mara sees two boats. Winding the tide clock will bring her father home on the missing ferry. A school boat will vanish in its place. Walking away leaves the ferry lost, but saves the children.';
+const direction='Keep both costs visible before the choice. Preserve Mara and the two boats.';
+const outcomes={leftValue:'The ferry brings her father home. The school boat vanishes.',
+  rightValue:'The school boat arrives safely. Her father’s ferry stays lost.'};
+const values={...borrowedHour,reason:'Mara leaves her father at sea to let the children return.',
+  check:'If you missed the first ferry, could you tell why the other boat disappeared?'};
+const model=process.env.GAMEBRAIN_TEST_ADAPT_OPENBOT;
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+
+async function setup(t,{live=false,invalid=false}={}){
+  const root=await realpath(await mkdtemp(join(tmpdir(),'gb-passage-')));
+  const source=join(root,'studio');
+  await mkdir(source);
+  const store=openStudio(join(source,'studio.sqlite'));
+  const {manuscript:book,missions}=store;
+  const requests=[];
+  const local=live?createOllamaBackend({model}):{provider:'ollama',model:'crew',async installedDigest(){return 'e'.repeat(64)},
+    async complete({format}){
+      const fields=Object.fromEntries(format.required.map(k=>[k,values[k]]));
+      if(invalid&&fields.left)fields.right=fields.left;
+      return {complete:true,message:{role:'assistant',content:JSON.stringify(fields)}};
+    }
+  };
+  const observe={...local,async complete(args){
+    const reply=await local.complete(args);
+    requests.push({packet:JSON.parse(args.messages[1].content),system:args.messages[0].content,reply:reply.message.content});
+    return reply;
+  }};
+  const backend=live?createOpenBotTextBackend({backend:observe,scratchRoot:root,executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE}):observe;
+  const localText=createLocalTextRunner({backend,jobs:store.ollamaJobs});
+  const runner=createProductionRunner({localText,openBot:{async listAgents(){return []}}});
+  const worker=createMissionWorker({missions,runner,interval:0});
+  const key=uuid(),server=createStudioServer({runner,store,accessKey:key,prototypeWorkspace:root}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  let stopped=false;
+  async function stop(){
+    if(stopped)return;
+    server.closeAllConnections();
+    await new Promise(resolve=>server.close(resolve));
+    await worker.stop();
+    await runner.stop();
+    store.close();
+    stopped=true;
+  }
+  t.after(async()=>{
+    await stop();
+    await rm(root,{recursive:true,force:true,maxRetries:3});
+  });
+  const origin='http://127.0.0.1:'+server.address().port;
+  const project=()=>store.createProject({title:secret,media:'content',creator:'Studio',description:secret});
+  const p=project(),other=project(),base='/studio/projects/'+p;
+  const body=secret+'\n\n'+passage+'\n\n'+secret+'\n\n'+passage;
+  const revision=book.save(p,{id:uuid(),title:secret,parent:null,body}).id;
+  const decision=uuid();
+  book.decide(p,{id:decision,revision,action:'approve',prior:null});
+  const start=body.lastIndexOf(passage);
+  const pin={decision,start,end:start+passage.length};
+  const home=base+'/manuscript/'+revision,endpoint=home+'/crew';
+  let cookie='';
+  const send=(path,fields,site=origin)=>fetch(origin+path,{redirect:'manual',
+    headers:{cookie,origin:site,accept:'application/json'},...(fields&&{method:'POST',body:new URLSearchParams(fields)})});
+  assert.equal((await send(endpoint,{})).status,401);
+  cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
+  const json=async(path,fields)=>{
+    const result=await send(path,fields);
+    const data=await result.json();
+    assert.equal(result.status,200,data.error);
+    return data;
+  };
+  const ask={...pin,requestId:uuid(),scopeId:'',mode:'mission',direction,receipt:missions.sceneCrew.roster(p).receipt};
+  const step=async()=>{assert.ok(await worker.tick());await runner.stop()};
+  const action=(review,intent=review.action)=>json(endpoint+'?mission='+review.id,{intent,reviewed:review.reviewed});
+  return {store,book,missions,p,other,requests,origin,key,worker,runner,base,home,endpoint,json,ask,step,action,revision,pin,send,source,stop,root};
+}
+
+test('only the selected occurrence reaches all six crew members and the author keeps the final decision',
+  {timeout:300000},async t=>{
+  const {store,book,missions,p,other,requests,worker,base,home,endpoint,json,ask,step,action,revision,pin,send}=await setup(t,{live:!!model});
+  const details=id=>missions.details(p,id);
+  assert.equal((await send(endpoint,ask,'http://elsewhere.invalid')).status,403);
+  assert.equal((await send(endpoint.replace(p,other),ask)).status,404);
+  assert.equal((await send(endpoint,{...ask,body:'Other text'})).status,400);
+  assert.equal((await send(endpoint,{...ask,receipt:'old'})).status,409);
+  assert.equal(missions.scope(p),undefined);
+  const draft=await json(endpoint,ask);
+  const path=endpoint+'?mission='+draft.id;
+  assert.equal(draft.action,'approve');
+  assert.equal((await json(endpoint,ask)).id,draft.id);
+  assert.equal((await send(endpoint,{...ask,start:ask.start+1})).status,409);
+  assert.equal((await send(path.replace(p,other))).status,404);
+  assert.equal((await send(path,{intent:'approve',reviewed:'stale'})).status,409);
+  assert.equal((await send(path,{intent:'resume',reviewed:draft.reviewed})).status,409);
+  assert.equal(missions.list(p).length,1);
+  const rows=details(draft.id).tasks;
+  assert.equal(rows.length,6);
+  assert.equal(new Set(rows.map(t=>t.specialist)).size,6);
+  assert.ok(rows.every(row=>JSON.parse(row.input).specialistSkill));
+  assert.equal(await worker.tick(),false);
+  assert.equal(requests.length,0);
+  const running=await action(draft);
+  assert.equal(running.action,'pause');
+  const paused=await action(running);
+  assert.equal(paused.action,'resume');
+  assert.equal(await worker.tick(),false);
+  await action(paused);
+  for(let i=0;i<12&&!details(draft.id).complete;i++){
+    await step();
+    const current=details(draft.id);
+    if(current.tasks.some(task=>task.last_error))assert.fail(JSON.stringify(current.tasks.map(r=>[r.specialist,r.last_error])));
+  }
+  assert.ok(details(draft.id).complete);
+  const completed=await json(path);
+  assert.deepEqual(completed.pin,pin);
+  assert.equal(completed.action,null);
+  assert.deepEqual(completed.replies.map(r=>r.name),rows.map(r=>r.specialist));
+  assert.ok(completed.replies.every(r=>r.body));
+  assert.equal(book.takes(p,revision).length,0);
+  assert.equal(store.catalog().length,0);
+  assert.ok(!JSON.stringify(requests).includes(secret));
+  assert.ok(!JSON.stringify(requests).includes(revision));
+  const prior=[];
+  for(const [index,{packet,system,reply}] of requests.entries()){
+    assert.equal(packet.passage,passage);
+    assert.equal(packet.direction,direction);
+    assert.deepEqual(Object.keys(packet).sort(),['direction','handoffs','passage']);
+    assert.ok(system.includes('GameBrain'));
+    assert.equal(packet.handoffs.length,prior.length);
+    for(const [i,{from,...part}] of packet.handoffs.entries()){
+      assert.equal(from,JSON.parse(rows[i].input).specialistWork.roleId);
+      assert.deepEqual(part,prior[i]);
+    }
+    if(requests[index+1]?.packet.handoffs.length===packet.handoffs.length)continue;
+    prior.push(Object.fromEntries(Object.entries(JSON.parse(reply)).map(([k,v])=>[k,v.trim().replace(/\s+/gu,' ')])));
+  }
+  assert.equal(prior.length,6);
+  const {fields,reason,check}=completed.proposal;
+  if(model){
+    assert.ok(details(draft.id).tasks.every(row=>row.model_provider==='OpenBot transport / Ollama'));
+    t.diagnostic(JSON.stringify({fields,reason,check}));
+    assert.match(fields.actor,/Mara/iu);
+    assert.match(fields.left,/\b(?:wind|turn|set)\b.*\bclock\b/iu);
+    assert.match(fields.right,/\b(?:walk|leave|away)\b/iu);
+    assert.match(fields.leftValue,/school (?:boat|ship)/iu);
+    assert.match(fields.rightValue,/\b(?:children|kids|school)\b/iu);
+    assert.doesNotMatch(fields.leftLater,/both (?:boats|ships) (?:vanish|disappear)/iu);
+  }else for(const [key,value] of Object.entries(fields))assert.equal(value,values[key]);
+  const sceneId=uuid();
+  assert.equal((await json(home+'/adapt',{...pin,...fields,id:sceneId})).location,base+'/story-lab/'+sceneId);
+  const take=store.storyLab.open(p,sceneId);
+  assert.equal(take.scene.prose,passage);
+  assert.equal(take.scene.reminder,fields.reminder);
+  assert.equal(take.passage.start,pin.start);
+  assert.equal(take.reviews.length,0);
+  for(const path of ['left','right']){
+    const skip=trace(take.scene,'skip',path);
+    assert.equal(skip.value,fields[path+'Value']);
+    assert.equal(skip.paid,fields[path+'Later']);
+    assert.equal(skip.paid,trace(take.scene,'play',path).paid);
+    if(path===fields.film)assert.equal(skip.paid,trace(take.scene,'film').paid);
+  }
+  assert.equal(book.open(p,revision).accepted.id,pin.decision);
+  assert.equal(book.open(p,revision).history.length,1);
+  assert.ok((await (await send(base+'/missions/'+draft.id)).text()).includes(home+'?crew='+draft.id));
+});
+
+test('fixed author outcomes stay exact in the crew, both choices, Skip and the film', {timeout:300000},async t=>{
+  const {store,missions,p,ask,send,endpoint,json,step,requests,home,pin}=await setup(t,{live:!!model});
+  for(const invalid of [{leftValue:'one'},{leftValue:'same',rightValue:'Same'},{...outcomes,rightValue:'a'.repeat(101)}]){
+    assert.equal((await send(endpoint,{...ask,...invalid})).status,400);
+    assert.equal(missions.scope(p),undefined);
+  }
+  const post={...ask,...outcomes,mode:'yolo'};
+  const draft=await json(endpoint,post);
+  assert.deepEqual(draft.kept,outcomes);
+  assert.equal((await send(endpoint,{...post,leftValue:'Changed at the last moment.'})).status,409);
+  for(let i=0;i<12&&!missions.details(p,draft.id).complete;i++)await step();
+  const done=await json(endpoint+'?mission='+draft.id);
+  assert.ok(done.proposal,JSON.stringify(missions.details(p,draft.id).tasks.map(r=>r.last_error)));
+  assert.ok(!done.replies[0].body.includes(outcomes.leftValue));
+  for(const {packet} of requests){
+    assert.deepEqual(packet.authorOutcomes,outcomes);
+    assert.ok(!packet.handoffs.some(h=>h.leftValue||h.rightValue));
+  }
+  if(model)t.diagnostic(JSON.stringify(done.proposal));
+  const {fields}=done.proposal;
+  const id=uuid();
+  await json(home+'/adapt',{...pin,...fields,id});
+  const scene=store.storyLab.open(p,id).scene;
+  for(const route of ['left','right']){
+    const expected=outcomes[route+'Value'];
+    assert.equal(fields[route+'Value'],expected);
+    assert.equal(trace(scene,'skip',route).value,expected);
+    assert.equal(trace(scene,'play',route).value,expected);
+    if(route===fields.film)assert.equal(trace(scene,'film').value,expected);
+  }
+});
+
+test('a changed chapter decision stops the next crew assignment even if the same revision is reapproved',async t=>{
+  for(const early of [true,false]){
+    const {book,p,missions,endpoint,ask,json,pin,step,requests,worker,send,revision}=await setup(t);
+    const a=await json(endpoint,{...ask,mode:early?'mission':'yolo'});
+    if(!early){
+      assert.equal(a.state,'ready');
+      await step();
+      await step();
+      assert.equal(requests.length,1);
+    }
+    const withdraw=uuid();
+    book.decide(p,{revision,id:withdraw,prior:pin.decision,action:'withdraw'});
+    book.decide(p,{revision,id:uuid(),prior:withdraw,action:'approve'});
+    if(early){
+      assert.equal((await send(endpoint+'?mission='+a.id,{intent:'approve',reviewed:a.reviewed})).status,409);
+      assert.throws(()=>missions.authorize(p,a.id,'mission',a.reviewed),{status:409});
+    }else{
+      await worker.tick();
+      await worker.tick();
+      assert.equal(requests.length,1);
+    }
+    const review=await json(endpoint+'?mission='+a.id);
+    assert.ok(review.stale);
+    assert.ok(!review.proposal);
+    assert.equal((await send(endpoint,{...ask,requestId:uuid()})).status,409);
+  }
+});
+
+test('a stopped and relocated studio retains the exact crew, outcomes and passage without another request',async t=>{
+  const {p,ask,endpoint,json,step,requests,stop,root,source,revision}=await setup(t);
+  const first=await json(endpoint,{...ask,...outcomes,mode:'yolo'});
+  for(let i=0;i<12;i++)await step();
+  const original=await json(endpoint+'?mission='+first.id);
+  assert.ok(original.proposal);
+  await stop();
+  const saved=join(root,'archive'),target=join(root,'other device');
+  await backupStudio(source,saved);
+  await restoreStudioBackup(saved,target);
+  const recovered=openStudio(join(target,'studio.sqlite'));
+  try{
+    const {missions}=recovered;
+    const details=missions.details(p,first.id);
+    const current=missions.sceneCrew.status(p,details,revision);
+    assert.deepEqual(current.kept,outcomes);
+    assert.deepEqual(current.pin,original.pin);
+    assert.deepEqual(current.proposal,original.proposal);
+    assert.deepEqual(current.replies.map(r=>r.body),original.replies.map(r=>r.body));
+    assert.equal(recovered.manuscript.takes(p,revision).length,0);
+    assert.equal(requests.length,6);
+  }finally{recovered.close()}
+});
+
+test('a broken handoff cannot be turned into a playable suggestion',async t=>{
+  const {p,missions,requests,endpoint,ask,step,json}=await setup(t,{invalid:true});
+  const issue=await json(endpoint,{...ask,mode:'yolo'});
+  for(let i=0;i<8;i++)await step();
+  assert.equal(requests.length,5);
+  const current=await json(endpoint+'?mission='+issue.id);
+  assert.equal(current.proposal,undefined);
+  assert.equal(current.replies.filter(r=>r.body).length,3);
+  assert.equal(missions.details(p,issue.id).tasks[3].run_state,'failed');
+});
+
+test('a phone can approve a reading, keep typed lines, undo suggestions and return to the original passage',
+  {skip:!chrome,timeout:50000},async t=>{
+  const {origin,key,p,home,step,missions,store,pin,requests,revision,book}=await setup(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:812},hasTouch:true,isMobile:true});
+  const errors=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  page.setDefaultTimeout(7000);
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await page.goto(origin+home+'#adapt');
+  const el=s=>page.locator(s),btn=name=>page.getByRole('button',{name,exact:true});
+  for(let i=0;i<3;i++)await el('[data-next]').tap();
+  assert.equal(await el('[data-excerpt]').textContent(),passage);
+  await el('[data-crew]>summary').tap();
+  await el('[data-direction]').fill(direction);
+  await el('[data-adapt] [name=title]').fill('My own title');
+  await el('.ms-kept summary').tap();
+  await el('[data-keep-a]').fill(outcomes.leftValue);
+  await el('[data-ask-crew]').tap();
+  assert.equal(missions.list(p).length,0);
+  assert.ok(await el('[data-keep-b]').evaluate(el=>el===document.activeElement));
+  await el('[data-keep-b]').fill(outcomes.rightValue);
+  await el('[data-previous]').tap();
+  assert.equal(await el('[data-direction]').inputValue(),'');
+  assert.equal(await el('[data-keep-a]').inputValue(),'');
+  await el('[data-next]').tap();
+  assert.equal(await el('[data-direction]').inputValue(),direction);
+  assert.equal(await el('[data-keep-b]').inputValue(),outcomes.rightValue);
+  await el('[data-ask-crew]').tap();
+  await btn('Approve the six assignments').waitFor();
+  assert.equal(requests.length,0);
+  const [mission]=missions.list(p);
+  assert.equal(mission.state,'draft');
+  assert.ok((await el('[data-crew-kept]').innerText()).includes(outcomes.rightValue));
+  await el('[data-previous]').tap();
+  assert.ok(await btn('Approve the six assignments').isDisabled());
+  await btn('Return to passage').tap();
+  assert.equal(Number(await el('[data-adapt] [name=start]').inputValue()),pin.start);
+  await btn('Approve the six assignments').tap();
+  await btn('Pause crew').waitFor();
+  for(let i=0;i<12;i++)await step();
+  await btn('Fill empty fields').waitFor();
+  assert.ok((await el('[data-crew-destinations]').innerText()).includes('Ollama · crew'));
+  assert.equal(await el('[data-crew-quote]').textContent(),passage);
+  assert.ok((await el('[data-crew-paths]').innerText()).includes(outcomes.leftValue));
+  assert.ok((await el('[data-crew-paths]').innerText()).includes(outcomes.rightValue));
+  await el('[data-crew-turns] details summary').first().tap();
+  assert.ok((await el('[data-crew-turns]').innerText()).includes(values.want));
+  for(const width of [320,375,1280]){
+    await page.setViewportSize({width,height:812});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await page.setViewportSize({width:320,height:812});
+  await btn('Fill empty fields').tap();
+  await btn('Undo fill').waitFor();
+  assert.equal(await el('[name=title]').inputValue(),'My own title');
+  assert.equal(await el('[name=reminder]').inputValue(),values.reminder);
+  assert.equal(await el('[name=leftLater]').inputValue(),outcomes.leftValue);
+  assert.ok(await el('[name=film][value=right]').isChecked());
+  await btn('Undo fill').tap();
+  assert.equal(await el('[name=title]').inputValue(),'My own title');
+  assert.equal(await el('[name=reminder]').inputValue(),'');
+  assert.equal(await el('[name=film]:checked').count(),0);
+  await btn('Fill empty fields').tap();
+  await btn('Undo fill').waitFor();
+  assert.equal(await el('[name=leftValue]').inputValue(),outcomes.leftValue);
+  await el('[name=reminder]').fill('Look for the other boat.');
+  assert.equal(await btn('Undo fill').count(),0);
+  await btn('Watch and play this scene').tap();
+  await page.waitForURL('**/story-lab/*');
+  const take=store.storyLab.open(p,page.url().split('/').at(-1));
+  assert.equal(take.passage.start,pin.start);
+  assert.equal(take.scene.title,'My own title');
+  assert.equal(take.scene.reminder,'Look for the other boat.');
+  assert.equal(take.scene.rightValue,outcomes.rightValue);
+  for(const path of ['left','right'])assert.equal(trace(take.scene,'skip',path).paid,outcomes[path+'Value']);
+  await page.goto(origin+home+'?crew='+mission.id+'#adapt');
+  await btn('Fill empty fields').waitFor();
+  assert.equal(await el('[name=title]').inputValue(),'');
+  assert.equal(Number(await el('[data-adapt] [name=start]').inputValue()),pin.start);
+  book.decide(p,{revision,id:uuid(),prior:pin.decision,action:'withdraw'});
+  await btn('Fill empty fields').tap();
+  await btn('Fill empty fields').waitFor({state:'hidden'});
+  assert.equal(await el('[name=leftValue]').inputValue(),'');
+  assert.equal(await el('[name=title]').inputValue(),'');
+  assert.match(await el('[data-crew-message]').innerText(),/passage, permissions or evidence changed/iu);
+  assert.deepEqual(errors,[]);
+  assert.equal(requests.length,6);
+});

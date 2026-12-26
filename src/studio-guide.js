@@ -102,6 +102,7 @@
     ['Keep the previous take', 'Save another take. Check the scene against its new source and revise the lines before approving again.', '[data-adapt] button[type=submit]']]);
   else if (find('[data-manuscript] [data-adapt]')) add('From page to play', [
     ['Choose a passage', 'Highlight a moment in the chapter or use the paragraph buttons. Check the excerpt before continuing.', '[data-body]'],
+    ['Invite the crew', 'Give the six specialists one thing to protect. Check who receives your words, then try their suggestions in empty fields. Your book stays intact.', '[data-crew] summary'],
     ['Plant one clue', 'Write just enough for someone who skips the opening. Keep private motives out of the captions.', '[name=clue]'],
     ['Follow both paths', 'Try changing what the player can do later. Choose one outcome for the film, then test both in Story lab.', '[name=film]']]);
   else if (find('[data-manuscript]')) add('Choose the adaptation source', [

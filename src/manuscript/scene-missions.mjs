@@ -1,0 +1,136 @@
+import {createHash} from 'node:crypto';
+import {isDeepStrictEqual} from 'node:util';
+import {StudioError} from '../studio-fields.mjs';
+import {canConsultSpecialists,findSpecialist,specialistConsultant} from '../specialist-roster.mjs';
+import {studioLead} from '../lead-review.mjs';
+import {isSubscription} from '../subscriptions/host.mjs';
+import {contribution,proposal,sceneCrew} from './scene-crew.mjs';
+
+const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const changed=()=>new StudioError('Reopen the approved passage and review the scene crew again.',409);
+const missing=()=>new StudioError('Open the original crew discussion for this passage.',409);
+const goal=({direction,kept})=>'Propose one scene for the film and two choices for the game.'+
+  (direction?'\nMy direction · '+direction:'')+
+  (kept?'\nKeep outcome A · '+kept.leftValue+'\nKeep outcome B · '+kept.rightValue:'')+
+  '\nLeave the chapter and story decisions intact.';
+const crew=sceneCrew.map(seat=>({...seat,role:findSpecialist(seat.id)}));
+const names=crew.map(seat=>seat.role.name);
+
+// This is a fixed Canvas question. Keep the selected occurrence and approval
+// in the local mission, outside the model packet. No new store or queue.
+export function createSceneMissions({db,write,scope,insertScope,mission,create,tasks,insertTask,startReady,
+  reviewWork,questionRequest,repairResult,batchIdPattern,consultations,manuscript}){
+  const recent=db.prepare(`SELECT m.id,m.state,first.input ->> '$.chapterScene.pin.start' AS start
+    FROM mission m JOIN mission_task first ON first.mission_id=m.id AND first.position=1
+    WHERE m.project_id=? AND first.input ->> '$.chapterScene.pin.decision'=? ORDER BY m.rowid DESC LIMIT 8`);
+  function roster(p){
+    const selected=consultations.routing(p).selected;
+    const members=crew.map(({role,job})=>({name:role.name,job,model:selected.get(role.id)}));
+    return {members,receipt:hash([p,members])};
+  }
+  function source(p,request){
+    const passage=manuscript.passage(p,request.pin);
+    if(passage.changed||passage.revision!==request.revision)throw changed();
+    return passage;
+  }
+  function checkRequest(p,request){
+    const {requestId,scopeId,mode,direction,receipt,kept}=request;
+    const line=(value,max)=>typeof value==='string'&&value.length<=max&&value.isWellFormed()&&!/[\p{Cc}]/u.test(value);
+    if(!batchIdPattern.test(requestId??'')||!['yolo','mission'].includes(mode)||!line(direction,240))throw changed();
+    if(kept&&(!isDeepStrictEqual(Object.keys(kept).sort(),['leftValue','rightValue'])||
+      Object.values(kept).some(v=>!line(v,100)||!v.trim())||
+      kept.leftValue.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ')===
+        kept.rightValue.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ')))
+      throw new StudioError('Enter two different outcomes of up to 100 characters each or leave both blank.');
+    const signature=hash(['chapter-scene',p,requestId,scopeId,mode,direction,receipt,request.revision,request.pin,kept]);
+    if(!questionRequest(p,requestId)&&receipt!==roster(p).receipt)throw changed();
+    return signature;
+  }
+  function draft(p,request,initial,validate){
+    return write(()=>{
+      const {requestId,scopeId,mode,direction,kept}=request;
+      const signature=checkRequest(p,request);
+      const old=questionRequest(p,requestId);
+      if(old){
+        if(old.signature!==signature)throw changed();
+        return old.id;
+      }
+      const passage=source(p,request);
+      if(db.prepare('SELECT 1 FROM project_brief WHERE project_id=? AND id=?').get(p,requestId))
+        throw changed();
+      let current=scope(p);
+      if(!current&&initial&&!scopeId){
+        insertScope(p,initial,mode,[specialistConsultant.id,studioLead.id].sort(),['plan']);
+        current=scope(p);
+      }else if(!current||current.id!==scopeId||current.mode!==mode)throw changed();
+      if(!canConsultSpecialists(current))throw new StudioError('Allow Plan for Local specialist conversations in Missions.',409);
+      const id=create(p,{title:'Adapt a passage · Chapter v'+passage.version,goal:goal(request)});
+      for(const [index,{role,job}] of crew.entries()){
+        const input=reviewWork(p,role,current);
+        input.chapterScene={version:1,revision:request.revision,pin:request.pin,direction,...(kept&&{kept})};
+        input.specialistWork.canvasSource={kind:'direct',author:'Selected passage',body:passage.text,excerpt:true};
+        input.canvasQuestion={scopeId:current.id,...(!index&&{requestId,signature,direct:true,recipients:names})};
+        const task={roleId:role.id,specialist:role.name,agentId:specialistConsultant.id,action:'plan',instructions:job};
+        validate(task,input);
+        insertTask(id,index+1,task,input);
+      }
+      if(current.mode==='yolo')startReady(id,current);
+      return id;
+    });
+  }
+
+  // Bind each contribution to its original task. Re-read the approval before
+  // every handoff, even if the exact same passage was approved a second time.
+  function inspect(p,id,ref,count){
+    const passage=source(p,ref);
+    const rows=tasks(id);
+    if(ref.version!==1||mission(p,id).goal!==goal(ref)||rows.length!==crew.length)throw missing();
+    const notes=[];
+    for(const [i,row] of rows.entries()){
+      const input=JSON.parse(row.input);
+      const {role,job}=crew[i];
+      const work=input.specialistWork;
+      if(!isDeepStrictEqual(ref,input.chapterScene)||row.specialist!==role.name||row.position!==i+1||
+        row.agent_id!==specialistConsultant.id||row.action!=='plan'||row.instructions!==job||
+        !input.reviewOnly||work?.roleId!==role.id||work.canvasSource?.body!==passage.text)throw missing();
+      if(i>=count)continue;
+      const data=repairResult(id,row.id,'ollama');
+      if(row.run_state!=='completed'||!data?.scenePart||
+        (isSubscription(input.specialistModel?.provider)&&!row.reply_service))throw missing();
+      const saved=contribution(role.id,data.scenePart,ref.kept);
+      if(row.answer!==saved.answer||!isDeepStrictEqual(data.scenePart,saved.data.scenePart))throw missing();
+      notes.push(saved.data.scenePart);
+    }
+    return notes;
+  }
+  function prepare(p,id,input,position){
+    if(scope(p)?.id!==input.canvasQuestion.scopeId)throw changed();
+    const ref=input.chapterScene;
+    const notes=inspect(p,id,ref,position-1);
+    return {direction:ref.direction,passage:input.specialistWork.canvasSource.body,notes,...(ref.kept&&{kept:ref.kept})};
+  }
+  function status(p,detail,revision){
+    const first=JSON.parse(detail.tasks[0]?.input||'null');
+    const ref=first?.chapterScene;
+    if(!ref||ref.revision!==revision)throw new StudioError('No scene discussion for this chapter.',404);
+    const {id,state}=detail;
+    const out={id,state,pin:ref.pin,direction:ref.direction,kept:ref.kept};
+    const current=scope(p);
+    if(current?.id!==first.canvasQuestion.scopeId||detail.stale)return {...out,stale:true};
+    const replies=detail.tasks.map(row=>({
+      name:row.specialist,job:row.instructions,model:JSON.parse(row.input).specialistModel,
+      state:row.run_state,service:row.reply_service?JSON.parse(row.reply_service):null,
+      local:row.local_model&&row.model_provider+' · '+row.local_model
+    }));
+    const count=replies.findIndex(r=>r.state!=='completed');
+    const n=count<0?replies.length:count;
+    try{
+      const notes=inspect(p,id,ref,n);
+      for(let i=0;i<n;i++)replies[i].body=detail.tasks[i].answer;
+      const action=detail.complete?null:state==='draft'&&current.mode==='mission'?'approve':
+        state==='ready'?'pause':state==='paused'?'resume':null;
+      return {...out,replies,action,reviewed:detail.reviewKey,...(detail.complete&&{proposal:proposal(notes,source(p,ref).text,ref.kept)})};
+    }catch{return {...out,stale:true}}
+  }
+  return {checkRequest,draft,prepare,status,roster,list:(p,decision)=>recent.all(p,decision)};
+}

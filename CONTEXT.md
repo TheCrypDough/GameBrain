@@ -608,6 +608,10 @@ A private game exercise with two persistent boat positions and one server-contro
 
 Private chapters in a Studio project. Each chapter has an ordered history of drafts. The author can approve the latest version as an adaptation source or withdraw an approval. Saving a later draft leaves the approved version in place. A chapter approval concerns private adaptation only. It grants no publication, model or sharing permission.
 
+### Scene crew
+
+An optional planning mission for one occurrence of an approved passage. Six named specialists pass a scene proposal along in order. The author sees the assigned models, chooses whether to ask them and can try their words in empty fields. A pair of outcomes supplied by the author travels separately from the crew’s suggestions. Each is the state that the corresponding choice leaves behind, even when a viewer skips the opening. An approval to adapt, a request to the crew, a proposed take and a decision to film it are distinct events.
+
 ### Reading copy
 
 A private book assembled from one exact draft per selected chapter, in the author’s chosen order. The author previews the text before downloading it for a browser or e-reader. Approval for adaptation is a separate decision. A reading copy contains no working notes outside the selected texts and byline.

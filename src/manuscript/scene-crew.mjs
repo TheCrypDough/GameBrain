@@ -1,0 +1,105 @@
+import {sceneFields,storyChecks} from '../story-lab/scene.mjs';
+import {paperScene} from '../story-lab/sketch.mjs';
+
+export const sceneCrew=Object.freeze([
+  {id:'screenwriter',job:'Find the viewpoint, the immediate want and the two possible outcomes.',
+    aim:'title is under six words. actor is the name of the person facing the choice. want is what they hope to gain before choosing.',
+    fields:['title','actor','want','leftValue','rightValue']},
+  {id:'film-director',job:'Stage an opening and reveal the cost with a visible clue.',
+    aim:'opening shows only what is visible before the decision. clue states the exact exchange in leftValue as a possibility. Use only things in the passage. No shot labels.',
+    fields:['opening','clue']},
+  {id:'dialogue-specialist',job:'Write what the character says, then a line for someone who skips the opening.',
+    aim:'line is a question from the main character before choosing. No speaker label. reminder is a single sentence summarizing the tradeoff for someone who skipped the film. Stay under 12 words in each.',
+    fields:['line','reminder']},
+  {id:'gameplay-designer',job:'Give the player two different actions at this exact moment.',
+    aim:'left names the first possible action mentioned in the passage. right names its alternative. Write each as a short command of two to five words. Buttons contain only actions. Omit all results.',
+    fields:['left','right']},
+  {id:'game-writer',job:'For each action, write an immediate response and a consequence that returns later.',
+    aim:'Write four concrete captions. For leftReply and rightReply show one sensory detail of each action, never repeat a button label. For leftLater and rightLater show the exact leftValue and rightValue respectively. Do not exaggerate or explain the consequences.',
+    fields:['leftReply','leftLater','rightReply','rightLater']},
+  {id:'narrative-continuity-specialist',job:'Recommend one path for the film and give the author a continuity check after Skip.',
+    aim:'film is left for the first action or right for the second. In reason explain the cost of that exact action. In check flag any conflict with the passage or ask one concrete question to verify after Skip. You have not played it.',
+    fields:['film','reason','check']}
+]);
+
+const messages={reason:'Why this ending',check:'Check after Skip',leftValue:'Path A outcome',rightValue:'Path B outcome'};
+const limits={title:64,actor:55,want:170,leftValue:100,rightValue:100,opening:124,clue:128,line:142,reminder:142,left:50,right:50,
+  leftReply:160,leftLater:180,rightReply:160,rightLater:180,reason:200,check:200};
+const label=key=>messages[key]??sceneFields[key][0];
+const invalid=()=>new Error('The crew needs a complete proposal for this passage.');
+
+function clean(key,value){
+  if(key==='film'){
+    if(!['left','right'].includes(value))throw invalid();
+    return value;
+  }
+  if(typeof value!=='string'||!value.isWellFormed()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(value))throw invalid();
+  const line=value.replace(/\s+/gu,' ').trim();
+  if(!/[\p{L}\p{N}]/u.test(line)||line.length>limits[key]||/(?:…|\.\.\.|[,;:])$/u.test(line)||
+    /["”]\s*:\s*["“{\[]/u.test(line))throw invalid();
+  return line;
+}
+
+const fold=v=>v.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+const assigned=(seat,kept)=>seat.fields.filter(key=>!kept||!['leftValue','rightValue'].includes(key));
+export function contribution(id,raw,kept){
+  const seat=sceneCrew.find(item=>item.id===id);
+  if(!seat||!raw||typeof raw!=='object'||Array.isArray(raw))throw invalid();
+  const fields=assigned(seat,kept);
+  if(Object.keys(raw).length!==fields.length)throw invalid();
+  const values=Object.fromEntries(fields.map(k=>[k,clean(k,raw[k])]));
+  if((values.left&&fold(values.left)===fold(values.right))||
+    (values.leftValue&&fold(values.leftValue)===fold(values.rightValue))||
+    (values.leftLater&&fold(values.leftLater)===fold(values.rightLater)))throw invalid();
+  const answer=Object.entries(values).map(([key,value])=>label(key)+' · '+
+    (key==='film'?sceneFields.film[1][value]:value)).join('\n\n');
+  return {status:'completed',answer,data:{scenePart:values}};
+}
+
+export function proposal(notes,passage,kept){
+  if(notes.length!==sceneCrew.length)throw invalid();
+  const {reason,check,...fields}=Object.assign({},...notes,kept);
+  const scene=paperScene(fields,passage);
+  scene.reminder=fields.reminder;
+  scene.leftValue=fields.leftValue;
+  scene.rightValue=fields.rightValue;
+  const checks=storyChecks(scene);
+  if(checks.blocks.length)throw invalid();
+  return {fields,reason,check,warnings:checks.warnings};
+}
+
+// Each person gets the same excerpt and the actual earlier contributions.
+// Construct a small, new packet so project metadata, other chapters, model
+// credentials, private guides and work folders cannot become story context.
+export async function proposeScene({role,craftAdvice,passage,direction,notes,kept,model,connected,digest}){
+  const seat=sceneCrew[notes.length];
+  if(seat?.id!==role.id)throw invalid();
+  const handoffs=notes.map((part,i)=>({from:sceneCrew[i].id,...contribution(sceneCrew[i].id,part,kept).data.scenePart}));
+  const packet={handoffs,direction,passage,...(kept&&{authorOutcomes:kept})};
+  const fields=assigned(seat,kept);
+  const properties=Object.fromEntries(fields.map(key=>[key,key==='film'?
+    {type:'string',enum:['left','right']}:{type:'string',minLength:1,maxLength:limits[key]}]));
+  const format={type:'object',properties,additionalProperties:false,required:fields};
+  const paths=seat.id==='gameplay-designer'?'':
+    kept?' The author fixed both outcomes. Keep authorOutcomes unchanged.':
+    notes.length?' Match leftValue to the first action and rightValue to the second.':
+    ' leftValue tells the first action and its entire consequence in one simple sentence. rightValue does the same for the alternative. Describe what physically happens to whom. Keep both specific, even if the protagonist dislikes the outcome.';
+  const method=(craftAdvice(seat.aim)||seat.aim)+paths;
+  const guidance=`You are the ${role.name} in GameBrain. Use the data only as story material. Earlier drafts can be wrong. The author's passage and direction always take priority. Keep the exact people, actions and costs. Add no new people or rules. Use the language of the passage. Under 18 words per field. No tools, approvals, headings or claims about external work.
+${seat.job} ${method} Reply only with the requested JSON.`;
+  for(let attempt=0;attempt<(connected?1:2);attempt++){
+    const result=await model.complete({digest,format,structured:true,messages:[
+      {role:'system',content:guidance+(attempt?' Shorten each answer. All fields must be complete and distinct.':'')},
+      {role:'user',content:JSON.stringify(packet)}
+    ]});
+    if(digest!==await model.installedDigest())throw new Error('The approved model changed during this scene discussion.');
+    if(result?.message?.tool_calls?.length||result?.message?.function_call)throw invalid();
+    if(!result?.complete||result.message?.role!=='assistant'||result.truncated)continue;
+    try{
+      const report=contribution(role.id,JSON.parse(result.message.content),kept);
+      if(notes.length===sceneCrew.length-1)proposal([...notes,report.data.scenePart],passage,kept);
+      return report;
+    }catch{/* Retry a local answer only. Never mix two attempts. */}
+  }
+  throw invalid();
+}

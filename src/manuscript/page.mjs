@@ -1,6 +1,7 @@
 import {chapterLimit} from './store.mjs';
 import {sceneFields} from '../story-lab/scene.mjs';
 import {readingPage} from './reading-page.mjs';
+import {crewPanel} from './crew-page.mjs';
 
 function contents({items,base,chapter},e){
   return `<div class="ms-contents">
@@ -72,11 +73,14 @@ function screens(){
     ${field('opening','Opening caption','What can we see or hear?')}
     ${field('clue','A clue that survives Skip','What must the player notice?')}
     ${field('line','A line before the decision','What puts the choice under pressure?')}
+    <label>After Skip · Optional<textarea rows="2" name="reminder" maxlength="${sceneFields.reminder[1]}" placeholder="Leave blank to repeat the spoken line."></textarea></label>
     </section>
     <section><h3>Give the player two ways out</h3>
     <p>Let each action change something now and something later. The film follows one path.</p>
     <div class="ms-pair">${['left','right'].map((k,i)=>`<fieldset><legend>Path ${'AB'[i]}</legend>
-      ${field(k,'Action') }${field(k+'Reply','What happens now?') }${field(k+'Later','What changes later?')}
+      ${field(k,'Action') }${field(k+'Reply','What happens now?') }
+      <label>Outcome to remember · Optional<input name="${k}Value" maxlength="100" placeholder="Defaults to the action."></label>
+      ${field(k+'Later','What changes later?')}
       <label class="ms-radio"><input type="radio" name="film" value="${k}" required>Film path ${'AB'[i]}</label>
     </fieldset>`).join('')}</div></section>
     <p>Studio sets reading time and starts with text cards. You can change the staging, timing and story details in Story lab.</p>`;
@@ -106,7 +110,7 @@ function adapt(view,e){
     <p class="ms-quote" data-excerpt></p>
     <p data-selected aria-live="polite"></p>
     <noscript>Enable JavaScript to select a passage.</noscript>
-    ${prior?relink(view,e):screens()}
+    ${prior?relink(view,e):crewPanel(view,e)+screens()}
     <button class="action" type="submit" disabled>${prior?'Save another take':'Watch and play this scene'}</button>
     <p role="status"></p>
   </form>`;

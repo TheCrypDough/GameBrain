@@ -971,6 +971,49 @@ const modelFields=html=>Object.fromEntries(Array.from(html.matchAll(/name="(mode
 
 const openingRoles=['creative-director','game-systems-lead','cinematics-editorial-lead','marketing-audience-lead',
   'producer-coordinator','project-lead','main-studio-agent'];
+test('a selected chapter passage stays with six reviewed role assignments across all three clients',async t=>{
+  const {store,one:p,missions,scopeId,base,choose,send,state,questions,tick}=await studio(t);
+  const passage='A courier can take a package to the beacon or leave it tied to the boat.';
+  const privateLine='Not for this reading';
+  const revision=randomUUID(),decision=randomUUID();
+  store.manuscript.save(p,{id:revision,parent:null,title:privateLine,body:passage+'\n\n'+privateLine});
+  store.manuscript.decide(p,{id:decision,revision,prior:null,action:'approve'});
+  const path=base+'/manuscript/'+revision+'/crew';
+  const cast=['screenwriter','film-director','dialogue-specialist','gameplay-designer','game-writer','narrative-continuity-specialist'];
+  const services=['codex','claude','antigravity','claude','codex','antigravity'];
+  for(const [i,role] of cast.entries())await choose(base+'/team/'+role,services[i]);
+  const post={scopeId,requestId:randomUUID(),mode:'yolo',decision,start:'0',end:String(passage.length),direction:'Keep the boat in view.',
+    receipt:missions.sceneCrew.roster(p).receipt};
+  await choose(base+'/team/game-writer','claude');
+  assert.equal((await send(path,post)).status,409);
+  assert.equal(missions.list(p).length,0);
+  services[4]='claude';
+  const first=await send(path,{...post,receipt:missions.sceneCrew.roster(p).receipt});
+  assert.equal(first.status,200);
+  const draft=await first.json();
+  assert.equal(draft.action,'pause');
+  assert.equal(questions.length,0);
+  const replies=[
+    {title:'Last delivery',actor:'Courier',want:'Bring the package home.',leftValue:'The package is ashore.',rightValue:'The rope holds.'},
+    {opening:'The boat brushes the rocks.',clue:'The beacon blinks twice.'},
+    {line:'Was that a signal?',reminder:'Watch the blink.'},
+    {left:'Take the package',right:'Tie it to the boat'},
+    {leftReply:'The rope drops.',leftLater:'An empty boat sails.',rightReply:'The knot holds.',rightLater:'A sail bends under the weight.'},
+    {film:'left',reason:'The courier can still return.',check:'Did you see the signal after a skip?'}
+  ];
+  for(const reply of replies){state.reply=json(reply);await tick()}
+  const result=await (await send(path+'?mission='+draft.id)).json();
+  assert.ok(result.proposal,JSON.stringify(missions.details(p,draft.id).tasks.map(r=>r.last_error)));
+  assert.deepEqual(questions.map(q=>q.kind),services);
+  assert.ok(questions.every(q=>q.packet.includes(passage)&&!q.packet.includes(privateLine)));
+  assert.ok(!questions[0].packet.includes(replies.at(-1).check));
+  assert.ok(questions.at(-1).packet.includes(replies[0].title));
+  assert.ok(questions.at(-1).packet.includes(replies[4].rightLater));
+  assert.equal(result.proposal.fields.reminder,replies[2].reminder);
+  assert.ok(result.replies.every(r=>r.route&&!r.route.startsWith('Local')));
+  assert.equal(store.manuscript.takes(p,revision).length,0);
+});
+
 async function firstMeeting(t,options){
   const ctx=await studio(t,options);
   const {store,conversations,save,get,send}=ctx;

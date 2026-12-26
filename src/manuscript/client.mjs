@@ -1,3 +1,4 @@
+import {scenePanel} from './crew-client.mjs';
 const desk=document.querySelector('[data-manuscript]');
 const area=desk.querySelector('textarea[name=body], [data-body]');
 const adapt=desk.querySelector('[data-adapt]');
@@ -26,9 +27,11 @@ function selectPassage(form){
   function choose(start,end,manual){
     const raw=source.slice(start,end);
     if(!raw.trim()){
+      form.elements.start.value=form.elements.end.value='';
       excerpt.textContent='';
       status.textContent='Choose a passage with words in it.';
       submit.disabled=true;
+      form.dispatchEvent(new Event('passagechange'));
       return;
     }
     start+=raw.length-raw.trimStart().length;
@@ -43,12 +46,14 @@ function selectPassage(form){
     form.elements.start.value=String(start);
     form.elements.end.value=String(end);
     submit.disabled=!valid;
+    form.dispatchEvent(new Event('passagechange'));
   }
   function selectParagraph(i){
     const m=paragraphs[i];
     if(m)choose(m.index,m.index+m[0].length,false);
   }
   selectParagraph(0);
+  scenePanel(form,choose,()=>{dirty=true});
   area.addEventListener('select',()=>{
     if(area.selectionStart!==area.selectionEnd)choose(area.selectionStart,area.selectionEnd,true);
   });

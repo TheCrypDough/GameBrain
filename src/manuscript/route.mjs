@@ -6,9 +6,10 @@ import {chapterLimit} from './store.mjs';
 import {sharedRule} from '../production/opening.mjs';
 import {readingCopy,verifyCopy} from './reading-copy.mjs';
 import {epub,readingHtml} from './formats.mjs';
+import {crewOffer,serveCrew} from './crew-route.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|relink))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|relink|crew))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -30,6 +31,7 @@ function offset(raw){
 }
 function sketch(input,prose){
   const scene=paperScene(input,prose);
+  for(const key of ['reminder','leftValue','rightValue'])if(input[key]?.trim())scene[key]=input[key].trim();
   choice(scene.film,sceneFields.film[1],'film path');
   const checks=storyChecks(scene);
   if(checks.blocks.length)throw new StudioError(checks.blocks[0]);
@@ -66,7 +68,8 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
   const root='/studio/projects/'+p,base=root+'/manuscript',project=store.project(p);
   const book=store.manuscript,lab=store.storyLab;
   const get=request.method==='GET';
-  if(query.size&&!(get&&revision&&!op&&query.size===1&&query.has('take')))
+  if(op==='crew')return serveCrew(p,revision,offset,tools);
+  if(query.size&&!(get&&revision&&!op&&query.size===1&&(query.has('take')||query.has('crew'))))
     throw new StudioError('Open one chapter at a time.');
   if(reading)return readingDesk(p,step,{root,base,project},tools);
   if(get&&(!op||op==='edit')){
@@ -75,12 +78,15 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     const chapter=revision?book.open(p,revision):null;
     if(op==='edit'&&chapter.latest!==revision)throw new StudioError('Open the latest draft to make changes.',409);
     const prior=query.has('take')?lab.open(p,query.get('take')):null;
+    const crewId=query.get('crew');
+    if(query.has('crew')&&!new RegExp('^'+id+'$').test(crewId))throw new StudioError('Choose a saved crew discussion.');
+    const offer=chapter&&!op&&!prior&&chapter.accepted?.revision===revision?crewOffer(p,chapter,tools):null;
     if(prior&&(prior.passage?.chapter!==chapter.chapter||prior.latest!==prior.id||chapter.accepted?.revision!==revision))
       throw new StudioError('Choose the active chapter and the latest take.',409);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
     const plan=store.production.latest(p);
     const rule=plan?.outputs.some(row=>row.kind==='book')?sharedRule(plan):null;
-    return page(response,render({base,root,project,items,chapter,edit:!chapter||op==='edit',prior,rule,
+    return page(response,render({base,root,project,items,chapter,edit:!chapter||op==='edit',prior,rule,offer,crewId,
       lines:!chapter||op==='edit'?proposedLines(store,p):null,
       facts:prior?.source?lab.sources(p):[],takes:chapter?book.takes(p,revision):[],next:randomUUID(),approval:randomUUID()}));
   }
@@ -99,7 +105,7 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
   }
   if(op!=='adapt'&&op!=='relink')throw new StudioError('Method not allowed.',405);
   const relink=op==='relink';
-  const input=await formData(request,28000,[...passageFormFields,...(relink?['parent']:fields)],relink?['fact']:[]);
+  const input=await formData(request,28000,[...passageFormFields,...(relink?['parent']:fields)],relink?['fact']:['reminder','leftValue','rightValue']);
   check();
   const pin={decision:input.decision,start:offset(input.start),end:offset(input.end)};
   const source=book.passage(p,pin);
