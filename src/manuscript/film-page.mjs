@@ -89,10 +89,11 @@ export function chapterFilmPanel(root,board,source,e){
   if(!frames)return `<div id="film-timing">${link} · <a href="${root}/content/storyboards/${board.id}/1#film-timing">Original timing · Board v1</a>${notice}</div>`;
   const timing=filmClock(frames);
   return `<div class="ms ms-film-board">
-    ${link}${notice}
+    <div class="ms-line">${link}</div>${notice}
     <details id="film-timing" data-saved-film data-format="${board.format}">
       <summary>Shot timing · Board v1 · ${timing.at(-1).end} frames</summary>
       ${player(false)}
+      <a class="action" href="${root}/content/storyboards/${board.id}/1/reel">${changed?'Earlier rehearsals':'Make a rehearsal MP4'}</a>
       <noscript><p>Enable JavaScript to play through your directions.</p></noscript>
       <details><summary>Read all directions</summary><ol>
         ${board.shots.map((shot,i)=>`<li data-film-cue data-frames="${frames[i]}">

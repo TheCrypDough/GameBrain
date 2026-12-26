@@ -1,0 +1,85 @@
+import {createHash} from 'node:crypto';
+import {StudioError} from '../studio-fields.mjs';
+import {filmClock} from '../director/clock.mjs';
+
+export const reelSchema=`
+  CREATE TABLE IF NOT EXISTS chapter_reel (
+    version_id TEXT PRIMARY KEY REFERENCES library_version(id),
+    storyboard_id TEXT NOT NULL REFERENCES chapter_storyboard(storyboard_id),
+    stamp TEXT NOT NULL, choices TEXT NOT NULL CHECK(json_valid(choices)),
+    report TEXT NOT NULL CHECK(json_valid(report)), placed INTEGER CHECK(placed=2),
+    UNIQUE(storyboard_id, stamp),
+    FOREIGN KEY(storyboard_id,placed) REFERENCES storyboard_version(storyboard_id,version)
+  ) STRICT;
+  PRAGMA user_version=163;
+`;
+const changed=()=>{throw new StudioError('Check the original board, its chapter approval and the pinned pictures.',409)};
+const valid=n=>Number.isSafeInteger(n)&&n>0;
+const outputs=`SELECT r.stamp,r.choices,r.placed,r.report,v.id AS versionId,v.asset_id AS assetId,v.size,v.sha256,v.preview,a.kind,
+    EXISTS(SELECT 1 FROM project_library_version l WHERE l.project_id=b.project_id AND l.version_id=v.id) AS pinned
+    FROM storyboard b JOIN chapter_reel r ON b.id=r.storyboard_id JOIN library_version v ON v.id=r.version_id
+    JOIN library_asset a ON a.id=v.asset_id WHERE b.project_id=? AND b.id=?`;
+const item=row=>row&&({...row,pinned:!!row.pinned,choices:JSON.parse(row.choices),report:JSON.parse(row.report)});
+
+function verify(job,file,report){
+  if(!report||Object.keys(report).length!==10||report.version!==1||report.status!=='verified'||report.closed!==true||
+    report.stamp!==job.stamp||report.frames!==job.plan.frames||report.fps!==24||report.bytes!==file.size||
+    !valid(report.elapsed)||!valid(report.budget)||typeof report.runtime!=='string'||!/^Chromium [\d.]{1,28}$/u.test(report.runtime)||
+    file.kind!=='video'||file.preview!=='video/mp4'||
+    !valid(file.size)||file.size>=256*1024*1024||!/^[a-f0-9]{64}$/u.test(file.sha256))changed();
+}
+
+export function createChapterReels(db,write,boards,films,library,images){
+  const history=(p,id)=>db.prepare(outputs+' ORDER BY r.rowid DESC').all(p,id).map(item);
+  const get=(p,id,version)=>item(db.prepare(outputs+' AND v.id=?').get(p,id,version));
+  const find=(p,id,stamp)=>item(db.prepare(outputs+' AND r.stamp=?').get(p,id,stamp));
+  function plan(p,id,choices){
+    const board=boards.get(p,id,1);
+    const source=films.origin(p,id,1);
+    if(!source||source.changed||board.shots.length!==3)changed();
+    if(!Array.isArray(choices)||choices.length!==3)throw new StudioError('Choose three pictures.');
+    const pinned=images(p);
+    const clock=filmClock(source.frames);
+    // Only visible content can reach the drawing stage. The source pin,
+    // notes, intent, paths, private labels and chapter text stay in Studio.
+    const shots=board.shots.map((s,i)=>{
+      const {start,end}=clock[i];
+      if(choices[i]==='card')return {start,end,title:s.title,picture:s.picture};
+      const still=pinned.find(image=>image.id===choices[i]);
+      if(!still)changed();
+      return {start,end,image:{id:still.id,sha256:still.sha256}};
+    });
+    const plan={version:1,format:board.format,fps:24,frames:clock.at(-1).end,shots};
+    const stamp=createHash('sha256').update(JSON.stringify([id,source.decision,plan])).digest('hex');
+    return {stamp,plan,choices:[...choices]};
+  }
+  function save(p,id,job,file,report){
+    return write(()=>{
+      const confirmed=plan(p,id,job.choices);
+      if(confirmed.stamp!==job.stamp)changed();
+      verify(confirmed,file,report);
+      const old=find(p,id,confirmed.stamp);
+      if(old)return old;
+      const pin=library.saveChapterReel(p,boards.get(p,id,1).title,file);
+      db.prepare('INSERT INTO chapter_reel VALUES (?,?,?,?,?,NULL)').run(
+        pin.versionId,id,confirmed.stamp,JSON.stringify(confirmed.choices),JSON.stringify(report));
+      return get(p,id,pin.versionId);
+    });
+  }
+  function place(p,id,versionId){
+    return write(()=>{
+      const film=get(p,id,versionId);
+      if(!film?.pinned)changed();
+      const job=plan(p,id,film.choices);
+      if(job.stamp!==film.stamp)changed();
+      verify(job,film,film.report);
+      if(film.placed)return film.placed;
+      const trims=filmClock(films.origin(p,id,1).frames).map(({startMs:start,endMs:end},i)=>
+        ({start,end,still:job.plan.shots[i].image?.id}));
+      const version=boards.placeChapterReel(p,id,versionId,trims);
+      db.prepare('UPDATE chapter_reel SET placed=? WHERE storyboard_id=? AND version_id=?').run(version,id,versionId);
+      return version;
+    });
+  }
+  return {plan,history,get,find,save,place};
+}

@@ -127,7 +127,8 @@ import { serveStoryLab,storyLabRoute,sceneModules } from './story-lab/route.mjs'
 import { serveDirector,directorRoute } from './director/route.mjs';
 import { directorPage } from './studio-pages.mjs';
 import { serveManuscript,manuscriptRoute } from './manuscript/route.mjs';
-import { manuscriptPage } from './studio-pages.mjs';
+import { manuscriptPage,chapterReelPage } from './studio-pages.mjs';
+import { reelRoute,serveReel } from './manuscript/reel-route.mjs';
 import { auditionDesk,auditionRoute as characterTestRoute } from './auditions/route.mjs';
 import { characterTestPage,storyLabPage,launchClipPage } from './studio-pages.mjs';
 import { createStreetExporter } from './street/export.mjs';
@@ -354,6 +355,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'manuscript/client.mjs','manuscript/reading-client.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',
   'manuscript/film-client.mjs','manuscript/film.mjs','director/clock.mjs',
+  'manuscript/reel-client.mjs',
   'director/client.mjs',
   ...['client','align','map','renderer','radiance','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
@@ -6714,6 +6716,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+directorTarget[1]+'/content/director';
           return await serveDirector(directorTarget,{store,request,response,query:url.searchParams,page,
             render:directorPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const reel=path.match(reelRoute);
+        if(reel){
+          back='/studio/projects/'+reel[1]+'/content/storyboards/'+reel[2]+'/1';
+          return await serveReel(reel,{store,request,response,query:url.searchParams,formData,page,
+            redirect,render:chapterReelPage,filmPrinter,libraryFiles,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

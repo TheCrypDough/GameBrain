@@ -7,7 +7,7 @@ import {inspectMedia} from '../inspect-media.mjs';
 
 const byteLimit=256*1024*1024;
 
-export async function encode({work,executable,probe,frames,fps,pcm,stream,timeout}){
+export async function encode({work,executable,probe,frames,fps,pcm,stream,timeout,width=1280,height=720}){
   if(pcm.length!==frames*48000/fps)throw Error('Score length');
   const track=join(work,'audio.pcm'),path=join(work,'film.mp4');
   await writeFile(track,Buffer.from(pcm.buffer,pcm.byteOffset,pcm.byteLength),{mode:0o600,flag:'wx'});
@@ -31,7 +31,7 @@ export async function encode({work,executable,probe,frames,fps,pcm,stream,timeou
   const [video,audio]=streams;
   const span=frames/fps;
   if(bytes>=byteLimit||streams.length!==2||video.codec!=='h264'||audio.codec!=='aac'||
-    video.frameCount!==frames||video.frameRate!==fps+'/1'||video.width!==1280||video.height!==720||
+    video.frameCount!==frames||video.frameRate!==fps+'/1'||video.width!==width||video.height!==height||
     video.rotation||audio.sampleRate!==48000||audio.channels!==1||
     ![video,audio].every(s=>Number.isFinite(s.durationSeconds)&&Math.abs(s.durationSeconds-span)<.023&&s.startSeconds===0))
     throw Error('Check the encoded movie');

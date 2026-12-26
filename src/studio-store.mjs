@@ -32,6 +32,7 @@ import { locationSchema } from './story-lab/location.mjs';
 import { directorTiming } from './director/store.mjs';
 import { createManuscript,manuscriptSchema } from './manuscript/store.mjs';
 import { createChapterFilms,chapterFilmSchema } from './manuscript/film-store.mjs';
+import { createChapterReels,reelSchema } from './manuscript/reel-store.mjs';
 import { scoutFilms,scoutFilmSchema } from './scout/films.mjs';
 import { splatFilms,splatFilmSchema } from './splats/films.mjs';
 import { reconstructionSchema } from './reconstruction/store.mjs';
@@ -326,7 +327,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 162;
+export const studioSchemaVersion = 163;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -527,6 +528,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 159) db.exec(directionNoteSchema);
       if (version <= 160) db.exec(locationSchema);
       if (version <= 161) db.exec(chapterFilmSchema);
+      if (version <= 162) db.exec(reelSchema);
     });
   } catch (error) {
     db.close();
@@ -817,6 +819,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const walks=captures(db,write,project);
   const manuscript=createManuscript(db,write,project);
   const storyLab=createStoryLab(db,write,project,storyBible,storyboards,library,manuscript);
+  const chapterFilms=createChapterFilms(db,write,manuscript,storyboards);
+  const motion=createMotionStudio(db,write,project,library,storyLab);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
@@ -1178,8 +1182,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     storyLab,
     storyMovies:createStoryMovies(db,write,storyLab,insertRevision),
     manuscript,
-    chapterFilms:createChapterFilms(db,write,manuscript,storyboards),
-    motion:createMotionStudio(db,write,project,library,storyLab),
+    chapterFilms,
+    chapterReels:createChapterReels(db,write,storyboards,chapterFilms,library,motion.images),
+    motion,
     storyEdits: createStoryEdits({db,write,missions,storyboards,webBuild,insertRevision}),
     projectDecisions,
     toolSearch,

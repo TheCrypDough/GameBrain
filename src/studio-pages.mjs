@@ -36,6 +36,7 @@ import { storyLabContent } from './story-lab/page.mjs';
 import { directorContent,directorPanel } from './director/page.mjs';
 import { manuscriptContent } from './manuscript/page.mjs';
 import { chapterFilmPanel } from './manuscript/film-page.mjs';
+import { reelContent } from './manuscript/reel-page.mjs';
 import {canCarryMovie} from './portable-film.mjs';
 import { comparisonContent } from './rooms/compare-page.mjs';
 import { spanContent } from './survey/span-page.mjs';
@@ -1093,6 +1094,9 @@ export function launchClipPage(view){
 
 export function manuscriptPage(view) {
   return layout(view.reading?'Reading copy':'Manuscript',manuscriptContent(view,e),'studio');
+}
+export function chapterReelPage(view) {
+  return layout('Film rehearsal',reelContent(view,e),'studio');
 }
 
 export function storyLabPage(view) {
@@ -5205,7 +5209,7 @@ export function storyboardPage(project, { selected, versions, cut, stills, foota
         return `<li class="panel" id="shot-${e(shot.id)}"><h3>${e(shot.title)}</h3>
           <p><a href="${projectPath(project.id)}/bible?focus=board/${e(selected.id)}/${selected.version}/${e(shot.id)}#choose">Add a story fact for this shot</a>
             · <a href="${projectPath(project.id)}/bible/check?medium=film&amp;target=board/${e(selected.id)}/${selected.version}/${e(shot.id)}">Check continuity</a></p>
-          ${canPreview && stillPath ? `<img class="art-reference" src="${stillPath}" loading="lazy" alt="${e(shot.picture)}">` : ''}
+          ${canPreview && stillPath ? `<img class="art-reference${chapterFilm?' ms-board-art':''}" src="${stillPath}" loading="lazy" alt="${e(shot.picture)}">` : ''}
           <p class="prose">${e(shot.picture)}</p>${shot.notes ? `<p class="prose">${e(shot.notes)}</p>` : ''}
           ${shot.video ? `<p><a href="${assetPath(shot.video.asset_id)}#version-${e(shot.video.id)}">${e(shot.video.title)} · ${e(shot.video.label)}</a>
             · ${clipSeconds(shot.video.start)}–${clipSeconds(shot.video.end)} s</p>` : '<p class="muted">Footage needed</p>'}
