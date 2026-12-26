@@ -172,7 +172,7 @@ export function planPage(view,e){
   const {project,editor,origin}=view,root='/studio/projects/'+project.id;
   return `<div class="pp" data-production>
     <nav class="pp-links" aria-label="Production navigation">
-      <a href="${root}">← ${e(project.title)}</a><a href="${root}/canvas">Canvas</a>
+      <a href="${root}">← ${e(project.title)}</a>${view.hasIdea?`<a href="${root}/idea">Idea and team</a>`:''}<a href="${root}/canvas">Canvas</a>
       <a href="${root}/content">Content Studio</a><a href="${root}/marketing">Marketing</a>
       ${origin?`<a href="/studio/projects/${origin.owner}/production/${origin.plan}/${origin.output}">Original plan · v${origin.version}</a>`:''}
     </nav>

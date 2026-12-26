@@ -3,6 +3,7 @@ import {StudioError,choice} from '../studio-fields.mjs';
 import {sceneFields,storyChecks} from '../story-lab/scene.mjs';
 import {adaptFields as fields,paperScene} from '../story-lab/sketch.mjs';
 import {chapterLimit} from './store.mjs';
+import {sharedRule} from '../production/opening.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|relink))?)?$`);
@@ -35,7 +36,9 @@ export async function serveManuscript([,p,blank,revision,op],tools){
     if(prior&&(prior.passage?.chapter!==chapter.chapter||prior.latest!==prior.id||chapter.accepted?.revision!==revision))
       throw new StudioError('Choose the active chapter and the latest take.',409);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-    return page(response,render({base,root,project,items,chapter,edit:!chapter||op==='edit',prior,
+    const plan=store.production.latest(p);
+    const rule=plan?.outputs.some(row=>row.kind==='book')?sharedRule(plan):null;
+    return page(response,render({base,root,project,items,chapter,edit:!chapter||op==='edit',prior,rule,
       facts:prior?.source?lab.sources(p):[],takes:chapter?book.takes(p,revision):[],next:randomUUID(),approval:randomUUID()}));
   }
   if(request.method!=='POST'||blank||op==='edit')throw new StudioError('Method not allowed.',405);

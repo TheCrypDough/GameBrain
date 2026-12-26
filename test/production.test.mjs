@@ -263,7 +263,128 @@ test('private Studio gate covers planning, links, log and opt-in agent handoff. 
   assert.doesNotMatch(await (await send('/',undefined,false)).text(),/Private ambitions/);
 });
 
+const trilogy='A salt keeper hides a bell. A book, film for cinemas and game in Godot 4.8 for PC on Steam.';
+test('an idea keeps all its pieces in one private plan without deciding the public format or sending a brief',async t=>{
+  const {store,plans,send}=await serverFor(t);
+  const start=brief=>store.exploreIdea({requestId:randomUUID(),brief});
+  const p=start(trilogy),q=start(trilogy);
+  const root='/studio/projects/'+p,room=root+'/idea',path=root+'/production/start';
+  const original=store.project(p),get=async id=>(await send('/studio/projects/'+id+'/idea')).text();
+  assert.equal(plans.latest(p),null);
+  const preview=await get(p);
+  assert.match(preview,/data-shared-plan/u);
+  assert.match(preview,/Book[\s\S]*Film[\s\S]*Game/u);
+  assert.match(preview,/Godot 4\.8/u);
+  assert.match(preview,/what the reader knows/i);
+  assert.equal(plans.latest(p),null);
+  const fields={id:preview.match(/data-start-together[^]*?name="id" value="([^"]+)"/u)[1],
+    seed:preview.match(/name="seed" value="([^"]+)"/u)[1],rule:'The bell can ring only once. <private-rule>'};
+  assert.equal((await send(path,fields,false)).status,401);
+  assert.equal((await send(path,fields,true,'https://other.invalid')).status,403);
+  assert.equal((await send(path.replace(p,q),fields)).status,409);
+  assert.equal((await send(path,{...fields,extra:'invalid'})).status,400);
+  assert.equal((await send(path,{...fields,rule:'z'.repeat(301)})).status,400);
+  assert.equal((await send(path,{...fields,seed:'wrong'})).status,409);
+  assert.equal(plans.latest(p),null);
+  for(let i=0;i<2;i++){
+    const saved=await send(path,fields);
+    assert.equal(saved.status,303);
+    assert.equal(saved.headers.get('location'),room+'#shared-plan');
+  }
+  assert.equal((await send(path,{...fields,id:randomUUID()})).status,409);
+  assert.equal((await send(path,{...fields,rule:'Different'})).status,409);
+  const plan=plans.latest(p);
+  assert.deepEqual(plan.outputs.map(row=>row.kind),['book','film','game']);
+  assert.equal(plan.outputs[2].tool,'Godot 4.8');
+  assert.ok(plan.outputs.every(row=>row.rule===fields.rule&&!row.project));
+  assert.equal(plan.version,1);
+  assert.equal(plans.history(p).length,1);
+  const stored=await get(p);
+  assert.match(stored,/&lt;private-rule&gt;/u);
+  assert.doesNotMatch(stored,/<private-rule>|data-start-together/u);
+  for(const row of plan.outputs)assert.ok(stored.includes(root+'/production/'+plan.id+'/'+row.id));
+  const manuscript=await (await send(root+'/manuscript')).text();
+  const rehearsal=await (await send(root+'/story-lab/moment')).text();
+  for(const source of [manuscript,rehearsal]){
+    assert.match(source,/Shared rule · Production plan v1/u);
+    assert.match(source,/&lt;private-rule&gt;/u);
+    for(const match of source.matchAll(/<form\b[^]*?<\/form>/gu))assert.doesNotMatch(match[0],/private-rule/u);
+  }
+  assert.match(await (await send(root+'/production')).text(),/Idea and team/u);
+  assert.equal(store.studioIdea(p).direction,null);
+  assert.deepEqual(store.project(p),original);
+  assert.deepEqual(store.missions.list(p,10),[]);
+  assert.deepEqual(store.manuscript.list(p),[]);
+  assert.deepEqual(store.storyLab.list(p),[]);
+  assert.equal(plans.latest(q),null);
+  const update=plans.start(p);
+  update.outputs.forEach((row,i)=>{row.source=plan.outputs[i].id;row.rule=i===2?'Different':fields.rule});
+  plans.save(p,{...update,parent:plan.id,id:randomUUID()});
+  assert.equal((await send(path,fields)).status,409);
+  for(const route of ['/story-lab/moment','/manuscript','/idea'])
+    assert.doesNotMatch(await (await send(root+route)).text(),/private-rule|data-shared-rule/u);
+  assert.doesNotMatch(await (await send('/',undefined,false)).text(),/private-rule|salt keeper/u);
+  assert.doesNotMatch(await get(start('A game about a lost book.')), /data-shared-plan/u);
+  assert.match(await get(start('A book about a lost bell.')), /data-shared-plan/u);
+  assert.match(await get(start('A film and a game.')), /data-shared-plan/u);
+  assert.doesNotMatch(await get(start('A game.')), /data-shared-plan/u);
+});
+
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('one story on a phone, from a private rule to the writing crew, without a model request', {skip:!chrome},async t=>{
+  const {origin,store,key,plans}=await serverFor(t);
+  const p=store.exploreIdea({requestId:randomUUID(),brief:trilogy});
+  const path=origin+'/studio/projects/'+p+'/idea';
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  ui.setDefaultTimeout(7000);
+  const el=s=>ui.locator(s),errors=[];
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.on('request',req=>{if(!req.url().startsWith(origin+'/'))errors.push('Unexpected external request')});
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(path);
+  const rule='The private bell carries a <promise> only once.';
+  await el('[name=title]').fill('The lost floor');
+  await el('[name=direction][value=game]').check();
+  await el('[name=directionNote]').fill('A different private thought');
+  await el('[name=rule]').fill(rule);
+  await el('[data-start-together] button').tap();
+  await el('[data-shared-rule]').waitFor();
+  assert.equal(await el('[data-shared-rule]').textContent(),rule);
+  assert.equal(await el('[name=title]').inputValue(),'The lost floor');
+  assert.equal(await el('[name=direction][value=game]').isChecked(),true);
+  assert.equal(await el('[name=directionNote]').inputValue(),'A different private thought');
+  assert.equal(await el('[data-shared-plan] ul li a').count(),3);
+  assert.equal(plans.latest(p).outputs.length,3);
+  await el('.is-people summary').tap();
+  for(const width of [320,390,768,1280]){
+    await ui.setViewportSize({width,height:812});
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  }
+  await ui.setViewportSize({width:375,height:812});
+  const book=plans.latest(p).outputs[0];
+  const root=mkdtempSync(join(tmpdir(),'gb-first-book-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  store.missions.saveScope(p,{mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id],workspace:root});
+  const linked=el('.is-people a').first();
+  assert.ok((await linked.getAttribute('href')).endsWith('studioWork=delivery.'+book.id));
+  await linked.tap();
+  await el('[data-reference-crew]').tap();
+  assert.deepEqual(await el('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort()),
+    ['character-development-specialist','narrative-continuity-specialist','storyline-specialist']);
+  assert.doesNotMatch(await el('#lc-text').inputValue(),/private bell|salt keeper|<promise>|A different private/iu);
+  await ui.goto(path);
+  await el('.is-people summary').tap();
+  await linked.tap();
+  await el('[data-share-piece] summary').tap();
+  await el('[data-use-piece]').check();
+  await el('[data-reference-crew]').tap();
+  assert.ok((await el('#lc-text').inputValue()).includes(rule));
+  assert.equal(store.missions.list(p,5).length,0);
+  assert.deepEqual(errors,[]);
+});
+
 test('phone through desktop. Direct a test, bring the right team to Canvas, link a film and edit a new version', {skip:!chrome},async t=>{
   const {origin,base,key,home,store,plans,project}=await serverFor(t);
   const root=mkdtempSync(join(tmpdir(),'gb-plan-scope-'));

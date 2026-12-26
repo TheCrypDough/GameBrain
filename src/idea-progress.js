@@ -88,6 +88,14 @@ function compareVoices(report, destination) {
 }
 
 function offerSuggestions() {
+  const rule=document.querySelector('[data-shared-rule]');
+  const noteTarget='[data-invite] [name=emphasis]';
+  if(rule&&!rule.parentNode.querySelector('[data-copy-rule]')&&document.querySelector(noteTarget)){
+    const holder=document.createElement('div');
+    holder.dataset.copyRule='';
+    rule.parentNode.append(holder);
+    copyThought(holder,'Use in team note',()=>rule.textContent,noteTarget);
+  }
   const carry = '[name=directionNote]';
   const emphasis = '[data-invite] [name=emphasis]';
   const choosing = document.querySelector(carry);
@@ -110,6 +118,41 @@ function offerSuggestions() {
   }
 }
 offerSuggestions();
+
+// Keep the unsent question, title and any in-progress conversation in place.
+// The server rebuilds the proposed pieces and checks the exact original brief.
+const shared=document.querySelector('[data-start-together]');
+shared?.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const submit=shared.querySelector('button'),rule=shared.elements.rule;
+  if(submit.disabled)return;
+  const notice=shared.querySelector('[data-start-status]');
+  const body=new URLSearchParams(new FormData(shared));
+  submit.disabled=rule.readOnly=true;
+  notice.textContent='Saving your plan…';
+  try{
+    const response=await fetch(shared.action,{method:'POST',body});
+    if(response.status===409){
+      notice.textContent='The plan or idea changed. Open the production plan to compare. Your words are still here.';
+      return;
+    }
+    if(!response.ok||new URL(response.url).pathname!==location.pathname)throw new Error();
+    const page=new DOMParser().parseFromString(await response.text(),'text/html');
+    const saved=page.querySelector('[data-shared-plan]');
+    if(!saved||saved.querySelector('form'))throw new Error();
+    const inside=shared.contains(document.activeElement)||document.activeElement===document.body;
+    shared.closest('[data-shared-plan]').replaceWith(saved);
+    if(document.querySelector('#idea-discussion [data-meeting]'))
+      saved.querySelector('a[href="#idea-discussion"]').textContent='See discussion';
+    offerSuggestions();
+    if(inside){
+      saved.tabIndex=-1;
+      saved.focus();
+    }
+  }catch{
+    notice.textContent='Could not confirm the plan. Check your connection or sign in again. Your words are still here.';
+  }finally{submit.disabled=rule.readOnly=false}
+});
 
 const personal = document.querySelector('[name=directionNote]');
 if (personal) {
@@ -168,6 +211,9 @@ if (invite && document.querySelector('.idea-format')) {
       const inside = form.contains(document.activeElement) || document.activeElement === document.body;
       document.querySelector('.idea-room > nav').replaceWith(page.querySelector('.idea-room > nav'));
       document.querySelector('#idea-discussion').replaceWith(discussion);
+      document.querySelector('[data-copy-rule]')?.remove();
+      const goToTeam=document.querySelector('[data-shared-plan] a[href="#idea-discussion"]');
+      if(goToTeam)goToTeam.textContent='See discussion';
       watchReport(node);
       if (inside) {
         const heading = discussion.querySelector('h2');

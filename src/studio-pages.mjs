@@ -976,7 +976,7 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
         <textarea id="idea-brief" rows="2" name="brief" required maxlength="1600"
           placeholder="The last train arrives empty. My voice is calling from inside."></textarea>
         <div class="row"><button class="action">Explore this idea</button>${voice ? voiceDraft('idea-brief') : ''}
-          <small class="muted">Private · Choose a format or invite your team next.</small></div>
+          <small class="muted">Private · Try one format or name several, like a book, film and game.</small></div>
       </form>` : '<p>Track revisions, review builds and cuts, and publish accepted work.</p>'}
       ${missionDispatch ? '' : '<p class="notice">Mission dispatch is held. You can still review projects, releases and saved assets.</p>'}
       <div class="row studio-starts"><a href="/studio/idea">Start a game</a>
