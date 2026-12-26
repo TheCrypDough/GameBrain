@@ -116,12 +116,18 @@ export function prepareFilm(form,trigger){
     dialog.close();
     target.focus();
   }
+  // Keep the displayed shot through pointer release and keyboard activation.
+  const edit=el('[data-edit-shot]');
+  for(const button of [use,edit]){
+    button.addEventListener('pointerdown',screen.stop);
+    button.addEventListener('focus',screen.stop);
+  }
   use.onclick=()=>{
     const k='picture'+screen.shot(),source=crew;
     close(back);
     source.useLine(k,source.proposed[k]);
   };
-  el('[data-edit-shot]').onclick=()=>close(form.elements.namedItem('picture'+screen.shot()));
+  edit.onclick=()=>close(form.elements.namedItem('picture'+screen.shot()));
   el('[data-dismiss]').onclick=()=>close(back);
   dialog.oncancel=event=>{event.preventDefault();close(back)};
   function open(button,suggestion){

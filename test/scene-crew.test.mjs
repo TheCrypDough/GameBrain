@@ -290,6 +290,24 @@ test('film-only crew on a phone keeps author edits, scrubs both timings and reco
   await el('[data-version=crew]').tap();
   assert.equal(await el('[data-shot-line]').textContent(),filmWords.picture2);
   await el('[data-cut="0"]').tap();
+  // Start one frame before the cut. A keyboard reader or a finger held
+  // over the command must keep the same target through release.
+  const frozen=await page.evaluate(async()=>{
+    const get=s=>document.querySelector(s);
+    const play=get('[data-film-play]'),slider=get('[data-scrub]'),result=[];
+    const settle=()=>new Promise(resolve=>setTimeout(resolve,140));
+    for(const [target,input] of [['[data-edit-shot]','keyboard'],['[data-use-shot]','pointer']]){
+      slider.value='47';
+      slider.dispatchEvent(new Event('input'));
+      play.click();
+      if(input==='keyboard')get(target).focus();
+      else get(target).dispatchEvent(new PointerEvent('pointerdown'));
+      await settle();
+      result.push([play.textContent,slider.value]);
+    }
+    return result;
+  });
+  assert.deepEqual(frozen,[['Play','47'],['Play','47']]);
   await el('[data-use-shot]').tap();
   await page.waitForFunction(()=>document.activeElement.name==='picture1');
   assert.equal(await field('picture1').inputValue(),filmWords.picture1);
