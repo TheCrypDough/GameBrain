@@ -1,4 +1,4 @@
-export function scenePanel(form,selectPassage,onChange){
+export function scenePanel(form,selectPassage,onChange,setFilling){
   const panel=form.querySelector('[data-crew]');
   if(!panel)return;
   const el=tag=>form.querySelector('[data-crew-'+tag+']');
@@ -87,14 +87,21 @@ export function scenePanel(form,selectPassage,onChange){
     sync();
   }
   use.onclick=async()=>{
+    if(pending||form.closest('[aria-busy="true"]'))return;
     const last=review;
-    const refreshed=await load(active);
-    if(!refreshed?.proposal||last.id!==active)return;
-    if(last.reviewed!==refreshed.reviewed||JSON.stringify(last.proposal)!==JSON.stringify(refreshed.proposal)){
-      tell('The reading changed. Check both paths again before filling.');
-      return;
+    setFilling(true);
+    try{
+      const refreshed=await load(active);
+      if(!refreshed?.proposal||last.id!==active||form.closest('[aria-busy="true"]'))return;
+      if(last.reviewed!==refreshed.reviewed||JSON.stringify(last.proposal)!==JSON.stringify(refreshed.proposal)){
+        tell('The reading changed. Check both paths again before filling.');
+        return;
+      }
+      apply();
+    }finally{
+      setFilling(false);
+      sync();
     }
-    apply();
   };
   el('undo').onclick=()=>{
     for(const [key,text] of undo??[]){

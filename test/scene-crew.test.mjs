@@ -345,6 +345,27 @@ test('a phone can approve a reading, keep typed lines, undo suggestions and retu
   await btn('Fill empty fields').tap();
   await btn('Undo fill').waitFor();
   assert.equal(await el('[name=leftValue]').inputValue(),outcomes.leftValue);
+  // Only optional fields are empty. Review the fill before saving.
+  await el('[name=rightValue]').fill('');
+  await el('[name=reminder]').fill('');
+  const fetching=Promise.withResolvers(),release=Promise.withResolvers();
+  await page.route('**/crew?mission=*',async route=>{
+    fetching.resolve();
+    await release.promise;
+    await route.continue();
+  },{times:1});
+  await btn('Fill empty fields').tap();
+  await fetching.promise;
+  const save=btn('Watch and play this scene');
+  try{
+    assert.ok(await save.isDisabled(),'wait for the requested fill before allowing save');
+    await el('[data-adapt]').evaluate(form=>form.requestSubmit());
+    assert.equal(store.manuscript.takes(p,revision).length,0);
+    assert.equal(await el('[data-manuscript]').getAttribute('aria-busy'),null);
+  }finally{release.resolve()}
+  await btn('Undo fill').waitFor();
+  assert.ok(await save.isEnabled());
+  assert.equal(await el('[name=rightValue]').inputValue(),outcomes.rightValue);
   await el('[name=reminder]').fill('Look for the other boat.');
   assert.equal(await btn('Undo fill').count(),0);
   await btn('Watch and play this scene').tap();
