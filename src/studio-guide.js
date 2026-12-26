@@ -79,7 +79,14 @@
     ['From shot to game', 'Look through the left window at frame 38. Play the shot, then choose Walk from here. Can you cross both doors? In Linked set you can draft a question for the crew.', '.tour-intro button[formaction$="/tide"]'],
     ['Choose your crew', 'Find a designer to make one change and a tester to check it. In tour mode you direct the work. Automatic assignments stay off.', '.tour-intro a[href="#organization"]'],
     ['Pitch the whole idea', 'Describe your audience, the experience you want and where you want them to play or watch. Keep the big ambition in your brief.', '#idea-brief']]);
-  if (find('[data-manuscript] [data-compose]')) add('Write a private chapter', [
+  if (find('[data-director-player]')) add('Review a decision in time', [
+    ['Watch the cut', 'Play through the change. Does the sound arrive before or after your eye finds the new subject?', '[data-dr-play]'],
+    ['Find the frame', 'Move one frame at a time with the arrow keys on the timeline. A shot can appear twice. Choose the right appearance.', '[data-dr-frame]'],
+    ['Keep the original', 'Start a draft and move the playhead. Your draft stays anchored. Copy the words and approve the timing in Director before leaving.', '[data-dr-mark], [data-dr-editor]']]);
+  else if (find('[data-director-home]')) add('Bring a sequence into Studio', [
+    ['Try the lift', 'The same wide shot appears twice. Watch for the moment the doors move on the return.', '[data-dr-example]'],
+    ['Keep the footage separate', 'Use a sequence of approved text cues. Bring footage into your own storyboard later.', '[name=sequence]']]);
+  else if (find('[data-manuscript] [data-compose]')) add('Write a private chapter', [
     ['Begin with a decision', 'Try a moment when someone can do one of two things. Let the reader see what is at stake.', '[name=body]'],
     ['Keep a draft', 'Save your prose. You choose separately when to make a version available for adaptation.', '[data-compose] button']]);
   else if (find('[data-manuscript] [data-adapt] input[name=parent]')) add('Check the new source', [

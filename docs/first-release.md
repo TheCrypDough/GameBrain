@@ -1296,6 +1296,20 @@ When every shot has footage, create an editable rough cut from the selected vers
 
 Phone-width Chrome created a board, selected an exact still and verified it loaded. The regression reordered two shots, changed a later version, rejected stale edits and unpinned footage, and sent the historical board to the two specialist fixtures. Native FFmpeg then rendered the chosen excerpts, and the test decoded a frame from each scene to prove their order. The checked render entered private revision review and prefilled the playable-film editor without changing its saved draft. Native Omarchy and live specialist review from this storyboard flow remain open. [Content Studio verification](../test/content.test.mjs)
 
+#### Compare Director timing
+
+In a private project's **Content Studio → Storyboards**, choose **Review a Director sequence**. Open *The Lift*. Try **Bell on cut** and **Bell on doors**. Both buttons play sound, even when normal playback is muted. Does the bell cause the change or confirm it? Each comparison brings you back to the frame you were studying. **Download practice** includes only this original exercise, both shot orders and a local player. Open the file offline without a project or account.
+
+Use the arrow keys on the timeline to step one frame. **Note frame** holds a draft on that occurrence of the shot. Scrub elsewhere and choose **Go to frame** or deliberately **Move draft here**. **Copy note** copies just the words. Leaving the page discards the draft. This player never saves or submits a review.
+
+For your own preview, choose the approved `director.sequence/1` file. Use UTF-8 with LF line endings, up to 64 KiB, 1–12 placements at 24 fps and landscape or portrait framing. A larger board needs an explicitly approved selection. Only include approved title, picture and sound cues plus the exchange IDs and timing. Omit names of files, prompts, private notes and footage. The private server reads the file in memory and shows cue cards. It does not make a new storyboard or invoke a model.
+
+To keep a review, open the combined workspace from Director and import there. On a matching **storyboard version**, expand **Review original timing**. Open the shot in Director, choose the offset from the start of that shot, paste your words and approve the review there. Return to the original version to jump to the frame. A different local edit links back to that version. The panel only reads matching Director receipts and shows up to 25 recent returns. Ordinary Studio projects do not need Director or any extra tables.
+
+Frames and offsets start at zero. In the first order of *The Lift*, the wide shot occurs twice. The second appearance starts at 120. Offset 7 gives frame 127. Put that appearance first and the same cue now falls at 7. A review from the first order stays at 127. Only the editor converts cumulative frame boundaries into milliseconds. A shot shorter than 100 ms can be rehearsed but cannot enter the rough cut at that duration.
+
+[Timing checks](../test/director-studio.test.mjs) exercise both orders and reject altered receipts. A Studio backup covers the Studio database and managed assets. Preserve the stopped Director workspace separately, including its pairing marker, library and history. A recovered Studio by itself does not restore the full combined workspace.
+
 #### Rehearse missing shots
 
 Start with a storyboard and at least one empty shot. Choose **Rehearse missing shots**. An animatic is a quick way to hear and see the timing of a sequence before you have final footage. The browser plays your existing clips in order with animated stand-ins in the gaps. The numbered strip marks stand-ins with dashed lines. Only the stand-ins go into the rehearsal render.

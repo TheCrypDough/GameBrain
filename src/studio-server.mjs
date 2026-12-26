@@ -124,6 +124,8 @@ import { serveMotion,motionRoute } from './motion/route.mjs';
 import { fontUrls,readFont } from './motion/fonts.mjs';
 import { motionModules } from './motion/manifest.mjs';
 import { serveStoryLab,storyLabRoute,sceneModules } from './story-lab/route.mjs';
+import { serveDirector,directorRoute } from './director/route.mjs';
+import { directorPage } from './studio-pages.mjs';
 import { serveManuscript,manuscriptRoute } from './manuscript/route.mjs';
 import { manuscriptPage } from './studio-pages.mjs';
 import { auditionDesk,auditionRoute as characterTestRoute } from './auditions/route.mjs';
@@ -308,6 +310,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./story-lab/stage.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/lab.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/moment.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./director/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./harbor/player.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./production/editor.css', import.meta.url), 'utf8') + '\n' +
@@ -348,6 +351,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/draft-file.mjs','story-lab/compare.mjs',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'manuscript/client.mjs',
+  'director/client.mjs',
   ...['client','align','map','renderer','radiance','plan','listen'].map(file=>'splats/'+file+'.mjs'),
   ...['client','plan','field','map','view','player','festival','unpack','music'].map(file=>'scout/'+file+'.mjs'),
   ...streetModules.map(file=>'street/'+file), 'street/client.mjs',
@@ -6681,6 +6685,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, `/studio/library/assets/${saved.assetId}#version-${saved.versionId}`);
           }
         }
+        const directorTarget=path.match(directorRoute);
+        if(directorTarget){
+          back='/studio/projects/'+directorTarget[1]+'/content/director';
+          return await serveDirector(directorTarget,{store,request,response,query:url.searchParams,page,
+            render:directorPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
         const storyboardTarget = path.match(storyboardRoute);
         if (storyboardTarget) {
           const [, projectId, boardId, section, shotId, operation, version, action] = storyboardTarget;
@@ -6773,9 +6785,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET' && !section && !action) {
             response.setHeader('Content-Security-Policy', `${response.getHeader('Content-Security-Policy')}; img-src 'self'`);
             const board = store.storyboards.page(projectId, boardId, selected);
+            const director=store.directorTiming(projectId,board.selected);
+            if(director?.source)response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
             return page(response, storyboardPage(project, board, {
               street:store.streetMovies.origin(projectId,boardId),
               beat:store.storyLab.origin(projectId,boardId),
+              director,
               change:store.storyEdits.origin(projectId,{kind:'film',id:boardId,version:board.selected.version}),
               reviews: store.missions.storyboardReviews(projectId, board.selected),
               editing: selected === undefined, canPlan: canConsultSpecialists(store.missions.scope(projectId)), canPreview: Boolean(libraryFiles)

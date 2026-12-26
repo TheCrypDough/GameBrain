@@ -28,6 +28,7 @@ import { shotReviewSchema } from './shot-review/store.mjs';
 import { auditions,auditionSchema } from './auditions/store.mjs';
 import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
 import { locationSchema } from './story-lab/location.mjs';
+import { directorTiming } from './director/store.mjs';
 import { createManuscript,manuscriptSchema } from './manuscript/store.mjs';
 import { scoutFilms,scoutFilmSchema } from './scout/films.mjs';
 import { splatFilms,splatFilmSchema } from './splats/films.mjs';
@@ -1178,6 +1179,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     projectDecisions,
     toolSearch,
     storyboards,
+    directorTiming:(projectId,board)=>directorTiming(db,projectId,board),
     references: createReferences(db,write,project,storyboards,library.moves),
     marketing,
     project,
