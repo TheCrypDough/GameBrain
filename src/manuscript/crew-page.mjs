@@ -47,6 +47,7 @@ export function crewPanel(view,e){
         <h3>${film?'Review all three shots':'Check the two paths'}</h3>
         <details><summary>Compare with the original words</summary><p class="ms-quote" data-crew-quote dir="auto"></p></details>
         <small>${film?'Working title':'Before either choice'}</small><p data-crew-clue></p>
+        ${film?'':'<small>Spoken line</small><p data-crew-line dir="auto"></p>'}
         <small>${film?'Direction':'After Skip'}</small><p data-crew-reminder></p>
         <div class="${film?'ms-film-cues':'ms-pair'}" data-crew-paths></div>
         <h3>${film?'Why this cut?':'Try this film ending'}</h3><p data-crew-why></p>

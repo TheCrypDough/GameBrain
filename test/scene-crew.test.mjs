@@ -16,6 +16,7 @@ import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
 import {borrowedHour} from '../src/story-lab/borrowed-hour.mjs';
 import {trace,readScene} from '../src/story-lab/rehearsal.mjs';
 import {matchCue} from '../src/manuscript/preview.mjs';
+import {storyChecks,publicScene} from '../src/story-lab/scene.mjs';
 import {filmContribution} from '../src/manuscript/film-crew.mjs';
 
 const secret='NEVER SENT';
@@ -442,6 +443,21 @@ test('only the selected occurrence reaches all six crew members and the author k
   assert.ok((await (await send(base+'/missions/'+draft.id)).text()).includes(home+'?crew='+draft.id));
 });
 
+test('a production note in audience copy gets an editing suggestion without rewriting or blocking the story',()=>{
+  const note='Father or schoolchildren—both outcomes are fixed.';
+  const draft={...borrowedHour,reminder:note,clue:'Show the player what happens if they turn the key.'};
+  const {warnings,blocks,paths}=storyChecks(draft);
+  assert.deepEqual(blocks,[]);
+  assert.equal(paths.length,5);
+  assert.ok(warnings.some(w=>/after Skip/iu.test(w)&&/production note/iu.test(w)));
+  assert.ok(warnings.some(w=>/clue/iu.test(w)&&/production note/iu.test(w)));
+  assert.equal(publicScene(draft).reminder,note);
+  assert.ok(!JSON.stringify(publicScene(draft)).includes('production note'));
+  const clean={...borrowedHour,prose:note,leftValue:note,voice:note,
+    clue:'The signal was fixed yesterday.',reminder:'The player at the piano has my key.'};
+  assert.deepEqual(storyChecks(clean).warnings,storyChecks(borrowedHour).warnings);
+});
+
 test('fixed author outcomes stay exact in the crew, both choices, Skip and the film', {timeout:300000},async t=>{
   const {store,missions,p,ask,send,endpoint,json,step,requests,home,pin}=await setup(t,{live:!!model});
   for(const invalid of [{leftValue:'one'},{leftValue:'same',rightValue:'Same'},{...outcomes,rightValue:'a'.repeat(101)}]){
@@ -456,6 +472,10 @@ test('fixed author outcomes stay exact in the crew, both choices, Skip and the f
   const done=await json(endpoint+'?mission='+draft.id);
   assert.ok(done.proposal,JSON.stringify(missions.details(p,draft.id).tasks.map(r=>r.last_error)));
   assert.ok(!done.replies[0].body.includes(outcomes.leftValue));
+  const dialogue=requests.find(({packet})=>packet.handoffs.length===2).system;
+  assert.doesNotMatch(dialogue,/author fixed|someone who skip/iu);
+  assert.match(dialogue,/first.person/iu);
+  assert.doesNotMatch(done.proposal.warnings.join(' '),/production note/iu);
   for(const {packet} of requests){
     assert.deepEqual(packet.authorOutcomes,outcomes);
     assert.ok(!packet.handoffs.some(h=>h.leftValue||h.rightValue));
@@ -594,6 +614,7 @@ test('the author can audition a scene, switch at the same cue, skip, and return 
     await el('[data-adapt] [name='+field+']').fill(v);
   }
   const audition=btn('Try the crew’s scene');
+  assert.equal(await el('[data-crew-line]').innerText(),values.line);
   assert.ok(await audition.count(),'Offer a rehearsal before filling any fields');
   await audition.focus();
   await page.keyboard.press('Enter');
@@ -659,6 +680,15 @@ test('the author can audition a scene, switch at the same cue, skip, and return 
   assert.ok(!(await dialog.locator('[data-stage]').isVisible()));
   await btn('Close').click();
   await el('[name=right]').fill(values.right);
+  await el('[name=reminder]').fill('Both outcomes are fixed.');
+  await btn('Preview my scene').click();
+  await btn('Play the scene').click();
+  await btn('Skip opening').click();
+  assert.match(await dialog.locator('[data-lesson]').innerText(),/production note/iu);
+  assert.equal(await dialog.locator('[data-line]').innerText(),'Both outcomes are fixed.');
+  await btn('Edit this cue').click();
+  assert.ok(await el('[name=reminder]').evaluate(node=>document.activeElement===node));
+  await el('[name=reminder]').fill(values.reminder);
   await btn('Preview my scene').click();
   await dialog.waitFor();
   await btn('Watch film').waitFor();

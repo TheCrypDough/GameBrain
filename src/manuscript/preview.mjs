@@ -1,5 +1,5 @@
 import {adaptFields,adaptationScene} from '../story-lab/sketch.mjs';
-import {publicScene,storyChecks} from '../story-lab/scene.mjs';
+import {cueAdvice,publicScene,storyChecks} from '../story-lab/scene.mjs';
 import {begin,choose,skip,tick} from '../story-lab/rehearsal.mjs';
 import {player} from '../story-lab/player.mjs';
 
@@ -21,8 +21,10 @@ export function matchCue(scene,previous,cue){
 
 function guide(scene,{stage,branch,skipped}){
   if(stage==='opening')return ['opening',1,'Opening','What makes you want to stay for one more shot?'];
+  if(stage==='reveal'&&cueAdvice(scene,'clue'))return ['clue',1,'Clue'];
   if(stage==='reveal')return ['line',2,'Dialogue','Does the line add pressure or repeat what you can already see?'];
   if(stage==='choice'&&skipped)return ['reminder',2,'After Skip','Would you understand the risk if these were the first words you saw?'];
+  if(stage==='choice'&&!cueAdvice(scene,'left')&&cueAdvice(scene,'right'))return ['right',3,'Player control'];
   if(stage==='choice')return ['left',3,'Player control','Can you tell what each action does without knowing how it ends?'];
   const path=branch==='left'?'A':'B';
   if(stage==='reaction')return [branch+'Reply',4,'Path '+path+' · Now','Is there a visible response to “'+scene[branch]+'”?'];
@@ -54,7 +56,7 @@ export function preview(dialog,edit){
     const typed=version==='mine'&&(formValue(key)||key==='left'&&formValue('right'));
     const origin=typed?'Your draft':author?'Your outcome':crew?.replies[role]??'Your draft';
     find('[data-credit]').textContent=name+' · '+origin;
-    find('[data-lesson]').textContent=hint;
+    find('[data-lesson]').textContent=cueAdvice(scene,key)||hint;
     const value=scene[key];
     const empty=!formValue(key);
     const choices=current.stage==='choice'&&!current.skipped;
