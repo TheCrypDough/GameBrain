@@ -8,9 +8,10 @@ import {readingCopy,verifyCopy} from './reading-copy.mjs';
 import {epub,readingHtml} from './formats.mjs';
 import {crewOffer,serveCrew} from './crew-route.mjs';
 import {filmFields} from './film.mjs';
+import {comparePassage} from './compare.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -68,6 +69,13 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
   const root='/studio/projects/'+p,base=root+'/manuscript',project=store.project(p);
   const book=store.manuscript,lab=store.storyLab;
   const get=request.method==='GET';
+  if(op==='compare'){
+    if(!get)throw new StudioError('Open the passage to compare it.',405);
+    const comparison=comparePassage(store,p,revision,query);
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'; media-src 'self'");
+    return page(response,render({project,root,base,comparison}));
+  }
   if(op==='crew'||op==='film-crew')return serveCrew(p,revision,offset,tools,op==='film-crew');
   const format=query.get('format');
   const selecting=['film','play'].includes(format)&&(query.size===1||

@@ -304,6 +304,25 @@ test('portrait rehearsal on a phone decodes pinned A/B/A stills, reuses only ide
   assert.equal(await el('[data-quote="120"]').isVisible(),true);
   const download=await el('[data-film-output] a[href$="/download"]').getAttribute('href');
   assert.deepEqual(Buffer.from(await (await send(download)).arrayBuffer()),await readFile(output));
+  const moviePage=page.url();
+  await page.goto(origin+board+'/1');
+  await page.getByRole('link',{name:'Compare passage'}).tap();
+  await el('[data-view=watch]').tap();
+  await page.waitForFunction(()=>document.querySelector('video').readyState>=1);
+  await el('[data-toggle-print]').tap();
+  await el('[data-cut="2"]').tap();
+  await el('[data-scrub]').focus();
+  for(let i=0;i<7;i++)await page.keyboard.press('ArrowRight');
+  await el('[data-toggle-print]').tap();
+  await page.waitForFunction(()=>{
+    const video=document.querySelector('video');
+    return video.paused&&!video.seeking&&Math.abs(video.currentTime*24-127)<.001;
+  });
+  await el('[data-view=read]').tap();
+  await el('[data-view=watch]').tap();
+  await el('[data-toggle-print]').tap();
+  assert.match(await el('[data-clock]').textContent(),/^F127 /);
+  await page.goto(moviePage);
   const again=await send(reel+'/render',fields);
   assert.equal(again.headers.get('location'),reel+'?print='+latest.versionId+'#film');
   assert.equal(reels.history(p,id).length,1);

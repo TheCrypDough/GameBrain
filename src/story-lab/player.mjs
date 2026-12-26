@@ -104,6 +104,8 @@ export function player(root,makeSet,{signalRoom,onCue}={}){
   document.addEventListener('visibilitychange',()=>{if(document.hidden){if(running)hold();sound.pause(true)}});
   new ResizeObserver(()=>{if(p&&!running)paint()}).observe(box);
   return {
+    start,
+    position:()=>mode?{...state}:null,
     setup(scene,pose=null){
       sound.hush();
       reported=undefined;

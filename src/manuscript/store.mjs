@@ -130,5 +130,19 @@ export function createManuscript(db,write,project){
         WHERE s.story=t.story AND c.revision=d.revision)
       ORDER BY t.rowid DESC`).all(revision,p);
   }
-  return {list,catalog,open,save,decide,passage,takes};
+  // Compare each take against the occurrence it actually used, even if
+  // another take of that story has since moved to a different paragraph.
+  function adaptations(p,{decision,start,end}){
+    const takes=db.prepare(`SELECT t.id,t.version,json_extract(t.content,'$.title') AS title
+      FROM beat_passage a JOIN beat_take t ON t.id=a.take
+      WHERE t.project_id=? AND a.decision=? AND a.start=? AND a.end=? ORDER BY t.rowid DESC`)
+      .all(p,decision,start,end);
+    const boards=db.prepare(`SELECT b.id,json_extract(v.content,'$.title') AS title
+      FROM chapter_storyboard a JOIN storyboard b ON b.id=a.storyboard_id
+      JOIN storyboard_version v ON v.storyboard_id=b.id AND v.version=a.version
+      WHERE b.project_id=? AND a.decision=? AND a.start=? AND a.end=? ORDER BY a.rowid DESC`)
+      .all(p,decision,start,end);
+    return {takes,boards};
+  }
+  return {list,catalog,open,save,decide,passage,takes,adaptations};
 }
