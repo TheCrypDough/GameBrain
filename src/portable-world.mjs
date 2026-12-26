@@ -39,7 +39,7 @@ async function* base64(file) {
   if (tail.length) yield tail.toString('base64');
 }
 
-export async function portableWorld({ directory, scratch, files, modules }) {
+export async function portableWorld({ directory, scratch, files, modules, entry }) {
   const output = join(scratch, 'portable');
   const [html, css, ...licenses] = await Promise.all(['index.html', 'player.css', 'THREE-LICENSE.txt', 'THREE-MESH-BVH-LICENSE.txt']
     .map(file => readFile(join(directory, file), 'utf8')));
@@ -52,7 +52,7 @@ export async function portableWorld({ directory, scratch, files, modules }) {
     if (!/^[a-z0-9-]+\.(json|png|glb|bin|txt)$/u.test(file)) throw new Error('Unexpected portable world file.');
     return Math.ceil((await stat(join(directory, file))).size / 3) * 4;
   }));
-  const code = await playerScript(directory, modules);
+  const code = await playerScript(directory, modules, entry);
   const notices = licenses.map(text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')).join('\n');
   const footer = `<template id="third-party-licenses">${notices}</template>\n<script>${code}</script>\n</body></html>`;
   const tag = name => `<script type="application/octet-stream" id="file:${name}">`;

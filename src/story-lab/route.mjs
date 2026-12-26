@@ -1,20 +1,15 @@
 import {randomUUID} from 'node:crypto';
-import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
 import {StudioError} from '../studio-fields.mjs';
-import {stageThreeFiles} from '../environment-three.mjs';
-import {portableWorld} from '../portable-world.mjs';
-import {publicScene,sceneFields,rubric} from './scene.mjs';
-import {stage} from './page.mjs';
+import {sceneFields,rubric} from './scene.mjs';
+import {offlineScene,offlineDesk} from './portable.mjs';
+export {offlineScene,sceneModules} from './portable.mjs';
 import {filmPlan,filmCaptions} from './film.mjs';
-import {directLocation,setModules} from './location.mjs';
+import {directLocation} from './location.mjs';
 import {borrowedHour,tideMarks} from './borrowed-hour.mjs';
 import {serveMoment} from './moment.mjs';
 
 const id='[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}';
-export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment)|/(${id})(?:/(edit|review|board|export|render|progress|place|captions|location))?)?$`);
-export const sceneModules=['rehearsal.mjs','player.mjs','coast.mjs','room.mjs','sound.mjs'];
+export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|desk)|/(${id})(?:/(edit|review|board|export|render|progress|place|captions|location))?)?$`);
 
 function input({id,parent,fact,...scene}){
   for(const [key,[,rule]] of Object.entries(sceneFields))if(Array.isArray(rule)){
@@ -25,31 +20,22 @@ function input({id,parent,fact,...scene}){
   return {id,parent:parent||null,fact:!fact||fact==='none'?null:{id:fact.split('.')[0],version:Number(fact.split('.')[1])},scene};
 }
 
-export async function offlineScene(scene,location){
-  const scratch=await mkdtemp(join(tmpdir(),'gb-night-signal-'));
-  try{
-    const paths=[...sceneModules.map(name=>[name,name]),['stage.css','player.css'],
-      ...setModules.map(name=>['../rooms/'+name+'.mjs',name+'.mjs']),
-      ['offline.mjs','scene.mjs'],['../portable-data.mjs','portable-data.mjs']];
-    const modules=[];
-    await stageThreeFiles(scratch,paths.map(([file,name])=>[new URL(file,import.meta.url),name]),modules);
-    const html=`<!doctype html><html lang="en"><head><meta charset="utf-8">
-      <meta name="viewport" content="width=device-width,initial-scale=1">
-      <title>Story rehearsal</title><link rel="stylesheet" href="./player.css"></head>
-      <body class="sl-offline"><main class="sl"><h1 data-title></h1>${stage(location)}</main></body></html>`;
-    await writeFile(join(scratch,'index.html'),html);
-    await writeFile(join(scratch,'scene.json'),JSON.stringify(publicScene(scene,location)));
-    const output=await portableWorld({directory:scratch,scratch,modules,files:['scene.json']});
-    return await readFile(join(output,'index.html'));
-  }finally{await rm(scratch,{recursive:true,force:true})}
-}
-
 export async function serveStoryLab([,p,blank,id,op],tools){
   if(blank==='moment')return serveMoment(p,tools);
   const {store,request,response,query,formData,check,redirect,page,render,filmPrinter,libraryFiles}=tools;
   const project=store.project(p),lab=store.storyLab;
   const root='/studio/projects/'+p,base=root+'/story-lab';
   if(query.size&&!(blank==='new'&&request.method==='GET'&&query.size===1&&query.has('fact')))throw new StudioError('Open a single take.');
+  if(blank==='desk'){
+    if(request.method!=='POST')throw new StudioError('Download the blank desk from the idea rehearsal.',405);
+    const {kind}=await formData(request,32,['kind']);
+    if(kind!=='blank')throw new StudioError('Choose a blank desk.');
+    check();
+    const bytes=await offlineDesk();
+    check();
+    return response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
+      'Content-Disposition':'attachment; filename="gamebrain-desk.html"','Content-Length':bytes.length}).end(bytes);
+  }
   if(blank==='tide'){
     if(request.method==='GET'){
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");

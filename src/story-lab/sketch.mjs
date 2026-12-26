@@ -28,20 +28,29 @@ export const firstLines=Object.freeze({
 });
 export const momentFields=Object.freeze([...adaptFields,'setting']);
 
-export function momentScene(input){
+export function momentDraft(input){
   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==momentFields.length||
       !momentFields.every(k=>Object.hasOwn(input,k)&&typeof input[k]==='string'))
     throw new Error('Use only the fields on this page.');
   if(!['cards','tide'].includes(input.setting))throw new Error('Choose a stage.');
   if(!['left','right'].includes(input.film))throw new Error('Choose a film ending.');
-  const values={film:input.film};
+  const values={film:input.film,setting:input.setting};
   for(const k of adaptFields){
     if(k==='film')continue;
     const [label,max]=sceneFields[k],raw=input[k].replace(/\r\n?/gu,'\n');
     if(!raw.isWellFormed()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(raw)||raw.length>max)
       throw new Error('Use up to '+max+' plain text characters for '+label+'.');
-    values[k]=raw.trim();
-    if(Object.hasOwn(firstLines,k)&&!values[k])throw new Error('Add a few words for '+label+'.');
+    if(max<=100&&raw.includes('\n'))throw new Error(label+' needs a single line.');
+    values[k]=raw;
+  }
+  return values;
+}
+
+export function momentScene(input){
+  const values=momentDraft(input);
+  for(const k of adaptFields){
+    values[k]=values[k].trim();
+    if(Object.hasOwn(firstLines,k)&&!values[k])throw new Error('Add a few words for '+sceneFields[k][0]+'.');
   }
   const {opening,clue,left,right}=values;
   const heading=opening.replace(/\s+/gu,' ');

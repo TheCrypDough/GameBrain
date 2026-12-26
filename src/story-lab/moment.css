@@ -78,3 +78,16 @@
   .fm dialog { padding:.55rem }
   .fm .fm-top h2 { font-size:1.02rem }
 }
+.fm-files { border-top:1px solid var(--rule); margin:1.55rem 0 3rem; padding-top:1.2rem }
+.fm-files p { font-size:.92rem; max-width:82ch; margin:.6rem 0 }
+.fm-file-row { display:flex; flex-wrap:wrap; gap:.6rem 1.2rem; align-items:center }
+.fm-file-row :is(button,label) { display:inline-flex; align-items:center; justify-content:center; min-height:44px; color:var(--sea); padding:.53rem .85rem; border-radius:8px; border:1px solid #4d655d; background:#19221f; font:inherit; margin:0; cursor:pointer }
+.fm .fm-picker { position:relative; overflow:hidden }
+.fm .fm-picker:focus-within { outline:3px solid var(--accent); outline-offset:3px }
+.fm .fm-picker input { position:absolute; inset:0; opacity:0; cursor:pointer; margin:0; height:100%; padding:0 }
+.fm-file-row :is(label,button):hover { border-color:var(--sea) }
+.fm-file-row button:disabled,.fm .fm-picker:has(:disabled) { opacity:.55 }
+@media (max-width:410px) {
+  .fm-file-row { gap:.5rem }
+  .fm-file-row :is(button,label) { padding:.5rem .6rem }
+}

@@ -4650,6 +4650,16 @@ In the idea room, choose **Rehearse your idea**. It opens in another tab, so you
 
 The [desk tests](../test/first-moment.test.mjs) follow editing and preview through a failed save, a second version’s private sources, Skip and a successful retry. The [crew tests](../test/creative-guide.test.mjs) check the six actual stored replies and both recommendations with controlled provider responses.
 
+### Rehearse away from the host
+
+**Get blank offline desk** makes one HTML file from the installed player and empty editor. It includes the example and the designed Tide Room. No project data, private references, accounts or external resources go with it. Open the HTML in a browser that runs local scripts. Use text cards if the 3D context is unavailable.
+
+**Save draft file** writes `gamebrain-scene.json`. The file can hold an unfinished scene. It includes the visible cues, staging choice, film path and any private character fields in plain text. It carries no project identifiers, manuscript links or approval. Keep it private. Check that your download succeeded before closing the page.
+
+**Open draft** reads a version 1 GameBrain file up to 32 KB. Inspect the lines, watch and play. In Studio, **Save as a proposal** creates a new take in the current project. A file opened on its own cannot save to Studio. Downloads of approved scenes use the separate audience player.
+
+The [file tests](../test/desk-file.test.mjs) cover a disconnected browser, transfer of an incomplete draft, cancellation, malformed files, the return to Studio and a separate decision to save.
+
 ### Walk into a scene
 
 1. In **Explore an idea** or **Story lab**, open **Walk into a scene**. Watch the 21.5-second film *A Borrowed Hour*. Play it again, skip the opening and try to bring Mara’s father home. What changes for the other boat? Nothing is saved until you choose **Save an editable copy**.
