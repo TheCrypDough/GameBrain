@@ -117,6 +117,7 @@
   ]);
   else if (find('[data-three-films]')) add('Try both endings', [
     ['Take your time', 'Opening Guide pauses the movie. During the five-second choice, it gives you unlimited time. Uncheck the box to restart the timer.', '[data-three-films] .play-settings'],
+    ['Let someone point', 'At the choice, put A and B on two things the viewer can see. Try the picture and the buttons. Which lets you act without rereading?', '[data-place-actions] button'],
     ['Revisit a shot', 'Change one sound or replace a shot in a new tab. The current rehearsal stays here while you compare.', '[data-film-sources] summary'],
     ['Review your scene', 'Open the author review to keep working with these three films. A rehearsal alone never approves a take or creates a revision.', '[data-three-films] footer a']
   ]);

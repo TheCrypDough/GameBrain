@@ -1,0 +1,28 @@
+/* The same two hit areas in Studio and in a letterboxed movie. */
+.film-surface { position:relative; min-width:0; }
+.film-surface [data-picture-actions] {
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none;
+}
+.film-surface [data-picture-actions][hidden] { display:none; }
+.film-surface [data-picture-actions] button {
+  position:absolute; transform:translate(-50%,-50%); min-width:44px; width:44px; height:44px;
+  border:0; margin:0; padding:0; background:transparent; color:transparent; font-size:0;
+  pointer-events:auto; display:flex; align-items:center; justify-content:center; touch-action:manipulation;
+}
+.film-surface [data-picture-actions] button::before, .place-surface span {
+  display:grid; place-items:center; width:1.75rem; height:1.75rem;
+  color:#221b13; border:2px solid #1b1510; border-radius:50%;
+  box-shadow:0 0 0 2px #fff9e4,0 3px 10px #1711089c; font:700 1rem/1 system-ui,sans-serif;
+}
+.film-surface [data-picture-actions] button:first-child::before {content:'A';background:#ffd17e;}
+.film-surface [data-picture-actions] button:last-child::before {content:'B';background:#9ae4d5;}
+.film-surface [data-picture-actions] button:is(:hover,:focus-visible)::before { box-shadow:0 0 0 4px white,0 0 0 6px black; }
+#decision .actions button[data-letter]::before {
+  display:inline-grid; place-items:center; flex:0 0 auto; width:1.5rem; height:1.5rem; margin-right:.5rem;
+  font:700 .94rem/1 system-ui,sans-serif; content:attr(data-letter); color:#151510; background:#ffd17e;
+  border:1.5px solid currentColor; border-radius:50%;
+}
+#decision .actions button[data-letter=B]::before { background:#9ae4d5; }
+@media(forced-colors:active) {
+  .film-surface [data-picture-actions] button::before, .place-surface span { background:Canvas; color:CanvasText; border-color:CanvasText; }
+}

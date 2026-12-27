@@ -10,6 +10,7 @@ const decisionTitle = document.getElementById('decision-title');
 const actions = decision.querySelector('.actions');
 const untimed = document.getElementById('untimed');
 const timer = document.getElementById('choice-timer');
+const marks = pictureChoices();
 let countdown;
 let selected;
 let current;
@@ -122,6 +123,7 @@ function clearDecision() {
   selected = undefined;
   decision.hidden = true;
   timer.hidden = true;
+  marks?.clear();
   actions.replaceChildren();
 }
 
@@ -162,6 +164,7 @@ function showChoices(moving) {
   decisionTitle.textContent = 'Choose what happens next';
   for (const { label, next } of current.choices) addChoice(label, next, moving);
   decision.hidden = false;
+  if (!moving) marks?.show();
   decisionTitle.focus();
 }
 
@@ -255,3 +258,81 @@ if (document.body.hasAttribute('data-timed-film')) {
   video.src = scenes.get(film.opening).clip;
 }
 start.disabled = false;
+
+// The two marks are shortcuts to the ordinary choices. Keep one clock and
+// one route through the guards, including late clicks and full replays.
+function pictureChoices() {
+  const plane = document.querySelector('[data-picture-actions]');
+  if (!plane) return;
+  const frame = plane.parentNode;
+  const placement = document.querySelector('[data-place-actions]');
+  const adjust = placement?.querySelector('button');
+  let trial, points;
+  function clear() {
+    if (placement) placement.hidden = true;
+    plane.replaceChildren();
+    plane.hidden = true;
+    points = undefined;
+    for (const button of actions.children) delete button.dataset.letter;
+  }
+  function fit() {
+    if (!points || !video.videoWidth || !video.videoHeight) return;
+    // The movie is object-fit:contain. Letterboxing is never a target.
+    const {clientWidth:w, clientHeight:h} = video;
+    const scale = Math.min(w/video.videoWidth,h/video.videoHeight);
+    const width = video.videoWidth*scale, height = video.videoHeight*scale;
+    const locations = points.map(([x,y]) => [x*width/100,y*height/100]);
+    const [[ax,ay],[bx,by]] = locations;
+    const inside = locations.every(([x,y])=>x>=22 && y>=22 && width-x>=22 && height-y>=22);
+    const fits = inside && (Math.abs(ax-bx)>=46 || Math.abs(ay-by)>=46);
+    plane.hidden = !fits;
+    if (placement) placement.querySelector('small').textContent = fits
+      ? 'Try A or B in the picture, or use the buttons.'
+      : inside ? 'Too close at this size. Use the buttons or spread the marks apart.'
+        : 'A mark is near the edge. Use the buttons or move the marks inward.';
+    if (!fits) return;
+    plane.style.width = width + 'px';
+    plane.style.height = height + 'px';
+    for (const [i,node] of [...plane.children].entries()) {
+      const [x,y] = locations[i];
+      node.style.left = x + 'px';
+      node.style.top = y + 'px';
+    }
+  }
+  function show() {
+    if (actions.children.length !== 2 || current.id !== film.opening || !video.ended) return;
+    if (placement) {
+      placement.hidden = false;
+      adjust.textContent = trial ? 'Move choices' : 'Place choices on the picture';
+    }
+    points = trial;
+    if (!points) return;
+    video.controls = false;
+    plane.replaceChildren();
+    for (const [i,choice] of [...actions.children].entries()) {
+      const mark = document.createElement('button');
+      mark.type = 'button';
+      // Keep the action's spoken name stable as the picture resizes.
+      choice.setAttribute('aria-label',choice.textContent);
+      mark.textContent = choice.dataset.letter = i ? 'B' : 'A';
+      mark.setAttribute('aria-label',mark.textContent+' on picture · '+choice.textContent);
+      mark.addEventListener('click', () => {
+        if (!plane.hidden && plane.contains(mark)) choice.click();
+      });
+      plane.append(mark);
+    }
+    fit();
+  }
+  new ResizeObserver(fit).observe(frame);
+  video.addEventListener('resize', fit);
+  placement?.addEventListener('gamebrain:placed', event => {
+    if (placement.hidden || !video.ended) return;
+    trial = event.detail;
+    clear();
+    video.controls = !trial;
+    placement.querySelector('small').textContent = '';
+    show();
+    adjust.focus({preventScroll:true});
+  });
+  return {clear,show};
+}

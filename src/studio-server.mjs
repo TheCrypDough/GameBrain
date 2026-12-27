@@ -315,6 +315,8 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./frame-notes/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./auditions/auditions.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/stage.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./story-lab/place-player.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./story-lab/place-studio.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/lab.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/paths.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/moment.css', import.meta.url), 'utf8') + '\n' +
@@ -357,6 +359,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ...['client','compare','difference','inspection','upload','guide','practice'].map(file=>'reconstruction/'+file+'.mjs'),
   ...['client','plan','practice','geometry','navigation','map','controls','world','surface','furnish','shell','mesh','correction','compare-client','closeup','kit-client','prop-client','prop-file','shot-edit','film-client','mark','mark-client','ink','join','join-map','join-client'].map(file=>'rooms/'+file+'.mjs'),
   ...sceneModules.map(file=>'story-lab/'+file),'story-lab/client.mjs','story-lab/scene.mjs',
+  'story-lab/place-client.mjs','story-lab/place-rules.mjs',
   'story-lab/paths-client.mjs','story-lab/path-player.mjs','story-lab/transition-client.mjs',
   'story-lab/reader-rehearsal.mjs','story-lab/reading-edit.mjs',
   'story-lab/sketch.mjs','story-lab/moment-client.mjs','story-lab/moment-desk.mjs','story-lab/short-client.mjs',
