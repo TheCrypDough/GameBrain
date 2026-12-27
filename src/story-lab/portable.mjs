@@ -10,14 +10,16 @@ import {momentContent} from './moment-page.mjs';
 import {momentSet} from './moment.mjs';
 
 export const sceneModules=['rehearsal.mjs','player.mjs','coast.mjs','room.mjs','sound.mjs'];
+export const sceneSources=[...sceneModules.map(name=>[name,name]),
+  ...setModules.map(name=>['../rooms/'+name+'.mjs',name+'.mjs'])]
+  .map(([file,name])=>[new URL(file,import.meta.url),name]);
 
 // The offline editor uses an installed empty form. The approved audience
 // player has no editing controls and reads only its separate public payload.
 async function pack({title,body,writer=false,content}){
   const scratch=await mkdtemp(join(tmpdir(),'gb-story-'));
   try{
-    const paths=[...sceneModules.map(name=>[name,name]),
-      ...setModules.map(name=>['../rooms/'+name+'.mjs',name+'.mjs'])];
+    const paths=[...sceneSources];
     if(writer){
       paths.push(['moment-offline.mjs','moment-offline.mjs']);
       for(const name of ['moment-desk','sketch','scene','draft-file']){

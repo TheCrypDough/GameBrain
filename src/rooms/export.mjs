@@ -17,6 +17,7 @@ import { gameDocuments } from './package.mjs';
 import { readSet } from './linked.mjs';
 import { stampProps } from './prop-source.mjs';
 import { sceneProject,filmSource } from '../story-lab/engine/project.mjs';
+import { threeProject } from '../story-lab/engine/three.mjs';
 
 const script=fileURLToPath(new URL('../blender/layout.py',import.meta.url));
 const changed=()=>new StudioError('The saved plan or photo model changed. Reopen the layout and check this version.',409);
@@ -231,10 +232,11 @@ Your edits stay in this copy. Check the layout and on-screen words before sharin
     busy=true;
     try{
       recheck();
-      const film=engine==='blender';
-      const documents=film?await blenderFilm(saved,recheck):await sceneProject(saved,build);
+      const prepare={godot:()=>sceneProject(saved,build),blender:()=>blenderFilm(saved,recheck),three:()=>threeProject(saved)};
+      if(!Object.hasOwn(prepare,engine))throw new StudioError('Choose an available scene export.');
+      const documents=await prepare[engine]();
       response.setHeader('Cache-Control','no-store');
-      return await streamLibraryZip(response,libraryFiles,{filename:'story-'+(film?'blender':'godot')+'-v'+saved.version+'.zip',
+      return await streamLibraryZip(response,libraryFiles,{filename:'story-'+engine+'-v'+saved.version+'.zip',
         timestamp:saved.created,documents,files:[],recheck});
     }catch(error){
       if(error instanceof StudioError||response.headersSent)throw error;

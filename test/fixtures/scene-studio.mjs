@@ -44,13 +44,14 @@ export async function unpack(response,engine='godot'){
   assert.equal(response.headers.get('content-type'),'application/zip');
   assert.equal(response.headers.get('cache-control'),'no-store');
   const name=response.headers.get('content-disposition');
-  assert.equal(/^attachment; filename="story-(godot|blender)-v\d+\.zip"$/u.exec(name)?.[1],engine);
+  assert.equal(/^attachment; filename="story-(godot|three|blender)-v\d+\.zip"$/u.exec(name)?.[1],engine);
   const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
   const files={};
   try{
     for await(const entry of zip.eachEntry()){
       const name=entry.fileName;
-      assert.match(name,/^[a-zA-Z0-9_-]+\.[a-z]+$/u);
+      const file=/^[a-zA-Z0-9_-]+\.[a-z]+$/u;
+      assert.match(name,engine==='three'?/^(?:project\/(?:(?:public|runtime)\/)?)?[a-zA-Z0-9_-]+\.[a-z]+$/u:file);
       assert.ok(!Object.hasOwn(files,name));
       files[name]=await buffer(await zip.openReadStreamPromise(entry));
     }
