@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
-import {momentFields,momentScene} from './sketch.mjs';
+import {firstDeskFields,continuityFields,earlierDraft,momentScene} from './sketch.mjs';
 import {directLocation} from './location.mjs';
 import {sharedRule} from '../production/opening.mjs';
 
@@ -47,10 +47,13 @@ export async function serveMoment(p,tools){
       home:idea?root+'/idea'+(idea.secondary?'?view='+idea.direction:''):null,sources:momentSources(store,p,idea)}));
   }
   if(request.method!=='POST'||query.size)throw new StudioError('Open the rehearsal desk before saving.',405);
-  const {id,...input}=await formData(request,28000,['id',...momentFields]);
+  const {id,...input}=await formData(request,28000,['id',...firstDeskFields],continuityFields);
   check();
   let scene;
-  try{scene=momentScene(input)}catch(error){throw new StudioError(error.message)}
+  try{
+    const earlier=continuityFields.every(key=>!Object.hasOwn(input,key));
+    scene=momentScene(earlier?earlierDraft(input):input);
+  }catch(error){throw new StudioError(error.message)}
   const saved=store.storyLab.save(p,{id,parent:null,fact:null,scene},input.setting==='tide'?roomMarks:undefined);
   const target=base+'/'+saved.id;
   if(request.headers.accept==='application/json')

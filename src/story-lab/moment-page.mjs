@@ -4,7 +4,8 @@ import {firstLines} from './sketch.mjs';
 const prompts={opening:'What do we see first?',clue:'What makes us hesitate?',left:'Action A',right:'Action B',
   leftLater:'After A',rightLater:'After B'};
 const sample={title:'Use the opening line',line:'What do you do?',actor:'The player',want:'Choose between the two actions',
-  leftReply:'Repeat action A',rightReply:'Repeat action B'};
+  leftReply:'Repeat action A',rightReply:'Repeat action B',reminder:'Repeat the opening',
+  leftValue:'Repeat action A',rightValue:'Repeat action B'};
 
 function cue(k,label=prompts[k]){
   const max=sceneFields[k][1],required=Object.hasOwn(firstLines,k);
@@ -63,7 +64,7 @@ export function momentContent(view,e,stage){
       ${offline?'':`<input type="hidden" name="id" value="${next}">`}
       <div class="fm-block"><h2>Set the scene</h2>
         ${cue('opening') }${cue('clue')}
-        <p>Players who skip the opening still get both lines.</p></div>
+        <p>Players who skip still get the clue. Under What survives the choice? you can give them a different opening line.</p></div>
       <div class="fm-block"><h2>Give the choice a cost</h2>
       <div class="fm-pair">${['left','right'].map((k,i)=>`<div>${cue(k)}${cue(k+'Later')}
       <label class="fm-film"><input type="radio" value="${k}" name="film"${i?'':' checked'}> Film follows ${'AB'[i]}</label></div>`).join('')}</div></div>
@@ -72,6 +73,15 @@ export function momentContent(view,e,stage){
         ${cue('title','Working title') }${cue('line','Before the choice')}
         <div class="fm-pair">${cue('leftReply','Immediate reaction to A') }${cue('rightReply','Immediate reaction to B')}</div>
         ${cue('actor','Whose scene is this? · Private') }${cue('want','What do they want? · Private')}
+      </details>
+      <details class="fm-extra" data-continuity>
+        <summary>What survives the choice? <small data-continuity-count>Optional</small></summary>
+        <p>Players who skip need the stakes in a single line. They see it with the clue before choosing.</p>
+        ${cue('reminder','Line after Skip')}
+        <p>What changes in the world? Players see this after acting, before the later consequence. Leave a line blank to repeat the action.</p>
+        <div class="fm-pair">${cue('leftValue','What changes after A') }${cue('rightValue','What changes after B')}</div>
+        <div class="fm-use"><button type="button" data-try="skip" disabled>Start after Skip</button></div>
+        <p>Try each path. Does the ending show what the choice changed?</p>
       </details>
       <div class="fm-footer">
         <label class="fm-setting">Stage<select name="setting"><option value="cards">Text on screen</option>

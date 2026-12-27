@@ -648,7 +648,7 @@ The rehearsal carries the chosen world state into the later payoff. A mechanical
 
 ### First rehearsal
 
-Six audience cues from the creator can form a Story lab proposal before the project has a format. An opening and clue lead to two actions and their later consequences. The director chooses one film path. The player can follow either and still sees the clue after Skip. The idea and completed team replies are private references. Only deliberately copied lines enter the rehearsal. Saving this proposal makes no claim about an approved source passage.
+Six audience cues from the creator can form a Story lab proposal before the project has a format. An opening and clue lead to two actions and their later consequences. The director chooses one film path. The player can follow either and still sees the clue after Skip. The creator can also write a line for someone who skipped and a distinct change to the world after each action. Both changes appear in play and determine which later consequence the player sees. The idea and completed team replies are private references. Only deliberately copied lines enter the rehearsal. Saving this proposal makes no claim about an approved source passage.
 
 ### Walkable set
 

@@ -145,7 +145,7 @@
   else if (find('[data-desk] [data-lines]')) add('Rehearse your idea', [
     ['Find the moment', 'Name something a camera can show. A detail that changes what the player believes makes a good clue.', '[name=opening]'],
     ['Try the opposite', 'Give each action a different consequence. Which ending should someone see if they only watch?', '[name=left]'],
-    ['Check the handoff', 'Play once and skip the opening. Would the player still understand the choice? Go back to writing and try another line.', '[data-try=play]']]);
+    ['Check the handoff', 'Open What survives the choice? and try Start after Skip. Is the cost clear from the clue and one line? Check both paths before saving.', '[data-continuity] summary']]);
   else if (find('[data-lab] [data-example]')) add('Walk into a film', [
     ['See the director’s cut', 'Watch Mara’s choice. When do you first suspect the price of winding the clock?', '[data-begin="film"]'],
     ['Take control', 'Play, then skip the opening. Drag to look and use the pad to move. Try the other action. You can choose it even without walking.', '[data-begin="play"]'],

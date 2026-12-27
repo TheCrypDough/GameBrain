@@ -1,7 +1,7 @@
-import {firstLines,momentScene,momentFields} from './sketch.mjs';
+import {firstLines,momentScene,momentFields,continuityFields} from './sketch.mjs';
 import {publicScene,storyChecks} from './scene.mjs';
 import {player} from './player.mjs';
-import {fps,endFrame} from './rehearsal.mjs';
+import {fps,endFrame,begin,skip} from './rehearsal.mjs';
 import {draftFiles} from './draft-file.mjs';
 
 const hints={
@@ -10,7 +10,10 @@ const hints={
   left:['Action A','Use a verb. Make the character do something the audience can picture.'],
   right:['Action B','A second action should let the player pursue a different goal.'],
   leftLater:['After A','Jump ahead. What does the character have to live with now?'],
-  rightLater:['After B','Compare the two futures. Would a player notice which choice they made?']
+  rightLater:['After B','Compare the two futures. Would a player notice which choice they made?'],
+  reminder:['After Skip','A player missed the opening. What do they need to know before deciding?'],
+  leftValue:['A changes the world','Name what is true from this point on. Show it later in After A.'],
+  rightValue:['B changes the world','What can happen now that cannot happen after A?']
 };
 
 export function mountDesk(loadWalk){
@@ -26,6 +29,8 @@ export function mountDesk(loadWalk){
   function refresh(key){
     if(Object.hasOwn(hints,key))showing=key;
     const data=read(),ready=names.filter(k=>data[k].trim()).length;
+    const cues=continuityFields.filter(k=>data[k].trim()).length;
+    find('continuity-count').textContent=cues?cues+(cues===1?' cue':' cues'):'Optional';
     const [label,lesson]=hints[showing];
     for(const button of jumps){
       const k=button.dataset.jump;
@@ -130,8 +135,14 @@ export function mountDesk(loadWalk){
       dialog.scrollTop=0;
       if(!views.has(setting))views.set(setting,player(slot.querySelector('[data-stage]'),walker));
       current=views.get(setting);
-      current.setup(publicScene(scene,location));
-      slot.querySelector('[data-begin="'+mode+'"]').click();
+      const audience=publicScene(scene,location);
+      if(mode==='skip'){
+        current.setup(audience,skip(audience,begin(audience,'play')));
+        slot.querySelector(location?'[data-stage-picture]':'[data-choice=left]').focus({preventScroll:true});
+      }else{
+        current.setup(audience);
+        slot.querySelector('[data-begin="'+mode+'"]').click();
+      }
       feedback.textContent=storyChecks(scene).warnings.join(' ');
     }catch{
       if(dialog.open)dialog.close();
