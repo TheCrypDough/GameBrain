@@ -102,10 +102,12 @@ test('camera marks alone can rehearse, but cannot produce an empty engine downlo
   assert.doesNotMatch(page,/data-engine-cut/u);
   assert.doesNotMatch(page,/data-three-cut/u);
   assert.equal((await send(link+'/three',{review})).status,409);
+  assert.doesNotMatch(page,/data-unity-cut/u);
+  assert.equal((await send(link+'/unity',{review})).status,409);
   assert.equal((await send(link+'/godot',{review})).status,409);
 });
 
-for(const target of ['godot','three','blender'])test(target+' checks the current approval again after work starts',async t=>{
+for(const target of ['godot','three','unity','blender'])test(target+' checks the current approval again after work starts',async t=>{
   const started=Promise.withResolvers(),finish=Promise.withResolvers();
   const {save,approve,send,base}=await studio(t,{layoutExporter:{
     canBlend:true,

@@ -18,6 +18,7 @@ import { readSet } from './linked.mjs';
 import { stampProps } from './prop-source.mjs';
 import { sceneProject,filmSource } from '../story-lab/engine/project.mjs';
 import { threeProject } from '../story-lab/engine/three.mjs';
+import { unityProject } from '../story-lab/engine/unity.mjs';
 
 const script=fileURLToPath(new URL('../blender/layout.py',import.meta.url));
 const changed=()=>new StudioError('The saved plan or photo model changed. Reopen the layout and check this version.',409);
@@ -232,7 +233,10 @@ Your edits stay in this copy. Check the layout and on-screen words before sharin
     busy=true;
     try{
       recheck();
-      const prepare={godot:()=>sceneProject(saved,build),blender:()=>blenderFilm(saved,recheck),three:()=>threeProject(saved)};
+      const prepare={
+        godot:()=>sceneProject(saved,build),three:()=>threeProject(saved),
+        unity:()=>unityProject(saved,build),blender:()=>blenderFilm(saved,recheck)
+      };
       if(!Object.hasOwn(prepare,engine))throw new StudioError('Choose an available scene export.');
       const documents=await prepare[engine]();
       response.setHeader('Cache-Control','no-store');
