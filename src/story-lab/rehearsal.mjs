@@ -1,6 +1,7 @@
 // Time is counted in whole 24 fps frames. Choosing a route is a separate
 // operation. A large tick can never spend the player's decision for them.
 export const fps=24;
+export const movieWaitSeconds=5;
 export const routes=['left','right'];
 export function endFrame(p){return p.handoff+p.reaction+p.payoff}
 export function begin(p,mode){

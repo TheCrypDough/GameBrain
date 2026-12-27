@@ -1,7 +1,46 @@
 import {cutSubject,cutReviewPath} from './cut-review.mjs';
 import {sceneNotes} from './notes-page.mjs';
+import {movieWaitSeconds,routes,trace} from './rehearsal.mjs';
 
 const seconds=n=>(n/24).toFixed(2)+' s';
+
+function choicePreview(scene,e){
+  const name=path=>path==='left'?'A':'B';
+  // Project just the lines the audience would encounter. Let the
+  // rehearsal resolve the consequence from the changed world state.
+  const outcomes=routes.map(path=>{
+    const {paid,echo}=trace(scene,'play',path);
+    return `<div data-cut-outcome="${path}" hidden>
+      <p dir="auto">${e(scene[path+'Reply'])}</p>
+      <p dir="auto">${e(echo)}</p>
+      <details><summary>What changes later?</summary><p dir="auto">${e(paid)}</p></details>
+    </div>`;
+  });
+  return `<section data-try-choice="${scene.film}" aria-label="Rehearse the choice">
+    <p class="ms-kicker">Player takes control</p>
+    <div class="ms-modes" data-watch-path role="group" aria-label="Arrival at the choice" hidden>
+      <button type="button" data-cut-path="watch" aria-pressed="true">After watching</button>
+      <button type="button" data-cut-path="skip" aria-pressed="false">After Skip</button>
+    </div>
+    <div aria-live="polite">
+      <h2 dir="auto" data-arrival="watch">${e(scene.line)}</h2>
+      <h2 dir="auto" data-arrival="skip" hidden>${e(scene.reminder)}</h2>
+    </div>
+    <p data-cut-clue dir="auto">${e(scene.clue)}</p>
+    <ol>${routes.map(path=>`<li><button type="button" data-choose-cut="${path}" aria-pressed="false" disabled>
+      <span>${name(path)}</span><bdi>${e(scene[path])}</bdi></button></li>`).join('')}</ol>
+    <div data-try-clock hidden>
+      <button type="button" class="quiet" data-run-clock>Try ${movieWaitSeconds}-second timer</button>
+      <span data-clock-left></span>
+    </div>
+    <details data-static-skip><summary>What if they skip?</summary><p dir="auto">${e(scene.reminder)}</p></details>
+    <div data-cut-result aria-live="polite" aria-atomic="true">
+      <p data-result-kind class="ms-kicker" hidden></p>
+      ${outcomes.join('')}
+    </div>
+    <p data-wait-hint>The movie takes path ${name(scene.film)} after five seconds. Viewers can turn off the timer.</p>
+  </section>`;
+}
 
 export function cutPage({root,projectId,take,cut,opening,trial,available,saved,history,discussion},e){
   const {scene,version,passage}=take;
@@ -55,13 +94,7 @@ export function cutPage({root,projectId,take,cut,opening,trial,available,saved,h
         </div>
       </div>
       <aside>
-        <p class="ms-kicker">Player takes control</p>
-        <h2 dir="auto">${e(scene.line)}</h2>
-        <p dir="auto">${e(scene.clue)}</p>
-        <ol>${['left','right'].map((option,i)=>`<li dir="auto"><span>${i+1}</span> ${e(scene[option])}</li>`).join('')}</ol>
-        <p>After five seconds, option ${scene.film==='left'?1:2} plays. Viewers can turn off the timer.</p>
-        <details><summary>What if they skip?</summary><p dir="auto">${e(scene.reminder)}</p>
-          <p>The clue stays with both choices, even if the viewer skips the movie.</p></details>
+        ${choicePreview(scene,e)}
         <div data-at-held>
           <p>${saved?'This cut is saved.':`Save the opening and both endings from approved take ${version} in a new revision.`} Your originals stay unchanged.</p>
           ${controls}
