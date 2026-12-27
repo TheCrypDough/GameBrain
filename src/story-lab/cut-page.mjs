@@ -6,7 +6,8 @@ export function cutPage({root,take,cut,opening,available,saved,history},e){
   const total=2*(scene.reaction+scene.payoff);
   const story=root+'/story-lab/'+take.id;
   const board=root+'/content/storyboards/'+cut.board+'/1/reel?print='+asset.id+'#film';
-  const compare=root+'/manuscript/'+passage.revision+'/compare?board='+cut.board+'&amp;take='+take.id;
+  const compare=root+'/manuscript/'+passage.revision+'/compare?board='+cut.board+'&amp;take='+take.id+
+    '&amp;frame='+frame+'&amp;review='+cut.review+'&amp;print='+asset.id;
   const play=id=>root+'/revisions/'+id+'/play';
   const controls=saved?`<a class="action" href="${play(saved)}">Open this playable cut</a>`:
     !available?'<p>Enable movie rendering and browser builds on the Studio host to make this cut.</p>':

@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
-import {filmClock} from '../director/clock.mjs';
+import {filmClock,filmMark} from '../director/clock.mjs';
 
 export const reelSchema=`
   CREATE TABLE IF NOT EXISTS chapter_reel (
@@ -78,10 +78,10 @@ export function createChapterReels(db,write,boards,films,library,images){
     const origin=films.origin(p,board,1);
     if(!origin||!passage||['revision','decision','start','end'].some(k=>passage[k]!==origin[k]))changed();
     const {film,job}=verified(p,board,version);
-    const {frames,shots,format}=job.plan;
-    if(!Number.isSafeInteger(frame)||frame<0||frame>=frames)changed();
-    const index=shots.findIndex(s=>frame<s.end);
-    return {frame,frames,format,shot:index+1,offset:frame-shots[index].start,
+    const {frames,format}=job.plan;
+    const mark=filmMark(origin.frames,frame);
+    if(!mark||frame>=frames)changed();
+    return {...mark,frames,format,
       asset:{id:version,size:film.size,sha256:film.sha256},assetId:film.assetId};
   }
   function place(p,id,versionId){

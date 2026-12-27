@@ -92,6 +92,11 @@
     ['Try a shorter path', 'Read the reminder for viewers who skip. Does it still explain what they could lose?', '[data-chapter-cut] details summary'],
     ['Keep the cut', 'Make a private revision. Try both outcomes, then wait five seconds on a third run to check the scripted ending.', '[data-print-movie] button, [data-chapter-cut] aside a.action']
   ]);
+  else if (find('[data-held-frame]')) add('Keep the handoff', [
+    ['Check the moment', 'Go back to the held frame after you try another timing. The last number counts frames from the start of this shot.', '[data-seek-held]'],
+    ['Prepare both parts', 'Review the scene and make a rehearsal in separate tabs. Come back here and choose Check again. You can bookmark this private page.', '[data-prepare-actions]'],
+    ['Watch the handoff', 'Choose the exact movie to keep. Check the last picture and the choices together before making a playable cut.', '[data-open-cut], .ms-pass-list a']
+  ]);
   else if (find('[data-passage-compare]')) add('One passage in different forms', [
     ['Pick a detail', 'Look for a detail in the passage that changes what the reader knows. Can you find it in the adaptation?', '[data-view=read]'],
     ...(find('[data-view=watch]')?[['Watch for a change', find('[data-try-cut]')?
@@ -624,6 +629,7 @@
       // rows about to scroll into view, before sampling smaller controls.
       const reserved = [...main.querySelectorAll('[data-compose], [data-reading][open], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ed [data-labels][open], [data-compare-edits][open], [data-edit-decision] form, [data-edit-decision] .decision-excerpt, .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
+      for (const player of main.querySelectorAll('.ms video')) reserved.push(player.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
         if (reserved.some(rect => rect.left < box.right && rect.right > box.left &&
@@ -657,6 +663,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
+  for (const player of main.querySelectorAll('.ms video, [data-held-frame]')) games.observe(player);
   for (const node of main.querySelectorAll('iframe, .lc-motion, .lc-queue, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .ed-save, .ed [data-pauses], .ed [data-channels], .ed [data-labels], [data-edit-decision], .ct-stage, .ct-result, [data-ct-cards], .cf-desk, .cf-inbox, [data-cf-status]')) games.observe(node);
   new MutationObserver(changes => {
     let changed = false;

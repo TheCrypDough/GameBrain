@@ -189,6 +189,21 @@ test('a first visit can rehearse a cut without reviewing the game or replacing t
   assert.match(paired,/data-board-screen/);
   assert.match(paired,/data-scene-screen/);
   assert.match(paired,/Watch the scene’s film path/);
+  const hold=compare+'&frame=127';
+  const kept=await get(hold);
+  assert.match(kept,/data-held-frame="127"/);
+  assert.match(kept,/Shot 3 · F127 · \+7/);
+  assert.match(kept,/Review take 1/);
+  assert.match(kept,/Make rehearsal MP4/);
+  assert.doesNotMatch(kept,/data-open-cut|data-make-movie/);
+  assert.match(await get(compare+'&frame=0'),/Shot 1 · F0 · \+0/);
+  assert.match(await get(compare+'&frame=155'),/Shot 3 · F155 · \+35/);
+  for(const invalid of [compare+'&frame=156',compare+'&frame=012',compare+'&frame=-1',compare+'&frame=1.0',
+    hold+'&frame=127',scene+'&frame=0',url+'board='+board.id+'&frame=0',url+'take='+entry.id+'&frame=0',
+    url+'take='+entry.id+'&print='+randomUUID(),compare+'&review='+randomUUID()])
+    assert.equal((await send(invalid)).status,400,invalid);
+  assert.equal((await send(hold+'&print='+randomUUID())).status,404);
+  assert.equal((await send(hold+'&review='+randomUUID())).status,409);
   for(const query of ['watch=scene','board='+board.id+'&watch=scene','take='+entry.id+'&watch=other',
     'take='+entry.id+'&watch=scene&watch=scene','board='+board.id+'&take='+entry.id+'&watch=scene'])
     assert.equal((await send(url+query)).status,400);
@@ -199,6 +214,9 @@ test('a first visit can rehearse a cut without reviewing the game or replacing t
   store.manuscript.decide(p,{id:randomUUID(),revision:chapter.id,prior:origin.decision,action:'withdraw'});
   assert.equal(await open(path),compare);
   assert.match(await get(compare),/Earlier approval/);
+  const earlier=await get(hold);
+  assert.match(earlier,/Earlier approval/);
+  assert.doesNotMatch(earlier,/Make rehearsal MP4|data-open-cut|Review take 1/);
   assert.equal(store.projects().length,1);
   assert.equal(store.projectDetails(p).revisions.length,0);
   assert.equal(store.catalog().length,0);
@@ -265,6 +283,35 @@ test('the phone tour connects a book, a standalone film and two playable paths i
   await el('[data-next-beat]').tap();
   assert.match(await el('[data-observed]').textContent(),/small coats/);
   assert.match(await el('[data-cut-options]').innerText(),/Review the latest take/);
+  const opened=ui.context().waitForEvent('page');
+  await el('[data-cut-options] button[type=submit]').tap();
+  const frame=await opened;
+  await frame.waitForLoadState();
+  assert.equal(await frame.evaluate(()=>window.opener===null),true);
+  const here=new URL(frame.url());
+  assert.deepEqual([...here.searchParams.keys()].sort(),['board','frame','take']);
+  assert.equal(here.searchParams.get('frame'),'127');
+  assert.equal(here.searchParams.get('take'),new URL(paired).searchParams.get('take'));
+  assert.equal(here.searchParams.get('board'),new URL(paired).searchParams.get('board'));
+  await frame.setViewportSize({width:320,height:780});
+  const saved=frame.locator('[data-held-frame]');
+  await saved.waitFor();
+  await frame.locator('[data-view=watch][aria-pressed=true]').waitFor();
+  assert.equal(await saved.evaluate(s=>s.getBoundingClientRect().top>=0),true);
+  assert.equal(await frame.evaluate(()=>document.documentElement.scrollWidth),320);
+  assert.match(await frame.locator('[data-clock]').textContent(),/^F127 /);
+  assert.match(await saved.innerText(),/Shot 3 · F127 · \+7/);
+  assert.equal(await saved.locator('a[target=_blank][rel~=noopener]').count(),2);
+  const waterline=await frame.locator('[data-shot-line]').boundingBox();
+  assert.ok(waterline&&waterline.y+waterline.height<=780,JSON.stringify(waterline));
+  await frame.locator('[data-cut="1"]').tap();
+  assert.match(await frame.locator('[data-clock]').textContent(),/^F48 /);
+  await frame.locator('[data-seek-held]').tap();
+  assert.match(await frame.locator('[data-clock]').textContent(),/^F127 /);
+  await frame.reload();
+  await frame.locator('[data-view=watch][aria-pressed=true]').waitFor();
+  assert.match(await frame.locator('[data-clock]').textContent(),/^F127 /);
+  await frame.close();
   await el('[data-back-cut]').tap();
   assert.match(await el('[data-clock]').textContent(),/^F127 /);
   await fits(320);

@@ -15,7 +15,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const movie=find('video'),display=find('[data-print-screen]'),script=find('[data-script-screen]');
 const transfers=find('[data-cut-actions]'),enter=find('[data-try-cut]'),back=find('[data-back-cut]'),again=find('[data-again-cut]');
 const options=find('[data-cut-options]'),cutFrame=find('[data-cut-frame]');
-let filmMark;
+let filmMark,seekMovie;
 let clock,preview,scene,mode='read',lastRun,started=false,lastTip;
 function notice(question,tip){
   find('[data-question]').textContent=question;
@@ -102,7 +102,7 @@ if(transfers){
   for(const event of ['loadedmetadata','seeking','seeked','error','emptied'])movie?.addEventListener(event,syncTransfer);
 }
 
-function show(next){
+function show(next,scroll=true){
   if(mode===next)return;
   if(game&&!game.hidden)lastTip=[find('[data-question]').textContent,find('[data-direction]').textContent];
   stop();
@@ -141,7 +141,7 @@ function show(next){
       }else if(lastTip)notice(...lastTip);
     }
   }
-  if(mode==='transfer')return;
+  if(mode==='transfer'||!scroll)return;
   const controls=find('.ms-modes');
   const bounds=controls.getBoundingClientRect();
   if(bounds.top<0||bounds.top>innerHeight*.16)controls.scrollIntoView({block:'start'});
@@ -161,12 +161,12 @@ if(film){
       }
     };
     movie.addEventListener('loadedmetadata',seek);
+    seekMovie=frame=>{pending=frame;seek()};
     const toggle=find('[data-toggle-print]');
     toggle.onclick=()=>{
       stop();
       if(display.hidden){
-        pending=clock.frame();
-        seek();
+        seekMovie(clock.frame());
         toggle.textContent='Show directions here';
       }else{
         clock.seek(pending??Math.floor(movie.currentTime*24+.0001));
@@ -195,6 +195,27 @@ for(const b of tabs){
   if(b.dataset.view==='watch'&&film)b.disabled=false;
 }
 if(continueReading&&film)continueReading.hidden=false;
+const held=find('[data-held-frame]');
+if(held&&clock){
+  const frame=Number(held.dataset.heldFrame);
+  const go=find('[data-seek-held]');
+  function restore(){
+    stop();
+    started=true;
+    show('watch',false);
+    clock.seek(frame);
+    if(movie&&!display.hidden)seekMovie(frame);
+    syncTransfer();
+  }
+  go.hidden=false;
+  go.onclick=()=>{
+    restore();
+    const target=movie&&!display.hidden?movie:find('[data-scrub]');
+    target.focus({preventScroll:true});
+    target.scrollIntoView({block:'nearest'});
+  };
+  restore();
+}
 if(game){
   if(game.dataset.sceneScreen){
     scene=JSON.parse(game.dataset.sceneScreen);

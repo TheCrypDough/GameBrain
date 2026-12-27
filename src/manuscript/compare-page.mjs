@@ -1,6 +1,7 @@
 import {timingPlayer} from './film-page.mjs';
 import {stage} from '../story-lab/page.mjs';
 import {publicScene} from '../story-lab/scene.mjs';
+import {prepareCut,heldFrame} from './held-frame.mjs';
 
 function versions({film,take,takes,boards},chapter,e){
   const paired=!!take&&boards.length>0;
@@ -23,9 +24,9 @@ function screen(film,root,e){
   const board=root+'/content/storyboards/'+id;
   return `<section class="ms-film-board" data-board-screen="${e(JSON.stringify(script))}" hidden>
     <h2 dir="auto">${e(title)}</h2>
-    <p>Board v1 · Silent ${print?'movie and shot directions':'timing rehearsal'}</p>
+    <p>Board v1 · ${print?'Rehearsal '+print.number+' · Silent':'Silent timing rehearsal'}</p>
     ${print?`<div data-print-screen>
-      <video controls playsinline preload="metadata" aria-label="Latest chapter rehearsal"
+      <video controls playsinline preload="metadata" aria-label="Chapter rehearsal ${print.number}"
         src="/studio/library/assets/${print.assetId}/versions/${print.versionId}/preview"></video>
       <p role="status" data-film-error hidden>Could not load this movie. Check its Library version or follow the shot directions.</p>
     </div>`:''}
@@ -37,26 +38,6 @@ function screen(film,root,e){
       <a href="${board}/1/reel${print?'?print='+print.versionId+'#film':''}">${print?'Movie and other passes':'Rehearsal MP4'}</a>
     </div>
   </section>`;
-}
-
-function prepareCut({film,take},root){
-  if(!film)return '';
-  const url=root+'/story-lab/'+take.id;
-  const board=root+'/content/storyboards/'+film.id+'/1/reel';
-  if(take.latest!==take.id)
-    return `<a href="${root}/story-lab/${take.latest}">Open the latest take to review its source and choices</a>`;
-  if(take.status==='source-changed')
-    return `<a href="${url}">Review the changed source before adapting this take again</a>`;
-  if(take.status!=='approved')
-    return `<a href="${url}#review">Review the latest take before making a playable cut</a>`;
-  if(!film.print?.pinned)return `<a href="${board}">Prepare a pinned MP4 for this opening</a>`;
-  return `<form action="${url}/cut" method="get" target="_blank" rel="noopener">
-    <input type="hidden" name="board" value="${film.id}">
-    <input type="hidden" name="version" value="${film.print.versionId}">
-    <input type="hidden" name="review" value="${take.reviews[0].id}">
-    <input type="hidden" name="frame" data-cut-frame>
-    <button class="action" type="submit">Review playable cut ↗</button>
-  </form>`;
 }
 
 function scene(comparison,root,e){
@@ -103,6 +84,7 @@ export function comparisonPage({root,base,project,comparison},e){
       ${pin.changed?`<p class="ms-stale">Earlier approval · These versions use the original passage.
         ${pin.active?`<a href="${base}/${pin.active}">Open current chapter</a>`:''}</p>`:''}
     </header>
+    ${heldFrame(comparison,root)}
     <div class="ms-modes" role="group" aria-label="Experience the passage">
       <button type="button" data-view="read" aria-pressed="true">Read</button>
       ${film||playable?'<button type="button" disabled data-view="watch" aria-pressed="false">Watch</button>':''}
