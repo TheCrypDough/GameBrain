@@ -49,7 +49,10 @@ for index, (strip, track) in enumerate(zip(rooms, spec["tracks"], strict=True), 
     assert len(scene.timeline_markers) == 4
     for frame, point in enumerate(track, 1):
         scene.frame_set(frame)
-        cam = scene.camera
+        # In 4.4 an inactive scene strip can retain the last viewport
+        # transform on its original object. Check the evaluated animation.
+        graph = bpy.context.evaluated_depsgraph_get()
+        cam = scene.camera.evaluated_get(graph)
         desired = point["camera"]
         assert (cam.matrix_world.translation - xyz(desired["eye"])).length < .00001
         assert (cam.matrix_world.to_quaternion() @ Vector((0, 0, -1)) - xyz(desired["forward"])).length < .00001
@@ -57,7 +60,7 @@ for index, (strip, track) in enumerate(zip(rooms, spec["tracks"], strict=True), 
         if "boats" in point:
             for key, name in [("left", "Ferry"), ("right", "School")]:
                 boat = point["boats"][key]
-                hull = scene.objects[prefix + name]
+                hull = scene.objects[prefix + name].evaluated_get(graph)
                 assert hull.hide_render == (boat["size"] <= .001)
                 if not hull.hide_render:
                     assert (hull.matrix_world.translation - xyz(boat["position"])).length < .00001

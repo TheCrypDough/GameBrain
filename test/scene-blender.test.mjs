@@ -201,21 +201,29 @@ async function openRelocated(cwd,files,chosen){
   assert.ok(stdout.includes('Checked all '+expected.frames+' frames and '+expected.shots.length+' caption strips'));
 }
 
-for(const choice of ['school','coast second','one set'])test('the Blender edit reopens every frame and timed caption · '+choice,
+for(const choice of ['school','coast second','one set','return to the coast'])test('the Blender edit reopens every frame and timed caption · '+choice,
   {skip:!blender,timeout:175000},async t=>{
     const scratchRoot=await folder(t),cwd=await folder(t);
     const host=await studio(t,{layoutExporter:createLayoutExporter({scratchRoot,executable:blender})});
     const {first,left,right,fields,layout,office}=nextMorning(host);
-    const chosen=choice==='school'?[[first,'left'],[left,'left']]:
-      choice==='coast second'?[[left,'right'],[first,'left']]:[[first,'right']];
-    const subject=choice==='school'?fields.review+'.left.'+fields.left+'.left':
-      choice==='coast second'?fields.left.split('.')[1]+'.right.'+first.id+'.'+fields.review+'.left':fields.review+'.right';
+    const visits=new Map([[first,fields.review],[left,fields.left.split('.')[1]]]);
+    let chosen;
+    if(choice==='school')chosen=[[first,'left'],[left,'left']];
+    if(choice==='coast second')chosen=[[left,'right'],[first,'left']];
+    if(choice==='one set')chosen=[[first,'right']];
+    if(choice==='return to the coast'){
+      const again=host.save({...postage,title:'At sea again',line:'Why did the boat turn around?'});
+      visits.set(again,host.approve(again));
+      chosen=[[first,'left'],[again,'right']];
+    }
+    const subject=chosen.map(([take,arm],index)=>[index?take.id:null,visits.get(take),arm].filter(Boolean).join('.')).join('.');
     const root=chosen[0][0].id,url=host.base+'/'+root+'/path-film';
     const files=await unpack(await host.send(url,{intent:'blender',subject}),'blender',true);
     assert.deepEqual(await readdir(scratchRoot),[]);
     assert.deepEqual(host.store.routeFilms.list(host.p,root),[]);
     const omit=[host.p,first.id,left.id,right.id,layout.id,office.id,'Hidden author notes','Private author','Private school',
-      fields.review,right.scene.opening,right.scene.leftLater,scratchRoot,process.env.USERPROFILE,process.env.HOME];
+      ...visits.values(),right.scene.leftLater,scratchRoot,process.env.USERPROFILE,process.env.HOME];
+    if(choice!=='return to the coast')omit.push(right.scene.opening);
     for(const [{scene},arm] of chosen){
       const other=arm==='left'?'right':'left';
       omit.push(scene.want,scene.secret,scene.prose,scene[other+'Later'],scene[other+'Reply']);
