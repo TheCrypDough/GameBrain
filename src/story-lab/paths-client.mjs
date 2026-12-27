@@ -34,12 +34,13 @@ movieControls(document);
 const run=document.querySelector('[data-story-run]');
 if(run){
   const notes=[...document.querySelectorAll('[data-lessons] [data-lesson]')];
-  const player=playPaths(run,JSON.parse(run.dataset.storyRun),stageWalk,index=>{
+  const onScene=index=>{
     notes.forEach((item,i)=>{
       item.open=false;
       item.hidden=i!==index;
     });
-  },completed);
+  };
+  const player=playPaths(run,JSON.parse(run.dataset.storyRun),stageWalk,{onScene,onComplete:completed});
   for(const note of notes)note.addEventListener('toggle',()=>{
     if(note.open&&!note.hidden)player.pause();
   });
@@ -60,6 +61,8 @@ if(form){
     if(route)route.hidden=edited;
     const movie=document.querySelector('[data-path-movie]');
     if(movie)movie.hidden=edited;
+    const engines=document.querySelector('[data-path-engines]');
+    if(engines)engines.hidden=edited;
     reminder.hidden=!edited;
   }
   for(const menu of menus){

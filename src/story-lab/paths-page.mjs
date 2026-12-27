@@ -117,6 +117,18 @@ export function pathsPage({project,base,take,paths},e,stage){
     <h1>What happens next?</h1>
     <p class="sp-opening"><b>${e(first.title)}</b> · ${e(first.opening)}</p>
     <p>Read the last line of each path beside the next opening. Does the world still make sense after that decision?</p>`;
+  function engines(){
+    if(draft.data.scenes.length<2)return '';
+    return `<details data-path-engines class="sp-films">
+      <summary>Edit the whole story in a game engine</summary>
+      <p>Keep each connected ending, the film route and the playable decisions. Review every layout before sharing the project. It can reveal a private place.</p>
+      <form method="post" action="${action}" class="sl-actions">
+        ${proof}${hidden('left',fields.left)}${hidden('right',fields.right)}
+        <button class="quiet" name="intent" value="three" data-export-paths>Download Three.js project</button>
+      </form>
+      <p>Open Play.html to try it offline. Follow README.md to change the writing or use each choice in your own game.</p>
+    </details>`;
+  }
   function playable(){
     const {movie}=paths;
     if(!movie)return '';
@@ -153,6 +165,7 @@ export function pathsPage({project,base,take,paths},e,stage){
       <p hidden role="status" data-path-refresh>These scenes changed. <a href="#choose-paths">Preview your new paths</a> before saving.</p>
       ${routeFilmForm(base,take.id,paths,e)}
       ${playable()}
+      ${engines()}
       ${tests.length?`<section data-test-paths><h2>Does the next scene fit?</h2>
         <p>Replay just the cut, ask the crew or try another opening.</p>
         <div class="sl-actions">${tests.join('')}</div></section>`:''}

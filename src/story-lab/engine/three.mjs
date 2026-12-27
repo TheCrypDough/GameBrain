@@ -1,8 +1,9 @@
 import {readFile} from 'node:fs/promises';
 import {publicScene} from '../scene.mjs';
-import {offlineScene,sceneSources} from '../portable.mjs';
+import {offlineScene,offlinePaths,sceneSources} from '../portable.mjs';
+import {pathsPlayer} from '../paths-page.mjs';
 import {stage} from '../page.mjs';
-import {filmCaptions,filmPlan} from '../film.mjs';
+import {filmCaptions,filmPlan,sequencePlan} from '../film.mjs';
 
 const installed=async file=>(await readFile(new URL(file,import.meta.url),'utf8')).replaceAll('\r\n','\n');
 const pretty=value=>JSON.stringify(value,null,2)+'\n';
@@ -23,13 +24,14 @@ async function toolchain(){
     'project/public/THREE-LICENSE.txt':await installed(new URL('../LICENSE',three))};
 }
 
-export async function threeProject(take){
-  const {set,...scene}=publicScene(take.scene,take.location);
+export async function threeProject(take,linked){
   const documents=await toolchain();
   for(const [file,name] of sceneSources){
     const source=await installed(file);
     documents['project/runtime/'+name]=source.replaceAll("from './vendor/three.module.js'","from 'three'");
   }
+  if(linked)return storyProject(linked,documents);
+  const {set,...scene}=publicScene(take.scene,take.location);
   for(const file of ['main.mjs','game.mjs','check.mjs']){
     documents['project/'+file]=await installed('./three/'+file);
   }
@@ -51,6 +53,42 @@ export async function threeProject(take){
 </head>
 <body class="sl-offline">
   <main class="sl"><h1 data-title></h1>${stage(true)}</main>
+  <script type="module" src="./main.mjs"></script>
+</body>
+</html>
+`};
+}
+
+function filmFor(takes,next){
+  const [first]=takes;
+  const second=takes[next[first.scene.film]];
+  return filmCaptions(sequencePlan([first,second].filter(Boolean).map(t=>filmPlan(t.scene))));
+}
+
+async function storyProject({takes,next},documents){
+  const data={scenes:takes.map(t=>publicScene(t.scene,t.location)),next};
+  return {...documents,
+    'README.md':await installed('./three/paths.md'),
+    'Play.html':await offlinePaths(data),
+    'Film.vtt':filmFor(takes,next),
+    'project/story.json':pretty({scenes:takes.map(t=>publicScene(t.scene)),next}),
+    'project/sets.json':pretty(takes.map(t=>t.location?.set??null)),
+    'project/player.css':await installed('../stage.css')+'\n'+await installed('../paths.css'),
+    'project/main.mjs':await installed('./three/paths-main.mjs'),
+    'project/check.mjs':await installed('./three/paths-check.mjs'),
+    'project/game.mjs':await installed('./three/game.mjs'),
+    'project/decisions.mjs':await installed('./three/decisions.mjs'),
+    'project/runtime/path-player.mjs':await installed('../path-player.mjs'),
+    'project/index.html':`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Playable story</title>
+  <link rel="stylesheet" href="./player.css">
+</head>
+<body class="sl-offline">
+  <main class="sl">${pathsPlayer(data,stage)}</main>
   <script type="module" src="./main.mjs"></script>
 </body>
 </html>

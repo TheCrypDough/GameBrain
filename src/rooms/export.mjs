@@ -229,19 +229,19 @@ This scene is silent. The separate Film.vtt captions also appear in Blender’s 
 Your edits stay in this copy. Check the layout and on-screen words before sharing.
 `};
   }
-  async function scene({response,saved,recheck,engine='godot'}){
+  async function scene({response,saved,recheck,engine='godot',linked}){
     if(busy)throw new StudioError('One layout is exporting. Wait for it to finish and try again.',409);
     busy=true;
     try{
       recheck();
       const prepare={
-        godot:()=>sceneProject(saved,build),three:()=>threeProject(saved),
+        godot:()=>sceneProject(saved,build),three:()=>threeProject(saved,linked),
         unity:()=>unityProject(saved,build),unreal:()=>unrealProject(saved,build),blender:()=>blenderFilm(saved,recheck)
       };
-      if(!Object.hasOwn(prepare,engine))throw new StudioError('Choose an available scene export.');
+      if(!Object.hasOwn(prepare,engine)||linked&&engine!=='three')throw new StudioError('Choose an available scene export.');
       const documents=await prepare[engine]();
       response.setHeader('Cache-Control','no-store');
-      return await streamLibraryZip(response,libraryFiles,{filename:'story-'+engine+'-v'+saved.version+'.zip',
+      return await streamLibraryZip(response,libraryFiles,{filename:(linked?'paths-':'story-')+engine+'-v'+saved.version+'.zip',
         timestamp:saved.created,documents,files:[],recheck});
     }catch(error){
       if(error instanceof StudioError||response.headersSent)throw error;

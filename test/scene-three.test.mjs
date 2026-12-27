@@ -8,6 +8,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import {studio,unpack,extract} from './fixtures/scene-studio.mjs';
+import {nextMorning,register,postage} from './fixtures/story-crossing.mjs';
 import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
 import {publicScene} from '../src/story-lab/scene.mjs';
 import {observatory} from '../src/rooms/practice.mjs';
@@ -147,5 +148,137 @@ test('edit the downloaded ending, build in Studio, then watch and play both ways
   await advance('payoff');
   assert.equal(await page.locator('[data-line]').textContent(),borrowedHour.rightLater);
   assert.equal(await page.evaluate(()=>window.ran),undefined);
+  assert.deepEqual(errors,[]);
+});
+
+test('connected Three.js sources pin every approval, contain audience data only and preserve the film caption clock',async t=>{
+  const host=await studio(t);
+  const {first,left,right,fields}=nextMorning(host);
+  const {p,base,other,send,save,store}=host;
+  const url=base+'/'+first.id+'/paths',data={...fields,intent:'three'};
+  const preview=await send(url,{...data,intent:'rehearse'});
+  assert.match(await preview.text(),/Download Three.js project/u);
+  assert.equal((await send(url,data,false)).status,401);
+  assert.equal((await send(url,data,true,'https://other.invalid')).status,403);
+  assert.equal((await send(url.replace(p,other),data)).status,404);
+  assert.equal((await send(url,{...data,root:'custom'})).status,400);
+  assert.equal((await send(url,{...data,left:'',right:''})).status,400);
+  const files=await unpack(await send(url,data),'three',true);
+  const story=JSON.parse(files['project/story.json']),sets=JSON.parse(files['project/sets.json']);
+  assert.deepEqual(story,{scenes:[first,left,right].map(t=>publicScene(t.scene)),next:{left:1,right:2}});
+  assert.deepEqual(sets,[first,left,right].map(t=>t.location.set));
+  assert.deepEqual(playCopy(files),{scenes:[first,left,right].map(t=>publicScene(t.scene,t.location)),next:story.next});
+  assert.ok(files['Film.vtt'].toString().includes('00:00:21.500 --> 00:00:27.500\n'+postage.opening));
+  assert.ok(!files['Film.vtt'].toString().includes(register.opening));
+  assert.equal((files['project/index.html'].toString().match(/data-stage[ >]/gu)||[]).length,3);
+  for(const [name,bytes] of Object.entries(files)){
+    for(const text of [p,fields.review,first.id,left.id,right.id,first.scene.prose,left.scene.secret,right.scene.want,
+      'Private school floor plan','Private post office','Hidden author notes.','Private author'])
+      assert.ok(!bytes.includes(text),name);
+    if(name.endsWith('.mjs'))assert.ok(!bytes.includes('./vendor/'),name);
+  }
+  assert.deepEqual(store.projectDetails(p).revisions,[]);
+  const {workspace}=await extract(t,files);
+  const run=()=>promisify(execFile)(process.execPath,['check.mjs'],{cwd:workspace});
+  assert.equal((await run()).stdout.trim().split(/\r?\n/u).length,9);
+  await writeFile(join(workspace,'story.json'),JSON.stringify({...story,next:{left:0,right:2}}));
+  await assert.rejects(run(),/Point to a later scene/u);
+  const partial=await unpack(await send(url,{...data,right:''}),'three',true);
+  assert.equal(JSON.parse(partial['project/story.json']).next.right,null);
+  assert.equal((partial['Film.vtt'].toString().match(/ --> /gu)||[]).length,4);
+  assert.equal(playCopy(partial).scenes.length,2);
+  const shared=await unpack(await send(url,{...data,right:fields.left}),'three',true);
+  assert.deepEqual(playCopy(shared).next,{left:1,right:1});
+  assert.equal(JSON.parse(shared['project/sets.json']).length,2);
+  save({...right.scene,opening:'A second copy appears.'},null,right.id);
+  assert.equal((await send(url,data)).status,409);
+});
+
+test('a built Three.js story separates reversible decisions, finished play and watching a film',
+  {skip:!realVite||!chrome,timeout:240000},async t=>{
+  const host=await studio(t);
+  const {first,fields}=nextMorning(host);
+  const {base,send,accessKey,origin:local}=host;
+  const url=base+'/'+first.id+'/paths';
+  const files=await unpack(await send(url,{...fields,intent:'three'}),'three',true);
+  const {root,workspace}=await extract(t,files);
+  const story=JSON.parse(files['project/story.json']);
+  story.scenes[1].rightLater=line;
+  await writeFile(join(workspace,'story.json'),JSON.stringify(story));
+  await promisify(exec)('npm ci --ignore-scripts --no-audit --no-fund',{cwd:workspace,timeout:120000,windowsHide:true});
+  const {webBuilds,built}=await build(root,workspace);
+  const server=createServer((req,res)=>{
+    webBuilds.serve(req,res,built,req.url.slice(1),origin,'/').catch(()=>res.writeHead(404).end());
+  }).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:812},isMobile:true,hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(local+'/studio/sign-in',{form:{key:accessKey},headers:{Origin:local},maxRedirects:0});
+  await page.goto(local+url);
+  const set=(key,value)=>page.locator('select[name='+key+']').selectOption(value);
+  for(const side of ['left','right'])await set(side,fields[side]);
+  const click=s=>page.locator(s).click();
+  await click('[data-path-preview]');
+  await page.locator('[data-story-run][data-ready]').waitFor();
+  await click('[data-path-engines] summary');
+  assert.ok(await page.locator('[data-export-paths]').isVisible());
+  await set('right','');
+  assert.ok(await page.locator('[data-export-paths]').isHidden());
+  await page.addInitScript(()=>{
+    window.actions=[];
+    window.finishes=[];
+    window.addEventListener('gamebrain:outcome',event=>{
+      window.actions.push({...event.detail});
+      event.detail.branch='changed by listener';
+    });
+    window.addEventListener('gamebrain:complete',event=>window.finishes.push(event.detail));
+  });
+  await page.goto(origin+'/');
+  const visible='[data-stage]:not([hidden]) ';
+  const go=key=>click(visible+'[data-'+key+']');
+  async function choose(side){
+    await go('skip');
+    await go('choice='+side);
+    await go('next-beat');
+    await go('next-beat');
+  }
+  await page.locator(visible+'[data-stage-picture][data-view=world]').waitFor();
+  await click('[data-play-story]');
+  await choose('right');
+  assert.equal(await page.locator('[data-path-title]').textContent(),postage.title);
+  assert.equal(await page.evaluate(()=>window.finishes.length),0);
+  await click('[data-reconsider]');
+  await go('choice=left');
+  await go('next-beat');
+  await go('next-beat');
+  assert.equal(await page.locator('[data-path-title]').textContent(),register.title);
+  await choose('right');
+  assert.equal(await page.locator(visible+'[data-line]').textContent(),line);
+  const plays=await page.evaluate(()=>window.finishes);
+  assert.equal(plays.length,1);
+  assert.equal(plays[0].route,'left-right');
+  assert.deepEqual(plays[0].choices.map(r=>[r.index,r.branch,r.destination,r.skipped]),[[0,'left',1,false],[1,'right',null,true]]);
+  assert.equal(plays[0].choices[1].later,line);
+  for(const watch of ['route','story']){
+    await click('[data-watch-'+watch+']');
+    for(let i=0;i<8;i++)await go('next-beat');
+    assert.equal(await page.locator(visible+'[data-line]').textContent(),watch==='route'?line:postage.rightLater);
+    assert.equal(await page.evaluate(()=>window.finishes.length),1);
+    assert.deepEqual(await page.evaluate(()=>window.actions.slice(-2).map(e=>e.mode)),['film','film']);
+  }
+  assert.equal(await page.evaluate(()=>window.ran),undefined);
+  assert.equal(await page.evaluate(()=>window.actions.length),7);
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(join(root,'Play.html')).href);
+  await click('[data-play-story]');
+  await choose('left');
+  await choose('right');
+  assert.equal(await page.locator(visible+'[data-line]').textContent(),register.rightLater);
   assert.deepEqual(errors,[]);
 });

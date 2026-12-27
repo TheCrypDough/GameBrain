@@ -78,9 +78,9 @@ export function createStoryPaths(db,write,lab,insertRevision){
       movieKey,movie:lookup.get(p,movieKey)?.id}};
   }
   const plan=(p,id,fields)=>resolve(p,id,fields).draft;
-  function movieSources(p,id,fields){
+  function linkedSources(p,id,fields){
     const {takes,draft}=resolve(p,id,fields);
-    if(takes.length<2)throw new StudioError('Choose a following scene before rendering a linked movie.');
+    if(takes.length<2)throw new StudioError('Choose a following scene first.');
     return {takes,next:draft.data.next};
   }
   function saveMovie(p,id,fields,build){
@@ -125,5 +125,5 @@ export function createStoryPaths(db,write,lab,insertRevision){
     return lab.save(p,{id,parent:last.id,scene:{...last.scene,opening},fact},undefined,
       ()=>readTransition(lab,p,link));
   }
-  return {options,plan,save,movieSources,saveMovie,transition,tryOpening};
+  return {options,plan,save,linkedSources,saveMovie,transition,tryOpening};
 }
