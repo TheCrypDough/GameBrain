@@ -87,12 +87,13 @@ export function filmList({root,chapter,films},e){
 export function chapterFilmPanel(root,board,source,e){
   const {revision,version,decision,start,end,changed,frames}=source;
   const url=root+'/manuscript/'+revision+(changed?'':`?format=film&amp;decision=${decision}&amp;start=${start}&amp;end=${end}#adapt`);
-  const link=`<a href="${url}">${changed?'Original chapter':'Source passage'} · v${version}</a>`;
+  const link=source.standalone?`<a href="${root}/story-lab/short">Direct another short film</a>`:
+    `<a href="${url}">${changed?'Original chapter':'Source passage'} · v${version}</a>`;
   const notice=changed?'<p>The chapter approval changed. Check the source before using these directions again.</p>':'';
   if(!frames)return `<div id="film-timing">${link} · <a href="${root}/content/storyboards/${board.id}/1#film-timing">Original timing · Board v1</a>${notice}</div>`;
   const timing=filmClock(frames);
   return `<div class="ms ms-film-board">
-    <div class="ms-line">${link}<a href="${root}/manuscript/${revision}/compare?board=${board.id}">Compare passage</a></div>${notice}
+    <div class="ms-line">${link}${source.standalone?'':`<a href="${root}/manuscript/${revision}/compare?board=${board.id}">Compare passage</a>`}</div>${notice}
     <details id="film-timing" data-saved-film data-format="${board.format}">
       <summary>Shot timing · Board v1 · ${timing.at(-1).end} frames</summary>
       ${timingPlayer(false)}

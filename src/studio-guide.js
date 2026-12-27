@@ -142,6 +142,11 @@
     ['Read this version', 'What has to stay true in every adaptation? Keep a note of anything the audience should only learn later.', '[data-body]'],
     ...(find('[data-plan-book]')?[['Ask the team to help', 'Write a separate pitch for the leads in this project. You can explore a book, film and game together while the chapter is still a draft.', '[data-plan-book]']]:[]),
     ['Approve a version', 'Use this chapter as a private source for a film and game. A new draft leaves that source intact until you approve the change.', '.ms-decision button']]);
+  else if (find('[data-short-form]')) add('Direct a short film', [
+    ['Find the turn', 'Let the first shot pose a question. Use the second to change what the first picture means.', '[name=picture1]'],
+    ['Let it land', 'Write the image we should leave with. Try ending on a detail from the first shot.', '[name=picture3]'],
+    ['Watch the cut', 'Play the three shots. If you spot the clue too early, add frames to shot 1. Each second takes 24 frames.', '[data-short-monitor] [data-film-play]'],
+    ['Keep the timing', 'Save a private storyboard. Open Shot timing from version one to add footage and make an MP4.', '[data-short-form] [type=submit]']]);
   else if (find('[data-desk] [data-lines]')) add('Rehearse your idea', [
     ['Start with the cost', 'Make the last line of the previous scene visible here. Try a new choice that only exists because of that ending.', '[data-previous-choice]'],
     ['Invite the crew', 'The character line is private. Include it if useful, then prepare and edit the brief. Nothing is sent until you ask.', '[data-include-character]'],

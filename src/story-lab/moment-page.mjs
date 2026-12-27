@@ -115,7 +115,9 @@ export function momentContent(view,e,stage,crew=''){
         <p>Players who skip still get the clue. Under What survives the choice? you can give them a different opening line.</p>
         ${crew&&!prior?`<div class="fm-brief" data-cue-prepare hidden>
           <button type="button" data-cue-brief>Prepare scene brief</button>
+          <button type="button" data-cue-film aria-describedby="short-help">Direct as film ↗</button>
           <p data-cue-status role="status">Start a brief for six specialists with just these two lines. Review it before sending.</p>
+          <p id="short-help">Open just the lines and timing in a new Studio tab for a three-shot film. No save or crew request.</p>
         </div>`:''}</div>
       <div class="fm-block"><h2>Give the choice a cost</h2>
       <div class="fm-pair">${['left','right'].map((k,i)=>`<div>${cue(k)}${cue(k+'Later')}
@@ -153,5 +155,6 @@ export function momentContent(view,e,stage,crew=''){
       <div data-viewer="cards" hidden>${stage(false)}</div><div data-viewer="tide" hidden>${stage(true)}</div>
       <p class="fm-teach">Try the other ending. After Skip, is the choice still clear?</p>
     </dialog>
-  </div>${offline?'':'<script type="module" src="/story-lab/moment-client.mjs"></script>'}`;
+  </div>${crew&&!prior?`<form method="post" action="${base}/short/open" data-short-copy target="_blank" rel="noopener" hidden></form>`:''}
+  ${offline?'':'<script type="module" src="/story-lab/moment-client.mjs"></script>'}`;
 }

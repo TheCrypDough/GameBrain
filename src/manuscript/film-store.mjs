@@ -16,6 +16,18 @@ export const chapterFilmSchema=`
   CREATE INDEX IF NOT EXISTS chapter_storyboard_source ON chapter_storyboard(decision);
   PRAGMA user_version=162;
 `;
+// Standalone film timing belongs to board version one. No manuscript,
+// approval or source text is needed to start a film from scratch.
+export const shortBoardSchema=`
+  CREATE TABLE IF NOT EXISTS short_storyboard (
+    storyboard_id TEXT PRIMARY KEY,
+    version INTEGER NOT NULL DEFAULT 1 CHECK(version=1),
+    first INTEGER NOT NULL CHECK(first BETWEEN 1 AND 1440),
+    middle INTEGER NOT NULL CHECK(middle BETWEEN 1 AND 1440),
+    last INTEGER NOT NULL CHECK(last BETWEEN 1 AND 1440),
+    FOREIGN KEY(storyboard_id,version) REFERENCES storyboard_version(storyboard_id,version)
+  ) STRICT;
+`;
 const joined=`FROM chapter_storyboard f JOIN chapter_decision d ON d.id=f.decision
   JOIN chapter_version v ON v.id=d.revision JOIN storyboard b ON b.id=f.storyboard_id AND b.project_id=v.project_id`;
 const changed=`f.decision<>(SELECT id FROM chapter_decision WHERE chapter=v.chapter ORDER BY rowid DESC LIMIT 1) AS changed`;
@@ -28,7 +40,12 @@ export function createChapterFilms(db,write,book,boards){
   function origin(p,id,version){
     const row=db.prepare(`SELECT d.revision,v.version,f.decision,f.start,f.end,f.first,f.middle,f.last,${changed}
       ${joined} WHERE v.project_id=? AND b.id=?`).get(p,id);
-    if(!row)return null;
+    if(!row){
+      const timing=db.prepare(`SELECT first,middle,last FROM short_storyboard JOIN storyboard b ON b.id=storyboard_id
+        WHERE b.project_id=? AND b.id=?`).get(p,id);
+      if(!timing)return null;
+      return {standalone:true,changed:false,...(version===1?{frames:[timing.first,timing.middle,timing.last]}:{})};
+    }
     const {first,middle,last,changed:stale,...source}=row;
     return {...source,changed:!!stale,...(version===1?{frames:[first,middle,last]}:{})};
   }
@@ -38,7 +55,7 @@ export function createChapterFilms(db,write,book,boards){
       WHERE v.project_id=? AND v.id=? AND s.version=(SELECT max(version) FROM storyboard_version WHERE storyboard_id=b.id)
       ORDER BY f.rowid DESC`).all(p,revision).map(row=>({...row,changed:!!row.changed}));
   }
-  function save(p,revision,pin,input){
+  function commit(p,input,selection){
     if(!input||typeof input.id!=='string'||!uuid.test(input.id)||Object.keys(input).length!==filmFields.length+1||
       !filmFields.every(k=>Object.hasOwn(input,k)))throw new StudioError('Check the film fields.');
     const id=input.id;
@@ -46,21 +63,27 @@ export function createChapterFilms(db,write,book,boards){
     try{script=filmScript(input)}catch(error){throw new StudioError(error.message)}
     const {board,frames}=script;
     return write(()=>{
-      const source=book.passage(p,pin);
-      if(source.revision!==revision||source.changed)conflict();
+      const pin=selection?.pin;
+      if(selection){
+        const source=book.passage(p,pin);
+        if(source.revision!==selection.revision||source.changed)conflict();
+      }
       if(db.prepare('SELECT 1 FROM storyboard WHERE id=?').get(id)){
         const prior=origin(p,id,1);
-        if(!prior||prior.decision!==pin.decision||prior.start!==pin.start||prior.end!==pin.end||
-          !isDeepStrictEqual(prior.frames,frames))conflict();
+        if(!prior||!isDeepStrictEqual(prior.frames,frames))conflict();
+        if(selection?prior.decision!==pin.decision||prior.start!==pin.start||prior.end!==pin.end:!prior.standalone)
+          conflict();
         const {title,format,intent,shots}=boards.get(p,id,1);
         if(!isDeepStrictEqual({title,format,intent,shots:shots.map(({id,...cue})=>cue)},board))conflict();
         return id;
       }
       boards.fromPassage(p,id,board);
-      db.prepare(`INSERT INTO chapter_storyboard(storyboard_id,decision,start,end,first,middle,last)
+      if(!selection)db.prepare('INSERT INTO short_storyboard(storyboard_id,first,middle,last) VALUES(?,?,?,?)').run(id,...frames);
+      else db.prepare(`INSERT INTO chapter_storyboard(storyboard_id,decision,start,end,first,middle,last)
         VALUES(?,?,?,?,?,?,?)`).run(id,pin.decision,pin.start,pin.end,...frames);
       return id;
     });
   }
-  return {origin,list,save};
+  return {origin,list,save:(p,revision,pin,input)=>commit(p,input,{revision,pin}),
+    saveShort:(p,input)=>commit(p,input,null)};
 }

@@ -513,6 +513,19 @@ Use **Speak a draft** in **Start a game**, Live Canvas, the project conversation
 
 Run `node --test test/voice-draft.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` for the synthetic microphone. To test an authorized local recording, set `GAMEBRAIN_TEST_WHISPER_AUDIO`, `GAMEBRAIN_TEST_WHISPER_PYTHON`, `GAMEBRAIN_TEST_WHISPER_MODEL` and optionally `GAMEBRAIN_TEST_WHISPER_PHRASE`. This test uses FFmpeg to prepare the recording.
 
+### Direct a short film
+
+Choose **Story lab → Direct a short film** for a clean three-shot desk. Or write an Opening and Clue on **Rehearse your idea** and choose **Direct as film**. That opens a new tab on the private Studio host with just the two lines and reveal timing. Your writing desk stays open. This step creates no saved work and sends no model request.
+
+1. Use **Write shot 3** to give the opening a final image. Enter a title and direction. Change the frame shape or the length of any shot. At 24 fps, a first shot of 127 frames puts the reveal at frame 127. The monitor uses prompts in empty slots. They cannot be saved as pictures by leaving a field blank.
+2. Try **Play**, step one frame at a time, then **Preview timing** to see the finished directions. Sound notes are instructions. The timing preview is silent.
+3. **Save storyboard** keeps these three placements and frame counts on version one. In **Shot timing → Make a rehearsal MP4**, use direction cards, pinned stills or recorded footage. Select clip sound per shot. The render needs the media tools on your Studio host.
+4. Download the movie and VTT cues, or place the movie as three clips on board version two. The editor uses cumulative cut times and needs at least 100 ms per shot. If a shot is shorter, keep the whole movie or try a longer cut.
+
+This path needs no manuscript, game project, branching choice or model subscription. It does not create a chapter approval. To adapt an approved passage and retain a link to its source, start from **Manuscript → Film only**.
+
+The schema 170 upgrade adds separate tables for standalone board timing and rehearsal versions. Back up the Studio database and Library assets together before upgrading a working host. Roll back by restoring the stopped pre-upgrade backup to a separate location with the previous Studio version.
+
 ### Start a film or video
 
 Choose **Studio → Start a film or video**. Write or dictate a private treatment, add a working title and credit, and check the separate public description. **Save video brief** opens a private film project on Canvas without scheduling work. No model or game engine is required to write and save the brief.

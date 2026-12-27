@@ -14,7 +14,7 @@ export async function serveReel([,p,id,op],tools){
   const {chapterReels:reels,chapterFilms:films,storyboards,motion,reelCamera:camera}=store;
   const board=storyboards.get(p,id,1);
   const source=films.origin(p,id,1);
-  if(!source)throw new StudioError('Choose a three-shot chapter storyboard.',404);
+  if(!source)throw new StudioError('Choose a timed three-shot storyboard.',404);
   const timing=filmClock(source.frames);
   const get=request.method==='GET',key='reel-'+id;
   const available=!!(filmPrinter?.ready&&filmPrinter.chapter&&libraryFiles);
