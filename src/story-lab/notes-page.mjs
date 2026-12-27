@@ -1,6 +1,7 @@
 import {confirmedService} from '../subscriptions/page.mjs';
 import {cutReviewPath} from './cut-review.mjs';
 import {transitionPath,armLabel} from './transition.mjs';
+import {readingPath} from './first-reader.mjs';
 
 const moments={
   opening:'Opening',clue:'Clue',line:'Spoken line',reminder:'After Skip',
@@ -42,14 +43,15 @@ function checkTransition(role){
   return test?`<button type="button" class="quiet" data-transition-check="${test[0]}" hidden>${test[1]}</button>`:'';
 }
 
-export function sceneNotes({base,project,take,discussion:post,edit,cut,transition},e){
+export function sceneNotes({base,project,take,discussion:post,edit,cut,transition,reading},e){
   if(!post)return '';
   const url=base+'/'+take.id;
-  const link=(token,revise=false)=>transition?e('/studio/projects/'+project.id+transitionPath(transition,token)):
+  const link=(token,revise=false)=>reading?e('/studio/projects/'+project.id+readingPath(reading,token)):
+    transition?e('/studio/projects/'+project.id+transitionPath(transition,token)):
     cut?e('/studio/projects/'+project.id+cutReviewPath(take.id,cut,token)):url+(revise?'/edit':'')+'?discussion='+encodeURIComponent(token)+'#scene-notes';
   const back=post.older?`<a data-older-note href="${link(post.older)}">← Earlier</a>`:'';
   const next=post.newer?`<a data-newer-note href="${link(post.newer)}">Newer →</a>`:'';
-  const canEdit=!cut&&!transition&&take.id===take.latest&&!take.passage?.changed;
+  const canEdit=!reading&&!cut&&!transition&&take.id===take.latest&&!take.passage?.changed;
   const notes=post.mission?post.replies:[{author:'My direction',body:post.body}];
   const body=notes.map(({author,body,reply_service,testRole},i)=>`
     <details data-scene-note${i===0?' open':''}>
@@ -63,8 +65,8 @@ export function sceneNotes({base,project,take,discussion:post,edit,cut,transitio
       ${cut?tryTest(testRole):''}
       ${transition?checkTransition(testRole):''}
     </details>`).join('');
-  const label=transition?'Transition notes · Choice '+armLabel(transition.arm):cut?'Cut notes · F'+cut.frame:'Scene notes';
-  return `<section id="${transition?'transition-notes':cut?'cut-notes':'scene-notes'}" data-scene-notes>
+  const label=reading?'Reader notes':transition?'Transition notes · Choice '+armLabel(transition.arm):cut?'Cut notes · F'+cut.frame:'Scene notes';
+  return `<section id="${reading?'reader-notes':transition?'transition-notes':cut?'cut-notes':'scene-notes'}" data-scene-notes>
     <h3>${label} · Take ${take.version}</h3>
     ${post.mission?`<details><summary>My question</summary><p>${e(post.body)}</p></details>`:''}
     ${body||'<p>No replies yet. Open the mission to check progress.</p>'}

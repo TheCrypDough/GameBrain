@@ -4893,6 +4893,14 @@ The reader can leave without sharing, or pick a moment, a reaction and their own
 
 Schema 167 stores submitted responses. Back up the database and managed browser builds together. Active invitations stay on the running host. The [first reader checks](../test/first-reader.test.mjs) cover two simultaneous guests, expiration, changed approvals, the phone experience and reopening a relocated backup.
 
+##### Ask the crew what to test
+
+Open a specific response. Choose **Prepare crew questions** to review the suggested test on Canvas. The Screenwriter, Narrative Continuity Specialist, Film Director and Gameplay Designer each get one question. The default draft uses the moment and reaction selected by the reader, plus opening scene timing. It makes no assumption about which path they took. For example, if a reader lost the thread while taking control, have the designer try Skip while the director checks where the last shot draws the eye.
+
+**Use my test direction** previews a second version with selected, approved scene lines. Review them before opting in. Neither version copies the guest’s written answer, book excerpt or private direction. With either unchanged draft and its suggested crew, each specialist picks from tests for that moment. Studio supplies the saved frames and any quoted line. If you edit the question, review the full text and recipients before sending it as a normal Canvas question. With planning disabled you can save a private direction note instead.
+
+Use **Reader notes** beside the Canvas post to return to that exact response and discussion. The questions remain proposals. Changed approvals close new requests from the old response and leave its earlier discussion available for reference.
+
 #### Edit one ending in Blender
 
 After previewing the connected scenes, finish a playthrough and choose **Use my choices** or pick the actions under **Make a film of one ending**. With Blender configured on the Studio host, choose **Download Blender film**. Each scene you visit needs an approved 3D set. An unvisited scene can still use cards. You can also download the edit from a saved route film while its approvals are current.
