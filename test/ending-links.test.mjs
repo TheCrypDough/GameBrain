@@ -15,7 +15,7 @@ test('suggest a timed path only when the same approval, opening and opposite end
   const select=extra=>pairedEndingPath(original,path,{...sibling,...extra});
   assert.equal(select({}),ref.key);
   for(const other of [cut,{...next,frame:4},{...next,version:uuid()},{...next,board:uuid()},
-    {...next,endingB:uuid()},{...next,review:uuid()}])
+    {...next,endingB:uuid()},{...next,review:uuid()},{...next,spots:'m30-50-75-50'}])
     assert.equal(select({build:film(cutSubject(take,other))}),undefined);
   for(const source of [cutSubject(uuid(),next),null,'cut.invalid','take.other'])
     assert.equal(select({build:film(source)}),undefined);

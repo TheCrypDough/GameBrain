@@ -267,7 +267,7 @@ function pictureChoices() {
   const frame = plane.parentNode;
   const placement = document.querySelector('[data-place-actions]');
   const adjust = placement?.querySelector('button');
-  let trial, points;
+  let trial = scenes.get(film.opening).points, points;
   function clear() {
     if (placement) placement.hidden = true;
     plane.replaceChildren();

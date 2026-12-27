@@ -1,3 +1,4 @@
+import {spotParts,spotFields,splitPlaces} from './places.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {options} from '../skill-choices.mjs';
@@ -9,19 +10,20 @@ import {movieWaitSeconds} from './rehearsal.mjs';
 const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/u;
 export function cutSubject(take,cut){
   const {board,version,review,frame}=cut;
-  return ['cut',take,board,version,review,frame,...endingIds(cut)].join('.');
+  return ['cut',take,board,version,review,frame,...endingIds(cut),...spotParts(cut)].join('.');
 }
 
 export function parseCutSubject(value){
-  const [kind,take,board,version,review,frame,...rest]=value.split('.');
+  const [kind,take,board,version,review,frame,...parts]=value.split('.');
+  const {pair:rest,...layout}=splitPlaces(parts);
   if(kind!=='cut'||![0,2].includes(rest.length)||![take,board,version,review].every(id=>uuid.test(id))||
     !/^(0|[1-9]\d{0,3})$/u.test(frame))throw new StudioError('Choose a movie, approved take and exact frame.');
   const pair=rest.length?filmSelection({version,endingA:rest[0],endingB:rest[1]}):{};
-  return {take,cut:{board,version,review,frame:Number(frame),...pair}};
+  return {take,cut:{board,version,review,frame:Number(frame),...pair,...layout}};
 }
 
 export function cutReviewPath(take,cut,discussion){
-  const query=new URLSearchParams({board:cut.board,version:cut.version,review:cut.review,frame:String(cut.frame),...filmSelection(cut)});
+  const query=new URLSearchParams({board:cut.board,version:cut.version,review:cut.review,frame:String(cut.frame),...filmSelection(cut),...spotFields(cut.spots)});
   if(discussion)query.set('discussion',discussion);
   return '/story-lab/'+take+'/cut?'+query+(discussion?'#cut-notes':'');
 }
@@ -129,6 +131,7 @@ function view(store,p,{take,cut}){
   const wait=movieWaitSeconds===5?'five':String(movieWaitSeconds);
   const timer='Options A and B. With the timer on, waiting '+wait+' seconds selects '+automatic+'. With it off, the viewer has unlimited time.';
   const assembly=['Shot '+shot+' · F'+frame+' · +'+offset+' from the start of this shot.',shared[1],audio,skip,timer];
+  if(cut.spots)assembly.push('The player can also tap A or B on this held picture. The same two buttons stay available.');
   if(opening.endings)opening.endings.forEach((film,i)=>{
     assembly.push('Ending '+(i?'B':'A')+' · '+film.frames+' frames. The last shot starts at F'+(film.frame-film.offset)+'.');
   });

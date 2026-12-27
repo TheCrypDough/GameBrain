@@ -1,3 +1,4 @@
+import { validPlaces } from './story-lab/place-rules.mjs';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { canRunBrowserQa } from './browser-qa-plan.mjs';
@@ -42,6 +43,7 @@ export const filmChoiceLimit = 3;
 export const filmWaitLimit = 30;
 export const filmAssemblySpecialist = { id: 'gamebrain-film-assembly', name: 'Playable Film Assembly Specialist', actions: ['build'] };
 const sceneId = /^s(?:[1-9]|1[0-6])$/u;
+const pictureStyle = await readFile(new URL('./story-lab/place-player.css',import.meta.url),'utf8');
 export const playedMedia = await readFile(new URL('./played-media.js', import.meta.url));
 export const playableFilmPlayer = Buffer.concat([playedMedia, await readFile(new URL('./playable-film-player.js', import.meta.url))]);
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -140,6 +142,10 @@ export function validateFilm(graph) {
   validateFilmTiming(scenes);
   const incoming = new Map(graph.scenes.map(scene => [scene.id, []]));
   for (const scene of graph.scenes) {
+    if (Object.hasOwn(scene, 'points') && (scene.id !== graph.opening || scene.choices.length !== 2 ||
+        scene.timing?.mode !== 'after' || !validPlaces(scene.points))) {
+      throw new StudioError('Place two separate actions on the held opening frame.');
+    }
     if (!scene.label || !scene.renderId) throw new StudioError('Give every scene a title and a finished render.');
     const labels = new Set();
     const targets = new Set();
@@ -306,13 +312,13 @@ function captionSource(captions, path) {
 }
 
 function filmPlayback({ title, opening, scenes }, sceneMedia) {
-  return { title, opening, scenes: scenes.map(({ id, label, renderId, choices, timing, pictureText }) =>
-    ({ id, label, choices, ...(timing && { timing }), ...(pictureText && { pictureText }), ...sceneMedia(renderId) })) };
+  return { title, opening, scenes: scenes.map(({ id, label, renderId, choices, timing, pictureText, points }) =>
+    ({ id, label, choices, ...(points && {points}), ...(timing && { timing }), ...(pictureText && { pictureText }), ...sceneMedia(renderId) })) };
 }
 
 export function filmPlayerBody(film, script, place = false) {
   const video = '<video class="review-video" controls playsinline preload="metadata"></video>';
-  const surface = place ? `<div class="film-surface">${video}<div data-picture-actions hidden></div></div>` : video;
+  const surface = place || film.scenes.some(s=>s.points) ? `<div class="film-surface">${video}<div data-picture-actions hidden></div></div>` : video;
   const placement = place ? `<div data-place-actions hidden>
     <button type="button" hidden>Place choices on the picture</button><small></small>
   </div>` : '';
@@ -333,7 +339,7 @@ function playerHtml(film) {
   const timed = film.scenes.some(scene => scene.timing);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escape(film.title)}</title><style>
+<title>${escape(film.title)}</title><style>${film.scenes.some(s=>s.points)?pictureStyle:''}
 :root{color-scheme:dark;background:#111816;color:#f1eee4;font:16px/1.5 system-ui,sans-serif}
 *{box-sizing:border-box}body{margin:0}main{max-width:66rem;margin:auto;padding:clamp(1rem,3vw,2rem)}
 h1,h2{margin:.3rem 0 1rem;line-height:1.15;overflow-wrap:anywhere}

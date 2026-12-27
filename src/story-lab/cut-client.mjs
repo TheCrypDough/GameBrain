@@ -14,6 +14,15 @@ const form=root.querySelector('[data-print-movie]');
 const render=form?.querySelector('[data-make-movie]');
 const menu=root.querySelector('[data-select-endings]');
 const fps=24;
+const place=root.querySelector('[data-place-cut]');
+function atFrame(){
+  return index===0&&!playing&&!pair&&!video.error&&!video.seeking&&video.paused&&video.readyState>=2&&
+    Math.floor(video.currentTime*fps)===frames[0];
+}
+function updatePlace(){
+  place.hidden=!!video.error||!video.readyState;
+  place.disabled=!atFrame();
+}
 // Give both trials exactly the same lead-in. Long openings only need
 // the two seconds around the change. A short opening starts at zero.
 const from=Math.max(0,Math.min(...frames)+1-2*fps);
@@ -65,6 +74,7 @@ function hold(i=index){
   // picture. Use the same interior point as a pinned frame note.
   video.currentTime=frameTime({fps,duration:video.duration},frames[i]);
   message.textContent='Paused at F'+frames[i];
+  updatePlace();
 }
 function finish(){
   if(!playing)return;
@@ -72,6 +82,7 @@ function finish(){
   hold();
   if(next){
     pair=true;
+    updatePlace();
     both.textContent='Stop replay';
     message.textContent='First stop · F'+frames[0];
     delay=setTimeout(()=>play(1,true),1050);
@@ -88,6 +99,7 @@ function play(i,together=false,listen=false){
   const current=attempt;
   pair=together;
   playing=true;
+  updatePlace();
   if(pair)both.textContent='Stop replay';
   button.textContent='Show final frame';
   if(listen){
@@ -115,6 +127,7 @@ function unavailable(){
   rehearsal.stop();
   stop();
   show(0);
+  updatePlace();
   choices.hidden=button.hidden=true;
   if(sound)sound.hidden=true;
   message.textContent='Could not preview the opening here. Check the original movie.';
@@ -128,6 +141,12 @@ form?.addEventListener('submit',event=>{
   if(index!==0||menu?.open){event.preventDefault();event.stopImmediatePropagation();return}
   rehearsal.stop();
   hold(0);
+});
+for(const type of ['loadeddata','seeking','seeked','play','pause'])video.addEventListener(type,updatePlace);
+place.addEventListener('click',()=>{
+  if(!atFrame()||render?.disabled)return;
+  rehearsal.stop();
+  document.querySelector('.place-picture').dispatchEvent(new Event('gamebrain:place-frame'));
 });
 video.addEventListener('ended',()=>{if(video.ended)finish()});
 video.addEventListener('error',unavailable);
