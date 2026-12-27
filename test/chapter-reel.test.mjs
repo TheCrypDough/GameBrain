@@ -556,6 +556,7 @@ test('keep through F127 on a phone, watch and skip offline, play both endings an
   assert.match(await preview.locator('[data-chapter-cut] h2').first().innerText(),/Shot 3.*F127.*\+7/);
   assert.equal(await preview.evaluate(()=>window.opener===null),true);
   const movie=preview.locator('video');
+  assert.equal(await preview.locator('[data-opening-sound]').count(),0);
   await movie.evaluate(v=>{v.play=()=>Promise.reject(new Error('Playback refused'))});
   await preview.locator('[data-see-opening]').tap();
   await preview.getByText(/could not play/iu).waitFor({timeout:3000});
@@ -786,6 +787,23 @@ test('on a phone a camera take supplies two exact ranges, one with production so
   await el('[data-open-cut]').tap();
   await el('[data-chapter-cut]').waitFor();
   assert.match(await el('[data-chapter-cut]').innerText(),/sound/i);
+  const toggle=el('[data-opening-sound]');
+  await toggle.waitFor({timeout:3000});
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  const player=el('[data-chapter-cut] video');
+  assert.equal(await player.evaluate(v=>v.muted),true);
+  await toggle.tap();
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(await player.evaluate(v=>v.muted),false);
+  await el('[data-see-opening]').tap();
+  await ui.waitForFunction(()=>!document.querySelector('[data-chapter-cut] video').paused);
+  await ui.waitForFunction(()=>{
+    const v=document.querySelector('[data-chapter-cut] video');
+    return v.paused&&Math.floor(v.currentTime*24+.0001)===21;
+  });
+  await toggle.tap();
+  assert.equal(await player.evaluate(v=>v.muted),true);
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
   const opening=store.storyMovies.opening(p,take.id,take.reviews[0].id,{board:id,version:result.versionId,frame:23});
   await ctx.printer.opening({key:'mixed-opening',opening,libraryFiles:files,check(){},async save({path},report){
     assert.equal(report.frames,24);
