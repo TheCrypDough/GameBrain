@@ -61,6 +61,7 @@ Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media --open` for t
 | --- | --- |
 | Blender on PATH | `npm run tour -- --blender` |
 | Blender and media tools on PATH | `npm run tour -- --media --blender` |
+| Chromium outside the standard installation folders | `npm run tour -- --media --render-browser="/absolute/path/to/chromium"` |
 | PowerShell with Blender in its standard 5.3 folder | `npm.cmd run tour -- "--blender=$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe"` |
 | A Blender binary elsewhere | `npm run tour -- "--blender=/absolute/path/to/blender"` |
 
