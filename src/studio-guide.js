@@ -175,7 +175,7 @@
     ['Watch your choices', 'Finish the story in Play. Watch my choices turns that route into a film for this tab. Watch film still follows the original cut.', '[data-watch-route]'],
     ['Make one ending a film', 'Choose a route or finish a playthrough and select Use my choices. Check the actions before you render. Only this ending goes into the MP4.', '[data-route-film]'],
     ['Let the audience choose', 'Render the playable movie to let viewers pick their way through the footage. Try waiting at both choices, then play again with unlimited time.', '[data-path-movie]'],
-    ['Build on the story', 'Open the game engine download. Try Play.html, then follow the first exercise to make a different ending and test it against the original.', '[data-path-engines]'],
+    ['Build on the story', 'Try Play.html in the Three.js download. For Godot, stage each set first. Follow README.md in your download to change one ending and test every path.', '[data-path-engines]'],
     ['Read across the cut', 'Choose an approved scene after one action. Read its first line next to the earlier ending. Could both be true?', '[data-path-form] select'],
     ['Write what follows', 'Start from one action and its result. Write the next scene yourself or prepare a short brief for the scene crew.', '[data-write-next]'],
     ['Ask the crew', 'Choose the action that worries you. You can replay its transition, compare lines and bring the crew’s notes back here.', '[data-test-transition]'],

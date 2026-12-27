@@ -125,8 +125,10 @@ export function pathsPage({project,base,take,paths},e,stage){
       <form method="post" action="${action}" class="sl-actions">
         ${proof}${hidden('left',fields.left)}${hidden('right',fields.right)}
         <button class="quiet" name="intent" value="three" data-export-paths>Download Three.js project</button>
+        ${paths.staged?'<button class="quiet" name="intent" value="godot" data-export-godot>Download Godot project</button>':''}
       </form>
-      <p>Open Play.html to try it offline. Follow README.md to change the writing or use each choice in your own game.</p>
+      <p>Open Play.html in the Three.js download to try it offline. ${paths.staged?'Open project.godot in Godot 4.8.':'For Godot, stage and approve a set in each scene.'}
+        Follow README.md to use each choice in your own game.</p>
     </details>`;
   }
   function playable(){

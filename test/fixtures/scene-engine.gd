@@ -87,6 +87,8 @@ func check():
     await process_frame
     await process_frame
     expect(instance.compact and instance.bar.get_child(0).text == "Film", "portrait mode")
+    for i in range(5):
+        expect(instance.pad.get_child(i).text == ["Left", "Ahead", "Back", "Right", "Reset"][i], "portrait movement without missing glyphs")
     for row in [instance.bar, instance.choices, instance.pad]:
         for button in row.get_children():
             if button is Button and button.visible:

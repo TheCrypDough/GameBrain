@@ -4857,6 +4857,12 @@ After **Preview story**, open **Edit the whole story in a game engine** and down
 2. Change a consequence in that scene. Run `npm test` from **project** with Node.js 24. It exercises the film path, normal play and Skip without installing packages. Follow the included **README.md** to run the locked Vite project.
 3. Compare your new ending with **Play.html**. Use **gamebrain:outcome** for an immediate reaction. Filter for play mode to ignore watching a film. Use **gamebrain:complete** to save a completed playthrough. Changing the first choice clears the unfinished route. Changes made outside Studio stay in the downloaded copy.
 
+#### Open the complete story in Godot
+
+Use **Edit the whole story in a game engine → Download Godot project** when every selected scene has an approved set with a floor, wall or furnishing. Extract the ZIP and import **project.godot** in Godot 4.8. Press F5 to start. In **Play story**, try **Skip opening** in the second room. The previous ending stays beside the new clue. Choose **Change first choice** to go back, or finish and **Watch my choices** to replay that path. **Watch film** always follows the author’s cut.
+
+Each room is editable in its own **room0.tscn**, **room1.tscn** or **room2.tscn**. **routes.json** connects them. The Story root sends **outcome** as soon as a choice takes effect and **completed** once when a player finishes. Save progress on **completed**. The [Godot guide](../src/story-lab/engine/linked/README.md) covers one edit and a test for every ending. Review the locations and writing before sharing the ZIP.
+
 #### Test the cut with the crew
 
 After **Preview story**, pick a destination under **Does the next scene fit?** **Play cut** runs just the last line and the next opening, silently. Move the slider one frame right from the last line to see the next scene at F0. **After Skip** shows its real clue and reminder. Compare both reminders and ask what the player still knows about the choice.

@@ -3,6 +3,7 @@ import {packPaths} from './portable.mjs';
 import {filmOptions} from './route-film.mjs';
 import {makePathMovie,movieSize} from './path-movie.mjs';
 import {movieReply} from './movie.mjs';
+import {hasSetGeometry} from './location.mjs';
 import {parseTransition} from './transition.mjs';
 
 export async function servePaths(p,id,tools,op){
@@ -42,8 +43,9 @@ export async function servePaths(p,id,tools,op){
     const filmChoices=draft?filmOptions(draft.data,fields):[];
     const canPrint=!!(tools.filmPrinter?.ready&&tools.libraryFiles);
     const movie=draft?.data.scenes.length>1?{...movieSize(draft.data),available:!!(webBuilds&&tools.filmPrinter?.ready)}:null;
+    const staged=draft?.data.scenes.every(scene=>scene.set&&hasSetGeometry({set:scene.set}));
     return page(response,render({project,base,take:first,paths:{choices,builds,continuations,draft,fields,available:!!webBuilds,
-      films,filmChoices,canPrint,movie}}));
+      films,filmChoices,canPrint,movie,staged}}));
   };
   if(request.method==='GET')return show();
   if(request.method!=='POST')throw new StudioError('Open the story before building.',405);
@@ -55,8 +57,10 @@ export async function servePaths(p,id,tools,op){
   }
   const draft=current();
   if(intent==='rehearse')return show(draft,fields);
-  if(intent==='three'){
+  if(intent==='three'||intent==='godot'){
     const linked=paths.linkedSources(p,id,fields);
+    if(intent==='godot'&&linked.takes.some(t=>!hasSetGeometry(t.location)))
+      throw new StudioError('Stage and approve each scene with a floor, wall or furnishing for Godot.',409);
     return tools.cutExporter.scene({response,saved:linked.takes[0],linked,recheck:current,engine:intent});
   }
   if(intent==='movie'){

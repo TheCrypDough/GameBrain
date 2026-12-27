@@ -2,7 +2,8 @@
 extends Node3D
 
 const LAYOUT = preload("res://layout.glb")
-const COLLISION = preload("res://collision.glb")
+@export var collision_source: PackedScene = preload("res://collision.glb")
+@export_file("*.json") var layout_file := "res://layout.json"
 var data: Dictionary
 var actor := CharacterBody3D.new()
 var shape := CapsuleShape3D.new()
@@ -15,7 +16,7 @@ var frame := -1
 var keys: Array[Button] = []
 
 func _ready():
-    data = JSON.parse_string(FileAccess.get_file_as_string("res://layout.json"))
+    data = JSON.parse_string(FileAccess.get_file_as_string(layout_file))
     # A playable scene can also expose the set directly in the editor.
     if not has_node("Set"):
         add_child(LAYOUT.instantiate())
@@ -38,7 +39,7 @@ func _ready():
     restart()
 
 func build_proxies():
-    var source := COLLISION.instantiate()
+    var source := collision_source.instantiate()
     source.name = "Import"
     add_child(source)
     var fixed := StaticBody3D.new()

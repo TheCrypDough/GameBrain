@@ -73,7 +73,55 @@ export async function stageSource(take,build){
   return {...files,'story.json':JSON.stringify(cut)+'\n'};
 }
 
-export async function sceneProject(take,build){
+// Linked exports use fixed names. The editor gets a scene file with the
+// matching visual, collision proxy and camera data for each reachable set.
+function roomFile(index){
+  const name=index||'';
+  return `[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://room.gd" id="1_room"]
+[ext_resource type="PackedScene" path="res://layout${name}.glb" id="2_set"]
+[ext_resource type="PackedScene" path="res://collision${name}.glb" id="3_collision"]
+
+[node name="Room${index}" type="Node3D"]
+script = ExtResource("1_room")
+layout_file = "res://layout${name}.json"
+story_file = "res://story${name}.json"
+collision_source = ExtResource("3_collision")
+
+[node name="Set" parent="." instance=ExtResource("2_set")]
+`;
+}
+
+async function addStoryRooms(bundle,{takes,next},build){
+  bundle['layout.tscn']=`[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://story.gd" id="1_story"]
+
+[node name="Story" type="Node"]
+script = ExtResource("1_story")
+`;
+  bundle['story.gd']=await installed('linked/story.gd');
+  bundle['room.gd']=await installed('linked/room.gd');
+  bundle['smoke.gd']=await installed('linked/smoke.gd');
+  bundle['README.md']=await installed('linked/README.md');
+  bundle['gamebrain-godot.json']=JSON.stringify({smokeScript:'smoke.gd',startupMarker:'GameBrain linked story ready.'})+'\n';
+  bundle['routes.json']=JSON.stringify({format:'gamebrain.paths.v1',rooms:takes.length,next},null,2)+'\n';
+  for(const [i,take] of takes.entries()){
+    bundle['room'+i+'.tscn']=roomFile(i);
+    if(!i)continue;
+    const plan=await stageSource(take,build);
+    for(const file of ['story.json','layout.json','collision.glb','layout.glb']){
+      bundle[file.replace('.',i+'.')]=plan[file];
+    }
+    if(plan['ferry.glb']){
+      bundle['ferry.glb']=plan['ferry.glb'];
+      bundle['school.glb']=plan['school.glb'];
+    }
+  }
+}
+
+export async function sceneProject(take,build,linked){
   const files=await stageSource(take,build);
   const bundle={...files,
     'project.godot':layoutProject.replace('Walkthrough','Playable scene'),
@@ -84,7 +132,15 @@ export async function sceneProject(take,build){
     'smoke.gd':await installed('smoke.gd'),
     'export_presets.cfg':(await installed('../../story-godot/export_presets.cfg')).replaceAll('include_filter="story.json"','include_filter="story.json,layout.json"'),
     'README.md':await installed('README.md')};
-  const identity=createHash('sha256').update(bundle['story.json']).update(files['layout.json']).digest('hex');
+  if(linked)await addStoryRooms(bundle,linked,build);
+  const media=Object.keys(bundle).filter(name=>/^(?:story|layout)\d?\.json$|^routes\.json$/u.test(name));
+  const include=media.join(',');
+  const digest=createHash('sha256');
+  if(linked){
+    for(const key of media)digest.update(bundle[key]);
+    bundle['export_presets.cfg']=bundle['export_presets.cfg'].replaceAll('"story.json,layout.json"','"'+include+'"');
+  }else digest.update(bundle['story.json']).update(files['layout.json']);
+  const identity=digest.digest('hex');
   addPlayerAndroidPreset(bundle,identity,'story');
   bundle['export_presets.cfg']=bundle['export_presets.cfg'].toString('utf8')+`
 
@@ -95,7 +151,7 @@ platform="Web"
 runnable=true
 dedicated_server=false
 export_filter="all_resources"
-include_filter="story.json,layout.json"
+include_filter="${linked?include:'story.json,layout.json'}"
 exclude_filter="smoke.gd"
 encrypt_pck=false
 encrypt_directory=false

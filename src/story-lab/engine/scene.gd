@@ -2,6 +2,7 @@
 extends "res://layout.gd"
 
 const Coast = preload("res://coast.gd")
+@export_file("*.json") var story_file := "res://story.json"
 var cut: Dictionary
 var story: Dictionary
 var mode := "ready"
@@ -12,6 +13,7 @@ var paused := true
 var walking := false
 var coast
 var panel := VBoxContainer.new()
+var reader := ScrollContainer.new()
 var status := Label.new()
 var words := Label.new()
 var clue := Label.new()
@@ -27,7 +29,7 @@ var web_canvas: JavaScriptObject
 var announced := ""
 
 func _ready():
-    cut = JSON.parse_string(FileAccess.get_file_as_string("res://story.json"))
+    cut = JSON.parse_string(FileAccess.get_file_as_string(story_file))
     story = cut.scene
     if OS.has_feature("web"):
         web_canvas = JavaScriptBridge.get_interface("document").getElementById("canvas")
@@ -112,7 +114,11 @@ func controls():
     theme_box.bg_color = Color(0.025, 0.065, 0.085, 0.92)
     theme_box.set_content_margin_all(14)
     shade.add_theme_stylebox_override("panel", theme_box)
-    shade.add_child(panel)
+    shade.add_child(reader)
+    reader.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+    panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    reader.add_child(panel)
+    panel.minimum_size_changed.connect(fit_reader, CONNECT_DEFERRED)
     panel.add_theme_constant_override("separation", 7)
     label_in(panel, words, 23, Color("fff6e5"))
     label_in(panel, clue, 19, Color("ffcf88"))
@@ -138,7 +144,17 @@ func controls():
     get_window().size_changed.connect(arrange, CONNECT_DEFERRED)
     arrange()
 
+func fit_reader():
+    if not is_inside_tree():
+        return
+    # A long earlier consequence and two long actions can exceed a phone's
+    # height. Let the reader scroll without covering the transport controls.
+    var limit := maxf(220.0, get_viewport().get_visible_rect().size.y - 126.0)
+    reader.custom_minimum_size.y = minf(panel.get_combined_minimum_size().y, limit)
+
 func arrange():
+    if not is_inside_tree():
+        return
     var window := get_window()
     var ratio := float(window.size.x) / maxf(1, window.size.y)
     compact = ratio < 1.25
@@ -158,8 +174,9 @@ func arrange():
     advance.text = "Next" if compact else "Next beat"
     for i in range(5):
         bar.get_child(i).add_theme_font_size_override("font_size", 14 if compact else 16)
-        pad.get_child(i).text = ["←", "↑", "↓", "→", "Reset"][i] if compact else ["Left", "Forward", "Back", "Right", "Back to mark"][i]
-        pad.get_child(i).add_theme_font_size_override("font_size", 19 if compact else 16)
+        # Godot Web's default font can lack the arrow glyphs on phones.
+        pad.get_child(i).text = ["Left", "Ahead", "Back", "Right", "Reset"][i] if compact else ["Left", "Forward", "Back", "Right", "Back to mark"][i]
+        pad.get_child(i).add_theme_font_size_override("font_size", 16)
     words.add_theme_font_size_override("font_size", 17 if compact else 23)
     clue.add_theme_font_size_override("font_size", 15 if compact else 19)
     cue.add_theme_font_size_override("font_size", 14 if compact else 16)
@@ -167,6 +184,7 @@ func arrange():
         button.add_theme_font_size_override("font_size", 15 if compact else 16)
     if walking:
         show_choices()
+    fit_reader.call_deferred()
 
 func style_button(button: Button, route: bool):
     var style := StyleBoxFlat.new()
@@ -192,6 +210,7 @@ func restart():
     start("ready")
 
 func start(kind: String):
+    reader.scroll_vertical = 0
     mode = kind
     branch = ""
     consequence = ""
@@ -310,6 +329,7 @@ func go_to(requested: int):
 func choose_path(key: String):
     if not walking or not paths.has(key):
         return
+    reader.scroll_vertical = 0
     walking = false
     branch = key
     consequence = story[key + "Value"]
