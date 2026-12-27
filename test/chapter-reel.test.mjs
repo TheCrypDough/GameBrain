@@ -26,8 +26,20 @@ import {sceneExample,rubric} from '../src/story-lab/scene.mjs';
 import {createWebBuilds} from '../src/web-build.mjs';
 import {filmOutcomes} from '../src/film-outcomes.mjs';
 import {filmStamp} from '../src/story-lab/film.mjs';
-import {comparisonFrame} from '../src/story-lab/cut-review.mjs';
+import {comparisonFrame,listeningCheck} from '../src/story-lab/cut-review.mjs';
 import {pathToFileURL} from 'node:url';
+
+test('a listening test uses the held movie range and accepts only a choice available for that shot',()=>{
+  const silent=listeningCheck({first:120,last:127,sound:false});
+  assert.match(silent.read('{"test":"join"}'),/silence at F120 through F127/);
+  assert.equal(silent.read('{"test":"tail"}'),undefined);
+  assert.equal(silent.read('{"test":"join","last":130}'),undefined);
+  assert.equal(silent.read('I heard a bell.'),undefined);
+  const sound=listeningCheck({first:0,last:0,sound:true});
+  assert.match(sound.read('{"test":"tail"}'),/F0,/);
+  assert.match(sound.read('{"test":"repeat"}'),/During F0,/);
+  assert.equal(sound.read('{"test":"isolate"}'),undefined);
+});
 
 test('a cut discussion compares distinct pictures even in a three-frame movie',()=>{
   assert.equal(comparisonFrame(127,156),121);
@@ -344,7 +356,8 @@ test('a cut discussion is tied to one held frame, movie and approval and keeps p
   const view=draft(subject);
   assert.equal(view.link,path);
   assert.deepEqual(view.crew,['editor','sound-effects-designer','gameplay-designer','narrative-continuity-specialist']);
-  assert.match(view.question,/Shot 3.*F127.*\+7/);
+  assert.match(view.assembly[0],/Shot 3.*F127.*\+7/);
+  assert.match(view.question,/Shot 3 starts at F120.*ends at F127/);
   assert.match(view.question,/128 frames.*24 fps/i);
   assert.match(view.question,/source F199/i);
   assert.match(view.question,/silent|sound off/i);
@@ -414,12 +427,15 @@ test('four specialists answer only their part and their confirmed replies return
   const workspace=join(dir,'review');
   await mkdir(workspace);
   const packets=[];
+  const systems=[];
   const model=process.env.GAMEBRAIN_TEST_CUT_OPENBOT;
   const local=model?createOllamaBackend({model}):{
     provider:'ollama',model:'fixture',async installedDigest(){return '3'.repeat(64)},
-    async complete(){return {complete:true,message:{role:'assistant',content:'Watch the door at test '+packets.length+'.'}}}
+    async complete({format}){return {complete:true,message:{role:'assistant',
+      content:format?.properties.test?'{"test":"isolate"}':'Watch the door at test '+packets.length+'.'}}}
   };
   const observed={...local,async complete(args){
+    systems.push(args.messages[0].content);
     packets.push(JSON.parse(args.messages[1].content));
     return local.complete(args);
   }};
@@ -438,6 +454,12 @@ test('four specialists answer only their part and their confirmed replies return
   const {tasks}=missions.details(p,mission);
   assert.deepEqual(tasks.map(r=>r.run_state),Array(4).fill('completed'),tasks.map(r=>r.last_error).join(' '));
   assert.equal(packets.length,4);
+  assert.match(systems[0],/two stopping frames/);
+  assert.match(systems[1],/stated sound setting/);
+  assert.doesNotMatch(systems.slice(0,2).join(' '),/early, on time|the first visible change/);
+  assert.match(systems[2],/timer on.*timer off/);
+  assert.match(systems[3],/one question/);
+  assert.doesNotMatch(packets[3].instructions,/two short sentences/);
   for(const [i,role] of draft.crew.entries()){
     assert.equal(packets[i].missionGoal,draft.parts.asks[role]);
     assert.equal(packets[i].sourcePost.text,draft.parts.shared);
@@ -453,7 +475,8 @@ test('four specialists answer only their part and their confirmed replies return
       assert.ok(task.answer.trim().length>10);
       t.diagnostic(task.specialist+' · '+task.answer.slice(0,230));
     }
-  }else for(let i=1;i<=4;i++)assert.ok(html.includes('Watch the door at test '+i+'.'));
+  }else for(const i of [1,3,4])assert.ok(html.includes('Watch the door at test '+i+'.'));
+  assert.match(html,/Expect silence at F120 through F127/);
   assert.ok(html.includes('/missions/'+mission));
   assert.doesNotMatch(await (await send(base+path.replace(/127$/,'126'))).text(),/Watch the door/);
   assert.equal((await send(exact.replace(/127&discussion/,'126&discussion'))).status,404);
@@ -1105,7 +1128,7 @@ test('on a phone a camera take supplies two exact ranges, one with production so
   await ui.waitForURL('**/canvas?studioWork=cut.*');
   await el('[data-reference-crew]').tap();
   const shared=await el('#lc-text').inputValue();
-  assert.match(shared,/Shot 3.*F21.*\+3/);
+  assert.match(shared,/Shot 3 starts at F18.*ends at F21/);
   assert.match(shared,/recorded sound on/);
   assert.ok(!shared.includes(take.scene.reminder));
   assert.deepEqual(await el('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort()),
