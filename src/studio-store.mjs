@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { rehearsalLibrarySchema } from './cast/rehearsal-library.mjs';
 import { directionNote, directionNoteSchema, ideaDirectionNote, pairedIdeaSchema, readIdea } from './idea-paths.mjs';
 import { isDeepStrictEqual } from 'node:util';
+import { keptDecisions } from './kept-decisions.mjs';
 import { matchesPreviewCheck } from './browser-qa-plan.mjs';
 import { iosDestination } from './apple-distribution.mjs';
 import { googlePlayDestination, googlePlayOptInUrl, googlePlayTestingTrack, isGooglePlayOptInUrl } from './google-play-distribution.mjs';
@@ -334,7 +335,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 170;
+export const studioSchemaVersion = 171;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -543,6 +544,13 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 167) db.exec(readingChangeSchema);
       if (version <= 168) db.exec(guestSchema);
       if (version <= 169) db.exec(shortBoardSchema+shortReelSchema);
+      if (version <= 170) db.exec(`
+        CREATE TABLE IF NOT EXISTS idea_decisions (
+          brief_id TEXT PRIMARY KEY REFERENCES project_brief(id),
+          decisions TEXT NOT NULL CHECK(json_valid(decisions) AND json_array_length(decisions) = 3)
+        ) STRICT;
+        PRAGMA user_version = 171;
+      `);
     });
   } catch (error) {
     db.close();
@@ -806,6 +814,13 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
 
   const canvas = createCanvasReader(db, revision);
   const canvasVersions = createCanvasVersions(db, write, revision);
+  // The private controls stay separate from the brief sent to other tools.
+  function ideaDecisions(projectId, briefId) {
+    const row = db.prepare(`SELECT d.decisions FROM idea_decisions d JOIN project_brief b ON d.brief_id=b.id
+      WHERE b.project_id=? AND b.id=?`).get(projectId,briefId);
+    return row && JSON.parse(row.decisions);
+  }
+
   function projectBrief(projectId, id) {
     const brief = db.prepare('SELECT * FROM project_brief WHERE project_id = ? AND id = ?').get(projectId, id);
     if (!brief) throw new StudioError('Brief not found in this project.', 404);
@@ -1217,6 +1232,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     project,
     revision,
     projectBrief,
+    ideaDecisions,
     latestStandaloneBrief(projectId) {
       return db.prepare(`SELECT id, body FROM project_brief b WHERE project_id = ?
         AND NOT EXISTS (SELECT 1 FROM canvas_note n WHERE n.brief_id = b.id)
@@ -1464,7 +1480,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         if (note) db.prepare('INSERT INTO idea_direction_note (plan_id, body) VALUES (?, ?)').run(idea.plan_id, note);
       });
     },
-    startIdea({ requestId, title, creator, description, brief, media = 'game', action }, build, validateTask) {
+    startIdea({ requestId, title, creator, description, brief, media = 'game', action, ...fields }, build, validateTask) {
+      const decisions = build ? build.decisions : media === 'game' && fields.style === 'story' ? keptDecisions(fields) : undefined;
       if (!briefId.test(requestId ?? '')) throw new StudioError('Reopen the idea form.');
       if (media !== 'game' && (media !== 'film' || build)) throw new StudioError('Choose a valid project format for this idea.');
       const body = required(brief, media === 'film' ? 'Video brief' : 'Game idea', briefLimit);
@@ -1472,14 +1489,18 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         const saved = db.prepare('SELECT project_id, body FROM project_brief WHERE id = ?').get(requestId);
         if (saved) {
           const current = project(saved.project_id);
-          if (current.media !== media || saved.body !== body || current.title !== title?.trim() || current.creator !== creator?.trim() ||
+          if (!isDeepStrictEqual(ideaDecisions(current.id, requestId), decisions) ||
+              current.media !== media || saved.body !== body || current.title !== title?.trim() || current.creator !== creator?.trim() ||
               current.description !== description?.trim() || Boolean(build) !== Boolean(missions.prototypeRequest(current.id, requestId))) {
             throw new StudioError('This idea was already saved. Start another idea to change it.', 409);
           }
         }
         const projectId = saved?.project_id ?? insertProject({ title, creator, description, media });
-        if (!saved) db.prepare('INSERT INTO project_brief VALUES (?, ?, ?, ?)').run(requestId, projectId, body, now());
-        if (!build && action === 'rehearse') {
+        if (!saved) {
+          db.prepare('INSERT INTO project_brief VALUES (?, ?, ?, ?)').run(requestId, projectId, body, now());
+          if (decisions) db.prepare('INSERT INTO idea_decisions VALUES (?, ?)').run(requestId, JSON.stringify(decisions));
+        }
+        if (decisions || (!build && action === 'rehearse')) {
           if (!saved) connectIdea(projectId, requestId, media);
           else if (studioIdea(projectId)?.direction !== media) throw new StudioError('Reopen the saved project on Canvas.', 409);
         }

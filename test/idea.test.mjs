@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { backupStudio, restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -24,7 +25,9 @@ import { preferredPrototypeTest, prototypeRepairInput, readPrototypePatch, repai
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio, studioSchemaVersion } from '../src/studio-store.mjs';
 import { createWebBuilds, webBuildFingerprint } from '../src/web-build.mjs';
-import { storyGame, storySounds } from '../src/story-game.mjs';
+import { readStory, storyGame, storySounds } from '../src/story-game.mjs';
+import { firstStory } from '../src/idea-rehearsal.mjs';
+import { matchesChoices, withSetback } from '../src/kept-decisions.mjs';
 import { repeatedMoves } from '../src/story-review.mjs';
 import { courierGame, courierVersion, validateCourier } from '../src/sky-courier.mjs';
 import { changeThreeGame, threeDirection, threeGame, threeSource, threeVersion } from '../src/three-game.mjs';
@@ -739,9 +742,10 @@ test('a standalone video brief leads to a private storyboard or cut without a ga
   await cut.waitForURL('**/content/cuts/*');
 });
 
-async function play(t, model, retryPlan = false) {
+async function play(t, model, retryPlan = false, keep = false) {
   const { store, post, page, send, fields, worker, run, requests, builds } = await studio(t, { model, retryPlan });
-  const payload = { ...fields, crew: 'team', ...(executable && { phone: 'yes' }) };
+  const choices = keep && firstStory('Moon Ferry',true).turns;
+  const payload = { ...fields, crew: 'team', ...(keep && keepMoves(choices)), ...(executable && { phone: 'yes' }) };
   const mission = await post('/studio/idea', payload);
   const [, , , project, , id] = mission.split('/');
   const base = '/studio/projects/' + project;
@@ -801,8 +805,23 @@ async function play(t, model, retryPlan = false) {
     assert.ok(result.includes('#report-' + report.id));
   }
   if (model) {
+    // The scripted routes can still win when the model copies the ending over every clue.
+    const game = await readStory(createWebBuilds({ storageDirectory: builds }), saved);
+    assert.equal(game.turns.length, 3);
+    assert.equal(new Set(game.turns.map(turn => turn.scene)).size, 3);
+    if (keep) {
+      assert.deepEqual(keepMoves(game.turns), keepMoves(choices));
+      for (const { scene, setback } of game.turns) {
+        assert.ok(!setback.includes(scene));
+        assert.doesNotMatch(setback, /[\p{Cc}]|\*\*|(?:mistake|advance):/iu);
+      }
+      assert.equal(game.turns[2].sound, 'two-bells');
+    } else {
+      t.diagnostic('Free draft. Check the crew proposals against the final clue. ' + game.turns[2].sound);
+    }
     t.diagnostic('Builder ' + saved.modelTrial.model + ' · ' + saved.files[0].sha256);
-    if (process.env.GAMEBRAIN_TEST_IDEA_HTML) await writeFile(process.env.GAMEBRAIN_TEST_IDEA_HTML,
+    const output = keep ? process.env.GAMEBRAIN_TEST_KEPT_HTML : process.env.GAMEBRAIN_TEST_IDEA_HTML;
+    if (output) await writeFile(output,
       await readFile(join(builds, saved.id, 'index.html')), { flag: 'wx' });
   }
 }
@@ -810,6 +829,25 @@ async function play(t, model, retryPlan = false) {
 test('One installed model plans, builds and saves a private Canvas revision after approval', t => play(t));
 test('a shorter planning retry still hands both completed replies to exactly one game build', t => play(t, undefined, true));
 test('Installed Ollama builds Moon ferry from both studio handoffs', { skip: !realModel }, t => play(t, realModel));
+test('Installed Ollama keeps all three creator decisions through both handoffs', { skip: !realModel }, t => play(t,realModel,false,true));
+
+test('Installed Ollama directs three scene builders around the creator’s decisions', { skip: !realModel }, async t => {
+  const { store, post, fields, run, requests, builds } = await studio(t, { model: realModel, clues: true });
+  const choices = firstStory('Moon Ferry', true).turns;
+  const path = await post('/studio/idea', { ...fields, ...keepMoves(choices), crew: 'team', sceneTeam: 'yes',
+    style: 'story', action: 'yolo' });
+  const [, , , project, , id] = path.split('/');
+  await run(4);
+  const mission = store.missions.details(project, id);
+  assert.ok(mission.complete, JSON.stringify(mission.tasks.map(task => task.answer)));
+  const { build } = store.revisionWebBuild(project, mission.prototype.revisionId);
+  const game = await readStory(createWebBuilds({ storageDirectory: builds }), build);
+  assert.deepEqual(keepMoves(game.turns), keepMoves(choices));
+  assert.equal(requests.filter(r => r.format?.properties?.setback).length, 3);
+  assert.equal(requests.filter(r => r.clueRead).length, 10);
+  assert.ok(matchesSceneTeam({ ...JSON.parse(mission.tasks[2].input).modelTrial, messages: requests[2].messages }, build));
+  t.diagnostic('Parallel builders ' + build.modelTrial.model + ' · ' + build.files[0].sha256);
+});
 
 const story = { title: 'Moon Ferry', objective: 'Bring three lights home.', theme: 'harbor',
   turns: ['Foam marks the reef.', 'A gust hits the lantern.', 'The harbor lies due east.'].map((scene, i) =>
@@ -984,6 +1022,282 @@ test('three approved scene builders start together, finish out of order and deli
     mutate(copy.modelTrial.sceneTeam.builders[1]);
     assert.equal(matchesSceneTeam(expected, copy), false);
   }
+});
+
+const keepMoves = turns => Object.assign({ keepChoices: 'yes' }, ...turns.map((turn, i) => Object.fromEntries(
+  ['scene','advance','mistake','sound'].map(key => ['keep-' + i + '-' + key, turn[key] ?? 'none']))));
+
+const contribution = { title: 'North Star', theme: 'ridge', objective: 'Find the signal.',
+  setback1: 'The north antenna buckles.', setback2: 'A light goes dark.', setback3: 'The path disappears.',
+  ending: 'Light fills the valley.', endingSound: 'chime' };
+
+test('creator decisions reject copied clues and planning notes in a setback', () => {
+  const turn = firstStory('Moon Ferry', true).turns[0];
+  for (const bad of [turn.scene, turn.scene + ' The keel scrapes.', turn.mistake, 'x'.repeat(111), 'Mistake: reef',
+    'The keel cracks.\nAdvance:', '**Outcome** The keel cracks.', ' ']) assert.throws(() => withSetback(turn, bad));
+  assert.deepEqual(withSetback(turn, '  The keel cracks.\n'), { ...turn, setback: 'The keel cracks.' });
+});
+
+test('creator decisions keep private instructions separate and bind each approved choice to the playable bytes', async t => {
+  const { store, form, post, page, send, fields, worker, run, requests, builds } = await studio(t, { story: contribution });
+  assert.match(form, /Keep my three decisions/);
+  const sample = firstStory('Moon Ferry', true);
+  const held = keepMoves(sample.turns);
+  const direction = 'This is a private experiment.';
+  const clue = 'The wall reads <lantern> & leaves no shadow.';
+  const request = { ...fields, style:'story', ...held, brief:direction, 'keep-1-scene':clue, 'keep-0-sound':'none' };
+  for (const change of [{ 'keep-0-scene':' ' }, { 'keep-0-advance':'STEER LEFT' }, { 'keep-0-sound':'ringring' },
+    { 'keep-2-mistake':'x'.repeat(71) }, { 'keep-1-scene':'hidden\nline' }]) {
+    assert.equal((await send('/studio/idea', { ...request, ...change })).status, 400);
+  }
+  assert.deepEqual(store.projects(), []);
+  const path = await post('/studio/idea', request);
+  assert.equal(await post('/studio/idea', request), path);
+  assert.equal((await send('/studio/idea', { ...request, 'keep-1-scene':'A different clue.' })).status, 409);
+  const [, , , project, , id] = path.split('/');
+  const details = () => store.missions.details(project,id);
+  const manual = await page('/studio/projects/' + project + '/idea/rehearse');
+  assert.match(manual, /name="scene1"[^>]*>The wall reads &lt;lantern&gt; &amp; leaves no shadow\./);
+  const draft = await page(path);
+  assert.match(draft, /Your three decisions/);
+  assert.match(draft, /&lt;lantern&gt; &amp; leaves/);
+  assert.match(draft, /Two bell strikes/);
+  assert.equal(await worker.tick(), false);
+  assert.equal(requests.length, 0);
+  await post(path + '/authorize', { mode:'mission', reviewed:details().reviewKey });
+  await run(1);
+  assert.ok(details().complete, JSON.stringify(details().tasks.map(x => x.answer)));
+  assert.equal(requests.length, 1);
+  assert.ok(requests[0].messages[1].content.includes(clue));
+  assert.equal(requests[0].format.properties.turns, undefined);
+  const { build } = store.revisionWebBuild(project,details().prototype.revisionId);
+  const game = await readStory(createWebBuilds({storageDirectory:builds}),build);
+  assert.equal(game.turns[0].sound, undefined);
+  assert.equal(game.turns[1].scene, clue);
+  assert.equal(game.turns[1].setback, contribution.setback2);
+  assert.equal(game.turns[2].sound, 'two-bells');
+  assert.equal(game.turns[2].advance, sample.turns[2].advance);
+  assert.equal(game.ending, contribution.ending);
+  assert.ok(!JSON.stringify(game).includes(direction));
+  const approved = JSON.parse(details().tasks[0].input).modelTrial;
+  assert.equal(matchesChoices(approved,build), true);
+  for (const change of [c => c.modelTrial.storyContribution.ending = 'Changed',
+    c => c.files[0].sha256 = '0'.repeat(64), c => delete c.modelTrial.storyContribution]) {
+    const copy = structuredClone(build);
+    change(copy);
+    assert.equal(matchesChoices(approved,copy), false);
+  }
+  approved.decisions[2].mistake = 'Follow the lights';
+  assert.equal(matchesChoices(approved,build), false);
+});
+
+test('a three-person scene team supplies only consequences around creator decisions', async t => {
+  const scenes = request => {
+    if (request.format.properties.opening) return outline;
+    assert.deepEqual(request.format.required, ['setback']);
+    const i = sceneIndex(request);
+    const {decision} = JSON.parse(request.messages[1].content);
+    assert.equal(decision.scene, story.turns[i].scene);
+    return { setback: contribution['setback' + (i + 1)] };
+  };
+  const { store, post, fields, run, requests, builds } = await studio(t, { scenes, clues:clueReader });
+  const request = { ...fields, ...keepMoves(story.turns), crew:'team', sceneTeam:'yes', style:'story', action:'yolo' };
+  const path = await post('/studio/idea',request);
+  const [, , , project, , id] = path.split('/');
+  await run(4);
+  const mission = store.missions.details(project,id);
+  assert.ok(mission.complete, JSON.stringify(mission.tasks.map(x => x.answer)));
+  const { build } = store.revisionWebBuild(project,mission.prototype.revisionId);
+  const game = await readStory(createWebBuilds({storageDirectory:builds}),build);
+  const expected = { ...JSON.parse(mission.tasks[2].input).modelTrial, messages:requests[2].messages };
+  assert.equal(matchesSceneTeam(expected, build), true);
+  for (const [i, turn] of game.turns.entries()) {
+    assert.equal(turn.scene, story.turns[i].scene);
+    assert.equal(turn.advance, story.turns[i].advance);
+    assert.equal(turn.setback, contribution['setback'+(i+1)]);
+  }
+  assert.equal(requests.filter(r=>r.clueRead).length,10);
+  for (const read of requests.filter(r=>r.clueRead)) assert.doesNotMatch(JSON.stringify(read.messages), /Creator decisions|antenna buckles/);
+  const replaced = structuredClone(build);
+  replaced.modelTrial.sceneTeam.builders[1].turn.advance = 'Turn back';
+  const team = replaced.modelTrial.sceneTeam;
+  replaced.files[0].sha256 = createHash('sha256').update(storyGame({ ...team.outline, turns:team.builders.map(b=>b.turn) })).digest('hex');
+  assert.equal(matchesSceneTeam(expected,replaced), false);
+});
+
+test('Save idea only keeps each choice on its original brief and restores the rehearsal with no mission', async t => {
+  const { fields, send, post, page, requests, store } = await studio(t);
+  const request = { ...fields, ...keepMoves(firstStory('Moon Ferry',true).turns), style:'story',
+    action:'save', 'keep-2-scene':'Star <wind> & shadow', 'keep-2-sound':'radio' };
+  const canvas = await post('/studio/idea', request);
+  assert.equal(await post('/studio/idea', request),canvas);
+  assert.equal((await send('/studio/idea', { ...request, 'keep-2-sound':'wind' })).status,409);
+  const reopened = await page(canvas.replace('/canvas','/prototype/'+fields.requestId));
+  assert.match(reopened,/name="keepChoices" value="yes" checked/);
+  assert.match(reopened,/Star &lt;wind&gt; &amp; shadow/);
+  assert.match(reopened,/value="radio" selected/);
+  const rehearsal = await post('/studio/idea?example=tide',{ ...request,requestId:randomUUID(),action:'rehearse' });
+  assert.match(await page(rehearsal),/name="scene2"[^>]*>Star &lt;wind&gt; &amp; shadow/);
+  assert.equal(requests.length,0);
+  assert.ok(store.projects().every(p=>store.missions.list(p.id).length===0));
+});
+
+test('Save idea only can reopen the original choices without installing a model', async t => {
+  const { fields, post, page, requests, store } = await studio(t, { offline: true });
+  const request = { ...fields, ...keepMoves(firstStory('Moon Ferry', true).turns), style: 'story',
+    action: 'save', 'keep-2-scene': 'Watch the moon.', 'keep-2-sound': 'radio' };
+  const canvas = await post('/studio/idea', request);
+  const next = canvas.replace('/canvas', '/prototype/' + fields.requestId);
+  const play = canvas.replace('/canvas', '/idea/rehearse');
+  assert.ok((await page(canvas)).includes(next));
+  assert.ok((await page(next)).includes(`href="${play}">Play my saved decisions`));
+  assert.match(await page(play), /name="scene2"[^>]*>Watch the moon\./);
+  assert.match(await page(play), /value="radio" selected/);
+  assert.equal(requests.length, 0);
+  assert.equal(store.missions.list(store.projects()[0].id).length, 0);
+});
+
+test('schema 170 upgrades, keeps older briefs and recovers decisions in a relocated Studio', async t => {
+  const root = await mkdtemp(join(tmpdir(),'gamebrain-decisions-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:4}));
+  const working=join(root,'original'),file=join(working,'studio.sqlite');
+  await mkdir(working);
+  const old = { requestId:randomUUID(), title:'First idea', creator:'Story crew', description:'A lesson',
+    brief:'Find the path', action:'save', style:'story' };
+  const store=openStudio(file);
+  let before;
+  try { before=store.startIdea(old); } finally { store.close(); }
+  const db=new DatabaseSync(file);
+  try { db.exec('DROP TABLE idea_decisions; PRAGMA user_version = 170;'); } finally { db.close(); }
+  const next = { ...old, requestId:randomUUID(), title:'Three paths',
+    ...keepMoves(firstStory('Moon Ferry',true).turns), 'keep-1-scene':'A stranger knocks.', 'keep-1-sound':'knock' };
+  const migrated=openStudio(file);
+  let saved;
+  try {
+    assert.equal(migrated.ideaDecisions(before.projectId,old.requestId),undefined);
+    assert.equal(migrated.startIdea(old).projectId,before.projectId);
+    saved=migrated.startIdea(next);
+  } finally { migrated.close(); }
+  const copy=join(root,'backup'),target=join(root,'relocated');
+  await backupStudio(working,copy);
+  await restoreStudioBackup(copy,target);
+  const restored=openStudio(join(target,'studio.sqlite'));
+  try {
+    assert.equal(restored.projectBrief(before.projectId,old.requestId).body,old.brief);
+    assert.equal(restored.ideaDecisions(before.projectId,next.requestId),undefined);
+    const choices=restored.ideaDecisions(saved.projectId,next.requestId);
+    assert.deepEqual(keepMoves(choices),Object.fromEntries(Object.entries(next).filter(([k])=>k.startsWith('keep'))));
+    assert.equal(restored.projectBrief(saved.projectId,next.requestId).body,next.brief);
+    assert.equal(restored.studioIdea(saved.projectId).brief_id, next.requestId);
+    assert.equal(restored.missions.list(saved.projectId).length,0);
+  } finally { restored.close(); }
+});
+
+test('phone authors can try their own choices and cues before installing a model', {
+  skip: !executable, timeout: 45000
+}, async t => {
+  const { origin, cookie, store, requests } = await studio(t, { offline: true });
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ executablePath: executable });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true });
+  const [name, value] = cookie.split('=');
+  await page.context().addCookies([{ name, value, url: origin }]);
+  page.setDefaultTimeout(6000);
+  await page.goto(origin + '/studio/idea?starter=tide');
+  await page.getByRole('checkbox', { name: 'Keep my three decisions' }).check();
+  const last = page.getByRole('group', { name: 'Decision 3' });
+  const clue = 'Three streaks of light cross the tide.';
+  await last.getByLabel('Clue').fill(clue);
+  await last.getByLabel('Sound').selectOption('radio');
+  await page.getByRole('button', { name: 'Save and play Moon Ferry' }).tap();
+  await page.waitForURL('**/idea/rehearse?example=tide');
+  assert.equal(await page.locator('[name=scene2]').inputValue(), clue);
+  assert.equal(await page.locator('[name=sound2]').inputValue(), 'radio');
+  assert.equal(store.projects().length, 1);
+  assert.equal(store.missions.list(store.projects()[0].id).length, 0);
+  assert.equal(requests.length, 0);
+});
+
+test('phone authors can lock three edited decisions before approving a build', {
+  skip:!executable, timeout:45000
+}, async t => {
+  const { origin, cookie, store, run, requests, builds } = await studio(t, { story:contribution });
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({executablePath:executable});
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:320,height:740},hasTouch:true});
+  const [name,value] = cookie.split('=');
+  await page.context().addCookies([{ name,value,url:origin }]);
+  page.setDefaultTimeout(6000);
+  const response = await page.goto(origin+'/studio/idea?starter=tide');
+  const policy = response.headers()['content-security-policy'];
+  const hash = await page.locator('script[src="/story-fields.js"]').getAttribute('integrity');
+  assert.ok(hash.startsWith('sha256-') && policy.includes("'" + hash + "'"));
+  assert.doesNotMatch(policy, /script-src[^;]*'self'/);
+  const choose = page.getByRole('checkbox',{name:'Keep my three decisions'});
+  const first = page.getByRole('group',{name:'Decision 1',exact:true});
+  const fits = () => page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth);
+  assert.ok(!await choose.isChecked());
+  assert.ok(!await first.isVisible());
+  const keptNames = () => page.locator('.idea-form').evaluate(form =>
+    [...new FormData(form).keys()].filter(key => key.startsWith('keep')));
+  assert.deepEqual(await keptNames(), []);
+  await choose.check();
+  assert.equal((await keptNames()).length, 13);
+  const listen = first.getByRole('button', { name: 'Listen' });
+  await first.getByLabel('Sound').selectOption('none');
+  assert.ok(await listen.isDisabled());
+  await first.getByLabel('Sound').selectOption('two-bells');
+  await listen.tap();
+  assert.ok(await listen.isEnabled());
+  const review = page.getByRole('button', { name: 'Review mission' });
+  await first.getByLabel('Clue').fill('Keep this\non a single line');
+  await review.tap();
+  assert.ok(await first.getByLabel('Clue').evaluate(node => node.validity.customError));
+  assert.deepEqual(store.projects(), []);
+  const clue = 'A white light crosses the pier. A second one goes dark.';
+  await first.getByLabel('Clue').fill(clue);
+  await first.getByLabel('Move that advances').fill('Signal twice');
+  const miss = first.getByLabel('Move that costs a chance');
+  await miss.fill(' SIGNAL TWICE ');
+  await review.tap();
+  assert.ok(await miss.evaluate(node => node.validity.customError));
+  assert.equal(await first.getByLabel('Clue').inputValue(), clue);
+  await miss.fill('Switch off');
+  await first.getByLabel('Sound').selectOption('radio');
+  await page.locator('[name=phone]').uncheck();
+  assert.ok(await first.isVisible());
+  assert.ok(await fits());
+  await page.locator('[name=style]').selectOption('custom');
+  assert.ok(!await choose.isVisible());
+  assert.deepEqual(await keptNames(), []);
+  await page.locator('[name=style]').selectOption('story');
+  assert.equal(await first.getByLabel('Clue').inputValue(),clue);
+  await page.getByRole('link', { name: 'Continue to build settings' }).tap();
+  await page.waitForURL('**#game-settings');
+  await review.tap();
+  await page.waitForURL('**/missions/*');
+  const path = new URL(page.url()).pathname;
+  const [, , , project, , id] = path.split('/');
+  await page.getByText('Your three decisions',{exact:true}).tap();
+  const card = page.locator('details').filter({has:page.getByText('Your three decisions',{exact:true})}).last();
+  assert.ok((await card.innerText()).includes(clue));
+  assert.ok((await card.innerText()).includes('Signal twice'));
+  assert.ok((await card.innerText()).includes('Radio call'));
+  assert.ok(await fits());
+  const details = () => store.missions.details(project,id);
+  assert.equal(requests.length,0);
+  const approved=page.waitForResponse(r=>r.url()===origin+path+'/authorize' && r.request().method()==='POST');
+  await page.getByRole('button',{name:'Approve mission and queue work'}).tap();
+  assert.equal((await approved).status(),303);
+  await run(details().tasks.length);
+  assert.ok(details().complete,JSON.stringify(details().tasks.map(x=>x.answer)));
+  const { build } = store.revisionWebBuild(project,details().prototype.revisionId);
+  const game = await readStory(createWebBuilds({storageDirectory:builds}),build);
+  assert.deepEqual(game.turns[0],{scene:clue, advance:'Signal twice', mistake:'Switch off',
+    setback:contribution.setback1, sound:'radio'});
+  assert.equal(game.turns[2].sound,'two-bells');
 });
 
 test('a phone creator assigns scene models, approves a private build and reveals solutions on demand', { skip: !executable }, async t => {
@@ -1278,9 +1592,19 @@ test('continuity review requires evidence from another passage and withholds a s
 test('YOLO clue review pins each request and rejects malformed or interrupted readings without replacing the last report', async t => {
   let behavior = 'normal';
   const app = await noteOnGame(t, { story: clueStory, clues: r => {
-    if (behavior === 'invalid') return { ...clueReader(r), unknown: true };
+    const reply = clueReader(r);
+    if (behavior === 'invalid') return { ...reply, unknown: true };
     if (behavior === 'changed') app.change();
-    return clueReader(r);
+    if (behavior === 'cue' && reply.sound) return { ...reply, sound: 'bell\n' };
+    if (reply.action) return { ...reply, action: '  ' + reply.action + '\t' };
+    if (reply.reason) {
+      if (behavior === 'pick') return { ...reply, pick: reply.pick + ' ' };
+      if (behavior === 'control') return { ...reply, reason: 'Look\nhere' };
+      if (behavior === 'blank') return { ...reply, reason: ' \r\n' };
+      if (behavior === 'long') return { ...reply, reason: 'A'.repeat(400) + '\n' };
+      return { ...reply, reason: 'The reef is dangerous.\r\n' };
+    }
+    return reply;
   } }, 'Clarify the light.', { crew: 'team' });
   const { base, build, project, store, request, post, send, run } = app;
   const route = base + '/revisions/' + request.sourceId + '/story';
@@ -1295,7 +1619,10 @@ test('YOLO clue review pins each request and rejects malformed or interrupted re
   assert.equal(JSON.parse(store.missions.details(project, first).tasks[0].input).specialistModel.digest, 'f'.repeat(64));
   assert.equal(store.missions.clueReport(project, request.sourceId)?.missionId, first);
   assert.equal(store.missions.clueReport(randomUUID(), request.sourceId), undefined);
-  for (behavior of ['invalid','changed']) {
+  const firstDecision = store.missions.clueReport(project, request.sourceId).decisions[0];
+  assert.equal(firstDecision.action, 'Look for <land>.');
+  assert.equal(firstDecision.readings[0].reason, 'The reef is dangerous.');
+  for (behavior of ['invalid','cue','pick','control','blank','long','changed']) {
     const path = await post(route, { ...review, requestId: randomUUID() });
     await run(1);
     const id = path.split('/').at(-1);

@@ -98,6 +98,9 @@ import { releaseGenres, releasePlatforms } from './release-details.mjs';
 import { browserRepairBuilder, browserRepairFile, canRepairBrowser, godotRepairFile, repairAttempts, repairMinutes, validateGodotRepairPlan } from './browser-repair.mjs';
 import { createModelTrial, modelTrialSpecialist, readTrialModels } from './model-trial.mjs';
 import { sceneRoles } from './scene-team.mjs';
+import { createStoryAudio } from './story-audio.js';
+import { connectStoryFields } from './story-fields.js';
+import { keptDecisions } from './kept-decisions.mjs';
 import { createGitHubToolSearch, toolQuery } from './tool-search.mjs';
 import { readLocalModelOptions } from './local-model-options.mjs';
 import { subscriptionRegistry } from './subscriptions/registry.mjs';
@@ -265,7 +268,7 @@ import { readControlReference } from './control-reference.mjs';
 import { readTimingReference } from './engine-timing-reference.mjs';
 import { issueSources, readIssue, searchIssues } from './engine-issues.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
-import { ferryBrief, firstSequence, firstStory } from './idea-rehearsal.mjs';
+import { isFerryBrief, firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaDestinations, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
 import { firstDiscussionCopy } from './production/discussion.mjs';
 import { canvasTeamDecisions, projectDiscussion, projectTeam } from './project-team.mjs';
@@ -406,6 +409,8 @@ const editPlayback = await readFile(new URL('./edit-playback.js', import.meta.ur
 const voiceRecorder = await readFile(new URL('./voice-recorder.js', import.meta.url), 'utf8');
 const promoScript = await readFile(new URL('./promo-preview.js', import.meta.url), 'utf8');
 const voiceInput = await readFile(new URL('./voice-input.js', import.meta.url), 'utf8');
+const storyFieldModule = [createStoryAudio.toString(), connectStoryFields.toString(),
+  'export const stopSample = connectStoryFields(createStoryAudio);'].join('\n');
 const studioModules = new Map([
   ['/release-rehearsal.js', await readFile(new URL('./release-rehearsal.js', import.meta.url), 'utf8')],
   ['/promo-frame.js', await readFile(new URL('./promo-frame.js', import.meta.url), 'utf8')],
@@ -414,6 +419,7 @@ const studioModules = new Map([
   ['/first-play.js', await readFile(new URL('./first-play.js', import.meta.url), 'utf8')],
   ['/cue-moves.js', await readFile(new URL('./cue-moves.js', import.meta.url), 'utf8')],
   ['/story-audio.js', await readFile(new URL('./story-audio.js', import.meta.url), 'utf8')],
+  ['/story-fields.js', storyFieldModule],
   ['/story-sound-editor.js', await readFile(new URL('./story-sound-editor.js', import.meta.url), 'utf8')],
   ['/voice-input.js', voiceInput], ['/voice-recorder.js', voiceRecorder],
   ['/voice-wave.js', await readFile(new URL('./voice-wave.js', import.meta.url), 'utf8')],
@@ -617,6 +623,7 @@ const guide = await readFile(new URL('./studio-guide.js', import.meta.url));
 const guideStyle = await readFile(new URL('./studio-guide.css', import.meta.url));
 const guideHash = 'sha256-' + digest(guide).toString('base64');
 const crewFilterHash = 'sha256-'+digest(stageScripts.get('/crew-review/filter.js')).toString('base64');
+const storyFieldHash = 'sha256-' + digest(storyFieldModule).toString('base64');
 const specialistHash = 'sha256-'+digest(stageScripts.get('/idea-specialist.js')).toString('base64');
 const guideEnd = '<!--studio-guide--></body></html>';
 
@@ -2657,14 +2664,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const film = idea.direction === 'film';
             const base = `/studio/projects/${projectId}`;
             const home = ideaPath(base, idea);
-            const ferry = !film && (url.searchParams.get('example') === 'tide' || idea.body === ferryBrief);
-            const story = !film && firstStory(project.title, ferry);
+            const ferry = !film && (url.searchParams.get('example') === 'tide' || isFerryBrief(idea.body));
+            const story = !film && firstStory(project.title, ferry, idea.body);
+            const decisions = !film && store.ideaDecisions(projectId, idea.brief_id);
+            if (decisions) story.turns = decisions.map((turn, i) => ({ ...turn, setback: story.turns[i].setback }));
             if (method === 'GET') {
               response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
                 (film ? "; script-src 'self'; media-src 'self'; connect-src 'self'" : "; script-src 'self'; frame-src 'self'"));
               return page(response, film ? rehearsalPage(project, firstSequence(project.title), {
                 starter: { home, path: ideaPath(base, idea, '/rehearse'), idea }, renders: []
-              }) : storyEditorPage(project, null, null, null, story, { starter: idea, ferry }));
+              }) : storyEditorPage(project, null, null, null, story, { starter: idea, ferry, decisions }));
             }
             if (!fields) throw new StudioError('Method not allowed.', 405);
             if (fields.briefId !== idea.brief_id) throw new StudioError('Reopen the original idea.', 409);
@@ -2814,13 +2823,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const permitted = scope ? scope.actions.includes('build') && scope.agents.includes(modelTrialSpecialist.id) : Boolean(prototypeWorkspace);
           const phone = runner.browserQaConfigured && (!scope || canRunBrowserQa(scope));
           const teamAvailable = async () => models.length && (!scope || canConsultSpecialists(scope)) && await runner.localTextReady?.();
-          if (method === 'GET') return page(response, ideaPage({ project, brief, source, plan, scope, models, permitted, team: await teamAvailable(), phone,
-            manual: Boolean(webBuilds && (!project || (!source && !plan && store.studioIdea(project.id)?.brief_id === brief.id))),
-            setup: project && !source && !permitted && models.length && store.missions.productionSetup(project.id, 'game'),
-            browserAvailable: Boolean(runner.browserQaConfigured),
-            canReviewClues: runner.canReviewClues,
-            voice: !project && enableDictation(response),
-            canRecord: runner.playtestFootageConfigured && reviewMedia, starter: url.searchParams.get('starter'), missionDispatch }));
+          if (method === 'GET') {
+            const voice = !project && enableDictation(response);
+            if (!voice && !source) response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
+              `; script-src '${guideHash}' '${storyFieldHash}'`);
+            return page(response, ideaPage({ project, brief, source, plan, scope, models, permitted, team: await teamAvailable(), phone,
+              decisions: brief && !source && store.ideaDecisions(project.id, brief.id),
+              manual: Boolean(webBuilds && (!project || (!source && !plan && store.studioIdea(project.id)?.brief_id === brief.id))),
+              setup: project && !source && !permitted && models.length && store.missions.productionSetup(project.id, 'game'),
+              browserAvailable: Boolean(runner.browserQaConfigured),
+              canReviewClues: runner.canReviewClues,
+              voice, storyFieldHash,
+              canRecord: runner.playtestFootageConfigured && reviewMedia, starter: url.searchParams.get('starter'), missionDispatch }));
+          }
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
           const fields = await formData(request);
@@ -2878,6 +2893,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             ...(plan && { fromPlan: { id: plan.id, digest: fields.planDigest,
               move: fields.move, response: fields.response, check: fields.manualCheck } }),
             ...(parallel && { sceneModels, reviewWriting: fields.reviewWriting === 'yes' }),
+            ...(!source && style === 'story' && { decisions: keptDecisions(fields) }),
             defaultReader: reviewClues ? await runner.defaultReader() : undefined,
             ...(!source && style === 'courier' && { scenery: { world: fields.courierWorld, sky: fields.courierSky } }),
             ...(source && { edit: { source, fields: { sourceId: fields.sourceId, sourceSha256: fields.sourceSha256, style, target: fields.target,

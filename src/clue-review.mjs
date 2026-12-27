@@ -25,8 +25,11 @@ function checkedReply(result, properties) {
   if (!data || Object.keys(data).length !== Object.keys(properties).length) invalid();
   for (const [key, rule] of Object.entries(properties)) {
     const value = data[key];
-    if (typeof value !== 'string' || !value.trim() || value.length > 400 ||
-        /\p{Cc}/u.test(value) || (rule.enum && !rule.enum.includes(value))) invalid();
+    if (typeof value !== 'string' || value.length > 400 || !value.trim()) invalid();
+    // A local reader can end a sentence with a newline. Keep picks and cue IDs exact.
+    const text = rule.enum ? value : value.replace(/^[ \t\r\n]+|[ \t\r\n]+$/gu, '');
+    if (/\p{Cc}/u.test(text) || (rule.enum && !rule.enum.includes(text))) invalid();
+    data[key] = text;
   }
   return data;
 }

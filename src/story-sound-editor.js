@@ -1,5 +1,4 @@
-import { createStoryAudio } from './story-audio.js';
-let context, player;
+import { stopSample } from './story-fields.js';
 const form = document.querySelector('.story-edit');
 const reviewedFields = [...form.querySelectorAll('textarea,select,input:not([type=hidden],[name=label])')].map(field =>
   [field, field.tagName === 'SELECT' ? ([...field.options].find(option => option.defaultSelected) ?? field.options[0]).value : field.defaultValue]);
@@ -40,7 +39,7 @@ function playFrom(index, saved) {
   if (savedReplay && !saved) panel.dispatchEvent(new Event('leave-saved-replay'));
   savedReplay = saved;
   panel.querySelector('h2').textContent = saved ? 'Saved revision' : 'Try your draft';
-  player?.stop();
+  stopSample();
   panel.dataset.open = '';
   rehearse();
   if (matchMedia('(max-width: 820px)').matches) panel.scrollIntoView({ block: 'start' });
@@ -108,21 +107,3 @@ document.querySelectorAll('[data-swap]').forEach(button => {
     button.nextElementSibling.hidden = false;
   };
 });
-document.querySelectorAll('[data-sound-picker]').forEach(section => {
-  const select = section.querySelector('select'), button = section.querySelector('button');
-  button.hidden = false;
-  const refresh = () => { player?.stop(); button.disabled = select.value === 'none'; };
-  select.onchange = refresh;
-  refresh();
-  button.onclick = () => {
-    const unavailable = () => { button.textContent = 'Audio unavailable'; };
-    try {
-      context ??= new AudioContext();
-      player ??= createStoryAudio(context);
-      context.resume().catch(unavailable);
-      player.play(select.value);
-    } catch { unavailable(); }
-  };
-});
-window.addEventListener('pagehide', () => player?.stop());
-document.addEventListener('visibilitychange', () => { if (document.hidden) player?.stop(); });

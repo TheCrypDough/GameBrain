@@ -9529,6 +9529,11 @@ function taskCard(task, mission, path, scope, { previousCrew, canSaveDocuments, 
         <h4>After</h4><pre class="prose">${e(patch.after)}</pre>
         <p>Result SHA-256 <code class="preview-hash">${e(patch.resultHash)}</code></p></details>` : ''}
       </div>` : ''}
+    ${edit?.modelTrial?.decisions ? `<details class="review"><summary>Your three decisions</summary>
+      <p>Studio keeps these clues, moves and sounds. The team supplies the setbacks and ending.</p>
+      <ol>${edit.modelTrial.decisions.map(turn => `<li><p class="prose">${e(turn.scene)}</p>
+        <p>Advance · ${e(turn.advance)}<br>Lose a chance · ${e(turn.mistake)}<br>Sound · ${e(storySounds[turn.sound])}</p></li>`).join('')}</ol>
+    </details>` : ''}
     ${task.model_trial_result ? modelTrialEvidence(project, JSON.parse(task.model_trial_result)) : edit?.modelTrial ? `
       ${sceneAssignments(edit.modelTrial.sceneTeam)}
       <p>${edit.modelTrial.sceneTeam ? 'Director · ' : ''}${e(modelTrialProviders[edit.modelTrial.provider])} · ${e(edit.modelTrial.model)}</p>

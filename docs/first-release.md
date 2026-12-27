@@ -353,7 +353,9 @@ Come back to **Idea and team** for the [next step in each plan you chose](#take-
 
 Choose **Explore this idea**, give your project a title and set its direction. If you’re already on the film form, use **Save and try a two-shot cut**. On a game form without a model, use **Save and make a choice game**.
 
-*Night Mail* is an editable example. You decide how to adapt it to your private sentence. Both rehearsals work without a model, supplied media or a render worker.
+Choose **Moon Ferry → Save and play Moon Ferry** to guide three fireflies home. At the last crossing, listen for the two rings. Try again on mute. Does the clue tell you where the sound came from? Change the wording in **Decision 3** and choose **Play from here**. A saved starter with the older button labels keeps them.
+
+Other ideas can start from the editable *Night Mail* example. You decide how to adapt it to your private sentence. Both games and the two-shot cut work without a model, supplied media or a render worker.
 
 - **Game → Make a choice game**. Find the dock with the sound off. Rewrite the clue and both moves, then use **Play from here** to test your decision. Try a setback. Does it teach you how to recover? **Save and play revision** opens your own copy in Canvas. The browser game contains what you put in the game fields, including the title. Your private brief stays separate. Reopen **Edit decisions** or [export an illustrated game](#export-an-illustrated-game).
 - **Film or video → Try a two-shot cut**. Listen for the train before the picture changes. Set the first sound to silence. Compare **Play example** and **Play my edit**. Write the shots you want to film. The animated stand-ins let you hear and see the timing while you write. **Save private storyboard** keeps both shots, the frame shape and those settings. On a storyboard with only stand-ins, **Save timing as a new version** keeps the previous version available. To make video files, use a separate [render mission](#take-a-chosen-plan-into-production).
@@ -899,6 +901,16 @@ window.GameBrainCinematics?.reportMove?.('Switch A down', 'Route to platform 3')
 New guided games, illustrated choices, [Godot Web stories](#bring-a-godot-story-back-to-film) and Three.js cinematics connect their action handlers automatically. A private comparison requests reports for its selected event. Only the first reported move after Skip or full playback is offered. Loading the game directly, playing a public release or downloading the game does not start a comparison.
 
 To repeat the [cinematic checks](../test/game-cinematics.test.mjs), run `node --test test/game-cinematics.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` to the Chrome executable and `GAMEBRAIN_TEST_FFMPEG=1` for playback. To use a short test render instead of generated test footage, point `GAMEBRAIN_TEST_CINEMATIC_MP4` at a local two to ten second MP4. Set `GAMEBRAIN_TEST_GUIDE_OPENBOT` to an installed Ollama model for the separate local team test.
+
+#### Keep your decisions in an illustrated game
+
+Choose **Start a game → Moon Ferry → Keep my three decisions** to try a complete example. You can also write your own three choices from a blank game. For each, give the player a clue, a move that advances the story and a different move that costs a chance. Pick a sound and use **Listen**. Turn off the sound when you play to check whether the written clue works on its own.
+
+- **Save idea only** keeps the choices with this private brief. Reopen **Build prototype → Play my saved decisions** to try them without a model. The example provides an objective, consequences and ending you can change. Saving an idea starts no work.
+- **Review mission** shows the choices the crew will use. Solo or the Studio team writes around them. With three scene builders, each supplies the consequence of one wrong move. A disagreement from the blind readers is a suggestion. You decide which changes to make in **Edit decisions**.
+- Leave **Keep my three decisions** off for a free draft. A model can interpret or change directions in the brief, including which move wins or which sound plays. Review the actual game before sharing.
+
+The brief and the crew’s working notes stay with the private project. Clues, moves, sounds and story text appear in the game itself. Keep private material out of player-facing fields and review generated text before release. The database adds `idea_decisions` in schema 171. Earlier briefs have no saved choices. Keep a backup made before the upgrade for use with older Studio versions.
 
 #### Build three scenes in parallel
 

@@ -620,6 +620,27 @@ test('first private rehearsals need no model, assets, workspace permissions or r
   assert.match(demo, /Try <em>Moon Ferry<\/em>/);
   assert.match(demo, /<textarea [^>]*name="scene0"[^>]*>A reef cuts across the left channel\. The right channel runs deep\.<\/textarea>/);
   assert.doesNotMatch(demo, /last letter across the bay/);
+  assert.match(demo, /Follow the two rings/);
+  assert.match(demo, /Follow the echo/);
+  const priorBrief = [
+    'Use the harbor theme. In Moon Ferry, bring three fireflies home across a midnight bay. Each crossing adds a star. Three decisions. Keep the clues, actions and setbacks separate.',
+    '1. A reef cuts across the left channel. The right channel runs deep. Steer right or Steer left. If wrong, the keel scrapes the reef.',
+    '2. A gust lifts the glass off your lantern. Shield the flame or Raise the lantern. If wrong, the wick goes dark.',
+    '3. The harbor bell rings twice. A single echo comes from the rocks. Follow two bells or Follow one bell. If wrong, the ferry slips back into the fog.',
+    'The first action in each pair is safe. Put just the first sentence or two on screen. End with “Harbor lit. Three small lights find their way home.”'
+  ].join(' ');
+  const prior = await post('/studio/idea', { ...draft, requestId:randomUUID(), brief:priorBrief });
+  const previous = await (await send(prior)).text();
+  assert.match(previous, /Follow two bells/);
+  assert.match(previous, /Follow one bell/);
+  assert.doesNotMatch(previous, /Follow the two rings/);
+  const previewBrief = priorBrief
+    .replace('bring three fireflies home across a midnight bay. Each crossing adds a star.', 'steer the ferry into the harbor and bring three fireflies home.')
+    .replace('Follow two bells or Follow one bell', 'Follow the two rings or Follow the echo');
+  const preview = await post('/studio/idea', { ...draft, requestId:randomUUID(), brief:previewBrief });
+  const reopened = await (await send(preview)).text();
+  assert.match(reopened, /Try <em>Moon Ferry<\/em>/);
+  assert.match(reopened, /name="advance2"[^>]*value="Follow the two rings"/);
   const unrelated = await post('/studio/idea', { ...draft, requestId:randomUUID(), brief });
   assert.match(await (await send(unrelated)).text(), /Night Mail/);
   const game = await make('game'), film = await make('interactive');
@@ -815,6 +836,12 @@ test('Moon Ferry opens its own editable three crossings on a phone without a mod
   assert.equal(store.missions.list(project).length,0);
   assert.equal(await field('title').inputValue(),'My first crossing');
   assert.ok(await screen.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  // Scroll the outer page before the first touch crosses into the sandbox.
+  // This keeps Chromium from scrolling both frames during the same gesture.
+  const playerFrame = screen.locator('#rehearsal iframe');
+  await playerFrame.scrollIntoViewIfNeeded();
+  const bounds = await playerFrame.boundingBox();
+  assert.ok(bounds && bounds.y >= -0.5 && Math.round(bounds.y + bounds.height) <= screen.viewportSize().height);
   const game = screen.frameLocator('#rehearsal iframe');
   const hit = name=>game.getByRole('button',{name,exact:true}).tap();
   assert.doesNotMatch(await game.locator('#scene').innerText(),/Steer|secret/);
@@ -822,9 +849,14 @@ test('Moon Ferry opens its own editable three crossings on a phone without a mod
   assert.match(await game.locator('#feedback').innerText(),/keel scrapes/);
   await hit('Steer right');
   await hit('Shield the flame');
+  await hit('↻ Restart');
+  await hit('Steer right');
+  await hit('Shield the flame');
   assert.equal(await game.locator('#scene').innerText(),'The harbor bell rings twice. A single echo comes from the rocks.');
   assert.equal(await field('sound2').inputValue(),'two-bells');
-  await hit('Follow two bells');
+  await hit('Follow the echo');
+  assert.match(await game.locator('#feedback').innerText(), /fog/);
+  await hit('Follow the two rings');
   assert.equal(await game.locator('#turn').textContent(),'Complete');
   await screen.getByRole('link',{name:'Edit decision 1'}).tap();
   await field('scene0').fill('A broken oar points to a reef on the left.');
