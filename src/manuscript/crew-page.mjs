@@ -25,9 +25,12 @@ export function crewPanel(view,e){
       ${film?`<label>Keep my last picture · Optional
         <textarea data-final-image rows="2" maxlength="380" placeholder="The ferry berth stays empty."></textarea></label>
         <p>Shot 3 will use your words. Leave blank for the storyboard artist.</p>`:`<details class="ms-kept">
-        <summary>Set the two outcomes yourself</summary>
-        <p>Give the crew two facts to keep, or leave both blank for suggestions. These words become the world state after each choice. You can edit them before saving.</p>
+        <summary>${moment?'Set actions and outcomes':'Set the two outcomes yourself'}</summary>
+        ${moment?`<p>Write both actions, both outcomes or all four. Leave a pair blank for suggestions. You decide what goes into your scene.</p>
+        <label>Action A<input data-command-a maxlength="60" autocomplete="off" placeholder="Wind the clock"></label>`:
+        '<p>Give the crew two facts to keep, or leave both blank for suggestions. These words become the world state after each choice. You can edit them before saving.</p>'}
         <label>After action A<input data-keep-a maxlength="100" placeholder="What is gained or lost?"></label>
+        ${moment?'<label>Action B<input data-command-b maxlength="60" autocomplete="off" placeholder="Walk away"></label>':''}
         <label>After action B<input data-keep-b maxlength="100" placeholder="What changes instead?"></label>
       </details>`}
       ${custom?'':`<p data-crew-model>${e(seats[0].route)}</p>`}
@@ -36,7 +39,7 @@ export function crewPanel(view,e){
         <ol>${seats.map(({name,job,route})=>`<li><strong>${e(name)}</strong>
           <small>${e(route)}</small><span>${e(job)}</span></li>`).join('')}</ol>
       </details>
-      <p>Each assigned model gets ${moment?'only this brief':'the selected words'}, your direction, ${film?'frame shape, any last picture above':'any outcomes above'} and the crew’s earlier suggestions. Studio saves this discussion in the project. ${moment?'The rest of your notes stay out.':'Other chapter text stays out.'}</p>
+      <p>Each assigned model gets ${moment?'only this brief':'the selected words'}, your direction, ${film?'frame shape, any last picture above':moment?'any actions and outcomes above':'any outcomes above'} and the crew’s earlier suggestions. Studio saves this discussion in the project. ${moment?'The rest of your notes stay out.':'Other chapter text stays out.'}</p>
       ${blocked?`<p>${e(blocked)}</p>`:`${scopeId?'':`<label data-crew-first>Planning permission for this project
         <select data-crew-mode><option value="mission">Approve each mission</option>
         <option value="yolo">Automatic planning</option></select></label>`}<p data-crew-terms>${disclosure}</p>
@@ -55,6 +58,8 @@ export function crewPanel(view,e){
           <button type="button" class="quiet" data-version="scene" aria-pressed="false">Full scene</button>
         </div>
         <p data-crew-mode-note></p>
+        <label class="ms-radio" data-crew-buttons hidden><input type="checkbox" data-crew-alternatives>
+          Try the designer’s buttons instead of mine</label>
         <label class="ms-radio" data-crew-ending hidden><input type="checkbox" data-crew-literal>
           Use exact outcomes for both final captions</label>
       </div>`:''}
