@@ -2,6 +2,57 @@ import {filmShots} from '../manuscript/film.mjs';
 import {reel,prepareFilm} from '../manuscript/film-client.mjs';
 import {scenePanel} from '../manuscript/crew-client.mjs';
 
+// Keep a long render beside the unsaved draft. Opening the result is
+// a separate action so the browser never replaces the creator's writing.
+function prepareListening(form){
+  const submit=form.querySelector('[type=submit]'),cue=form.elements.cue;
+  const [stop,listen,status]=['button[type=button]','a','[role=status]'].map(name=>form.querySelector(name));
+  let active;
+  function reset(){
+    listen.hidden=true;
+    listen.removeAttribute('href');
+    status.textContent='';
+  }
+  cue.addEventListener('change',reset);
+  stop.onclick=()=>active?.abort();
+  window.addEventListener('pagehide',()=>active?.abort());
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(active)return;
+    reset();
+    const body=new URLSearchParams(new FormData(form));
+    const run=new AbortController();
+    active=run;
+    const focused=submit===document.activeElement;
+    stop.hidden=false;
+    if(focused)stop.focus({preventScroll:true});
+    submit.disabled=cue.disabled=true;
+    status.textContent='Preparing both mixes. You can keep writing here.';
+    try{
+      const response=await fetch(form.action,{method:'POST',headers:{Accept:'application/json'},signal:run.signal,body});
+      const result=response.ok&&!response.redirected&&await response.json();
+      if(!result.saved||typeof result.location!=='string'||run.signal.aborted)throw Error();
+      const target=new URL(result.location,location.origin);
+      const path=new URL('../../content/storyboards/',form.action).pathname;
+      if(target.origin!==location.origin||!target.pathname.startsWith(path)||
+        !target.pathname.endsWith('/1/reel')||!target.searchParams.get('listen'))throw Error();
+      listen.href=target.href;
+      listen.hidden=false;
+      status.textContent='Both mixes are ready. Compare the sound on the same frame.';
+    }catch{
+      status.textContent=run.signal.aborted?'Stopped waiting. A completed mix stays in Rehearsals.':
+        'Could not prepare both mixes. Check the latest discussion, pins and local renderer, then try again.';
+    }finally{
+      active=null;
+      submit.disabled=cue.disabled=false;
+      if(stop===document.activeElement)(listen.hidden?submit:listen).focus({preventScroll:true});
+      stop.hidden=true;
+    }
+  });
+}
+const audition=document.querySelector('[data-sound-check] form');
+if(audition)prepareListening(audition);
+
 const form=document.querySelector('[data-short-form]');
 const at=k=>form.elements.namedItem(k);
 const seed=JSON.parse(form.dataset.linesFromOpening);
