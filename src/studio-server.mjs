@@ -3904,13 +3904,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               filmNote(store, projectId, url.searchParams.get('outcome')) },
             gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
         }
-        const readerDesk = path.match(readingDeskRoute);
-        if (readerDesk) {
+        const editionDeskMatch = path.match(readingDeskRoute);
+        if (editionDeskMatch) {
           back = path;
           const check = () => {
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
           };
-          return await serveReadingDesk(readerDesk[1], readerDesk[2], { store, session, firstPlays, webBuilds, request, response,
+          return await serveReadingDesk(editionDeskMatch[1], editionDeskMatch[2], { store, session, firstPlays, webBuilds, request, response,
             query: url.searchParams, check, formData, canvasReply, redirect, page });
         }
         const choiceDesk = path.match(choiceGuestRoute);
