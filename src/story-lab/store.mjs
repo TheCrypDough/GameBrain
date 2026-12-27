@@ -133,7 +133,7 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
     const fact=take.source?{id:take.source.id,version:take.source.version}:null;
     return save(p,{id,parent:key,scene:take.scene,fact},selection);
   }
-  function save(p,data,selection,beforeInsert){
+  function save(p,data,selection,beforeInsert,afterInsert){
     exact(data,['id','parent','fact','scene','passage','after']);
     if(data.after!==undefined&&(data.parent!==null||data.passage||data.fact))
       throw new StudioError('Start a separate proposal after the chosen action.');
@@ -168,6 +168,7 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
       if(pin)db.prepare('INSERT INTO beat_passage VALUES(?,?,?,?)').run(id,pin.decision,pin.start,pin.end);
       if(after)db.prepare('INSERT INTO beat_continuation VALUES (?,?,?)').run(id,after.review,after.arm);
       saveLocation(db,id,location);
+      afterInsert?.();
       return open(p,id);
     });
   }

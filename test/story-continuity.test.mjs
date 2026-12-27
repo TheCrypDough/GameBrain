@@ -847,10 +847,25 @@ test('a phone creator can shorten a proposal that would overflow the shot withou
   await finish(mission);
   const page=await open(360);
   await page.goto(origin+base+'/missions/'+mission+'#continuity');
-  await page.getByRole('link',{name:'Try this in the shot'}).tap();
+  const ready=Promise.withResolvers();
+  await page.route('**/story-bible.js',async script=>{
+    await ready.promise;
+    await script.continue();
+  });
+  const tapped=page.getByRole('link',{name:'Try this in the shot'}).tap();
   const area=page.getByLabel('Your line');
   const status=page.locator('[data-story-transfer] [role=status]');
-  assert.ok((await status.innerText()).includes('Shorten by'));
+  const excess=proposal.length+action.length+1-380;
+  const warning='Shorten by '+excess+' characters.';
+  try {
+    assert.equal(await status.innerText(),warning);
+    assert.equal(await area.inputValue(),proposal);
+  } finally {
+    ready.resolve();
+    await tapped;
+  }
+  await page.waitForLoadState();
+  assert.equal(await status.innerText(),warning);
   assert.equal(await area.evaluate(el=>el.checkValidity()),false);
   assert.equal(await area.inputValue(),proposal);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

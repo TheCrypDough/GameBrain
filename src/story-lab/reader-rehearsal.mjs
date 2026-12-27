@@ -1,4 +1,5 @@
 import {begin,choose,endFrame,fps,readScene,skip,tick} from './rehearsal.mjs';
+import {editReading} from './reading-edit.mjs';
 
 const room=document.querySelector('[data-reading-room]');
 const {scene,moment}=JSON.parse(room.dataset.readingRoom);
@@ -39,6 +40,12 @@ const screen=find('screen'),frame=find('frame');
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const buttons=new Map();
 let key,pose,timer=0,renderer,loading,failed=false;
+const edit=editReading(room,scene,id=>{
+  mask.setAttribute('aria-pressed','false');
+  find('caption').hidden=false;
+  if(key===id&&pose.frame===marks[id][1].frame&&!timer)paint(false);
+  else jump(id);
+},()=>paint(false));
 
 function describe(){
   const action=pose.branch;
@@ -47,17 +54,20 @@ function describe(){
   if(pose.frame===handoff)return 'A · '+scene.left+'   /   B · '+scene.right;
   return 'Control at F'+handoff+' · '+(handoff-pose.frame)+(pose.frame===handoff-1?' frame':' frames')+' away';
 }
-function paint(){
-  const shown=readScene(scene,pose);
+function paint(picture=true){
+  const working=edit.view();
+  const shown=readScene(working,pose);
   const show=(el,text)=>{if(el.textContent!==text)el.textContent=text};
   frame.textContent='F'+pose.frame;
   const label=pose.frame===marks[key][1].frame?marks[key][0]:
     pose.frame===reveal-1?'Before clue':pose.frame===handoff-1?'Last shot':
     pose.frame===later-1?(pose.branch==='left'?'A':'B')+' · Last beat':marks[key][0];
-  show(find('label'),label);
+  const original=working===scene?shown:readScene(scene,pose);
+  const changed=shown.line!==original.line||shown.clue!==original.clue;
+  show(find('label'),label+(changed?' · My line':''));
   show(find('line'),shown.line);
   show(find('clue'),shown.clue);
-  if(renderer){
+  if(picture&&renderer){
     try{
       canvas.hidden=false;
       renderer.draw({frame:pose.frame,scene,view:shown.stage,branch:pose.branch,reduced:reduced.matches});
@@ -163,8 +173,8 @@ for(const button of document.querySelectorAll('[data-open-rehearsal]')){
     }
     room.showModal();
     room.scrollTop=0;
+    edit.open(button,room.querySelector('h2').textContent);
     jump(choices[moment][button.dataset.openRehearsal]??start[moment]);
-
   };
   button.hidden=false;
 }

@@ -123,8 +123,10 @@ function impact(view,e){
   if(!previous)return '';
   const name=k=>k==='fact'?'Source fact':(k.startsWith('left')?'Path A · ':k.startsWith('right')?'Path B · ':'')+sceneFields[k][0];
   const show=(t,k)=>k==='fact'?(t.source?t.source.title+' v'+t.source.version+' · '+t.source.direction:'Independent'):t.scene[k]||'—';
-  return `<section data-impact class="sl-block">
+  const ref=view.readingChange;
+  return `<section id="changes" data-impact class="sl-block">
     <h2>What else might change?</h2>
+    ${ref?`<p data-reading-origin>From <a href="/studio/projects/${view.project.id}${e(ref.link)}">a first reader’s response</a>${ref.specialist?' · Check by '+e(ref.specialist):''}. You chose the wording.</p>`:''}
     <p>Compared with <a href="${view.base}/${previous.id}">take ${previous.version}</a>. The studio follows relationships between fields. You decide which lines still work.</p>
     ${changed.map(k=>`<div class="sl-diff"><b>${name(k)}</b><del>${e(show(previous,k))}</del><ins>${e(show(take,k))}</ins></div>`).join('')||'<p>No text or timing changes.</p>'}
     ${JSON.stringify(previous.location)===JSON.stringify(take.location)?'':`<div class="sl-diff" data-set-change><b>Staging</b><del>${e(stageSummary(previous.location))}</del><ins>${e(stageSummary(take.location))}</ins></div>

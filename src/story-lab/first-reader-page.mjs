@@ -2,13 +2,37 @@ import {invitation} from '../first-play-page.mjs';
 import {e,layout,projectPath,formatPostTime} from '../studio-pages.mjs';
 import {moments,reactions,tips,readingSubject} from './first-reader.mjs';
 import {sceneNotes} from './notes-page.mjs';
-import {publicScene} from './scene.mjs';
+import {publicScene,sceneFields} from './scene.mjs';
+import {randomUUID} from 'node:crypto';
+import {readingLines} from './reading-changes.mjs';
 
 const script='<script type="module" src="/first-play.js"></script>';
 
+function changePanel(take,note,discussion){
+  const lines=Object.entries(readingLines[note.moment]);
+  const last=take.version+1;
+  return `<details class="reading-edit" data-reading-edit>
+    <summary>Try a different line</summary>
+    <form method="post" data-id="${randomUUID()}" data-post="${e(discussion?.token??'')}" autocomplete="off">
+      <label>Line to try<select name="field">${lines.map(([field,[label,point]])=>
+        `<option value="${field}" data-mark="${point}" data-size="${sceneFields[field][1]}">${e(label)}</option>`).join('')}</select></label>
+      <label>My wording<textarea required name="line" rows="3" dir="auto"></textarea></label>
+      <div class="reading-choices" role="group" aria-label="Wording on screen">
+        <button type="button" class="quiet" data-variant="saved" aria-pressed="true">Approved</button>
+        <button type="button" class="quiet" data-variant="mine" aria-pressed="false" disabled>My line</button>
+        <button type="button" class="quiet" data-reset-line disabled>Reset</button>
+      </div>
+      <p data-reading-attribution></p>
+      <p class="meta">Save as take ${last} for review. This ends reader access to the old edition. Copies, responses and the approved passage stay intact.</p>
+      <button type="submit" class="action" disabled>Save my line as a proposal</button>
+      <p data-reading-result role="status"></p>
+    </form>
+  </details>`;
+}
+
 // Show only the opening scene represented by this edition. The reader's
 // moment is a starting point for a rehearsal, never a recorded playthrough.
-function rehearsal(take,note){
+function rehearsal(take,note,discussion){
   const scene=publicScene(take.scene,take.location);
   return `<dialog class="sl reading-room" aria-labelledby="rehearsal-title" data-reading-room="${e(JSON.stringify({scene,moment:note.moment}))}">
     <header><div><span>Take ${take.version} · Opening</span>
@@ -19,6 +43,7 @@ function rehearsal(take,note){
         <p data-reading-task></p>
         ${note.moment==='passage'?`<details class="reading-page"><summary>Read the passage</summary><p dir="auto">${e(take.passage.text)}</p></details>`:''}
         <div class="reading-points" role="group" aria-label="Compare moments" data-reading-points></div>
+        ${changePanel(take,note,discussion)}
       </div>
       <div>
         <div class="reading-screen" data-reading-screen>
@@ -37,7 +62,7 @@ function rehearsal(take,note){
   </dialog><script type="module" src="/story-lab/reader-rehearsal.mjs"></script>`;
 }
 
-export function readingDesk({project,id,original,active,ready,notes,selected,review}){
+export function readingDesk({project,id,original,active,ready,notes,selected,review,proposal}){
   const root=projectPath(project.id),revision=root+'/revisions/'+id,path=revision+'/first-reader';
   const take=root+'/story-lab/'+original.selection.id;
   const rehearse=selected&&ready&&selected.edition===original.edition&&selected.manifest===original.manifest;
@@ -51,6 +76,7 @@ export function readingDesk({project,id,original,active,ready,notes,selected,rev
         ${rehearse?'<button type="button" class="quiet" data-open-rehearsal="" hidden>Rehearse this moment</button>':''}
         <div class="row"><a href="${revision}/play">Replay this edition</a>
         <a href="${take}">Open original scene</a></div>
+        ${proposal?`<p><a data-proposed-change href="${root}/story-lab/${proposal.id}#changes">Compare the change in take ${proposal.version}</a></p>`:''}
         ${!selected?`<a class="quiet" href="${path}?response=${note.id}#responses">Review this response</a>`:
           ready?`<p>Use the selected moment, reaction and timing to ask the crew. The reader’s words stay here.</p>
           <a class="action" data-ask-reading href="${root}/canvas?studioWork=${readingSubject(id,note.id)}">Prepare crew questions</a>`:''}`:
@@ -80,7 +106,7 @@ export function readingDesk({project,id,original,active,ready,notes,selected,rev
           <button name="intent" value="invite" class="action">Create single-use link</button>
         </form>`}
     </section>
-  </div>${rehearse?rehearsal(review.take,selected):''}${script}`,'studio');
+  </div>${rehearse?rehearsal(review.take,selected,review.discussion):''}${script}`,'studio');
 }
 
 export function readingGuest(){

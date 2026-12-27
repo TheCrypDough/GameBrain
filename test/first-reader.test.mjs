@@ -205,7 +205,7 @@ test('a 166 project upgrades and relocates the edition, response and review queu
     existing=prior.createProject({title:'An earlier project',creator:'Author',media:'game',description:'Original.'});
     prior.close();
     const db=new DatabaseSync(file);
-    try{db.exec('DROP TABLE reading_response; PRAGMA user_version = 166;')}finally{db.close()}
+    try{db.exec('DROP TABLE reading_change; DROP TABLE reading_response; PRAGMA user_version = 166;')}finally{db.close()}
   }});
   assert.equal(store.project(existing).title,'An earlier project');
   const active=await start();

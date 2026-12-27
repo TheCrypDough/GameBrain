@@ -37,6 +37,7 @@ export function storyEditPage(project,missionId,plan) {
   const n=Number(draft.line.slice(1));
   const [before,after]=[other.slice(0,n-1),other.slice(n)].map(rows=>rows.join('\n'));
   const label=game?'Save a playable copy':'Save a new storyboard version';
+  const excess=draft.replacement.length-space;
   return layout('Review one line',`<div class="story-bible story-transfer">
     <div class="book-head"><div><a class="back" href="${link}#continuity">← Continuity check</a>
       <h1>Review one line</h1><p>${e(project.title)} · ${e(caption)}</p>
@@ -55,7 +56,7 @@ export function storyEditPage(project,missionId,plan) {
       <h2>New version</h2>
       ${before?`<p class="prose">${e(before)}</p>`:''}
       <label>Your line<textarea name="line" rows="5" required maxlength="${space}" aria-describedby="space">${e(draft.replacement)}</textarea></label>
-      <p id="space" class="muted" role="status">Up to ${space} characters. Keep this on one line.</p>
+      <p id="space" class="muted" role="status">${excess>0?`Shorten by ${excess} characters.`:`Up to ${space} characters. Keep this on one line.`}</p>
       ${after?`<p class="prose">${e(after)}</p>`:''}
       ${game?`<label>New revision name<input name="label" value="Story edit · ${randomUUID().slice(0,8)}" required maxlength="80"></label>`:''}
       <p>This saves a private copy. The original, story bible and releases stay as they are.</p>
