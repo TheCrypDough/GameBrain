@@ -441,7 +441,7 @@
     ['Begin with a film', movie[1], 'a[href="/studio/idea/video"]'],
     ['Begin with a book', 'Write a chapter or open a text file. Later, choose one passage to try on screen and in play.', 'a[href="/studio/projects/new/manuscript"]'],
     ...(find('.studio-heading') ? [
-      ['Meet the crew', 'Open a department to see who could help. Back to my pitch returns to your words. Explore this idea saves them privately.', '.studio-heading a[href="#organization"]']
+      ['Meet the crew', 'Search for a craft or open a department. Choose one specialist for your first discussion, then use Back to my pitch. Explore this idea saves your choices privately.', '.studio-heading a[href="#organization"]']
     ] : [])]);
   else if (path === '/studio/sign-in') add('Open my studio', [
     ['Use your Studio access key', 'Look in the terminal where Studio started. Enter the Studio key only in the sign-in form. Keep it out of project notes and provider prompts.', 'input[name=key]']]);
@@ -454,7 +454,7 @@
   else if (find('[data-shared-plan]')) add('Start from a shared idea', [
     ['Keep the pieces together', 'Check the formats. You can adjust them in the production plan. Save a rule for every piece without choosing a release or sending anything.', '[data-shared-plan]'],
     ['Test one moment', 'Try the same moment on the page, on camera and under player control. Pick one detail the audience should understand in every version.', '.idea-demo a, [data-shared-plan] .action'],
-    ['Bring in the leads', 'Adding a rule to your plan leaves it out of your team note. Check the project context, recipients, model choices and words you intend to send.', '#idea-discussion'], scope]);
+    ['Bring in the leads', 'You can add one specialist before the first discussion. Check the team and models. A shared rule stays private unless you put it in your team note.', '#idea-discussion'], scope]);
   else if (find('#idea-direction')) add('Choose a format', [
     ['Who controls the moment?', 'Imagine the same turning point twice. In the film you choose when to reveal the secret. In the game the player chooses whether to open the letter. Which version gives the feeling you want?', '#idea-direction'],
     scope, team]);

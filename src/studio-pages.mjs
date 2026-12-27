@@ -103,6 +103,7 @@ import { leadMission,leadView } from './responsibilities/lead-page.mjs';
 import { responsibilityView } from './responsibilities/page.mjs';
 import { floorView } from './floor/page.mjs';
 import { studioTeam } from './team-directory.mjs';
+import { guestPicker } from './idea-specialist-page.mjs';
 import { providerContent, savedModelTasks, draftDestinations, replyService, clientName, consent, privacy, questionModels, specialistModelName, localDefaultName } from './subscriptions/page.mjs';
 import { originNote } from './story-edit-page.mjs';
 import { continuityReport } from './story-check-page.mjs';
@@ -829,7 +830,9 @@ export function signInPage(message = '') {
 function organization(groups,start) {
   return `<section class="panel" id="organization" tabindex="-1"><h2>Studio organization</h2>
     <p class="muted">The main studio agent coordinates with the Project Lead, Producer, Creative Director and department heads.</p>
-    ${start?'<a class="back" href="#idea-brief">Back to my pitch ↑</a>':''}
+    ${start?`<p>Choose one extra voice for the first discussion. Saving your pitch keeps the invitation private. No one receives it until you start the discussion.</p>
+      ${guestPicker(e)}
+      <a class="back" href="#idea-brief">Back to my pitch ↑</a>`:''}
     <div class="departments">${groups.map(({ lead, specialists }) =>
       `<details><summary>${e(lead)}</summary><p>${e(specialists)}</p></details>`).join('')}</div></section>`;
 }
@@ -992,7 +995,7 @@ export function floorPage(view, room, capabilities) {
   return layout('Studio floor', floorView(view, room, capabilities, e), 'studio');
 }
 
-export function studioHome(overview, groups, missionDispatch = true, voice = false, tour = false) {
+export function studioHome(overview, groups, missionDispatch = true, voice = false, tour = false, pickerHash) {
   const { query, format, view, projects, attention, active } = overview;
   const start = view === 'overview' && !query && !format && overview.page === 1;
   const attentionPanel = studioWorkPanel(attention, overview, 'attention', 'Needs attention', 'No items need attention on this page.');
@@ -1010,11 +1013,14 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
       </div>`:tour&&start?'<h2>Start your own project</h2>':'<h1>Studio</h1>'}
       <div class="studio-entrance">
         <div>
-          ${start?`<form class="idea-start" method="post" action="/studio/idea/explore">
+          ${start?`<form class="idea-start" id="studio-pitch" method="post" action="/studio/idea/explore">
             <input type="hidden" name="requestId" value="${randomUUID()}">
             <label for="idea-brief">What do you want someone to experience?</label>
             <textarea id="idea-brief" rows="3" name="brief" required maxlength="1600" aria-describedby="idea-note"
               placeholder="A book, film and game about a train that arrives empty, with my voice calling from inside."></textarea>
+            <div class="pitch-companion" data-guest-note hidden>
+              <a href="#organization"></a><button type="button" class="quiet">Remove</button>
+            </div>
             <div class="row"><button class="action">Explore this idea</button>${voice ? voiceDraft('idea-brief') : ''}
               <small class="muted" id="idea-note">Save a private pitch. You decide when to invite your team.</small></div>
           </form>`:'<p>Track revisions, review builds and cuts, and publish accepted work.</p>'}
@@ -1069,7 +1075,8 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
         ${input('creator', 'Creator name', 100)}${area('description', 'Public description', 1600)}
         <button class="action">Create project</button></form>
       </section></div>
-    ${organization(groups,start)}` : `<p><a href="${e(studioHomeUrl(overview))}">Back to projects</a></p>${view === 'attention' ? attentionPanel : activePanel}`}`, 'studio');
+    ${organization(groups,start)}
+    ${start&&pickerHash?`<script defer src="/idea-specialist.js" integrity="${pickerHash}"></script>`:''}` : `<p><a href="${e(studioHomeUrl(overview))}">Back to projects</a></p>${view === 'attention' ? attentionPanel : activePanel}`}`, 'studio');
 }
 
 export function moderationPage({ pending, holds, history }) {

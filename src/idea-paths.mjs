@@ -37,11 +37,12 @@ export const pairedIdeaSchema = `
 `;
 
 export function readIdea(db, projectId, view) {
-  const idea = db.prepare(`SELECT i.*, b.body, p.plan_id AS second_id, p.plan_mission AS second_mission,
+  const idea = db.prepare(`SELECT i.*, b.body, g.role_id AS guest_id, p.plan_id AS second_id, p.plan_mission AS second_mission,
     EXISTS(SELECT 1 FROM revision v WHERE v.project_id = i.project_id) AS has_revision,
     EXISTS(SELECT 1 FROM project_announcement a WHERE a.project_id = i.project_id AND a.published IS NOT NULL) AS announced
     FROM studio_idea i JOIN project_brief b ON b.id = i.brief_id AND b.project_id = i.project_id
     LEFT JOIN paired_idea p ON p.project_id = i.project_id
+    LEFT JOIN idea_guest g ON g.project_id = i.project_id
     WHERE i.project_id = ?`).get(projectId);
   if (!idea) return;
   const { second_id, second_mission, ...first } = idea;

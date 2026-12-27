@@ -274,6 +274,12 @@ Schema 102 added private results. Schema 103 links new directions to those resul
 
 In Studio, type a pitch or go straight to **Game**, **Film or video** or **Book**. **Try a playable film** opens a six-second example. To look around without leaving your unfinished pitch, use **Projects** or **Meet the crew** at the top. Open a department and choose **Back to my pitch**. These shortcuts stay on the same page. Leaving the page can discard unsaved words. **Needs attention** and **Active deliveries** appear here when there’s work to check.
 
+**Meet the crew** also lets you invite one specialist alongside the six leads. Try searching for *dialogue*, *water* or *NPC*, select a role, and check what they can help you test. **Explore this idea** saves the choice with your pitch. To change it later, open **Add a specialist** or **Invited specialist** in your idea and use **Update invitation**. Choose **Six leads only** to remove the invitation.
+
+The team stays idle until you start the discussion. Check each model, your note and the request count before inviting anyone. The Main Studio Agent reads the extra reply when comparing the two experiments. You decide what to keep. Once the first mission exists, its team is fixed. Each later team has its own assignments.
+
+Schema 169 stores the optional role in `idea_guest`. Existing ideas keep their original teams. To roll back, restore the previous Studio version with its stopped database and assets. [Upgrade checks](../test/production.test.mjs) · [Team and recovery checks](../test/creative-guide.test.mjs) · [Model changes](../test/subscriptions.test.mjs)
+
 Try “A book, film and game about a lighthouse keeper who can lend an hour to a stranger.” Choose **Explore this idea**. Check the suggested formats, tools and targets. Open **Who would work on each piece?** to compare the first crews and tests.
 
 - **Save shared plan** keeps the pieces in one private project. The optional rule goes on each piece. For instance, “Only the keeper remembers the missing hour.” Use **Adjust formats** first if the suggestions missed something. A book on its own can start with **Save book plan**.

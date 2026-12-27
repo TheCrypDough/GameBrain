@@ -21,6 +21,7 @@ import { outcomeBrief, outcomeLabel, outcomeTiming } from './film-outcomes.mjs';
 import { adviceExcerpt, productionActions } from './dispatch-task.mjs';
 import { suggestOutputs } from './production/plan.mjs';
 import { storyDuties, threeForms, crossFocus } from './production/story-meeting.mjs';
+import { guestTask } from './idea-specialist.mjs';
 import { blenderSpecialist } from './blender-runner.mjs';
 import { blenderModelSpecialist } from './blender-model-runner.mjs';
 import { kimodoSpecialist } from './kimodo-runner.mjs';
@@ -4214,7 +4215,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               input.canvasQuestion.part ? 'Give one practical action and one observable check. Keep the supplied labels and timing. Answer in two short sentences.' :
               reviewOnly ? 'Respond to the creator from your own craft. Treat new ideas as suggestions. You have no access to the reviewed media or project background.' :
               'Answer the creator’s Canvas question directly from your role. Explain a practical next step and how the creator can judge it.' };
-          if (storyMeeting) task.instructions = storyDuties[role.id];
+          if (ideaMeeting && !delegate && idea.guest_id===role.id) task.instructions=guestTask(role);
+          else if (storyMeeting) task.instructions = storyDuties[role.id];
           validateTask(task, input);
           taskIds.push(insertTask(id, index + 1, task, input));
         }
