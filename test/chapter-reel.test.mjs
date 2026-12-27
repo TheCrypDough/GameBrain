@@ -247,6 +247,53 @@ test('a playable cut binds a zero-based placement, a pinned movie and the curren
   assert.throws(()=>open(cut,again.reviews[0].id),status(409));
 });
 
+test('a held frame keeps its exact movie and approval through other rehearsals and later reviews',async t=>{
+  const ctx=await host(t);
+  const {base,store,p,send,reel,id,reels,v}=ctx;
+  const take=approved(ctx),author=take.reviews[0].id;
+  const pair=base+'/manuscript/'+v.id+'/compare?board='+id+'&take='+take.id;
+  const keep=pair+'&frame=127&review='+author;
+  const get=async path=>{
+    const response=await send(path);
+    assert.equal(response.status,200);
+    return (await response.text()).replaceAll('&amp;','&');
+  };
+  assert.match(await get(keep),/Make rehearsal MP4/);
+  const print=(choices,sha)=>{
+    const plan=reels.plan(p,id,choices);
+    return reels.save(p,id,plan,{...video(),sha256:sha.repeat(64)},receipt(plan));
+  };
+  const first=print(picks,'2'),later=print(['card',photo(store,p),'card'],'3');
+  const list=await get(keep),exact=keep+'&print='+first.versionId;
+  assert.match(list,/Rehearsal 1/);
+  assert.match(list,/Rehearsal 2/);
+  assert.doesNotMatch(list,/<video /);
+  assert.ok((await get(reel+'?print='+first.versionId)).includes('compare?board='+id+'&print='+first.versionId));
+  const here=await get(exact);
+  const reviewPath=base+'/story-lab/'+take.id+'/cut?board='+id+'&version='+first.versionId+'&review='+author+'&frame=127';
+  assert.ok(here.includes(reviewPath));
+  assert.ok(here.includes('/versions/'+first.versionId+'/preview'));
+  assert.ok(!here.includes('/versions/'+later.versionId+'/preview'));
+  assert.ok((await get(reviewPath)).includes(exact));
+  const other=approved({...ctx,pin:{...ctx.pin,start:ctx.pin.start+1}});
+  assert.equal((await send(exact.replace(take.id,other.id))).status,409);
+  assert.equal((await send(exact.replace(author,other.reviews[0].id))).status,409);
+  assert.equal((await send(exact+'&print='+later.versionId)).status,400);
+  store.library.unpin(p,first.versionId);
+  const removed=await get(exact);
+  assert.match(removed,/Pin rehearsal 1 again/);
+  assert.doesNotMatch(removed,/data-open-cut/);
+  store.library.pin(p,first.assetId,first.versionId);
+  const again=store.storyLab.review(p,take.id,review(author));
+  const stale=await get(exact);
+  assert.match(stale,/approval changed/);
+  assert.doesNotMatch(stale,/data-open-cut/);
+  assert.ok(stale.includes(exact.replace(author,again.reviews[0].id)));
+  assert.equal((await send(reviewPath)).status,409);
+  assert.equal(store.projectDetails(p).revisions.length,0);
+  assert.equal(store.catalog().length,0);
+});
+
 test('only an intentional request for the reviewed cut builds a private movie, with independent versions and stale source protection',async t=>{
   const ctx=await host(t);
   const {base,store,p,q,send,reel,id,printer,dir,webBuilds,withdraw}=ctx;
@@ -427,6 +474,26 @@ test('keep through F127 on a phone, watch and skip offline, play both endings an
   });
   await lastPicture();
   assert.ok(await fits(preview));
+  const before=new URL(preview.url());
+  await preview.getByRole('link',{name:'← Compare'}).tap();
+  const compare=preview.locator('[data-open-cut]');
+  await compare.waitFor();
+  assert.equal(new URL(preview.url()).searchParams.get('print'),before.searchParams.get('version'));
+  assert.equal(new URL(preview.url()).searchParams.get('review'),before.searchParams.get('review'));
+  await preview.waitForFunction(()=>{
+    const video=document.querySelector('video');
+    return video.readyState>=2&&video.paused&&!video.seeking&&Math.abs(video.currentTime*24-127)<.002;
+  },null,{timeout:5000});
+  assert.equal(await compare.getAttribute('href'),before.href.slice(origin.length));
+  assert.ok(await fits(preview));
+  await preview.waitForFunction(()=>{
+    const film=document.querySelector('[data-print-screen] video').getBoundingClientRect();
+    const guide=document.querySelector('.gb-coach').getBoundingClientRect();
+    return film.right<=guide.left||film.left>=guide.right||film.bottom<=guide.top||film.top>=guide.bottom;
+  },null,{timeout:2500});
+  await compare.tap();
+  await preview.waitForURL(before.href);
+  await lastPicture();
   await preview.setViewportSize({width:1280,height:812});
   const action=await preview.locator('[data-make-movie]').boundingBox();
   assert.ok(action&&action.y+action.height<=812);

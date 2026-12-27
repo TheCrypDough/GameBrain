@@ -13,6 +13,7 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
     ${board.shots.map((s,i)=>`<p hidden data-quote="${timing[i].start}" dir="auto">${e(s.picture)}</p>`).join('')}
     <p>${report.frames} frames · 24 fps · ${count} ${count===1?'still':'stills'} · Silent</p>
     <div class="ms-line"><a href="${file}/download">Download MP4</a>
+      <a href="${root}/manuscript/${source.revision}/compare?board=${board.id}&amp;print=${versionId}">Compare this rehearsal</a>
       <a href="/studio/library/assets/${assetId}#version-${versionId}">${pinned?'Library version':'Pin again'}</a>
       ${pinned?`<a href="${root}/content/recordings?source=${versionId}">Edit recording</a>`:''}
     </div>

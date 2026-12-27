@@ -61,6 +61,22 @@
 .ms-screening [data-again-cut] { margin-top:.6rem }
 .ms-screening [data-cut-options] { align-items:baseline; margin-bottom:1rem }
 .ms-screening [data-cut-options] form { margin:0 }
+.ms [data-held-frame] { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.2rem 1rem; border-block:1px solid var(--rule); margin:.8rem 0; padding:.35rem 0 }
+.ms [data-held-frame] h2 { color:var(--source); margin:0; font:500 1rem/1.5 var(--mono) }
+.ms [data-held-frame] .ms-pass-list { flex-basis:100% }
+.ms [data-held-frame] a { padding-block:.45rem }
+.ms [data-held-frame] [hidden] { display:none }
+@media (max-width:48rem) {
+  .ms [data-held-frame] { gap:0; margin:.4rem 0 }
+  .ms [data-held-frame] h2 { font-size:.9rem }
+  .ms [data-held-frame] .ms-line { gap:0 .6rem; justify-content:space-between; width:100% }
+  .ms [data-held-frame] :is(button,a) { font-size:.875rem }
+  .ms [data-held-frame] [data-seek-held] { padding-inline:.55rem }
+  .ms [data-held-frame] ~ .ms-screening [data-cut-hint] { display:none }
+  .ms [data-held-frame] ~ .ms-screening .ms-cut { margin-bottom:.55rem }
+  .ms [data-held-frame] ~ .ms-screening .ms-reel-top:first-child { gap:.25rem; font-size:.82rem }
+  .ms [data-held-frame] ~ .ms-screening .ms-picture { min-height:10rem; align-content:start }
+}
 .ms-cut-review ol { margin:.75rem 0 1rem; border-block:1px solid var(--rule) }
 .ms-cut-review li { display:flex; gap:.8rem; padding:.75rem .2rem; line-height:1.45 }
 .ms-cut-review li+li { border-top:1px solid var(--rule) }
