@@ -701,6 +701,10 @@
         .map(node => node.getBoundingClientRect());
       for (const part of main.querySelectorAll('.ms video, [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video'))
         reserved.push(part.getBoundingClientRect());
+      // At phone widths the corner of a wrapped link can fall between
+      // sample points. Reserve its entire hit target, including the edge.
+      for (const el of main.querySelectorAll('.studio-entry a, .studio-entry button, #idea-note, #idea-brief'))
+        reserved.push(el.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
         if (reserved.some(rect => rect.left < box.right && rect.right > box.left &&
@@ -730,7 +734,6 @@
         launch.style.setProperty('--gb-pitch-y', pitch.top + 'px');
         launch.classList.add('gb-pitch');
         launch.classList.toggle('gb-flip', dock === 'left');
-        reserved.push(main.querySelector('#idea-note').getBoundingClientRect());
         const box = launch.getBoundingClientRect();
         if (box.left >= pitch.right + 8 && box.bottom <= pitch.bottom + 1 && !obstructs()) return;
         launch.classList.remove('gb-pitch', 'gb-flip');
