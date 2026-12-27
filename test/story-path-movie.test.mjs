@@ -55,7 +55,7 @@ test('first payoffs and following openings share a clip, with separate choices, 
   const paths=store.storyPaths;
   function check(changes,clips,endings){
     const data={...fields,...changes};
-    const {takes,next}=paths.movieSources(p,first.id,data);
+    const {takes,next}=paths.linkedSources(p,first.id,data);
     const {cuts,graph}=moviePlan(takes,next);
     const size=movieSize(paths.plan(p,first.id,data).data);
     assert.equal(size.clips,clips);

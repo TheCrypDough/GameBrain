@@ -3,7 +3,7 @@ import {player} from './player.mjs';
 import {signalRoom} from './room.mjs';
 import {createScore} from './sound.mjs';
 
-export function playPaths(root,{scenes,next},stageWalk,onScene,onComplete){
+export function playPaths(root,{scenes,next},stageWalk,{onScene,onComplete,onCue}={}){
   const find=s=>root.querySelector(s);
   const heading=find('[data-path-title]'),back=find('[data-reconsider]'),memory=find('[data-earlier]');
   const watch=find('[data-watch-story]'),play=find('[data-play-story]'),end=find('[data-path-end]');
@@ -31,7 +31,8 @@ export function playPaths(root,{scenes,next},stageWalk,onScene,onComplete){
     replay.hidden=true;
     back.hidden=!earlier;
     if(!players.has(index)){
-      const controller=player(screen,stageWalk,{signalRoom,score,owner:root,onFinish:result=>{
+      const controller=player(screen,stageWalk,{signalRoom,score,owner:root,
+        onCue:onCue?cue=>onCue(index,cue):undefined,onFinish:result=>{
         const {branch,mode,automatic}=result;
         if(mode==='play')playing[index]=branch;
         const action=scene[branch],value=scene[branch+'Value'];

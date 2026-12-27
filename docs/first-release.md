@@ -4849,6 +4849,14 @@ The viewer can pick either action on camera. The response flows through its payo
 
 The movie uses the approvals that were current at the preview, including both destinations. A change during rendering stops the save. Earlier finished versions remain playable. The clips share the same frame count and cut points as the corresponding sections of the single-route movie. Waiting at a decision adds real viewing time.
 
+#### Take both decisions into Three.js
+
+After **Preview story**, open **Edit the whole story in a game engine** and download the Three.js project. Choose at least one following scene first. The ZIP includes each connected ending, the staged layouts, an offline **Play.html** comparison, timed **Film.vtt** captions and a **project** folder. Treat it as private. A floor plan can identify a location.
+
+1. In **project/story.json**, follow one of the two destinations in **next**. The first scene is slot 0. A destination is the slot of a later scene or null for an immediate ending. Two actions can go to the same slot.
+2. Change a consequence in that scene. Run `npm test` from **project** with Node.js 24. It exercises the film path, normal play and Skip without installing packages. Follow the included **README.md** to run the locked Vite project.
+3. Compare your new ending with **Play.html**. Use **gamebrain:outcome** for an immediate reaction. Filter for play mode to ignore watching a film. Use **gamebrain:complete** to save a completed playthrough. Changing the first choice clears the unfinished route. Changes made outside Studio stay in the downloaded copy.
+
 #### Test the cut with the crew
 
 After **Preview story**, pick a destination under **Does the next scene fit?** **Play cut** runs just the last line and the next opening, silently. Move the slider one frame right from the last line to see the next scene at F0. **After Skip** shows its real clue and reminder. Compare both reminders and ask what the player still knows about the choice.

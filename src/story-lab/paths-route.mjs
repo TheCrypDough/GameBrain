@@ -55,11 +55,15 @@ export async function servePaths(p,id,tools,op){
   }
   const draft=current();
   if(intent==='rehearse')return show(draft,fields);
+  if(intent==='three'){
+    const linked=paths.linkedSources(p,id,fields);
+    return tools.cutExporter.scene({response,saved:linked.takes[0],linked,recheck:current,engine:intent});
+  }
   if(intent==='movie'){
     const {filmPrinter}=tools;
     if(!webBuilds)throw new StudioError('Enable local browser builds on the Studio host.',409);
     if(!draft.movie&&!filmPrinter?.ready)throw new StudioError('Enable local movie rendering on the Studio host.',409);
-    const sources=paths.movieSources(p,id,fields);
+    const sources=paths.linkedSources(p,id,fields);
     return movieReply(tools,async()=>{
       if(draft.movie)await webBuilds.verify(store.revisionWebBuild(p,draft.movie).build);
       const revision=draft.movie||await makePathMovie({id,...sources,filmPrinter,webBuilds,

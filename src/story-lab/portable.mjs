@@ -47,10 +47,16 @@ async function pack({title,body,writer=false,content,storyBuild}){
   }finally{await rm(scratch,{recursive:true,force:true,maxRetries:3})}
 }
 
-export function packPaths(content,webBuilds,retain){
+function packStory(content,storyBuild){
   return pack({title:'Watch or play',content,body:`<main class="sl">${pathsPlayer(content,stage)}</main>`,
-    storyBuild:(output,version)=>webBuilds.snapshot(output,build=>retain({...build,
-      provenance:{source:'story-paths',engine:'three',offlineHtml:true,version}}))});
+    storyBuild});
+}
+export function packPaths(content,webBuilds,retain){
+  return packStory(content,(output,version)=>webBuilds.snapshot(output,build=>retain({...build,
+    provenance:{source:'story-paths',engine:'three',offlineHtml:true,version}})));
+}
+export function offlinePaths(content){
+  return packStory(content,output=>readFile(join(output,'index.html')));
 }
 
 export function offlineScene(scene,location){

@@ -42,12 +42,13 @@ export async function studio(t,options={}){
   return {p,other,lab,store,base,send,save,approve,origin,accessKey:key};
 }
 
-export async function unpack(response,engine='godot'){
+export async function unpack(response,engine='godot',linked=false){
   assert.equal(response.status,200);
   assert.equal(response.headers.get('content-type'),'application/zip');
   assert.equal(response.headers.get('cache-control'),'no-store');
   const name=response.headers.get('content-disposition');
-  assert.equal(/^attachment; filename="story-(godot|three|unity|unreal|blender)-v\d+\.zip"$/u.exec(name)?.[1],engine);
+  const result=/^attachment; filename="(story|paths)-(godot|three|unity|unreal|blender)-v\d+\.zip"$/u.exec(name);
+  assert.deepEqual(result?.slice(1),[linked?'paths':'story',engine]);
   const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
   const files={};
   try{
