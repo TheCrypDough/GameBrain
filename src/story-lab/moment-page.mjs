@@ -46,6 +46,24 @@ function fileBar(offline,base){
   </section>`;
 }
 
+function openingExport(enabled){
+  return `<template data-opening-export>
+    <details class="look-export">
+      <summary>Save a short film</summary>
+      ${enabled?`<p>Make a silent film at 720p, 24 fps. Only these two lines, the cut and backdrop go to your Studio host. The film stays out of the Library.</p>
+        <div class="look-export-row">
+          <button type="button" data-print-start>Make MP4</button>
+          <button type="button" data-print-stop hidden>Cancel</button>
+          <a class="action" download="gamebrain-opening.mp4" data-print-link hidden>Download MP4</a>
+          <a download="gamebrain-opening.vtt" data-print-cues hidden>Captions</a>
+        </div>
+        <progress data-print-bar aria-label="Rendering progress" hidden></progress>
+        <p role="status" data-print-note></p>`:
+        `<p>Start Studio with local film rendering to make an MP4. You can still save the editable offline file.</p>`}
+    </details>
+  </template>`;
+}
+
 export function momentContent(view,e,stage,crew=''){
   const {base,home,next,project,sources,set,prior,offline=false}=view;
   if(prior&&!prior.current)return `<div class="sl fm">
@@ -114,7 +132,7 @@ export function momentContent(view,e,stage,crew=''){
         <p>Try as often as you like. Saving adds a private take to Story lab. No model, mission or approval is needed to rehearse.</p></div>`}
     </form></div>
     ${fileBar(offline,base)}
-    ${!offline&&!prior?openingStudy():''}
+    ${!offline&&!prior?openingStudy()+openingExport(view.filmReady):''}
     <dialog data-screen aria-labelledby="fm-preview-title">
       <div class="fm-top"><h2 id="fm-preview-title"></h2><button type="button" data-keep-lines hidden>Use these lines</button><button type="button" data-close>Back to writing</button></div>
       <div data-viewer="cards" hidden>${stage(false)}</div><div data-viewer="tide" hidden>${stage(true)}</div>

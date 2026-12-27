@@ -2,7 +2,7 @@ import {readingFrames,seconds} from './first-look.mjs';
 import {openingPlayer} from './first-player.mjs';
 import {downloadOpening,importOpening} from './first-file.mjs';
 
-export function fileControls(panel,blank){
+export function fileControls(panel,blank,update){
   const get=k=>panel.querySelector('[data-look-'+k+']');
   const first=get('first'),last=get('last'),delay=get('delay'),art=get('art');
   const copy=get('keep'),file=get('file'),notice=get('save');
@@ -21,6 +21,7 @@ export function fileControls(panel,blank){
     delay.setAttribute('aria-valuetext',seconds(frames)+' or '+frames+' frames');
     const plan=player.reset(draft);
     valid=Boolean(plan);
+    update?.(draft,valid);
     controls();
     if(!pending)notice.textContent='';
     get('hint').textContent=!plan?'You can rewrite either line here.':plan.cut<readingFrames(plan.opening)?

@@ -62,7 +62,8 @@ export async function serveMoment(p,tools){
     const idea=prior?null:store.studioIdea(p,query.get('view'));
     if(query.has('view')&&!idea)throw new StudioError('Open a version in this project.',404);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-    return page(response,render({project,root,base,next:randomUUID(),moment:true,set:momentSet(),offer:crewOffer(p,null,tools,false,after),crewId,prior,
+    return page(response,render({project,root,base,next:randomUUID(),moment:true,filmReady:!!tools.filmPrinter?.ready,
+      set:momentSet(),offer:crewOffer(p,null,tools,false,after),crewId,prior,
       home:prior?base+'/'+prior.id+(prior.current?'/paths':'#review'):idea?root+'/idea'+(idea.secondary?'?view='+idea.direction:''):null,
       sources:prior?[{title:'The earlier decision',body:nextBrief(prior),
         ...(prior.current&&{starter:nextBrief(prior),withCharacter:nextBrief(prior,true)})}]:momentSources(store,p,idea)}));
