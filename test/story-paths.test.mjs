@@ -225,7 +225,8 @@ test('preview, sandbox and offline file play both second scenes and every ending
   assert.deepEqual(errors,[]);
 });
 
-const excerpt='“I thought I’d know which boat he was on.”\n\nThe brass dial read <east & west>.';
+const excerpt='“I thought I’d know which boat he was on.”\n\nThe brass dial read <east & west>.'+
+  '\n\nWhere would a ferry go after its final crossing?'.repeat(8);
 function fromBook(host){
   const {store,p,lab,approve,base}=host;
   const revision=randomUUID(),decision=randomUUID();
@@ -302,7 +303,7 @@ test('a reader returns from the passage to the same decision in the private play
     const {chromium}=await import('playwright-core');
     const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
     t.after(()=>browser.close());
-    const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+    const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true,reducedMotion:'reduce',colorScheme:'light'});
     page.setDefaultTimeout(12000);
     const errors=[],network=[];
     page.on('pageerror',e=>errors.push(e.message));
@@ -358,6 +359,11 @@ test('a reader returns from the passage to the same decision in the private play
     }
     const visible='[data-stage]:not([hidden]) ';
     const cue=field=>el(visible+'[data-'+field+']').textContent();
+    const line=()=>page.evaluate(()=>document.querySelector('[data-words]').getBoundingClientRect().top-
+      document.querySelector('.reading-actions').getBoundingClientRect().bottom);
+    await page.evaluate(()=>scrollTo(0,630));
+    const bookmark=await line();
+    assert.ok(bookmark<0);
     await el('[data-open=play]').click();
     await el(visible+'[data-skip]').click();
     assert.equal(await cue('line'),borrowedHour.reminder);
@@ -365,6 +371,7 @@ test('a reader returns from the passage to the same decision in the private play
     assert.ok(await el('[data-reading-screen]').isHidden());
     assert.equal(await el('[data-larger]').getAttribute('aria-pressed'),'true');
     assert.equal(await el('[data-dark]').getAttribute('aria-pressed'),'true');
+    assert.ok(Math.abs(await line()-bookmark)<2);
     await el('[data-resume]').click();
     assert.equal(await cue('frame'),'F228');
     assert.equal(await cue('line'),borrowedHour.reminder);

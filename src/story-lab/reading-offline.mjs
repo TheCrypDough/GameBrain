@@ -42,13 +42,18 @@ function cover(){
   }finally{camera?.dispose()}
 }
 
+const actions=find('.reading-actions');
+function readingTop(){
+  const top=words.getBoundingClientRect().top;
+  return getComputedStyle(actions).position==='sticky'?top-actions.getBoundingClientRect().height:top;
+}
 let player,position=0,screenPosition=0,anchor;
 function show(mode){
   position=scrollY;
   // Remember the visible line, including the extra room taken up by
   // the Return button on a phone. Keep the text selectable.
-  const line=words.getBoundingClientRect();
-  anchor=position&&line.top<0?line.top:null;
+  const line=readingTop();
+  anchor=position&&line<0?line:null;
   reader.hidden=true;
   screen.hidden=false;
   player??=playPaths(find('[data-story-run]'),data,stageWalk);
@@ -65,7 +70,7 @@ find('[data-read-again]').onclick=()=>{
   resume.hidden=false;
   title.focus({preventScroll:true});
   if(anchor===null)scrollTo(0,position);
-  else scrollBy(0,words.getBoundingClientRect().top-anchor);
+  else scrollBy(0,readingTop()-anchor);
 };
 resume.onclick=()=>show();
 cover();
