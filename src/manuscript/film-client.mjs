@@ -72,7 +72,8 @@ export function reel(root,onShot){
       (timing.some(t=>t.endMs-t.startMs<100)?' Shots under 0.1 s need longer footage for the rough cut.':'');
     seek(previous?timing[previous.index].start+Math.min(previous.offset,frames[previous.index]-1):0);
   }
-  return {stop,load,resume,seek,frame:()=>frame,shot:()=>index+1};
+  return {stop,load,resume,seek,frame:()=>frame,shot:()=>index+1,
+    mark:()=>({frame,shot:index+1,offset:frame-timing[index].start})};
 }
 
 export function prepareFilm(form,trigger){

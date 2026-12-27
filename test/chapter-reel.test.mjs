@@ -14,6 +14,7 @@ import {createStudioServer} from '../src/studio-server.mjs';
 import {createFilmPrinter} from '../src/film-print/printer.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
+import {sceneExample} from '../src/story-lab/scene.mjs';
 
 const run=promisify(execFile),chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 const live=!!chrome&&process.env.GAMEBRAIN_TEST_FFMPEG==='1';
@@ -248,7 +249,7 @@ test('private rehearsal endpoints reject extra work, never render on read and ho
 
 test('portrait rehearsal on a phone decodes pinned A/B/A stills, reuses only identical cuts and hands over exact trims',
   {skip:!live,timeout:100000},async t=>{
-  const {store,files,p,q,id,origin,key,root,base,send,board,reel,reels,boards,scratchRoot,source,dir,close,server}=await host(t,{format:'portrait'});
+  const {store,files,p,q,id,origin,key,root,base,send,board,reel,reels,boards,scratchRoot,source,dir,close,server,pin}=await host(t,{format:'portrait'});
   const {chromium}=await import('playwright-core');
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
   t.after(()=>browser.close());
@@ -305,6 +306,7 @@ test('portrait rehearsal on a phone decodes pinned A/B/A stills, reuses only ide
   const download=await el('[data-film-output] a[href$="/download"]').getAttribute('href');
   assert.deepEqual(Buffer.from(await (await send(download)).arrayBuffer()),await readFile(output));
   const moviePage=page.url();
+  const take=store.storyLab.save(p,{id:uuid(),parent:null,fact:null,scene:sceneExample,passage:pin});
   await page.goto(origin+board+'/1');
   await page.getByRole('link',{name:'Compare passage'}).tap();
   await el('[data-view=watch]').tap();
@@ -318,6 +320,18 @@ test('portrait rehearsal on a phone decodes pinned A/B/A stills, reuses only ide
     const video=document.querySelector('video');
     return video.paused&&!video.seeking&&Math.abs(video.currentTime*24-127)<.001;
   });
+  await el('[data-try-cut]').tap();
+  assert.match(await el('[data-cut-origin]').innerText(),/Shot 3.*F127.*\+7/iu);
+  assert.equal(await el('[data-frame]').innerText(),'F168');
+  await el('[data-choice=right]').tap();
+  await el('[data-next-beat]').tap();
+  assert.ok((await el('[data-observed]').innerText()).includes(sceneExample.rightLater));
+  await el('[data-back-cut]').tap();
+  await page.waitForFunction(()=>{
+    const video=document.querySelector('video');
+    return video.paused&&!video.seeking&&Math.abs(video.currentTime*24-127)<.001;
+  });
+  assert.equal(store.storyLab.open(p,take.id).status,'draft');
   await el('[data-view=read]').tap();
   await el('[data-view=watch]').tap();
   await el('[data-toggle-print]').tap();

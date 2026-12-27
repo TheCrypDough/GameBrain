@@ -11,7 +11,7 @@ export function player(root,makeSet,{signalRoom,onCue}={}){
   let stage,p,state,last='',mode='',running=false,timer=0,started=0,offset=0,reported;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const display=(el,text)=>{if(el.textContent!==text)el.textContent=text};
-  function paint(){
+  function paint(walkFrom){
     if(!p)return;
     const shown=readScene(p,state);
     const live=!!mode&&!shown.control&&!shown.ended;
@@ -46,7 +46,7 @@ export function player(root,makeSet,{signalRoom,onCue}={}){
     }
     if(!mode||shown.ended)sound.hush();
     const visual=state.frame<endFrame(p)?state.frame:endFrame(p)-1;
-    stage?.draw({frame:visual,scene:p,view:shown.stage,branch:state.branch,reduced});
+    stage?.draw({frame:visual,scene:p,view:shown.stage,branch:state.branch,reduced,walkFrom});
     box.dataset.beat=shown.stage;
     if(onCue&&reported!==shown.stage){
       reported=shown.stage;
@@ -68,10 +68,10 @@ export function player(root,makeSet,{signalRoom,onCue}={}){
     paint();
     if(running)timer=requestAnimationFrame(loop);
   }
-  function hold(){
+  function hold(walkFrom){
     running=false;
     cancelAnimationFrame(timer);
-    paint();
+    paint(walkFrom);
   }
   function start(nextMode){
     reported=undefined;
@@ -105,11 +105,12 @@ export function player(root,makeSet,{signalRoom,onCue}={}){
   new ResizeObserver(()=>{if(p&&!running)paint()}).observe(box);
   return {
     start,
-    position:()=>mode?{...state}:null,
+    position:()=>mode?{...state,walker:stage?.walker?.()}:null,
     setup(scene,pose=null){
       sound.hush();
       reported=undefined;
-      p=scene;mode=pose?.mode||'';state=pose||begin(p,'film');
+      const {walker,...timeline}=pose||begin(scene,'film');
+      p=scene;mode=pose?.mode||'';state=timeline;
       last=pose?readScene(p,state).stage:'';
       select.forEach(button=>button.textContent=p[button.dataset.choice]);
       for(const button of root.querySelectorAll('[data-begin]'))button.setAttribute('aria-pressed',String(button.dataset.begin===mode));
@@ -117,8 +118,10 @@ export function player(root,makeSet,{signalRoom,onCue}={}){
       if(!stage&&p.style==='door'&&signalRoom)try{stage=signalRoom(pic)}catch{stage=null}
       pic.hidden=(!p.set&&p.style!=='door')||!stage;
       box.classList.toggle('sl-cards',pic.hidden);
-      hold();
+      // A missing saved walk starts at the choice mark. Ordinary repaints
+      // omit this argument so the camera stays where the player put it.
+      hold(walker??null);
     },
-    stop(){hold();sound.hush()}
+    stop(){stage?.stop?.();hold();sound.hush()}
   };
 }

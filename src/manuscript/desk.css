@@ -41,19 +41,25 @@
 .ms-screening details>a { display:block; padding-block:.4rem; width:fit-content }
 .ms-screening details [aria-current] { color:var(--source); font-weight:600 }
 .ms-screening [data-results] { margin-top:1rem }
+.ms-screening [data-again-cut] { margin-top:.6rem }
 .ms-screening [data-results] li { padding-left:1rem; border-left:2px solid var(--source); margin:.6rem 0 }
 .ms-screening [data-results] li p { color:var(--ink) }
 .ms-screening .ms-line { margin-top:1rem }
+.ms-cut { display:flex; align-items:center; flex-wrap:wrap; gap:.45rem 1rem; margin:0 0 1rem }
+.ms-cut span { flex:1 1 13rem; font-size:.94rem; line-height:1.45; color:var(--muted) }
+.ms-cut [data-cut-origin] { color:var(--source); font: .875rem/1.5 var(--mono,monospace) }
 .ms-screening video { display:block; background:#000; width:100%; max-height:54vh; margin-bottom:1rem }
 .ms-screening .sl-stage [data-live-status] { padding-inline:.8rem }
+.ms-screening .sl-stage { display:flex; flex-direction:column }
+.ms-screening .sl-control { scroll-margin-bottom:1rem }
+.ms-screening .sl-walk,.ms-screening [data-map-only] { order:1 }
+.ms-screening [data-live-status] { order:2 }
 @media (max-width:48rem) {
   .ms-compare { margin-top:.2rem }
   .ms-screening { grid-template-columns:minmax(0,1fr) }
   .ms-screening aside { padding:1rem 0 0; border:0; border-top:1px solid var(--rule) }
   .ms .ms-modes button { flex:1 1 0; padding:.65rem .2rem }
-  .ms-screening .sl-stage { display:flex; flex-direction:column }
-  .ms-screening .sl-walk,.ms-screening [data-map-only] { order:1 }
-  .ms-screening [data-live-status] { order:2 }
+  .ms-screening .sl-control { scroll-margin-bottom:4rem }
   .ms-screening .sl-transport { padding-block:.2rem }
 }
 @media (forced-colors:active) {
