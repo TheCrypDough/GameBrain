@@ -23,7 +23,7 @@ function markDirty(){
   }
 }
 const files=desk.querySelector('[data-file-desk]');
-if(files)openText(files,area);
+const refreshFile=files&&openText(files,area);
 desk.addEventListener('input',event=>{if(!files?.contains(event.target))markDirty()});
 window.addEventListener('beforeunload',event=>{
   if(dirty){event.preventDefault();event.returnValue=true}
@@ -228,6 +228,7 @@ for(const form of desk.querySelectorAll('form')){
     }finally{
       desk.removeAttribute('aria-busy');
       for(const el of controls)el.disabled=false;
+      refreshFile?.();
     }
   });
 }

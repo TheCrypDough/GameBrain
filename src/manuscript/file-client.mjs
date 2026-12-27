@@ -46,7 +46,8 @@ export function openText(panel,area){
   function update(){
     if(preview.hidden)return;
     const next=candidate();
-    add.disabled=!next.after;
+    // A file can finish reading while the editor is waiting for a save.
+    add.disabled=area.disabled||!next.after;
     status.textContent=next.message;
   }
   picker.onchange=async()=>{
@@ -72,6 +73,7 @@ export function openText(panel,area){
     update();
   });
   add.onclick=()=>{
+    if(area.disabled)return;
     const next=candidate();
     if(preview.hidden||!next.after)return;
     changeText(area,next.after);
@@ -81,10 +83,11 @@ export function openText(panel,area){
     undo.focus({preventScroll:true});
   };
   undo.onclick=()=>{
-    if(last?.after!==area.value)return;
+    if(area.disabled||last?.after!==area.value)return;
     changeText(area,last.before);
     status.textContent='Undid the addition. Your previous draft is back.';
     (preview.hidden?picker:add).focus();
   };
   panel.hidden=false;
+  return update;
 }

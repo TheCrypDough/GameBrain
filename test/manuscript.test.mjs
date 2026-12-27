@@ -374,6 +374,49 @@ test('a writer can begin from Studio, recover a failed save and find the private
   assert.deepEqual(failures,[]);
 });
 
+test('finishing a local read during a save cannot change the submitted words and unlocks after a failed save',
+  {skip:!chrome,timeout:35000},async t=>{
+  const {origin,key}=await serverFor(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage(),at=s=>page.locator(s);
+  page.setDefaultTimeout(5000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key},maxRedirects:0});
+  await page.addInitScript(()=>{
+    const read=File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer=async function(){
+      await new Promise(resolve=>{window.finishReading=resolve});
+      return read.call(this);
+    };
+  });
+  await page.goto(origin+newBook);
+  await at('[name=work]').fill('Last Station');
+  await at('[name=title]').fill('Next stop');
+  await at('[name=body]').fill(passage);
+  await at('[data-file-desk] summary').click();
+  await at('[data-file]').setInputFiles({name:'draft.md',mimeType:'text/plain',buffer:Buffer.from('Another line.')});
+  await page.waitForFunction(()=>!!window.finishReading);
+  const saving=Promise.withResolvers(),reply=Promise.withResolvers();
+  await page.route('**'+newBook,async route=>{
+    saving.resolve(new URLSearchParams(route.request().postData()).get('body'));
+    await reply.promise;
+    await route.fulfill({status:409,contentType:'application/json',body:'{}'});
+  },{times:1});
+  const add=at('[data-file-add]');
+  try{
+    await at('[data-compose] [type=submit]').click();
+    assert.equal(await saving.promise,passage);
+    await page.evaluate(()=>window.finishReading());
+    await add.waitFor();
+    assert.ok(await add.isDisabled());
+    await add.evaluate(button=>button.dispatchEvent(new MouseEvent('click')));
+    assert.equal(await at('[name=body]').inputValue(),passage);
+  }finally{reply.resolve()}
+  await page.getByText(/Your entries are still here/).waitFor();
+  await add.click();
+  assert.equal(await at('[name=body]').inputValue(),passage+'\n\nAnother line.');
+});
+
 test('text file review stays in the browser and only the chosen words join the draft after an explicit addition',
   {skip:!chrome,timeout:50000},async t=>{
   const {book,studio,origin,key}=await serverFor(t);
