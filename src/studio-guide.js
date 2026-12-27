@@ -167,6 +167,8 @@
     ['Compare two films', 'Finish both choices. Watch my choices repeats your route as a film. Watch film returns to the original cut.', '[data-story-run]'],
     ['Look behind the scene', 'Open Inside the scene to pause. Try a writing exercise in an editable copy or continue watching.', '[data-lessons]']]);
   else if (find('[data-first-reader]')) add('First reader', [
+    ['Bring a question', 'Prepare a different test for each specialist. Canvas shows the questions and any lines you choose to include before sending.', '[data-ask-reading]'],
+    ['Return to the same reader', 'Use Reader notes on a Canvas reply to open this exact discussion. Check the original edition before changing the scene.', '#reader-notes'],
     ['Review the whole story', 'A reader can keep the excerpt and every ending they see. Replay this version before inviting anyone.', '.cue-heading a'],
     ['Give one person a turn', 'Open a separate guest browser. The first person to start gets the rest of the 15 minutes. You can close the link here.', '[data-first-reader] section + section'],
     ['Learn from one moment', 'Read the note alongside the original version. If the choice was unclear, skip the opening and check which clues survive.', '#responses']]);

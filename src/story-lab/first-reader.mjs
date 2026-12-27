@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {choice,required,StudioError} from '../studio-fields.mjs';
 import {webBuildFingerprint} from '../web-build.mjs';
+import {discussionFor} from './scene-discussion.mjs';
 
 export const firstReaderSchema=`
   CREATE TABLE IF NOT EXISTS reading_response (
@@ -27,9 +28,23 @@ export const tips={
 };
 export const editionSubject=id=>'reading:'+id;
 
+export const readingSubject=(revision,response)=>'reading.'+revision+'.'+response;
+export function readingLink(subject){
+  const [kind,revision,response,...extra]=String(subject).split('.');
+  const uuid=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
+  if(kind!=='reading'||extra.length||![revision,response].every(value=>uuid.test(value)))
+    throw new StudioError('Choose a response from this reading.');
+  return {revision,response};
+}
+export function readingPath(link,discussion){
+  const query=new URLSearchParams({response:link.response});
+  if(discussion)query.set('discussion',discussion);
+  return '/revisions/'+link.revision+'/first-reader?'+query+(discussion?'#reader-notes':'#responses');
+}
+
 // No playback trail. A reader chooses the moment and describes it in
 // their own words. The response always belongs to the original edition.
-export function createFirstReaders(db,write,paths,webBuild,npcCards){
+export function createFirstReaders(db,write,paths,webBuild,npcCards,lab){
   const from=`FROM reading_response n JOIN revision v ON v.id=n.revision_id
     WHERE v.project_id=? AND n.revision_id=?`;
   function open(p,id){
@@ -59,6 +74,19 @@ export function createFirstReaders(db,write,paths,webBuild,npcCards){
         db.prepare(`INSERT INTO reading_response (id,revision_id,manifest,edition,moment,reaction,observation,submitted_at)
           VALUES (?,?,?,?,?,?,?,?)`).run(randomUUID(),id,original.manifest,original.edition,moment,reaction,note,new Date().toISOString());
       });
+    },
+    review(p,link){
+      const original=open(p,link.revision);
+      original.check();
+      const note=this.read(p,link.revision,link.response);
+      if(note.edition!==original.edition||note.manifest!==original.manifest)
+        throw new StudioError('Reopen the original reading before discussing it.',409);
+      return {note,take:lab.open(p,original.selection.id)};
+    },
+    discussion(p,original,selected,post){
+      const take=lab.open(p,original.selection.id);
+      const key=readingSubject(original.revisionId,selected.id);
+      return {take,discussion:discussionFor(db,p,key,take.version,post)};
     },
     list(p,id){
       return db.prepare('SELECT n.* '+from+' ORDER BY n.submitted_at DESC,n.rowid DESC LIMIT 30').all(p,id);

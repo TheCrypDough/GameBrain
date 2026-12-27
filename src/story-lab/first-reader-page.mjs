@@ -1,10 +1,11 @@
 import {invitation} from '../first-play-page.mjs';
 import {e,layout,projectPath,formatPostTime} from '../studio-pages.mjs';
-import {moments,reactions,tips} from './first-reader.mjs';
+import {moments,reactions,tips,readingSubject} from './first-reader.mjs';
+import {sceneNotes} from './notes-page.mjs';
 
 const script='<script type="module" src="/first-play.js"></script>';
 
-export function readingDesk({project,id,original,active,ready,notes,selected}){
+export function readingDesk({project,id,original,active,ready,notes,selected,review}){
   const root=projectPath(project.id),revision=root+'/revisions/'+id,path=revision+'/first-reader';
   const take=root+'/story-lab/'+original.selection.id;
   const report=note=>{
@@ -15,7 +16,11 @@ export function readingDesk({project,id,original,active,ready,notes,selected}){
       <blockquote>“${e(note.observation)}”</blockquote>
       ${pinned?`<p>${e(tips[note.moment])}</p>
         <div class="row"><a href="${revision}/play">Replay this edition</a>
-        <a href="${take}">Open original scene</a></div>`:'<p>The saved files have changed since this reader responded.</p>'}
+        <a href="${take}">Open original scene</a></div>
+        ${!selected?`<a class="quiet" href="${path}?response=${note.id}#responses">Review this response</a>`:
+          ready?`<p>Use the selected moment, reaction and timing to ask the crew. The reader’s words stay here.</p>
+          <a class="action" data-ask-reading href="${root}/canvas?studioWork=${readingSubject(id,note.id)}">Prepare crew questions</a>`:''}`:
+          '<p>The saved files have changed since this reader responded.</p>'}
     </article>`;
   };
   const replies=selected?[selected]:notes;
@@ -29,6 +34,7 @@ export function readingDesk({project,id,original,active,ready,notes,selected}){
         <a href="${path}#responses">${selected?'All responses':'Refresh'}</a></div>
       ${replies.length?replies.map(report).join(''):'<p>No responses yet. A reader can leave without sending a note.</p>'}
       ${replies.length===30?'<p>Showing the latest 30 responses.</p>':''}
+      ${selected?sceneNotes({base:root+'/story-lab',project,...review,reading:{revision:id,response:selected.id}},e):''}
     </section>
     <section class="panel">
       ${active?invitation(active):!ready?`<h2>Keep this edition for review</h2>

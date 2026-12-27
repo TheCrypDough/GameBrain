@@ -849,9 +849,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const choiceResponses = createChoiceResponses(db, write, webBuild);
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const npcCards = createNpcStore(db, write, project);
+  const firstReaders=createFirstReaders(db,write,storyPaths,webBuild,npcCards,storyLab);
   const designs = characterDesigns(db, write, { library, npcCards, content });
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript, storyLab);
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript, {storyLab, firstReaders});
   const teamRetests = createTeamRetests(db, write, missions.teamChecks);
   const feedbackFollowups = createFeedbackFollowupStore(db, write, workbench, insertFeedback);
 
@@ -1193,7 +1194,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     storyLab,
     storyMovies:createStoryMovies(db,write,storyLab,insertRevision,chapterReels),
     storyPaths,
-    firstReaders:createFirstReaders(db,write,storyPaths,webBuild,npcCards),
+    firstReaders,
     routeFilms:createRouteFilms(db,write,storyLab,library,storyboards),
     manuscript,
     chapterFilms,
@@ -1503,7 +1504,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         attachCamera(db, projectId, camera, { brief:id }, result.changes);
         attachReference(db, projectId, referenceSet, { brief:id }, result.changes);
         attachEdit(db, projectId, recordingEdit, { brief:id }, result.changes);
-        attachStudioWork(db,projectId,studioWork,{brief:id,storyLab},result.changes);
+        attachStudioWork(db,projectId,studioWork,{brief:id,storyLab,firstReaders},result.changes);
         canvas.attach(projectId, id, binding, result.changes, filmOutcome);
         if (crewDirection) {
           if (teamCheck || directionMission || comparisonOption || viewerNote || choiceResponse) {

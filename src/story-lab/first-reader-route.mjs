@@ -12,8 +12,10 @@ export async function serveReadingDesk(projectId,id,{store,session,firstPlays,we
     return canvasReply(response,{id:active.id,waiting:Boolean(active.invite)});
   }
   const original=store.firstReaders.open(projectId,id);
-  if(query.size&&!(query.size===1&&query.has('response')))throw new StudioError('Choose one response.');
+  if(query.size&&(!query.has('response')||query.size!==(query.has('discussion')?2:1)))
+    throw new StudioError('Choose one response.');
   const selected=query.has('response')&&store.firstReaders.read(projectId,id,query.get('response'));
+  const review=selected&&store.firstReaders.discussion(projectId,original,selected,query.get('discussion'));
   if(request.method==='POST'){
     const fields=await formData(request,160,[],['intent','close']);
     if(Object.keys(fields).length!==1)throw new StudioError('Use one invitation control.');
@@ -27,7 +29,7 @@ export async function serveReadingDesk(projectId,id,{store,session,firstPlays,we
       check();
       firstPlays.inviteEdition(session,projectId,id,original);
     }else throw new StudioError('Choose whether to invite one reader.');
-    return redirect(response,selected?path+'?response='+selected.id:path);
+    return redirect(response,selected?path+'?'+query:path);
   }
   if(request.method!=='GET')throw new StudioError('Open the reading or manage its link.',405);
   let ready=true;
@@ -36,6 +38,6 @@ export async function serveReadingDesk(projectId,id,{store,session,firstPlays,we
     ready=false;
   }
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-  return page(response,readingDesk({project:store.project(projectId),id,original,ready,selected,
+  return page(response,readingDesk({project:store.project(projectId),id,original,ready,selected,review,
     active:firstPlays.current(session,subject),notes:store.firstReaders.list(projectId,id)}));
 }

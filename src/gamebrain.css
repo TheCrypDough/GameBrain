@@ -1882,6 +1882,11 @@ textarea { resize: vertical; }
 .first-invite { margin: 18px 0; }
 .first-response { padding: 8px 0 16px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
 .first-response a:not(.action), .first-desk a:not(.action) { color: var(--accent); }
+#reader-notes { margin-top: 20px; border-top: 1px solid var(--rule); padding-top: 16px; }
+#reader-notes details { margin-top: 8px; }
+#reader-notes summary { min-height: 44px; padding-block: 10px; cursor: pointer; font-weight: 650; }
+#reader-notes p { white-space: pre-line; }
+#reader-notes .sl-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
 .first-desk .cue-check { border-left: 2px solid var(--accent); padding-left: 12px; }
 .first-desk { overflow-wrap: anywhere; }
 .first-desk .panel + .panel { margin-top: 0; }

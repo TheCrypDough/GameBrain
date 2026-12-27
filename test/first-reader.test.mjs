@@ -2,72 +2,15 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {randomUUID as uuid} from 'node:crypto';
 import {join} from 'node:path';
-import {tmpdir} from 'node:os';
-import {mkdtemp,rm,mkdir,readFile} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {DatabaseSync} from 'node:sqlite';
 import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup,verifyStudioBackup} from '../src/studio-recovery.mjs';
 import {createWebBuilds,webBuildFingerprint} from '../src/web-build.mjs';
-import {studio} from './fixtures/scene-studio.mjs';
-import {nextMorning} from './fixtures/story-crossing.mjs';
-import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
+import {borrowedHour} from '../src/story-lab/borrowed-hour.mjs';
+import {reading,phrase,response} from './fixtures/reading.mjs';
 
-const phrase='The harbor clock had room for just one more hour.';
-const response={moment:'handoff',reaction:'surprise',observation:'I expected the other boat. <a> & "secret"'};
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
-
-async function reading(t,intercept,initialize){
-  let now=Date.now();
-  const root=await mkdtemp(join(tmpdir(),'gb-first-reader-'));
-  const home=join(root,'host');
-  let host;
-  try{
-    await mkdir(home);
-    const webBuilds=createWebBuilds({storageDirectory:join(home,'web-builds')});
-    const file=initialize&&join(home,'studio.sqlite');
-    if(initialize)initialize(file);
-    host=await studio(t,{webBuilds:intercept?intercept(webBuilds):webBuilds,screeningClock:()=>now},file);
-  }finally{
-    // Node runs after hooks in registration order. Close SQLite first.
-    t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
-  }
-  const {p,store,lab,approve,send,base}=host;
-  const later=nextMorning(host);
-  const revision=uuid(),decision=uuid();
-  const before='Private preface. ';
-  store.manuscript.save(p,{id:revision,parent:null,title:'Private chapter',body:before+phrase+' Private coda.'});
-  store.manuscript.decide(p,{id:decision,revision,action:'approve',prior:null});
-  const first=lab.save(p,{id:uuid(),parent:null,scene:borrowedHour,fact:null,
-    passage:{decision,start:before.length,end:before.length+phrase.length}},tideMarks);
-  const fields={...later.fields,review:approve(first)};
-  const passage=store.storyPaths.plan(p,first.id,fields).reading.token;
-  const make=async options=>{
-    const res=await send(base+'/'+first.id+'/paths',{...fields,...options});
-    assert.equal(res.status,303);
-    return res.headers.get('location');
-  };
-  const play=await make({intent:'reading',passage}),id=play.split('/').at(-2);
-  const desk=play.replace(/play$/u,'first-reader');
-  const guest=(action,token,fields={},path='/first-reader')=>send(path,{action,token,...fields},false);
-  async function invite(){
-    const res=await send(desk,{intent:'invite'});
-    assert.equal(res.status,303);
-    assert.equal(res.headers.get('location'),desk);
-    const html=await (await send(desk)).text();
-    const token=html.match(/\/first-reader#([\w-]{32})"/u)?.[1];
-    assert.ok(token);
-    return token;
-  }
-  async function start(){
-    const res=await guest('start',await invite());
-    assert.equal(res.status,200);
-    return res.json();
-  }
-  const withdraw=()=>store.manuscript.decide(p,{id:uuid(),revision,action:'withdraw',prior:decision});
-  const list=()=>store.firstReaders.list(p,id);
-  return {...host,root,home,make,play,id,first,desk,fields,decision,passage,later,guest,invite,start,withdraw,list,
-    expire:()=>{now+=15*60_000}};
-}
 
 test('a first reader has one private edition, no access to other guest roles and no automatic report',async t=>{
   const {send,p,other,play,store,desk,id,invite,guest,make,first,passage,decision,fields,list}=await reading(t);
@@ -169,14 +112,14 @@ test('withdrawal closes a screening while retaining earlier responses on the exa
 
 test('replacing a later scene or changing the passage while verifying cannot open a new link',async t=>{
   let before;
-  const host=await reading(t,web=>({...web,async verify(build){await web.verify(build);before?.()}}));
+  const host=await reading(t);
   const {send,start,desk,guest,list,later,save}=host;
   const active=await start();
   save(later.left.scene,undefined,later.left.id);
   assert.equal((await guest('active',active.token)).status,410);
   assert.equal((await send(desk,{intent:'invite'})).status,409);
   assert.deepEqual(list(),[]);
-  const another=await reading(t,web=>({...web,async verify(build){await web.verify(build);before?.()}}));
+  const another=await reading(t,{intercept:web=>({...web,async verify(build){await web.verify(build);before?.()}})});
   before=another.withdraw;
   assert.equal((await another.send(another.desk,{intent:'invite'})).status,409);
   assert.deepEqual(await (await another.send(another.desk+'?status=')).json(),{waiting:false});
@@ -257,13 +200,13 @@ test('a phone reader can return to their decision, submit deliberately, and open
 
 test('a 166 project upgrades and relocates the edition, response and review queue without an invitation',async t=>{
   let existing;
-  const {store,root,home,p,id,invite,start,guest,list,send,play}=await reading(t,undefined,file=>{
+  const {store,root,home,p,id,invite,start,guest,list,send,play}=await reading(t,{initialize:file=>{
     const prior=openStudio(file);
     existing=prior.createProject({title:'An earlier project',creator:'Author',media:'game',description:'Original.'});
     prior.close();
     const db=new DatabaseSync(file);
     try{db.exec('DROP TABLE reading_response; PRAGMA user_version = 166;')}finally{db.close()}
-  });
+  }});
   assert.equal(store.project(existing).title,'An earlier project');
   const active=await start();
   assert.equal((await guest('send',active.token,response)).status,200);
