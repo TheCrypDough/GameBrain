@@ -1,3 +1,37 @@
+import {soundChanges} from './reel-sound.mjs';
+
+function listenPanel({selected,history,timing},e){
+  const number=history.length-history.indexOf(selected);
+  const choices=history.flatMap((other,i)=>{
+    if(other===selected)return [];
+    const changes=soundChanges(selected.choices,other.choices,timing);
+    if(!changes.length)return [];
+    return [`<option value="/studio/library/assets/${other.assetId}/versions/${other.versionId}/preview"
+      data-changes="${e(JSON.stringify(changes))}">Rehearsal ${history.length-i}</option>`];
+  });
+  if(!choices.length)return '';
+  return `<dialog class="ms-listen" aria-labelledby="compare-rehearsals" data-reel-listen data-frames="${timing.at(-1).end}">
+    <div class="ms-heading">
+      <h2 id="compare-rehearsals">Compare sound</h2>
+      <button type="button" class="quiet" autofocus data-back>Close</button>
+    </div>
+    <div class="ms-listen-stage"></div>
+    <div class="ms-listen-switch" role="group" aria-label="Soundtrack">
+      <button type="button" data-mix="0" aria-pressed="true"><strong>A</strong> Rehearsal ${number}</button>
+      <button type="button" data-mix="1" aria-pressed="false"><strong>B</strong> <span></span></button>
+    </div>
+    <div class="ms-line">
+      <label${choices.length===1?' hidden':''}>Compare A with
+        <select data-compare-with>${choices.join('')}</select>
+      </label>
+      <span data-position></span>
+    </div>
+    <p data-mix-status role="status"></p>
+    <div data-differences></div>
+    <small>Switch at the same frame. Replay starts up to half a second before each change. Closing returns to your original edit.</small>
+  </dialog>`;
+}
+
 function screening({root,selected,latest,source,boardPath,history,timing,board,base},e){
   if(!selected)return '';
   const {assetId,versionId,pinned,placed,report}=selected;
@@ -14,6 +48,7 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
     <div class="ms-cuts" role="group" aria-label="Review each cut">
       ${timing.map(({start},i)=>`<button class="quiet" data-film-frame="${start}" type="button" disabled>0${i+1} · F${start}</button>`).join('')}
     </div>
+    <button type="button" class="quiet" data-compare-sound hidden>Compare sound</button>
     ${board.shots.map((s,i)=>`<p hidden data-quote="${timing[i].start}" dir="auto">${e(s.picture)}</p>`).join('')}
     <p>${report.frames} frames · 24 fps · ${count} ${count===1?'still':'stills'}
       ${clips?' · '+clips+(clips===1?' clip':' clips'):''} · ${tracks.join(' · ')||'Silent'}</p>
@@ -268,6 +303,7 @@ export function reelContent(view,e){
     <h1 dir="auto">${e(board.title)}</h1>
     ${source.changed?'<p>Earlier chapter approval · Saved movies are preserved.</p>':''}
     ${screening(view,e)}
+    ${view.selected?listenPanel(view,e):''}
     ${pictures(view,e)}
     <noscript>Enable JavaScript to preview your selected pictures and step between shots.</noscript>
   </div><script type="module" src="/manuscript/reel-client.mjs"></script>`;

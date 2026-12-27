@@ -247,6 +247,7 @@
     ['Save the movie', 'Your Studio computer makes the MP4. Keep this page open until the movie appears. The game and the engine kit stay separate.', '[data-print-film] button']]);
   else if (find('[data-reel] [data-film-output]')) add('Review the three shots', [
     ['Compare the cuts', 'Jump to each cut. Does the third picture change how you understand the first?', '[data-film-frame]:nth-child(3)'],
+    ...(find('[data-reel-listen]')?[['Compare sound', 'Switch between two saved mixes on the same picture. Replay the first change and ask which version tells you more. Close to return to your draft.', '[data-compare-sound]']]:[]),
     ['Keep the timing', 'Placing the shots creates a new board version. For very short shots or a board with edits, work on the movie as one recording.', '[data-film-output] form button, [data-film-output] a[href*="/content/recordings"], [data-film-output] a']]);
   else if (find('[data-reel] [data-print-film]')) add('Screen a rehearsal', [
     ['Choose a picture', 'Start with written directions. Pin a still or video from the Library to this project, then select it here.', '[name=still1]'],

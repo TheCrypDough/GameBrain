@@ -29,6 +29,7 @@ import {filmStamp} from '../src/story-lab/film.mjs';
 import {comparisonFrame,listeningCheck,timerCheck,timingCheck} from '../src/story-lab/cut-review.mjs';
 import {reviewPart} from '../src/review-questions.mjs';
 import {pathToFileURL} from 'node:url';
+import {soundChanges} from '../src/manuscript/reel-sound.mjs';
 
 test('a listening test uses the held movie range and accepts only a choice available for that shot',()=>{
   const silent=listeningCheck({first:120,last:127,sound:false});
@@ -432,6 +433,131 @@ test('on a phone a pinned sound starts inside shot two, ends at the cut and reop
   assert.equal(reels.history(p,id).length,1);
   assert.deepEqual(errors,[]);
 });
+test('a listening comparison holds all three source pictures and uses the earliest changed sound frame',()=>{
+  const timing=[{start:0},{start:48},{start:120}];
+  const fx=(picture,id,at,level=50)=>({picture,effect:{id,at,level}});
+  const a=['card',part('scene',15),'image'];
+  const b=['card',part('scene',15),fx('image','hinge',7)];
+  assert.deepEqual(soundChanges(a,b,timing),[{shot:3,frame:127,a:'Silence',b:'Cue 1 at F127 · 50%'}]);
+  assert.deepEqual(soundChanges(b,structuredClone(b),timing),[]);
+  for(const row of [['other',b[1],b[2]],['card',part('scene',14),b[2]],['card',part('other',15),b[2]],
+    ['card',b[1],fx('other','hinge',7)],[fx('card','hinge',4),b[1],'card']])
+    assert.deepEqual(soundChanges(a,row,timing),[]);
+  const c=[fx('card','new',5),fx(part('scene',15,true),'new',12),fx('image','hinge',9,60)];
+  assert.deepEqual(soundChanges(b,c,timing),[
+    {shot:1,frame:5,a:'Silence',b:'Cue 1 at F5 · 50%'},
+    {shot:2,frame:48,a:'Silence',b:'Recorded sound + Cue 1 at F60 · 50%'},
+    {shot:3,frame:127,a:'Cue 2 at F127 · 50%',b:'Cue 2 at F129 · 60%'}
+  ]);
+  assert.deepEqual(soundChanges(b,['card',b[1],fx('image','door',7)],timing),
+    [{shot:3,frame:127,a:'Cue 1 at F127 · 50%',b:'Cue 2 at F127 · 50%'}]);
+});
+
+test('compare saved mixes at F127 without changing the draft, download, placement or original playhead',
+  {skip:!live,timeout:120000},async t=>{
+  const ctx=await host(t,{format:'portrait'});
+  const {store,q:p,files,value,dir,send,origin,key,reels,boards}=ctx;
+  const id=uuid(),reel='/studio/projects/'+p+'/content/storyboards/'+id+'/1/reel';
+  store.chapterFilms.saveShort(p,{...value,id});
+  const sound=await pinNoise({...ctx,p});
+  const path=join(dir,'set.mp4');
+  await run('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=c=navy:size=90x160:rate=24:d=6.6',
+    '-c:v','libx264','-pix_fmt','yuv420p','-threads','2','-n',path],{windowsHide:true,timeout:15000});
+  const [{versionId}]=await files.retainGeneratedFiles([{path,filename:'set.mp4'}],
+    ([f])=>[{versionId:clipSource(store,p,f)}]);
+  const clip='clip:'+versionId,shots={still1:clip,from1:0,still2:clip,from2:48,still3:clip,from3:120};
+  const cue={cue3:sound.versionId,at3:7,level3:70};
+  const print=async changes=>{
+    const reply=await send(reel+'/render',{...shots,...changes});
+    assert.equal(reply.status,303,await reply.text());
+    return reels.history(p,id)[0];
+  };
+  const quiet=await print({});
+  await print({...cue,from1:1});
+  const single=await send(reel);
+  assert.equal(single.status,200);
+  assert.doesNotMatch(await single.text(),/data-reel-listen/);
+  const loud=await print(cue);
+  const soft=await print({...cue,level3:30});
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({hasTouch:true,isMobile:true,viewport:{width:375,height:812}});
+  page.setDefaultTimeout(10000);
+  const errors=[],requests=[],el=s=>page.locator(s);
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  page.on('request',r=>{if(r.method()!=='GET'||!r.url().startsWith(origin+'/'))errors.push(r.method());requests.push(r.url())});
+  const start=origin+reel+'?print='+loud.versionId+'#film';
+  assert.equal((await page.goto(start)).status(),200);
+  const main=el('[data-film-output] video'),level=el('[name=level3]'),button=el('[data-compare-sound]');
+  const dialog=el('[data-reel-listen]'),choose=el('[data-compare-with]');
+  const a=el('[data-mix="0"]'),b=el('[data-mix="1"]');
+  const compare=dialog.locator('video:visible');
+  const which=asset=>'/studio/library/assets/'+asset.assetId+'/versions/'+asset.versionId;
+  const frame=video=>video.evaluate(v=>Math.floor(v.currentTime*24+.001));
+  const stoppedAt=n=>page.waitForFunction(n=>{
+    const v=document.querySelector('[data-reel-listen] video:not([hidden])');
+    return v?.readyState>=2&&v.paused&&!v.seeking&&Math.floor(v.currentTime*24+.001)===n;
+  },n);
+  assert.equal(await dialog.locator('video').count(),0);
+  await level.fill('56');
+  await main.evaluate(v=>{v.currentTime=127.25/24});
+  await page.waitForFunction(()=>!document.querySelector('[data-film-output] video').seeking);
+  assert.ok(!requests.some(url=>url.includes(soft.versionId)||url.includes(quiet.versionId)));
+  await button.tap();
+  await stoppedAt(127);
+  assert.equal(await compare.getAttribute('src'),origin+which(loud)+'/preview');
+  assert.match(await dialog.innerText(),/A +Cue 1 at F127 · 70%/);
+  assert.match(await dialog.innerText(),/B +Cue 1 at F127 · 30%/);
+  assert.deepEqual(await choose.locator('option').allTextContents(),['Rehearsal 4','Rehearsal 1']);
+  await b.tap();
+  await stoppedAt(127);
+  assert.equal(await compare.getAttribute('src'),which(soft)+'/preview');
+  await choose.selectOption(which(quiet)+'/preview');
+  assert.equal(await a.getAttribute('aria-pressed'),'true');
+  assert.match(await dialog.innerText(),/B +Silence/);
+  for(const width of [320,375,1180]){
+    await page.setViewportSize({width,height:812});
+    assert.equal(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth&&d.getBoundingClientRect().right<=innerWidth),true);
+  }
+  await page.setViewportSize({width:375,height:812});
+  await b.tap();
+  await stoppedAt(127);
+  const again=dialog.getByRole('button',{name:'Replay shot 3 · F127'});
+  await again.tap();
+  await page.waitForFunction(()=>!document.querySelector('[data-reel-listen] video:not([hidden])').paused);
+  await a.tap();
+  await page.waitForFunction(()=>!document.querySelector('[data-reel-listen] video').paused);
+  await compare.evaluate(e=>e.pause());
+  assert.ok(await frame(compare)>=115);
+  assert.equal(await dialog.evaluate(d=>[...d.querySelectorAll('video')].every(v=>v.paused)),true);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  await page.waitForFunction(()=>document.activeElement.matches('[data-compare-sound]'));
+  assert.equal(await dialog.locator('video').count(),0);
+  assert.equal(await frame(main),127);
+  assert.equal(await level.inputValue(),'56');
+  assert.equal(await el('[data-film-output] a[href$="/download"]').getAttribute('href'),which(loud)+'/download');
+  assert.equal(await el('[data-film-output] input[name=version]').inputValue(),loud.versionId);
+  assert.equal(page.url(),start);
+  // Even an unavailable B must leave the original and its frame usable.
+  await page.route(origin+which(quiet)+'/preview',route=>route.fulfill({status:404}));
+  await button.press('Enter');
+  await stoppedAt(127);
+  await b.press('Enter');
+  await dialog.getByText(/Cannot play/).waitFor();
+  await a.press('Enter');
+  await stoppedAt(127);
+  assert.equal(await dialog.locator('[data-mix-status]').innerText(),'');
+  await dialog.locator('[data-back]').tap();
+  await page.waitForFunction(()=>!document.querySelector('[data-reel-listen] video'));
+  assert.equal(await level.inputValue(),'56');
+  assert.equal(boards.get(p,id).version,1);
+  assert.equal(reels.history(p,id).length,4);
+  assert.deepEqual(errors,[]);
+});
+
 test('mixed effects keep clip audio, repeat a pinned MP3 at two levels and survive a stopped standalone restore',
   {skip:!live,timeout:90000},async t=>{
   const ctx=await host(t,{lengths:[12,12,12]});
