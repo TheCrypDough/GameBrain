@@ -5,6 +5,7 @@ export function movieControls(lab){
 }
 
 function connect(lab,form){
+  const filmed=form.hasAttribute('data-finished-films');
   const route=form.hasAttribute('data-route-film');
   const linked=form.hasAttribute('data-linked-movie');
   const inputs=route||linked?[...lab.querySelectorAll('[data-route-film] select, [data-use-route], [data-route-blender], [data-path-form] select, [data-path-preview], [data-reuse-paths], [data-path-build], [data-make-movie], [data-linked-make]')]:[];
@@ -25,10 +26,11 @@ function connect(lab,form){
     for(const element of locked)element.disabled=true;
     const controller=new AbortController(),signal=controller.signal;
     active=controller;
-    bar.value=0;
+    if(filmed)bar.removeAttribute('value');
+    else bar.value=0;
     bar.hidden=stop.hidden=false;
     start.disabled=true;
-    message.textContent=route?'Rendering only the selected route. Keep this page open.':
+    message.textContent=filmed?'Checking the opening and both filmed endings. Keep this page open.':route?'Rendering only the selected route. Keep this page open.':
       linked?'Rendering every connected ending. Keep this page open.':
       'Preparing the opening and both endings. Keep this page open.';
     let timer;
@@ -47,7 +49,7 @@ function connect(lab,form){
     }
     try{
       const response=fetch(form.action,{method:'POST',signal,body,headers:{Accept:'application/json'}});
-      report();
+      if(!filmed)report();
       const result=await response;
       if(!result.ok||result.redirected)throw Error('Check the render');
       const receipt=await result.json();

@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {endingIds} from '../story-lab/endings.mjs';
 import {discussionFor} from '../story-lab/scene-discussion.mjs';
 import {filmClock,filmMark} from '../director/clock.mjs';
 import {clipPlan,effectPlan,audioChoices} from './reel-clip.mjs';
@@ -103,11 +104,37 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
     verify(job,film,film.report);
     return {film,job};
   }
-  function opening(p,passage,{board,version,frame}){
+  function endingChoices(p,exclude){
+    // Keep the original rehearsal numbers even if an earlier print was
+    // unpinned. The menu is a convenience, never proof a clip is current.
+    return db.prepare(`WITH prints AS (
+        SELECT r.version_id AS id,r.storyboard_id AS board,r.rowid AS seq,
+          row_number() OVER(PARTITION BY r.storyboard_id ORDER BY r.rowid) AS number,
+          json_extract(r.report,'$.frames') AS frames
+        FROM short_reel r JOIN storyboard b ON b.id=r.storyboard_id WHERE b.project_id=?
+      )
+      SELECT id,board,number,frames,json_extract(v.content,'$.title') AS title,
+        json_extract(v.content,'$.format') AS format
+      FROM prints JOIN storyboard_version v ON v.storyboard_id=board AND v.version=1
+      WHERE id<>? AND EXISTS(SELECT 1 FROM project_library_version l WHERE l.project_id=? AND l.version_id=prints.id)
+      ORDER BY seq DESC`).all(p,exclude,p);
+  }
+  function completeFilm(p,version){
+    const row=db.prepare(`SELECT r.storyboard_id AS board,s.first+s.middle+s.last AS frames
+      FROM short_reel r JOIN storyboard b ON b.id=r.storyboard_id
+      JOIN short_storyboard s ON s.storyboard_id=b.id WHERE b.project_id=? AND r.version_id=?`).get(p,version);
+    if(!row)changed();
+    // A full reel follows the same plan, pins, frame and receipt checks as
+    // the opening. Only the selected part of the opening can be trimmed.
+    return opening(p,null,{board:row.board,version,frame:row.frames-1});
+  }
+  function opening(p,passage,cut){
+    const {board,version,frame}=cut;
+    const ids=endingIds(cut);
     const origin=films.origin(p,board,1);
     // An independent take has an explicit null passage. An omitted or
     // mismatched pin must never turn an adaptation into an independent cut.
-    if(!origin)changed();
+    if(!origin||ids.length&&!origin.standalone)changed();
     if(origin.standalone){
       if(passage!==null)changed();
     }else if(!passage||['revision','decision','start','end'].some(k=>passage[k]!==origin[k]))changed();
@@ -116,7 +143,7 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
     const mark=filmMark(origin.frames,frame);
     if(!mark||frame>=frames)changed();
     const effects=job.plan.shots.some(s=>s.effect&&s.start+s.effect.at<=frame);
-    return {...mark,frames,format,...(job.plan.quality&&{quality:job.plan.quality}),...(effects&&{effects:true}),
+    return {...mark,frames,format,...(ids.length&&{endings:ids.map(id=>completeFilm(p,id))}),...(job.plan.quality&&{quality:job.plan.quality}),...(effects&&{effects:true}),
       ...(effects||job.plan.shots.some(s=>s.start<=frame&&s.clip?.sound)?{sound:true}:{}),
       asset:{id:version,size:film.size,sha256:film.sha256},assetId:film.assetId};
   }
@@ -132,5 +159,5 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
     });
   }
   const discussion=(p,subject,key)=>discussionFor(db,p,subject,1,key);
-  return {plan,history,get,find,save,place,opening,effects,verified,discussion};
+  return {plan,history,get,find,save,place,opening,endingChoices,effects,verified,discussion};
 }

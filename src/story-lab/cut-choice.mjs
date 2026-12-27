@@ -13,8 +13,36 @@ export function choiceControls(root,pauseOpening){
   const hint=panel.querySelector('[data-wait-hint]');
   const automatic=panel.dataset.tryChoice;
   const tryTimer=timer.textContent;
+  const films=panel.querySelectorAll('[data-ending-payoff]');
+  for(const film of films){
+    const result=film.closest('[data-cut-outcome]');
+    const mark=Number(film.dataset.endingPayoff);
+    let tick,last;
+    const update=()=>{
+      const paid=film.currentTime*24+.0001>=mark;
+      if(paid===last)return;
+      last=paid;
+      result.querySelector('[data-reaction]').hidden=paid;
+      result.querySelector('[data-echo]').hidden=paid;
+      result.querySelector('[data-payoff]').hidden=!paid;
+    };
+    // timeupdate alone can land several frames late at a shot change.
+    const follow=()=>{
+      update();
+      if(!film.paused&&!film.ended)tick=requestAnimationFrame(follow);
+    };
+    film.addEventListener('playing',()=>{cancelAnimationFrame(tick);follow()});
+    film.addEventListener('pause',()=>{cancelAnimationFrame(tick);update()});
+    film.addEventListener('timeupdate',update);
+    film.addEventListener('seeked',update);
+    film.addEventListener('play',()=>{
+      if(document.hidden||result.hidden)film.pause();
+      else pauseOpening();
+    });
+  }
   let clock;
   function stop(){
+    for(const film of films)film.pause();
     if(clock)clearInterval(clock.id);
     clock=undefined;
     timer.textContent=tryTimer;
@@ -26,6 +54,8 @@ export function choiceControls(root,pauseOpening){
       button.setAttribute('aria-pressed',String(button.dataset.chooseCut===choice));
     for(const result of results){
       result.hidden=result.dataset.cutOutcome!==choice;
+      const film=result.querySelector('video');
+      if(film&&film.currentTime)film.currentTime=0;
       result.querySelector('details').open=false;
     }
     kind.textContent=choice?(waited?'Timer ran out':'You chose')+' · '+(choice==='left'?'A':'B'):'';
@@ -57,6 +87,9 @@ export function choiceControls(root,pauseOpening){
       pauseOpening();
       if(clock&&performance.now()>=clock.until)return choose(automatic,true);
       choose(button.dataset.chooseCut);
+      // Bring the player's controls into reach after a deliberate choice.
+      // Opening a review or letting the timer expire never moves the page.
+      panel.querySelector('[data-cut-outcome]:not([hidden]) video')?.scrollIntoView({block:'nearest'});
     };
   }
   timer.onclick=()=>{
