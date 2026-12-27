@@ -310,6 +310,178 @@ async function host(t,options){
   return {...ctx,base,board,reel,origin,send,key,server,webBuilds};
 }
 const cards={still1:'card',still2:'card',still3:'card'};
+
+test('a pinned sound belongs to one shot, its exact source and its first audible frame',t=>{
+  const {store,p,q,id,reels,pin}=setup(t);
+  const source={id:uuid(),kind:'audio',preview:'audio/wav',filename:'private-foley.wav',sha256:'e'.repeat(64),size:4500};
+  const effect={id:source.id,at:7,level:65};
+  const choices=['card',{picture:'card',effect},'card'];
+  const sound=store.library.save(null,{title:hidden,label:'Take',rights:'Original'},source);
+  store.library.pin(q,sound.assetId,sound.versionId);
+  assert.throws(()=>reels.plan(p,id,choices),status(409));
+  store.library.pin(p,sound.assetId,sound.versionId);
+  const job=reels.plan(p,id,choices);
+  assert.deepEqual(job.choices,choices);
+  assert.deepEqual(job.plan.shots[1].effect,{...effect,container:'wav',size:4500,sha256:source.sha256});
+  assert.ok(!/private-foley|Private chapter|Turn the lock/u.test(JSON.stringify(job.plan)));
+  assert.equal(job.stamp,reels.plan(p,id,job.choices).stamp);
+  assert.notEqual(job.stamp,reels.plan(p,id,picks).stamp);
+  const withChange=delta=>reels.plan(p,id,['card',{picture:'card',effect:{...effect,...delta}},'card']);
+  for(const delta of [{at:6},{level:64}])assert.notEqual(job.stamp,withChange(delta).stamp);
+  for(const delta of [{level:0},{level:101},{level:'86'},{level:35.5},{at:-1},{at:72},{at:1.25},{path:'stray'}])
+    assert.throws(()=>withChange(delta),status(400));
+  assert.throws(()=>withChange({id:photo(store,p)}),status(409));
+  const film=reels.save(p,id,job,video(),receipt(job));
+  const take=approved({store,p,pin});
+  const opening=frame=>store.storyMovies.opening(p,take.id,take.reviews[0].id,{board:id,version:film.versionId,frame});
+  assert.equal(opening(54).sound,undefined);
+  assert.equal(opening(55).sound,true);
+  assert.equal(opening(55).effects,true);
+  assert.equal(opening(127).sound,true);
+  store.library.unpin(p,sound.versionId);
+  assert.throws(()=>opening(127),status(409));
+  assert.throws(()=>reels.place(p,id,film.versionId),status(409));
+  assert.throws(()=>reels.save(p,id,job,video(),receipt(job)),status(409));
+  assert.deepEqual(reels.get(p,id,film.versionId).choices,choices);
+});
+
+async function pinNoise({files,store,p,dir},extension='wav',length=2){
+  const filename='source-only.'+extension,path=join(dir,filename);
+  await run('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','anoisesrc=color=pink:amplitude=0.28:r=44100:seed=33:d='+length,
+    '-ac','2','-threads','1','-n',path],{windowsHide:true,timeout:15000});
+  const [asset]=await files.retainGeneratedFiles([{filename,path}],([file])=>{
+    const row=store.library.save(null,{title:'A gust of wind',label:'Original recording',rights:'Test sound'},file);
+    store.library.pin(p,row.assetId,row.versionId);
+    return [row];
+  });
+  return asset;
+}
+
+async function soundWindow(path){
+  const {stdout}=await run('ffmpeg',['-nostdin','-v','error','-threads','2','-i',path,'-vn','-ac','1','-ar','48000','-f','s16le','pipe:1'],
+    {encoding:'buffer',windowsHide:true,timeout:30000,maxBuffer:4*1024*1024});
+  return (start,end)=>{
+    assert.ok(stdout.length>=end*4000);
+    let power=0;
+    for(let n=start*2000;n<end*2000;n++)power+=stdout.readInt16LE(n*2)**2;
+    return Math.sqrt(power/((end-start)*2000));
+  };
+}
+
+test('on a phone a pinned sound starts inside shot two, ends at the cut and reopens with the same settings',
+  {skip:!live,timeout:90000},async t=>{
+  const ctx=await host(t,{lengths:[12,24,12]});
+  const {store,p,id,send,reel,origin,key,root,reels}=ctx;
+  const sound=await pinNoise(ctx);
+  const cue=sound.versionId;
+  for(const wrong of [{cue2:cue},{cue2:cue,at2:'24',level2:'60'},{cue2:cue,at2:'0',level2:'101'},
+    {cue2:cue,at2:'1.0',level2:'60'},{cue2:'none',at2:'1'},{level1:50}])
+    assert.equal((await send(reel+'/render',{...cards,...wrong})).status,400);
+  assert.equal(reels.history(p,id).length,0);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({hasTouch:true,isMobile:true,viewport:{width:320,height:800}});
+  const errors=[],el=s=>page.locator(s);
+  page.on('pageerror',err=>errors.push(err.message));
+  page.on('request',r=>{if(!r.url().startsWith(origin+'/'))errors.push('Unexpected network access')});
+  page.setDefaultTimeout(7500);
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await page.goto(origin+reel);
+  await el('[data-reel-fx]>summary').tap();
+  const source=el('[name=cue2]'),at=el('[name=at2]'),level=el('[name=level2]');
+  const shot=el('[data-effect]').nth(1);
+  assert.match(await shot.innerText(),/Turn the lock/);
+  assert.ok(await at.isDisabled());
+  await source.selectOption(cue);
+  await at.fill('24');
+  assert.equal(await at.evaluate(e=>e.validity.valid),false);
+  await at.fill('7');
+  await level.fill('60');
+  assert.match(await shot.locator('small').textContent(),/F19.*F35/);
+  for(const width of [320,375,1180]){
+    await page.setViewportSize({width,height:812});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await page.setViewportSize({width:320,height:812});
+  await shot.locator('audio').evaluate(async e=>{await e.play();e.pause()});
+  await el('[data-print-film] button[type=submit]').tap();
+  await el('[data-film-output] video').waitFor({timeout:40000});
+  const [printed]=reels.history(p,id);
+  assert.deepEqual(printed.choices,['card',{picture:'card',effect:{id:cue,at:7,level:60}},'card']);
+  const path=join(root,printed.versionId),rms=await soundWindow(path);
+  assert.equal((await inspectMedia(path)).streams[0].frameCount,48);
+  assert.ok(rms(1,18)<5);
+  assert.ok(rms(20,35)>100);
+  assert.ok(rms(37,47)<5);
+  assert.match(await el('[data-film-output]').innerText(),/1 sound cue/);
+  await page.reload();
+  assert.equal(await source.inputValue(),cue);
+  assert.equal(await at.inputValue(),'7');
+  assert.equal(await level.inputValue(),'60');
+  assert.equal(await el('[name=still2]').inputValue(),'card');
+  const repeat=await send(reel+'/render',{...cards,cue2:cue,at2:7,level2:60});
+  assert.ok(repeat.headers.get('location').includes(printed.versionId));
+  store.library.unpin(p,cue);
+  await page.reload();
+  assert.equal(await source.evaluate(e=>e.validity.valid),false);
+  assert.match(await shot.innerText(),/Pin the original sound/);
+  await source.selectOption('none');
+  assert.ok(await level.isDisabled());
+  assert.equal((await send(reel+'/render',{...cards,cue2:cue,at2:7,level2:60})).status,409);
+  assert.equal(reels.history(p,id).length,1);
+  assert.deepEqual(errors,[]);
+});
+test('mixed effects keep clip audio, repeat a pinned MP3 at two levels and survive a stopped standalone restore',
+  {skip:!live,timeout:90000},async t=>{
+  const ctx=await host(t,{lengths:[12,12,12]});
+  const {store,q:p,source,root,close,files,dir,server,send,reels,value}=ctx;
+  const id=uuid(),base='/studio/projects/'+p+'/content/storyboards/'+id+'/1/reel';
+  store.chapterFilms.saveShort(p,{...value,id});
+  const sound=await pinNoise({...ctx,p},'mp3',.25),cue=sound.versionId;
+  const path=join(dir,'room.mp4');
+  await run('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i','color=c=blue:size=160x90:rate=24:d=0.5',
+    '-f','lavfi','-i','anoisesrc=color=brown:r=48000:amplitude=0.12:seed=72:d=0.5','-c:v','libx264',
+    '-pix_fmt','yuv420p','-threads','2','-c:a','aac','-n',path],{windowsHide:true,timeout:15000});
+  const [{versionId:clip}]=await files.retainGeneratedFiles([{filename:'room.mp4',path}],([f])=>[{versionId:clipSource(store,p,f)}]);
+  const fields={...cards,still3:'clip:'+clip,sound3:'on',
+    cue1:cue,at1:'0',level1:100,cue2:cue,at2:0,level2:'50',cue3:cue,at3:6,level3:'100'};
+  const result=await send(base+'/render',fields);
+  assert.equal(result.status,303,await result.text());
+  const [movie]=reels.history(p,id);
+  const rms=await soundWindow(join(root,movie.versionId));
+  const ratio=rms(1,5)/rms(13,17);
+  assert.ok(ratio>1.7&&ratio<2.3,String(ratio));
+  assert.ok(rms(7,11)<5&&rms(19,23)<5);
+  assert.ok(rms(25,29)>100&&rms(31,35)>100);
+  assert.deepEqual(movie.choices[2],{picture:part(clip,0,true),effect:{id:cue,at:6,level:100}});
+  const mute={...fields};
+  delete mute.sound3;
+  assert.equal((await send(base+'/render',mute)).status,303);
+  const rows=reels.history(p,id);
+  assert.equal(rows.length,2);
+  const fx=await soundWindow(join(root,rows[0].versionId));
+  assert.ok(fx(25,29)<5&&fx(31,35)>100);
+  assert.equal(reels.place(p,id,movie.versionId),2);
+  const stopped=once(server,'close');
+  server.close();
+  server.closeAllConnections();
+  await stopped;
+  close();
+  const archive=join(dir,'sound-backup'),target=join(dir,'sound-restore');
+  await backupStudio(source,archive);
+  await restoreStudioBackup(archive,target);
+  const reopened=openStudio(join(target,'studio.sqlite'));
+  try{
+    const history=reopened.chapterReels.history(p,id);
+    assert.equal(history.length,2);
+    assert.equal(reopened.chapterReels.plan(p,id,movie.choices).stamp,movie.stamp);
+    assert.equal(history[1].placed,2);
+    for(const version of [cue,clip,movie.versionId,rows[0].versionId])
+      assert.deepEqual(await readFile(join(target,'library',version)),await readFile(join(root,version)));
+  }finally{reopened.close()}
+});
+
 test('a standalone short has private timing and cannot inherit a passage or old rehearsal during the 169 upgrade',async t=>{
   const {source,close,p,q,value,id,v,pin,reels,store}=await space(t);
   const original=store.chapterFilms.origin(p,id,1),board=store.storyboards.get(p,id,1);

@@ -519,7 +519,7 @@ Choose **Story lab → Direct a short film** for a clean three-shot desk. Or wri
 
 1. Use **Write shot 3** to give the opening a final image. Enter a title and direction. Change the frame shape or the length of any shot. At 24 fps, a first shot of 127 frames puts the reveal at frame 127. The monitor uses prompts in empty slots. They cannot be saved as pictures by leaving a field blank.
 2. Try **Play**, step one frame at a time, then **Preview timing** to see the finished directions. Sound notes are instructions. The timing preview is silent.
-3. **Save storyboard** keeps these three placements and frame counts on version one. In **Shot timing → Make a rehearsal MP4**, use direction cards, pinned stills or recorded footage. Select clip sound per shot. The render needs the media tools on your Studio host.
+3. **Save storyboard** keeps these three placements and frame counts on version one. In **Shot timing → Make a rehearsal MP4**, use direction cards, pinned stills or recorded footage. Select clip sound per shot or [place a pinned sound](#add-sound-at-a-frame) at an exact frame. The render needs the media tools on your Studio host.
 4. Download the movie and VTT cues, or place the movie as three clips on board version two. The editor uses cumulative cut times and needs at least 100 ms per shot. If a shot is shorter, keep the whole movie or try a longer cut.
 
 For another take, open **Ask the film crew**. Write a film brief or choose **Copy pictures 1 and 2**. Check the copy, add direction and optionally lock the final picture. The six specialists see these words, the frame shape and the earlier replies. They do not receive other shots, sound notes, title or frame counts from the desk. Changes to a picture after copying do not change the brief.
@@ -4802,6 +4802,17 @@ The camera opens beside the written direction. Drag the start slider or step wit
 If you already edited the board or any shot lasts less than 0.1 s, open **Edit recording** to work on the film as one clip. A changed chapter approval prevents new renders and placement from the old board. Saved versions remain available. Keep the database and managed Library together when [backing up](../test/studio-recovery.test.mjs).
 
 Schema 163 adds the picture choices, render receipt and optional board placement. Schema 164 records the game camera approval, frame range and verified render against a Library version. Restore with a Studio version that understands the saved schema. The [rehearsal checks](../test/chapter-reel.test.mjs) cover upgrades, retries, stale approvals and a stopped, relocated restore. Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1` to run the browser, decoding and restore checks.
+
+#### Add sound at a frame
+
+Open **Add sound at a frame** on the rehearsal page. Each shot shows the sound direction from the saved storyboard. A note such as “Turn the lock” is a prompt for you to choose or make a sound. To create an original effect locally, see [Earshot](#local-sound-effects-with-earshot).
+
+1. Pin a WAV or MP3 up to 32 MiB to the project in Library. Reload the rehearsal page before setting up your draft. You can use a sound with a written card, still, silent camera shot or recording.
+2. Pick the file in one shot. Enter the frame within that shot, starting at zero, and a level from 1 to 100%. If the shot starts at F120, frame 7 puts the sound at F127 in the film. Use the audio player to check the source. It previews the original file with the device’s playback controls.
+3. Use **Make rehearsal MP4** to hear the result. The sound starts from its beginning and ends at the earlier of its own end or the next cut. Choosing **Use clip sound** too mixes half of the clip sound with half of the adjusted effect to leave room for both. Picture choices and the added sounds are independent. Review your sounds again when you replace footage.
+4. Compare passes under **All rehearsals**. The saved selection follows that exact file version, frame and level. Keep the pinned sources and movie together. A game that takes control before the cue leaves that cue out of the opening.
+
+Older Studio versions can play the saved MP4 in Library. Use a version that supports pinned sounds to revise this rehearsal. Back up the stopped Studio database and Library before switching versions.
 
 ### Ask the film crew
 

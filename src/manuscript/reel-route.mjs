@@ -48,7 +48,7 @@ export async function serveReel([,p,id,op],tools){
     const videos=store.library.videoSources(p).map(({version_id:id,asset_id:assetId,title,label})=>({id,assetId,title,label,camera:clips.has(id)}));
     const example=tools.tour&&isPierBoard(id,source);
     return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,scenes,example,
-      intake:!!filmPrinter?.take,images:motion.images(p),videos}));
+      intake:!!filmPrinter?.take,images:motion.images(p),videos,effects:reels.effects(p)}));
   }
   if(get&&op==='progress'){
     response.setHeader('Content-Type','application/json');
@@ -136,7 +136,7 @@ export async function serveReel([,p,id,op],tools){
     const placed=reels.place(p,id,version);
     return redirect(response,boardPath+'/'+placed+'#sequence-actions');
   }
-  const choices=readChoices(await formData(request,768,['still1','still2','still3'],clipFields));
+  const choices=readChoices(await formData(request,1024,['still1','still2','still3'],clipFields));
   current();
   if(!available)throw new StudioError('Enable local film rendering on this host.',409);
   const job=reels.plan(p,id,choices);

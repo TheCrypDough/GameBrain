@@ -7,9 +7,47 @@ const lab=document.querySelector('[data-reel]');
 window.addEventListener('pageshow',event=>{
   if(!event.persisted&&location.hash==='#film')lab.querySelector('#film')?.scrollIntoView({block:'start'});
 });
+function wireEffects(form){
+  const effects=[...form.querySelectorAll('[data-effect]')];
+  if(!effects.length)return;
+  for(const group of effects){
+    const select=group.querySelector('select');
+    const [at,level]=group.querySelectorAll('input');
+    const audio=group.querySelector('audio'),note=group.querySelector('small');
+    const start=Number(group.dataset.start),end=Number(group.dataset.end);
+    function timing(){
+      if(at.disabled)return;
+      if(!at.validity.valid)note.textContent='Use a whole frame from 0 to '+(end-start-1)+'.';
+      else if(!level.validity.valid)note.textContent='Choose a level from 1 to 100%.';
+      else note.textContent='Starts at F'+(start+at.valueAsNumber)+' in the film · stops by F'+(end-1)+'.';
+    }
+    function receive(){
+      const url=select.selectedOptions[0]?.dataset.src;
+      audio.pause();
+      audio.hidden=group.querySelector('[data-effect-controls]').hidden=at.disabled=level.disabled=!url;
+      if(url)audio.src=url;
+      else audio.removeAttribute('src');
+      audio.load();
+      note.textContent=select.value?'':'Pin the original sound or choose another option.';
+      timing();
+    }
+    select.onchange=receive;
+    at.oninput=level.oninput=timing;
+    receive();
+    window.addEventListener('pageshow',event=>{if(event.persisted)receive()});
+  }
+  const players=[...lab.querySelectorAll('video,audio')];
+  const stop=except=>{for(const item of players)if(item!==except)item.pause()};
+  for(const player of players)player.addEventListener('play',()=>stop(player));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+  window.addEventListener('pagehide',()=>stop());
+  form.addEventListener('submit',()=>stop());
+}
+
 const form=lab.querySelector('[data-print-film]');
 if(form){
-  const controls=[...form.querySelectorAll('select')];
+  const controls=[...form.querySelectorAll('[data-picture] select')];
+  wireEffects(form);
   const {present:showFill,useExample}=continuousTake(form,controls,refresh,lab.querySelector('[data-reel-example]'));
   let audition;
   function stopPreview(){

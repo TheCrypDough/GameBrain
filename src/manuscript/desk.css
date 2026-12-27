@@ -248,6 +248,11 @@
 .ms-device .ms-visually-hidden { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
 .ms-reel-page select,.ms-reel-page select option { white-space:nowrap; overflow:hidden; overflow-wrap:normal; text-overflow:ellipsis }
 .ms-reel-page .ms-assemble h2 { margin:0 0 .75rem }
+.ms-reel-page .ms-assemble [data-print-film]>[data-reel-fx] { max-width:none; margin:1rem 0 }
+.ms-reel-page [data-effect] { min-width:0 }
+.ms-reel-page [data-effect] audio { max-width:100%; width:100%; margin:.5rem 0 }
+.ms-reel-page [data-effect] small { color:var(--source) }
+.ms-reel-page [data-effect] p { margin:.4rem 0; line-height:1.4 }
 .ms-reel-page .ms-assemble [data-print-film]>p { margin-bottom:.25rem }
 .ms-reel-page .ms-assemble [data-print-film]>details { max-width:48rem }
 .ms-reel-page [data-picture] [data-range] { font: .8125rem/1.4 var(--mono); letter-spacing:-.03em }
