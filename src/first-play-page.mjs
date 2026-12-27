@@ -9,7 +9,7 @@ export function invitation(active, film = false, fields = '') {
   const person = active.edition ? 'reader' : active.reader ? 'guest' : film ? 'viewer' : 'player';
   const test = active.edition ? 'Reading' : active.reader ? 'Invitation' : film ? 'Screening' : 'Playtest';
   const local = active && active.origin.startsWith('http:');
-  return `<h2${active.reader ? ' data-reader-status' : ''}>${active.invite ? 'Ready for one ' + person : test + ' in progress'}</h2>
+  return `<h2${active.reader || active.edition ? ' data-reader-status' : ''}>${active.invite ? 'Ready for one ' + person : test + ' in progress'}</h2>
         <p class="cue-change">${film || !active.side ? '' : active.side === 'marker' ? 'Marker · ' : 'Sound · '}<span data-expires="${active.until}" data-id="${active.id}">15 minute link</span></p>
         ${active.invite ? `<label>Private ${test === 'Playtest' ? 'play' : test.toLowerCase()} link<input data-link readonly autocomplete="off" value="${e(active.origin)}/first-${guestChannel(active)}#${active.invite}"></label>
           <button type="button" class="action" data-copy>Copy link</button>
