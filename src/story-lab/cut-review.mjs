@@ -115,7 +115,9 @@ function view(store,p,{take,cut}){
   const {board,version,review,frame}=cut;
   const opening=store.storyMovies.opening(p,take,review,cut);
   const {scene,version:number}=store.storyLab.approved(p,take,review);
-  const selected=store.chapterReels.get(p,board,version).choices[opening.shot-1];
+  const entry=store.chapterReels.get(p,board,version).choices[opening.shot-1];
+  const selected=entry.picture??entry;
+  const effect=entry.effect&&entry.effect.at<=opening.offset?entry.effect:null;
   const media=selected.clip?'Footage · source F'+(selected.from+opening.offset):selected==='card'?'Written card':'Still';
   const {shot,offset,frames}=opening;
   const other=comparisonFrame(frame,frames);
@@ -123,7 +125,8 @@ function view(store,p,{take,cut}){
     'Shot '+shot+' starts at F'+(frame-offset)+'. This cut ends at F'+frame+'.',
     (frame+1)+(frame?' frames':' frame')+' at 24 fps before control. Frames count from zero.'
   ];
-  const audio=media+' · '+(selected.sound?'recorded sound on':'sound off')+' in this shot.';
+  const layer=effect?'pinned sound from F'+(frame-offset+effect.at):'';
+  const audio=media+' · '+(selected.sound?'recorded sound on'+(layer?' and '+layer:''):layer||'sound off')+' in this shot.';
   const quiet=offset===0?'Only the final frame of this opening belongs to this shot.':
     'The last '+(offset+1)+' pictures run from F'+(frame-offset)+' through F'+frame+'.';
   const skip='After Skip the last picture and clue remain. A reminder replaces the spoken line. Options A and B are now available.';
@@ -140,7 +143,7 @@ function view(store,p,{take,cut}){
     'gameplay-designer':'Gameplay Designer, '+timer+' I will test once with the timer on and once with it off. How can I tell a deliberate choice from a timeout?',
     'narrative-continuity-specialist':'Narrative Continuity Specialist, '+skip+' What could the viewer lose by choosing A or B? Turn that into one open question for them.'
   });
-  prompt.parts.listening={first:frame-offset,last:frame,sound:Boolean(selected.sound)};
+  prompt.parts.listening={first:frame-offset,last:frame,sound:Boolean(selected.sound||effect)};
   prompt.parts.timer={seconds:movieWaitSeconds,automatic};
   prompt.parts.timing={frame,frames};
   // Only an explicit choice to substitute the editable lines in Canvas

@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {filmClock,filmMark} from '../director/clock.mjs';
-import {clipPlan} from './reel-clip.mjs';
+import {clipPlan,effectPlan,audioChoices} from './reel-clip.mjs';
 
 const table=(name,origin)=>`
   CREATE TABLE IF NOT EXISTS ${name} (
@@ -32,7 +32,8 @@ function verify(job,file,report){
     !valid(file.size)||file.size>=256*1024*1024||!/^[a-f0-9]{64}$/u.test(file.sha256))changed();
 }
 
-export function createChapterReels(db,write,boards,films,library,images){
+export function createChapterReels(db,write,boards,films,library,images,filmScores){
+  const effects=p=>audioChoices(filmScores(p));
   const tableFor=(p,id)=>films.origin(p,id,1)?.standalone?'short_reel':'chapter_reel';
   const rows=(p,id)=>outputs(tableFor(p,id));
   const history=(p,id)=>db.prepare(rows(p,id)+' ORDER BY r.rowid DESC').all(p,id).map(item);
@@ -47,24 +48,32 @@ export function createChapterReels(db,write,boards,films,library,images){
     const clock=filmClock(source.frames);
     // Only visible content can reach the drawing stage. The source pin,
     // notes, intent, paths, private labels and chapter text stay in Studio.
+    const sounds=choices.some(k=>k?.effect)?effects(p):[];
     const shots=board.shots.map((s,i)=>{
       const {start,end}=clock[i];
-      if(choices[i]==='card')return {start,end,title:s.title,picture:s.picture};
-      if(choices[i]&&typeof choices[i]==='object'){
-        const clip=clipPlan(choices[i],p,library);
+      const effect=effectPlan(choices[i],end-start,sounds);
+      const choice=effect?choices[i].picture:choices[i];
+      const cut={start,end,...(effect&&{effect})};
+      if(choice==='card')return {...cut,title:s.title,picture:s.picture};
+      if(choice&&typeof choice==='object'){
+        const clip=clipPlan(choice,p,library);
         const camera=db.prepare('SELECT frames FROM chapter_camera WHERE version_id=?').get(clip.id);
         if(camera&&(clip.sound||clip.from+end-start>camera.frames))
           throw new StudioError('This game camera shot is silent. Keep the cut within its filmed range.');
-        return {start,end,clip};
+        return {...cut,clip};
       }
-      const still=pinned.find(image=>image.id===choices[i]);
+      const still=pinned.find(image=>image.id===choice);
       if(!still)changed();
-      return {start,end,image:{id:still.id,sha256:still.sha256}};
+      return {...cut,image:{id:still.id,sha256:still.sha256}};
     });
     const plan={version:1,format:board.format,fps:24,frames:clock.at(-1).end,shots};
     const stamp=createHash('sha256').update(JSON.stringify([id,source.standalone?'standalone':source.decision,plan])).digest('hex');
-    return {stamp,plan,choices:shots.map(({clip,image})=>clip?
-      {clip:clip.id,from:clip.from,sound:clip.sound}:image?.id??'card')};
+    return {stamp,plan,choices:shots.map(({clip,image,effect})=>{
+      const picture=clip?{clip:clip.id,from:clip.from,sound:clip.sound}:image?.id??'card';
+      if(!effect)return picture;
+      const {id,at,level}=effect;
+      return {picture,effect:{id,at,level}};
+    })};
   }
   function save(p,id,job,file,report){
     return write(()=>{
@@ -73,7 +82,8 @@ export function createChapterReels(db,write,boards,films,library,images){
       verify(confirmed,file,report);
       const old=find(p,id,confirmed.stamp);
       if(old)return old;
-      const pin=library.saveChapterReel(p,boards.get(p,id,1).title,file,confirmed.plan.shots.some(s=>s.clip?.sound));
+      const pin=library.saveChapterReel(p,boards.get(p,id,1).title,file,confirmed.plan.shots.some(s=>s.clip?.sound),
+        confirmed.plan.shots.some(s=>s.effect));
       db.prepare(`INSERT INTO ${tableFor(p,id)} VALUES (?,?,?,?,?,NULL)`).run(
         pin.versionId,id,confirmed.stamp,JSON.stringify(confirmed.choices),JSON.stringify(report));
       return get(p,id,pin.versionId);
@@ -94,7 +104,9 @@ export function createChapterReels(db,write,boards,films,library,images){
     const {frames,format}=job.plan;
     const mark=filmMark(origin.frames,frame);
     if(!mark||frame>=frames)changed();
-    return {...mark,frames,format,...(job.plan.shots.some(s=>s.start<=frame&&s.clip?.sound)?{sound:true}:{}),
+    const effects=job.plan.shots.some(s=>s.effect&&s.start+s.effect.at<=frame);
+    return {...mark,frames,format,...(effects&&{effects:true}),
+      ...(effects||job.plan.shots.some(s=>s.start<=frame&&s.clip?.sound)?{sound:true}:{}),
       asset:{id:version,size:film.size,sha256:film.sha256},assetId:film.assetId};
   }
   function place(p,id,versionId){
@@ -108,5 +120,5 @@ export function createChapterReels(db,write,boards,films,library,images){
       return version;
     });
   }
-  return {plan,history,get,find,save,place,opening};
+  return {plan,history,get,find,save,place,opening,effects};
 }

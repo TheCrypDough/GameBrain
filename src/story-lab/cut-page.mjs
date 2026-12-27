@@ -89,15 +89,15 @@ export function cutPage({root,projectId,take,cut,opening,trial,available,saved,h
     </header>
     <div class="ms-screening">
       <div>
-        ${timings.map(({shot,frame:f,offset,sound},i)=>`<div data-timing-label="${f}"${i?' hidden':''}>
+        ${timings.map(({shot,frame:f,offset,sound,effects},i)=>`<div data-timing-label="${f}"${i?' hidden':''}>
           <h2>${i?'Trial · ':''}Shot ${shot} · F${f} · +${offset}</h2>
-          <p>Keep ${f+1} ${f?'frames':'frame'} · ${seconds(f+1)} before the choice${sound?' · Clip sound':''}</p>
+          <p>Keep ${f+1} ${f?'frames':'frame'} · ${seconds(f+1)} before the choice${effects?' · Pinned sound':sound?' · Clip sound':''}</p>
         </div>`).join('')}
         <video controls muted playsinline preload="auto" aria-label="Chapter opening"
           src="/studio/library/assets/${assetId}/versions/${asset.id}/preview"></video>
         <div class="ms-line ms-transport">
           <button type="button" class="quiet" data-see-opening hidden>Watch opening</button>
-          ${opening.sound||trial.sound?'<button type="button" class="quiet" data-opening-sound aria-label="Clip sound" aria-pressed="false" hidden>Sound off</button>':''}
+          ${opening.sound||trial.sound?`<button type="button" class="quiet" data-opening-sound aria-label="${opening.effects||trial.effects?'Film sound':'Clip sound'}" aria-pressed="false" hidden>Sound off</button>`:''}
           <span role="status" data-last-picture></span>
         </div>
         <div data-timings role="group" aria-label="Compare when the player takes over" hidden>

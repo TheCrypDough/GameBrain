@@ -37,10 +37,10 @@ function range(clip,file,count){
   return `setpts=PTS-STARTPTS,fps=${fps}:start_time=0,trim=start_frame=${clip.from}:end_frame=${end},`;
 }
 
-function sound(i,clip,file,count){
+function sound(i,clip,file,count,output){
   const length=count*samples;
   if(!clip?.sound)return `anullsrc=r=${rate}:cl=mono,atrim=end_sample=${length},`+
-    `aformat=sample_fmts=fltp:channel_layouts=mono,asetpts=N/SR/TB[a${i}]`;
+    `aformat=sample_fmts=fltp:channel_layouts=mono,asetpts=N/SR/TB[${output}]`;
   const offset=Math.round(((file.audio.startSeconds??file.video.startSeconds??0)-(file.video.startSeconds??0))*rate);
   const from=clip.from*samples-offset;
   if(!Number.isSafeInteger(from)||from+length<=0||
@@ -49,7 +49,41 @@ function sound(i,clip,file,count){
   const silence=from<0?`adelay=${-from}S:all=1,`:'';
   return `[${i}:a:0]aresample=${rate},aformat=sample_fmts=fltp:channel_layouts=mono,`+
     `atrim=start_sample=${Math.max(0,from)}:end_sample=${from+length},asetpts=N/SR/TB,${silence}`+
-    `apad=whole_len=${length},atrim=end_sample=${length},asetpts=N/SR/TB[a${i}]`;
+    `apad=whole_len=${length},atrim=end_sample=${length},asetpts=N/SR/TB[${output}]`;
+}
+
+// Place the selected file's first sample at the requested local frame.
+// Normalize both tracks to the same clock, then stop at the next cut.
+async function effects(shots,options,args,graph){
+  const {work,check,probe,libraryFiles}=options;
+  const inputs=new Map();
+  let next=shots.length;
+  for(const [i,{effect,clip,start,end}] of shots.entries()){
+    if(!effect)continue;
+    check();
+    const {id,at,level,container}=effect;
+    if(!['wav','mp3'].includes(container)||!(effect.size>0&&effect.size<=32*1024*1024)||
+      !Number.isInteger(at)||at<0||at>=end-start||!Number.isInteger(level)||level<1||level>100)
+      throw new StudioError('Check the sound, starting frame and level in shot '+(i+1)+'.');
+    let path=inputs.get(id);
+    if(!path){
+      path=join(work,'cue-'+i+'.media');
+      await copyMovie(libraryFiles,effect,path,check);
+      const meta=await inspectMedia(path,{executable:probe,formatWhitelist:container});
+      if(meta.container!==container||!meta.streams.some(s=>s.type==='audio'&&s.sampleRate>0))
+        throw new StudioError('Check the pinned sound file in shot '+(i+1)+'.',409);
+      inputs.set(id,path);
+    }
+    const length=(end-start)*samples,delay=at*samples;
+    args.push('-protocol_whitelist','file','-format_whitelist',container,'-f',container,'-threads','1','-t',
+      String((length-delay)/rate),'-i',path);
+    graph.push(`[${next++}:a:0]aresample=${rate},aformat=sample_fmts=fltp:channel_layouts=mono,`+
+      `atrim=end_sample=${length-delay},asetpts=N/SR/TB,volume=${level/100},adelay=${delay}S:all=1,`+
+      `apad=whole_len=${length},atrim=end_sample=${length},asetpts=N/SR/TB[cue${i}]`);
+    // Half of each when both are enabled. The other track is an exact
+    // silent window when there is no production sound to mix.
+    graph.push(`[bed${i}][cue${i}]amix=inputs=2:duration=first:normalize=${clip?.sound?1:0},asetpts=N/SR/TB[a${i}]`);
+  }
 }
 
 async function run(executable,args,timeout,progress,check){
@@ -94,8 +128,9 @@ export async function encodeClips(options){
     const fit=`scale=w='max(2,min(${width},trunc(${height}*dar/2)*2))':h='max(2,min(${height},trunc(${width}/dar/2)*2))'`;
     graph.push(`[${i}:v:0]${trim}settb=1/${fps},setpts=N,${fit},setsar=1,`+
       `pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p[v${i}]`);
-    graph.push(sound(i,clip,file,count));
+    graph.push(sound(i,clip,file,count,(shots[i].effect?'bed':'a')+i));
   }
+  await effects(shots,options,args,graph);
   // Separate concatenation prevents audio padding from creating an extra
   // picture at a cut. The verifier insists on the precise frame count.
   graph.push('[v0][v1][v2]concat=n=3:v=1:a=0,settb=1/24,setpts=N[outv]',

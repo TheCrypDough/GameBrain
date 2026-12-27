@@ -131,7 +131,7 @@ export async function printReel({job,check,save,studio,libraryFiles,p},{progress
       }
     }
     const options={work,executable,probe,frames,fps,width,height,timeout:budget};
-    const output=shots.some(s=>s.clip)?
+    const output=shots.some(s=>s.clip||s.effect)?
       await encodeClips({...options,shots,pictures,progress,libraryFiles,check}):
       await encode({...options,pcm:new Int16Array(frames*48000/fps),stream:stream()});
     check();

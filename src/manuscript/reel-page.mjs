@@ -3,9 +3,11 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
   const {assetId,versionId,pinned,placed,report}=selected;
   const file=`/studio/library/assets/${assetId}/versions/${versionId}`;
   const short=timing.some(s=>s.endMs-s.startMs<100);
-  const count=selected.choices.filter(k=>typeof k==='string'&&k!=='card').length;
-  const clips=selected.choices.filter(k=>k.clip).length;
-  const sound=selected.choices.some(k=>k.sound);
+  const pictures=selected.choices.map(k=>k.picture??k);
+  const count=pictures.filter(k=>typeof k==='string'&&k!=='card').length;
+  const clips=pictures.filter(k=>k.clip).length;
+  const sound=pictures.some(k=>k.sound),cues=selected.choices.filter(k=>k.effect).length;
+  const tracks=[...(sound?['Clip sound']:[]),...(cues?[cues+(cues===1?' sound cue':' sound cues')]:[])];
   return `<section id="film" data-film-output>
     <p class="ms-kicker">Rehearsal ${history.length-history.indexOf(selected)} · Private</p>
     <video controls playsinline preload="metadata" aria-label="Private film rehearsal" src="${file}/preview"></video>
@@ -14,7 +16,7 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
     </div>
     ${board.shots.map((s,i)=>`<p hidden data-quote="${timing[i].start}" dir="auto">${e(s.picture)}</p>`).join('')}
     <p>${report.frames} frames · 24 fps · ${count} ${count===1?'still':'stills'}
-      ${clips?' · '+clips+(clips===1?' clip':' clips'):''} · ${sound?'Clip sound':'Silent'}</p>
+      ${clips?' · '+clips+(clips===1?' clip':' clips'):''} · ${tracks.join(' · ')||'Silent'}</p>
     <div class="ms-line"><a href="${file}/download">Download MP4</a>
       ${source.standalone?'':`<a href="${root}/manuscript/${source.revision}/compare?board=${board.id}&amp;print=${versionId}">Compare this rehearsal</a>`}
       <a href="/studio/library/assets/${assetId}#version-${versionId}">${pinned?'Library version':'Pin again'}</a>
@@ -31,8 +33,7 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
       </form>`}
     ${history.length>1?`<details><summary>All rehearsals · ${history.length}</summary>
       ${history.map((row,i)=>`<div><a href="${base}?print=${row.versionId}#film"${row===selected?' aria-current="page"':''}>
-        Rehearsal ${history.length-i} · ${row.choices.map(k=>k==='card'?'Card':k.clip?
-          'Clip F'+k.from+(k.sound?' + sound':''):'Still').join(' / ')}</a></div>`).join('')}
+        Rehearsal ${history.length-i} · ${row.choices.map(historyItem).join(' / ')}</a></div>`).join('')}
     </details>`:''}
   </section>`;
 }
@@ -149,6 +150,53 @@ function device({board,base,root,intake},e){
   </details>`;
 }
 
+function effectControls({effects=[],board,timing,selected},e){
+  const cues=selected?.choices.map(c=>c.effect)??[];
+  if(!effects.length&&!cues.some(Boolean))return `<details data-reel-fx>
+    <summary>Add sound at a frame</summary>
+    <p>Pin a WAV or MP3 up to 32 MiB in the <a href="/studio/library" target="_blank" rel="noopener">Library ↗</a> to this project. Then reload to choose the shot and start frame.</p>
+  </details>`;
+  return `<details data-reel-fx${cues.some(Boolean)?' open':''}>
+    <summary>Add sound at a frame</summary>
+    <p>Use one pinned sound per shot. Frame 0 means the first frame of that shot. The file plays from its beginning and stops at the next cut.</p>
+    <p>If you also keep the clip sound, the mix uses half of each track after your level change. Preview the source here and hear the mix in the movie.</p>
+    <div class="ms-reel-shots">
+      ${board.shots.map(({title,notes},i)=>{
+        const n=i+1,choice=cues[i],{start,end}=timing[i];
+        const missing=choice&&!effects.some(s=>s.version_id===choice.id);
+        const off=!choice||missing;
+        return `<fieldset data-effect data-start="${start}" data-end="${end}"><legend>0${n} · F${start}–${end-1}</legend>
+          <strong dir="auto">${e(title)}</strong>
+          ${notes?`<p dir="auto">${e(notes)}</p>`:''}
+          <label>Sound for shot ${n}
+            <select name="cue${n}" required data-lock>
+              ${missing?'<option value="" selected disabled>Sound no longer pinned</option>':''}
+              <option value="none">No added sound</option>
+              ${effects.map(s=>`<option value="${s.version_id}" data-src="/studio/library/assets/${s.asset_id}/versions/${s.version_id}/preview"${s.version_id===choice?.id?' selected':''}>${e(s.title)} · ${e(s.label)}</option>`).join('')}
+            </select>
+          </label>
+          <div data-effect-controls${off?' hidden':''}>
+            <audio controls hidden preload="none" aria-label="Original sound for shot ${n}"></audio>
+            <label>Frame in shot ${n}
+              <input name="at${n}" type="number" step="1" min="0" max="${end-start-1}" value="${choice?.at??0}" inputmode="numeric" required data-lock${off?' disabled':''}>
+            </label>
+            <label>Level (%)
+              <input name="level${n}" type="number" step="1" min="1" max="100" value="${choice?.level??100}" inputmode="numeric" required data-lock${off?' disabled':''}>
+            </label>
+          </div>
+          <small role="status">${missing?'Pin the original sound or choose another option.':''}</small>
+        </fieldset>`;
+      }).join('')}
+    </div>
+  </details>`;
+}
+
+function historyItem(choice){
+  const k=choice.picture??choice;
+  const media=k==='card'?'Card':k.clip?'Clip F'+k.from+(k.sound?' + sound':''):'Still';
+  return choice.effect?media+' + cue at +'+choice.effect.at+' ('+choice.effect.level+'%)':media;
+}
+
 function pictures(view,e){
   const {images,videos,root,base,timing,board,selected,available,source}=view;
   if(source.changed)return '<p>The chapter approval changed. Open the latest approved passage to make another film.</p>';
@@ -179,7 +227,7 @@ function pictures(view,e){
     </details>
     <div class="ms-reel-shots">
       ${board.shots.map((s,i)=>{
-        const t=timing[i],choice=selected?.choices[i];
+        const t=timing[i],entry=selected?.choices[i],choice=entry?.picture??entry;
         const missing=choice&&choice!=='card'&&(choice.clip?!videos.some(v=>v.id===choice.clip):!images.some(x=>x.id===choice));
         return `<fieldset data-picture><legend>0${i+1} · F${t.start}–${t.end-1}</legend>
           <label><strong dir="auto">${e(s.title)}</strong>
@@ -201,6 +249,7 @@ function pictures(view,e){
         </fieldset>`;
       }).join('')}
     </div>
+    ${effectControls(view,e)}
     <p>Save a movie in the private Library. The same shots, frames and sound choices reopen your saved rehearsal.</p>
     <button id="save-rehearsal" class="action" type="submit">Make rehearsal MP4</button>
     <div data-film-progress hidden><progress aria-label="Frames rendered" value="0" max="${timing.at(-1).end}"></progress>
