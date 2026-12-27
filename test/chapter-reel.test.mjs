@@ -1049,6 +1049,40 @@ test('a playable cut binds a zero-based placement, a pinned movie and the curren
   assert.throws(()=>open(cut,again.reviews[0].id),status(409));
 });
 
+test('a playable cut keeps a Canvas discussion on a pinned cue and rechecks both sources at posting',async t=>{
+  const ctx=await host(t);
+  const {store,reels,id,base,p,q,send}=ctx;
+  const take=approved(ctx),author=take.reviews[0].id;
+  const foley=store.library.save(null,{title:hidden,label:'Take',rights:'Test'},
+    {id:uuid(),kind:'audio',preview:'audio/wav',filename:'private-foley.wav',sha256:'d'.repeat(64),size:4500});
+  const cue=foley.versionId;
+  for(const project of [q,p])store.library.pin(project,foley.assetId,cue);
+  const still=photo(store,p),clip=clipSource(store,p);
+  const withCue=picture=>({picture,effect:{id:cue,at:7,level:82}});
+  const choices=[withCue('card'),withCue(still),withCue(part(clip,25,true))];
+  const plan=reels.plan(p,id,choices);
+  const {versionId:version}=reels.save(p,id,plan,video(),receipt(plan));
+  const subject='cut.'+[take.id,id,version,author,127].join('.');
+  const view=studioWorkReview(store,p,subject);
+  assert.match(view.question,/source F32/);
+  assert.match(view.question,/recorded sound on and pinned sound from F127/);
+  assert.doesNotMatch(studioWorkReview(store,p,subject.replace(/127$/,'126')).question,/pinned sound/);
+  for(const secret of [hidden,cue,clip,still,'private-foley','Turn the lock'])assert.ok(!view.question.includes(secret));
+  const post=()=>store.postBrief(p,{id:uuid(),brief:'Can we tell the sounds apart?'},undefined,undefined,{studioWork:subject});
+  const first=post();
+  const thread=base+view.link+'&discussion=brief.'+first;
+  assert.match(await (await send(thread)).text(),/Can we tell the sounds apart/);
+  assert.equal((await send(thread.replace('frame=127','frame=126'))).status,404);
+  for(const key of [cue,still,clip,version]){
+    const {id:assetId}=store.library.projectAssets(p).find(item=>item.version_id===key);
+    store.library.unpin(p,key);
+    assert.throws(post,status(404));
+    assert.throws(()=>studioWorkReview(store,p,subject),status(409));
+    store.library.pin(p,assetId,key);
+  }
+  assert.ok(post());
+});
+
 function handoff(ctx){
   const {store,p,reels,id}=ctx;
   const take=approved(ctx),author=take.reviews[0].id;
