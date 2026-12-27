@@ -6,6 +6,8 @@ const canvas = monitor.querySelector('canvas');
 const picture = canvas.getContext('2d', { alpha: false });
 const video = monitor.querySelector('video');
 const seek = monitor.querySelector('[data-seek]');
+const slate = monitor.querySelector('[data-stand-in]');
+const follow = monitor.querySelector('[data-follow-shot]');
 const original = monitor.querySelector('[data-original]');
 const edit = monitor.querySelector('[data-edit]');
 const pause = monitor.querySelector('[data-pause]');
@@ -98,6 +100,8 @@ function read(mode, only) {
   for (const [i, row] of rows.entries()) {
     if (only !== undefined && only !== i) continue;
     const shot = { index: i, number: i + 1, offset };
+    if (follow) shot.picture = draft ? value(settings.elements['picture' + i]) :
+      row.querySelector('[data-saved-direction]').textContent;
     const take = row.querySelector('[data-take]');
     if (take && value(take)) {
       const selected = [...take.options].find(option => option.value === value(take));
@@ -256,6 +260,8 @@ function present(at, play) {
   const clip = shot.start !== undefined;
   canvas.hidden = clip;
   video.hidden = !clip;
+  if (slate) slate.hidden = clip;
+  if (follow) follow.textContent = shot.picture;
   monitor.querySelector('[data-scene]').textContent = label + ' · Shot ' + shot.number;
   status.textContent = running ? 'Preparing shot ' + shot.number + '…' : label + ' paused.';
   if (clip) playVideo(shot, local, running, generation);
@@ -268,7 +274,8 @@ function load(mode, play = false, index, solo = false) {
   try {
     sequence = read(mode, solo ? index : undefined);
     if (draft) {
-      const tall = settings.elements.format.value === 'portrait';
+      const format = settings.elements.format;
+      const tall = (follow && mode === 'original' ? initial(format) : format.value) === 'portrait';
       canvas.parentElement.classList.toggle('tall', tall);
       canvas.width = tall ? 720 : 1280;
       canvas.height = tall ? 1280 : 720;

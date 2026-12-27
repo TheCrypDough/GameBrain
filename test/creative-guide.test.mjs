@@ -2961,6 +2961,145 @@ test('one invited specialist advises the six leads and the creator keeps control
   };
 });
 
+test('a creator can try both film shots from the first meeting without choosing a release', async t=>{
+  const packets=[];
+  const {store,runner,worker,post,send,origin,screen}=await crewStudio(t,{
+    packets,fixture:openingFixture(packets),delegate:true,storyMeeting:true
+  });
+  const hidden='Offscreen in chapter nine.';
+  const chapter=await post('/studio/projects/new/manuscript',{id:randomUUID(),work:'A Borrowed Hour',title:'Nine',body:hidden});
+  const p=chapter.split('/')[3], pitch='If Mara turns the clock, a school boat vanishes.';
+  const room=await post(chapter+'/pitch',{requestId:randomUUID(),formats:'all',brief:pitch});
+  const idea=()=>store.studioIdea(p);
+  await post(room,{intent:'team',requestId:idea().intro_id,mode:'mission',scopeId:'',emphasis:'Only her father remembers.'});
+  const id=idea().intro_mission,mission=()=>store.missions.details(p,id);
+  const cut=room+'/cut/'+id+'/0',reverse=room+'/cut/'+id+'/1';
+  assert.equal((await send(cut)).status,409);
+  await post(room,{intent:'approve',missionId:id,reviewed:mission().reviewKey});
+  for(let i=0;i<14&&!mission().complete;i++){
+    await worker.tick();
+    await runner.stop();
+  }
+  assert.equal(mission().complete,true,JSON.stringify(mission().tasks.map(t=>[t.run_state,t.last_error])));
+  const page=await (await send(room)).text();
+  assert.ok(page.includes('href="'+cut+'"')&&page.includes('href="'+reverse+'"'));
+  const res=await send(cut);
+  assert.equal(res.status,200);
+  const text=await res.text();
+  assert.ok(text.includes('Hold on the crown.')&&text.includes('Show both boats together.'));
+  assert.ok(text.includes('Use the last chime.'));
+  for(const value of [hidden,pitch,'Only her father remembers.','Night mail'])assert.ok(!text.includes(value));
+  assert.notEqual((await fetch(origin+cut,{redirect:'manual'})).status,200);
+  const other=await post('/studio/idea/explore',{requestId:randomUUID(),brief:'A second idea.'});
+  assert.equal((await send(other+'/cut/'+id+'/0')).status,404);
+  assert.equal((await send(room+'/cut/'+randomUUID()+'/1')).status,404);
+  assert.equal((await send(room+'/cut/'+id+'/2')).status,404);
+  assert.equal((await send(cut+'?view=film')).status,400);
+  assert.equal((await send(cut,{briefId:randomUUID()})).status,409);
+  assert.deepEqual(store.storyboards.list(p),[]);
+  assert.equal(idea().direction,null);
+  assert.equal(packets.length,7);
+  await t.test('read both orders, revise the timing and reopen the saved cut on a phone',{skip:!screen},async()=>{
+    const errors=[];
+    await screen.setViewportSize({width:320,height:780});
+    await screen.goto(origin+room);
+    const trial=screen.locator('.paper-opening');
+    await screen.getByRole('button',{name:'Try both openings'}).tap();
+    const film=trial.locator('[data-try-film]');
+    for(const i of [0,1]){
+      await trial.locator('[data-opening="'+i+'"]').tap();
+      await trial.locator('[data-beat=film]').tap();
+      assert.equal(await film.getAttribute('href'),i?reverse:cut);
+    }
+    const tabPromise=screen.waitForEvent('popup');
+    await film.tap();
+    const tab=await tabPromise;
+    tab.setDefaultTimeout(10000);
+    tab.on('pageerror',e=>errors.push(e.message));
+    const el=selector=>tab.locator(selector);
+    const shown=()=>el('[data-follow-shot]').textContent();
+    await el('[data-edit]:enabled').waitFor();
+    assert.equal(tab.url(),origin+reverse);
+    assert.equal(await tab.evaluate(()=>window.opener===null),true);
+    assert.equal(await shown(),'Show both boats together.');
+    assert.ok(await el('[data-stand-in]').isVisible());
+    await tab.getByRole('button',{name:'Open Studio guide'}).tap();
+    assert.match(await el('dialog.gb-tutor').innerText(),/Start with the first cut/);
+    await tab.keyboard.press('Escape');
+    const body=async()=>tab.evaluate(()=>Object.fromEntries(new FormData(document.querySelector('#stage-settings'))));
+    const first=await body();
+    assert.equal(first.picture1,'Hold on the crown.');
+    assert.equal(first.sound0,'silence');
+    assert.equal(first.sound1,'silence');
+    for(const width of [320,375,1160]){
+      await tab.setViewportSize({width,height:780});
+      assert.ok(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await tab.waitForFunction(()=>{
+        const b=document.querySelector('.gb-coach').getBoundingClientRect();
+        return [...document.querySelectorAll('.stage-controls button,.stage-monitor [data-next] button')].every(node=>{
+          const r=node.getBoundingClientRect();
+          return r.left>=b.right||b.left>=r.right||r.top>=b.bottom||b.top>=r.bottom;
+        });
+      });
+    }
+    await tab.setViewportSize({width:320,height:780});
+    await el('[data-jump="1"]').tap();
+    assert.equal(await shown(),first.picture1);
+    await el('[name=format]').selectOption('portrait');
+    await el('[name=seconds0]').selectOption('5');
+    await el('[name=sound0]').selectOption('clock');
+    const shot='A hand covers the glass. <img src=x>';
+    await el('[name=picture0]').fill(shot);
+    await el('[data-edit]').tap();
+    await el('[data-pause]').tap();
+    assert.equal(await shown(),shot);
+    assert.equal(await el('.stage-screen canvas').getAttribute('width'),'720');
+    assert.equal(await el('[data-follow-shot] img').count(),0);
+    assert.equal(await el('[data-seek]').getAttribute('max'),'8');
+    await el('[data-original]').tap();
+    await el('[data-pause]').tap();
+    assert.equal(await shown(),first.picture0);
+    assert.equal(await el('.stage-screen canvas').getAttribute('width'),'1280');
+    assert.equal(await el('[data-seek]').getAttribute('max'),'6');
+    const revised=await body();
+    assert.equal(revised.picture0,shot);
+    assert.deepEqual(store.storyboards.list(p),[]);
+    await el('[data-next] button[form=stage-settings]').tap();
+    await tab.waitForURL('**/content/storyboards/*/1/rehearse');
+    await el('[data-edit]:enabled').waitFor();
+    assert.equal(await shown(),shot);
+    assert.equal(await el('.stage-screen canvas').getAttribute('width'),'720');
+    const path=new URL(tab.url()).pathname;
+    assert.equal(await post(reverse,revised),path);
+    assert.equal((await send(reverse,first)).status,409);
+    const [board]=store.storyboards.list(p);
+    assert.equal(board.sourceBriefId,idea().brief_id);
+    assert.equal(board.shots[0].picture,shot);
+    assert.equal(board.shots[0].standIn.seconds,5);
+    assert.equal(board.shots[0].standIn.sound,'clock');
+    assert.equal(board.shots[1].picture,first.picture1);
+    assert.equal(store.storyboards.list(p).length,1);
+    for(const value of [hidden,pitch,'Only her father remembers.','Use the last chime.'])assert.ok(!JSON.stringify(board).includes(value));
+    await tab.goto(origin+cut);
+    await el('[data-edit]:enabled').waitFor();
+    assert.equal(await shown(),first.picture1);
+    assert.equal((await body()).picture1,first.picture0);
+    assert.equal(store.manuscript.list(p).length,1);
+    assert.equal(store.storyLab.list(p).length,0);
+    assert.equal(idea().direction,null);
+    assert.equal(packets.length,7);
+    assert.deepEqual(errors,[]);
+    await tab.close();
+  });
+  const count=store.storyboards.list(p).length;
+  store.missions.saveScope(p,{workspace:await realpath('.'),mode:'mission',agentIds:[specialistConsultant.id],actions:['plan']});
+  assert.equal(mission().stale,true);
+  assert.doesNotMatch(await (await send(room)).text(),/data-try-film/);
+  assert.equal((await send(cut)).status,409);
+  assert.equal((await send(reverse,{briefId:idea().brief_id})).status,409);
+  assert.equal(store.storyboards.list(p).length,count);
+});
+
 test('a book, film and game keep one private opening discussion', {timeout:600_000}, async t => {
   const model = process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
   const packets = [];

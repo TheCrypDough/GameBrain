@@ -268,6 +268,7 @@ import { readControlReference } from './control-reference.mjs';
 import { readTimingReference } from './engine-timing-reference.mjs';
 import { issueSources, readIssue, searchIssues } from './engine-issues.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
+import { openingCut } from './production/openings.mjs';
 import { isFerryBrief, firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaDestinations, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
 import { firstDiscussionCopy } from './production/discussion.mjs';
@@ -437,7 +438,7 @@ const studioId = new RegExp(`^${uuid}$`);
 const liveCanvasRoute = new RegExp(`^/studio/projects/(${uuid})/canvas(?:/(feed|restart|working))?$`);
 const gameScreeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/scene-discussion$`);
 const prototypeRoute = new RegExp(`^/studio/projects/(${uuid})/prototype/(${uuid})$`);
-const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea(/rehearse)?$`);
+const ideaRoomRoute = new RegExp(`^/studio/projects/(${uuid})/idea(/rehearse|/cut/(${uuid})/([01]))?$`);
 const firstDiscussionRoute = new RegExp(`^/studio/projects/(${uuid})/idea/discussion/(${uuid})$`);
 const teamDiscussionRoute = new RegExp(`^/studio/projects/(${uuid})/team-discussion$`);
 const providersRoute = new RegExp(`^/studio/projects/(${uuid})/providers(?:/(refresh|limits|review|save))?$`);
@@ -2649,6 +2650,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const room = path.match(ideaRoomRoute);
         if (room) {
           const projectId = room[1];
+          if (room[3] && url.search) throw new StudioError('Open the two shots from your first discussion.');
           const fields = method === 'POST' && await formData(request);
           const checkSession = () => {
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to continue.', 401);
@@ -2661,8 +2663,16 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back = view ? path + '?view=' + view : path;
           const manual = idea.direction === 'film' || (idea.direction === 'game' && Boolean(webBuilds));
           if (room[2]) {
-            if (!manual || project.media !== idea.direction) throw new StudioError('Choose a game or standalone film first.', 404);
-            const film = idea.direction === 'film';
+            let cut;
+            if (room[3]) {
+              if (idea.intro_mission !== room[3]) throw new StudioError('First discussion not found.',404);
+              const meeting = store.missions.details(projectId,idea.intro_mission);
+              const proposal = meeting.tasks.at(-1)?.lead_proposal;
+              cut = openingCut(idea,meeting,proposal && JSON.parse(proposal),Number(room[4]));
+              if (!cut) throw new StudioError('Reopen the completed first discussion to try these shots.',409);
+            }
+            if (!cut && (!manual || project.media !== idea.direction)) throw new StudioError('Choose a game or standalone film first.', 404);
+            const film = Boolean(cut) || idea.direction === 'film';
             const base = `/studio/projects/${projectId}`;
             const home = ideaPath(base, idea);
             const ferry = !film && (url.searchParams.get('example') === 'tide' || isFerryBrief(idea.body));
@@ -2672,8 +2682,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             if (method === 'GET') {
               response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
                 (film ? "; script-src 'self'; media-src 'self'; connect-src 'self'" : "; script-src 'self'; frame-src 'self'"));
-              return page(response, film ? rehearsalPage(project, firstSequence(project.title), {
-                starter: { home, path: ideaPath(base, idea, '/rehearse'), idea }, renders: []
+              return page(response, film ? rehearsalPage(project, cut?.board ?? firstSequence(project.title), {
+                starter: { home, path: cut ? path : ideaPath(base, idea, '/rehearse'), idea, cue: cut?.cue }, renders: []
               }) : storyEditorPage(project, null, null, null, story, { starter: idea, ferry, decisions }));
             }
             if (!fields) throw new StudioError('Method not allowed.', 405);

@@ -5225,7 +5225,7 @@ export function rehearsalPage(project, board, { crew = '', team, renders, latest
   const path = starter?.path ?? saved + '/rehearse';
   const missing = board.shots.flatMap((shot, i) => shot.video ? [] : [{ ...shot, index: i }]);
   const title = starter ? `<div class="stage-heading"><a class="back" href="${starter.home}">← ${e(project.title)} · Your idea</a>
-    <h1>Try a two-shot cut</h1></div>` : `<div class="stage-heading"><a class="back" href="${saved}">← ${e(board.title)} · v${board.version}</a>
+    <h1>${starter.cue ? 'Cut the opening' : 'Try a two-shot cut'}</h1></div>` : `<div class="stage-heading"><a class="back" href="${saved}">← ${e(board.title)} · v${board.version}</a>
     <h1>Rehearse the timing</h1></div>`;
   if (!board.shots.length) return layout(board.title, title + `<a href="${storyboardPath(project.id, board.id)}">Add a shot to rehearse.</a>`, 'studio');
   const complete = !missing.length;
@@ -5234,7 +5234,7 @@ export function rehearsalPage(project, board, { crew = '', team, renders, latest
   const hasTiming = !starter && missing.some(shot => shot.standIn);
   const compareTeam = hasTiming && team;
   const differences = [];
-  const baseline = starter ? 'Play example' : complete || hasTiming ? 'Saved v' + board.version :
+  const baseline = starter?.cue ? 'Play first cut' : starter ? 'Play example' : complete || hasTiming ? 'Saved v' + board.version :
     team ? 'Team timing' : 'Original timing';
   const permitted = configured && canRenderCut(scope);
   const tall = board.format === 'portrait';
@@ -5254,7 +5254,7 @@ export function rehearsalPage(project, board, { crew = '', team, renders, latest
       }
     }
     return `<fieldset data-shot="${index}"><legend>Shot ${index + 1}${starter ? '' : ' · ' + e(title)}</legend>
-      ${starter ? '' : `<p>${e(picture)}</p>${notes ? `<p class="muted">${e(notes)}</p>` : ''}`}
+      ${starter ? '' : `<p data-saved-direction>${e(picture)}</p>${notes ? `<p class="muted">${e(notes)}</p>` : ''}`}
       ${rehearsalFootage(index, video, footage)}
       ${video ? '' : `<div class="stage-fields">${Object.entries(stageOptions).map(([field, values]) =>
         `<label>${labels[field]}<select name="${field}${index}" data-field="${field}"${compareTeam ?
@@ -5273,6 +5273,7 @@ export function rehearsalPage(project, board, { crew = '', team, renders, latest
   return layout('Rehearse the timing', `${title}
     <div class="stage-layout"><section class="stage-monitor">
       <div class="stage-screen ${tall ? 'tall' : 'wide'}">
+        ${starter?.cue || board.rehearsal ? '<span class="stage-slate" data-stand-in>Stand-in</span>' : ''}
         <video hidden playsinline preload="metadata" aria-label="Selected Library footage"></video>
         <canvas width="${tall ? 720 : 1280}" height="${tall ? 1280 : 720}" aria-label="Animated stand-ins for the empty shots"></canvas>
       </div>
@@ -5285,7 +5286,9 @@ export function rehearsalPage(project, board, { crew = '', team, renders, latest
           <span class="muted">(${experiment.delta / 1000} s ${experiment.edge === 'start' ? 'later' : 'sooner'})</span></p>
         <div class="row"><button class="quiet" type="button" data-compare>Play team trim</button>
           <button class="quiet" type="button" data-apply>Try in my edit</button></div></div>` : ''}
-      <div class="stage-note"><p data-change hidden></p>${starter ?
+      <div class="stage-note"><p data-change hidden></p>
+        ${starter?.cue || board.rehearsal ? `<p class="stage-direction" data-follow-shot dir="auto">${e(board.shots[0].picture)}</p>` : ''}
+        ${starter?.cue ? `<p><strong>Cinematics &amp; Editorial Lead</strong> · ${e(starter.cue)}</p>` : starter ?
         '<p><strong>Night Mail</strong> · Listen for the train before you see it. Try silence on shot 1. Does the cut surprise you?</p>' : team ? `${compareTeam ? `<p><strong>Team</strong> · ${e(differences[0] ?? 'Same visible and audible settings')}</p>` : ''}
         <p><strong>Editor</strong> · ${e(team.editor.reason)}</p>
         <details><summary>Storyboard Artist &amp; handoff</summary><p>${e(team.artist.reason)}</p>
@@ -5311,7 +5314,9 @@ export function rehearsalPage(project, board, { crew = '', team, renders, latest
         `<p><a href="${base}/content/renders/${e(render.id)}/storyboard">Review ${render.durationSeconds} s · ${e(new Date(render.created_at).toISOString().slice(0, 19).replace('T', ' '))} UTC</a></p>`).join('')}</details>` : ''}
       </section>
       <section class="stage-inspector"><h2>${board.shots.length} ${board.shots.length === 1 ? 'shot' : 'shots'} · ${complete ? 'All footage' : missing.length + ' to stage'}</h2>
-      ${starter ? `<details><summary>Your private brief</summary><p class="prose">${e(starter.idea.body)}</p></details>
+      ${starter?.cue ? `<p>Try the lead’s two alternatives back to back. These silent stand-ins show the timing. The words below the picture follow each shot.</p>
+        <p>Adjust the camera, sound or length. Check the directions before saving a private storyboard. Your book and release plan stay as they are.</p>` :
+        starter ? `<details><summary>Your private brief</summary><p class="prose">${e(starter.idea.body)}</p></details>
         <p>Choose stand-ins to try your timing. Write the pictures you want to film below each one. Save the shots and sound cues together. You can add footage later.</p>` :
         `<p>${complete ? 'Compare another take or adjust a trim in context.' : 'Try one of six animated scenes wherever footage is missing.'}
         The rehearsal plays your trims with sound. Check precise timing in the rendered cut.</p>`}

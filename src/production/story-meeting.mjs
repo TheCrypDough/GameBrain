@@ -106,6 +106,15 @@ function passages(source) {
 }
 
 const pairText = ([first,second])=>`Page first · ${first}\nPlay first · ${second}`;
+// Retrieve the lead's separate cut suggestion only for this exact pair.
+export function cutAdvice(tasks,pair) {
+  const lead=tasks.find(t=>t.specialist==='Cinematics & Editorial Lead');
+  const prefix=pairText(pair)+'\n\n';
+  if(!lead?.answer?.startsWith(prefix))return;
+  const cue=lead.answer.slice(prefix.length);
+  if(cue.length<=202&&cue.trim()&&!/[\r\n]/u.test(cue))return cue;
+}
+
 const quote = body=>'From your pitch · “'+body+'”';
 export function sharedPitch(role, assignments, source, replies) {
   if(assignments){
