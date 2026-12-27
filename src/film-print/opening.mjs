@@ -7,7 +7,7 @@ import {promisify} from 'node:util';
 import {pipeline} from 'node:stream/promises';
 import {StudioError} from '../studio-fields.mjs';
 import {readChunks} from '../studio-files.mjs';
-import {encodedMovie,outputOptions} from './encode.mjs';
+import {encodedMovie,outputOptions,reelDimensions} from './encode.mjs';
 
 const run=promisify(execFile);
 const fps=24;
@@ -34,7 +34,8 @@ export async function printOpening({opening,libraryFiles,check,save},{scratchRoo
   const {frame,frames:full,format,asset}=opening;
   const frames=frame+1;
   if(!Number.isSafeInteger(frame)||frame<0||!Number.isSafeInteger(full)||frames>full||full>4320||
-      !['landscape','portrait'].includes(format)||!Number.isSafeInteger(asset.size)||asset.size<=0||asset.size>=256*1024*1024)
+      !['landscape','portrait'].includes(format)||![undefined,'1080p'].includes(opening.quality)||
+      !Number.isSafeInteger(asset.size)||asset.size<=0||asset.size>=256*1024*1024)
     throw new StudioError('Check the chapter movie and its final frame.',409);
   let work;
   try{
@@ -50,10 +51,10 @@ export async function printOpening({opening,libraryFiles,check,save},{scratchRoo
       const args=['-v','error','-nostdin','-protocol_whitelist','file','-f','mov','-threads','2','-i',input,
         '-filter_threads','1','-vf','trim=end_frame='+frames+',setpts=PTS-STARTPTS',
         '-af','atrim=end_sample='+(frames*48000/fps)+',asetpts=PTS-STARTPTS',...outputOptions(path,'0:a:0')];
-      await run(executable,args,{windowsHide:true,timeout:120000,maxBuffer:32768});
+      await run(executable,args,{windowsHide:true,timeout:opening.quality?240000:120000,maxBuffer:32768});
       check();
     }
-    const [width,height]=format==='portrait'?[720,1280]:[1280,720];
+    const [width,height]=reelDimensions(opening);
     const output=await encodedMovie({path,probe,frames,fps,width,height});
     check();
     return await save({path},{version:1,status:'verified',closed:true,source:asset.sha256,frames,fps,bytes:output.bytes});

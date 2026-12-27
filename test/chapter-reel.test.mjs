@@ -558,6 +558,125 @@ test('compare saved mixes at F127 without changing the draft, download, placemen
   assert.deepEqual(errors,[]);
 });
 
+test('the original HD receipt stays exact and a mismatched size cannot be recorded as Full HD',t=>{
+  const {p,id,reels}=setup(t);
+  const original=reels.plan(p,id,picks);
+  assert.deepEqual(reels.plan(p,id,picks,'720p'),original);
+  assert.ok(!('quality' in original.plan));
+  assert.throws(()=>reels.plan(p,id,picks,'custom'),status(400));
+  const big=reels.plan(p,id,picks,'1080p');
+  assert.notEqual(big.stamp,original.stamp);
+  const high={...receipt(big),version:2,quality:'1080p'};
+  for(const wrong of [receipt(original),receipt(big),{...high,version:1},{...high,quality:'720p'}])
+    assert.throws(()=>reels.save(p,id,big,video(),wrong),status(409));
+  assert.throws(()=>reels.save(p,id,{...big,plan:original.plan},video(),high),status(409));
+  assert.throws(()=>reels.save(p,id,original,video(),{...high,stamp:original.stamp}),status(409));
+  const full=reels.save(p,id,big,video(),high);
+  assert.equal(full.report.quality,'1080p');
+  assert.equal(reels.history(p,id).length,1);
+});
+
+test('Full HD keeps the portrait cuts and their pinned sound through the handoff and a stopped restore',
+  {skip:!live,timeout:120000},async t=>{
+  const ctx=await host(t,{format:'portrait',lengths:[8,9,14]});
+  const {p,id,store,dir,origin,key,root,reels,reel,send,files,printer,source,close,server}=ctx;
+  const take=approved(ctx),review=take.reviews[0].id;
+  const cue=await pinNoise(ctx);
+  const plan={...cards,cue2:cue.versionId,at2:4,level2:77};
+  for(const quality of ['','1080','4k','-s 2160x2160'])
+    assert.equal((await send(reel+'/render',{...plan,quality})).status,400);
+  assert.equal((await send(reel+'/render',plan)).status,303);
+  const [hd]=reels.history(p,id);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const phone=await browser.newPage({hasTouch:true,isMobile:true,viewport:{width:320,height:812}});
+  await phone.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await phone.goto(origin+reel);
+  const size=phone.getByLabel('Movie size');
+  assert.equal(await size.inputValue(),'720p');
+  assert.match(await size.innerText(),/1080 × 1920/);
+  await size.selectOption('1080p');
+  assert.ok(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await phone.locator('#save-rehearsal').tap();
+  await phone.waitForURL('**?print=*#film',{timeout:45000});
+  const [full,prior]=reels.history(p,id);
+  assert.equal(prior.versionId,hd.versionId);
+  assert.equal(full.report.quality,'1080p');
+  assert.equal(await size.inputValue(),'1080p');
+  assert.match(await phone.locator('[data-film-output]').innerText(),/1080p/);
+  assert.equal(await phone.locator('[data-reel-listen]').count(),0);
+  await browser.close();
+  const check=async(path,frames)=>{
+    const [v,a]=(await inspectMedia(path)).streams;
+    assert.deepEqual([v.width,v.height,v.frameCount,v.frameRate,a.sampleRate],[1080,1920,frames,'24/1',48000]);
+  };
+  const original=join(root,full.versionId);
+  await check(original,31);
+  const rms=await soundWindow(original);
+  assert.ok(rms(1,11)<5&&rms(13,16)>100&&rms(19,28)<5);
+  for(const [quality,row] of [['720p',hd],['1080p',full]]){
+    const reply=await send(reel+'/render',{...plan,quality});
+    assert.ok(reply.headers.get('location').includes(row.versionId));
+  }
+  const cut={board:id,version:full.versionId,frame:14};
+  const opening=store.storyMovies.opening(p,take.id,review,cut);
+  assert.equal(opening.quality,'1080p');
+  for(const frame of [14,30]){
+    await printer.opening({key:'large',opening:{...opening,frame},libraryFiles:files,check(){},
+      save:async({path})=>check(path,frame+1)});
+  }
+  assert.equal((await send(reel+'/place',{version:full.versionId})).status,303);
+  const bytes=await readFile(original);
+  const done=once(server,'close');
+  server.close();server.closeAllConnections();
+  await done;
+  close();
+  const backup=join(dir,'backup'),restored=join(dir,'elsewhere');
+  await backupStudio(source,backup);
+  await restoreStudioBackup(backup,restored);
+  const again=openStudio(join(restored,'studio.sqlite'));
+  try{
+    assert.equal(again.storyMovies.opening(p,take.id,review,cut).quality,'1080p');
+    assert.equal(again.chapterReels.get(p,id,full.versionId).placed,2);
+    assert.deepEqual(await readFile(join(restored,'library',full.versionId)),bytes);
+  }finally{again.close()}
+});
+
+test('a landscape short keeps the Full HD frame with cards, a still and trimmed footage',
+  {skip:!live,timeout:90000},async t=>{
+  const {q:p,dir,files,store,value,send,reels,root}=await host(t,{lengths:[2,4,5]});
+  const id=uuid(),reel='/studio/projects/'+p+'/content/storyboards/'+id+'/1/reel';
+  store.chapterFilms.saveShort(p,{...value,id});
+  const quality='1080p';
+  const check=async fields=>{
+    const result=await send(reel+'/render',{...fields,quality});
+    assert.equal(result.status,303,await result.text());
+    const [movie]=reels.history(p,id),path=join(root,movie.versionId);
+    const [stream]=(await inspectMedia(path)).streams;
+    assert.deepEqual([stream.width,stream.height,stream.frameCount],[1920,1080,11]);
+    return path;
+  };
+  await check(cards);
+  const pin=async(filename,color,params)=>{
+    const path=join(dir,filename);
+    await run('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i','color=c='+color+':s=160x90:r=24',
+      ...params,'-threads','1','-n',path],{windowsHide:true,timeout:20000});
+    const [{versionId}]=await files.retainGeneratedFiles([{path,filename}],([f])=>[{versionId:clipSource(store,p,f)}]);
+    return versionId;
+  };
+  const still=await pin('green.png','lime',['-frames:v','1']);
+  const clip=await pin('blue.mp4','blue',['-frames:v','10','-c:v','libx264','-pix_fmt','yuv420p']);
+  const path=await check({still1:'card',still2:still,still3:'clip:'+clip,from3:5});
+  const {stdout:frames}=await run('ffmpeg',['-v','error','-nostdin','-threads','2','-i',path,'-an',
+    '-vf','scale=2:2','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],{encoding:'buffer',windowsHide:true,timeout:20000});
+  assert.equal(frames.length,11*12);
+  for(let n=0;n<11;n++){
+    const [r,g,b]=frames.subarray(n*12,n*12+3);
+    assert.ok(n<2?Math.max(r,g,b)<120:n<6?g>210&&b<60:b>210&&g<60,[n,r,g,b].join(' '));
+  }
+});
+
 test('mixed effects keep clip audio, repeat a pinned MP3 at two levels and survive a stopped standalone restore',
   {skip:!live,timeout:90000},async t=>{
   const ctx=await host(t,{lengths:[12,12,12]});

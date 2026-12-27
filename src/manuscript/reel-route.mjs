@@ -136,10 +136,11 @@ export async function serveReel([,p,id,op],tools){
     const placed=reels.place(p,id,version);
     return redirect(response,boardPath+'/'+placed+'#sequence-actions');
   }
-  const choices=readChoices(await formData(request,1024,['still1','still2','still3'],clipFields));
+  const fields=await formData(request,1024,['still1','still2','still3'],[...clipFields,'quality']);
+  const choices=readChoices(fields);
   current();
   if(!available)throw new StudioError('Enable local film rendering on this host.',409);
-  const job=reels.plan(p,id,choices);
+  const job=reels.plan(p,id,choices,fields.quality);
   let film=reels.find(p,id,job.stamp);
   if(film){
     await libraryFiles.verify({id:film.versionId,sha256:film.sha256,size:film.size});

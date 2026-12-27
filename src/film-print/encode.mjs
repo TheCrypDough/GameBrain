@@ -7,6 +7,11 @@ import {inspectMedia} from '../inspect-media.mjs';
 
 const byteLimit=256*1024*1024;
 
+export function reelDimensions({format,quality}){
+  const [short,long]=quality==='1080p'?[1080,1920]:[720,1280];
+  return format==='portrait'?[short,long]:[long,short];
+}
+
 export function outputOptions(path,audioStream,videoStream='0:v:0'){
   return ['-map',videoStream,'-map',audioStream,'-map_metadata','-1','-map_chapters','-1',
     '-c:v','libx264','-threads','2','-preset','veryfast','-crf','17','-pix_fmt','yuv420p',

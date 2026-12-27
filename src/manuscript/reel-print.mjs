@@ -3,18 +3,23 @@ import {join} from 'node:path';
 import {StudioError} from '../studio-fields.mjs';
 import {artwork} from '../motion/artwork.mjs';
 import {typeStage} from '../motion/printer.mjs';
-import {encode} from '../film-print/encode.mjs';
+import {encode,reelDimensions} from '../film-print/encode.mjs';
 import {encodeClips} from './clip-print.mjs';
 
 // Executed in a fresh offline browser. Inputs are text or an opaque slot in
 // the page's private image map. Do not load project code or interpret HTML.
-async function draw({width,height,cards}){
+async function draw({width,height,cards,scale}){
   const {loadType}=await import('/motion/picture.mjs');
   await loadType();
   const page=document.createElement('canvas');
+  // Layout in the same logical units so line breaks and margins survive
+  // the size change. Text and photos rasterize directly at output density.
   page.width=width;
   page.height=height;
+  width/=scale;
+  height/=scale;
   const ctx=page.getContext('2d',{alpha:false});
+  ctx.scale(scale,scale);
   const tall=height>width;
   const edge=tall?64:96,w=width-edge*2;
   const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
@@ -82,12 +87,13 @@ async function draw({width,height,cards}){
 
 export async function printReel({job,check,save,studio,libraryFiles,p},{progress,browser,scratchRoot,executable,probe,env}){
   const {plan,stamp}=job,{shots,frames,fps}=plan;
-  if(!Number.isInteger(frames)||frames<3||frames>4320||fps!==24||shots.length!==3||
+  if(![undefined,'1080p'].includes(plan.quality)||!Number.isInteger(frames)||frames<3||frames>4320||fps!==24||shots.length!==3||
     !['landscape','portrait'].includes(plan.format)||shots.at(-1).end!==frames||
     shots.some((s,i)=>!Number.isInteger(s.end)||s.start!==(shots[i-1]?.end??0)||s.end<=s.start||s.end-s.start>1440))
     throw new StudioError('Reopen the three saved shots.',409);
-  const [width,height]=plan.format==='portrait'?[720,1280]:[1280,720];
-  const budget=60000+frames*100,start=performance.now();
+  const [width,height]=reelDimensions(plan);
+  const full=plan.quality==='1080p',scale=full?1.5:1;
+  const budget=60000+frames*(full?210:100),start=performance.now();
   let work,runtime,pictures;
   try{
     check();
@@ -110,7 +116,7 @@ export async function printReel({job,check,save,studio,libraryFiles,p},{progress
       try{
         runtime='Chromium '+engine.version().replace(/[^0-9.]/g,'').slice(0,28);
         const page=await typeStage(engine,{width,height},art);
-        pictures=(await page.evaluate(draw,{width,height,cards})).map(encoded=>encoded&&Buffer.from(encoded,'base64'));
+        pictures=(await page.evaluate(draw,{width,height,cards,scale})).map(encoded=>encoded&&Buffer.from(encoded,'base64'));
       }finally{
         clearTimeout(timer);
         await engine.close();
@@ -135,7 +141,7 @@ export async function printReel({job,check,save,studio,libraryFiles,p},{progress
       await encodeClips({...options,shots,pictures,progress,libraryFiles,check}):
       await encode({...options,pcm:new Int16Array(frames*48000/fps),stream:stream()});
     check();
-    const report={version:1,status:'verified',closed:true,runtime,budget,elapsed:Math.ceil(performance.now()-start),
+    const report={version:full?2:1,...(full&&{quality:plan.quality}),status:'verified',closed:true,runtime,budget,elapsed:Math.ceil(performance.now()-start),
       stamp,frames,fps,bytes:output.bytes};
     return await save({path:output.path,filename:'chapter-rehearsal.mp4'},report);
   }catch(error){
