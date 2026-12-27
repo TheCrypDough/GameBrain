@@ -1497,6 +1497,201 @@ test('draft both actions beside the held picture, replay it and go straight from
   assert.deepEqual(problems,[]);
 });
 
+test('filmed endings stay on their exact ordered rehearsals, decision and frame, including Canvas notes',async t=>{
+  const ctx=await host(t),{store,p,q,id,value,base,send,reels}=ctx;
+  const {storyMovies:movies,chapterFilms:films}=store;
+  const make=(board,pictures=picks,project=p)=>{
+    const job=reels.plan(project,board,pictures);
+    return reels.save(project,board,job,video(),receipt(job)).versionId;
+  };
+  const board=films.saveShort(p,{...value,id:uuid()});
+  const version=make(board),chapter=make(id);
+  const first=films.saveShort(p,{...value,id:uuid(),title:'Through the <door>',frames3:'7'});
+  const second=films.saveShort(p,{...value,id:uuid(),title:'Private rehearsal B',frames2:'3'});
+  const artwork=photo(store,p);
+  const earlier=make(first),endingA=make(first,[artwork,'card','card']),endingB=make(second);
+  const foreign=make(films.saveShort(q,{...value,id:uuid()}),picks,q);
+  store.library.unpin(p,earlier);
+  const menu=reels.endingChoices(p,version);
+  assert.deepEqual(menu.map(r=>[r.id,r.number,r.frames]),[[endingB,1,87],[endingA,2,127]]);
+  const take=approved({...ctx,pin:null}),author=take.reviews[0].id;
+  const baseCut={board,version,review:author,frame:0},cut={...baseCut,endingA,endingB};
+  const url=base+'/story-lab/'+take.id+'/cut';
+  const path=fields=>url+'?'+new URLSearchParams(fields);
+  const open=()=>movies.opening(p,take.id,author,cut);
+  assert.equal(movies.opening(p,take.id,author,baseCut).endings,undefined);
+  assert.deepEqual(open().endings.map(f=>[f.asset.id,f.frame,f.frame-f.offset]),[[endingA,126,120],[endingB,86,51]]);
+  for(const extension of [{endingA},{endingB},{endingA,endingB:''},{endingA,endingB:endingA},
+    {endingA:version,endingB},{endingA,endingB:version},{endingA,endingB:'wrong'},{endingA,endingB,other:'extra'}]){
+    const fields={...baseCut,...extension};
+    assert.equal((await send(path(fields))).status,400);
+    assert.equal((await send(url,fields)).status,400);
+  }
+  assert.equal((await send(path(cut)+'&endingB='+endingB)).status,400);
+  assert.equal((await send(url,new URLSearchParams(path(cut).split('?')[1]+'&endingA='+endingA))).status,400);
+  for(const bad of [chapter,foreign,earlier,uuid()]){
+    assert.equal((await send(path({...cut,endingA:bad}))).status,409);
+    assert.equal((await send(url,{...cut,endingB:bad})).status,409);
+  }
+  const adaptation=approved(ctx);
+  const source={board:id,version:chapter,review:adaptation.reviews[0].id,frame:0};
+  assert.throws(()=>movies.opening(p,adaptation.id,source.review,{...source,endingA,endingB}),status(409));
+  const subject='cut.'+[take.id,board,version,author,0,endingA,endingB].join('.');
+  const post=()=>store.postBrief(p,{id:uuid(),brief:'The second ending holds the door too long.'},undefined,undefined,{studioWork:subject});
+  const work=studioWorkReview(store,p,subject);
+  assert.equal(base+work.link,path(cut));
+  for(const secret of [hidden,'Private rehearsal B',endingA,endingB,take.scene.secret])
+    assert.ok(!work.question.includes(secret));
+  for(const bad of [subject+'.extra',subject.replace('.'+endingB,''),subject.replace(endingB,endingA)])
+    assert.throws(()=>studioWorkReview(store,p,bad),status(400));
+  const suffix='&discussion=brief.'+post(),swap={...cut,endingA:endingB,endingB:endingA};
+  const response=await send(path(cut)+suffix);
+  assert.equal(response.status,200);
+  const html=await response.text();
+  assert.match(html,/Through the &lt;door&gt;/);
+  assert.match(html,/The second ending holds/);
+  assert.doesNotMatch(html,/Private chapter only|<door>/);
+  for(const other of [baseCut,swap,{...cut,frame:1}])assert.equal((await send(path(other)+suffix)).status,404);
+  for(const key of [artwork,endingA,endingB]){
+    const {id:asset}=store.library.projectAssets(p).find(r=>r.version_id===key);
+    store.library.unpin(p,key);
+    assert.throws(post,status(404));
+    assert.throws(open,status(409));
+    assert.equal((await send(url,cut)).status,409);
+    assert.equal((await send(path(cut))).status,409);
+    store.library.pin(p,asset,key);
+  }
+  assert.equal(open().endings.length,2);
+  store.storyLab.review(p,take.id,review(author));
+  assert.throws(open,status(409));
+  assert.equal((await send(url,cut)).status,409);
+  assert.equal(store.catalog().length,0);
+});
+
+test('review filmed endings on a phone, pack the exact reels and watch both outcomes with no connection',
+  {skip:!live,timeout:125000},async t=>{
+  const ctx=await host(t),{base,origin,store,p,send,reels,value,key,root,source,dir,webBuilds}=ctx;
+  const cue=await pinNoise(ctx);
+  async function print(title,middle,format='portrait'){
+    const board=store.chapterFilms.saveShort(p,{...value,id:uuid(),title,format,frames1:'10',frames2:String(middle),
+      frames3:'24',picture3:'The tide comes in '+middle+' steps.'});
+    const reel=base+'/content/storyboards/'+board+'/1/reel';
+    assert.equal((await send(reel+'/render',{...cards,cue3:cue.versionId,at3:1,level3:50})).status,303);
+    const film=reels.history(p,board)[0];
+    return {board,version:film.versionId};
+  }
+  const opening=await print('Private first board',10);
+  const a=await print('Private lantern',14),b=await print('Private keeper',26,'landscape');
+  const take=approved({...ctx,pin:null}),review=take.reviews[0].id;
+  const cut={...opening,review,frame:23},ordered={...cut,endingA:a.version,endingB:b.version};
+  const route=base+'/story-lab/'+take.id+'/cut';
+  const url=fields=>origin+route+'?'+new URLSearchParams(fields);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const phone={viewport:{width:375,height:812},hasTouch:true,isMobile:true,reducedMotion:'reduce'};
+  const home=await browser.newPage(phone),failures=[];
+  const context=home.context();
+  context.setDefaultTimeout(14000);
+  context.on('request',r=>{if(!r.url().startsWith(origin+'/'))failures.push('External request')});
+  const watch=page=>page.on('pageerror',e=>failures.push(e.message));
+  watch(home);
+  context.on('page',watch);
+  await home.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key},maxRedirects:0});
+  await home.goto(url(cut));
+  const fits=page=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
+  await home.locator('[data-keep-cut-note] summary').tap();
+  const draft=home.locator('[data-keep-cut-note] textarea');
+  await draft.fill('Compare the sails.');
+  const menu=home.locator('[data-select-endings]');
+  await menu.locator('summary').tap();
+  assert.equal(await home.locator('[data-make-movie]').isVisible(),false);
+  await menu.locator('[name=endingA]').selectOption(a.version);
+  const second=menu.locator('[name=endingB]');
+  await second.selectOption(a.version);
+  assert.equal(await second.evaluate(e=>e.validity.customError),true);
+  await second.selectOption(b.version);
+  assert.equal(await second.evaluate(e=>e.validity.valid),true);
+  assert.ok(await fits(home));
+  const [page]=await Promise.all([context.waitForEvent('page'),menu.locator('button').tap()]);
+  await page.waitForURL(url(ordered));
+  assert.equal(await draft.inputValue(),'Compare the sails.');
+  const query=s=>page.locator(s);
+  assert.match(await query('[data-selected-endings]').innerText(),/Private lantern[\s\S]+Private keeper/);
+  assert.equal(await page.evaluate(()=>window.opener===null),true);
+  assert.equal(store.storyMovies.history(p,take.id,review,ordered).length,0);
+  assert.ok(await fits(page));
+  await query('[data-choose-cut=left]').tap();
+  const left=query('[data-cut-outcome=left]');
+  const clip=left.locator('video');
+  assert.equal(await clip.getAttribute('data-ending-payoff'),'24');
+  await clip.evaluate(v=>{v.currentTime=1.1});
+  await left.locator('[data-payoff]').waitFor();
+  assert.equal(await left.locator('[data-payoff]').innerText(),take.scene.leftLater);
+  await clip.evaluate(async v=>{v.currentTime=0;await v.play()});
+  await left.locator('[data-reaction]').waitFor();
+  assert.equal(await left.locator('[data-reaction]').innerText(),take.scene.leftReply);
+  await query('[data-choose-cut=right]').tap();
+  assert.equal(await clip.evaluate(v=>v.paused),true);
+  assert.equal(await query('[data-cut-outcome=right] video').getAttribute('data-ending-payoff'),'36');
+  assert.ok(await fits(page));
+  await query('[data-timing="17"]').tap();
+  const other={...ordered,frame:17};
+  assert.equal(await query('[data-review-trial]').evaluate(link=>link.href),url(other));
+  assert.equal(await query('[data-make-movie]').isVisible(),false);
+  await query('[data-timing="23"]').tap();
+  await query('[data-make-movie]').tap();
+  await page.waitForURL('**/revisions/*/play',{timeout:60000});
+  const [row]=store.storyMovies.history(p,take.id,review,ordered);
+  assert.equal(row.frame,23);
+  const found=fields=>store.storyMovies.find(p,take.id,review,fields);
+  assert.equal(found(ordered),row.id);
+  assert.equal(found(other),undefined);
+  assert.equal(found(cut),undefined);
+  assert.equal(found({...ordered,endingA:b.version,endingB:a.version}),undefined);
+  assert.equal((await send(route,ordered)).headers.get('location'),base+'/revisions/'+row.id+'/play');
+  const {build}=store.revisionWebBuild(p,row.id);
+  await webBuilds.verify(build);
+  assert.deepEqual([...(await filmOutcomes(build,webBuilds)).keys()],['s1-s2','s1-s3','s1-s3-wait']);
+  const movies=build.files.filter(f=>f.path.endsWith('.mp4'));
+  assert.equal(movies.length,3);
+  const bytes=await Promise.all(movies.map(f=>readFile(join(source,'web-builds',build.id,f.path))));
+  for(const film of [a,b]){
+    const video=await readFile(join(root,film.version));
+    assert.equal(bytes.filter(file=>file.equals(video)).length,1);
+  }
+  const link=await page.getByRole('link',{name:'Download offline movie'}).getAttribute('href');
+  const exported=await send(link),file=join(dir,'endings.html');
+  assert.equal(exported.status,200);
+  const html=Buffer.from(await exported.arrayBuffer());
+  for(const secret of [a.version,b.version,opening.board,hidden,'Private keeper','Private lantern','Private first board',review])
+    assert.ok(!html.includes(secret));
+  await writeFile(file,html);
+  const offline=await browser.newPage({...phone,offline:true});
+  watch(offline);
+  const target=pathToFileURL(file).href;
+  offline.on('request',r=>{if(r.url()!==target&&!r.url().startsWith('blob:'))failures.push('Network request')});
+  const field=s=>offline.locator(s);
+  const button=name=>offline.getByRole('button',{name,exact:true});
+  await offline.goto(target);
+  await field('#untimed').check();
+  await field('#start-film').tap();
+  await field('#skip-opening').tap();
+  await button(take.scene.left).tap();
+  await button('Start over').waitFor();
+  assert.equal(await field('#picture-text p').innerText(),take.scene.leftLater);
+  assert.ok(await field('video').evaluate(v=>v.videoHeight>v.videoWidth&&Math.abs(v.duration-2)<.05));
+  await field('#untimed').uncheck();
+  await button('Start over').tap();
+  await field('#choice-timer:visible').waitFor();
+  await button('Start over').waitFor();
+  assert.equal(await field('#picture-text p').innerText(),take.scene.rightLater);
+  assert.ok(await field('video').evaluate(v=>v.videoHeight<v.videoWidth&&Math.abs(v.duration-2.5)<.05));
+  assert.ok(await fits(offline));
+  assert.deepEqual(failures,[]);
+  assert.equal(store.catalog().length,0);
+});
+
 test('a standalone opening only accepts its project’s current independent approval and original pinned sources',async t=>{
   const ctx=await host(t),{store,p,q,id,value,base,send,reels,withdraw}=ctx;
   const {storyLab:lab,storyMovies:movies}=store;

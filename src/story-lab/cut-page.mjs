@@ -1,19 +1,68 @@
 import {randomUUID} from 'node:crypto';
 import {cutSubject,cutReviewPath} from './cut-review.mjs';
+import {endingKeys} from './endings.mjs';
 import {sceneNotes} from './notes-page.mjs';
 import {movieWaitSeconds,routes,trace} from './rehearsal.mjs';
 
 const seconds=n=>(n/24).toFixed(2)+' s';
 
-function choicePreview(scene,e){
+const keys=['board','version','review','frame'];
+const pins=(cut,e,names=keys)=>names.map(key=>`<input type="hidden" name="${key}" value="${e(String(cut[key]))}">`).join('');
+
+function endingMenu({root,take,cut,films,opening},e){
+  if(!films)return '';
+  const standalone=root+'/story-lab/short';
+  const print=film=>`<bdi>${e(film.title)}</bdi> · Rehearsal ${film.number} · ${seconds(film.frames)}`;
+  const {board,version,review,frame}=cut;
+  const choices=['left','right'];
+  const path=i=>i?'B':'A';
+  const selected=opening.endings;
+  const current=selected?`<div data-selected-endings>
+    ${selected.map((ending,i)=>{
+      const film=films.find(r=>r.id===ending.asset.id);
+      const href=root+'/content/storyboards/'+film.board+'/1/reel?print='+film.id+'#film';
+      return `<p><b>${path(i)}</b> · <a href="${href}" target="_blank" rel="noopener">${print(film)}</a></p>`;
+    }).join('')}
+    <a href="${e(root+cutReviewPath(take.id,{board,version,review,frame}))}" target="_blank" rel="noopener">Review with scene endings ↗</a>
+    </div>`:'';
+  const title=selected?'Change filmed endings':'Choose filmed endings';
+  return `${current}<details data-select-endings>
+    <summary>${title}</summary>
+    <p>${films.length<2?'Make two more rehearsals in this project. Each will play in full.':'Choose a different film for each path. Both play in full. Shot 3 reveals what changes later.'}
+      <a href="${standalone}" target="_blank" rel="noopener">Direct a short film ↗</a></p>
+    ${films.length<2?'':`<form method="get" action="${root}/story-lab/${take.id}/cut" target="_blank" rel="noopener">
+      ${pins(cut,e)}
+      ${choices.map((choice,i)=>`<label>${path(i)} · <bdi>${e(take.scene[choice])}</bdi>
+        <select name="ending${path(i)}" required>
+          <option value="">Choose a rehearsal</option>
+          ${films.map((film,j)=>`<option value="${film.id}"${selected?.[i].asset.id===film.id?' selected':''}>${j+1}. ${e(film.title)} · Rehearsal ${film.number} · ${e(film.format)} · ${seconds(film.frames)}</option>`).join('')}
+        </select></label>`).join('')}
+      <button type="submit" class="quiet">Review in a new tab ↗</button>
+      <p role="status"></p>
+    </form>`}
+    <p>Close this panel to keep working on the cut in this tab.</p>
+  </details>`;
+}
+
+function previewFilm(ending,label){
+  if(!ending)return '';
+  const start=ending.frame-ending.offset;
+  return `<video controls playsinline muted preload="metadata" aria-label="Ending ${label}"
+    data-ending-payoff="${start}" src="/studio/library/assets/${ending.assetId}/versions/${ending.asset.id}/preview"></video>
+    <p class="ms-ending-time">Shot 3 at F${start} · ${seconds(start)}${ending.sound?' · Sound available':''}</p>`;
+}
+
+function choicePreview(scene,e,endings){
   const name=path=>path==='left'?'A':'B';
   // Project just the lines the audience would encounter. Let the
   // rehearsal resolve the consequence from the changed world state.
-  const outcomes=routes.map(path=>{
+  const outcomes=routes.map((path,i)=>{
     const {paid,echo}=trace(scene,'play',path);
     return `<div data-cut-outcome="${path}" hidden>
-      <p dir="auto">${e(scene[path+'Reply'])}</p>
-      <p dir="auto">${e(echo)}</p>
+      ${previewFilm(endings?.[i],name(path))}
+      <p data-reaction dir="auto">${e(scene[path+'Reply'])}</p>
+      <p data-echo dir="auto">${e(echo)}</p>
+      ${endings?`<p data-payoff dir="auto" hidden>${e(paid)}</p>`:''}
       <details><summary>What changes later?</summary><p dir="auto">${e(paid)}</p></details>
     </div>`;
   });
@@ -59,9 +108,9 @@ function cutNote(root,take,cut){
   </details>`;
 }
 
-export function cutPage({root,projectId,take,cut,opening,trial,available,saved,history,discussion},e){
+export function cutPage({root,projectId,take,cut,opening,trial,films,available,saved,history,discussion},e){
   const {scene,version,passage}=take;
-  const {frame,assetId,asset}=opening;
+  const {frame,assetId,asset,endings}=opening;
   const timings=[opening,trial];
   const alternative=e(root+cutReviewPath(take.id,{...cut,frame:trial.frame}));
   const gap=seconds(Math.abs(frame-trial.frame))+(trial.frame<frame?' earlier':' later');
@@ -73,11 +122,11 @@ export function cutPage({root,projectId,take,cut,opening,trial,available,saved,h
   const play=id=>root+'/revisions/'+id+'/play';
   const controls=saved?`<a class="action" href="${play(saved)}">Open this playable cut</a>`:
     !available?'<p>Enable movie rendering and browser builds on the Studio host to make this cut.</p>':
-    `<form action="${story}/cut" method="post" data-print-movie>
-      ${['board','version','review','frame'].map(key=>`<input type="hidden" name="${key}" value="${e(String(cut[key]))}">`).join('')}
+    `<form action="${story}/cut" method="post" data-print-movie${endings?' data-finished-films':''}>
+      ${pins(cut,e,endings?[...keys,...endingKeys]:keys)}
       <button data-make-movie class="action">Make private playable cut</button>
-      <button data-stop-movie type="button" class="quiet" hidden>Stop rendering</button>
-      <progress max="${total}" value="0" hidden aria-label="Frames of both endings"></progress>
+      <button data-stop-movie type="button" class="quiet" hidden>${endings?'Stop preparing':'Stop rendering'}</button>
+      ${endings?'<progress hidden aria-label="Checking the three films"></progress>':`<progress max="${total}" value="0" hidden aria-label="Frames of both endings"></progress>`}
       <p role="status"></p>
     </form>`;
   return `<div class="ms ms-compare ms-cut-review" data-chapter-cut="${frame}" data-shot-start="${frame-opening.offset}">
@@ -122,10 +171,13 @@ export function cutPage({root,projectId,take,cut,opening,trial,available,saved,h
         ${cutNote(root,take,cut)}
       </div>
       <aside>
-        ${choicePreview(scene,e)}
+        ${choicePreview(scene,e,endings)}
         <div data-at-held>
-          <p>${saved?'This cut is saved.':`Save the opening and both endings from approved take ${version} in a new revision.`} Your originals stay unchanged.</p>
-          ${controls}
+          ${endingMenu({root,take,cut,films,opening},e)}
+          <div data-save-reviewed>
+            <p>${saved?'This cut is saved.':endings?`Keep these three films with the choices from take ${version} in a new revision.`:`Save the opening and both endings from approved take ${version} in a new revision.`} Your originals stay unchanged.</p>
+            ${controls}
+          </div>
         </div>
         <div data-at-trial hidden>
           <p>Trying F${trial.frame} · ${gap}. Can you still spot the clue? Your notes and saved cuts stay on their original frames.</p>
@@ -135,7 +187,7 @@ export function cutPage({root,projectId,take,cut,opening,trial,available,saved,h
       </aside>
     </div>
     ${discussion?`<div class="sl" data-at-held>${sceneNotes({project:{id:projectId},base:root+'/story-lab',take,discussion,cut},e)}</div>`:''}
-    ${history.length?`<section class="ms-line" data-at-held><h2>Saved cuts from this pair</h2>
+    ${history.length?`<section class="ms-line" data-at-held><h2>Saved cuts from this ${endings?'selection':'pair'}</h2>
       ${history.map(row=>`<a href="${play(row.id)}">Through F${row.frame}</a>`).join('')}
     </section>`:''}
   </div><script type="module" src="/story-lab/cut-client.mjs"></script>`;

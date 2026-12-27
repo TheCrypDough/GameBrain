@@ -1,24 +1,27 @@
 import {StudioError} from '../studio-fields.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {options} from '../skill-choices.mjs';
+import {endingIds,filmSelection} from './endings.mjs';
 import {movieWaitSeconds} from './rehearsal.mjs';
 
 // The same movie may hand off to a different take, a later approval or
 // another frame. The private Canvas subject identifies the entire decision.
 const uuid=/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/u;
-export function cutSubject(take,{board,version,review,frame}){
-  return ['cut',take,board,version,review,frame].join('.');
+export function cutSubject(take,cut){
+  const {board,version,review,frame}=cut;
+  return ['cut',take,board,version,review,frame,...endingIds(cut)].join('.');
 }
 
 export function parseCutSubject(value){
   const [kind,take,board,version,review,frame,...rest]=value.split('.');
-  if(kind!=='cut'||rest.length||![take,board,version,review].every(id=>uuid.test(id))||
+  if(kind!=='cut'||![0,2].includes(rest.length)||![take,board,version,review].every(id=>uuid.test(id))||
     !/^(0|[1-9]\d{0,3})$/u.test(frame))throw new StudioError('Choose a movie, approved take and exact frame.');
-  return {take,cut:{board,version,review,frame:Number(frame)}};
+  const pair=rest.length?filmSelection({version,endingA:rest[0],endingB:rest[1]}):{};
+  return {take,cut:{board,version,review,frame:Number(frame),...pair}};
 }
 
 export function cutReviewPath(take,cut,discussion){
-  const query=new URLSearchParams({board:cut.board,version:cut.version,review:cut.review,frame:String(cut.frame)});
+  const query=new URLSearchParams({board:cut.board,version:cut.version,review:cut.review,frame:String(cut.frame),...filmSelection(cut)});
   if(discussion)query.set('discussion',discussion);
   return '/story-lab/'+take+'/cut?'+query+(discussion?'#cut-notes':'');
 }
@@ -126,6 +129,9 @@ function view(store,p,{take,cut}){
   const wait=movieWaitSeconds===5?'five':String(movieWaitSeconds);
   const timer='Options A and B. With the timer on, waiting '+wait+' seconds selects '+automatic+'. With it off, the viewer has unlimited time.';
   const assembly=['Shot '+shot+' · F'+frame+' · +'+offset+' from the start of this shot.',shared[1],audio,skip,timer];
+  if(opening.endings)opening.endings.forEach((film,i)=>{
+    assembly.push('Ending '+(i?'B':'A')+' · '+film.frames+' frames. The last shot starts at F'+(film.frame-film.offset)+'.');
+  });
   // The five seconds belong to gameplay. The soundtrack ends at the
   // handoff. Send each department just the facts needed for its test.
   const prompt=reviewQuestions(['Private playable cut. You have timing only. You have not seen or heard it. '+

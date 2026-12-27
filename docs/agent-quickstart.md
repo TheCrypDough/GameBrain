@@ -64,6 +64,8 @@ Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media --open` for t
 
 **Hand the film to a player.** Pause a standalone rehearsal and open **Let the player choose**. Try stepping one frame earlier. Select a scene you approved in this project or use **Draft a choice** in another tab. Replay the last two seconds up to your frame. **Use a shot direction** copies only the words you highlight. Write two actions, give them different consequences and save the proposal. **Author review** is for the scene. After approval choose **Review playable cut** on that page, or go back to your film and choose **Check again**. Compare the held frame with the trial, skip the opening and play each ending. **Make private playable cut** saves a separate revision. A film adapted from a book uses **Compare this rehearsal** and a choice approved for that exact passage.
 
+To direct both outcomes yourself, make two more independent three-shot rehearsals in this project. In the opening’s playable cut, use **Choose filmed endings**. Assign a different film to A and B, then **Review in a new tab**. Try each choice and press Play on its film. Shots 1 and 2 carry the reaction. Shot 3 reveals the consequence. Each film keeps its own timing and sound. **Make private playable cut** saves this selection. Swapping A and B starts another review. The original notes, films and saved cuts stay where they were.
+
 **To try a 3D set**, choose **Walk The Tide Room**. You can play it, plan an edit with your crew or export a Godot project without another editor. For the linked Blender files, use one of these optional launch commands. Run one tour at a time.
 
 | On this computer | Start from the repository folder |

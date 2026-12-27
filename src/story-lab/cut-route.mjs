@@ -1,5 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {makeStoryMovie,movieReply} from './movie.mjs';
+import {endingKeys,filmSelection} from './endings.mjs';
 import {comparisonFrame} from './cut-review.mjs';
 
 const names=['board','version','review','frame'];
@@ -9,7 +10,7 @@ function recipe(fields){
   const {board,version,review,frame}=fields;
   if(![board,version,review].every(v=>uuid.test(v))||!frameNumber.test(frame))
     throw new StudioError('Open the cut from the selected movie and game.');
-  return {board,version,review,frame:Number(frame)};
+  return {board,version,review,frame:Number(frame),...filmSelection(fields)};
 }
 
 // Keep the working reference in private navigation only. A writer can
@@ -39,7 +40,7 @@ export function referenceFilm(store,p,mark,take){
     directions:board.shots.slice(0,shot).map((s,i)=>({title:'Shot '+(i+1)+' · '+s.title,body:s.picture})).reverse()};
 }
 
-// The review page and the final save use the same four pins. Reopening
+// The review page and the final save use the same ordered pins. Reopening
 // a saved cut must never silently pick a different movie or approval.
 export async function serveCut(p,id,tools){
   const {store,request,response,query,formData,check,redirect,page,render,filmPrinter,libraryFiles,webBuilds}=tools;
@@ -47,10 +48,10 @@ export async function serveCut(p,id,tools){
   const root='/studio/projects/'+p;
   const get=request.method==='GET';
   if(!get&&request.method!=='POST')throw new StudioError('Method not allowed.',405);
-  const expected=names.length+Number(query.has('discussion'));
+  const expected=names.length+Number(query.has('discussion'))+endingKeys.filter(key=>query.has(key)).length;
   if(get?query.size!==expected||!names.every(k=>query.has(k)):query.size)
     throw new StudioError('Check the movie, game and final frame.');
-  const cut=recipe(get?Object.fromEntries(query):await formData(request,512,names));
+  const cut=recipe(get?Object.fromEntries(query):await formData(request,512,names,endingKeys));
   const {review}=cut;
   function current(){
     check();
@@ -67,12 +68,13 @@ export async function serveCut(p,id,tools){
       "; script-src 'self'; media-src 'self'; connect-src 'self'");
     const discussion=movies.discussion(p,take,cut,query.get('discussion'));
     const trial=movies.opening(p,id,review,{...cut,frame:comparisonFrame(cut.frame,opening.frames)});
-    return page(response,render({root,projectId:p,take,cut,opening,trial,available,saved,discussion,history:movies.history(p,id,review,cut)}));
+    const films=take.passage===null?store.chapterReels.endingChoices(p,cut.version):null;
+    return page(response,render({root,projectId:p,take,cut,opening,trial,films,available,saved,discussion,history:movies.history(p,id,review,cut)}));
   }
   if(saved)return movieReply(tools,async()=>play(saved));
   if(!available)throw new StudioError('Enable local rendering and browser builds on this host.',409);
   return movieReply(tools,async()=>{
-    await libraryFiles.verify(opening.asset);
+    for(const film of [opening,...(opening.endings??[])])await libraryFiles.verify(film.asset);
     const revision=await makeStoryMovie({take,filmPrinter,libraryFiles,webBuilds,opening,check:current,
       save:build=>movies.save(p,id,review,build,cut)});
     current();

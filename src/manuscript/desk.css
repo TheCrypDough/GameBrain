@@ -93,6 +93,13 @@
 .ms-cut-review [data-clock-left] { font-family:var(--mono); color:var(--source) }
 .ms-cut-review [data-cut-result]:has([data-cut-outcome]:not([hidden])) { margin-bottom:.75rem; padding:.9rem 1rem .3rem; border-left:2px solid var(--source); background:var(--panel) }
 .ms-cut-review [data-cut-outcome] p:first-child { color:var(--ink) }
+.ms-cut-review [data-select-endings] { margin-block:.7rem; border-block:1px solid var(--rule) }
+.ms-cut-review [data-select-endings] summary { padding:.7rem 0; cursor:pointer }
+.ms-cut-review [data-select-endings] select { display:block; width:100%; white-space:nowrap; text-overflow:ellipsis; margin:.35rem 0 .8rem }
+.ms-cut-review [data-select-endings][open]+[data-save-reviewed] { display:none }
+.ms-cut-review:has([data-make-movie]:disabled) [data-select-endings] { display:none }
+.ms-cut-review [data-selected-endings] b,.ms-cut-review [data-payoff] { color:var(--source) }
+.ms-cut-review .ms-ending-time { font:.86rem/1.45 var(--mono) }
 .ms-cut-review [data-wait-hint] { font-size:.94rem }
 .ms-cut-review li+li { border-top:1px solid var(--rule) }
 .ms-cut-review li span,.ms-cut-review [data-last-picture] { font: .875rem/1.6 var(--mono); color:var(--source) }

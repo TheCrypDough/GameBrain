@@ -6,7 +6,8 @@ import {StudioError} from '../studio-fields.mjs';
 import {createReviewMedia} from '../review-media.mjs';
 import {assemblePlayableFilm,validateFilm} from '../playable-film.mjs';
 import {filmPlan,filmStamp} from './film.mjs';
-import {movieWaitSeconds} from './rehearsal.mjs';
+import {movieWaitSeconds,trace} from './rehearsal.mjs';
+import {endingIds} from './endings.mjs';
 import {cutSubject} from './cut-review.mjs';
 import {discussionFor} from './scene-discussion.mjs';
 
@@ -34,7 +35,7 @@ export async function movieReply({request,response,redirect},produce){
 // A second approval of the same take is a new production decision. The
 // private link lives with the revision, outside the audience's web files.
 const key=parts=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
-const source=(take,review,cut)=>key([take,review,cut.board,cut.version]);
+const source=(take,review,cut)=>key([take,review,cut.board,cut.version,...endingIds(cut)]);
 const link=(take,review,cut)=>cut?key([source(take,review,cut),cut.frame]):key([take,review]);
 export function createStoryMovies(db,write,lab,insertRevision,reels){
   const lookup=db.prepare(`SELECT r.id FROM revision r JOIN revision_web_build w ON w.revision_id=r.id
@@ -77,6 +78,10 @@ export function createStoryMovies(db,write,lab,insertRevision,reels){
 
 function cutsFor({scene,location},opening){
   const full=filmPlan(scene,location);
+  if(opening?.endings){
+    const [a,b]=opening.endings;
+    return [opening,a,b].map(film=>({opening:film,total:3}));
+  }
   const {handoff,frames}=full,lead=opening?0:handoff,total=lead+2*(frames-handoff);
   return [
     opening?{opening,total}:{plan:full,range:{start:0,end:handoff,offset:0,total}},
@@ -100,6 +105,17 @@ function graphFor(scene,previews,cuts){
   // can be repeated by the player. Keep the private manuscript out.
   graph.scenes.forEach((node,i)=>{
     const {plan,range,opening}=cuts[i];
+    if(opening&&i){
+      // Use the approved consequences. The third shot of each film sets
+      // its own payoff frame, independent of the other film and the game.
+      const branch=i===1?'left':'right';
+      const {echo,paid}=trace(scene,'play',branch);
+      node.pictureText={fps:24,cues:[
+        {start:0,line:scene[branch+'Reply'],clue:echo},
+        {start:opening.frame-opening.offset,line:paid,clue:''}
+      ]};
+      return;
+    }
     if(opening){
       // Keep the chapter picture unobscured. The two sources have different
       // clocks. The approved line and clue appear when control changes hands.
@@ -159,7 +175,7 @@ export async function renderClips({key,cuts,graph,filmPrinter,webBuilds,check,sa
     const renders=new Map(previews.map(preview=>[preview.id,{id:preview.id,preview}]));
     return await assemblePlayableFilm({graph:graph(previews),renders},{webBuilds,reviewMedia},async build=>{
       await webBuilds.verify(build);
-      if(opening)await libraryFiles.verify(opening.asset);
+      if(opening)for(const film of [opening,...(opening.endings??[])])await libraryFiles.verify(film.asset);
       check();
       return save(build);
     });
