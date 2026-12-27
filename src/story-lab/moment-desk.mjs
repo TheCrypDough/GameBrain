@@ -16,7 +16,7 @@ const hints={
   rightValue:['B changes the world','What can happen now that cannot happen after A?']
 };
 
-export function mountDesk(loadWalk,connectCrew,connectOpening){
+export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
   const root=document.querySelector('[data-desk]'),find=key=>root.querySelector('[data-'+key+']');
   if(!root)return;
   const form=find('lines'),fields=form.elements,dialog=find('screen'),feedback=find('feedback');
@@ -246,5 +246,9 @@ export function mountDesk(loadWalk,connectCrew,connectOpening){
     }catch{feedback.textContent='The save was not confirmed. Your lines are still here. Check saved scenes before trying again.'}
     finally{lock(false)}
   };
-  refresh();
+  if(root.hasAttribute('data-portable')&&exampleScene){
+    populate(exampleScene);
+    dirty=false;
+    preview('play');
+  }else refresh();
 }

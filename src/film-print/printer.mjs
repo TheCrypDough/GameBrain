@@ -31,8 +31,7 @@ const files=new Map([
 ]);
 const openingFiles=new Map([
   ['/frame.mjs',new URL('../story-lab/first-frame.mjs',import.meta.url)],
-  ...['first-look','first-picture','scene','rehearsal'].map(name=>['/'+name+'.mjs',new URL('../story-lab/'+name+'.mjs',import.meta.url)]),
-  ['/production/plan.mjs',new URL('../production/plan.mjs',import.meta.url)]
+  ...['first-look','first-picture','scene','rehearsal'].map(name=>['/'+name+'.mjs',new URL('../story-lab/'+name+'.mjs',import.meta.url)])
 ]);
 const walkFiles=new Map([
   ['/frame.mjs',new URL('../rooms/film-frame.mjs',import.meta.url)],

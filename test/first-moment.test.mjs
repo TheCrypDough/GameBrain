@@ -15,7 +15,8 @@ import {momentSources} from '../src/story-lab/moment.mjs';
 import {publicScene,storyChecks} from '../src/story-lab/scene.mjs';
 import {filmPlan} from '../src/story-lab/film.mjs';
 import {begin,choose,skip,tick,readScene} from '../src/story-lab/rehearsal.mjs';
-import {planOpening,firstExcerpts,readingFrames,atFrame,seconds,playerTiming} from '../src/story-lab/first-look.mjs';
+import {planOpening,readingFrames,atFrame,seconds,playerTiming} from '../src/story-lab/first-look.mjs';
+import {firstExcerpts} from '../src/story-lab/first-client.mjs';
 
 test('an opening uses only two pitch excerpts and the cut and player delay use the same frames',()=>{
   const line='One boat home.',clue='The other has gone.',more=' PRIVATE instructions.';
