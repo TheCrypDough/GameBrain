@@ -113,7 +113,157 @@ test('opening, clue and A/B variants change a single line without rewriting the 
   }
 });
 
+test('a revised reading keeps each approved next scene, asks again about the passage and leaves the original intact',async t=>{
+  const ctx=await reading(t,{initialize:()=>{}});
+  const {p,other,store,lab,base,fields,approve,send,id,home,root}=ctx;
+  const {url,proposal,note}=await change(ctx);
+  const path=base+'/'+proposal.id;
+  const original=store.revisionWebBuild(p,id).build;
+  assert.equal((await send(url,proposal)).status,303);
+  assert.doesNotMatch(await (await send(path)).text(),/data-revised-reading/);
+  const review=approve(proposal);
+  const preview=async()=>await (await send(path)).text();
+  const page=await preview();
+  assert.ok(page.includes('data-revised-reading'));
+  assert.ok(!page.includes(response.observation.split('.')[0]));
+  assert.ok(page.includes('value="'+fields.left+'"')&&page.includes('value="'+fields.right+'"'));
+  const selection={review,left:fields.left,right:fields.right};
+  const stage=path+'/paths';
+  const draft=await send(stage,{...selection,intent:'rehearse'});
+  assert.equal(draft.status,200);
+  const token=(await draft.text()).match(/name="passage" value="([0-9a-f]{64})"/u)?.[1];
+  assert.ok(token&&token!==ctx.passage);
+  assert.equal((await send(stage,{...selection,intent:'reading',passage:ctx.passage})).status,409);
+  assert.equal((await send(stage,{...selection,intent:'reading',left:'',passage:token})).status,409);
+  assert.equal((await send(stage,{...selection,intent:'reading'})).status,400);
+  assert.equal(store.latestRevision(p).id,id);
+  assert.equal(store.readingChanges.carry(other,lab.open(p,proposal.id)),null);
+
+  const persist=()=>send(stage,{...selection,intent:'reading',passage:token});
+  const made=await persist();
+  assert.equal(made.status,303);
+  const play=made.headers.get('location'),revision=play.split('/').at(-2);
+  assert.notEqual(revision,id);
+  assert.equal((await persist()).headers.get('location'),play);
+  const next=store.firstReaders.open(p,revision);
+  next.check();
+  assert.deepEqual(next.selection,{id:proposal.id,fields:selection});
+  const changed=await preview();
+  assert.ok(changed.includes('href="'+play+'">Open revised edition'));
+  assert.deepEqual(store.firstReaders.read(p,id,note.id),note);
+  assert.deepEqual(store.firstReaders.list(p,revision),[]);
+  assert.deepEqual(store.revisionWebBuild(p,id).build,original);
+  assert.equal(store.missions.list(p,1).length,0);
+
+  const backup=join(root,'editions'),relocated=join(root,'new-studio');
+  await backupStudio(home,backup);
+  await restoreStudioBackup(backup,relocated);
+  const restored=openStudio(join(relocated,'studio.sqlite'));
+  try{
+    const link=restored.readingChanges.carry(p,restored.storyLab.open(p,proposal.id));
+    assert.equal(link.saved,revision);
+    assert.equal(link.original,id);
+    assert.deepEqual(restored.revisionWebBuild(p,id).build,original);
+    assert.deepEqual(restored.firstReaders.open(p,revision).selection,next.selection);
+  }finally{restored.close()}
+});
+
+test('an outdated next scene cannot be silently replaced when the response becomes a new take',async t=>{
+  const ctx=await reading(t);
+  const {p,store,base,later,approve,send,lab,fields,id}=ctx;
+  const {url,proposal}=await change(ctx);
+  assert.equal((await send(url,proposal)).status,303);
+  const path=base+'/'+proposal.id,review=approve(proposal);
+  const selection={...fields,review};
+  const token=store.storyPaths.plan(p,proposal.id,selection).reading.token;
+  const old=lab.open(p,later.left.id);
+  lab.review(p,old.id,{id:uuid(),prior:old.reviews[0].id,decision:'approve',note:'Same scene, new approval.',
+    answers:old.reviews[0].answers});
+  const page=await (await send(path)).text();
+  assert.ok(page.includes('data-revised-reading'));
+  assert.ok(page.includes('Check the next scenes'));
+  assert.doesNotMatch(page,/data-preview-revision|data-preview-reading/);
+  assert.ok(!page.includes(fields.left));
+  assert.equal((await send(path+'/paths',{...selection,intent:'rehearse'})).status,409);
+  assert.equal((await send(path+'/paths',{...selection,intent:'reading',passage:token})).status,409);
+  assert.equal(store.latestRevision(p).id,id);
+  ctx.withdraw();
+  assert.doesNotMatch(await (await send(path)).text(),/data-revised-reading/);
+});
+
+test('a revised reading respects an intentional ending or a shared destination',async t=>{
+  for(const [name,branches] of [['one',f=>({left:'',right:f.right})],['same',f=>({left:f.left,right:f.left})],
+    ['neither',()=>({left:'',right:''})]]){
+    await t.test(name,async t=>{
+      const ctx=await reading(t,{branches});
+      const {p,send,base,lab,store,fields,later}=ctx;
+      const {url,proposal}=await change(ctx);
+      assert.equal((await send(url,proposal)).status,303);
+      ctx.approve(proposal);
+      const link=store.readingChanges.carry(p,lab.open(p,proposal.id));
+      const page=await (await send(base+'/'+proposal.id)).text();
+      for(const side of ['left','right']){
+        assert.equal(link[side],fields[side]);
+        const label=fields[side]?later[fields[side]===later.fields.left?'left':'right'].scene.title:undefined;
+        assert.equal(link.next[side],label);
+        assert.ok(page.includes(label??'End here'));
+      }
+    });
+  }
+});
+
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('a phone creator previews both paths, confirms the exact passage and plays the new handoff',
+  {skip:!chrome,timeout:90000},async t=>{
+    const ctx=await reading(t),{base,p,store,id,fields,later,first}=ctx;
+    const {url,proposal}=await change(ctx);
+    assert.equal((await ctx.send(url,proposal)).status,303);
+    ctx.approve(proposal);
+    const take=base+'/'+proposal.id;
+    const {tab,el,tap,errors,posts}=await compare(ctx,t,{url:take+'#review'},320);
+    const panel=el('[data-revised-reading]');
+    const listed=await panel.textContent();
+    for(const side of ['left','right']){
+      assert.ok(listed.includes(first.scene[side]));
+      assert.ok(listed.includes(later[side].scene.title));
+    }
+    assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth),320);
+    await tap('[data-preview-revision]');
+    await el('[data-story-run][data-ready]').waitFor();
+    for(const side of ['left','right'])assert.equal(await el('select[name='+side+']').inputValue(),fields[side]);
+    await tap('#read summary');
+    assert.equal(await el('#read blockquote').textContent(),phrase);
+    assert.ok(!await el('#read [name=passage]').isChecked());
+    assert.equal(store.latestRevision(p).id,id);
+    await el('#read [name=passage]').check();
+    await tap('#read button');
+    const frame=tab.frameLocator('iframe');
+    const on=s=>frame.locator(s);
+    const stage=s=>on('[data-stage]:not([hidden]) [data-'+s+']');
+    await on('[data-words]').waitFor();
+    const play=tab.url();
+    assert.notEqual(play,ctx.origin+ctx.play);
+    assert.equal(await on('[data-words]').textContent(),phrase);
+    assert.ok(posts.length===2&&posts.every(post=>!post.includes('secret')));
+    const visit=async(side,line)=>{
+      await on('[data-open=play]').tap();
+      await stage('skip').tap();
+      assert.equal(await stage('line').textContent(),line);
+      await stage('choice='+side).tap();
+      for(let i=0;i<2;i++)await stage('next-beat').tap();
+      assert.equal(await stage('line').textContent(),later[side].scene.opening);
+    };
+    await visit('left',words);
+    await tab.goto(ctx.origin+take);
+    const href=label=>panel.getByRole('link',{name:label}).getAttribute('href');
+    assert.equal(await href('Play original edition'),ctx.play);
+    assert.equal(ctx.origin+await href('Open revised edition'),play);
+    await panel.getByRole('link',{name:'Open revised edition'}).tap();
+    await visit('right',words);
+    await tab.goto(ctx.origin+ctx.play);
+    await visit('right',first.scene.reminder);
+    assert.deepEqual(errors,[]);
+  });
 async function compare(ctx,t,item,width=375){
   const {chromium}=await import('playwright-core');
   const {origin,accessKey}=ctx;

@@ -24,8 +24,8 @@ export const readingLines={
     leftLater:['A · Later','laterA'],rightLater:['B · Later','laterB']}
 };
 
-export function createReadingChanges(db,lab,readers){
-  const select=`SELECT c.take,t.version,c.response,r.revision_id AS revision,c.field,c.mission,c.specialist
+export function createReadingChanges(db,lab,readers,paths){
+  const select=`SELECT c.take,t.version,c.response,r.revision_id AS revision,r.manifest,r.edition,c.field,c.mission,c.specialist
     FROM reading_change c JOIN reading_response r ON r.id=c.response
     JOIN beat_take t ON t.id=c.take JOIN revision v ON v.id=r.revision_id
     WHERE t.project_id=v.project_id AND t.project_id=?`;
@@ -36,6 +36,31 @@ export function createReadingChanges(db,lab,readers){
     const item=byTake.get(p,take);
     if(!item)return null;
     return {link:readingPath(item,item.mission?'mission.'+item.mission:null),specialist:item.specialist};
+  }
+  // The new take supersedes the opening in the earlier edition. Recover
+  // only its two outgoing choices. Never revive the old reader invitation.
+  function carry(p,take){
+    if(!take.parent||!take.passage||!lab.currentApproval(take,take.reviews[0]?.id))return null;
+    const item=byTake.get(p,take.id);
+    if(!item)return null;
+    const stale={stale:true};
+    try{
+      const original=readers.open(p,item.revision);
+      const {id,fields}=original.selection;
+      if(id!==take.parent||original.edition!==item.edition||original.manifest!==item.manifest)return stale;
+      const parent=lab.open(p,id);
+      if(!parent.passage||['decision','revision','start','end'].some(key=>parent.passage[key]!==take.passage[key]))return stale;
+      const {left,right}=fields;
+      // Resolve the new opening and the exact approvals on A and B. A new
+      // review of even the same take requires a manual choice.
+      const draft=paths.plan(p,take.id,{review:take.reviews[0].id,left,right});
+      const title=side=>draft.data.scenes[draft.data.next[side]]?.title;
+      return {original:item.revision,saved:draft.reading.prior,left,right,
+        next:{left:title('left'),right:title('right')}};
+    }catch(error){
+      if(error instanceof StudioError&&[404,409].includes(error.status))return stale;
+      throw error;
+    }
   }
   function result(p,link){
     const item=byResponse.get(p,link.response);
@@ -63,5 +88,5 @@ export function createReadingChanges(db,lab,readers){
       throw new StudioError('Use the proposal linked to this response.',409);
     return {id:saved.id,version:saved.version};
   }
-  return {origin,result,propose};
+  return {origin,result,propose,carry};
 }

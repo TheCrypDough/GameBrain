@@ -5013,6 +5013,8 @@ Only one line changes. **Reset** returns to the saved words and lets you choose 
 
 **Save my line as a proposal** adds a new take with the same passage, camera, timing, actions and world changes. This ends invitations for the old edition. Prior responses and saved versions remain. The comparison links back to the response. If you started writing from a specialist’s check, the link returns to that discussion and names the specialist. The new take still needs author review before another reading. If a save loses its confirmation, retry with the same wording.
 
+After approving the new take, choose **Preview revised paths**. Check both actions against the names of the following scenes. **End here** means that choice already ended the original reading. You can still choose different scenes in the preview. Open **Include the book passage**, check the words and confirm them again. Save a separate private edition, then try **Open revised edition** and **Play original edition**. Each keeps its own feedback. If a scene approval changed in the meantime, use **Choose scenes** to decide where each path should lead.
+
 Schema 168 adds a private link between a response and the proposed take. The [revision checks](../test/reading-change.test.mjs) cover a relocated backup, a missed confirmation and a changed approval.
 
 #### Edit one ending in Blender
