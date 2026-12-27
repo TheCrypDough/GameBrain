@@ -166,6 +166,9 @@ export function wireSoundComparison(lab){
     crew.href=crew.dataset.base+[option.dataset.version,option.dataset.pair,i?'B':'A',at].join('.');
   }
   const deck=listeningDeck(dialog,()=>dialog.open,anchor);
+  for(const step of dialog.querySelectorAll('[data-mix-step]')){
+    step.onclick=()=>deck.seek(deck.position().frame+Number(step.dataset.mixStep));
+  }
   if(crew)crew.onclick=()=>{
     deck.current().pause();
     const {mix,frame}=deck.position();

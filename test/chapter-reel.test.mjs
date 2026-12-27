@@ -1631,6 +1631,11 @@ test('three specialists give a standalone sound comparison back to its exact fra
     await el('[data-note-frame]').tap();
     await page.waitForFunction(()=>document.querySelector('[data-position]').textContent.includes('B · F23'));
     const crew=el('[data-mix-crew]');
+    await el('[data-mix-step="-1"]').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-position]').textContent.includes('B · F22'));
+    assert.ok((await crew.getAttribute('href')).endsWith('.B.22'));
+    await el('[data-mix-step="1"]').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-position]').textContent.includes('B · F23'));
     assert.equal(await crew.getAttribute('href'),base+'/canvas?studioWork='+subject);
     const [canvas]=await Promise.all([page.context().waitForEvent('page'),crew.tap()]);
     await canvas.waitForURL('**/canvas?studioWork=mix.*');
@@ -1654,6 +1659,15 @@ test('three specialists give a standalone sound comparison back to its exact fra
     assert.equal(await el('[data-compare-with] option:checked').getAttribute('data-version'),b);
     assert.deepEqual(await el('[data-try-mix]').evaluateAll(nodes=>nodes.map(n=>Number(n.dataset.tryMix))),[11,9,0]);
     assert.equal(await el('[data-reel-listen]').evaluate(v=>v.scrollWidth<=v.clientWidth),true);
+    assert.ok(await el('[data-mix-reply] summary').first().evaluate(el=>el.getBoundingClientRect().bottom<innerHeight));
+    await page.setViewportSize({width:1280,height:850});
+    await page.waitForFunction(()=>{
+      const dialog=document.querySelector('[data-reel-listen]');
+      const picture=dialog.querySelector('video:not([hidden])').getBoundingClientRect();
+      const first=dialog.querySelector('[data-mix-reply] p').getBoundingClientRect();
+      return first.left>=picture.right&&first.bottom<=innerHeight&&dialog.scrollWidth<=dialog.clientWidth;
+    });
+    await page.setViewportSize({width:320,height:744});
     await choose(other);
     assert.ok(await notes.isHidden());
     await choose(b);
@@ -1661,7 +1675,8 @@ test('three specialists give a standalone sound comparison back to its exact fra
     await el('[data-mix="0"]').tap();
     await el('[data-return-mark]').tap();
     await page.waitForFunction(()=>document.querySelector('[data-position]').textContent.includes('B · F23'));
-    await el('[data-mix-notes] details').nth(1).locator('summary').tap();
+    assert.ok(await el('[data-mix-reply]').first().evaluate(d=>d.open));
+    await el('[data-mix-reply] summary').first().scrollIntoViewIfNeeded();
     await el('[data-try-mix="11"]').tap();
     await page.waitForFunction(()=>document.querySelector('[data-reel-listen] video:not([hidden])').currentTime>=11/24);
     assert.equal(await el('[data-mix="1"]').getAttribute('aria-pressed'),'true');

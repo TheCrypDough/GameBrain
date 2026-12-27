@@ -216,7 +216,24 @@
 .ms-listen .ms-mix-notes { margin-block:.65rem; border-left:2px solid var(--source); padding-left:.75rem; overflow-wrap:anywhere }
 .ms-listen .ms-mix-notes p { white-space:pre-wrap; margin:.5rem 0; line-height:1.45 }
 .ms-listen .ms-mix-notes .ms-line { flex-wrap:wrap }
+.ms-listen .ms-mix-step { display:grid; align-items:center; grid-template-columns:3rem 1fr 3rem; gap:.5rem; margin-top:.45rem }
+.ms-listen .ms-mix-step button { min-height:44px }
+.ms-listen .ms-mix-step [data-position] { text-align:center }
+.ms-listen .ms-line:has(>label[hidden]:only-child) { display:none }
+.ms-listen .ms-mix-notes .ms-line { margin:0 }
+.ms-listen .ms-mix-notes details { margin-top:.4rem }
+.ms-listen .ms-mix-notes button { min-height:44px }
 .ms-listen .ms-mix-notes summary { padding-block:.45rem; cursor:pointer }
+@media (min-width:52rem) and (min-height:40rem) {
+  .ms-listen { width:min(68rem,calc(100vw - 2rem)) }
+  .ms-listen-body { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:1.5rem; align-items:start }
+  .ms-listen .ms-mix-player { position:sticky; top:4.25rem }
+  .ms-listen-stage video { height:min(49dvh,32rem) }
+  .ms-listen .ms-mix-notes { margin-top:0 }
+}
+@media (max-width:51.99rem) and (min-height:39rem) {
+  .ms-listen:has([data-mix-notes]:not([hidden])) .ms-listen-stage video { height:33dvh }
+}
 .ms-listen [data-mix-status]:empty { display:none }
 .ms-listen [data-differences]>div { display:flex; flex-wrap:wrap; gap:.45rem .8rem; align-items:center;
   padding:.65rem 0; margin-top:.35rem; border-top:1px solid var(--rule) }
