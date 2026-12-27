@@ -737,7 +737,51 @@ test('keep through F127 on a phone, watch and skip offline, play both endings an
   assert.match(await preview.locator('[data-chapter-cut] h2').first().innerText(),/Shot 3.*F127.*\+7/);
   assert.equal(await preview.evaluate(()=>window.opener===null),true);
   const movie=preview.locator('video');
+  const held=preview.locator('[data-timing="127"]'),trial=preview.locator('[data-timing="121"]');
+  assert.equal(await held.getAttribute('aria-pressed'),'true');
+  assert.equal(await preview.locator('[data-timing-label="127"]').isVisible(),true);
+  assert.equal(await preview.locator('[data-timing-label="121"]').isVisible(),false);
+  assert.match(await trial.innerText(),/0\.25 s earlier/);
+  await movie.evaluate(v=>{
+    const play=v.play;
+    v.starts=[];
+    v.play=function(){v.starts.push(v.currentTime*24);return play.call(v)};
+  });
+  await preview.locator('[data-both]').tap();
+  await preview.waitForFunction(()=>{
+    const v=document.querySelector('video');
+    return v.starts.length===2&&v.paused&&!v.seeking&&Math.abs(v.currentTime*24-121)<.002;
+  },null,{timeout:10000});
+  assert.deepEqual(await movie.evaluate(v=>v.starts.map(Math.round)),[74,74]);
+  assert.equal(await trial.getAttribute('aria-pressed'),'true');
+  assert.equal(await preview.locator('[data-timing-label="121"]').isVisible(),true);
+  assert.equal(await preview.locator('[data-timing-label="127"]').isVisible(),false);
+  assert.equal(await preview.locator('[data-make-movie]').isVisible(),false);
+  assert.equal(await preview.locator('[data-ask-cut]').isVisible(),false);
+  assert.equal(await preview.locator('[data-print-movie] input[name=frame]').inputValue(),'127');
+  assert.equal(await preview.locator('[data-print-movie]').evaluate(form=>
+    form.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))),false);
+  const alt=new URL(before);
+  alt.searchParams.set('frame','121');
+  const review=preview.locator('[data-review-trial]');
+  assert.equal(await review.getAttribute('href'),alt.href.slice(origin.length));
+  assert.equal(preview.url(),before.href);
+  assert.ok(await fits(preview));
+  await review.tap();
+  await preview.waitForURL(alt.href);
+  assert.equal(await preview.locator('[data-print-movie] input[name=frame]').inputValue(),'121');
+  assert.match(await preview.locator('[data-ask-cut]').getAttribute('href'),/\.121$/);
+  await preview.goBack();
+  await preview.waitForURL(before.href);
+  await lastPicture();
+  assert.equal(await held.getAttribute('aria-pressed'),'true');
   assert.equal(await preview.locator('[data-opening-sound]').count(),0);
+  await preview.locator('[data-both]').tap();
+  await preview.getByText(/First stop · F127/).waitFor();
+  await preview.locator('[data-both]').tap();
+  await preview.waitForTimeout(1200);
+  await lastPicture();
+  assert.equal(await preview.locator('[data-both]').innerText(),'Replay both');
   await movie.evaluate(v=>{v.play=()=>Promise.reject(new Error('Playback refused'))});
   await preview.locator('[data-see-opening]').tap();
   await preview.getByText(/could not play/iu).waitFor({timeout:3000});
@@ -785,8 +829,14 @@ test('keep through F127 on a phone, watch and skip offline, play both endings an
   const button=name=>offline.getByRole('button',{name,exact:true});
   await field('#untimed').check();
   await field('#start-film').tap();
-  await field('video').evaluate(v=>v.pause());
-  await offline.waitForFunction(()=>document.querySelector('video').readyState>=2);
+  // The offline player preloads metadata only. Let the first picture
+  // arrive before pausing or the browser may defer decoding until Play.
+  await offline.waitForFunction(()=>{
+    const v=document.querySelector('video');
+    if(v.readyState<2||v.paused)return false;
+    v.pause();
+    return true;
+  });
   const bounds=await field('video').boundingBox();
   assert.ok(bounds.height>bounds.width*1.4&&bounds.height<=812*.61);
   assert.equal(await field('#picture-text').isVisible(),false);
@@ -1111,6 +1161,20 @@ test('on a phone a camera take supplies two exact ranges, one with production so
   await toggle.tap();
   assert.equal(await toggle.getAttribute('aria-pressed'),'true');
   assert.equal(await player.evaluate(v=>v.muted),false);
+  await el('[data-timing="15"]').tap();
+  assert.equal(await toggle.isVisible(),false);
+  assert.equal(await player.evaluate(v=>v.muted),true);
+  assert.equal(await el('[data-timing-label="15"]').isVisible(),true);
+  assert.match(await el('[data-timing-label="15"]').innerText(),/Shot 2/);
+  assert.equal(await el('[data-timing="15"]').evaluate(b=>{
+    const r=document.createRange();
+    r.selectNodeContents(b.firstChild);
+    return r.getClientRects().length;
+  }),1);
+  await el('[data-timing="21"]').focus();
+  await ui.keyboard.press('Enter');
+  assert.equal(await toggle.isVisible(),true);
+  assert.equal(await player.evaluate(v=>v.muted),false);
   await el('[data-see-opening]').tap();
   await ui.waitForFunction(()=>!document.querySelector('[data-chapter-cut] video').paused);
   await ui.waitForFunction(()=>{
@@ -1144,6 +1208,11 @@ test('on a phone a camera take supplies two exact ranges, one with production so
   await el('#cut-notes').waitFor();
   assert.ok(ui.url().startsWith(original+'&discussion=mission.'));
   assert.ok((await el('#cut-notes').innerText()).includes('No replies yet'));
+  await el('[data-timing="15"]').tap();
+  assert.equal(await el('#cut-notes').isVisible(),false);
+  assert.doesNotMatch(await el('[data-review-trial]').getAttribute('href'),/discussion|cut-notes/);
+  await el('[data-timing="21"]').tap();
+  assert.equal(await el('#cut-notes').isVisible(),true);
   assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
   const opening=store.storyMovies.opening(p,take.id,take.reviews[0].id,{board:id,version:result.versionId,frame:23});
   await ctx.printer.opening({key:'mixed-opening',opening,libraryFiles:files,check(){},async save({path},report){

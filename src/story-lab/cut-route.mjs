@@ -1,5 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {makeStoryMovie} from './movie.mjs';
+import {comparisonFrame} from './cut-review.mjs';
 
 const names=['board','version','review','frame'];
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
@@ -37,7 +38,8 @@ export async function serveCut(p,id,tools){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; media-src 'self'; connect-src 'self'");
     const discussion=movies.discussion(p,take,cut,query.get('discussion'));
-    return page(response,render({root,projectId:p,take,cut,opening,available,saved,discussion,history:movies.history(p,id,review,cut)}));
+    const trial=movies.opening(p,id,review,{...cut,frame:comparisonFrame(cut.frame,opening.frames)});
+    return page(response,render({root,projectId:p,take,cut,opening,trial,available,saved,discussion,history:movies.history(p,id,review,cut)}));
   }
   if(saved)return redirect(response,play(saved));
   if(!available)throw new StudioError('Enable local rendering and browser builds on this host.',409);

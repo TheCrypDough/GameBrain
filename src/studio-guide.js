@@ -89,6 +89,7 @@
     ['Keep the footage separate', 'Use a sequence of approved text cues. Bring footage into your own storyboard later.', '[name=sequence]']]);
   else if (find('[data-chapter-cut]')) add('When the player takes over', [
     ['Check the last picture', 'Watch the opening. Has the audience seen the detail they need to make a choice?', '[data-chapter-cut] video'],
+    ['Compare two timings', 'Replay both from the same starting picture. Does the extra moment help you catch the clue? Choose the held frame to return to your notes.', '[data-both]'],
     ['Try a shorter path', 'Read the reminder for viewers who skip. Does it still explain what they could lose?', '[data-chapter-cut] details summary'],
     ['Ask about this frame', 'The editor, sound designer, gameplay designer and continuity specialist can each give you a test. Review the draft first. Only include dialogue if you want them to read it.', '[data-ask-cut]'],
     ['Keep the cut', 'Make a private revision. Try both outcomes, then wait five seconds on a third run to check the scripted ending.', '[data-print-movie] button, [data-chapter-cut] aside a.action']
@@ -639,7 +640,7 @@
         for (const dx of [6, box.width / 2, box.width - 6]) {
           for (const dy of [6, box.height / 2, box.height - 6]) {
             if (document.elementsFromPoint(box.left + dx, box.top + dy).some(el =>
-              !launch.contains(el) && el.closest('a,button,input,select,textarea,summary,video,audio,canvas,iframe,[contenteditable=true],.gb-point,.lc-frame-check table'))) return true;
+              !launch.contains(el) && el.closest('a,button,input,select,textarea,summary,video,audio,canvas,iframe,[contenteditable=true],.gb-point,.lc-frame-check table,[data-chapter-cut] aside,[data-timing-label],[data-last-picture]'))) return true;
           }
         }
         return false;
@@ -665,7 +666,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
-  for (const player of main.querySelectorAll('.ms video, [data-held-frame]')) games.observe(player);
+  for (const player of main.querySelectorAll('.ms video, [data-held-frame], [data-chapter-cut] .ms-screening')) games.observe(player);
   for (const node of main.querySelectorAll('iframe, .lc-motion, .lc-queue, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .ed-save, .ed [data-pauses], .ed [data-channels], .ed [data-labels], [data-edit-decision], .ct-stage, .ct-result, [data-ct-cards], .cf-desk, .cf-inbox, [data-cf-status]')) games.observe(node);
   new MutationObserver(changes => {
     let changed = false;

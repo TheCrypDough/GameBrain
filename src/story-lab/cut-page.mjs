@@ -1,11 +1,14 @@
-import {cutSubject} from './cut-review.mjs';
+import {cutSubject,cutReviewPath} from './cut-review.mjs';
 import {sceneNotes} from './notes-page.mjs';
 
 const seconds=n=>(n/24).toFixed(2)+' s';
 
-export function cutPage({root,projectId,take,cut,opening,available,saved,history,discussion},e){
+export function cutPage({root,projectId,take,cut,opening,trial,available,saved,history,discussion},e){
   const {scene,version,passage}=take;
-  const {frame,shot,offset,assetId,asset}=opening;
+  const {frame,assetId,asset}=opening;
+  const timings=[opening,trial];
+  const alternative=e(root+cutReviewPath(take.id,{...cut,frame:trial.frame}));
+  const gap=seconds(Math.abs(frame-trial.frame))+(trial.frame<frame?' earlier':' later');
   const total=2*(scene.reaction+scene.payoff);
   const story=root+'/story-lab/'+take.id;
   const board=root+'/content/storyboards/'+cut.board+'/1/reel?print='+asset.id+'#film';
@@ -30,17 +33,23 @@ export function cutPage({root,projectId,take,cut,opening,available,saved,history
     </header>
     <div class="ms-screening">
       <div>
-        <h2>Shot ${shot} · F${frame} · +${offset}</h2>
-        <p>Keep ${frame+1} ${frame?'frames':'frame'} · ${seconds(frame+1)} before the choice</p>
-        ${opening.sound?'<p>Includes clip sound. Turn it on to check the timing.</p>':''}
+        ${timings.map(({shot,frame:f,offset,sound},i)=>`<div data-timing-label="${f}"${i?' hidden':''}>
+          <h2>${i?'Trial · ':''}Shot ${shot} · F${f} · +${offset}</h2>
+          <p>Keep ${f+1} ${f?'frames':'frame'} · ${seconds(f+1)} before the choice${sound?' · Clip sound':''}</p>
+        </div>`).join('')}
         <video controls muted playsinline preload="auto" aria-label="Chapter opening"
           src="/studio/library/assets/${assetId}/versions/${asset.id}/preview"></video>
-        <div class="ms-line">
+        <div class="ms-line ms-transport">
           <button type="button" class="quiet" data-see-opening hidden>Watch opening</button>
-          ${opening.sound?'<button type="button" class="quiet" data-opening-sound aria-label="Clip sound" aria-pressed="false" hidden>Sound off</button>':''}
+          ${opening.sound||trial.sound?'<button type="button" class="quiet" data-opening-sound aria-label="Clip sound" aria-pressed="false" hidden>Sound off</button>':''}
           <span role="status" data-last-picture></span>
         </div>
-        <div class="ms-line">
+        <div data-timings role="group" aria-label="Compare when the player takes over" hidden>
+          ${timings.map(({frame:f,sound},i)=>`<button type="button" class="quiet" data-timing="${f}" data-audio="${Boolean(sound)}"
+            aria-pressed="${!i}">F${f}<span>${i?gap:'Held frame'}</span></button>`).join('')}
+          <button type="button" class="quiet" data-both>Replay both</button>
+        </div>
+        <div class="ms-line" data-at-held>
           <a data-ask-cut href="${root}/canvas?studioWork=${cutSubject(take.id,cut)}">Ask the crew about F${frame}</a>
           ${discussion?'<a href="#cut-notes">Read cut notes</a>':''}
         </div>
@@ -53,12 +62,18 @@ export function cutPage({root,projectId,take,cut,opening,available,saved,history
         <p>After five seconds, option ${scene.film==='left'?1:2} plays. Viewers can turn off the timer.</p>
         <details><summary>What if they skip?</summary><p dir="auto">${e(scene.reminder)}</p>
           <p>The clue stays with both choices, even if the viewer skips the movie.</p></details>
-        <p>${saved?'This cut is saved.':`Save the opening and both endings from approved take ${version} in a new revision.`} Your originals stay unchanged.</p>
-        ${controls}
+        <div data-at-held>
+          <p>${saved?'This cut is saved.':`Save the opening and both endings from approved take ${version} in a new revision.`} Your originals stay unchanged.</p>
+          ${controls}
+        </div>
+        <div data-at-trial hidden>
+          <p>Trying F${trial.frame} · ${gap}. Can you still spot the clue? Your notes and saved cuts stay on their original frames.</p>
+          <a data-review-trial class="action" href="${alternative}">Review F${trial.frame}</a>
+        </div>
       </aside>
     </div>
-    ${discussion?`<div class="sl">${sceneNotes({project:{id:projectId},base:root+'/story-lab',take,discussion,cut},e)}</div>`:''}
-    ${history.length?`<section class="ms-line"><h2>Saved cuts from this pair</h2>
+    ${discussion?`<div class="sl" data-at-held>${sceneNotes({project:{id:projectId},base:root+'/story-lab',take,discussion,cut},e)}</div>`:''}
+    ${history.length?`<section class="ms-line" data-at-held><h2>Saved cuts from this pair</h2>
       ${history.map(row=>`<a href="${play(row.id)}">Through F${row.frame}</a>`).join('')}
     </section>`:''}
   </div><script type="module" src="/story-lab/cut-client.mjs"></script>`;
