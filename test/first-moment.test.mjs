@@ -9,6 +9,31 @@ import {momentSources} from '../src/story-lab/moment.mjs';
 import {publicScene,storyChecks} from '../src/story-lab/scene.mjs';
 import {filmPlan} from '../src/story-lab/film.mjs';
 import {begin,choose,skip,tick,readScene} from '../src/story-lab/rehearsal.mjs';
+import {planOpening,firstExcerpts,readingFrames,atFrame,seconds,playerTiming} from '../src/story-lab/first-look.mjs';
+
+test('an opening uses only two pitch excerpts and the cut and player delay use the same frames',()=>{
+  const line='One boat home.',clue='The other has gone.',more=' PRIVATE instructions.';
+  assert.deepEqual(firstExcerpts('A book, a film and a game.\n\n'+line+' '+clue+more),{opening:line,clue});
+  assert.deepEqual(firstExcerpts('Wait here, until I ring.'),{opening:'Wait here,',clue:'until I ring.'});
+  assert.deepEqual(firstExcerpts('Look.'),{opening:'Look.',clue:''});
+  assert.deepEqual(firstExcerpts('🚂'.repeat(68)+'! Stay.'),{opening:'',clue:'Stay.'});
+  assert.equal(firstExcerpts('The ferry stops').opening,'The ferry');
+  assert.equal(readingFrames('First light.'),72);
+  assert.equal(seconds(240),'10 s');
+  const draft={opening:line,clue,frames:48,look:'coast',private:'Omitted'};
+  const plan=planOpening(draft);
+  assert.deepEqual(plan,{opening:line,clue,look:'coast',cut:48,end:120});
+  assert.equal(atFrame(plan,47).line,line);
+  assert.equal(atFrame(plan,48).line,clue);
+  assert.equal(atFrame(plan,520).frame,119);
+  assert.equal(playerTiming(plan,2000).actual,48);
+  assert.equal(playerTiming(plan,12).fit,12);
+  assert.equal(playerTiming(plan,18000).fit,360);
+  assert.match(playerTiming(plan,2500).note,/0.5 s later/);
+  for(const frames of [11,361,12.5,NaN,'72',undefined])assert.throws(()=>planOpening({...draft,frames}));
+  for(const update of [{opening:' '},{clue:'text\u0000'},{opening:'a'.repeat(131)},{look:'external'}])
+    assert.throws(()=>planOpening({...draft,...update}));
+});
 
 const input=()=>({...Object.fromEntries(momentFields.map(k=>[k,''])),...firstLines,film:'right',setting:'cards'});
 const rendered=state=>JSON.stringify(state);
@@ -155,6 +180,84 @@ test('the second film gets its own reference list and cannot borrow the creator�
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('try your opening reads two private lines, cuts on request and copies only the words you keep',
+  {skip:!chrome,timeout:60000},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {store,origin,key}=await fixture(t);
+  const first='The last ferry came home empty.',last='My father’s voice was calling from the hold.';
+  const p=store.exploreIdea({requestId:uuid(),brief:first+' '+last+' A private note stays here.'});
+  const room=origin+'/studio/projects/'+p;
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:740},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(9000);
+  const q=s=>page.locator(s),get=k=>q('[data-look-'+k+']'),field=k=>q('[data-lines] [name='+k+']');
+  const version=k=>q('[data-version='+k+']').tap();
+  const errors=[],posts=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  page.on('request',r=>{
+    if(!r.url().startsWith(origin+'/'))errors.push('Outside request');
+    if(r.method()==='POST')posts.push(r.postData());
+  });
+  await page.goto(room+'/idea');
+  const href=await q('a.idea-opening').getAttribute('href');
+  assert.ok(href.endsWith('/story-lab/moment#opening'));
+  await page.goto(origin+href);
+  await q('.look-studio[open]').waitFor();
+  assert.equal(await field('opening').inputValue(),'');
+  assert.equal(await get('first').inputValue(),first);
+  assert.equal(await get('last').inputValue(),last);
+  assert.doesNotMatch(await get('book').innerText(),/private note/);
+  const fits=async()=>assert.ok(await q('.look-studio').evaluate(el=>el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().right<=innerWidth));
+  await fits();
+  assert.ok(await get('book').evaluate(el=>el.scrollWidth<=el.clientWidth&&el.getBoundingClientRect().right<=innerWidth&&
+    el.closest('.look-player').querySelector('.look-controls').getBoundingClientRect().bottom<=
+    document.querySelector('.look-editor').getBoundingClientRect().top));
+  await version('play');
+  assert.equal(await get('line').textContent(),first);
+  await get('action').tap();
+  assert.equal(await get('line').textContent(),last);
+  assert.match(await get('report').innerText(),/You revealed it/);
+  await fits();
+  await get('borrow').tap();
+  assert.ok(Number(await get('delay').inputValue())<72);
+  await get('line').filter({hasText:last}).waitFor({state:'attached'});
+  await version('read');
+  await get('delay').fill('360');
+  await version('watch');
+  await get('action').tap();
+  assert.equal(await get('action').innerText(),'Resume');
+  await get('action').tap();
+  assert.equal(await get('action').innerText(),'Pause');
+  await get('art').selectOption('ink');
+  assert.ok(await get('book').isVisible());
+  await get('last').fill('A voice came from the hold. <script>alert(1)</script>');
+  assert.equal(await get('book').locator('script').count(),0);
+  await get('close').tap();
+  assert.equal(await field('clue').inputValue(),'');
+  await field('left').fill('Stay with the ferry');
+  await field('opening').fill('My first line.');
+  await get('open').tap();
+  page.once('dialog',d=>d.dismiss());
+  await get('keep').tap();
+  assert.equal(await field('opening').inputValue(),'My first line.');
+  assert.ok(await q('.look-studio[open]').isVisible());
+  await get('last').fill(last);
+  page.once('dialog',d=>d.accept());
+  await get('keep').tap();
+  assert.equal(await field('opening').inputValue(),first);
+  assert.equal(await field('clue').inputValue(),last);
+  assert.equal(await field('left').inputValue(),'Stay with the ferry');
+  assert.equal(await field('right').inputValue(),'');
+  assert.equal(await field('opening').evaluate(el=>el===document.activeElement),true);
+  assert.deepEqual(store.storyLab.list(p),[]);
+  assert.equal(store.missions.scope(p),undefined);
+  assert.equal(store.missions.list(p).length,0);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(posts,[]);
+});
+
 test('a creator on a narrow screen can screen a draft locally, reject a suggestion and keep typing after a save fails',
   {skip:!chrome,timeout:60000},async t=>{
   const {chromium}=await import('playwright-core');

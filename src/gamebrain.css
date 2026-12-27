@@ -473,6 +473,9 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 .idea-room h3 { margin-bottom: 6px; }
 .idea-demo { font-size:.94rem; color:var(--muted); margin:.35rem 0 1rem; }
 .idea-demo a { color:#addcc7; }
+.idea-room .idea-demo { display:flex; align-items:center; flex-wrap:wrap; gap:.15rem 1.4rem; margin:.35rem 0 1.2rem; }
+.idea-demo a { display:inline-flex; align-items:center; min-height:44px; }
+.idea-demo a.idea-opening { color:#ffd68f; font-weight:650; }
 .idea-shared {
   margin: 0 0 18px; padding: clamp(16px,2.5vw,28px); border-top: 2px solid var(--accent);
   display: grid; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); gap: 12px clamp(18px,4vw,54px);
