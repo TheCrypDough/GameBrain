@@ -49,6 +49,7 @@ function scene(take,root,e){
     ${blocked.length?`<div data-blocks>${blocked.map(b=>`<p>${e(b)}</p>`).join('')}</div>`:
       `${stage(!!take.location)}
       <div data-results hidden><h3>What changed?</h3>
+        <button class="quiet" type="button" data-again-cut hidden>Try this cut again</button>
         <p>Only paths you reached here. Try the other decision or skip the opening and compare.</p>
         <ol data-observed></ol>
       </div>`}
@@ -83,6 +84,12 @@ export function comparisonPage({root,base,project,comparison},e){
     </div>
     <div class="ms-screening">
       <div>
+        ${playable?`<div class="ms-cut" data-cut-actions hidden>
+          <button class="action" type="button" data-try-cut disabled>Take control here</button>
+          <span data-cut-hint>Pause this frame and try the player’s decision.</span>
+          <button class="quiet" type="button" data-back-cut hidden>Back to film</button>
+          <span data-cut-origin aria-live="polite" hidden></span>
+        </div>`:''}
         <article data-book-screen>
           <p class="ms-kicker">Chapter v${pin.version} · Selected text</p>
           <blockquote dir="auto">${e(pin.text)}</blockquote>

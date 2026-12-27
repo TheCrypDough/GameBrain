@@ -89,7 +89,9 @@
     ['Keep the footage separate', 'Use a sequence of approved text cues. Bring footage into your own storyboard later.', '[name=sequence]']]);
   else if (find('[data-passage-compare]')) add('One passage in different forms', [
     ['Pick a detail', 'Look for a detail in the passage that changes what the reader knows. Can you find it in the adaptation?', '[data-view=read]'],
-    ...(find('[data-view=watch]')?[['Watch for a change', 'Pause just before the important detail appears. What would someone expect to see next?', '[data-view=watch]']]:[]),
+    ...(find('[data-view=watch]')?[['Watch for a change', find('[data-try-cut]')?
+      'Try Take control here just before the clue appears. Use Back to film and try again just after. When does the choice make sense?':
+      'Pause just before the important detail appears. What would someone expect to see next?', '[data-view=watch]']]:[]),
     ...(find('[data-blocks]')?[['Check the take', 'Read what stopped the rehearsal. Open the saved take and revise the scene there.', '[data-view=play]']]:
       find('[data-view=play]')?[['Try the other choice', 'Play once. Play again and skip the opening. Reach the later consequence on both paths to compare them.', '[data-view=play]']]:[])]);
   else if (find('[data-book-form]')) add('Make a reading copy', [

@@ -100,21 +100,22 @@ export function stageWalk(canvas,set,root){
     }
   });
   home.onclick=reset;
-  return {draw({scene,frame,view:moment,branch,reduced}){
+  function drawFrame({scene,frame,view:moment,branch,reduced,walkFrom}){
     const walking=moment==='choice';
-    if(walking!==state.walking){
+    if(walking!==state.walking||walking&&walkFrom!==undefined){
       stop();
       state.walking=walking;
       ui.hidden=!walking;
       region.classList.toggle('sl-walking',walking);
       canvas.tabIndex=walking?0:-1;
       canvas.setAttribute('aria-label',walking?'Walk with WASD, turn with Q or E, Enter chooses a nearby mark':'Rehearsal stage');
-      if(walking)state.pose={...start};
+      if(walking)state.pose={...(walkFrom??start)};
     }
     // Cut both staging and action to their resting pose for reduced motion.
     const at=!reduced?frame:branch?scene.handoff+scene.reaction:moment==='opening'?0:scene.handoff;
     state.cue={scene,frame:at,branch};
     if(!walking)state.pose=markAt(paths,scene,at,branch);
     draw();
-  }};
+  }
+  return {draw:drawFrame,stop,walker:()=>state.walking?{...state.pose}:null};
 }

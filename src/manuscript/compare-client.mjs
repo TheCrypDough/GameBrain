@@ -1,6 +1,7 @@
 import {reel} from './film-client.mjs';
 
 import {player} from '../story-lab/player.mjs';
+import {begin,endFrame,tick} from '../story-lab/rehearsal.mjs';
 import {signalRoom} from '../story-lab/room.mjs';
 
 const root=document.querySelector('[data-passage-compare]');
@@ -12,6 +13,8 @@ const observed=new Set();
 const positions=new Map();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const movie=find('video'),display=find('[data-print-screen]'),script=find('[data-script-screen]');
+const transfers=find('[data-cut-actions]'),enter=find('[data-try-cut]'),back=find('[data-back-cut]'),again=find('[data-again-cut]');
+let filmMark;
 let clock,preview,scene,mode='read',lastRun,started=false,lastTip;
 function notice(question,tip){
   find('[data-question]').textContent=question;
@@ -26,10 +29,11 @@ function note({stage,branch,mode,skipped}){
   }
   if(stage==='reaction')notice('What happened first?','Wait for the later consequence before deciding whether the scene works.');
   if(stage!=='payoff')return;
+  again.hidden=!filmMark;
   notice('What did the choice cost?',mode==='film'?
     'Play the other path. Look for a difference that lasts beyond the immediate reaction.':
     'Check the later consequence against the words in the chapter.');
-  const route=mode==='film'?'Film path':skipped?'Skipped opening':'Played opening';
+  const route=filmMark||(mode==='film'?'Film path':skipped?'Skipped opening':'Played opening');
   const id=route+'-'+branch;
   if(observed.has(id))return;
   observed.add(id);
@@ -52,18 +56,65 @@ function stop(){
   preview?.stop();
 }
 
+// The film and the game need not share a time base or even a shot list.
+// Mark the source, then borrow the scene's decision without storing it as
+// the creator's regular playthrough. Returning never spends a frame.
+function mark(){
+  if(!film)return 'Film path · F'+Math.min(preview.position()?.frame??0,endFrame(scene)-1);
+  if(movie&&!display.hidden)clock.seek(Math.floor(movie.currentTime*24+.0001));
+  const {frame,shot,offset}=clock.mark();
+  return 'Shot '+shot+' · F'+frame+' · +'+offset;
+}
+function syncTransfer(){
+  if(!transfers)return;
+  const trying=mode==='transfer';
+  transfers.hidden=!preview||!trying&&mode!=='watch';
+  back.hidden=!trying;
+  const source=find('[data-cut-origin]');
+  source.hidden=!trying;
+  if(source.textContent!==(filmMark||''))source.textContent=filmMark||'';
+  enter.hidden=find('[data-cut-hint]').hidden=trying;
+  enter.disabled=!preview||!!(movie&&!display.hidden&&(!movie.readyState||movie.seeking||movie.error));
+}
+function rehearse(){
+  lastRun='transfer';
+  again.hidden=true;
+  for(const button of game.querySelectorAll('[data-begin]'))button.hidden=true;
+  preview.setup(scene,tick(scene,begin(scene,'play'),scene.handoff));
+  notice('Would you give control here?','Try an action, then go back to the paused frame. Play keeps your separate run.');
+  find('[data-choice="left"]').focus({preventScroll:true});
+  find('[data-control]').scrollIntoView({block:'nearest',behavior:'instant'});
+}
+if(transfers){
+  enter.onclick=()=>{
+    syncTransfer();
+    if(!preview||mode!=='watch'||enter.disabled)return;
+    show('transfer');
+  };
+  again.onclick=()=>{if(mode==='transfer')rehearse()};
+  back.onclick=()=>{
+    show('watch');
+    enter.focus({preventScroll:true});
+    enter.scrollIntoView({block:'nearest',behavior:'instant'});
+  };
+  for(const event of ['loadedmetadata','seeking','seeked','error','emptied'])movie?.addEventListener(event,syncTransfer);
+}
+
 function show(next){
   if(mode===next)return;
   if(game&&!game.hidden)lastTip=[find('[data-question]').textContent,find('[data-direction]').textContent];
   stop();
-  if(lastRun)positions.set(lastRun,preview.position());
+  if(lastRun&&lastRun!=='transfer')positions.set(lastRun,preview.position());
+  filmMark=next==='transfer'?mark():null;
+  if(again)again.hidden=true;
   mode=next;
   const showBoard=mode==='watch'&&!!film;
-  const showGame=mode==='play'||mode==='watch'&&!film;
+  const showGame=mode==='play'||mode==='transfer'||mode==='watch'&&!film;
   book.hidden=mode!=='read';
   if(film)film.hidden=!showBoard;
   if(game)game.hidden=!showGame;
   for(const b of tabs)b.setAttribute('aria-pressed',String(b.dataset.view===mode));
+  syncTransfer();
   if(mode==='read')notice(bookQuestion,bookTip);
   if(showBoard){
     notice('Where does the meaning change?','Try the cut one frame at a time. Which picture tells you that something has changed?');
@@ -75,6 +126,7 @@ function show(next){
   }
   if(showGame){
     if(!preview)notice('Check the scene','Resolve the rehearsal issues in Story lab, then compare again.');
+    else if(mode==='transfer')rehearse();
     else{
       const run=mode==='play'?'play':'film';
       for(const button of game.querySelectorAll('[data-begin]'))button.hidden=button.dataset.begin!==run;
@@ -87,6 +139,7 @@ function show(next){
       }else if(lastTip)notice(...lastTip);
     }
   }
+  if(mode==='transfer')return;
   const controls=find('.ms-modes');
   const bounds=controls.getBoundingClientRect();
   if(bounds.top<0||bounds.top>innerHeight*.16)controls.scrollIntoView({block:'start'});
@@ -119,6 +172,7 @@ if(film){
       }
       display.hidden=!display.hidden;
       script.hidden=!display.hidden;
+      syncTransfer();
     };
   }
 }
@@ -154,6 +208,7 @@ if(game){
     }
     preview=player(game,makeSet,{signalRoom,onCue:note});
     preview.setup(scene);
+    syncTransfer();
     for(const button of game.querySelectorAll('[data-begin]')){
       const name=button.dataset.begin==='play'?'scene':'film';
       button.textContent=(reduced.matches?'Start ':'Replay ')+name;
