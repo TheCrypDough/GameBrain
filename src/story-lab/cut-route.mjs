@@ -1,6 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {makeStoryMovie,movieReply,rehearseFilms} from './movie.mjs';
-import {endingKeys,endingIds,filmSelection} from './endings.mjs';
+import {endingKeys,endingIds,endingSide,filmSelection} from './endings.mjs';
+import {filmNote,filmObservation,outcomePaths,recordedOutcome} from '../film-outcomes.mjs';
 import {directEnding} from './short.mjs';
 import {comparisonFrame} from './cut-review.mjs';
 
@@ -70,6 +71,33 @@ export function referenceFilm(store,p,mark,take){
     directions:board.shots.slice(0,shot).map((s,i)=>({title:'Shot '+(i+1)+' · '+s.title,body:s.picture})).reverse()};
 }
 
+// Carry a private direction to the desk, outside the editable storyboard and
+// the film crew's brief. A different timer, approval or frame is another review.
+async function endingFeedback(p,tools,id,cut,side,noteId){
+  const {store,webBuilds}=tools;
+  const revision=store.storyMovies.find(p,id,cut.review,cut);
+  if(!revision||!uuid.test(noteId))throw new StudioError('Choose a note on this saved movie.',404);
+  const note=filmNote(store,p,noteId,revision);
+  const {paths}=await outcomePaths(store,webBuilds,p,revision);
+  const {reference}=recordedOutcome(paths,note.filmOutcome);
+  if(endingSide(reference)!==side)throw new StudioError('Review the same ending as the note.',409);
+  let original;
+  if(cut.endingA){
+    const version=side==='A'?cut.endingA:cut.endingB;
+    const reel=store.chapterReels.endingChoices(p,cut.version).find(f=>f.id===version);
+    if(!reel)throw new StudioError('Check the pinned ending again.',409);
+    const {frames}=store.chapterFilms.origin(p,reel.board,1);
+    original={frames,format:reel.format,number:reel.number,
+      path:'/studio/projects/'+p+'/content/storyboards/'+reel.board+'/1/reel?print='+version+'#film'};
+  }
+  const latest=store.missions.filmDiscussions(p,noteId,true).find(item=>item.replies?.length);
+  return {
+    path:'/studio/projects/'+p+'/revisions/'+revision+'/outcomes?note='+noteId,
+    original,waited:reference.trigger==='wait',observation:filmObservation(note),
+    team:latest?.replies?.length?{path:'/studio/projects/'+p+'/missions/'+latest.id,replies:latest.replies}:undefined
+  };
+}
+
 // The review page and the final save use the same ordered pins. Reopening
 // a saved cut must never silently pick a different movie or approval.
 export async function serveCut(p,id,tools){
@@ -78,7 +106,10 @@ export async function serveCut(p,id,tools){
   const root='/studio/projects/'+p;
   const get=request.method==='GET';
   if(!get&&request.method!=='POST')throw new StudioError('Method not allowed.',405);
-  const expected=names.length+Number(query.has('direct'))+Number(query.has('discussion'))+endingKeys.filter(key=>query.has(key)).length;
+  const feedback=query.has('feedback');
+  if(feedback&&!query.has('direct'))throw new StudioError('Choose the ending to direct.');
+  const expected=names.length+Number(query.has('direct'))+Number(feedback)+Number(query.has('discussion'))+
+    endingKeys.filter(key=>query.has(key)).length;
   if(get?query.size!==expected||!names.every(k=>query.has(k)):query.size)
     throw new StudioError('Check the movie, game and final frame.');
   const cut=recipe(get?Object.fromEntries(query):await formData(request,512,names,endingKeys));
@@ -95,7 +126,12 @@ export async function serveCut(p,id,tools){
     if(query.has('discussion')||!['A','B'].includes(side))
       throw new StudioError('Choose ending A or B from the cut.');
     if(take.passage!==null)throw new StudioError('Direct a separate ending from a standalone film.',409);
-    return directEnding(p,tools,{take,cut,format:opening.format,side});
+    const note=feedback?await endingFeedback(p,tools,id,cut,side,query.get('feedback')):undefined;
+    if(note){
+      current();
+      movies.opening(p,id,review,cut);
+    }
+    return directEnding(p,tools,{take,cut,format:opening.format,side,note});
   }
   const saved=movies.find(p,id,review,cut);
   const available=!!(filmPrinter?.ready&&filmPrinter.opening&&webBuilds&&libraryFiles);

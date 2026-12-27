@@ -304,7 +304,8 @@ async function host(t,options){
   const {store,files,p,id,printer}=ctx,key=uuid();
   const webBuilds=createWebBuilds({storageDirectory:join(ctx.source,'web-builds')});
   const gameplay=options?.recording&&createGameplayIntake({scratchRoot:join(ctx.source,'gameplay-work'),libraryFiles:files});
-  const server=createStudioServer({store,accessKey:key,runner:options?.runner??{},libraryFiles:files,filmPrinter:printer,webBuilds,gameplay}).listen(0,'127.0.0.1');
+  const runner=options?.ending?endingRunner(ctx):options?.runner??{};
+  const server=createStudioServer({store,accessKey:key,runner,libraryFiles:files,filmPrinter:printer,webBuilds,gameplay}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{if(!server.listening)return;const done=once(server,'close');server.close();server.closeAllConnections();await done});
   const origin='http://127.0.0.1:'+server.address().port;
@@ -313,7 +314,7 @@ async function host(t,options){
   const send=(path,fields,auth=true,from=origin)=>fetch(origin+path,{headers:{cookie:auth?cookie:'',Origin:from},
     redirect:'manual',...(fields&&{method:'POST',body:new URLSearchParams(fields)})});
   cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
-  return {...ctx,base,board,reel,origin,send,key,server,webBuilds};
+  return {...ctx,base,board,reel,origin,send,key,server,webBuilds,runner};
 }
 const cards={still1:'card',still2:'card',still3:'card'};
 
@@ -1841,9 +1842,140 @@ test('filmed endings stay on their exact ordered rehearsals, decision and frame,
   assert.equal(store.catalog().length,0);
 });
 
+// Keep real film feedback on its original saved choice. The specialist
+// runner can use a local model only in an explicitly enabled integration run.
+function endingRunner(ctx){
+  const {store,dir}=ctx;
+  const model=process.env.GAMEBRAIN_TEST_ENDING_OPENBOT;
+  const fixture={
+    provider:'ollama',model:'fixture',async installedDigest(){return '7'.repeat(64)},
+    async complete({messages}){
+      const packet=JSON.parse(messages[1].content);
+      let content='Check the lantern on the first picture.';
+      if(packet.crew)content=JSON.stringify(Object.fromEntries(packet.crew.map(({id})=>[id,'Follow the cue as '+id])));
+      if(packet.assignments){
+        const actor=id=>packet.assignments.find(a=>a.roleId===id).number;
+        content=JSON.stringify({recommendation:2,rationale:'Leave the first picture quiet.',
+          onCut:{assignment:actor('sound-effects-designer'),tradeoff:'The cue may mask the cut.'},
+          later:{assignment:actor('editor'),tradeoff:'The sound could trail the action.'}});
+      }
+      return {complete:true,message:{role:'assistant',content}};
+    }
+  };
+  const backend=model?createOpenBotTextBackend({backend:createOllamaBackend({model}),scratchRoot:dir,
+    executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE}):fixture;
+  return createProductionRunner({openBot:{async listAgents(){return []}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})});
+}
+
+async function checkEndingDirection(ctx,{revision,ordered,take,page,runner}){
+  const {store,p,send,origin,base,dir}=ctx;
+  const {missions}=store;
+  const {build}=store.revisionWebBuild(p,revision);
+  const {reference}=(await filmOutcomes(build,ctx.webBuilds)).get('s1-s3-wait');
+  const note={intent:'note',requestId:uuid(),route:reference.key,manifest:reference.manifest,
+    observation:'Our <private> cue should wait until the window opens.'};
+  const path=base+'/revisions/'+revision+'/outcomes';
+  const save=async fields=>{
+    const result=await send(path,fields);
+    assert.equal(result.status,303);
+    return result.headers.get('location');
+  };
+  const selected=await save(note);
+  const pressed=await save({...note,requestId:uuid(),route:'s1-s3',observation:'Try the button later.'});
+  const left=await save({...note,requestId:uuid(),route:'s1-s2',observation:'Other side only.'});
+  const toNote=entry=>entry.split('?note=')[1];
+  const url=base+'/story-lab/'+take.id+'/cut?'+new URLSearchParams(ordered);
+  const direct=url+'&direct=B&feedback='+toNote(selected);
+  const get=async route=>{
+    const response=await send(route);
+    assert.equal(response.status,200);
+    return (await response.text()).replaceAll('&amp;','&');
+  };
+  assert.ok((await get(selected)).includes('href="'+direct+'"'));
+  assert.ok((await get(left)).includes('href="'+url+'&direct=A&feedback='+toNote(left)+'"'));
+  assert.notEqual((await send(direct,null,false)).status,200);
+  assert.equal((await send(url+'&feedback='+toNote(selected))).status,400);
+  assert.equal((await send(direct+'&feedback='+toNote(selected))).status,400);
+  assert.equal((await send(direct.replace('direct=B','direct=A'))).status,409);
+  assert.equal((await send(direct.replace('frame=23','frame=22'))).status,404);
+  assert.equal((await send(direct.replace(ordered.endingB,uuid()))).status,409);
+  assert.equal((await send(direct.replace(toNote(selected),uuid()))).status,404);
+  assert.equal((await send(direct.replace(ordered.review,uuid()))).status,409);
+  const clicked=await get(direct.replace(toNote(selected),toNote(pressed)));
+  assert.match(clicked,/Chose B/);
+  assert.doesNotMatch(clicked,/Our &lt;private&gt;|Other side only/);
+  const before=await get(direct);
+  assert.match(before,/Timer chose B/);
+  assert.match(before,/Our &lt;private&gt; cue/);
+  assert.doesNotMatch(before,/<private>|Try the button later|Other side only|See the team’s reasoning/);
+  assert.equal(missions.list(p).length,0);
+  const workspace=join(dir,'ending-team');
+  await mkdir(workspace);
+  const scopeId=missions.saveScope(p,{workspace:await realpath(workspace),mode:'mission',actions:['plan'],
+    agentIds:[studioLead.id,specialistConsultant.id]});
+  const request=await send(selected,{intent:'ask',requestId:uuid(),team:'sound',teamPlan:'yes',scopeId});
+  assert.equal(request.status,303);
+  const work=request.headers.get('location'),id=work.split('/').at(-1);
+  const details=()=>missions.details(p,id);
+  assert.equal(details().state,'draft');
+  assert.doesNotMatch(await get(direct),/See the team’s reasoning/);
+  assert.equal((await send(work+'/authorize',{mode:'mission',reviewed:details().reviewKey})).status,303);
+  const worker=createMissionWorker({missions,runner,interval:0});
+  try{
+    for(let i=0;i<10&&await worker.tick();i++)await runner.stop();
+  }finally{await worker.stop();await runner.stop()}
+  const {complete,tasks}=details();
+  assert.ok(complete,JSON.stringify(tasks.map(t=>t.last_error)));
+  assert.equal(tasks.length,4);
+  if(process.env.GAMEBRAIN_TEST_ENDING_OPENBOT)assert.ok(tasks.every(task=>task.model_provider==='OpenBot transport / Ollama'));
+  const proposal=JSON.parse(tasks.at(-1).lead_proposal);
+  // Drafting a second opinion must not hide the completed work, even
+  // when the five most recent discussions are still waiting for approval.
+  for(let i=0;i<5;i++){
+    const next=await send(selected,{intent:'ask',requestId:uuid(),team:'sound',teamPlan:'yes',scopeId});
+    assert.equal(next.status,303);
+    assert.equal(missions.details(p,next.headers.get('location').split('/').at(-1)).state,'draft');
+    const history=missions.filmDiscussions(p,toNote(selected),true);
+    assert.ok(!history[0].replies);
+    assert.equal(history.find(item=>item.replies)?.id,id);
+  }
+  const review=await page.context().newPage();
+  await review.goto(origin+selected);
+  const [editing]=await Promise.all([review.waitForEvent('popup'),review.locator('[data-ending-invite] a').tap()]);
+  await editing.waitForURL(origin+direct);
+  assert.equal(await editing.evaluate(()=>window.opener===null),true);
+  const panel=editing.locator('[data-ending-review]');
+  await panel.locator('summary').tap();
+  const words=await panel.innerText();
+  assert.ok(words.includes(note.observation));
+  assert.ok(words.includes(proposal.rationale));
+  for(const option of proposal.options)assert.ok(words.includes(option.title)&&words.includes(option.tradeoff));
+  assert.ok(words.includes(tasks[1].specialist)&&words.includes(tasks[2].specialist));
+  assert.equal(await panel.locator('a').first().getAttribute('href'),selected);
+  assert.equal(await panel.locator('a').nth(1).getAttribute('href'),work);
+  const source=await panel.locator('a').last().getAttribute('href');
+  assert.ok(source.endsWith('/1/reel?print='+ordered.endingB+'#film'));
+  assert.ok((await get(source.split('#')[0])).includes(ordered.endingB));
+  assert.equal(await editing.locator('[name=format]').inputValue(),'landscape');
+  for(const [index,length] of [10,26,24].entries())
+    assert.equal(await editing.locator('[name=frames'+(index+1)+']').inputValue(),String(length));
+  assert.equal(await editing.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await editing.locator('[data-crew]>summary').tap();
+  await editing.locator('[data-crew-copy-opening]').tap();
+  const form=editing.locator('[data-short-form]');
+  assert.equal(await form.locator('[data-crew-script]').inputValue(),take.scene.right+'\n\n'+take.scene.rightReply);
+  const values=await form.locator('input,textarea').evaluateAll(fields=>fields.map(f=>f.value).join('\n'));
+  for(const word of [note.observation,proposal.rationale,take.scene.leftLater])assert.ok(!values.includes(word));
+  assert.equal(missions.list(p).length,6);
+  await editing.close();
+  await review.close();
+  return direct;
+}
+
 test('review filmed endings on a phone, pack the exact reels and watch both outcomes with no connection',
-  {skip:!live,timeout:125000},async t=>{
-  const ctx=await host(t,{recording:true}),{base,origin,store,p,send,reels,value,key,root,source,dir,webBuilds}=ctx;
+  {skip:!live,timeout:process.env.GAMEBRAIN_TEST_ENDING_OPENBOT?360000:125000},async t=>{
+  const ctx=await host(t,{recording:true,ending:true}),{base,origin,store,p,send,reels,value,key,root,source,dir,webBuilds}=ctx;
   const cue=await pinNoise(ctx);
   async function print(title,middle,format='portrait'){
     const board=store.chapterFilms.saveShort(p,{...value,id:uuid(),title,format,frames1:'10',frames2:String(middle),
@@ -1863,8 +1995,8 @@ test('review filmed endings on a phone, pack the exact reels and watch both outc
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
   t.after(()=>browser.close());
   const phone={viewport:{width:375,height:812},hasTouch:true,isMobile:true,reducedMotion:'reduce'};
-  const home=await browser.newPage(phone),failures=[];
-  const context=home.context();
+  const context=await browser.newContext(phone);
+  const home=await context.newPage(),failures=[];
   context.setDefaultTimeout(14000);
   context.on('request',r=>{if(!r.url().startsWith(origin+'/'))failures.push('External request')});
   const watch=page=>page.on('pageerror',e=>failures.push(e.message));
@@ -1984,6 +2116,8 @@ test('review filmed endings on a phone, pack the exact reels and watch both outc
     assert.ok(!html.includes(secret));
     assert.ok(!zip.includes(secret));
   }
+  const direct=await checkEndingDirection(ctx,{revision:row.id,ordered,take,page,runner:ctx.runner});
+  await page.bringToFront();
   await desk.tap();
   await page.waitForURL(url(ordered));
   await query('[data-selected-endings]').waitFor();
@@ -1993,6 +2127,7 @@ test('review filmed endings on a phone, pack the exact reels and watch both outc
   const pin=store.library.projectAssets(p).find(item=>item.version_id===a.version);
   store.library.unpin(p,a.version);
   assert.deepEqual(returning(),{path:'/story-lab/'+take.id,version:1,changed:'film'});
+  assert.equal((await send(direct)).status,409);
   const paused=await send(base+'/revisions/'+row.id+'/play');
   assert.equal(paused.status,200);
   const advice=await paused.text();
@@ -2002,6 +2137,7 @@ test('review filmed endings on a phone, pack the exact reels and watch both outc
   assert.equal(origin+base+returning().path,url(ordered));
   store.storyLab.save(p,{id:uuid(),parent:take.id,fact:null,scene:{...take.scene,title:'Another morning'}});
   assert.deepEqual(returning(),{path:'/story-lab/'+take.id,version:1,changed:'take'});
+  assert.equal((await send(direct)).status,409);
   assert.deepEqual(Buffer.from(await (await send(link)).arrayBuffer()),html);
   await writeFile(file,html);
   const offline=await browser.newPage({...phone,offline:true});

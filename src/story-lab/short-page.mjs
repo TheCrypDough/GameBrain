@@ -1,6 +1,32 @@
 import {filmFieldsPage,filmPreview,timingPlayer} from '../manuscript/film-page.mjs';
 import {crewPanel} from '../manuscript/crew-page.mjs';
 
+function endingReview({note,side},e){
+  if(!note)return '';
+  const {team}=note;
+  const last=team?.replies.at(-1);
+  const plan=last?.proposals;
+  const pick=plan?.options[plan.recommendation-1];
+  return `<aside data-ending-review aria-label="Review direction">
+    <div class="ms-line"><b>${note.waited?'Timer chose ':'Chose '}${side}</b>
+      <a href="${e(note.path)}" target="_blank" rel="noopener">Original note and clips ↗</a>
+    </div>
+    <p class="ms-quote" dir="auto">${e(note.observation)}</p>
+    ${last?`<p><bdi>${e(last.specialist)}</bdi> ${pick?'recommends':'suggests'} <bdi>${e(pick?.title??last.answer)}</bdi></p>
+    <details>
+      <summary>See the team’s reasoning</summary>
+      ${pick?`<p dir="auto">${e(plan.rationale)}</p>
+        <ol>${plan.options.map((option,i)=>`<li><strong>${i+1===plan.recommendation?'Recommended · ':''}${e(option.title)}</strong>
+          <p dir="auto">${e(option.goal)}</p><p dir="auto">Tradeoff · ${e(option.tradeoff)}</p></li>`).join('')}</ol>`:''}
+      ${team.replies.slice(0,-1).map(reply=>`<p><strong>${e(reply.specialist)}</strong> · <bdi>${e(reply.answer)}</bdi></p>`).join('')}
+      <a href="${e(team.path)}" target="_blank" rel="noopener">Open discussion ↗</a>
+    </details>`:''}
+    ${note.original?`<p><a href="${e(note.original.path)}" target="_blank" rel="noopener">Edit the original footage and sound · Rehearsal ${note.original.number} ↗</a></p>
+      <p>The draft below keeps this film’s aspect ratio and shot lengths. It starts with the approved writing. Add any footage and sound after you save.</p>`:''}
+    <p>The note and team replies stay out of the storyboard and crew brief unless you add them.</p>
+  </aside>`;
+}
+
 export function shortPage(view,e){
   const {base,root,seed,project,next,ending}=view;
   return `<div class="ms" data-short>
@@ -8,6 +34,7 @@ export function shortPage(view,e){
     <p class="ms-kicker">Private film · ${e(project.title)}</p>
     ${ending?`<h1>Direct ending ${ending.side}</h1>
     <p data-ending-source>Take ${ending.take} · After F${ending.frame} · <bdi>${e(seed.picture1)}</bdi></p>
+    ${endingReview(ending,e)}
     <div data-edit-intro><p>Turn the action, reaction and consequence into three pictures. Shot 3 starts at frame ${seed.frames1+seed.frames2}.
       Saving this draft leaves the choice you approved unchanged.</p>
     <a data-end-back href="${e(ending.back)}">← Back to the cut</a></div>

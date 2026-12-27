@@ -124,6 +124,8 @@ export function outcomeBrief(reference, text) {
   return outcomeLabel(reference) + '\n' + outcomeTiming(reference) + '\n' + required(text, 'What you noticed', 900);
 }
 
+export const filmObservation = note => note.body.split('\n').slice(3).join('\n');
+
 export function filmNote(store, projectId, noteId, revisionId) {
   const note = store.canvasNote(projectId, noteId);
   if (!note?.filmOutcome || (revisionId && note.revision_id !== revisionId)) {

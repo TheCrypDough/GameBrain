@@ -4,7 +4,8 @@ import { proposedEdit } from './release-experiment.mjs';
 import { openingId } from './creator-choice.mjs';
 import { reactions } from './first-play.mjs';
 import { storyEvent, storySounds } from './story-game.mjs';
-import { outcomeLabel, outcomeTeams, outcomeTiming, reviewConstraint } from './film-outcomes.mjs';
+import { outcomeLabel, outcomeTeams, outcomeTiming, reviewConstraint, filmObservation as observation } from './film-outcomes.mjs';
+import { endingSide } from './story-lab/endings.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { artDecisions, artNoteLimit, artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { iosChannels } from './apple-distribution.mjs';
@@ -2083,8 +2084,6 @@ function outcomeVideo(src, scene, title) {
     </video>`;
 }
 
-const observation = note => note.body.split('\n').slice(3).join('\n');
-
 function holdComparison(base, { note, before, after, hold }, baseline, candidate, experiment) {
   const ref = before.reference;
   const version = (title, variant, path) => {
@@ -2196,11 +2195,12 @@ function copyScreeningAction(base, experiment, copyId, separate = false) {
   </form>`;
 }
 
-export function filmOutcomePage(project, { original, selected, src, note, viewer, candidate, scope, configured, recent, alternatives, pairs, discussions, sourceCut, experiment, copyId }) {
+export function filmOutcomePage(project, { original, selected, src, note, viewer, candidate, scope, configured, recent, alternatives, pairs, discussions, sourceCut, desk, experiment, copyId }) {
   const base = projectPath(project.id);
   const url = outcomeUrl(base, original.revisionId);
   const current = outcomeUrl(base, original.revisionId, note?.brief_id);
-  const replies = viewer ? discussions?.[0]?.replies : undefined;
+  const completed = viewer && note && discussions?.find(item => item.replies?.length);
+  const replies = completed?.replies;
   const last = replies?.at(-1);
   const optionsFromLead = last?.proposals;
   const recommended = optionsFromLead && optionsFromLead.options[optionsFromLead.recommendation - 1];
@@ -2209,7 +2209,7 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
     ${recommended ? `<h3>${e(recommended.title)}</h3>
       <p>${e(optionsFromLead.rationale)}</p><p class="muted">Tradeoff · ${e(recommended.tradeoff)}</p>` :
       `<p class="prose">${e(last.answer)}</p>`}
-    <div class="row"><a href="${base}/missions/${discussions[0].id}">${last.proposals ? 'Review both proposals' : 'Review the discussion'} →</a>
+    <div class="row"><a href="${base}/missions/${completed.id}">${last.proposals ? 'Review both proposals' : 'Review the discussion'} →</a>
       ${replies.length > 1 ? `<details><summary>Specialist replies</summary>
         ${replies.slice(0, -1).map(r => `<p class="prose"><b>${e(r.specialist)}</b> · ${e(r.answer)}</p>`).join('')}
       </details>` : ''}</div>
@@ -2248,8 +2248,13 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
         ${canPlanCanvasReply(scope) ? '<label class="check"><input type="checkbox" name="teamPlan" value="yes" checked>Ask the Main Studio Agent for two proposals</label>' : ''}
         <button class="action">${scope.mode === 'yolo' ? 'Send to team · Scoped YOLO' : 'Draft review mission'}</button>
       </form>`}
-    ${discussions.slice(handoff ? 1 : 0).map(item => `<p><a href="${base}/missions/${e(item.id)}">Team discussion · ${e(item.goal)}</a></p>`).join('')}
+    ${discussions.filter(item => item !== completed).map(item => `<p><a href="${base}/missions/${e(item.id)}">Team discussion · ${e(item.goal)}</a></p>`).join('')}
     </section>`;
+  const side = desk?.direct && endingSide(ref);
+  const redraft = side ? `<p data-ending-invite>
+    <a class="action" href="${e(base + desk.path)}&amp;direct=${side}&amp;feedback=${e(note.brief_id)}" target="_blank" rel="noopener">Direct ending ${side} with this note ↗</a>
+    <small>Opens a new storyboard draft beside your direction. The saved movie stays here.</small>
+    </p>` : '';
   const compare = note && `<section class="panel">
     <h2>Revise and compare</h2>
     ${viewer ? '' : hold}
@@ -2258,7 +2263,9 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
       : sourceCut ? `<p><a href="${cutPath(project.id, sourceCut.id)}#audio-cues" target="_blank" rel="noopener">Edit sound in ${e(sourceCut.title)} ↗</a></p>
       <p class="muted">This opens the current source cut. It may have changed. Cue time starts at the first frame of the outcome. Render the changed cut, then select it for this scene in the film draft.</p>` : ''}
     <p>Save a new private revision, then choose its corresponding path. The original stays available.</p>
-    <a class="quiet" href="${base}/content/playable-film?outcome=${e(note.brief_id)}">Open current draft with note</a>
+    ${desk ? `<a class="quiet" href="${e(base + desk.path)}">${desk.frame !== undefined ?
+      'Return to frame ' + desk.frame : 'Open take ' + desk.version}</a>` :
+      `<a class="quiet" href="${base}/content/playable-film?outcome=${e(note.brief_id)}">Open current draft with note</a>`}
     ${alternatives.length ? `<form method="get" action="${url}">${field('note', note.brief_id)}
       <label>Other playable revision<select name="candidate" required>
         <option value="">Choose a revision</option>${options(Object.fromEntries(alternatives.map(item =>
@@ -2298,6 +2305,7 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
       <p><strong>${ref.trigger === 'wait' ? 'Leave the controls untouched' : 'Choose “' + e(ref.action) + '”'}</strong> · ${e(outcomeTiming(ref))}
         These clips play separately. Replay the full film to judge the cut.</p>
       ${note ? `${experiment ? experimentSummary(base, experiment, true) : viewer ? '' : `<blockquote class="prose">${e(observation(note))}</blockquote>`}
+        ${redraft}
         <div class="detail-grid comparison-grid">${experiment ? compare + review : review + compare}</div>` :
         `<form class="panel" method="post" action="${url}${viewer ? '?response=' + viewer.id : ''}">
           ${request('note')}${field('route', ref.key)}${field('manifest', ref.manifest)}
