@@ -7,6 +7,7 @@ import {studioWorkReview} from '../src/creative-review.mjs';
 import {once} from 'node:events';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {filmPlan} from '../src/story-lab/film.mjs';
+import {firstOutput} from '../src/production/plan.mjs';
 import {chromium} from 'playwright-core';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -202,6 +203,126 @@ test('a first chapter creates one private project atomically and keeps the writi
   assert.equal(book.list(p).length,1);
   assert.equal(book.list(p)[0].id,v2.id);
   assert.equal(size(),before+1);
+});
+
+test('a book-first pitch opens one private discussion in this project without sending, approving or quoting a chapter',async t=>{
+  const {studio,send,book,q}=await serverFor(t);
+  const fields={id:uuid(),work:'The third chime',title:'An unlisted chapter',body:'Private draft. '+passage};
+  const chapter=(await send(newBook,fields)).headers.get('location');
+  const p=chapter.split('/')[3],root='/studio/projects/'+p,path=chapter+'/pitch';
+  const project=studio.project(p),count=studio.projects().length;
+  const input={requestId:uuid(),formats:'all',brief:'A watchmaker buys one more hour.\r\nEach chime costs a memory.'};
+  const room=root+'/idea';
+  assert.equal((await send(path,undefined,false)).status,303);
+  assert.equal((await send(path,input,false)).status,401);
+  assert.equal((await send(path,input,true,'https://another.example')).status,403);
+  assert.equal((await send(path+'?copy=chapter')).status,400);
+  assert.equal((await send(path.replace(p,q),input)).status,404);
+  assert.equal((await send(path.replace(fields.id,uuid()))).status,404);
+  assert.match(await (await send(chapter)).text(),/Plan with the team/);
+  const form=await (await send(path)).text();
+  assert.match(form,/data-book-pitch/);
+  assert.doesNotMatch(form,/unlisted chapter|Private draft|arrow blinks/);
+  for(const change of [{formats:'constructor'},{formats:''},{brief:' '},{brief:'a'.repeat(1551)},
+    {requestId:'bad'},{work:fields.work},{body:fields.body},{approval:'yes'},{brief:'touch\u0001line'}])
+    assert.equal((await send(path,{...input,...change})).status,400);
+  assert.equal(studio.studioIdea(p),undefined);
+  const post=async data=>await send(path,data);
+  const res=await post(input);
+  assert.equal(res.status,303);
+  assert.equal(res.headers.get('location'),room);
+  const idea=studio.studioIdea(p);
+  assert.equal(idea.body,'A book, a film and a game.\n\nA watchmaker buys one more hour.\nEach chime costs a memory.');
+  assert.equal(idea.direction,null);
+  assert.equal(idea.intro_mission,null);
+  assert.deepEqual(studio.production.start(p).outputs.map(row=>row.kind),['book','film','game']);
+  const html=await (await send(room)).text();
+  assert.match(html,/Start with one scene/);
+  assert.match(html,/Each chime costs a memory/);
+  assert.doesNotMatch(html,/unlisted chapter|Private draft|arrow blinks/);
+  assert.match(await (await send(chapter)).text(),/Open team discussion/);
+  assert.equal((await send(path)).headers.get('location'),room);
+  assert.equal((await post(input)).headers.get('location'),room);
+  assert.equal((await post({...input,formats:'film'})).status,409);
+  assert.equal((await post({...input,requestId:uuid()})).status,409);
+  const elsewhere=book.save(q,draft());
+  const elsewherePath='/studio/projects/'+q+'/manuscript/'+elsewhere.id+'/pitch';
+  assert.equal((await send(elsewherePath,input)).status,409);
+  assert.equal(studio.studioIdea(q),undefined);
+  assert.equal(studio.projects().length,count);
+  assert.deepEqual(studio.project(p),project);
+  assert.equal(studio.missions.list(p).length,0);
+  assert.equal(studio.production.latest(p),null);
+  assert.equal(book.open(p,fields.id).accepted,null);
+  assert.equal(book.open(p,fields.id).body,fields.body);
+  assert.equal(studio.catalog().length,0);
+  assert.doesNotMatch(await (await send('/')).text(),/Each chime|arrow blinks|unlisted chapter/);
+});
+
+test('a pitch can start with just the writer’s words and leaves earlier plans and later chapters intact',async t=>{
+  const {studio,send,book}=await serverFor(t);
+  for(const [formats,opening] of [['book','A book.\n\n'],['game','A book and a game.\n\n'],['own','']]){
+    const first={id:uuid(),work:'A blank page',title:'Chapter one',body:passage};
+    const chapter=(await send(newBook,first)).headers.get('location');
+    const p=chapter.split('/')[3],root='/studio/projects/'+p;
+    const second=book.save(p,draft(first.id));
+    studio.production.save(p,{id:uuid(),parent:null,vision:'My original plan.',outputs:[firstOutput('book')]});
+    const saved=studio.production.latest(p);
+    assert.match(await (await send(chapter+'/pitch')).text(),/saved plan stays in place/);
+    const pitch={requestId:uuid(),formats,brief:'  A train makes one unexpected stop.  '};
+    assert.equal((await send(chapter+'/pitch',pitch)).headers.get('location'),root+'/idea');
+    assert.equal(studio.studioIdea(p).body,opening+pitch.brief.trim());
+    assert.deepEqual(studio.production.latest(p),saved);
+    assert.equal(book.open(p,first.id).latest,second.id);
+    assert.equal(studio.missions.list(p).length,0);
+  }
+});
+
+test('a phone can start with a chapter, pitch other formats and return to the same private words',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+  const {studio,origin,key}=await serverFor(t);
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:780},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(8000);
+  const el=s=>page.locator(s),link=name=>page.getByRole('link',{name,exact:true}),errors=[],requests=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  page.on('request',r=>{
+    if(!r.url().startsWith(origin+'/'))errors.push('External request');
+    if(r.method()==='POST')requests.push(r.postData());
+  });
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key},maxRedirects:0});
+  await page.goto(origin+newBook);
+  await el('[name=work]').fill('The last winter');
+  await el('[name=title]').fill('Private room');
+  await el('textarea[name=body]').fill(passage);
+  await el('[data-compose] button[type=submit]').tap();
+  await link('Plan with the team').waitFor();
+  const chapter=page.url(),root=chapter.split('/manuscript/')[0],p=root.split('/').at(-1);
+  await link('Plan with the team').tap();
+  const form=el('[data-book-pitch]');
+  await form.waitFor();
+  assert.equal(await form.locator('textarea').inputValue(),'');
+  assert.equal(await form.locator('select').inputValue(),'all');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  const save=await form.locator('[type=submit]').boundingBox();
+  assert.ok(save.y+save.height<=780);
+  await form.locator('select').selectOption('film');
+  await form.locator('textarea').fill('A gardener finds a footprint inside a locked greenhouse.');
+  await form.locator('[type=submit]').tap();
+  await page.waitForURL(root+'/idea');
+  assert.equal(requests.length,2);
+  assert.ok(!decodeURIComponent(requests.at(-1).replaceAll('+',' ')).includes(passage));
+  assert.deepEqual(studio.production.start(p).outputs.map(row=>row.kind),['book','film']);
+  await page.getByRole('button',{name:'Save shared plan'}).tap();
+  await el('[data-start-together]').waitFor({state:'detached'});
+  await link('Open manuscript').first().tap();
+  await page.waitForURL(chapter);
+  assert.equal(await el('[data-body]').inputValue(),passage);
+  await link('Open team discussion').tap();
+  await page.waitForURL(root+'/idea');
+  assert.equal(studio.missions.list(p).length,0);
+  assert.deepEqual(errors,[]);
 });
 
 test('the private desk adapts only the selected passage into an editable film and two playable outcomes',async t=>{

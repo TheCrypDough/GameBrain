@@ -116,7 +116,7 @@ export function sharedPanel(base,plan,e,discussion){
           <label>${outputs.length>1?'What must stay true across versions?':'What must stay true in the book?'} <small>Optional</small>
             <textarea name="rule" rows="2" maxlength="${limits.rule}" placeholder="A detail, a promise or a rule for this world"></textarea></label>
           <div class="is-actions"><button class="action">${outputs.length>1?'Save shared plan':'Save book plan'}</button>
-            ${book?`<a href="${base}/manuscript">Start writing</a>`:''}
+            ${book?`<a href="${base}/manuscript">Open manuscript</a>`:''}
             <a href="#idea-discussion">${discussion}</a></div>
           <p class="is-hint">Private plan. You choose when to brief the team.</p>
           <p role="status" tabindex="-1" data-start-status></p>

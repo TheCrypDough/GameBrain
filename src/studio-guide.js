@@ -106,6 +106,11 @@
   else if (find('[data-preview-text]')) add('Check your reading copy', [
     ['Read a chapter', 'Open each title to check the text. Change selection brings back this order and these exact versions.', '[data-preview-text]'],
     ['Choose a format', 'Use EPUB in a reading app or HTML in a browser. Keep the file private. It includes the complete text you chose.', '.ms-book-check form']]);
+  else if (find('[data-book-pitch]')) add('Plan with the team', [
+    ['Choose formats', 'Pick the formats you want to try together. Choose Just my words to describe a different mix.', '[data-book-pitch] select'],
+    ['Give the team a decision', 'Describe what someone wants and what they stand to lose. The whole chapter stays private. Only type what the team can use.', '[data-book-pitch] textarea'],
+    ['Read the brief together', 'Save your pitch here. Review the plan and ask for a discussion when you are ready. You can return to your draft at any time.', '[data-book-pitch] button[type=submit]']
+  ]);
   else if (find('[data-manuscript] [data-compose]')) add('Write a private chapter', [
     ...(find('[data-file-desk]')?[['Already have a chapter?', 'Open a local text or Markdown file. Select a passage, add it to the draft and check your words before saving.', '[data-file-desk] summary']]:[]),
     ['Begin with a decision', 'Try a moment when someone can do one of two things. Let the reader see what is at stake.', '[name=body]'],
@@ -125,6 +130,7 @@
     ['Follow both paths', 'Try changing what the player can do later. Choose one outcome for the film, then test both in Story lab.', '[name=film]']]);
   else if (find('[data-manuscript]')) add('Choose the adaptation source', [
     ['Read this version', 'What has to stay true in every adaptation? Keep a note of anything the audience should only learn later.', '[data-body]'],
+    ...(find('[data-plan-book]')?[['Ask the team to help', 'Write a separate pitch for the leads in this project. You can explore a book, film and game together while the chapter is still a draft.', '[data-plan-book]']]:[]),
     ['Approve a version', 'Use this chapter as a private source for a film and game. A new draft leaves that source intact until you approve the change.', '.ms-decision button']]);
   else if (find('[data-desk] [data-lines]')) add('Rehearse your idea', [
     ['Find the moment', 'Name something a camera can show. A detail that changes what the player believes makes a good clue.', '[name=opening]'],

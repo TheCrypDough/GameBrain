@@ -168,6 +168,32 @@ function rehearsal(){
     </div>
   </dialog>`;
 }
+function pitchPage({base,project,revision,next,formats,hasPlan},e){
+  return `<div class="ms ms-first" data-book-pitch>
+    <nav aria-label="Pitch navigation"><a href="${base}/${revision}">← Back to chapter</a></nav>
+    <form class="ms-write" method="post" action="${base}/${revision}/pitch">
+      <input type="hidden" name="requestId" value="${next}">
+      <p class="ms-kicker">Private discussion · ${e(project.title)}</p>
+      <h1>What should the team explore?</h1>
+      <p>Who wants what, and what could it cost them?</p>
+      <label>Start my pitch with
+        <select name="formats" required>${Object.entries(formats).map(([key,text])=>
+          `<option value="${key}">${e(text||'Just my words')}</option>`).join('')}</select>
+      </label>
+      <label>My pitch
+        <textarea name="brief" required rows="4" maxlength="1550" dir="auto" aria-describedby="pitch-scope"
+          placeholder="Every time the clock strikes, the town gets another hour. Only its keeper remembers who went missing."></textarea>
+      </label>
+      <p id="pitch-scope">Only the opening and your pitch enter the brief. Your chapter stays private.
+        ${hasPlan?'Your saved plan stays in place.':'Review the suggested formats next.'}</p>
+      <div class="ms-line">
+        <button type="submit" class="action">Save private pitch</button>
+        <span>No agent runs until you ask.</span>
+      </div>
+    </form>
+  </div>`;
+}
+
 function read(view,e){
   const {chapter:c,root,base,takes}=view;
   const approved=c.accepted?.revision===c.id,latest=c.latest===c.id;
@@ -177,6 +203,8 @@ function read(view,e){
       <h1>${e(c.title)}</h1>
       <div class="ms-line">
         <a href="${base}/${latest?c.id+'/edit':c.latest}">${latest?'Revise chapter':'Open latest draft'}</a>
+        ${view.hasPitch?`<a href="${root}/idea">Open team discussion</a>`:
+          `<a data-plan-book href="${base}/${c.id}/pitch">Plan with the team</a>`}
         ${approved?'<a href="#adapt">Adapt a passage</a>':''}
         ${takes.length?'<a href="#takes">Scenes · '+takes.length+'</a>':''}
         <span data-count></span>
@@ -197,6 +225,7 @@ ${e(c.body)}</textarea></label>
 }
 
 export function manuscriptContent(view,e){
+  if(view.pitch)return pitchPage(view,e);
   if(view.starting)return `<div class="ms ms-first" data-manuscript>
     <nav aria-label="Manuscript navigation"><a href="/studio">← Studio</a></nav>
     ${compose(view,e)}

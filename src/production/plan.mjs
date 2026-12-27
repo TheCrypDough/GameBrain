@@ -1,5 +1,8 @@
 // These are starting points for a creator to change. A match never installs
 // software, selects a provider, claims compatibility or authorizes a task.
+export const pitchOpenings=Object.freeze({
+  all:'A book, a film and a game.',book:'A book.',film:'A book and a film.',game:'A book and a game.',own:''
+});
 export const formats={
   game:'Game',mmo:'Online world',ar:'Augmented reality',vr:'VR or mixed reality',
   film:'Film',series:'Series',interactive:'Playable film',ad:'Ad',trailer:'Trailer',

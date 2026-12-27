@@ -4654,6 +4654,10 @@ Open a UTF-8 `.txt` or `.md` file up to 4 MB in the browser. Markdown stays plai
 
 ### Start from a pitch
 
+If you already have a chapter, choose **Plan with the team** while reading it. Pick an opening such as **A book, a film and a game.** or **Just my words**. Write what someone wants and what it could cost them. **Save private pitch** uses just that opening and the words you type. No chapter text is copied, no adaptation is approved and no agents run. The discussion belongs to this project. Open it again from **Open team discussion**.
+
+Check the suggested formats and change them in **Production plan** if needed. A plan you already saved stays in place. Start the discussion separately when you want the leads to weigh in. You decide which suggestions to use.
+
 Try “A book, a film for cinemas and a game in Godot for PC.” In **Production plan**, check the three suggested pieces, their first crews and their separate tests. You can also open **Manuscript** directly from an idea, a project or Story lab. Keep the chapters and their adaptations in one project. A linked project starts blank.
 
 ### Turn the words into a scene

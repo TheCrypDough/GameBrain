@@ -1,4 +1,5 @@
 import { leadProposal } from '../lead-review.mjs';
+import { pitchOpenings } from './plan.mjs';
 
 export const storyDuties = Object.freeze({
   'creative-director': 'Write two different first-person book lines before the decision. In the first, give us a private thought. In the second, a sensory clue.',
@@ -84,6 +85,10 @@ const compare = 'Use the six replies as advice. Compare different ways of lettin
 // Use only text already included in the approved source. The downstream
 // quote must also be in the project lead’s actual reply to this question.
 function passages(source) {
+  // The format picker adds a preamble. Only the creator's words after
+  // that opening can supply a story consequence for the Project Lead.
+  const preamble=Object.values(pitchOpenings).find(line=>line&&source.startsWith(line+'\n\n'));
+  if(preamble&&source.slice(preamble.length).trim())source=source.slice(preamble.length).trimStart();
   const chunks=[];
   const sentences=new Intl.Segmenter('und',{granularity:'sentence'});
   for(const {segment} of sentences.segment(source)){
