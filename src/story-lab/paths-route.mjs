@@ -57,10 +57,10 @@ export async function servePaths(p,id,tools,op){
   }
   const draft=current();
   if(intent==='rehearse')return show(draft,fields);
-  if(intent==='three'||intent==='godot'){
+  if(['three','godot','unity'].includes(intent)){
     const linked=paths.linkedSources(p,id,fields);
-    if(intent==='godot'&&linked.takes.some(t=>!hasSetGeometry(t.location)))
-      throw new StudioError('Stage and approve each scene with a floor, wall or furnishing for Godot.',409);
+    if(intent!=='three'&&linked.takes.some(t=>!hasSetGeometry(t.location)))
+      throw new StudioError('Stage and approve each scene with a floor, wall or furnishing for this engine.',409);
     return tools.cutExporter.scene({response,saved:linked.takes[0],linked,recheck:current,engine:intent});
   }
   if(intent==='movie'){

@@ -107,8 +107,14 @@ script = ExtResource("1_story")
   bundle['README.md']=await installed('linked/README.md');
   bundle['gamebrain-godot.json']=JSON.stringify({smokeScript:'smoke.gd',startupMarker:'GameBrain linked story ready.'})+'\n';
   bundle['routes.json']=JSON.stringify({format:'gamebrain.paths.v1',rooms:takes.length,next},null,2)+'\n';
+  for(const i of takes.keys())bundle['room'+i+'.tscn']=roomFile(i);
+  await addLaterSets(bundle,{takes},build);
+}
+
+// Native downloads share the same room order, geometry, camera samples and
+// vessel models. Each editor selects the files it needs under fixed names.
+async function addLaterSets(bundle,{takes},build){
   for(const [i,take] of takes.entries()){
-    bundle['room'+i+'.tscn']=roomFile(i);
     if(!i)continue;
     const plan=await stageSource(take,build);
     for(const file of ['story.json','layout.json','collision.glb','layout.glb']){
@@ -119,6 +125,12 @@ script = ExtResource("1_story")
       bundle['school.glb']=plan['school.glb'];
     }
   }
+}
+
+export async function stageFiles(take,build,linked){
+  const files=await stageSource(take,build);
+  if(linked)await addLaterSets(files,linked,build);
+  return files;
 }
 
 export async function sceneProject(take,build,linked){

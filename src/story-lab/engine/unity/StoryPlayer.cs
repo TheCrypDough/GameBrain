@@ -34,15 +34,27 @@ namespace GameBrain.Story
         }
     }
 
-    public sealed class StoryPlayer : MonoBehaviour
+    [Serializable] public sealed class StoryRoom
     {
+        public GameObject root;
         public TextAsset story;
         public Camera view;
         public CharacterController walker;
         public Renderer sea;
         public BoatRig ferry, school;
-        public StoryClock Clock { get; private set; }
+    }
+
+    public sealed class StoryPlayer : MonoBehaviour
+    {
+        public StoryRoom[] rooms;
+        public TextAsset routes;
+        private StorySession session;
+        private StoryRoom active;
+        private Camera view => active.view;
+        private CharacterController walker => active.walker;
+        public StoryClock Clock => session?.Clock;
         public event Action<Outcome> Decided;
+        public event Action<Outcome[]> Completed;
 
         private double frames;
         private float turn, pitch;
@@ -62,16 +74,36 @@ namespace GameBrain.Story
 
         private void Awake()
         {
-            Clock = new StoryClock(JsonUtility.FromJson<StoryData>(story.text));
-            Clock.Decided += result => Decided?.Invoke(result);
-            Begin(false);
+            var data = Array.ConvertAll(rooms, room => JsonUtility.FromJson<StoryData>(room.story.text));
+            session = new StorySession(data, JsonUtility.FromJson<Destinations>(routes.text));
+            session.Decided += result => Decided?.Invoke(result);
+            session.Completed += path => Completed?.Invoke(path);
+            Draw();
         }
 
         private void Begin(bool play)
         {
             frames = 0;
-            Clock.Begin(play);
+            session.Begin(play);
             Draw();
+        }
+
+        private void Revisit(bool watch)
+        {
+            frames = 0;
+            if (watch) session.Watch();
+            else session.ChangeFirst();
+            Draw();
+        }
+
+        private void ShowRoom()
+        {
+            active = rooms[session.Index];
+            foreach (StoryRoom room in rooms) room.root.SetActive(room == active);
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = Color.Lerp(view.backgroundColor, Color.white, .32f) * .74f;
+            dragging = false;
+            waterProperties = null;
         }
 
         private void ReturnToMark()
@@ -94,6 +126,8 @@ namespace GameBrain.Story
 
         private void Draw()
         {
+            if (active != rooms[session.Index]) ShowRoom();
+            var sea = active.sea;
             Sample sample = Clock.View;
             Aim(view, sample.camera);
             if (sea != null)
@@ -103,10 +137,10 @@ namespace GameBrain.Story
                 waterProperties.SetFloat("_StoryTime", (float)Math.Min(Clock.Frame, Clock.Duration - 1) / Clock.Data.fps);
                 sea.SetPropertyBlock(waterProperties);
             }
-            if (ferry?.ship != null)
+            if (active.ferry?.ship != null)
             {
-                ferry.Draw(sample.boats.left);
-                school.Draw(sample.boats.right);
+                active.ferry.Draw(sample.boats.left);
+                active.school.Draw(sample.boats.right);
             }
             if (Clock.Waiting) ReturnToMark();
             else walker.enabled = false;
@@ -140,7 +174,7 @@ namespace GameBrain.Story
         {
             if (Clock.Waiting || Clock.Ended) return;
             frames = 0;
-            Clock.Next();
+            session.Next();
             Draw();
         }
 
@@ -189,6 +223,8 @@ namespace GameBrain.Story
             if (Input.GetKeyDown(KeyCode.F)) { Begin(false); return; }
             if (Input.GetKeyDown(KeyCode.P)) { Begin(true); return; }
             if (Input.GetKeyDown(KeyCode.K)) { Skip(); return; }
+            if (session.CanChange && Input.GetKeyDown(KeyCode.C)) { Revisit(false); return; }
+            if (session.CanReplay && Input.GetKeyDown(KeyCode.W)) { Revisit(true); return; }
             if (Input.GetKeyDown(KeyCode.Space)) Clock.Pause(Clock.Running);
             if (Input.GetKeyDown(KeyCode.N)) { Next(); return; }
             if (Clock.Waiting) { Walk(); return; }
@@ -197,7 +233,7 @@ namespace GameBrain.Story
             int whole = (int)frames;
             if (whole < 1) return;
             frames -= whole;
-            Clock.Tick(whole);
+            session.Tick(whole);
             Draw();
         }
 
@@ -223,7 +259,9 @@ namespace GameBrain.Story
             GUI.matrix = Matrix4x4.TRS(new Vector3(safe.x, Screen.height - safe.yMax), Quaternion.identity, Vector3.one * scale);
             float width = safe.width / scale, height = safe.height / scale;
             if (GUI.Button(new Rect(12, 10, 125, 50), "Watch film", button)) Begin(false);
-            if (GUI.Button(new Rect(142, 10, 125, 50), "Play scene", button)) Begin(true);
+            if (GUI.Button(new Rect(142, 10, 125, 50), rooms.Length > 1 ? "Play story" : "Play scene", button)) Begin(true);
+            if (session.CanChange && GUI.Button(new Rect(272, 10, 196, 50), Clock.Ended ? "Choose again" : "Change first choice", button)) Revisit(false);
+            if (session.CanReplay && GUI.Button(new Rect(473, 10, 167, 50), "Watch my choices", button)) Revisit(true);
             if (!Clock.Waiting && !Clock.Ended)
             {
                 if (GUI.Button(new Rect(272, 10, 104, 50), Clock.Running ? "Pause" : "Resume", button)) Clock.Pause(Clock.Running);
@@ -246,9 +284,10 @@ namespace GameBrain.Story
                 if (GUI.Button(new Rect(20 + half, height - 88, half, 78), "B   " + Clock.Data.scene.right, button)) Choose("right");
             }
             string text = Clock.Caption;
+            if (session.Context.Length != 0) text = session.Context + "\n" + text;
             if (!string.IsNullOrEmpty(Clock.Clue)) text += "\n" + Clock.Clue;
             if (Clock.Result != null) text += "\n" + Clock.Result.Value;
-            float captionHeight = Mathf.Min(height * .53f, 16 + label.CalcHeight(new GUIContent(text), width - 40));
+            float captionHeight = Mathf.Min(height * .57f, 16 + label.CalcHeight(new GUIContent(text), width - 40));
             GUI.Box(new Rect(12, height - (Clock.Waiting ? 96 : 10) - captionHeight, width - 24, captionHeight), text, label);
             GUI.matrix = original;
         }

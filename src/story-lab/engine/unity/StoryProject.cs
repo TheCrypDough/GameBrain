@@ -116,7 +116,7 @@ namespace GameBrain.Story.Editor
             return new BoatRig { ship = ship, plate = plate, model = model, arm = arm };
         }
 
-        private static void Coast(Transform root, StoryPlayer player, StoryData cut)
+        private static void Coast(Transform root, StoryRoom player, StoryData cut)
         {
             var sea = Surface("Sea", Require<Shader>(Root + "Tide.shader"), new Color(.055f, .24f, .32f));
             var harbor = Shape(root, "Harbor", PrimitiveType.Plane, sea, new Vector3(120, 1, 120));
@@ -133,18 +133,17 @@ namespace GameBrain.Story.Editor
             player.school.Draw(cut.shots.opening[0].boats.right);
         }
 
-        private static void Assemble()
+        private static StoryRoom BuildRoom(Transform parent, int index)
         {
-            var story = Require<TextAsset>(Data + "story.json");
+            string suffix = index == 0 ? "" : index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var story = Require<TextAsset>(Data + "story" + suffix + ".json");
             var cut = JsonUtility.FromJson<StoryData>(story.text);
             cut.Check();
-            var light = JsonUtility.FromJson<Layout>(Require<TextAsset>(Data + "layout.json").text).light;
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            var root = new GameObject("Playable scene").transform;
-            var player = root.gameObject.AddComponent<StoryPlayer>();
-            player.story = story;
-            Import(Child(root, "Set"), "layout.glb");
-            Import(Child(root, "Collision"), "collision.glb", true);
+            var light = JsonUtility.FromJson<Layout>(Require<TextAsset>(Data + "layout" + suffix + ".json").text).light;
+            var root = Child(parent, "Room " + index);
+            var player = new StoryRoom { story = story, root = root.gameObject };
+            Import(Child(root, "Set"), "layout" + suffix + ".glb");
+            Import(Child(root, "Collision"), "collision" + suffix + ".glb", true);
             player.view = Child(root, "Story camera").gameObject.AddComponent<Camera>();
             player.view.tag = "MainCamera";
             player.view.nearClipPlane = .025f;
@@ -153,8 +152,11 @@ namespace GameBrain.Story.Editor
             if (ColorUtility.TryParseHtmlString(light.air, out Color air))
             {
                 player.view.backgroundColor = air;
-                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-                RenderSettings.ambientLight = Color.Lerp(air, Color.white, .32f) * .74f;
+                if (index == 0)
+                {
+                    RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+                    RenderSettings.ambientLight = Color.Lerp(air, Color.white, .32f) * .74f;
+                }
             }
             StoryPlayer.Aim(player.view, cut.shots.opening[0].camera);
             var sun = Child(root, "Sun").gameObject.AddComponent<Light>();
@@ -171,6 +173,21 @@ namespace GameBrain.Story.Editor
             player.walker.skinWidth = .012f;
             player.walker.stepOffset = 0;
             if (cut.coast) Coast(Child(root, "Waterfront"), player, cut);
+            root.gameObject.SetActive(index == 0);
+            return player;
+        }
+
+        private static void Assemble()
+        {
+            var routes = Require<TextAsset>(Data + "routes.json");
+            var map = JsonUtility.FromJson<Destinations>(routes.text);
+            map.Check(map.rooms);
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var root = new GameObject("Playable scene").transform;
+            var player = root.gameObject.AddComponent<StoryPlayer>();
+            player.routes = routes;
+            player.rooms = new StoryRoom[map.rooms];
+            for (int i = 0; i < map.rooms; i++) player.rooms[i] = BuildRoom(root, i);
             if (!EditorSceneManager.SaveScene(scene, ScenePath)) throw new InvalidOperationException("Could not save the playable scene.");
             if (EditorBuildSettings.scenes.Length == 0)
                 EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };

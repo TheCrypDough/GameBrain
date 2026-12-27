@@ -236,9 +236,9 @@ Your edits stay in this copy. Check the layout and on-screen words before sharin
       recheck();
       const prepare={
         godot:()=>sceneProject(saved,build,linked),three:()=>threeProject(saved,linked),
-        unity:()=>unityProject(saved,build),unreal:()=>unrealProject(saved,build),blender:()=>blenderFilm(saved,recheck)
+        unity:()=>unityProject(saved,build,linked),unreal:()=>unrealProject(saved,build),blender:()=>blenderFilm(saved,recheck)
       };
-      if(!Object.hasOwn(prepare,engine)||linked&&!['three','godot'].includes(engine))throw new StudioError('Choose an available scene export.');
+      if(!Object.hasOwn(prepare,engine)||linked&&!['three','godot','unity'].includes(engine))throw new StudioError('Choose an available scene export.');
       const documents=await prepare[engine]();
       response.setHeader('Cache-Control','no-store');
       return await streamLibraryZip(response,libraryFiles,{filename:(linked?'paths-':'story-')+engine+'-v'+saved.version+'.zip',

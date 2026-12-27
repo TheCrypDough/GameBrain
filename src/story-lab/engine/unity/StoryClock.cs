@@ -56,6 +56,20 @@ namespace GameBrain.Story
     {
         public readonly string Mode, Branch, Action, Value, Later;
         public readonly bool Skipped;
+        public readonly int Index;
+        public readonly int? Destination;
+
+        internal Outcome(Outcome original, int index, int? destination)
+        {
+            Mode = original.Mode;
+            Branch = original.Branch;
+            Skipped = original.Skipped;
+            Action = original.Action;
+            Value = original.Value;
+            Later = original.Later;
+            Index = index;
+            Destination = destination;
+        }
 
         public Outcome(Lines lines, bool interactive, bool skipped, string branch)
         {
@@ -91,8 +105,11 @@ namespace GameBrain.Story
             Data = data;
         }
 
-        public void Begin(bool interactive)
+        private string film;
+        public void Begin(bool interactive, string watch = null)
         {
+            film = watch ?? Text.film;
+            if (film != "left" && film != "right") throw new ArgumentException("Choose a film branch.");
             Result = null;
             Frame = 0;
             Interactive = interactive;
@@ -133,7 +150,7 @@ namespace GameBrain.Story
             if (!Running) return;
             int limit = Interactive && Result == null ? Text.handoff : Duration;
             Frame += Math.Min(frames, limit - Frame);
-            if (!Interactive && Frame >= Text.handoff && Result == null) Commit(Text.film);
+            if (!Interactive && Frame >= Text.handoff && Result == null) Commit(film);
             if (Waiting || Ended) Running = false;
         }
 

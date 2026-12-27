@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {studio,unpack,extract} from './scene-studio.mjs';
+import {nextMorning,register} from './story-crossing.mjs';
 import {borrowedHour,tideMarks} from '../../src/story-lab/borrowed-hour.mjs';
 import {empty,addFloor,addOpening,addProp,addWall} from '../../src/rooms/plan.mjs';
 import {cutData} from '../../src/story-lab/engine/project.mjs';
@@ -68,5 +69,67 @@ export function checkApprovedContent({files,take,p,review,layout},custom,data,st
   for(const [name,bytes] of Object.entries(files)){
     for(const word of hidden)assert.ok(!bytes.includes(word),name);
     if(/\.(?:py|h|cpp|cs)$/u.test(name))assert.ok(!bytes.includes(take.scene.line),name);
+  }
+}
+
+export async function linkedProject(t,engine,kind='complete'){
+  const host=await studio(t);
+  const {first,left,right,fields}=nextMorning(host);
+  const url=host.base+'/'+first.id+'/paths';
+  if(kind==='shared')fields.left=fields.right;
+  if(kind==='partial')fields.right='';
+  const files=await unpack(await host.send(url,{...fields,intent:engine}),engine,true);
+  const takes=kind==='partial'?[first,left]:kind==='shared'?[first,right]:[first,left,right];
+  const next={left:1,right:kind==='partial'?null:kind==='shared'?1:2};
+  return {...await extract(t,files),host,url,first,left,right,fields,takes,next,files};
+}
+
+export async function checkLinkedAccess(t,engine){
+  const result=await linkedProject(t,engine);
+  const {host,url,fields,right}=result;
+  const {send,p,other,save,approve}=host;
+  const data={...fields,intent:engine};
+  const preview=async config=>(await send(url,{...config,intent:'rehearse'})).text();
+  assert.ok((await preview(data)).includes('data-export-'+engine));
+  assert.equal((await send(url,data,false)).status,401);
+  assert.equal((await send(url,data,true,'https://other.invalid')).status,403);
+  assert.equal((await send(url.replace(p,other),data)).status,404);
+  assert.equal((await send(url,{...data,root:'other'})).status,400);
+  assert.equal((await send(url,{...data,left:'',right:''})).status,400);
+  const plain=save(register,null);
+  const unstaged={...data,right:plain.id+'.'+approve(plain)};
+  assert.ok(!(await preview(unstaged)).includes('data-export-'+engine));
+  assert.equal((await send(url,unstaged)).status,409);
+  save({...right.scene,opening:'The counter is empty.'},null,right.id);
+  assert.equal((await send(url,data)).status,409);
+  return result;
+}
+
+export function checkLinkedData({host,first,left,right,files,fields,takes,next},folder,storyFolder=folder){
+  const data=JSON.parse(Buffer.from(files['Play.html'].toString().match(/id="file:scene\.json">([a-zA-Z0-9+/=]+)/u)[1],'base64'));
+  assert.deepEqual(data,{scenes:takes.map(t=>publicScene(t.scene,t.location)),next});
+  const captions=files['Film.vtt'].toString();
+  assert.equal(captions.includes(right.scene.opening),next.right!==null);
+  assert.ok(!captions.includes(left.scene.opening));
+  assert.equal((captions.match(/ --> /gu)||[]).length,next.right===null?4:8);
+  for(const [index,take] of takes.entries()){
+    const suffix=index||'';
+    assert.deepEqual(JSON.parse(files[storyFolder+'story'+suffix+'.json']),JSON.parse(JSON.stringify(cutData(take))));
+    assert.equal(JSON.parse(files[folder+'layout'+suffix+'.json']).light.time,take.location.set.light);
+    for(const prefix of ['layout','collision']){
+      const glb=files[folder+prefix+suffix+'.glb'];
+      assert.equal(glb.toString('ascii',0,4),'glTF');
+      assert.equal(glb.readUInt32LE(8),glb.length);
+    }
+  }
+  if(takes.length===2){
+    assert.ok(!files[folder+'layout2.glb']&&!files[storyFolder+'story2.json']);
+    assert.ok(!Object.values(files).some(b=>b.includes((next.right===null?right:left).scene.opening)));
+  }
+  for(const [name,bytes] of Object.entries(files)){
+    for(const hidden of [host.p,first.id,left.id,right.id,fields.review,fields.left.split('.')[1],
+      first.scene.want,left.scene.prose,right.scene.secret,'Private school floor plan','Private post office','Hidden author notes.'])
+      assert.ok(!bytes.includes(hidden),name);
+    if(/\.(?:h|cs|py|cpp)$/u.test(name))assert.ok(!takes.some(t=>bytes.includes(t.scene.line)),name);
   }
 }
