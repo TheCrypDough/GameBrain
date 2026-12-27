@@ -14,10 +14,11 @@ export function parseMixSubject(value){
   return {board,a,b,pair,mix,frame:Number(frame)};
 }
 
-export function mixPath(subject,discussion){
+export function mixPath(subject,discussion,ending){
   const {board}=parseMixSubject(subject);
   const query=new URLSearchParams({listen:subject});
   if(discussion)query.set('discussion',discussion);
+  if(ending)query.set('ending',ending);
   return '/content/storyboards/'+board+'/1/reel?'+query+'#film';
 }
 

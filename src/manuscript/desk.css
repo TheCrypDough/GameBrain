@@ -249,6 +249,9 @@
 .ms-listen .ms-mix-notes .ms-line { margin:0 }
 .ms-listen .ms-mix-notes details { margin-top:.4rem }
 .ms-listen .ms-mix-notes button { min-height:44px }
+.ms-listen .ms-mix-cut a { display:inline-flex; min-height:44px; align-items:center; }
+.ms-listen .ms-mix-cut .ms-line { gap:.25rem 1rem; }
+.ms-listen .ms-mix-cut summary { min-height:44px; color:var(--source); }
 .ms-listen .ms-mix-notes summary { padding-block:.45rem; cursor:pointer }
 @media (min-width:52rem) and (min-height:40rem) {
   .ms-listen { width:min(68rem,calc(100vw - 2rem)) }

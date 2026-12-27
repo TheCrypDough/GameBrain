@@ -6,6 +6,25 @@ import {noteForm} from './listening-page.mjs';
 import {portableMediaLimit} from '../portable-film.mjs';
 import {soundChanges} from './reel-sound.mjs';
 
+function tryInFilm(root,links,e){
+  if(!links)return '';
+  const {side,action,path,missionId,wait,changed,choices}=links;
+  const go=(uri,label)=>`<a href="${e(root+uri)}" target="_blank" rel="noopener">${label} ↗</a>`;
+  return `<details class="ms-mix-cut" data-mix-cut>
+    <summary>Try either mix on ending ${side}</summary>
+    <p>${wait?'The timer selected':'You chose'} “<bdi>${e(action)}</bdi>”.</p>
+    ${changed?'<p>The approved take or a pinned film has changed. Check the original note before making a new cut.</p>':
+      `<p>The opening and other ending stay the same. Opening a review leaves your saved movie alone.</p>
+      ${choices.map(({mix,at,url,current,compare,duplicate})=>`<div class="ms-line">
+        ${duplicate?`Mix ${mix} is already used elsewhere in the cut.`:
+          go(url,`Try mix ${mix} · F${at}`)}
+        ${current?'<small>Original sound</small>':''}
+        ${compare?go(compare,'Compare saved cuts'):''}
+      </div>`).join('')}`}
+    <div class="ms-line">${go(path,'Original note')}${go('/missions/'+missionId,'Sound discussion')}</div>
+  </details>`;
+}
+
 function mixNotes(root,listening,e){
   if(!listening)return '';
   const {mix,frame,pair,subject,post}=listening;
@@ -26,6 +45,7 @@ function mixNotes(root,listening,e){
       <strong>${post?'Mix notes':'Listening mark'} · ${mix} · F${frame}</strong>
       <button type="button" class="quiet" data-return-mark>Go to mark</button>
     </div>
+    ${tryInFilm(root,listening.links,e)}
     ${post?.mission?`${replies||'<p>No replies yet. Open the mission to follow the crew.</p>'}
       <details><summary>My question</summary><p dir="auto">${e(post.body)}</p></details>
       <a href="${root}/missions/${e(post.mission)}" rel="noopener" target="_blank">Open mission ↗</a>`:

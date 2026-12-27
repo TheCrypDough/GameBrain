@@ -1,6 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {matchingMoon,moonSet,downloadMoon} from '../moon/study.mjs';
 import {printRehearsal} from './reel-job.mjs';
+import {endingLinks} from '../story-lab/ending-links.mjs';
 import {parseMixSubject,reviewMix} from './mix-review.mjs';
 import {downloadListeningCopy} from './listening-copy.mjs';
 import {filmClock} from '../director/clock.mjs';
@@ -32,11 +33,14 @@ export async function serveReel([,p,id,op],tools){
   }
   let listening;
   if(get&&!op&&query.has('listen')){
-    if(query.size!==(query.has('discussion')?2:1))throw new StudioError('Choose one listening mark.');
+    const ending=query.has('ending'),discuss=query.has('discussion');
+    if(ending&&discuss||query.size!==(discuss||ending?2:1))throw new StudioError('Choose one listening mark.');
     const subject=query.get('listen'),mark=parseMixSubject(subject);
     if(mark.board!==id)throw new StudioError('Choose this film’s sound comparison.',409);
-    const {check}=reviewMix(reels,p,mark);
-    listening={...mark,check,subject,post:reels.discussion(p,subject,query.get('discussion'))};
+    const links=ending?await endingLinks(p,tools,mark,query.get('ending')):null;
+    if(ending)check();
+    const review=reviewMix(reels,p,mark);
+    listening={...mark,check:review.check,links,subject,post:reels.discussion(p,subject,query.get('discussion'))};
   }else if(query.size&&!(get&&!op&&query.size===1&&query.has('print')))throw new StudioError('Open one rehearsal.');
   if(op==='set'){
     const recheck=()=>{
