@@ -135,6 +135,11 @@ test('move a draft from a disconnected file through the Studio reader without si
   await q('[data-close]').click();
   const finished=await write();
   assert.equal(JSON.parse(finished).version,2);
+  await q('[data-cut] summary').tap();
+  await field('openingCut').fill('127');
+  const timed=await write();
+  assert.equal(JSON.parse(timed).version,3);
+  assert.equal(readDraft(timed).openingCut,'127');
   await load(' '.repeat(draftLimit+1));
   await q('[data-file-note]').filter({hasText:'smaller'}).waitFor();
   await load('{"version":1,"id":"bad"}');
@@ -149,8 +154,15 @@ test('move a draft from a disconnected file through the Studio reader without si
   page.once('dialog',d=>d.accept());
   await page.goto(origin+moment);
   await q('[data-import]:enabled').waitFor({state:'attached'});
-  await load(finished);
+  await load(timed);
   await q('[data-file-note]').filter({hasText:'Loaded'}).waitFor();
+  assert.equal(await field('openingCut').inputValue(),'127');
+  page.once('dialog',d=>d.accept());
+  await load(finished);
+  await page.waitForFunction(()=>document.querySelector('[name=openingCut]').value==='');
+  page.once('dialog',d=>d.accept());
+  await load(timed);
+  await q('[data-cut-label]').filter({hasText:'frame 127'}).waitFor();
   assert.equal(await field('setting').inputValue(),'tide');
   assert.equal(await field('opening').inputValue(),opening);
   assert.equal(await q('[data-continuity-count]').innerText(),'2 cues');
@@ -166,6 +178,7 @@ test('move a draft from a disconnected file through the Studio reader without si
   await page.waitForURL(u=>u.pathname!==moment);
   const take=store.storyLab.open(p,page.url().split('/').at(-1));
   assert.equal(take.scene.opening,opening);
+  assert.equal(take.scene.reveal,127);
   assert.equal(take.scene.reminder,'The letter arrived on the roof.');
   assert.equal(take.scene.rightValue,'Time is running backwards.');
   assert.equal(take.scene.leftValue,firstLines.left);
@@ -173,4 +186,21 @@ test('move a draft from a disconnected file through the Studio reader without si
   assert.equal(take.location.source,'tide');
   assert.equal(store.missions.list(p).length,0);
   assert.deepEqual(errors,[]);
+});
+
+test('only a version 3 draft can specify a reveal frame, with or without complete lines',()=>{
+  const input={...inputs(),openingCut:'48'};
+  const json=draftText(input),saved=JSON.parse(json);
+  assert.equal(saved.version,3);
+  assert.deepEqual(readDraft(json),input);
+  for(const version of [0,1,2,4,'3'])assert.throws(()=>readDraft(JSON.stringify({...saved,version})));
+  for(const openingCut of [null,'',undefined,52,{},'11','455',' 14'])
+    assert.throws(()=>readDraft(JSON.stringify({...saved,scene:{...input,openingCut}})));
+  for(const value of [inputs(),{...inputs(),reminder:'Remember.'}]){
+    const old=JSON.parse(draftText(value));
+    assert.ok(!Object.hasOwn(old.scene,'openingCut'));
+    assert.deepEqual(readDraft(JSON.stringify(old)),value);
+    assert.throws(()=>readDraft(JSON.stringify({...old,scene:{...old.scene,openingCut:'40'}})));
+    assert.equal(draftText({...value,openingCut:''}),draftText(value));
+  }
 });

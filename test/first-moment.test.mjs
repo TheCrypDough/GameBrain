@@ -532,3 +532,92 @@ test('the blank player cannot overwrite a newer edit or download after the rehea
   assert.deepEqual(downloads,[]);
   assert.deepEqual(errors,[]);
 });
+
+test('a chosen frame reaches the film, game and saved scene with the same reading time after the cut',async t=>{
+  const {p,lab,send,url}=await fixture(t);
+  const automatic=momentScene(input());
+  for(const n of [12,49,127,360]){
+    const data={...input(),openingCut:String(n)},scene=momentScene(data);
+    assert.equal(scene.reveal,n);
+    assert.equal(scene.handoff-scene.reveal,automatic.handoff-automatic.reveal);
+    assert.equal(scene.reaction,automatic.reaction);
+    assert.equal(scene.payoff,automatic.payoff);
+    assert.equal(filmPlan(scene).shots[1].start,n);
+    const audience=publicScene(scene);
+    for(const mode of ['film','play']){
+      const start=begin(audience,mode);
+      assert.equal(readScene(audience,tick(audience,start,n-1)).stage,'opening');
+      assert.equal(readScene(audience,tick(audience,start,n)).clue,data.clue);
+    }
+    const choice=readScene(audience,skip(audience,begin(audience,'play')));
+    assert.ok(choice.control);
+    assert.equal(choice.clue,data.clue);
+    const id=uuid();
+    assert.equal((await send(url,{id,...data})).status,303);
+    assert.deepEqual(lab.open(p,id).scene,scene);
+    assert.equal((await send(url,{id,...data,openingCut:'55'})).status,409);
+  }
+  for(const openingCut of ['0','1','11','012','12.0',' 25','361','abc','720','14\n']){
+    const data={...input(),openingCut};
+    assert.throws(()=>momentScene(data));
+    assert.equal((await send(url,{id:uuid(),...data})).status,400);
+  }
+  assert.equal(lab.list(p).length,4);
+  assert.deepEqual(momentScene({...input(),openingCut:''}),automatic);
+});
+
+test('the opening desk copies the cut only by choice and checks a replacement before touching an existing frame',
+  {skip:!chrome,timeout:45000},async t=>{
+  const {chromium}=await import('playwright-core');
+  const {origin,url,key,p,lab}=await fixture(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:320,height:760}});
+  page.setDefaultTimeout(8000);
+  const q=s=>page.locator(s),get=k=>q('[data-look-'+k+']'),field=k=>q('[data-lines] [name='+k+']');
+  const cut=field('openingCut');
+  const errors=[],posts=[];
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  page.on('request',req=>{if(req.method()==='POST')posts.push(req.postData())});
+  await page.goto(origin+url+'#opening');
+  await get('first').fill(firstLines.opening);
+  await get('last').fill(firstLines.clue);
+  await get('delay').fill('127');
+  assert.equal(await get('with-cut').isChecked(),false);
+  await get('with-cut').check();
+  await get('keep').tap();
+  assert.equal(await cut.inputValue(),'127');
+  assert.equal(await q('[data-cut-label]').innerText(),'5.29 s · frame 127');
+  await get('open').tap();
+  assert.equal(await get('delay').inputValue(),'127');
+  await get('delay').fill('142');
+  await get('keep').tap();
+  assert.equal(await cut.inputValue(),'127');
+  await get('open').tap();
+  await get('with-cut').check();
+  page.once('dialog',d=>d.dismiss());
+  await get('keep').tap();
+  assert.equal(await cut.inputValue(),'127');
+  page.once('dialog',d=>d.accept());
+  await get('keep').tap();
+  assert.equal(await cut.inputValue(),'142');
+  await q('[data-cut] summary').tap();
+  await cut.fill('361');
+  assert.ok(await cut.evaluate(el=>!el.checkValidity()));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await q('[data-cut-reset]').tap();
+  assert.equal(await cut.inputValue(),'');
+  assert.equal(await q('[data-cut-label]').innerText(),'Automatic');
+  await cut.fill('55');
+  for(const [k,v] of Object.entries(firstLines))if(!['opening','clue'].includes(k))await field(k).fill(v);
+  assert.deepEqual(posts,[]);
+  await q('[data-lines] [type=submit]').tap();
+  await page.waitForURL(u=>u.pathname!==url);
+  assert.equal(posts.length,1);
+  assert.equal(new URLSearchParams(posts[0]).get('openingCut'),'55');
+  const take=lab.open(p,page.url().split('/').at(-1));
+  assert.equal(take.scene.reveal,55);
+  assert.equal(take.status,'draft');
+  assert.deepEqual(errors,[]);
+});

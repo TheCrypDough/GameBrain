@@ -1,4 +1,4 @@
-import {firstLines,momentScene,momentFields,continuityFields} from './sketch.mjs';
+import {firstLines,momentScene,momentFields,continuityFields,selectedCut} from './sketch.mjs';
 import {publicScene,storyChecks} from './scene.mjs';
 import {player} from './player.mjs';
 import {fps,endFrame,begin,skip} from './rehearsal.mjs';
@@ -25,10 +25,20 @@ export function mountDesk(loadWalk,connectCrew,connectOpening){
   const jumps=[...root.querySelectorAll('[data-jump]')];
   for(const button of jumps)button.onclick=()=>fields[button.dataset.jump].focus();
   let dirty=false,showing='opening',current,busy=false,saved=false;
-  const read=()=>Object.fromEntries(momentFields.map(k=>[k,fields[k].value]));
+  const cut=fields.openingCut;
+  const read=()=>({...Object.fromEntries(momentFields.map(k=>[k,fields[k].value])),
+    ...(cut.value&&{openingCut:cut.value})});
+  find('cut-reset').onclick=()=>{
+    cut.value='';
+    changed('opening');
+    cut.focus();
+  };
 
   function refresh(key){
     if(Object.hasOwn(hints,key))showing=key;
+    const at=selectedCut(cut.value);
+    cut.setCustomValidity(cut.value&&!at?'Use frame 12 through 360, or clear the field.':'');
+    find('cut-label').textContent=at?(at/fps).toFixed(2)+' s · frame '+at:cut.value?'Check frame':'Automatic';
     find('track').hidden=false;
     const data=read(),ready=names.filter(k=>data[k].trim()).length;
     const cues=continuityFields.filter(k=>data[k].trim()).length;
@@ -81,6 +91,7 @@ export function mountDesk(loadWalk,connectCrew,connectOpening){
   });
   function populate(data){
     for(const k of momentFields)fields[k].value=data[k];
+    cut.value=data.openingCut??'';
     form.dispatchEvent(new Event('draftreplacement'));
     changed('opening');
   }

@@ -1,5 +1,6 @@
 import {fps,routes,trace} from './rehearsal.mjs';
 
+export const openingCuts=Object.freeze({min:12,max:15*fps});
 export const sceneFields={
   title:['Scene title',80],prose:['The beat in prose',1100],
   actor:['Whose scene is this?',60],want:['What do they want right now?',220],

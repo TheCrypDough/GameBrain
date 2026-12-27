@@ -1,8 +1,8 @@
 import {pitchOpenings} from '../production/plan.mjs';
-import {sceneFields} from './scene.mjs';
+import {openingCuts,sceneFields} from './scene.mjs';
 import {fps} from './rehearsal.mjs';
 
-export const lookLimits={opening:sceneFields.opening[1],clue:sceneFields.clue[1],min:12,max:fps*15,fps};
+export const lookLimits={opening:sceneFields.opening[1],clue:sceneFields.clue[1],...openingCuts,fps};
 
 // These are suggested excerpts of the original pitch only. No other
 // reading source, private direction or generated team reply enters here.
