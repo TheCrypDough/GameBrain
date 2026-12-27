@@ -4,7 +4,17 @@ const root=document.querySelector('[data-chapter-cut]');
 const video=root.querySelector('video'),button=root.querySelector('[data-see-opening]');
 const message=root.querySelector('[data-last-picture]');
 const frame=Number(root.dataset.chapterCut);
-const start=frame/24;
+const start=frame/24,end=(frame+1)/24;
+const sound=root.querySelector('[data-opening-sound]');
+if(sound){
+  const showSound=()=>{
+    sound.setAttribute('aria-pressed',String(!video.muted));
+    sound.textContent=video.muted?'Sound off':'Sound on';
+  };
+  sound.onclick=()=>{video.muted=!video.muted;showSound()};
+  video.addEventListener('volumechange',showSound);
+  showSound();
+}
 let timer,attempt=0;
 function stop(){
   attempt++;
@@ -19,17 +29,19 @@ function last(){
   message.textContent='Paused at F'+frame;
 }
 function refresh(){
-  if(video.currentTime>=start||video.ended)return last();
+  if(video.currentTime>=end||video.ended)return last();
   timer=requestAnimationFrame(refresh);
 }
 function ready(){
   video.controls=false;
   button.hidden=false;
+  if(sound)sound.hidden=false;
   last();
 }
 function unavailable(){
   stop();
   button.hidden=true;
+  if(sound)sound.hidden=true;
   message.textContent='Could not preview the opening here. Check the original movie.';
 }
 button.onclick=()=>{

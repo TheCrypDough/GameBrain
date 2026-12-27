@@ -104,6 +104,46 @@ test('a reel keeps only visible cues, binds exact art and timings, and places on
   assert.equal(store.catalog().length,0);
 });
 
+function clipSource(store,p,file=video()){
+  const pin=store.library.save(null,{title:'Footage',label:'Camera 2',rights:'Original'},file);
+  store.library.pin(p,pin.assetId,pin.versionId);
+  return pin.versionId;
+}
+const part=(clip,from=0,sound=false)=>({clip,from,sound});
+test('a mixed chapter plans exact source frames without file paths, names or ambient sound by default',t=>{
+  const {store,p,q,id,reels,boards,pin}=setup(t);
+  const clip=clipSource(store,p,{...video(),filename:'private-take.mp4'});
+  const image=photo(store,p),choice=[part(clip,7),image,part(clip,120,true)];
+  const job=reels.plan(p,id,choice);
+  const [one,two,three]=job.plan.shots;
+  assert.equal(job.plan.frames,156);
+  assert.deepEqual([one.start,one.end,one.clip.id,one.clip.from,one.clip.sound],[0,48,clip,7,false]);
+  assert.deepEqual([two.start,two.end,two.image.id],[48,120,image]);
+  assert.deepEqual([three.start,three.end,three.clip.id,three.clip.from,three.clip.sound],[120,156,clip,120,true]);
+  assert.doesNotMatch(JSON.stringify(job),/private|camera|dust|map|lock|\\.mp4|quiet/iu);
+  assert.deepEqual(job.choices,choice);
+  choice[0].from=100;
+  assert.equal(job.choices[0].from,7);
+  for(const part1 of [part(clip,8),part(clip,7,true),image,'card']){
+    assert.notEqual(reels.plan(p,id,[part1,...choice.slice(1)]).stamp,job.stamp);
+  }
+  const invalid=[part(image),part(clipSource(store,q)),part('other'),clip,{},null,
+    {...part(clip),title:'no'},part(clip,-1),part(clip,1.5),part(clip,Number.MAX_SAFE_INTEGER),
+    part(clip,'5'),part(clip,0,'true'),{clip,sound:true},{clip,from:5}];
+  for(const bad of invalid)assert.throws(()=>reels.plan(p,id,['card',bad,'card']));
+  const take=approved({store,p,pin});
+  const film=reels.save(p,id,job,{...video(),sha256:'e'.repeat(64)},receipt(job));
+  const cut={board:id,version:film.versionId,frame:127};
+  const view=()=>store.storyMovies.opening(p,take.id,take.reviews[0].id,cut);
+  assert.equal(view().offset,7);
+  store.library.unpin(p,clip);
+  assert.throws(()=>view(),status(409));
+  assert.throws(()=>reels.place(p,id,film.versionId),status(409));
+  assert.throws(()=>reels.save(p,id,job,video(),receipt(job)),status(409));
+  assert.equal(reels.history(p,id).length,1);
+  assert.equal(boards.get(p,id).version,1);
+});
+
 test('changed image pins, a new approval or a later storyboard edit stop dependent writes',t=>{
   const {p,id,v,store,withdraw,boards,reels}=setup(t);
   const image=photo(store,p),job=reels.plan(p,id,['card',image,'card']);
@@ -211,6 +251,21 @@ async function host(t,options){
   return {...ctx,base,board,reel,origin,send,key,server,webBuilds};
 }
 const cards={still1:'card',still2:'card',still3:'card'};
+test('the shot form rejects mismatched, forged and ambiguous video ranges before touching a worker',async t=>{
+  const {store,p,q,send,reel,reels,printer,id}=await host(t);
+  const clip=clipSource(store,p),foreign=clipSource(store,q),still=photo(store,p),calls=[];
+  printer.ready=true;
+  printer.chapter=async({job})=>{calls.push(job);throw new Error('Unexpected render')};
+  const fields={...cards,still2:'clip:'+clip,from2:'0'};
+  for(const bad of [{still2:'clip:'+foreign},{still2:'clip:'+still},{still2:'clip:elsewhere.mp4'}])
+    assert.ok([400,409].includes((await send(reel+'/render',{...fields,...bad})).status));
+  for(const invalid of [{from1:'1'},{from2:'0001'},{from2:'1.5'},{from2:'-1'},{from2:''},{from2:'1e3'},
+    {from2:'7,scale=120'},{from2:'99999999999'},{sound2:'yes'},{sound3:'on'},{url:'https://example.invalid/file.mp4'}])
+    assert.equal((await send(reel+'/render',{...fields,...invalid})).status,400,JSON.stringify(invalid));
+  assert.deepEqual(calls,[]);
+  assert.deepEqual(reels.history(p,id),[]);
+  assert.doesNotMatch(await (await send(reel)).text(),new RegExp(foreign));
+});
 const review=prior=>({id:uuid(),prior:prior??null,decision:'approve',note:'Private cut approval',
   answers:Object.fromEntries(Object.keys(rubric).map(key=>[key,'holds']))});
 function approved({store,p,pin}){
@@ -501,6 +556,7 @@ test('keep through F127 on a phone, watch and skip offline, play both endings an
   assert.match(await preview.locator('[data-chapter-cut] h2').first().innerText(),/Shot 3.*F127.*\+7/);
   assert.equal(await preview.evaluate(()=>window.opener===null),true);
   const movie=preview.locator('video');
+  assert.equal(await preview.locator('[data-opening-sound]').count(),0);
   await movie.evaluate(v=>{v.play=()=>Promise.reject(new Error('Playback refused'))});
   await preview.locator('[data-see-opening]').tap();
   await preview.getByText(/could not play/iu).waitFor({timeout:3000});
@@ -587,6 +643,176 @@ test('keep through F127 on a phone, watch and skip offline, play both endings an
     assert.deepEqual(await readFile(join(target,'library',cut.version)),original);
   }finally{other.close()}
   assert.deepEqual(await readdir(scratchRoot),[]);
+});
+
+test('portrait WebM takes normalize to 24 fps, reject absent sound and preserve every one-frame cut',
+  {skip:!live,timeout:50000},async t=>{
+  const {store,files,dir,p,send,reel,reels,id,root,scratchRoot}=await host(t,{format:'portrait',lengths:[1,1,1]});
+  const path=join(dir,'camera.webm');
+  await run('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i',
+    'color=c=yellow:s=90x160:r=30:d=1,drawbox=color=blue:t=fill:enable=gte(t\\,0.5)',
+    '-an','-c:v','libvpx-vp9','-threads','1','-n',path],{windowsHide:true,timeout:20000});
+  const [{versionId:clip}]=await files.retainGeneratedFiles([{path,filename:'camera.webm'}],
+    rows=>rows.map(f=>({versionId:clipSource(store,p,f)})));
+  const value='clip:'+clip;
+  const fields={still1:value,still2:value,still3:value,from1:'0',from2:'12',from3:'0'};
+  assert.equal((await send(reel+'/render',{...fields,sound2:'on'})).status,409);
+  assert.equal((await send(reel+'/render',{...fields,from1:'24'})).status,409);
+  assert.equal(reels.history(p,id).length,0);
+  const rendered=await send(reel+'/render',fields);
+  assert.equal(rendered.status,303,(await rendered.text()).slice(-420));
+  const film=reels.history(p,id)[0];
+  assert.equal(film.report.runtime,'FFmpeg');
+  const frames=await probe(join(root,film.versionId),{frames:3,format:'portrait'});
+  const at=n=>[...frames.subarray(n*32*18*3,n*32*18*3+3)];
+  assert.ok(at(0)[0]>220&&at(1)[2]>220&&at(2)[0]>220,JSON.stringify([at(0),at(1),at(2)]));
+  const stillPath=join(dir,'study.png');
+  await run('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i','color=c=lime:s=90x160',
+    '-frames:v','1','-threads','1','-n',stillPath],{windowsHide:true,timeout:20000});
+  const [{versionId:image}]=await files.retainGeneratedFiles([{path:stillPath,filename:'study.png'}],
+    rows=>rows.map(f=>({versionId:clipSource(store,p,f)})));
+  const mixed=await send(reel+'/render',{still1:value,still2:image,still3:value,from3:'12'});
+  assert.equal(mixed.status,303,(await mixed.text()).slice(-420));
+  const again=reels.history(p,id)[0];
+  assert.deepEqual(again.choices,[part(clip),image,part(clip,12)]);
+  const rgb=await probe(join(root,again.versionId),{frames:3,format:'portrait'});
+  const colors=[0,1,2].map(n=>[...rgb.subarray(n*32*18*3,n*32*18*3+3)]);
+  assert.ok(colors[0][0]>220&&colors[1][1]>220&&colors[2][2]>220,JSON.stringify(colors));
+  assert.deepEqual(await readdir(scratchRoot),[]);
+});
+
+test('on a phone a camera take supplies two exact ranges, one with production sound, around a written card',
+  {skip:!live,timeout:120000},async t=>{
+  const ctx=await host(t,{lengths:[12,6,12]});
+  const {files,dir,store,p,reel,root,send,origin,key,reels,id,scratchRoot,base,v}=ctx;
+  const path=join(dir,'camera.mp4');
+  // The picture changes at source F12 and F24. A deterministic noise
+  // track lets us check both mute and the chosen shot's audio boundaries.
+  await run('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i',
+    'color=c=red:size=160x90:rate=24:d=0.5[r];color=c=lime:size=160x90:rate=24:d=0.5[g];color=c=blue:size=160x90:rate=24:d=0.5[b];[r][g][b]concat=n=3:v=1:a=0',
+    '-f','lavfi','-i','anoisesrc=color=pink:r=48000:seed=14:d=1.5','-c:v','libx264','-pix_fmt','yuv420p','-threads','2','-c:a','aac','-n',path],
+    {windowsHide:true,timeout:30000});
+  const [{versionId:clip}]=await files.retainGeneratedFiles([{path,filename:'do-not-copy-this-name.mp4'}],
+    rows=>rows.map(f=>({versionId:clipSource(store,p,f)})));
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:780},hasTouch:true,isMobile:true});
+  ui.setDefaultTimeout(10000);
+  const el=s=>ui.locator(s),failures=[];
+  ui.on('pageerror',err=>failures.push(err.message));
+  ui.on('request',r=>{if(!r.url().startsWith(origin+'/'))failures.push('Unexpected network access')});
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(origin+reel);
+  const shots=el('[data-picture]');
+  const choose=async(i,from)=>{
+    const panel=shots.nth(i);
+    await panel.locator('select').selectOption('clip:'+clip);
+    const player=panel.locator('video');
+    await player.waitFor();
+    assert.equal(await player.evaluate(v=>v.muted),true);
+    assert.equal(await panel.locator('[type=checkbox]').isChecked(),false);
+    await player.evaluate(async(v,start)=>{
+      if(!v.readyState)await new Promise(done=>v.addEventListener('loadedmetadata',done,{once:true}));
+      v.currentTime=start/24;
+      await new Promise(done=>v.addEventListener('seeked',done,{once:true}));
+    },from);
+    await panel.getByRole('button',{name:'Start here'}).tap();
+    assert.equal(await panel.locator('[type=number]').inputValue(),String(from));
+    return panel;
+  };
+  const first=await choose(0,6);
+  const third=await choose(2,24);
+  await third.locator('[type=checkbox]').check();
+  await third.locator('select').selectOption('card');
+  assert.equal(await third.locator('video').isHidden(),true);
+  assert.equal(await third.locator('[type=checkbox]').isChecked(),false);
+  assert.equal(await third.locator('[type=number]').isDisabled(),true);
+  await choose(2,24);
+  await third.locator('[type=checkbox]').check();
+  assert.equal(await first.locator('[type=checkbox]').isChecked(),false);
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  assert.equal(await shots.nth(1).locator('[type=number]').isDisabled(),true);
+  const make=ui.getByRole('button',{name:'Make rehearsal MP4'});
+  await first.locator('[type=number]').fill('30');
+  await make.tap();
+  await el('[data-film-progress]').getByText(/cover the whole shot/i).waitFor();
+  assert.equal(await first.locator('[type=number]').inputValue(),'30');
+  assert.equal(await third.locator('[type=checkbox]').isChecked(),true);
+  assert.equal(reels.history(p,id).length,0);
+  await first.locator('[type=number]').fill('6');
+  await first.getByRole('button',{name:'Play range'}).tap();
+  await ui.waitForFunction(()=>{
+    const video=document.querySelector('[data-picture] video');
+    return video.paused&&Math.floor(video.currentTime*24+.0001)===17;
+  });
+  assert.equal(await first.locator('video').evaluate(v=>v.muted),true);
+  await make.tap();
+  await el('[data-film-output]').waitFor({timeout:60000});
+  const [result]=reels.history(p,id);
+  assert.deepEqual(result.choices,[part(clip,6),'card',part(clip,24,true)]);
+  assert.match(await el('[data-film-output]').innerText(),/2 clips.*[Ss]ound/);
+  assert.doesNotMatch(await el('[data-film-output]').innerText(),/Private chapter only|do-not-copy|Silent/);
+  assert.equal(await first.locator('[type=number]').inputValue(),'6');
+  assert.equal(await third.locator('[type=checkbox]').isChecked(),true);
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  const output=join(root,result.versionId);
+  const decode=async(file,args)=>(await run('ffmpeg',['-v','error','-nostdin','-threads','2','-i',file,...args,'pipe:1'],
+    {windowsHide:true,timeout:30000,encoding:'buffer',maxBuffer:4000000})).stdout;
+  const rgb=await decode(output,['-an','-vf','scale=1:1','-pix_fmt','rgb24','-threads','1','-f','rawvideo']);
+  const at=f=>[...rgb.subarray(3*f,3*f+3)];
+  assert.equal(rgb.length,90);
+  assert.ok(at(0)[0]>220&&at(5)[0]>220&&at(6)[1]>220&&at(11)[1]>220,JSON.stringify([...rgb]));
+  assert.ok(at(12).every(n=>n<125)&&at(17).every(n=>n<125));
+  assert.ok(at(18)[2]>220&&at(29)[2]>220);
+  const sound=['-vn','-ar','48000','-f','s16le'];
+  const pcm=await decode(output,sound);
+  const peak=(bytes,a,b)=>{
+    let n=0;
+    for(let i=a*4000;i<b*4000;i+=2)n=Math.max(n,Math.abs(bytes.readInt16LE(i)));
+    return n;
+  };
+  assert.ok(peak(pcm,1,16)<10);
+  assert.ok(peak(pcm,19,29)>500);
+  const request={still1:'clip:'+clip,from1:'6',still2:'card',still3:'clip:'+clip,from3:'24',sound3:'on'};
+  assert.equal((await send(reel+'/render',request)).headers.get('location'),reel+'?print='+result.versionId+'#film');
+  const invalid=await send(reel+'/render',{...request,from3:'25'});
+  assert.equal(invalid.status,409);
+  assert.equal(reels.history(p,id).length,1);
+  const take=approved(ctx);
+  const compare=base+'/manuscript/'+v.id+'/compare?board='+id+'&take='+take.id+'&frame=21&print='+result.versionId;
+  await ui.goto(origin+compare);
+  assert.match(await el('[data-board-screen]').innerText(),/sound/i);
+  assert.doesNotMatch(await el('[data-board-screen]').innerText(),/Silent/);
+  await el('[data-open-cut]').tap();
+  await el('[data-chapter-cut]').waitFor();
+  assert.match(await el('[data-chapter-cut]').innerText(),/sound/i);
+  const toggle=el('[data-opening-sound]');
+  await toggle.waitFor({timeout:3000});
+  assert.equal(await toggle.getAttribute('aria-pressed'),'false');
+  const player=el('[data-chapter-cut] video');
+  assert.equal(await player.evaluate(v=>v.muted),true);
+  await toggle.tap();
+  assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+  assert.equal(await player.evaluate(v=>v.muted),false);
+  await el('[data-see-opening]').tap();
+  await ui.waitForFunction(()=>!document.querySelector('[data-chapter-cut] video').paused);
+  await ui.waitForFunction(()=>{
+    const v=document.querySelector('[data-chapter-cut] video');
+    return v.paused&&Math.floor(v.currentTime*24+.0001)===21;
+  });
+  await toggle.tap();
+  assert.equal(await player.evaluate(v=>v.muted),true);
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  const opening=store.storyMovies.opening(p,take.id,take.reviews[0].id,{board:id,version:result.versionId,frame:23});
+  await ctx.printer.opening({key:'mixed-opening',opening,libraryFiles:files,check(){},async save({path},report){
+    assert.equal(report.frames,24);
+    const shorter=await decode(path,sound);
+    assert.ok(peak(shorter,1,16)<10&&peak(shorter,19,23)>500);
+  }});
+  assert.equal(store.catalog().length,0);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+  assert.deepEqual(failures,[]);
 });
 
 test('portrait rehearsal on a phone decodes pinned A/B/A stills, reuses only identical cuts and hands over exact trims',

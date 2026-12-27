@@ -41,8 +41,8 @@ export function comparePassage(store,p,revision,query){
     const latest=storyboards.get(p,chosen).version;
     const {frames}=films.origin(p,chosen,1);
     const shots=board.shots.map(({title,picture,notes})=>({title,picture,notes}));
-    const passes=store.chapterReels.history(p,chosen).map(({versionId,assetId,pinned},i,all)=>
-      ({versionId,assetId,pinned,number:all.length-i}));
+    const passes=store.chapterReels.history(p,chosen).map(({versionId,assetId,pinned,choices},i,all)=>
+      ({versionId,assetId,pinned,number:all.length-i,sound:choices.some(c=>c.sound)}));
     // Holding the directions before a movie exists must never silently
     // attach a later render. A creator selects the pass to review.
     const print=query.has('print')?passes.find(item=>item.versionId===query.get('print')):held?null:passes[0];

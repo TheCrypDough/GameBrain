@@ -7,23 +7,113 @@ window.addEventListener('pageshow',event=>{
 const form=lab.querySelector('[data-print-film]');
 if(form){
   const controls=[...form.querySelectorAll('select')];
-  function refresh(select){
+  let audition;
+  function stopPreview(){
+    if(!audition)return;
+    audition.video.pause();
+    audition=null;
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPreview()});
+  window.addEventListener('pagehide',stopPreview);
+  function refresh(select,changed=false){
     const panel=select.closest('[data-picture]'),img=panel.querySelector('img');
     const card=panel.querySelector('blockquote');
     const message=panel.querySelector('[data-warning]');
-    const file=select.selectedOptions[0].dataset.preview;
+    const {preview:file,clip}=select.selectedOptions[0]?.dataset??{};
     message.textContent='';
     img.hidden=true;
-    card.hidden=!!file;
+    card.hidden=!!file||!!clip;
     img.onload=()=>{if(img.getAttribute('src')===file)img.hidden=false};
     img.onerror=()=>{if(img.getAttribute('src')===file)message.textContent='Cannot preview this still. Check its Library pin or choose another picture.'};
     if(file)img.src=file;
     else img.removeAttribute('src');
+    const video=panel.querySelector('[data-shot-clip]');
+    if(!video)return;
+    const trim=panel.querySelector('[data-clip-trim]');
+    const from=trim.querySelector('[type=number]'),sound=trim.querySelector('[type=checkbox]');
+    const start=trim.querySelector('[data-start-here]'),range=trim.querySelector('[data-range]');
+    const play=trim.querySelector('[data-play-range]');
+    const count=Number(trim.dataset.length);
+    if(audition?.video===video)stopPreview();
+    video.pause();
+    video.onloadedmetadata=video.onerror=null;
+    trim.hidden=video.hidden=from.disabled=sound.disabled=!clip;
+    start.disabled=play.disabled=true;
+    if(changed){
+      from.value='0';
+      sound.checked=false;
+      video.muted=true;
+    }
+    if(!clip){
+      if(video.hasAttribute('src')){
+        video.removeAttribute('src');
+        video.load();
+      }
+      return;
+    }
+    function update(seek){
+      const first=from.valueAsNumber,end=first+count;
+      range.textContent=from.validity.valid?'Use F'+first+'–'+(end-1)+' · '+count+' frames':'Enter a whole start frame.';
+      if(!video.readyState)return;
+      const fits=!Number.isFinite(video.duration)||video.duration*24+.01>=end;
+      play.disabled=from.disabled||!from.validity.valid||!fits;
+      message.textContent=from.validity.valid&&!fits?'This start may run past the clip. Move earlier or choose longer footage.':'';
+      if(seek&&from.validity.valid){
+        video.pause();
+        video.currentTime=first/24;
+      }
+    }
+    from.oninput=()=>{video.pause();update(false)};
+    from.onchange=()=>update(true);
+    sound.onchange=()=>{video.muted=!sound.checked};
+    // This is a local timing preview. The renderer makes the precise cut
+    // after resampling to 24 fps, even when the source uses another clock.
+    play.onclick=async()=>{
+      if(!video.readyState||!from.validity.valid)return;
+      const first=from.valueAsNumber,end=(first+count)/24;
+      for(const other of lab.querySelectorAll('video'))other.pause();
+      const active=audition={video};
+      video.currentTime=first/24;
+      video.muted=!sound.checked;
+      try{await video.play()}catch(error){
+        if(error.name!=='AbortError')message.textContent='Cannot play this range here. Use the video controls to check your footage.';
+        return;
+      }
+      function follow(){
+        if(audition!==active)return;
+        if(video.ended||video.currentTime>=end-1/48){
+          stopPreview();
+          video.currentTime=(first+count-1)/24;
+        }else if(video.paused)audition=null;
+        else requestAnimationFrame(follow);
+      }
+      follow();
+    };
+    start.onclick=()=>{
+      if(!video.readyState)return;
+      video.pause();
+      from.value=String(Math.floor(video.currentTime*24+.0001));
+      update(true);
+    };
+    video.onloadedmetadata=()=>{
+      start.disabled=from.disabled;
+      update(true);
+    };
+    video.onerror=()=>{
+      start.disabled=play.disabled=true;
+      message.textContent='No preview here. Set the start frame by number or choose a different clip.';
+    };
+    video.src=clip;
+    update(false);
   }
   for(const select of controls){
-    select.onchange=()=>refresh(select);
+    select.onchange=()=>refresh(select,true);
     refresh(select);
   }
-  window.addEventListener('pageshow',()=>controls.forEach(refresh));
+  window.addEventListener('pageshow',event=>{if(event.persisted)controls.forEach(select=>refresh(select))});
+  form.addEventListener('submit',()=>{
+    stopPreview();
+    form.querySelectorAll('video').forEach(video=>video.pause());
+  });
 }
-filmControls(lab,'Could not confirm this rehearsal. Check the chapter approval, pinned stills and local rendering. Your choices are still here.');
+filmControls(lab,'Could not confirm this rehearsal. Check approval, media pins, clip length and audio, and the local renderer. Your choices are still here.');

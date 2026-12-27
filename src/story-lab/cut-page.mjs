@@ -29,10 +29,12 @@ export function cutPage({root,take,cut,opening,available,saved,history},e){
       <div>
         <h2>Shot ${shot} · F${frame} · +${offset}</h2>
         <p>Keep ${frame+1} ${frame?'frames':'frame'} · ${seconds(frame+1)} before the choice</p>
+        ${opening.sound?'<p>Includes clip sound. Turn it on to check the timing.</p>':''}
         <video controls muted playsinline preload="auto" aria-label="Chapter opening"
           src="/studio/library/assets/${assetId}/versions/${asset.id}/preview"></video>
         <div class="ms-line">
           <button type="button" class="quiet" data-see-opening hidden>Watch opening</button>
+          ${opening.sound?'<button type="button" class="quiet" data-opening-sound aria-label="Clip sound" aria-pressed="false" hidden>Sound off</button>':''}
           <span role="status" data-last-picture></span>
         </div>
       </div>

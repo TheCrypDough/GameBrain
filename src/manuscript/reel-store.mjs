@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {filmClock,filmMark} from '../director/clock.mjs';
+import {clipPlan} from './reel-clip.mjs';
 
 export const reelSchema=`
   CREATE TABLE IF NOT EXISTS chapter_reel (
@@ -13,7 +14,7 @@ export const reelSchema=`
   ) STRICT;
   PRAGMA user_version=163;
 `;
-const changed=()=>{throw new StudioError('Check the original board, its chapter approval and the pinned pictures.',409)};
+const changed=()=>{throw new StudioError('Check the original board, its chapter approval and the pinned media.',409)};
 const valid=n=>Number.isSafeInteger(n)&&n>0;
 const outputs=`SELECT r.stamp,r.choices,r.placed,r.report,v.id AS versionId,v.asset_id AS assetId,v.size,v.sha256,v.preview,a.kind,
     EXISTS(SELECT 1 FROM project_library_version l WHERE l.project_id=b.project_id AND l.version_id=v.id) AS pinned
@@ -24,7 +25,8 @@ const item=row=>row&&({...row,pinned:!!row.pinned,choices:JSON.parse(row.choices
 function verify(job,file,report){
   if(!report||Object.keys(report).length!==10||report.version!==1||report.status!=='verified'||report.closed!==true||
     report.stamp!==job.stamp||report.frames!==job.plan.frames||report.fps!==24||report.bytes!==file.size||
-    !valid(report.elapsed)||!valid(report.budget)||typeof report.runtime!=='string'||!/^Chromium [\d.]{1,28}$/u.test(report.runtime)||
+    !valid(report.elapsed)||!valid(report.budget)||typeof report.runtime!=='string'||
+    !(job.plan.shots.every(s=>s.clip)?report.runtime==='FFmpeg':/^Chromium [\d.]{1,28}$/u.test(report.runtime))||
     file.kind!=='video'||file.preview!=='video/mp4'||
     !valid(file.size)||file.size>=256*1024*1024||!/^[a-f0-9]{64}$/u.test(file.sha256))changed();
 }
@@ -45,13 +47,15 @@ export function createChapterReels(db,write,boards,films,library,images){
     const shots=board.shots.map((s,i)=>{
       const {start,end}=clock[i];
       if(choices[i]==='card')return {start,end,title:s.title,picture:s.picture};
+      if(choices[i]&&typeof choices[i]==='object')return {start,end,clip:clipPlan(choices[i],p,library)};
       const still=pinned.find(image=>image.id===choices[i]);
       if(!still)changed();
       return {start,end,image:{id:still.id,sha256:still.sha256}};
     });
     const plan={version:1,format:board.format,fps:24,frames:clock.at(-1).end,shots};
     const stamp=createHash('sha256').update(JSON.stringify([id,source.decision,plan])).digest('hex');
-    return {stamp,plan,choices:[...choices]};
+    return {stamp,plan,choices:shots.map(({clip,image})=>clip?
+      {clip:clip.id,from:clip.from,sound:clip.sound}:image?.id??'card')};
   }
   function save(p,id,job,file,report){
     return write(()=>{
@@ -60,7 +64,7 @@ export function createChapterReels(db,write,boards,films,library,images){
       verify(confirmed,file,report);
       const old=find(p,id,confirmed.stamp);
       if(old)return old;
-      const pin=library.saveChapterReel(p,boards.get(p,id,1).title,file);
+      const pin=library.saveChapterReel(p,boards.get(p,id,1).title,file,confirmed.plan.shots.some(s=>s.clip?.sound));
       db.prepare('INSERT INTO chapter_reel VALUES (?,?,?,?,?,NULL)').run(
         pin.versionId,id,confirmed.stamp,JSON.stringify(confirmed.choices),JSON.stringify(report));
       return get(p,id,pin.versionId);
@@ -81,7 +85,7 @@ export function createChapterReels(db,write,boards,films,library,images){
     const {frames,format}=job.plan;
     const mark=filmMark(origin.frames,frame);
     if(!mark||frame>=frames)changed();
-    return {...mark,frames,format,
+    return {...mark,frames,format,...(job.plan.shots.some(s=>s.start<=frame&&s.clip?.sound)?{sound:true}:{}),
       asset:{id:version,size:film.size,sha256:film.sha256},assetId:film.assetId};
   }
   function place(p,id,versionId){

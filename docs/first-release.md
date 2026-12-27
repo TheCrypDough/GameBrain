@@ -4690,7 +4690,7 @@ The [comparison checks](../test/compare-chapter.test.mjs) exercise repeated pass
 
 To practice without your own material, choose **Rehearse a playable cut** in the private tour. Watch the paper crown in chapter two. Try the choice once on that first picture and again at the waterline. **Other versions of this passage** switches between the three-shot film and the 3D scene. The tour keeps its story proposal unapproved so you can try both paths and decide whether it works.
 
-You can pick the handoff before you have a movie or approve the game. To finish, you need a rendered chapter movie and the latest author-approved Story lab take for the very same selection and approval. The original storyboard still needs its pinned pictures. Movie rendering and browser builds must be available on this host.
+You can pick the handoff before you have a movie or approve the game. To finish, you need a rendered chapter movie and the latest author-approved Story lab take for the very same selection and approval. The original storyboard still needs its pinned pictures and footage. Movie rendering and browser builds must be available on this host.
 
 1. In **Compare passage → Watch**, pause at the last picture you want the viewer to see. Step forward or back to check the moment. Choose **Take control here** and try either choice through its later consequence.
 2. If either part is missing, choose **Keep this frame**. Bookmark the private page to come back to the shot. For example, **Shot 3 · F127 · +7** means seven frames into shot three. **Review take** and **Make rehearsal MP4** open separate tabs. Come back, choose **Check again** and select a rehearsal. **Go to F127** returns to that frame if you moved the playhead.
@@ -4713,16 +4713,17 @@ Schema 162 stores the reference and three frame counts separately. The board nev
 
 ### Screen a chapter rehearsal
 
-On the first version of a chapter storyboard, open **Shot timing** and choose **Make a rehearsal MP4**. This is a silent animatic. You can check the rhythm with written cards before shooting or generating any footage.
+On the first version of a chapter storyboard, open **Shot timing** and choose **Make a rehearsal MP4**. Start with written cards while you plan a shoot. As you bring in footage, replace one shot at a time and keep the timing you already chose.
 
-1. Keep the name and picture direction on a card or replace it with a PNG or JPEG pinned to the project. You can use the same picture twice. Pictures fit without cropping. Each must be a still of at most 4 MiB, 16 megapixels and 8,192 pixels per side.
-2. Choose **Make rehearsal MP4** and keep the page open. Studio uses local Chromium, FFmpeg and ffprobe. The 24 fps movie is 1280 × 720 or 720 × 1280. Sound cues, intent and chapter text stay out unless you put them on a card or picture. Download the MP4 or the separate **Picture directions** VTT. The latter includes directions even for shots with stills.
-3. Select a frame button to check a cut. Change a picture for another pass. **All rehearsals** opens earlier versions. The same choices on this board reuse the saved movie.
-4. Choose **Place shots on storyboard** and then **Create rough cut**. This creates board v2 with three trims of the same recording. The editor rounds each cut point once, using elapsed time from the start. For example, five frames per shot gives boundaries at 0, 208, 417 and 625 milliseconds. Keep the rehearsal and the source pictures pinned.
+1. For each shot, keep the card or choose a pinned project still (PNG or JPEG) or video (MP4 or WebM). The same take can supply two different moments. Pictures fit without cropping. Stills can be up to 4 MiB, 16 megapixels and 8,192 pixels per side.
+2. Scrub to a moment and choose **Start here** or enter the first frame. Studio counts from zero on a 24 fps clock. For example, starting at F24 on a 48-frame shot uses the second and third seconds of your recording. **Play range** previews the timing. Include **Use clip sound** only for the shots where you want recorded sound. Scrubbing and the player volume controls do not change this choice.
+3. Choose **Make rehearsal MP4** and keep the page open. Studio uses local FFmpeg and ffprobe, plus Chromium for cards and stills. Check the exact cuts in the 1280 × 720 or 720 × 1280 movie. The MP4 contains the chosen pictures and sound. Written sound notes, intent and manuscript text stay in Studio unless you put them into the pictures or recording. **Picture directions** downloads a separate VTT for all three shots.
+4. Check a cut with its frame button. Try another start frame or change the sound. **All rehearsals** opens earlier versions. Identical choices on this board reuse the saved movie.
+5. Choose **Place shots on storyboard** and then **Create rough cut**. This creates board v2 with three trims of the same recording. The editor rounds each cut point once, using elapsed time from the start. For example, five frames per shot gives boundaries at 0, 208, 417 and 625 milliseconds. Keep the rehearsal and the source pictures and footage pinned.
 
 If you already edited the board or any shot lasts less than 0.1 s, open **Edit recording** to work on the film as one clip. A changed chapter approval prevents new renders and placement from the old board. Saved versions remain available. Keep the database and managed Library together when [backing up](../test/studio-recovery.test.mjs).
 
-Schema 163 adds the picture choices, render receipt and optional board placement. The [rehearsal checks](../test/chapter-reel.test.mjs) cover upgrades, retries, stale approvals and a stopped, relocated restore. Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1` to run the browser, decoding and restore checks.
+Schema 163 adds the picture choices, render receipt and optional board placement. Use a Studio version with footage support on the recovery host before reopening video choices. The [rehearsal checks](../test/chapter-reel.test.mjs) cover upgrades, retries, stale approvals and a stopped, relocated restore. Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1` to run the browser, decoding and restore checks.
 
 ### Ask the film crew
 

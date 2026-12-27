@@ -192,9 +192,10 @@
   else if (find('[data-reel] [data-film-output]')) add('Review the three shots', [
     ['Compare the cuts', 'Jump to each cut. Does the third picture change how you understand the first?', '[data-film-frame]:nth-child(3)'],
     ['Keep the timing', 'Placing the shots creates a new board version. For very short shots or a board with edits, work on the movie as one recording.', '[data-film-output] form button, [data-film-output] a[href*="/content/recordings"], [data-film-output] a']]);
-  else if (find('[data-reel] [data-print-film]')) add('Screen a silent rehearsal', [
-    ['Choose a picture', 'Start with written directions. Replace a card with a project still when you want to check the framing. A still takes the place of the words.', '[name=still1]'],
-    ['Save a private movie', 'Leave this page open while Studio checks the frames. Changing a picture gives you a new pass to compare.', '[data-print-film] button']]);
+  else if (find('[data-reel] [data-print-film]')) add('Screen a rehearsal', [
+    ['Choose a picture', 'Start with written directions. Pin a still or video from the Library to this project, then select it here.', '[name=still1]'],
+    ['Find the first frame', 'Scrub a clip, pause and choose Start here. The shot keeps its length. Use clip sound includes just the selected range.', '[data-clip-trim]:not([hidden]) [data-start-here], [data-print-film] details summary'],
+    ['Save a private movie', 'Leave this page open while Studio checks the frames. Change a picture, its timing or its sound to save another pass.', '[data-print-film] button[type=submit]']]);
   else if (find('[data-film-output]')) add('Review the film', [
     ['Check the handoff', 'Play the reaction shot. Does the audience see a consequence, and does it match the film choice?', '[data-film-frame]:nth-child(3)'],
     ['Make an edit', 'Edit the recording to change pacing. Placing the shots on the storyboard keeps the original directions on version 1.', '[data-place-film] button, [data-film-output] a[href*="/content/recordings"], [data-film-output] a']]);

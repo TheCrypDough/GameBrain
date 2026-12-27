@@ -3,7 +3,9 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
   const {assetId,versionId,pinned,placed,report}=selected;
   const file=`/studio/library/assets/${assetId}/versions/${versionId}`;
   const short=timing.some(s=>s.endMs-s.startMs<100);
-  const count=selected.choices.filter(k=>k!=='card').length;
+  const count=selected.choices.filter(k=>typeof k==='string'&&k!=='card').length;
+  const clips=selected.choices.filter(k=>k.clip).length;
+  const sound=selected.choices.some(k=>k.sound);
   return `<section id="film" data-film-output>
     <p class="ms-kicker">Rehearsal ${history.length-history.indexOf(selected)} · Private</p>
     <video controls playsinline preload="metadata" aria-label="Private film rehearsal" src="${file}/preview"></video>
@@ -11,7 +13,8 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
       ${timing.map(({start},i)=>`<button class="quiet" data-film-frame="${start}" type="button" disabled>0${i+1} · F${start}</button>`).join('')}
     </div>
     ${board.shots.map((s,i)=>`<p hidden data-quote="${timing[i].start}" dir="auto">${e(s.picture)}</p>`).join('')}
-    <p>${report.frames} frames · 24 fps · ${count} ${count===1?'still':'stills'} · Silent</p>
+    <p>${report.frames} frames · 24 fps · ${count} ${count===1?'still':'stills'}
+      ${clips?' · '+clips+(clips===1?' clip':' clips'):''} · ${sound?'Clip sound':'Silent'}</p>
     <div class="ms-line"><a href="${file}/download">Download MP4</a>
       <a href="${root}/manuscript/${source.revision}/compare?board=${board.id}&amp;print=${versionId}">Compare this rehearsal</a>
       <a href="/studio/library/assets/${assetId}#version-${versionId}">${pinned?'Library version':'Pin again'}</a>
@@ -23,47 +26,69 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
       short?'<p>A shot is shorter than the 0.1 s minimum for a rough cut. Use the complete film in the recording editor.</p>':
       `<form method="post" action="${base}/place">
         <input type="hidden" name="version" value="${versionId}">
-        <p>Place this video as three timed clips on board v2. From there you can create a rough cut. Keep the source pictures pinned.</p>
+        <p>Place this video as three timed clips on board v2. From there you can create a rough cut. Keep the source pictures and footage pinned.</p>
         <button class="action" type="submit">Place shots on storyboard</button>
       </form>`}
     ${history.length>1?`<details><summary>All rehearsals · ${history.length}</summary>
       ${history.map((row,i)=>`<div><a href="${base}?print=${row.versionId}#film"${row===selected?' aria-current="page"':''}>
-        Rehearsal ${history.length-i} · ${row.choices.map(k=>k==='card'?'Card':'Still').join(' / ')}</a></div>`).join('')}
+        Rehearsal ${history.length-i} · ${row.choices.map(k=>k==='card'?'Card':k.clip?
+          'Clip F'+k.from+(k.sound?' + sound':''):'Still').join(' / ')}</a></div>`).join('')}
     </details>`:''}
   </section>`;
 }
 
-function pictures({images,root,base,timing,board,selected,available,source},e){
+function trim(i,choice,count){
+  return `<div data-clip-trim data-length="${count}" hidden>
+    <div class="ms-line">
+      <label>Start frame · 24 fps
+        <input type="number" min="0" max="999999" step="1" name="from${i+1}" value="${choice?.from??0}"
+          required data-lock disabled aria-describedby="clip-range-${i}">
+      </label>
+      <button type="button" class="quiet" data-start-here data-lock disabled>Start here</button>
+    </div>
+    <div class="ms-line">
+      <small id="clip-range-${i}" data-range></small>
+      <button type="button" class="quiet" data-play-range data-lock disabled>Play range</button>
+    </div>
+    <label class="ms-shot-audio"><input type="checkbox" name="sound${i+1}" data-lock disabled${choice?.sound?' checked':''}> Use clip sound</label>
+  </div>`;
+}
+
+function pictures({images,videos,root,base,timing,board,selected,available,source},e){
   if(source.changed)return '<p>The chapter approval changed. Open the latest approved passage to make another film.</p>';
   if(!available)return '<p>For a rehearsal MP4, enable local FFmpeg, ffprobe and Chromium on your Studio host.</p>';
   return `<form method="post" action="${base}/render" data-print-film>
     <h2>${selected?'Try different pictures':'Choose three pictures'}</h2>
-    <p>A card shows the shot name and picture direction. A pinned still replaces the card and fits inside the frame without cropping. Sound notes stay in Studio.</p>
-    <details><summary>Add stills from the Library</summary>
-      <p>Pin a still PNG or JPEG to this project, then reload here. Each still can be up to 4 MiB and 16 megapixels, with at most 8,192 pixels per side.</p>
+    <p>Mix written cards, stills and footage. Scrub a clip and choose <b>Start here</b>, then <b>Play range</b> to try the timing. Sound stays off unless you include it for that shot.</p>
+    <details><summary>Use footage and stills from the Library</summary>
+      <p>Pin a video (MP4 or WebM) or a still (PNG or JPEG) to this project. Reload here. Each still can be up to 4 MiB and 16 megapixels, with at most 8,192 pixels per side.</p>
+      <p>Studio fits the whole picture without cropping. The start frame counts from zero at 24 fps. Only the chosen range enters the movie. A card shows its shot title and picture direction. Sound notes stay in Studio.</p>
       <a href="/studio/library" target="_blank" rel="noopener">Open Library ↗</a>
     </details>
     <div class="ms-reel-shots">
       ${board.shots.map((s,i)=>{
         const t=timing[i],choice=selected?.choices[i];
-        const missing=choice&&choice!=='card'&&!images.some(x=>x.id===choice);
+        const missing=choice&&choice!=='card'&&(choice.clip?!videos.some(v=>v.id===choice.clip):!images.some(x=>x.id===choice));
         return `<fieldset data-picture><legend>0${i+1} · F${t.start}–${t.end-1}</legend>
           <label><strong dir="auto">${e(s.title)}</strong>
             <select name="still${i+1}" required data-lock>
               ${missing?'<option value="" disabled selected>Choose a pinned picture</option>':''}
               <option value="card">Written card</option>
+              ${videos.length?`<optgroup label="Footage">${videos.map(v=>`<option value="clip:${v.id}" data-clip="/studio/library/assets/${v.assetId}/versions/${v.id}/preview"${choice?.clip===v.id?' selected':''}>${e(v.title)} · ${e(v.label)}</option>`).join('')}</optgroup>`:''}
               ${images.map(image=>`<option value="${image.id}" data-preview="${root}/content/launch-clips/images/${image.id}"${image.id===choice?' selected':''}>${e(image.title)} · ${e(image.label)}</option>`).join('')}
             </select>
           </label>
           <div class="ms-reel-still">
             <blockquote dir="auto">${e(s.picture)}</blockquote>
             <img hidden alt="Still for shot ${i+1}">
+            ${videos.length?`<video data-shot-clip hidden controls muted playsinline preload="metadata" aria-label="Footage for shot ${i+1}"></video>`:''}
           </div>
+          ${videos.length?trim(i,choice,t.end-t.start):''}
           <small role="status" data-warning></small>
         </fieldset>`;
       }).join('')}
     </div>
-    <p>Save a silent movie in the private Library. Repeating the same three pictures opens the saved movie.</p>
+    <p>Save a movie in the private Library. The same shots, frames and sound choices reopen your saved rehearsal.</p>
     <button class="action" type="submit">Make rehearsal MP4</button>
     <div data-film-progress hidden><progress aria-label="Frames rendered" value="0" max="${timing.at(-1).end}"></progress>
       <p role="status">Preparing pictures…</p>
