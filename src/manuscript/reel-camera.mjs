@@ -57,13 +57,21 @@ export function createReelCamera(db,write,films,lab,library){
     }
     return list;
   }
-  function plan(p,id,fields){
-    const {take:key,review,shot,from}=fields;
-    if(!uuid.test(key)||!uuid.test(review)||!/^[123]$/u.test(shot)||!/^(?:0|[1-9]\d{0,3})$/u.test(from))
-      throw new StudioError('Choose one approved scene, a shot and a whole start frame.');
+  function approved(p,id,{take:key,review}){
+    if(!uuid.test(key)||!uuid.test(review))throw new StudioError('Choose an approved scene.');
     const source=films.origin(p,id,1),take=lab.approved(p,key,review);
     if(!same(source,take.passage)||!staged(take))conflict();
-    const plan=cleanPlan(take),start=Number(from),total=source.frames[Number(shot)-1],end=start+total;
+    return {plan:cleanPlan(take),source,take};
+  }
+  function view(p,id,fields){
+    return approved(p,id,fields).plan;
+  }
+  function plan(p,id,fields){
+    const {review,shot,from}=fields;
+    if(!/^[123]$/u.test(shot)||!/^(?:0|[1-9]\d{0,3})$/u.test(from))
+      throw new StudioError('Choose one shot and a whole start frame.');
+    const {plan,source,take}=approved(p,id,fields);
+    const start=Number(from),total=source.frames[Number(shot)-1],end=start+total;
     if(end>plan.frames)throw new StudioError('This shot runs past the scene. Choose an earlier frame or a shorter shot.');
     return {plan,stamp:filmStamp(plan),review,range:{start,end,offset:0,total},title:take.scene.title,version:take.version};
   }
@@ -93,5 +101,5 @@ export function createReelCamera(db,write,films,lab,library){
       ON l.version_id=c.version_id WHERE l.project_id=?`).all(p);
     return new Map(rows.map(row=>[row.version_id,row.frames]));
   }
-  return {choices,plan,find,save,clips};
+  return {choices,view,plan,find,save,clips};
 }

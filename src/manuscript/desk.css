@@ -184,10 +184,39 @@
 .ms-device [data-reel-camera] :is(button,small) { max-width:100%; white-space:normal }
 .ms-device [data-reel-camera] [type=number] { max-width:10rem }
 .ms-device [data-reel-camera] .ms-line { gap:.5rem }
-.ms-device [data-reel-camera] [role=group] { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) }
+.ms-reel-page .ms-device[data-camera-drawer] { max-width:none }
+.ms-device .ms-camera-desk { display:grid; grid-template-columns: minmax(0,1.22fr) minmax(0,1fr); gap:clamp(1rem,3vw,2rem); margin:.9rem 0 }
+.ms-device .ms-camera-screen { position:relative; display:grid; place-items:center; aspect-ratio:16 / 9; background:#081115; overflow:hidden; border-radius:.35rem }
+.ms-device .ms-camera-screen canvas { position:absolute; inset:0; width:100%; height:100% }
+.ms-device .ms-camera-blank canvas { visibility:hidden }
+.ms-device .ms-camera-screen p { text-align:center; margin:.55rem; z-index:1; font-size:.94rem }
+.ms-device .ms-camera-screen span { position:absolute; bottom:.5rem; left:.5rem; font:.83rem/1.4 var(--mono); background:#091010e8; color:#fff; padding:.23rem .5rem; border-radius:.25rem }
+.ms-device .ms-view-controls { display:grid; grid-template-columns:1fr 1.3fr 1fr; gap:.4rem; margin-top:.5rem }
+.ms-device .ms-view-controls button { padding-inline:.3rem }
+.ms-device .ms-view blockquote { margin:.8rem 0 0; padding:.2rem .75rem; font:1.1rem/1.42 Georgia,serif; border-inline-start:2px solid var(--source) }
+.ms-device [data-reel-camera] input[type=range] { accent-color:var(--source); cursor:pointer; padding:0; margin:0 }
+.ms-device .ms-camera-setup .ms-line:first-child { margin-top:0 }
+.ms-device .ms-camera-setup small { line-height:1.5; color:var(--muted) }
+.ms-device .ms-camera-setup .ms-line button { padding-inline:.5rem }
+.ms-device .ms-camera-setup > small { display:block }
+.ms-device [data-reel-camera] [data-control-warning] { color:var(--accent) }
+@media (max-width:58rem) {
+  .ms-device .ms-camera-desk { grid-template-columns:minmax(0,1fr) }
+}
+.ms-device .ms-camera-setup [role=group] { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) }
 .ms-device [data-reel-camera] [aria-pressed=true] { color:#10211b; background:var(--source) }
+@media (min-height:35rem) and (max-width:36rem) and (orientation:portrait) {
+  .ms-device .ms-view { display:contents }
+  .ms-device .ms-camera-screen { position:sticky; top:.2rem; z-index:1; box-shadow:0 .25rem .6rem #0006 }
+  .ms-device .ms-camera-desk { gap:.5rem }
+  .ms-device .ms-view-controls,.ms-device .ms-view blockquote { margin:0 }
+}
 @media (max-width:35rem) {
-  .ms-device [data-reel-camera] [role=group] { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .ms-device .ms-camera-setup [role=group] { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .ms-device .ms-camera-setup button { font-size:.92rem }
+  .ms-device .ms-camera-setup [type=submit] { scroll-margin-block:4rem }
+  .ms-device .ms-camera-setup #camera-span { padding-inline-end:3rem }
+  .ms-device .ms-camera-setup [data-before-control] { scroll-margin-block:4rem }
 }
 @media (forced-colors:active) {
   .ms-device [data-reel-camera] [aria-pressed=true] { outline:3px solid Highlight; outline-offset:-3px }

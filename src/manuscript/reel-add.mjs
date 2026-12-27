@@ -1,3 +1,5 @@
+import {cameraView} from './reel-view.mjs';
+
 // Camera shots and device files share the same draft. Lock both inputs while
 // receiving one pin. Only replace the chosen shot after Studio confirms it.
 export function wireIntake(lab,form,controls){
@@ -93,6 +95,9 @@ function chooseCamera(camera,receive){
   const {take,shot,from}=camera.elements;
   const info=camera.querySelector('#camera-span'),submit=camera.querySelector('[type=submit]');
   const marks=[...camera.querySelectorAll('[data-mark]')];
+  const monitor=cameraView(camera),slider=camera.querySelector('[data-find-frame]');
+  const safe=camera.querySelector('[data-before-control]'),warning=camera.querySelector('[data-control-warning]');
+  slider.oninput=()=>{from.value=slider.value;update()};
   function update(){
     const {frames,marks:points,route}=take.selectedOptions[0].dataset;
     const count=Number(shot.selectedOptions[0].dataset.count),limit=Number(frames)-count;
@@ -105,6 +110,16 @@ function chooseCamera(camera,receive){
     }
     const first=from.valueAsNumber;
     submit.disabled=limit<0||!from.validity.valid;
+    const control=Number(points.split(',')[2]);
+    slider.max=from.max;
+    slider.disabled=limit<=0;
+    slider.value=from.value||'0';
+    safe.disabled=count>control;
+    safe.onclick=()=>{from.value=String(control-count);update()};
+    warning.hidden=submit.disabled||first+count<=control;
+    warning.textContent=warning.hidden?'':'Route '+route+' starts at F'+control+'. '+
+      (safe.disabled?'A shorter shot can hide the outcome.':'For a playable opening, try ending just before the choice.');
+    monitor(submit.disabled?null:first,count);
     info.textContent=limit<0?'This shot needs '+count+' frames. The scene has '+frames+'. Choose a shorter shot.':
       !from.validity.valid?'Start between F0 and F'+limit+' so all '+count+' frames fit.':
       'F'+first+'–'+(first+count-1)+' of '+frames+' · '+count+' frames · Film route '+route;

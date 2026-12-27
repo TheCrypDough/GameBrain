@@ -61,7 +61,6 @@ function gameCamera({root,base,board,timing,scenes=[]},e){
   return `<details class="ms-import ms-device" data-camera-drawer${ready.length?' hidden':''}>
     <summary>Film a game scene</summary>
     ${ready.length?`<form method="post" action="${base}/camera" data-reel-camera>
-      <p>Use the camera from an approved take of this passage. Studio saves a silent clip in your private Library, without captions or controls.</p>
       <fieldset>
         <legend class="ms-visually-hidden">Choose a scene and a camera range</legend>
         <div class="ms-titles">
@@ -70,19 +69,41 @@ function gameCamera({root,base,board,timing,scenes=[]},e){
               data-marks="${s.marks.join(',')}" data-route="${s.branch==='left'?'A':'B'}">${e(s.title)} · Take ${s.version}</option>`).join('')}</select>
           </label>
           <label>Use in
-            <select name="shot">${board.shots.map((s,i)=>`<option value="${i+1}" data-count="${timing[i].end-timing[i].start}">Shot ${i+1} · ${e(s.title)}</option>`).join('')}</select>
+            <select name="shot">${board.shots.map((s,i)=>`<option value="${i+1}" data-start="${timing[i].start}" data-count="${timing[i].end-timing[i].start}">Shot ${i+1} · ${e(s.title)}</option>`).join('')}</select>
           </label>
         </div>
+        <div class="ms-camera-desk">
+          <div class="ms-view">
+            <div class="ms-camera-screen">
+              <p data-view-status role="status">Opening the camera…</p>
+              <span data-counter hidden></span>
+            </div>
+            <div class="ms-view-controls" role="group" aria-label="Check the camera range" hidden>
+              <button type="button" class="quiet" data-bookend="first">First</button>
+              <button type="button" class="quiet" data-run-shot>Play shot</button>
+              <button type="button" class="quiet" data-bookend="last">Last</button>
+            </div>
+            <blockquote data-board-cue dir="auto"></blockquote>
+          </div>
+          <div class="ms-camera-setup">
         <div class="ms-line" role="group" aria-label="Jump to a camera mark">
           ${['Opening','Clue','Choice','Later'].map((name,i)=>`<button type="button" class="quiet" data-mark="${i}">${name}</button>`).join('')}
         </div>
+        <input type="range" data-find-frame value="0" step="1" min="0" aria-label="Scrub the start of the shot" aria-describedby="camera-span">
         <div class="ms-line">
           <label>First game frame
             <input name="from" type="number" min="0" step="1" value="0" required aria-describedby="camera-span">
           </label>
           <small id="camera-span" aria-live="polite"></small>
         </div>
-        <button type="submit" class="action">Film this shot</button>
+        <p data-control-warning hidden></p>
+        <div class="ms-line">
+          <button type="submit" class="action">Film this shot</button>
+          <button class="quiet" type="button" data-before-control>End before control</button>
+        </div>
+        <small>Private Library · 24 fps · No captions, controls or sound</small>
+          </div>
+        </div>
       </fieldset>
       <div data-filming hidden>
         <progress value="0" aria-label="Camera frames"></progress>
