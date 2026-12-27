@@ -2,11 +2,11 @@ import {lookLimits} from './first-look.mjs';
 
 // This template never contains the project's pitch. The private desk
 // proposes excerpts only when the creator opens this exercise.
-export function openingStudy(){
-  return `<template data-look-template><dialog class="look-studio" aria-labelledby="look-title">
+export function openingStudy(file=false){
+  return `${file?'<section class="look-studio" aria-labelledby="look-title">':'<template data-look-template><dialog class="look-studio" aria-labelledby="look-title">'}
     <div class="look-heading">
       <h2 id="look-title" tabindex="-1">Try your opening</h2>
-      <button type="button" data-look-close>Close</button>
+      ${file?'<span>24 fps</span>':'<button type="button" data-look-close>Close</button>'}
     </div>
     <div class="look-grid">
       <div class="look-player">
@@ -45,12 +45,18 @@ export function openingStudy(){
           <label>Backdrop<select data-look-art><option value="coast">Beacon</option><option value="ink">Ink</option></select></label>
         </div>
         <p role="status" data-look-hint></p>
-        <div class="look-end">
+        ${file?'':`<div class="look-end">
           <button type="button" class="quiet" data-look-keep>Use both lines</button>
           <span>Copy to Opening and Clue. The scene has its own timing.</span>
+        </div>`}
+        <div class="look-end look-files">
+          <button type="button" class="action" data-look-file>Save offline copy</button>
+          <button type="button" data-look-import>Open a copy</button>
+          <input type="file" accept=".html" data-look-choose aria-label="Choose a GameBrain opening" hidden>
         </div>
-        <p class="look-unsaved">Edits stay in this tab until you copy them. No request goes to the crew.</p>
+        <p role="status" data-look-save></p>
+        <p class="look-unsaved">${file?'Save a new HTML file to keep both lines, timing and backdrop. You can open it in Studio.':'Studio supplies a blank player. Both lines, cut timing and backdrop go into your file here in the browser.'}</p>
       </div>
     </div>
-  </dialog></template>`;
+  ${file?'</section>':'</dialog></template>'}`;
 }

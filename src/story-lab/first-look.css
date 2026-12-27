@@ -3,7 +3,11 @@
   padding:clamp(.8rem,2.2vw,1.6rem); color:var(--ink); background:#151918; border:1px solid #44504c;
   box-shadow:0 22px 80px #000a; overflow-wrap:anywhere;
 }
-.look-studio [hidden] { display:none }
+.look-studio [hidden],.look-editor [data-look-save]:empty { display:none }
+.look-studio .look-editor [data-look-save] { color:var(--sea) }
+.look-editor .look-files { flex-wrap:wrap; gap:.5rem }
+.look-heading h2:focus-visible { outline:2px solid var(--sea); outline-offset:4px }
+.look-files button { font-size:.92rem; padding:.48rem .72rem }
 .look-heading,.look-end,.look-controls,.look-meter { display:flex; align-items:center; gap:.72rem }
 .look-heading { margin-bottom:1.05rem; justify-content:space-between }
 .look-heading h2 { font-size:clamp(1.2rem,3.1vw,2rem); margin:0; font-weight:620; letter-spacing:-.04em }
