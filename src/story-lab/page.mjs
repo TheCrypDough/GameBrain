@@ -276,6 +276,32 @@ function linkedOpening({filmRef:ref,take,project},e,available){
   </div>`;
 }
 
+function revisedReading({revised,take,project},url,proof,e){
+  if(!revised)return '';
+  if(revised.stale)return `<section data-revised-reading>
+    <h3>Check the next scenes</h3>
+    <p>The original reading or a scene approval changed. Choose the paths again before making a new edition.</p>
+    <a class="quiet" href="${url}/paths">Choose scenes</a>
+  </section>`;
+  const play=id=>'/studio/projects/'+project.id+'/revisions/'+id+'/play';
+  const next=side=>`<bdi>${e(take.scene[side])}</bdi> → <bdi>${e(revised.next[side]??'End here')}</bdi>`;
+  return `<section data-revised-reading>
+    <h3>Read, watch and play</h3>
+    <p>Take ${take.version} with the paths from the reader’s edition</p>
+    <p class="sl-quote">${next('left')}<br>${next('right')}</p>
+    <div class="sl-actions">
+      ${revised.saved?`<a class="action" href="${play(revised.saved)}">Open revised edition</a>`:
+        `<form method="post" action="${url}/paths">${proof}
+          <input type="hidden" name="left" value="${e(revised.left)}">
+          <input type="hidden" name="right" value="${e(revised.right)}">
+          <button class="action" name="intent" value="rehearse" data-preview-revision>Preview revised paths</button>
+        </form>`}
+      <a href="${play(revised.original)}">Play original edition</a>
+    </div>
+    ${revised.saved?'':'<p>Try both choices. Open <b>Include the book passage</b> in the preview to confirm the words and save a separate edition.</p>'}
+  </section>`;
+}
+
 function authorize(view,e){
   const {take:t,base,project,next}=view;
   const url=base+'/'+t.id,prior=t.reviews[0],latest=t.id===t.latest;
@@ -289,6 +315,7 @@ function authorize(view,e){
     </article>`).join('');
   return `<section class="sl-block" id="review">
     <div class="sl-between"><h2>Author review</h2><span class="sl-tag">${statuses[t.status]}</span></div>
+    ${available?revisedReading(view,url,proof,e):''}
     ${linkedOpening(view,e,available)}
     ${continuePath(view,e)}
     ${routeFilmLinks(base,t.id,view.routeFilms,e)}
@@ -314,7 +341,7 @@ function authorize(view,e){
         ${link||`<form method="post" action="${url}/board">${proof}<button class="quiet" data-board>Make storyboard</button></form>`}
         <form method="post" action="${url}/export">${proof}<button class="action" data-export>Download rehearsal</button></form>
         <a class="quiet" data-connect-story href="${url}/paths">What happens next?</a>
-        ${t.passage&&view.canSaveBrowser?`<form method="post" action="${url}/paths#read">${proof}
+        ${t.passage&&view.canSaveBrowser&&!view.revised?`<form method="post" action="${url}/paths#read">${proof}
           <input type="hidden" name="left" value=""><input type="hidden" name="right" value="">
           <button class="quiet" name="intent" value="rehearse" data-preview-reading>Preview for a reader</button></form>`:''}
       </div>

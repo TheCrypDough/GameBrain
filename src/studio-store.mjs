@@ -1215,7 +1215,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     storyMovies:createStoryMovies(db,write,storyLab,insertRevision,chapterReels),
     storyPaths,
     firstReaders,
-    readingChanges:createReadingChanges(db,storyLab,firstReaders),
+    readingChanges:createReadingChanges(db,storyLab,firstReaders,storyPaths),
     routeFilms:createRouteFilms(db,write,storyLab,library,storyboards),
     manuscript,
     chapterFilms,

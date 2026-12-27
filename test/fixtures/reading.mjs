@@ -11,7 +11,7 @@ import {borrowedHour,tideMarks} from '../../src/story-lab/borrowed-hour.mjs';
 export const phrase='The harbor clock had room for just one more hour.';
 export const response={moment:'handoff',reaction:'surprise',observation:'I expected the other boat. <a> & "secret"'};
 
-export async function reading(t,{intercept,initialize,runner={},marks=tideMarks}={}){
+export async function reading(t,{intercept,initialize,runner={},marks=tideMarks,branches=f=>f}={}){
   let now=Date.now();
   const root=await mkdtemp(join(tmpdir(),'gb-first-reader-'));
   const home=join(root,'host');
@@ -34,7 +34,7 @@ export async function reading(t,{intercept,initialize,runner={},marks=tideMarks}
   store.manuscript.decide(p,{id:decision,revision,action:'approve',prior:null});
   const first=lab.save(p,{id:uuid(),parent:null,scene:borrowedHour,fact:null,
     passage:{decision,start:before.length,end:before.length+phrase.length}},marks);
-  const fields={...later.fields,review:approve(first)};
+  const fields={...branches(later.fields),review:approve(first)};
   const passage=store.storyPaths.plan(p,first.id,fields).reading.token;
   const make=async options=>{
     const res=await send(base+'/'+first.id+'/paths',{...fields,...options});

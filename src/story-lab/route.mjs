@@ -114,6 +114,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       movie,canMakeMovie,canSaveBrowser:!!tools.webBuilds,priorChoice:take?lab.continuedFrom(p,take):null,
       routeFilms:id&&!op?store.routeFilms.list(p,id):[],
       readingChange:take?.parent?store.readingChanges.origin(p,id):null,
+      revised:take&&!op&&tools.webBuilds?store.readingChanges.carry(p,take):null,
       sources,seed,history:id?lab.history(p,id):[],next:randomUUID(),locations:id&&!op?lab.locations(p,take?.location?.source):[],
       previous:take?.parent?lab.open(p,take.parent):null}));
   }
