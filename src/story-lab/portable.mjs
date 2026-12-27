@@ -5,6 +5,7 @@ import {stageThreeFiles} from '../environment-three.mjs';
 import {portableWorld} from '../portable-world.mjs';
 import {publicScene} from './scene.mjs';
 import {stage} from './page.mjs';
+import {pathsPlayer} from './paths-page.mjs';
 import {setModules} from './location.mjs';
 import {momentContent} from './moment-page.mjs';
 import {momentSet} from './moment.mjs';
@@ -16,7 +17,7 @@ export const sceneSources=[...sceneModules.map(name=>[name,name]),
 
 // The offline editor uses an installed empty form. The approved audience
 // player has no editing controls and reads only its separate public payload.
-async function pack({title,body,writer=false,content}){
+async function pack({title,body,writer=false,content,storyBuild}){
   const scratch=await mkdtemp(join(tmpdir(),'gb-story-'));
   try{
     const paths=[...sceneSources];
@@ -25,21 +26,31 @@ async function pack({title,body,writer=false,content}){
       for(const name of ['moment-desk','sketch','scene','draft-file']){
         paths.push([name+'.mjs',name+'.mjs']);
       }
-    }else paths.push(['offline.mjs','scene.mjs'],['../portable-data.mjs','portable-data.mjs']);
+    }else{
+      if(storyBuild)paths.push(['path-player.mjs','path-player.mjs']);
+      paths.push([storyBuild?'paths-offline.mjs':'offline.mjs','scene.mjs'],['../portable-data.mjs','portable-data.mjs']);
+    }
     const modules=[];
-    await stageThreeFiles(scratch,paths.map(([file,name])=>[new URL(file,import.meta.url),name]),modules);
+    const version=await stageThreeFiles(scratch,paths.map(([file,name])=>[new URL(file,import.meta.url),name]),modules);
     const html=`<!doctype html><html lang="en"><head><meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       <title>${title}</title><link rel="stylesheet" href="./player.css"></head>
       <body class="sl-offline">${body}</body></html>`;
-    const css=writer?['stage','moment','moment-offline']:['stage'];
+    const css=writer?['stage','moment','moment-offline']:storyBuild?['stage','paths']:['stage'];
     const styles=await Promise.all(css.map(k=>readFile(new URL('./'+k+'.css',import.meta.url),'utf8')));
     await writeFile(join(scratch,'player.css'),styles.join('\n'));
     await writeFile(join(scratch,'index.html'),html);
     if(!writer)await writeFile(join(scratch,'scene.json'),JSON.stringify(content));
     const output=await portableWorld({directory:scratch,scratch,modules,entry:writer?'moment-offline.mjs':'scene.mjs',files:writer?[]:['scene.json']});
+    if(storyBuild)return await storyBuild(output,version);
     return await readFile(join(output,'index.html'));
   }finally{await rm(scratch,{recursive:true,force:true,maxRetries:3})}
+}
+
+export function packPaths(content,webBuilds,retain){
+  return pack({title:'Watch or play',content,body:`<main class="sl">${pathsPlayer(content,stage)}</main>`,
+    storyBuild:(output,version)=>webBuilds.snapshot(output,build=>retain({...build,
+      provenance:{source:'story-paths',engine:'three',offlineHtml:true,version}}))});
 }
 
 export function offlineScene(scene,location){

@@ -4808,6 +4808,14 @@ Try this in a film or game project, or use **Write a playable scene** in the [pr
 
 Schema 120 stores the immutable takes, decisions and exact first board links. [Story lab tests](../test/story-lab.test.mjs) cover route timing, dependency forecasts, private drafts, revision conflicts, offline playback and a cold reopen. [Tour tests](../test/first-session.test.mjs) check that trying the example creates no automatic author decision or assignment.
 
+### Carry a choice into the next scene
+
+In **Story lab** → **Author review**, open **What happens next?** on a current approved scene. Read the last line after each action. Choose where that action leads, then compare the opening that appears below it. Only other current approvals in this project appear. End either path here, send both to the same place or give each a different scene. This version supports two decisions and up to four endings.
+
+1. **Preview story** creates no revision. **Watch film** follows the chosen film action in each scene. **Play story** waits for you. Skip either opening and check the clue. When the location changes, the previous action and its consequence stay above the new scene. **Next beat** lets you stop at the cut. **Continue** resumes from there.
+2. Use **Change the first choice** to compare routes without replaying the opening. If an ending makes the next opening impossible, revise the scene and review the new take. Preview any new links before you save.
+3. **Save private browser version** keeps this combination in the project. **Use these paths** recalls a saved combination while the same approvals are current. Changing an approval leaves the saved player intact. To share later, review the browser version and use the usual export or release controls. The downloadable HTML plays offline and includes every selected ending, stage layout and camera mark. Leave out places you need to keep private.
+
 ### Open this scene in Godot
 
 Stage a take in the Tide Room or on a saved layout with at least one floor, wall or furnishing. Review the film and both choices. Once you approve the latest take, under **Author review** choose **Open this scene in Godot → Download Godot project**. Changing an approval or saving a newer take before the download starts stops the earlier export.

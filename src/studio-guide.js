@@ -156,7 +156,12 @@
     ['Pick a reason', 'Interview your character. Start with what they need, what they know and what they cannot bring themselves to say.', '[data-actor] summary'],
     ['Keep a clue', 'Give the player a reason to hesitate. Write two different consequences, then decide which one belongs in the film.', '[name="clue"]'],
     ['Try it both ways', 'Try changes, choose Play and skip the opening. Can you still decide what to do? Save a proposal to compare the results.', '[data-preview]']]);
+  else if (find('[data-story-paths]')) add('What happens next?', [
+    ['Follow a decision', 'Watch follows the scene marked Film and game. Play lets you choose. Compare the first decision with the world you enter next.', '[data-story-run]'],
+    ['Read across the cut', 'Choose an approved scene after one action. Read its first line next to the earlier ending. Could both be true?', '[data-path-form] select'],
+    ['Keep this version', 'Save the browser version, then download its offline HTML to check both routes. Sharing has a separate review.', '[data-path-build], [data-path-saved]']]);
   else if (find('[data-lab]')) add('Follow the choice', [
+    ['Connect scenes', 'What happens next? lets you follow each action into another approved scene. Try both paths before sharing the browser version.', '[data-connect-story]'],
     ['Screen both endings', 'Pick each response once. Try Skip to choice. Does the clue still make sense? Wait five seconds on another run to check the film ending.', '.sl-movie'],
     ['Play in Godot', 'Download the approved walkable cut. Import project.godot and press F5. Watch the film, then choose Play and skip the opening to test the other ending.', '[data-engine-cut] summary'],
     ['Edit in Three.js', 'Open Play.html to see the original. Change rightLater in the project copy, then try the second choice. The included guide walks you through running your edit.', '[data-three-cut] summary'],
@@ -655,7 +660,7 @@
       // rows about to scroll into view, before sampling smaller controls.
       const reserved = [...main.querySelectorAll('[data-compose], [data-reading][open], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ed [data-labels][open], [data-compare-edits][open], [data-edit-decision] form, [data-edit-decision] .decision-excerpt, .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
-      for (const part of main.querySelectorAll('.ms video, [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open]'))
+      for (const part of main.querySelectorAll('.ms video, [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-path-form] .sp-quote'))
         reserved.push(part.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
@@ -690,6 +695,7 @@
   // Switching a scene from Watch to Play can reveal an iframe without
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
+  for (const node of main.querySelectorAll('[data-story-run], [data-path-form]')) games.observe(node);
   for (const player of main.querySelectorAll('.ms video, [data-held-frame], [data-chapter-cut] .ms-screening')) games.observe(player);
   for (const node of main.querySelectorAll('iframe, .lc-motion, .lc-queue, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .ed-save, .ed [data-pauses], .ed [data-channels], .ed [data-labels], [data-edit-decision], .ct-stage, .ct-result, [data-ct-cards], .cf-desk, .cf-inbox, [data-cf-status]')) games.observe(node);
   new MutationObserver(changes => {
