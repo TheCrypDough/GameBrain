@@ -112,7 +112,11 @@ export function momentContent(view,e,stage,crew=''){
           </div>
           <p id="cut-help">Choose frame 12 to 360. The clue appears here in both the film and the game. Clear the field to let the scene set its pace.</p>
         </details>
-        <p>Players who skip still get the clue. Under What survives the choice? you can give them a different opening line.</p></div>
+        <p>Players who skip still get the clue. Under What survives the choice? you can give them a different opening line.</p>
+        ${crew&&!prior?`<div class="fm-brief" data-cue-prepare hidden>
+          <button type="button" data-cue-brief>Prepare scene brief</button>
+          <p data-cue-status role="status">Start a brief for six specialists with just these two lines. Review it before sending.</p>
+        </div>`:''}</div>
       <div class="fm-block"><h2>Give the choice a cost</h2>
       <div class="fm-pair">${['left','right'].map((k,i)=>`<div>${cue(k)}${cue(k+'Later')}
       <label class="fm-film"><input type="radio" value="${k}" name="film"${i?'':' checked'}> Film follows ${'AB'[i]}</label></div>`).join('')}</div></div>

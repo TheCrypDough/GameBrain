@@ -146,6 +146,7 @@
     ['Start with the cost', 'Make the last line of the previous scene visible here. Try a new choice that only exists because of that ending.', '[data-previous-choice]'],
     ['Invite the crew', 'The character line is private. Include it if useful, then prepare and edit the brief. Nothing is sent until you ask.', '[data-include-character]'],
     ['Try two lines', 'Read, watch and play the same opening. Reveal the second line when you feel ready. Try that timing in the cut, then copy the two lines if they work.', '[data-look-open]'],
+    ['Build a choice', 'With both lines on the desk, prepare a brief. Six specialists can suggest two actions and their cost. Compare your opening with the proposal under Full scene.', '[data-cue-brief]'],
     ['Find the moment', 'Name something a camera can show. A detail that changes what the player believes makes a good clue.', '[name=opening]'],
     ['Try the opposite', 'Give each action a different consequence. Which ending should someone see if they only watch?', '[name=left]'],
     ['Check the handoff', 'Open What survives the choice? and try Start after Skip. Is the cost clear from the clue and one line? Check both paths before saving.', '[data-continuity] summary']]);

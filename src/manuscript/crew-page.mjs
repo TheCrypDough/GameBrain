@@ -81,6 +81,10 @@ export function crewPanel(view,e){
       <p data-crew-kept></p>
       <button type="button" class="quiet" data-crew-preview hidden>${film?'Try the crew’s timing':'Try the crew’s scene'}</button>
       ${moment?'<button type="button" class="quiet" data-crew-skip hidden>Try after Skip</button>':''}
+      ${moment&&!view.prior?`<div data-crew-mix hidden>
+        <button type="button" class="quiet" data-crew-play>Play with my opening</button>
+        <p data-crew-mix-note></p>
+      </div>`:''}
       <div data-crew-turns></div>
       <div data-crew-ruling hidden>
         <h3 data-crew-heading>${film?'Review all three shots':'Check the two paths'}</h3>
