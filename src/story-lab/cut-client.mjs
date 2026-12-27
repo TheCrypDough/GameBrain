@@ -139,3 +139,36 @@ window.addEventListener('pagehide',()=>hold(0));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hold()});
 cutChecks(root,{frames,hold,play,rehearsal,busy:()=>render?.disabled});
 movieControls(root);
+
+// Only preselect options the signed-in server already offered. Never
+// guess between prints of one board or submit a review on return.
+function directLinks(menu){
+  const selects=side=>menu.querySelector('[name=ending'+side+']');
+  const other=side=>side==='A'?'B':'A';
+  function retain(){
+    for(const link of menu.querySelectorAll('[data-direct-ending]'))
+      link.hash=selects(other(link.dataset.directEnding))?.value??'';
+  }
+  menu.addEventListener('change',retain);
+  const [panel,query]=location.hash.split('?');
+  if(panel==='#filmed-endings'){
+    const params=new URLSearchParams(query);
+    const side=params.get('side'),board=params.get('board');
+    const film=['A','B'].includes(side)&&selects(side);
+    if(film&&board){
+      const keep=params.get('keep');
+      if(keep)selects(other(side)).value=keep;
+      const copies=[...film.options].filter(o=>o.dataset.sourceBoard===board);
+      film.value=copies.length===1?copies[0].value:'';
+      const status=menu.querySelector('[data-choice-return]');
+      status.textContent=copies.length===1?'Selected the only rehearsal of this board for '+side+'.':
+        copies.length?'You made several rehearsals. Choose one for '+side+'.':'No pinned rehearsal found for this board. Print the film first.';
+      film.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    menu.open=true;
+    menu.querySelector('summary').focus();
+    menu.querySelector('summary').scrollIntoView({block:'start'});
+  }
+  retain();
+}
+if(menu)directLinks(menu);

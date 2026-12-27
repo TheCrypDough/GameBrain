@@ -15,7 +15,7 @@ function filmSelect(take,films,selected,e){
   return `${choices.map((choice,i)=>`<label>${path(i)} · <bdi>${e(take.scene[choice])}</bdi>
         <select name="ending${path(i)}" required>
           <option value="">Choose a rehearsal</option>
-          ${films.map((film,j)=>`<option value="${film.id}"${selected?.[i].asset.id===film.id?' selected':''}>${j+1}. ${e(film.title)} · Rehearsal ${film.number} · ${e(film.format)} · ${seconds(film.frames)}</option>`).join('')}
+          ${films.map((film,j)=>`<option value="${film.id}" data-source-board="${film.board}"${selected?.[i].asset.id===film.id?' selected':''}>${j+1}. ${e(film.title)} · Rehearsal ${film.number} · ${e(film.format)} · ${seconds(film.frames)}</option>`).join('')}
         </select></label>`).join('')}`;
 }
 
@@ -53,16 +53,22 @@ function endingMenu({root,take,cut,films,opening},e){
     <a href="${e(root+cutReviewPath(take.id,{board,version,review,frame}))}" target="_blank" rel="noopener">Review with scene endings ↗</a>
     </div>`:'';
   const title=selected?'Change filmed endings':'Choose filmed endings';
-  return `${current}<details data-select-endings>
+  return `${current}<details id="filmed-endings" data-select-endings>
     <summary>${title}</summary>
-    <p>${films.length<2?'Make two more rehearsals in this project. Each will play in full.':'Choose a different film for each path. Both play in full. Shot 3 reveals what changes later.'}
-      <a href="${standalone}" target="_blank" rel="noopener">Direct a short film ↗</a></p>
-    ${films.length<2?'':`<form method="get" action="${root}/story-lab/${take.id}/cut" target="_blank" rel="noopener">
+    <p>${!films.length?'Make two more rehearsals in this project. Each will play in full.':films.length===1?'Make one more rehearsal to try both paths.':'Choose a different film for each path. Both play in full. Shot 3 reveals what changes later.'}</p>
+    <p data-choice-return role="status"></p>
+    <div class="ms-which-ending">
+      ${['left','right'].map((arm,i)=>`<a data-direct-ending="${path(i)}"
+        href="${e(root+cutReviewPath(take.id,cut))}&amp;direct=${path(i)}" target="_blank" rel="noopener">
+        <span>Direct ${path(i)} · <bdi>${e(take.scene[arm])}</bdi> ↗</span></a>`).join('')}
+    </div>
+    ${!films.length?'':`<form method="get" action="${root}/story-lab/${take.id}/cut" target="_blank" rel="noopener">
       ${pins(cut,e)}
       ${filmSelect(take,films,selected,e)}
-      <button type="submit" class="quiet">Review in a new tab ↗</button>
+      ${films.length>1?'<button type="submit" class="quiet">Review in a new tab ↗</button>':''}
       <p role="status"></p>
     </form>`}
+    <a href="${standalone}" target="_blank" rel="noopener">Start a blank film ↗</a>
     <p>Close this panel to keep working on the cut in this tab.</p>
   </details>`;
 }
