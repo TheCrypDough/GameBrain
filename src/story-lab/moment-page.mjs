@@ -12,14 +12,17 @@ function cue(k,label=prompts[k]){
   const attrs=`name="${k}" maxlength="${max}" placeholder="${firstLines[k]??sample[k]}"${required?' required':''}`;
   return `<label><span>${label}</span>${max>100?`<textarea ${attrs} rows="2"></textarea>`:`<input ${attrs}>`}</label>`;
 }
-function references(sources,e,crew){
+function references(sources,e,crew,prior){
   if(!sources?.length)return '';
-  return `<details class="fm-source" data-reading>
-    <summary>Read alongside your scene <small>Private · ${sources.length} ${sources.length===1?'source':'sources'}</small></summary>
-    <label>Reference<select data-sources="${e(JSON.stringify(sources))}">${sources.map((s,i)=>`<option value="${i}">${e(s.title)}</option>`).join('')}</select></label>
+  return `<details class="fm-source" data-reading${prior?' open':''}>
+    <summary>${prior?'What already happened':'Read alongside your scene'} <small>Private · ${sources.length} ${sources.length===1?'source':'sources'}</small></summary>
+    <label${prior?' hidden':''}>Reference<select data-sources="${e(JSON.stringify(sources))}">${sources.map((s,i)=>`<option value="${i}">${e(s.title)}</option>`).join('')}</select></label>
     ${crew&&sources.some(s=>s.starter)?`<div class="fm-starter" data-starter hidden>
+      ${prior?`<label class="fm-film"><input type="checkbox" data-include-character autocomplete="off">
+        <span>Include my private character line<br><b>${e(prior.actor)}</b></span></label>`:''}
       <button type="button" class="action" data-prepare>Prepare crew brief</button>
-      <p>Copy one line from your pitch and this team’s book, film and game suggestions. You can edit the brief before sending.</p>
+      <p>${prior?'Copy the action, result, reaction and last line. You can name the character yourself in the brief. Review it before sending.':
+        'Copy one line from your pitch and this team’s book, film and game suggestions. You can edit the brief before sending.'}</p>
     </div>`:''}
     <label><span>Highlight only the words you want to copy.</span>
       <textarea data-reference rows="4" readonly>${e(sources[0].body)}</textarea></label>
@@ -43,17 +46,26 @@ function fileBar(offline,base){
 }
 
 export function momentContent(view,e,stage,crew=''){
-  const {base,home,next,project,sources,set,offline=false}=view;
+  const {base,home,next,project,sources,set,prior,offline=false}=view;
+  if(prior&&!prior.current)return `<div class="sl fm">
+    <nav><a href="${base}">Saved scenes</a><a href="${view.root}/missions/${view.crewId}">Earlier discussion</a></nav>
+    <header><div><span class="sl-tag">Story lab · Earlier rehearsal</span><h1>An earlier approval changed</h1>
+      <p>After “${e(prior.action)}” · ${e(prior.result)}</p>
+      <p>That crew brief belongs to take ${prior.version} of “${e(prior.title)}”. Choose a current approval to continue.</p>
+      <div class="fm-file-row"><a class="action" href="${home}">Check the earlier choice</a>
+        <a href="${base}/moment">Write a separate scene</a></div></div></header></div>`;
   return `<div class="sl fm" data-desk${offline?' data-portable':''} data-set="${e(JSON.stringify(set))}">
-    ${offline?'<div class="fm-brand"><b aria-hidden="true">G</b>GameBrain <span>Offline</span></div>':`<nav><a href="${home||base}">← ${home?'Idea room':'Story lab'}</a>
+    ${offline?'<div class="fm-brand"><b aria-hidden="true">G</b>GameBrain <span>Offline</span></div>':`<nav><a href="${home||base}">← ${prior?'Earlier choice':home?'Idea room':'Story lab'}</a>
       <a href="${base}">Saved scenes</a><a href="/studio/projects/${project.id}/manuscript">Manuscript</a></nav>`}
-    <header><div><span class="sl-tag">Story lab · Private rehearsal</span><h1>Rehearse your idea</h1>
-      <p>Choose the film ending. Let the player change it.</p></div>
+    <header><div><span class="sl-tag">Story lab · Private rehearsal</span><h1>${prior?'Write the next scene':'Rehearse your idea'}</h1>
+      ${prior?`<p data-previous-choice>After “${e(prior.action)}” · ${e(prior.result)}</p>
+        <p>Show what changed. Give the character a new decision. Save this scene for its own review.</p>`:
+        '<p>Choose the film ending. Let the player change it.</p>'}</div>
       <div class="fm-file-row"><label class="fm-picker">Open draft<input type="file" accept=".json,application/json" data-import disabled></label>
       <button type="button" data-example-lines>Try an example</button></div></header>
     <p role="status" data-file-note></p>
     <div class="fm-work">
-    <aside>${references(sources,e,crew)}
+    <aside>${references(sources,e,crew,prior)}
       <div class="fm-monitor" aria-hidden="true">
         <div><span data-title>First cut</span><span>24 FPS</span></div>
         <div class="fm-frame"><strong data-monitor>Your opening goes here.</strong></div>
@@ -66,6 +78,7 @@ export function momentContent(view,e,stage,crew=''){
     </aside>
     <form data-lines ${offline?'autocomplete="off"':`action="${base}/moment" method="post"`}>
       ${offline?'':`<input type="hidden" name="id" value="${next}">`}
+      ${prior?`<input type="hidden" name="after" value="${e(prior.after)}">`:''}
       ${crew?`<div class="ms fm-crew" id="scene-crew">${crew}</div>`:''}
       <div class="fm-block"><h2>Set the scene</h2>
         ${cue('opening') }${cue('clue')}

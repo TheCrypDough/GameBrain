@@ -6,6 +6,7 @@ import {studioLead} from '../lead-review.mjs';
 import {isSubscription} from '../subscriptions/host.mjs';
 import {contribution,proposal,sceneCrew} from './scene-crew.mjs';
 import {filmContribution,filmProposal,filmCrew} from './film-crew.mjs';
+import {choiceOrigin} from '../story-lab/continuation.mjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const changed=()=>new StudioError('Reopen the source and review the scene crew again.',409);
@@ -22,7 +23,7 @@ const crewFor=format=>format?linear:playable;
 // This is a fixed Canvas question. Keep the selected occurrence and approval
 // in the local mission, outside the model packet. No new store or queue.
 export function createSceneMissions({db,write,scope,insertScope,mission,create,tasks,insertTask,startReady,
-  reviewWork,questionRequest,repairResult,batchIdPattern,consultations,manuscript}){
+  reviewWork,questionRequest,repairResult,batchIdPattern,consultations,manuscript,storyLab}){
   const recent=db.prepare(`SELECT m.id,m.state,first.input ->> '$.chapterScene.pin.start' AS start
     FROM mission m JOIN mission_task first ON first.mission_id=m.id AND first.position=1
     WHERE m.project_id=? AND first.input ->> '$.chapterScene.pin.decision'=? AND first.input ->> '$.chapterScene.version'=?
@@ -30,6 +31,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
   const fromDesk=db.prepare(`SELECT m.id,m.state,substr(first.input ->> '$.deskScene.brief',1,48) AS label
     FROM mission m JOIN mission_task first ON first.mission_id=m.id AND first.position=1
     WHERE m.project_id=? AND first.input ->> '$.deskScene.version'=1
+      AND first.input ->> '$.deskScene.after' IS ?
     ORDER BY m.rowid DESC LIMIT 8`);
   function roster(p,film=false,desk=false){
     const selected=consultations.routing(p).selected;
@@ -39,6 +41,10 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
   // A rehearsal is a stand-alone copy typed or selected for these six
   // people. It has no chapter identity and cannot grant source approval.
   function source(p,request){
+    if(request.after!==undefined){
+      if(!Object.hasOwn(request,'brief'))throw changed();
+      choiceOrigin(storyLab.open,p,request.after);
+    }
     if(request.commands!==undefined){
       const pair=request.commands;
       const fold=label=>label.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ');
@@ -73,7 +79,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       throw new StudioError('Enter two different outcomes of up to 100 characters each or leave both blank.');
     const desk=Object.hasOwn(request,'brief');
     const signature=desk?hash(['rehearsal',p,requestId,scopeId,mode,direction,receipt,source(p,request).text,kept,
-      ...(request.commands?[request.commands]:[])]):
+      ...(request.commands?[request.commands]:[]),...(request.after?[request.after]:[])]):
       hash(['chapter-scene',p,requestId,scopeId,mode,direction,receipt,request.revision,request.pin,kept,...(format?[format]:[])]);
     if(!questionRequest(p,requestId)&&receipt!==roster(p,!!format,desk).receipt)throw changed();
     return signature;
@@ -99,12 +105,13 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       const crew=crewFor(format);
       const names=crew.map(seat=>seat.role.name);
       const desk=Object.hasOwn(request,'brief');
-      const title=desk?'Rehearse an idea · Scene crew':(format?'Film only':'Adapt a passage')+' · Chapter v'+passage.version;
+      const title=desk?(request.after?'Continue a choice':'Rehearse an idea')+' · Scene crew':
+        (format?'Film only':'Adapt a passage')+' · Chapter v'+passage.version;
       const id=create(p,{title,goal:goal(request)});
       for(const [index,{role,job}] of crew.entries()){
         const input=reviewWork(p,role,current);
         if(desk)input.deskScene={version:1,brief:passage.text,direction,...(kept&&{kept}),
-          ...(request.commands&&{commands:request.commands})};
+          ...(request.commands&&{commands:request.commands}),...(request.after&&{after:request.after})};
         else input.chapterScene={version:format?2:1,revision:request.revision,pin:request.pin,direction,...(kept&&{kept}),...(format&&{format})};
         input.specialistWork.canvasSource={kind:'direct',author:desk?'Rehearsal brief':'Selected passage',body:passage.text,excerpt:true};
         input.canvasQuestion={scopeId:current.id,...(!index&&{requestId,signature,direct:true,recipients:names})};
@@ -152,7 +159,8 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
     const ref=reference(input);
     const notes=inspect(p,id,ref,position-1);
     return {direction:ref.direction,passage:input.specialistWork.canvasSource.body,notes,...(ref.kept&&{kept:ref.kept}),
-      ...(input.deskScene&&{rehearsal:true}),...(ref.commands&&{commands:ref.commands}),...(ref.format&&{format:ref.format})};
+      ...(input.deskScene&&{rehearsal:true}),...(ref.after&&{continuation:true}),
+      ...(ref.commands&&{commands:ref.commands}),...(ref.format&&{format:ref.format})};
   }
   function status(p,detail,revision,film=false){
     const first=JSON.parse(detail.tasks[0]?.input||'null');
@@ -180,6 +188,11 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       return {...out,replies,action,reviewed:detail.reviewKey,...(suggestion&&{proposal:suggestion})};
     }catch{return {...out,stale:true}}
   }
-  return {checkRequest,draft,prepare,status,roster,deskList:p=>fromDesk.all(p),
+  function deskOrigin(p,id){
+    return db.prepare(`SELECT first.input ->> '$.deskScene.after' AS afterChoice FROM mission m
+      JOIN mission_task first ON first.mission_id=m.id AND first.position=1
+      WHERE m.project_id=? AND m.id=? AND first.input ->> '$.deskScene.version'=1`).get(p,id)?.afterChoice??null;
+  }
+  return {checkRequest,draft,prepare,status,roster,deskOrigin,deskList:(p,after=null)=>fromDesk.all(p,after),
     list:(p,decision,film=false)=>recent.all(p,decision,film?2:1)};
 }

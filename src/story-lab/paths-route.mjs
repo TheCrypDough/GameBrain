@@ -28,9 +28,9 @@ export async function servePaths(p,id,tools,op){
   }
   if(query.size)throw new StudioError('Choose the next scenes in the form.');
   const show=(draft,fields)=>{
-    const {first,choices,builds}=paths.options(p,id);
+    const {first,choices,builds,continuations}=paths.options(p,id);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-    return page(response,render({project,base,take:first,paths:{choices,builds,draft,fields,available:!!webBuilds}}));
+    return page(response,render({project,base,take:first,paths:{choices,builds,continuations,draft,fields,available:!!webBuilds}}));
   };
   if(request.method==='GET')return show();
   if(request.method!=='POST')throw new StudioError('Open the story before building.',405);

@@ -227,6 +227,30 @@ function playableMovie({take,base,project,canMakeMovie,movie},e,proof,available)
   </div>`;
 }
 
+function continuePath({priorChoice:source,base,take},e){
+  if(!source)return '';
+  const ready=source.current&&take.id===take.latest&&take.status==='approved'&&!take.checks.blocks.length;
+  const parent=base+'/'+source.id;
+  const proof=ready?take.id+'.'+take.reviews[0].id:'';
+  return `<section data-continued-from>
+    <h3>After “${e(source.action)}”</h3>
+    <p>${e(source.result)}</p>
+    <p>${e(source.later)}</p>
+    <p>Next opening · ${e(take.scene.opening)}</p>
+    ${source.current?'':'<p>The earlier approval changed. This scene stands on its own. Compare it with the latest version before connecting them.</p>'}
+    <div class="sl-actions">
+      ${ready?`<form method="post" action="${parent}/paths">
+        <input type="hidden" name="review" value="${source.review}">
+        <input type="hidden" name="left" value="${source.arm==='left'?proof:''}">
+        <input type="hidden" name="right" value="${source.arm==='right'?proof:''}">
+        <button class="action" data-preview-pair name="intent" value="rehearse">Preview this path</button>
+      </form>`:''}
+      <a href="${parent}${source.current?'/paths':'#review'}">${e(source.title)} · Take ${source.version}</a>
+    </div>
+    ${ready?'<p>The other choice ends at the first scene in this preview. You can connect it under Change paths.</p>':''}
+  </section>`;
+}
+
 function authorize(view,e){
   const {take:t,base,project,next}=view;
   const url=base+'/'+t.id,prior=t.reviews[0],latest=t.id===t.latest;
@@ -240,6 +264,7 @@ function authorize(view,e){
     </article>`).join('');
   return `<section class="sl-block" id="review">
     <div class="sl-between"><h2>Author review</h2><span class="sl-tag">${statuses[t.status]}</span></div>
+    ${continuePath(view,e)}
     ${reviewList?`<details><summary>Review history · ${t.reviews.length}</summary>${reviewList}</details>`:''}
     ${current?`<details data-review><summary>${prior?'Record another review':'Review this take'}</summary>
       <form method="post" action="${url}/review">

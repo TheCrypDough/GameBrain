@@ -19,9 +19,10 @@ export function crewPanel(view,e){
       ${moment?`<label>Rehearsal brief
         <textarea data-crew-brief rows="4" maxlength="1100" autocomplete="off"
           placeholder="Who must decide? Name two actions and what each one costs."></textarea></label>
-        <p>${view.sources?.length?'Write here or copy from Read alongside your scene. ':''}Check who must act and what each action costs. The brief stays separate from the book.</p>`:''}
-      <label>What should survive the adaptation? · Optional
-        <textarea data-direction rows="2" maxlength="240" placeholder="${film?'Stay with the face until the bell stops.':'Keep the cost of both actions visible.'}"></textarea></label>
+        <p>${view.prior?'Include only what the crew needs to know. They can suggest the next dilemma, or you can give them both actions below.':
+          (view.sources?.length?'Write here or copy from Read alongside your scene. ':'')+'Check who must act and what each action costs. The brief stays separate from the book.'}</p>`:''}
+      <label>${view.prior?'Where should the next choice take us?':'What should survive the adaptation?'} · Optional
+        <textarea data-direction rows="2" maxlength="240" placeholder="${view.prior?'What could they lose by trying to put things right?':film?'Stay with the face until the bell stops.':'Keep the cost of both actions visible.'}"></textarea></label>
       ${film?`<label>Keep my last picture · Optional
         <textarea data-final-image rows="2" maxlength="380" placeholder="The ferry berth stays empty."></textarea></label>
         <p>Shot 3 will use your words. Leave blank for the storyboard artist.</p>`:`<details class="ms-kept">

@@ -1,4 +1,5 @@
 import {transitionSubject,transitionPath,armLabel} from './transition.mjs';
+import {afterChoice} from './continuation.mjs';
 
 export function pathsPlayer(data,stage,e){
   return `<section class="sp-screen" data-story-run="${e?e(JSON.stringify(data)):''}" aria-label="Watch or play">
@@ -21,7 +22,7 @@ export function pathsPlayer(data,stage,e){
 }
 
 export function pathsPage({project,base,take,paths},e,stage){
-  const {choices,builds,draft,fields,available}=paths;
+  const {choices,builds,continuations,draft,fields,available}=paths;
   const first=take.scene,action=base+'/'+take.id+'/paths',root='/studio/projects/'+project.id;
   const hidden=(name,value)=>`<input type="hidden" name="${name}" value="${e(value)}">`;
   const proof=hidden('review',take.reviews[0].id);
@@ -30,6 +31,13 @@ export function pathsPage({project,base,take,paths},e,stage){
     <a href="${root}/manuscript">Manuscript</a><a href="${base}/moment">Rehearse another scene</a></nav>`;
   function path(side){
     const film=first.film===side;
+    const written=continuations.filter(row=>row.arm===side);
+    const here=new Set(written.map(row=>row.id));
+    const next=afterChoice(take.id,take.reviews[0].id,side);
+    const options=choices.map(({proof,title,line})=>{
+      const label=here.has(proof.split('.')[0])?'After '+armLabel(side)+' · '+title:title;
+      return `<option value="${proof}" data-opening="${e(line)}"${fields?.[side]===proof?' selected':''}>${e(label)}</option>`;
+    });
     return `<section class="sp-arm">
       <div class="sp-label"><span>${side==='left'?'A':'B'}</span><span>${film?'Film and game':'Game'}</span></div>
       <h2>${e(first[side])}</h2>
@@ -38,10 +46,15 @@ export function pathsPage({project,base,take,paths},e,stage){
       <label>Next scene
         <select name="${side}">
           <option value="">End here</option>
-          ${choices.map(({proof,title,line})=>`<option value="${proof}" data-opening="${e(line)}"${fields?.[side]===proof?' selected':''}>${e(title)}</option>`).join('')}
+          ${options.join('')}
         </select>
       </label>
       <p data-next-line aria-live="polite"></p>
+      <div class="sp-next">
+        <a data-write-next="${side}" href="${base}/moment?after=${next}">Write what follows ${armLabel(side)} →</a>
+        ${written.length?`<details><summary>Started here · ${written.length}</summary>
+          ${written.map(row=>`<a data-started="${side}" href="${base}/${row.id}#review">${e(row.title)} · Take ${row.version} · ${row.approved?'Approved':'Check review'}</a>`).join('')}</details>`:''}
+      </div>
     </section>`;
   }
   function previous(){

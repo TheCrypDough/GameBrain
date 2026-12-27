@@ -433,7 +433,8 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
       return;
     }
     load(null,{requestId:request,scopeId:scope,mode:!scope&&permission?permission.value:mode,receipt,
-      ...(brief?{brief:brief.value,left,right}:{decision:value('decision'),start:value('start'),end:value('end')}),direction:direction.value,
+      ...(brief?{brief:brief.value,left,right,...(form.elements.namedItem('after')?.value&&{after:value('after')})}:
+        {decision:value('decision'),start:value('start'),end:value('end')}),direction:direction.value,
       ...(film?{format:value('format'),finalImage:finalImage.value}:{leftValue,rightValue})});
   };
   el('again').onclick=()=>{

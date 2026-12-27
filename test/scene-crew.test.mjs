@@ -1,11 +1,16 @@
 import {test} from 'node:test';
+import {rubric as reviewTopics} from '../src/story-lab/scene.mjs';
+import {afterChoice,choiceOrigin,nextBrief} from '../src/story-lab/continuation.mjs';
+import {register,postage} from './fixtures/story-crossing.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {momentFields} from '../src/story-lab/sketch.mjs';
 import assert from 'node:assert/strict';
 import {randomUUID as uuid} from 'node:crypto';
 import {once} from 'node:events';
 import {mkdir,mkdtemp,readFile,realpath,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {openStudio} from '../src/studio-store.mjs';
+import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {createLocalTextRunner} from '../src/local-text-runner.mjs';
@@ -13,7 +18,7 @@ import {createMissionWorker} from '../src/mission-worker.mjs';
 import {createProductionRunner} from '../src/production-runner.mjs';
 import {createOllamaBackend} from '../src/ollama-runner.mjs';
 import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
-import {borrowedHour} from '../src/story-lab/borrowed-hour.mjs';
+import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
 import {readDraft} from '../src/story-lab/draft-file.mjs';
 import {trace,readScene} from '../src/story-lab/rehearsal.mjs';
 import {matchCue} from '../src/manuscript/preview.mjs';
@@ -42,7 +47,7 @@ const filmWords={title:'An empty berth',intent:'Let relief and loss share the pi
   check:'On the last cut, can you still see the empty berth?'};
 const filmPeople=['Screenwriter','Film Director','Storyboard Artist','Sound Effects Designer','Editor','Continuity Editor'];
 
-async function setup(t,{live=false,invalid=false,film=false}={}){
+async function setup(t,{live=false,invalid=false,film=false,reading=values}={}){
   const root=await realpath(await mkdtemp(join(tmpdir(),'gb-passage-')));
   const source=join(root,'studio');
   await mkdir(source);
@@ -51,7 +56,7 @@ async function setup(t,{live=false,invalid=false,film=false}={}){
   const requests=[];
   const local=live?createOllamaBackend({model}):{provider:'ollama',model:'crew',async installedDigest(){return 'e'.repeat(64)},
     async complete({format}){
-      const fields=Object.fromEntries(format.required.map(k=>[k,(film?filmWords:values)[k]]));
+      const fields=Object.fromEntries(format.required.map(k=>[k,(film?filmWords:reading)[k]]));
       if(invalid&&fields.left)fields.right=fields.left;
       if(invalid&&fields.frames1)fields.frames2=1.5;
       return {complete:true,message:{role:'assistant',content:JSON.stringify(fields)}};
@@ -1428,4 +1433,275 @@ test('a phone can approve a reading, keep typed lines, undo suggestions and retu
   assert.match(await el('[data-crew-message]').innerText(),/passage, permissions or evidence changed/iu);
   assert.deepEqual(errors,[]);
   assert.equal(requests.length,6);
+});
+
+function beginAfter(ctx,arm='left'){
+  const desk=rehearsalDesk(ctx);
+  const {p}=desk,lab=ctx.store.storyLab;
+  const first=lab.save(p,{id:uuid(),parent:null,fact:null,scene:borrowedHour},tideMarks);
+  function agree(take){
+    const id=uuid(),prior=lab.open(p,take.id).reviews[0]?.id??null;
+    lab.review(p,take.id,{id,prior,decision:'approve',note:'Private decision · '+secret,
+      answers:Object.fromEntries(Object.keys(reviewTopics).map(k=>[k,'holds']))});
+    return id;
+  }
+  const review=agree(first),after=afterChoice(first.id,review,arm);
+  const brief=nextBrief(choiceOrigin(lab.open,p,after),true);
+  const ask={...desk.ask,after,brief,direction:'Show a consequence in the opening. Give the character a different dilemma.'};
+  return {...desk,lab,first,agree,after,review,ask,path:desk.desk+'?after='+after};
+}
+
+test('one decision starts a new rehearsal, sending only the checked brief, with six specialist assignments',
+  {timeout:420000},async t=>{
+  const ctx=await setup(t,{live:!!model,reading:{...values,...register}});
+  const {missions,requests,json,step,send}=ctx;
+  const {p,after,ask,path,first,endpoint,desk,review}=beginAfter(ctx);
+  const html=await (await send(path)).text();
+  assert.ok(html.includes(ask.brief.split('\n')[0]));
+  assert.ok(ask.brief.includes(borrowedHour.actor));
+  assert.ok(!html.includes(borrowedHour.rightLater));
+  assert.ok(!html.includes(secret));
+  assert.equal(missions.scope(p),undefined);
+  const draft=await json(endpoint,ask);
+  assert.equal(draft.action,'approve');
+  assert.equal(draft.brief,ask.brief);
+  assert.equal(requests.length,0);
+  assert.equal((await json(endpoint,ask)).id,draft.id);
+  assert.equal((await send(endpoint,{...ask,after:afterChoice(first.id,review,'right')})).status,409);
+  assert.deepEqual(missions.sceneCrew.deskList(p),[]);
+  assert.equal(missions.sceneCrew.deskList(p,after)[0].id,draft.id);
+  assert.equal(missions.sceneCrew.deskOrigin(p,draft.id),after);
+  const url=endpoint+'?mission='+draft.id;
+  await json(url,{intent:'approve',reviewed:draft.reviewed});
+  for(let i=0;i<12&&!missions.details(p,draft.id).complete;i++)await step();
+  const complete=await json(url);
+  assert.ok(complete.proposal,JSON.stringify(complete.replies?.map(x=>x.state)));
+  assert.deepEqual([...new Set(requests.map(row=>row.packet.handoffs.length))],[0,1,2,3,4,5]);
+  for(const item of requests){
+    assert.equal(item.packet.passage,ask.brief);
+    for(const marker of [secret,first.id,review,p,after,borrowedHour.secret,borrowedHour.prose,borrowedHour.rightLater])
+      assert.equal(JSON.stringify(item.packet).includes(marker),false,marker);
+  }
+  assert.ok((await (await send(desk+'?crew='+draft.id)).text()).includes(after));
+  assert.equal(ctx.store.storyLab.list(p).length,1);
+  if(model)t.diagnostic(JSON.stringify(complete.proposal.fields));
+});
+
+test('a newer decision blocks the next handoff and leaves other story work alone',async t=>{
+  const ctx=await setup(t);
+  const {send,json,step,requests,worker,missions}=ctx;
+  const {p,path,ask,first,agree,endpoint,desk}=beginAfter(ctx);
+  const queued=await json(endpoint,{...ask,mode:'yolo'});
+  const url=endpoint+'?mission='+queued.id;
+  await step();
+  assert.ok(requests.length>0);
+  const count=requests.length;
+  agree(first);
+  assert.equal((await send(path)).status,409);
+  assert.equal((await json(url)).stale,true);
+  assert.equal((await send(endpoint,{...ask,mode:'yolo',requestId:uuid(),scopeId:missions.scope(p).id})).status,409);
+  const archived=await (await send(desk+'?crew='+queued.id)).text();
+  assert.ok(archived.includes('An earlier approval changed'));
+  assert.ok(!archived.includes('data-ask-crew'));
+  assert.ok(archived.includes('/missions/'+queued.id));
+  for(let i=0;i<3&&await worker.tick();i++)await ctx.runner.stop();
+  assert.equal(requests.length,count);
+  assert.equal(ctx.store.storyLab.list(p).length,1);
+});
+
+const followLines=Object.fromEntries(momentFields.map(k=>[k,k==='setting'?'cards':register[k]]));
+
+test('one approved path survives revision and a cold restore without becoming a new approval',async t=>{
+  const ctx=await setup(t);
+  const {stop,root,source,other,json,send}=ctx;
+  const {p,first,after,lab,desk,review,agree}=beginAfter(ctx);
+  const id=uuid(),data={id,...followLines,after};
+  const target=await json(desk,data);
+  assert.equal(target.location,desk.replace('/moment','/')+id);
+  assert.deepEqual(await json(desk,data),target);
+  assert.equal((await send(desk,{...data,after:afterChoice(first.id,review,'right')})).status,409);
+  assert.equal((await send(desk,{...data,after:after+'.unexpected',id:uuid()})).status,400);
+  assert.equal((await send(desk.replace(p,other),{...data,id:uuid()})).status,404);
+  const draft=lab.open(p,id);
+  assert.equal(draft.status,'draft');
+  assert.throws(()=>lab.save(p,{id:uuid(),scene:draft.scene,fact:null,parent:id,after}));
+  const edit=lab.save(p,{id:uuid(),scene:{...draft.scene,title:'The register at dawn'},fact:null,parent:id});
+  assert.equal(lab.continuedFrom(p,edit).after,after);
+  const own=agree(edit);
+  const url=desk.replace('/moment','/')+edit.id;
+  assert.ok((await (await send(url)).text()).includes('data-preview-pair'));
+  agree(first);
+  assert.equal((await send(desk,{...data,id:uuid()})).status,409);
+  const html=await (await send(url)).text();
+  assert.ok(html.includes('The earlier approval changed.'));
+  assert.ok(!html.includes('data-preview-pair'));
+  assert.equal(lab.open(p,edit.id).status,'approved');
+  await stop();
+  const archive=join(root,'archive'),next=join(root,'restored');
+  await backupStudio(source,archive);
+  await restoreStudioBackup(archive,next);
+  const file=join(next,'studio.sqlite');
+  const cold=openStudio(file);
+  try{
+    const take=cold.storyLab.open(p,edit.id);
+    assert.equal(take.scene.title,'The register at dawn');
+    assert.equal(take.reviews[0].id,own);
+    const previous=cold.storyLab.continuedFrom(p,take);
+    assert.equal(previous.after,after);
+    assert.equal(previous.current,false);
+    assert.equal(previous.later,borrowedHour.leftLater);
+    assert.equal(cold.storyLab.continuedFrom(p,cold.storyLab.open(p,first.id)),null);
+  }finally{cold.close()}
+  const db=new DatabaseSync(file,{readOnly:true});
+  try{
+    assert.equal(db.prepare('PRAGMA user_version').get().user_version,studioSchemaVersion);
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{db.close()}
+});
+
+test('an existing schema 164 project keeps its exact approvals when it gains continuation support',async t=>{
+  const ctx=await setup(t);
+  const {stop,source}=ctx;
+  const {p,first,review,after}=beginAfter(ctx,'right');
+  await stop();
+  const file=join(source,'studio.sqlite');
+  const db=new DatabaseSync(file);
+  try{
+    assert.equal(db.prepare('SELECT count(*) AS n FROM beat_continuation').get().n,0);
+    db.exec('DROP TABLE beat_continuation; PRAGMA user_version=164;');
+  }finally{db.close()}
+  const upgraded=openStudio(file);
+  try{
+    const lab=upgraded.storyLab;
+    const take=lab.open(p,first.id);
+    assert.equal(take.reviews[0].id,review);
+    assert.equal(take.scene.rightLater,borrowedHour.rightLater);
+    assert.equal(lab.continuedFrom(p,take),null);
+    const draft=lab.save(p,{id:uuid(),parent:null,fact:null,scene:register,after});
+    assert.equal(lab.continuedFrom(p,draft).arm,'right');
+    assert.equal(draft.status,'draft');
+  }finally{upgraded.close()}
+});
+
+test('on a phone write what follows A, review separately and play across the cut',
+  {skip:!chrome,timeout:65000},async t=>{
+  const ctx=await setup(t);
+  const {origin,key,requests}=ctx;
+  const {base,lab,p,first,ask,after,desk}=beginAfter(ctx);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  const errors=[],posts=[];
+  page.setDefaultTimeout(5500);
+  page.on('pageerror',err=>errors.push(err.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin}});
+  page.on('request',r=>{if(r.method()==='POST')posts.push(r.postData())});
+  page.on('dialog',async dialog=>dialog.accept());
+  const q=css=>page.locator(css),go=css=>q(css).tap();
+  const paths=origin+base+'/story-lab/'+first.id+'/paths';
+  const fits=async()=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.goto(paths);
+  await go('[data-write-next=left]');
+  await q('[data-prepare]:visible').waitFor();
+  await fits();
+  assert.equal(await q('[data-lines] [name=after]').inputValue(),after);
+  assert.ok((await q('[data-previous-choice]').innerText()).includes(borrowedHour.leftValue));
+  assert.equal(await q('[data-include-character]').isChecked(),false);
+  await go('[data-prepare]');
+  assert.equal(await q('[data-crew-brief]').inputValue(),nextBrief(choiceOrigin(lab.open,p,after)));
+  assert.equal((await q('[data-crew-brief]').inputValue()).includes(borrowedHour.actor),false);
+  await go('[data-include-character]');
+  await go('[data-prepare]');
+  assert.equal(await q('[data-crew-brief]').inputValue(),ask.brief);
+  assert.equal(posts.length,0);
+  await q('[data-crew-brief]').fill('');
+  await go('[data-crew] > summary');
+  for(const item of await q('[data-lines] > .fm-extra > summary').all())await item.tap();
+  for(const [k,text] of Object.entries(followLines)){
+    const field='[data-lines] [name='+k+']';
+    if(k==='film')await go(field+'[value='+text+']');
+    else if(k==='setting')await q(field).selectOption(text);
+    else await q(field).fill(text);
+  }
+  await go('[data-lines] button[type=submit]');
+  await page.waitForURL(url=>url.pathname!==desk);
+  const id=new URL(page.url()).pathname.split('/').pop();
+  const take=lab.open(p,id);
+  assert.equal(take.status,'draft');
+  assert.equal(lab.continuedFrom(p,take).after,after);
+  assert.equal(await q('[data-preview-pair]').count(),0);
+  assert.ok((await q('[data-continued-from]').innerText()).includes(borrowedHour.leftLater));
+  await go('[data-review]>summary');
+  for(const select of await q('[data-review] select').all())await select.selectOption('holds');
+  await go('[name=decision][value=approve]');
+  await q('[data-preview-pair]').waitFor();
+  await fits();
+  await go('[data-preview-pair]');
+  await q('[data-story-run][data-ready]').waitFor();
+  await go('[data-play-story]');
+  const visible='[data-stage]:visible ';
+  await go(visible+'[data-skip]');
+  await go(visible+'[data-choice=left]');
+  await go(visible+'[data-next-beat]');
+  await go(visible+'[data-next-beat]');
+  assert.equal(await q('[data-path-title]').innerText(),register.title);
+  assert.equal(await q('[data-earlier]').innerText(),borrowedHour.left+' · '+borrowedHour.leftValue);
+  await go(visible+'[data-skip]');
+  await go(visible+'[data-choice=right]');
+  await go(visible+'[data-next-beat]');
+  assert.equal(await q(visible+'[data-line]').innerText(),register.rightLater);
+  await fits();
+  await page.goto(paths);
+  assert.equal(await q('[data-started=left]').getAttribute('href'),base+'/story-lab/'+id+'#review');
+  assert.equal(await q('[data-started=right]').count(),0);
+  assert.deepEqual(errors,[]);
+  assert.equal(requests.length,0);
+});
+
+test('continue B with the author’s own new actions and costs and no private character line',
+  {timeout:420000},async t=>{
+  const ctx=await setup(t,{live:!!model,reading:{...values,...postage}});
+  const {missions,requests,json,step}=ctx;
+  const {p,after,lab,ask,endpoint}=beginAfter(ctx,'right');
+  const brief=nextBrief(choiceOrigin(lab.open,p,after))+'\nThe player is Mara. Dad hid a stamp inside the paper crown.';
+  const labels={left:'Send the crown',right:'Keep the crown'};
+  const costs={leftValue:'Dad receives the crown but Mara loses his last message.',
+    rightValue:'Mara keeps his message but Dad gets no reply.'};
+  const mission=await json(endpoint,{...ask,brief,...labels,...costs,mode:'yolo'});
+  for(let i=0;i<12&&!missions.details(p,mission.id).complete;i++)await step();
+  const result=await json(endpoint+'?mission='+mission.id);
+  assert.ok(result.proposal);
+  const {fields}=result.proposal;
+  for(const [key,text] of Object.entries({...labels,...costs}))assert.equal(fields[key],text);
+  for(const {packet,system} of requests){
+    assert.ok(system.includes('Continue after the earlier choice.'));
+    assert.deepEqual(packet.authorOutcomes,costs);
+    assert.equal(packet.passage,brief);
+    for(const marker of [borrowedHour.actor,borrowedHour.leftLater,after,secret])
+      assert.ok(!JSON.stringify(packet).includes(marker));
+    verifyPaths(packet,fields,labels);
+  }
+  if(model)t.diagnostic(JSON.stringify(fields));
+});
+
+test('the scene crew catches a caption cut at its field limit without retrying a subscription',async()=>{
+  const partial='Take the coats to the schoolhouse, find they belong to a missing child, and gain a new friend but no';
+  assert.equal(partial.length,100);
+  const good=partial.slice(0,-7)+' today.';
+  assert.equal(good.length,100);
+  const model={calls:0,async installedDigest(){return 'verified'},async complete(){
+    this.calls++;
+    return {complete:true,message:{role:'assistant',content:JSON.stringify({
+      title:'The second shore',actor:'Mara',want:'Find the missing children.',leftValue:this.calls===1?partial:good,
+      rightValue:'Keep the crown and lose the ship.'
+    })}};
+  }};
+  const request={role:{id:'screenwriter',name:'Screenwriter'},craftAdvice:m=>m,model,digest:'verified',
+    direction,passage,rehearsal:true,continuation:true,notes:[]};
+  await assert.rejects(proposeScene({...request,connected:true}),/cut off/u);
+  assert.equal(model.calls,1);
+  model.calls=0;
+  assert.equal((await proposeScene(request)).data.scenePart.leftValue,good);
+  assert.equal(model.calls,2);
 });

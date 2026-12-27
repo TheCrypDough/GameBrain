@@ -10,12 +10,12 @@ function localDefault(runner){
 const available=runner=>Boolean((runner.specialistTextConfigured??runner.localTextConfigured)&&
   typeof runner.validateTask==='function');
 
-export function crewOffer(p,chapter,tools,film=false){
+export function crewOffer(p,chapter,tools,film=false,after=null){
   const {store:{missions},runner,initialWorkspace}=tools;
   const scope=missions.scope(p);
   const desk=chapter===null;
   const {members,receipt}=missions.sceneCrew.roster(p,film,desk);
-  const recent=desk?missions.sceneCrew.deskList(p):missions.sceneCrew.list(p,chapter.accepted.id,film);
+  const recent=desk?missions.sceneCrew.deskList(p,after):missions.sceneCrew.list(p,chapter.accepted.id,film);
   const blocked=!available(runner)?'Connect a text model in Providers & models to invite the crew.':
     (scope?!canConsultSpecialists(scope):!initialWorkspace)?'Allow planning for Local specialist conversations in Missions.':
     members.some(m=>runner.roleModelAvailable?.(m.model)===false)?'Review missing models in Providers & models.':'';
@@ -47,7 +47,7 @@ export async function serveCrew(p,revision,offset,tools,film){
     if(!post)throw new StudioError('Choose a crew discussion.',404);
     const required=['requestId','scopeId','mode','direction','receipt',...(desk?['brief']:['decision','start','end'])];
     if(film)required.push('format');
-    const optional=film?['finalImage']:['leftValue','rightValue',...(desk?['left','right']:[])];
+    const optional=film?['finalImage']:['leftValue','rightValue',...(desk?['left','right','after']:[])];
     const fields=await formData(request,desk?18000:7500,required,optional);
     check();
     if(!available(runner))throw new StudioError('Connect a text model before asking the team.',409);
