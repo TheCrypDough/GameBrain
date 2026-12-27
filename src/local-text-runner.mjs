@@ -16,6 +16,7 @@ import { choiceReview } from './skill-choices.mjs';
 import { draftReview } from './skill-drafts.mjs';
 import { releaseGuard } from './skill-release.mjs';
 import { contributionReview, exactCueReview } from './skill-contributions.mjs';
+import { mixExercise } from './manuscript/mix-checks.mjs';
 import { cutExercise } from './story-lab/cut-review.mjs';
 import { transitionCheck } from './story-lab/transition-checks.mjs';
 import { readerCheck } from './story-lab/reader-checks.mjs';
@@ -350,7 +351,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ? releaseGuard(role,input.context.instructions,
           contributionReview(role,input.context.instructions,baseReview,context),context)
       : canvasSource && !format && !work.delegatedTask && !creator && !work.editorialReview
-        ? cutExercise(input) ?? transitionCheck(role.id,input.transition) ?? readerCheck(role.id,input.reading)
+        ? mixExercise(role.id,input.mixCheck) ?? cutExercise(input) ?? transitionCheck(role.id,input.transition) ?? readerCheck(role.id,input.reading)
           ?? exactCueReview(role.id, input.context.goal)
         : baseReview;
     // Recent replies can quote an earlier edition, even for the same question.
@@ -912,7 +913,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         specialistSkill: request.input?.specialistSkill,
         qaPlanning: request.input?.qaPlanning, artInspection: request.input?.artInspection, editInspection: request.input?.editInspection,
         projectDecisions: request.input?.projectDecisions, sourceCoordination: request.input?.sourceCoordination,
-        ...(part && { addressedReview: ['cut','reading'].includes(part.kind) ? part.kind : true }),
+        ...(part && { addressedReview: ['cut','reading','mix'].includes(part.kind) ? part.kind : true }),
+        ...(part?.mixCheck && { mixCheck: part.mixCheck }),
         ...(part?.listening && { cutListening: part.listening }),
         ...(part?.timer && { cutTimer: part.timer }),
         ...(part?.timing && { cutTiming: part.timing }),

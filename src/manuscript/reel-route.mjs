@@ -1,6 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {matchingMoon,moonSet,downloadMoon} from '../moon/study.mjs';
 import {printRehearsal} from './reel-job.mjs';
+import {parseMixSubject,reviewMix} from './mix-review.mjs';
 import {downloadListeningCopy} from './listening-copy.mjs';
 import {filmClock} from '../director/clock.mjs';
 import {filmCaptions} from '../story-lab/film.mjs';
@@ -21,7 +22,14 @@ export async function serveReel([,p,id,op],tools){
   const timing=filmClock(source.frames);
   const get=request.method==='GET',key='reel-'+id;
   const available=!!(filmPrinter?.ready&&filmPrinter.chapter&&libraryFiles);
-  if(query.size&&!(get&&!op&&query.size===1&&query.has('print')))throw new StudioError('Open one rehearsal.');
+  let listening;
+  if(get&&!op&&query.has('listen')){
+    if(query.size!==(query.has('discussion')?2:1))throw new StudioError('Choose one listening mark.');
+    const subject=query.get('listen'),mark=parseMixSubject(subject);
+    if(mark.board!==id)throw new StudioError('Choose this film’s sound comparison.',409);
+    const {check}=reviewMix(reels,p,mark);
+    listening={...mark,check,subject,post:reels.discussion(p,subject,query.get('discussion'))};
+  }else if(query.size&&!(get&&!op&&query.size===1&&query.has('print')))throw new StudioError('Open one rehearsal.');
   if(op==='set'){
     const recheck=()=>{
       check();
@@ -41,8 +49,9 @@ export async function serveReel([,p,id,op],tools){
   }
   if(get&&!op){
     const history=reels.history(p,id);
-    const selected=query.has('print')?history.find(row=>row.versionId===query.get('print')):history[0];
-    if(!selected&&query.has('print'))throw new StudioError('Choose a rehearsal from this board.',404);
+    const version=listening?.a??query.get('print');
+    const selected=version===null?history[0]:history.find(row=>row.versionId===version);
+    if(!selected&&version!==null)throw new StudioError('Choose a rehearsal from this board.',404);
     const latest=storyboards.get(p,id).version;
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'");
@@ -51,7 +60,7 @@ export async function serveReel([,p,id,op],tools){
     const videos=store.library.videoSources(p).map(({version_id:id,asset_id:assetId,title,label})=>({id,assetId,title,label,camera:clips.has(id)}));
     const example=tools.tour&&isPierBoard(id,source);
     const moon=tools.tour&&matchingMoon({store,p,id,source,history,selected});
-    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,scenes,example,moon,
+    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,scenes,example,moon,listening,
       workshop:!!(tools.tour&&tools.layoutExporter?.moon&&libraryFiles&&moonSet(store,p,id,selected?.versionId)),canCopy:!!libraryFiles,
       intake:!!filmPrinter?.take,images:motion.images(p),videos,effects:reels.effects(p)}));
   }

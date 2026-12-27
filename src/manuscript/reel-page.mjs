@@ -1,16 +1,47 @@
+import {confirmedService} from '../subscriptions/page.mjs';
+import {mixChecks} from './mix-checks.mjs';
+import {mixPath} from './mix-review.mjs';
 import {listeningKey} from './listening-copy.mjs';
 import {noteForm} from './listening-page.mjs';
 import {portableMediaLimit} from '../portable-film.mjs';
 import {soundChanges} from './reel-sound.mjs';
 
-function listenPanel({base,board,source,selected,history,timing,canCopy,moon},e){
+function mixNotes(root,listening,e){
+  if(!listening)return '';
+  const {mix,frame,pair,subject,post}=listening;
+  const link=(token,label)=>token?`<a href="${e(root+mixPath(subject,token))}">${label}</a>`:'';
+  const checks=mixChecks(listening.check);
+  function test(role){
+    const item=checks[role];
+    return item?`<button type="button" class="quiet" data-try-mix="${item.from}">${item.label} · ${mix}</button>`:'';
+  }
+  const replies=post?.replies.map(({author,body,reply_service,testRole},i)=>`<details data-mix-reply${i===0?' open':''}>
+    <summary>${e(author)}</summary>
+    ${confirmedService({reply_service},e)}
+    <p dir="auto">${e(body)}</p>
+    ${test(testRole)}
+  </details>`).join('');
+  return `<section class="ms-mix-notes" data-mix-notes data-key="${pair}" data-side="${mix}" data-frame="${frame}">
+    <div class="ms-line">
+      <strong>${post?'Mix notes':'Listening mark'} · ${mix} · F${frame}</strong>
+      <button type="button" class="quiet" data-return-mark>Go to mark</button>
+    </div>
+    ${post?.mission?`${replies||'<p>No replies yet. Open the mission to follow the crew.</p>'}
+      <details><summary>My question</summary><p dir="auto">${e(post.body)}</p></details>
+      <a href="${root}/missions/${e(post.mission)}" rel="noopener" target="_blank">Open mission ↗</a>`:
+      post?`<p dir="auto">${e(post.body)}</p>`:''}
+    ${post?.older||post?.newer?`<div class="ms-line">${link(post.older,'Earlier note') }${link(post.newer,'Later note')}</div>`:''}
+  </section>`;
+}
+
+function listenPanel({base,root,board,source,selected,history,timing,canCopy,moon,listening},e){
   const number=history.length-history.indexOf(selected);
   const choices=history.flatMap((other,i)=>{
     if(other===selected||other.report.quality!==selected.report.quality)return [];
     const changes=soundChanges(selected.choices,other.choices,timing);
     if(!changes.length)return [];
     return [`<option value="/studio/library/assets/${other.assetId}/versions/${other.versionId}/preview"
-      ${moon?.other===other.versionId?'selected ':''}data-pair="${listeningKey(board.id,selected,other)}" data-version="${other.versionId}"${selected.pinned&&other.pinned&&selected.size+other.size<=portableMediaLimit?' data-downloadable="1"':''}
+      ${(listening?.b??moon?.other)===other.versionId?'selected ':''}${other.pinned?'data-pinned ':''}data-pair="${listeningKey(board.id,selected,other)}" data-version="${other.versionId}"${selected.pinned&&other.pinned&&selected.size+other.size<=portableMediaLimit?' data-downloadable="1"':''}
       data-changes="${e(JSON.stringify(changes))}">Rehearsal ${history.length-i}</option>`];
   });
   if(!choices.length)return '';
@@ -19,6 +50,8 @@ function listenPanel({base,board,source,selected,history,timing,canCopy,moon},e)
       <h2 id="compare-rehearsals">Compare sound</h2>
       <button type="button" class="quiet" autofocus data-back>Close</button>
     </div>
+    <div class="ms-listen-body">
+    <div class="ms-mix-player">
     <div class="ms-listen-stage"></div>
     <div class="ms-listen-switch" role="group" aria-label="Soundtrack">
       <button type="button" data-mix="0" aria-pressed="true"><strong>A</strong> Rehearsal ${number}</button>
@@ -28,9 +61,20 @@ function listenPanel({base,board,source,selected,history,timing,canCopy,moon},e)
       <label${choices.length===1?' hidden':''}>Compare A with
         <select data-compare-with>${choices.join('')}</select>
       </label>
+    </div>
+    <div class="ms-mix-step" role="group" aria-label="Find a frame">
+      <button type="button" class="quiet" data-mix-step="-1" aria-label="Previous frame">−1</button>
       <span data-position></span>
+      <button type="button" class="quiet" data-mix-step="1" aria-label="Next frame">+1</button>
     </div>
     <p data-mix-status role="status"></p>
+    </div>
+    <div class="ms-mix-actions">
+    ${mixNotes(root,listening,e)}
+    ${selected.pinned&&!source.changed?`<div class="ms-mix-talk" hidden>
+      <a data-mix-crew data-base="${root}/canvas?studioWork=mix.${board.id}.${selected.versionId}." target="_blank" rel="noopener">Discuss this frame ↗</a>
+      <small>Preview the crew’s questions or leave a private note. Your draft and any listener’s note stay here.</small>
+    </div>`:''}
     <div data-differences></div>
     <small>Switch at the same frame. Replay starts up to half a second before each change. Closing returns to your original edit.</small>
     ${canCopy&&!source.changed?`<details class="ms-listening-copy">
@@ -43,6 +87,8 @@ function listenPanel({base,board,source,selected,history,timing,canCopy,moon},e)
       </form>
     </details>`:''}
     ${noteForm()}
+    </div>
+    </div>
   </dialog>`;
 }
 

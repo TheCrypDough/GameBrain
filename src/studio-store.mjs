@@ -857,7 +857,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const firstReaders=createFirstReaders(db,write,storyPaths,webBuild,npcCards,storyLab);
   const designs = characterDesigns(db, write, { library, npcCards, content });
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript, {storyLab, firstReaders});
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript, {storyLab, firstReaders, chapterReels});
   const teamRetests = createTeamRetests(db, write, missions.teamChecks);
   const feedbackFollowups = createFeedbackFollowupStore(db, write, workbench, insertFeedback);
 
@@ -1527,7 +1527,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         attachCamera(db, projectId, camera, { brief:id }, result.changes);
         attachReference(db, projectId, referenceSet, { brief:id }, result.changes);
         attachEdit(db, projectId, recordingEdit, { brief:id }, result.changes);
-        attachStudioWork(db,projectId,studioWork,{brief:id,storyLab,firstReaders},result.changes);
+        attachStudioWork(db,projectId,studioWork,{brief:id,storyLab,firstReaders,chapterReels},result.changes);
         canvas.attach(projectId, id, binding, result.changes, filmOutcome);
         if (crewDirection) {
           if (teamCheck || directionMission || comparisonOption || viewerNote || choiceResponse) {

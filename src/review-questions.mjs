@@ -14,6 +14,7 @@ export function reviewPart(draft,goal,roleId){
   if(!Object.hasOwn(asks,roleId))return;
   const cut=draft.subject?.startsWith('cut.');
   return {shared,ask:asks[roleId],...(cut&&{kind:'cut'}),
+    ...(parts.mixCheck&&draft.subject?.startsWith('mix.')&&{kind:'mix',mixCheck:parts.mixCheck}),
     ...(parts.reading&&draft.subject?.startsWith('reading.')&&{kind:'reading',reading:parts.reading}),
     ...(draft.subject?.startsWith('transition.')&&{kind:'transition',lines:parts===draft.selectedParts,transition:parts.transition}),
     ...(cut&&roleId==='editor'&&draft.parts.timing&&{timing:draft.parts.timing}),

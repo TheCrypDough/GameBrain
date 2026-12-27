@@ -5,6 +5,7 @@ import { frameReview } from './frame-notes/crew.mjs';
 import { shotReview } from './shot-review/review.mjs';
 import { auditionReview } from './auditions/review.mjs';
 import { beatReview } from './story-lab/review.mjs';
+import { mixReview,parseMixSubject } from './manuscript/mix-review.mjs';
 import { cutReview,parseCutSubject } from './story-lab/cut-review.mjs';
 import { transitionReview,parseTransition } from './story-lab/transition.mjs';
 import { readerReview } from './story-lab/reader-discussion.mjs';
@@ -171,6 +172,7 @@ const types={
 function find(subject){
   if(isReaderResponse(subject))return {type:readerReview,id:readingLink(subject)};
   if(typeof subject==='string'&&subject.startsWith('transition.'))return {type:transitionReview,id:parseTransition(subject)};
+  if(typeof subject==='string'&&subject.startsWith('mix.'))return {type:mixReview,id:parseMixSubject(subject)};
   if(typeof subject==='string'&&subject.startsWith('cut.'))return {type:cutReview,id:parseCutSubject(subject)};
   const parsed=typeof subject==='string'&&subject.match(/^([a-z]+)[.]([a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})$/u);
   if(!parsed||!Object.hasOwn(types,parsed[1]))throw new StudioError('Choose a saved Studio item.');
@@ -180,7 +182,7 @@ export function studioWorkReview(store,projectId,subject){
   const {type,id}=find(subject);
   return {...type.view(store,projectId,id),subject,heading:type.label};
 }
-export function attachStudioWork(db,projectId,subject,{brief=null,mission=null,storyLab,firstReaders},created=true){
+export function attachStudioWork(db,projectId,subject,{brief=null,mission=null,storyLab,firstReaders,chapterReels},created=true){
   if(!created){
     const prior=db.prepare('SELECT subject FROM creative_discussion WHERE brief_id=? AND project_id=?').get(brief,projectId);
     if(prior?.subject!==subject)throw new StudioError('Use a new post for a different Studio item.',409);
@@ -188,7 +190,8 @@ export function attachStudioWork(db,projectId,subject,{brief=null,mission=null,s
   }
   if(subject===undefined)return;
   const {type,id}=find(subject);
-  const item=typeof type.reference==='function'?type.reference(db,projectId,id,storyLab,firstReaders):db.prepare(type.reference).get(projectId,id);
+  const item=type===mixReview?type.reference(chapterReels,projectId,id):
+    typeof type.reference==='function'?type.reference(db,projectId,id,storyLab,firstReaders):db.prepare(type.reference).get(projectId,id);
   if(!item)throw new StudioError('Choose a saved version in this project.',404);
   db.prepare('INSERT INTO creative_discussion VALUES (?,?,?,?,?,?)').run(brief,mission,projectId,subject,type.label,item.version);
 }

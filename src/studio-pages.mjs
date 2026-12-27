@@ -33,6 +33,7 @@ import { auditionContent } from './auditions/page.mjs';
 import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
+import { mixPath,parseMixSubject } from './manuscript/mix-review.mjs';
 import { cutReviewPath,parseCutSubject } from './story-lab/cut-review.mjs';
 import { transitionPath,parseTransition,armLabel } from './story-lab/transition.mjs';
 import { isReaderResponse,readingLink,readingPath } from './story-lab/first-reader.mjs';
@@ -1781,6 +1782,11 @@ export function questionContext(base, post) {
     const key=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
     const link=parseTransition(post.studio_work);
     return `<a class="lc-reference" href="${e(base+transitionPath(link,key))}">Transition notes · Choice ${armLabel(link.arm)} · Take ${post.work_version}</a>`+discussionContext(base,post);
+  }
+  if(post.studio_work?.startsWith('mix.')){
+    const key=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
+    const {mix,frame}=parseMixSubject(post.studio_work);
+    return `<a class="lc-reference" href="${e(base+mixPath(post.studio_work,key))}">Mix notes · ${mix} · F${frame}</a>`+discussionContext(base,post);
   }
   if(post.studio_work?.startsWith('cut.')){
     const key=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
