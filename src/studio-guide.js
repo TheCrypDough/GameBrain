@@ -166,6 +166,13 @@
     ['Take the other boat', 'Watch the original cut, then play. Try winding the clock and look at the coat hooks the next morning.', '[data-play-story]'],
     ['Compare two films', 'Finish both choices. Watch my choices repeats your route as a film. Watch film returns to the original cut.', '[data-story-run]'],
     ['Look behind the scene', 'Open Inside the scene to pause. Try a writing exercise in an editable copy or continue watching.', '[data-lessons]']]);
+  else if (find('[data-first-reader]')) add('First reader', [
+    ['Review the whole story', 'A reader can keep the excerpt and every ending they see. Replay this version before inviting anyone.', '.cue-heading a'],
+    ['Give one person a turn', 'Open a separate guest browser. The first person to start gets the rest of the 15 minutes. You can close the link here.', '[data-first-reader] section + section'],
+    ['Learn from one moment', 'Read the note alongside the original version. If the choice was unclear, skip the opening and check which clues survive.', '#responses']]);
+  else if (find('a[href$="/first-reader"]')) add('Read, watch and play', [
+    ['Switch viewpoints', 'Watch the film, then choose Play story. Return to the passage at the decision and check what you expected to happen.', 'iframe.web-player'],
+    ['Ask one reader', 'First reader creates a private link for the selected excerpt and all endings. Your reader can leave without sharing a note.', 'a[href$="/first-reader"]']]);
   else if (find('[data-route-review]')) add('Your route film', [
     ['Check the cut', 'Select a shot to pause on its first frame. Check the last payoff against the next opening.', '[data-film-frame]'],
     ['Keep the timing', 'Download the movie and captions together. Both use the same 24 frames per second.', 'a[href*="?captions="]'],

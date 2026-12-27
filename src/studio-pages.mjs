@@ -3317,6 +3317,8 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
     <div class="hero${fitGame ? ' world-player' : linkedRelease ? ' feedback-screen' : capture?.plan ? ' practice-title' : ''}">${fitGame ? '<div class="world-stage">' : ''}
       ${releaseBack(back, backLabel, linkedRelease)}
       ${capture?.plan ? `<h1>${e(label)}</h1>` : `<h1>${e(title)}</h1><p>${e(label)}</p>`}
+      ${capture && build?.storyPaths?.format === 'reading-v1' && !capture.plan ?
+        `<a class="quiet" href="${projectPath(capture.projectId)}/revisions/${capture.revisionId}/first-reader">First reader</a>` : ''}
       ${capture && playableFilm && !capture.plan ? `<a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>
         <a class="quiet" href="${projectPath(capture.projectId)}/revisions/${capture.revisionId}/first-choice">First viewer</a>` : ''}
       ${capture?.outcome && capture.outcome.revision_id !== capture.revisionId ? `<a class="action" href="${outcomeUrl(

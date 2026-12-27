@@ -81,6 +81,8 @@ import { readerDesk, readerPage } from './invitation-review-page.mjs';
 import { audienceSubject, invitationSides } from './invitation-responses.mjs';
 import { firstPlayDesk, firstPlayPage, returnDesk } from './first-play-page.mjs';
 import { firstChoiceDesk, firstChoiceGuest } from './first-choice-page.mjs';
+import { readingGuest } from './story-lab/first-reader-page.mjs';
+import { serveReadingDesk } from './story-lab/first-reader-route.mjs';
 
 import { firstScreeningDesk, firstScreeningPage } from './first-screening-page.mjs';
 import { guestReviewPanel } from './guest-review-page.mjs';
@@ -459,6 +461,7 @@ const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction
 const previewRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/preview(?:/(media|captions))?$`);
 const screeningRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-screening$`);
 const choiceGuestRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-choice$`);
+const readingDeskRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/first-reader$`);
 const androidApkRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-apk$`);
 const androidBundleRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/android-bundle$`);
 const revisionPackageRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/package$`);
@@ -1132,7 +1135,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   const streamApk = createPrivateStreamer();
   const screenings = new Map();
   const firstPlays = createFirstPlays({ sessions, clock: screeningClock, comparisons: store.comparisons,
-    firstScreenings: store.firstScreenings, choiceResponses: store.choiceResponses,
+    firstScreenings: store.firstScreenings, choiceResponses: store.choiceResponses, firstReaders: store.firstReaders,
     teaserResponses: store.teaserResponses, returnFeedback: store.returnFeedback, screenings, reserveScreening });
 
   async function inviteViewer(session, projectId, revisionId, checkHost, trial) {
@@ -1504,15 +1507,19 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
       const readerGuest = path === '/first-invitation';
       const filmGuest = path === '/first-screening';
       const choiceGuest = path === '/first-choice';
-      if (readerGuest || ((path === '/first-play' || choiceGuest) && webBuilds) || (filmGuest && reviewMedia)) {
+      const editionGuest = path === '/first-reader';
+      if (readerGuest || ((path === '/first-play' || choiceGuest || editionGuest) && webBuilds) || (filmGuest && reviewMedia)) {
         response.setHeader('Referrer-Policy', 'no-referrer');
         if (method === 'GET') {
           response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
             "; script-src 'self'; connect-src 'self'; " + (readerGuest ? "media-src 'self'; frame-src 'self'" : filmGuest ? "media-src 'self'" : "frame-src 'self'"));
-          return page(response, readerGuest ? readerPage() : choiceGuest ? firstChoiceGuest() : filmGuest ? firstScreeningPage() : firstPlayPage());
+          return page(response, readerGuest ? readerPage() : editionGuest ? readingGuest() : choiceGuest ? firstChoiceGuest() :
+            filmGuest ? firstScreeningPage() : firstPlayPage());
         }
         try {
-          return canvasReply(response, firstPlays.respond(origin, await formData(request, 8192), filmGuest, choiceGuest,
+          const fields = editionGuest ? await formData(request, 8192, ['action','token'], ['moment','reaction','observation']) :
+            await formData(request, 8192);
+          return canvasReply(response, firstPlays.respond(origin, fields, path.slice('/first-'.length),
             readerGuest ? store.marketing.invitationResponses : undefined));
         } catch (error) {
           if (!(error instanceof StudioError)) throw error;
@@ -3896,6 +3903,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             capture: { projectId, revisionId, plan, outcome: build.playableFilm && url.searchParams.has('outcome') &&
               filmNote(store, projectId, url.searchParams.get('outcome')) },
             gameplay: gameplay && `/studio/projects/${projectId}/revisions/${revisionId}/gameplay` });
+        }
+        const editionDeskMatch = path.match(readingDeskRoute);
+        if (editionDeskMatch) {
+          back = path;
+          const check = () => {
+            if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
+          };
+          return await serveReadingDesk(editionDeskMatch[1], editionDeskMatch[2], { store, session, firstPlays, webBuilds, request, response,
+            query: url.searchParams, check, formData, canvasReply, redirect, page });
         }
         const choiceDesk = path.match(choiceGuestRoute);
         if (choiceDesk) {

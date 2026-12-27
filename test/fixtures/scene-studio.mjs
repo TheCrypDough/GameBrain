@@ -11,8 +11,8 @@ import {createStudioServer} from '../../src/studio-server.mjs';
 import {borrowedHour,tideMarks} from '../../src/story-lab/borrowed-hour.mjs';
 import {rubric} from '../../src/story-lab/scene.mjs';
 
-export async function studio(t,options={}){
-  const store=openStudio(':memory:'),key=uuid();
+export async function studio(t,options={},database=':memory:'){
+  const store=openStudio(database),key=uuid();
   const server=createStudioServer({store,accessKey:key,runner:{},...options}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{

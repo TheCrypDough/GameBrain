@@ -140,5 +140,22 @@ export function createStoryPaths(db,write,lab,insertRevision){
     return lab.save(p,{id,parent:last.id,scene:{...last.scene,opening},fact},undefined,
       ()=>readTransition(lab,p,link));
   }
-  return {options,plan,withPassage,save,linkedSources,saveMovie,transition,tryOpening};
+  // Recover only the three selected approvals in this project. Resolve once
+  // when opening the desk, then recheck those specific takes on each use.
+  function readingSelection(p,paths){
+    const {opening,left,right}=paths;
+    const needed=new Set([opening,left,right].filter(Boolean)),pins=new Map();
+    const reviews=db.prepare(`SELECT t.id AS take,r.id AS review FROM beat_take t JOIN beat_review r ON r.take=t.id
+      WHERE t.project_id=? AND r.decision='approve' ORDER BY t.created DESC,t.rowid DESC`);
+    for(const row of reviews.iterate(p)){
+      const ref=row.take+'.'+row.review,hash=digest(ref);
+      if(needed.delete(hash))pins.set(hash,ref);
+      if(!needed.size)break;
+    }
+    if(needed.size||!pins.has(opening))throw stale();
+    const [id,review]=pins.get(opening).split('.');
+    const fields={review,left:pins.get(left)??'',right:pins.get(right)??''};
+    return {id,fields};
+  }
+  return {options,plan,withPassage,readingSelection,save,linkedSources,saveMovie,transition,tryOpening};
 }

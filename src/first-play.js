@@ -22,7 +22,9 @@ for (const expiry of document.querySelectorAll('[data-expires]')) {
     const result = panel.querySelector('[data-copied]');
     try {
       await navigator.clipboard.writeText(link.value);
-      result.textContent = 'Copied. Share privately with one ' + (link.value.includes('/first-invitation#') ? 'guest.' : link.value.includes('/first-play#') ? 'player.' : 'viewer.');
+      const who = link.value.includes('/first-reader#') ? 'reader' : link.value.includes('/first-invitation#') ? 'guest' :
+        link.value.includes('/first-play#') ? 'player' : 'viewer';
+      result.textContent = 'Copied. Share privately with one ' + who + '.';
     } catch {
       link.focus();
       link.select();
@@ -80,8 +82,9 @@ if (guest) {
   const form = guest.querySelector('form');
   const video = guest.querySelector('video');
   const interactive = guest.dataset.guest === 'choice';
+  const reading = guest.dataset.guest === 'reader';
   const viewing = video || interactive;
-  const test = viewing ? 'screening' : 'playtest';
+  const test = reading ? 'reading' : viewing ? 'screening' : 'playtest';
   const played = new Set();
   let routes;
   let mark;
@@ -160,7 +163,7 @@ if (guest) {
     };
   }
   window.addEventListener('message', event => {
-    if (!frame || event.source !== frame.contentWindow) return;
+    if (reading || !frame || event.source !== frame.contentWindow) return;
     const data = event.data;
     if (interactive) {
       if (event.origin === 'null' && data?.type === 'gamebrain:film-path' && routes.has(data.key)) played.add(data.key);
@@ -201,10 +204,10 @@ if (guest) {
     window.scrollTo(0, 0);
     if (video) return screenFilm(start);
     frame = document.createElement('iframe');
-    frame.setAttribute('sandbox', interactive ? 'allow-scripts' : 'allow-scripts allow-pointer-lock');
+    frame.setAttribute('sandbox', interactive || reading ? 'allow-scripts' : 'allow-scripts allow-pointer-lock');
     frame.setAttribute('allow', 'fullscreen *; gamepad *');
     frame.referrerPolicy = 'no-referrer';
-    frame.title = interactive ? 'Play the film' : 'Play the game';
+    frame.title = reading ? 'Read, watch and play' : interactive ? 'Play the film' : 'Play the game';
     frame.className = 'web-player';
     frame.src = start.src;
     find('player').append(frame);
@@ -215,6 +218,11 @@ if (guest) {
     frame = null;
     find('play').hidden = true;
     find('reflect').hidden = false;
+    if (reading) {
+      window.scrollTo(0, 0);
+      form.querySelector('input').focus({ preventScroll: true });
+      return;
+    }
     if (interactive) {
       const list = find('routes');
       list.hidden = !played.size;
@@ -248,8 +256,11 @@ if (guest) {
     if (sending) return;
     sending = true;
     const result = await request(action, fields);
-    if (result) close(action === 'send' ? (viewing ? 'Response shared. Thanks for watching!' : 'Response shared. Thanks for playing!')
-      : (viewing ? 'Screening' : 'Playtest') + ' ended. No feedback sent.');
+    if (result) {
+      const thanks = reading ? 'Thanks for reading!' : viewing ? 'Thanks for watching!' : 'Thanks for playing!';
+      close(action === 'send' ? 'Response shared. ' + thanks
+        : (reading ? 'Reading' : viewing ? 'Screening' : 'Playtest') + ' ended. No feedback sent.');
+    }
     sending = false;
   }
   form.onsubmit = event => {
