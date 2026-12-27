@@ -903,6 +903,7 @@ function tourIntro({media, blender, chime}) {
         <button class="action">Read, watch and play</button>
         <button class="quiet" formaction="/studio/tour/opening">Direct the opening</button>
         <button class="quiet" formaction="/studio/tour/crossing">Rehearse a playable cut</button>
+        <button class="quiet" formaction="/studio/tour/morning">Play four endings</button>
       </div>
     </form>
 

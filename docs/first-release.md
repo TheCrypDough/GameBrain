@@ -4810,6 +4810,10 @@ Schema 120 stores the immutable takes, decisions and exact first board links. [S
 
 ### Carry a choice into the next scene
 
+To try a finished example, choose **Play four endings** in the first session or in **Story lab**. Wind the clock, find the twenty coats and decide what to do with the register. Choose **Watch my choices** at the end. Watch for the exact consequences you picked. **Watch film** still plays the original route through the post office. You can try this with your own linked scenes and their offline HTML exports. The replay remembers the last completed play in the current tab, including a route that ends at the first scene. It follows your decisions at film speed. It doesn’t record walking, pauses or skips.
+
+In the Studio example, open **Inside the scene** to pause for a writing and camera exercise. **Keep** saves that scene, its two actions and its set as one editable private proposal. Opening the example alone makes no story decision. The copy starts with the authored film choice. The **schoolhouse** and **post office** are also available in the walkable set menu on any scene. In the room editor, add **Ten school coats** or **Post counter with a paper crown** as reusable props.
+
 In **Story lab** → **Author review**, open **What happens next?** on a current approved scene. Read the last line after each action. Choose where that action leads, then compare the opening that appears below it. Only other current approvals in this project appear. End either path here, send both to the same place or give each a different scene. This version supports two decisions and up to four endings.
 
 **If the next scene doesn’t exist yet**, choose **Write what follows A** or **B**. Start with evidence of the earlier cost. In the ferry example, Dad reaches for an empty peg and finds twenty school coats on the wall. What can Mara do now that she couldn’t do yesterday?

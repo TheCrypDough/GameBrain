@@ -118,8 +118,9 @@ test('a retake can keep its own layout even after 100 more designs have been sav
   const pinned=first.location.source;
   assert.ok(!lab.locations(p).some(row=>row.id===pinned));
   const rows=lab.locations(p,pinned);
-  assert.equal(rows.length,101);
-  assert.equal(rows[1].id,pinned);
+  assert.equal(rows.length,103);
+  assert.deepEqual(rows.slice(0,3).map(row=>row.id),['tide','schoolhouse','post-office']);
+  assert.equal(rows[3].id,pinned);
 });
 
 test('the scene crew sees only timing and mark numbers by default, with the filmed marks on the private board',t=>{

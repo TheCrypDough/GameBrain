@@ -9,6 +9,7 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {studio,unpack} from './fixtures/scene-studio.mjs';
 import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
+import {keepMorning} from '../src/story-lab/next-morning.mjs';
 import {publicScene} from '../src/story-lab/scene.mjs';
 import {observatory} from '../src/rooms/practice.mjs';
 import {empty} from '../src/rooms/plan.mjs';
@@ -131,11 +132,12 @@ for(const target of ['godot','three','unity','unreal','blender'])test(target+' c
   assert.equal(stopped.headers.get('content-disposition'),null);
 });
 
-for(const withBoats of [true,false]){
-  test('Godot imports and runs the downloaded '+(withBoats?'clock and boats':'custom set')+' with both paths and Skip',{skip:!godot},async t=>{
+for(const part of ['ferry','custom','school','post']){
+  test('Godot imports and runs the downloaded '+part+' with both paths and Skip',{skip:!godot},async t=>{
     const {save,approve,p,store,send,base}=await studio(t);
-    const room=withBoats?null:store.library.places.rooms.save(p,'design','',JSON.stringify(observatory()));
-    const take=withBoats?save():save({...borrowedHour,film:'left',line:'“Knock.”'},{...tideMarks,event:'none',source:room.id});
+    const room=part==='custom'?store.library.places.rooms.save(p,'design','',JSON.stringify(observatory())):null;
+    const take=room?save({...borrowedHour,film:'left',line:'“Knock.”'},{...tideMarks,event:'none',source:room.id}):
+      part==='ferry'?save():keepMorning(store.storyLab,p,{id:uuid(),part});
     const files=await unpack(await send(base+'/'+take.id+'/godot',{review:approve(take)}));
     const root=await mkdtemp(join(tmpdir(),'gb-native-story-')),cwd=join(root,'studio scene');
     t.after(()=>rm(root,{recursive:true,force:true,maxRetries:4}));
@@ -162,7 +164,7 @@ for(const withBoats of [true,false]){
     assert.ok(boot.includes('GameBrain scene ready.'));
     await writeFile(join(cwd,'check.gd'),await readFile(new URL('fixtures/scene-engine.gd',import.meta.url)));
     const result=await check(['--script','res://check.gd']);
-    assert.ok(result.includes('SCENE OK '+(withBoats?'right':'left')));
+    assert.ok(result.includes('SCENE OK '+take.scene.film));
   });
 }
 

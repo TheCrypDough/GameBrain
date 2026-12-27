@@ -46,6 +46,7 @@ export function openHour(store,mode){
     title:borrowedHour.title,creator:'GameBrain demo crew',
     description:'One place left at the pier. A choice between two boats.'});
   const root='/studio/projects/'+p+'/manuscript/';
+  if(mode==='morning')return '/studio/projects/'+p+'/story-lab/morning';
   const [first,second]=book;
   const started=store.chapterFilms.origin(p,film,1);
   const paired=mode==='crossing'&&store.chapterFilms.origin(p,pier.id,1);

@@ -2,7 +2,18 @@ import {playPaths} from './path-player.mjs';
 import {stageWalk} from '../rooms/story-stage.mjs';
 
 const run=document.querySelector('[data-story-run]');
-if(run)playPaths(run,JSON.parse(run.dataset.storyRun),stageWalk);
+if(run){
+  const notes=[...document.querySelectorAll('[data-lessons] [data-lesson]')];
+  const player=playPaths(run,JSON.parse(run.dataset.storyRun),stageWalk,index=>{
+    notes.forEach((item,i)=>{
+      item.open=false;
+      item.hidden=i!==index;
+    });
+  });
+  for(const note of notes)note.addEventListener('toggle',()=>{
+    if(note.open&&!note.hidden)player.pause();
+  });
+}
 
 const form=document.querySelector('[data-path-form]');
 if(form){

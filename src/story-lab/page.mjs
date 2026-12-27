@@ -1,11 +1,11 @@
 import {filmPlan} from './film.mjs';
 import {cutPage} from './cut-page.mjs';
-import {pathsPage} from './paths-page.mjs';
+import {morningPage,pathsPage} from './paths-page.mjs';
 import {transitionPage} from './transition-page.mjs';
 import {momentContent} from './moment-page.mjs';
 import {crewPanel} from '../manuscript/crew-page.mjs';
 import {sceneNotes,comparison} from './notes-page.mjs';
-import {hasSetGeometry} from './location.mjs';
+import {hasSetGeometry,locationName} from './location.mjs';
 import {publicScene,sceneExample,sceneFields,rubric,storyShots} from './scene.mjs';
 
 const statuses={'source-changed':'Review the source',draft:'Proposal',approved:'Author approved',revise:'Revision requested'};
@@ -112,8 +112,8 @@ function editor(view,e){
 
 function stageSummary(location){
   if(!location)return 'Original stage';
-  const {source,revision,set}=location;
-  return `${source==='tide'?'The Tide Room':'Saved layout v'+revision} · ${set.light} · control ${set.control} · A ${set.left} · B ${set.right}${set.event==='ferries'?' · Two boats':''}`;
+  const {set}=location;
+  return `${locationName(location)} · ${set.light} · control ${set.control} · A ${set.left} · B ${set.right}${set.event==='ferries'?' · Two boats':''}`;
 }
 
 function impact(view,e){
@@ -324,7 +324,7 @@ function setControls(view,e){
     const items=Array.from({length:9-first},(_,i)=>i+first);
     return `<label>${e(label)}<select name="${name}">${items.map(n=>`<option value="${n}"${n===selected?' selected':''}>Mark ${n}</option>`).join('')}</select></label>`;
   };
-  const summary=set?`<p class="sl-quote" data-staging>${location.source==='tide'?'The Tide Room':'Saved layout v'+location.revision}
+  const summary=set?`<p class="sl-quote" data-staging>${e(locationName(location))}
       · ${e(set.light)} · Control at mark ${set.control} on frame ${t.scene.handoff}.
       A goes to mark ${set.left}, B to mark ${set.right}.${set.event==='ferries'?' A brings the ferry back. B brings the school boat back.':''}</p>`:'';
   if(t.latest!==t.id||t.status==='source-changed')return summary;
@@ -382,6 +382,7 @@ function example(view,e){
     <p class="sl-prose">${e(view.sample.scene.prose)}</p>
     <h2>Try the other ending</h2>
     <p>Watch the film to see Mara’s decision. Choose <strong>Play the scene</strong> and skip to the brass clock. Walk toward it or choose an action from anywhere.</p>
+    <a href="${view.base}/morning" data-next-morning>Play the next morning · Four endings →</a>
     <p>Did the clue give you enough reason to hesitate? Keep the same scene and try moving the camera closer.</p>
     <form action="${view.base}/tide" method="post">
       <input type="hidden" name="id" value="${view.next}">
@@ -392,6 +393,7 @@ function example(view,e){
 }
 
 export function storyLabContent(view,e){
+  if(view.morning)return morningPage(view,e,stage);
   if(view.paths)return pathsPage(view,e,stage);
   if(view.transition)return transitionPage(view,e);
   if(view.cut)return cutPage(view,e);
@@ -405,7 +407,8 @@ export function storyLabContent(view,e){
     <div class="sl-between"><div><span class="sl-tag">Story lab · Private</span>
       <h1>${e(rehearsal?.scene.title||(blank?'Write a scene':sceneExample.title))}</h1></div>
       <nav><a href="${base}/moment">Rehearse your idea</a><a href="${base}/new">New scene</a>${blank||take?`<a href="${base}">Try the example</a>`:''}
-      ${!view.sample?`<a href="${base}/tide">Walk into a scene</a>`:`<a href="${base}">Try the writing desk</a>`}
+        ${!view.sample?`<a href="${base}/tide">Walk into a scene</a>`:`<a href="${base}">Try the writing desk</a>`}
+        ${!view.sample&&!take&&!blank?`<a href="${base}/morning" data-next-morning>Play four endings</a>`:''}
       ${items.length?'<a href="#scenes">Saved scenes</a>':''}</nav>
     </div>
     ${take?.passage?.changed?`<p class="sl-issue" data-changed>The chapter approval changed. ${take.passage.active?'Choose a passage from the approved version for a new take.':'Approve a chapter in Manuscript before making a new take.'} The old rehearsal is preserved.</p>`:

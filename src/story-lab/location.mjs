@@ -1,5 +1,5 @@
 import {StudioError,choice} from '../studio-fields.mjs';
-import {observatory} from '../rooms/practice.mjs';
+import {practiceSets} from '../rooms/story-sets.mjs';
 import {exportPlan} from '../rooms/transfer.mjs';
 import {compile,clear,cameraHit,walkingPath} from '../rooms/navigation.mjs';
 import {distance} from '../rooms/story-path.mjs';
@@ -21,12 +21,19 @@ export const locationSchema=`
 
 export function locationFor(db,take){
   const row=db.prepare('SELECT layout,revision,stage FROM beat_location WHERE take=?').get(take);
-  return row?{source:row.layout??'tide',revision:row.revision,set:JSON.parse(row.stage)}:null;
+  if(!row)return null;
+  const set=JSON.parse(row.stage);
+  // Earlier takes used the Tide Room as the only built-in layout.
+  return {source:row.layout??set.preset??'tide',revision:row.revision,set};
 }
 
 export function saveLocation(db,id,location){
   if(location)db.prepare('INSERT INTO beat_location (take,layout,revision,stage) VALUES (?,?,?,?)')
-    .run(id,location.source==='tide'?null:location.source,location.revision,JSON.stringify(location.set));
+    .run(id,practiceSets.has(location.source)?null:location.source,location.revision,JSON.stringify(location.set));
+}
+
+export function locationName({source,revision}){
+  return practiceSets.get(source)?.name??'Saved layout v'+revision;
 }
 
 export function hasSetGeometry(location){
@@ -39,7 +46,8 @@ export function stageChoices(db,p,selected=''){
     json_array_length(record,'$.stops') AS marks FROM place_layout
     WHERE project_id=? AND json_array_length(record,'$.stops')>=3
     ORDER BY (id=?) DESC,rowid DESC LIMIT 100`).all(p,selected);
-  return [{id:'tide',name:'The Tide Room',marks:observatory().stops.length},...rows];
+  const builtIn=Array.from(practiceSets,([id,{name,create}])=>({id,name,marks:create().stops.length}));
+  return [...builtIn,...rows];
 }
 
 function markNumber(value,count){
@@ -70,14 +78,16 @@ export function directLocation(rooms,p,input){
   if(source==='none'&&Object.keys(input).length===1)return null;
   if(event!=='none'&&(event!=='ferries'||source!=='tide'))
     throw new StudioError('The boats belong to the Tide Room. Choose that set or turn off the action.');
-  if(typeof source!=='string'||(source!=='tide'&&!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(source))||
+  const preset=practiceSets.get(source);
+  if(typeof source!=='string'||(!preset&&!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(source))||
       Object.keys(selection).some(k=>!['control','left','right'].includes(k)))
     throw new StudioError('Select a saved location and three camera marks.');
-  const {plan,revision}=source==='tide'?{plan:exportPlan(observatory()),revision:null}:rooms.forCrew(p,source);
+  const {plan,revision}=preset?{plan:exportPlan(preset.create()),revision:null}:rooms.forCrew(p,source);
   const read=k=>markNumber(selection[k],plan.stops.length);
   const set={plan,control:read('control'),left:read('left'),right:read('right'),
     light:choice(light,{afternoon:1,sunset:1,blue:1},'light'),coast:source==='tide'};
   if(event!=='none')set.event=event;
+  if(preset&&source!=='tide')set.preset=source;
   checkRoute(set);
   return {source,revision,set};
 }

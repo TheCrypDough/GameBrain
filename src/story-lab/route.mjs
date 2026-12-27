@@ -6,6 +6,7 @@ export {offlineScene,sceneModules} from './portable.mjs';
 import {filmPlan,filmCaptions} from './film.mjs';
 import {directLocation,hasSetGeometry} from './location.mjs';
 import {borrowedHour,tideMarks} from './borrowed-hour.mjs';
+import {morningPreview,keepMorning} from './next-morning.mjs';
 import {serveMoment} from './moment.mjs';
 import {serveCrew} from '../manuscript/crew-route.mjs';
 import {makeStoryMovie} from './movie.mjs';
@@ -14,7 +15,7 @@ import {servePaths} from './paths-route.mjs';
 
 const id='[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}';
 const editorExports=['godot','three','unity','unreal','blender'];
-export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|moment/crew|desk)|/(${id})(?:/(edit|review|board|export|${editorExports.join('|')}|render|progress|playable|cut|paths|transition|movie-progress|place|captions|location))?)?$`);
+export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|morning|moment|moment/crew|desk)|/(${id})(?:/(edit|review|board|export|${editorExports.join('|')}|render|progress|playable|cut|paths|transition|movie-progress|place|captions|location))?)?$`);
 
 function input({id,parent,fact,...scene}){
   for(const [key,[,rule]] of Object.entries(sceneFields))if(Array.isArray(rule)){
@@ -45,6 +46,18 @@ export async function serveStoryLab([,p,blank,id,op],tools){
     check();
     return response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
       'Content-Disposition':'attachment; filename="gamebrain-desk.html"','Content-Length':bytes.length}).end(bytes);
+  }
+  if(blank==='morning'){
+    if(request.method==='GET'){
+      response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
+      const morning=morningPreview();
+      return page(response,render({base,project,morning,ids:morning.scenes.map(()=>randomUUID())}));
+    }
+    if(request.method!=='POST')throw new StudioError('Open the story before saving a scene.',405);
+    const fields=await formData(request,128,['id','part']);
+    check();
+    const saved=keepMorning(lab,p,fields);
+    return redirect(response,base+'/'+saved.id);
   }
   if(blank==='tide'){
     if(request.method==='GET'){

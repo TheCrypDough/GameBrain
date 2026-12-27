@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {randomUUID} from 'node:crypto';
+import {keepMorning} from '../src/story-lab/next-morning.mjs';
 import {execFile} from 'node:child_process';
 import {mkdtemp,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -69,14 +71,16 @@ test('film source follows only the chosen path including its exact camera and ti
   }
 });
 
-for(const coast of [true,false])test('relocated Blender film matches every frame of '+(coast?'the ferry cut':'a custom room'),
+for(const part of ['ferry','custom','school','post'])test('relocated Blender film matches every frame of '+part,
   {skip:!blender,timeout:175000},async t=>{
+    const coast=part==='ferry';
     const scratchRoot=await folder(t),cwd=await folder(t);
     const {p,save,base,approve,store,send}=await studio(t,{layoutExporter:createLayoutExporter({scratchRoot,executable:blender})});
     const room=observatory();
     room.name='Private house';room.source='Survey receipt';room.walls[0].id='wall-private';
     const record=store.library.places.rooms.save(p,'design','',JSON.stringify(room));
-    const take=coast?save():save({...borrowedHour,line:'A → B <c> & “Café”',film:'left',reveal:20,handoff:130,reaction:71,payoff:45},
+    const take=coast?save():part!=='custom'?keepMorning(store.storyLab,p,{id:randomUUID(),part}):
+      save({...borrowedHour,line:'A → B <c> & “Café”',film:'left',reveal:20,handoff:130,reaction:71,payoff:45},
       {...tideMarks,event:'none',source:record.id,light:'blue'});
     const review=approve(take);
     const files=await unpack(await send(base+'/'+take.id+'/blender',{review}),'blender');
