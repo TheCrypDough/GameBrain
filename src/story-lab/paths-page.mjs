@@ -126,9 +126,10 @@ export function pathsPage({project,base,take,paths},e,stage){
         ${proof}${hidden('left',fields.left)}${hidden('right',fields.right)}
         <button class="quiet" name="intent" value="three" data-export-paths>Download Three.js project</button>
         ${paths.staged?`<button class="quiet" name="intent" value="godot" data-export-godot>Download Godot project</button>
-          <button class="quiet" name="intent" value="unity" data-export-unity>Download Unity project</button>`:''}
+          <button class="quiet" name="intent" value="unity" data-export-unity>Download Unity project</button>
+          <button class="quiet" name="intent" value="unreal" data-export-unreal>Download Unreal project</button>`:''}
       </form>
-      <p>${paths.staged?'Open project.godot in Godot 4.8. Three.js and Unity include Play.html to try offline.':'Try Play.html in the Three.js ZIP. For Godot and Unity, stage and approve a set in each scene.'}
+      <p>${paths.staged?'Open project.godot in Godot 4.8. Three.js, Unity and Unreal include Play.html to try offline.':'Try Play.html in the Three.js ZIP. For Godot, Unity or Unreal, stage and approve a set in each scene.'}
         Follow README.md to use each choice in your own game.</p>
     </details>`;
   }

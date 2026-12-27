@@ -1,6 +1,6 @@
 # Play and edit your scene
 
-Open **Play.html** in a browser first. Watch the film, try both actions, then try Skip. This reference includes sound. **Film.vtt** follows the chosen film ending. The editable Unreal project is silent.
+Open **Play.html** in a browser first. Watch the film, try each action, then try Skip. This reference includes optional sound. **Film.vtt** follows the complete authored film. The editable Unreal project is silent.
 
 ## First import
 
@@ -14,7 +14,14 @@ Open **Play.html** in a browser first. Watch the film, try both actions, then tr
 - **F** restarts the film. **P** plays. **K** skips the opening in Play. **Space** pauses. **N** advances a beat.
 - At the choice, use **WASD** to walk and **Q / E** to turn. Look with the up and down arrows or right drag. **R** returns to the mark. Press **Enter** nearby or click a choice. **1** and **2** work anywhere at the decision.
 - In **Content/GameBrainData/story.json** edit `rightLater`, then play again and press 2. To change the film ending, set `film` to `left` or `right`. Record new timing in Studio so every camera track keeps its frame count.
-- Select the **GameBrain playable scene** actor. In the Level Blueprint bind to **Decided**. Branch on **Interactive** before saving **Value** for another level. **Branch**, **Action**, **Later** and **Skipped** tell you what happened. The event also fires once for the film path.
-- In the Outliner move each piece in **Story set** with its matching **Story collision** actor. Original GLBs and the plan are in **Build/GameBrain/Input**. X is north, Y east and Z up in centimetres. The walk stays on one level. Harbor water is a starting surface for editing.
+- In the Outliner, each numbered room has **Set** and **Collision** folders. Move visible pieces with their matching collision actors. Original GLBs and plans are in **Build/GameBrain/Input**. X is north, Y east and Z up in centimetres. The walk stays on one level. Harbor water is a starting surface for editing.
+
+## Try another ending
+
+For connected rooms, **Content/GameBrainData/routes.json** names the destinations from room 0. **-1** ends the story. Room 1 reads **story1.json** and room 2 reads **story2.json**. Take one route, press **K** during the second opening and look for the previous payoff beside the new clue. Press **C** at the second choice or the end to decide again. **W** at the end replays your last completed play. **F** always follows the original film.
+
+Each set occupies the same coordinates. Use the Outliner eye icons to inspect one room at a time. The **GameBrain playable scene** actor stores each room’s membership and sunlight under **Rooms**. When adding an actor to a set, add it to that room’s **Members** as well. During play only the current room should be visible and block movement. Check that the previous room’s walls have disappeared. Compare the result with **Play.html**.
+
+In the Level Blueprint, bind **Decided** to react immediately. It also runs during the film and replay. **Completed** sends the ordered choices once per finished interactive play. Use that event for a game save. Each entry records the room, destination, branch, action, value, later consequence and whether the opening was skipped. Changing an unfinished route never commits it. The example itself stores the last play in memory.
 
 Select the **project** folder in GameBrain for desktop testing or packaging. The worker builds a copy, runs the assembly script for shipping and checks for the reopened map before accepting a package. Test the actual player before release. Edits stay in this project. Check the set before sharing. A layout without an address can still identify a place.

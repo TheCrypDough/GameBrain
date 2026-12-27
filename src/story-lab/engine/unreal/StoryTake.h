@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "StoryClock.h"
+#include "StorySession.h"
 
 namespace GameBrainStory
 {
@@ -33,9 +33,11 @@ struct Take
     Pose Control;
     bool Coast = false, Boats = false;
 
-    bool Load();
+    bool Load(int Slot = 0);
     const Pose& Sample(Cue Point) const;
     const Ending& Outcome(Route Side) const { return Side == Route::Left ? Left : Right; }
     const FString& Caption(const Clock& Player) const;
 };
+
+bool LoadStory(TArray<Take>& Scripts, Session& Story);
 }

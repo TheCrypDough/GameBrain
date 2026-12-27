@@ -4869,6 +4869,12 @@ Under **Edit the whole story in a game engine**, download the Unity project afte
 
 In Play Mode press **P**, decide, and try **K** in the next room. Check the earlier cost beside the reminder. Press **C** to change the first decision or finish and press **W** to watch your choices. Use **StoryPlayer.Completed** to record a complete play. Follow the [Unity guide](../src/story-lab/engine/unity/README.md) to run the included Edit Mode tests and compare collisions and framing against the browser copy. The desktop build requires a matching editor and player module.
 
+#### Open the complete story in Unreal
+
+For a fully staged story, choose **Edit the whole story in a game engine → Download Unreal project**. Open **Play.html** for the approved comparison. Follow the [Unreal import guide](../src/story-lab/engine/unreal/README.md) to build the C++ editor target, assemble **PlayableScene** and run both **GameBrain.Story** checks. In the Outliner inspect one room at a time. Each has a visible set and a collision group.
+
+Take a route, then use **K** during the second opening. Check the new clue against the first consequence, walk through the new room and press **C** at the choice to go back. Play to the end and press **W** to watch those decisions as a film. In the Level Blueprint use **Decided** for each immediate reaction and **Completed** for a save. Confirm the actors, light, collisions and packaged game in the matching editor before release.
+
 #### Test the cut with the crew
 
 After **Preview story**, pick a destination under **Does the next scene fit?** **Play cut** runs just the last line and the next opening, silently. Move the slider one frame right from the last line to see the next scene at F0. **After Skip** shows its real clue and reminder. Compare both reminders and ask what the player still knows about the choice.

@@ -84,8 +84,9 @@ def match(parts, meshes, basis):
         raise ValueError("Missing set meshes. Turn off combined static meshes and reimport in a fresh project.")
 
 
-def place(unreal, tools, actors, source, baked, folder, basis, collision):
+def place(unreal, tools, actors, source, baked, folder, basis, collision, room):
     parts = prepare(source, baked)
+    placed = []
     meshes = axes["import_assets"](unreal, tools, baked, folder, unreal.StaticMesh)
     yaw, scale = axes["actor_basis"](basis)
     for mesh, name, offset, extent in match(parts, meshes, basis):
@@ -96,7 +97,8 @@ def place(unreal, tools, actors, source, baked, folder, basis, collision):
         component.set_static_mesh(mesh)
         component.set_collision_profile_name("BlockAll" if collision else "NoCollision")
         item.set_actor_label(name)
-        item.set_folder_path("Story collision" if collision else "Story set")
+        item.set_folder_path(f"Room {room}/" + ("Collision" if collision else "Set"))
+        placed.append(item)
         center, half = item.get_actor_bounds(False)
         observed = (axes["vec"](center - half), axes["vec"](center + half))
         expected = axes["projected_bounds"](extent, target, tuple(-v / 100 for v in pivot))
@@ -105,3 +107,4 @@ def place(unreal, tools, actors, source, baked, folder, basis, collision):
             component.set_visibility(False)
             component.set_hidden_in_game(True)
             component.set_cast_shadow(False)
+    return placed

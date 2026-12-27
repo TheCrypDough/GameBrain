@@ -31,7 +31,8 @@ def inspect(path, table=None):
     return results
 
 
-for name in ("layout.glb", "collision.glb"):
+rooms = run_path(str(folder / "Content/Python/AssembleStory.py"))["story_rooms"](folder / "Content", folder / "Build/GameBrain/Input")
+for name in [stem + suffix + ".glb" for suffix, _, _ in rooms for stem in ("layout", "collision")]:
     original = folder / "Build/GameBrain/Input" / name
     baked = folder / ("import-" + name)
     table = part["prepare"](original, baked)

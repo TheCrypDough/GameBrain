@@ -5,7 +5,7 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {basename,dirname,join} from 'node:path';
 import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
-import {stagedProject,checkEditorAccess,checkApprovedContent} from './fixtures/staged-editor.mjs';
+import {stagedProject,checkEditorAccess,checkApprovedContent,linkedProject,checkLinkedAccess,checkLinkedData} from './fixtures/staged-editor.mjs';
 import {begin,tick,readScene,choose,skip} from '../src/story-lab/rehearsal.mjs';
 import {editorTarget} from '../src/engine-releases.mjs';
 import {unrealDesktopPlan,checkUnrealDesktopAssembly,unrealInvocation} from '../src/unreal-desktop.mjs';
@@ -120,9 +120,9 @@ for(const custom of [false,true]){
   });
 }
 
-test('the installed Unreal editor builds, assembles, reopens and checks the downloaded map',
+for(const linked of [false,true])test('the installed Unreal editor builds, assembles, reopens and checks the downloaded '+(linked?'story':'map'),
   {skip:!editor,timeout:1200000},async t=>{
-    const {workspace,root}=await stagedProject(t,'unreal');
+    const {workspace,root}=linked?await linkedProject(t,'unreal'):await stagedProject(t,'unreal');
     const windows=process.platform==='win32',platform=windows?'windows':'linux';
     const plan=await unrealDesktopPlan(workspace,platform,editor);
     const path=value=>value.replace('{project}',()=>workspace);
@@ -136,5 +136,61 @@ test('the installed Unreal editor builds, assembles, reopens and checks the down
     const report=join(root,'report');
     await run(editor,[join(workspace,plan.unrealDesktop.project),'-unattended','-nop4','-NullRHI','-nosound','-NoSplash',
       '-ExecCmds=Automation RunTest GameBrain.Story;Quit','-ReportExportPath='+report],options);
-    assert.ok(evaluateUnrealReport(await readFile(join(report,'index.json'),'utf8'),'GameBrain.Story').passed>=1);
+    assert.ok(evaluateUnrealReport(await readFile(join(report,'index.json'),'utf8'),'GameBrain.Story').passed>=2);
   });
+
+async function checkGame({workspace,root,files}){
+  const folder='project/Content/GameBrainData/';
+  const links=JSON.parse(files[folder+'routes.json']);
+  const slots=Array.from({length:links.rooms},(_,i)=>JSON.parse(files[folder+'story'+(i||'')+'.json']).scene);
+  const header=join(workspace,'Source/GameBrainStory');
+  const exe=join(root,process.platform==='win32'?'session.exe':'session');
+  const entry=fixture('story-session.cpp');
+  const args=/^cl(?:\.exe)?$/iu.test(basename(compiler))?
+    ['/nologo','/std:c++20','/W4','/WX','/EHsc','/I'+header,entry,'/Fe:'+exe]:
+    ['-std=c++20','-Wall','-Wextra','-Werror','-I',header,entry,'-o',exe];
+  await run(compiler,args,{cwd:root,timeout:45000,windowsHide:true});
+  const config=[links.rooms,links.left,links.right,...slots.flatMap(s=>[s.reveal,s.handoff,s.reaction,s.payoff,s.film])];
+  const {stdout}=await run(exe,config.map(String),{cwd:root,timeout:10000,windowsHide:true});
+  const expected=['film '+links[slots[0].film]];
+  for(const [i,dest] of [links.left,links.right].entries()){
+    for(const last of dest<0?[0]:[1,2])for(const mode of ['play','skip'])expected.push([mode,i+1,dest,last].join(' '));
+  }
+  assert.deepEqual(stdout.trim().split(/\r?\n/u),expected);
+  return expected.length;
+}
+
+const storyData='project/Content/GameBrainData/';
+test('the Unreal ZIP pins all the rooms and approvals in one private story',async t=>{
+  const result=await checkLinkedAccess(t,'unreal');
+  checkLinkedData(result,data,storyData);
+  const {files}=result;
+  assert.deepEqual(JSON.parse(files[storyData+'routes.json']),{format:'gamebrain.unreal.paths.v1',rooms:3,left:1,right:2});
+  assert.ok(files['project/Config/DefaultGame.ini'].includes('GameBrainData'));
+  assert.ok(files['project/Source/GameBrainStory/StoryStage.cpp'].includes('Completed.Broadcast(Choices)'));
+});
+
+for(const [kind,count] of [['single',5],['complete',9],['shared',9],['partial',7]]){
+  test('the exported C++ session plays, changes and replays each '+kind+' story',{skip:!compiler},async t=>{
+    const result=kind==='single'?await stagedProject(t,'unreal'):await linkedProject(t,'unreal',kind);
+    if(kind!=='single')checkLinkedData(result,data,storyData);
+    assert.equal(await checkGame(result),count);
+  });
+}
+
+for(const tool of ['import','Blender']){
+  test(tool+' verifies every layout and proxy for three connected Unreal rooms',{skip:!(tool==='import'?python:blender)},async t=>{
+    const {workspace,files}=await linkedProject(t,'unreal');
+    const {stdout}=tool==='import'?
+      await run(python,['-I','-B',fixture('story-import.py'),workspace],{windowsHide:true,timeout:60000}):
+      await run(blender,['--background','--factory-startup','--disable-autoexec','-t','2',
+        '--python-exit-code','12','--python',fixture('story-interchange.py'),'--',workspace],{windowsHide:true,timeout:120000});
+    for(const slot of ['','1','2']){
+      const plan=JSON.parse(files[data+'layout'+slot+'.json']);
+      for(const [prefix,total] of [['layout',plan.geometry.objects],['collision',plan.collision.objects]]){
+        const message=(tool==='import'?'':'Checked every vertex of ')+prefix+slot+'.glb '+total;
+        assert.ok(stdout.includes(message),message);
+      }
+    }
+  });
+}

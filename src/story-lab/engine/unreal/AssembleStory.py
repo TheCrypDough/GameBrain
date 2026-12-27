@@ -33,26 +33,29 @@ def material(unreal, assets, tools, name, color, rough):
     return result
 
 
-def lighting(unreal, actors, light):
+def lighting(unreal, actors):
     actors.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector())
     sky = actors.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 320))
     ambient = sky.get_component_by_class(unreal.SkyLightComponent)
     ambient.set_mobility(unreal.ComponentMobility.MOVABLE)
     ambient.set_editor_property("real_time_capture", True)
-    north, east, up = parts["world"](light["sun"])
-    pitch = -math.degrees(math.atan2(up, math.hypot(north, east)))
-    yaw = math.degrees(math.atan2(-east, -north))
-    key = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 500),
-                                        unreal.Rotator(pitch=pitch, yaw=yaw))
+    key = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 500))
     sun = key.get_component_by_class(unreal.DirectionalLightComponent)
     sun.set_mobility(unreal.ComponentMobility.MOVABLE)
     sun.set_atmosphere_sun_light(True)
-    sun.set_intensity(float(light["intensity"]))
+    return key
+
+
+def sunlight(unreal, light):
+    north, east, up = parts["world"](light["sun"])
+    pitch = -math.degrees(math.atan2(up, math.hypot(north, east)))
+    yaw = math.degrees(math.atan2(-east, -north))
     tint = [.55 + .45 * int(light["sky"][i:i + 2], 16) / 255 for i in (1, 3, 5)]
-    sun.set_light_color(unreal.LinearColor(*tint, 1))
+    return unreal.Rotator(pitch=pitch, yaw=yaw), unreal.LinearColor(*tint, 1), float(light["intensity"])
 
 
-def waterfront(unreal, actors, assets, tools):
+def waterfront(unreal, actors, assets, tools, index):
+    pieces = []
     cube = unreal.load_asset("/Engine/BasicShapes/Cube.Cube")
     if not cube:
         raise RuntimeError("The engine cube asset is missing.")
@@ -62,11 +65,35 @@ def waterfront(unreal, actors, assets, tools):
     ):
         piece = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(*location))
         piece.set_actor_label(label)
+        piece.set_folder_path(f"Room {index}/Water")
+        pieces.append(piece)
         piece.set_actor_scale3d(unreal.Vector(*scale))
         component = piece.static_mesh_component
         component.set_static_mesh(cube)
         component.set_material(0, material(unreal, assets, tools, label, color, rough))
         component.set_collision_profile_name("NoCollision")
+    return pieces
+
+
+def story_rooms(content, source):
+    # Only fixed, numbered assets. Routes never select filenames or code.
+    data = content / "GameBrainData"
+    links = json.loads((data / "routes.json").read_text(encoding="utf-8"))
+    count = links["rooms"]
+    if links.get("format") != "gamebrain.unreal.paths.v1" or type(count) is not int or count not in (1, 2, 3):
+        raise RuntimeError("Check the number of rooms in routes.json.")
+    targets = [links["left"], links["right"]]
+    if any(type(i) is not int or (i != -1 and not 0 < i < count) for i in targets):
+        raise RuntimeError("Check the destinations in routes.json.")
+    if set(targets) - {-1} != set(range(1, count)):
+        raise RuntimeError("A room is unreachable.")
+    rooms = []
+    for index in range(count):
+        suffix = str(index) if index else ""
+        layout = json.loads((source / f"layout{suffix}.json").read_text(encoding="utf-8"))
+        story = json.loads((data / f"story{suffix}.json").read_text(encoding="utf-8"))
+        rooms.append((suffix, layout, story))
+    return rooms
 
 
 def assemble(unreal):
@@ -101,8 +128,7 @@ def assemble(unreal):
 
     assets = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
     tools = unreal.AssetToolsHelpers.get_asset_tools()
-    layout = json.loads((source / "layout.json").read_text(encoding="utf-8"))
-    story = json.loads((content / "GameBrainData" / "story.json").read_text(encoding="utf-8"))
+    rooms = story_rooms(content, source)
     world = level.new_blank_map(False)
     if not world:
         raise RuntimeError("Unreal could not start the playable scene.")
@@ -116,14 +142,20 @@ def assemble(unreal):
     probe = mesh("AxisProbe.glb", "Calibration")
     basis = axes["basis_from_probe"](*axes["mesh_bounds"]([probe]))
     yaw, scale = axes["actor_basis"](basis)
-    for filename, group in (("layout.glb", "Set"), ("collision.glb", "Proxies")):
-        parts["place"](unreal, tools, actors, source / filename, scratch / filename,
-                       BASE + "/" + group, basis, group == "Proxies")
-    lighting(unreal, actors, layout["light"])
-    if story["coast"]:
-        waterfront(unreal, actors, assets, tools)
+    stage = actors.spawn_actor_from_class(stage_class, unreal.Vector())
+    stage.set_actor_label("GameBrain playable scene")
+    sun = lighting(unreal, actors)
+    for index, (suffix, layout, story) in enumerate(rooms):
+        members = []
+        for filename, group in ((f"layout{suffix}.glb", "Set"), (f"collision{suffix}.glb", "Proxies")):
+            members.extend(parts["place"](unreal, tools, actors, source / filename, scratch / filename,
+                                         f"{BASE}/Room{index}/{group}", basis, group == "Proxies", index))
+        if story["coast"]:
+            members.extend(waterfront(unreal, actors, assets, tools, index))
+        if not stage.add_story_room(index, members, *sunlight(unreal, layout["light"])):
+            raise RuntimeError(f"Could not bind room {index}.")
     ferry = school = cylinder = brass = None
-    if "boats" in story["control"]:
+    if any("boats" in story["control"] for _, _, story in rooms):
         def vessel(name):
             model = mesh(name + ".glb", "Boats/" + name)
             extent = axes["gltf_bounds"](source / (name + ".glb"))
@@ -132,10 +164,9 @@ def assemble(unreal):
         ferry, school = vessel("ferry"), vessel("school")
         cylinder = unreal.load_asset("/Engine/BasicShapes/Cylinder.Cylinder")
         brass = material(unreal, assets, tools, "Brass", (.74, .42, .12), .34)
-    actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(*parts["world"](story["control"]["camera"]["eye"])))
-    stage = actors.spawn_actor_from_class(stage_class, unreal.Vector())
-    stage.set_actor_label("GameBrain playable scene")
-    if not stage.prepare_stage(ferry, school, cylinder, brass, yaw, unreal.Vector(*scale)):
+    start = rooms[0][2]["control"]["camera"]["eye"]
+    actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(*parts["world"](start)))
+    if not stage.prepare_stage(ferry, school, cylinder, brass, yaw, unreal.Vector(*scale), sun):
         raise RuntimeError("Could not open the story or bind the moving vessels.")
     if not level.save_map(world, MAP) or not level.new_blank_map(False):
         raise RuntimeError("Could not save and verify the playable map.")

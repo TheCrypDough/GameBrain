@@ -46,8 +46,9 @@ void AGameBrainStoryHUD::DrawHUD()
             Label(TEXT("Check GameBrainData/story.json and the saved stage."), 0, H * .5f, W, 42 * Unit, Gold);
             return;
         }
-        const Clock& Player = Stage->Player;
-        const Take& Script = Stage->Script;
+        const auto& Story = Stage->Story;
+        const Clock& Player = Story.Player;
+        const Take& Script = Stage->Scripts[Story.Slot];
         const float Cell = FMath::Min(146 * Unit, (W - 2 * Edge) / 6);
         auto Toolbar = [&](int32 Column, FName Key, const FString& Name)
         {
@@ -55,6 +56,8 @@ void AGameBrainStoryHUD::DrawHUD()
         };
         Toolbar(0, TEXT("Watch"), TEXT("F   Watch"));
         Toolbar(1, TEXT("Play"), TEXT("P   Play"));
+        if (Story.CanChange()) Toolbar(3, TEXT("Change"), TEXT("C   Choose again"));
+        if (Story.CanWatch()) Toolbar(4, TEXT("Replay"), TEXT("W   My choices"));
         if (Player.Waiting()) Toolbar(2, TEXT("Mark"), TEXT("R   Reset view"));
         else if (!Player.Ended())
         {
@@ -110,6 +113,11 @@ void AGameBrainStoryHUD::DrawHUD()
         };
         Wrapped(Detail, Gold, 1);
         Wrapped(Script.Caption(Player), Ink, 1.23f);
+        if (Story.Slot != 0 && Player.Result() == Route::None)
+        {
+            const auto& First = Stage->Scripts[0].Outcome(Story.Current.Steps[0].Branch);
+            Wrapped(Player.WasSkipped() ? First.Later : First.Action + TEXT("   /   ") + First.Value, Mint, .97f);
+        }
         return;
     }
 }

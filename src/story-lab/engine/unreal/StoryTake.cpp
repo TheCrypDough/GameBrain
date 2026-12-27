@@ -89,9 +89,38 @@ bool ReadTrack(const Object& Source, const TCHAR* Key, bool WithBoats, TArray<Po
 }
 }
 
-bool Take::Load()
+bool LoadStory(TArray<Take>& Scripts, Session& Story)
 {
-    const auto File = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GameBrainData"), TEXT("story.json"));
+    const auto File = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GameBrainData"), TEXT("routes.json"));
+    Object Root;
+    FString Json, Format;
+    double Left, Right;
+    Destinations Map;
+    if (!FFileHelper::LoadFileToString(Json, *File) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root)
+        || !Words(Root, TEXT("format"), Format) || Format != TEXT("gamebrain.unreal.paths.v1")
+        || !Frames(Root, TEXT("rooms"), Map.Rooms)
+        || !Number(Root, TEXT("left"), Left) || Left != int(Left)
+        || !Number(Root, TEXT("right"), Right) || Right != int(Right)) return false;
+    Map.Left = int(Left);
+    Map.Right = int(Right);
+    if (!Map.Valid()) return false;
+    Scripts.Reset();
+    Scripts.SetNum(Map.Rooms);
+    Story = Session{};
+    Story.Links = Map;
+    for (int Slot = 0; Slot < Map.Rooms; ++Slot)
+    {
+        if (!Scripts[Slot].Load(Slot)) return false;
+        Story.Cuts[Slot] = Scripts[Slot].Cut;
+    }
+    return true;
+}
+
+bool Take::Load(int Slot)
+{
+    if (Slot < 0 || Slot > 2) return false;
+    const FString Name = Slot == 0 ? TEXT("story.json") : FString::Printf(TEXT("story%d.json"), Slot);
+    const auto File = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("GameBrainData"), Name);
     FString Json, Format, Film;
     Object Root;
     int Rate;
