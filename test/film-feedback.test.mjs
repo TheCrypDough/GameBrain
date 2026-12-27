@@ -38,13 +38,13 @@ test('a first choice invitation belongs to one host, closes with its assets and 
     const active = links.current(session, subject);
     assert.throws(() => links.inviteChoice(session, 'project', 'revision', {}, paths), /current link/);
     const input = { action: 'start', token: active.invite };
-    assert.throws(() => links.respond('https://another.example', input, false, true), /closed/);
-    assert.throws(() => links.respond(origin, input, true), /closed/);
+    assert.throws(() => links.respond('https://another.example', input, 'choice'), /closed/);
+    assert.throws(() => links.respond(origin, input, 'screening'), /closed/);
     assert.throws(() => links.respond(origin, input), /closed/);
-    const start = links.respond(origin, input, false, true);
+    const start = links.respond(origin, input, 'choice');
     assert.equal(screenings.get(start.src.split('/')[2]).until, now + 15 * 60_000);
     assert.deepEqual(start.paths, [{ key, from: 'Train', action: 'Stay', to: 'Silence', trigger: 'wait' }]);
-    const respond = action => links.respond(origin, { token: start.token, action }, false, true);
+    const respond = action => links.respond(origin, { token: start.token, action }, 'choice');
     assert.deepEqual(respond('active'), { active: true });
     if (end === 'expire') now += 15 * 60_000;
     else if (end === 'revoke') links.cancel(session, subject, active.id);
@@ -174,16 +174,16 @@ test('teaser reactions expire with their original host and never become film not
     links.inviteTeaser(session, 'private', 'revision', render);
     const item = links.current(session, teaserSubject(render.id));
     const start = { action: 'start', token: item.invite };
-    assert.throws(() => links.respond('https://elsewhere.example', start, true), /closed/);
+    assert.throws(() => links.respond('https://elsewhere.example', start, 'screening'), /closed/);
     assert.throws(() => links.respond(session.origin, start), /closed/);
-    const clip = links.respond(session.origin, start, true);
+    const clip = links.respond(session.origin, start, 'screening');
     const nonce = clip.src.split('/').at(-1);
     assert.equal(clip.durationMs, 1250);
     assert.equal(links.film(session.origin, nonce).media, render.preview);
     if (reason === 'expired') now += 15 * 60_000;
     else hosts = [];
     assert.throws(() => links.film(session.origin, nonce), /ended/);
-    assert.throws(() => links.respond(session.origin, { action: 'send', token: clip.token }, true), /closed/);
+    assert.throws(() => links.respond(session.origin, { action: 'send', token: clip.token }, 'screening'), /closed/);
   }
 });
 
@@ -276,12 +276,12 @@ test('an invitation reveals only one message, then a film for the remaining priv
     links.inviteReader(owner, 'project', 'cut', reader, { film }, () => {});
     const { id, invite } = links.current(owner, subject);
     const claim = { action: 'start', token: invite };
-    assert.throws(() => links.respond(owner.origin, claim, true), /closed/u);
-    assert.throws(() => links.respond('https://other.example', claim, false, false, responses), /closed/u);
-    const message = links.respond(owner.origin, claim, false, false, responses);
+    assert.throws(() => links.respond(owner.origin, claim, 'screening'), /closed/u);
+    assert.throws(() => links.respond('https://other.example', claim, 'invitation', responses), /closed/u);
+    const message = links.respond(owner.origin, claim, 'invitation', responses);
     assert.equal(message.copy, reader.words.copy);
     assert.equal(message.src, undefined);
-    const next = action => links.respond(owner.origin, { action, token: message.token }, false, false, responses);
+    const next = action => links.respond(owner.origin, { action, token: message.token }, 'invitation', responses);
     const media = next('reveal');
     assert.deepEqual(next('reveal'), media);
     assert.deepEqual(media.track, { language: 'en', burned: false });
@@ -338,16 +338,16 @@ test('first screening binds a measured import to one invitation, origin and revi
     const { invite, id } = links.current(owner, subject);
     const start = { action: 'start', token: invite };
     assert.throws(() => links.respond(owner.origin, start), /closed/u);
-    assert.throws(() => links.respond('https://other.example', start, true), /closed/u);
-    const data = links.respond(owner.origin, start, true);
+    assert.throws(() => links.respond('https://other.example', start, 'screening'), /closed/u);
+    const data = links.respond(owner.origin, start, 'screening');
     assert.deepEqual(Object.keys(data).sort(), ['durationMs', 'src', 'token']);
-    assert.throws(() => links.respond(owner.origin, start, true), /closed/u);
+    assert.throws(() => links.respond(owner.origin, start, 'screening'), /closed/u);
     const nonce = data.src.split('/').at(-1);
     assert.throws(() => links.film('https://other.example', nonce), /ended/u);
     assert.throws(() => links.film(owner.origin, data.token), /ended/u);
     const video = () => links.film(owner.origin, nonce);
     assert.equal(video().media.id, media.id);
-    return { id, video, answer: fields => links.respond(owner.origin, { action: 'send', token: data.token, ...fields }, true) };
+    return { id, video, answer: fields => links.respond(owner.origin, { action: 'send', token: data.token, ...fields }, 'screening') };
   }
   const expired = claim();
   now += 15 * 60_000;

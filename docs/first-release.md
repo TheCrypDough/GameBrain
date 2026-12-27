@@ -4883,6 +4883,16 @@ To include it, check the box and choose **Save Read, watch and play**. This make
 
 Download the HTML file from the saved player for an offline reading. It contains the words you confirmed, the approved scenes, their choices and any included sets. No other chapter material, drafts or direction notes are included. Changing the source or an approval means reviewing the new selection. Earlier revisions and any copies a reader kept still contain the original selection. Publishing or inviting someone is separate.
 
+#### Invite a first reader
+
+Open the saved **Read, watch and play** edition. Select **First reader** and check the entire story before choosing **Create single-use link**. Give the link privately to one reader. On a local host, use a separate browser profile on that computer. A remote guest needs a device that can reach your private HTTPS Studio address.
+
+The first person to open the story gets up to 15 minutes from link creation. They can read the selection, watch, skip or play any ending without a Studio account. They may keep a copy. End the reading or sign out to close access. A new take, a changed approval or withdrawal of the passage stops new access to that edition through this invitation. None of these actions can recall words already seen or saved.
+
+The reader can leave without sharing, or pick a moment, a reaction and their own words. The project’s private responses keep the note with the exact edition. Replay it before opening the original scene. Try the same choice after skipping the opening. What did the reader need when control passed to them? The note itself never starts an agent or changes the story.
+
+Schema 167 stores submitted responses. Back up the database and managed browser builds together. Active invitations stay on the running host. The [first reader checks](../test/first-reader.test.mjs) cover two simultaneous guests, expiration, changed approvals, the phone experience and reopening a relocated backup.
+
 #### Edit one ending in Blender
 
 After previewing the connected scenes, finish a playthrough and choose **Use my choices** or pick the actions under **Make a film of one ending**. With Blender configured on the Studio host, choose **Download Blender film**. Each scene you visit needs an approved 3D set. An unvisited scene can still use cards. You can also download the edit from a saved route film while its approvals are current.

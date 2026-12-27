@@ -2,6 +2,7 @@ import { outcomeLabel } from './film-outcomes.mjs';
 import { reactions } from './first-play.mjs';
 import { invitationMedia, invitationSides } from './invitation-responses.mjs';
 import { guestKinds } from './guest-review.mjs';
+import { moments, reactions as readingReactions, tips } from './story-lab/first-reader.mjs';
 import { momentPath } from './scene-teaser.mjs';
 import { findSpecialist } from './specialist-roster.mjs';
 import { e, formatPostTime, projectPath } from './studio-pages.mjs';
@@ -29,6 +30,11 @@ function nextStep(store, projectId, row) {
       tip: note.muted ? 'Keep sound off. What can the viewer learn from the picture alone?' :
         'Replay the mark. Ask the Editor and Sound Effects Designer which single change would make your intent clearer.',
       action: 'Replay at ' + seconds(note.ms), href: revision + '/first-screening?response=' + id };
+  }
+  if (source === 'reading') {
+    const note = store.firstReaders.read(projectId, version, id);
+    return { note, evidence: moments[note.moment] + ' · ' + readingReactions[note.reaction],
+      tip: tips[note.moment], action: 'Review this reading', href: revision + '/first-reader?response=' + id + '#responses' };
   }
   if (source === 'choice') {
     const note = store.choiceResponses.read(projectId, version, id);

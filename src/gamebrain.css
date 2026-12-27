@@ -1866,6 +1866,19 @@ textarea { resize: vertical; }
 .first-sheet .action { width: 100%; }
 .first-sheet input, .first-invite input, .first-move input { width: 19px; height: 19px; min-height: 0; margin: 0; flex: none; accent-color: var(--accent); }
 .first-sheet textarea { font-size: 1rem; }
+[data-guest="reader"] .first-sheet[data-reflect] { padding-top: 16px; }
+[data-guest="reader"] [data-reflect] h1 { max-width: none; font-size: clamp(1.4rem, 5vw, 2.25rem); }
+[data-guest="reader"] [data-reflect] p { margin-block: 10px; }
+[data-guest="reader"] [data-reflect] fieldset { min-width: 0; margin-block: 14px; }
+[data-guest="reader"] .reading-options { display: grid; gap: 6px; margin-top: 6px; }
+[data-guest="reader"] .reading-moments { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-guest="reader"] .reading-options label { padding: 6px 9px; gap: 8px; margin: 0; line-height: 1.25; }
+@media (min-width: 495px) {
+  [data-guest="reader"] .reading-reactions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 359px) {
+  [data-guest="reader"] .reading-options label { padding-inline: 6px; gap: 6px; font-size: .875rem; }
+}
 .first-invite { margin: 18px 0; }
 .first-response { padding: 8px 0 16px; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
 .first-response a:not(.action), .first-desk a:not(.action) { color: var(--accent); }

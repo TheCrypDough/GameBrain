@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { editionSubject } from './story-lab/first-reader.mjs';
 import { audienceSubject } from './invitation-responses.mjs';
 import { bindRetest, guestInstructions, reportQuestion } from './impression-retests.mjs';
 import { screeningTime, teaserQuestion, teaserSubject } from './teaser-responses.mjs';
@@ -87,11 +88,27 @@ const key = () => randomBytes(24).toString('base64url');
 export const retestSubject = (id, side) => 'retest:' + id + ':' + side;
 export const choiceSubject = revisionId => 'choice:' + revisionId;
 export const returnSubject = reportId => 'return:' + reportId;
-export function createFirstPlays({ sessions, clock, comparisons, firstScreenings, choiceResponses, teaserResponses, returnFeedback, screenings, reserveScreening }) {
+export function guestChannel(item) {
+  if (item.reader) return 'invitation';
+  if (item.edition) return 'reader';
+  if (item.choice) return 'choice';
+  return item.film ? 'screening' : 'play';
+}
+export function createFirstPlays({ sessions, clock, comparisons, firstScreenings, choiceResponses, firstReaders, teaserResponses, returnFeedback, screenings, reserveScreening }) {
   const invites = new Map();
   function end(item) {
     if (item.screen) screenings.delete(item.screen);
     invites.delete(item.id);
+  }
+  function guard(item, check) {
+    item.check = () => {
+      try { check(); }
+      catch (error) {
+        if (!(error instanceof StudioError)) throw error;
+        end(item);
+        throw new StudioError('This invitation has ended.', 410);
+      }
+    };
   }
   function prune() {
     const now = clock();
@@ -150,14 +167,12 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
     inviteReader(session, projectId, revisionId, reader, preview, check) {
       const subject = audienceSubject(reader.assetId, reader.slot);
       const item = open(session, projectId, subject, { revisionId, reader, ...preview });
-      item.check = () => {
-        try { check(); }
-        catch (error) {
-          if (!(error instanceof StudioError)) throw error;
-          end(item);
-          throw new StudioError('This invitation has ended.', 410);
-        }
-      };
+      guard(item, check);
+    },
+    inviteEdition(session, projectId, revisionId, edition) {
+      edition.check();
+      const item = open(session, projectId, editionSubject(revisionId), { revisionId, edition, build: edition.build });
+      guard(item, edition.check);
     },
     inviteTeaser(session, projectId, revisionId, render) {
       open(session, projectId, teaserSubject(render.id), { revisionId, teaserId: render.id,
@@ -175,13 +190,13 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
       if (!item || item.id !== id) throw new StudioError('This invitation has ended.', 409);
       end(item);
     },
-    respond(origin, input, film = false, interactive = false, responses) {
+    respond(origin, input, channel = 'play', responses) {
       prune();
       const { action, token } = input;
       const item = token && [...invites.values()].find(entry =>
-        entry.origin === origin && (responses ? Boolean(entry.reader) :
-          !entry.reader && Boolean(entry.film) === film && Boolean(entry.choice) === interactive) &&
+        entry.origin === origin && guestChannel(entry) === channel &&
         (action === 'start' ? entry.invite : entry.reply) === token);
+      let film = channel === 'screening';
       if (!item) throw new StudioError(film ? 'This screening is closed or already in use.' : 'This playtest is closed or already in use.', 410);
       if (action !== 'leave') item.check?.();
       // Show just one message first. The expectation stays on the guest's
@@ -231,6 +246,7 @@ export function createFirstPlays({ sessions, clock, comparisons, firstScreenings
         if (!item.revealed) throw new StudioError('Read the invitation first.', 409);
         responses.save(item.projectId, item.reader, input);
       } else if (action === 'send' && item.reportId) returnFeedback.save(item.projectId, item.reportId, item.revisionId, input);
+      else if (action === 'send' && item.edition) firstReaders.save(item.projectId, item.revisionId, item.edition, input);
       else if (action === 'send' && item.choice) choiceResponses.save(item.projectId, item.revisionId, item.choice, input);
       else if (action === 'send' && item.teaserId) teaserResponses.save(item.projectId, item.revisionId, item.teaserId, item.film, input);
       else if (action === 'send' && film) firstScreenings.save(item.projectId, item.revisionId, item.film, input, item.trial);
