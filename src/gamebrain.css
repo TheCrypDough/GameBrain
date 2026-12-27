@@ -1436,6 +1436,12 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .film-practice { min-width: 0; overflow-wrap: anywhere; }
 .film-practice .row { font-size: .9rem; color: #addcc7; margin: 0; gap: 6px 12px; }
 .film-practice h2 { font-size: 1.22rem; margin-block: 8px 14px; }
+.ending-movie { max-width: 64ch; margin: 10px 0 22px; }
+.ending-movie summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--accent); }
+.ending-movie p { margin-block: 10px; }
+.ending-movie label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.ending-movie input { width: 6rem; }
+.ending-movie .row { gap: 10px; margin-block: 14px; }
 [data-ending-invite] { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
 [data-ending-invite] small { color: var(--muted); }
 .saved-movie { margin-bottom: 16px; }

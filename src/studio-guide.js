@@ -100,6 +100,11 @@
   else if (find('[data-director-home]')) add('Bring a sequence into Studio', [
     ['Try the lift', 'The same wide shot appears twice. Watch for the moment the doors move on the return.', '[data-dr-example]'],
     ['Keep the footage separate', 'Use a sequence of approved text cues. Bring footage into your own storyboard later.', '[name=sequence]']]);
+  else if (find('[data-ending-movie]') && !find('[data-ending-invite]')) add('Make one movie', [
+    ['Watch the path', 'Check the opening and the ending. Choosing an action and doing nothing can lead to the same clip.', '.outcome-review'],
+    ['Choose the pause', 'Try 0 frames for an immediate cut. Try 24 to leave a second for the audience to anticipate the consequence.', '[data-ending-movie] summary'],
+    ['Review the result', 'The MP4 plays without buttons. The ZIP adds optional story text. Check spoken lines and sound cues separately before sharing.', '[data-ending-movie]']
+  ]);
   else if (find('[data-ending-invite]')) add('Try a different ending', [
     ['Revisit the moment', 'Check which choice played. If the film chose for you, wait for the timer when testing the change.', '.outcome-review'],
     ['Direct this path', 'A new tab keeps your direction beside the three shots. The film crew sees only what you put in its brief and confirm.', '[data-ending-invite] a'],

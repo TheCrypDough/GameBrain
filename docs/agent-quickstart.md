@@ -43,6 +43,8 @@ With a text model configured, open [Ask the scene crew](first-release.md#ask-the
 
 Need a writing desk away from the host? **Get blank offline desk** downloads a self-contained HTML file. Open it in a browser. Use **Save draft file** and bring the JSON back through **Open draft** in Studio. Drafts contain your writing and any character notes in plain text. Keep them private.
 
+**Make one ending a film.** In a Story lab movie, follow **Note this path** after watching your ending, or select it in **Review outcomes**. Expand **Save ending A as a movie** or **Save ending B as a movie**. With local FFmpeg, download a clean MP4 or a ZIP with the movie and a WebVTT track of on-screen lines and clues. Set the final pause in frames. A button starts with a straight cut and the timer starts with its original hold. Each 24 frames adds one second of still picture and silence. The first clip sets the screen shape. A differently shaped ending gets black bars to keep the whole picture. Neither download includes the other ending or publishes the film.
+
 ## Run the tour yourself
 
 Use a fresh folder, Git, Node.js 24 or later and npm. If you already have a checkout with your work in it, leave it intact.
