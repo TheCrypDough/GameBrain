@@ -1,5 +1,5 @@
 import {mkdir,mkdtemp,readFile,rm} from 'node:fs/promises';
-import {statSync} from 'node:fs';
+import {accessSync,constants,statSync} from 'node:fs';
 import {isAbsolute,join} from 'node:path';
 import {StudioError} from '../studio-fields.mjs';
 import {filmScore,filmStamp} from '../story-lab/film.mjs';
@@ -75,8 +75,7 @@ async function pageFor(browser,plan,modules){
 
 // Prefer the configured browser. The isolated tour can use an ordinary
 // system installation without inheriting a personal profile or executable.
-export function filmBrowser(){
-  const selected=process.env.GAMEBRAIN_BROWSER_EXECUTABLE;
+export function filmBrowser(selected=process.env.GAMEBRAIN_BROWSER_EXECUTABLE){
   const standard=process.platform==='win32'?[
     'C:/Program Files/Google/Chrome/Application/chrome.exe',
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
@@ -84,7 +83,13 @@ export function filmBrowser(){
     ['/usr/bin/chromium','/usr/bin/google-chrome-stable','/usr/bin/google-chrome'];
   try{
     import.meta.resolve('playwright-core');
-    return (selected?[selected]:standard).find(path=>isAbsolute(path)&&statSync(path,{throwIfNoEntry:false})?.isFile());
+    return (selected?[selected]:standard).find(path=>{
+      if(!isAbsolute(path))return false;
+      try{
+        accessSync(path,constants.X_OK);
+        return statSync(path).isFile();
+      }catch{return false}
+    });
   }catch{return undefined}
 }
 

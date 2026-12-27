@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { createStudioServer } from '../src/studio-server.mjs';
+import { filmBrowser } from '../src/film-print/printer.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -477,6 +478,15 @@ test('the tour accepts only explicit media and layout export options',async()=>{
   const local=join(tmpdir(),'Editor 5.3','blender');
   assert.deepEqual(tourOptions([]),{media:false,blender:undefined});
   assert.deepEqual(tourOptions(['--media']),{media:true,blender:undefined});
+  const chromium=join(tmpdir(),'Local Chrome','chrome');
+  for(const flags of [['--render-browser='+chromium,'--media'],['--media','--render-browser='+chromium]])
+    assert.deepEqual(tourOptions(flags),{media:true,blender:undefined,browser:chromium});
+  for(const flags of [['--render-browser='+chromium],['--media','--render-browser='],['--media','--render-browser=./chrome'],
+    ['--media','--render-browser='+chromium+'\r--flag'],['--media','--render-browser='+chromium,'--render-browser='+chromium]])
+    assert.throws(()=>tourOptions(flags),/npm run tour/);
+  assert.equal(filmBrowser(chromium),undefined);
+  assert.equal(filmBrowser(tmpdir()),undefined);
+  if(chrome)assert.equal(filmBrowser(chrome),chrome);
   assert.deepEqual(tourOptions(['--blender']),{media:false,blender:'blender'});
   for(const flags of [['--media','--blender='+local],['--blender='+local,'--media']])
     assert.deepEqual(tourOptions(flags),{media:true,blender:local});

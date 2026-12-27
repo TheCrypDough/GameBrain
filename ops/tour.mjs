@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { checkBlender,tourOptions } from './tour-tools.mjs';
 
-const {media,blender,open}=tourOptions(process.argv.slice(2));
+const {media,blender,browser,open}=tourOptions(process.argv.slice(2));
 const root=await realpath(fileURLToPath(new URL('..',import.meta.url)));
 const directory=join(root,'.gamebrain-tour');
 await mkdir(directory,{recursive:true,mode:0o700});
@@ -36,4 +36,4 @@ else if(blender)console.log('Blender could not start. Use the playable page, sce
 console.log('GameBrain tour · separate projects in .gamebrain-tour · no automatic missions');
 console.log((open?'Opening Studio.':'Open the local address and choose Studio.')+' Enter the key in your browser only. Press Ctrl+C here to stop.');
 const {startStudio}=await import('../src/studio-server.mjs');
-await startStudio({tour:true,tourBlender:editor?.executable,open});
+await startStudio({tour:true,tourBlender:editor?.executable,tourRenderBrowser:browser,open});

@@ -9350,7 +9350,7 @@ function openingClip(fields) {
   return choice(fields.storyClip ?? 'opening', { opening: true, full: true }, 'recording length') === 'opening';
 }
 
-export async function startStudio({ tour = false, tourBlender, open = false, openPage = openLocalStudio, subscriptionArgs } = {}) {
+export async function startStudio({ tour = false, tourBlender, tourRenderBrowser, open = false, openPage = openLocalStudio, subscriptionArgs } = {}) {
   const subscriptions = subscriptionRegistry(tour ? [] : subscriptionArgs ? launchClients(subscriptionArgs) : undefined);
   const { GAMEBRAIN_OMARCHY_MODEL: omarchyModel, GAMEBRAIN_OLLAMA_MODEL: ollamaModel, GAMEBRAIN_LM_STUDIO_MODEL: lmStudioModel,
     GAMEBRAIN_LOCAL_TEXT_TRANSPORT: localTransport = 'direct', GAMEBRAIN_MISSION_DISPATCH: dispatch } = process.env;
@@ -9534,7 +9534,11 @@ export async function startStudio({ tour = false, tourBlender, open = false, ope
     voice, sound, music, tripo, higgsfield, sorceress, googleImage, genieWorld, sourceReview, browserBuild, browserQa, portableEngine, networkBuild, modelTrial });
   const worker = createMissionWorker({ missions: store.missions, runner,
     reviewNewRevision: createAutomaticRevisionReview({ store, runner, reviewMedia, webBuilds, androidApks, androidBundles }) });
-  const filmPrinter=createFilmPrinter({enabled:!!ffmpeg,browser:ffmpeg&&filmBrowser(),scratchRoot:join(directory,'render-work')});
+  // An explicit renderer in the tour is for film jobs only. Keep provider
+  // and playtest configuration separate, including on a shared machine.
+  const browser=ffmpeg&&filmBrowser(tour?(tourRenderBrowser??null):undefined);
+  if(tour&&ffmpeg&&!browser)console.log('No film browser found. For movie files, install the optional Playwright dependency and use --media --render-browser=<absolute path to Chromium>. The tour can still play and rehearse.');
+  const filmPrinter=createFilmPrinter({enabled:!!ffmpeg,browser,scratchRoot:join(directory,'render-work')});
   const server = createStudioServer({ store, accessKey, runner, reviewMedia, webBuilds, libraryFiles, tour, photoWorker:createPhotoWorker(),
     reconstructionWorker:createReconstructionWorker(),
     trailerPrinter: ffmpeg && createTrailerPrinter({ libraryFiles, scratchRoot: join(directory, 'render-work') }),
