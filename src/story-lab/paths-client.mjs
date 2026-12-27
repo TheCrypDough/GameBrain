@@ -10,8 +10,14 @@ const route=document.querySelector('[data-route-film]');
 let completed;
 if(route){
   const menu=route.elements.subject,use=route.querySelector('[data-use-route]');
+  const blender=route.querySelector('[data-route-blender]');
   function update(){
     const {name,frames}=menu.selectedOptions[0].dataset;
+    if(blender){
+      blender.disabled=menu.selectedOptions[0].dataset.staged!=='true';
+      route.querySelector('[data-route-set-tip]').textContent=blender.disabled?
+        'Stage and approve every set on this route for Blender.':'Blender includes the chosen 3D sets and captions. Check them before sharing.';
+    }
     route.querySelector('progress').max=Number(frames);
     route.querySelector('output').textContent=name+' · '+frames+' frames at 24 fps';
   }

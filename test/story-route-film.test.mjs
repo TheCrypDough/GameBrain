@@ -78,6 +78,24 @@ test('a route keeps only the chosen lines, both local clocks and the original ca
   assert.equal(lab.open(p,left.id).scene.film,'left');
 });
 
+test('the review offers only the current staged edit and starts no render',async t=>{
+  const host=await studio(t,{layoutExporter:{canBlend:true}});
+  const {p,lab,store:{routeFilms:films},base,send}=host;
+  const {first,fields,left}=nextMorning(host);
+  const subject=fields.review+'.left.'+fields.left+'.right';
+  const {plan}=films.prepare(p,first.id,subject);
+  const {versionId}=films.save(p,first.id,subject,snapshot(),report(plan));
+  const page=async()=>await (await send(base+'/'+first.id+'/path-film?version='+versionId)).text();
+  const html=await page();
+  assert.match(html,/data-route-blender/u);
+  assert.ok(html.includes('name="subject" value="'+subject+'"'));
+  lab.review(p,left.id,approval(fields.left.split('.')[1]));
+  const stale=await page();
+  assert.doesNotMatch(stale,/data-route-blender/u);
+  assert.match(stale,/earlier takes/u);
+  assert.equal(films.list(p,first.id).length,1);
+});
+
 test('the saved film belongs to the selected approvals and an independent board keeps later edits',async t=>{
   const host=await studio(t);
   const {p,other,lab,store:{routeFilms:films,storyboards:boards,library}}=host;

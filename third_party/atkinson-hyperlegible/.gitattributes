@@ -1,0 +1,3 @@
+*.ttf binary
+# Keep the original license byte for byte, including the space on line 20.
+OFL.txt -text whitespace=-blank-at-eol

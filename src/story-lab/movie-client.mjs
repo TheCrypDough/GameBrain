@@ -7,17 +7,20 @@ export function movieControls(lab){
 function connect(lab,form){
   const route=form.hasAttribute('data-route-film');
   const linked=form.hasAttribute('data-linked-movie');
-  const inputs=route||linked?[...lab.querySelectorAll('[data-route-film] select, [data-use-route], [data-path-form] select, [data-path-preview], [data-reuse-paths], [data-path-build], [data-make-movie], [data-linked-make]')]:[];
+  const inputs=route||linked?[...lab.querySelectorAll('[data-route-film] select, [data-use-route], [data-route-blender], [data-path-form] select, [data-path-preview], [data-reuse-paths], [data-path-build], [data-make-movie], [data-linked-make]')]:[];
   const start=form.querySelector('[data-make-movie], [data-linked-make]'),stop=form.querySelector('[data-stop-movie], [data-stop-linked]');
+  if(!start)return;
   const bar=form.querySelector('progress'),message=form.querySelector('[role=status]');
   const progress=new URL(route||linked?'?progress=1':'./movie-progress',form.action);
   let active;
   window.addEventListener('pagehide',()=>active?.abort());
   stop.onclick=()=>active?.abort();
   form.addEventListener('submit',async event=>{
+    if(route&&event.submitter?.value==='blender')return;
     event.preventDefault();
     if(active||start.disabled||form.closest('[hidden]'))return;
     const body=new URLSearchParams(new FormData(form));
+    if(route)body.set('intent','render');
     const locked=inputs.filter(element=>!element.disabled);
     for(const element of locked)element.disabled=true;
     const controller=new AbortController(),signal=controller.signal;

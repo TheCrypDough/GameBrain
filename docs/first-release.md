@@ -4875,6 +4875,14 @@ For a fully staged story, choose **Edit the whole story in a game engine → Dow
 
 Take a route, then use **K** during the second opening. Check the new clue against the first consequence, walk through the new room and press **C** at the choice to go back. Play to the end and press **W** to watch those decisions as a film. In the Level Blueprint use **Decided** for each immediate reaction and **Completed** for a save. Confirm the actors, light, collisions and packaged game in the matching editor before release.
 
+#### Edit one ending in Blender
+
+After previewing the connected scenes, finish a playthrough and choose **Use my choices** or pick the actions under **Make a film of one ending**. With Blender configured on the Studio host, choose **Download Blender film**. Each scene you visit needs an approved 3D set. An unvisited scene can still use cards. You can also download the edit from a saved route film while its approvals are current.
+
+Unzip and open **Film.blend**. In **Film**, press **Home** over the timeline to see the whole edit. Play across the cut. Does the second scene show what the first decision changed? Channel 1 holds the sets and channel 2 holds the editable captions. Mute channel 2 to judge the picture alone. Frame 1 here is Studio frame 0.
+
+Open a numbered set in the scene selector and use **Animation** to adjust its camera, timing or lighting. Each set starts on its own frame 1. Return to **Film** and press **F12** to check the finished frame. Changes stay in this copy. The project is silent and includes the original **Film.vtt** plus the font license. Recheck the captions if you change the timing. The other endings and your private writing stay in Studio.
+
 #### Test the cut with the crew
 
 After **Preview story**, pick a destination under **Does the next scene fit?** **Play cut** runs just the last line and the next opening, silently. Move the slider one frame right from the last line to see the next scene at F0. **After Skip** shows its real clue and reminder. Compare both reminders and ask what the player still knows about the choice.

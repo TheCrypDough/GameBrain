@@ -177,7 +177,8 @@ def add_cut(scene, cut, time, group, move, xyz):
     scene.render.filepath = "//Film renders/Frame-"
     for start, name in zip(cut["starts"], ("Opening", "Clue", "Reaction", "Payoff"), strict=True):
         scene.timeline_markers.new(name, frame=start + 1)
-    bpy.data.texts.new("Film.vtt").write(Path("Film.vtt").read_text(encoding="utf8"))
+    if "Film.vtt" not in bpy.data.texts:
+        bpy.data.texts.new("Film.vtt").write(Path("Film.vtt").read_text(encoding="utf8"))
     if cut["coast"]:
         layer = group(scene, "Coast")
         horizon(scene, time)

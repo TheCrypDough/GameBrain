@@ -40,12 +40,17 @@ export async function servePaths(p,id,tools,op){
     const {first,choices,builds,continuations}=paths.options(p,id);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
     const films=store.routeFilms.list(p,id);
-    const filmChoices=draft?filmOptions(draft.data,fields):[];
+    const built=scene=>!!scene.set&&hasSetGeometry({set:scene.set});
+    const filmChoices=draft?filmOptions(draft.data,fields).map(option=>{
+      const next=draft.data.next[option.route.split('-')[0]];
+      return {...option,staged:built(draft.data.scenes[0])&&(next===null||built(draft.data.scenes[next]))};
+    }):[];
     const canPrint=!!(tools.filmPrinter?.ready&&tools.libraryFiles);
     const movie=draft?.data.scenes.length>1?{...movieSize(draft.data),available:!!(webBuilds&&tools.filmPrinter?.ready)}:null;
-    const staged=draft?.data.scenes.every(scene=>scene.set&&hasSetGeometry({set:scene.set}));
+    const staged=draft?.data.scenes.every(built);
+    const canBlend=!!tools.cutExporter.canBlend&&filmChoices.some(option=>option.staged);
     return page(response,render({project,base,take:first,paths:{choices,builds,continuations,draft,fields,available:!!webBuilds,
-      films,filmChoices,canPrint,movie,staged}}));
+      films,filmChoices,canPrint,movie,staged,canBlend}}));
   };
   if(request.method==='GET')return show();
   if(request.method!=='POST')throw new StudioError('Open the story before building.',405);

@@ -8,27 +8,29 @@ export function routeFilmLinks(base,id,films,e){
   </details>`;
 }
 
-export function routeFilmForm(base,id,{filmChoices,canPrint},e){
-  if(!canPrint)return `<p>Enable the local movie renderer and Library to save a single ending as an MP4.</p>`;
+export function routeFilmForm(base,id,{filmChoices,canPrint,canBlend},e){
+  if(!canPrint&&!canBlend)return `<p>Enable the local movie renderer and Library to save a single ending as an MP4.</p>`;
   const selected=filmChoices.find(r=>r.original);
   return `<form class="sp-route" method="post" action="${base}/${id}/path-film" data-route-film>
-    <input type="hidden" name="intent" value="render">
     <div>
       <label for="route-ending">Make a film of one ending</label>
       <select name="subject" id="route-ending" aria-describedby="route-selection">
-        ${filmChoices.map(row=>`<option value="${row.subject}" data-route="${row.route}" data-frames="${row.frames}"
+        ${filmChoices.map(row=>`<option value="${row.subject}" data-route="${row.route}" data-frames="${row.frames}" data-staged="${row.staged}"
           data-name="${e(row.label)}"${row.original?' selected':''}>${e(row.label)}${row.original?' · Original film':''}</option>`).join('')}
       </select>
       <output for="route-ending" id="route-selection">${e(selected.label)} · ${selected.frames} frames at 24 fps</output>
     </div>
     <div class="sl-actions">
       <button class="quiet" type="button" data-use-route hidden>Use my choices</button>
-      <button class="action" type="submit" data-make-movie>Render MP4</button>
+      ${canPrint?'<button class="action" type="submit" name="intent" value="render" data-make-movie>Render MP4</button>':''}
+      ${canBlend?`<button class="quiet" type="submit" name="intent" value="blender" data-route-blender${selected.staged?'':' disabled'}>Download Blender film</button>`:''}
       <button class="quiet" type="button" hidden data-stop-movie>Stop</button>
     </div>
     <div class="sp-route-status">
       <progress aria-label="Film frames" max="${selected.frames}" value="0" hidden></progress>
       <p role="status">A private copy with captions. Your story and its other endings stay as written.</p>
+      ${canBlend?`<p data-route-set-tip>${selected.staged?'Blender includes the chosen 3D sets and captions. Check them before sharing.':
+        'Stage and approve every set on this route for Blender.'}</p>`:''}
     </div>
   </form>`;
 }
@@ -72,6 +74,11 @@ export function routeFilmPage({base,project,id,routeFilm:film},e){
         ${pinned?`<a href="${root}/content/recordings?source=${versionId}">Edit recording</a>`:''}`:''}
       <a href="${library}#version-${versionId}">Library version${pinned?'':' · Pin again'}</a>
     </div>
+    ${film.canBlend?`<form method="post" action="${url}">
+      <input type="hidden" name="subject" value="${e(film.subject)}">
+      <button class="quiet" name="intent" value="blender" data-route-blender>Download Blender film</button>
+      <p>Contains this route’s editable sets and timed captions. The MP4 stays in your Library.</p>
+    </form>`:''}
     ${!current?'<p>A scene or its approval has changed. This film stays with the earlier takes. Preview the current scenes to make another film.</p>':''}
     ${board?`<p><a data-route-board href="${timeline}${board}/2">Open original storyboard with footage</a></p>`:
       current&&pinned?canPlace?`<form data-route-place method="post" action="${url}">

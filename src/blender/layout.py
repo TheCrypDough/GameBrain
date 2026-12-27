@@ -124,12 +124,11 @@ def photo(scene, scan):
     scene.eevee.taa_render_samples = 144
 
 
-def build(target, mode):
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+def make_set(mode, suffix=""):
     scene = bpy.context.scene
     scene.name = "Walkthrough"
     scene.unit_settings.system = "METRIC"
-    source = Path("layout.json").read_text(encoding="utf8")
+    source = Path(f"layout{suffix}.json").read_text(encoding="utf8")
     kit = json.loads(source)
     scan = kit.get("scan")
     scene.render.engine = "BLENDER_EEVEE" if scan else "CYCLES"
@@ -141,14 +140,14 @@ def build(target, mode):
         scene.cycles.max_bounces = 5
         scene.cycles.use_denoising = True
     geometry = group(scene, "Geometry")
-    import_scene("layout.glb", geometry)
+    import_scene(f"layout{suffix}.glb", geometry)
     proxy = group(scene, "Collision")
-    import_scene("collision.glb", proxy)
+    import_scene(f"collision{suffix}.glb", proxy)
     proxy.hide_viewport = proxy.hide_render = True
     camera_track(scene, kit["film"])
     lighting(scene, kit, geometry)
-    if mode == ["cut"]:
-        cut = json.loads(Path("cut.json").read_text(encoding="utf8"))
+    if mode in (["cut"], ["sequence"]):
+        cut = json.loads(Path(f"cut{suffix}.json").read_text(encoding="utf8"))
         if cut.get("boats"):
             ships = group(scene, "Boats")
             import_scene("ferry.glb", ships)
@@ -158,11 +157,24 @@ def build(target, mode):
     if scan:
         photo(scene, scan)
         geometry.hide_viewport = geometry.hide_render = True
-    bpy.data.texts.new("layout.json").write(source)
+    bpy.data.texts.new(f"layout{suffix}.json").write(source)
+    return scene, kit
+
+
+def build(target, mode):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    if mode == ["sequence"]:
+        edit = runpy.run_path(str(Path(__file__).with_name("sequence.py")))["edit"]
+        scene = edit(make_set)
+        kit = {}
+    else:
+        scene, kit = make_set(mode)
+    scan = kit.get("scan")
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.file.pack_all()
     bpy.ops.object.select_all(action="DESELECT")
-    bpy.context.view_layer.objects.active = scene.camera
+    if scene.camera:
+        bpy.context.view_layer.objects.active = scene.camera
     for area in bpy.context.screen.areas:
         if area.type == "VIEW_3D":
             space = area.spaces.active
