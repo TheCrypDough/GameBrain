@@ -150,6 +150,25 @@ export function pathsPage({project,base,take,paths},e,stage){
       </form>
     </section>`;
   }
+  function reading(){
+    const selection=draft.reading;
+    if(!selection||!available)return '';
+    if(selection.prior)return `<p id="read" data-reading-path><a href="${revision(selection.prior)}">Open Read, watch and play</a> · Includes the passage</p>`;
+    return `<details id="read" class="sp-reading" data-reading-path>
+      <summary>Include the book passage</summary>
+      <p>Give a reader the words, the film and the choices in one file. Watch film follows the ending you chose in the scene. Separate storyboards and recordings stay in Studio.</p>
+      <blockquote dir="auto">${e(take.passage.text)}</blockquote>
+      <p>Only these words from the book go in. The file also includes each selected scene and ending.${draft.data.scenes.some(s=>s.set)?
+        ' Check the layouts too. A floor plan can identify a place.':''} Anyone with a copy can keep it.</p>
+      <form method="post" action="${action}">
+        ${proof}${hidden('left',fields.left)}${hidden('right',fields.right)}
+        <label><input type="checkbox" required name="passage" value="${selection.token}" autocomplete="off">
+          Include this exact passage with the scenes</label>
+        <button class="action" type="submit" name="intent" value="reading">Save Read, watch and play</button>
+        <p>Saves a private version. Open it to download the HTML file. Nothing is published.</p>
+      </form>
+    </details>`;
+  }
   function preview(){
     const tests=['left','right'].filter(arm=>fields[arm]).map(arm=>{
       const subject=transitionSubject(take.id,fields.review,arm,fields[arm]);
@@ -167,6 +186,7 @@ export function pathsPage({project,base,take,paths},e,stage){
         <a href="#choose-paths">Change paths</a>
       </div>
       <p hidden role="status" data-path-refresh>These scenes changed. <a href="#choose-paths">Preview your new paths</a> before saving.</p>
+      ${reading()}
       ${routeFilmForm(base,take.id,paths,e)}
       ${playable()}
       ${engines()}

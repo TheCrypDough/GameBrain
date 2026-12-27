@@ -6,6 +6,7 @@ import {portableWorld} from '../portable-world.mjs';
 import {publicScene} from './scene.mjs';
 import {stage} from './page.mjs';
 import {pathsPlayer} from './paths-page.mjs';
+import {readingPlayer} from './reading-template.mjs';
 import {setModules} from './location.mjs';
 import {momentContent} from './moment-page.mjs';
 import {momentSet} from './moment.mjs';
@@ -20,6 +21,8 @@ export const sceneSources=[...sceneModules.map(name=>[name,name]),
 async function pack({title,body,writer=false,content,storyBuild}){
   const scratch=await mkdtemp(join(tmpdir(),'gb-story-'));
   try{
+    const reading=storyBuild&&content.passage;
+    const entry=reading?'reading-offline.mjs':storyBuild?'paths-offline.mjs':'offline.mjs';
     const paths=[...sceneSources];
     if(writer){
       paths.push(['moment-offline.mjs','moment-offline.mjs']);
@@ -28,7 +31,7 @@ async function pack({title,body,writer=false,content,storyBuild}){
       }
     }else{
       if(storyBuild)paths.push(['path-player.mjs','path-player.mjs']);
-      paths.push([storyBuild?'paths-offline.mjs':'offline.mjs','scene.mjs'],['../portable-data.mjs','portable-data.mjs']);
+      paths.push([entry,'scene.mjs'],['../portable-data.mjs','portable-data.mjs']);
     }
     const modules=[];
     const version=await stageThreeFiles(scratch,paths.map(([file,name])=>[new URL(file,import.meta.url),name]),modules);
@@ -37,6 +40,7 @@ async function pack({title,body,writer=false,content,storyBuild}){
       <title>${title}</title><link rel="stylesheet" href="./player.css"></head>
       <body class="sl-offline">${body}</body></html>`;
     const css=writer?['stage','moment','moment-offline']:storyBuild?['stage','paths']:['stage'];
+    if(reading)css.push('reading');
     const styles=await Promise.all(css.map(k=>readFile(new URL('./'+k+'.css',import.meta.url),'utf8')));
     await writeFile(join(scratch,'player.css'),styles.join('\n'));
     await writeFile(join(scratch,'index.html'),html);
@@ -48,8 +52,9 @@ async function pack({title,body,writer=false,content,storyBuild}){
 }
 
 function packStory(content,storyBuild){
-  return pack({title:'Watch or play',content,body:`<main class="sl">${pathsPlayer(content,stage)}</main>`,
-    storyBuild});
+  const screen=pathsPlayer(content,stage);
+  return pack({title:content.passage?'Read, watch and play':'Watch or play',content,
+    body:content.passage?readingPlayer(screen):`<main class="sl">${screen}</main>`,storyBuild});
 }
 export function packPaths(content,webBuilds,retain){
   return packStory(content,(output,version)=>webBuilds.snapshot(output,build=>retain({...build,

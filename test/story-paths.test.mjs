@@ -8,7 +8,7 @@ import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import {createWebBuilds} from '../src/web-build.mjs';
 import {studio} from './fixtures/scene-studio.mjs';
 import {nextMorning,register,postage} from './fixtures/story-crossing.mjs';
-import {borrowedHour} from '../src/story-lab/borrowed-hour.mjs';
+import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
 import {publicScene} from '../src/story-lab/scene.mjs';
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -224,3 +224,164 @@ test('preview, sandbox and offline file play both second scenes and every ending
   assert.deepEqual(network,[]);
   assert.deepEqual(errors,[]);
 });
+
+const excerpt='“I thought I’d know which boat he was on.”\n\nThe brass dial read <east & west>.';
+function fromBook(host){
+  const {store,p,lab,approve,base}=host;
+  const revision=randomUUID(),decision=randomUUID();
+  const before='Not for the audience. ',body=before+excerpt+'\nThe answer in the last chapter.';
+  store.manuscript.save(p,{id:revision,parent:null,title:'Private book title',body});
+  store.manuscript.decide(p,{id:decision,revision,action:'approve',prior:null});
+  const passage={decision,start:before.length,end:before.length+excerpt.length};
+  const first=lab.save(p,{id:randomUUID(),parent:null,scene:borrowedHour,fact:null,passage},tideMarks);
+  const fields={...host.fields,review:approve(first)};
+  const url=base+'/'+first.id+'/paths';
+  const {token}=store.storyPaths.plan(p,first.id,fields).reading;
+  return {first,revision,decision,fields,url,token};
+}
+
+test('only explicit consent for the current selection adds the excerpt to a separate private version',async t=>{
+  const host=await setUp(t);
+  const {p,other,send,store,lab,left}=host;
+  const {first,fields,decision,revision,url,token}=fromBook(host);
+  const edition={intent:'reading',...fields,passage:token};
+  const ordinary={intent:'build',...fields};
+  assert.equal((await send(url,{intent:'reading',...fields})).status,400);
+  assert.equal((await send(url,{...ordinary,passage:token})).status,400);
+  assert.equal((await send(url,edition,false)).status,401);
+  assert.equal((await send(url,edition,true,'https://other.invalid')).status,403);
+  assert.equal((await send(url.replace(p,other),edition)).status,404);
+  assert.equal((await send(host.url,{...edition,...host.fields})).status,409);
+  for(const change of [{passage:excerpt},{left:''},{right:fields.left},{review:randomUUID()}])
+    assert.equal((await send(url,{...edition,...change})).status,409);
+  assert.deepEqual(store.projectDetails(p).revisions,[]);
+  const save=async fields=>{
+    const res=await send(url,fields);
+    assert.equal(res.status,303);
+    return res.headers.get('location');
+  };
+  const audience=await save(edition),plain=await save(ordinary);
+  assert.equal(await save(edition),audience);
+  assert.equal(await save(ordinary),plain);
+  assert.notEqual(audience,plain);
+  assert.equal(store.projectDetails(p).revisions.length,2);
+  assert.deepEqual(store.catalog(),[]);
+  const data=html=>JSON.parse(Buffer.from(html.match(/id="file:scene\.json">([\w+/=]+)/u)[1],'base64'));
+  const file=async path=>(await send(path+'/export?format=html')).text();
+  const html=await file(audience),regular=await file(plain);
+  assert.deepEqual(data(html),{...data(regular),passage:excerpt});
+  assert.ok(!Object.hasOwn(data(regular),'passage'));
+  assert.doesNotMatch(regular,/data-reader/u);
+  assert.match(html,/data-reader/u);
+  for(const value of [token,first.id,decision,revision,p,'Not for the audience','The answer in the last chapter',
+    'Private book title','Hidden author notes',first.scene.prose,first.scene.secret,left.scene.prose]){
+    assert.ok(!JSON.stringify(data(html)).includes(value)&&!html.includes(value));
+  }
+  const current=reapprove(lab,p,left);
+  assert.equal((await send(url,{...edition,left:current})).status,409);
+  store.manuscript.decide(p,{id:randomUUID(),revision,action:'withdraw',prior:decision});
+  assert.equal((await send(url,edition)).status,409);
+  assert.equal(await file(audience),html);
+});
+
+test('withdrawing the passage while packaging a reading leaves the project and disk untouched',async t=>{
+  let withdraw;
+  const host=await setUp(t,web=>({...web,async verify(build){await web.verify(build);withdraw()}}));
+  const {p,store,send,storageDirectory}=host;
+  const {fields,decision,revision,url,token}=fromBook(host);
+  withdraw=()=>store.manuscript.decide(p,{id:randomUUID(),revision,action:'withdraw',prior:decision});
+  assert.equal((await send(url,{...fields,intent:'reading',passage:token})).status,409);
+  assert.deepEqual(store.projectDetails(p).revisions,[]);
+  assert.deepEqual(await readdir(storageDirectory),[]);
+});
+
+test('a reader returns from the passage to the same decision in the private player and offline',
+  {skip:!chrome,timeout:110000},async t=>{
+    const host=await setUp(t);
+    const {fields,url}=fromBook(host);
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
+    page.setDefaultTimeout(12000);
+    const errors=[],network=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    const auth=await page.request.post(host.origin+'/studio/sign-in',{form:{key:host.accessKey},headers:{Origin:host.origin},maxRedirects:0});
+    assert.equal(auth.status(),303);
+    const el=s=>page.locator(s);
+    const set=(k,v)=>el('select[name='+k+']').selectOption(v);
+    await page.goto(host.origin+url.slice(0,-'/paths'.length));
+    await el('[data-preview-reading]').click();
+    await el('[data-reading-path] blockquote').waitFor();
+    assert.equal(await el('[data-reading-path] blockquote').textContent(),excerpt);
+    assert.equal(host.store.projectDetails(host.p).revisions.length,0);
+    for(const key of ['left','right'])await set(key,fields[key]);
+    await el('[data-path-preview]').click();
+    await el('[data-story-run][data-ready]').waitFor();
+    await el('[data-reading-path] summary').click();
+    assert.equal(await el('[data-reading-path] blockquote').textContent(),excerpt);
+    const confirm=el('[name=passage]');
+    assert.ok(!await confirm.isChecked());
+    await confirm.check();
+    await set('right','');
+    assert.ok(await el('[data-reading-path]').isHidden());
+    await set('right',fields.right);
+    assert.ok(!await confirm.isChecked());
+    await confirm.check();
+    await el('[data-reading-path] button').click();
+    const frame=page.frameLocator('iframe');
+    await frame.locator('[data-words]').filter({hasText:'brass dial'}).waitFor();
+    assert.equal(await frame.locator('[data-words]').textContent(),excerpt);
+    await frame.locator('[data-open=film]').click();
+    await frame.locator('[data-story-run][data-ready]').waitFor();
+    assert.equal(await frame.locator('[data-watch-story]').getAttribute('aria-pressed'),'true');
+    const path=new URL(page.url()).pathname;
+    const file=join(host.root,'reading.html');
+    const response=await host.send(path+'/export?format=html');
+    assert.equal(response.status,200);
+    await writeFile(file,Buffer.from(await response.arrayBuffer()));
+    await page.goto('about:blank');
+    page.on('request',r=>{if(/^https?:/u.test(r.url()))network.push(r.url())});
+    await page.context().setOffline(true);
+    await page.goto(pathToFileURL(file).href);
+    await el('[data-words]').filter({hasText:'brass dial'}).waitFor();
+    assert.equal(await el('[data-words]').textContent(),excerpt);
+    assert.equal(await el('[data-words] east').count(),0);
+    await el('[data-dark]').click();
+    assert.equal(await el('[data-dark]').getAttribute('aria-pressed'),'true');
+    await el('[data-larger]').click();
+    for(const width of [1280,768,375,320]){
+      await page.setViewportSize({width,height:740});
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      const play=await el('[data-open=play]').boundingBox();
+      assert.ok(play.y>=0&&play.y+play.height<=740);
+    }
+    const visible='[data-stage]:not([hidden]) ';
+    const cue=field=>el(visible+'[data-'+field+']').textContent();
+    await el('[data-open=play]').click();
+    await el(visible+'[data-skip]').click();
+    assert.equal(await cue('line'),borrowedHour.reminder);
+    await el('[data-read-again]').click();
+    assert.ok(await el('[data-reading-screen]').isHidden());
+    assert.equal(await el('[data-larger]').getAttribute('aria-pressed'),'true');
+    assert.equal(await el('[data-dark]').getAttribute('aria-pressed'),'true');
+    await el('[data-resume]').click();
+    assert.equal(await cue('frame'),'F228');
+    assert.equal(await cue('line'),borrowedHour.reminder);
+    await el(visible+'[data-choice=left]').click();
+    for(let i=0;i<2;i++)await el(visible+'[data-next-beat]').click();
+    assert.equal(await cue('line'),register.opening);
+    await el(visible+'[data-skip]').click();
+    await el('[data-read-again]').click();
+    await el('[data-resume]').click();
+    assert.equal(await cue('line'),register.reminder);
+    await el(visible+'[data-choice=right]').click();
+    for(let i=0;i<2;i++)await el(visible+'[data-next-beat]').click();
+    assert.ok(await el('[data-watch-route]').isVisible());
+    await el('[data-read-again]').click();
+    await el('[data-open=film]').click();
+    for(let i=0;i<8;i++)await el(visible+'[data-next-beat]').click();
+    assert.equal(await cue('line'),postage.rightLater);
+    assert.deepEqual(network,[]);
+    assert.deepEqual(errors,[]);
+  });

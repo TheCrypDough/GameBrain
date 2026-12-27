@@ -289,6 +289,9 @@ function authorize(view,e){
         ${link||`<form method="post" action="${url}/board">${proof}<button class="quiet" data-board>Make storyboard</button></form>`}
         <form method="post" action="${url}/export">${proof}<button class="action" data-export>Download rehearsal</button></form>
         <a class="quiet" data-connect-story href="${url}/paths">What happens next?</a>
+        ${t.passage&&view.canSaveBrowser?`<form method="post" action="${url}/paths#read">${proof}
+          <input type="hidden" name="left" value=""><input type="hidden" name="right" value="">
+          <button class="quiet" name="intent" value="rehearse" data-preview-reading>Preview for a reader</button></form>`:''}
       </div>
       ${hasSetGeometry(t.location)?`<details data-engine-cut><summary>Open this scene in Godot</summary>
         <p>Download an editable Godot 4 project. Watch the cut or walk through the set and choose either ending. Includes both paths, on-screen words, camera moves and collision. Sound and photo models stay out.</p>

@@ -100,7 +100,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
     const discussion=take?lab.discussion(p,take,query.get('discussion')):null;
     const movie=take?.reviews[0]&&store.storyMovies.find(p,id,take.reviews[0].id);
     return page(response,render({base,project,canPrint,canPlace,canBlend:!!tools.cutExporter.canBlend,items:lab.list(p),take,edit:!take||op==='edit',blank,discussion,
-      movie,canMakeMovie,priorChoice:take?lab.continuedFrom(p,take):null,
+      movie,canMakeMovie,canSaveBrowser:!!tools.webBuilds,priorChoice:take?lab.continuedFrom(p,take):null,
       routeFilms:id&&!op?store.routeFilms.list(p,id):[],
       sources,seed,history:id?lab.history(p,id):[],next:randomUUID(),locations:id&&!op?lab.locations(p,take?.location?.source):[],
       previous:take?.parent?lab.open(p,take.parent):null}));

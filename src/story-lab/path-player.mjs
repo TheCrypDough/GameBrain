@@ -67,8 +67,13 @@ export function playPaths(root,{scenes,next},stageWalk,{onScene,onComplete,onCue
       if(mode)active.start(mode);
     }
   }
-  watch.onclick=()=>{ownCut=false;run(0,'film')};
-  play.onclick=()=>{ownCut=false;playing=[];run(0,'play')};
+  function start(mode){
+    ownCut=false;
+    if(mode==='play')playing=[];
+    run(0,mode);
+  }
+  watch.onclick=()=>start('film');
+  play.onclick=()=>start('play');
   function returnToStart(asFilm){
     if(asFilm&&!finished)return;
     ownCut=asFilm;
@@ -85,5 +90,5 @@ export function playPaths(root,{scenes,next},stageWalk,{onScene,onComplete,onCue
   run(0,null);
   root.dataset.ready='';
   watch.disabled=play.disabled=back.disabled=false;
-  return {pause:()=>active?.stop()};
+  return {pause:()=>active?.stop(),start};
 }

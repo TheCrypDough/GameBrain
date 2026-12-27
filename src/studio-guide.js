@@ -174,6 +174,7 @@
   else if (find('[data-story-paths]')) add('What happens next?', [
     ['Follow a decision', 'Watch follows the scene marked Film and game. Play lets you choose. Compare the first decision with the world you enter next.', '[data-story-run]'],
     ['Watch your choices', 'Finish the story in Play. Watch my choices turns that route into a film for this tab. Watch film still follows the original cut.', '[data-watch-route]'],
+    ['Invite a reader', 'Open the passage and check every word. You can save a separate private version that lets a reader watch the same scene or choose a different ending.', '[data-reading-path]'],
     ['Make one ending a film', 'Choose a route or finish a playthrough and select Use my choices. Check the actions before you make the film.', '[data-route-film]'],
     ['Edit the chosen ending', 'Stage the sets on this route and download the Blender film. In Film.blend, mute channel 2 to see if the pictures tell the story without words.', '[data-route-blender]'],
     ['Let the audience choose', 'Render the playable movie to let viewers pick their way through the footage. Try waiting at both choices, then play again with unlimited time.', '[data-path-movie]'],
