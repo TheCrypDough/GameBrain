@@ -264,12 +264,16 @@ function authorize(view,e){
         <p>Download an editable Godot 4 project. Watch the cut or walk through the set and choose either ending. Includes both paths, on-screen words, camera moves and collision. Sound and photo models stay out.</p>
         <form method="post" action="${url}/godot">${proof}<button class="action" data-download-godot>Download Godot project</button></form>
         <p>Unzip into a new folder, import <code>project.godot</code> and press F5. Changes in the engine stay in that copy.</p></details>
+      <details data-three-cut><summary>Open this scene in Three.js</summary>
+        <p>Keep a playable copy and edit the 3D scene for the web. Both choices, camera moves, collision and sound travel with it.</p>
+        <form method="post" action="${url}/three">${proof}<button class="action" data-download-three>Download Three.js project</button></form>
+        <p>Unzip and open <code>Play.html</code> to try it offline. To edit an ending, open <code>project/scene.json</code> and follow the steps in <code>README.md</code>.</p></details>
       <details data-film-cut><summary>Edit this film in Blender</summary>
         <p>Edit the set, lighting and camera for your chosen ending. Includes captions. The scene is silent and leaves out photo models.</p>
         ${view.canBlend?`<form method="post" action="${url}/blender">${proof}<button class="action" data-download-blender>Download Blender film</button></form>
         <p>Unzip and open <code>Film.blend</code>. Press Space to play. Four markers show where each shot starts. Edits stay in your copy.</p>`:
         '<p>Configure Blender on the Studio host with <code>GAMEBRAIN_BLENDER</code> to make this download available.</p>'}</details>`:
-        t.location?'<p>Add a floor, wall or furnishing to a new layout and stage another take to export to Godot or Blender.</p>':''}`:link}
+        t.location?'<p>Add a floor, wall or furnishing to a new layout and stage another take to export to Godot, Three.js or Blender.</p>':''}`:link}
     ${movie(view,e,proof,available)}
     ${playableMovie(view,e,proof,available)}
   </section>`;

@@ -4820,6 +4820,18 @@ The zip includes `smoke.gd` for a local check after import, GameBrain workspace 
 
 For a separate test with matching release templates, set `GAMEBRAIN_TEST_PLAYER_DESKTOP` to the editor executable and run `node --test test/scene-engine.test.mjs` on Windows or Linux. Set `GAMEBRAIN_TEST_GODOT_WEB` to the editor for a Web build. With `GAMEBRAIN_TEST_CHROMIUM` set too, the test opens the exported game in the Studio player, skips to the decision and checks the caption and consequence of each action. The browser canvas describes the current beat and available choices.
 
+### Open this scene in Three.js
+
+In **Author review** on an approved take with a set, choose **Open this scene in Three.js → Download Three.js project**. Extract it in a new folder. Double-click `Play.html` to try the original offline. Watch the film, play the first choice, then skip the opening and try the other. The player uses the same 3D set, camera marks, collision and optional sound as Studio. A floor plan is available without WebGL.
+
+To change an ending, open **project** in your editor. With Node.js 24, run `npm test` from that folder to check the five routes without installing anything. Run `npm ci --ignore-scripts` and `npm run dev`. Change `rightLater` in `scene.json`. Replay the second choice and compare it with `Play.html`. Run `npm run build` and `npm run preview`, or use the folder with its installed dependencies for a Studio Vite build.
+
+Use `game.mjs` to carry the decision forward. The `gamebrain:outcome` event includes the mode, route, Skip status, chosen action, new state and later line. Filter for `mode === 'play'` before updating a game save. Replaying makes a fresh decision. The [included guide](../src/story-lab/engine/three/README.md) shows an example.
+
+Source edits stay in your copy. The offline reference and film captions keep the approved timing and ending. The project includes both paths and the layout, which can reveal a place even without its address. Check them before sharing. The private author fields, approval notes, photo models and project identifiers stay out.
+
+Set `GAMEBRAIN_TEST_VITE=1` and `GAMEBRAIN_TEST_CHROMIUM` to the browser executable to [exercise the exported project through the Studio build worker](../test/scene-three.test.mjs) with `node --test test/scene-three.test.mjs`. This optional test installs the locked packages inside a disposable folder.
+
 ### Edit this film in Blender
 
 Use **Author review → Edit this film in Blender → Download Blender film** on the approved, staged take. Set `GAMEBRAIN_BLENDER` to the native executable when starting the Studio host. This is a local download. You can keep using the rehearsal or Godot path without Blender.

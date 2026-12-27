@@ -12,7 +12,7 @@ import {makeStoryMovie} from './movie.mjs';
 import {serveCut} from './cut-route.mjs';
 
 const id='[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}';
-export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|moment/crew|desk)|/(${id})(?:/(edit|review|board|export|godot|blender|render|progress|playable|cut|movie-progress|place|captions|location))?)?$`);
+export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|moment/crew|desk)|/(${id})(?:/(edit|review|board|export|godot|three|blender|render|progress|playable|cut|movie-progress|place|captions|location))?)?$`);
 
 function input({id,parent,fact,...scene}){
   for(const [key,[,rule]] of Object.entries(sceneFields))if(Array.isArray(rule)){
@@ -110,7 +110,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       lab.review(p,id,{id:reviewId,prior:prior||null,note,decision,answers});
       return redirect(response,base+'/'+id+'#review');
     }
-    if(['board','export','godot','blender','render','playable','place'].includes(op)){
+    if(['board','export','godot','three','blender','render','playable','place'].includes(op)){
       const {review}=await formData(request,120,['review']);
       const current=()=>{
         check();
@@ -124,7 +124,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
           webBuilds:tools.webBuilds,check:current,save:build=>store.storyMovies.save(p,id,review,build)});
         return redirect(response,root+'/revisions/'+revision+'/play');
       }
-      if(op==='godot'||op==='blender'){
+      if(['godot','three','blender'].includes(op)){
         if(!hasSetGeometry(saved.location))throw new StudioError('Stage the scene with a wall, floor or furnishing and approve that take first.',409);
         return tools.cutExporter.scene({response,saved,recheck:current,engine:op});
       }
