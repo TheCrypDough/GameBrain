@@ -91,6 +91,7 @@ function thunderClip(seed) {
 const moduleSource = 'Source/GameBrainEnvironment/';
 const templates = {
   [unrealAssemblyScript]: 'AssembleEnvironment.py',
+  'Content/Python/GameBrainAxes.py': 'GameBrainAxes.py',
   'Content/Python/PrepareGameBrainFitting.py': 'fitting/PrepareFitting.py',
   ...Object.fromEntries(['FittingModel.h', 'GameBrainFittingStage.h', 'GameBrainFittingStage.cpp']
     .map(name => [moduleSource + name, 'fitting/' + name])),

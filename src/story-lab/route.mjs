@@ -12,7 +12,7 @@ import {makeStoryMovie} from './movie.mjs';
 import {serveCut} from './cut-route.mjs';
 
 const id='[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}';
-const editorExports=['godot','three','unity','blender'];
+const editorExports=['godot','three','unity','unreal','blender'];
 export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|moment/crew|desk)|/(${id})(?:/(edit|review|board|export|${editorExports.join('|')}|render|progress|playable|cut|movie-progress|place|captions|location))?)?$`);
 
 function input({id,parent,fact,...scene}){

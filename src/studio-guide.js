@@ -161,6 +161,7 @@
     ['Play in Godot', 'Download the approved walkable cut. Import project.godot and press F5. Watch the film, then choose Play and skip the opening to test the other ending.', '[data-engine-cut] summary'],
     ['Edit in Three.js', 'Open Play.html to see the original. Change rightLater in the project copy, then try the second choice. The included guide walks you through running your edit.', '[data-three-cut] summary'],
     ['Try it in Unity', 'In Unity Hub open the project folder, then choose GameBrain → Open Playable Scene. Press Play. Use P, K and 1 or 2 to check both endings against Play.html.', '[data-unity-cut] summary'],
+    ['Try it in Unreal', 'Open Play.html first. Then follow README.md to build the Unreal editor target and assemble the set. Walk through a doorway and try both choices before packaging.', '[data-unreal-cut] summary'],
     ['Test the handoff', 'Watch the film, then play the scene twice. Skip the opening on your second play. Can you still spot the clue?', '[data-theater]:not([hidden]) [data-begin="play"], [data-edit], [data-changed]'],
     ['Trace the result', 'Compare what changed in the world and what happened later. Ask the scene team for a second opinion on Canvas.', '[data-checks]'],
     ['Stage the choice', 'Pick three marks. The first is where you take control. The two others are where each action leads. Watch, skip and walk the same room.', '[data-direct] summary'],

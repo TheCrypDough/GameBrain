@@ -4,11 +4,7 @@ import {execFile} from 'node:child_process';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {promisify} from 'node:util';
-import {studio,unpack,extract} from './fixtures/scene-studio.mjs';
-import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
-import {observatory} from '../src/rooms/practice.mjs';
-import {cutData} from '../src/story-lab/engine/project.mjs';
-import {publicScene} from '../src/story-lab/scene.mjs';
+import {stagedProject,checkEditorAccess,checkApprovedContent} from './fixtures/staged-editor.mjs';
 import {trace} from '../src/story-lab/rehearsal.mjs';
 import {editorTarget} from '../src/engine-releases.mjs';
 import {unityDesktopPlan} from '../src/unity-desktop.mjs';
@@ -19,58 +15,14 @@ const data=asset+'SceneData/';
 const run=promisify(execFile);
 const powershell=process.env.GAMEBRAIN_TEST_PWSH||(process.platform==='win32'&&'pwsh.exe');
 
-async function project(t,custom=false){
-  const {p,store,save,approve,send,base}=await studio(t);
-  const plan=observatory();
-  plan.name='Private residence';plan.source='Survey receipt';plan.walls[0].id='private-id';
-  const layout=custom&&store.library.places.rooms.save(p,'design','',JSON.stringify(plan));
-  const take=custom?save({...borrowedHour,film:'left',line:'“Go away, <color=red>boats</color>.” 雨'},
-    {...tideMarks,event:'none',source:layout.id,light:'blue'}):save();
-  const review=approve(take);
-  const files=await unpack(await send(base+'/'+take.id+'/unity',{review}),'unity');
-  return {files,take,p,review,layout,...await extract(t,files)};
-}
+const project=(t,custom)=>stagedProject(t,'unity',custom);
 
-test('the Unity kit needs a current approval for this staged take and this project',async t=>{
-  const {p,other,base,save,approve,send}=await studio(t);
-  const plain=save(borrowedHour,null),prior=approve(plain);
-  assert.equal((await send(base+'/'+plain.id+'/unity',{review:prior})).status,409);
-  const take=save(),url=base+'/'+take.id,link=url+'/unity';
-  assert.doesNotMatch(await (await send(url)).text(),/data-unity-cut/u);
-  assert.equal((await send(link,{review:prior})).status,409);
-  const review=approve(take);
-  assert.match(await (await send(url)).text(),/data-download-unity/u);
-  assert.equal((await send(link,{review},false)).status,401);
-  assert.equal((await send(link,{review},true,'https://other.invalid')).status,403);
-  assert.equal((await send(link,{review,script:'other.cs'})).status,400);
-  assert.equal((await send(link.replace(p,other),{review})).status,404);
-  save({...take.scene,film:'left'},undefined,take.id);
-  assert.equal((await send(link,{review})).status,409);
-});
+test('the Unity kit needs a current approval for this staged take and this project',t=>checkEditorAccess(t,'unity'));
 
 for(const custom of [false,true])test('the Unity ZIP carries approved data and fixed build instructions for '+(custom?'a custom room':'the moving boats'),async t=>{
-  const {files,take,p,review,layout,workspace}=await project(t,custom);
-  const story=JSON.parse(files[data+'story.json']);
-  assert.deepEqual(story,JSON.parse(JSON.stringify(cutData(take))));
-  assert.deepEqual(story.scene,publicScene(take.scene));
-  assert.equal(story.coast,!custom);
-  assert.equal(JSON.parse(files[data+'layout.json']).light.time,custom?'blue':'sunset');
-  const page=files['Play.html'].toString();
-  const copy=JSON.parse(Buffer.from(page.match(/id="file:scene\.json">([a-zA-Z0-9+/=]+)/u)[1],'base64'));
-  assert.deepEqual(copy,publicScene(take.scene,take.location));
-  for(const name of ['layout.glb','collision.glb',...custom?[]:['ferry.glb','school.glb']]){
-    const bytes=files[data+name];
-    assert.equal(bytes.toString('ascii',0,4),'glTF');
-    assert.equal(bytes.readUInt32LE(8),bytes.length);
-    assert.ok(JSON.parse(bytes.subarray(20,20+bytes.readUInt32LE(12))).meshes.length>0);
-  }
-  if(custom)assert.ok(!files[data+'ferry.glb']&&!files[data+'school.glb']);
-  const hidden=[p,take.id,review,'Private author','Hidden author notes',take.scene.prose,take.scene.want,
-    take.scene.secret,'Private residence','Survey receipt','private-id',...custom?[layout.id]:[]];
-  for(const [name,bytes] of Object.entries(files)){
-    for(const word of hidden)assert.ok(!bytes.includes(word),name);
-    if(name.endsWith('.cs'))assert.ok(!bytes.includes(take.scene.line),name);
-  }
+  const result=await project(t,custom);
+  const {files,workspace}=result;
+  checkApprovedContent(result,custom,data);
   const settings=JSON.parse(files['project/gamebrain-unity.json']);
   assert.equal(settings.testSuite,'GameBrain.Story.Tests.StoryChecks');
   assert.equal(settings.testPlatform,'EditMode');
