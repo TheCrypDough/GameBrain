@@ -4844,6 +4844,16 @@ Studio can plan a Windows or Linux x64 desktop build with a matching Unity host 
 
 [Export and clock tests](../test/scene-unity.test.mjs) check the archived data and desktop plan. PowerShell 7 can compile and exercise the C# clock independently with `GAMEBRAIN_TEST_PWSH`. Set `GAMEBRAIN_TEST_SCENE_UNITY` to the exact activated editor for an actual Edit Mode run. The clock and plan tests alone do not certify an editor import, native rendering or a desktop package.
 
+### Open this scene in Unreal
+
+Choose **Author review → Open this scene in Unreal → Download Unreal project** on an approved take with a set. Extract into a new folder. Open `Play.html` for the film and both playable endings with sound. The [Unreal 5.9](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes) project is silent.
+
+Build **GameBrainStoryEditor**. In Unreal run **Content/Python/AssembleStory.py**. The [importer](../src/story-lab/engine/unreal/StoryImport.py) keeps the baked meshes at local origins, checks the imported axes and dimensions, then places the visible pieces and collision separately. The script saves and reopens **PlayableScene**. It reuses a saved map on later visits. Keep the set and collision actors together when editing.
+
+In Play mode try **P**, **K**, then **1** or **2**. Bind **Decided** in the Level Blueprint. Save the changed world value when **Interactive** is true. Check the eye line, the wall beside the doorway and both paths against the browser copy. Read the [editing and packaging steps](../src/story-lab/engine/unreal/README.md). Use **project** for the desktop worker. Its fixed story recipe needs the stable editor, a successful map receipt and the assembled map.
+
+[Export tests](../test/scene-unreal.test.mjs) cover approval, privacy, desktop planning and missing or incorrect receipts. Set `GAMEBRAIN_TEST_PYTHON` for the GLB preparation checks and `GAMEBRAIN_TEST_SCENE_CXX` for the frame comparison with a C++20 compiler. Use a developer shell with MSVC. Set `GAMEBRAIN_TEST_SCENE_UNREAL` to the installed editor on a matching build host to compile the module, assemble the map and run the editor suite. Geometry and clock checks alone cannot establish real editor import, input, visuals or packaged playback.
+
 ### Edit this film in Blender
 
 Use **Author review → Edit this film in Blender → Download Blender film** on the approved, staged take. Set `GAMEBRAIN_BLENDER` to the native executable when starting the Studio host. This is a local download. You can keep using the rehearsal or Godot path without Blender.

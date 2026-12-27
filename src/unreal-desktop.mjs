@@ -7,6 +7,7 @@ export { unrealInvocation } from './unreal-command.mjs';
 import { unrealAssemblyReceipt, unrealAssemblyScript, unrealEnvironmentMap, unrealEnvironmentMarker,
   unrealEnvironmentPreview, unrealEnvironmentProject, unrealEnvironmentStable } from './environment-unreal.mjs';
 import { previousEditors } from './engine-releases.mjs';
+import { storyRecipe } from './story-lab/engine/unreal.mjs';
 import { unrealFittingEditorTarget, unrealFittingMap, unrealFittingMarker, unrealFittingProject, unrealFittingReceipt,
   unrealFittingScript } from './unreal-fitting-project.mjs';
 import { inspectDesktopLauncher } from './godot-release.mjs';
@@ -20,7 +21,8 @@ const assemblyRecipes = [
     mapFile: unrealEnvironmentMap, map: '/Game/GameBrain/PinnedEnvironment' },
   { kind: 'garment fitting', flag: 'garmentFitting', project: unrealFittingProject, marker: unrealFittingMarker,
     script: unrealFittingScript, editor: unrealFittingEditorTarget, receipt: unrealFittingReceipt,
-    mapFile: unrealFittingMap, map: '/Game/GameBrain/LiveGarment' }
+    mapFile: unrealFittingMap, map: '/Game/GameBrain/LiveGarment' },
+  storyRecipe
 ];
 
 async function smallUnrealRecord(path) {
@@ -62,8 +64,10 @@ async function stagedAssembly(workspace, version, windows) {
   if (selected.length > 1) throw new StudioError('Use one GameBrain desktop build recipe per Unreal workspace.', 409);
   const recipe = selected[0];
   const marker = await readRecipe(workspace, recipe);
-  if (!marker ||
-      version.descriptor !== recipe.project || ![previousEditors.unreal, unrealEnvironmentStable, unrealEnvironmentPreview].includes(version.version)) {
+  const compatible = recipe === storyRecipe
+    ? version.version === unrealEnvironmentStable && version.editorChannel === 'stable'
+    : [previousEditors.unreal, unrealEnvironmentStable, unrealEnvironmentPreview].includes(version.version);
+  if (!marker || version.descriptor !== recipe.project || !compatible) {
     throw new StudioError(`Use the supported GameBrain Unreal ${recipe.kind} build recipe.`, 409);
   }
   for (const path of [recipe.script, `Source/${recipe.editor}.Target.cs`]) {

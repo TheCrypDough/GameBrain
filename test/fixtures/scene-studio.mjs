@@ -47,13 +47,14 @@ export async function unpack(response,engine='godot'){
   assert.equal(response.headers.get('content-type'),'application/zip');
   assert.equal(response.headers.get('cache-control'),'no-store');
   const name=response.headers.get('content-disposition');
-  assert.equal(/^attachment; filename="story-(godot|three|unity|blender)-v\d+\.zip"$/u.exec(name)?.[1],engine);
+  assert.equal(/^attachment; filename="story-(godot|three|unity|unreal|blender)-v\d+\.zip"$/u.exec(name)?.[1],engine);
   const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
   const files={};
   try{
     for await(const entry of zip.eachEntry()){
       const name=entry.fileName;
       const nested={
+        unreal:/^(?:project\/(?:(?:Config|Build\/GameBrain\/Input|Content\/(?:Python|GameBrainData)|Source(?:\/GameBrainStory)?)\/)?)?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.[a-z]+$/u,
         three:/^(?:project\/(?:(?:public|runtime)\/)?)?[a-zA-Z0-9_-]+\.[a-z]+$/u,
         unity:/^(?:project\/(?:(?:Packages|ProjectSettings|Assets\/GameBrain(?:\/(?:Runtime|Editor|SceneData|Tests))?)\/)?)?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.[a-z]+$/u
       };
