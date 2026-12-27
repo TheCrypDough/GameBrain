@@ -13,7 +13,7 @@ import {comparePassage} from './compare.mjs';
 import {isPierBoard} from '../first-hour.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|pitch))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|pitch))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -82,6 +82,10 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     return redirect(response,'/studio/projects/'+book.start(input)+'/manuscript/'+input.id);
   }
   const project=store.project(p);
+  if(blank==='map'){
+    if(!get)throw new StudioError('Open the chapter map to review your adaptations.',405);
+    return page(response,render({project,root,base,chapterMap:book.chapterMap(p,query)}));
+  }
   if(op==='pitch'){
     if(query.size)throw new StudioError('Open the pitch from a saved chapter.');
     if(get){

@@ -156,6 +156,10 @@
     ['Give the team a decision', 'Describe what someone wants and what they stand to lose. The whole chapter stays private. Only type what the team can use.', '[data-book-pitch] textarea'],
     ['Read the brief together', 'Save your pitch here. Review the plan and ask for a discussion when you are ready. You can return to your draft at any time.', '[data-book-pitch] button[type=submit]']
   ]);
+  else if (find('[data-chapter-map]')) add('Follow a chapter', [
+    ['Find the source', 'A newer draft can sit beside an approved version while you keep writing. Filter by Newer draft to see which chapters have both.', '.mp-filter'],
+    ['Look for a changed source', 'An earlier approval stays with the film or game that used it. Reopening the original words lets you judge whether that adaptation still works.', '.mp-list [data-chapter]'],
+    ['Compare the same moment', 'Open a chapter and choose a passage. Read, watch and play appears when a board and scene use the same passage under the same approval.', '[data-chapter][open] [data-chapter-compare]']]);
   else if (find('[data-manuscript] [data-compose]')) add('Write a private chapter', [
     ...(find('[data-file-desk]')?[['Already have a chapter?', 'Open a local text or Markdown file. Select a passage, add it to the draft and check your words before saving.', '[data-file-desk] summary']]:[]),
     ['Begin with a decision', 'Try a moment when someone can do one of two things. Let the reader see what is at stake.', '[name=body]'],
@@ -773,7 +777,7 @@
       // rows about to scroll into view, before sampling smaller controls.
       const reserved = [...main.querySelectorAll('.stage-inspector > p, .stage-monitor .stage-note, .stage-monitor [data-next], .stage-monitor .stage-controls, [data-compose], [data-reading][open], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ed [data-labels][open], [data-compare-edits][open], [data-edit-decision] form, [data-edit-decision] .decision-excerpt, .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
-      for (const part of main.querySelectorAll('[data-three-films] :is(video, #decision, .check, #picture-text), .ms video, [data-handoff][open], [data-film-mark], [data-desk] [data-lesson], [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video'))
+      for (const part of main.querySelectorAll('[data-three-films] :is(video, #decision, .check, #picture-text), .ms video, [data-handoff][open], [data-film-mark], [data-desk] [data-lesson], [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video, [data-chapter-map] .mp-list'))
         reserved.push(part.getBoundingClientRect());
       // At phone widths the corner of a wrapped link can fall between
       // sample points. Reserve its entire hit target, including the edge.

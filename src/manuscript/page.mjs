@@ -3,6 +3,7 @@ import {sceneFields} from '../story-lab/scene.mjs';
 import {readingPage} from './reading-page.mjs';
 import {crewPanel} from './crew-page.mjs';
 import {stage} from '../story-lab/page.mjs';
+import {chapterMapPage} from './chapter-map-page.mjs';
 import {comparisonPage} from './compare-page.mjs';
 import {filmFieldsPage,filmList,filmPreview,formatChoice} from './film-page.mjs';
 
@@ -16,7 +17,7 @@ function contents({items,base,chapter},e){
       <ol>${chapter.history.map(row=>`<li><a href="${base}/${row.id}"${row.id===chapter.id?' aria-current="page"':''}>
         <span>v${row.version}</span>${e(row.title)}${chapter.accepted?.revision===row.id?' · Source':''}</a></li>`).join('')}</ol>
     </details>`:''}
-    ${items.length?`<a href="${base}/new">New chapter</a><a href="${base}/reading">Reading copy</a>`:''}
+    ${items.length?`<a href="${base}/map">Chapter map</a><a href="${base}/new">New chapter</a><a href="${base}/reading">Reading copy</a>`:''}
   </div>`;
 }
 
@@ -230,6 +231,7 @@ export function manuscriptContent(view,e){
     <nav aria-label="Manuscript navigation"><a href="/studio">← Studio</a></nav>
     ${compose(view,e)}
   </div><script type="module" src="/manuscript/client.mjs"></script>`;
+  if(view.chapterMap)return chapterMapPage(view,e);
   if(view.comparison)return comparisonPage(view,e);
   if(view.reading)return readingPage(view,e);
   const {root,project,edit}=view;

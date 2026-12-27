@@ -8,8 +8,11 @@ const id=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 export function comparePassage(store,p,revision,query){
   const {manuscript:book,chapterFilms:films,storyLab:lab,storyboards}=store;
   if(!query.size)invalid();
-  const sceneOnly=query.has('watch');
-  if(sceneOnly&&(query.get('watch')!=='scene'||!query.has('take')||query.has('board')))invalid();
+  const mode=query.get('watch');
+  const sceneOnly=mode==='scene',boardOnly=mode==='board';
+  if(mode!==null&&!sceneOnly&&!boardOnly||
+    sceneOnly&&(!query.has('take')||query.has('board'))||
+    boardOnly&&(!query.has('board')||query.has('take')))invalid();
   const held=query.has('frame');
   if(held&&(!query.has('board')||!query.has('take'))||
     query.has('print')&&!query.has('board')||query.has('review')&&!held)invalid();
@@ -26,7 +29,8 @@ export function comparePassage(store,p,revision,query){
   const {decision,start,end}=source;
   const pin={decision,start,end};
   const passage=book.passage(p,pin);
-  const {takes,boards}=book.adaptations(p,pin);
+  const {takes:matches,boards}=book.adaptations(p,pin);
+  const takes=boardOnly?[]:matches;
   if(take&&!takes.some(t=>t.id===requestedTake))
     throw new StudioError('These adaptations use different passages or approvals.',409);
   const review=query.get('review');

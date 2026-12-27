@@ -11,7 +11,7 @@ function versions({film,take,takes,boards},chapter,e){
   return `<details class="ms-matches"><summary>Other versions of this passage</summary>
     ${paired&&!take.checks.blocks.length?`<a href="${open(null,take.id)}&amp;watch=scene"${film?'':' aria-current="page"'}>Watch the scene’s film path</a>`:''}
     ${boards.length>1||paired?`<h3>Film boards</h3>
-      ${boards.map((b,i)=>`<a href="${open(b.id,take?.id)}"${b.id===film?.id?' aria-current="page"':''}>
+      ${boards.map((b,i)=>`<a href="${open(b.id,take?.id)}${take?'':'&amp;watch=board'}"${b.id===film?.id?' aria-current="page"':''}>
         ${boards.length-i} · ${e(b.title)} · v1</a>`).join('')}`:''}
     ${takes.length>1?`<h3>Scenes</h3>
       ${takes.map((t,i)=>`<a href="${open(film?.id,t.id)}${paired&&!film?'&amp;watch=scene':''}"${t.id===take.id?' aria-current="page"':''}>

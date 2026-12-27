@@ -1,4 +1,5 @@
 import {StudioError,choice} from '../studio-fields.mjs';
+import {chapterMap} from './chapter-map.mjs';
 import {pitchOpenings} from '../production/plan.mjs';
 
 export const chapterLimit=60000;
@@ -166,5 +167,7 @@ export function createManuscript(db,write,project,insertProject){
       .all(p,decision,start,end);
     return {takes,boards};
   }
-  return {list,catalog,open,start,save,decide,passage,takes,adaptations};
+  return {list,catalog,open,start,save,decide,passage,takes,adaptations,
+    chapterMap(p,query){project(p);return chapterMap(db,p,query)}
+  };
 }
