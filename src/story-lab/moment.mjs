@@ -5,6 +5,18 @@ import {directLocation} from './location.mjs';
 import {sharedRule} from '../production/opening.mjs';
 import {crewOffer} from '../manuscript/crew-route.mjs';
 
+// Only a first discussion carries three named contributions and a sentence
+// from the creator. Keep the risk, rationale and other option in the rail.
+function rehearsalBrief(idea,{storyAnchor:line},{storyDraft,goal}){
+  if(!line||typeof line!=='string'||!idea.body.includes(line)||!storyDraft)return;
+  const {book,film,game}=storyDraft;
+  if(![book,film,game].every(part=>typeof part==='string'&&part.trim()===part&&part.length>0))return;
+  const proposal=`Book · ${book}\nFilm · ${film}\nGame · ${game}`;
+  if(proposal!==goal)return;
+  const brief=`From my pitch · ${line}\n\nCrew proposal\n${proposal}`;
+  if(brief.length<=1100&&brief.isWellFormed()&&!/[\x00-\x08\x0b-\x1f\x7f]/u.test(brief))return brief;
+}
+
 // A private reading rail. Keep the source material outside all forms, in
 // particular when the same project has a separate interactive film plan.
 export function momentSources(store,p,idea){
@@ -24,7 +36,7 @@ export function momentSources(store,p,idea){
       items.push({title:topic+' · '+task.specialist,body:advice.rationale});
       advice.options.forEach((option,i)=>items.push({
         title:topic+' · '+(i===advice.recommendation-1?'Recommendation':'Alternative'),
-        ...(id===idea.intro_mission && option.storyDraft && {experiment:i}),
+        ...(id===idea.intro_mission && option.storyDraft && {experiment:i,starter:rehearsalBrief(idea,advice,option)}),
         body:[option.title,option.goal,option.tradeoff,...(advice.storyAnchor?['From your pitch · '+advice.storyAnchor]:[])].join('\n\n')}));
     }
     for(const task of completed.filter(t=>t.answer&&!t.lead_proposal))

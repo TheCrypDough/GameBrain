@@ -160,7 +160,7 @@ function proposalOptions(base, mission, task, proposal, production) {
       ${option.storyDraft && !mission.stale ? `<div class="row">
         <a data-try-book target="_blank" rel="noopener" href="${base}/manuscript/new#experiment-${index}">Try the book line ↗</a>
         <a data-try-scene target="_blank" rel="noopener" href="${base}/story-lab/moment#experiment-${index}">Rehearse the scene ↗</a>
-      </div><small>Read the proposal alongside a blank draft. You choose the words to use.</small>` : ''}
+      </div><small>Try a line on the page or prepare a private scene brief. Check the words before you invite anyone.</small>` : ''}
       ${!production ? '' : saved[index] ? `<a href="#plan-${e(saved[index])}">Open plan</a>` :
         `<form method="post" action="${base}/missions/${mission.id}/tasks/${task.id}/proposal">
           <input type="hidden" name="fromIdea" value="${e(production)}">

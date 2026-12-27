@@ -78,23 +78,37 @@ export function mountDesk(loadWalk,connectCrew){
   if(source){
     const list=JSON.parse(source.dataset.sources),area=find('reference');
     const note=find('reading').querySelector('[role=status]');
-    source.onchange=()=>{area.value=list[source.value].body;note.textContent=''};
+    const starter=find('starter');
+    source.onchange=()=>{
+      const item=list[source.value];
+      area.value=item.body;
+      area.rows=item.starter?8:4;
+      area.setSelectionRange(0,0);
+      area.scrollTop=0;
+      note.textContent='';
+      if(starter)starter.hidden=!item.starter;
+    };
     const experiment=list.findIndex(item=>Number.isInteger(item.experiment)&&location.hash==='#experiment-'+item.experiment);
     if(experiment!==-1){
       source.selectedIndex=experiment;
       source.onchange();
       find('reading').open=true;
       source.focus();
-    }
-    find('use').onclick=()=>{
-      const selected=area.value.slice(area.selectionStart,area.selectionEnd).trim();
-      const target=find('target').value,crew=target==='crew',field=crew?find('crew-brief'):fields[target];
-      if(crew&&find('crew-compose').hidden){
-        note.textContent='Choose Ask for another reading before copying a new brief.';
+    }else source.onchange();
+    function copyBrief(text){
+      if(!text||busy||!prepare)return;
+      if(find('crew-compose').hidden){
+        note.textContent='Return to the brief before copying new words.';
         find('crew').open=true;
         find('crew-again').focus();
         return;
       }
+      if(prepare.copy(text))note.textContent='Copied to the brief. No message sent.';
+    }
+    if(starter)find('prepare').onclick=()=>copyBrief(list[source.value].starter);
+    find('use').onclick=()=>{
+      const selected=area.value.slice(area.selectionStart,area.selectionEnd).trim();
+      const target=find('target').value,crew=target==='crew',field=crew?find('crew-brief'):fields[target];
       if(!selected||selected.length>field.maxLength||!selected.isWellFormed()){
         note.textContent='Highlight up to '+field.maxLength+' characters in the reference.';
         return;
@@ -103,10 +117,7 @@ export function mountDesk(loadWalk,connectCrew){
         note.textContent='Highlight a single line for this action.';
         return;
       }
-      if(crew){
-        if(prepare.copy(selected))note.textContent='Copied to the brief. No message sent.';
-        return;
-      }
+      if(crew)return copyBrief(selected);
       if(field.value.trim()&&!confirm('Replace that line with the selected words?'))return;
       field.value=selected;
       field.dispatchEvent(new Event('input',{bubbles:true}));
@@ -124,7 +135,7 @@ export function mountDesk(loadWalk,connectCrew){
     root.setAttribute('aria-busy',String(on));
     const crew=find('crew');
     if(crew)crew.inert=on;
-    for(const field of root.querySelectorAll('form input,form textarea,form button,form select,[data-use],[data-example-lines],[data-import],[data-export]'))
+    for(const field of root.querySelectorAll('form input,form textarea,form button,form select,[data-use],[data-prepare],[data-example-lines],[data-import],[data-export]'))
       if(!crew?.contains(field))field.disabled=on;
     if(!on)form.dispatchEvent(new Event('deskready'));
   }
@@ -172,7 +183,7 @@ export function mountDesk(loadWalk,connectCrew){
   }
   const prepare=connectCrew?.(form,null,()=>changed('opening'),waiting=>{
     form.inert=waiting;
-    for(const key of ['example-lines','import','use']){
+    for(const key of ['example-lines','import','use','prepare']){
       const button=find(key);
       if(button)button.disabled=waiting||busy;
     }

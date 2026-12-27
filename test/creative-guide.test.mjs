@@ -2560,6 +2560,12 @@ test('a book, film and game keep one private opening discussion', {timeout:600_0
     async complete({messages,format}) {
       const input = JSON.parse(messages[1].content);
       const [what,check]=format.required;
+      if(input.handoffs){
+        const {borrowedHour}=await import('../src/story-lab/borrowed-hour.mjs');
+        const lines={...borrowedHour,reason:'Hold on the empty berth.',check:'Which boat is lost?'};
+        const content=JSON.stringify(Object.fromEntries(format.required.map(k=>[k,lines[k]])));
+        return {complete:true,message:{role:'assistant',content}};
+      }
       const pairs={
         firstPersonThought:{firstPersonThought:'I counted the schoolchildren twice.',sensoryLine:'My fingers stopped a tooth short.',questionForReader:'What might this cost?'},
         inspectControl:{inspectControl:'Point at the glass to see the children.',compareControl:'Hold to see both boats.',essentialInformation:'Who can see them?'},
@@ -2711,12 +2717,95 @@ test('a book, film and game keep one private opening discussion', {timeout:600_0
     assert.ok((await reading.inputValue()).includes(first.goal));
     assert.equal(await screen.locator('[name=opening]').inputValue(),'');
     assert.equal(store.storyLab.list(project).length,0);
+    const prepare=screen.getByRole('button',{name:'Prepare crew brief'});
+    const prepared=screen.locator('[data-crew-brief]'),sources=screen.locator('[data-sources]');
+    const expectBrief=option=>'From my pitch · '+plan.storyAnchor+'\n\nCrew proposal\n'+option.goal;
+    const posts=[];
+    screen.on('request',r=>{if(r.method()==='POST')posts.push(r.postData())});
+    await prepare.tap();
+    assert.equal(await prepared.inputValue(),expectBrief(first));
+    assert.equal(await prepared.evaluate(el=>el.scrollTop),0);
+    assert.equal(await prepared.evaluate(el=>el===document.activeElement),true);
+    await sources.selectOption('0');
+    assert.ok(!await prepare.isVisible());
+    const otherOption=await sources.evaluate(s=>JSON.parse(s.dataset.sources).findIndex(r=>r.experiment===1));
+    await sources.selectOption(String(otherOption));
+    await prepared.fill('An unsent direction');
+    screen.once('dialog',dialog=>dialog.dismiss());
+    await prepare.tap();
+    assert.equal(await prepared.inputValue(),'An unsent direction');
+    screen.once('dialog',dialog=>dialog.accept());
+    await prepare.tap();
+    const selected=expectBrief(second);
+    assert.equal(await prepared.inputValue(),selected);
+    assert.equal(await screen.locator('[name=opening]').inputValue(),'');
+    assert.equal(await screen.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(posts,[]);
+    assert.equal(packets.length,7);
+    assert.equal(store.missions.list(project).length,1);
+
+    // The creator adds the missing context and settles what the actions do.
+    const edited=selected+'\n\nMara must choose between her father’s ferry and a boat full of children.';
+    const actions={left:'Turn the clock once',right:'Do not wind the clock'};
+    const outcomes={leftValue:'Her father returns. The school boat vanishes.',rightValue:'Her father stays lost. The children return.'};
+    await prepared.fill(edited);
+    await screen.locator('.ms-kept summary').tap();
+    for(const [suffix,value] of Object.entries({'command-a':actions.left,'command-b':actions.right,
+        'keep-a':outcomes.leftValue,'keep-b':outcomes.rightValue}))await screen.locator('[data-'+suffix+']').fill(value);
+    await screen.locator('[data-ask-crew]').tap();
+    const approve=screen.locator('[data-crew-control]');
+    await approve.waitFor();
+    assert.equal(await screen.locator('[data-crew-quote]').textContent(),edited);
+    assert.ok(await screen.locator('[data-crew-quote]').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
+    assert.equal(packets.length,7);
+    const next=store.missions.list(project).find(m=>m.id!==id);
+    assert.equal(next.state,'draft');
+    await approve.tap();
+    await approve.filter({hasText:'Pause'}).waitFor();
+    for(let i=0;i<12&&!store.missions.details(project,next.id).complete;i++){
+      await worker.tick();
+      await runner.stop();
+    }
+    const sceneMission=store.missions.details(project,next.id);
+    assert.ok(sceneMission.complete,JSON.stringify(sceneMission.tasks.map(t=>t.last_error)));
+    assert.equal(sceneMission.tasks.length,6);
+    for(const packet of packets.slice(7)){
+      assert.equal(packet.passage,edited);
+      assert.deepEqual(packet.authorActions,actions);
+      assert.deepEqual(packet.authorOutcomes,outcomes);
+      assert.ok(!JSON.stringify(packet).includes(hidden));
+      assert.ok(!JSON.stringify(packet).includes(emphasis));
+      assert.ok(!packet.passage.includes(first.goal));
+    }
+    const cards=screen.locator('[data-viewer=cards]');
+    await screen.locator('[data-crew-skip]').tap();
+    await cards.locator('[data-choice=right]').tap();
+    await cards.locator('[data-next-beat]').tap();
+    assert.equal(await cards.locator('[data-line]').textContent(),outcomes.rightValue);
+    await screen.locator('[data-close]').tap();
+    await screen.locator('[data-crew-use]').tap();
+    await screen.locator('[data-crew-undo]').waitFor();
+    assert.equal(await screen.locator('[name=left]').inputValue(),actions.left);
+    assert.equal(store.storyLab.list(project).length,0);
+    await screen.locator('[data-lines] button[type=submit]').tap();
+    await screen.waitForURL(url=>!url.pathname.endsWith('/moment'));
+    assert.equal(store.storyLab.list(project).length,1);
+    const take=store.storyLab.open(project,screen.url().split('/').at(-1));
+    assert.equal(take.status,'draft');
+    assert.equal(take.passage,null);
+    assert.equal(take.scene.left,actions.left);
+    assert.equal(take.scene.rightValue,outcomes.rightValue);
+    assert.ok(!JSON.stringify(take).includes(hidden));
+    assert.equal(store.manuscript.open(project,saved[0].id).body,hidden);
+    assert.equal(store.studioIdea(project).direction,null);
+    if(model)assert.ok(sceneMission.tasks.every(t=>t.model_provider==='OpenBot transport / Ollama'));
   }
   await post(room,{intent:'choose',briefId:requestId,direction:'film',title:'Private title',
     creator:'An author',description:'For a later listing.',directionNote:'Never transfer this decision.'});
   assert.equal(await (await send(copy)).text(),html);
-  assert.equal(store.missions.list(project).length,1);
-  assert.equal(packets.length,7);
+  assert.equal(store.missions.list(project).length,screen?2:1);
+  if(screen)assert.ok(packets.length>=13&&packets.length<=19);
+  else assert.equal(packets.length,7);
   if(model && process.env.GAMEBRAIN_TEST_DISCUSSION_HTML)
     await writeFile(process.env.GAMEBRAIN_TEST_DISCUSSION_HTML,html,{flag:'wx'});
 });

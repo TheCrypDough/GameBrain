@@ -17,6 +17,10 @@ function references(sources,e,crew){
   return `<details class="fm-source" data-reading>
     <summary>Read alongside your scene <small>Private · ${sources.length} ${sources.length===1?'source':'sources'}</small></summary>
     <label>Reference<select data-sources="${e(JSON.stringify(sources))}">${sources.map((s,i)=>`<option value="${i}">${e(s.title)}</option>`).join('')}</select></label>
+    ${crew&&sources.some(s=>s.starter)?`<div class="fm-starter" data-starter hidden>
+      <button type="button" class="action" data-prepare>Prepare crew brief</button>
+      <p>Copy one line from your pitch and this team’s book, film and game suggestions. You can edit the brief before sending.</p>
+    </div>`:''}
     <label><span>Highlight only the words you want to copy.</span>
       <textarea data-reference rows="4" readonly>${e(sources[0].body)}</textarea></label>
     <div class="fm-use"><label>Copy to<select data-target>${Object.entries(prompts).map(([k,label])=>`<option value="${k}">${label}</option>`).join('')}${crew?'<option value="crew">Scene crew brief</option>':''}</select></label>
