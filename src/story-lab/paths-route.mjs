@@ -54,11 +54,13 @@ export async function servePaths(p,id,tools,op){
   };
   if(request.method==='GET')return show();
   if(request.method!=='POST')throw new StudioError('Open the story before building.',405);
-  const {intent,...fields}=await formData(request,640,['intent','review','left','right']);
+  const {intent,passage,...fields}=await formData(request,640,['intent','review','left','right'],['passage']);
+  const reading=intent==='reading';
+  if(reading?!passage:passage!==undefined)throw new StudioError('Choose whether to include the reviewed passage.');
   function current(){
     check();
     if(response.destroyed)throw new StudioError('The client disconnected. Open the scene again.',409);
-    return paths.plan(p,id,fields);
+    return reading?paths.withPassage(p,id,fields,passage):paths.plan(p,id,fields);
   }
   const draft=current();
   if(intent==='rehearse')return show(draft,fields);
@@ -81,13 +83,13 @@ export async function servePaths(p,id,tools,op){
       return root+'/revisions/'+revision+'/play';
     });
   }
-  if(intent!=='build')throw new StudioError('Choose a story action.');
+  if(intent!=='build'&&!reading)throw new StudioError('Choose a story action.');
   if(!webBuilds)throw new StudioError('Enable local browser builds on the Studio host.',409);
   if(draft.prior)await webBuilds.verify(store.revisionWebBuild(p,draft.prior).build);
   const revision=draft.prior||await packPaths(draft.data,webBuilds,async build=>{
     await webBuilds.verify(build);
     current();
-    return paths.save(p,id,fields,build);
+    return paths.save(p,id,fields,build,passage);
   });
   current();
   return redirect(response,root+'/revisions/'+revision+'/play');

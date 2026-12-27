@@ -54,6 +54,8 @@ if(run){
 
 const form=document.querySelector('[data-path-form]');
 if(form){
+  const passage=document.querySelector('details[data-reading-path]');
+  if(passage&&location.hash==='#read')passage.open=true;
   const menus=[...form.querySelectorAll('select')];
   const reminder=document.querySelector('[data-path-refresh]');
   function checkPreview(){
@@ -69,6 +71,12 @@ if(form){
     if(movie)movie.hidden=edited;
     const engines=document.querySelector('[data-path-engines]');
     if(engines)engines.hidden=edited;
+    const reading=document.querySelector('[data-reading-path]');
+    if(reading){
+      reading.hidden=edited;
+      const consent=reading.querySelector('[name=passage]');
+      if(edited&&consent)consent.checked=false;
+    }
     reminder.hidden=!edited;
   }
   for(const menu of menus){

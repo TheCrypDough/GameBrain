@@ -74,10 +74,24 @@ export function createStoryPaths(db,write,lab,insertRevision){
     }
     const key=digest(paths);
     const movieKey=digest(['linked-movie',key]);
-    return {takes,draft:{paths:{...paths,key},data:{scenes,next},prior:lookup.get(p,key)?.id,
-      movieKey,movie:lookup.get(p,movieKey)?.id}};
+    const draft={paths:{...paths,key},data:{scenes,next},prior:lookup.get(p,key)?.id,
+      movieKey,movie:lookup.get(p,movieKey)?.id};
+    // The ordinary game, engine kits and movies must never receive the
+    // passage. Bind separate consent to this exact selection and route.
+    if(first.passage){
+      const {decision,start,end,text}=first.passage;
+      const token=digest(['reading-v1',key,decision,start,end,text]);
+      draft.reading={token,prior:lookup.get(p,token)?.id};
+    }
+    return {takes,draft};
   }
   const plan=(p,id,fields)=>resolve(p,id,fields).draft;
+  function withPassage(p,id,fields,token){
+    const {takes:[first],draft}=resolve(p,id,fields);
+    if(!draft.reading||draft.reading.token!==token)
+      throw new StudioError('Review the original passage and all the selected scenes again.',409);
+    return {paths:{...draft.paths,key:token,format:'reading-v1'},data:{...draft.data,passage:first.passage.text},prior:draft.reading.prior};
+  }
   function linkedSources(p,id,fields){
     const {takes,draft}=resolve(p,id,fields);
     if(takes.length<2)throw new StudioError('Choose a following scene first.');
@@ -98,14 +112,15 @@ export function createStoryPaths(db,write,lab,insertRevision){
     });
   }
 
-  function save(p,id,fields,build){
+  function save(p,id,fields,build,passage){
     return write(()=>{
-      const {paths,data,prior}=plan(p,id,fields);
+      const {paths,data,prior}=passage===undefined?plan(p,id,fields):withPassage(p,id,fields,passage);
       if(prior)throw new StudioError('Open the browser version already made from these scenes.',409);
-      const name='Story · '+data.scenes[0].title.slice(0,46).toWellFormed();
+      const name=(data.passage?'Read, watch and play · ':'Story · ')+data.scenes[0].title.slice(0,46).toWellFormed();
       let label=name,index=1;
       while(labelTaken.get(p,label))label=name+' ('+(++index)+')';
-      const notes=data.scenes.length===1?'Watch the film and compare both choices.':
+      const notes=data.passage?'Includes the selected passage. Read it, watch the film and try changing the outcome.':
+        data.scenes.length===1?'Watch the film and compare both choices.':
         'Follow the film path. Try each first action and check what changes in the next scene.';
       return insertRevision(p,{label,notes,destination:'browser'},null,null,{...build,storyPaths:paths});
     });
@@ -125,5 +140,5 @@ export function createStoryPaths(db,write,lab,insertRevision){
     return lab.save(p,{id,parent:last.id,scene:{...last.scene,opening},fact},undefined,
       ()=>readTransition(lab,p,link));
   }
-  return {options,plan,save,linkedSources,saveMovie,transition,tryOpening};
+  return {options,plan,withPassage,save,linkedSources,saveMovie,transition,tryOpening};
 }

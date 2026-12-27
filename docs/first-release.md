@@ -4875,6 +4875,14 @@ For a fully staged story, choose **Edit the whole story in a game engine → Dow
 
 Take a route, then use **K** during the second opening. Check the new clue against the first consequence, walk through the new room and press **C** at the choice to go back. Play to the end and press **W** to watch those decisions as a film. In the Level Blueprint use **Decided** for each immediate reaction and **Completed** for a save. Confirm the actors, light, collisions and packaged game in the matching editor before release.
 
+#### Give a reader one story three ways
+
+After approving a scene adapted from a chapter, choose **Preview for a reader**. To add more endings, use **Change paths**, choose the next scenes and preview again. Open **Include the book passage**. Check the exact excerpt and both endings. A staged scene also reveals its layout. Choose **Save private browser version** to leave the passage out.
+
+To include it, check the box and choose **Save Read, watch and play**. This makes a separate private revision. Try the page first. Read the excerpt, watch the original ending and play a different one. Choose **Read passage** during the decision, then **Return to scene**. Moving pictures pause while you read. **Continue** resumes playback. **Larger type** adjusts the passage for this visit.
+
+Download the HTML file from the saved player for an offline reading. It contains the words you confirmed, the approved scenes, their choices and any included sets. No other chapter material, drafts or direction notes are included. Changing the source or an approval means reviewing the new selection. Earlier revisions and any copies a reader kept still contain the original selection. Publishing or inviting someone is separate.
+
 #### Edit one ending in Blender
 
 After previewing the connected scenes, finish a playthrough and choose **Use my choices** or pick the actions under **Make a film of one ending**. With Blender configured on the Studio host, choose **Download Blender film**. Each scene you visit needs an approved 3D set. An unvisited scene can still use cards. You can also download the edit from a saved route film while its approvals are current.
