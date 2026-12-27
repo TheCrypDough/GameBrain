@@ -86,6 +86,13 @@ test('rates a released revision once per account across publication links, moder
       await page.context().addCookies([{ name, value, url: origin }]);
       await page.goto(origin + release);
       await page.getByRole('link', { name: 'Play in browser' }).tap();
+      await page.waitForURL(origin + release + '/play');
+      // On a phone the lower part of the game starts below the fold.
+      // Bring the player into view before sending a single touch.
+      const player = page.locator('iframe.web-player');
+      await player.scrollIntoViewIfNeeded();
+      const bounds = await player.boundingBox();
+      assert.ok(bounds && bounds.y >= 0 && Math.round(bounds.y + bounds.height) <= page.viewportSize().height);
       const frame = page.frameLocator('iframe');
       await frame.getByRole('button', { name: 'Pulse' }).tap();
       await frame.getByRole('button', { name: 'Signal found' }).waitFor();
