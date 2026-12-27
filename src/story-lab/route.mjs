@@ -7,11 +7,12 @@ import {filmPlan,filmCaptions} from './film.mjs';
 import {directLocation,hasSetGeometry} from './location.mjs';
 import {borrowedHour,tideMarks} from './borrowed-hour.mjs';
 import {serveMoment} from './moment.mjs';
+import {serveCrew} from '../manuscript/crew-route.mjs';
 import {makeStoryMovie} from './movie.mjs';
 import {serveCut} from './cut-route.mjs';
 
 const id='[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}';
-export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|desk)|/(${id})(?:/(edit|review|board|export|godot|blender|render|progress|playable|cut|movie-progress|place|captions|location))?)?$`);
+export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|moment|moment/crew|desk)|/(${id})(?:/(edit|review|board|export|godot|blender|render|progress|playable|cut|movie-progress|place|captions|location))?)?$`);
 
 function input({id,parent,fact,...scene}){
   for(const [key,[,rule]] of Object.entries(sceneFields))if(Array.isArray(rule)){
@@ -24,6 +25,7 @@ function input({id,parent,fact,...scene}){
 
 export async function serveStoryLab([,p,blank,id,op],tools){
   if(blank==='moment')return serveMoment(p,tools);
+  if(blank==='moment/crew')return serveCrew(p,null,null,tools,false);
   if(op==='cut')return serveCut(p,id,tools);
   const {store,request,response,query,formData,check,redirect,page,render,filmPrinter,libraryFiles}=tools;
   const project=store.project(p),lab=store.storyLab;

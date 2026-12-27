@@ -3,6 +3,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {firstDeskFields,continuityFields,earlierDraft,momentScene} from './sketch.mjs';
 import {directLocation} from './location.mjs';
 import {sharedRule} from '../production/opening.mjs';
+import {crewOffer} from '../manuscript/crew-route.mjs';
 
 // A private reading rail. Keep the source material outside all forms, in
 // particular when the same project has a separate interactive film plan.
@@ -39,11 +40,14 @@ export async function serveMoment(p,tools){
   const {store,request,response,query,formData,check,redirect,page,render}=tools;
   const project=store.project(p),root='/studio/projects/'+p,base=root+'/story-lab';
   if(request.method==='GET'){
-    if(query.size&&!(query.size===1&&query.has('view')))throw new StudioError('Open one idea.');
+    if(query.size&&!(query.size===1&&(query.has('view')||query.has('crew'))))throw new StudioError('Open one idea.');
+    const crewId=query.get('crew');
+    if(crewId!==null&&!/^[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}$/u.test(crewId))
+      throw new StudioError('Choose a saved crew discussion.');
     const idea=store.studioIdea(p,query.get('view'));
-    if(query.size&&!idea)throw new StudioError('Open a version in this project.',404);
+    if(query.has('view')&&!idea)throw new StudioError('Open a version in this project.',404);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-    return page(response,render({project,base,next:randomUUID(),moment:true,set:momentSet(),
+    return page(response,render({project,root,base,next:randomUUID(),moment:true,set:momentSet(),offer:crewOffer(p,null,tools),crewId,
       home:idea?root+'/idea'+(idea.secondary?'?view='+idea.direction:''):null,sources:momentSources(store,p,idea)}));
   }
   if(request.method!=='POST'||query.size)throw new StudioError('Open the rehearsal desk before saving.',405);

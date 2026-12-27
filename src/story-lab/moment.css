@@ -25,6 +25,17 @@
 .fm-use { gap:.5rem; align-items:end; margin-bottom:.7rem }
 .fm-use label { flex:auto; margin:0 }
 .fm-use button { margin:0 }
+.fm .fm-crew { margin:0 0 1.2rem }
+.fm-crew .ms-crew :is(button,a) { white-space:normal; max-width:100%; overflow-wrap:anywhere }
+.fm-crew .ms-crew [data-crew-quote] { white-space:pre-wrap; color:var(--ink) }
+.fm-crew [data-crew-versions] { display:grid; grid-template-columns:1.2fr 1fr; margin-bottom:.55rem }
+.fm-crew [data-crew-versions] button { border-radius:0; border:0; padding:.55rem .2rem; border-bottom:2px solid var(--rule) }
+.fm-crew [data-crew-versions] [aria-pressed=true] { border-color:var(--sea); background:#203531; color:var(--sea) }
+.fm-crew [data-crew-switch] { margin-bottom:.9rem }
+.fm-crew .ms-crew [data-crew-history]:not(:empty) { margin-top:1.2rem; gap:.5rem }
+.fm-crew [data-crew-id] { text-align:left }
+.fm-crew [data-crew-id][aria-pressed=true] { border-color:var(--sea); color:var(--sea) }
+.fm-crew :is([data-crew-preview],[data-crew-skip]) { margin-bottom:.85rem }
 .fm .fm-block+.fm-block,.fm-extra { padding-top:1.35rem; margin-top:1.15rem; border-top:1px solid var(--rule) }
 .fm .fm-extra { padding:0; border-bottom:1px solid var(--rule); margin:1rem 0 }
 .fm-extra p { margin-bottom:1rem }

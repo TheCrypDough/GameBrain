@@ -39,6 +39,8 @@ From the saved chapter, **Plan with the team** starts a separate pitch in this s
 
 Once Studio is open, start with **Explore this idea**. Open **Rehearse your idea** beside the team conversation. Enter a moment, one clue, two actions and their consequences. **Watch cut** follows the ending you pick. **Play choices** lets you skip the opening and try either ending. **Save as a proposal** opens your take in Story lab. To use an approved book passage, start with **Manuscript**.
 
+With a text model configured, open [Ask the scene crew](first-release.md#ask-the-scene-crew-before-writing-a-chapter). Try one decision from your idea. Compare **Outcome check** with **Full scene**. After Skip, do you know what you would lose? Check the ending against what changed. Filling keeps your existing lines. Review the result together before saving it.
+
 Need a writing desk away from the host? **Get blank offline desk** downloads a self-contained HTML file. Open it in a browser. Use **Save draft file** and bring the JSON back through **Open draft** in Studio. Drafts contain your writing and any character notes in plain text. Keep them private.
 
 ## Run the tour yourself

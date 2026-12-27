@@ -16,14 +16,14 @@ const hints={
   rightValue:['B changes the world','What can happen now that cannot happen after A?']
 };
 
-export function mountDesk(loadWalk){
+export function mountDesk(loadWalk,connectCrew){
   const root=document.querySelector('[data-desk]'),find=key=>root.querySelector('[data-'+key+']');
   const form=find('lines'),fields=form.elements,dialog=find('screen'),feedback=find('feedback');
   const playButtons=[...root.querySelectorAll('[data-try]')];
   const views=new Map(),names=Object.keys(firstLines),example=find('example-lines');
   const jumps=[...root.querySelectorAll('[data-jump]')];
   for(const button of jumps)button.onclick=()=>fields[button.dataset.jump].focus();
-  let dirty=false,showing='opening',current,busy=false;
+  let dirty=false,showing='opening',current,busy=false,saved=false;
   const read=()=>Object.fromEntries(momentFields.map(k=>[k,fields[k].value]));
 
   function refresh(key){
@@ -56,13 +56,14 @@ export function mountDesk(loadWalk){
     refresh(key);
   }
   form.addEventListener('focusin',event=>refresh(event.target.name));
-  form.addEventListener('input',event=>changed(event.target.name));
+  form.addEventListener('input',event=>{if(event.target.name)changed(event.target.name)});
   form.addEventListener('invalid',event=>{const parent=event.target.closest('details');if(parent)parent.open=true},true);
   window.addEventListener('beforeunload',event=>{
-    if(dirty){event.preventDefault();event.returnValue=true}
+    if(dirty||(!saved&&prepare?.unsent())){event.preventDefault();event.returnValue=true}
   });
   function populate(data){
     for(const k of momentFields)fields[k].value=data[k];
+    form.dispatchEvent(new Event('draftreplacement'));
     changed('opening');
   }
   const demo={...Object.fromEntries(momentFields.map(k=>[k,''])),...firstLines,film:'left',setting:'cards'};
@@ -87,7 +88,13 @@ export function mountDesk(loadWalk){
     }
     find('use').onclick=()=>{
       const selected=area.value.slice(area.selectionStart,area.selectionEnd).trim();
-      const target=find('target').value,field=fields[target];
+      const target=find('target').value,crew=target==='crew',field=crew?find('crew-brief'):fields[target];
+      if(crew&&find('crew-compose').hidden){
+        note.textContent='Choose Ask for another reading before copying a new brief.';
+        find('crew').open=true;
+        find('crew-again').focus();
+        return;
+      }
       if(!selected||selected.length>field.maxLength||!selected.isWellFormed()){
         note.textContent='Highlight up to '+field.maxLength+' characters in the reference.';
         return;
@@ -96,9 +103,13 @@ export function mountDesk(loadWalk){
         note.textContent='Highlight a single line for this action.';
         return;
       }
+      if(crew){
+        if(prepare.copy(selected))note.textContent='Copied to the brief. No message sent.';
+        return;
+      }
       if(field.value.trim()&&!confirm('Replace that line with the selected words?'))return;
       field.value=selected;
-      changed(target);
+      field.dispatchEvent(new Event('input',{bubbles:true}));
       field.focus();
       note.textContent='Copied to the rehearsal. Check the line before sharing.';
     };
@@ -111,15 +122,21 @@ export function mountDesk(loadWalk){
   function lock(on){
     busy=on;
     root.setAttribute('aria-busy',String(on));
+    const crew=find('crew');
+    if(crew)crew.inert=on;
     for(const field of root.querySelectorAll('form input,form textarea,form button,form select,[data-use],[data-example-lines],[data-import],[data-export]'))
-      field.disabled=on;
+      if(!crew?.contains(field))field.disabled=on;
+    if(!on)form.dispatchEvent(new Event('deskready'));
   }
   draftFiles(root,{read,replace:populate,dirty:()=>dirty,lock});
   dialog.addEventListener('close',()=>{current?.stop();current=null});
   find('close').onclick=()=>dialog.close();
-  async function preview(mode,sample=false){
+  async function preview(mode,sample=false,suggestion=null){
     if(busy||dialog.open)return;
-    const scene=sample?momentScene(demo):compose();
+    let scene;
+    try{
+      scene=suggestion?momentScene({...suggestion,setting:fields.setting.value}):sample?momentScene(demo):compose();
+    }catch(error){feedback.textContent=error.message;return}
     if(!scene)return;
     const setting=sample?'cards':fields.setting.value;
     find('keep-lines').hidden=!sample;
@@ -130,7 +147,7 @@ export function mountDesk(loadWalk){
       feedback.textContent='Preparing the rehearsal…';
       const walker=location?await loadWalk():null;
       for(const other of root.querySelectorAll('[data-viewer]'))other.hidden=slot!==other;
-      dialog.querySelector('h2').textContent=scene.title;
+      dialog.querySelector('h2').textContent=(suggestion?'Crew proposal · ':'')+scene.title;
       dialog.showModal();
       dialog.scrollTop=0;
       if(!views.has(setting))views.set(setting,player(slot.querySelector('[data-stage]'),walker));
@@ -153,10 +170,18 @@ export function mountDesk(loadWalk){
     button.onclick=()=>preview(button.dataset.try);
     button.disabled=false;
   }
+  const prepare=connectCrew?.(form,null,()=>changed('opening'),waiting=>{
+    form.inert=waiting;
+    for(const key of ['example-lines','import','use']){
+      const button=find(key);
+      if(button)button.disabled=waiting||busy;
+    }
+  },(_,{fill,afterSkip})=>preview(afterSkip?'skip':'film',false,fill));
   form.onsubmit=async event=>{
     event.preventDefault();
     if(root.hasAttribute('data-portable'))return;
     if(busy||!compose())return;
+    if(prepare?.unsent()&&!confirm('Save the scene and leave this desk? Your unsent crew brief will be lost.'))return;
     const body=new URLSearchParams(new FormData(form));
     lock(true);
     feedback.textContent='Saving this proposal…';
@@ -170,6 +195,7 @@ export function mountDesk(loadWalk){
       }
       if(result.location!==new URL('./'+fields.id.value,form.action).pathname)throw new Error('Unexpected rehearsal destination.');
       dirty=false;
+      saved=true;
       location.assign(result.location);
     }catch{feedback.textContent='The save was not confirmed. Your lines are still here. Check saved scenes before trying again.'}
     finally{lock(false)}

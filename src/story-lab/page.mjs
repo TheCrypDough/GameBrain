@@ -1,6 +1,7 @@
 import {filmPlan} from './film.mjs';
 import {cutPage} from './cut-page.mjs';
 import {momentContent} from './moment-page.mjs';
+import {crewPanel} from '../manuscript/crew-page.mjs';
 import {sceneNotes,comparison} from './notes-page.mjs';
 import {hasSetGeometry} from './location.mjs';
 import {publicScene,sceneExample,sceneFields,rubric,storyShots} from './scene.mjs';
@@ -352,7 +353,7 @@ function example(view,e){
 
 export function storyLabContent(view,e){
   if(view.cut)return cutPage(view,e);
-  if(view.moment)return momentContent(view,e,stage);
+  if(view.moment)return momentContent(view,e,stage,crewPanel(view,e));
   const {project,base,take,items,edit,blank}=view;
   const p='/studio/projects/'+project.id;
   const rehearsal=take??view.sample;

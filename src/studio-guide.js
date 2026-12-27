@@ -432,6 +432,10 @@
     ['Lock the performance', 'Use an approved face, costume and voice. Change one detail between takes. Check the silhouette, expression and identity at the actual viewing size.'],
     ['Interrupt a line', 'For a live character, talk over a line and then go quiet. Count late words, test missing audio and check that the fallback plays once. For a film, listen for a clipped breath.']],
     'Give me a short character continuity test for appearance, voice and performance. Explain which problem to fix first.');
+  if (find('[data-desk] [data-crew-brief]')) add('Direct the scene crew', [
+    ['Give one decision', 'Open Ask the scene crew. Type a brief or select a few words in your references and copy them to Scene crew brief. Nothing goes to a model on copy.', '[data-desk] [data-crew] > summary'],
+    ['Choose the stakes', 'You can write both outcomes yourself. Check the model list before sending. In automatic mode the invitation starts work immediately.', '[data-crew-compose]:not([hidden]) .ms-kept summary, [data-crew-quote]'],
+    ['Compare both versions', 'Try the two outcomes after Skip, then the full scene. Check what the writer says happened against each outcome. Only fill lines you want to keep.', '[data-crew-check-mode]:not([hidden]), [data-crew-message]']]);
   if (find('[data-reel-example]')) add('Try the miniature film', [
     ['Borrow three shots', 'Choose “Use all three shots” to pin the tour footage once in this project. You can undo the draft before changing any picture, start frame or sound.', '[data-reel-example] [type=submit]:not([hidden]), [data-undo-example]'],
     ['Listen for the cut', 'Try Play range on the school boat, then on the shoes. The silence at frame 120 gives you time to notice what is disappearing.', '[data-picture]:nth-child(2) [data-clip-trim]:not([hidden]) [data-play-range], [data-undo-example]'],
@@ -648,7 +652,8 @@
       // rows about to scroll into view, before sampling smaller controls.
       const reserved = [...main.querySelectorAll('[data-compose], [data-reading][open], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ed [data-labels][open], [data-compare-edits][open], [data-edit-decision] form, [data-edit-decision] .decision-excerpt, .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
-      for (const player of main.querySelectorAll('.ms video')) reserved.push(player.getBoundingClientRect());
+      for (const part of main.querySelectorAll('.ms video, [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open]'))
+        reserved.push(part.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
         if (reserved.some(rect => rect.left < box.right && rect.right > box.left &&

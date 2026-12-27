@@ -12,14 +12,14 @@ function cue(k,label=prompts[k]){
   const attrs=`name="${k}" maxlength="${max}" placeholder="${firstLines[k]??sample[k]}"${required?' required':''}`;
   return `<label><span>${label}</span>${max>100?`<textarea ${attrs} rows="2"></textarea>`:`<input ${attrs}>`}</label>`;
 }
-function references(sources,e){
+function references(sources,e,crew){
   if(!sources?.length)return '';
   return `<details class="fm-source" data-reading>
     <summary>Read alongside your scene <small>Private · ${sources.length} ${sources.length===1?'source':'sources'}</small></summary>
     <label>Reference<select data-sources="${e(JSON.stringify(sources))}">${sources.map((s,i)=>`<option value="${i}">${e(s.title)}</option>`).join('')}</select></label>
-    <label><span>Highlight only the words you want the audience to see.</span>
+    <label><span>Highlight only the words you want to copy.</span>
       <textarea data-reference rows="4" readonly>${e(sources[0].body)}</textarea></label>
-    <div class="fm-use"><label>Copy to<select data-target>${Object.entries(prompts).map(([k,label])=>`<option value="${k}">${label}</option>`).join('')}</select></label>
+    <div class="fm-use"><label>Copy to<select data-target>${Object.entries(prompts).map(([k,label])=>`<option value="${k}">${label}</option>`).join('')}${crew?'<option value="crew">Scene crew brief</option>':''}</select></label>
       <button type="button" data-use>Use selection</button></div>
     <p role="status"></p></details>`;
 }
@@ -38,7 +38,7 @@ function fileBar(offline,base){
   </section>`;
 }
 
-export function momentContent(view,e,stage){
+export function momentContent(view,e,stage,crew=''){
   const {base,home,next,project,sources,set,offline=false}=view;
   return `<div class="sl fm" data-desk${offline?' data-portable':''} data-set="${e(JSON.stringify(set))}">
     ${offline?'<div class="fm-brand"><b aria-hidden="true">G</b>GameBrain <span>Offline</span></div>':`<nav><a href="${home||base}">← ${home?'Idea room':'Story lab'}</a>
@@ -49,7 +49,7 @@ export function momentContent(view,e,stage){
       <button type="button" data-example-lines>Try an example</button></div></header>
     <p role="status" data-file-note></p>
     <div class="fm-work">
-    <aside>${references(sources,e)}
+    <aside>${references(sources,e,crew)}
       <div class="fm-monitor" aria-hidden="true">
         <div><span data-title>First cut</span><span>24 FPS</span></div>
         <div class="fm-frame"><strong data-monitor>Your opening goes here.</strong></div>
@@ -62,6 +62,7 @@ export function momentContent(view,e,stage){
     </aside>
     <form data-lines ${offline?'autocomplete="off"':`action="${base}/moment" method="post"`}>
       ${offline?'':`<input type="hidden" name="id" value="${next}">`}
+      ${crew?`<div class="ms fm-crew" id="scene-crew">${crew}</div>`:''}
       <div class="fm-block"><h2>Set the scene</h2>
         ${cue('opening') }${cue('clue')}
         <p>Players who skip still get the clue. Under What survives the choice? you can give them a different opening line.</p></div>

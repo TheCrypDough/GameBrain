@@ -466,6 +466,286 @@ test('only the selected occurrence reaches all six crew members and the author k
   assert.ok((await (await send(base+'/missions/'+draft.id)).text()).includes(home+'?crew='+draft.id));
 });
 
+function rehearsalDesk({store,missions}){
+  const p=store.exploreIdea({requestId:uuid(),brief:passage+'\n\n'+secret+' · only the author can read this.'});
+  const base='/studio/projects/'+p,desk=base+'/story-lab/moment',endpoint=desk+'/crew';
+  const ask={brief:passage,requestId:uuid(),scopeId:'',mode:'mission',direction,
+    receipt:missions.sceneCrew.roster(p,false,true).receipt};
+  return {p,base,desk,endpoint,ask};
+}
+
+test('a first idea can invite six specialists on a reviewed excerpt without approving a chapter',
+  {timeout:300000},async t=>{
+  const context=await setup(t,{live:!!model});
+  const {store,book,missions,send,json,step,requests,worker}=context;
+  const {p,base,desk,endpoint,ask}=rehearsalDesk(context);
+  assert.equal((await send(endpoint,ask,'https://unrelated.invalid')).status,403);
+  assert.equal((await send(endpoint,context.ask)).status,400);
+  assert.equal((await send(context.endpoint,ask)).status,400);
+  assert.equal((await send(endpoint,{...ask,receipt:missions.sceneCrew.roster(p).receipt})).status,409);
+  for(const bad of [{decision:uuid()},{start:'1'},{body:'wrong'},{format:'portrait'},{brief:' '},{brief:'a'.repeat(1101)},
+    {brief:'invalid\u0000text'},{leftValue:'A'},{leftValue:'Now',rightValue:'now'}])
+    assert.equal((await send(endpoint,{...ask,...bad})).status,400);
+  assert.equal(missions.scope(p),undefined);
+  const review=await json(endpoint,ask);
+  assert.equal(review.action,'approve');
+  assert.equal(review.brief,passage);
+  assert.equal(review.pin,undefined);
+  assert.equal(review.replies.length,6);
+  assert.equal((await json(endpoint,ask)).id,review.id);
+  assert.equal((await send(endpoint,{...ask,brief:'Changed.'})).status,409);
+  const url=endpoint+'?mission='+review.id;
+  assert.equal((await send(url.replace(p,context.other))).status,404);
+  assert.equal((await send(context.endpoint.replace(context.p,p)+'?mission='+review.id)).status,404);
+  assert.equal((await send(url,{intent:'approve',reviewed:'old'})).status,409);
+  assert.equal(await worker.tick(),false);
+  assert.equal(requests.length,0);
+  const running=await json(url,{intent:'approve',reviewed:review.reviewed});
+  const paused=await json(url,{intent:'pause',reviewed:running.reviewed});
+  assert.equal(await worker.tick(),false);
+  await json(url,{intent:'resume',reviewed:paused.reviewed});
+  for(let i=0;i<12&&!missions.details(p,review.id).complete;i++)await step();
+  const completed=await json(url),detail=missions.details(p,review.id);
+  assert.ok(detail.complete);
+  assert.ok(detail.deskScene);
+  assert.equal(detail.chapterSource,undefined);
+  assert.ok(detail.tasks.every(t=>JSON.parse(t.input).specialistSkill));
+  assert.equal(completed.brief,passage);
+  assert.ok(completed.replies.every(row=>row.body&&row.route));
+  assert.ok(completed.proposal);
+  assert.ok(!JSON.stringify(requests).includes(secret));
+  assert.ok(!JSON.stringify(requests).includes(p));
+  assert.deepEqual([...new Set(requests.map(r=>r.packet.handoffs.length))],[0,1,2,3,4,5]);
+  for(const {packet} of requests){
+    assert.deepEqual(Object.keys(packet).sort(),['direction','handoffs','passage']);
+    assert.equal(packet.passage,passage);
+    assert.equal(packet.direction,direction);
+  }
+  if(model){
+    assert.ok(detail.tasks.every(t=>t.model_provider==='OpenBot transport / Ollama'));
+    t.diagnostic(JSON.stringify(completed.proposal));
+  }
+  assert.ok((await (await send(base+'/missions/'+review.id)).text()).includes(desk+'?crew='+review.id));
+  assert.equal(store.studioIdea(p).direction,null);
+  assert.equal(store.storyLab.list(p).length,0);
+  assert.equal(book.list(p).length,0);
+  assert.equal(store.catalog().length,0);
+});
+
+test('the desk crew keeps unsent notes out of other briefs and warns before losing them',
+  {skip:!chrome,timeout:45000},async t=>{
+  const context=await setup(t);
+  const {origin,key,missions,requests}=context,{p,desk}=rehearsalDesk(context);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  page.setDefaultTimeout(6000);
+  const q=selector=>page.locator(selector),brief=q('[data-crew-brief]');
+  const dirty=()=>page.evaluate(()=>!dispatchEvent(new Event('beforeunload',{cancelable:true})));
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin}});
+  await page.goto(origin+desk);
+  await q('[data-try=play]:enabled').waitFor();
+  await q('[data-crew] summary').first().click();
+  assert.ok(!await dirty());
+  await brief.fill('A different scene');
+  assert.ok(await dirty());
+  await q('[data-direction]').fill('Only for scene one');
+  await q('.ms-kept summary').click();
+  await q('[data-keep-a]').fill('Blue');
+  await q('[data-keep-b]').fill('Gold');
+  await q('.ms-kept summary').click();
+  await q('[data-reading] summary').click();
+  await q('[data-target]').selectOption('crew');
+  await q('[data-reference]').evaluate((el,n)=>el.setSelectionRange(0,n),passage.length);
+  const dialogs=[];
+  page.once('dialog',dialog=>{dialogs.push(dialog.message());return dialog.dismiss()});
+  await q('[data-use]').click();
+  assert.equal(await brief.inputValue(),'A different scene');
+  assert.equal(await q('[data-keep-b]').inputValue(),'Gold');
+  page.once('dialog',dialog=>{dialogs.push(dialog.message());return dialog.accept()});
+  await q('[data-use]').click();
+  assert.equal(dialogs.length,2);
+  assert.match(dialogs[0],/direction and outcomes/u);
+  assert.equal(await brief.inputValue(),passage);
+  for(const key of ['direction','keep-a','keep-b'])assert.equal(await q('[data-'+key+']').inputValue(),'');
+  assert.ok(await dirty());
+  await q('[data-ask-crew]').click();
+  await q('[data-crew-control]').waitFor();
+  assert.ok(!await dirty());
+  const [mission]=missions.list(p);
+  assert.ok(!JSON.stringify(missions.details(p,mission.id)).includes('Only for scene one'));
+  await q('[data-crew-again]').click();
+  assert.ok(!await dirty());
+  await q('[data-direction]').fill('This time keep the children in frame.');
+  await q('[data-crew-id]').click();
+  await q('[data-crew-control]').waitFor();
+  assert.ok(await dirty());
+  await page.getByRole('button',{name:'Return to my unsent brief'}).click();
+  assert.equal(await q('[data-direction]').inputValue(),'This time keep the children in frame.');
+  assert.equal(requests.length,0);
+});
+
+test('the desk crew can rehearse either version before filling, keep author edits and return to the exact brief',
+  {skip:!chrome,timeout:60000},async t=>{
+  const context=await setup(t);
+  const {store,origin,key,missions,requests,step,book}=context;
+  const {p,desk}=rehearsalDesk(context);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+  page.setDefaultTimeout(9000);
+  const q=selector=>page.locator(selector),field=k=>q('[data-lines] [name='+k+']');
+  const err=[],posts=[];
+  page.on('pageerror',error=>err.push(error.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin}});
+  page.on('request',r=>{if(r.method()==='POST')posts.push(r.postData())});
+  await page.goto(origin+desk);
+  await q('[data-try=play]:enabled').waitFor();
+  await field('opening').fill('A line I wrote at home.');
+  await q('[data-reading] summary').tap();
+  await q('[data-target]').selectOption('crew');
+  await q('[data-reference]').evaluate((el,n)=>el.setSelectionRange(0,n),passage.length);
+  await q('[data-use]').tap();
+  assert.equal(await q('[data-crew-brief]').inputValue(),passage);
+  assert.equal(await field('opening').inputValue(),'A line I wrote at home.');
+  assert.deepEqual(posts,[]);
+  await q('[data-direction]').fill(direction);
+  await q('.ms-kept summary').tap();
+  await q('[data-keep-a]').fill(outcomes.leftValue);
+  await q('[data-keep-b]').fill(outcomes.rightValue);
+  await q('[data-ask-crew]').tap();
+  await q('[data-crew-control]:visible').waitFor();
+  assert.equal(await q('[data-crew-quote]').textContent(),passage);
+  assert.equal(requests.length,0);
+  const [mission]=missions.list(p);
+  assert.equal(mission.state,'draft');
+  await q('[data-crew-control]').tap();
+  await q('[data-crew-control]').filter({hasText:'Pause'}).waitFor();
+  for(let i=0;i<12;i++)await step();
+  await q('[data-crew-preview]').waitFor();
+  assert.equal(await q('[data-crew-turns] details').count(),6);
+  assert.equal(await q('[data-version=outcomes]').getAttribute('aria-pressed'),'true');
+  assert.ok(await q('[data-crew-writing]').isHidden());
+  assert.equal(requests.length,6);
+  for(const request of requests){
+    assert.deepEqual(request.packet.authorOutcomes,outcomes);
+    assert.ok(!JSON.stringify(request).includes(secret));
+    assert.ok(!JSON.stringify(request).includes('wrote at home'));
+  }
+  for(const width of [1280,375,320]){
+    await page.setViewportSize({width,height:812});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  const stage=q('[data-viewer=cards]');
+  await q('[data-crew-skip]').tap();
+  await stage.locator('[data-choice=left]').waitFor();
+  assert.equal(await stage.locator('[data-line]').textContent(),outcomes.leftValue);
+  assert.equal(await stage.locator('[data-clue]').textContent(),outcomes.rightValue);
+  await stage.locator('[data-choice=left]').tap();
+  await stage.locator('[data-next-beat]').tap();
+  assert.equal(await stage.locator('[data-line]').textContent(),outcomes.leftValue);
+  await q('[data-close]').tap();
+  await q('[data-version=scene]').tap();
+  assert.ok(await q('[data-crew-writing]').isVisible());
+  assert.equal(await q('[data-crew-line]').textContent(),values.line);
+  await q('[data-crew-preview]').tap();
+  await stage.locator('[data-next-beat]').waitFor();
+  assert.match(await q('[data-screen] h2').first().innerText(),/Crew proposal/);
+  for(let i=0;i<3;i++)await stage.locator('[data-next-beat]').tap();
+  assert.equal(await stage.locator('[data-line]').textContent(),values[values.film+'Later']);
+  await q('[data-close]').tap();
+  assert.equal(await field('clue').inputValue(),'');
+  assert.equal(store.storyLab.list(p).length,0);
+  await q('[data-crew-use]').tap();
+  await q('[data-crew-undo]').waitFor();
+  assert.equal(await field('clue').inputValue(),values.clue);
+  assert.equal(await field('reminder').inputValue(),values.reminder);
+  assert.equal(await field('opening').inputValue(),'A line I wrote at home.');
+  assert.ok(await q('[name=film][value=left]').isChecked());
+  await q('[data-crew-undo]').tap();
+  assert.equal(await field('clue').inputValue(),'');
+  assert.equal(await field('opening').inputValue(),'A line I wrote at home.');
+  await q('[data-crew-switch]').tap();
+  await q('[data-version=outcomes]').tap();
+  await q('[data-crew-use]').tap();
+  await q('[data-crew-undo]').waitFor();
+  assert.equal(await field('leftLater').inputValue(),outcomes.leftValue);
+  await field('clue').fill('Look closely at both boats.');
+  assert.ok(await q('[data-crew-undo]').isHidden());
+  assert.equal(await field('rightLater').inputValue(),outcomes.rightValue);
+  await q('[data-lines] button[type=submit]').tap();
+  await page.waitForURL(u=>u.pathname!==desk);
+  const scene=store.storyLab.open(p,page.url().split('/').at(-1));
+  assert.equal(scene.status,'draft');
+  assert.equal(scene.passage,null);
+  assert.equal(scene.scene.leftValue,outcomes.leftValue);
+  assert.equal(scene.scene.clue,'Look closely at both boats.');
+  assert.ok(!JSON.stringify(scene).includes(secret));
+  assert.ok(!posts.some(s=>s.includes('NEVER+SENT')));
+  const saved=new URLSearchParams(posts.at(-1));
+  assert.ok(!saved.has('brief')&&!saved.has('direction'));
+  assert.equal(book.list(p).length,0);
+  await page.goto(origin+desk+'?crew='+mission.id+'#scene-crew');
+  await q('[data-crew-preview]').waitFor();
+  assert.equal(await q('[data-crew-quote]').textContent(),passage);
+  assert.equal(await field('opening').inputValue(),'');
+  assert.equal(requests.length,6);
+  assert.deepEqual(err,[]);
+});
+
+test('the desk crew returns after a stopped restore with no chapter, take or additional dispatch',async t=>{
+  const context=await setup(t);
+  const {p,endpoint,ask}=rehearsalDesk(context);
+  const {json,step,stop,requests,root,source}=context;
+  const draft=await json(endpoint,{...ask,...outcomes,mode:'yolo'});
+  for(let i=0;i<12;i++)await step();
+  const before=await json(endpoint+'?mission='+draft.id);
+  assert.ok(before.proposal);
+  await stop();
+  const archive=join(root,'backup'),next=join(root,'different location');
+  await backupStudio(source,archive);
+  await restoreStudioBackup(archive,next);
+  const recovered=openStudio(join(next,'studio.sqlite'));
+  try{
+    const {missions}=recovered;
+    const [item]=missions.sceneCrew.deskList(p);
+    assert.equal(item.id,draft.id);
+    const detail=missions.details(p,item.id);
+    const review=missions.sceneCrew.status(p,detail,null);
+    assert.equal(review.brief,passage);
+    assert.equal(review.action,null);
+    assert.deepEqual(review.kept,outcomes);
+    assert.deepEqual(review.proposal,before.proposal);
+    assert.deepEqual(review.replies.map(r=>r.body),before.replies.map(r=>r.body));
+    assert.equal(requests.length,6);
+    assert.equal(recovered.manuscript.list(p).length,0);
+    assert.equal(recovered.storyLab.list(p).length,0);
+  }finally{recovered.close()}
+});
+
+test('a changed scope stops a rehearsal handoff and no desk can use a chapter receipt',async t=>{
+  const context=await setup(t);
+  const {missions,send,json,step,requests,root,worker}=context;
+  const other=await json(context.endpoint,context.ask);
+  assert.equal((await send(context.base+'/story-lab/moment/crew?mission='+other.id)).status,404);
+  const {p,endpoint,ask}=rehearsalDesk(context);
+  const result=await json(endpoint,{...ask,mode:'yolo'});
+  await step();
+  await step();
+  assert.equal(requests.length,1);
+  const scope=missions.scope(p);
+  missions.saveScope(p,{workspace:root,mode:'mission',actions:['plan'],agentIds:scope.agents});
+  await worker.tick();
+  await worker.tick();
+  assert.equal(requests.length,1);
+  const old=await json(endpoint+'?mission='+result.id);
+  assert.ok(old.stale);
+  assert.equal(old.proposal,undefined);
+  assert.equal(old.action,undefined);
+});
+
 test('a production note in audience copy gets an editing suggestion without rewriting or blocking the story',()=>{
   const note='Father or schoolchildren—both outcomes are fixed.';
   const draft={...borrowedHour,reminder:note,clue:'Show the player what happens if they turn the key.'};

@@ -4851,6 +4851,17 @@ In the idea room, choose **Rehearse your idea**. It opens in another tab, so you
 
 The [desk tests](../test/first-moment.test.mjs) follow editing and preview through a failed save, a second version’s private sources, Skip and a successful retry. The [crew tests](../test/creative-guide.test.mjs) check the six actual stored replies and both recommendations with controlled provider responses.
 
+### Ask the scene crew before writing a chapter
+
+From **Rehearse your idea**, open **Ask the scene crew**. You can try a decision before picking a format or writing a chapter. For an adaptation tied to an approved passage, use **Manuscript**.
+
+1. Write a brief of up to 1,100 characters. Or open **Read alongside your scene**, highlight a few words and choose **Copy to → Scene crew brief → Use selection**. Copying sends nothing. The invitation uses the exact brief you submit. Later changes to a reference leave this copy alone.
+2. Optional directions and two outcomes can guide the discussion. Check the assignments and model destinations. In approval mode, inspect the brief again before approving the six assignments. Automatic planning starts with your request. Each specialist receives the submitted text, optional direction and outcomes, and the earlier contributions. Other notes, drafts and files stay out.
+3. Follow the Screenwriter, Film Director, Dialogue Specialist, Gameplay Designer, Game Writer and Narrative Continuity Specialist in order. **Outcome check** shows your two outcomes or the Screenwriter’s suggestions. Each action ends with its exact outcome. Try it after Skip, then switch to **Full scene**. Does the writer’s ending still follow from that choice? Specialists can contradict one another. The check proves the path through the player. You judge the writing.
+4. Try either version without filling your draft. Fill empty fields from the version you choose. Your lines, stage and film ending stay put. **Undo fill** removes the latest fill before you edit those fields. Try both paths with your changes and save only if you want an independent proposal.
+
+Studio keeps the discussion in the project. Reopen it from the mission or the recent briefs. A discussion does not approve a chapter, save a take or publish anything. The [scene crew checks](../test/scene-crew.test.mjs) cover those boundaries, permission changes, phone controls, previous replies and a stopped restore. The offline desk remains independent of models.
+
 ### Rehearse away from the host
 
 **Get blank offline desk** makes one HTML file from the installed player and empty editor. It includes the example and the designed Tide Room. No project data, private references, accounts or external resources go with it. Open the HTML in a browser that runs local scripts. Use text cards if the 3D context is unavailable.
