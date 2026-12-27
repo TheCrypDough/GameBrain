@@ -71,9 +71,20 @@
     ['Check the player’s experience', 'Separate development tools, player content made ahead of time and generation during play. Include translations. Review each source and safeguard.', '[data-step="inventory"]'],
     ['Limit the demo', 'Select a build and write the intended paths before comparing them. A file can hide an entire chapter inside it. Inspect the export too.', '[data-step="target"]'],
     ['Check the delivery', 'Save a review, then compare an installed copy using the SteamPipe kit. Save again to link a matching result. Log a clean launch separately from the update test.', '[data-step="record"], [data-commit], [data-review-snapshot]']]);
+  const moon=find('.tour-intro form[action$="/moon"]');
+  if(moon){
+    const hint=moon.querySelector('[role=status]'),before=hint.textContent;
+    moon.addEventListener('submit',()=>{
+      hint.textContent='Preparing the paper moon and both mixes…';
+    });
+    window.addEventListener('pageshow',()=>{
+      hint.textContent=before;
+    });
+  }
   if (find('.tour-intro')) add('Try the studio', [
     ['Take the controls', 'Watch the ferry scene once. Then choose Watch & play and wait past the second bell. Notice when the timing becomes your decision.', '.tour-intro a[href="/studio/second-bell"]'],
     ['Change a game', 'Steer to the nearest raft. In Test and edit rescue, move just that raft. Play it again and check if you spot the crew sooner.', '.tour-intro form[action$="/rescue"] button'],
+    ...(moon?[['Mix a short film', 'Play both versions of Thread of Hope. Switch to the snip alone, then back to the paper rustle. Change the thread level to hear a third version.', '.tour-intro form[action$="/moon"] button']]:[]),
     ['Direct the courier', 'Check the courier’s landing. With local media tools, review all four shots and make a film cut. The sprite exercise lets you change the poses.', '.tour-intro form[action$="/wick"] button'],
     ...(find('.tour-intro button[formaction$="/chime"]')?[['Hear two cuts', 'Watch the light on the letter box. Choose Check another cut, replay each cue and listen for the first glass note. Which timing makes the box feel alive?', '.tour-intro button[formaction$="/chime"]']]:[]),
     ['Turn the page into a decision', 'Open A Borrowed Hour. Read the selected lines. Watch what Mara does, then play and choose for her. Use Direct the opening for a standalone film.', '.tour-intro form[action$="/hour"] button'],
@@ -246,6 +257,7 @@
     ['Inspect the full set', 'Turn off Blockout. Watch all four shots. The movie will include the score even with preview sound off.', '[data-view=film]'],
     ['Save the movie', 'Your Studio computer makes the MP4. Keep this page open until the movie appears. The game and the engine kit stay separate.', '[data-print-film] button']]);
   else if (find('[data-reel] [data-film-output]')) add('Review the three shots', [
+    ...(find('.ms-moon')?[['Hear the paper', 'Start both movies at frame 0. Mix B drops the first sound. Make a softer version and compare it with the original.', '.ms-moon [data-soften]']]:[]),
     ['Compare the cuts', 'Jump to each cut. Does the third picture change how you understand the first?', '[data-film-frame]:nth-child(3)'],
     ...(find('[data-reel-listen]')?[['Compare sound', 'Switch mixes at the same frame. Replay the change. Take both mixes offline to get a listener’s frame note. Open the file with A and B in the same order. Close to return to your draft.', '[data-compare-sound]']]:[]),
     ['Keep the timing', 'Placing the shots creates a new board version. For very short shots or a board with edits, work on the movie as one recording.', '[data-film-output] form button, [data-film-output] a[href*="/content/recordings"], [data-film-output] a']]);

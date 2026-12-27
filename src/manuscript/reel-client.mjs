@@ -168,5 +168,63 @@ if(form){
     form.querySelectorAll('video').forEach(video=>video.pause());
   });
 }
+function wireLesson(form){
+  const box=lab.querySelector('.ms-moon');
+  if(!box)return;
+  const video=lab.querySelector('[data-film-output] video');
+  const contact=box.querySelector('[data-contact]');
+  contact.hidden=false;
+  contact.onclick=()=>{
+    video.pause();
+    video.currentTime=frameTime({fps:24,duration:165/24},72);
+    video.focus({preventScroll:true});
+    video.scrollIntoView({block:'nearest'});
+  };
+  const soften=box.querySelector('[data-soften]');
+  if(!form)return;
+  const level=form.elements.level1,thread=form.elements.cue1;
+  const initial=[...thread.options].find(o=>o.defaultSelected)?.value;
+  const panel=form.querySelector('[data-reel-fx]');
+  const hint=document.createElement('p');
+  hint.setAttribute('role','status');
+  const restore=document.createElement('button');
+  restore.type='button';
+  restore.className='quiet';
+  restore.hidden=true;
+  restore.textContent='Restore 56%';
+  restore.onclick=()=>soften.click();
+  level.closest('fieldset').append(hint,restore);
+  let preview=false;
+  function clear(){
+    preview=false;
+    restore.hidden=true;
+    hint.textContent='';
+    soften.textContent='Try a softer thread';
+  }
+  thread.addEventListener('change',clear);
+  level.addEventListener('input',clear);
+  soften.hidden=false;
+  soften.onclick=()=>{
+    if(form.querySelector('[data-lock][disabled][name=quality]'))return;
+    video.pause();
+    panel.open=true;
+    if(thread.value===initial&&level.value===(preview?'28':'56')){
+      const undo=preview;
+      level.value=undo?'56':'28';
+      level.dispatchEvent(new Event('input',{bubbles:true}));
+      preview=!undo;
+      restore.hidden=undo;
+      soften.textContent=undo?'Try a softer thread':'Undo softer thread';
+      hint.textContent=undo?'Original level restored.':'Draft · 28% instead of 56%. Make a rehearsal MP4 to hear this change.';
+    }else{
+      clear();
+      hint.textContent='Kept your sound choices. To try a softer rustle, choose Cotton and paper and set the level to 28%.';
+    }
+    const focus=level.disabled?thread:level;
+    focus.focus({preventScroll:true});
+    focus.scrollIntoView({block:'center'});
+  };
+}
+wireLesson(form);
 wireSoundComparison(lab);
 filmControls(lab,'Could not confirm this rehearsal. Check approval, media pins, clip length and audio, and the local renderer. Your choices are still here.');

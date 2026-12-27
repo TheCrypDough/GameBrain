@@ -58,6 +58,8 @@ For the sign-in page to open on this computer, run `npm run tour -- --open`. The
 
 Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media --open` for the editing and sound exercises. A working H.264 encoder is required for extraction. If the tools are missing, the tour opens the sprite exercise. The regular game and playable film work without these media tools. Use a WebGL 2 browser with hardware acceleration.
 
+**Mix a short film** in a tour with local media and Chromium. Open **Thread of Hope → Mix the short film**. The Studio prepares two private Full HD movies. Open **Compare sound**, play A and B from the start, then close the comparison. Choose **See the snip** to check the blades on frame 72. **Try a softer thread** puts 28% in the draft. **Make rehearsal MP4** saves the change as a third movie. Reopen the tour exercise to find both originals and a link to the latest mix. The [Blender scene and audio recipes](../src/moon/README.md) explain how to rebuild the source.
+
 **To try a 3D set**, choose **Walk The Tide Room**. You can play it, plan an edit with your crew or export a Godot project without another editor. For the linked Blender files, use one of these optional launch commands. Run one tour at a time.
 
 | On this computer | Start from the repository folder |

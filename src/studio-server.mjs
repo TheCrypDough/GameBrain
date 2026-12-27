@@ -1022,7 +1022,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   if (tour && missionDispatch) throw new Error('Use the tour with automatic missions held.');
   const serveAudition=auditionDesk();
   const cutExporter=layoutExporter??createLayoutExporter({});
-  const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, recordingEditor, layoutExporter, scratchRoot: environmentScratchRoot });
+  const firstVisit = tour && createTour({ store, libraryFiles, webBuilds, sheetWorker, recordingEditor, filmPrinter, layoutExporter, scratchRoot: environmentScratchRoot });
   let packingIcons = false;
   const expectedKey = digest(accessKey);
   async function savedEdits(project, missionId, inline = true, scene, crewResult) {
@@ -1994,6 +1994,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (url.search) throw new StudioError('Choose one Studio example.');
           await formData(request, 64, []);
           return redirect(response, await firstVisit.open(tourExample, () => {
+            if (response.destroyed) throw new StudioError('Reopen the Studio tour to continue.', 409);
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id)
               throw new StudioError('Sign in again before saving the example.', 401);
           }));

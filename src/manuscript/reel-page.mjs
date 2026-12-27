@@ -3,14 +3,14 @@ import {noteForm} from './listening-page.mjs';
 import {portableMediaLimit} from '../portable-film.mjs';
 import {soundChanges} from './reel-sound.mjs';
 
-function listenPanel({base,board,source,selected,history,timing,canCopy},e){
+function listenPanel({base,board,source,selected,history,timing,canCopy,moon},e){
   const number=history.length-history.indexOf(selected);
   const choices=history.flatMap((other,i)=>{
     if(other===selected||other.report.quality!==selected.report.quality)return [];
     const changes=soundChanges(selected.choices,other.choices,timing);
     if(!changes.length)return [];
     return [`<option value="/studio/library/assets/${other.assetId}/versions/${other.versionId}/preview"
-      data-pair="${listeningKey(board.id,selected,other)}" data-version="${other.versionId}"${selected.pinned&&other.pinned&&selected.size+other.size<=portableMediaLimit?' data-downloadable="1"':''}
+      ${moon?.other===other.versionId?'selected ':''}data-pair="${listeningKey(board.id,selected,other)}" data-version="${other.versionId}"${selected.pinned&&other.pinned&&selected.size+other.size<=portableMediaLimit?' data-downloadable="1"':''}
       data-changes="${e(JSON.stringify(changes))}">Rehearsal ${history.length-i}</option>`];
   });
   if(!choices.length)return '';
@@ -46,7 +46,26 @@ function listenPanel({base,board,source,selected,history,timing,canCopy},e){
   </dialog>`;
 }
 
-function screening({root,selected,latest,source,boardPath,history,timing,board,base},e){
+function soundLesson(base,history,selected){
+  const latest=history[0];
+  return `<aside class="ms-moon" aria-label="Sound exercise">
+    <p>Play each mix from the start. Does the moon feel heavier when you can hear the thread?</p>
+    <div class="ms-line">
+      <button type="button" class="quiet" data-contact hidden>See the snip · F72</button>
+      <button type="button" class="quiet" data-soften hidden>Try a softer thread</button>
+      ${latest!==selected?`<a href="${base}?print=${latest.versionId}#film">Open your latest mix</a>`:''}
+    </div>
+    <details>
+      <summary>How six agents shaped the cut</summary>
+      <p>The brief fixed the ending. The moon has to reach the floor while its shadow waits at the window.</p>
+      <p>The screenwriter wanted the relief to feel bittersweet. The director broke it into three shots. The storyboard artist put the hand and thread in the same picture.</p>
+      <p>The sound designer asked for a rustle, a snip and silence. The editor gave the middle shot 75 frames to let the tension build. The continuity specialist proposed hearing the snip alone.</p>
+      <p>These are saved suggestions from a local OpenBot crew. The miniature was staged separately in Blender. The scissors start at frame 41 of shot two, so their loudest sound meets the closing blades on film frame 72.</p>
+    </details>
+  </aside>`;
+}
+
+function screening({root,selected,latest,source,boardPath,history,timing,board,base,moon},e){
   if(!selected)return '';
   const {assetId,versionId,pinned,placed,report}=selected;
   const file=`/studio/library/assets/${assetId}/versions/${versionId}`;
@@ -63,6 +82,7 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
       ${timing.map(({start},i)=>`<button class="quiet" data-film-frame="${start}" type="button" disabled>0${i+1} · F${start}</button>`).join('')}
     </div>
     <button type="button" class="quiet" data-compare-sound hidden>Compare sound</button>
+    ${moon?soundLesson(base,history,selected):''}
     ${board.shots.map((s,i)=>`<p hidden data-quote="${timing[i].start}" dir="auto">${e(s.picture)}</p>`).join('')}
     <p>${report.frames} frames · 24 fps · ${report.quality??'720p'} · ${count} ${count===1?'still':'stills'}
       ${clips?' · '+clips+(clips===1?' clip':' clips'):''} · ${tracks.join(' · ')||'Silent'}</p>

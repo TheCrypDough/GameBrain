@@ -1,4 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
+import {matchingMoon} from '../moon/study.mjs';
+import {printRehearsal} from './reel-job.mjs';
 import {downloadListeningCopy} from './listening-copy.mjs';
 import {filmClock} from '../director/clock.mjs';
 import {filmCaptions} from '../story-lab/film.mjs';
@@ -48,7 +50,8 @@ export async function serveReel([,p,id,op],tools){
     const scenes=available&&filmPrinter.print?camera.choices(p,source):[];
     const videos=store.library.videoSources(p).map(({version_id:id,asset_id:assetId,title,label})=>({id,assetId,title,label,camera:clips.has(id)}));
     const example=tools.tour&&isPierBoard(id,source);
-    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,scenes,example,canCopy:!!libraryFiles,
+    const moon=tools.tour&&matchingMoon({store,p,id,source,history,selected});
+    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,scenes,example,moon,canCopy:!!libraryFiles,
       intake:!!filmPrinter?.take,images:motion.images(p),videos,effects:reels.effects(p)}));
   }
   if(get&&op==='progress'){
@@ -148,18 +151,6 @@ export async function serveReel([,p,id,op],tools){
   current();
   if(!available)throw new StudioError('Enable local film rendering on this host.',409);
   const job=reels.plan(p,id,choices,fields.quality);
-  let film=reels.find(p,id,job.stamp);
-  if(film){
-    await libraryFiles.verify({id:film.versionId,sha256:film.sha256,size:film.size});
-    current();
-  }else{
-    [film]=await filmPrinter.chapter({p,key,job,studio:motion,libraryFiles,check:current,save:(file,report)=>{
-      current();
-      return libraryFiles.retainGeneratedFiles([file],([snapshot])=>{
-        current();
-        return [reels.save(p,id,job,snapshot,report)];
-      });
-    }});
-  }
+  const film=await printRehearsal({store,p,id,job,filmPrinter,libraryFiles,current});
   return redirect(response,base+'?print='+film.versionId+'#film');
 }

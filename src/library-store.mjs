@@ -1,3 +1,4 @@
+import { moonLibrary } from './moon/study.mjs';
 import { placeBook } from './places/store.mjs';
 import { photoLibrary } from './splats/photo-store.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -447,6 +448,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    moon:moonLibrary(db,write,saveVersion,pinVersion),
     places:placeBook(db,write,project,saveVersion,pinVersion),
     photos:photoLibrary(db,write,project,saveVersion,pinVersion),
     keepCapture(projectId,info,file){

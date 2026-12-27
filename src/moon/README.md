@@ -1,0 +1,43 @@
+# Thread of Hope
+
+This original 6.875-second miniature is the sound exercise in the [private tour](../../docs/agent-quickstart.md#run-the-tour-yourself). Use **Mix the short film**. You can keep the camera cut and make a third mix. The tour never needs a model, an Earshot installation or Blender to play these shots.
+
+## Why these three files travel together
+
+| Source | What it supplies | Placement in the first mix |
+| --- | --- | --- |
+| `moon.mp4` · 3,540,721 bytes | Silent H.264, 1080 × 1920, 24 fps | Cuts at 0, 30 and 105. End at 165. |
+| `thread.wav` · 159,106 bytes | Cotton and paper, stereo 48 kHz PCM | Shot 1, frame 4 at 56% |
+| `scissors.wav` · 29,478 bytes | Closing blades, stereo 48 kHz PCM | Shot 2, frame 41 at 85%. The peak lands on film frame 72. |
+
+The alternative leaves out the first sound. Both hold the last shot in silence. [Study](study.mjs) pins file sizes and digests. The Studio prints both versions from these sources, verifies them, then keeps edits separately. Leave the large frame sequence, .blend file and rendered movies out of Git.
+
+A six-specialist OpenBot run with local Qwen2.5 7B proposed the title, intent, shots, timing, cues and comparison. The brief supplied the ending. Codex staged the scene with original models, materials, camera moves and lights in Blender. The sounds were synthesized locally. No third-party footage, music, original manuscript or account data is part of this example.
+
+## Rebuild the scene
+
+From the checkout, use Blender 5.3.1 or a compatible version. Choose a **new** output directory each time.
+
+```sh
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python src/blender/private-scene.py --python src/moon/scene.py -- --out new-window --frames 29 72 144
+```
+
+Open `Thread of Hope.blend` in the new folder. The camera markers use Studio frames starting at zero. The Video Sequencer has two packed sound strips. The builder accepts `--thread 4 28` and `--snip 41 85` in shot-relative frames and percent. A level of zero mutes that track. Use `--render` in place of `--frames 29 72 144` for all 165 PNGs. `--draft` halves the resolution. The original used 40 Cycles samples and `--optix` on a compatible host. An exact pixel match across renderers is not guaranteed.
+
+For a silent tour print, run in the new output folder.
+
+```sh
+ffmpeg -nostdin -v error -n -framerate 24 -start_number 0 -i F%03d.png -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" -frames:v 165 -an -map_metadata -1 -c:v libx264 -crf 19 -threads 3 -preset slow -color_primaries bt709 -color_trc bt709 -colorspace bt709 -movflags +faststart moon.mp4
+```
+
+## Rebuild the two effects
+
+Use [Earshot](https://github.com/Leonxlnx/earshot/tree/7a7f7c5c70d4a763a1eca4b3666af7c77e313f97) and FFmpeg in a fresh folder. Copy [sounds.json](sounds.json) there first. The WAV files are sufficient for normal use.
+
+```sh
+earshot make --spec sounds.json -o . --threads 1
+ffmpeg -v error -nostdin -n -i turn.wav -i cloth.wav -filter_complex_threads 1 -filter_complex "[0:a]atrim=start_sample=2880:end_sample=30600,asetpts=N/SR/TB,highpass=f=270,lowpass=f=7100,volume=-5dB,afade=d=0.055,afade=t=out:st=0.454:d=0.121[paper];[1:a]highpass=f=170,lowpass=f=4100,volume=-1dB,afade=d=0.045,afade=t=out:st=0.535:d=0.137,adelay=6240S:all=1[cotton];[paper][cotton]amix=inputs=2:normalize=0[out]" -map "[out]" -ar 48000 -ac 2 -c:a pcm_s16le thread.wav
+ffmpeg -v error -nostdin -n -i snip3.wav -af "highpass=f=128,lowpass=f=14800,atrim=end_sample=7350,afade=t=in:d=0.042,afade=t=out:st=0.098:d=0.054" -ar 48000 -ac 2 -c:a pcm_s16le scissors.wav
+```
+
+If changing a source, compare the result and update the expected sizes and digests in the Studio study and Blender builder together. Keep a copy of earlier project versions and their pinned Library files.
