@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import {rubric as reviewTopics} from '../src/story-lab/scene.mjs';
 import {afterChoice,choiceOrigin,nextBrief} from '../src/story-lab/continuation.mjs';
-import {register} from './fixtures/story-crossing.mjs';
+import {register,postage} from './fixtures/story-crossing.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {momentFields} from '../src/story-lab/sketch.mjs';
 import assert from 'node:assert/strict';
@@ -47,7 +47,7 @@ const filmWords={title:'An empty berth',intent:'Let relief and loss share the pi
   check:'On the last cut, can you still see the empty berth?'};
 const filmPeople=['Screenwriter','Film Director','Storyboard Artist','Sound Effects Designer','Editor','Continuity Editor'];
 
-async function setup(t,{live=false,invalid=false,film=false}={}){
+async function setup(t,{live=false,invalid=false,film=false,reading=values}={}){
   const root=await realpath(await mkdtemp(join(tmpdir(),'gb-passage-')));
   const source=join(root,'studio');
   await mkdir(source);
@@ -56,7 +56,7 @@ async function setup(t,{live=false,invalid=false,film=false}={}){
   const requests=[];
   const local=live?createOllamaBackend({model}):{provider:'ollama',model:'crew',async installedDigest(){return 'e'.repeat(64)},
     async complete({format}){
-      const fields=Object.fromEntries(format.required.map(k=>[k,(film?filmWords:values)[k]]));
+      const fields=Object.fromEntries(format.required.map(k=>[k,(film?filmWords:reading)[k]]));
       if(invalid&&fields.left)fields.right=fields.left;
       if(invalid&&fields.frames1)fields.frames2=1.5;
       return {complete:true,message:{role:'assistant',content:JSON.stringify(fields)}};
@@ -1453,7 +1453,7 @@ function beginAfter(ctx,arm='left'){
 
 test('one decision starts a new rehearsal, sending only the checked brief, with six specialist assignments',
   {timeout:420000},async t=>{
-  const ctx=await setup(t,{live:!!model});
+  const ctx=await setup(t,{live:!!model,reading:{...values,...register}});
   const {missions,requests,json,step,send}=ctx;
   const {p,after,ask,path,first,endpoint,desk,review}=beginAfter(ctx);
   const html=await (await send(path)).text();
@@ -1661,7 +1661,7 @@ test('on a phone write what follows A, review separately and play across the cut
 
 test('continue B with the author’s own new actions and costs and no private character line',
   {timeout:420000},async t=>{
-  const ctx=await setup(t,{live:!!model});
+  const ctx=await setup(t,{live:!!model,reading:{...values,...postage}});
   const {missions,requests,json,step}=ctx;
   const {p,after,lab,ask,endpoint}=beginAfter(ctx,'right');
   const brief=nextBrief(choiceOrigin(lab.open,p,after))+'\nThe player is Mara. Dad hid a stamp inside the paper crown.';
@@ -1683,4 +1683,25 @@ test('continue B with the author’s own new actions and costs and no private ch
     verifyPaths(packet,fields,labels);
   }
   if(model)t.diagnostic(JSON.stringify(fields));
+});
+
+test('the scene crew catches a caption cut at its field limit without retrying a subscription',async()=>{
+  const partial='Take the coats to the schoolhouse, find they belong to a missing child, and gain a new friend but no';
+  assert.equal(partial.length,100);
+  const good=partial.slice(0,-7)+' today.';
+  assert.equal(good.length,100);
+  const model={calls:0,async installedDigest(){return 'verified'},async complete(){
+    this.calls++;
+    return {complete:true,message:{role:'assistant',content:JSON.stringify({
+      title:'The second shore',actor:'Mara',want:'Find the missing children.',leftValue:this.calls===1?partial:good,
+      rightValue:'Keep the crown and lose the ship.'
+    })}};
+  }};
+  const request={role:{id:'screenwriter',name:'Screenwriter'},craftAdvice:m=>m,model,digest:'verified',
+    direction,passage,rehearsal:true,continuation:true,notes:[]};
+  await assert.rejects(proposeScene({...request,connected:true}),/cut off/u);
+  assert.equal(model.calls,1);
+  model.calls=0;
+  assert.equal((await proposeScene(request)).data.scenePart.leftValue,good);
+  assert.equal(model.calls,2);
 });

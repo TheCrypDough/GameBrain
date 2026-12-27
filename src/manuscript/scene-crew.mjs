@@ -28,6 +28,9 @@ const limits={title:64,actor:55,want:170,leftValue:100,rightValue:100,opening:12
   leftReply:160,leftLater:180,rightReply:160,rightLater:180,reason:200,check:200};
 const label=key=>messages[key]??sceneFields[key][0];
 const invalid=()=>new Error('The crew needs a complete proposal for this passage.');
+class ClippedCaption extends Error{
+  constructor(){super('A crew line may have been cut off. Ask for a shorter version before using it.')}
+}
 
 function clean(key,value){
   if(key==='film'){
@@ -154,16 +157,19 @@ function playableBrief({role,craftAdvice,passage,direction,notes,kept,rehearsal=
   }
   if(continuation){
     if(!notes.length&&!kept){
-      aim='Write a short title. actor is the main character from the brief. Give them a personal want caused by the last line. '+
-        (commands?'Keep the two new actions in authorActions in order. ':'Invent two different actions the main character can take now, both about an object in the last line. ')+
-        'For each of leftValue and rightValue use one sentence: action, tangible gain, but loss of something precious. '+
-        'Give each path a different reward. Draw both prices from people or objects already in this story. No new characters.';
+      aim='Name the main character from the brief in actor. Give the scene a title. want is a personal wish caused by the last line. '+
+        (commands?'Use authorActions in order. ':'Propose two conflicting actions WITH THE OBJECT from the last line, in that exact place. ')+
+        'For leftValue start with a concrete verb, give the gain, then the sacrifice. '+
+        'In rightValue reverse the exchange. Use at most ten words per outcome. No new people.';
     }else if(seat.id==='film-director'){
-      aim='Show the main character facing one visible detail from the last line of the previous scene. '+
-        'For clue, state what they gain and lose if they take the new left action in paths. Do not mention the right action.';
+      aim='Show the main character facing a detail from the last line with the earlier decision behind them. '+
+        'In clue, state the gain and loss of the new FIRST action in one short sentence.';
+    }else if(seat.id==='dialogue-specialist'){
+      aim='In line, ask one first person question about the price of the left action. End the line with a question mark. '+
+        'In reminder, name both different new actions and costs using at most fourteen words.';
     }
     aim='Continue after the earlier choice. The past action is over and its result still holds. '+
-      (notes.length?'Write about the NEW dilemma in paths. Keep the screenwriter’s main character. ':'')+aim;
+      (notes.length?'Use the new dilemma in paths. Keep the same main character. ':'')+aim;
   }
   const method=craftAdvice(aim)||aim;
   // The two cues before control are read verbatim. Keep the crew's job
@@ -174,6 +180,12 @@ function playableBrief({role,craftAdvice,passage,direction,notes,kept,rehearsal=
 ${seat.job} ${method}${paths} Reply only with the requested JSON.`;
   return {packet,guidance,format,accept(raw){
     const report=contribution(role.id,raw,kept);
+    // Constrained decoding can end a string exactly at its size limit,
+    // silently dropping the second half of an outcome. Ask for a shorter
+    // local reply. Existing records and the creator’s own words stay intact.
+    if(rehearsal&&Object.entries(report.data.scenePart).some(([key,line])=>
+      ['leftValue','rightValue','opening','line','reminder','clue','leftReply','rightReply','leftLater','rightLater'].includes(key)&&
+      line.length===limits[key]&&!/\p{Sentence_Terminal}[\p{Pe}\p{Pf}"']*$/u.test(line)))throw new ClippedCaption();
     // Keep references to the internal handoff out of audience text. Do
     // this on new replies only so older missions can still be reopened.
     if(rehearsal&&Object.values(report.data.scenePart).some(line=>
@@ -197,7 +209,10 @@ export async function proposeScene(input){
     if(!result?.complete||result.message?.role!=='assistant'||result.truncated)continue;
     try{
       return accept(JSON.parse(result.message.content));
-    }catch{/* Retry a local answer only. Never mix two attempts. */}
+    }catch(error){
+      // Retry a local answer only. Never mix two attempts.
+      if(error instanceof ClippedCaption&&(connected||attempt))throw error;
+    }
   }
   throw invalid();
 }
