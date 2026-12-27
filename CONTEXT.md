@@ -620,6 +620,10 @@ A private, linear film proposal from one approved passage. The author specifies 
 
 A private movie of the original three-shot board. Each shot holds a written card, a pinned still or a range of pinned footage for its full frame count. Each use of footage has its own start frame on the zero-based 24 fps clock and its own choice to include recorded sound, off by default. An import from the device pins a private working copy with its recorded sound to the current project. Choosing an imported take for a shot remains a draft until the author makes the movie. Different choices create alternatives in the Library. The author can place a rehearsal onto the untouched board as three clips, leaving the original intact. Editing a rough cut and sharing the movie remain separate decisions.
 
+### Cut notes
+
+A private discussion about the last picture before a player takes control. Each thread belongs to one chapter storyboard, one rendered rehearsal, one approved game take and its approval, and one zero-based frame. Changing any of those starts a separate discussion. A direction note stays private. Asking the crew for tests uses the project’s planning permissions. Only the creator can choose a new cut.
+
 ### Scene crew
 
 An optional planning mission for one occurrence of an approved passage. Six named specialists pass a scene proposal along in order. The author sees the assigned models, chooses whether to ask them and can try their words in empty fields. A pair of outcomes supplied by the author travels separately from the crew’s suggestions. Each is the state that the corresponding choice leaves behind, even when a viewer skips the opening. An approval to adapt, a request to the crew, a proposed take and a decision to film it are distinct events.

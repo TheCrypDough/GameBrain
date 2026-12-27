@@ -4694,11 +4694,17 @@ You can pick the handoff before you have a movie or approve the game. To finish,
 
 1. In **Compare passage → Watch**, pause at the last picture you want the viewer to see. Step forward or back to check the moment. Choose **Take control here** and try either choice through its later consequence.
 2. If either part is missing, choose **Keep this frame**. Bookmark the private page to come back to the shot. For example, **Shot 3 · F127 · +7** means seven frames into shot three. **Review take** and **Make rehearsal MP4** open separate tabs. Come back, choose **Check again** and select a rehearsal. **Go to F127** returns to that frame if you moved the playhead.
-3. **Review playable cut** lets you watch up to the cut again, read both choices and check what a viewer would know after skipping. **Compare** returns to the exact movie, take and frame. A new approval needs a fresh decision. Opening either page saves nothing.
+3. **Review playable cut** lets you watch up to the cut again, read both choices and check what a viewer would know after skipping. **Compare** returns to the exact movie, take and frame. A new approval needs a fresh decision. Opening either page saves nothing. Choose **Ask the crew about F127** to test the handoff. This opens a draft for the frame you chose. No question has been sent.
 4. Choose **Make private playable cut** to keep the opening and both endings as a separate playable revision. For example, F127 includes the first 128 pictures at 24 frames per second, through offset seven of a third shot that starts at F120. Both reactions start at the approved game handoff. The rest of the chapter movie stays out of the export.
 5. In the player, let the opening finish. The clue and question appear with the choices. Try again with **Skip to choice** to check the reminder. Without a choice, the five-second timer follows the film ending. You can switch off the timer. Use **Download offline movie** to play all three paths in one HTML file without Studio.
 
 Reopening the same cut finds the existing revision. Another frame makes a different cut. If an approval or picture changes, review the new source before making a new cut. The [playback and recovery test](../test/chapter-reel.test.mjs) covers the first and last frame, F127, the two reactions, offline viewing and a restore into a new folder.
+
+**Test the decision with the crew.** Open the question for your held frame. The editor compares nearby timing. Sound tests the last audible or silent moment. Gameplay checks timed and untimed choices. Narrative Continuity asks what the viewer understands after Skip. The default question includes frame numbers, picture type, timing and sound settings. Studio keeps the recording, chapter, dialogue and private notes out of it.
+
+- To include the spoken line, clue, reminder and choice labels, open **Use my test direction** and review the editable words. Only include material you intend to share with the chosen models. The crew cannot see or hear the recording.
+- Draft the question. In a connected workspace, review the recipients before posting. With approval required, open the mission and approve it to run. With no model connected, post a private direction note and rehearse it yourself.
+- Follow **Cut notes** back to the exact decision. Use **Earlier** and **Newer** to compare posts. A new rehearsal, another approval or an adjacent frame keeps separate notes. An expired approval holds the old review. A note never edits a cut or goes into the audience file.
 
 ### Film only
 

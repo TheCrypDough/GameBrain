@@ -1,6 +1,9 @@
+import {cutSubject} from './cut-review.mjs';
+import {sceneNotes} from './notes-page.mjs';
+
 const seconds=n=>(n/24).toFixed(2)+' s';
 
-export function cutPage({root,take,cut,opening,available,saved,history},e){
+export function cutPage({root,projectId,take,cut,opening,available,saved,history,discussion},e){
   const {scene,version,passage}=take;
   const {frame,shot,offset,assetId,asset}=opening;
   const total=2*(scene.reaction+scene.payoff);
@@ -37,6 +40,10 @@ export function cutPage({root,take,cut,opening,available,saved,history},e){
           ${opening.sound?'<button type="button" class="quiet" data-opening-sound aria-label="Clip sound" aria-pressed="false" hidden>Sound off</button>':''}
           <span role="status" data-last-picture></span>
         </div>
+        <div class="ms-line">
+          <a data-ask-cut href="${root}/canvas?studioWork=${cutSubject(take.id,cut)}">Ask the crew about F${frame}</a>
+          ${discussion?'<a href="#cut-notes">Read cut notes</a>':''}
+        </div>
       </div>
       <aside>
         <p class="ms-kicker">Player takes control</p>
@@ -50,6 +57,7 @@ export function cutPage({root,take,cut,opening,available,saved,history},e){
         ${controls}
       </aside>
     </div>
+    ${discussion?`<div class="sl">${sceneNotes({project:{id:projectId},base:root+'/story-lab',take,discussion,cut},e)}</div>`:''}
     ${history.length?`<section class="ms-line"><h2>Saved cuts from this pair</h2>
       ${history.map(row=>`<a href="${play(row.id)}">Through F${row.frame}</a>`).join('')}
     </section>`:''}

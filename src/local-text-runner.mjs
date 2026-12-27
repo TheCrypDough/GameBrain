@@ -16,6 +16,7 @@ import { choiceReview } from './skill-choices.mjs';
 import { draftReview } from './skill-drafts.mjs';
 import { releaseGuard } from './skill-release.mjs';
 import { contributionReview, exactCueReview } from './skill-contributions.mjs';
+import { listeningCheck } from './story-lab/cut-review.mjs';
 import { sourceReview } from './skill-sources.mjs';
 import { skillCalculation } from './skill-calculation.mjs';
 import { councilSkillIds, reviewSkillAdvice, skillAdvice } from './role-skills.mjs';
@@ -227,7 +228,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
     if (!role) throw new Error('This conversation has no matching specialist in the Studio roster.');
     const skillOwner = council ? councilSkillIds[council.seat] : assignment.id === specialistConsultant.id ? role.id
       : leadReviewTeam.find(member => member.id === assignment.id)?.guideRoleId;
-    const craftAdvice = craftMethod => input.addressedReview ? reviewSkillAdvice(input.specialistSkill, skillOwner)
+    const craftAdvice = craftMethod => input.addressedReview ? reviewSkillAdvice(input.specialistSkill, skillOwner, input.addressedReview)
       : skillAdvice(input.specialistSkill, skillOwner, Boolean(consultation && !consultation.maxWords),
         Boolean(work?.creatorHandoff?.watchPlay), consultation ? input.context.instructions : '', craftMethod);
     if(input.sceneRequest&&work){
@@ -347,7 +348,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ? releaseGuard(role,input.context.instructions,
           contributionReview(role,input.context.instructions,baseReview,context),context)
       : canvasSource && !format && !work.delegatedTask && !creator && !work.editorialReview
-        ? exactCueReview(role.id, input.context.goal) : baseReview;
+        ? input.cutListening ? listeningCheck(input.cutListening) : exactCueReview(role.id, input.context.goal)
+        : baseReview;
     // Recent replies can quote an earlier edition, even for the same question.
     // Keep them as context and put this task's frozen sources next to its ask.
     const consultationContext = consultation && { ...(!replyReview?.omitProject && {project:consultation.project}),
@@ -905,7 +907,8 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         specialistSkill: request.input?.specialistSkill,
         qaPlanning: request.input?.qaPlanning, artInspection: request.input?.artInspection, editInspection: request.input?.editInspection,
         projectDecisions: request.input?.projectDecisions, sourceCoordination: request.input?.sourceCoordination,
-        ...(part && { addressedReview: true }),
+        ...(part && { addressedReview: part.kind === 'cut' ? 'cut' : true }),
+        ...(part?.listening && { cutListening: part.listening }),
         ...(request.input?.storyMeeting && {storyMeeting:request.input.storyMeeting}),
         ...(request.input?.sceneRequest && {sceneRequest:request.input.sceneRequest}),
         canvasTextUse: request.input?.canvasTextUse,

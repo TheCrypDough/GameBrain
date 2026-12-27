@@ -1,8 +1,16 @@
+import {studioWorkReview} from '../src/creative-review.mjs';
+import {createLocalTextRunner} from '../src/local-text-runner.mjs';
+import {createOllamaBackend} from '../src/ollama-runner.mjs';
+import {createOpenBotTextBackend} from '../src/openbot-text-backend.mjs';
+import {createMissionWorker} from '../src/mission-worker.mjs';
+import {createProductionRunner} from '../src/production-runner.mjs';
+import {specialistConsultant} from '../src/specialist-roster.mjs';
+import {studioLead} from '../src/lead-review.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID as uuid} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-import {mkdir,mkdtemp,rm,readdir,readFile,writeFile} from 'node:fs/promises';
+import {mkdir,mkdtemp,rm,readdir,readFile,writeFile,realpath} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {execFile} from 'node:child_process';
@@ -18,7 +26,32 @@ import {sceneExample,rubric} from '../src/story-lab/scene.mjs';
 import {createWebBuilds} from '../src/web-build.mjs';
 import {filmOutcomes} from '../src/film-outcomes.mjs';
 import {filmStamp} from '../src/story-lab/film.mjs';
+import {comparisonFrame,listeningCheck} from '../src/story-lab/cut-review.mjs';
 import {pathToFileURL} from 'node:url';
+
+test('a listening test uses the held movie range and accepts only a choice available for that shot',()=>{
+  const silent=listeningCheck({first:120,last:127,sound:false});
+  assert.match(silent.read('{"test":"join"}'),/silence at F120 through F127/);
+  assert.equal(silent.read('{"test":"tail"}'),undefined);
+  assert.equal(silent.read('{"test":"join","last":130}'),undefined);
+  assert.equal(silent.read('I heard a bell.'),undefined);
+  const sound=listeningCheck({first:0,last:0,sound:true});
+  assert.match(sound.read('{"test":"tail"}'),/F0,/);
+  assert.match(sound.read('{"test":"repeat"}'),/During F0,/);
+  assert.equal(sound.read('{"test":"isolate"}'),undefined);
+});
+
+test('a cut discussion compares distinct pictures even in a three-frame movie',()=>{
+  assert.equal(comparisonFrame(127,156),121);
+  assert.equal(comparisonFrame(0,156),6);
+  for(let frames=3;frames<18;frames++){
+    for(let frame=0;frame<frames;frame++){
+      const other=comparisonFrame(frame,frames);
+      assert.ok(other>=0&&other<frames&&other!==frame);
+      assert.equal(Math.abs(frame-other),Math.min(6,Math.max(frame,frames-frame-1)));
+    }
+  }
+});
 
 const run=promisify(execFile),chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 const live=!!chrome&&process.env.GAMEBRAIN_TEST_FFMPEG==='1';
@@ -239,7 +272,7 @@ async function host(t,options){
   const ctx=await space(t,options);
   const {store,files,p,id,printer}=ctx,key=uuid();
   const webBuilds=createWebBuilds({storageDirectory:join(ctx.source,'web-builds')});
-  const server=createStudioServer({store,accessKey:key,runner:{},libraryFiles:files,filmPrinter:printer,webBuilds}).listen(0,'127.0.0.1');
+  const server=createStudioServer({store,accessKey:key,runner:options?.runner??{},libraryFiles:files,filmPrinter:printer,webBuilds}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{if(!server.listening)return;const done=once(server,'close');server.close();server.closeAllConnections();await done});
   const origin='http://127.0.0.1:'+server.address().port;
@@ -300,6 +333,154 @@ test('a playable cut binds a zero-based placement, a pinned movie and the curren
   assert.equal(open(cut,again.reviews[0].id).offset,7);
   withdraw();
   assert.throws(()=>open(cut,again.reviews[0].id),status(409));
+});
+
+function handoff(ctx){
+  const {store,p,reels,id}=ctx;
+  const take=approved(ctx),author=take.reviews[0].id;
+  const clip=clipSource(store,p,{...video(),filename:'secret-camera-path.mp4'});
+  const plan=reels.plan(p,id,[part(clip,24,true),'card',part(clip,192)]);
+  const {versionId:version}=reels.save(p,id,plan,{...video(),sha256:'a'.repeat(64)},receipt(plan));
+  const other=reels.plan(p,id,picks);
+  const alt=reels.save(p,id,other,{...video(),sha256:'b'.repeat(64)},receipt(other)).versionId;
+  const subject='cut.'+[take.id,id,version,author,127].join('.');
+  const path='/story-lab/'+take.id+'/cut?board='+id+'&version='+version+'&review='+author+'&frame=127';
+  return {subject,path,take,author,version,alt,clip};
+}
+
+test('a cut discussion is tied to one held frame, movie and approval and keeps private writing off the question',async t=>{
+  const ctx=await host(t);
+  const {p,q,store,base,send,id,withdraw}=ctx;
+  const {subject,path,take,author,version,alt,clip}=handoff(ctx);
+  const draft=key=>studioWorkReview(store,p,key);
+  const view=draft(subject);
+  assert.equal(view.link,path);
+  assert.deepEqual(view.crew,['editor','sound-effects-designer','gameplay-designer','narrative-continuity-specialist']);
+  assert.match(view.assembly[0],/Shot 3.*F127.*\+7/);
+  assert.match(view.question,/Shot 3 starts at F120.*ends at F127/);
+  assert.match(view.question,/128 frames.*24 fps/i);
+  assert.match(view.question,/source F199/i);
+  assert.match(view.question,/silent|sound off/i);
+  assert.match(view.question,/after Skip/i);
+  assert.match(view.parts.asks.editor,/F127.*F121/);
+  assert.match(view.parts.asks['sound-effects-designer'],/F120 through F127/);
+  assert.match(view.parts.asks['gameplay-designer'],/five seconds/);
+  assert.doesNotMatch(view.parts.shared,/timer|Skip|source F|five seconds/);
+  assert.match(draft(subject.replace(/127$/,'0')).parts.asks.editor,/F0.*F6/);
+  assert.ok(view.direction.includes(take.scene.reminder));
+  assert.ok(view.direction.includes(take.scene.line));
+  for(const word of [take.scene.line,take.scene.reminder,take.scene.leftLater,hidden,take.id,clip,id,version,author,
+    'Private cut approval','Private scene notes','secret-camera','Dust on the shelves','Turn the lock']){
+    assert.ok(!view.question.includes(word),word);
+  }
+  const page=async url=>{
+    const r=await send(base+url);
+    assert.equal(r.status,200);
+    return (await r.text()).replaceAll('&amp;','&');
+  };
+  const link='/canvas?studioWork='+subject;
+  assert.ok((await page(path)).includes(base+link));
+  assert.ok((await page(link)).includes(base+path));
+  assert.throws(()=>studioWorkReview(store,q,subject));
+  for(const value of ['0127','156','-1','7e2','00','0.5','127.extra','']){
+    assert.throws(()=>draft(subject.replace(/127$/,value)));
+  }
+  for(const bad of [subject.replace(version,uuid()),subject.replace(author,uuid()),subject.replace(id,uuid())])
+    assert.throws(()=>draft(bad));
+  assert.match(draft(subject.replace(/127$/,'0')).question,/source F24/);
+  const post=brief=>store.postBrief(p,{id:uuid(),brief},undefined,undefined,{studioWork:subject});
+  const a=post('Private door <script>fiction()</script>');
+  const b=post('Private clock note');
+  const exact=path+'&discussion=brief.'+a;
+  const older=await page(exact);
+  assert.match(older,/Private door &lt;script&gt;/);
+  assert.ok(older.includes('&discussion=brief.'+b+'#cut-notes'));
+  assert.doesNotMatch(older,/Private clock note|<script>fiction/);
+  assert.match(await page(path),/Private clock note/);
+  assert.doesNotMatch(await page(path.replace(/127(?=&|$)/,'126')),/Private clock note/);
+  assert.doesNotMatch(await page(path.replace(version,alt)),/Private clock note/);
+  assert.doesNotMatch(await page('/story-lab/'+take.id),/Private clock note/);
+  assert.equal((await send(base+exact.replace(/127(?=&|$)/,'126'))).status,404);
+  assert.equal((await send(base+exact.replace(version,alt))).status,404);
+  assert.equal((await send(base+exact+'&discussion=brief.'+b)).status,400);
+  assert.equal((await send(base+exact,undefined,false)).status,303);
+  assert.equal((await send(base+exact,{})).status,400);
+  assert.throws(()=>store.postBrief(p,{id:a,brief:'Private door <script>fiction()</script>'},undefined,undefined,
+    {studioWork:subject.replace(/127$/,'126')}),status(409));
+  const reviewed=store.storyLab.review(p,take.id,review(author));
+  assert.throws(()=>draft(subject),status(409));
+  const renewed=subject.replace(author,reviewed.reviews[0].id);
+  assert.doesNotMatch(await page(path.replace(author,reviewed.reviews[0].id)),/Private clock note/);
+  assert.equal((await send(base+exact)).status,409);
+  withdraw();
+  assert.throws(()=>draft(renewed),status(409));
+  assert.equal(store.projectDetails(p).revisions.length,0);
+  assert.equal(store.catalog().length,0);
+});
+
+test('four specialists answer only their part and their confirmed replies return beside the held frame',
+  {timeout:480000},async t=>{
+  const ctx=await host(t);
+  const {dir,p,store,base,send}=ctx;
+  const {subject,path,take}=handoff(ctx);
+  const {missions}=store;
+  const workspace=join(dir,'review');
+  await mkdir(workspace);
+  const packets=[];
+  const systems=[];
+  const model=process.env.GAMEBRAIN_TEST_CUT_OPENBOT;
+  const local=model?createOllamaBackend({model}):{
+    provider:'ollama',model:'fixture',async installedDigest(){return '3'.repeat(64)},
+    async complete({format}){return {complete:true,message:{role:'assistant',
+      content:format?.properties.test?'{"test":"isolate"}':'Watch the door at test '+packets.length+'.'}}}
+  };
+  const observed={...local,async complete(args){
+    systems.push(args.messages[0].content);
+    packets.push(JSON.parse(args.messages[1].content));
+    return local.complete(args);
+  }};
+  const backend=model?createOpenBotTextBackend({backend:observed,scratchRoot:dir,
+    executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE}):observed;
+  const runner=createProductionRunner({openBot:{async listAgents(){return []}},
+    localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})});
+  const worker=createMissionWorker({missions,runner,interval:0});
+  const scopeId=missions.saveScope(p,{workspace:await realpath(workspace),mode:'yolo',actions:['plan'],agentIds:[studioLead.id,specialistConsultant.id]});
+  const draft=studioWorkReview(store,p,subject);
+  const mission=missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:uuid(),roleIds:draft.crew,
+    studioWork:subject,reviewDraft:draft,question:draft.question},(task,input)=>runner.validateTask(task,input));
+  const exact=base+path+'&discussion=mission.'+mission;
+  assert.match(await (await send(exact)).text(),/No replies yet/);
+  try{for(let i=0;i<8&&await worker.tick();i++)await runner.stop()}finally{await runner.stop()}
+  const {tasks}=missions.details(p,mission);
+  assert.deepEqual(tasks.map(r=>r.run_state),Array(4).fill('completed'),tasks.map(r=>r.last_error).join(' '));
+  assert.equal(packets.length,4);
+  assert.match(systems[0],/two stopping frames/);
+  assert.match(systems[1],/stated sound setting/);
+  assert.doesNotMatch(systems.slice(0,2).join(' '),/early, on time|the first visible change/);
+  assert.match(systems[2],/timer on.*timer off/);
+  assert.match(systems[3],/one question/);
+  assert.doesNotMatch(packets[3].instructions,/two short sentences/);
+  for(const [i,role] of draft.crew.entries()){
+    assert.equal(packets[i].missionGoal,draft.parts.asks[role]);
+    assert.equal(packets[i].sourcePost.text,draft.parts.shared);
+    if(role==='sound-effects-designer')assert.ok(!JSON.stringify(packets[i]).includes('five seconds'));
+    if(role!=='sound-effects-designer')assert.ok(!JSON.stringify(packets[i]).includes('source F199'));
+    assert.doesNotMatch(JSON.stringify(packets[i]),/Private cut approval|secret-camera|Private chapter only|Private scene notes|Dust on the shelves/);
+    assert.ok(!JSON.stringify(packets[i]).includes(take.scene.reminder));
+  }
+  const html=await (await send(exact)).text();
+  assert.equal((html.match(/<details data-scene-note/gu)??[]).length,4);
+  if(model){
+    for(const task of tasks){
+      assert.ok(task.answer.trim().length>10);
+      t.diagnostic(task.specialist+' · '+task.answer.slice(0,230));
+    }
+  }else for(const i of [1,3,4])assert.ok(html.includes('Watch the door at test '+i+'.'));
+  assert.match(html,/Expect silence at F120 through F127/);
+  assert.ok(html.includes('/missions/'+mission));
+  assert.doesNotMatch(await (await send(base+path.replace(/127$/,'126'))).text(),/Watch the door/);
+  assert.equal((await send(exact.replace(/127&discussion/,'126&discussion'))).status,404);
+  assert.equal(store.projectDetails(p).revisions.length,0);
 });
 
 test('a held frame keeps its exact movie and approval through other rehearsals and later reviews',async t=>{
@@ -818,7 +999,7 @@ test('portrait WebM takes normalize to 24 fps, reject absent sound and preserve 
 
 test('on a phone a camera take supplies two exact ranges, one with production sound, around a written card',
   {skip:!live,timeout:120000},async t=>{
-  const ctx=await host(t,{lengths:[12,6,12]});
+  const ctx=await host(t,{lengths:[12,6,12],runner:{localTextConfigured:true,validateTask(){}}});
   const {files,dir,store,p,reel,root,send,origin,key,reels,id,scratchRoot,base,v}=ctx;
   const path=join(dir,'camera.mp4');
   // The picture changes at source F12 and F24. A deterministic noise
@@ -938,6 +1119,31 @@ test('on a phone a camera take supplies two exact ranges, one with production so
   });
   await toggle.tap();
   assert.equal(await player.evaluate(v=>v.muted),true);
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  const workspace=join(dir,'crew');
+  await mkdir(workspace);
+  store.missions.saveScope(p,{workspace:await realpath(workspace),mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const original=ui.url();
+  await el('[data-ask-cut]').tap();
+  await ui.waitForURL('**/canvas?studioWork=cut.*');
+  await el('[data-reference-crew]').tap();
+  const shared=await el('#lc-text').inputValue();
+  assert.match(shared,/Shot 3 starts at F18.*ends at F21/);
+  assert.match(shared,/recorded sound on/);
+  assert.ok(!shared.includes(take.scene.reminder));
+  assert.deepEqual(await el('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort()),
+    ['editor','gameplay-designer','narrative-continuity-specialist','sound-effects-designer']);
+  await ui.getByRole('dialog').locator('[data-apply]').tap();
+  assert.equal(store.missions.list(p,5).length,0);
+  await el('[data-send]').tap();
+  const back=ui.getByRole('link',{name:/Cut notes · F21/}).first();
+  await back.waitFor({timeout:8000});
+  const [discussion]=store.missions.list(p,5);
+  assert.equal(discussion.state,'draft');
+  await back.tap();
+  await el('#cut-notes').waitFor();
+  assert.ok(ui.url().startsWith(original+'&discussion=mission.'));
+  assert.ok((await el('#cut-notes').innerText()).includes('No replies yet'));
   assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
   const opening=store.storyMovies.opening(p,take.id,take.reviews[0].id,{board:id,version:result.versionId,frame:23});
   await ctx.printer.opening({key:'mixed-opening',opening,libraryFiles:files,check(){},async save({path},report){

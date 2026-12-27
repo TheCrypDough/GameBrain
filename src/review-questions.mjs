@@ -8,5 +8,8 @@ export function reviewQuestions(lines,asks){
 export function reviewPart(draft,goal,roleId){
   if(!draft?.parts||draft.question!==goal.replaceAll('\r\n','\n'))return;
   const {shared,asks}=draft.parts;
-  if(Object.hasOwn(asks,roleId))return {shared,ask:asks[roleId]};
+  if(!Object.hasOwn(asks,roleId))return;
+  const cut=draft.subject?.startsWith('cut.');
+  return {shared,ask:asks[roleId],...(cut&&{kind:'cut'}),
+    ...(cut&&roleId==='sound-effects-designer'&&{listening:draft.parts.listening})};
 }

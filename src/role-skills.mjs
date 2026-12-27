@@ -125,9 +125,18 @@ const reviewMethods = new Map([
   ['audience-researcher', 'Ask one neutral, open question in the viewer’s language. Leave the creator’s preference out.']
 ]);
 
-export function reviewSkillAdvice(pin, roleId) {
+// A playable cut compares two possible endings to an opening. The
+// editor and sound designer have no event or sound to line up here.
+const cutMethods = new Map([
+  ['editor', 'Compare the two stopping frames in missionGoal by replaying each opening at normal speed. What should a fresh viewer recognize before control passes?'],
+  ['sound-effects-designer', 'Respect the stated sound setting for this shot. Choose the test that best isolates the risk at the transition.'],
+  ['gameplay-designer', 'Contrast one trial with the five-second timer on and another with the timer off. An automatic selection tells you nothing about intent.'],
+  ['narrative-continuity-specialist', 'Speak directly to the viewer. Ask what the viewer risks with A versus B. The viewer has already skipped the movie. Return exactly one question.']
+]);
+
+export function reviewSkillAdvice(pin, roleId, review) {
   const skill = assignedSkill(pin, roleId);
-  const method = skill && reviewMethods.get(skill.roleId);
+  const method = skill && (review === 'cut' ? cutMethods : reviewMethods).get(skill.roleId);
   return method ? ' ' + method : '';
 }
 

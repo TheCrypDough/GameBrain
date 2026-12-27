@@ -4,6 +4,10 @@ import {confirmedReplyServiceSql} from '../specialist-conversations.mjs';
 // Use the private Canvas link, never a title, matching words, date or the
 // current crew assignments. A conversation about a different take stays there.
 export function sceneDiscussion(db,project,{id,version},key=null){
+  return discussionFor(db,project,'beat.'+id,version,key);
+}
+
+export function discussionFor(db,project,subject,version,key=null){
   const post=db.prepare(`WITH posts AS (
       SELECT d.rowid AS position,d.mission_id AS mission,
         coalesce('mission.'||d.mission_id,'brief.'||d.brief_id) AS token,
@@ -16,7 +20,7 @@ export function sceneDiscussion(db,project,{id,version},key=null){
       SELECT *,lag(token) OVER (ORDER BY position) AS older,lead(token) OVER (ORDER BY position) AS newer
       FROM posts
     ) SELECT token,body,mission,older,newer FROM numbered
-    WHERE ? IS NULL OR token=? ORDER BY position DESC LIMIT 1`).get(project,'beat.'+id,version,key,key);
+    WHERE ? IS NULL OR token=? ORDER BY position DESC LIMIT 1`).get(project,subject,version,key,key);
   if(!post){
     if(key!==null)throw new StudioError('Choose a discussion linked to this take.',404);
     return null;

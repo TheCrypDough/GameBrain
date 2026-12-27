@@ -6,6 +6,8 @@ import {StudioError} from '../studio-fields.mjs';
 import {createReviewMedia} from '../review-media.mjs';
 import {assemblePlayableFilm,validateFilm} from '../playable-film.mjs';
 import {filmPlan,filmStamp} from './film.mjs';
+import {cutSubject} from './cut-review.mjs';
+import {discussionFor} from './scene-discussion.mjs';
 
 // A second approval of the same take is a new production decision. The
 // private link lives with the revision, outside the audience's web files.
@@ -23,6 +25,9 @@ export function createStoryMovies(db,write,lab,insertRevision,reels){
     find,
     opening(p,take,review,cut){
       return reels.opening(p,lab.approved(p,take,review).passage,cut);
+    },
+    discussion(p,take,cut,key){
+      return discussionFor(db,p,cutSubject(take.id,cut),take.version,key);
     },
     history(p,take,review,cut){
       return history.all(p,source(take,review,cut));

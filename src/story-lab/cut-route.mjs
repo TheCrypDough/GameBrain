@@ -18,7 +18,8 @@ export async function serveCut(p,id,tools){
   const root='/studio/projects/'+p;
   const get=request.method==='GET';
   if(!get&&request.method!=='POST')throw new StudioError('Method not allowed.',405);
-  if(get?query.size!==names.length||!names.every(k=>query.has(k)):query.size)
+  const expected=names.length+Number(query.has('discussion'));
+  if(get?query.size!==expected||!names.every(k=>query.has(k)):query.size)
     throw new StudioError('Check the movie, game and final frame.');
   const cut=recipe(get?Object.fromEntries(query):await formData(request,512,names));
   const {review}=cut;
@@ -35,7 +36,8 @@ export async function serveCut(p,id,tools){
   if(get){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; media-src 'self'; connect-src 'self'");
-    return page(response,render({root,take,cut,opening,available,saved,history:movies.history(p,id,review,cut)}));
+    const discussion=movies.discussion(p,take,cut,query.get('discussion'));
+    return page(response,render({root,projectId:p,take,cut,opening,available,saved,discussion,history:movies.history(p,id,review,cut)}));
   }
   if(saved)return redirect(response,play(saved));
   if(!available)throw new StudioError('Enable local rendering and browser builds on this host.',409);
