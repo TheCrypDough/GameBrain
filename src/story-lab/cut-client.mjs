@@ -1,4 +1,6 @@
+import {frameTime} from '../frame-notes/notes.mjs';
 import {movieControls} from './movie-client.mjs';
+import {choiceControls} from './cut-choice.mjs';
 
 const root=document.querySelector('[data-chapter-cut]');
 const video=root.querySelector('video'),button=root.querySelector('[data-see-opening]');
@@ -14,6 +16,7 @@ const fps=24;
 // the two seconds around the change. A short opening starts at zero.
 const from=Math.max(0,Math.min(...frames)+1-2*fps);
 let index=0,timer,delay,attempt=0,playing=false,pair=false;
+const rehearsal=choiceControls(root,()=>{if(playing||pair)hold()});
 
 let audible=false;
 if(sound){
@@ -36,6 +39,7 @@ function stop(){
   button.textContent='Watch opening';
 }
 function show(i){
+  if(i!==index)rehearsal.reset();
   index=i;
   times.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
   for(const label of root.querySelectorAll('[data-timing-label]'))
@@ -51,7 +55,9 @@ function hold(i=index){
   stop();
   show(i);
   if(!video.readyState||video.error)return;
-  video.currentTime=frames[i]/fps;
+  // At 24 fps a seek to the exact boundary may round into the previous
+  // picture. Use the same interior point as a pinned frame note.
+  video.currentTime=frameTime({fps,duration:video.duration},frames[i]);
   message.textContent='Paused at F'+frames[i];
 }
 function finish(){
@@ -70,6 +76,7 @@ function refresh(){
   timer=requestAnimationFrame(refresh);
 }
 function play(i,together=false){
+  rehearsal.reset();
   stop();
   show(i);
   const current=attempt;
@@ -93,6 +100,7 @@ function ready(){
   hold(0);
 }
 function unavailable(){
+  rehearsal.stop();
   stop();
   show(0);
   choices.hidden=button.hidden=true;
@@ -100,12 +108,13 @@ function unavailable(){
   message.textContent='Could not preview the opening here. Check the original movie.';
 }
 button.onclick=()=>playing||pair?hold():play(index);
-times.forEach((b,i)=>b.onclick=()=>{if(!render?.disabled)hold(i)});
+times.forEach((b,i)=>b.onclick=()=>{if(!render?.disabled){rehearsal.stop();hold(i)}});
 both.onclick=()=>{if(!render?.disabled)pair?hold():play(0,true)};
 // A trial is strictly for playback. Reviewing it opens its own pinned
 // URL. The original form, discussion and crew links are never retargeted.
 form?.addEventListener('submit',event=>{
   if(index!==0){event.preventDefault();event.stopImmediatePropagation();return}
+  rehearsal.stop();
   hold(0);
 });
 video.addEventListener('ended',()=>{if(video.ended)finish()});

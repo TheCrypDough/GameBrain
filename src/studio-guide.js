@@ -90,7 +90,8 @@
   else if (find('[data-chapter-cut]')) add('When the player takes over', [
     ['Check the last picture', 'Watch the opening. Has the audience seen the detail they need to make a choice?', '[data-chapter-cut] video'],
     ['Compare two timings', 'Replay both from the same starting picture. Does the extra moment help you catch the clue? Choose the held frame to return to your notes.', '[data-both]'],
-    ['Try a shorter path', 'Read the reminder for viewers who skip. Does it still explain what they could lose?', '[data-chapter-cut] details summary'],
+    ['Try a shorter path', 'Compare the spoken line with the reminder after Skip. Can you still name what you risk losing?', '[data-cut-path=skip]'],
+    ['Follow the choice', 'Try both choices, then open What changes later? Run the timer once without choosing. The timer stays off here until you try it.', '[data-choose-cut=left]'],
     ['Ask about this frame', 'The editor, sound designer, gameplay designer and continuity specialist can each give you a test. Review the draft first. Only include dialogue if you want them to read it.', '[data-ask-cut]'],
     ['Keep the cut', 'Make a private revision. Try both outcomes, then wait five seconds on a third run to check the scripted ending.', '[data-print-movie] button, [data-chapter-cut] aside a.action']
   ]);

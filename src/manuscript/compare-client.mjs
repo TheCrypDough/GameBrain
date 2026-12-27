@@ -1,3 +1,4 @@
+import {frameTime} from '../frame-notes/notes.mjs';
 import {reel} from './film-client.mjs';
 
 import {player} from '../story-lab/player.mjs';
@@ -156,7 +157,7 @@ if(film){
     if(movie.error)failure.hidden=false;
     const seek=()=>{
       if(pending!==undefined&&movie.readyState>0){
-        movie.currentTime=pending/24;
+        movie.currentTime=frameTime({fps:24,duration:movie.duration},pending);
         pending=undefined;
       }
     };

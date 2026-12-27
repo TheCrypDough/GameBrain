@@ -6,6 +6,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {createReviewMedia} from '../review-media.mjs';
 import {assemblePlayableFilm,validateFilm} from '../playable-film.mjs';
 import {filmPlan,filmStamp} from './film.mjs';
+import {movieWaitSeconds} from './rehearsal.mjs';
 import {cutSubject} from './cut-review.mjs';
 import {discussionFor} from './scene-discussion.mjs';
 
@@ -70,7 +71,7 @@ function graphFor(scene,previews,cuts){
   const graph={title:scene.title,opening:'s1',scenes:[
     {id:'s1',renderId:previews[0].id,label:'Opening',
       choices:[route(scene.left,'s2'),route(scene.right,'s3')],
-      timing:{mode:'after',seconds:5,next:scene.film==='left'?'s2':'s3'}},
+      timing:{mode:'after',seconds:movieWaitSeconds,next:scene.film==='left'?'s2':'s3'}},
     {id:'s2',renderId:previews[1].id,label:scene.left,choices:[]},
     {id:'s3',renderId:previews[2].id,label:scene.right,choices:[]}
   ]};

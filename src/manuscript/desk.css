@@ -78,7 +78,22 @@
   .ms [data-held-frame] ~ .ms-screening .ms-picture { min-height:10rem; align-content:start }
 }
 .ms-cut-review ol { margin:.75rem 0 1rem; border-block:1px solid var(--rule) }
-.ms-cut-review li { display:flex; gap:.8rem; padding:.75rem .2rem; line-height:1.45 }
+.ms-cut-review [data-try-choice] .ms-modes { margin-bottom:.8rem; gap:.5rem }
+.ms-cut-review [data-watch-path] button { flex:1; padding-inline:.3rem }
+.ms-cut-review [data-try-choice] ol { margin:.5rem 0 }
+.ms-cut-review [data-choose-cut] { display:flex; text-align:left; gap:.8rem; align-items:center; padding:.7rem .5rem; width:100%; line-height:1.4; background:none; color:var(--ink); border:0; border-radius:0 }
+.ms-cut-review [data-choose-cut]:is(:hover,:focus-visible) { color:var(--accent); background:var(--panel) }
+.ms-cut-review [data-choose-cut]:enabled::after { content:""; margin-left:auto; margin-right:.3rem; flex:0 0 .45rem; height:.45rem; border:solid var(--source); border-width:1.5px 1.5px 0 0; transform:rotate(45deg) }
+.ms-cut-review [data-choose-cut][aria-pressed=true]::after { transform:rotate(135deg) }
+@media (max-width:23rem) {
+  .ms-cut-review [data-watch-path] button { font-size:.92rem }
+}
+.ms-cut-review [data-choose-cut][aria-pressed=true] { color:var(--source); background:#9ee1cc12; box-shadow:inset 3px 0 var(--source) }
+.ms-cut-review [data-try-clock] { display:flex; gap:.75rem; align-items:center; margin-bottom:.5rem }
+.ms-cut-review [data-clock-left] { font-family:var(--mono); color:var(--source) }
+.ms-cut-review [data-cut-result]:has([data-cut-outcome]:not([hidden])) { margin-bottom:.75rem; padding:.9rem 1rem .3rem; border-left:2px solid var(--source); background:var(--panel) }
+.ms-cut-review [data-cut-outcome] p:first-child { color:var(--ink) }
+.ms-cut-review [data-wait-hint] { font-size:.94rem }
 .ms-cut-review li+li { border-top:1px solid var(--rule) }
 .ms-cut-review li span,.ms-cut-review [data-last-picture] { font: .875rem/1.6 var(--mono); color:var(--source) }
 .ms-cut-review details { margin-bottom:.8rem }

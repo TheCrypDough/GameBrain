@@ -577,7 +577,7 @@ test('a phone can render a reviewed take on the host, play it, download captions
   assert.deepEqual(await readdir(join(dir,'library')),[film.versionId]);
   await el('[data-film-frame="43"]').scrollIntoViewIfNeeded();
   await el('[data-film-frame="43"]').tap();
-  await page.waitForFunction(()=>{const v=document.querySelector('[data-film-output] video');return v.paused&&Math.abs(v.currentTime-43/24)<.01});
+  await page.waitForFunction(()=>{const v=document.querySelector('[data-film-output] video');return v.paused&&!v.seeking&&Math.floor(v.currentTime*24)===43});
   assert.equal(await el('[data-quote]:visible').innerText(),take.scene.rightLater);
   assert.equal(await el('[data-film-frame][aria-pressed=true]').getAttribute('data-film-frame'),'43');
   assert.ok(await el('[data-film-frame]').evaluateAll(items=>items.every(i=>i.clientHeight<=60)));
