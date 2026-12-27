@@ -23,7 +23,7 @@ export function mountDesk(loadWalk,connectCrew){
   const views=new Map(),names=Object.keys(firstLines),example=find('example-lines');
   const jumps=[...root.querySelectorAll('[data-jump]')];
   for(const button of jumps)button.onclick=()=>fields[button.dataset.jump].focus();
-  let dirty=false,showing='opening',current,busy=false;
+  let dirty=false,showing='opening',current,busy=false,saved=false;
   const read=()=>Object.fromEntries(momentFields.map(k=>[k,fields[k].value]));
 
   function refresh(key){
@@ -59,7 +59,7 @@ export function mountDesk(loadWalk,connectCrew){
   form.addEventListener('input',event=>{if(event.target.name)changed(event.target.name)});
   form.addEventListener('invalid',event=>{const parent=event.target.closest('details');if(parent)parent.open=true},true);
   window.addEventListener('beforeunload',event=>{
-    if(dirty){event.preventDefault();event.returnValue=true}
+    if(dirty||(!saved&&prepare?.unsent())){event.preventDefault();event.returnValue=true}
   });
   function populate(data){
     for(const k of momentFields)fields[k].value=data[k];
@@ -103,12 +103,15 @@ export function mountDesk(loadWalk,connectCrew){
         note.textContent='Highlight a single line for this action.';
         return;
       }
+      if(crew){
+        if(prepare.copy(selected))note.textContent='Copied to the brief. No message sent.';
+        return;
+      }
       if(field.value.trim()&&!confirm('Replace that line with the selected words?'))return;
       field.value=selected;
-      if(crew)find('crew').open=true;
       field.dispatchEvent(new Event('input',{bubbles:true}));
       field.focus();
-      note.textContent=crew?'Copied to the brief. No message sent.':'Copied to the rehearsal. Check the line before sharing.';
+      note.textContent='Copied to the rehearsal. Check the line before sharing.';
     };
   }
   function compose(){
@@ -167,7 +170,7 @@ export function mountDesk(loadWalk,connectCrew){
     button.onclick=()=>preview(button.dataset.try);
     button.disabled=false;
   }
-  if(connectCrew)connectCrew(form,null,()=>changed('opening'),waiting=>{
+  const prepare=connectCrew?.(form,null,()=>changed('opening'),waiting=>{
     form.inert=waiting;
     for(const key of ['example-lines','import','use']){
       const button=find(key);
@@ -178,6 +181,7 @@ export function mountDesk(loadWalk,connectCrew){
     event.preventDefault();
     if(root.hasAttribute('data-portable'))return;
     if(busy||!compose())return;
+    if(prepare?.unsent()&&!confirm('Save the scene and leave this desk? Your unsent crew brief will be lost.'))return;
     const body=new URLSearchParams(new FormData(form));
     lock(true);
     feedback.textContent='Saving this proposal…';
@@ -191,6 +195,7 @@ export function mountDesk(loadWalk,connectCrew){
       }
       if(result.location!==new URL('./'+fields.id.value,form.action).pathname)throw new Error('Unexpected rehearsal destination.');
       dirty=false;
+      saved=true;
       location.assign(result.location);
     }catch{feedback.textContent='The save was not confirmed. Your lines are still here. Check saved scenes before trying again.'}
     finally{lock(false)}

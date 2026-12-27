@@ -41,6 +41,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     use.disabled=pending||changed;
     el('preview').disabled=use.disabled;
     if(brief){
+      el('compose').inert=pending;
       el('skip').disabled=use.disabled;
       for(const choice of versions)choice.disabled=pending;
     }
@@ -65,6 +66,11 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   // Switching paragraphs must never silently send the previous one's notes.
   const drafts=new Map(),key=()=>brief?'desk':value('start')+'-'+value('end');
   const notes=film?[direction,finalImage]:[direction,keepA,keepB];
+  // Scene files deliberately contain no private instructions. Warn only
+  // for a separate, unsent draft, even when a previous reading is open.
+  const words=()=>[brief,...notes].map(field=>field.value.trim());
+  let saved=brief&&words();
+  const unsent=()=>words().some(Boolean)&&words().some((word,i)=>word!==saved[i]);
   if(brief){
     brief.addEventListener('input',sync);
     form.addEventListener('deskready',sync);
@@ -74,7 +80,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       sync();
     });
   }
-  for(const field of notes)field.addEventListener('input',()=>drafts.set(key(),notes.map(f=>f.value)));
+  if(!brief)for(const field of notes)field.addEventListener('input',()=>drafts.set(key(),notes.map(f=>f.value)));
   form.addEventListener('passagechange',()=>{
     const saved=drafts.get(key());
     notes.forEach((f,i)=>{f.value=saved?.[i]??''});
@@ -285,6 +291,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     el('ruling').hidden=!proposal;
     if(brief){
       el('quote').textContent=data.brief;
+      el('again').textContent=unsent()?'Return to my unsent brief':'Ask for another reading';
       el('check-mode').hidden=!proposal;
       el('skip').hidden=!proposal;
       const hint=form.closest('[data-desk]').querySelector('[data-reading] [role=status]');
@@ -346,6 +353,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       if(attempt!==sequence)return;
       if(!response.ok){tell(data.error||'Reopen the source to check the crew.');return}
       if(!id){
+        if(brief)saved=words();
         request=data.next;
         panel.dataset.scope=data.scopeId;
         const mode=panel.dataset.mode=fields.mode;
@@ -388,8 +396,14 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   el('again').onclick=()=>{
     clearTimeout(timer);
     sequence++;
-    if(brief&&!brief.value.trim())brief.value=review.brief;
-    if(match()&&!review.stale&&!drafts.has(key())&&(!brief||brief.value.trim()===review.brief)){
+    if(brief&&!unsent()){
+      brief.value=review.stale?'':review.brief;
+      direction.value=review.stale?'':review.direction;
+      keepA.value=review.stale?'':review.kept?.leftValue??'';
+      keepB.value=review.stale?'':review.kept?.rightValue??'';
+      saved=words();
+    }
+    if(!brief&&match()&&!review.stale&&!drafts.has(key())){
       direction.value=review.direction;
       if(film)finalImage.value=review.kept?.picture3??'';
       else{
@@ -418,4 +432,16 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   document.addEventListener('visibilitychange',check);
   sync();
   if(reopen)load(reopen,null,true);
+  if(brief)return {unsent,copy(text){
+    if(pending||el('compose').hidden)return false;
+    if(text!==brief.value.trim()){
+      if(words().some(Boolean)&&!confirm('Replace the brief and clear its direction and outcomes?'))return false;
+      brief.value=text;
+      for(const field of notes)field.value='';
+      sync();
+    }
+    panel.open=true;
+    brief.focus();
+    return true;
+  }};
 }

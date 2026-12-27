@@ -532,6 +532,60 @@ test('a first idea can invite six specialists on a reviewed excerpt without appr
   assert.equal(store.catalog().length,0);
 });
 
+test('the desk crew keeps unsent notes out of other briefs and warns before losing them',
+  {skip:!chrome,timeout:45000},async t=>{
+  const context=await setup(t);
+  const {origin,key,missions,requests}=context,{p,desk}=rehearsalDesk(context);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  page.setDefaultTimeout(6000);
+  const q=selector=>page.locator(selector),brief=q('[data-crew-brief]');
+  const dirty=()=>page.evaluate(()=>!dispatchEvent(new Event('beforeunload',{cancelable:true})));
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin}});
+  await page.goto(origin+desk);
+  await q('[data-try=play]:enabled').waitFor();
+  await q('[data-crew] summary').first().click();
+  assert.ok(!await dirty());
+  await brief.fill('A different scene');
+  assert.ok(await dirty());
+  await q('[data-direction]').fill('Only for scene one');
+  await q('.ms-kept summary').click();
+  await q('[data-keep-a]').fill('Blue');
+  await q('[data-keep-b]').fill('Gold');
+  await q('.ms-kept summary').click();
+  await q('[data-reading] summary').click();
+  await q('[data-target]').selectOption('crew');
+  await q('[data-reference]').evaluate((el,n)=>el.setSelectionRange(0,n),passage.length);
+  const dialogs=[];
+  page.once('dialog',dialog=>{dialogs.push(dialog.message());return dialog.dismiss()});
+  await q('[data-use]').click();
+  assert.equal(await brief.inputValue(),'A different scene');
+  assert.equal(await q('[data-keep-b]').inputValue(),'Gold');
+  page.once('dialog',dialog=>{dialogs.push(dialog.message());return dialog.accept()});
+  await q('[data-use]').click();
+  assert.equal(dialogs.length,2);
+  assert.match(dialogs[0],/direction and outcomes/u);
+  assert.equal(await brief.inputValue(),passage);
+  for(const key of ['direction','keep-a','keep-b'])assert.equal(await q('[data-'+key+']').inputValue(),'');
+  assert.ok(await dirty());
+  await q('[data-ask-crew]').click();
+  await q('[data-crew-control]').waitFor();
+  assert.ok(!await dirty());
+  const [mission]=missions.list(p);
+  assert.ok(!JSON.stringify(missions.details(p,mission.id)).includes('Only for scene one'));
+  await q('[data-crew-again]').click();
+  assert.ok(!await dirty());
+  await q('[data-direction]').fill('This time keep the children in frame.');
+  await q('[data-crew-id]').click();
+  await q('[data-crew-control]').waitFor();
+  assert.ok(await dirty());
+  await page.getByRole('button',{name:'Return to my unsent brief'}).click();
+  assert.equal(await q('[data-direction]').inputValue(),'This time keep the children in frame.');
+  assert.equal(requests.length,0);
+});
+
 test('the desk crew can rehearse either version before filling, keep author edits and return to the exact brief',
   {skip:!chrome,timeout:60000},async t=>{
   const context=await setup(t);
