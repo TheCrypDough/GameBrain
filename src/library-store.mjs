@@ -534,9 +534,9 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
         return {...pin,title,label,reused:false};
       });
     },
-    saveChapterReel(projectId,title,file,sound=false,effects=false){
+    saveChapterReel(projectId,title,file,sound=false,effects=false,quality='720p'){
       if(!db.isTransaction)throw new Error('Record the private reel with its storyboard.');
-      const pin=saveVersion(null,{title:title+' · Rehearsal',label:'Chapter board · v1',tool:'GameBrain · Local film render',
+      const pin=saveVersion(null,{title:title+' · Rehearsal',label:'Storyboard · v1 · '+quality,tool:'GameBrain · Local film render',
         rights:(effects?'Private rehearsal with pinned sound.':sound?'Private rehearsal with clip sound.':'Private silent rehearsal.')+
           ' Check text, image, footage and sound rights before sharing.'},file);
       pinVersion(projectId,pin.versionId);

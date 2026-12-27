@@ -24,7 +24,9 @@ const outputs=name=>`SELECT r.stamp,r.choices,r.placed,r.report,v.id AS versionI
 const item=row=>row&&({...row,pinned:!!row.pinned,choices:JSON.parse(row.choices),report:JSON.parse(row.report)});
 
 function verify(job,file,report){
-  if(!report||Object.keys(report).length!==10||report.version!==1||report.status!=='verified'||report.closed!==true||
+  const full=job.plan.quality==='1080p';
+  if(!report||Object.keys(report).length!==(full?11:10)||report.version!==(full?2:1)||
+    report.quality!==job.plan.quality||report.status!=='verified'||report.closed!==true||
     report.stamp!==job.stamp||report.frames!==job.plan.frames||report.fps!==24||report.bytes!==file.size||
     !valid(report.elapsed)||!valid(report.budget)||typeof report.runtime!=='string'||
     !(job.plan.shots.every(s=>s.clip)?report.runtime==='FFmpeg':/^Chromium [\d.]{1,28}$/u.test(report.runtime))||
@@ -39,7 +41,8 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
   const history=(p,id)=>db.prepare(rows(p,id)+' ORDER BY r.rowid DESC').all(p,id).map(item);
   const get=(p,id,version)=>item(db.prepare(rows(p,id)+' AND v.id=?').get(p,id,version));
   const find=(p,id,stamp)=>item(db.prepare(rows(p,id)+' AND r.stamp=?').get(p,id,stamp));
-  function plan(p,id,choices){
+  function plan(p,id,choices,quality='720p'){
+    if(!['720p','1080p'].includes(quality))throw new StudioError('Choose HD or Full HD for this rehearsal.');
     const board=boards.get(p,id,1);
     const source=films.origin(p,id,1);
     if(!source||source.changed||board.shots.length!==3)changed();
@@ -66,7 +69,9 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
       if(!still)changed();
       return {...cut,image:{id:still.id,sha256:still.sha256}};
     });
-    const plan={version:1,format:board.format,fps:24,frames:clock.at(-1).end,shots};
+    // Existing HD movies retain their exact plan, stamp and receipt.
+    const plan={version:1,format:board.format,fps:24,frames:clock.at(-1).end,shots,
+      ...(quality==='1080p'&&{quality})};
     const stamp=createHash('sha256').update(JSON.stringify([id,source.standalone?'standalone':source.decision,plan])).digest('hex');
     return {stamp,plan,choices:shots.map(({clip,image,effect})=>{
       const picture=clip?{clip:clip.id,from:clip.from,sound:clip.sound}:image?.id??'card';
@@ -77,13 +82,13 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
   }
   function save(p,id,job,file,report){
     return write(()=>{
-      const confirmed=plan(p,id,job.choices);
+      const confirmed=plan(p,id,job.choices,job.plan?.quality);
       if(confirmed.stamp!==job.stamp)changed();
       verify(confirmed,file,report);
       const old=find(p,id,confirmed.stamp);
       if(old)return old;
       const pin=library.saveChapterReel(p,boards.get(p,id,1).title,file,confirmed.plan.shots.some(s=>s.clip?.sound),
-        confirmed.plan.shots.some(s=>s.effect));
+        confirmed.plan.shots.some(s=>s.effect),confirmed.plan.quality);
       db.prepare(`INSERT INTO ${tableFor(p,id)} VALUES (?,?,?,?,?,NULL)`).run(
         pin.versionId,id,confirmed.stamp,JSON.stringify(confirmed.choices),JSON.stringify(report));
       return get(p,id,pin.versionId);
@@ -92,7 +97,7 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
   function verified(p,id,versionId){
     const film=get(p,id,versionId);
     if(!film?.pinned)changed();
-    const job=plan(p,id,film.choices);
+    const job=plan(p,id,film.choices,film.report.quality);
     if(job.stamp!==film.stamp)changed();
     verify(job,film,film.report);
     return {film,job};
@@ -105,7 +110,7 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
     const mark=filmMark(origin.frames,frame);
     if(!mark||frame>=frames)changed();
     const effects=job.plan.shots.some(s=>s.effect&&s.start+s.effect.at<=frame);
-    return {...mark,frames,format,...(effects&&{effects:true}),
+    return {...mark,frames,format,...(job.plan.quality&&{quality:job.plan.quality}),...(effects&&{effects:true}),
       ...(effects||job.plan.shots.some(s=>s.start<=frame&&s.clip?.sound)?{sound:true}:{}),
       asset:{id:version,size:film.size,sha256:film.sha256},assetId:film.assetId};
   }

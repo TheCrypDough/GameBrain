@@ -223,6 +223,7 @@
 .ms-reel-page .ms-cuts button { flex:1 0 5rem; padding:.55rem .3rem; font:.9rem var(--mono) }
 .ms-reel-page .ms-cuts [aria-pressed=true] { background:var(--source); color:#10211b }
 .ms-reel-page [data-quote] { color:var(--ink); font:1.16rem/1.5 Georgia,serif }
+.ms-reel-page .ms-film-size { max-width:22rem; margin-block:1rem .5rem }
 .ms-reel-page .ms-assemble { border-top:1px solid var(--rule); padding:1.3rem 0; margin:1.5rem 0 }
 .ms-reel-page .ms-device { margin:.75rem 0 1rem; max-width:48rem }
 .ms-device fieldset { margin:0; padding:0; border:0 }

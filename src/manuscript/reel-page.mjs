@@ -3,7 +3,7 @@ import {soundChanges} from './reel-sound.mjs';
 function listenPanel({selected,history,timing},e){
   const number=history.length-history.indexOf(selected);
   const choices=history.flatMap((other,i)=>{
-    if(other===selected)return [];
+    if(other===selected||other.report.quality!==selected.report.quality)return [];
     const changes=soundChanges(selected.choices,other.choices,timing);
     if(!changes.length)return [];
     return [`<option value="/studio/library/assets/${other.assetId}/versions/${other.versionId}/preview"
@@ -50,7 +50,7 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
     </div>
     <button type="button" class="quiet" data-compare-sound hidden>Compare sound</button>
     ${board.shots.map((s,i)=>`<p hidden data-quote="${timing[i].start}" dir="auto">${e(s.picture)}</p>`).join('')}
-    <p>${report.frames} frames · 24 fps · ${count} ${count===1?'still':'stills'}
+    <p>${report.frames} frames · 24 fps · ${report.quality??'720p'} · ${count} ${count===1?'still':'stills'}
       ${clips?' · '+clips+(clips===1?' clip':' clips'):''} · ${tracks.join(' · ')||'Silent'}</p>
     <div class="ms-line"><a href="${file}/download">Download MP4</a>
       ${source.standalone?'':`<a href="${root}/manuscript/${source.revision}/compare?board=${board.id}&amp;print=${versionId}">Compare this rehearsal</a>`}
@@ -68,7 +68,7 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
       </form>`}
     ${history.length>1?`<details><summary>All rehearsals · ${history.length}</summary>
       ${history.map((row,i)=>`<div><a href="${base}?print=${row.versionId}#film"${row===selected?' aria-current="page"':''}>
-        Rehearsal ${history.length-i} · ${row.choices.map(historyItem).join(' / ')}</a></div>`).join('')}
+        Rehearsal ${history.length-i} · ${row.report.quality??'720p'} · ${row.choices.map(historyItem).join(' / ')}</a></div>`).join('')}
     </details>`:''}
   </section>`;
 }
@@ -285,7 +285,13 @@ function pictures(view,e){
       }).join('')}
     </div>
     ${effectControls(view,e)}
-    <p>Save a movie in the private Library. The same shots, frames and sound choices reopen your saved rehearsal.</p>
+    <label class="ms-film-size">Movie size
+      <select name="quality" data-lock aria-describedby="size-note">
+        <option value="720p">HD · ${board.format==='portrait'?'720 × 1280':'1280 × 720'}</option>
+        <option value="1080p"${selected?.report.quality==='1080p'?' selected':''}>Full HD · ${board.format==='portrait'?'1080 × 1920':'1920 × 1080'}</option>
+      </select>
+    </label>
+    <p id="size-note">Use HD for quick drafts. Full HD keeps more detail from larger originals and takes longer. Your private Library keeps each size separately. Compare sound between movies at the same size.</p>
     <button id="save-rehearsal" class="action" type="submit">Make rehearsal MP4</button>
     <div data-film-progress hidden><progress aria-label="Frames rendered" value="0" max="${timing.at(-1).end}"></progress>
       <p role="status">Preparing pictures…</p>

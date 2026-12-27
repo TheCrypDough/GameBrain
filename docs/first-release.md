@@ -4803,6 +4803,12 @@ If you already edited the board or any shot lasts less than 0.1 s, open **Edit r
 
 Schema 163 adds the picture choices, render receipt and optional board placement. Schema 164 records the game camera approval, frame range and verified render against a Library version. Restore with a Studio version that understands the saved schema. The [rehearsal checks](../test/chapter-reel.test.mjs) cover upgrades, retries, stale approvals and a stopped, relocated restore. Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1` to run the browser, decoding and restore checks.
 
+#### Choose the movie size
+
+In **Make a rehearsal MP4**, choose **HD** for a 1280 × 720 draft or **Full HD** for a 1920 × 1080 movie. A portrait board reverses the dimensions. Both keep the same 24 fps cuts and audio timing. The larger canvas can retain more of a high-resolution source. It cannot recover missing detail.
+
+Changing the size gives you a separate Library version. Opening the same size with the same shots, frames and sound reuses your saved movie. **Compare sound** pairs rehearsals of the same size. The movie you select supplies the frames for storyboard placement and playable openings. Use the current Studio when editing a Full HD rehearsal.
+
 #### Add sound at a frame
 
 Open **Add sound at a frame** on the rehearsal page. Each shot shows the sound direction from the saved storyboard. A note such as “Turn the lock” is a prompt for you to choose or make a sound. To create an original effect locally, see [Earshot](#local-sound-effects-with-earshot).
