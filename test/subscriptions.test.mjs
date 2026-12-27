@@ -1070,7 +1070,8 @@ test('a standalone film respects each reviewed provider, exact final picture and
     {picture1:'The courier walks the pier.',picture2:'The last lamp dims.'},
     {notes1:'A creak.',notes2:'A clink.',notes3:'A long breath.'},
     {frames1:48,frames2:72,frames3:36,reason:'Hold the dimming light before the shutter moves.'},
-    {check:'Is the light already out before the shutter opens?'}
+    {soloShot:2,cue:'One glass clink.',listen:'Did the quiet make the shutter seem slower?',
+      check:'Is the light already out before the shutter opens?'}
   ];
   for(const reply of replies){state.reply=json(reply);await tick()}
   const result=await (await send(path+'?mission='+discussion.id)).json();
@@ -1078,6 +1079,12 @@ test('a standalone film respects each reviewed provider, exact final picture and
   assert.deepEqual(questions.map(q=>q.kind),services);
   assert.ok(questions.every(q=>q.packet.includes(passage)&&q.packet.includes(finalImage)&&!q.packet.includes(secret)));
   assert.ok(questions.at(-1).packet.includes(replies[4].reason));
+  assert.deepEqual(result.proposal.sound,{
+    soloShot:2,listen:replies[5].listen,
+    other:{notes1:'Silence.',notes2:replies[5].cue,notes3:'Silence.'}
+  });
+  assert.equal(result.proposal.fields.notes2,replies[3].notes2);
+  assert.equal(result.proposal.check,replies[5].check);
   assert.equal(result.proposal.fields.picture3,finalImage);
   assert.equal(result.proposal.fields.frames2,'72');
   assert.ok(result.replies.every(r=>r.route&&!r.route.startsWith('Local')));

@@ -15,7 +15,7 @@ import { cinematicReview, revisedScene } from '../src/game-cinematics.mjs';
 import { exitChange, repairContext } from '../src/return-retest.mjs';
 import { sourceReviewLimits } from '../src/source-files.mjs';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
-import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { createBrowserQaRunner, readyForTouch as waitForReleaseInput } from '../src/browser-qa-runner.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 import { buildGodotWeb, draftGodotWeb } from '../src/godot-web.mjs';
 import { studioLead, transitionComparison } from '../src/lead-review.mjs';
@@ -127,6 +127,7 @@ async function studio(t, playable = false, model, screeningClock, withQa = false
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
     await page.goto(origin + base + '/canvas?revision=' + id);
+    await waitForReleaseInput(page);
     return { page, frame: page.frameLocator('iframe.web-player') };
   }
   return { store, project, scopeId, other, game, pin, open, clip0, bad, builds, library, base, send, post, get, route, worker, runner, webBuilds, root };
@@ -701,7 +702,9 @@ test('first play on the private HTTPS host separates owner, guest and public pla
     assert.equal((await guest.goto(publicPlayerOrigin + '/first-screening')).status(), 404);
     await guest.goto(view);
     await guest.getByText('Start screening').tap();
-    await guest.locator('video').evaluate(v => v.play());
+    const screen = guest.locator('video[src]');
+    await screen.waitFor({ state: 'visible' });
+    await screen.evaluate(v => v.play());
     await guest.locator('[data-mark]').tap();
     const url = new URL(await guest.locator('video').evaluate(v => v.src));
     assert.equal(url.origin, privateOrigin);
@@ -1529,6 +1532,7 @@ test('decisions, setbacks and both endings ignore underlying shortcuts and retur
   const id = await save({ when0: 'advance-1', clip1: clip0, when1: 'setback', clip2: clip0, when2: 'lost', clip3: clip0, when3: 'won' });
   const { page, frame } = await open(id);
   await frame.locator('#sound').click();
+  assert.equal(await frame.locator('#sound').getAttribute('aria-pressed'), 'true');
   async function choose(name, expected) {
     await frame.getByRole('button', { name }).click();
     await ready(frame);
@@ -1872,6 +1876,9 @@ test('an engine export can await one clip, recover from bad media and continue a
   await page.context().clearCookies();
   await page.goto(new URL('/releases/' + release + '/play', page.url()).href);
   const audience = page.frameLocator('iframe');
+  // On a cold launch Chromium may deliver a click to the frame's owner
+  // before it can send it to the game. Send exactly one real input.
+  await waitForReleaseInput(page);
   await audience.locator('#gate').click();
   await ready(audience);
   const skip = await audience.locator('#gb-skip').boundingBox();
