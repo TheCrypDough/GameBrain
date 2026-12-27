@@ -48,6 +48,7 @@ export function crewPanel(view,e){
         <a href="${root}/missions" target="_blank" rel="noopener">Missions ↗</a></div>
     </div>
     <p data-crew-message tabindex="-1" aria-live="polite"></p>
+    ${moment?'<div data-crew-copies hidden></div>':''}
     <div data-crew-board hidden>
       <p class="ms-kicker" data-crew-count></p>
       <p data-crew-destinations></p>
@@ -56,8 +57,21 @@ export function crewPanel(view,e){
         <div role="group" aria-label="Compare the writing" data-crew-versions>
           <button type="button" class="quiet" data-version="outcomes" aria-pressed="true">Outcome check</button>
           <button type="button" class="quiet" data-version="scene" aria-pressed="false">Full scene</button>
+          <button type="button" class="quiet" data-version="mine" aria-pressed="false">My version</button>
         </div>
         <p data-crew-mode-note></p>
+        <div data-crew-rewrite hidden>
+          <label>Opening<textarea rows="2" data-rewrite="opening" maxlength="130" autocomplete="off"></textarea></label>
+          <div class="fm-pair">${['left','right'].map((key,i)=>`<div>
+            <label>Action ${'AB'[i]}<input data-rewrite="${key}" maxlength="60" autocomplete="off"></label>
+            <label>After ${'AB'[i]}<textarea rows="2" data-rewrite="${key}Value" maxlength="100" autocomplete="off"></textarea></label>
+          </div>`).join('')}</div>
+          <div class="ms-line">
+            <button type="button" class="quiet" data-crew-file>Save draft copy</button>
+            <button type="button" class="quiet" data-crew-reset>Reset</button>
+          </div>
+          <p role="status" data-crew-edit-note></p>
+        </div>
         <label class="ms-radio" data-crew-buttons hidden><input type="checkbox" data-crew-alternatives>
           Try the designer’s buttons instead of mine</label>
         <label class="ms-radio" data-crew-ending hidden><input type="checkbox" data-crew-literal>

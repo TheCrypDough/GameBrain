@@ -28,6 +28,7 @@ export function mountDesk(loadWalk,connectCrew){
 
   function refresh(key){
     if(Object.hasOwn(hints,key))showing=key;
+    find('track').hidden=false;
     const data=read(),ready=names.filter(k=>data[k].trim()).length;
     const cues=continuityFields.filter(k=>data[k].trim()).length;
     find('continuity-count').textContent=cues?cues+(cues===1?' cue':' cues'):'Optional';
@@ -55,11 +56,27 @@ export function mountDesk(loadWalk,connectCrew){
     feedback.textContent='';
     refresh(key);
   }
-  form.addEventListener('focusin',event=>refresh(event.target.name));
-  form.addEventListener('input',event=>{if(event.target.name)changed(event.target.name)});
+  function monitor(field){
+    const key=field.dataset.rewrite;
+    if(!key)return refresh(field.name);
+    // This line comes from a comparison copy. Keep the desk's navigation,
+    // completion count and save state separate until the creator fills it.
+    const [label,lesson]=hints[key];
+    find('track').hidden=true;
+    find('title').textContent='My version';
+    find('monitor').textContent=field.value.trim()||label;
+    find('caption').textContent=label;
+    find('duration').textContent='Comparison';
+    find('lesson').textContent=lesson;
+  }
+  form.addEventListener('focusin',event=>monitor(event.target));
+  form.addEventListener('input',event=>{
+    if(event.target.name)changed(event.target.name);
+    else if(event.target.dataset.rewrite)monitor(event.target);
+  });
   form.addEventListener('invalid',event=>{const parent=event.target.closest('details');if(parent)parent.open=true},true);
   window.addEventListener('beforeunload',event=>{
-    if(dirty||(!saved&&prepare?.unsent())){event.preventDefault();event.returnValue=true}
+    if(dirty||(!saved&&prepare?.leaving())){event.preventDefault();event.returnValue=true}
   });
   function populate(data){
     for(const k of momentFields)fields[k].value=data[k];
@@ -142,7 +159,7 @@ export function mountDesk(loadWalk,connectCrew){
   draftFiles(root,{read,replace:populate,dirty:()=>dirty,lock});
   dialog.addEventListener('close',()=>{current?.stop();current=null});
   find('close').onclick=()=>dialog.close();
-  async function preview(mode,sample=false,suggestion=null){
+  async function preview(mode,sample=false,suggestion=null,local=false){
     if(busy||dialog.open)return;
     let scene;
     try{
@@ -158,7 +175,7 @@ export function mountDesk(loadWalk,connectCrew){
       feedback.textContent='Preparing the rehearsal…';
       const walker=location?await loadWalk():null;
       for(const other of root.querySelectorAll('[data-viewer]'))other.hidden=slot!==other;
-      dialog.querySelector('h2').textContent=(suggestion?'Crew proposal · ':'')+scene.title;
+      dialog.querySelector('h2').textContent=(local?'My version · ':suggestion?'Crew proposal · ':'')+scene.title;
       dialog.showModal();
       dialog.scrollTop=0;
       if(!views.has(setting))views.set(setting,player(slot.querySelector('[data-stage]'),walker));
@@ -187,12 +204,13 @@ export function mountDesk(loadWalk,connectCrew){
       const button=find(key);
       if(button)button.disabled=waiting||busy;
     }
-  },(_,{fill,afterSkip})=>preview(afterSkip?'skip':'film',false,fill));
+  },(_,{fill,afterSkip,local})=>preview(afterSkip?'skip':'film',false,fill,local));
   form.onsubmit=async event=>{
     event.preventDefault();
     if(root.hasAttribute('data-portable'))return;
     if(busy||!compose())return;
-    if(prepare?.unsent()&&!confirm('Save the scene and leave this desk? Your unsent crew brief will be lost.'))return;
+    const warning=prepare?.leaving();
+    if(warning&&!confirm('Save the scene and leave this desk? '+warning))return;
     const body=new URLSearchParams(new FormData(form));
     lock(true);
     feedback.textContent='Saving this proposal…';

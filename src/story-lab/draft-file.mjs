@@ -17,6 +17,18 @@ export function readDraft(raw){
   return momentDraft(record.version===1?earlierDraft(record.scene):record.scene);
 }
 
+export function downloadDraft(input,name){
+  const file=new Blob([draftText(input)],{type:'application/json'});
+  const url=URL.createObjectURL(file);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+
 // Draft data has no identifiers, paths, scripts to run or approvals.
 // A transfer only fills inputs. The Studio still validates an explicit save.
 export function draftFiles(root,{read,replace,dirty,lock}){
@@ -25,16 +37,7 @@ export function draftFiles(root,{read,replace,dirty,lock}){
   const saved=root.querySelector('[data-export-note]');
   save.onclick=()=>{
     try{
-      const text=draftText(read());
-      const file=new Blob([text],{type:'application/json'});
-      const url=URL.createObjectURL(file);
-      const link=document.createElement('a');
-      link.href=url;
-      link.download='gamebrain-scene.json';
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(()=>URL.revokeObjectURL(url),10000);
+      downloadDraft(read(),'gamebrain-scene.json');
       saved.textContent='Check Downloads for gamebrain-scene.json. Keep the file private.';
     }catch(error){saved.textContent=error.message}
   };
