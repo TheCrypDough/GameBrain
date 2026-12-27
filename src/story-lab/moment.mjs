@@ -4,6 +4,7 @@ import {firstDeskFields,continuityFields,earlierDraft,momentScene} from './sketc
 import {directLocation} from './location.mjs';
 import {sharedRule} from '../production/opening.mjs';
 import {crewOffer} from '../manuscript/crew-route.mjs';
+import {referenceFilm} from './cut-route.mjs';
 import {choiceOrigin,nextBrief} from './continuation.mjs';
 
 // Only a first discussion carries three named contributions and a sentence
@@ -53,19 +54,20 @@ export async function serveMoment(p,tools){
   const {store,request,response,query,formData,check,redirect,page,render}=tools;
   const project=store.project(p),root='/studio/projects/'+p,base=root+'/story-lab';
   if(request.method==='GET'){
-    if(query.size&&!(query.size===1&&(query.has('view')||query.has('crew')||query.has('after'))))throw new StudioError('Open one idea.');
+    if(query.size&&!(query.size===1&&(query.has('view')||query.has('crew')||query.has('after')||query.has('opening'))))throw new StudioError('Open one idea.');
     const crewId=query.get('crew');
     if(crewId!==null&&!/^[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}$/u.test(crewId))
       throw new StudioError('Choose a saved crew discussion.');
     const after=crewId?store.missions.sceneCrew.deskOrigin(p,crewId):query.get('after');
     const prior=after===null?null:choiceOrigin(store.storyLab.open,p,after,!!crewId);
-    const idea=prior?null:store.studioIdea(p,query.get('view'));
+    const filmRef=query.has('opening')?referenceFilm(store,p,query.get('opening')):null;
+    const idea=prior||filmRef?null:store.studioIdea(p,query.get('view'));
     if(query.has('view')&&!idea)throw new StudioError('Open a version in this project.',404);
-    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'"+(filmRef?"; media-src 'self'":""));
     return page(response,render({project,root,base,next:randomUUID(),moment:true,filmReady:!!tools.filmPrinter?.ready,
-      set:momentSet(),offer:crewOffer(p,null,tools,false,after),crewId,prior,
-      home:prior?base+'/'+prior.id+(prior.current?'/paths':'#review'):idea?root+'/idea'+(idea.secondary?'?view='+idea.direction:''):null,
-      sources:prior?[{title:'The earlier decision',body:nextBrief(prior),
+      filmRef,set:momentSet(),offer:crewOffer(p,null,tools,false,after),crewId,prior,
+      home:filmRef?filmRef.home:prior?base+'/'+prior.id+(prior.current?'/paths':'#review'):idea?root+'/idea'+(idea.secondary?'?view='+idea.direction:''):null,
+      sources:filmRef?filmRef.directions:prior?[{title:'The earlier decision',body:nextBrief(prior),
         ...(prior.current&&{starter:nextBrief(prior),withCharacter:nextBrief(prior,true)})}]:momentSources(store,p,idea)}));
   }
   if(request.method!=='POST'||query.size)throw new StudioError('Open the rehearsal desk before saving.',405);

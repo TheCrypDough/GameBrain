@@ -1,8 +1,77 @@
+import {frameTime} from '../frame-notes/notes.mjs';
 import {mountDesk} from './moment-desk.mjs';
 import {openingDesk} from './first-client.mjs';
 import {scenePanel} from '../manuscript/crew-client.mjs';
 import {momentDraft,momentScene} from './sketch.mjs';
 import {downloadDraft} from './draft-file.mjs';
+
+// Reference only. A replay never fills the draft or changes the held
+// picture. Seek inside the frame so 24 fps boundaries round consistently.
+function watchMark(ref){
+  const video=ref.querySelector('video'),replay=ref.querySelector('[data-see-mark]');
+  const notice=ref.querySelector('[role=status]'),audio=ref.querySelector('[data-mark-sound]');
+  const frame=Number(ref.dataset.frame),duration=Number(ref.dataset.frames)/24;
+  const held=frameTime({duration,fps:24},frame),end=(frame+1)/24;
+  const label=replay.textContent;
+  let playing=false,token=0,timer;
+  function stop(){
+    ++token;
+    cancelAnimationFrame(timer);
+    playing=false;
+    video.pause();
+    replay.textContent=label;
+  }
+  function hold(message=''){
+    stop();
+    notice.textContent=message;
+    if(!video.error&&video.readyState)video.currentTime=held;
+  }
+  function ready(){
+    hold();
+    replay.disabled=false;
+    if(audio)audio.disabled=false;
+  }
+  function failed(){
+    stop();
+    replay.disabled=true;
+    if(audio)audio.disabled=true;
+    notice.textContent='The movie could not open. You can still write from the shot directions.';
+  }
+  function watch(){
+    if(!playing)return;
+    if(video.currentTime>=end-1/120)return hold();
+    timer=requestAnimationFrame(watch);
+  }
+  replay.onclick=()=>{
+    if(playing)return hold();
+    const session=++token;
+    playing=true;
+    notice.textContent='';
+    replay.textContent='Hold at F'+frame;
+    video.currentTime=Math.max(0,end-2);
+    video.play().then(()=>{
+      if(token===session)watch();
+    }).catch(()=>{
+      if(token===session)hold('Playback did not start. Try again or use the shot directions.');
+    });
+  };
+  if(audio)audio.onclick=()=>{
+    video.muted=!video.muted;
+    audio.textContent=video.muted?'Sound off':'Sound on';
+    audio.setAttribute('aria-pressed',String(!video.muted));
+  };
+  video.onloadedmetadata=ready;
+  video.onerror=failed;
+  video.onended=()=>hold();
+  video.onpause=()=>{if(playing&&video.paused)hold()};
+  if(video.error)failed();
+  else if(video.readyState)ready();
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)hold()});
+  window.addEventListener('pagehide',()=>{if(playing)hold()});
+  document.addEventListener('click',event=>{if(playing&&!ref.contains(event.target))hold()},true);
+}
+const ref=document.querySelector('[data-film-mark]');
+if(ref)watchMark(ref);
 
 // A comparison belongs to the specific discussion we saw. Never add the
 // inputs to FormData, the next brief, a different proposal or model context.

@@ -18,6 +18,15 @@
 .fm-work { display:grid; grid-template-columns:minmax(0,1.19fr) minmax(0,1fr); gap:clamp(1.5rem,4vw,4.2rem); align-items:start; margin-top:1.4rem }
 .fm-work form { grid-area:1/1 }
 .fm-work aside { grid-area:1/2; position:sticky; top:1.6rem }
+.fm-hold { margin:0 0 .65rem }
+.fm-hold figcaption { display:flex; gap:.6rem; align-items:baseline; justify-content:space-between; color:var(--sea); font: .88rem/1.5 var(--mono); margin-bottom:.5rem; overflow-wrap:anywhere }
+.fm-hold figcaption bdi { min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+.fm-hold figcaption span { flex:none }
+.fm-hold video { display:block; width:100%; background:#080909; object-fit:contain; height:clamp(8rem,min(49vw,33dvh),17rem) }
+.fm-hold .fm-actions { gap:.6rem; margin-top:.6rem }
+.fm-hold [role=status]:not(:empty) { margin:.65rem 0 }
+.fm-hold~.fm-monitor { display:none }
+.fm-work aside:has(.fm-hold):has([open]) { position:static }
 .fm-source { margin-bottom:1.1rem; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule) }
 .fm summary { display:list-item; padding:.83rem 0; font-weight:600; color:var(--ink); cursor:pointer }
 .fm summary small { color:var(--sea); font-weight:400; margin-left:.3rem }

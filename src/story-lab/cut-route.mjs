@@ -4,11 +4,39 @@ import {comparisonFrame} from './cut-review.mjs';
 
 const names=['board','version','review','frame'];
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+const frameNumber=/^(?:0|[1-9]\d{0,3})$/u;
 function recipe(fields){
   const {board,version,review,frame}=fields;
-  if(![board,version,review].every(v=>uuid.test(v))||!/^(?:0|[1-9]\d{0,3})$/u.test(frame))
+  if(![board,version,review].every(v=>uuid.test(v))||!frameNumber.test(frame))
     throw new StudioError('Open the cut from the selected movie and game.');
   return {board,version,review,frame:Number(frame)};
+}
+
+// Keep the working reference in private navigation only. A writer can
+// finish a scene even if the movie goes offline before the author review.
+export function openingMark(mark){
+  const [board,version,frame,...extra]=mark.split('.');
+  if(extra.length||!uuid.test(board)||!uuid.test(version)||!frameNumber.test(frame))
+    throw new StudioError('Choose a rehearsal and a whole frame.');
+  return {board,version,frame:Number(frame)};
+}
+
+export function referenceFilm(store,p,mark,take){
+  const cut=openingMark(mark);
+  if(take?.passage)throw new StudioError('Review adaptations from the approved passage.',409);
+  let opening;
+  try{
+    opening=store.chapterReels.opening(p,null,cut);
+  }catch(error){
+    if(!take||!(error instanceof StudioError))throw error;
+    return {missing:true,mark};
+  }
+  const board=store.storyboards.get(p,cut.board,1);
+  const {shot,offset,assetId,asset,frames,sound}=opening;
+  return {mark,cut,shot,offset,frames,sound,title:board.title,
+    home:'/studio/projects/'+p+'/content/storyboards/'+cut.board+'/1/reel?print='+cut.version+'#film',
+    media:'/studio/library/assets/'+assetId+'/versions/'+asset.id+'/preview',
+    directions:board.shots.slice(0,shot).map((s,i)=>({title:'Shot '+(i+1)+' · '+s.title,body:s.picture})).reverse()};
 }
 
 // The review page and the final save use the same four pins. Reopening

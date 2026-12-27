@@ -95,7 +95,7 @@ function setupCamera(form){
         status.textContent=(data.error||'Open the latest take before continuing.')+' Your marks are still here.';
         return;
       }
-      location.assign(new URL('../'+data.id,form.action));
+      location.assign(new URL('../'+data.id+new URL(form.action).search,form.action));
     }catch{status.textContent='Could not confirm the take. Check saved scenes before trying again.'}
     finally{for(const field of fields)field.disabled=false}
   });

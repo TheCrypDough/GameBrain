@@ -501,6 +501,10 @@
     ['Lock the performance', 'Use an approved face, costume and voice. Change one detail between takes. Check the silhouette, expression and identity at the actual viewing size.'],
     ['Interrupt a line', 'For a live character, talk over a line and then go quiet. Count late words, test missing audio and check that the fallback plays once. For a film, listen for a clipped breath.']],
     'Give me a short character continuity test for appearance, voice and performance. Explain which problem to fix first.');
+  if (find('[data-film-mark]')) add('Write from a film frame', [
+    ['Find the clue', 'Replay the last two seconds. What would you miss if you looked away? Describe the picture in a few words.', '[data-see-mark], [data-film-mark]'],
+    ['Borrow one detail', 'These are the written shot directions up to your frame. Highlight only the words you want to use. A copy to the crew brief stays a draft until you send it.', '[data-reading] summary'],
+    ['Give both moves a cost', 'Try the actions and their consequences after Skip, then save your proposal. Author review lets you try the approved scene with the movie.', '[data-continuity] summary']]);
   if (find('[data-desk] [data-crew-brief]')) add('Direct the scene crew', [
     ['Give one decision', 'From a book, film and game proposal, use Prepare crew brief. Or write your own under Ask the scene crew. Nothing goes to a model on copy.', '[data-starter]:not([hidden]) [data-prepare], [data-desk] [data-crew] > summary'],
     ['Choose the stakes', 'Keep both button labels, both outcomes or all four. Check which model each person will use. In automatic mode the invitation starts work immediately.', '[data-crew-compose]:not([hidden]) .ms-kept summary, [data-crew-quote]'],
@@ -725,7 +729,7 @@
       // rows about to scroll into view, before sampling smaller controls.
       const reserved = [...main.querySelectorAll('[data-compose], [data-reading][open], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ed [data-labels][open], [data-compare-edits][open], [data-edit-decision] form, [data-edit-decision] .decision-excerpt, .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
-      for (const part of main.querySelectorAll('.ms video, [data-handoff][open], [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video'))
+      for (const part of main.querySelectorAll('.ms video, [data-handoff][open], [data-film-mark], [data-desk] [data-lesson], [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video'))
         reserved.push(part.getBoundingClientRect());
       // At phone widths the corner of a wrapped link can fall between
       // sample points. Reserve its entire hit target, including the edge.
