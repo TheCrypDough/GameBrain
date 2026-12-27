@@ -119,7 +119,7 @@ function rehearsalAim(seat,kept){
 // Each person gets the same excerpt and the actual earlier contributions.
 // Construct a small, new packet so project metadata, other chapters, model
 // credentials, private guides and work folders cannot become story context.
-function playableBrief({role,craftAdvice,passage,direction,notes,kept,rehearsal=false,commands}){
+function playableBrief({role,craftAdvice,passage,direction,notes,kept,rehearsal=false,commands,continuation}){
   const seat=sceneCrew[notes.length];
   if(seat?.id!==role.id)throw invalid();
   const handoffs=notes.map((part,i)=>({from:sceneCrew[i].id,...contribution(sceneCrew[i].id,part,kept).data.scenePart}));
@@ -151,6 +151,19 @@ function playableBrief({role,craftAdvice,passage,direction,notes,kept,rehearsal=
         'For rightValue give the right action and BOTH of its results. '+
         'Use short names for the actions and exact nouns and verbs for each result. Twelve words per path. '+seat.aim;
     else aim+=' The author’s action labels take priority. Keep the actions in that order even if the crew suggested other labels.';
+  }
+  if(continuation){
+    if(!notes.length&&!kept){
+      aim='Write a short title. actor is the main character from the brief. Give them a personal want caused by the last line. '+
+        (commands?'Keep the two new actions in authorActions in order. ':'Invent two different actions the main character can take now, both about an object in the last line. ')+
+        'For each of leftValue and rightValue use one sentence: action, tangible gain, but loss of something precious. '+
+        'Give each path a different reward. Draw both prices from people or objects already in this story. No new characters.';
+    }else if(seat.id==='film-director'){
+      aim='Show the main character facing one visible detail from the last line of the previous scene. '+
+        'For clue, state what they gain and lose if they take the new left action in paths. Do not mention the right action.';
+    }
+    aim='Continue after the earlier choice. The past action is over and its result still holds. '+
+      (notes.length?'Write about the NEW dilemma in paths. Keep the screenwriter’s main character. ':'')+aim;
   }
   const method=craftAdvice(aim)||aim;
   // The two cues before control are read verbatim. Keep the crew's job

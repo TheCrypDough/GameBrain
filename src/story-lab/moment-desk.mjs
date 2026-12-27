@@ -18,6 +18,7 @@ const hints={
 
 export function mountDesk(loadWalk,connectCrew){
   const root=document.querySelector('[data-desk]'),find=key=>root.querySelector('[data-'+key+']');
+  if(!root)return;
   const form=find('lines'),fields=form.elements,dialog=find('screen'),feedback=find('feedback');
   const playButtons=[...root.querySelectorAll('[data-try]')];
   const views=new Map(),names=Object.keys(firstLines),example=find('example-lines');
@@ -122,7 +123,10 @@ export function mountDesk(loadWalk,connectCrew){
       }
       if(prepare.copy(text))note.textContent='Copied to the brief. No message sent.';
     }
-    if(starter)find('prepare').onclick=()=>copyBrief(list[source.value].starter);
+    if(starter)find('prepare').onclick=()=>{
+      const item=list[source.value];
+      copyBrief(find('include-character')?.checked?item.withCharacter:item.starter);
+    };
     find('use').onclick=()=>{
       const selected=area.value.slice(area.selectionStart,area.selectionEnd).trim();
       const target=find('target').value,crew=target==='crew',field=crew?find('crew-brief'):fields[target];
@@ -218,7 +222,8 @@ export function mountDesk(loadWalk,connectCrew){
       const response=await fetch(form.action,{method:'POST',body,headers:{Accept:'application/json'},redirect:'error'});
       const result=await response.json();
       if(!response.ok){
-        feedback.textContent=(response.status===409?'This draft was saved in another tab. Compare it before starting a new one.':
+        feedback.textContent=(response.status===409&&fields.namedItem('after')?'Check the earlier choice and approval in a new tab. Save a draft file to keep your edits.':
+          response.status===409?'This draft was saved in another tab. Compare it before starting a new one.':
           response.status===401?'Sign in again in a new tab.':result.error||'Check your entries.')+' Your lines are still here.';
         return;
       }

@@ -25,6 +25,9 @@
 .fm-starter:not([hidden]) { display:grid; gap:.55rem; padding:.2rem 0 1rem }
 .fm-starter button { width:fit-content; min-height:44px; text-align:left }
 .fm-starter p { font-size:.94rem }
+.fm-starter .fm-film { display:flex; align-items:center; gap:.7rem; min-height:44px; margin:0; cursor:pointer }
+.fm-starter .fm-film input { flex:none }
+.fm-starter .fm-film b { color:var(--sea); overflow-wrap:anywhere }
 .fm-use { gap:.5rem; align-items:end; margin-bottom:.7rem }
 .fm-use label { flex:auto; margin:0 }
 .fm-use button { margin:0 }

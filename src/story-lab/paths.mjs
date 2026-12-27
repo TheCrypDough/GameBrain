@@ -22,6 +22,10 @@ export function createStoryPaths(db,write,lab,insertRevision){
   const lookup=db.prepare(`SELECT r.id FROM revision r JOIN revision_web_build w ON r.id=w.revision_id
     WHERE r.project_id=? AND json_extract(w.build,'$.storyPaths.key')=?`);
   const labelTaken=db.prepare('SELECT 1 FROM revision WHERE project_id=? AND label=?');
+  const written=db.prepare(`SELECT t.id,t.version,c.arm,json_extract(t.content,'$.title') AS title
+    FROM beat_continuation c JOIN beat_take t ON t.story=c.story
+    WHERE c.review=? AND t.project_id=? AND t.version=(SELECT max(version) FROM beat_take WHERE story=t.story)
+    ORDER BY t.created DESC,t.rowid DESC`);
   const candidates=db.prepare(`SELECT t.id FROM beat_take t
     WHERE t.project_id=? AND t.story<>?
       AND t.version=(SELECT max(version) FROM beat_take WHERE story=t.story)
@@ -43,7 +47,9 @@ export function createStoryPaths(db,write,lab,insertRevision){
       const match=hash=>!hash?'':byDigest.get(hash);
       return {...previous,left:match(left),right:match(right)};
     });
-    return {first,choices,builds};
+    const offered=new Set(choices.map(item=>item.proof.split('.')[0]));
+    const continuations=written.all(first.reviews[0].id,p).map(row=>({...row,approved:offered.has(row.id)}));
+    return {first,choices,builds,continuations};
   }
 
   function plan(p,id,{review,left,right}){

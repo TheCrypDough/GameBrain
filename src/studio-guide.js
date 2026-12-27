@@ -143,6 +143,8 @@
     ...(find('[data-plan-book]')?[['Ask the team to help', 'Write a separate pitch for the leads in this project. You can explore a book, film and game together while the chapter is still a draft.', '[data-plan-book]']]:[]),
     ['Approve a version', 'Use this chapter as a private source for a film and game. A new draft leaves that source intact until you approve the change.', '.ms-decision button']]);
   else if (find('[data-desk] [data-lines]')) add('Rehearse your idea', [
+    ['Start with the cost', 'Make the last line of the previous scene visible here. Try a new choice that only exists because of that ending.', '[data-previous-choice]'],
+    ['Invite the crew', 'The character line is private. Include it if useful, then prepare and edit the brief. Nothing is sent until you ask.', '[data-include-character]'],
     ['Find the moment', 'Name something a camera can show. A detail that changes what the player believes makes a good clue.', '[name=opening]'],
     ['Try the opposite', 'Give each action a different consequence. Which ending should someone see if they only watch?', '[name=left]'],
     ['Check the handoff', 'Open What survives the choice? and try Start after Skip. Is the cost clear from the clue and one line? Check both paths before saving.', '[data-continuity] summary']]);
@@ -163,10 +165,12 @@
   else if (find('[data-story-paths]')) add('What happens next?', [
     ['Follow a decision', 'Watch follows the scene marked Film and game. Play lets you choose. Compare the first decision with the world you enter next.', '[data-story-run]'],
     ['Read across the cut', 'Choose an approved scene after one action. Read its first line next to the earlier ending. Could both be true?', '[data-path-form] select'],
+    ['Write what follows', 'Start from one action and its result. Write the next scene yourself or prepare a short brief for the scene crew.', '[data-write-next]'],
     ['Ask the crew', 'Choose the action that worries you. You can replay its transition, compare lines and bring the crew’s notes back here.', '[data-test-transition]'],
     ['Keep this version', 'Save the browser version, then download its offline HTML to check both routes. Sharing has a separate review.', '[data-path-build], [data-path-saved]']]);
   else if (find('[data-lab]')) add('Follow the choice', [
     ['Connect scenes', 'What happens next? lets you follow each action into another approved scene. Try both paths before sharing the browser version.', '[data-connect-story]'],
+    ['Return to the choice', 'Read the consequence and the new opening together. After approval, Preview this path lets you try the two scenes.', '[data-continued-from]'],
     ['Screen both endings', 'Pick each response once. Try Skip to choice. Does the clue still make sense? Wait five seconds on another run to check the film ending.', '.sl-movie'],
     ['Play in Godot', 'Download the approved walkable cut. Import project.godot and press F5. Watch the film, then choose Play and skip the opening to test the other ending.', '[data-engine-cut] summary'],
     ['Edit in Three.js', 'Open Play.html to see the original. Change rightLater in the project copy, then try the second choice. The included guide walks you through running your edit.', '[data-three-cut] summary'],

@@ -2897,7 +2897,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
 
   const consultations = createSpecialistConversations(db, write, { project: requireProject, scope, create, insertTask, startReady, library, projectDecisions });
   const sceneCrew = createSceneMissions({db,write,scope,insertScope,mission,create,tasks,insertTask,startReady,
-    reviewWork,questionRequest,repairResult,batchIdPattern,consultations,manuscript});
+    reviewWork,questionRequest,repairResult,batchIdPattern,consultations,manuscript,storyLab});
 
   const duties=responsibilities(db,write,{create,requireProject});
   const pairedLeads=twoLeads(db,write,{responsibilities:duties,scope,consultations,create,insertTask,startReady,validId:batchIdPattern});
