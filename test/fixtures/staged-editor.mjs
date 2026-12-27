@@ -1,15 +1,28 @@
 import assert from 'node:assert/strict';
 import {studio,unpack,extract} from './scene-studio.mjs';
 import {borrowedHour,tideMarks} from '../../src/story-lab/borrowed-hour.mjs';
-import {observatory} from '../../src/rooms/practice.mjs';
+import {empty,addFloor,addOpening,addProp,addWall} from '../../src/rooms/plan.mjs';
 import {cutData} from '../../src/story-lab/engine/project.mjs';
 import {publicScene} from '../../src/story-lab/scene.mjs';
 
+function readingRoom(){
+  const plan=empty();
+  const points=[[-5,-7],[5,-7],[5,7],[2,11],[-4,9]];
+  addFloor(plan,points);
+  points.forEach((a,i)=>addWall(plan,a,points[(i+1)%points.length]));
+  addOpening(plan,plan.walls[0].id,5,'door');
+  addOpening(plan,plan.walls[2].id,2,'window');
+  addProp(plan,'bench',[-2.5,6.1]).angle=-33;
+  addProp(plan,'lamp',[3.7,-3.3]);
+  plan.stops=[[-2,-4,20],[.5,-2,50],[1,1,6],[2.2,5.5,-38]].map(([east,north,heading],i)=>
+    ({east,north,heading,height:1.1+.2*i,pitch:3-i*4,fov:56+i*7,seconds:2}));
+  plan.name='Private residence';plan.source='Survey receipt';plan.walls[0].id='private-id';
+  return plan;
+}
+
 export async function stagedProject(t,engine,custom=false){
   const {p,store,save,approve,send,base}=await studio(t);
-  const plan=observatory();
-  plan.name='Private residence';plan.source='Survey receipt';plan.walls[0].id='private-id';
-  const layout=custom&&store.library.places.rooms.save(p,'design','',JSON.stringify(plan));
+  const layout=custom&&store.library.places.rooms.save(p,'design','',JSON.stringify(readingRoom()));
   const take=custom?save({...borrowedHour,film:'left',line:'“Go away, <color=red>boats</color>.” 雨'},
     {...tideMarks,event:'none',source:layout.id,light:'blue'}):save();
   const review=approve(take);

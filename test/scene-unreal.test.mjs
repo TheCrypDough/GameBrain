@@ -15,6 +15,7 @@ const data='project/Build/GameBrain/Input/';
 const story='project/Content/GameBrainData/story.json';
 const run=promisify(execFile);
 const python=process.env.GAMEBRAIN_TEST_PYTHON;
+const blender=process.env.GAMEBRAIN_TEST_BLENDER;
 const compiler=process.env.GAMEBRAIN_TEST_SCENE_CXX||process.env.GAMEBRAIN_TEST_CXX;
 const editor=process.env.GAMEBRAIN_TEST_SCENE_UNREAL;
 const fixture=name=>fileURLToPath(new URL('./fixtures/'+name,import.meta.url));
@@ -76,6 +77,15 @@ for(const custom of [false,true]){
     assert.ok(stdout.includes('layout.glb '+manifest.geometry.objects));
     assert.ok(stdout.includes('collision.glb '+manifest.collision.objects));
     assert.ok(stdout.includes('GameBrain playable scene ready.'));
+  });
+
+  test('Blender verifies world positions before and after preparing the '+label+' for Unreal',{skip:!blender},async t=>{
+    const {workspace,files}=await stagedProject(t,'unreal',custom);
+    const {stdout}=await run(blender,['--background','--factory-startup','--disable-autoexec','-t','2',
+      '--python-exit-code','12','--python',fixture('story-interchange.py'),'--',workspace],{windowsHide:true,timeout:75000});
+    const manifest=JSON.parse(files[data+'layout.json']);
+    assert.ok(stdout.includes('Checked every vertex of layout.glb '+manifest.geometry.objects));
+    assert.ok(stdout.includes('Checked every vertex of collision.glb '+manifest.collision.objects));
   });
 
   test('Unreal C++ clock selects the browser frame and words throughout the '+label,{skip:!compiler},async t=>{
