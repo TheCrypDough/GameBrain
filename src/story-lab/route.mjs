@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {sceneFields,rubric} from './scene.mjs';
 import {offlineScene,offlineDesk} from './portable.mjs';
+import {blankOpening} from './first-template.mjs';
 export {offlineScene,sceneModules} from './portable.mjs';
 import {filmPlan,filmCaptions} from './film.mjs';
 import {directLocation,hasSetGeometry} from './location.mjs';
@@ -42,12 +43,13 @@ export async function serveStoryLab([,p,blank,id,op],tools){
   if(blank==='desk'){
     if(request.method!=='POST')throw new StudioError('Download the blank desk from the idea rehearsal.',405);
     const {kind}=await formData(request,32,['kind']);
-    if(kind!=='blank')throw new StudioError('Choose a blank desk.');
+    if(!['blank','opening'].includes(kind))throw new StudioError('Choose a blank desk.');
     check();
-    const bytes=await offlineDesk();
+    const bytes=kind==='opening'?await blankOpening():await offlineDesk();
+    const name=kind==='opening'?'gamebrain-opening.html':'gamebrain-desk.html';
     check();
     return response.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
-      'Content-Disposition':'attachment; filename="gamebrain-desk.html"','Content-Length':bytes.length}).end(bytes);
+      'Content-Disposition':'attachment; filename="'+name+'"','Content-Length':bytes.length}).end(bytes);
   }
   if(blank==='morning'){
     if(request.method==='GET'){

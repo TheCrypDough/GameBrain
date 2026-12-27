@@ -1,0 +1,20 @@
+* { box-sizing:border-box }
+:root { color-scheme:dark; --ink:#f5f4eb; --accent:#f5c471; --sea:#ade2d5; --rule:#47504c; --muted:#c1c9c4 }
+body { margin:0; font:100%/1.5 system-ui,sans-serif; color:var(--ink); background:#111413 }
+main { width:min(71rem,100%); padding:clamp(.88rem,4vw,3.5rem) clamp(.88rem,3vw,2rem) 3rem; margin:0 auto }
+.look-brand { display:flex; gap:.82rem; align-items:baseline; font-weight:720; font-size:1.1rem; padding-bottom:1rem; border-bottom:1px solid #37413d; margin-bottom:1.3rem }
+.look-brand span,.look-heading span { font-size:.85rem; color:#b8c9c4; font-weight:500 }
+.look-brand::before { content:'G'; align-self:center; color:var(--accent); border:1px solid; border-radius:4px; width:2rem; height:2rem; display:grid; place-items:center; font-size:1rem }
+button,input,textarea,select { font:inherit; color:inherit }
+button { font-weight:600; cursor:pointer }
+button.action { color:#151713; background:var(--accent); border:1px solid var(--accent) }
+button.action:hover { background:#ffdb91 }
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+button:hover:disabled { cursor:default }
+.look-editor label { display:grid; gap:.35rem; font-size:.93rem }
+.look-editor :is(textarea,select) { display:block; font-size:1rem; width:100%; min-width:0; resize:vertical; padding:.55rem .75rem; background:#131817; border:1px solid #545e59; border-radius:.38rem }
+.look-editor input[type=range] { width:100% }
+.look-grid :is(div,label,p) { min-width:0 }
+p { margin:0 }
+.look-print p { white-space:pre-wrap }
+@media(min-width:816px) { .look-player { position:sticky; top:1.35rem; align-self:start } }

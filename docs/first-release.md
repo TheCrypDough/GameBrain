@@ -306,6 +306,8 @@ Try **“The last train arrives empty. My voice is calling from inside.”** Dec
 
 Choose **Beacon** to cut from night to sunrise or **Ink** to focus on the words. Close the exercise to go back to the scene desk. Reopen it in the same tab to resume editing. **Use both lines** copies only the words to Opening and Clue. The scene sets its own timing. Save a draft file there to keep your words. Rehearsing sends no question and makes no change to the project.
 
+**Save offline copy** makes one editable HTML file with both lines, the exact cut and the backdrop. Your browser requests a blank player. It fills in your opening locally. Open your file in a current desktop browser to keep rehearsing without Studio or an account. Save a new copy to keep changes. In Studio, **Open a copy** brings those four values back into the preview without running code from the file. **Use both lines** is a separate decision. The HTML file is readable by anyone you share it with.
+
 | Direction | Try this | Where to start |
 | --- | --- | --- |
 | Game | Step aboard. Can the player tell which carriage the voice came from? | Make a choice game or Try a first build |
