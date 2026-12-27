@@ -165,13 +165,32 @@ test('a private response becomes four separate tests only when the creator asks,
           assert.equal(page.url(),ctx.origin+exact);
           assert.ok(await button.evaluate(node=>node===document.activeElement));
         }
+        assert.equal(store.storyLab.open(p,first.id).latest,first.id);
+        const fields={intent:'proposal',post:key,role:'film-director',id:uuid(),field:'reminder',line:'Only one can occupy this berth.'};
+        assert.equal((await send(path(two),fields)).status,404);
+        assert.equal((await send(exact,{...fields,role:'editor'})).status,409);
+        assert.equal((await send(exact,{...fields,post:discussions[0]})).status,400);
+        await nodes.nth(1).locator('[data-open-rehearsal]').tap();
+        await el('.reading-edit summary').tap();
+        await el('.reading-edit textarea').fill(fields.line);
+        await page.keyboard.press('Escape');
+        await nodes.nth(2).locator('[data-open-rehearsal]').tap();
+        await el('.reading-edit summary').tap();
+        assert.match(await el('[data-reading-attribution]').textContent(),/Film Director/u);
+        await el('.reading-edit .action').tap();
+        const credit=el('[data-reading-origin]');
+        await credit.waitFor();
+        assert.match(await credit.textContent(),/Check by Film Director/u);
+        assert.equal(await credit.locator('a').getAttribute('href'),exact);
+        assert.equal(await el('.sl-diff ins').first().textContent(),fields.line);
+        assert.equal(missions.list(p,5).length,2);
         await page.close();
         assert.deepEqual(errors,[]);
       }
       if(model)for(const task of tasks)t.diagnostic(task.specialist+' · '+task.answer.slice(0,240));
     }
     assert.equal(list().length,2);
-    assert.equal(store.storyLab.open(p,first.id).latest,first.id);
+    assert.equal(store.storyLab.history(p,first.id).length,chrome?2:1);
     withdraw();
     const archived=await (await send(path(one,discussions[0]))).text();
     assert.ok(archived.includes(discussions[1])&&archived.includes('Reader notes'));

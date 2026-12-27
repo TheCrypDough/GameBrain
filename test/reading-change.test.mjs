@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {randomUUID as uuid} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {join} from 'node:path';
+import {reading,phrase,response} from './fixtures/reading.mjs';
+import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
+import {backupStudio,restoreStudioBackup,verifyStudioBackup} from '../src/studio-recovery.mjs';
+import {readingPath} from '../src/story-lab/first-reader.mjs';
+
+const words='The ferry is nearly here. Who must leave if it docks?';
+async function change(ctx,moment='handoff'){
+  const {start,guest,list,id,desk}=ctx;
+  const {token}=await start();
+  assert.equal((await guest('send',token,{...response,moment})).status,200);
+  const note=list()[0],link={revision:id,response:note.id};
+  const url=desk+'?response='+note.id;
+  const proposal={id:uuid(),intent:'proposal',field:'reminder',line:words,post:'',role:''};
+  return {note,link,url,proposal};
+}
+
+test('one line from the selected response creates only a new draft, keeps the set and survives a stopped restore',async t=>{
+  const ctx=await reading(t,{initialize:file=>{
+    const prior=openStudio(file);
+    prior.close();
+    const db=new DatabaseSync(file);
+    try{db.exec('DROP TABLE reading_change; PRAGMA user_version = 167;')}finally{db.close()}
+  }});
+  const {p,other,first,lab,store,home,root,send,base,id,start,guest}=ctx;
+  const {proposal,link,url,note}=await change(ctx);
+  const another=await change(ctx);
+  const {token}=await start();
+  const original=lab.open(p,first.id),facts=store.storyBible.read(p);
+  const build=store.revisionWebBuild(p,id).build;
+  const post=async (fields=proposal,path=url)=>send(path,fields);
+  const moved=await post();
+  assert.equal(moved.status,303);
+  assert.equal(moved.headers.get('location'),base+'/'+proposal.id+'#changes');
+  const saved=lab.open(p,proposal.id);
+  assert.equal(saved.version,original.version+1);
+  assert.equal(saved.status,'draft');
+  assert.equal(saved.parent,first.id);
+  assert.deepEqual(saved.impact.changed,['reminder']);
+  assert.deepEqual(saved.passage,original.passage);
+  assert.equal(saved.passage.text,phrase);
+  assert.deepEqual(saved.location,original.location);
+  assert.deepEqual(saved.scene,{...original.scene,reminder:words});
+  assert.deepEqual(lab.open(p,first.id).scene,original.scene);
+  assert.deepEqual(store.storyBible.read(p),facts);
+  assert.deepEqual(store.revisionWebBuild(p,id).build,build);
+  assert.equal(store.missions.list(p,1).length,0);
+  assert.equal((await guest('send',token,response)).status,410);
+  assert.equal((await send(ctx.desk,{intent:'invite'})).status,409);
+  assert.equal((await post()).status,303);
+  assert.equal((await post({...proposal,line:'Another line.'})).status,409);
+  assert.equal((await post(proposal,another.url)).status,409);
+  assert.equal((await post({...proposal,id:uuid()})).status,409);
+  assert.equal(lab.history(p,first.id).length,2);
+  assert.equal(store.readingChanges.origin(other,saved.id),null);
+  assert.equal(store.readingChanges.result(other,link),null);
+  assert.equal(store.readingChanges.result(p,another.link),null);
+  const page=await(await send(base+'/'+proposal.id)).text();
+  assert.ok(page.includes(readingPath(link)));
+  assert.ok(!page.includes(response.observation.split('.')[0]));
+  const earlier=await(await send(url)).text();
+  assert.match(earlier,/Compare the change in take 2/u);
+  assert.doesNotMatch(earlier,/data-reading-edit|data-reading-room/u);
+  const copy=join(root,'snapshot'),target=join(root,'relocated');
+  assert.equal((await backupStudio(home,copy)).schema,studioSchemaVersion);
+  await verifyStudioBackup(copy);
+  await restoreStudioBackup(copy,target);
+  const reopened=openStudio(join(target,'studio.sqlite'));
+  try{
+    assert.deepEqual(reopened.readingChanges.origin(p,saved.id),{link:readingPath(link),specialist:null});
+    assert.deepEqual(reopened.readingChanges.result(p,link),{id:saved.id,version:2});
+    assert.deepEqual(reopened.storyLab.open(p,saved.id),saved);
+    assert.deepEqual(reopened.firstReaders.read(p,id,link.response),note);
+    assert.deepEqual(reopened.revisionWebBuild(p,id).build,build);
+  }finally{reopened.close()}
+});
+
+test('a reader proposal accepts only relevant fields, a real discussion and current approvals',async t=>{
+  const ctx=await reading(t),{send,p,store,withdraw,first,lab,desk,origin}=ctx;
+  const {url,proposal}=await change(ctx);
+  for(const patch of [{field:'opening'},{field:'secret'},{field:'handoff'},{field:'__proto__'},{field:'leftValue'},
+    {line:' '},{line:' '+first.scene.reminder+' '},{line:'a'.repeat(161)},{line:'a\u0000b'},{post:'mission.'+uuid(),role:'screenwriter'},
+    {role:'film-director'},{extra:'no'},{close:'no'},{id:''}]){
+    const result=await send(url,{...proposal,...patch});
+    assert.ok([400,404,409].includes(result.status),JSON.stringify(patch)+' returned '+result.status);
+  }
+  assert.equal((await send(url,proposal,true,origin+'.invalid')).status,403);
+  assert.equal((await send(url,proposal,false)).status,401);
+  assert.equal((await send(desk,proposal)).status,400);
+  assert.equal(store.readingChanges.origin(p,proposal.id),null);
+  withdraw();
+  assert.equal((await send(url,proposal)).status,409);
+  assert.equal(lab.history(p,first.id).length,1);
+  assert.equal(store.readingChanges.origin(p,proposal.id),null);
+});
+
+test('opening, clue and A/B variants change a single line without rewriting the outcomes',async t=>{
+  for(const [moment,field] of [['passage','opening'],['film','line'],['film','clue'],['handoff','clue'],
+    ['choice','leftReply'],['choice','rightReply'],['choice','leftLater'],['choice','rightLater']]){
+    await t.test(moment+' / '+field,async t=>{
+      const ctx=await reading(t,{marks:null}),{send,lab,first,p}=ctx;
+      const {url,proposal}=await change(ctx,moment);
+      const res=await send(url,{...proposal,field,line:'  On the water.\r\nStill.  '});
+      assert.equal(res.status,303);
+      const saved=lab.open(p,proposal.id);
+      assert.deepEqual(saved.scene,{...first.scene,[field]:'On the water.\nStill.'});
+      assert.deepEqual(saved.impact.changed,[field]);
+    });
+  }
+});
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+async function compare(ctx,t,item,width=375){
+  const {chromium}=await import('playwright-core');
+  const {origin,accessKey}=ctx;
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const tab=await browser.newPage({viewport:{width,height:812},isMobile:true,hasTouch:true});
+  const signed=await tab.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{Origin:origin},maxRedirects:0});
+  assert.equal(signed.status(),303);
+  const errors=[],posts=[];
+  tab.setDefaultTimeout(11000);
+  tab.on('pageerror',e=>errors.push(e.message));
+  tab.on('request',r=>{if(r.method()==='POST')posts.push(r.postData())});
+  await tab.goto(origin+item.url);
+  const el=s=>tab.locator(s);
+  const tap=s=>el(s).tap();
+  const trigger='.first-response [data-open-rehearsal]';
+  const open=async()=>{
+    await tap(trigger);
+    await tap('.reading-edit summary');
+    await el('.reading-edit textarea').waitFor();
+  };
+  return {tab,el,tap,open,errors,posts};
+}
+
+test('a phone creator can compare one proposed line, keep the draft through an interrupted save and return to the original response',
+  {skip:!chrome,timeout:80000},async t=>{
+    const ctx=await reading(t),{p,lab,first}=ctx;
+    const item=await change(ctx);
+    const {tab,open,el,tap,posts,errors}=await compare(ctx,t,item,320);
+    await open();
+    const shown=el('[data-reading-line]');
+    const text=el('.reading-edit textarea');
+    const submit=el('.reading-edit .action');
+    const stable=async()=>assert.ok(await el('[data-reading-room]').evaluate(n=>n.scrollWidth<=n.clientWidth));
+    assert.equal(await text.inputValue(),first.scene.reminder);
+    assert.equal(await submit.isEnabled(),false);
+    await text.fill(words);
+    assert.equal(await shown.textContent(),words);
+    assert.equal(await el('[data-reading-frame]').textContent(),'F228');
+    await stable();
+    await tap('[data-variant=saved]');
+    assert.equal(await shown.textContent(),first.scene.reminder);
+    assert.equal(await submit.isEnabled(),false);
+    await tap('[data-variant=mine]');
+    assert.equal(await shown.textContent(),words);
+    assert.equal(await submit.isEnabled(),true);
+    assert.equal(await el('[name=field]').isEnabled(),false);
+    await tab.keyboard.press('Escape');
+    await open();
+    assert.equal(await text.inputValue(),words);
+    assert.equal(await shown.textContent(),words);
+    assert.deepEqual(posts,[]);
+    assert.equal(lab.history(p,first.id).length,1);
+    await tab.route('**/first-reader?**',async route=>{
+      if(route.request().method()==='POST'){
+        const result=await route.fetch();
+        assert.ok(result.ok());
+        await route.abort();
+      }else await route.continue();
+    },{times:1});
+    await submit.tap();
+    await el('[data-reading-result]').filter({hasText:/No confirmation/u}).waitFor();
+    assert.equal(await text.inputValue(),words);
+    assert.equal(lab.history(p,first.id).length,2);
+    await stable();
+    await submit.tap();
+    await el('#changes [data-reading-origin]').waitFor();
+    assert.ok(tab.url().endsWith('#changes'));
+    assert.equal(posts.length,2);
+    assert.equal(posts[0],posts[1]);
+    assert.equal(lab.history(p,first.id).length,2);
+    assert.equal(await el('.sl-diff ins').first().textContent(),words);
+    assert.equal(await el('.sl-diff del').first().textContent(),first.scene.reminder);
+    await tap('[data-reading-origin] a');
+    await el('[data-proposed-change]').waitFor();
+    assert.ok(tab.url().endsWith(readingPath(item.link)));
+    assert.deepEqual(errors,[]);
+  });
+
+test('an edit follows the selected action and keeps local wording when the source changes', {skip:!chrome,timeout:60000},async t=>{
+  const ctx=await reading(t,{marks:null}),{withdraw,lab,first,p}=ctx;
+  const item=await change(ctx,'choice');
+  const {tab,el,tap,open,posts,errors}=await compare(ctx,t,item);
+  await open();
+  const text=el('.reading-edit textarea');
+  await el('[name=field]').selectOption('rightLater');
+  assert.equal(await text.inputValue(),first.scene.rightLater);
+  await text.fill('Try this once.');
+  await tap('[data-reset-line]');
+  assert.equal(await text.inputValue(),first.scene.rightLater);
+  await text.fill('The other boat is gone.');
+  assert.equal(await el('[data-reading-frame]').textContent(),'F348');
+  assert.equal(await el('[data-reading-line]').textContent(),'The other boat is gone.');
+  withdraw();
+  await tap('.reading-edit .action');
+  await el('[data-reading-result]').filter({hasText:/approval changed/u}).waitFor();
+  assert.equal(await text.inputValue(),'The other boat is gone.');
+  assert.equal(await text.isEnabled(),true);
+  assert.equal(lab.history(p,first.id).length,1);
+  assert.equal(posts.length,1);
+  assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth),375);
+  assert.deepEqual(errors,[]);
+});
+
+test('an approval withdrawn while checking the browser files prevents both a new take and a saved link',async t=>{
+  let during;
+  const ctx=await reading(t,{intercept:builds=>({...builds,async verify(build){
+    const verified=await builds.verify(build);
+    during?.();
+    return verified;
+  }})});
+  const {lab,p,send,store,first}=ctx,{url,proposal,link}=await change(ctx);
+  during=ctx.withdraw;
+  assert.equal((await send(url,proposal)).status,409);
+  assert.equal(lab.history(p,first.id).length,1);
+  assert.equal(store.readingChanges.result(p,link),null);
+  assert.equal(store.readingChanges.origin(p,proposal.id),null);
+});

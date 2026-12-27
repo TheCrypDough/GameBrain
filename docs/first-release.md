@@ -4912,6 +4912,16 @@ Open a response and choose **Rehearse this moment**. For a specialist’s sugges
 
 Choose **← Notes** to return to the discussion. **Replay this edition** opens the complete saved version, including any later scenes.
 
+##### Try a different line
+
+In rehearsal, open **Try a different line**. You can try the opening for a passage, dialogue or a clue for a film, a reminder or clue at the decision, or a reaction or later caption for either outcome. In **Taking control**, try shortening the reminder. Switch between **Approved** and **My line** on the same frame. Can a player still tell what each action costs?
+
+Only one line changes. **Reset** returns to the saved words and lets you choose another line. Closing the rehearsal keeps unfinished words on this page. Leaving or refreshing the page discards them. No model sees the edit.
+
+**Save my line as a proposal** adds a new take with the same passage, camera, timing, actions and world changes. This ends invitations for the old edition. Prior responses and saved versions remain. The comparison links back to the response. If you started writing from a specialist’s check, the link returns to that discussion and names the specialist. The new take still needs author review before another reading. If a save loses its confirmation, retry with the same wording.
+
+Schema 168 adds a private link between a response and the proposed take. The [revision checks](../test/reading-change.test.mjs) cover a relocated backup, a missed confirmation and a changed approval.
+
 #### Edit one ending in Blender
 
 After previewing the connected scenes, finish a playthrough and choose **Use my choices** or pick the actions under **Make a film of one ending**. With Blender configured on the Studio host, choose **Download Blender film**. Each scene you visit needs an approved 3D set. An unvisited scene can still use cards. You can also download the edit from a saved route film while its approvals are current.

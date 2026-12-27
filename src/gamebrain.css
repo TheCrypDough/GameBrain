@@ -1944,6 +1944,27 @@ textarea { resize: vertical; }
   .reading-screen canvas[hidden] ~ [data-reading-caption] { padding-block: 54px 20px; }
   .reading-screen p { background: none; padding: 0; }
 }
+.reading-edit { border-top: 1px solid #455358; margin-top: 14px; padding-top: 6px; }
+.reading-edit summary { color: var(--accent); font-weight: 650; padding-block: 10px; }
+.reading-edit form { display: grid; gap: 10px; }
+.reading-edit label { display: grid; gap: 4px; }
+.reading-edit textarea { resize: vertical; line-height: 1.5; }
+.reading-edit [data-reading-result]:empty, .reading-edit [data-reading-attribution]:empty { display: none; }
+.reading-edit [data-reading-result] { color: #ffd59c; }
+.reading-edit .meta, .reading-edit [data-reading-attribution] { font-size: .9rem; color: #bdd1d2; }
+.reading-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.reading-edit button { min-height: 44px; padding: 6px 9px; }
+.reading-choices [aria-pressed=true] { background: #3b3326; border-color: var(--accent); color: #ffe0ac; }
+@media(min-width: 793px) {
+  .reading-study > div + div { position: sticky; top: 100px; }
+}
+@media(max-width: 792px) {
+  .reading-edit { order: 3; margin: 0; padding: 0; }
+  .reading-room:has(.reading-edit[open]) .reading-points,
+  .reading-room:has(.reading-edit[open]) [data-reading-task],
+  .reading-room:has(.reading-edit[open]) .reading-page { display: none; }
+  .reading-room:has(.reading-edit[open]) .reading-study [data-reading-status] { display: none; }
+}
 .first-desk .cue-check { border-left: 2px solid var(--accent); padding-left: 12px; }
 .first-desk { overflow-wrap: anywhere; }
 .first-desk .panel + .panel { margin-top: 0; }

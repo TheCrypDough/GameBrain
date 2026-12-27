@@ -31,6 +31,7 @@ import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs'
 import { continuationSchema } from './story-lab/continuation.mjs';
 import { createRouteFilms,routeFilmSchema } from './story-lab/route-film.mjs';
 import { createFirstReaders,firstReaderSchema } from './story-lab/first-reader.mjs';
+import { createReadingChanges,readingChangeSchema } from './story-lab/reading-changes.mjs';
 import { createStoryPaths } from './story-lab/paths.mjs';
 import { locationSchema } from './story-lab/location.mjs';
 import { directorTiming } from './director/store.mjs';
@@ -332,7 +333,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 167;
+export const studioSchemaVersion = 168;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -538,6 +539,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 164) db.exec(continuationSchema);
       if (version <= 165) db.exec(routeFilmSchema);
       if (version <= 166) db.exec(firstReaderSchema);
+      if (version <= 167) db.exec(readingChangeSchema);
     });
   } catch (error) {
     db.close();
@@ -1195,6 +1197,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     storyMovies:createStoryMovies(db,write,storyLab,insertRevision,chapterReels),
     storyPaths,
     firstReaders,
+    readingChanges:createReadingChanges(db,storyLab,firstReaders),
     routeFilms:createRouteFilms(db,write,storyLab,library,storyboards),
     manuscript,
     chapterFilms,

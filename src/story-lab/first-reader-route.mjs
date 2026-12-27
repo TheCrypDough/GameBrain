@@ -17,7 +17,20 @@ export async function serveReadingDesk(projectId,id,{store,session,firstPlays,we
   const selected=query.has('response')&&store.firstReaders.read(projectId,id,query.get('response'));
   const review=selected&&store.firstReaders.discussion(projectId,original,selected,query.get('discussion'));
   if(request.method==='POST'){
-    const fields=await formData(request,160,[],['intent','close']);
+    const fields=await formData(request,3600,[],['intent','close','id','field','line','post','role']);
+    if(fields.intent==='proposal'){
+      if(!selected||Object.keys(fields).length!==6||Object.hasOwn(fields,'close')||
+        (fields.post&&query.has('discussion')&&fields.post!==query.get('discussion')))
+        throw new StudioError('Use one line from the selected response.');
+      check();
+      await webBuilds.verify(original.build);
+      check();
+      const link={revision:id,response:selected.id};
+      const saved=store.readingChanges.propose(projectId,original,link,fields);
+      const location='/studio/projects/'+projectId+'/story-lab/'+saved.id+'#changes';
+      if(request.headers.accept==='application/json')return canvasReply(response,{location});
+      return redirect(response,location);
+    }
     if(Object.keys(fields).length!==1)throw new StudioError('Use one invitation control.');
     check();
     if(fields.close){
@@ -39,5 +52,6 @@ export async function serveReadingDesk(projectId,id,{store,session,firstPlays,we
   }
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
   return page(response,readingDesk({project:store.project(projectId),id,original,ready,selected,review,
+    proposal:selected&&store.readingChanges.result(projectId,{revision:id,response:selected.id}),
     active:firstPlays.current(session,subject),notes:store.firstReaders.list(projectId,id)}));
 }
