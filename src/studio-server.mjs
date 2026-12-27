@@ -283,7 +283,7 @@ import { observationQuestion } from './team-check.mjs';
 import { checkFilmTime, editorialQuestion, filmComparisonTime, timelineKey } from './film-feedback.mjs';
 import { canRepairPrototype, repairablePrototype } from './prototype-repair.mjs';
 import { editablePrototype } from './prototype-edit.mjs';
-import { editStory, isStoryBuild, readStory, storyVersion, storyPlayerVersion, storyRehearsal } from './story-game.mjs';
+import { editStory, isStoryBuild, readStory, storyPlayerVersion, storyRehearsal } from './story-game.mjs';
 import { courierOf } from './sky-courier.mjs';
 import { isThreeGame, threeGame } from './three-game.mjs';
 import { threeStarters } from './three-starters.mjs';
@@ -2673,7 +2673,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               return redirect(response, `${base}/content/storyboards/${id}/1/rehearse`);
             }
             const label = required(fields.label, 'Revision label', 80);
-            const { content } = editStory(story, fields);
+            const { content, story: edited } = editStory(story, fields);
             const prior = store.ideaStory(projectId, idea.brief_id, label);
             if (prior && prior.sha256 !== digest(content).toString('hex')) {
               throw new StudioError('That revision name is already in use. Choose a new name to save your changes.', 409);
@@ -2682,7 +2682,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               checkSession();
               return store.addRevision(projectId, { label, destination: 'browser',
                 notes: 'Private choice game from the ' + (ferry ? 'Moon Ferry' : 'Night Mail') + ' example. Play both paths before sharing.' }, null, null,
-              { ...candidate, storyEdit: { briefId: idea.brief_id, storyVersion } });
+              { ...candidate, storyEdit: { briefId: idea.brief_id, storyVersion: storyPlayerVersion(edited) } });
             });
             return redirect(response, `${base}/canvas?revision=${id}`);
           }

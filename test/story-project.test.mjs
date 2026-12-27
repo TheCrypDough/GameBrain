@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { runGodotSmoke } from '../src/godot-smoke.mjs';
-import { storyGame, storySounds, storyThemes, storyVersion } from '../src/story-game.mjs';
+import { firstStory } from '../src/idea-rehearsal.mjs';
+import { storyGame, storySounds, storyThemes, storyVersion, storyPlayerVersion } from '../src/story-game.mjs';
 import { storyProject } from '../src/story-project.mjs';
 import { storyWave } from '../src/story-wave.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -32,6 +33,36 @@ test('illustrated story WAV exports cover every scored cue without clipping or s
   }
   assert.equal(fingerprints.size, cues.length);
   assert.throws(() => storyWave('../anything'), /Unknown story sound/u);
+});
+
+test('the second harbor strike is audible after a quiet gap and the old single bell remains single', () => {
+  function level(wav, from, to) {
+    let energy = 0;
+    for (let i = from; i < to; i++) energy += wav.readInt16LE(44 + 2 * i) ** 2;
+    return Math.sqrt(energy / (to - from));
+  }
+  const pair = storyWave('two-bells'), single = storyWave('bell');
+  for (const offset of [0, 18240]) {
+    const quiet = level(pair, offset, offset+540);
+    assert.ok(level(pair, offset+600, offset+3000) > Math.max(700, 6 * quiet));
+  }
+  assert.ok(level(single, 18840, 21240) < 2 * level(single, 18240, 18780));
+});
+
+test('a story with the earlier audio player still matches its source after the extra cue', () => {
+  const game = firstStory('Night Mail');
+  const fingerprint = () => createHash('sha256').update(storyGame(game)).digest('hex');
+  assert.equal(fingerprint(), '0d621810ec18072b736200e99bc97c8a5ddd31e878d5eae15301e70fc38b0ea1');
+  const version = storyPlayerVersion(game);
+  game.turns[1].advanceButton = 'B';
+  assert.equal(fingerprint(), '4b7063f7c809df8e323b06c848b6cda951eceaa952300ef84ac011542322962d');
+  assert.notEqual(storyPlayerVersion(game), version);
+  const first = firstStory('Moon Ferry', true);
+  assert.equal(first.turns[2].sound, 'two-bells');
+  assert.equal(storyPlayerVersion(first), storyVersion);
+  assert.notEqual(storyVersion, version);
+  first.turns[1].advanceButton = 'B';
+  assert.notEqual(storyPlayerVersion(first), storyVersion);
 });
 
 test('Godot opens the private kit without import and exercises 3–6 decisions across all illustrated settings', { skip: !executable }, async t => {

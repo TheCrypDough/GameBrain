@@ -2,7 +2,7 @@
 // objective, a public build, or a specialist's mouth.
 export const ferryBrief = [
   'Use the harbor theme. In Moon Ferry, bring three fireflies home across a midnight bay. Each crossing adds a star. Three decisions. Keep the clues, actions and setbacks separate.',
-  '1. White foam breaks over a reef on your left. Steer right or Steer left. If wrong, the keel scrapes the reef.',
+  '1. A reef cuts across the left channel. The right channel runs deep. Steer right or Steer left. If wrong, the keel scrapes the reef.',
   '2. A gust lifts the glass off your lantern. Shield the flame or Raise the lantern. If wrong, the wick goes dark.',
   '3. The harbor bell rings twice. A single echo comes from the rocks. Follow two bells or Follow one bell. If wrong, the ferry slips back into the fog.',
   'The first action in each pair is safe. Put just the first sentence or two on screen. End with “Harbor lit. Three small lights find their way home.”'
@@ -16,14 +16,14 @@ export function firstStory(title, ferry = false) {
     theme: 'harbor',
     objective: 'Bring three fireflies home across a midnight bay. Each crossing adds a star.',
     turns: [
-      { scene: 'White foam breaks over a reef on your left.',
+      { scene: 'A reef cuts across the left channel. The right channel runs deep.',
         sound: 'wave', advance: 'Steer right', mistake: 'Steer left',
         setback: 'The keel scrapes the reef. You pull free with a splintered oar.' },
       { scene: 'A gust lifts the glass off your lantern.',
         sound: 'wind', advance: 'Shield the flame', mistake: 'Raise the lantern',
         setback: 'The wick goes dark. A firefly settles on it, just long enough to bring it back.' },
       { scene: 'The harbor bell rings twice. A single echo comes from the rocks.',
-        sound: 'bell', advance: 'Follow two bells', mistake: 'Follow one bell',
+        sound: 'two-bells', advance: 'Follow two bells', mistake: 'Follow one bell',
         setback: 'The ferry slips back into the fog. You hear the rocks before you see them.' }
     ],
     ending: 'Harbor lit. Three small lights find their way home.',

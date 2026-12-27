@@ -618,7 +618,7 @@ test('first private rehearsals need no model, assets, workspace permissions or r
   const rehearsal = await post('/studio/idea', { ...draft, requestId:randomUUID(), brief:ferryBrief });
   const demo = await (await send(rehearsal)).text();
   assert.match(demo, /Try <em>Moon Ferry<\/em>/);
-  assert.match(demo, /<textarea [^>]*name="scene0"[^>]*>White foam breaks over a reef on your left\.<\/textarea>/);
+  assert.match(demo, /<textarea [^>]*name="scene0"[^>]*>A reef cuts across the left channel\. The right channel runs deep\.<\/textarea>/);
   assert.doesNotMatch(demo, /last letter across the bay/);
   const unrelated = await post('/studio/idea', { ...draft, requestId:randomUUID(), brief });
   assert.match(await (await send(unrelated)).text(), /Night Mail/);
@@ -823,6 +823,7 @@ test('Moon Ferry opens its own editable three crossings on a phone without a mod
   await hit('Steer right');
   await hit('Shield the flame');
   assert.equal(await game.locator('#scene').innerText(),'The harbor bell rings twice. A single echo comes from the rocks.');
+  assert.equal(await field('sound2').inputValue(),'two-bells');
   await hit('Follow two bells');
   assert.equal(await game.locator('#turn').textContent(),'Complete');
   await screen.getByRole('link',{name:'Edit decision 1'}).tap();
@@ -836,6 +837,7 @@ test('Moon Ferry opens its own editable three crossings on a phone without a mod
   assert.equal(await player.locator('#scene').innerText(),'A broken oar points to a reef on the left.');
   const json = await (await screen.request.get(origin+base+'/play/export?format=story-json')).text();
   assert.match(json,/A broken oar/);
+  assert.match(json,/two-bells/);
   assert.doesNotMatch(json,/unpublished|secret|Night Mail/);
   assert.equal(store.missions.list(project).length,0);
   assert.deepEqual(errors,[]);

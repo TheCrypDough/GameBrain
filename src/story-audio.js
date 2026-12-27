@@ -61,6 +61,16 @@ export function createStoryAudio(context) {
         }
         noise(1400, 300, 0, .18, .22, .003, 1);
         break;
+      case 'two-bells':
+        // Two distinct strikes from one harbor bell. Leave a quiet interval
+        // so the second attack can be counted, including on a phone.
+        for (const offset of [0, .76]) {
+          for (const [ratio, span, level] of [[.51,1.2,.11],[1,1.55,.23],[1.21,1.05,.12],[2.06,.56,.09],[2.74,.42,.05]]) {
+            tone(547 * ratio, offset, span, level, .005);
+          }
+          noise(1900, 640, offset, .12, .19, .002, .95);
+        }
+        break;
       case 'whistle':
         for (const [offset, hold] of [[0,.7],[1.16,.32]]) {
           noise(1250, 600, offset, hold + .65, .24, .08, .8);
