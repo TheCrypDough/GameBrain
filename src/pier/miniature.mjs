@@ -25,3 +25,8 @@ export function showMiniature(request,response,subtitles){
   if(subtitles)return response.writeHead(200,{'Content-Type':'text/vtt; charset=utf-8'}).end(captions);
   return stream(request,response,film);
 }
+
+export async function miniatureSource(){
+  await stream.verify(film);
+  return {...film,filename:'camera.mp4',audio:true,frames:156};
+}

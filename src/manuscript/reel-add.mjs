@@ -1,12 +1,13 @@
 import {cameraView} from './reel-view.mjs';
 
-// Camera shots and device files share the same draft. Lock both inputs while
-// receiving one pin. Only replace the chosen shot after Studio confirms it.
-export function wireIntake(lab,form,controls){
+// Lock all sources while receiving one pin. Only replace the requested
+// pictures after Studio confirms the exact Library version.
+export function wireIntake(lab,form,controls,useExample){
   const intake=lab.querySelector('[data-reel-import]');
   const camera=lab.querySelector('[data-reel-camera]');
+  const example=lab.querySelector('[data-reel-example]');
   const render=form.querySelector('button[type=submit]');
-  const inputs=[intake,camera].filter(Boolean);
+  const inputs=[intake,camera,example].filter(Boolean);
   for(const input of inputs)input.closest('details').hidden=false;
   function addOption(select,row){
     const clip=row.kind==='video';
@@ -60,8 +61,12 @@ export function wireIntake(lab,form,controls){
       for(const other of inputs)other.querySelector('fieldset').disabled=false;
       receiving=false;
     }
-    const select=controls[position-1];
     const keys=controls.map(field=>addOption(field,row));
+    if(input===example){
+      useExample(keys[0],row.reused);
+      return;
+    }
+    const select=controls[position-1];
     if(select.value!==keys[position-1]||row.camera){
       select.value=keys[position-1];
       select.dispatchEvent(new Event('change',{bubbles:true}));
@@ -76,6 +81,10 @@ export function wireIntake(lab,form,controls){
     select.closest('fieldset').scrollIntoView({block:'start'});
   }
   if(camera)chooseCamera(camera,receive);
+  if(example)example.onsubmit=event=>{
+    event.preventDefault();
+    if(example.querySelector('[data-undo-example]').hidden)receive(example,null,new URLSearchParams());
+  };
   if(!intake)return;
   intake.addEventListener('submit',event=>{
     event.preventDefault();

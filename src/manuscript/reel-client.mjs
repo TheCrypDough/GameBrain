@@ -10,7 +10,7 @@ window.addEventListener('pageshow',event=>{
 const form=lab.querySelector('[data-print-film]');
 if(form){
   const controls=[...form.querySelectorAll('select')];
-  const showFill=continuousTake(form,controls,refresh);
+  const {present:showFill,useExample}=continuousTake(form,controls,refresh,lab.querySelector('[data-reel-example]'));
   let audition;
   function stopPreview(){
     if(!audition)return;
@@ -118,7 +118,7 @@ if(form){
     video.src=clip;
     update(false);
   }
-  wireIntake(lab,form,controls);
+  wireIntake(lab,form,controls,useExample);
   for(const select of controls){
     select.onchange=()=>refresh(select,true);
     refresh(select);
