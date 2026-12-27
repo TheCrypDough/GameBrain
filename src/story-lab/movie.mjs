@@ -131,6 +131,19 @@ function graphFor(scene,previews,cuts){
   return graph;
 }
 
+// The rehearsal has no writer. Read the same complete, verified reels
+// the exporter would copy and show only the audience lines.
+export function rehearseFilms(take,opening){
+  if(!opening.endings||opening.frame!==opening.frames-1)
+    throw new StudioError('Use three full films for this rehearsal.',409);
+  const cuts=cutsFor(take,opening);
+  const graph=graphFor(take.scene,cuts.map(({opening})=>({id:opening.asset.id})),cuts);
+  const scenes=graph.scenes.map(({renderId,...node},i)=>({
+    ...node,clip:'/studio/library/assets/'+cuts[i].opening.assetId+'/versions/'+renderId+'/preview'
+  }));
+  return {...graph,scenes};
+}
+
 export async function makeStoryMovie({take,filmPrinter,webBuilds,check,save,opening,libraryFiles}){
   const cuts=cutsFor(take,opening);
   return renderClips({key:take.id+'/playable',cuts,graph:previews=>graphFor(take.scene,previews,cuts),

@@ -12,6 +12,13 @@ export function endingIds(cut){
   return ids;
 }
 
+// The untrimmed three-film preview is private navigation, including
+// when returning to revise the choice. It carries no author decision.
+export function screenPath(take,cut){
+  const {board,version,frame}=cut;
+  return '/story-lab/'+take+'/screen?'+new URLSearchParams({board,version,frame:String(frame),...filmSelection(cut)});
+}
+
 export function filmSelection(cut){
   const ids=endingIds(cut);
   return ids.length?{endingA:ids[0],endingB:ids[1]}:{};

@@ -1,6 +1,7 @@
 import {filmPlan} from './film.mjs';
 import {cutReviewPath} from './cut-review.mjs';
-import {cutPage} from './cut-page.mjs';
+import {screenPage} from './screen-page.mjs';
+import {cutPage,rehearsalMenu} from './cut-page.mjs';
 import {morningPage,pathsPage} from './paths-page.mjs';
 import {routeFilmLinks,routeFilmPage} from './route-film-page.mjs';
 import {transitionPage} from './transition-page.mjs';
@@ -264,6 +265,7 @@ function linkedOpening({filmRef:ref,take,project},e,available){
   const ready=available&&!take.checks.blocks.length;
   const review=ready&&cutReviewPath(take.id,{...ref.cut,review:take.reviews[0].id});
   return `<div data-review-film>
+    ${rehearsalMenu('/studio/projects/'+project.id,take,ref,e)}
     <p><bdi>${e(ref.title)}</bdi> · Shot ${ref.shot} · F${ref.cut.frame} · +${ref.offset}</p>
     ${ready?'':'<p>Approval covers the scene. You can review it with the movie before making a playable cut.</p>'}
     <div class="sl-actions">
@@ -424,6 +426,7 @@ export function storyLabContent(view,e){
   if(view.paths)return pathsPage(view,e,stage);
   if(view.routeFilm)return routeFilmPage(view,e);
   if(view.transition)return transitionPage(view,e);
+  if(view.screen)return screenPage(view.screen,e);
   if(view.cut)return cutPage(view,e);
   if(view.short)return shortPage(view,e);
   if(view.moment)return momentContent(view,e,stage,crewPanel(view,e));

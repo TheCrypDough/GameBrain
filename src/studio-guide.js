@@ -98,6 +98,10 @@
   else if (find('[data-director-home]')) add('Bring a sequence into Studio', [
     ['Try the lift', 'The same wide shot appears twice. Watch for the moment the doors move on the return.', '[data-dr-example]'],
     ['Keep the footage separate', 'Use a sequence of approved text cues. Bring footage into your own storyboard later.', '[name=sequence]']]);
+  else if (find('[data-three-films]')) add('Try both endings', [
+    ['Take your time', 'Opening Guide pauses the movie. During the five-second choice, it gives you unlimited time. Uncheck the box to restart the timer.', '[data-three-films] .play-settings'],
+    ['Review your scene', 'Open the author review to keep working with these three films. A rehearsal alone never approves a take or creates a revision.', '[data-three-films] footer a']
+  ]);
   else if (find('[data-chapter-cut]')) add('When the player takes over', [
     ['Check the last picture', 'Watch the opening. Has the audience seen the detail they need to make a choice?', '[data-chapter-cut] video'],
     ['Compare two timings', 'Replay both from the same starting picture. Does the extra moment help you catch the clue? Choose the held frame to return to your notes.', '[data-both]'],
@@ -698,6 +702,14 @@
     save(floating() ? 'off' : 'right');
     launch.focus();
   };
+  if (find('[data-three-films]')) main.addEventListener('gamebrain:guide', () => {
+    find('#screen video')?.pause();
+    const untimed = find('#untimed');
+    if (untimed && !untimed.checked && find('#decision:not([hidden]) #choice-timer:not([hidden])')) {
+      untimed.checked = true;
+      untimed.dispatchEvent(new Event('change'));
+    }
+  });
   launch.onclick = () => {
     document.body.append(panel);
     render();
@@ -730,7 +742,7 @@
       // rows about to scroll into view, before sampling smaller controls.
       const reserved = [...main.querySelectorAll('[data-compose], [data-reading][open], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ed [data-labels][open], [data-compare-edits][open], [data-edit-decision] form, [data-edit-decision] .decision-excerpt, .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
-      for (const part of main.querySelectorAll('.ms video, [data-handoff][open], [data-film-mark], [data-desk] [data-lesson], [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video'))
+      for (const part of main.querySelectorAll('[data-three-films] :is(video, #decision, .check, #picture-text), .ms video, [data-handoff][open], [data-film-mark], [data-desk] [data-lesson], [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video'))
         reserved.push(part.getBoundingClientRect());
       // At phone widths the corner of a wrapped link can fall between
       // sample points. Reserve its entire hit target, including the edge.
@@ -781,7 +793,7 @@
   // scrolling the page, resizing the viewport or moving keyboard focus.
   const games = new ResizeObserver(avoidControls);
   for (const node of main.querySelectorAll('[data-story-run], [data-path-form], [data-transition]')) games.observe(node);
-  for (const player of main.querySelectorAll('.ms video, [data-held-frame], [data-chapter-cut] .ms-screening')) games.observe(player);
+  for (const player of main.querySelectorAll('[data-three-films] :is(video, #decision, #picture-text), .ms video, [data-held-frame], [data-chapter-cut] .ms-screening')) games.observe(player);
   for (const node of main.querySelectorAll('iframe, .lc-motion, .lc-queue, .sj [data-trim], .sj [data-study], .mg [data-mg-stage], .mg [data-mg-print], [data-direct], [data-closeup], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .ed-save, .ed [data-pauses], .ed [data-channels], .ed [data-labels], [data-edit-decision], .ct-stage, .ct-result, [data-ct-cards], .cf-desk, .cf-inbox, [data-cf-status]')) games.observe(node);
   new MutationObserver(changes => {
     let changed = false;
