@@ -2044,7 +2044,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const manuscriptMatch=path.match(manuscriptRoute);
         if(manuscriptMatch){
           back=manuscriptMatch[1]==='new'?'/studio':'/studio/projects/'+manuscriptMatch[1]+'/manuscript';
-          return await serveManuscript(manuscriptMatch,{store,tour,request,response,query:url.searchParams,formData,page,
+          return await serveManuscript(manuscriptMatch,{store,tour,layoutExporter,request,response,query:url.searchParams,formData,page,
             runner,dispatch:missionDispatch,reply:canvasReply,initialWorkspace:prototypeWorkspace&& (async projectId=>{
               const directory=join(prototypeWorkspace,projectId);
               await mkdir(directory,{recursive:true,mode:0o700});
@@ -6723,7 +6723,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const reel=path.match(reelRoute);
         if(reel){
           back='/studio/projects/'+reel[1]+'/content/storyboards/'+reel[2]+'/1';
-          return await serveReel(reel,{store,tour,request,response,query:url.searchParams,formData,page,
+          return await serveReel(reel,{store,tour,layoutExporter,request,response,query:url.searchParams,formData,page,
             redirect,render:chapterReelPage,filmPrinter,libraryFiles,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

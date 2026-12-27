@@ -66,7 +66,7 @@ Have FFmpeg and ffprobe on your PATH? Use `npm run tour -- --media --open` for t
 | PowerShell with Blender in its standard 5.3 folder | `npm.cmd run tour -- "--blender=$env:ProgramFiles\Blender Foundation\Blender 5.3\blender.exe"` |
 | A Blender binary elsewhere | `npm run tour -- "--blender=/absolute/path/to/blender"` |
 
-Choose a local executable you trust. The tour checks its version on startup, then enables Blender only for **Layout & walk** exports. If the check fails, the tour still opens. It ignores inherited Studio settings. You decide whether to download a set. Stopping and restarting the tour in the same checkout keeps your examples.
+Choose a local executable you trust. The tour checks its version on startup, then enables Blender for layout exports and the [editable miniature film](../src/pier/README.md#take-the-set-home). In **Rehearse a playable cut → Watch**, choose **Get Blender set** under the example film. Compare the shoes at frames 121 and 127. If Blender cannot start, the tour still opens and you can still watch the example. The tour ignores inherited Studio settings. Stopping and restarting in the same checkout keeps your examples.
 
 For a movie file from **The night signal**, use media mode with a local Chromium browser and H.264 and AAC encoders. Save a proposal and review the two outcomes. After you approve the take, **Render film to Library** makes a 720p MP4 on the Studio host. Try **Reaction** and **Payoff** under the movie, then take the four shots to the storyboard. [Film render requirements and controls](first-release.md#render-the-film).
 

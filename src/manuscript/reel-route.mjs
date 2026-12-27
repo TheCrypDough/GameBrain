@@ -6,7 +6,7 @@ import {isPierBoard} from '../first-hour.mjs';
 import {showMiniature} from '../pier/miniature.mjs';
 
 const token='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues|take|camera|view|miniature|sounds))?$`);
+export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues|take|camera|view|miniature|sounds|set))?$`);
 
 export async function serveReel([,p,id,op],tools){
   const {store,request,response,query,formData,page,redirect,render,filmPrinter,libraryFiles,check}=tools;
@@ -19,6 +19,18 @@ export async function serveReel([,p,id,op],tools){
   const get=request.method==='GET',key='reel-'+id;
   const available=!!(filmPrinter?.ready&&filmPrinter.chapter&&libraryFiles);
   if(query.size&&!(get&&!op&&query.size===1&&query.has('print')))throw new StudioError('Open one rehearsal.');
+  if(op==='set'){
+    const recheck=()=>{
+      check();
+      if(response.destroyed)throw new StudioError('The download closed.',409);
+      if(!tools.tour||!isPierBoard(id,films.origin(p,id,1)))throw new StudioError('Open the original tour storyboard.',404);
+    };
+    if(request.method!=='POST')throw new StudioError('Method not allowed.',405);
+    await formData(request,32,[]);
+    recheck();
+    if(!tools.layoutExporter?.pier)throw new StudioError('Start the tour with Blender enabled.',409);
+    return tools.layoutExporter.pier({p,key:id,response,recheck});
+  }
   if(op==='miniature'||op==='sounds'){
     if(!tools.tour||!isPierBoard(id,source))throw new StudioError('Open the original tour storyboard.',404);
     if(!get)throw new StudioError('Method not allowed.',405);

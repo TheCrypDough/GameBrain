@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { StudioError } from '../studio-fields.mjs';
 import { streamLibraryZip } from '../library-zip.mjs';
 import { blenderSceneWriter } from '../blender-scene.mjs';
+import { createPierExport } from '../pier/export.mjs';
 import { checkAngles } from '../survey/check.mjs';
 import { saveFilm } from './film-route.mjs';
 import { renderPair,sendPreview } from './pair-render.mjs';
@@ -240,5 +241,6 @@ Your edits stay in this copy. Check the layout and on-screen words before sharin
       throw failed();
     }finally{busy=false}
   }
-  return {download,preview,angles,scene,canBlend:!!writer};
+  const pier=writer&&createPierExport(executable,scratchRoot,turn);
+  return {download,preview,angles,scene,pier,canBlend:!!writer};
 }

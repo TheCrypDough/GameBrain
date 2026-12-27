@@ -5,6 +5,8 @@ import {frameTime} from '../frame-notes/notes.mjs';
 export function linkFootage({movie,display,script,find,clock,syncTransfer}){
   const failure=find('[data-film-error]'),toggle=find('[data-toggle-print]');
   const play=find('[data-film-play]'),hint=find('[data-film-hint]');
+  const form=find('[data-miniature-set]');
+  if(form)downloadSet(form,movie,clock);
   const silent=hint.textContent;
   const guide='Use the frame controls to pause on a detail. The shot buttons jump to the first frame.';
   hint.textContent=guide;
@@ -50,4 +52,32 @@ export function linkFootage({movie,display,script,find,clock,syncTransfer}){
     syncTransfer();
   };
   return setFrame;
+}
+
+function downloadSet(form,movie,clock){
+  const button=form.querySelector('button'),report=form.querySelector('[role=status]');
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(button.disabled)return;
+    button.disabled=true;
+    movie.pause();
+    clock.stop();
+    report.textContent='Building three editable sets on the Studio host…';
+    try{
+      const reply=await fetch(form.action,{method:'POST',body:new URLSearchParams(),headers:{Accept:'application/json'}});
+      if(reply.status!==200||reply.headers.get('Content-Type')!=='application/zip'){
+        const result=await reply.json().catch(()=>null);
+        report.textContent=result?.error||'Check Blender and sign in again if needed.';
+        return;
+      }
+      const link=document.createElement('a');
+      link.download='One-place-at-the-pier.zip';
+      link.href=URL.createObjectURL(await reply.blob());
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+      report.textContent='Open the ZIP and choose One place at the pier.blend. Try frame 127.';
+    }catch{
+      report.textContent='Could not fetch the set. Check the Studio connection and retry.';
+    }finally{button.disabled=false}
+  };
 }

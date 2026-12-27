@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import { promisify } from 'node:util';
 
-// The only external editor the tour can opt into is a local layout writer.
+// The tour can opt into the local layout and miniature set writer.
 // Never restore inherited provider, dispatch, path or workspace settings.
 export function tourOptions(args){
   const fail=()=>new Error('Try npm run tour -- --open --media --blender. To pick local programs use --blender=<absolute path> or --media --render-browser=<absolute path>.');
