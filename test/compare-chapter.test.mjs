@@ -43,6 +43,71 @@ async function setup(t){
   return {...ctx,store,origin,key,send};
 }
 
+test('source review follows only work that would lose the current approval, without changing it',async t=>{
+  const {p,q,pin,other,decision,v,game,board,book,send,home,store}=await setup(t);
+  const next=book.save(p,{id:uuid(),parent:v.id,title:'Over the rail',body:'A later draft.'});
+  const draft=home.replace(v.id,next.id),path=draft+'/impact?source='+decision;
+  assert.ok(!(await (await send(draft)).text()).includes('data-source-impact'));
+  assert.equal((await send(path)).status,409);
+  const film=board(other,'Unfinished <board>');
+  const old=game(pin,{title:'Cue one'});
+  const take=game(other,{title:'A second chance'},old.id);
+  const changed=await (await send(draft)).text();
+  assert.ok(changed.includes('data-source-impact')&&changed.includes(path));
+  assert.match(changed,/1 film board · 1 playable scene/);
+  assert.ok(!changed.includes('A second chance')&&!changed.includes('Secret introduction.'));
+  const review=await (await send(path)).text();
+  assert.ok(review.includes('Unfinished &lt;board&gt;')&&review.includes('A second chance'));
+  assert.ok(review.includes(home+'/compare?board='+film+'&amp;take='+take.id));
+  assert.match(review,/No exact match in v2/);
+  for(const secret of ['Cue one','Private casting note','Keep this intention','Light falls across','Secret introduction.',
+    'Excluded ending.','A later draft.',old.id,'<form','data-adapt='])assert.ok(!review.includes(secret),secret);
+  const withdrawing=await (await send(home+'/impact?source='+decision)).text();
+  assert.match(withdrawing,/Before withdrawing v1/);
+  assert.ok(!withdrawing.includes('A later draft.'));
+  for(const bad of [draft+'/impact',path+'&source='+decision,path+'&start=1',path+'&start=0&end=2',
+    path+'&at=0',path+'&extra=1',path+'&start=-1&end=10'])
+    assert.equal((await send(bad)).status,400,bad);
+  assert.equal((await send(path,{})).status,405);
+  assert.notEqual((await send(path,undefined,false)).status,200);
+  assert.equal((await send(path.replace(p,q))).status,404);
+  assert.equal((await send(path.replace(decision,uuid()))).status,409);
+  assert.equal(book.open(p,next.id).lastDecision,decision);
+  assert.equal(store.missions.list(p).length,0);
+  const newer=book.save(p,{id:uuid(),parent:next.id,title:'The storm',body:'<u> The bow. '+passage+' 🚤'});
+  assert.equal((await send(path)).status,409);
+  const latest=path.replace(next.id,newer.id);
+  const once=await (await send(latest)).text();
+  assert.match(once,/One exact match/);
+  assert.ok(once.includes('&lt;u&gt; The bow.')&&!once.includes('<u>'));
+  book.decide(p,{id:uuid(),revision:newer.id,action:'approve',prior:decision});
+  assert.equal((await send(latest)).status,409);
+  assert.equal((await send(home+'/impact?source='+decision)).status,409);
+  assert.ok(!(await (await send(draft)).text()).includes('data-source-impact'));
+});
+
+test('source review handles identical words and overlapping matches, including LF and emoji',async t=>{
+  const {p,game,book,send}=await setup(t);
+  const text='🏮\nOne & <two>';
+  const v=book.save(p,{id:uuid(),parent:null,title:'Lantern',body:'Private header\r\nThe pier '+text+'\r\n\r\naba\r\nEnd'});
+  const decision=uuid(),start=v.body.indexOf(text),end=start+text.length;
+  book.decide(p,{id:decision,prior:null,action:'approve',revision:v.id});
+  const first=game({decision,start,end},{title:'Walk to the pier'});
+  const pos=v.body.indexOf('aba');
+  game({decision,start:pos,end:pos+3},{title:'Crossing'});
+  const next=book.save(p,{id:uuid(),parent:v.id,title:'Lantern',body:'First '+text+'\r\n\r\nSecond '+text+'\n\nababa'});
+  const path='/studio/projects/'+p+'/manuscript/'+next.id+'/impact?source='+decision;
+  const here=await (await send(path)).text();
+  assert.ok(here.includes('Selection 1 of 2')&&here.includes('Match 1 of 2'));
+  assert.ok(here.includes('First ')&&here.includes('🏮\nOne &amp; &lt;two&gt;')&&here.includes(first.id));
+  assert.ok(!here.includes('Second ')&&!here.includes('Private header')&&!here.includes('�'));
+  const second=await (await send(path+'&start='+start+'&end='+end+'&at='+next.body.lastIndexOf(text))).text();
+  assert.ok(second.includes('Second ')&&second.includes('Match 2 of 2')&&!second.includes('First '));
+  const more=await (await send(path+'&start='+pos+'&end='+(pos+3))).text();
+  assert.ok(more.includes('Selection 2 of 2')&&more.includes('Match 1 of 2')&&more.includes('Crossing'));
+  assert.equal((await send(path+'&start='+pos+'&end='+(pos+3)+'&at=00')).status,400);
+});
+
 test('the chapter map keeps each approval, occurrence and current adaptation separate',async t=>{
   const {p,q,v,decision,pin,other,game,board,book,store,send,home}=await setup(t);
   const path='/studio/projects/'+p+'/manuscript/map';
@@ -214,6 +279,66 @@ test('review preserves earlier decisions, blocks invalid scenes and keeps the or
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('source review on a phone compares each occurrence, returns to the decision and keeps an unsaved scene',
+  {skip:!chrome,timeout:60000},async t=>{
+  const {p,v,decision,pin,other,game,board,book,home,key,origin}=await setup(t);
+  const film=board(pin,'The last bell'),take=game(pin,{title:'The other boat'});
+  game(other,{title:'X'.repeat(78)});
+  const next=book.save(p,{id:uuid(),parent:v.id,title:'Two bells',
+    body:'First bell. '+passage+' Stay here.\n\nSecond bell. '+passage+' Time to leave.'});
+  const draft=home.replace(v.id,next.id);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:752},hasTouch:true,isMobile:true});
+  ui.setDefaultTimeout(9000);
+  const errors=[],writes=[],el=s=>ui.locator(s);
+  ui.on('pageerror',e=>errors.push(e.message));
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  ui.context().on('request',r=>{if(r.method()!=='GET'||!r.url().startsWith(origin+'/'))writes.push(r.method())});
+  const go=name=>ui.getByRole('link',{name}).tap();
+  const fits=async()=>assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await ui.goto(origin+draft);
+  await el('[data-source-impact]').tap();
+  await el('[data-impact-review]').waitFor();
+  assert.ok((await el('.mi-quotes section').last().innerText()).includes('First bell.'));
+  assert.equal(await el('[data-screen-source]').getAttribute('href'),home+'/compare?board='+film+'&take='+take.id);
+  for(const width of [320,375,768,1024,1280]){
+    await ui.setViewportSize({width,height:780});
+    await fits();
+  }
+  await ui.setViewportSize({width:320,height:752});
+  await ui.getByRole('button',{name:'Open Studio guide'}).tap();
+  assert.match(await el('dialog.gb-tutor').innerText(),/same words/);
+  await ui.keyboard.press('Escape');
+  await go(/Next match/);
+  await el('.mi-matches').filter({hasText:'Match 2 of 2'}).waitFor();
+  assert.ok((await el('.mi-quotes section').last().innerText()).includes('Time to leave.'));
+  await go(/Previous match/);
+  await el('.mi-matches').filter({hasText:'Match 1 of 2'}).waitFor();
+  await go(/Next selection/);
+  await el('.mi-selections').filter({hasText:'Selection 2 of 2'}).waitFor();
+  assert.ok((await el('.mi-work').innerText()).includes('X'.repeat(78)));
+  await fits();
+  await go('Return to the decision');
+  await el('#source-decision .ms-decision button').waitFor();
+  assert.match(await el('.ms-decision button').innerText(),/Approve v2/);
+  assert.equal(book.open(p,next.id).lastDecision,decision);
+
+  await ui.goto(origin+home);
+  const note=el('[data-adapt] [name=title]').first();
+  await note.fill('Keep this unsaved scene');
+  await el('#source-decision summary').tap();
+  const tab=ui.waitForEvent('popup');
+  await el('[data-source-impact]').tap();
+  const check=await tab;
+  await check.locator('[data-impact-review]').waitFor();
+  assert.match(await check.locator('h1').innerText(),/Before withdrawing v1/);
+  await check.close();
+  assert.equal(await note.inputValue(),'Keep this unsaved scene');
+  assert.equal(book.open(p,v.id).lastDecision,decision);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(writes,[]);
+});
 test('the chapter map reaches the selected words, first film, current game and next page on a phone',
   {skip:!chrome,timeout:60000},async t=>{
   const {game,pin,board,home,p,origin,key,book,store,send}=await setup(t);

@@ -16,17 +16,19 @@ const chapters=`SELECT first.chapter,v.id,v.title,v.version,d.id AS decision,d.a
 
 // Only the newest take of a story counts, even if its source was moved.
 // Board version one has the chapter timing. Link separately to the latest edit.
-const links=`SELECT d.chapter,d.revision,d.id AS decision,v.version AS sourceVersion,work.*
+const links=oneApproval=>`SELECT d.chapter,d.revision,d.id AS decision,v.version AS sourceVersion,work.*
   FROM (
     SELECT 'board' AS kind,b.id,s.version,json_extract(s.content,'$.title') AS title,
       f.decision AS pin,f.start,f.end,b.rowid AS position
     FROM storyboard b JOIN chapter_storyboard f ON f.storyboard_id=b.id
     JOIN storyboard_version s ON s.storyboard_id=b.id
-    WHERE b.project_id=? AND s.version=(SELECT max(version) FROM storyboard_version WHERE storyboard_id=b.id)
+    WHERE b.project_id=?${oneApproval?' AND f.decision=?':''}
+      AND s.version=(SELECT max(version) FROM storyboard_version WHERE storyboard_id=b.id)
     UNION ALL
     SELECT 'take',t.id,t.version,json_extract(t.content,'$.title'),a.decision,a.start,a.end,t.rowid
     FROM beat_take t JOIN beat_passage a ON a.take=t.id
-    WHERE t.project_id=? AND t.version=(SELECT max(version) FROM beat_take WHERE story=t.story)
+    WHERE t.project_id=?${oneApproval?' AND a.decision=?':''}
+      AND t.version=(SELECT max(version) FROM beat_take WHERE story=t.story)
   ) work JOIN chapter_decision d ON d.id=work.pin AND d.action='approve'
   JOIN chapter_version v ON v.id=d.revision AND v.chapter=d.chapter
   WHERE v.project_id=? ORDER BY v.version DESC,d.rowid DESC,work.start,work.end,work.position DESC`;
@@ -34,22 +36,30 @@ const links=`SELECT d.chapter,d.revision,d.id AS decision,v.version AS sourceVer
 const pageSize=12;
 export const filters={all:'All chapters',changed:'Source changed',drafts:'Newer draft',ready:'Ready to adapt'};
 
-function entry(row,items,index){
+function groupWork(items){
   const groups=new Map();
-  let films=0,scenes=0,changed=false,current=false;
+  let films=0,scenes=0;
   for(const item of items){
     const {decision,start,end,revision,sourceVersion}=item;
     const key=decision+'/'+start+'/'+end;
-    const active=row.source===revision&&row.decision===decision;
-    if(active)current=true;
-    else changed=true;
-    if(!groups.has(key))groups.set(key,{revision,sourceVersion,active,boards:[],takes:[]});
+    if(!groups.has(key))groups.set(key,{revision,sourceVersion,decision,start,end,boards:[],takes:[]});
     const group=groups.get(key);
     const work={id:item.id,title:item.title,version:item.version};
     if(item.kind==='board'){films++;group.boards.push(work)}
     else{scenes++;group.takes.push(work)}
   }
-  return {...row,number:index+1,films,scenes,passages:[...groups.values()],changed,
+  return {films,scenes,passages:[...groups.values()]};
+}
+
+export function workFromApproval(db,p,decision){
+  return groupWork(db.prepare(links(true)).all(p,decision,p,decision,p));
+}
+
+function entry(row,items,index){
+  const work=groupWork(items);
+  for(const item of work.passages)item.active=row.source===item.revision&&row.decision===item.decision;
+  const changed=work.passages.some(item=>!item.active),current=work.passages.some(item=>item.active);
+  return {...row,number:index+1,...work,changed,
     drafts:!!row.source&&row.source!==row.id,ready:!!row.source&&!current};
 }
 
@@ -58,7 +68,7 @@ export function chapterMap(db,p,query){
   if(!Object.hasOwn(filters,show)||!/^[1-9]\d{0,6}$/u.test(raw)||
     query.size!==Number(query.has('show'))+Number(query.has('page')))
     throw new StudioError('Choose a chapter map filter and page.');
-  const byChapter=Map.groupBy(db.prepare(links).all(p,p,p),item=>item.chapter);
+  const byChapter=Map.groupBy(db.prepare(links(false)).all(p,p,p),item=>item.chapter);
   const rows=db.prepare(chapters).all(p).map((row,i)=>entry(row,byChapter.get(row.chapter)??[],i));
   const counts={all:rows.length};
   for(const key of ['changed','drafts','ready'])counts[key]=rows.filter(row=>row[key]).length;

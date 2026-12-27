@@ -648,3 +648,33 @@
   .mp-passage { grid-template-columns:minmax(0,1fr); gap:.15rem; margin:0 .6rem; padding:.55rem 0; }
   .mp-source { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; }
 }
+
+/* Before an author changes the approved source. */
+.mi-offer { border-left:2px solid var(--source); padding-left:.85rem; margin:.85rem 0; line-height:1.5; }
+.mi-offer b { display:block; }
+.mi-offer a { display:block; width:fit-content; color:var(--source); }
+.ms.mi { max-width:60rem; margin-inline:auto; }
+.mi :is(.mi-selections,.mi-matches) { display:flex; flex-wrap:wrap; gap:0 1.2rem; align-items:center; }
+.mi .mi-selections { border-block:1px solid var(--rule); padding-block:.35rem; min-height:3rem; }
+.mi .mi-selections strong { margin-right:auto; }
+.mi :is(.mi-matches,.mi-selections) a { color:var(--source); }
+.mi-matches span { font-size:.95rem; color:var(--muted); }
+.mi-quotes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem 2.25rem; margin:1.4rem 0; }
+.mi-one { grid-template-columns:minmax(0,1fr); }
+.mi h2 { font:600 1rem/1.5 system-ui,sans-serif; color:var(--muted); margin:0; }
+.mi blockquote { font:normal clamp(1.15rem,1.8vw,1.42rem)/1.56 Georgia,serif; max-width:55ch;
+  margin:.6rem 0; white-space:pre-wrap; color:var(--muted); }
+.mi mark { background:transparent; color:var(--ink); text-decoration:underline;
+  text-decoration-color:var(--accent); text-underline-offset:.25em; text-decoration-thickness:1px; }
+.mi-quotes section+section mark { text-decoration-color:var(--source); }
+.mi-work { border-block:1px solid var(--rule); padding:1rem 0 .6rem; margin:1rem 0; }
+.mi-work ul { margin:.45rem 0 .2rem; list-style:none; padding:0; }
+.mi-work li { display:grid; grid-template-columns:6.6rem minmax(0,1fr); gap:.3rem; padding-block:.25rem; align-items:baseline; }
+.mi-work li span { font:.88rem/1.5 var(--mono); color:var(--muted); }
+.mi-work a { color:var(--accent); }
+@media(max-width:690px) {
+  .mi-quotes { grid-template-columns:minmax(0,1fr); margin:.9rem 0; }
+  .mi .mi-selections { gap:0 .8rem; }
+  .mi .mi-selections strong { flex-basis:100%; }
+  .mi .mi-selections:has(a) { padding-top:.7rem; }
+}

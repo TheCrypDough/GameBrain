@@ -1,5 +1,5 @@
 import {StudioError,choice} from '../studio-fields.mjs';
-import {chapterMap} from './chapter-map.mjs';
+import {chapterMap,workFromApproval} from './chapter-map.mjs';
 import {pitchOpenings} from '../production/plan.mjs';
 
 export const chapterLimit=60000;
@@ -168,6 +168,7 @@ export function createManuscript(db,write,project,insertProject){
     return {takes,boards};
   }
   return {list,catalog,open,start,save,decide,passage,takes,adaptations,
-    chapterMap(p,query){project(p);return chapterMap(db,p,query)}
+    chapterMap(p,query){project(p);return chapterMap(db,p,query)},
+    workFromApproval(p,id){project(p);return workFromApproval(db,p,requireUuid(id))}
   };
 }
