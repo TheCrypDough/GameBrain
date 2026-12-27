@@ -4838,6 +4838,17 @@ After **Preview story**, choose one ending under **Make a film of one ending**. 
 
 Schema 166 links each route film to the exact approved takes, Library version and optional storyboard. A later edit or new approval leaves the old film in **Saved route films**. Preview the current takes to make another one. Back up the Studio database and Library together.
 
+#### Render all the endings as a playable movie
+
+Connect an approved next scene to at least one action in **What happens next?**. Preview the story. Under **Let the audience choose**, check the number of endings and choose **Render playable movie**. The Studio host needs local movie rendering and browser builds. Keep the page open. **Stop** requests cancellation. After a disconnect, check **Saved browser versions** before retrying.
+
+The viewer can pick either action on camera. The response flows through its payoff straight into the next opening. **Skip to choice** brings back the previous consequence, the new reminder and the clue. Wait five seconds at each decision to follow the original film choices. Choose **Give me unlimited time to choose** to remove the timer. An action with no following scene plays to its own ending.
+
+- **Render playable movie** keeps a private revision with video clips, their on-screen text, skip reminders and choices. The editable geometry stays in Studio. The pictures can still identify a place. Review every path before sharing. Use **Download offline movie** when the source files fit within 96 MiB. Larger movies use the ZIP. The browser build limit is 512 MiB.
+- **Save private browser version** keeps a different revision with the walkable 3D sets. **Render MP4** keeps one route in the Library.
+
+The movie uses the approvals that were current at the preview, including both destinations. A change during rendering stops the save. Earlier finished versions remain playable. The clips share the same frame count and cut points as the corresponding sections of the single-route movie. Waiting at a decision adds real viewing time.
+
 #### Test the cut with the crew
 
 After **Preview story**, pick a destination under **Does the next scene fit?** **Play cut** runs just the last line and the next opening, silently. Move the slider one frame right from the last line to see the next scene at F0. **After Skip** shows its real clue and reminder. Compare both reminders and ask what the player still knows about the choice.

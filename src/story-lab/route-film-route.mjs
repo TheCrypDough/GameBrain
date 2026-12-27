@@ -1,5 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {filmCaptions} from './film.mjs';
+import {movieReply} from './movie.mjs';
 
 const pick=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const versionId=value=>{
@@ -53,19 +54,21 @@ export async function serveRouteFilm(p,id,tools){
     films.check(p,id,subject);
   }
   const cut=films.prepare(p,id,subject);
-  let version=cut.prior;
-  if(version)await verifyFile(version);
-  else{
-    if(!filmPrinter?.ready||!libraryFiles)throw new StudioError('Enable the local movie renderer on this host.',409);
-    const [pin]=await filmPrinter.print({key,source:'story-route',plan:cut.plan,check:current,save:(file,report)=>{
-      current();
-      return libraryFiles.retainGeneratedFiles([file],([snapshot])=>{
+  return movieReply(tools,async()=>{
+    let version=cut.prior;
+    if(version)await verifyFile(version);
+    else{
+      if(!filmPrinter?.ready||!libraryFiles)throw new StudioError('Enable the local movie renderer on this host.',409);
+      const [pin]=await filmPrinter.print({key,source:'story-route',plan:cut.plan,check:current,save:(file,report)=>{
         current();
-        return [films.save(p,id,subject,snapshot,report)];
-      });
-    }});
-    version=pin.versionId;
-  }
-  current();
-  return redirect(response,url+'?version='+version);
+        return libraryFiles.retainGeneratedFiles([file],([snapshot])=>{
+          current();
+          return [films.save(p,id,subject,snapshot,report)];
+        });
+      }});
+      version=pin.versionId;
+    }
+    current();
+    return url+'?version='+version;
+  });
 }

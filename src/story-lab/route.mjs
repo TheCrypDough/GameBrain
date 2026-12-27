@@ -9,7 +9,7 @@ import {borrowedHour,tideMarks} from './borrowed-hour.mjs';
 import {morningPreview,keepMorning} from './next-morning.mjs';
 import {serveMoment} from './moment.mjs';
 import {serveCrew} from '../manuscript/crew-route.mjs';
-import {makeStoryMovie} from './movie.mjs';
+import {makeStoryMovie,movieReply} from './movie.mjs';
 import {serveCut} from './cut-route.mjs';
 import {servePaths} from './paths-route.mjs';
 import {serveRouteFilm} from './route-film-route.mjs';
@@ -139,9 +139,12 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       const saved=current();
       if(op==='playable'){
         if(!canMakeMovie)throw new StudioError('Enable local rendering and browser build storage on this host.',409);
-        const revision=store.storyMovies.find(p,id,review)??await makeStoryMovie({take:saved,filmPrinter,
-          webBuilds:tools.webBuilds,check:current,save:build=>store.storyMovies.save(p,id,review,build)});
-        return redirect(response,root+'/revisions/'+revision+'/play');
+        return movieReply(tools,async()=>{
+          const revision=store.storyMovies.find(p,id,review)??await makeStoryMovie({take:saved,filmPrinter,
+            webBuilds:tools.webBuilds,check:current,save:build=>store.storyMovies.save(p,id,review,build)});
+          current();
+          return root+'/revisions/'+revision+'/play';
+        });
       }
       if(editorExports.includes(op)){
         if(!hasSetGeometry(saved.location))throw new StudioError('Stage the scene with a wall, floor or furnishing and approve that take first.',409);

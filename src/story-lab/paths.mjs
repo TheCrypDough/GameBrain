@@ -52,9 +52,10 @@ export function createStoryPaths(db,write,lab,insertRevision){
     return {first,choices,builds,continuations};
   }
 
-  function plan(p,id,{review,left,right}){
+  function resolve(p,id,{review,left,right}){
     const first=lab.approved(p,id,review);
     const paths={opening:digest(proof(first)),left:null,right:null};
+    const takes=[first];
     const scenes=[publicTake(first)],next={left:null,right:null};
     const added=new Map();
     for(const [side,value] of Object.entries({left,right})){
@@ -66,12 +67,35 @@ export function createStoryPaths(db,write,lab,insertRevision){
       paths[side]=digest(value);
       if(!added.has(value)){
         added.set(value,scenes.length);
+        takes.push(take);
         scenes.push(publicTake(take));
       }
       next[side]=added.get(value);
     }
     const key=digest(paths);
-    return {paths:{...paths,key},data:{scenes,next},prior:lookup.get(p,key)?.id};
+    const movieKey=digest(['linked-movie',key]);
+    return {takes,draft:{paths:{...paths,key},data:{scenes,next},prior:lookup.get(p,key)?.id,
+      movieKey,movie:lookup.get(p,movieKey)?.id}};
+  }
+  const plan=(p,id,fields)=>resolve(p,id,fields).draft;
+  function movieSources(p,id,fields){
+    const {takes,draft}=resolve(p,id,fields);
+    if(takes.length<2)throw new StudioError('Choose a following scene before rendering a linked movie.');
+    return {takes,next:draft.data.next};
+  }
+  function saveMovie(p,id,fields,build){
+    return write(()=>{
+      const {paths,data,movieKey,movie}=plan(p,id,fields);
+      if(movie)throw new StudioError('Open the playable movie already made from these scenes.',409);
+      if(data.scenes.length<2||build.playableFilm?.scenes!==3+2*(data.scenes.length-1))
+        throw new StudioError('Check every clip in the linked movie.',409);
+      const name='Playable movie · '+data.scenes[0].title.slice(0,44).toWellFormed();
+      let label=name,index=1;
+      while(labelTaken.get(p,label))label=name+' ('+(++index)+')';
+      const notes='Story lab · Play both decisions. Try Skip, unlimited time and the route when you wait.';
+      return insertRevision(p,{label,notes,destination:'browser'},null,null,
+        {...build,playableFilm:{...build.playableFilm,sourceRenders:[]},storyPaths:{...paths,key:movieKey}});
+    });
   }
 
   function save(p,id,fields,build){
@@ -101,5 +125,5 @@ export function createStoryPaths(db,write,lab,insertRevision){
     return lab.save(p,{id,parent:last.id,scene:{...last.scene,opening},fact},undefined,
       ()=>readTransition(lab,p,link));
   }
-  return {options,plan,save,transition,tryOpening};
+  return {options,plan,save,movieSources,saveMovie,transition,tryOpening};
 }

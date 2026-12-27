@@ -25,6 +25,18 @@ export function filmPlan(scene,location){
   return {version:1,style,branch,reveal,handoff,reaction,payoff,frames,fps,shots,canPlace,
     ...(location&&{set:location.set})};
 }
+// Preserve each local camera and cue clock. The combined frame numbers
+// describe the same cuts for both a linear render and a branching one.
+export function sequencePlan(segments){
+  const shots=[];
+  let frames=0;
+  for(const segment of segments){
+    shots.push(...segment.shots.map(s=>({...s,start:frames+s.start,end:frames+s.end})));
+    frames+=segment.frames;
+  }
+  const branch=segments.map(s=>s.branch).join('-');
+  return {version:1,branch,fps:24,frames,segments,shots};
+}
 export const filmStamp=plan=>createHash('sha256').update(JSON.stringify(plan)).digest('hex');
 
 // Only retain the fixed report written by the local renderer. Verify the

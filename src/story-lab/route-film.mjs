@@ -1,5 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
-import {filmPlan,verifiedFilm,millis} from './film.mjs';
+import {filmPlan,sequencePlan,verifiedFilm,millis} from './film.mjs';
 
 export const routeFilmSchema=`
   CREATE TABLE IF NOT EXISTS beat_route_film (
@@ -67,20 +67,18 @@ function selected(lab,p,id,subject,history=false){
 // Keep the per-scene clocks intact for cameras, cues and actions. Convert
 // the cumulative frame numbers to milliseconds only at an editor boundary.
 function assemble({current,parts}){
-  const segments=[],shots=[],actions=[],sources=[];
+  const segments=[],actions=[],sources=[];
   let frames=0;
   for(const {take,arm} of parts){
     const segment=filmPlan({...take.scene,film:arm},take.location);
-    shots.push(...segment.shots.map(s=>({...s,start:frames+s.start,end:frames+s.end})));
     segments.push(segment);
     actions.push(take.scene[arm]);
     sources.push({id:take.id,title:take.scene.title,version:take.version,frame:frames,action:take.scene[arm]});
     frames+=segment.frames;
   }
-  const branch=segments.map(s=>s.branch).join('-');
   const title=parts[0].take.scene.title+' · '+parts.map(row=>row.arm==='left'?'A':'B').join(' → ');
-  const plan={version:1,branch,fps:24,frames,segments,shots};
-  return {current,plan,title,actions,sources,canPlace:shots.every(s=>millis(s.end)-millis(s.start)>=100)};
+  const plan=sequencePlan(segments);
+  return {current,plan,title,actions,sources,canPlace:plan.shots.every(s=>millis(s.end)-millis(s.start)>=100)};
 }
 
 // A recording keeps its filmed cuts even after the author makes a new
