@@ -41,27 +41,42 @@ function reference(db,p,{take,cut}){
     .get(p,take,cut.board,cut.version,cut.review,cut.frame);
 }
 
+// A quarter second earlier, or later at the start. For short films
+// use the farther endpoint. The three shots each have at least one frame.
+export function comparisonFrame(frame,frames){
+  if(frame>=6)return frame-6;
+  if(frame+6<frames)return frame+6;
+  return 2*frame>=frames-1?0:frames-1;
+}
+
 function view(store,p,{take,cut}){
   const {board,version,review,frame}=cut;
   const opening=store.storyMovies.opening(p,take,review,cut);
   const {scene,version:number}=store.storyLab.approved(p,take,review);
   const selected=store.chapterReels.get(p,board,version).choices[opening.shot-1];
   const media=selected.clip?'Footage · source F'+(selected.from+opening.offset):selected==='card'?'Written card':'Still';
-  const assembly=[
-    'Shot '+opening.shot+' · F'+frame+' · +'+opening.offset+' from the start of this shot.',
-    (frame+1)+' frames at 24 fps before control. Frames count from zero.',
-    media+' · '+(selected.sound?'recorded sound on':'sound off')+' in this shot.',
-    'After Skip the last picture and clue remain. A reminder replaces the spoken line.',
-    'Two choices. The film continues after five seconds unless the viewer turns off the timer.'
+  const {shot,offset,frames}=opening;
+  const other=comparisonFrame(frame,frames);
+  const shared=[
+    'Shot '+shot+' · F'+frame+' · +'+offset+' from the start of this shot.',
+    (frame+1)+(frame?' frames':' frame')+' at 24 fps before control. Frames count from zero.'
   ];
-  const prompt=reviewQuestions(['Private playable cut. You have timing and test conditions only. You have not seen or heard it.',
-    ...assembly],{
-    editor:'Editor, suggest one nearby frame to compare with F'+frame+'. Explain what I should look for before offering control.',
-    'sound-effects-designer':selected.sound?
-      'Sound Effects Designer, propose a listening test at the final picture. What might the cut interrupt?':
-      'Sound Effects Designer, suggest a test of the silence at the choice. Avoid assuming a preceding sound.',
-    'gameplay-designer':'Gameplay Designer, test the choice with and without the timer. How would I tell a deliberate choice from a missed cue?',
-    'narrative-continuity-specialist':'Narrative Continuity Specialist, give me one question to ask a fresh viewer after Skip. Check that they can name the risk without seeing either ending.'
+  const audio=media+' · '+(selected.sound?'recorded sound on':'sound off')+' in this shot.';
+  const quiet=offset===0?'Only the final frame of this opening belongs to this shot.':
+    'The last '+(offset+1)+' pictures run from F'+(frame-offset)+' through F'+frame+'.';
+  const skip='After Skip the last picture and clue remain. A reminder replaces the spoken line.';
+  const timer='Two choices. The film continues after five seconds unless the viewer turns off the timer.';
+  const assembly=[...shared,audio,skip,timer];
+  // The five seconds belong to gameplay. The soundtrack ends at the
+  // handoff. Send each department just the facts needed for its test.
+  const prompt=reviewQuestions(['Private playable cut. You have timing only. You have not seen or heard it. '+
+    'Ask about unknowns. Omit invented story details, examples and test results.',...shared],{
+    editor:'Editor, compare stopping at F'+frame+' with stopping at F'+other+'. Give one sign to look for when I replay these two cuts.',
+    'sound-effects-designer':'Sound Effects Designer, '+audio+' '+quiet+(selected.sound?
+      ' What should I listen for at the end of this recording when I replay the cut?':
+      ' Give one listening test for unintended sound in these quiet frames. Do not assume any earlier sound.'),
+    'gameplay-designer':'Gameplay Designer, '+timer+' How can I tell a deliberate choice from a missed cue? Give me a timed and an untimed test.',
+    'narrative-continuity-specialist':'Narrative Continuity Specialist, '+skip+' Write only a single question to ask a viewer about the risk of each choice. Use no story specifics or examples.'
   });
   // Only an explicit choice to substitute the editable lines in Canvas
   // puts these words into a request. Notes and manuscript stay out.

@@ -26,7 +26,20 @@ import {sceneExample,rubric} from '../src/story-lab/scene.mjs';
 import {createWebBuilds} from '../src/web-build.mjs';
 import {filmOutcomes} from '../src/film-outcomes.mjs';
 import {filmStamp} from '../src/story-lab/film.mjs';
+import {comparisonFrame} from '../src/story-lab/cut-review.mjs';
 import {pathToFileURL} from 'node:url';
+
+test('a cut discussion compares distinct pictures even in a three-frame movie',()=>{
+  assert.equal(comparisonFrame(127,156),121);
+  assert.equal(comparisonFrame(0,156),6);
+  for(let frames=3;frames<18;frames++){
+    for(let frame=0;frame<frames;frame++){
+      const other=comparisonFrame(frame,frames);
+      assert.ok(other>=0&&other<frames&&other!==frame);
+      assert.equal(Math.abs(frame-other),Math.min(6,Math.max(frame,frames-frame-1)));
+    }
+  }
+});
 
 const run=promisify(execFile),chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
 const live=!!chrome&&process.env.GAMEBRAIN_TEST_FFMPEG==='1';
@@ -336,6 +349,11 @@ test('a cut discussion is tied to one held frame, movie and approval and keeps p
   assert.match(view.question,/source F199/i);
   assert.match(view.question,/silent|sound off/i);
   assert.match(view.question,/after Skip/i);
+  assert.match(view.parts.asks.editor,/F127.*F121/);
+  assert.match(view.parts.asks['sound-effects-designer'],/F120 through F127/);
+  assert.match(view.parts.asks['gameplay-designer'],/five seconds/);
+  assert.doesNotMatch(view.parts.shared,/timer|Skip|source F|five seconds/);
+  assert.match(draft(subject.replace(/127$/,'0')).parts.asks.editor,/F0.*F6/);
   assert.ok(view.direction.includes(take.scene.reminder));
   assert.ok(view.direction.includes(take.scene.line));
   for(const word of [take.scene.line,take.scene.reminder,take.scene.leftLater,hidden,take.id,clip,id,version,author,
@@ -423,6 +441,8 @@ test('four specialists answer only their part and their confirmed replies return
   for(const [i,role] of draft.crew.entries()){
     assert.equal(packets[i].missionGoal,draft.parts.asks[role]);
     assert.equal(packets[i].sourcePost.text,draft.parts.shared);
+    if(role==='sound-effects-designer')assert.ok(!JSON.stringify(packets[i]).includes('five seconds'));
+    if(role!=='sound-effects-designer')assert.ok(!JSON.stringify(packets[i]).includes('source F199'));
     assert.doesNotMatch(JSON.stringify(packets[i]),/Private cut approval|secret-camera|Private chapter only|Private scene notes|Dust on the shelves/);
     assert.ok(!JSON.stringify(packets[i]).includes(take.scene.reminder));
   }
