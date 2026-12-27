@@ -1,9 +1,9 @@
 import {readFile} from 'node:fs/promises';
 import {publicScene} from '../scene.mjs';
-import {offlineScene,offlinePaths,sceneSources} from '../portable.mjs';
+import {sceneSources} from '../portable.mjs';
 import {pathsPlayer} from '../paths-page.mjs';
 import {stage} from '../page.mjs';
-import {filmCaptions,filmPlan,sequencePlan} from '../film.mjs';
+import {playableReference} from './reference.mjs';
 
 const installed=async file=>(await readFile(new URL(file,import.meta.url),'utf8')).replaceAll('\r\n','\n');
 const pretty=value=>JSON.stringify(value,null,2)+'\n';
@@ -39,8 +39,7 @@ export async function threeProject(take,linked){
   // self-contained comparison copy, outside the working project's dist.
   return {...documents,
     'README.md':await installed('./three/README.md'),
-    'Play.html':await offlineScene(take.scene,take.location),
-    'Film.vtt':filmCaptions(filmPlan(take.scene)),
+    ...await playableReference(take),
     'project/scene.json':pretty(scene),'project/set.json':pretty(set),
     'project/player.css':await installed('../stage.css'),
     'project/index.html':`<!doctype html>
@@ -59,18 +58,11 @@ export async function threeProject(take,linked){
 `};
 }
 
-function filmFor(takes,next){
-  const [first]=takes;
-  const second=takes[next[first.scene.film]];
-  return filmCaptions(sequencePlan([first,second].filter(Boolean).map(t=>filmPlan(t.scene))));
-}
-
 async function storyProject({takes,next},documents){
   const data={scenes:takes.map(t=>publicScene(t.scene,t.location)),next};
   return {...documents,
     'README.md':await installed('./three/paths.md'),
-    'Play.html':await offlinePaths(data),
-    'Film.vtt':filmFor(takes,next),
+    ...await playableReference(takes[0],{takes,next}),
     'project/story.json':pretty({scenes:takes.map(t=>publicScene(t.scene)),next}),
     'project/sets.json':pretty(takes.map(t=>t.location?.set??null)),
     'project/player.css':await installed('../stage.css')+'\n'+await installed('../paths.css'),

@@ -4863,6 +4863,12 @@ Use **Edit the whole story in a game engine → Download Godot project** when ev
 
 Each room is editable in its own **room0.tscn**, **room1.tscn** or **room2.tscn**. **routes.json** connects them. The Story root sends **outcome** as soon as a choice takes effect and **completed** once when a player finishes. Save progress on **completed**. The [Godot guide](../src/story-lab/engine/linked/README.md) covers one edit and a test for every ending. Review the locations and writing before sharing the ZIP.
 
+#### Open the complete story in Unity
+
+Under **Edit the whole story in a game engine**, download the Unity project after staging and approving each connected set. Try **Play.html** first. Open **project** in the Unity version in the ZIP, let the packages import, then choose **GameBrain → Open Playable Scene**. In **Story.unity**, select one numbered room at a time to inspect its geometry and lighting. **SceneData/routes.json** connects the rooms. A destination of **-1** ends the story.
+
+In Play Mode press **P**, decide, and try **K** in the next room. Check the earlier cost beside the reminder. Press **C** to change the first decision or finish and press **W** to watch your choices. Use **StoryPlayer.Completed** to record a complete play. Follow the [Unity guide](../src/story-lab/engine/unity/README.md) to run the included Edit Mode tests and compare collisions and framing against the browser copy. The desktop build requires a matching editor and player module.
+
 #### Test the cut with the crew
 
 After **Preview story**, pick a destination under **Does the next scene fit?** **Play cut** runs just the last line and the next opening, silently. Move the slider one frame right from the last line to see the next scene at F0. **After Skip** shows its real clue and reminder. Compare both reminders and ask what the player still knows about the choice.

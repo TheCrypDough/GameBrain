@@ -42,6 +42,26 @@ namespace GameBrain.Story.Tests
             Assert.IsTrue(clock.Ended);
         }
 
+        [Test]
+        public void EveryRoomAndReplay()
+        {
+            var map = JsonUtility.FromJson<Destinations>(AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "routes.json").text);
+            map.Check(map.rooms);
+            var cuts = new StoryData[map.rooms];
+            for (int i = 0; i < cuts.Length; i++)
+            {
+                string suffix = i == 0 ? "" : i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                cuts[i] = JsonUtility.FromJson<StoryData>(AssetDatabase.LoadAssetAtPath<TextAsset>(Data + "story" + suffix + ".json").text);
+                foreach (string name in new[] { "layout", "collision" })
+                {
+                    var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(Data + name + suffix + ".glb");
+                    Assert.IsNotNull(prefab, name + suffix);
+                    Assert.IsNotEmpty(prefab.GetComponentsInChildren<MeshFilter>(true));
+                }
+            }
+            Assert.GreaterOrEqual(SessionCases.Exercise(cuts, map), 5);
+        }
+
         [TestCase("left", false)]
         [TestCase("right", false)]
         [TestCase("left", true)]

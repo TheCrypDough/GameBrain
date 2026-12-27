@@ -4,7 +4,7 @@ import {execFile} from 'node:child_process';
 import {readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {promisify} from 'node:util';
-import {stagedProject,checkEditorAccess,checkApprovedContent} from './fixtures/staged-editor.mjs';
+import {stagedProject,checkEditorAccess,checkApprovedContent,linkedProject,checkLinkedAccess,checkLinkedData} from './fixtures/staged-editor.mjs';
 import {trace} from '../src/story-lab/rehearsal.mjs';
 import {editorTarget} from '../src/engine-releases.mjs';
 import {unityDesktopPlan} from '../src/unity-desktop.mjs';
@@ -124,12 +124,49 @@ test('the exported C# clock matches every frame, both actions, the film, Skip an
 });
 
 const unity=process.env.GAMEBRAIN_TEST_SCENE_UNITY;
-test('the installed Unity editor runs the downloaded Edit Mode suite',{skip:!unity},async t=>{
-  const {workspace,root,files}=await project(t);
+for(const linked of [false,true])test('the installed Unity editor runs the downloaded Edit Mode suite for a '+(linked?'story':'scene'),{skip:!unity},async t=>{
+  const {workspace,root,files}=linked?await linkedProject(t,'unity'):await project(t);
   const {testSuite}=JSON.parse(files['project/gamebrain-unity.json']);
   const report=join(root,'result.xml');
   await run(unity,['-batchmode','-nographics','-projectPath',workspace,'-runTests','-testPlatform','EditMode',
     '-testFilter',testSuite,'-testResults',report,'-logFile',join(root,'check.log')],{timeout:420000,windowsHide:true});
   const verdict=evaluateUnityReport(await readFile(report,'utf8'),testSuite);
-  assert.ok(verdict.passed>=5);
+  assert.ok(verdict.passed>=6);
 });
+
+async function exerciseGame({root,workspace},expected){
+  const dir=join(workspace,'Assets','GameBrain');
+  const code=[join(dir,'Runtime','StoryClock.cs'),join(dir,'Runtime','StorySession.cs'),join(dir,'Tests','SessionCases.cs')];
+  const {stdout}=await run(powershell,['-NoProfile','-NonInteractive','-Command',[
+    "$ErrorActionPreference='Stop'",
+    'Add-Type -Path ($env:GB_FILES | ConvertFrom-Json)',
+    '$options=[System.Text.Json.JsonSerializerOptions]::new()',
+    '$options.IncludeFields=$true',
+    '$routes=[System.Text.Json.JsonSerializer]::Deserialize([IO.File]::ReadAllText((Join-Path $env:GB_DATA routes.json)),[GameBrain.Story.Destinations],$options)',
+    '$takes=[GameBrain.Story.StoryData[]]::new($routes.rooms)',
+    "for ($i=0;$i -lt $takes.Length;$i++) { $name=if($i -eq 0){'story.json'}else{'story'+$i+'.json'}; $takes[$i]=[System.Text.Json.JsonSerializer]::Deserialize([IO.File]::ReadAllText((Join-Path $env:GB_DATA $name)),[GameBrain.Story.StoryData],$options) }",
+    '[GameBrain.Story.Tests.SessionCases]::Exercise($takes,$routes)',
+    'foreach($f in (Get-ChildItem -LiteralPath $env:GB_CS -Recurse -Filter *.cs)){ $ast=[Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree]::ParseText([IO.File]::ReadAllText($f.FullName)); foreach($item in $ast.GetDiagnostics()){ if($item.Severity -eq "Error"){ throw $item.ToString() } } }'
+  ].join(';')],{cwd:root,windowsHide:true,timeout:45000,env:{...process.env,
+    GB_FILES:JSON.stringify(code),GB_CS:dir,GB_DATA:join(dir,'SceneData')}});
+  assert.equal(stdout.trim(),String(expected));
+}
+
+test('the Unity project opens only approved connected sets and includes all editable rooms',async t=>{
+  const result=await checkLinkedAccess(t,'unity');
+  checkLinkedData(result,data);
+  const {files,workspace}=result;
+  assert.equal((await unityDesktopPlan(workspace,'linux')).version,editorTarget('unity').version);
+  assert.deepEqual(JSON.parse(files[data+'routes.json']),{format:'gamebrain.unity.paths.v1',rooms:3,left:1,right:2});
+  assert.ok(files[asset+'Editor/StoryProject.cs'].includes('BuildRoom(root, i)'));
+  assert.ok(files[asset+'Tests/StoryChecks.cs'].includes('SessionCases.Exercise'));
+  assert.ok(files[asset+'Runtime/StoryPlayer.cs'].includes('session.Completed'));
+});
+
+for(const [kind,expected] of [['single',5],['complete',9],['shared',9],['partial',7]]){
+  test('the '+kind+' Unity download runs its own C# test of every choice, change and replay',{skip:!powershell},async t=>{
+    const result=kind==='single'?await project(t):await linkedProject(t,'unity',kind);
+    if(kind!=='single')checkLinkedData(result,data);
+    await exerciseGame(result,expected);
+  });
+}
