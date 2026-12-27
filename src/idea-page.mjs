@@ -128,6 +128,7 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
     <details><summary>Your private brief</summary><p class="prose">${e(starter.body)}</p></details>` :
     `<a class="back" href="${base}/canvas?revision=${revisionId}">← ${e(project.title)} · ${e(label)}</a>
     <h1>Edit decisions</h1>${originNote(base,change)}
+    <button type="button" class="quiet" data-player-view="early" aria-haspopup="dialog" hidden>Player view</button>
     <p class="muted">Players can turn on sound or replay each cue. Keep the clue in the text for players who play silently.</p>
     <p class="muted">Save a separate private revision. The original game and its test results stay intact. Continuity checks use the saved text.</p>
     <p><a href="${base}/revisions/${revisionId}/play">Export the saved game to Godot or story JSON</a></p>
@@ -160,13 +161,24 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
         ${starter ? '<p>Save a private browser game. You can keep editing, ask specialists to check your clues or export a Godot project.</p>' : ''}
         <button class="action">Save and play revision</button></section></div>
       <div id="rehearsal"${starter ? ' data-open data-first-play' : ''} hidden>
-        <div class="clue-header"><h2>Try your draft</h2><a href="#ending">Save options</a></div>
+        <div class="clue-header"><h2>Try your draft</h2>
+          <button class="quiet" type="button" data-player-view aria-haspopup="dialog" hidden>Player view</button></div>
         ${starter ? '' : '<p class="muted">Edits restart this preview. Progress stays here.</p>'}
         <iframe title="Playable draft" sandbox="allow-scripts"></iframe>
         ${change?`<a class="story-link" href="${base}/missions/${e(change.mission_id)}#continuity">Return to continuity check</a>`:''}
-        <div class="clue-header"><a data-return href="#decision-1">Edit decision 1</a>${starter ? '<a href="#ending">Change the ending</a>' : '<a href="#clues">Clue review ↑</a>'}</div>
+        <div class="clue-header"><a data-return href="#decision-1">Edit decision 1</a>
+          <a href="#ending">Save options</a>${starter ? '' : '<a href="#clues">Clue review ↑</a>'}</div>
       </div>
-    </form></section><script type="module" src="/story-sound-editor.js"></script>
+    </form>
+    <dialog class="story-focus" aria-label="Player view">
+      <div class="story-focus-bar">
+        <button class="quiet" type="button" data-close>Back to editor</button>
+        <span data-version></span>
+        <button class="quiet" type="button" data-jump hidden></button>
+      </div>
+      <div class="story-screen"></div>
+    </dialog>
+    </section><script type="module" src="/story-sound-editor.js"></script>
     ${crew ? '<script type="module" src="/rehearsal-crew.js"></script>' : ''}`, 'studio');
 }
 

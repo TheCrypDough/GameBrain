@@ -816,6 +816,111 @@ test('a phone can play, rewrite and save both first rehearsals without setup', {
   assert.deepEqual(errors, []);
 });
 
+test('Player view hides editing controls, rehearses the draft from the start and returns to the right field', {
+  skip: !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 70_000
+}, async t => {
+  const { store, screen, origin } = await crewStudio(t, { offline: true });
+  const errors = [], writes = [];
+  screen.on('pageerror', err => errors.push(err.message));
+  screen.setDefaultTimeout(6500);
+  await screen.setViewportSize({ width: 320, height: 740 });
+  await screen.goto(origin + '/studio/idea?starter=tide');
+  await screen.locator('[name=brief]').fill('Private note for the writer. Keep the letter sealed.');
+  const button = name => screen.getByRole('button', { name, exact: true });
+  await button('Save and play Moon Ferry').tap();
+  await screen.waitForURL('**/idea/rehearse?example=tide');
+  const project = new URL(screen.url()).pathname.split('/')[3];
+  const field = name => screen.locator('.story-edit [name=' + name + ']');
+  const preview = screen.frameLocator('#rehearsal iframe');
+  const dialog = screen.getByRole('dialog', { name: 'Player view' });
+  const game = dialog.frameLocator('iframe');
+  const tap = name => game.getByRole('button', { name, exact: true }).tap();
+  const focused = control => control.evaluate(node => node === document.activeElement);
+  const start = async () => {
+    await button('Player view').tap();
+    await dialog.getByRole('button', { name: 'Edit decision 1' }).waitFor();
+    assert.equal(await dialog.locator('iframe').getAttribute('sandbox'), 'allow-scripts');
+    assert.equal(await game.locator('#moves').innerText(), '0');
+    assert.ok(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth));
+    assert.ok(await game.locator('html').evaluate(node => node.scrollWidth <= innerWidth));
+  };
+  const clue = 'The left channel is full of rocks. Which way?';
+  const second = 'The glass shatters and the flame flickers.';
+  const ending = 'All three fireflies find their way home.';
+  screen.on('request', req => { if (req.method() !== 'GET') writes.push(req.method()); });
+  await field('scene0').fill(clue);
+  await field('scene1').fill(second);
+  await field('ending').fill(ending);
+  await field('label').fill('Draft name only');
+  await screen.locator('[data-try="0"]').tap();
+  await screen.locator('#rehearsal iframe').scrollIntoViewIfNeeded();
+  await preview.getByRole('button', { name: 'Steer right' }).tap();
+  await preview.getByText(second).waitFor();
+  await preview.locator('#sound').tap();
+  await start();
+  await screen.setViewportSize({ width: 740, height: 320 });
+  const other = game.locator('#other');
+  await other.waitFor();
+  assert.ok(await other.evaluate(node => node.getBoundingClientRect().bottom <= innerHeight));
+  assert.ok(await game.locator('#reset').evaluate(node => node.getBoundingClientRect().bottom <= innerHeight));
+  await screen.setViewportSize({ width: 1024, height: 760 });
+  await dialog.getByRole('button', { name: 'Back to editor' }).click();
+  assert.equal(await preview.locator('#scene').innerText(), second);
+  assert.equal(await preview.locator('#moves').innerText(), '1');
+  await screen.setViewportSize({ width: 320, height: 740 });
+  await start();
+  assert.equal(await preview.locator('#sound').getAttribute('aria-pressed'), 'false');
+  assert.equal(await game.locator('#scene').innerText(), clue);
+  assert.doesNotMatch(await game.locator('body').innerText(), /Private note|Move that advances|Draft name only|The glass shatters/);
+  assert.ok(await dialog.evaluate(node => node.matches(':modal')));
+  await tap('Steer left');
+  await tap('Steer left');
+  assert.equal(await game.locator('#turn').textContent(), 'Game over');
+  await tap('↻ Restart');
+  await tap('Steer right');
+  await game.getByText(second, { exact: true }).waitFor();
+  await dialog.getByRole('button', { name: 'Edit decision 2' }).tap();
+  assert.ok(await focused(field('scene1')));
+  assert.equal(await field('scene0').inputValue(), clue);
+  assert.equal(await field('label').inputValue(), 'Draft name only');
+  assert.equal(await screen.locator('.story-focus iframe').count(), 0);
+
+  await screen.setViewportSize({ width: 1280, height: 800 });
+  await start();
+  const key = await game.getByRole('button', { name: 'Steer right' }).getAttribute('aria-keyshortcuts');
+  await screen.keyboard.press(key.toLowerCase());
+  await game.getByText(second, { exact: true }).waitFor();
+  await screen.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.ok(await focused(button('Player view')));
+  assert.equal(await preview.locator('#scene').innerText(), second);
+
+  await start();
+  await tap('Steer right');
+  await tap('Shield the flame');
+  await tap('Follow the two rings');
+  assert.equal(await game.locator('#scene').textContent(), ending);
+  await dialog.getByRole('button', { name: 'Edit ending' }).click();
+  assert.ok(await focused(field('ending')));
+  await field('scene0').fill('');
+  await button('Player view').click();
+  await screen.locator('[name=scene0]:focus').waitFor();
+  assert.equal(await screen.locator('#draft-problem').innerText(), 'Finish this line before playing.');
+  assert.ok(!await dialog.isVisible());
+  await field('scene0').fill(clue);
+  await field('mistake0').fill(' STEER RIGHT ');
+  await button('Player view').click();
+  await screen.locator('[name=mistake0]:focus').waitFor();
+  assert.equal(await screen.locator('#draft-problem').innerText(), 'Give the player two different moves.');
+  assert.ok(!await dialog.isVisible());
+  await field('mistake0').fill('Steer left');
+  await start();
+  await dialog.getByRole('button', { name: 'Back to editor' }).click();
+  assert.deepEqual(writes, []);
+  assert.equal(store.missions.list(project).length, 0);
+  assert.deepEqual(errors, []);
+});
+
 test('Moon Ferry opens its own editable three crossings on a phone without a model', {
   skip: !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 55_000
 }, async t => {
@@ -1485,7 +1590,18 @@ test('a saved crew trial replays the exact version and hands the answer to a fre
       if (game) await current.fill('New unsaved draft.');
       else await current.selectOption('7');
       await screen.locator('[data-replay-kept]').tap();
-      if (game) await screen.frameLocator('#rehearsal iframe').getByText(selected, { exact: true }).waitFor();
+      if (game) {
+        await screen.frameLocator('#rehearsal iframe').getByText(selected, { exact: true }).waitFor();
+        await screen.getByRole('button', { name: 'Player view' }).tap();
+        const modal = screen.getByRole('dialog', { name: 'Player view' });
+        await modal.getByText('Saved revision', { exact: true }).waitFor();
+        assert.ok(!await modal.locator('[data-jump]').isVisible());
+        const player = modal.frameLocator('iframe');
+        await player.locator('#scene:not(:empty)').waitFor();
+        const gameText = await player.locator('body').textContent();
+        assert.ok(!gameText.includes('New unsaved draft.'));
+        await modal.getByRole('button', { name: 'Back to editor' }).tap();
+      }
       else assert.match(await screen.locator('[data-clock]').textContent(), /\/ 9 s/u);
       assert.equal(await current.inputValue(), game ? 'New unsaved draft.' : '7');
       const returnLink = screen.getByRole('link', { name: 'Reply to the lead' });

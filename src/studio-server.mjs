@@ -420,6 +420,7 @@ const studioModules = new Map([
   ['/cue-moves.js', await readFile(new URL('./cue-moves.js', import.meta.url), 'utf8')],
   ['/story-audio.js', await readFile(new URL('./story-audio.js', import.meta.url), 'utf8')],
   ['/story-fields.js', storyFieldModule],
+  ['/story-player-view.js', await readFile(new URL('./story-player-view.js', import.meta.url), 'utf8')],
   ['/story-sound-editor.js', await readFile(new URL('./story-sound-editor.js', import.meta.url), 'utf8')],
   ['/voice-input.js', voiceInput], ['/voice-recorder.js', voiceRecorder],
   ['/voice-wave.js', await readFile(new URL('./voice-wave.js', import.meta.url), 'utf8')],

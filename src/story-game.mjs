@@ -113,6 +113,8 @@ const rehearsalScript = `
 const channel = new MessageChannel();
 parent.postMessage('story-rehearsal', '*', [channel.port2]);
 channel.port1.onmessage = ({data}) => {
+  if (data === 'mute') return;
+  if (data.playerView) document.documentElement.classList.add('whole-game');
   const game = data.game;
   ${player}
   function jump({game: draft, start}) {
@@ -125,11 +127,49 @@ channel.port1.onmessage = ({data}) => {
     show('');
   }
   jump(data);
-  channel.port1.onmessage = event => jump(event.data);
+  if (data.playerView) {
+    const report = () => channel.port1.postMessage(index);
+    new MutationObserver(report).observe(get('turn'), { childList: true });
+    report();
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        channel.port1.postMessage('close');
+      }
+    });
+  }
+  channel.port1.onmessage = event => {
+    if (event.data !== 'mute') return jump(event.data);
+    if (get('sound').getAttribute('aria-pressed') === 'true') get('sound').click();
+  };
 };`;
 const hash = content => "'sha256-" + createHash('sha256').update(content).digest('base64') + "'";
 const rehearsalStyle = withSound.match(/<style>([\s\S]+?)<\/style>/u)[1] +
-  '\nheader{min-height:155px}h1{padding:20px 20px 90px}article{padding:4px 18px 12px}';
+  `
+html:not(.whole-game) header { min-height: 155px }
+html:not(.whole-game) h1 { padding: 20px 20px 90px }
+html:not(.whole-game) article { padding: 4px 18px 12px }
+@media(max-width:760px) {
+  .whole-game header { min-height: clamp(145px,25svh,280px) }
+  .whole-game h1 { padding: 22px 20px 84px }
+}
+@media(min-width:520px) and (max-height:480px) {
+  .whole-game main { display: grid; grid-template-columns: minmax(0,34%) minmax(0,1fr) }
+  .whole-game header { min-height: 100svh; border-radius: 0 }
+  .whole-game canvas { mask-image: linear-gradient(90deg,#000 85%,transparent) }
+  .whole-game h1 { font-size: clamp(1.6rem,4vw,2.5rem); padding: 16px 12px 60px }
+  .whole-game article { padding: 8px 14px; display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: 10px }
+  .whole-game article > :not(footer,#audio-controls) { grid-column: 1/-1 }
+  .whole-game #goal { margin: 6px 0; font-size: .9rem }
+  .whole-game #scene { margin: 8px 0; font-size: 1.2rem }
+  .whole-game #choices { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 10px 0 }
+  .whole-game #choices button { min-height: 44px; padding: 8px 10px }
+  .whole-game #choices button::before { margin-right: 8px }
+  .whole-game #audio-controls { margin: 0; gap: 6px }
+  .whole-game #audio-controls button { padding: 6px 8px }
+  .whole-game footer { padding: 0; border: none }
+  .whole-game #reset { min-height: 44px }
+}`;
 export const storyRehearsal = {
   html: withSound.slice(0, withSound.indexOf('<script id="game"')).replace(/<style>[\s\S]+?<\/style>/u,
     () => '<style>' + rehearsalStyle + '</style>') + '<script>' + rehearsalScript + '</script></body></html>',
