@@ -4,12 +4,12 @@ import {filmCaptions} from '../story-lab/film.mjs';
 import {readChoices,clipFields} from './reel-clip.mjs';
 
 const token='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues|take))?$`);
+export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues|take|camera))?$`);
 
 export async function serveReel([,p,id,op],tools){
   const {store,request,response,query,formData,page,redirect,render,filmPrinter,libraryFiles,check}=tools;
   const root='/studio/projects/'+p,boardPath=root+'/content/storyboards/'+id,base=boardPath+'/1/reel';
-  const {chapterReels:reels,chapterFilms:films,storyboards,motion}=store;
+  const {chapterReels:reels,chapterFilms:films,storyboards,motion,reelCamera:camera}=store;
   const board=storyboards.get(p,id,1);
   const source=films.origin(p,id,1);
   if(!source)throw new StudioError('Choose a three-shot chapter storyboard.',404);
@@ -24,8 +24,10 @@ export async function serveReel([,p,id,op],tools){
     const latest=storyboards.get(p,id).version;
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'");
-    const videos=store.library.videoSources(p).map(({version_id:id,asset_id:assetId,title,label})=>({id,assetId,title,label}));
-    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,intake:!!filmPrinter?.take,images:motion.images(p),videos}));
+    const clips=camera.clips(p);
+    const scenes=available&&filmPrinter.print?camera.choices(p,source):[];
+    const videos=store.library.videoSources(p).map(({version_id:id,asset_id:assetId,title,label})=>({id,assetId,title,label,camera:clips.has(id)}));
+    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,scenes,intake:!!filmPrinter?.take,images:motion.images(p),videos}));
   }
   if(get&&op==='progress'){
     response.setHeader('Content-Type','application/json');
@@ -36,12 +38,38 @@ export async function serveReel([,p,id,op],tools){
     return response.writeHead(200,{'Content-Type':'text/vtt; charset=utf-8',
       'Content-Disposition':'attachment; filename="picture-cues.vtt"'}).end(filmCaptions({shots}));
   }
-  if(request.method!=='POST'||!['render','place','take'].includes(op))throw new StudioError('Method not allowed.',405);
+  if(request.method!=='POST'||!['render','place','take','camera'].includes(op))throw new StudioError('Method not allowed.',405);
   const current=()=>{
     check();
     if(response.destroyed)throw new StudioError('The screening disconnected. Reopen the board.',409);
     if(films.origin(p,id,1)?.changed!==false)throw new StudioError('Check the original chapter approval.',409);
   };
+  if(op==='camera'){
+    const fields=await formData(request,256,['take','review','shot','from']);
+    current();
+    if(!available||!filmPrinter.print)throw new StudioError('Enable local film rendering on this host.',409);
+    const job=camera.plan(p,id,fields);
+    const confirm=()=>{
+      current();
+      if(job.stamp!==camera.plan(p,id,fields).stamp)throw new StudioError('Reopen this game scene.',409);
+    };
+    let row=camera.find(p,job);
+    if(row){
+      row.reused=true;
+    }else{
+      [row]=await filmPrinter.print({key,source:'camera',plan:job.plan,range:job.range,check:confirm,
+        save:(file,report)=>libraryFiles.retainGeneratedFiles([file],([copy])=>{
+          confirm();
+          return [camera.save(p,id,fields,copy,report)];
+        })});
+    }
+    const {assetId,versionId:version,title,label,reused}=row;
+    if(reused)await libraryFiles.verify({id:version,size:row.size,sha256:row.sha256});
+    confirm();
+    response.setHeader('Content-Type','application/json');
+    return response.end(JSON.stringify({assetId,id:version,title,label,reused,kind:'video',camera:true,
+      frames:job.range.total,audio:false}));
+  }
   if(op==='take'){
     current();
     if(!available||!filmPrinter.take)throw new StudioError('Enable local film rendering on this host.',409);

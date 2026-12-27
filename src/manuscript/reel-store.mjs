@@ -47,7 +47,13 @@ export function createChapterReels(db,write,boards,films,library,images){
     const shots=board.shots.map((s,i)=>{
       const {start,end}=clock[i];
       if(choices[i]==='card')return {start,end,title:s.title,picture:s.picture};
-      if(choices[i]&&typeof choices[i]==='object')return {start,end,clip:clipPlan(choices[i],p,library)};
+      if(choices[i]&&typeof choices[i]==='object'){
+        const clip=clipPlan(choices[i],p,library);
+        const camera=db.prepare('SELECT frames FROM chapter_camera WHERE version_id=?').get(clip.id);
+        if(camera&&(clip.sound||clip.from+end-start>camera.frames))
+          throw new StudioError('This game camera shot is silent. Keep the cut within its filmed range.');
+        return {start,end,clip};
+      }
       const still=pinned.find(image=>image.id===choices[i]);
       if(!still)changed();
       return {start,end,image:{id:still.id,sha256:still.sha256}};

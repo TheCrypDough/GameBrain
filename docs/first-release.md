@@ -4723,6 +4723,13 @@ Schema 162 stores the reference and three frame counts separately. The board nev
 
 On the first version of a chapter storyboard, open **Shot timing** and choose **Make a rehearsal MP4**. Start with written cards while you plan a shoot. As you bring in footage, replace one shot at a time and keep the timing you already chose.
 
+**Film a game scene** connects the storyboard to Story lab. Start with a staged take from the exact same approved passage. Choose the signal room, the Tide Room or a saved 3D layout in Story lab. Review the latest take and approve it only when ready. Open the rehearsal on the original board. Select the take, the shot you want to replace and the first game frame. Jump to **Opening**, **Clue**, **Choice** or **Later**, or enter a frame number. Check the range before choosing **Film this shot**.
+
+- The camera follows the approved film route. A shot that starts on the choice can give away the outcome. For a playable opening, try ending just before control. In *A Borrowed Hour*, a 36-frame shot starting at F192 ends at F227, one frame before control.
+- Local Chromium and FFmpeg save a private 1280 × 720, 24 fps clip with a silent track, without text, controls or score. The source starts at the game frame you picked. The resulting clip starts at frame zero. No game project files or model calls are required.
+- The other two shots keep their trims and sound choices. Save the rehearsal to remember all three choices. **Stop filming** leaves your draft alone. A shot already saved before the stop may still be in the Library. Repeating the same approved camera range reuses the verified pin.
+- An approval change stops new captures from that take. A clip you already filmed remains a separate private Library version. Check its source before reusing it. Filming neither approves a take nor changes the chapter or a reviewed cut.
+
 **Add from this device** works on a signed-in Studio page with local film rendering enabled. Choose a shot, optionally give the take a short name, pick a file you can edit and select **Add to shot**. Studio keeps your other choices. The copy is pinned in this project’s private Library and appears in all three menus. Choosing the same prepared file again reuses that pin.
 
 - Choose an MP4, MOV or WebM up to three minutes, or a PNG or JPEG. Each upload can be up to 128 MiB. The host must be able to decode the file. Keep this page open while the host prepares your copy.
@@ -4737,7 +4744,7 @@ On the first version of a chapter storyboard, open **Shot timing** and choose **
 
 If you already edited the board or any shot lasts less than 0.1 s, open **Edit recording** to work on the film as one clip. A changed chapter approval prevents new renders and placement from the old board. Saved versions remain available. Keep the database and managed Library together when [backing up](../test/studio-recovery.test.mjs).
 
-Schema 163 adds the picture choices, render receipt and optional board placement. Use a Studio version with footage support on the recovery host before reopening video choices. The [rehearsal checks](../test/chapter-reel.test.mjs) cover upgrades, retries, stale approvals and a stopped, relocated restore. Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1` to run the browser, decoding and restore checks.
+Schema 163 adds the picture choices, render receipt and optional board placement. Schema 164 records the game camera approval, frame range and verified render against a Library version. Restore with a Studio version that understands the saved schema. The [rehearsal checks](../test/chapter-reel.test.mjs) cover upgrades, retries, stale approvals and a stopped, relocated restore. Set `GAMEBRAIN_TEST_CHROMIUM` and `GAMEBRAIN_TEST_FFMPEG=1` to run the browser, decoding and restore checks.
 
 ### Ask the film crew
 

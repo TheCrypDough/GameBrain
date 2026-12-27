@@ -75,7 +75,7 @@ export function setup(plan){
   }
   ctx.textAlign='center';
   ctx.textBaseline='middle';
-  const text=plan.shots.map(shot=>fit(ctx,shot,cards));
+  const text=plan.clean?[]:plan.shots.map(shot=>fit(ctx,shot,cards));
   return frame=>{
     const index=plan.shots.findIndex(s=>frame<s.end);
     const shot=plan.shots[index];
@@ -83,6 +83,7 @@ export function setup(plan){
     else{
       stage.draw({frame,scene:plan,view:shot.stage,branch:frame>=plan.handoff?plan.branch:null,reduced:false});
       ctx.drawImage(picture,0,0,w,h);
+      if(plan.clean)return print;
     }
     vignette(ctx);
     const {body,detail,first,second,main,clue,total}=text[index];
