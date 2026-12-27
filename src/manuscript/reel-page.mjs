@@ -35,7 +35,7 @@ function listenPanel({base,board,source,selected,history,timing,canCopy},e){
     <small>Switch at the same frame. Replay starts up to half a second before each change. Closing returns to your original edit.</small>
     ${canCopy&&!source.changed?`<details class="ms-listening-copy">
       <summary>Take both mixes offline</summary>
-      <form method="post" action="${base}/listen" data-listening-copy>
+      <form method="post" action="${base}/listen" target="_blank" rel="noopener" data-listening-copy>
         <input type="hidden" name="a" value="${selected.versionId}">
         <input type="hidden" name="b" value="">
         <p data-copy-hint></p>

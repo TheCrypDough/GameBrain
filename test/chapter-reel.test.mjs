@@ -499,11 +499,27 @@ test('take just the selected mixes offline, replay the change on a phone and sen
   page.on('pageerror',err=>issues.push(err.message));
   await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
   await page.goto(origin+reel+'#film');
+  const level=page.locator('[name=level3]'),original=page.locator('[data-film-output] video');
+  await level.fill('42');
+  await original.evaluate(v=>{v.currentTime=9.25/24});
+  await page.waitForFunction(()=>!document.querySelector('[data-film-output] video').seeking);
   await page.locator('[data-compare-sound]').tap();
   const select=page.locator('[data-compare-with]');
   assert.ok((await select.inputValue()).includes(soft.versionId));
   await select.selectOption({label:'Rehearsal 1'});
   await page.getByText('Take both mixes offline').tap();
+  // A concurrent unpin must not replace the document containing the draft.
+  store.library.unpin(p,fx.versionId);
+  const failure=page.context().waitForEvent('response',res=>res.url()===origin+route);
+  const newPage=page.context().waitForEvent('page');
+  await page.locator('[data-save-copy]').tap();
+  assert.equal((await failure).status(),409);
+  await (await newPage).close();
+  assert.equal(page.url(),origin+reel+'#film');
+  assert.equal(await page.locator('[data-reel-listen]').isVisible(),true);
+  assert.equal(await level.inputValue(),'42');
+  assert.equal(await original.evaluate(v=>Math.floor(v.currentTime*24)),9);
+  store.library.pin(p,fx.assetId,fx.versionId);
   const saving=page.waitForEvent('download');
   await page.locator('[data-save-copy]').tap();
   const copy=await saving;
