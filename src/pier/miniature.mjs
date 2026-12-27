@@ -9,8 +9,7 @@ const film={
   type:'video/mp4',disposition:'inline; filename="One place at the pier.mp4"'
 };
 
-export function showMiniature(request,response,captions){
-  if(captions)return response.writeHead(200,{'Content-Type':'text/vtt; charset=utf-8'}).end(`WEBVTT
+export const captions=`WEBVTT
 
 00:00:00.000 --> 00:00:02.000
 [Waves and clockwork. Paper rustles.]
@@ -20,6 +19,9 @@ export function showMiniature(request,response,captions){
 
 00:00:05.000 --> 00:00:06.500
 [Silence]
-`);
+`;
+
+export function showMiniature(request,response,subtitles){
+  if(subtitles)return response.writeHead(200,{'Content-Type':'text/vtt; charset=utf-8'}).end(captions);
   return stream(request,response,film);
 }

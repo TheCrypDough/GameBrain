@@ -20,7 +20,7 @@ import { openHour } from '../src/first-hour.mjs';
 import { backupStudio,restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { checkBlender,tourOptions } from '../ops/tour-tools.mjs';
 
-async function sample(t,{tour=true,media=false}={}){
+async function sample(t,{tour=true,media=false,layoutExporter}={}){
   const dir=await mkdtemp(join(tmpdir(),'gb-tour-'));
   const store=openStudio(join(dir,'studio.sqlite'));
   const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
@@ -28,7 +28,7 @@ async function sample(t,{tour=true,media=false}={}){
   const scratchRoot=join(dir,'work');
   const sheetWorker=createSheetWorker({libraryFiles,scratchRoot,encode:media});
   const accessKey=randomUUID();
-  const server=createStudioServer({store,accessKey,runner:{},libraryFiles,webBuilds,sheetWorker,
+  const server=createStudioServer({store,accessKey,runner:{},libraryFiles,webBuilds,sheetWorker,layoutExporter,
     recordingEditor:createRecordingEditor({libraryFiles,scratchRoot,encode:media}),
     gameplay:media && createGameplayIntake({libraryFiles,scratchRoot}),environmentScratchRoot:scratchRoot,missionDispatch:false,tour}).listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -579,7 +579,53 @@ test('record and stop sit beside the private rescue player and the clip opens fo
     assert.equal(store.catalog().length, 0);
   });
 
-test('the tour accepts only explicit media and layout export options',async()=>{
+test('the set download holds the selected frame during a wait, an error and a retry',
+  {skip:!chrome,timeout:45000},async t=>{
+  const start=Promise.withResolvers(),resume=Promise.withResolvers();
+  let attempts=0;
+  const layoutExporter={pier:async({response,recheck})=>{
+    attempts++;
+    if(attempts===1){
+      start.resolve();
+      await resume.promise;
+      recheck();
+      return response.writeHead(409,{'Content-Type':'application/json'}).end(JSON.stringify({error:'Check Blender.'}));
+    }
+    recheck();
+    response.writeHead(200,{'Content-Type':'application/zip'}).end('download fixture');
+  }};
+  const {origin,accessKey}=await sample(t,{layoutExporter});
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:780},hasTouch:true,isMobile:true});
+  ui.setDefaultTimeout(8000);
+  await ui.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{origin}});
+  await ui.goto(origin+'/studio');
+  await ui.getByRole('button',{name:'Rehearse a playable cut'}).tap();
+  await ui.locator('[data-view=watch]').tap();
+  await ui.locator('[data-cut="2"]').tap();
+  await atFrame(ui,120);
+  const button=ui.getByRole('button',{name:'Get Blender set'});
+  const note=ui.locator('[data-miniature-set] [role=status]');
+  try{
+    await button.tap();
+    await start.promise;
+    assert.ok(await button.isDisabled());
+    assert.match(await note.innerText(),/Building/);
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  }finally{resume.resolve()}
+  await note.filter({hasText:'Check Blender.'}).waitFor();
+  assert.ok(await button.isEnabled());
+  const [download]=await Promise.all([ui.waitForEvent('download'),button.tap()]);
+  assert.equal(download.suggestedFilename(),'One-place-at-the-pier.zip');
+  assert.equal(await download.failure(),null);
+  assert.equal(attempts,2);
+  await atFrame(ui,120);
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+});
+
+test('the tour accepts only explicit media and Blender export options',async()=>{
   const local=join(tmpdir(),'Editor 5.3','blender');
   assert.deepEqual(tourOptions([]),{media:false,blender:undefined});
   assert.deepEqual(tourOptions(['--media']),{media:true,blender:undefined});

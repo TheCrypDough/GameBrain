@@ -147,6 +147,8 @@
 .ms-screening .ms-reel [hidden] { display:none }
 .ms-screening .ms-reel video { margin-bottom:0; border-radius:.35rem }
 .ms-screening .ms-reel [data-toggle-print] { margin-inline-start:auto }
+.ms-screening [data-miniature-set] { margin:0 }
+.ms-screening [data-miniature-set] span:not(:empty) { display:block; color:var(--source); margin-top:.55rem }
 .ms-screening .ms-reel [data-print-screen]:not([hidden]) ~ label { margin-top:.4rem }
 @media (max-width:30rem) {
   .ms-screening .ms-reel .ms-reel-top button { padding:.48rem .6rem; font-size:.86rem }

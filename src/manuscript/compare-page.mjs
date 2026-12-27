@@ -37,6 +37,10 @@ function screen(film,root,e){
     ${timingPlayer(false,movie)}
     <div class="ms-line">
       ${miniature?`<a href="${file}" download="One place at the pier.mp4">Save example film</a>`:''}
+      ${film.editSet?`<form method="post" action="${board}/1/reel/set" data-miniature-set>
+        <button type="submit" class="quiet">${print?'Get example Blender set':'Get Blender set'}</button>
+        <span role="status"></span>
+      </form>`:''}
       <a href="${board}/1#film-timing">Original storyboard</a>
       ${latest>1?`<a href="${board}/${latest}#sequence-actions">Later edits · Board v${latest}</a>`:''}
       <a href="${board}/1/reel${print?'?print='+print.versionId+'#film':''}">${print?'Movie and other passes':'Rehearsal MP4'}</a>

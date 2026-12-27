@@ -31,7 +31,7 @@ if(media){
   }
 }
 const editor=await checkBlender(blender);
-if(editor)console.log('Blender '+editor.version+' · available for layout exports only');
+if(editor)console.log('Blender '+editor.version+' · available for layout and miniature set exports only');
 else if(blender)console.log('Blender could not start. Use the playable page, scene or engine kit without the Blender files.');
 console.log('GameBrain tour · separate projects in .gamebrain-tour · no automatic missions');
 console.log((open?'Opening Studio.':'Open the local address and choose Studio.')+' Enter the key in your browser only. Press Ctrl+C here to stop.');

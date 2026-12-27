@@ -100,8 +100,9 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     if(!get)throw new StudioError('Open the passage to compare it.',405);
     const comparison=comparePassage(store,p,revision,query);
     const {film}=comparison;
-    if(tools.tour&&film&&!film.print&&isPierBoard(film.id,store.chapterFilms.origin(p,film.id,1))){
-      film.miniature=true;
+    if(tools.tour&&film&&isPierBoard(film.id,store.chapterFilms.origin(p,film.id,1))){
+      film.miniature=!film.print;
+      film.editSet=!!tools.layoutExporter?.pier;
     }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; media-src 'self'");

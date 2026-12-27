@@ -1,0 +1,11 @@
+{
+  "sounds": [
+    {"name": "turn", "sound": "page/turn", "seed": 1},
+    {"name": "fold", "sound": "paper/ball", "seed": 0},
+    {"name": "zip", "sound": "zipper/jacket", "seed": 0},
+    {"name": "satchel", "sound": "bag/drop", "seed": 2},
+    {"name": "launch", "sound": "motorboat/run", "seed": 0, "dur": 4},
+    {"name": "shore", "sound": "waves/rocks", "seed": 7, "dur": 5.6},
+    {"name": "gears", "sound": "clock/mechanical", "seed": 2}
+  ]
+}
