@@ -1833,8 +1833,15 @@ test('Phone creator posts a note, reviews an edit mission, approves, then plays 
   const [name, value] = cookie.split('=');
   await page.context().addCookies([{ name, value, url: origin }]);
   await page.goto(origin + '/studio/projects/' + project + '/canvas');
+  await page.locator('.lc-queue [data-state]').filter({ hasText: /^Live$/u }).waitFor();
   await page.locator('#lc-text').fill('Give each crossing a lantern in the last line.');
-  await page.getByText('Post to chat').tap();
+  // Scrolling down from the game and tapping in a single action can
+  // deliver a touch to the old viewport. Exercise one visible button.
+  const postNote = page.getByRole('button', { name: 'Post to chat', exact: true });
+  await postNote.scrollIntoViewIfNeeded();
+  const bounds = await postNote.boundingBox();
+  assert.ok(bounds && bounds.y >= 0 && Math.round(bounds.y + bounds.height) <= page.viewportSize().height);
+  await postNote.tap();
   const opened = page.waitForEvent('popup', { timeout: 6500 });
   await page.locator('[data-result] a').tap({ timeout: 5500 });
   const form = await opened;
