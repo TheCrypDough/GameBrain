@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {discussionFor} from '../story-lab/scene-discussion.mjs';
 import {filmClock,filmMark} from '../director/clock.mjs';
 import {clipPlan,effectPlan,audioChoices} from './reel-clip.mjs';
 
@@ -125,5 +126,6 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
       return version;
     });
   }
-  return {plan,history,get,find,save,place,opening,effects,verified};
+  const discussion=(p,subject,key)=>discussionFor(db,p,subject,1,key);
+  return {plan,history,get,find,save,place,opening,effects,verified,discussion};
 }

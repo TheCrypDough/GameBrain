@@ -155,16 +155,45 @@ export function wireSoundComparison(lab){
   const open=lab.querySelector('[data-compare-sound]');
   const source=lab.querySelector('[data-film-output] video');
   const select=get('[data-compare-with]');
-  const deck=listeningDeck(dialog,()=>dialog.open);
+  const crew=get('[data-mix-crew]');
+  const notes=get('[data-mix-notes]');
+  function anchor(i,at){
+    if(!crew)return;
+    const option=select.selectedOptions[0];
+    const ok=option.hasAttribute('data-pinned')&&Number.isInteger(at);
+    crew.parentElement.hidden=!ok;
+    if(!ok)return crew.removeAttribute('href');
+    crew.href=crew.dataset.base+[option.dataset.version,option.dataset.pair,i?'B':'A',at].join('.');
+  }
+  const deck=listeningDeck(dialog,()=>dialog.open,anchor);
+  if(crew)crew.onclick=()=>{
+    deck.current().pause();
+    const {mix,frame}=deck.position();
+    anchor(mix==='B',frame);
+  };
   const {load,current,seek,release,switchTo,sync}=deck;
   const resetNote=noteReader(dialog,deck,()=>select.selectedOptions[0].dataset.pair,()=>{
     current().focus({preventScroll:true});
     dialog.scrollTop=0;
   });
   const download=get('[data-listening-copy]');
+  if(notes){
+    function playMark(at,play=false){
+      if(notes.hidden||notes.dataset.key!==select.selectedOptions[0].dataset.pair)return;
+      current().pause();
+      switchTo(Number(notes.dataset.side==='B'));
+      seek(at,play);
+      current().focus({preventScroll:true});
+      dialog.scrollTop=0;
+    }
+    get('[data-return-mark]').onclick=()=>playMark(Number(notes.dataset.frame));
+    for(const button of notes.querySelectorAll('[data-try-mix]'))
+      button.onclick=()=>playMark(Number(button.dataset.tryMix),true);
+  }
   function alternative(){
     resetNote();
     const option=select.selectedOptions[0];
+    if(notes)notes.hidden=notes.dataset.key!==option.dataset.pair;
     get('[data-mix="1"] span').textContent=option.textContent;
     if(download){
       download.elements.b.value=option.dataset.version;
@@ -174,6 +203,7 @@ export function wireSoundComparison(lab){
         'Keep the sources and both movies pinned. Use HD if the two files together exceed 96 MiB.';
     }
     load(1,option.value);
+    anchor(0,deck.position().frame);
     const changes=get('[data-differences]');
     changes.replaceChildren();
     for(const {shot,frame:at,a,b} of JSON.parse(option.dataset.changes)){
@@ -215,4 +245,9 @@ export function wireSoundComparison(lab){
   dialog.addEventListener('cancel',event=>{event.preventDefault();dismiss()});
   dialog.addEventListener('close',()=>{if(!dialog.open){resetNote();release()}});
   window.addEventListener('pagehide',dismiss);
+  if(notes){
+    open.click();
+    get('[data-return-mark]').click();
+    get('[data-back]').focus({preventScroll:true});
+  }
 }

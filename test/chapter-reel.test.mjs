@@ -27,6 +27,8 @@ import {createWebBuilds} from '../src/web-build.mjs';
 import {filmOutcomes} from '../src/film-outcomes.mjs';
 import {filmStamp} from '../src/story-lab/film.mjs';
 import {comparisonFrame,listeningCheck,timerCheck,timingCheck} from '../src/story-lab/cut-review.mjs';
+import {mixPath} from '../src/manuscript/mix-review.mjs';
+import {mixExercise} from '../src/manuscript/mix-checks.mjs';
 import {reviewPart} from '../src/review-questions.mjs';
 import {pathToFileURL} from 'node:url';
 import {listeningPair,downloadListeningCopy} from '../src/manuscript/listening-copy.mjs';
@@ -1480,7 +1482,7 @@ test('a cut discussion is tied to one held frame, movie and approval and keeps p
   assert.equal(store.catalog().length,0);
 });
 
-async function askCutCrew({dir,p,store,base,send},{subject,path},model){
+async function askFrameCrew({dir,p,store,base,send},{subject,path},model){
   const {missions}=store;
   const workspace=join(dir,'review');
   await mkdir(workspace);
@@ -1489,7 +1491,7 @@ async function askCutCrew({dir,p,store,base,send},{subject,path},model){
   const local=model?createOllamaBackend({model}):{
     provider:'ollama',model:'fixture',async installedDigest(){return '3'.repeat(64)},
     async complete({format}){return {complete:true,message:{role:'assistant',
-      content:format?.properties.test?'{"test":"isolate"}':format?.properties.trial?'{"trial":"same"}':
+      content:format?.properties.test?JSON.stringify({test:format.properties.test.enum[0]}):format?.properties.trial?'{"trial":"same"}':
         format?.properties.observe?'{"observe":"detail"}':'Watch the door at test '+packets.length+'.'}}}
   };
   const observed={...local,async complete(args){
@@ -1510,9 +1512,163 @@ async function askCutCrew({dir,p,store,base,send},{subject,path},model){
   assert.match(await (await send(exact)).text(),/No replies yet/);
   try{for(let i=0;i<8&&await worker.tick();i++)await runner.stop()}finally{await runner.stop()}
   const {tasks}=missions.details(p,mission);
-  assert.deepEqual(tasks.map(r=>r.run_state),Array(4).fill('completed'),tasks.map(r=>r.last_error).join(' '));
+  assert.deepEqual(tasks.map(r=>r.run_state),Array(draft.crew.length).fill('completed'),tasks.map(r=>r.last_error).join(' '));
   return {tasks,packets,systems,draft,exact,mission};
 }
+
+function mixMark({p,id,reels},a,b,mix='B',frame=127){
+  const {review:{pair}}=listeningPair(reels,p,id,{a,b});
+  const subject=['mix',id,a,b,pair,mix,frame].join('.');
+  return {subject,path:mixPath(subject).split('#')[0]};
+}
+
+test('a private listening discussion belongs to one frame, side, order, print pair and approval',async t=>{
+  const ctx=await host(t),{store,p,q,id,reels,base,send,withdraw}=ctx;
+  const source={id:uuid(),kind:'audio',preview:'audio/wav',filename:'private-foley.wav',sha256:'e'.repeat(64),size:4500};
+  const fx=store.library.save(null,{title:hidden,label:'Take',rights:'Original'},source);
+  store.library.pin(p,fx.assetId,fx.versionId);
+  function print(level){
+    const effect={id:source.id,at:7,level};
+    const job=reels.plan(p,id,['card','card',level?{picture:'card',effect}:'card']);
+    return reels.save(p,id,job,video(),receipt(job));
+  }
+  const a=print(55).versionId,b=print().versionId;
+  const {subject,path}=mixMark(ctx,a,b);
+  const draft=()=>studioWorkReview(store,p,subject);
+  const view=draft();
+  assert.deepEqual(view.crew,['sound-effects-designer','editor','film-director']);
+  assert.match(view.question,/mix B at F127 in shot 3 \(F120 to F155\)/);
+  assert.match(view.question,/Shot 3 · A Cue 1 at F127 · 55% · B Silence/);
+  assert.doesNotMatch(view.question,/Private|Dust|lock|shelves|foley|\.wav/);
+  for(const token of [a,b,p,id,source.id,subject])assert.ok(!view.question.includes(token));
+  for(const role of view.crew){
+    const part=reviewPart(view,view.question,role);
+    assert.equal(part.kind,'mix');
+    assert.equal(part.ask,view.parts.asks[role]);
+    const advice=mixExercise(role,part.mixCheck);
+    assert.equal(advice.read('{"test":"notice","frame":128}'),undefined);
+    assert.equal(advice.read('I heard a voice.'),undefined);
+    assert.equal(reviewPart(view,view.question+' My own words.',role),undefined);
+  }
+  assert.equal(reviewPart(view,view.question,'screenwriter'),undefined);
+  const note=uuid(),write=()=>store.postBrief(p,{id:note,brief:'Private <img> listening note'},undefined,undefined,{studioWork:subject});
+  write();
+  assert.throws(()=>studioWorkReview(store,q,subject),status(409));
+  const exact=base+path+'&discussion=brief.'+note;
+  const html=await(await send(exact)).text();
+  assert.match(html,/Private &lt;img&gt; listening note/);
+  assert.match(html,/data-side="B" data-frame="127"/);
+  const c=print(72).versionId;
+  assert.ok((await(await send(exact)).text()).includes('Private &lt;img&gt; listening note'));
+  for(const mark of [mixMark(ctx,b,a),mixMark(ctx,a,c),mixMark(ctx,a,b,'A'),mixMark(ctx,a,b,'B',126)]){
+    assert.equal((await send(base+mark.path+'&discussion=brief.'+note)).status,404);
+    assert.ok(!(await(await send(base+mark.path)).text()).includes('listening note</p>'));
+  }
+  assert.equal((await send(exact,undefined,false)).status,303);
+  assert.equal((await send(exact+'&print='+a)).status,400);
+  assert.equal((await send(exact+'&discussion=brief.'+uuid())).status,400);
+  for(const other of [subject.replace(b,c),subject.replace('.B.','.X.'),subject.replace(/127$/,'156'),
+    subject.replace(/127$/,'-1'),subject.replace(/127$/,'0127'),subject+'.more']){
+    assert.throws(()=>studioWorkReview(store,p,other),status(409));
+  }
+  store.library.unpin(p,source.id);
+  assert.equal((await send(exact)).status,409);
+  assert.throws(()=>store.postBrief(p,{id:uuid(),brief:'Late note'},undefined,undefined,{studioWork:subject}),status(409));
+  store.library.pin(p,fx.assetId,fx.versionId);
+  assert.equal((await send(exact)).status,200);
+  withdraw();
+  assert.throws(draft,status(409));
+  assert.equal((await send(exact)).status,409);
+  assert.equal(store.catalog().length,0);
+});
+
+test('three specialists give a standalone sound comparison back to its exact frame without disturbing the film draft',
+  {skip:!live,timeout:process.env.GAMEBRAIN_TEST_MIX_OPENBOT?480000:105000},async t=>{
+    const ctx=await host(t,{format:'portrait',lengths:[6,9,13],runner:{localTextConfigured:true,validateTask(){assert.fail('Draft only')}}});
+    const {origin,key,base,p,store,reels,send}=ctx;
+    const id=store.chapterFilms.saveShort(p,{...ctx.value,id:uuid()});
+    const reel=base+'/content/storyboards/'+id+'/1/reel';
+    const fx=await pinNoise(ctx);
+    async function print(level){
+      const movie=await send(reel+'/render',{...cards,...(level&&{cue3:fx.versionId,at3:8,level3:level})});
+      assert.equal(movie.status,303,await movie.text());
+      return reels.history(p,id)[0].versionId;
+    }
+    const b=await print(),other=await print(30),a=await print(72);
+    const {subject,path}=mixMark({...ctx,id},a,b,'B',23);
+    const model=process.env.GAMEBRAIN_TEST_MIX_OPENBOT;
+    const {tasks,packets,systems,draft,exact}=await askFrameCrew(ctx,{subject,path},model);
+    assert.equal(packets.length,3);
+    for(const [i,role] of draft.crew.entries()){
+      const request=packets[i];
+      assert.equal(request.sourcePost.text,draft.parts.shared);
+      assert.equal(request.missionGoal,draft.parts.asks[role]);
+      for(const word of [id,p,fx.versionId,a,b,origin,ctx.dir,'noise.wav',project.title,hidden,ctx.value.picture1])
+        assert.ok(!JSON.stringify(request).includes(word),'Private data in request');
+      assert.match(systems[i],/Keep both pictures fixed/);
+      assert.match(tasks[i].answer,/Studio’s listening tests/);
+      if(model)t.diagnostic(tasks[i].specialist+' · '+tasks[i].answer);
+    }
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:744},isMobile:true,hasTouch:true});
+    const el=s=>page.locator(s),issues=[];
+    page.setDefaultTimeout(12000);
+    page.on('pageerror',err=>issues.push(err.message));
+    await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+    await page.goto(origin+reel+'#film');
+    const level=el('[name=level3]');
+    await level.fill('45');
+    await el('[data-compare-sound]').tap();
+    const choose=async version=>el('[data-compare-with]').selectOption({value:await el('[data-version="'+version+'"]').getAttribute('value')});
+    await choose(b);
+    const review=listeningPair(reels,p,id,{a,b}).review;
+    await el('.listening-note summary').tap();
+    await el('[data-note-file]').setInputFiles({name:'local.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({
+      kind:'gamebrain-listening-note',version:1,pair:review.pair,mix:'B',frame:23,body:'Offline comment stays on my phone.'
+    }))});
+    await el('[data-note-frame]').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-position]').textContent.includes('B · F23'));
+    const crew=el('[data-mix-crew]');
+    assert.equal(await crew.getAttribute('href'),base+'/canvas?studioWork='+subject);
+    const [canvas]=await Promise.all([page.context().waitForEvent('page'),crew.tap()]);
+    await canvas.waitForURL('**/canvas?studioWork=mix.*');
+    await canvas.locator('[data-reference-crew]').tap();
+    assert.equal(await canvas.locator('#lc-text').inputValue(),draft.question);
+    assert.deepEqual(await canvas.locator('[data-member]:checked').evaluateAll(nodes=>nodes.map(n=>n.dataset.member).sort()),[...draft.crew].sort());
+    assert.ok(!(await canvas.locator('body').innerText()).includes('Offline comment'));
+    await canvas.getByRole('dialog').locator('[data-apply]').tap();
+    const back=canvas.getByRole('link',{name:'Mix notes · B · F23'}).first();
+    await back.waitFor();
+    assert.equal(await back.getAttribute('href'),exact+'#film');
+    await canvas.close();
+    assert.equal(await level.inputValue(),'45');
+    assert.equal(await el('[data-note-text]').textContent(),'Offline comment stays on my phone.');
+    assert.equal((await el('[data-position]').textContent()).split(' /')[0],'B · F23');
+    await el('[data-back]').tap();
+    await page.goto(origin+exact+'#film');
+    const notes=el('[data-mix-notes]');
+    await notes.waitFor();
+    await page.waitForFunction(()=>document.querySelector('[data-position]').textContent.includes('B · F23'));
+    assert.equal(await el('[data-compare-with] option:checked').getAttribute('data-version'),b);
+    assert.deepEqual(await el('[data-try-mix]').evaluateAll(nodes=>nodes.map(n=>Number(n.dataset.tryMix))),[11,9,0]);
+    assert.equal(await el('[data-reel-listen]').evaluate(v=>v.scrollWidth<=v.clientWidth),true);
+    await choose(other);
+    assert.ok(await notes.isHidden());
+    await choose(b);
+    assert.ok(await notes.isVisible());
+    await el('[data-mix="0"]').tap();
+    await el('[data-return-mark]').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-position]').textContent.includes('B · F23'));
+    await el('[data-mix-notes] details').nth(1).locator('summary').tap();
+    await el('[data-try-mix="11"]').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-reel-listen] video:not([hidden])').currentTime>=11/24);
+    assert.equal(await el('[data-mix="1"]').getAttribute('aria-pressed'),'true');
+    assert.equal(store.missions.list(p,5).length,1);
+    assert.equal(reels.history(p,id).length,3);
+    assert.deepEqual(issues,[]);
+  });
 
 test('four specialists answer only their part and their confirmed replies return beside the held frame',
   {timeout:480000},async t=>{
@@ -1520,7 +1676,7 @@ test('four specialists answer only their part and their confirmed replies return
   const {p,store,base,send}=ctx;
   const {subject,path,take}=handoff(ctx);
   const model=process.env.GAMEBRAIN_TEST_CUT_OPENBOT;
-  const {tasks,packets,systems,draft,exact,mission}=await askCutCrew(ctx,{subject,path},model);
+  const {tasks,packets,systems,draft,exact,mission}=await askFrameCrew(ctx,{subject,path},model);
   assert.equal(packets.length,4);
   assert.match(systems[0],/two stopping frames/);
   assert.match(systems[1],/stated sound setting/);
@@ -1566,7 +1722,7 @@ test('a creator can test four exact crew replies and save a private observation 
   const reviewId=take.reviews[0].id;
   const subject=['cut',take.id,id,version,reviewId,127].join('.');
   const path='/story-lab/'+take.id+'/cut?board='+id+'&version='+version+'&review='+reviewId+'&frame=127';
-  const {exact,mission}=await askCutCrew(ctx,{subject,path},process.env.GAMEBRAIN_TEST_CUT_OPENBOT);
+  const {exact,mission}=await askFrameCrew(ctx,{subject,path},process.env.GAMEBRAIN_TEST_CUT_OPENBOT);
   const {chromium}=await import('playwright-core');
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
   t.after(()=>browser.close());

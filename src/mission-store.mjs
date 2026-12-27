@@ -244,7 +244,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript, {storyLab, firstReaders}) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript, {storyLab, firstReaders, chapterReels}) {
   const teamChecks = createTeamChecks(db, canvasOption, browserReports);
   const revisionCrew = createRevisionCrew(db, canvas, playableFilms, canvasOption);
   const crewTests = createCrewTests(db, write, canvasOption, revisionCrew);
@@ -4148,7 +4148,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         attachCamera(db, projectId, camera, { mission:id });
         attachReference(db, projectId, referenceSet, { mission:id });
         attachEdit(db, projectId, recordingEdit, { mission:id });
-        attachStudioWork(db,projectId,studioWork,{mission:id,storyLab,firstReaders});
+        attachStudioWork(db,projectId,studioWork,{mission:id,storyLab,firstReaders,chapterReels});
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
@@ -4203,6 +4203,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               source.experimentNoteId && index > 1 ? `Review the ${roles[index - 1].name}’s suggestion from your craft. Pass a risk and a way to isolate it to the ${roles[index + 1].name}.` :
               delegate && !index ? `Give each person a specific planning assignment in order. Team: ${roles.slice(1).map(member => member.name).join(' → ')}.` :
               delegate ? `Use the assignment from the ${roles[0].name}.${index > 1 ? ' Build on the reply from the ' + roles[index - 1].name + '.' : ''} ${roles[index + 1] ? 'Pass a concrete decision to the ' + roles[index + 1].name + '.' : 'Explain how the creator can test the combined advice.'}` :
+              input.canvasQuestion.part?.kind === 'mix' ? 'Choose one way to test the sound comparison. Studio supplies the exact frames and mix order.' :
               input.canvasQuestion.part?.listening ? 'Choose one listening test. Studio supplies the exact timing.' :
               input.canvasQuestion.part?.timer ? 'Choose one timer test. The decision clock starts after the movie pauses.' :
               input.canvasQuestion.part?.timing ? 'Choose one viewing test. Studio supplies the exact stopping frames.' :
