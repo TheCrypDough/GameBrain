@@ -1,5 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {filmPlan,filmStamp} from '../story-lab/film.mjs';
+import {routeFrames} from '../story-lab/route-film.mjs';
 import {streetFrames} from '../street/movie-store.mjs';
 import {motionFrames} from '../motion/store.mjs';
 import {manualMarks,limits,cutProposal} from './plan.mjs';
@@ -57,7 +58,7 @@ export function shotReviews(db,write,{ready,open,insert}){
     const record=db.prepare(`SELECT t.content,f.report,l.stage FROM beat_film f JOIN beat_take t ON t.id=f.take
       LEFT JOIN beat_location l ON l.take=t.id
       WHERE t.project_id=? AND f.version_id=?`).get(p,saved.sources.main.id);
-    if(!record)return motionFrames(db,p,saved.sources.main.id)??streetFrames(db,p,saved.sources.main.id);
+    if(!record)return routeFrames(db,p,saved.sources.main.id)??motionFrames(db,p,saved.sources.main.id)??streetFrames(db,p,saved.sources.main.id);
     const plan=filmPlan(JSON.parse(record.content),record.stage&&{set:JSON.parse(record.stage)});
     if(filmStamp(plan)!==JSON.parse(record.report).stamp)return null;
     return plan.shots.map(s=>s.start);

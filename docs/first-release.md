@@ -4828,6 +4828,16 @@ Schema 165 adds the link between a new scene, an existing review and one action.
 2. Use **Change the first choice** to compare routes without replaying the opening. If an ending makes the next opening impossible, revise the scene and review the new take. Preview any new links before you save.
 3. **Save private browser version** keeps this combination in the project. **Use these paths** recalls a saved combination while the same approvals are current. Changing an approval leaves the saved player intact. To share later, review the browser version and use the usual export or release controls. The downloadable HTML plays offline and includes every selected ending, stage layout and camera mark. Leave out places you need to keep private.
 
+#### Turn a playthrough into an editable film
+
+After **Preview story**, choose one ending under **Make a film of one ending**. The original film is selected at first. You can also finish **Play story** and choose **Use my choices**. Check the actions under the menu. The film follows those decisions at the written pace. Playing or replaying never starts a render.
+
+1. Choose **Render MP4** and keep the tab open. The Studio host needs its local movie renderer and Library. It checks the exact approvals before saving the private film. Choosing the same route again reopens the verified file. **Stop** requests cancellation. Check **Saved route films** in Author review if you interrupted the last step.
+2. Select a shot to pause at its first frame. For the two-scene ferry example, the schoolhouse opens at frame 516, exactly 21.5 seconds into the film. **Download MP4** and **Download captions** give you one ending and its timed WebVTT file. **Edit recording** recognizes the planned cuts at 24 fps.
+3. Choose **Make editable storyboard**. You get four shots for one scene or eight for two. Version 1 keeps the shot descriptions and version 2 places the footage. The original scenes and boards stay independent. Reopening version 2 keeps any later edits. When a shot runs under 0.1 seconds, use the recording editor to preserve its length.
+
+Schema 166 links each route film to the exact approved takes, Library version and optional storyboard. A later edit or new approval leaves the old film in **Saved route films**. Preview the current takes to make another one. Back up the Studio database and Library together.
+
 #### Test the cut with the crew
 
 After **Preview story**, pick a destination under **Does the next scene fit?** **Play cut** runs just the last line and the next opening, silently. Move the slider one frame right from the last line to see the next scene at F0. **After Skip** shows its real clue and reminder. Compare both reminders and ask what the player still knows about the choice.

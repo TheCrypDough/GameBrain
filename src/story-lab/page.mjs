@@ -1,6 +1,7 @@
 import {filmPlan} from './film.mjs';
 import {cutPage} from './cut-page.mjs';
 import {morningPage,pathsPage} from './paths-page.mjs';
+import {routeFilmLinks,routeFilmPage} from './route-film-page.mjs';
 import {transitionPage} from './transition-page.mjs';
 import {momentContent} from './moment-page.mjs';
 import {crewPanel} from '../manuscript/crew-page.mjs';
@@ -265,6 +266,7 @@ function authorize(view,e){
   return `<section class="sl-block" id="review">
     <div class="sl-between"><h2>Author review</h2><span class="sl-tag">${statuses[t.status]}</span></div>
     ${continuePath(view,e)}
+    ${routeFilmLinks(base,t.id,view.routeFilms,e)}
     ${reviewList?`<details><summary>Review history · ${t.reviews.length}</summary>${reviewList}</details>`:''}
     ${current?`<details data-review><summary>${prior?'Record another review':'Review this take'}</summary>
       <form method="post" action="${url}/review">
@@ -395,6 +397,7 @@ function example(view,e){
 export function storyLabContent(view,e){
   if(view.morning)return morningPage(view,e,stage);
   if(view.paths)return pathsPage(view,e,stage);
+  if(view.routeFilm)return routeFilmPage(view,e);
   if(view.transition)return transitionPage(view,e);
   if(view.cut)return cutPage(view,e);
   if(view.moment)return momentContent(view,e,stage,crewPanel(view,e));

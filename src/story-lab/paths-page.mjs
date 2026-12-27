@@ -1,5 +1,6 @@
 import {transitionSubject,transitionPath,armLabel} from './transition.mjs';
 import {afterChoice} from './continuation.mjs';
+import {routeFilmForm,routeFilmLinks} from './route-film-page.mjs';
 
 export function pathsPlayer(data,stage,e){
   return `<section class="sp-screen" data-story-run="${e?e(JSON.stringify(data)):''}" aria-label="Watch or play">
@@ -133,6 +134,7 @@ export function pathsPage({project,base,take,paths},e,stage){
         <a href="#choose-paths">Change paths</a>
       </div>
       <p hidden role="status" data-path-refresh>These scenes changed. <a href="#choose-paths">Preview your new paths</a> before saving.</p>
+      ${routeFilmForm(base,take.id,paths,e)}
       ${tests.length?`<section data-test-paths><h2>Does the next scene fit?</h2>
         <p>Replay just the cut, ask the crew or try another opening.</p>
         <div class="sl-actions">${tests.join('')}</div></section>`:''}
@@ -143,6 +145,6 @@ export function pathsPage({project,base,take,paths},e,stage){
   }
   return `<div class="sl sp" data-story-paths>
     ${nav}${draft?preview():intro}
-    ${choose}${previous()}
+    ${choose}${routeFilmLinks(base,take.id,paths.films,e)}${previous()}
   </div><script type="module" src="/story-lab/paths-client.mjs"></script>`;
 }

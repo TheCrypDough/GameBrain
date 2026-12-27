@@ -1,5 +1,5 @@
 import {StudioError,choice} from '../studio-fields.mjs';
-import {filmPlan,filmStamp,millis} from './film.mjs';
+import {filmPlan,filmStamp,millis,verifiedFilm} from './film.mjs';
 import {forecast,sceneFields,rubric,storyChecks,storyShots} from './scene.mjs';
 import {directLocation,locationFor,saveLocation,stageChoices} from './location.mjs';
 import {sceneDiscussion} from './scene-discussion.mjs';
@@ -220,11 +220,7 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
         return {assetId,versionId};
       }
       const plan=filmPlan(take.scene,take.location);
-      exact(report,['version','status','closed','elapsed','runtime','budget','stamp','frames','fps','branch','bytes']);
-      if(report.version!==1||report.status!=='verified'||report.closed!==true||report.stamp!==filmStamp(plan)||
-        report.frames!==plan.frames||report.fps!==plan.fps||report.branch!==plan.branch||report.bytes!==snapshot.size||
-        !Number.isSafeInteger(report.elapsed)||report.elapsed<1||!Number.isSafeInteger(report.budget)||report.budget<1||
-        !/^Chromium [\d.]{1,28}$/u.test(report.runtime))stale();
+      if(!verifiedFilm(plan,snapshot.size,report))stale();
       const pin=library.saveStoryFilm(p,take.scene.title,take.version,snapshot);
       db.prepare('INSERT INTO beat_film VALUES (?,?,?,?,?,NULL)').run(key,review,pin.versionId,JSON.stringify(report),now());
       return pin;

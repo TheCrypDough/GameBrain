@@ -150,6 +150,14 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
       const market=source==='street',scout=source==='scout',splat=source==='splat',blocks=source==='blocks';
       const walk=source==='walk',camera=source==='camera';
+      const route=source==='story-route';
+      if(route){
+        const segments=plan.segments;
+        if(range||!Array.isArray(segments)||![1,2].includes(segments.length)||
+          segments.some(s=>!s||s.clean||s.segments||s.fps!==24||!Number.isInteger(s.frames)||s.frames<36||s.frames>2160)||
+          segments.reduce((sum,s)=>sum+s.frames,0)!==plan.frames)
+          throw new StudioError('Preview one film route before rendering.');
+      }else if(plan.segments)throw new StudioError('Choose the story route renderer.');
       if(camera?(!plan.clean||!range||(!plan.set&&plan.style!=='door')):plan.clean)
         throw new StudioError('Choose a staged camera range.');
       if(walk)walkStamp(plan);
@@ -160,7 +168,7 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       }
       if(splat)attest(plan);
       if(scout&&!acceptPlan(plan))throw new StudioError('Reopen the saved scout to render this route.');
-      if(!walk&&!blocks&&!market&&!scout&&!splat&&!camera&&source!=='story')throw new StudioError('Choose an installed film renderer.');
+      if(!walk&&!blocks&&!market&&!scout&&!splat&&!camera&&!route&&source!=='story')throw new StudioError('Choose an installed film renderer.');
       if(market){
         const safe=streetFilm({config:{...plan.config,name:'Street'}});
         if(streetStamp(safe)!==streetStamp(plan))throw new StudioError('Check the street camera plan.');
@@ -174,14 +182,14 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
         camera?{scripts:files,score:()=>new Int16Array(plan.frames*48000/plan.fps),stamp:filmStamp,name:'camera.mp4'}:
         {scripts:files,score:()=>filmScore(plan),stamp:filmStamp,name:'story-film.mp4'};
       const {fps,branch}=plan;
-      if(!Number.isInteger(plan.frames)||plan.frames<1||plan.frames>2160||fps!==24)throw new StudioError('Check the film timing.');
+      if(!Number.isInteger(plan.frames)||plan.frames<1||plan.frames>(route?4320:2160)||fps!==24)throw new StudioError('Check the film timing.');
       const {start:first,end,offset,total}=range??{start:0,end:plan.frames,offset:0,total:plan.frames};
       const frames=end-first;
       if(range&&(!camera&&source!=='story'||![first,end,offset,total].every(Number.isSafeInteger)||
         first<0||end>plan.frames||frames<1||offset<0||total>4320||total<offset+frames))
         throw new StudioError('Check the movie frame range.');
       current={key,done:offset,total};
-      const start=performance.now(),budget=60000+frames*(walk||blocks||market||scout||splat||camera||plan.set?850:180);
+      const start=performance.now(),budget=60000+frames*(walk||blocks||market||scout||splat||camera||plan.set||route&&plan.segments.some(s=>s.set)?850:180);
       let work,output,runtime;
       try{
         check();
