@@ -298,6 +298,10 @@ main { padding-bottom: 72px; }
 .stage-monitor input[type=range] { width: 100%; accent-color: var(--accent); padding: 0; margin-block: 6px; }
 .stage-layout .stage-controls { gap: 6px; margin: 12px 0 6px; }
 .stage-controls button { font-size: .9rem; padding-inline: 12px; }
+.stage-screen:has(.stage-slate) { position:relative; }
+.stage-slate { position:absolute; left:.5rem; top:.5rem; padding:.18rem .42rem; font: .76rem/1.3 var(--mono); color:var(--ink); background:#101310e6; border:1px solid #ffffff40; pointer-events:none; }
+.stage-monitor:has(.stage-slate) :is(.stage-strip button,.stage-controls button) { min-height:44px; }
+.stage-note .stage-direction { margin:.45rem 0; font:1.08rem/1.45 Georgia,serif; white-space:pre-wrap; overflow-wrap:anywhere; }
 .stage-note strong, .stage-inspector legend { color: var(--accent); }
 .stage-note { font-size: .96rem; }
 .stage-note details { margin-top: 6px; color: var(--muted); }

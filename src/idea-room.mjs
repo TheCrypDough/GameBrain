@@ -2,7 +2,7 @@ import { creativeGuides } from './creative-guide.mjs';
 import {pitchGuest,guestTask} from './idea-specialist.mjs';
 import {guestForm} from './idea-specialist-page.mjs';
 import { firstDiscussion,ideaProduction,kickoffTitle,sharedPanel } from './production/opening.mjs';
-import { openingTrial } from './production/openings.mjs';
+import { openingTrial,openingCut } from './production/openings.mjs';
 import { readingLink } from './production/discussion.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { studioLead } from './lead-review.mjs';
@@ -153,6 +153,7 @@ function controls(base, idea, mission, action) {
 }
 
 function proposalOptions(base, mission, task, proposal, production, idea) {
+  const film = openingCut(idea,mission,proposal,0);
   const saved = JSON.parse(task.proposal_missions || '{}');
   return `<p class="type">${e(task.specialist)} · Recommendation</p>${confirmedService(task,e)}
     <h3>${e(proposal.options[proposal.recommendation - 1].title)}</h3>
@@ -167,8 +168,9 @@ function proposalOptions(base, mission, task, proposal, production, idea) {
       ${option.tasks.map(item => `<p><strong>${e(item.specialist)}</strong> · ${e(item.instructions)}</p>`).join('')}
       ${option.storyDraft && !mission.stale ? `<div class="row">
         <a data-try-book target="_blank" rel="noopener" href="${base}/manuscript/new#experiment-${index}">Try the book line ↗</a>
+        ${film ? `<a data-try-film target="_blank" rel="noopener" href="${base}/idea/cut/${mission.id}/${index}">Try a film cut ↗</a>` : ''}
         <a data-try-scene target="_blank" rel="noopener" href="${base}/story-lab/moment#experiment-${index}">Rehearse the scene ↗</a>
-      </div><small>Try a line on the page or prepare a private scene brief. Check the words before you invite anyone.</small>` : ''}
+      </div><small>Try a line on the page, time two shots or prepare a private scene brief. Check the words before you invite anyone.</small>` : ''}
       ${!production ? '' : saved[index] ? `<a href="#plan-${e(saved[index])}">Open plan</a>` :
         `<form method="post" action="${base}/missions/${mission.id}/tasks/${task.id}/proposal">
           <input type="hidden" name="fromIdea" value="${e(production)}">

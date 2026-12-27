@@ -101,7 +101,7 @@ function makeRehearsal(report, {takes,preferred,pitch,reason}) {
     get('[data-why] p:last-child').textContent = take.risk;
     const links = get('.paper-links');
     links.replaceChildren();
-    for (const selector of ['a[data-try-book]','a[data-try-scene]']) {
+    for (const selector of ['a[data-try-book]','a[data-try-film]','a[data-try-scene]']) {
       const source = report.querySelectorAll(selector)[index];
       if (source) links.append(source.cloneNode(true));
     }
