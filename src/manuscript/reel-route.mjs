@@ -3,10 +3,10 @@ import {filmClock} from '../director/clock.mjs';
 import {filmCaptions} from '../story-lab/film.mjs';
 import {readChoices,clipFields} from './reel-clip.mjs';
 import {isPierBoard} from '../first-hour.mjs';
-import {showMiniature} from '../pier/miniature.mjs';
+import {showMiniature,miniatureSource} from '../pier/miniature.mjs';
 
 const token='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues|take|camera|view|miniature|sounds|set))?$`);
+export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues|take|camera|view|miniature|sounds|set|example))?$`);
 
 export async function serveReel([,p,id,op],tools){
   const {store,request,response,query,formData,page,redirect,render,filmPrinter,libraryFiles,check}=tools;
@@ -46,7 +46,9 @@ export async function serveReel([,p,id,op],tools){
     const clips=camera.clips(p);
     const scenes=available&&filmPrinter.print?camera.choices(p,source):[];
     const videos=store.library.videoSources(p).map(({version_id:id,asset_id:assetId,title,label})=>({id,assetId,title,label,camera:clips.has(id)}));
-    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,scenes,intake:!!filmPrinter?.take,images:motion.images(p),videos}));
+    const example=tools.tour&&isPierBoard(id,source);
+    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,scenes,example,
+      intake:!!filmPrinter?.take,images:motion.images(p),videos}));
   }
   if(get&&op==='progress'){
     response.setHeader('Content-Type','application/json');
@@ -57,7 +59,7 @@ export async function serveReel([,p,id,op],tools){
     return response.writeHead(200,{'Content-Type':'text/vtt; charset=utf-8',
       'Content-Disposition':'attachment; filename="picture-cues.vtt"'}).end(filmCaptions({shots}));
   }
-  if(request.method!=='POST'||!['render','place','take','camera','view'].includes(op))throw new StudioError('Method not allowed.',405);
+  if(request.method!=='POST'||!['render','place','take','camera','view','example'].includes(op))throw new StudioError('Method not allowed.',405);
   const current=()=>{
     check();
     if(response.destroyed)throw new StudioError('The screening disconnected. Reopen the board.',409);
@@ -97,12 +99,19 @@ export async function serveReel([,p,id,op],tools){
     return response.end(JSON.stringify({assetId,id:version,title,label,reused,kind:'video',camera:true,
       frames:job.range.total,audio:false}));
   }
-  if(op==='take'){
+  if(op==='take'||op==='example'){
+    const example=op==='example';
+    if(example){
+      await formData(request,32,[]);
+      if(!tools.tour||!isPierBoard(id,source))throw new StudioError('Open the original tour storyboard.',404);
+    }
     current();
-    if(!available||!filmPrinter.take)throw new StudioError('Enable local film rendering on this host.',409);
-    const data=await filmPrinter.take({request,key:'take-'+id,check:current,async save(file,name){
+    if(!available||!example&&!filmPrinter.take)throw new StudioError('Enable local film rendering on this host.',409);
+    async function save(file,name){
+      current();
       const [row]=await libraryFiles.retainGeneratedFiles([file],async ([copy])=>{
         current();
+        if(example&&(copy.sha256!==file.digest||copy.size!==file.size))throw new StudioError('Check the bundled example film.',409);
         const saved=store.library.saveChapterMedia(p,name,copy,file);
         if(saved.reused)await libraryFiles.verify({id:saved.versionId,size:copy.size,sha256:copy.sha256});
         return [saved];
@@ -110,7 +119,9 @@ export async function serveReel([,p,id,op],tools){
       const {assetId,versionId:version,title,label,reused}=row;
       return {assetId,id:version,title,label,reused,kind:file.filename==='camera.png'?'image':'video',
         frames:file.frames,audio:file.audio};
-    }});
+    }
+    const data=example?await save(await miniatureSource(),'One place at the pier'):
+      await filmPrinter.take({request,key:'take-'+id,check:current,save});
     current();
     response.setHeader('Content-Type','application/json');
     return response.end(JSON.stringify(data));

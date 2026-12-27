@@ -1,7 +1,7 @@
 // Apply one continuous part of a Library clip to the other two shots.
 // This changes only the current form. The host checks the exact decoded
 // range again when the creator requests a film.
-export function continuousTake(form,controls,refresh){
+export function continuousTake(form,controls,refresh,example){
   const group=form.querySelector('[data-continuous]');
   const message=group.querySelector('small'),fill=group.querySelector('button');
   const shots=controls.map(select=>{
@@ -13,9 +13,62 @@ export function continuousTake(form,controls,refresh){
   const length=shots.reduce((n,shot)=>n+shot.length,0);
   const snapshot=()=>shots.map(({select,from,sound})=>({key:select.value,from:from.value,sound:sound.checked}));
   const fingerprint=()=>JSON.stringify(snapshot());
-  let undo,applying=false;
+  let undo,exampleUndo,applying=false;
+  const capture=()=>snapshot().map((row,i)=>({...row,muted:shots[i].video.muted}));
+  function replace(targets,choices){
+    applying=true;
+    try{
+      for(const [i,shot] of targets.entries()){
+        const row=choices[i];
+        shot.select.value=row.key;
+        shot.from.value=row.from;
+        shot.sound.checked=row.sound;
+        shot.video.muted=row.muted??true;
+        refresh(shot.select);
+      }
+    }finally{applying=false}
+  }
+  const reset=example?.querySelector('[data-undo-example]');
+  const jump=example?.querySelector('[href="#save-rehearsal"]');
+  const apply=example?.querySelector('[type=submit]');
+  const report=example?.querySelector('[role=status]');
+  function clearExample(){
+    exampleUndo=null;
+    apply.hidden=false;
+    jump.hidden=true;
+    reset.hidden=true;
+    report.textContent='';
+  }
+  function useExample(key,reused){
+    const before=capture();
+    let first=0;
+    replace(shots,shots.map((shot,i)=>{
+      const from=String(first);
+      first+=shot.length;
+      return {key,from,sound:i<2,muted:i===2};
+    }));
+    undo=null;
+    exampleUndo={before,after:fingerprint()};
+    apply.hidden=true;
+    jump.hidden=false;
+    reset.hidden=false;
+    report.textContent=(reused?'Reused':'Pinned')+' in Library. Check the shots below or save a private rehearsal. Undo before editing.';
+    present();
+    jump.focus({preventScroll:true});
+  }
+  if(reset)reset.onclick=()=>{
+    if(form.inert||form.querySelector('[type=submit]').disabled)return;
+    present();
+    if(!exampleUndo)return;
+    replace(shots,exampleUndo.before);
+    clearExample();
+    report.textContent='Previous draft restored. The example stays pinned in Library.';
+    present();
+    apply.focus({preventScroll:true});
+  };
   function present(){
     if(applying)return;
+    if(exampleUndo&&exampleUndo.after!==fingerprint())clearExample();
     if(undo&&undo.after!==fingerprint())undo=null;
     const {select,video,from}=source;
     const clip=select.selectedOptions[0]?.dataset.clip;
@@ -56,19 +109,10 @@ export function continuousTake(form,controls,refresh){
     const wasUndo=Boolean(undo),proposal=present();
     if(!proposal||group.hidden||wasUndo!==Boolean(undo))return;
     const changes=undo?.before??proposal;
-    const before=snapshot().slice(1).map((row,i)=>({...row,muted:others[i].video.muted}));
-    applying=true;
-    for(const [i,shot] of others.entries()){
-      const row=changes[i];
-      shot.select.value=row.key;
-      shot.from.value=row.from;
-      shot.sound.checked=row.sound;
-      shot.video.muted=row.muted??true;
-      refresh(shot.select);
-    }
-    applying=false;
+    const before=capture().slice(1);
+    replace(others,changes);
     undo=wasUndo?null:{before,after:fingerprint()};
     present();
   };
-  return present;
+  return {present,useExample};
 }

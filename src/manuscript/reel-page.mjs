@@ -155,6 +155,19 @@ function pictures(view,e){
   if(!available)return '<p>For a rehearsal MP4, enable local FFmpeg, ffprobe and Chromium on your Studio host.</p>';
   return `<section class="ms-assemble">
     <h2>${selected?'Try another cut':'Choose three pictures'}</h2>
+    ${view.example?`<details class="ms-import ms-device" hidden${selected?'':' open'}>
+      <summary>Try the miniature film</summary>
+      <form method="post" action="${base}/example" data-reel-example>
+        <p>Pin the tour movie here and replace all three draft shots. Hear the crown and the boat, then cut to silence at the shoes.</p>
+        <fieldset class="ms-line">
+          <legend class="ms-visually-hidden">Use the tour footage</legend>
+          <button type="submit" class="quiet">Use all three shots</button>
+          <a hidden href="#save-rehearsal">Jump to save</a>
+          <button type="button" class="quiet" data-undo-example hidden>Undo example</button>
+        </fieldset>
+        <p role="status"></p>
+      </form>
+    </details>`:''}
     ${gameCamera(view,e)}
     ${device(view,e)}
     <form method="post" action="${base}/render" data-print-film>
@@ -189,7 +202,7 @@ function pictures(view,e){
       }).join('')}
     </div>
     <p>Save a movie in the private Library. The same shots, frames and sound choices reopen your saved rehearsal.</p>
-    <button class="action" type="submit">Make rehearsal MP4</button>
+    <button id="save-rehearsal" class="action" type="submit">Make rehearsal MP4</button>
     <div data-film-progress hidden><progress aria-label="Frames rendered" value="0" max="${timing.at(-1).end}"></progress>
       <p role="status">Preparing pictures…</p>
     </div>

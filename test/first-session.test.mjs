@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp,rm } from 'node:fs/promises';
+import { mkdtemp,rm,readdir,writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
@@ -20,7 +20,7 @@ import { openHour } from '../src/first-hour.mjs';
 import { backupStudio,restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { checkBlender,tourOptions } from '../ops/tour-tools.mjs';
 
-async function sample(t,{tour=true,media=false,layoutExporter}={}){
+async function sample(t,{tour=true,media=false,layoutExporter,filmPrinter}={}){
   const dir=await mkdtemp(join(tmpdir(),'gb-tour-'));
   const store=openStudio(join(dir,'studio.sqlite'));
   const libraryFiles=createLibraryFiles({storageDirectory:join(dir,'library')});
@@ -28,7 +28,7 @@ async function sample(t,{tour=true,media=false,layoutExporter}={}){
   const scratchRoot=join(dir,'work');
   const sheetWorker=createSheetWorker({libraryFiles,scratchRoot,encode:media});
   const accessKey=randomUUID();
-  const server=createStudioServer({store,accessKey,runner:{},libraryFiles,webBuilds,sheetWorker,layoutExporter,
+  const server=createStudioServer({store,accessKey,runner:{},libraryFiles,webBuilds,sheetWorker,layoutExporter,filmPrinter,
     recordingEditor:createRecordingEditor({libraryFiles,scratchRoot,encode:media}),
     gameplay:media && createGameplayIntake({libraryFiles,scratchRoot}),environmentScratchRoot:scratchRoot,missionDispatch:false,tour}).listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -262,6 +262,133 @@ test('only a signed-in tour with the exact original approval can screen the mini
     assert.deepEqual(store.chapterReels.history(p,board),[]);
     assert.deepEqual(store.library.videoSources(p),[]);
   }
+});
+
+function pierReel(store){
+  const path=openHour(store,'crossing');
+  const p=store.projects()[0].id;
+  const board=new URL(path,'http://localhost').searchParams.get('board');
+  const url='/studio/projects/'+p+'/content/storyboards/'+board+'/1/reel';
+  return {p,board,url};
+}
+
+test('only the tour can pin its original film and only an explicit request makes a private copy',async t=>{
+  for(const [tour,ready] of [[false,true],[true,false],[true,true]]){
+    const {store,enter,send,dir}=await sample(t,{tour,filmPrinter:{ready,chapter:true}});
+    const {p,board,url}=pierReel(store),pin=url+'/example';
+    assert.equal((await send(pin,{})).status,401);
+    await enter();
+    const html=await (await send(url)).text();
+    if(!tour||!ready){
+      assert.doesNotMatch(html,/data-reel-example/);
+      assert.equal((await send(pin,{})).status,tour?409:404);
+      assert.deepEqual(store.library.videoSources(p),[]);
+      continue;
+    }
+    assert.match(html,/Use all three shots/);
+    assert.equal((await send(pin)).status,405);
+    assert.equal((await send(pin,{},'https://elsewhere.invalid')).status,403);
+    assert.equal((await send(pin,{id:'other'})).status,400);
+    assert.equal((await send(pin,{id:board})).status,413);
+    assert.equal((await send(pin.replace(p,randomUUID()),{})).status,404);
+    const other=new URL(openHour(store,'opening'),'http://localhost').searchParams.get('board');
+    assert.equal((await send(pin.replace(board,other),{})).status,404);
+    assert.deepEqual(store.library.videoSources(p),[]);
+    const post=async()=>{
+      const response=await send(pin,{});
+      assert.equal(response.status,200);
+      return response.json();
+    };
+    const first=await post();
+    assert.equal(first.frames,156);
+    assert.equal(first.audio,true);
+    assert.equal(first.kind,'video');
+    assert.equal(first.reused,false);
+    assert.deepEqual(await post(),{...first,reused:true});
+    const [row]=store.library.videoSources(p);
+    assert.equal(row.version_id,first.id);
+    const storage=join(dir,'library');
+    assert.deepEqual(await readdir(storage),[first.id]);
+    const preview='/studio/library/assets/'+first.assetId+'/versions/'+first.id+'/preview';
+    const movie=async path=>Buffer.from(await (await send(path)).arrayBuffer());
+    assert.ok((await movie(preview)).equals(await movie(url+'/miniature')));
+    await writeFile(join(storage,first.id),'broken');
+    assert.equal((await send(pin,{})).status,409);
+    assert.deepEqual(await readdir(storage),[first.id]);
+    const {revision,decision}=store.chapterFilms.origin(p,board,1);
+    store.manuscript.decide(p,{id:randomUUID(),revision,prior:decision,action:'withdraw'});
+    assert.equal((await send(pin,{})).status,404);
+    assert.doesNotMatch(await (await send(url)).text(),/data-reel-example/);
+    assert.deepEqual(store.library.videoSources(p),[row]);
+    assert.deepEqual(store.chapterReels.history(p,board),[]);
+    assert.deepEqual(store.catalog(),[]);
+  }
+});
+
+test('the example draft waits for confirmation, includes the sound cut and restores the previous mobile edit',
+  {skip:!chrome,timeout:45000},async t=>{
+  const {store,origin,accessKey}=await sample(t,{filmPrinter:{ready:true,chapter:true,take:true}});
+  const {p,board,url}=pierReel(store);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:780},hasTouch:true,isMobile:true});
+  ui.setDefaultTimeout(8000);
+  const errors=[];
+  ui.on('pageerror',e=>errors.push(e.message));
+  await ui.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{origin}});
+  await ui.goto(origin+url);
+  const example=ui.locator('[data-reel-example]'),use=example.locator('[type=submit]');
+  const reset=example.locator('[data-undo-example]'),report=example.locator('[role=status]');
+  const panels=ui.locator('[data-picture]');
+  const draft=()=>panels.evaluateAll(items=>items.map(el=>[el.querySelector('select').value,
+    el.querySelector('[type=number]').value,el.querySelector('[type=checkbox]').checked,el.querySelector('video').muted]));
+  const before=await draft();
+  const hold=Promise.withResolvers();
+  await ui.route('**/reel/example',async route=>{
+    await hold.promise;
+    await route.fulfill({status:409,json:{error:'Try again.'}});
+  },{times:1});
+  try{
+    await use.tap();
+    assert.equal(await use.isDisabled(),true);
+    assert.ok(await ui.locator('[data-reel-import] input[type=file]').isDisabled());
+    assert.ok(await ui.locator('[data-print-film]').evaluate(form=>form.inert));
+    assert.deepEqual(await draft(),before);
+  }finally{hold.resolve()}
+  await report.getByText('Try again.').waitFor();
+  assert.deepEqual(await draft(),before);
+  const apply=async()=>{await use.tap();await reset.waitFor()};
+  await apply();
+  const key='clip:'+store.library.videoSources(p)[0].version_id;
+  const expected=[[key,'0',true,false],[key,'48',true,false],[key,'120',false,true]];
+  assert.deepEqual(await draft(),expected);
+  assert.match(await report.innerText(),/Pinned/);
+  assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const jump=example.getByRole('link',{name:'Jump to save'});
+  await jump.tap();
+  assert.ok(await ui.locator('#save-rehearsal').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+  await reset.tap();
+  assert.ok(await jump.isHidden());
+  assert.deepEqual(await draft(),before);
+  await apply();
+  assert.match(await report.innerText(),/Reused/);
+  const second=panels.nth(1);
+  await second.locator('[type=checkbox]').uncheck();
+  assert.ok(await reset.isHidden());
+  await second.locator('[type=number]').fill('30');
+  await panels.last().locator('select').selectOption('card');
+  const manual=await draft();
+  await apply();
+  assert.deepEqual(await draft(),expected);
+  await reset.tap();
+  assert.deepEqual(await draft(),manual);
+  await apply();
+  await panels.first().locator('select').selectOption('card');
+  assert.ok(await reset.isHidden());
+  assert.equal(store.library.videoSources(p).length,1);
+  assert.deepEqual(store.chapterReels.history(p,board),[]);
+  assert.deepEqual(errors,[]);
 });
 
 async function atFrame(page,frame){

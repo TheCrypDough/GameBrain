@@ -432,6 +432,10 @@
     ['Lock the performance', 'Use an approved face, costume and voice. Change one detail between takes. Check the silhouette, expression and identity at the actual viewing size.'],
     ['Interrupt a line', 'For a live character, talk over a line and then go quiet. Count late words, test missing audio and check that the fallback plays once. For a film, listen for a clipped breath.']],
     'Give me a short character continuity test for appearance, voice and performance. Explain which problem to fix first.');
+  if (find('[data-reel-example]')) add('Try the miniature film', [
+    ['Borrow three shots', 'Choose “Use all three shots” to pin the tour footage once in this project. You can undo the draft before changing any picture, start frame or sound.', '[data-reel-example] [type=submit]:not([hidden]), [data-undo-example]'],
+    ['Listen for the cut', 'Try Play range on the school boat, then on the shoes. The silence at frame 120 gives you time to notice what is disappearing.', '[data-picture]:nth-child(2) [data-clip-trim]:not([hidden]) [data-play-range], [data-undo-example]'],
+    ['Save your rehearsal', 'Make rehearsal MP4 saves a private movie. Go back to your held frame and choose Check again to try this movie with both endings.', '[data-print-film] button[type=submit]']]);
   if (find('[data-reel-camera]')) add('Film a game scene', [
     ['Check the camera', 'Pick the approved take and the shot it should fill. Compare the staged picture with the written direction. Anything missing from the set needs to be staged or filmed separately.', '[data-reel-camera] select[name=take]'],
     ['Choose the start', 'Scrub the first game frame. The two counters show where this moment lives in the game and in your cut. Check First and Last before filming.', '[data-find-frame]'],
