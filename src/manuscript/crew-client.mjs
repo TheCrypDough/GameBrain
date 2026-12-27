@@ -18,6 +18,8 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     active.scrollIntoView({block:'center'});
   };
   if(brief)el('literal').onchange=()=>compare(review.proposal,review);
+  if(brief)el('alternatives').onchange=()=>compare(review.proposal,review);
+  const commandA=panel.querySelector('[data-command-a]'),commandB=panel.querySelector('[data-command-b]');
   const keepA=panel.querySelector('[data-keep-a]'),keepB=panel.querySelector('[data-keep-b]');
   const finalImage=panel.querySelector('[data-final-image]');
   const film=!!finalImage;
@@ -44,6 +46,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     if(brief){
       el('compose').inert=pending;
       el('literal').disabled=pending;
+      el('alternatives').disabled=pending;
       el('skip').disabled=use.disabled;
       for(const choice of versions)choice.disabled=pending;
     }
@@ -67,7 +70,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   // Directions and explicit outcomes belong to the selected occurrence.
   // Switching paragraphs must never silently send the previous one's notes.
   const drafts=new Map(),key=()=>brief?'desk':value('start')+'-'+value('end');
-  const notes=film?[direction,finalImage]:[direction,keepA,keepB];
+  const notes=film?[direction,finalImage]:[direction,keepA,keepB,...(brief?[commandA,commandB]:[])];
   // Scene files deliberately contain no private instructions. Warn only
   // for a separate, unsent draft, even when a previous reading is open.
   const words=()=>[brief,...notes].map(field=>field.value.trim());
@@ -107,6 +110,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   });
   function suggestions(){
     const suggested={...review.proposal.fields};
+    if(brief&&!outcomesFirst&&el('alternatives').checked)Object.assign(suggested,review.proposal.alternatives);
     if(brief&&outcomesFirst){
       // A literal run exposes the two outcomes at the decision and uses
       // each as its own payoff. A second run can try the writers' versions.
@@ -226,12 +230,14 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       if(focused)heading.focus({preventScroll:true});
     }
   }
-  function compare({fields:f,reason,check,warnings},data){
+  function compare({fields:f,reason,check,warnings,alternatives},data){
     const literal=brief&&outcomesFirst;
     if(brief){
       el('opening').textContent=f.opening;
       el('writing').hidden=outcomesFirst;
       el('ending').hidden=outcomesFirst;
+      el('buttons').hidden=outcomesFirst||!alternatives||
+        (alternatives.left===f.left&&alternatives.right===f.right);
       el('heading').textContent=literal?'Outcome check':'Full scene';
       use.textContent=literal?'Fill from outcomes':'Fill from full scene';
       for(const choice of versions)choice.setAttribute('aria-pressed',String((choice.dataset.version==='outcomes')===outcomesFirst));
@@ -262,9 +268,14 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     el('clue').textContent=f.clue;
     el('line').textContent=f.line;
     el('reminder').textContent=f.reminder;
+    const buttons=alternatives&&!literal&&el('alternatives').checked?alternatives:f;
     el('paths').replaceChildren(...['left','right'].map((key,i)=>{
       const part=document.createElement('div');
-      part.append(element('strong','AB'[i]+' · '+f[key]));
+      part.append(element('strong','AB'[i]+' · '+buttons[key]));
+      if(alternatives&&!literal&&alternatives[key]!==f[key]){
+        part.append(element('small',buttons===f?'Designer’s button':'Your button'),
+          element('p',buttons===f?alternatives[key]:f[key]));
+      }
       const cues=[[data.kept?'Your outcome':'Proposed outcome','Value']];
       if(!literal)cues.push(['Now','Reply'],[brief&&el('literal').checked?'Writer’s alternative':'Later','Later']);
       for(const [name,suffix] of cues){
@@ -272,12 +283,15 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       }
       return part;
     }));
-    el('why').textContent=f[f.film]+' · '+reason;
+    el('why').textContent=buttons[f.film]+' · '+reason;
   }
   function show(data,select){
     if(review?.id!==data.id){
       el('turns').replaceChildren();
-      if(brief)outcomesFirst=true;
+      if(brief){
+        outcomesFirst=true;
+        el('alternatives').checked=false;
+      }
       el('literal').checked=film||!!data.kept;
     }
     review=data;
@@ -308,7 +322,10 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     el('count').textContent=stale?'Earlier discussion':replies.filter(r=>r.body).length+' of '+replies.length+' replies';
     el('destinations').textContent=stale?'':'Models · '+[...new Set(replies.map(r=>r.route))].join(' / ');
     el('kept').textContent=stale?'':film?('Film · '+data.format+(data.kept?'\nYour last picture · '+data.kept.picture3:'')):
-      data.kept&&!proposal?'Your outcome A · '+data.kept.leftValue+'\nYour outcome B · '+data.kept.rightValue:'';
+      proposal?'':['left','right'].flatMap((key,i)=>[
+        ...(data.commands?['Your action '+'AB'[i]+' · '+data.commands[key]]:[]),
+        ...(data.kept?['Your outcome '+'AB'[i]+' · '+data.kept[key+'Value']]:[])
+      ]).join('\n');
     if(stale){
       el('turns').replaceChildren();
       el('paths').replaceChildren();
@@ -386,6 +403,13 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   el('retry').onclick=()=>load(active);
   if(ask)ask.onclick=()=>{
     const {scope,mode}=panel.dataset;
+    const left=commandA?.value.trim(),right=commandB?.value.trim();
+    if(!!left!==!!right){
+      tell('Give the crew both actions or leave both blank.');
+      commandA.closest('details').open=true;
+      (left?commandB:commandA).focus();
+      return;
+    }
     const leftValue=keepA?.value.trim(),rightValue=keepB?.value.trim();
     if(!!leftValue!==!!rightValue){
       tell('Give the crew both outcomes or leave both blank.');
@@ -394,7 +418,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       return;
     }
     load(null,{requestId:request,scopeId:scope,mode:!scope&&permission?permission.value:mode,receipt,
-      ...(brief?{brief:brief.value}:{decision:value('decision'),start:value('start'),end:value('end')}),direction:direction.value,
+      ...(brief?{brief:brief.value,left,right}:{decision:value('decision'),start:value('start'),end:value('end')}),direction:direction.value,
       ...(film?{format:value('format'),finalImage:finalImage.value}:{leftValue,rightValue})});
   };
   el('again').onclick=()=>{
@@ -403,6 +427,8 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     if(brief&&!unsent()){
       brief.value=review.stale?'':review.brief;
       direction.value=review.stale?'':review.direction;
+      commandA.value=review.stale?'':review.commands?.left??'';
+      commandB.value=review.stale?'':review.commands?.right??'';
       keepA.value=review.stale?'':review.kept?.leftValue??'';
       keepB.value=review.stale?'':review.kept?.rightValue??'';
       saved=words();
@@ -416,7 +442,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       }
       drafts.set(key(),notes.map(f=>f.value));
     }
-    if(!film&&(keepA.value||keepB.value))keepA.closest('details').open=true;
+    if(!film&&(keepA.value||keepB.value||commandA?.value||commandB?.value))keepA.closest('details').open=true;
     review=active=null;
     el('compose').hidden=false;
     el('board').hidden=true;
@@ -439,7 +465,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   if(brief)return {unsent,copy(text){
     if(pending||el('compose').hidden)return false;
     if(text!==brief.value.trim()){
-      if(words().some(Boolean)&&!confirm('Replace the brief and clear its direction and outcomes?'))return false;
+      if(words().some(Boolean)&&!confirm('Replace the brief and clear its actions, direction and outcomes?'))return false;
       brief.value=text;
       for(const field of notes)field.value='';
       sync();

@@ -434,7 +434,7 @@
     'Give me a short character continuity test for appearance, voice and performance. Explain which problem to fix first.');
   if (find('[data-desk] [data-crew-brief]')) add('Direct the scene crew', [
     ['Give one decision', 'Open Ask the scene crew. Type a brief or select a few words in your references and copy them to Scene crew brief. Nothing goes to a model on copy.', '[data-desk] [data-crew] > summary'],
-    ['Choose the stakes', 'You can write both outcomes yourself. Check the model list before sending. In automatic mode the invitation starts work immediately.', '[data-crew-compose]:not([hidden]) .ms-kept summary, [data-crew-quote]'],
+    ['Choose the stakes', 'Keep both button labels, both outcomes or all four. Check which model each person will use. In automatic mode the invitation starts work immediately.', '[data-crew-compose]:not([hidden]) .ms-kept summary, [data-crew-quote]'],
     ['Compare both versions', 'Try the two outcomes after Skip, then the full scene. Check what the writer says happened against each outcome. Only fill lines you want to keep.', '[data-crew-check-mode]:not([hidden]), [data-crew-message]']]);
   if (find('[data-reel-example]')) add('Try the miniature film', [
     ['Borrow three shots', 'Choose “Use all three shots” to pin the tour footage once in this project. You can undo the draft before changing any picture, start frame or sound.', '[data-reel-example] [type=submit]:not([hidden]), [data-undo-example]'],

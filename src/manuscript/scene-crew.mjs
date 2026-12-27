@@ -57,13 +57,25 @@ export function contribution(id,raw,kept){
   return {status:'completed',answer,data:{scenePart:values}};
 }
 
-export function proposal(notes,passage,kept){
+export function proposal(notes,passage,kept,commands){
   if(notes.length!==sceneCrew.length)throw invalid();
   const {reason,check,...fields}=Object.assign({},...notes,kept);
+  const alternatives=commands&&{left:fields.left,right:fields.right};
+  if(commands)Object.assign(fields,commands);
   const scene=adaptationScene(fields,passage);
   const checks=storyChecks(scene);
   if(checks.blocks.length)throw invalid();
-  return {fields,reason,check,warnings:checks.warnings};
+  // A literal reuse of the other button would silently swap the meaning
+  // of an action. Leave that alternative in the reply for inspection.
+  if(commands){
+    const same=(a,b)=>fold(a.normalize('NFKC'))===fold(b.normalize('NFKC'));
+    if(!same(commands.left,commands.right)&&
+      (same(commands.left,alternatives.right)||same(commands.right,alternatives.left))){
+      return {fields,reason,check,warnings:[...checks.warnings,
+        'The designer used one of your buttons on the other path. Kept your labels. Check the designer’s reply.']};
+    }
+  }
+  return {fields,reason,check,warnings:checks.warnings,...(alternatives&&{alternatives})};
 }
 
 function rehearsalAim(seat,kept){
@@ -107,16 +119,16 @@ function rehearsalAim(seat,kept){
 // Each person gets the same excerpt and the actual earlier contributions.
 // Construct a small, new packet so project metadata, other chapters, model
 // credentials, private guides and work folders cannot become story context.
-function playableBrief({role,craftAdvice,passage,direction,notes,kept,rehearsal=false}){
+function playableBrief({role,craftAdvice,passage,direction,notes,kept,rehearsal=false,commands}){
   const seat=sceneCrew[notes.length];
   if(seat?.id!==role.id)throw invalid();
   const handoffs=notes.map((part,i)=>({from:sceneCrew[i].id,...contribution(sceneCrew[i].id,part,kept).data.scenePart}));
-  const packet={handoffs,direction,passage,...(kept&&{authorOutcomes:kept})};
+  const packet={handoffs,direction,passage,...(kept&&{authorOutcomes:kept}),...(commands&&{authorActions:commands})};
   const fields=assigned(seat,kept);
   const properties=Object.fromEntries(fields.map(key=>[key,key==='film'?
     {type:'string',enum:['left','right']}:{type:'string',minLength:1,maxLength:limits[key]}]));
   const format={type:'object',properties,additionalProperties:false,required:fields};
-  const paths=seat.id==='gameplay-designer'?'':
+  const paths=commands||seat.id==='gameplay-designer'?'':
     kept?' The author fixed both outcomes. Keep authorOutcomes unchanged.':
     notes.length?' Match leftValue to the first action and rightValue to the second.':
     ' leftValue tells the first action and its entire consequence in one simple sentence. rightValue does the same for the alternative. Describe what physically happens to whom. Keep both specific, even if the protagonist dislikes the outcome.';
@@ -124,12 +136,22 @@ function playableBrief({role,craftAdvice,passage,direction,notes,kept,rehearsal=
   // has supplied it. Earlier dialogue and wishes are proposals, not facts.
   if(rehearsal&&notes.length){
     const facts=kept??notes[0];
-    const actions=handoffs.find(row=>row.from==='gameplay-designer');
+    const actions=commands??handoffs.find(row=>row.from==='gameplay-designer');
     packet.paths=Object.fromEntries(['left','right'].map(key=>[
       key,{...(actions&&{action:actions[key]}),outcome:facts[key+'Value']}
     ]));
   }
-  const aim=rehearsal?rehearsalAim(seat,kept):seat.aim;
+  let aim=rehearsal?rehearsalAim(seat,kept):seat.aim;
+  if(commands){
+    if(seat.id==='gameplay-designer')
+      aim='Offer shorter alternative labels for the author’s two actions. Keep the same verbs, order and meaning. No results.';
+    else if(seat.id==='screenwriter'&&!kept)
+      aim='Read the passage for what happens after each named action. '+
+        'For leftValue give the author’s left action and BOTH of its results. '+
+        'For rightValue give the right action and BOTH of its results. '+
+        'Use short names for the actions and exact nouns and verbs for each result. Twelve words per path. '+seat.aim;
+    else aim+=' The author’s action labels take priority. Keep the actions in that order even if the crew suggested other labels.';
+  }
   const method=craftAdvice(aim)||aim;
   // The two cues before control are read verbatim. Keep the crew's job
   // description and routing language out of this part of the script.
@@ -143,8 +165,8 @@ ${seat.job} ${method}${paths} Reply only with the requested JSON.`;
     // this on new replies only so older missions can still be reopened.
     if(rehearsal&&Object.values(report.data.scenePart).some(line=>
       /^\{["“].+["”]\}$/u.test(line)||/['"]\s*,\s*['"]\w+['"]\s*:\s*['"{[]/u.test(line)||
-      /\b(?:paths\.(?:left|right)\.(?:action|outcome)|authorOutcomes\.(?:leftValue|rightValue))\b/iu.test(line)))throw invalid();
-    if(notes.length===sceneCrew.length-1)proposal([...notes,report.data.scenePart],passage,kept);
+      /\b(?:paths\.(?:left|right)\.(?:action|outcome)|authorActions\.(?:left|right)|authorOutcomes\.(?:leftValue|rightValue))\b/iu.test(line)))throw invalid();
+    if(notes.length===sceneCrew.length-1)proposal([...notes,report.data.scenePart],passage,kept,commands);
     return report;
   }};
 }

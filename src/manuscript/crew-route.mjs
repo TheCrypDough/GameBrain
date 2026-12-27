@@ -47,10 +47,12 @@ export async function serveCrew(p,revision,offset,tools,film){
     if(!post)throw new StudioError('Choose a crew discussion.',404);
     const required=['requestId','scopeId','mode','direction','receipt',...(desk?['brief']:['decision','start','end'])];
     if(film)required.push('format');
-    const fields=await formData(request,desk?18000:7500,required,film?['finalImage']:['leftValue','rightValue']);
+    const optional=film?['finalImage']:['leftValue','rightValue',...(desk?['left','right']:[])];
+    const fields=await formData(request,desk?18000:7500,required,optional);
     check();
     if(!available(runner))throw new StudioError('Connect a text model before asking the team.',409);
-    const {decision,start,end,leftValue='',rightValue='',finalImage='',...draft}=fields;
+    const {decision,start,end,leftValue='',rightValue='',left='',right='',finalImage='',...draft}=fields;
+    if(left.trim()||right.trim())draft.commands={left:left.trim(),right:right.trim()};
     if(desk)draft.brief=draft.brief.replace(/\r\n?/gu,'\n').trim();
     else{
       const pin={decision,start:offset(start),end:offset(end)};
