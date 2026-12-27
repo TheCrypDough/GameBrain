@@ -19,6 +19,13 @@ export function screenPath(take,cut){
   return '/story-lab/'+take+'/screen?'+new URLSearchParams({board,version,frame:String(frame),...filmSelection(cut)});
 }
 
+// Story movies reserve s1 for the opening, s2 for A and s3 for B.
+// Labels can repeat. A timed transition and an action are separate notes.
+export function endingSide({key,trigger}){
+  if(trigger==='button')return key==='s1-s2'?'A':key==='s1-s3'?'B':undefined;
+  if(trigger==='wait')return key==='s1-s2-wait'?'A':key==='s1-s3-wait'?'B':undefined;
+}
+
 export function filmSelection(cut){
   const ids=endingIds(cut);
   return ids.length?{endingA:ids[0],endingB:ids[1]}:{};

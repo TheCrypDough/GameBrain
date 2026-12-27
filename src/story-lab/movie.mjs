@@ -76,7 +76,7 @@ export function createStoryMovies(db,write,lab,insertRevision,reels){
           if(!(error instanceof StudioError))throw error;
           return {path,version,changed:'film'};
         }
-        return {path:cutReviewPath(take,cut),version,frame:cut.frame};
+        return {path:cutReviewPath(take,cut),version,frame:cut.frame,...(passage===null&&{direct:true})};
       }catch(error){
         if(!(error instanceof StudioError))throw error;
       }

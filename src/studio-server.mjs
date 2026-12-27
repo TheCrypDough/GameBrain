@@ -4064,6 +4064,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             original, selected, src, note, viewer, candidate, scope, configured: runner.localTextConfigured && typeof runner.validateTask === 'function',
             experiment: note && store.releaseExperiment(projectId, note.brief_id),
             copyId: note && store.content.screeningCopy(projectId, note.brief_id),
+            desk: note && original.build.playableFilm.studioSource && store.storyMovies.desk(projectId, revisionId),
             sourceCut: store.content.outcomeCut(projectId, selected.to, original.build.playableFilm.sourceRenders),
             recent: store.filmOutcomeNotes(projectId, revisionId),
             pairs: note && store.comparisons.forFilmNote(projectId, note.brief_id),

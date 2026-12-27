@@ -11,6 +11,11 @@
 .ms[data-short] [data-ending-saved] .ms-line { gap:.4rem 1.5rem }
 .ms-cut-review #filmed-endings summary { scroll-margin-top:.6rem }
 .ms-cut-review [data-choice-return]:empty { display:none }
+.ms [data-ending-review] { margin-block: .8rem; max-width: 70ch; }
+.ms [data-ending-review] a { display:inline-flex; min-height:44px; align-items:center; }
+.ms [data-ending-review] summary { display:list-item; min-height:44px; cursor:pointer; padding-block:.6rem; color:var(--source); }
+.ms [data-ending-review] p { margin-block:.4rem; }
+.ms [data-ending-review] > p:last-child { font-size:.92rem; color:var(--muted); }
 .ms .ms-which-ending { display:grid; gap:.35rem; margin:0 0 .75rem }
 .ms .ms-which-ending a { display:flex; align-items:center; min-height:44px; overflow-wrap:anywhere }
 .ms[data-short] [data-ending-source] { font-weight:600; color:var(--ink); overflow-wrap:anywhere }

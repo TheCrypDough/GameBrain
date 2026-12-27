@@ -72,6 +72,8 @@ In the opening’s playable cut, open **Choose filmed endings**. Try **Direct A*
 
 Play a newly saved movie and try **Note this path**. It follows what actually played. A button and the timer can reach the same picture by different routes. **All paths** remembers your tries until you reload. **Return to frame…** reopens the exact opening, held frame and ordered endings. **Open take** takes you to the writing when you made the whole movie from the take. If the approval changed or a source was unpinned, you can still watch the saved movie and inspect its original take. These links stay in your private Studio. Older movies without an editing link keep playing as before.
 
+To revise just one ending of a standalone cut, save an outcome note. **Direct ending A with this note** or **Direct ending B with this note** opens the chosen path beside your observation. You can ask the team from the note first. Once the discussion finishes, open the link again to compare their suggestions. If you had a filmed ending, the new draft keeps its aspect ratio and shot lengths. **Edit the original footage and sound** opens that exact rehearsal separately. The note and replies stay outside the new storyboard and film brief. Make a rehearsal, review it with the original opening and the other ending, then return to the note to compare the two saved movies.
+
 **To try a 3D set**, choose **Walk The Tide Room**. You can play it, plan an edit with your crew or export a Godot project without another editor. For the linked Blender files, use one of these optional launch commands. Run one tour at a time.
 
 | On this computer | Start from the repository folder |

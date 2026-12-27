@@ -28,7 +28,7 @@ function shortDesk(p,tools,{seed,crewId,ending}){
 
 // Make an independent draft from just this approved path. The player
 // shows the later consequence at the start of shot 3. Preserve that beat.
-export function directEnding(p,tools,{take,cut,format,side}){
+export function directEnding(p,tools,{take,cut,format,side,note}){
   const {scene}=take;
   const arm=side==='A'?'left':'right';
   const start=Math.floor(scene.reaction/2);
@@ -38,8 +38,12 @@ export function directEnding(p,tools,{take,cut,format,side}){
     name2:'Reaction',picture2:scene[arm+'Reply'],frames2:scene.reaction-start,
     name3:'Consequence',picture3:scene[arm+'Later'],frames3:scene.payoff
   };
+  if(note?.original){
+    const {format,frames}=note.original;
+    Object.assign(seed,{format,frames1:frames[0],frames2:frames[1],frames3:frames[2]});
+  }
   const back='/studio/projects/'+p+cutReviewPath(take.id,cut)+'#filmed-endings';
-  return shortDesk(p,tools,{seed,ending:{side,back,take:take.version,frame:cut.frame,change:seed.intent}});
+  return shortDesk(p,tools,{seed,ending:{side,back,take:take.version,frame:cut.frame,change:seed.intent,note}});
 }
 
 export async function serveShort(p,action,tools){

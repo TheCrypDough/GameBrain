@@ -100,6 +100,11 @@
   else if (find('[data-director-home]')) add('Bring a sequence into Studio', [
     ['Try the lift', 'The same wide shot appears twice. Watch for the moment the doors move on the return.', '[data-dr-example]'],
     ['Keep the footage separate', 'Use a sequence of approved text cues. Bring footage into your own storyboard later.', '[name=sequence]']]);
+  else if (find('[data-ending-invite]')) add('Try a different ending', [
+    ['Revisit the moment', 'Check which choice played. If the film chose for you, wait for the timer when testing the change.', '.outcome-review'],
+    ['Direct this path', 'A new tab keeps your direction beside the three shots. The film crew sees only what you put in its brief and confirm.', '[data-ending-invite] a'],
+    ['Compare the new cut', 'When you’ve saved a new playable movie, return to this note. Choose the new revision and the corresponding path. Judge one change at a time.', '.outcome-review [name=candidate]']
+  ]);
   else if (find('[data-source-desk]')) add('Rehearse the saved movie', [
     ['Compare the endings', 'Play once with unlimited time. Restart, skip the opening and try the other action. Then turn the timer back on and wait.', '.saved-movie .web-player'],
     ['Keep the right path', 'The timer and a button can lead to the same picture. Use Note this path for the ending you just played. Reload to clear the checklist.', '.saved-movie .practice-cue'],
@@ -167,6 +172,7 @@
     ...(find('[data-plan-book]')?[['Ask the team to help', 'Write a separate pitch for the leads in this project. You can explore a book, film and game together while the chapter is still a draft.', '[data-plan-book]']]:[]),
     ['Approve a version', 'Use this chapter as a private source for a film and game. A new draft leaves that source intact until you approve the change.', '.ms-decision button']]);
   else if (find('[data-short-form]')) add('Direct a short film', [
+    ...(find('[data-ending-review]')?[['Work from the note', 'A timer and a choice can reach the same shot. Check which one your note belongs to. Try one change in the pictures below. The note stays private when you prepare a brief.', '[data-ending-review]']]:[]),
     ...(find('[data-ending-source]')?[['Show the consequence', 'Try each action as a picture. Shot 3 shows the consequence. You can give the film crew these three pictures and the approved outcome for this path.', '[data-ending-source]']]:[]),
     ['Find the turn', 'Let the first shot pose a question. Use the second to change what the first picture means.', '[name=picture1]'],
     ['Let it land', 'Write the image we should leave with. Try ending on a detail from the first shot.', '[name=picture3]'],
