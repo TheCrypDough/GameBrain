@@ -275,6 +275,8 @@
 .ms-reel-shots .ms-shot-audio:not([hidden]) { display:flex; align-items:center; gap:.6rem; min-height:44px; margin:0 }
 .ms-reel-shots .ms-shot-audio input { width:1.2rem; height:1.2rem; margin:0 }
 .ms-reel-shots [data-warning]:not(:empty) { display:block; color:var(--accent); margin-top:.4rem }
+.ms-reel-shots [data-continuous] { margin:.5rem 0; padding-top:.65rem; border-top:1px solid var(--rule) }
+.ms-reel-shots [data-continuous] small { display:block; margin-bottom:.5rem; line-height:1.45 }
 .ms-reel-page a[aria-current] { color:var(--source) }
 .ms .ms-format { display:flex; flex-wrap:wrap; align-items:stretch; margin:.85rem 0 1rem; gap:.25rem; padding:.25rem;
   max-width:max-content; background:var(--panel); border:1px solid var(--rule); border-radius:10px }

@@ -51,6 +51,10 @@ function trim(i,choice,count){
       <button type="button" class="quiet" data-play-range data-lock disabled>Play range</button>
     </div>
     <label class="ms-shot-audio"><input type="checkbox" name="sound${i+1}" data-lock disabled${choice?.sound?' checked':''}> Use clip sound</label>
+    ${i?'':`<div data-continuous hidden>
+      <small id="fill-span" role="status"></small>
+      <button type="button" data-lock class="quiet" aria-describedby="fill-span">Fill shots 2 and 3</button>
+    </div>`}
   </div>`;
 }
 
