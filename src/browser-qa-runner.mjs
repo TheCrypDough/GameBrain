@@ -383,10 +383,38 @@ async function beforeMove(frame, page, { action, expected }) {
   return 'The expected result was already visible. Choose a change caused by the first move.';
 }
 
+// A freshly shown sandbox can be visible before Chromium routes touch
+// input into it. Wait once in the outer page before the first move. A
+// repeated tap could spend an item or commit a second story decision.
+async function readyForTouch(page) {
+  const state = await page.evaluateHandle(() => ({}));
+  try {
+    const ready = await page.waitForFunction(sample => {
+      const frame = document.querySelector('iframe');
+      const box = frame.getBoundingClientRect();
+      const key = [box.left, box.top, box.width, box.height].join(',');
+      if (!box.width || !box.height || document.elementFromPoint(innerWidth / 2, innerHeight / 2) !== frame) {
+        sample.box = null;
+        return false;
+      }
+      if (sample.box !== key) {
+        sample.box = key;
+        sample.since = performance.now();
+        return false;
+      }
+      return performance.now() - sample.since >= 120;
+    }, state, { timeout });
+    await ready.dispose();
+  } finally {
+    await state.dispose();
+  }
+}
+
 async function playtest(chromium, executable, origin, plan, footage, guard) {
   const expectedLogs = new Set(plan.steps.filter(step => step.operation === 'expect log').map(step => step.value));
   const logs = [];
   return usePlaytest(chromium, executable, origin, plan.profile, async ({ frame, page, errors, browserVersion }) => {
+    if (plan.profile === 'phone' && plan.steps.some(step => step.operation === 'tap')) await readyForTouch(page);
     let passed = 0;
     let recording = plan.record && await footage?.capture(page).catch(() => null);
     let capture, inputs = 0;

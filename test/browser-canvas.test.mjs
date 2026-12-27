@@ -98,8 +98,10 @@ test('a canvas retest requires fresh console evidence and compares the rendered 
         relay.addEventListener('focus', () => window.GameBrainCinematics?.play('Focus'));
         relay.addEventListener('keydown', () => window.GameBrainCinematics?.play('Key'));
         ${reportsAfterInput ? '' : "console.log('Signal restored.');"}
-        relay.addEventListener('pointerdown', () => {
-          color('#22aa66');
+        let taps = 0;
+        relay.addEventListener('pointerdown', event => {
+          if (!event.isTrusted || event.pointerType !== 'touch') return;
+          color(++taps === 1 ? '#22aa66' : '#1122aa');
           window.GameBrainCinematics?.play('Signal.back');
           console.log('signal.back');
           ${reportsAfterInput ? "console.log('Signal restored.');" : ''}
@@ -135,18 +137,21 @@ test('a canvas retest requires fresh console evidence and compares the rendered 
     assert.equal(task.run_state, 'completed', task.answer);
   }
 
+  // Confirm even the failing baseline received a single real touch. A
+  // dropped tap must not be mistaken for missing console evidence.
   const plan = ['expect log | Canvas initialized.', 'expect pixel #relay | 16,20,#aa3311', 'tap #relay | 16,20',
+    'expect pixel #relay | 16,20,#22aa66',
     'expect log | Signal restored.', 'expect pixel #relay | 16,20,#22aa65,1'].join('\n');
   await authorize(await post(qa, { plan, profile: 'phone', revisionId: first }));
   const [failed] = store.browserQaJobs.list(project, first);
-  assert.deepEqual([failed.outcome, failed.passed, failed.firstFailed], ['failed', 3, { operation: 'expect log', value: 'Signal restored.' }]);
-  assert.deepEqual(failed.pixels, [{ step: 2, color: '#aa3311' }]);
+  assert.deepEqual([failed.outcome, failed.passed, failed.firstFailed], ['failed', 4, { operation: 'expect log', value: 'Signal restored.' }]);
+  assert.deepEqual(failed.pixels, [{ step: 2, color: '#aa3311' }, { step: 4, color: '#22aa66' }]);
   const finding = await post(`${qa}/${failed.id}/finding`, {});
   await authorize(await post(finding + '/browser-retest', { revisionId: candidate }));
   const [passed] = store.browserQaJobs.list(project, candidate);
   assert.equal(passed.outcome, 'passed', JSON.stringify(passed));
   assert.deepEqual(passed.steps, failed.steps);
-  assert.deepEqual(passed.pixels, [{ step: 2, color: '#aa3311' }, { step: 5, color: '#22aa66' }]);
+  assert.deepEqual(passed.pixels, [...failed.pixels, { step: 6, color: '#22aa66' }]);
   assert.equal((await send(`${qa}/${passed.id}/screenshot`)).headers.get('content-type'), 'image/png');
   assert.match(await (await send(finding)).text(), /Browser QA passed/u);
   assert.match(await (await send(qa + '?revision=' + candidate)).text(), /Measured canvas pixels[\s\S]*#22aa66/u);
