@@ -5,12 +5,35 @@ import {once} from 'node:events';
 import {openStudio} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {momentScene,firstLines,momentFields} from '../src/story-lab/sketch.mjs';
+import {momentSources} from '../src/story-lab/moment.mjs';
 import {publicScene,storyChecks} from '../src/story-lab/scene.mjs';
 import {filmPlan} from '../src/story-lab/film.mjs';
 import {begin,choose,skip,tick,readScene} from '../src/story-lab/rehearsal.mjs';
 
 const input=()=>({...Object.fromEntries(momentFields.map(k=>[k,''])),...firstLines,film:'right',setting:'cards'});
 const rendered=state=>JSON.stringify(state);
+test('an opening proposal can prepare only its three lines and a matching pitch excerpt',()=>{
+  const storyAnchor='The stairs vanish.',storyDraft={book:'One step.',film:'Frame the shoes.',game:'Test the railing.'};
+  const goal='Book · One step.\nFilm · Frame the shoes.\nGame · Test the railing.';
+  const idea={body:'Other notes. '+storyAnchor,intro_mission:'opening',plan_mission:'later'};
+  let stale=false;
+  const advice={storyAnchor,rationale:'Keep this private.',recommendation:1,options:[
+    {storyDraft,goal,tradeoff:'Private concern',title:'Try this.'},
+    {goal,storyDraft:{...storyDraft,film:'Unrelated film.'},title:'Check the source.'}
+  ]};
+  const store={production:{latest:()=>null},ideaDirectionNote:()=>'My private direction',
+    missions:{details:()=>({stale,tasks:[{specialist:'Lead',run_state:'completed',lead_proposal:JSON.stringify(advice)}]})}};
+  const starters=()=>momentSources(store,'project',idea).filter(item=>item.starter).map(item=>item.starter);
+  assert.deepEqual(starters(),['From my pitch · '+storyAnchor+'\n\nCrew proposal\n'+goal]);
+  stale=true;
+  assert.deepEqual(starters(),[]);
+  stale=false;
+  idea.body='A different pitch.';
+  assert.deepEqual(starters(),[]);
+  idea.body=advice.storyAnchor='A'.repeat(1100);
+  assert.deepEqual(starters(),[]);
+});
+
 test('six lines can be screened, skipped and played without adding private character notes to the cut',()=>{
   const source=input();
   const scene=momentScene(source);

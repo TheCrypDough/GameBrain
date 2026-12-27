@@ -284,7 +284,7 @@ If the original idea suggests exactly **Book**, **Film** and **Game**, the first
 The Main Studio Agent recommends where to begin and gives a risk and a question for each test. Studio keeps the three contributors’ words in both experiments. It checks the source passage and the handoff, but you decide whether the proposed story makes sense. Open **How to try it** or **Alternative**.
 
 - **Try the book line** opens a blank private chapter with the proposal alongside. You can add the sentence as a paragraph, undo that addition or edit it yourself. Saving still requires **Save private draft**. Choosing a source version for an adaptation remains separate.
-- **Rehearse the scene** opens the matching proposal alongside a blank scene. Highlight the words you want and choose a field. No new take exists until you save.
+- **Rehearse the scene** opens the matching proposal alongside a blank scene. **Prepare crew brief** copies the pitch sentence picked by the Project Lead and this option’s book, film and game suggestions. Check the distinction between your line and the proposal. Add anything missing about the person, actions or stakes before inviting the [scene crew](#ask-the-scene-crew-before-writing-a-chapter). Copying calls no model. To use fewer words, highlight just those and choose a field. A new take exists only after you save.
 
 Other formats and older meetings keep their own assignments. A local model can retry an invalid response once. Each named subscription receives at most the single request for each seat it serves. This discussion does not require a manuscript or a primary release.
 

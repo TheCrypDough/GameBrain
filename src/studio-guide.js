@@ -433,7 +433,7 @@
     ['Interrupt a line', 'For a live character, talk over a line and then go quiet. Count late words, test missing audio and check that the fallback plays once. For a film, listen for a clipped breath.']],
     'Give me a short character continuity test for appearance, voice and performance. Explain which problem to fix first.');
   if (find('[data-desk] [data-crew-brief]')) add('Direct the scene crew', [
-    ['Give one decision', 'Open Ask the scene crew. Type a brief or select a few words in your references and copy them to Scene crew brief. Nothing goes to a model on copy.', '[data-desk] [data-crew] > summary'],
+    ['Give one decision', 'From a book, film and game proposal, use Prepare crew brief. Or write your own under Ask the scene crew. Nothing goes to a model on copy.', '[data-starter]:not([hidden]) [data-prepare], [data-desk] [data-crew] > summary'],
     ['Choose the stakes', 'Keep both button labels, both outcomes or all four. Check which model each person will use. In automatic mode the invitation starts work immediately.', '[data-crew-compose]:not([hidden]) .ms-kept summary, [data-crew-quote]'],
     ['Compare both versions', 'Try the two outcomes after Skip, then the full scene. Check what the writer says happened against each outcome. Only fill lines you want to keep.', '[data-crew-check-mode]:not([hidden]), [data-crew-message]']]);
   if (find('[data-reel-example]')) add('Try the miniature film', [

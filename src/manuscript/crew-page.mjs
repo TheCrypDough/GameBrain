@@ -19,7 +19,7 @@ export function crewPanel(view,e){
       ${moment?`<label>Rehearsal brief
         <textarea data-crew-brief rows="4" maxlength="1100" autocomplete="off"
           placeholder="Who must decide? Name two actions and what each one costs."></textarea></label>
-        <p>Write here${view.sources?.length?' or copy a few words from Read alongside your scene':''}. The brief stays separate from the book.</p>`:''}
+        <p>${view.sources?.length?'Write here or copy from Read alongside your scene. ':''}Check who must act and what each action costs. The brief stays separate from the book.</p>`:''}
       <label>What should survive the adaptation? · Optional
         <textarea data-direction rows="2" maxlength="240" placeholder="${film?'Stay with the face until the bell stops.':'Keep the cost of both actions visible.'}"></textarea></label>
       ${film?`<label>Keep my last picture · Optional

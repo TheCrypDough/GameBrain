@@ -467,11 +467,14 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     if(text!==brief.value.trim()){
       if(words().some(Boolean)&&!confirm('Replace the brief and clear its actions, direction and outcomes?'))return false;
       brief.value=text;
+      brief.rows=text.includes('\n')?8:4;
       for(const field of notes)field.value='';
       sync();
     }
     panel.open=true;
+    brief.setSelectionRange(0,0);
     brief.focus();
+    brief.scrollTop=0;
     return true;
   }};
 }
