@@ -127,6 +127,7 @@ async function studio(t, playable = false, model, screeningClock, withQa = false
     const [name, value] = cookie.split('=');
     await page.context().addCookies([{ name, value, url: origin }]);
     await page.goto(origin + base + '/canvas?revision=' + id);
+    await waitForReleaseInput(page);
     return { page, frame: page.frameLocator('iframe.web-player') };
   }
   return { store, project, scopeId, other, game, pin, open, clip0, bad, builds, library, base, send, post, get, route, worker, runner, webBuilds, root };
@@ -1531,6 +1532,7 @@ test('decisions, setbacks and both endings ignore underlying shortcuts and retur
   const id = await save({ when0: 'advance-1', clip1: clip0, when1: 'setback', clip2: clip0, when2: 'lost', clip3: clip0, when3: 'won' });
   const { page, frame } = await open(id);
   await frame.locator('#sound').click();
+  assert.equal(await frame.locator('#sound').getAttribute('aria-pressed'), 'true');
   async function choose(name, expected) {
     await frame.getByRole('button', { name }).click();
     await ready(frame);
