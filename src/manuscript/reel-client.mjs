@@ -1,3 +1,4 @@
+import {frameTime} from '../frame-notes/notes.mjs';
 import {filmControls} from '../film-print/controls.mjs';
 import {wireIntake} from './reel-add.mjs';
 
@@ -62,7 +63,7 @@ if(form){
       message.textContent=from.validity.valid&&!fits?'This start may run past the clip. Move earlier or choose longer footage.':'';
       if(seek&&from.validity.valid){
         video.pause();
-        video.currentTime=first/24;
+        video.currentTime=frameTime({fps:24,duration:video.duration},first);
       }
     }
     from.oninput=()=>{video.pause();update(false)};
@@ -85,7 +86,7 @@ if(form){
         if(audition!==active)return;
         if(video.ended||video.currentTime>=end-1/48){
           stopPreview();
-          video.currentTime=(first+count-1)/24;
+          video.currentTime=frameTime({fps:24,duration:video.duration},first+count-1);
         }else if(video.paused)audition=null;
         else requestAnimationFrame(follow);
       }

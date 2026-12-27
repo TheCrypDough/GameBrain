@@ -706,7 +706,7 @@ test('keep through F127 on a phone, watch and skip offline, play both endings an
   assert.equal(new URL(preview.url()).searchParams.get('frame'),'127');
   const lastPicture=()=>preview.waitForFunction(()=>{
     const video=document.querySelector('video');
-    return video.readyState>=2&&video.paused&&!video.seeking&&Math.abs(video.currentTime*24-127)<.002;
+    return video.readyState>=2&&video.paused&&!video.seeking&&Math.floor(video.currentTime*24)===127;
   });
   await lastPicture();
   assert.ok(await fits(preview));
@@ -718,7 +718,7 @@ test('keep through F127 on a phone, watch and skip offline, play both endings an
   assert.equal(new URL(preview.url()).searchParams.get('review'),before.searchParams.get('review'));
   await preview.waitForFunction(()=>{
     const video=document.querySelector('video');
-    return video.readyState>=2&&video.paused&&!video.seeking&&Math.abs(video.currentTime*24-127)<.002;
+    return video.readyState>=2&&video.paused&&!video.seeking&&Math.floor(video.currentTime*24)===127;
   },null,{timeout:5000});
   assert.equal(await compare.getAttribute('href'),before.href.slice(origin.length));
   assert.ok(await fits(preview));
@@ -750,7 +750,7 @@ test('keep through F127 on a phone, watch and skip offline, play both endings an
   await preview.locator('[data-both]').tap();
   await preview.waitForFunction(()=>{
     const v=document.querySelector('video');
-    return v.starts.length===2&&v.paused&&!v.seeking&&Math.abs(v.currentTime*24-121)<.002;
+    return v.starts.length===2&&v.paused&&!v.seeking&&Math.floor(v.currentTime*24)===121;
   },null,{timeout:10000});
   assert.deepEqual(await movie.evaluate(v=>v.starts.map(Math.round)),[74,74]);
   assert.equal(await trial.getAttribute('aria-pressed'),'true');
@@ -1082,6 +1082,60 @@ test('portrait WebM takes normalize to 24 fps, reject absent sound and preserve 
   assert.deepEqual(await readdir(scratchRoot),[]);
 });
 
+test('the held and comparison pictures match decoded pixels even when a 24 fps boundary rounds down',
+  {skip:!live,timeout:90000},async t=>{
+  const ctx=await host(t,{lengths:[49,72,35]});
+  const {files,dir,store,p,reel,root,send,origin,key,reels,id,base}=ctx;
+  // Consecutive frames differ in brightness. A rounded currentTime can
+  // look correct within a microsecond but still show the preceding frame.
+  const path=join(dir,'ramp.mp4');
+  await run('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i',
+    "nullsrc=size=160x90:rate=24,geq=lum='32+mod(N,4)*60':cb=128:cr=128",
+    '-frames:v','156','-an','-c:v','libx264','-pix_fmt','yuv420p','-crf','9','-threads','1','-n',path],
+    {windowsHide:true,timeout:20000});
+  const [{versionId:clip}]=await files.retainGeneratedFiles([{path,filename:'ramp.mp4'}],
+    rows=>rows.map(f=>({versionId:clipSource(store,p,f)})));
+  const fields={still1:'clip:'+clip,from1:'0',still2:'clip:'+clip,from2:'49',still3:'clip:'+clip,from3:'121'};
+  const response=await send(reel+'/render',fields);
+  assert.equal(response.status,303,(await response.text()).slice(-280));
+  const [{versionId}]=reels.history(p,id);
+  const decoded=await probe(join(root,versionId),{frames:156,format:'landscape'});
+  const pixels=Array.from({length:156},(_,i)=>decoded[i*32*18*3]);
+  for(let i=1;i<pixels.length;i++)assert.ok(Math.abs(pixels[i]-pixels[i-1])>40);
+  const take=approved(ctx);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage();
+  ui.setDefaultTimeout(12000);
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  const cut=base+'/story-lab/'+take.id+'/cut?board='+id+'&version='+versionId+'&review='+take.reviews[0].id+'&frame=127';
+  await ui.goto(origin+cut);
+  const picture=async(selector,n)=>{
+    await ui.waitForFunction(([selector,n])=>{
+      const v=document.querySelector(selector);
+      return v.readyState>=2&&!v.seeking&&v.paused&&Math.floor(v.currentTime*24)===n;
+    },[selector,n]);
+    const sample=await ui.locator(selector).evaluate(v=>{
+      const c=document.createElement('canvas');
+      c.width=c.height=1;
+      const context=c.getContext('2d');
+      context.drawImage(v,0,0,1,1);
+      return context.getImageData(0,0,1,1).data[0];
+    });
+    assert.ok(Math.abs(sample-pixels[n])<18,JSON.stringify({n,sample,expected:pixels[n]}));
+  };
+  await picture('[data-chapter-cut] video',127);
+  await ui.locator('[data-timing="121"]').click();
+  await picture('[data-chapter-cut] video',121);
+  await ui.locator('[data-timing="127"]').click();
+  await ui.getByRole('link',{name:'← Compare'}).click();
+  await picture('[data-print-screen] video',127);
+  await ui.goto(origin+reel+'?print='+versionId+'#film');
+  await ui.locator('[data-film-frame="121"]').click();
+  await picture('[data-film-output] video',121);
+});
+
 test('on a phone a camera take supplies two exact ranges, one with production sound, around a written card',
   {skip:!live,timeout:120000},async t=>{
   const ctx=await host(t,{lengths:[12,6,12],runner:{localTextConfigured:true,validateTask(){}}});
@@ -1320,7 +1374,7 @@ test('portrait rehearsal on a phone decodes pinned A/B/A stills, reuses only ide
   }
   assert.equal((await send(reel.replace(p,q)+'?print='+latest.versionId)).status,404);
   await el('[data-film-frame="120"]').tap();
-  await page.waitForFunction(()=>document.querySelector('video').currentTime===5);
+  await page.waitForFunction(()=>Math.floor(document.querySelector('video').currentTime*24)===120);
   assert.equal(await el('[data-quote="120"]').isVisible(),true);
   const download=await el('[data-film-output] a[href$="/download"]').getAttribute('href');
   assert.deepEqual(Buffer.from(await (await send(download)).arrayBuffer()),await readFile(output));
@@ -1337,7 +1391,7 @@ test('portrait rehearsal on a phone decodes pinned A/B/A stills, reuses only ide
   await el('[data-toggle-print]').tap();
   await page.waitForFunction(()=>{
     const video=document.querySelector('video');
-    return video.paused&&!video.seeking&&Math.abs(video.currentTime*24-127)<.001;
+    return video.paused&&!video.seeking&&Math.floor(video.currentTime*24)===127;
   });
   await el('[data-try-cut]').tap();
   assert.match(await el('[data-cut-origin]').innerText(),/Shot 3.*F127.*\+7/iu);
@@ -1348,7 +1402,7 @@ test('portrait rehearsal on a phone decodes pinned A/B/A stills, reuses only ide
   await el('[data-back-cut]').tap();
   await page.waitForFunction(()=>{
     const video=document.querySelector('video');
-    return video.paused&&!video.seeking&&Math.abs(video.currentTime*24-127)<.001;
+    return video.paused&&!video.seeking&&Math.floor(video.currentTime*24)===127;
   });
   assert.equal(store.storyLab.open(p,take.id).status,'draft');
   await el('[data-view=read]').tap();

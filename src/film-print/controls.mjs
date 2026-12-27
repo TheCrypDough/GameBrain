@@ -1,3 +1,5 @@
+import {frameTime} from '../frame-notes/notes.mjs';
+
 // Both editors keep the command, frame clock and verification on the Studio host.
 export function filmControls(lab,retry){
   const render=lab.querySelector('[data-print-film]');
@@ -82,7 +84,7 @@ export function filmControls(lab,retry){
     for(const button of buttons){
       button.onclick=()=>{
         output.pause();
-        output.currentTime=Number(button.dataset.filmFrame)/24;
+        output.currentTime=frameTime({fps:24,duration:output.duration||Infinity},Number(button.dataset.filmFrame));
         markShot();
       };
       button.disabled=false;

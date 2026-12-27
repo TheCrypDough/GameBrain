@@ -1,3 +1,4 @@
+import {frameTime} from '../frame-notes/notes.mjs';
 import {movieControls} from './movie-client.mjs';
 import {choiceControls} from './cut-choice.mjs';
 
@@ -54,7 +55,9 @@ function hold(i=index){
   stop();
   show(i);
   if(!video.readyState||video.error)return;
-  video.currentTime=frames[i]/fps;
+  // At 24 fps a seek to the exact boundary may round into the previous
+  // picture. Use the same interior point as a pinned frame note.
+  video.currentTime=frameTime({fps,duration:video.duration},frames[i]);
   message.textContent='Paused at F'+frames[i];
 }
 function finish(){
