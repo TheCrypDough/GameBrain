@@ -879,7 +879,7 @@ function studioPageNav(overview, view, hasNext, label) {
     <span>Page ${page}</span>${hasNext ? `<a href="${e(studioHomeUrl(overview, view, page + 1))}">Next page</a>` : ''}</nav>` : '';
 }
 
-function tourIntro({media, blender, chime}) {
+function tourIntro({media, blender, chime, moon}) {
   return `<section class="tour-intro" aria-labelledby="tour-title">
     <div class="tour-lead">
       <div><p class="tour-kicker">GAMEBRAIN &nbsp; / &nbsp; FIRST SESSION</p>
@@ -911,6 +911,29 @@ function tourIntro({media, blender, chime}) {
         <button class="quiet" formaction="/studio/tour/morning">Play four endings</button>
       </div>
     </form>
+
+    ${moon?`<form class="tour-book" action="/studio/tour/moon" method="post">
+      <svg width="96" height="116" viewBox="0 0 96 116" aria-hidden="true">
+        <defs><linearGradient id="paper-sky" x2="0" y2="1"><stop stop-color="#0c2447"/><stop offset="1" stop-color="#217986"/></linearGradient></defs>
+        <rect x="1" y="1" width="94" height="114" rx="4" fill="url(#paper-sky)" stroke="#497d97"/>
+        <path d="M12 106V45A36 36 0 0 1 84 45V106M12 47h72M56 13v93" fill="none" stroke="#c78856" stroke-width="3"/>
+        <path d="M31 1V57" stroke="#ff774e" stroke-width="2" stroke-dasharray="3 1"/>
+        <path d="M48 53a26 26 0 1 0 17 39 26 26 0 0 1-17-39" fill="#ffe0a2" stroke="#d3793c" stroke-width="1.5"/>
+        <path d="M21 77q4 5 8 0m6 0q4 5 8 0m-14 9q4 4 7 0" fill="none" stroke="#793718" stroke-width="1.5"/>
+        <path d="M23 33l42 6 11 8m-52-1 40-8 12-10" stroke="#fbc56c" fill="none" stroke-width="2.7"/>
+        <g stroke="#ffe0a2" stroke-width="2" fill="#af4834"><ellipse cx="80" cy="27" rx="9" ry="6"/><ellipse cx="80" cy="49" rx="9" ry="6"/></g>
+        <path d="M44 23v8m-4-4h8M71 71v10m-5-5h10M76 97v6m-3-3h6" stroke="#ffcd83"/>
+      </svg>
+      <div>
+        <span class="tour-kicker">FILM &nbsp; / &nbsp; SOUND</span>
+        <h2>Thread of Hope</h2>
+        <p>A paper moon. One snip. Does the fall feel different if you hear the thread first?</p>
+      </div>
+      <div class="tour-book-actions">
+        <button class="action">Mix the short film</button>
+        <small role="status">Prepares two private mixes here.</small>
+      </div>
+    </form>`:''}
 
     <div class="tour-choices">
       <form action="/studio/tour/rescue" method="post">

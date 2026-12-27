@@ -223,6 +223,10 @@
 @media (max-height:39rem) {
   .ms-listen-stage video { height:30dvh; min-height:8rem }
 }
+.ms-moon { border-left:2px solid var(--source); padding-left:1rem; margin:0 0 1.2rem }
+.ms-moon .ms-line { flex-wrap:wrap; margin:.5rem 0 }
+.ms-moon details summary { cursor:pointer; padding-block:.6rem; color:var(--source) }
+.ms-moon .quiet { min-height:44px; max-width:100%; white-space:normal }
 .ms-reel-page .ms-cuts { display:flex; flex-wrap:wrap; gap:.5rem; margin:.6rem 0 }
 .ms-reel-page .ms-cuts button { flex:1 0 5rem; padding:.55rem .3rem; font:.9rem var(--mono) }
 .ms-reel-page .ms-cuts [aria-pressed=true] { background:var(--source); color:#10211b }

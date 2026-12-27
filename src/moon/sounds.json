@@ -1,0 +1,19 @@
+{
+  "sounds": [
+    {
+      "name": "snip3",
+      "seed": 3,
+      "sound": "scissors/snip"
+    },
+    {
+      "name": "turn",
+      "seed": 3,
+      "sound": "page/turn"
+    },
+    {
+      "name": "cloth",
+      "seed": 1,
+      "sound": "cloth/rustle"
+    }
+  ]
+}

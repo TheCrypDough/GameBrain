@@ -8,7 +8,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { createStudioServer } from '../src/studio-server.mjs';
-import { filmBrowser } from '../src/film-print/printer.mjs';
+import { createFilmPrinter,filmBrowser } from '../src/film-print/printer.mjs';
+import { moonBoard } from '../src/moon/study.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
 import { createWebBuilds } from '../src/web-build.mjs';
@@ -27,6 +28,7 @@ async function sample(t,{tour=true,media=false,layoutExporter,filmPrinter}={}){
   const webBuilds=createWebBuilds({storageDirectory:join(dir,'web-builds')});
   const scratchRoot=join(dir,'work');
   const sheetWorker=createSheetWorker({libraryFiles,scratchRoot,encode:media});
+  if(filmPrinter===true)filmPrinter=createFilmPrinter({enabled:true,browser:chrome,scratchRoot});
   const accessKey=randomUUID();
   const server=createStudioServer({store,accessKey,runner:{},libraryFiles,webBuilds,sheetWorker,layoutExporter,filmPrinter,
     recordingEditor:createRecordingEditor({libraryFiles,scratchRoot,encode:media}),
@@ -1112,6 +1114,154 @@ test('hear the letter box in two edits, keep the correction local and reopen the
     assert.equal(store.missions.list(p,5).length,0);
     assert.equal(store.frameNotes.open(p,revised.output.id).pass,null);
     assert.deepEqual(errors,[]);
+  });
+
+test('the paper moon needs the tour, the film printer and an explicit signed-in request',async t=>{
+  const path='/studio/tour/moon';
+  for(const [tour,ready] of [[false,true],[true,false],[true,true]]){
+    const h=await sample(t,{tour,filmPrinter:{ready,chapter(){throw Error('unexpected job')}}});
+    assert.notEqual((await h.send(path,{})).status,303);
+    await h.enter();
+    const home=await (await h.send('/studio')).text();
+    assert.equal(home.includes('Mix the short film'),tour&&ready);
+    if(!tour||!ready)assert.equal((await h.send(path,{})).status,404);
+    else{
+      assert.equal((await h.send(path)).status,405);
+      assert.equal((await h.send(path,{},'https://elsewhere.invalid')).status,403);
+      assert.equal((await h.send(path,{name:'extra'})).status,400);
+    }
+    assert.equal(h.store.projects().length,0);
+  }
+});
+
+test('a phone listener finds the snip and makes a quieter third mix without changing the originals',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:150000},async t=>{
+    const {store,origin,accessKey,send,enter}=await sample(t,{media:true,filmPrinter:true});
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:744},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(12000);
+    const errors=[],el=s=>page.locator(s);
+    page.on('pageerror',err=>errors.push(err.message));
+    page.on('request',r=>{if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('blob:'))errors.push('network')});
+    await page.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{origin},maxRedirects:0});
+    await page.goto(origin+'/studio');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.getByRole('button',{name:'Mix the short film'}).tap({timeout:65000});
+    await el('.ms-moon').waitFor({timeout:65000});
+    const first=page.url(),p=store.projects()[0].id,id=moonBoard.id;
+    const list=()=>store.chapterReels.history(p,id);
+    const [original,solo]=list();
+    assert.equal(list().length,2);
+    assert.ok(first.endsWith('?print='+original.versionId+'#film'));
+    assert.deepEqual(original.choices.map(c=>[(c.picture??c).from,c.effect?.at,c.effect?.level]),[
+      [0,4,56],[30,41,85],[105,undefined,undefined]]);
+    assert.equal(original.report.frames,165);
+    assert.equal(original.report.quality,'1080p');
+    assert.equal(solo.choices[0].effect,undefined);
+    assert.deepEqual(solo.choices.slice(1),original.choices.slice(1));
+    const level=el('[name=level1]'),soft=el('[data-soften]');
+    await el('[data-contact]').tap();
+    await page.waitForFunction(()=>{
+      const video=document.querySelector('[data-film-output] video');
+      return video.paused&&!video.seeking&&Math.floor(video.currentTime*24)===72;
+    });
+    assert.ok(await el('[data-film-output] video').evaluate(v=>v.getBoundingClientRect().top>=-1));
+    await el('[data-compare-sound]').tap();
+    assert.match(await el('[data-reel-listen]').innerText(),/B +Silence/);
+    await el('[data-back]').tap();
+    await soft.tap();
+    assert.equal(await level.inputValue(),'28');
+    assert.equal(list().length,2);
+    const restore=page.getByRole('button',{name:'Restore 56%'});
+    await restore.tap();
+    assert.equal(await level.inputValue(),'56');
+    assert.ok(await restore.isHidden());
+    assert.ok(await level.evaluate(input=>document.activeElement===input));
+    await level.fill('32');
+    await soft.tap();
+    assert.equal(await level.inputValue(),'32');
+    await level.fill('56');
+    await soft.tap();
+    assert.equal(await level.inputValue(),'28');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await el('#save-rehearsal').tap();
+    await page.waitForURL(url=>url.hash==='#film'&&url.href!==first,{timeout:45000});
+    const [third,...previous]=list();
+    assert.deepEqual(previous,[original,solo]);
+    assert.equal(third.choices[0].effect.level,28);
+    assert.equal(third.report.quality,'1080p');
+    assert.deepEqual(third.choices.slice(1),original.choices.slice(1));
+    await enter();
+    const again=await send('/studio/tour/moon',{});
+    assert.equal(again.status,303);
+    assert.equal(origin+again.headers.get('location'),first);
+    await page.goto(first);
+    await el('[data-compare-sound]').tap();
+    assert.ok((await el('[data-compare-with]').inputValue()).includes(solo.versionId));
+    await el('[data-back]').tap();
+    assert.ok((await page.getByText('Open your latest mix').getAttribute('href')).includes(third.versionId));
+    assert.equal(store.projects().length,1);
+    assert.equal(list().length,3);
+    assert.equal(store.storyboards.get(p,id).version,1);
+    assert.equal(store.missions.list(p,5).length,0);
+    assert.deepEqual(errors,[]);
+  });
+
+test('the paper moon resumes after an interrupted mix and recovers with the original film and effects',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:120000},async t=>{
+    const root=await mkdtemp(join(tmpdir(),'gb-tour-moon-'));
+    t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+    const dir=await mkdtemp(join(root,'working-')),next=join(root,'next'),archive=join(root,'archive');
+    const check=()=>{};
+    function start(path){
+      const store=openStudio(join(path,'studio.sqlite'));
+      const libraryFiles=createLibraryFiles({storageDirectory:join(path,'library')});
+      const scratchRoot=join(path,'scratch');
+      const printer=createFilmPrinter({enabled:true,browser:chrome,scratchRoot});
+      let count=0;
+      const filmPrinter={ready:true,chapter(job){
+        if(path===next)throw Error('No new movie after restore');
+        if(++count===2)throw Error('Interrupted between soundtracks');
+        return printer.chapter(job);
+      }};
+      const tour=createTour({store,libraryFiles,filmPrinter,sheetWorker:createSheetWorker({libraryFiles,scratchRoot})});
+      return {store,libraryFiles,tour};
+    }
+    const original=start(dir);
+    let p,jump,sources,history;
+    try{
+      await assert.rejects(original.tour.open('moon',check),/Interrupted between soundtracks/);
+      p=original.store.projects()[0].id;
+      const first=original.store.chapterReels.history(p,moonBoard.id);
+      assert.equal(first.length,1);
+      sources=original.store.library.moon.existing(p);
+      assert.equal(sources.length,3);
+      jump=await original.tour.open('moon',check);
+      history=original.store.chapterReels.history(p,moonBoard.id);
+      assert.equal(history.length,2);
+      assert.deepEqual(history[1],first[0]);
+      assert.deepEqual(original.store.library.moon.existing(p),sources);
+    }finally{original.store.close()}
+    await backupStudio(dir,archive);
+    await restoreStudioBackup(archive,next);
+    const {store,tour,libraryFiles}=start(next);
+    try{
+      assert.equal(await tour.open('moon',check),jump);
+      assert.deepEqual(store.chapterReels.history(p,moonBoard.id),history);
+      assert.deepEqual(store.library.moon.existing(p),sources);
+      for(const {versionId:id,size,sha256} of [...history,...sources])await libraryFiles.verify({id,size,sha256});
+      const remove=history[1];
+      store.library.unpin(p,remove.versionId);
+      await assert.rejects(tour.open('moon',check),/Pin both original/);
+      store.library.pin(p,remove.assetId,remove.versionId);
+      store.library.unpin(p,sources[2].versionId);
+      await assert.rejects(tour.open('moon',check),/Pin the original/);
+      assert.ok(!store.library.moon.existing(p));
+      assert.equal(store.chapterReels.history(p,moonBoard.id).length,2);
+      assert.equal((await readdir(join(next,'library'))).length,5);
+    }finally{store.close()}
   });
 
 test('an interrupted chime render reuses the first cut and both return after a stopped relocated restore',
