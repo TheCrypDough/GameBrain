@@ -310,15 +310,20 @@ function filmPlayback({ title, opening, scenes }, sceneMedia) {
     ({ id, label, choices, ...(timing && { timing }), ...(pictureText && { pictureText }), ...sceneMedia(renderId) })) };
 }
 
-export function filmPlayerBody(film, script) {
+export function filmPlayerBody(film, script, place = false) {
+  const video = '<video class="review-video" controls playsinline preload="metadata"></video>';
+  const surface = place ? `<div class="film-surface">${video}<div data-picture-actions hidden></div></div>` : video;
+  const placement = place ? `<div data-place-actions hidden>
+    <button type="button" hidden>Place choices on the picture</button><small></small>
+  </div>` : '';
   return `${film.scenes.some(scene => scene.timing) ? `<p class="play-settings"><label class="check"><input type="checkbox" id="untimed"> Give me unlimited time to choose</label></p>` : ''}
 <button type="button" id="start-film" class="action" disabled>Start film</button>
-<section id="screen" hidden><h2 id="scene-title" tabindex="-1"></h2><video class="review-video" controls playsinline preload="metadata"></video>
+<section id="screen" hidden><h2 id="scene-title" tabindex="-1"></h2>${surface}
 ${film.scenes.some(scene=>scene.pictureText)?`<div id="picture-text" aria-live="polite" aria-atomic="true" hidden><p></p><strong></strong></div>
 <button type="button" id="skip-opening" hidden>Skip to choice</button>`:''}
 <p id="playback-status" role="status"></p></section>
 <section id="decision" hidden aria-labelledby="decision-title"><h2 id="decision-title" tabindex="-1"></h2>
-<p id="choice-timer" hidden></p><div class="actions row"></div></section>
+<p id="choice-timer" hidden></p><div class="actions row"></div>${placement}</section>
 <noscript>Enable JavaScript to make choices in this film.</noscript>
 <script type="application/json" id="film">${JSON.stringify(film).replaceAll('<', '\\u003c')}</script>
 <script src="${script}" defer></script>`;

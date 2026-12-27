@@ -1,3 +1,4 @@
+import {pictureEditor} from './place-page.mjs';
 import {filmPlayerBody} from '../playable-film.mjs';
 
 // Use the same player and cue clock as the offline movie. The three
@@ -18,12 +19,13 @@ export function screenPage({p,take,film,mark,prints,format},e){
       <video data-cover src="${e(film.scenes[0].clip)}#t=0.001" aria-hidden="true"
         muted playsinline tabindex="-1" preload="metadata"></video>
       <p data-invitation>Watch to the choice. Try one ending, then start over and let the film choose.</p>
-      ${filmPlayerBody(film,'/playable-film-player.js')}
+      ${filmPlayerBody(film,'/playable-film-player.js',true)}
       <footer>
         <a href="${base}${query}#review">Review this take →</a>
         <p>This rehearsal leaves the take and its approval unchanged.</p>
       </footer>
     </div>
+    ${pictureEditor(film.scenes[0].choices.map(action=>action.label),e)}
     <details data-film-sources>
       <summary>Edit the three films</summary>
       <p>Open a saved rehearsal in a new tab. To try a new mix here, return to Author review and choose the new rehearsal.</p>
