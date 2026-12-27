@@ -29,11 +29,17 @@ export const tips={
 export const editionSubject=id=>'reading:'+id;
 
 export const readingSubject=(revision,response)=>'reading.'+revision+'.'+response;
-export function readingLink(subject){
-  const [kind,revision,response,...extra]=String(subject).split('.');
+// Studio also uses reading.<id> for a character audition. Preserve that
+// saved key. A First reader response always identifies both edition and note.
+export function isReaderResponse(subject){
+  if(typeof subject!=='string'||!subject.startsWith('reading.'))return false;
+  const [,revision,response,...extra]=subject.split('.');
   const uuid=/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u;
-  if(kind!=='reading'||extra.length||![revision,response].every(value=>uuid.test(value)))
-    throw new StudioError('Choose a response from this reading.');
+  return !extra.length&&uuid.test(revision)&&uuid.test(response);
+}
+export function readingLink(subject){
+  if(!isReaderResponse(subject))throw new StudioError('Choose a response from this reading.');
+  const [,revision,response]=subject.split('.');
   return {revision,response};
 }
 export function readingPath(link,discussion){

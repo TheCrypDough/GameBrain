@@ -181,6 +181,54 @@ function previewFixture(){
     }});
   return {preview,requests};
 }
+test('a character reading and a first reader response with the same id keep both Canvas links',async t=>{
+  const {reading,response}=await import('./fixtures/reading.mjs');
+  const {p,id,send,start,guest,list,store}=await reading(t);
+  const {token}=await start();
+  assert.equal((await guest('send',token,response)).status,200);
+  const shared=list()[0].id;
+  const pair=store.auditions.save(p,form());
+  const result=await readParts({take:pair,preview:previewFixture().preview,active:()=>true,signal:new AbortController().signal});
+  store.auditions.record(p,pair.id,shared,result);
+  const character='reading.'+shared,note='reading.'+id+'.'+shared,base='/studio/projects/'+p;
+  const consult=studioWork=>store.postBrief(p,{id:randomUUID(),brief:'How clear is the handoff?'},undefined,undefined,{studioWork});
+  consult(character);
+  const reader=consult(note);
+  const timeline=await (await send(base+'/canvas')).text();
+  assert.ok(timeline.includes('href="'+base+'/canvas?studioWork='+character+'">Character reading v1</a>'));
+  assert.ok(timeline.includes('/first-reader?response='+shared+'&amp;discussion=brief.'+reader+'#reader-notes'));
+  assert.equal(studioWorkReview(store,p,character).heading,'Character reading');
+  assert.equal(studioWorkReview(store,p,note).heading,'First reader');
+  assert.doesNotMatch(timeline,/Finch-27|Never met you|I expected the other boat/);
+  assert.equal(store.missions.list(p,4).length,0);
+});
+
+test('Canvas reopens an actor reading by its original key after a private timing note',async t=>{
+  const {p,other,send,base,home,requests,store}=await signed(t);
+  const pair=form(),id=randomUUID(),path=home+'/'+pair.id;
+  const key='reading.'+id,review=base+'/canvas?studioWork='+key;
+  await send(home,pair);
+  assert.equal((await send(path+'/read',{id,consent:'local'})).status,303);
+  const result=await send(review);
+  assert.equal(result.status,200);
+  const draft=await result.text();
+  assert.ok(draft.includes(path+'#reading-'+id));
+  assert.match(draft,/7 lines · 0 fallbacks/);
+  assert.doesNotMatch(draft,/Finch-27|Never met you|Reader notes · Take|Return to this response/);
+  assert.notEqual((await send(review.replace(p,other))).status,200);
+  assert.notEqual((await send(review+'.')).status,200);
+  assert.notEqual((await send(review+'.'+randomUUID())).status,200);
+  const post={id:randomUUID(),brief:'Check the pause between the lines.',studioWork:key};
+  for(let i=0;i<2;i++)assert.equal((await send(base+'/canvas',post)).status,303);
+  const page=await send(base+'/canvas');
+  assert.equal(page.status,200);
+  const timeline=await page.text();
+  assert.ok(timeline.includes('href="'+review+'">Character reading v1</a>'));
+  assert.doesNotMatch(timeline,/Finch-27|Never met you|Reader notes · Take|Return to this response/);
+  assert.equal(store.missions.list(p,4).length,0);
+  assert.equal(requests.length,7);
+});
+
 test('the private local reading checks lore, memory isolation, an unknown and contradicted lore with no model action authority',async t=>{
   const {store,p,lab}=sample(t);
   const take=lab.save(p,form({first:'oak.1',second:'ash.1'}));

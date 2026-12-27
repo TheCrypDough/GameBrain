@@ -35,7 +35,7 @@ import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
 import { cutReviewPath,parseCutSubject } from './story-lab/cut-review.mjs';
 import { transitionPath,parseTransition,armLabel } from './story-lab/transition.mjs';
-import { readingLink,readingPath } from './story-lab/first-reader.mjs';
+import { isReaderResponse,readingLink,readingPath } from './story-lab/first-reader.mjs';
 import { directorContent,directorPanel } from './director/page.mjs';
 import { manuscriptContent } from './manuscript/page.mjs';
 import { chapterFilmPanel } from './manuscript/film-page.mjs';
@@ -1749,7 +1749,7 @@ export function comparisonIndex(project, revisions, history, experiment) {
 }
 
 export function questionContext(base, post) {
-  if(post.studio_work?.startsWith('reading.')){
+  if(isReaderResponse(post.studio_work)){
     const key=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
     const path=readingPath(readingLink(post.studio_work),key);
     return `<a class="lc-reference" href="${e(base+path)}">Reader notes · Take ${post.work_version}</a>`+discussionContext(base,post);

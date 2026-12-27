@@ -8,7 +8,7 @@ import { beatReview } from './story-lab/review.mjs';
 import { cutReview,parseCutSubject } from './story-lab/cut-review.mjs';
 import { transitionReview,parseTransition } from './story-lab/transition.mjs';
 import { readerReview } from './story-lab/reader-discussion.mjs';
-import { readingLink } from './story-lab/first-reader.mjs';
+import { isReaderResponse,readingLink } from './story-lab/first-reader.mjs';
 import { harborReview } from './harbor/review.mjs';
 import { distanceReview } from './survey/span-review.mjs';
 import { newViewReview } from './reconstruction/view-review.mjs';
@@ -169,7 +169,7 @@ const types={
 };
 
 function find(subject){
-  if(typeof subject==='string'&&subject.startsWith('reading.'))return {type:readerReview,id:readingLink(subject)};
+  if(isReaderResponse(subject))return {type:readerReview,id:readingLink(subject)};
   if(typeof subject==='string'&&subject.startsWith('transition.'))return {type:transitionReview,id:parseTransition(subject)};
   if(typeof subject==='string'&&subject.startsWith('cut.'))return {type:cutReview,id:parseCutSubject(subject)};
   const parsed=typeof subject==='string'&&subject.match(/^([a-z]+)[.]([a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12})$/u);
