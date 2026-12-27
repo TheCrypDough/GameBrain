@@ -1,4 +1,5 @@
 import {filmPlan} from './film.mjs';
+import {cutPage} from './cut-page.mjs';
 import {momentContent} from './moment-page.mjs';
 import {sceneNotes,comparison} from './notes-page.mjs';
 import {hasSetGeometry} from './location.mjs';
@@ -350,6 +351,7 @@ function example(view,e){
 }
 
 export function storyLabContent(view,e){
+  if(view.cut)return cutPage(view,e);
   if(view.moment)return momentContent(view,e,stage);
   const {project,base,take,items,edit,blank}=view;
   const p='/studio/projects/'+project.id;

@@ -821,6 +821,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const storyLab=createStoryLab(db,write,project,storyBible,storyboards,library,manuscript);
   const chapterFilms=createChapterFilms(db,write,manuscript,storyboards);
   const motion=createMotionStudio(db,write,project,library,storyLab);
+  const chapterReels=createChapterReels(db,write,storyboards,chapterFilms,library,motion.images);
   const portableResults = createPortableResultStore(db, stateDirectory);
   const editorTests = createEditorTestStore(db, stateDirectory);
   const godotBuilds = createGodotBuildStore(db, stateDirectory);
@@ -1180,10 +1181,10 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     gameDesign,
     storyBible,
     storyLab,
-    storyMovies:createStoryMovies(db,write,storyLab,insertRevision),
+    storyMovies:createStoryMovies(db,write,storyLab,insertRevision,chapterReels),
     manuscript,
     chapterFilms,
-    chapterReels:createChapterReels(db,write,storyboards,chapterFilms,library,motion.images),
+    chapterReels,
     motion,
     storyEdits: createStoryEdits({db,write,missions,storyboards,webBuild,insertRevision}),
     projectDecisions,

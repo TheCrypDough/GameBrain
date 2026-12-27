@@ -87,6 +87,11 @@
   else if (find('[data-director-home]')) add('Bring a sequence into Studio', [
     ['Try the lift', 'The same wide shot appears twice. Watch for the moment the doors move on the return.', '[data-dr-example]'],
     ['Keep the footage separate', 'Use a sequence of approved text cues. Bring footage into your own storyboard later.', '[name=sequence]']]);
+  else if (find('[data-chapter-cut]')) add('When the player takes over', [
+    ['Check the last picture', 'Watch the opening. Has the audience seen the detail they need to make a choice?', '[data-chapter-cut] video'],
+    ['Try a shorter path', 'Read the reminder for viewers who skip. Does it still explain what they could lose?', '[data-chapter-cut] details summary'],
+    ['Keep the cut', 'Make a private revision. Try both outcomes, then wait five seconds on a third run to check the scripted ending.', '[data-print-movie] button, [data-chapter-cut] aside a.action']
+  ]);
   else if (find('[data-passage-compare]')) add('One passage in different forms', [
     ['Pick a detail', 'Look for a detail in the passage that changes what the reader knows. Can you find it in the adaptation?', '[data-view=read]'],
     ...(find('[data-view=watch]')?[['Watch for a change', find('[data-try-cut]')?

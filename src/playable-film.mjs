@@ -348,7 +348,7 @@ h1{margin:0;min-width:0;font-size:clamp(1.8rem,4vw,2.6rem);letter-spacing:-.025e
 section{grid-column:1/-1;min-width:0;margin:0}#screen{grid-row:2}
 #scene-title{margin:0 0 .65rem;color:#e8bc7d;font-size:.86rem;font-weight:500}
 #scene-title:empty,#playback-status:empty{display:none}
-video{aspect-ratio:16/9;border-radius:.35rem;background:#090b0e}
+video{aspect-ratio:auto 16/9;border-radius:.35rem;background:#090b0e}
 button{background:#20262c;color:#f6f3ec;border:1px solid #616970;
 padding:.65rem 1.15rem;text-align:center;font-weight:550}
 button:hover{border-color:#f3c47b}button[aria-pressed=true],#start-film{background:#f3c47b;color:#14171a;border-color:#f3c47b}
@@ -364,6 +364,7 @@ button:hover{border-color:#f3c47b}button[aria-pressed=true],#start-film{backgrou
 #skip-opening{display:block;margin:.85rem 0 0;font-size:.94rem;padding:.46rem 1rem}
 #skip-opening[hidden]{display:none}
 @media(max-width:760px){main,#decision:not([hidden]){display:block}main{max-width:100%}#screen{position:relative}
+#screen:has(+ #decision:not([hidden])) video{max-height:clamp(10rem,100svh - 23rem,42svh)}
 #start-film:not([hidden]){display:block;margin:.75rem auto;width:100%}#start-film:not([hidden]) + #screen video{filter:none}
 .play-settings{margin:.35rem 0 .55rem}#decision{margin-top:1rem}#choice-timer{margin-top:.45rem}
 .actions{margin-top:.8rem;max-width:none}.actions button{flex:1 1 8rem;padding:.65rem .55rem}}
