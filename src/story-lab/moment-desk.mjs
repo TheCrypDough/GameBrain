@@ -223,7 +223,7 @@ export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
   if(offer)find('cue-brief').onclick=()=>{
     if(offer.hidden)return;
     const lines=[fields.opening.value.trim(),fields.clue.value.trim()].join('\n\n');
-    copyBrief(lines,find('cue-status'),'Start from these two lines. Propose two actions with different costs. Show a detail that changes later on each path. Recommend one for the film. Check what survives Skip.');
+    copyBrief(lines,find('cue-status'),'Keep the viewpoint. Show the two different costs and what changes later.');
   };
   const prepare=connectCrew?.(form,null,()=>changed('opening'),waiting=>{
     form.inert=waiting;

@@ -13,7 +13,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   const el=tag=>form.querySelector('[data-crew-'+tag+']');
   const {endpoint,project,receipt,reopen}=panel.dataset;
   const permission=el('mode');
-  const brief=el('brief'),mix=el('mix');
+  const brief=el('brief'),mix=el('mix'),develop=el('develop');
   const versions=[...panel.querySelectorAll('[data-crew-versions] button')];
   let version='outcomes';
   const mine=()=>brief&&version==='mine';
@@ -95,7 +95,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   const notes=film?[direction,finalImage]:[direction,keepA,keepB,...(brief?[commandA,commandB]:[])];
   // Scene files deliberately contain no private instructions. Warn only
   // for a separate, unsent draft, even when a previous reading is open.
-  const words=()=>[brief,...notes].map(field=>field.value.trim());
+  const words=()=>[brief,...notes].map(field=>field.value.trim()).concat(develop?.checked?'develop':'');
   let saved=brief&&words();
   const unsent=()=>words().some(Boolean)&&words().some((word,i)=>word!==saved[i]);
   if(brief){
@@ -316,7 +316,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
         version='outcomes';
         el('alternatives').checked=false;
       }
-      el('literal').checked=film||!!data.kept;
+      el('literal').checked=film||!!data.kept||data.approach==='develop';
     }
     review=data;
     active=data.id;
@@ -334,6 +334,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     if(brief){
       editor.recover(data);
       el('quote').textContent=data.brief;
+      el('approach').hidden=stale||data.approach!=='develop';
       el('again').textContent=unsent()?'Return to my unsent brief':'Ask for another reading';
       el('check-mode').hidden=!proposal;
       el('skip').hidden=!proposal;
@@ -443,6 +444,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
       return;
     }
     load(null,{requestId:request,scopeId:scope,mode:!scope&&permission?permission.value:mode,receipt,
+      ...(develop?.checked&&{approach:'develop'}),
       ...(brief?{brief:brief.value,left,right,...(form.elements.namedItem('after')?.value&&{after:value('after')})}:
         {decision:value('decision'),start:value('start'),end:value('end')}),direction:direction.value,
       ...(film?{format:value('format'),finalImage:finalImage.value}:{leftValue,rightValue})});
@@ -452,6 +454,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     sequence++;
     if(brief&&!unsent()){
       brief.value=review.stale?'':review.brief;
+      if(develop)develop.checked=!review.stale&&review.approach==='develop';
       direction.value=review.stale?'':review.direction;
       commandA.value=review.stale?'':review.commands?.left??'';
       commandB.value=review.stale?'':review.commands?.right??'';
@@ -497,6 +500,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     if(text!==brief.value.trim()){
       if(words().some(Boolean)&&!confirm('Replace the brief and clear its actions, direction and outcomes?'))return false;
       brief.value=text;
+      if(develop)develop.checked=!!aim;
       brief.rows=text.includes('\n')?8:4;
       for(const field of notes)field.value='';
       sync();
