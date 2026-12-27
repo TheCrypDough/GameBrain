@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {mkdtemp,readdir,rm,stat,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -13,6 +14,7 @@ import {createLibraryFiles} from '../src/library-files.mjs';
 import {createFilmPrinter} from '../src/film-print/printer.mjs';
 import {createLayoutExporter} from '../src/rooms/export.mjs';
 import {moonBoard} from '../src/moon/study.mjs';
+import {harbor,lanternTake} from '../src/moon/lantern.mjs';
 
 const blender=process.env.GAMEBRAIN_TEST_BLENDER;
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -54,6 +56,88 @@ async function host(t,layoutExporter,filmPrinter=fakePrinter){
   }
   return {store,send,p,link,view,edit,main,solo,thread,snip,storageDirectory};
 }
+
+test('the playable tour opens a draft and returns to the rewrite with the same three films',async t=>{
+  let calls=0;
+  const {send,store,p,main}=await host(t,{},{
+    ready:true,chapter(job){calls++;return fakePrinter.chapter(job)}
+  });
+  assert.equal(calls,2);
+  assert.deepEqual(store.storyLab.list(p),[]);
+  const open=async()=>{
+    const response=await send('/studio/tour/light',{});
+    assert.equal(response.status,303);
+    return response.headers.get('location');
+  };
+  const link=await open();
+  assert.equal(calls,4);
+  assert.equal(await open(),link);
+  const films=harbor.map(({board})=>store.chapterReels.history(p,board.id)[0]);
+  assert.equal(link,'/studio/projects/'+p+'/story-lab/'+lanternTake+'/screen?board='+id+
+    '&version='+main.versionId+'&frame=164&endingA='+films[0].versionId+'&endingB='+films[1].versionId);
+  const screen=await send(link);
+  assert.equal(screen.status,200);
+  const html=await screen.text();
+  const edits=[...html.matchAll(/href="([^"]+\/1\/reel\?print=[^"]+#film)" target="_blank" rel="noopener"/gu)];
+  assert.deepEqual(edits.map(pair=>pair[1]),[main,...films].map(({versionId},i)=>
+    '/studio/projects/'+p+'/content/storyboards/'+[id,...harbor.map(h=>h.board.id)][i]+'/1/reel?print='+versionId+'#film'));
+  const lab=store.storyLab;
+  const first=lab.open(p,lanternTake);
+  assert.equal(first.status,'draft');
+  assert.equal(first.scene.film,'right');
+  const next=lab.save(p,{id:randomUUID(),parent:first.id,fact:null,
+    scene:{...first.scene,film:'left',line:'Mum took the long way round.'}});
+  const again=await open();
+  assert.equal(again,link.replace(first.id,next.id));
+  assert.equal((await send(again)).status,200);
+  assert.equal((await send(link)).status,409);
+  assert.deepEqual(lab.open(p,next.id),next);
+  assert.equal(lab.history(p,first.id).length,2);
+  assert.equal(store.missions.list(p,5).length,0);
+  store.library.unpin(p,films[0].versionId);
+  assert.equal((await send('/studio/tour/light',{})).status,409);
+  assert.equal((await send(again)).status,409);
+  assert.equal(calls,4);
+});
+
+test('each harbor set follows its saved sound edit and rejects replacement sources and displaced footage',async t=>{
+  const plans=[];
+  const {store,send,p,storageDirectory}=await host(t,{moon:async({plan,recheck,response})=>{
+    recheck();plans.push(plan);response.end();
+  }});
+  assert.equal((await send('/studio/tour/light',{})).status,303);
+  for(const [i,{key,board}] of harbor.entries()){
+    const base='/studio/projects/'+p+'/content/storyboards/'+board.id+'/1/reel';
+    const [original]=store.chapterReels.history(p,board.id);
+    const [movie,eye,,boat]=store.library.moon.branches[i].existing(p);
+    const [other,sound]=store.library.moon.branches[1-i].existing(p);
+    const edit=async(fields={})=>{
+      const clip='clip:'+movie.versionId;
+      const res=await send(base+'/render',{still1:clip,still2:clip,still3:clip,from1:'0',from2:'24',from3:'60',
+        cue1:eye.versionId,at1:'23',level1:'59',cue3:boat.versionId,at3:'82',level3:'71',...fields});
+      assert.equal(res.status,303);
+      return new URL(res.headers.get('location'),'http://localhost').searchParams.get('print');
+    };
+    for(const change of [{from2:'8'},{still2:'clip:'+other.versionId},{cue1:sound.versionId},{sound1:'on'}]){
+      const version=await edit(change);
+      assert.doesNotMatch(await (await send(base+'?print='+version)).text(),/Get Blender set/);
+      assert.equal((await send(base+'/workshop',{version})).status,409);
+    }
+    for(const version of [original.versionId,await edit()]){
+      assert.match(await (await send(base+'?print='+version)).text(),/Get Blender set/);
+      assert.equal((await send(base+'/workshop',{version})).status,200);
+    }
+    const full={at:0,level:100};
+    assert.deepEqual(plans.splice(0),[
+      {ending:key,eye:full,window:full,boat:full},
+      {ending:key,eye:{at:23,level:59},window:{at:0,level:0},boat:{at:82,level:71}}
+    ]);
+  }
+  const source=store.library.moon.branches[1].existing(p)[2];
+  await writeFile(join(storageDirectory,source.versionId),'altered',{flag:'r+'});
+  assert.equal((await send('/studio/tour/light',{})).status,409);
+  assert.deepEqual(plans,[]);
+});
 
 test('only the saved paper moon cut and its original sounds can set the Blender controls',async t=>{
   const plans=[];

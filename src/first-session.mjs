@@ -3,13 +3,13 @@ import { stageThreeEnvironment } from './environment-three.mjs';
 import { StudioError } from './studio-fields.mjs';
 import { chimeReview } from './frames/chime.mjs';
 import { moonBrief } from './moon/study.mjs';
-import { openMoon } from './moon/tour.mjs';
+import { openMoon,openLight } from './moon/tour.mjs';
 import { openHour } from './first-hour.mjs';
 
 // Fixed brief identities scoped to the isolated tour database. The same
 // buttons resume the demonstrations, including after a host restart.
 const examples={
-  moon:moonBrief,
+  moon:moonBrief,light:moonBrief,
   tide:{
     requestId:'9db776bf-a302-4e1e-a798-1ded0f555d40',media:'film',title:'The Tide Room',
     description:'Walk through a coastal reading room into the observatory beyond it.',
@@ -58,7 +58,7 @@ const known=name=>bookVisits.has(name)||name==='clip'||Object.hasOwn(examples,na
 export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEditor,filmPrinter,layoutExporter,scratchRoot}){
   const chime=!!(sheetWorker.canRender&&recordingEditor?.render);
   const moon=!!(filmPrinter?.ready&&typeof filmPrinter.chapter==='function'&&libraryFiles);
-  const available=name=>known(name)&&(name!=='chime'||chime)&&(name!=='moon'||moon);
+  const available=name=>known(name)&&(name!=='chime'||chime)&&(!['moon','light'].includes(name)||moon);
   let active=false;
   async function rescue(projectId,check){
     const label='Three crews · First crossing';
@@ -98,7 +98,10 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEd
         if(bookVisits.has(name))return openHour(store,name);
         const {projectId}=store.startIdea({...examples[name==='clip'?'signal':name],creator:'GameBrain demo crew',action:'rehearse'});
         const path='/studio/projects/'+projectId;
-        if(name==='moon')return await openMoon({store,p:projectId,libraryFiles,filmPrinter,check});
+        if(name==='moon'||name==='light'){
+          const open=name==='light'?openLight:openMoon;
+          return await open({store,p:projectId,libraryFiles,filmPrinter,check});
+        }
         if(name==='chime'){
           const review=await chimeReview({store,projectId,sheetWorker,recordingEditor,libraryFiles,check});
           return path+'/content/frame-notes/'+review;

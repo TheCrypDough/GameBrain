@@ -2,7 +2,7 @@ import {filmPlayerBody} from '../playable-film.mjs';
 
 // Use the same player and cue clock as the offline movie. The three
 // clips still live in this signed-in project's Library.
-export function screenPage({p,take,film,mark,format},e){
+export function screenPage({p,take,film,mark,prints,format},e){
   const base='/studio/projects/'+p+'/story-lab/'+take.id;
   const query='?opening='+mark;
   return `<div class="sl-screening" data-three-films="${format}">
@@ -24,5 +24,14 @@ export function screenPage({p,take,film,mark,format},e){
         <p>This rehearsal leaves the take and its approval unchanged.</p>
       </footer>
     </div>
+    <details data-film-sources>
+      <summary>Edit the three films</summary>
+      <p>Open a saved rehearsal in a new tab. To try a new mix here, return to Author review and choose the new rehearsal.</p>
+      <ol>${prints.map(({board,id,title,number},i)=>{
+        const label=['Opening','A · '+take.scene.left,'B · '+take.scene.right][i];
+        const url='/studio/projects/'+p+'/content/storyboards/'+board+'/1/reel?print='+id+'#film';
+        return `<li><bdi>${e(label)}</bdi><a href="${url}" target="_blank" rel="noopener"><span><bdi>${e(title)}</bdi> · Rehearsal ${number} ↗</span></a></li>`;
+      }).join('')}</ol>
+    </details>
   </div>`;
 }

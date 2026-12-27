@@ -2,6 +2,11 @@
    the line and the timer next to the picture on a wide display. */
 .sl-screening { max-width:70rem; margin:0 auto 4rem; overflow-wrap:anywhere }
 .sl-screening [hidden] { display:none !important }
+.sl-screening [data-film-sources] { margin:.8rem 0; border-top:1px solid var(--rule); padding:.5rem 0 }
+.sl-screening [data-film-sources] summary { min-height:44px; align-content:center; cursor:pointer; font-weight:600 }
+.sl-screening [data-film-sources] ol { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:1rem; padding:0; list-style:none }
+.sl-screening [data-film-sources] li { display:grid; align-content:start; min-width:0 }
+.sl-screening [data-film-sources] a { width:fit-content; max-width:100% }
 .sl-screening nav { display:flex; gap:.4rem 1.5rem; flex-wrap:wrap; justify-content:space-between; margin:.55rem 0 }
 .sl-screening :is(button,a):not([hidden]) { min-height:44px; display:inline-flex; align-items:center; white-space:normal }
 .sl-projection { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(18rem,1fr); align-items:center; align-content:center;

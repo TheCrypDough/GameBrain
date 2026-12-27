@@ -40,6 +40,25 @@ ffmpeg -nostdin -v error -n -framerate 24 -start_number 0 -i F%03d.png -vf "scal
 
 [The two endings](endings.py) extend the original movie. In one, a child stitches the moon back in place. The windows stay bright and the mail boat turns away. In the other, the child lets the moon light a way home for the boat. The town goes dark.
 
+Choose **Thread of Hope → Try both endings** in the [local tour](../../docs/agent-quickstart.md#run-the-tour-yourself) with media enabled. Blender is optional. Nothing is sent to a model. The tour uses a draft from [lantern.mjs](lantern.mjs). Six local specialists proposed the two actions, their consequences and what happens if time runs out. The wording and staging are editable. Try both paths, use **Revise this take** to change the child's last line, then replay it. On your return the tour uses the latest take and the three original films.
+
+Each movie is 1080 × 1920 at 24 fps. Both ending clips below are silent originals. Studio keeps one pin for the picture and three more for the effects, then makes a rehearsal with sound. **Mix the short film** can still be used separately. Returning to either exercise resumes after an interruption. A missing pin or a changed file needs attention before playback.
+
+| Source | Duration | What changes |
+| --- | --- | --- |
+| `stitch.mp4` | 144 frames | The thread catches the moon and the boat turns. |
+| `sky.mp4` | 144 frames | The last light guides the pilot home. |
+
+The exact sizes and digests are in [lantern.mjs](lantern.mjs). To reproduce the silent pictures, render all frames with [endings.py](endings.py). Use the folder for that ending and a new output filename. This example encodes `stitch`. The released frames were rendered with Blender 5.3.1 and OptiX. File bytes can vary by renderer and encoder.
+
+```sh
+ffmpeg -n -framerate 24 -start_number 0 -i return/F%03d.png -map 0:v -an -map_metadata -1 -map_chapters -1 -c:v libx264 -threads 3 -preset slow -crf 19 -pix_fmt yuv420p -vf "scale=out_color_matrix=bt709:out_range=tv,setsar=1" -colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart stitch.mp4
+```
+
+Choose **Edit the three films** and open a saved rehearsal of either ending to get its Blender set. Change an original effect's level or start, or leave the effect out, and print a new rehearsal. **Get Blender set** follows the saved mix. A replacement clip, another sound or a different edit is its own film and cannot use this set shortcut.
+
+### Direct an ending in Blender
+
 The first 24 frames belong to the star. At frame 24 the camera widens to the window. At frame 60 the harbor takes over. The last frame is 143. The pilot, boat, houses, letters, water and both paths are editable geometry and motion. All three sound strips are packed. A zero level mutes a strip without discarding it. The blades and sound controls in the original opening stay independent.
 
 From the source checkout, use a fresh output directory for each set. To check the arrival at the dock, try the last command in place of the second.

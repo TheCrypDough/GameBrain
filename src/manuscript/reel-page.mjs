@@ -165,7 +165,7 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
     </div>
     ${workshop?`<form method="post" action="${base}/workshop" target="_blank" rel="noopener" data-moon-set>
       <input type="hidden" name="version" value="${versionId}">
-      <p>Open rehearsal ${history.length-history.indexOf(selected)} in Blender. The ZIP has the editable set, three cameras and both original sounds. It uses the saved timing and levels. Make a rehearsal first to include draft changes.</p>
+      <p>Open rehearsal ${history.length-history.indexOf(selected)} in Blender. The ZIP has the editable set, three cameras and the original sounds. It uses the saved timing and levels. Make a rehearsal first to include draft changes.</p>
       <button type="submit" class="quiet">Get Blender set</button>
     </form>`:''}
     ${placed?`<a class="action" href="${boardPath}/${placed}#sequence-actions">Open placed shots · Board v${placed}</a>`:

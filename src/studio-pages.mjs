@@ -926,13 +926,14 @@ function tourIntro({media, blender, chime, moon}) {
         <path d="M44 23v8m-4-4h8M71 71v10m-5-5h10M76 97v6m-3-3h6" stroke="#ffcd83"/>
       </svg>
       <div>
-        <span class="tour-kicker">FILM &nbsp; / &nbsp; SOUND</span>
+        <span class="tour-kicker">PLAYABLE FILM &nbsp; / &nbsp; SOUND</span>
         <h2>Thread of Hope</h2>
-        <p>A paper moon. One snip. Does the fall feel different if you hear the thread first?</p>
+        <p>One light for a whole town. Would you put it out to guide your mother’s boat home?</p>
       </div>
       <div class="tour-book-actions">
-        <button class="action">Mix the short film</button>
-        <small role="status">Prepares two private mixes here.</small>
+        <button class="action" formaction="/studio/tour/light">Try both endings</button>
+        <button class="quiet">Mix the short film</button>
+        <small role="status">Prepares a private copy here.</small>
       </div>
     </form>`:''}
 

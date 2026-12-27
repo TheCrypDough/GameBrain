@@ -41,7 +41,11 @@ export function serveScreen(p,id,{store,request,response,query,page,render}){
   const mark=[board,version,frame,...endingIds(cut)].join('.');
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; media-src 'self'");
-  return page(response,render({screen:{p,take,film,mark,format:opening.format}}));
+  const selected=[version,...endingIds(cut)];
+  const films=store.chapterReels.endingChoices(p,'');
+  const prints=selected.map(id=>films.find(f=>f.id===id));
+  if(!prints.every(Boolean))throw new StudioError('Open the three pinned films again.',409);
+  return page(response,render({screen:{p,take,film,mark,prints,format:opening.format}}));
 }
 
 export function referenceFilm(store,p,mark,take){

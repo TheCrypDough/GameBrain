@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { createFilmPrinter,filmBrowser } from '../src/film-print/printer.mjs';
+import { harbor,lanternTake,endingChoices } from '../src/moon/lantern.mjs';
 import { moonBoard } from '../src/moon/study.mjs';
 import { openStudio } from '../src/studio-store.mjs';
 import { createLibraryFiles } from '../src/library-files.mjs';
@@ -1117,13 +1118,13 @@ test('hear the letter box in two edits, keep the correction local and reopen the
   });
 
 test('the paper moon needs the tour, the film printer and an explicit signed-in request',async t=>{
-  const path='/studio/tour/moon';
-  for(const [tour,ready] of [[false,true],[true,false],[true,true]]){
+  for(const [tour,ready] of [[false,true],[true,false],[true,true]])for(const path of ['/studio/tour/moon','/studio/tour/light']){
     const h=await sample(t,{tour,filmPrinter:{ready,chapter(){throw Error('unexpected job')}}});
     assert.notEqual((await h.send(path,{})).status,303);
     await h.enter();
     const home=await (await h.send('/studio')).text();
     assert.equal(home.includes('Mix the short film'),tour&&ready);
+    assert.equal(home.includes('Try both endings'),tour&&ready);
     if(!tour||!ready)assert.equal((await h.send(path,{})).status,404);
     else{
       assert.equal((await h.send(path)).status,405);
@@ -1209,7 +1210,58 @@ test('a phone listener finds the snip and makes a quieter third mix without chan
     assert.deepEqual(errors,[]);
   });
 
-test('the paper moon resumes after an interrupted mix and recovers with the original film and effects',
+test('a phone director plays the last light before review and can reopen either filmed ending',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:180000},async t=>{
+    const {store,origin,accessKey}=await sample(t,{media:true,filmPrinter:true});
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(16000);
+    const errors=[],el=s=>page.locator(s),button=name=>page.getByRole('button',{name,exact:true});
+    page.on('pageerror',err=>errors.push(err.message));
+    page.on('request',r=>{if(!r.url().startsWith(origin+'/')&&!r.url().startsWith('blob:'))errors.push('network')});
+    await page.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{origin},maxRedirects:0});
+    await page.goto(origin+'/studio');
+    await button('Try both endings').tap({timeout:95000});
+    await el('#start-film:enabled').waitFor({timeout:95000});
+    const p=store.projects()[0].id,lab=store.storyLab;
+    const {scene}=lab.open(p,lanternTake);
+    const cut=new URL(page.url()).searchParams;
+    await el('#untimed').check();
+    await el('#start-film').tap();
+    await el('#skip-opening').tap();
+    await button(scene.left).tap();
+    await button('Start over').waitFor();
+    assert.equal(await el('#picture-text p').innerText(),scene.leftLater);
+    const verify=async id=>{
+      assert.ok((await el('#screen video').getAttribute('src')).includes(cut.get(id)));
+      assert.deepEqual(await el('#screen video').evaluate(v=>[v.videoWidth,v.videoHeight,Math.round(v.duration*24)]),
+        [1080,1920,144]);
+    };
+    await verify('endingA');
+    await button('Start over').tap();
+    await button(scene.right).tap();
+    await button('Start over').waitFor();
+    await verify('endingB');
+    assert.equal(await el('#picture-text p').innerText(),scene.rightLater);
+    await el('[data-film-sources] summary').tap();
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const links=el('[data-film-sources] a');
+    assert.equal(await links.count(),3);
+    for(const i of [1,2]){
+      const [edit]=await Promise.all([page.waitForEvent('popup'),links.nth(i).tap()]);
+      await edit.locator('[data-film-output] video').waitFor();
+      assert.equal(new URL(edit.url()).searchParams.get('print'),cut.get(i===1?'endingA':'endingB'));
+      assert.equal(await edit.evaluate(()=>window.opener===null),true);
+      await edit.close();
+    }
+    assert.equal(lab.open(p,lanternTake).status,'draft');
+    assert.deepEqual(store.catalog(),[]);
+    assert.deepEqual(errors,[]);
+  });
+
+test('the paper moon resumes after an interrupted mix and ending and recovers all four films and their effects',
   {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:120000},async t=>{
     const root=await mkdtemp(join(tmpdir(),'gb-tour-moon-'));
     t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
@@ -1224,13 +1276,15 @@ test('the paper moon resumes after an interrupted mix and recovers with the orig
       const filmPrinter={ready:true,chapter(job){
         if(path===next)throw Error('No new movie after restore');
         if(++count===2)throw Error('Interrupted between soundtracks');
+        if(count===5)throw Error('Interrupted before the second ending');
+        if(count>6)throw Error('Duplicated an existing movie');
         return printer.chapter(job);
       }};
       const tour=createTour({store,libraryFiles,filmPrinter,sheetWorker:createSheetWorker({libraryFiles,scratchRoot})});
       return {store,libraryFiles,tour};
     }
     const original=start(dir);
-    let p,jump,sources,history;
+    let p,jump,sources,history,screening,endings;
     try{
       await assert.rejects(original.tour.open('moon',check),/Interrupted between soundtracks/);
       p=original.store.projects()[0].id;
@@ -1243,12 +1297,47 @@ test('the paper moon resumes after an interrupted mix and recovers with the orig
       assert.equal(history.length,2);
       assert.deepEqual(history[1],first[0]);
       assert.deepEqual(original.store.library.moon.existing(p),sources);
+      assert.deepEqual(original.store.library.moon.branches.map(branch=>branch.existing(p)),[[],[]]);
+      await assert.rejects(original.tour.open('light',check),/Interrupted before the second ending/);
+      const ending=i=>original.store.chapterReels.history(p,harbor[i].board.id);
+      const firstEnding=ending(0);
+      assert.equal(firstEnding.length,1);
+      assert.equal(ending(1).length,0);
+      assert.deepEqual(original.store.storyLab.list(p),[]);
+      screening=await original.tour.open('light',check);
+      assert.deepEqual(ending(0),firstEnding);
+      assert.equal(ending(1).length,1);
+      const cut=new URL(screening,'http://localhost').searchParams;
+      assert.equal(cut.get('board'),moonBoard.id);
+      assert.equal(cut.get('version'),history[0].versionId);
+      assert.equal(cut.get('frame'),'164');
+      endings=harbor.map(({files},i)=>{
+        const [[film],pins]=[ending(i),original.store.library.moon.branches[i].existing(p)];
+        assert.equal(cut.get(i?'endingB':'endingA'),film.versionId);
+        assert.equal(film.report.frames,144);
+        assert.equal(film.report.quality,'1080p');
+        assert.deepEqual(pins.map(f=>f.sha256),files.map(f=>f.sha256));
+        assert.deepEqual(film.choices,endingChoices(pins));
+        return [film,...pins];
+      });
+      assert.notEqual(endings[0][0].sha256,endings[1][0].sha256);
+      assert.equal(original.store.storyLab.open(p,lanternTake).status,'draft');
     }finally{original.store.close()}
     await backupStudio(dir,archive);
     await restoreStudioBackup(archive,next);
     const {store,tour,libraryFiles}=start(next);
     try{
       assert.equal(await tour.open('moon',check),jump);
+      assert.equal(await tour.open('light',check),screening);
+      assert.equal(store.projects().length,1);
+      assert.equal(store.storyLab.open(p,lanternTake).reviews.length,0);
+      for(const {versionId:id,size,sha256} of endings.flat())await libraryFiles.verify({id,size,sha256});
+      const cue=endings[1][3];
+      store.library.unpin(p,cue.versionId);
+      await assert.rejects(tour.open('light',check),/Pin the original ending/);
+      assert.equal(await tour.open('moon',check),jump);
+      store.library.pin(p,cue.assetId,cue.versionId);
+      assert.equal(await tour.open('light',check),screening);
       assert.deepEqual(store.chapterReels.history(p,moonBoard.id),history);
       assert.deepEqual(store.library.moon.existing(p),sources);
       for(const {versionId:id,size,sha256} of [...history,...sources])await libraryFiles.verify({id,size,sha256});
@@ -1260,7 +1349,7 @@ test('the paper moon resumes after an interrupted mix and recovers with the orig
       await assert.rejects(tour.open('moon',check),/Pin the original/);
       assert.ok(!store.library.moon.existing(p));
       assert.equal(store.chapterReels.history(p,moonBoard.id).length,2);
-      assert.equal((await readdir(join(next,'library'))).length,5);
+      assert.equal((await readdir(join(next,'library'))).length,15);
     }finally{store.close()}
   });
 
