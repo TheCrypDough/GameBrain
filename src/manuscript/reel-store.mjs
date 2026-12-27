@@ -125,5 +125,5 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
       return version;
     });
   }
-  return {plan,history,get,find,save,place,opening,effects};
+  return {plan,history,get,find,save,place,opening,effects,verified};
 }

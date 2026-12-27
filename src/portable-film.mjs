@@ -6,7 +6,7 @@ import {readFilmDocument} from './playable-film-teaser.mjs';
 
 // The browser holds base64 markup plus decoded media while opening the file.
 // Larger productions keep the normal ZIP and stream each clip from disk.
-const maximum=96*1024*1024;
+export const portableMediaLimit=96*1024*1024;
 const unsupported=()=>new StudioError('Use the playable film ZIP for this revision.',409);
 const tag='<script src="player.js" defer></script>';
 const hash=text=>createHash('sha256').update(text).digest('base64');
@@ -15,27 +15,32 @@ const normalize=text=>text.replace(/\r\n?/gu,'\n');
 export function canCarryMovie(build){
   return Boolean(build?.playableFilm&&Array.isArray(build.files)&&build.files.length>2&&
     build.files.every(file=>Number.isSafeInteger(file?.bytes)&&file.bytes>0)&&
-    build.files.reduce((total,file)=>total+file.bytes,0)<=maximum);
+    build.files.reduce((total,file)=>total+file.bytes,0)<=portableMediaLimit);
+}
+
+// Serialized into a downloaded page. Decode in bounded batches on phones.
+export function mediaURL(element,type){
+  const text=element.textContent,parts=[];
+  for(let i=0;i<text.length;i+=65536){
+    const bytes=atob(text.slice(i,i+65536));
+    const part=new Uint8Array(bytes.length);
+    for(let j=0;j<bytes.length;j++)part[j]=bytes.charCodeAt(j);
+    parts.push(part);
+  }
+  const url=URL.createObjectURL(new Blob(parts,{type}));
+  element.remove();
+  return url;
 }
 
 // This function runs inside the downloaded file. A clip used by multiple
 // scenes becomes one object URL. No server, external player or file picker.
-function attachMedia(){
+function attachMedia(mediaURL){
   const graph=document.getElementById('film');
   const film=JSON.parse(graph.textContent);
   const urls=new Map();
   for(const element of document.querySelectorAll('script[data-media]')){
     const path=element.dataset.media;
-    const text=element.textContent,parts=[];
-    for(let i=0;i<text.length;i+=65536){
-      const bytes=atob(text.slice(i,i+65536));
-      const part=new Uint8Array(bytes.length);
-      for(let j=0;j<bytes.length;j++)part[j]=bytes.charCodeAt(j);
-      parts.push(part);
-    }
-    const type=path.endsWith('.vtt')?'text/vtt':'video/mp4';
-    urls.set(path,URL.createObjectURL(new Blob(parts,{type})));
-    element.remove();
+    urls.set(path,mediaURL(element,path.endsWith('.vtt')?'text/vtt':'video/mp4'));
   }
   for(const scene of film.scenes){
     scene.clip=urls.get(scene.clip);
@@ -44,7 +49,7 @@ function attachMedia(){
   graph.textContent=JSON.stringify(film);
 }
 
-async function* embed(file,chunks){
+export async function* embed(file,chunks){
   yield `<script type="application/octet-stream" data-media="${file.path}">`;
   let tail=Buffer.alloc(0);
   for await(const bytes of chunks){
@@ -88,7 +93,7 @@ export async function downloadMovie(response,build,webBuilds,check){
   const style=html.match(/<style>([^]*?)<\/style>/u)?.[1];
   if(!style||!html.includes('<head>')||html.split(tag).length!==2||/<\/script/iu.test(source))throw unsupported();
   const [start,end]=html.split(tag);
-  const code=normalize(`(${attachMedia.toString()})();\n${source}`);
+  const code=normalize(`(${attachMedia.toString()})(${mediaURL.toString()});\n${source}`);
   const policy=`default-src 'none'; media-src blob:; style-src 'sha256-${hash(style)}'; script-src 'sha256-${hash(code)}'; base-uri 'none'; form-action 'none'`;
   async function* page(){
     yield start.replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="${policy}">`);

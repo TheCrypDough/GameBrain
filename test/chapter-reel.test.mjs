@@ -29,6 +29,7 @@ import {filmStamp} from '../src/story-lab/film.mjs';
 import {comparisonFrame,listeningCheck,timerCheck,timingCheck} from '../src/story-lab/cut-review.mjs';
 import {reviewPart} from '../src/review-questions.mjs';
 import {pathToFileURL} from 'node:url';
+import {listeningPair,downloadListeningCopy} from '../src/manuscript/listening-copy.mjs';
 import {soundChanges} from '../src/manuscript/reel-sound.mjs';
 
 test('a listening test uses the held movie range and accepts only a choice available for that shot',()=>{
@@ -433,6 +434,178 @@ test('on a phone a pinned sound starts inside shot two, ends at the cut and reop
   assert.equal(reels.history(p,id).length,1);
   assert.deepEqual(errors,[]);
 });
+test('a listening copy binds both verified movies, order, source pins, size and current approval',async t=>{
+  const {store,p,q,id,reels,withdraw}=setup(t);
+  const source={id:uuid(),kind:'audio',preview:'audio/wav',filename:'noise.wav',sha256:'e'.repeat(64),size:4500};
+  const audio=store.library.save(null,{title:hidden,label:'Take',rights:'Original'},source);
+  store.library.pin(p,audio.assetId,audio.versionId);
+  const effect={id:source.id,at:7,level:65};
+  function print({picture='card',fx=effect,quality,size=2000}={}){
+    const job=reels.plan(p,id,[picture,'card',fx?{picture:'card',effect:fx}:'card'],quality);
+    const file={...video(),size};
+    return reels.save(p,id,job,file,{...receipt(job),bytes:size,...(quality&&{version:2,quality})});
+  }
+  const first=print(),a=first.versionId,b=print({fx:null}).versionId;
+  const fields={a,b};
+  const pair=()=>listeningPair(reels,p,id,fields);
+  const {review}=pair();
+  assert.deepEqual(review.starts,[0,48,120]);
+  assert.equal(review.changes[0].frame,127);
+  assert.notEqual(review.pair,listeningPair(reels,p,id,{a:b,b:a}).review.pair);
+  assert.throws(()=>listeningPair(reels,q,id,fields),status(409));
+  for(const other of [a,uuid(),print({picture:photo(store,p)}).versionId,print({quality:'1080p'}).versionId])
+    assert.throws(()=>listeningPair(reels,p,id,{a,b:other}),status(409));
+  const over=print({fx:{...effect,at:9},size:96*1024*1024});
+  await assert.rejects(downloadListeningCopy({reels,p,id,fields:{a,b:over.versionId}}),status(409));
+  const verify=[];
+  const libraryFiles={async verify(version){verify.push(version.id)}};
+  const response={setHeader(){assert.fail('unverified download')}};
+  const check=()=>store.library.unpin(p,first.versionId);
+  await assert.rejects(downloadListeningCopy({reels,p,id,fields,libraryFiles,response,check}),status(409));
+  assert.deepEqual(verify,[a,b]);
+  assert.throws(pair,status(409));
+  store.library.pin(p,first.assetId,a);
+  store.library.unpin(p,audio.versionId);
+  assert.throws(pair,status(409));
+  store.library.pin(p,audio.assetId,audio.versionId);
+  assert.deepEqual(pair().review,review);
+  withdraw();
+  assert.throws(pair,status(409));
+});
+
+test('take just the selected mixes offline, replay the change on a phone and send back a held frame',
+  {skip:!live,timeout:120000},async t=>{
+  const ctx=await host(t,{format:'landscape',lengths:[6,9,13]});
+  const {origin,key,reel,send,p,id,reels,root,dir,store,boards,value}=ctx;
+  const fx=await pinNoise(ctx);
+  async function print(level){
+    const movie=await send(reel+'/render',{...cards,...(level&&{cue3:fx.versionId,at3:8,level3:level})});
+    assert.equal(movie.status,303,await movie.text());
+    return reels.history(p,id)[0];
+  }
+  const quiet=await print(),soft=await print(20),loud=await print(70);
+  const route=reel+'/listen',fields={a:loud.versionId,b:quiet.versionId};
+  assert.equal((await send(route)).status,405);
+  assert.notEqual((await send(route,fields,false)).status,200);
+  assert.equal((await send(route,fields,true,'https://outside.invalid')).status,403);
+  assert.equal((await send(route,{...fields,extra:'data'})).status,400);
+  assert.equal((await send(route,{...fields,b:fields.a})).status,409);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true,acceptDownloads:true});
+  page.setDefaultTimeout(10000);
+  const issues=[];
+  page.on('pageerror',err=>issues.push(err.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await page.goto(origin+reel+'#film');
+  await page.locator('[data-compare-sound]').tap();
+  const select=page.locator('[data-compare-with]');
+  assert.ok((await select.inputValue()).includes(soft.versionId));
+  await select.selectOption({label:'Rehearsal 1'});
+  await page.getByText('Take both mixes offline').tap();
+  const saving=page.waitForEvent('download');
+  await page.locator('[data-save-copy]').tap();
+  const copy=await saving;
+  assert.equal(copy.suggestedFilename(),'gamebrain-listening-copy.html');
+  const path=join(dir,'listen.html');
+  await copy.saveAs(path);
+  const html=await readFile(path,'utf8');
+  for(const word of [p,id,key,origin,fx.versionId,quiet.versionId,loud.versionId,soft.versionId,
+      value.picture1,hidden,'noise.wav',root])assert.equal(html.includes(word),false);
+  const clips=[...html.matchAll(/data-media="([AB]).mp4">([^<]+)</gu)];
+  assert.deepEqual(clips.map(c=>c[1]),['A','B']);
+  for(const [i,item] of [loud,quiet].entries())
+    assert.ok((await readFile(join(root,item.versionId))).equals(Buffer.from(clips[i][2],'base64')));
+  assert.equal(boards.get(p,id).version,1);
+  assert.equal(reels.history(p,id).length,3);
+  assert.equal(await page.locator('[data-reel-listen]').isVisible(),true);
+  const phone=await browser.newPage({viewport:{width:320,height:640},hasTouch:true,isMobile:true,acceptDownloads:true});
+  phone.setDefaultTimeout(10000);
+  const el=sel=>phone.locator(sel);
+  phone.on('pageerror',err=>issues.push(err.message));
+  phone.on('request',r=>{if(!/^(?:blob|file):/u.test(r.url()))issues.push(r.url().slice(0,50))});
+  await phone.context().setOffline(true);
+  await phone.goto(pathToFileURL(path).href);
+  const paused=n=>phone.waitForFunction(n=>{
+    const v=document.querySelector('video:not([hidden])');
+    return v?.paused&&!v.seeking&&v.readyState>=2&&Math.floor(v.currentTime*24+.001)===n;
+  },n);
+  await paused(0);
+  await el('[data-shot]').last().tap();
+  await paused(15);
+  await el('[data-next]').tap();
+  await paused(16);
+  await el('[data-mix="1"]').tap();
+  await paused(16);
+  await el('[data-mark]').tap();
+  assert.equal(await el('[data-save]').isDisabled(),true);
+  const note='Keep the pause. </script> & ✂';
+  await el('textarea').fill(note);
+  await el('[data-mix="0"]').tap();
+  await el('[data-prev]').tap();
+  await paused(15);
+  await el('[data-return]').tap();
+  await paused(16);
+  assert.equal(await el('[data-mix="1"]').getAttribute('aria-pressed'),'true');
+  const downloading=phone.waitForEvent('download');
+  await el('[data-save]').tap();
+  const result=await downloading;
+  assert.equal(result.suggestedFilename(),'mix-B-frame-16.json');
+  const {review:{pair}}=listeningPair(reels,p,id,fields);
+  assert.deepEqual(JSON.parse(await readFile(await result.path(),'utf8')),
+    {kind:'gamebrain-listening-note',version:1,pair,mix:'B',frame:16,body:note});
+  assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await phone.getByText('What changed?').tap();
+  await phone.getByText('Replay shot 3 · F23').tap();
+  await phone.waitForFunction(()=>document.querySelector('video:not([hidden])').currentTime>=11/24);
+  assert.equal(await el('video:visible').evaluate(v=>v.getBoundingClientRect().top>=-1),true);
+  const noteFile=await result.path();
+  async function checkReturn(review,mode){
+    const find=selector=>review.locator(selector);
+    await review.getByText('Open a note file').tap();
+    const file=find('[data-note-file]'),jump=find('[data-note-frame]');
+    const open=data=>file.setInputFiles({name:'test.json',mimeType:'application/json',buffer:Buffer.from(data)});
+    const data=JSON.parse(await readFile(noteFile,'utf8'));
+    for(const wrong of [{mix:'C'},{pair:'f'.repeat(64)},{frame:28},{frame:-1},{extra:'hidden'},{body:'x'.repeat(801)}]){
+      await open(JSON.stringify({...data,...wrong}));
+      await review.getByText(/Choose a note file for these exact movies/).waitFor();
+      assert.equal(await jump.isHidden(),true);
+    }
+    await file.setInputFiles(noteFile);
+    await jump.waitFor();
+    assert.equal(await find('[data-note-text]').innerText(),note);
+    assert.equal(await jump.innerText(),'Show B · F16');
+    await jump.tap();
+    const visible=mode==='studio'?'[data-reel-listen] video:not([hidden])':'video:not([hidden])';
+    await review.waitForFunction(sel=>{
+      const v=document.querySelector(sel);
+      return v?.paused&&v.readyState>=2&&!v.seeking&&Math.floor(v.currentTime*24+.001)===16;
+    },visible);
+    assert.equal(await find('[data-mix="1"]').getAttribute('aria-pressed'),'true');
+    assert.ok(await find(visible).evaluate(v=>v.getBoundingClientRect().top>=-1));
+    if(mode==='studio'){
+      await find('[data-compare-with]').selectOption({label:'Rehearsal 2'});
+      assert.ok(await jump.isHidden());
+      assert.equal(await find('[data-note-text]').textContent(),'');
+      await file.setInputFiles(noteFile);
+      await review.getByText(/Choose a note file for these exact movies/).waitFor();
+      assert.equal(await jump.isHidden(),true);
+    }
+  }
+  await phone.reload();
+  await paused(0);
+  await checkReturn(phone,'offline');
+  await checkReturn(page,'studio');
+  await page.close();
+  assert.deepEqual(issues,[]);
+  store.library.unpin(p,quiet.versionId);
+  assert.equal((await send(route,fields)).status,409);
+  store.library.pin(p,quiet.assetId,quiet.versionId);
+  await writeFile(join(root,loud.versionId),'unavailable');
+  assert.notEqual((await send(route,fields)).status,200);
+});
+
 test('a listening comparison holds all three source pictures and uses the earliest changed sound frame',()=>{
   const timing=[{start:0},{start:48},{start:120}];
   const fx=(picture,id,at,level=50)=>({picture,effect:{id,at,level}});
