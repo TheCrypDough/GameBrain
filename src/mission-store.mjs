@@ -3221,15 +3221,22 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       });
     },
     filmDiscussions(projectId, noteId, includeLatest = false) {
-      const discussions = db.prepare(`SELECT m.id, m.goal FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
-        WHERE m.project_id = ? AND m.brief_id = ? AND json_extract(t.input, '$.specialistWork.canvasSource.canvasReference.filmOutcome.noteId') = ?
-        ORDER BY m.rowid DESC LIMIT 5`).all(projectId, noteId, noteId);
-      if (includeLatest && discussions.length) {
-        const steps = tasks(discussions[0].id);
-        if (steps.every(step => step.run_state === 'completed' && step.answer)) {
-          discussions[0].replies = steps.slice(1).map(({ specialist, answer, lead_proposal }) =>
-            ({ specialist, answer, proposals: lead_proposal && JSON.parse(lead_proposal) }));
-        }
+      const query = `SELECT m.id, m.goal FROM mission m JOIN mission_task t ON t.mission_id = m.id AND t.position = 1
+        WHERE m.project_id = ? AND m.brief_id = ? AND json_extract(t.input, '$.specialistWork.canvasSource.canvasReference.filmOutcome.noteId') = ?`;
+      const discussions = db.prepare(query + ' ORDER BY m.rowid DESC LIMIT 5').all(projectId, noteId, noteId);
+      if (!includeLatest || !discussions.length) return discussions;
+
+      // Keep the last complete response on this exact note, even when
+      // newer drafts or unfinished runs fill the recent history.
+      const latest = db.prepare(query + ` AND NOT EXISTS (
+        SELECT 1 FROM mission_task s LEFT JOIN mission_run r ON r.task_id = s.id
+        WHERE s.mission_id = m.id AND (r.state IS NOT 'completed' OR coalesce(r.answer, '') = '')
+      ) ORDER BY m.rowid DESC LIMIT 1`).get(projectId, noteId, noteId);
+      if (latest) {
+        const response = discussions.find(item => item.id === latest.id);
+        if (!response) discussions.push(latest);
+        (response ?? latest).replies = tasks(latest.id).slice(1).map(({ specialist, answer, lead_proposal }) =>
+          ({ specialist, answer, proposals: lead_proposal && JSON.parse(lead_proposal) }));
       }
       return discussions;
     },

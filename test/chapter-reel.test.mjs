@@ -1930,6 +1930,16 @@ async function checkEndingDirection(ctx,{revision,ordered,take,page,runner}){
   assert.equal(tasks.length,4);
   if(process.env.GAMEBRAIN_TEST_ENDING_OPENBOT)assert.ok(tasks.every(task=>task.model_provider==='OpenBot transport / Ollama'));
   const proposal=JSON.parse(tasks.at(-1).lead_proposal);
+  // Drafting a second opinion must not hide the completed work, even
+  // when the five most recent discussions are still waiting for approval.
+  for(let i=0;i<5;i++){
+    const next=await send(selected,{intent:'ask',requestId:uuid(),team:'sound',teamPlan:'yes',scopeId});
+    assert.equal(next.status,303);
+    assert.equal(missions.details(p,next.headers.get('location').split('/').at(-1)).state,'draft');
+    const history=missions.filmDiscussions(p,toNote(selected),true);
+    assert.ok(!history[0].replies);
+    assert.equal(history.find(item=>item.replies)?.id,id);
+  }
   const review=await page.context().newPage();
   await review.goto(origin+selected);
   const [editing]=await Promise.all([review.waitForEvent('popup'),review.locator('[data-ending-invite] a').tap()]);
@@ -1957,7 +1967,7 @@ async function checkEndingDirection(ctx,{revision,ordered,take,page,runner}){
   assert.equal(await form.locator('[data-crew-script]').inputValue(),take.scene.right+'\n\n'+take.scene.rightReply);
   const values=await form.locator('input,textarea').evaluateAll(fields=>fields.map(f=>f.value).join('\n'));
   for(const word of [note.observation,proposal.rationale,take.scene.leftLater])assert.ok(!values.includes(word));
-  assert.equal(missions.list(p).length,1);
+  assert.equal(missions.list(p).length,6);
   await editing.close();
   await review.close();
   return direct;

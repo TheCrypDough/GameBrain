@@ -90,7 +90,7 @@ async function endingFeedback(p,tools,id,cut,side,noteId){
     original={frames,format:reel.format,number:reel.number,
       path:'/studio/projects/'+p+'/content/storyboards/'+reel.board+'/1/reel?print='+version+'#film'};
   }
-  const latest=store.missions.filmDiscussions(p,noteId,true)[0];
+  const latest=store.missions.filmDiscussions(p,noteId,true).find(item=>item.replies?.length);
   return {
     path:'/studio/projects/'+p+'/revisions/'+revision+'/outcomes?note='+noteId,
     original,waited:reference.trigger==='wait',observation:filmObservation(note),

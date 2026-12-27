@@ -2199,7 +2199,8 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
   const base = projectPath(project.id);
   const url = outcomeUrl(base, original.revisionId);
   const current = outcomeUrl(base, original.revisionId, note?.brief_id);
-  const replies = viewer ? discussions?.[0]?.replies : undefined;
+  const completed = viewer && note && discussions?.find(item => item.replies?.length);
+  const replies = completed?.replies;
   const last = replies?.at(-1);
   const optionsFromLead = last?.proposals;
   const recommended = optionsFromLead && optionsFromLead.options[optionsFromLead.recommendation - 1];
@@ -2208,7 +2209,7 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
     ${recommended ? `<h3>${e(recommended.title)}</h3>
       <p>${e(optionsFromLead.rationale)}</p><p class="muted">Tradeoff · ${e(recommended.tradeoff)}</p>` :
       `<p class="prose">${e(last.answer)}</p>`}
-    <div class="row"><a href="${base}/missions/${discussions[0].id}">${last.proposals ? 'Review both proposals' : 'Review the discussion'} →</a>
+    <div class="row"><a href="${base}/missions/${completed.id}">${last.proposals ? 'Review both proposals' : 'Review the discussion'} →</a>
       ${replies.length > 1 ? `<details><summary>Specialist replies</summary>
         ${replies.slice(0, -1).map(r => `<p class="prose"><b>${e(r.specialist)}</b> · ${e(r.answer)}</p>`).join('')}
       </details>` : ''}</div>
@@ -2247,7 +2248,7 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
         ${canPlanCanvasReply(scope) ? '<label class="check"><input type="checkbox" name="teamPlan" value="yes" checked>Ask the Main Studio Agent for two proposals</label>' : ''}
         <button class="action">${scope.mode === 'yolo' ? 'Send to team · Scoped YOLO' : 'Draft review mission'}</button>
       </form>`}
-    ${discussions.slice(handoff ? 1 : 0).map(item => `<p><a href="${base}/missions/${e(item.id)}">Team discussion · ${e(item.goal)}</a></p>`).join('')}
+    ${discussions.filter(item => item !== completed).map(item => `<p><a href="${base}/missions/${e(item.id)}">Team discussion · ${e(item.goal)}</a></p>`).join('')}
     </section>`;
   const side = desk?.direct && endingSide(ref);
   const redraft = side ? `<p data-ending-invite>
