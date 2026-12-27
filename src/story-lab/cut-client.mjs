@@ -3,67 +3,117 @@ import {movieControls} from './movie-client.mjs';
 const root=document.querySelector('[data-chapter-cut]');
 const video=root.querySelector('video'),button=root.querySelector('[data-see-opening]');
 const message=root.querySelector('[data-last-picture]');
-const frame=Number(root.dataset.chapterCut);
-const start=frame/24,end=(frame+1)/24;
+const choices=root.querySelector('[data-timings]'),both=choices.querySelector('[data-both]');
+const times=[...choices.querySelectorAll('[data-timing]')];
+const frames=times.map(b=>Number(b.dataset.timing));
 const sound=root.querySelector('[data-opening-sound]');
+const form=root.querySelector('[data-print-movie]');
+const render=form?.querySelector('[data-make-movie]');
+const fps=24;
+// Give both trials exactly the same lead-in. Long openings only need
+// the two seconds around the change. A short opening starts at zero.
+const from=Math.max(0,Math.min(...frames)+1-2*fps);
+let index=0,timer,delay,attempt=0,playing=false,pair=false;
+
+let audible=false;
 if(sound){
   const showSound=()=>{
     sound.setAttribute('aria-pressed',String(!video.muted));
     sound.textContent=video.muted?'Sound off':'Sound on';
   };
-  sound.onclick=()=>{video.muted=!video.muted;showSound()};
+  sound.onclick=()=>{audible=video.muted;video.muted=!audible;showSound()};
   video.addEventListener('volumechange',showSound);
   showSound();
 }
-let timer,attempt=0;
+
 function stop(){
   attempt++;
   cancelAnimationFrame(timer);
+  clearTimeout(delay);
+  playing=pair=false;
   video.pause();
+  both.textContent='Replay both';
   button.textContent='Watch opening';
 }
-function last(){
+function show(i){
+  index=i;
+  times.forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));
+  for(const label of root.querySelectorAll('[data-timing-label]'))
+    label.hidden=Number(label.dataset.timingLabel)!==frames[i];
+  for(const part of root.querySelectorAll('[data-at-held]'))part.hidden=i!==0;
+  root.querySelector('[data-at-trial]').hidden=i===0;
+  if(sound){
+    sound.hidden=video.error||!video.readyState||times[i].dataset.audio!=='true';
+    video.muted=sound.hidden||!audible;
+  }
+}
+function hold(i=index){
   stop();
+  show(i);
   if(!video.readyState||video.error)return;
-  video.currentTime=start;
-  message.textContent='Paused at F'+frame;
+  video.currentTime=frames[i]/fps;
+  message.textContent='Paused at F'+frames[i];
+}
+function finish(){
+  if(!playing)return;
+  const next=pair&&index===0;
+  hold();
+  if(next){
+    pair=true;
+    both.textContent='Stop replay';
+    message.textContent='First stop · F'+frames[0];
+    delay=setTimeout(()=>play(1,true),1050);
+  }
 }
 function refresh(){
-  if(video.currentTime>=end||video.ended)return last();
+  if(video.currentTime>=(frames[index]+1)/fps||video.ended)return finish();
+  timer=requestAnimationFrame(refresh);
+}
+function play(i,together=false){
+  stop();
+  show(i);
+  const current=attempt;
+  pair=together;
+  playing=true;
+  if(pair)both.textContent='Stop replay';
+  button.textContent='Show final frame';
+  video.currentTime=pair?from/fps:0;
+  message.textContent=(pair?(i?'2 of 2':'1 of 2')+' · ':'')+'Playing up to F'+frames[i];
+  video.play().catch(()=>{
+    if(current!==attempt)return;
+    if(video.error)return unavailable();
+    hold();
+    message.textContent='Could not play. Paused at F'+frames[i]+'. Try again or open the original movie.';
+  });
   timer=requestAnimationFrame(refresh);
 }
 function ready(){
   video.controls=false;
-  button.hidden=false;
-  if(sound)sound.hidden=false;
-  last();
+  choices.hidden=button.hidden=false;
+  hold(0);
 }
 function unavailable(){
   stop();
-  button.hidden=true;
+  show(0);
+  choices.hidden=button.hidden=true;
   if(sound)sound.hidden=true;
   message.textContent='Could not preview the opening here. Check the original movie.';
 }
-button.onclick=()=>{
-  if(!video.paused)return last();
-  const current=++attempt;
-  video.currentTime=0;
-  button.textContent='Show final frame';
-  message.textContent='Playing up to F'+frame;
-  video.play().catch(()=>{
-    if(current!==attempt)return;
-    if(video.error)return unavailable();
-    last();
-    message.textContent='Could not play. Paused at F'+frame+'. Try again or open the original movie.';
-  });
-  timer=requestAnimationFrame(refresh);
-};
-video.addEventListener('ended',last);
+button.onclick=()=>playing||pair?hold():play(index);
+times.forEach((b,i)=>b.onclick=()=>{if(!render?.disabled)hold(i)});
+both.onclick=()=>{if(!render?.disabled)pair?hold():play(0,true)};
+// A trial is strictly for playback. Reviewing it opens its own pinned
+// URL. The original form, discussion and crew links are never retargeted.
+form?.addEventListener('submit',event=>{
+  if(index!==0){event.preventDefault();event.stopImmediatePropagation();return}
+  hold(0);
+});
+video.addEventListener('ended',()=>{if(video.ended)finish()});
 video.addEventListener('error',unavailable);
 if(video.error)unavailable();
 else if(video.readyState>0)ready();
 else video.addEventListener('loadedmetadata',ready,{once:true});
-root.closest('main').addEventListener('gamebrain:guide',last);
-window.addEventListener('pagehide',last);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)last()});
+root.closest('main').addEventListener('gamebrain:guide',()=>hold(0));
+window.addEventListener('pagehide',()=>hold(0));
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hold()});
 movieControls(root);
