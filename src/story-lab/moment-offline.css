@@ -14,3 +14,6 @@ body.sl-offline { background:var(--canvas); font-family:Inter,system-ui,sans-ser
 .fm textarea { line-height:1.4 }
 .fm .fm-files { margin-top:1.1rem }
 .fm .fm-block p { line-height:1.5 }
+.fm .look-studio button.action { color:#19180d; background:var(--accent); border:1px solid var(--accent); font-weight:650 }
+.fm .look-studio button.action:hover:enabled { background:#ffda94 }
+.fm .fm-files a { color:var(--sea); display:inline-flex; min-height:44px; align-items:center }

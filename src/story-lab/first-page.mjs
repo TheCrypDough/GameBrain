@@ -2,7 +2,7 @@ import {lookLimits} from './first-look.mjs';
 
 // This template never contains the project's pitch. The private desk
 // proposes excerpts only when the creator opens this exercise.
-export function openingStudy(file=false){
+export function openingStudy(file=false,portable=false){
   return `${file?'<section class="look-studio" aria-labelledby="look-title">':'<template data-look-template><dialog class="look-studio" aria-labelledby="look-title">'}
     <div class="look-heading">
       <h2 id="look-title" tabindex="-1">Try your opening</h2>
@@ -55,7 +55,9 @@ export function openingStudy(file=false){
           <input type="file" accept=".html" data-look-choose aria-label="Choose a GameBrain opening" hidden>
         </div>
         <p role="status" data-look-save></p>
-        <p class="look-unsaved">${file?'Save a new HTML file to keep both lines, timing and backdrop. You can open it in Studio.':'Studio supplies a blank player. Both lines, cut timing and backdrop go into your file here in the browser.'}</p>
+        <p class="look-unsaved">${file?'Save a new HTML file to keep both lines, timing and backdrop. You can open it in Studio.':
+          portable?'Save both lines, cut and backdrop here. Use them in Studio or on another offline desk.':
+          'Studio supplies a blank player. Both lines, cut timing and backdrop go into your file here in the browser.'}</p>
       </div>
     </div>
   ${file?'</section>':'</dialog></template>'}`;

@@ -8,8 +8,8 @@ let cached;
 export async function blankOpening(){
   if(cached)return cached;
   const dir=fileURLToPath(new URL('../',import.meta.url));
-  const files=['production/plan.mjs',...['first-offline','first-controls','first-document','first-page','first-file',
-    'first-look','first-player','first-picture','scene','rehearsal'].map(name=>'story-lab/'+name+'.mjs')];
+  const files=['first-offline','first-controls','first-document','first-page','first-file',
+    'first-look','first-player','first-picture','scene','rehearsal'].map(name=>'story-lab/'+name+'.mjs');
   const body=await playerScript(dir,files,'story-lab/first-offline.mjs');
   const code=body.replace(/\r\n?/gu,'\n');
   const signature=createHash('sha256').update(code).digest('base64');

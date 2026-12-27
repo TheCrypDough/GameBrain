@@ -10,6 +10,7 @@ import {readingPlayer} from './reading-template.mjs';
 import {setModules} from './location.mjs';
 import {momentContent} from './moment-page.mjs';
 import {momentSet} from './moment.mjs';
+import {blankOpening} from './first-template.mjs';
 
 export const sceneModules=['rehearsal.mjs','player.mjs','coast.mjs','room.mjs','sound.mjs'];
 export const sceneSources=[...sceneModules.map(name=>[name,name]),
@@ -26,7 +27,8 @@ async function pack({title,body,writer=false,content,storyBuild}){
     const paths=[...sceneSources];
     if(writer){
       paths.push(['moment-offline.mjs','moment-offline.mjs']);
-      for(const name of ['moment-desk','sketch','scene','draft-file']){
+      for(const name of ['moment-desk','sketch','scene','draft-file',
+        'first-desk','first-controls','first-file','first-look','first-player','first-picture']){
         paths.push([name+'.mjs',name+'.mjs']);
       }
     }else{
@@ -39,7 +41,7 @@ async function pack({title,body,writer=false,content,storyBuild}){
       <meta name="viewport" content="width=device-width,initial-scale=1">
       <title>${title}</title><link rel="stylesheet" href="./player.css"></head>
       <body class="sl-offline">${body}</body></html>`;
-    const css=writer?['stage','moment','moment-offline']:storyBuild?['stage','paths']:['stage'];
+    const css=writer?['stage','moment','moment-offline','first-look']:storyBuild?['stage','paths']:['stage'];
     if(reading)css.push('reading');
     const styles=await Promise.all(css.map(k=>readFile(new URL('./'+k+'.css',import.meta.url),'utf8')));
     await writeFile(join(scratch,'player.css'),styles.join('\n'));
@@ -68,8 +70,9 @@ export function offlineScene(scene,location){
   return pack({title:'Story rehearsal',content:publicScene(scene,location),
     body:`<main class="sl"><h1 data-title></h1>${stage(location)}</main>`});
 }
-export function offlineDesk(){
+export async function offlineDesk(){
   const attr=s=>s.replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-  const body=momentContent({offline:true,set:momentSet()},attr,stage);
+  const blankPlayer=(await blankOpening()).toString('base64');
+  const body=momentContent({offline:true,set:momentSet(),blankPlayer},attr,stage);
   return pack({title:'GameBrain · Rehearse your idea',body:'<main>'+body+'</main>',writer:true});
 }
