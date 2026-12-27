@@ -244,6 +244,12 @@ test('a phone reader can return to their decision, submit deliberately, and open
     await owner.getByText('Taking control · It surprised me').waitFor();
     assert.ok((await owner.locator('.first-response blockquote').textContent()).includes(response.observation));
     assert.equal(await owner.evaluate(()=>document.documentElement.scrollWidth),375);
+    await owner.getByRole('button',{name:'Create single-use link'}).click();
+    await owner.locator('[data-link]').waitFor();
+    assert.equal(new URL(owner.url()).pathname+new URL(owner.url()).search,selected);
+    await owner.getByRole('button',{name:'End reading'}).click();
+    await owner.locator('[data-first-reader] button[value=invite]').waitFor();
+    assert.equal(new URL(owner.url()).pathname+new URL(owner.url()).search,selected);
     await owner.getByRole('link',{name:'Open original scene'}).click();
     assert.equal(new URL(owner.url()).pathname,'/studio/projects/'+p+'/story-lab/'+first.id);
     assert.deepEqual(errors,[]);

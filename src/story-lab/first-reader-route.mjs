@@ -12,9 +12,11 @@ export async function serveReadingDesk(projectId,id,{store,session,firstPlays,we
     return canvasReply(response,{id:active.id,waiting:Boolean(active.invite)});
   }
   const original=store.firstReaders.open(projectId,id);
+  if(query.size&&!(query.size===1&&query.has('response')))throw new StudioError('Choose one response.');
+  const selected=query.has('response')&&store.firstReaders.read(projectId,id,query.get('response'));
   if(request.method==='POST'){
     const fields=await formData(request,160,[],['intent','close']);
-    if(query.size||Object.keys(fields).length!==1)throw new StudioError('Use one invitation control.');
+    if(Object.keys(fields).length!==1)throw new StudioError('Use one invitation control.');
     check();
     if(fields.close){
       if(firstPlays.current(session,subject)?.projectId!==projectId)throw new StudioError('Reopen this reading.',409);
@@ -25,11 +27,9 @@ export async function serveReadingDesk(projectId,id,{store,session,firstPlays,we
       check();
       firstPlays.inviteEdition(session,projectId,id,original);
     }else throw new StudioError('Choose whether to invite one reader.');
-    return redirect(response,path);
+    return redirect(response,selected?path+'?response='+selected.id:path);
   }
   if(request.method!=='GET')throw new StudioError('Open the reading or manage its link.',405);
-  if(query.size&&!(query.size===1&&query.has('response')))throw new StudioError('Choose one response.');
-  const selected=query.has('response')&&store.firstReaders.read(projectId,id,query.get('response'));
   let ready=true;
   try{original.check()}catch(error){
     if(!(error instanceof StudioError))throw error;
