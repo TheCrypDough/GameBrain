@@ -22,7 +22,7 @@ In Blender, scrub to 121 and then 127. Select camera 03. Move it closer and pres
 
 ## Rebuild from source
 
-The tour uses the [same builder](scene.py). Run these from the repository root with Blender on PATH. Tested on Blender 5.3.1. Each command needs a new output directory. The private save hook clears factory workspace paths before saving.
+The tour uses the [same builder](scene.py). Run these from the repository root with Blender on PATH. Tested on Blender 5.3.1 and 4.4.3. Start a fresh process with the startup flags and both scripts in the order shown. Each command needs a new output directory. The private save hook clears factory workspace paths before saving.
 
 ```sh
 blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python src/blender/private-scene.py --python src/pier/scene.py -- --out Pier

@@ -1033,6 +1033,27 @@ Save a copy before making changes.
     scene["Comparison frame"] = 121
 
 
+def require_fresh_studio(parser, script):
+    # Blender 4.4 upgrades its bundled 3.6 startup file in memory. Even
+    # before the first script runs, is_dirty is true. Admit only our exact
+    # two-script factory launch, never a loaded project or earlier edits.
+    args = sys.argv[1:sys.argv.index("--")] if "--" in sys.argv else []
+    prepare = Path(__file__).resolve().parents[1] / "blender" / "private-scene.py"
+    fresh = (
+        bpy.app.background
+        and bpy.app.factory_startup
+        and not bpy.data.filepath
+        and len(args) == 9
+        and args[:6] == ["--background", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1", "--python"]
+        and Path(args[6]).resolve() == prepare
+        and args[7] == "--python"
+        and Path(args[8]).resolve() == Path(script).resolve()
+    )
+    migrated = bpy.app.version[:2] == (4, 4) and bpy.data.version[:2] == (3, 6)
+    if not fresh or (bpy.data.is_dirty and not migrated):
+        parser.error("Use the documented fresh Blender background command with --factory-startup.")
+
+
 def main():
     global SCENE
     parser = argparse.ArgumentParser(description=__doc__)
@@ -1047,8 +1068,7 @@ def main():
     frames.add_argument("--frames", type=int, choices=range(156), nargs="+", metavar="0-155")
     frames.add_argument("--render", action="store_true", help="Render all 156 pictures")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
-    if not bpy.app.background or bpy.data.filepath or bpy.data.is_dirty:
-        parser.error("Run in a fresh background session using --factory-startup.")
+    require_fresh_studio(parser, __file__)
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     bpy.ops.wm.read_factory_settings(use_empty=True)
