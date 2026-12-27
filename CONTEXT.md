@@ -654,6 +654,10 @@ Six audience cues from the creator can form a Story lab proposal before the proj
 
 A Story lab take can pin a saved layout revision or use the Tide Room. The handoff mark is where the camera gives way to a standing player. Two other marks identify the destinations of the two actions. A player can move freely while deciding or choose immediately. Film and play share the same directed route to each consequence. Changing the set, light or marks makes a new proposal. The portable rehearsal carries the room geometry but leaves the private source material behind.
 
+### Rehearsal brief
+
+A private copy of up to 1,100 characters deliberately given to the scene crew from the idea desk. The discussion follows this copy and its six assignments. It has no chapter identity or authority over the manuscript. The outcome check uses the two stated changes as the later captions. The full scene lets the writer try another expression of each change. The creator compares the two and chooses what enters a proposal.
+
 ### Story lab film
 
 An MP4 made by the Studio host from the author's approved take. It contains the selected route, score, on-screen text and effects. The Library receipt binds the exact approval to a verified video. Placing that video on the original storyboard creates version two and preserves the four placement IDs. The editor measures trims in milliseconds, with each boundary rounded once from the 24 fps source.

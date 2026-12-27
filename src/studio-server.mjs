@@ -2042,23 +2042,25 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             }});
         }
         const manuscriptMatch=path.match(manuscriptRoute);
+        const labMatch=path.match(storyLabRoute);
+        const planning=(manuscriptMatch||labMatch)&&{runner,dispatch:missionDispatch,reply:canvasReply,
+          initialWorkspace:prototypeWorkspace&& (async projectId=>{
+            const directory=join(prototypeWorkspace,projectId);
+            await mkdir(directory,{recursive:true,mode:0o700});
+            return resolveWorkspace(directory);
+          })};
         if(manuscriptMatch){
           back=manuscriptMatch[1]==='new'?'/studio':'/studio/projects/'+manuscriptMatch[1]+'/manuscript';
           return await serveManuscript(manuscriptMatch,{store,tour,layoutExporter,request,response,query:url.searchParams,formData,page,
-            runner,dispatch:missionDispatch,reply:canvasReply,initialWorkspace:prototypeWorkspace&& (async projectId=>{
-              const directory=join(prototypeWorkspace,projectId);
-              await mkdir(directory,{recursive:true,mode:0o700});
-              return resolveWorkspace(directory);
-            }),
+            ...planning,
             redirect:method==='POST'&&request.headers.accept==='application/json'?(res,location)=>canvasReply(res,{location}):redirect,
             render:manuscriptPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }
-        const labMatch=path.match(storyLabRoute);
         if(labMatch){
           back='/studio/projects/'+labMatch[1]+'/story-lab';
-          return await serveStoryLab(labMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
+          return await serveStoryLab(labMatch,{store,request,response,query:url.searchParams,formData,redirect,page,...planning,
             filmPrinter,libraryFiles,webBuilds,cutExporter,render:storyLabPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

@@ -1,6 +1,6 @@
 export function crewPanel(view,e){
   if(!view.offer)return '';
-  const {offer,base,root,chapter,crewId,film}=view;
+  const {offer,base,root,chapter,crewId,film,moment}=view;
   const {scopeId,mode,requestId,receipt,seats,blocked,recent}=offer;
   const automatic=mode==='yolo';
   const custom=seats.some(seat=>seat.assigned);
@@ -8,12 +8,18 @@ export function crewPanel(view,e){
   const disclosure=automatic?'Automatic planning is on. Asking starts this mission.':
     scopeId?'Review the exact assignments before approving the mission.':
     'This enables Plan for specialist conversations and the Main Studio Agent. You approve each mission.';
-  return `<details class="ms-crew" data-crew data-endpoint="${base}/${chapter.id}/${film?'film-crew':'crew'}"
+  const path=moment?'moment/crew':chapter.id+'/'+(film?'film-crew':'crew');
+  return `<details class="ms-crew" data-crew data-endpoint="${base}/${path}"
       data-scope="${scopeId}" data-mode="${mode}" data-receipt="${receipt}" data-request="${requestId}"
       data-reopen="${e(crewId||'')}" data-project="${root}"${crewId?' open':''}>
     <summary>${film?'Ask the film crew':'Ask the scene crew'}</summary>
-    <p>${film?'Six specialists can propose three shots, sound directions and the timing of each cut.':'Six specialists can turn the selected passage into a film scene with two playable endings.'} You choose what to use.</p>
+    <p>${moment?'Give six specialists one decision. Watch their proposal or play either ending before you put a line in your draft.':
+      film?'Six specialists can propose three shots, sound directions and the timing of each cut.':'Six specialists can turn the selected passage into a film scene with two playable endings.'} You choose what to use.</p>
     <div data-crew-compose>
+      ${moment?`<label>Rehearsal brief
+        <textarea data-crew-brief rows="4" maxlength="1100" autocomplete="off"
+          placeholder="Who must decide? Name two actions and what each one costs."></textarea></label>
+        <p>Write here${view.sources?.length?' or copy a few words from Read alongside your scene':''}. The brief stays separate from the book.</p>`:''}
       <label>What should survive the adaptation? · Optional
         <textarea data-direction rows="2" maxlength="240" placeholder="${film?'Stay with the face until the bell stops.':'Keep the cost of both actions visible.'}"></textarea></label>
       ${film?`<label>Keep my last picture · Optional
@@ -26,11 +32,11 @@ export function crewPanel(view,e){
       </details>`}
       ${custom?'':`<p data-crew-model>${e(seats[0].route)}</p>`}
       <details class="ms-assignments"${custom?' open':''}>
-        <summary>Who receives this passage?</summary>
+        <summary>${moment?'Who receives this brief?':'Who receives this passage?'}</summary>
         <ol>${seats.map(({name,job,route})=>`<li><strong>${e(name)}</strong>
           <small>${e(route)}</small><span>${e(job)}</span></li>`).join('')}</ol>
       </details>
-      <p>Each assigned model gets the selected words, your direction, ${film?'frame shape, any last picture above':'any outcomes above'} and the crew’s earlier suggestions. Studio saves this discussion in the project. Other chapter text stays out.</p>
+      <p>Each assigned model gets ${moment?'only this brief':'the selected words'}, your direction, ${film?'frame shape, any last picture above':'any outcomes above'} and the crew’s earlier suggestions. Studio saves this discussion in the project. ${moment?'The rest of your notes stay out.':'Other chapter text stays out.'}</p>
       ${blocked?`<p>${e(blocked)}</p>`:`${scopeId?'':`<label data-crew-first>Planning permission for this project
         <select data-crew-mode><option value="mission">Approve each mission</option>
         <option value="yolo">Automatic planning</option></select></label>`}<p data-crew-terms>${disclosure}</p>
@@ -42,20 +48,31 @@ export function crewPanel(view,e){
     <div data-crew-board hidden>
       <p class="ms-kicker" data-crew-count></p>
       <p data-crew-destinations></p>
+      ${moment?`<small>Brief for this discussion</small><p class="ms-quote" dir="auto" data-crew-quote></p>
+      <div data-crew-check-mode hidden>
+        <div role="group" aria-label="Compare the writing" data-crew-versions>
+          <button type="button" class="quiet" data-version="outcomes" aria-pressed="true">Outcome check</button>
+          <button type="button" class="quiet" data-version="scene" aria-pressed="false">Full scene</button>
+        </div>
+        <p data-crew-mode-note></p>
+      </div>`:''}
       <p data-crew-kept></p>
       <button type="button" class="quiet" data-crew-preview hidden>${film?'Try the crew’s timing':'Try the crew’s scene'}</button>
+      ${moment?'<button type="button" class="quiet" data-crew-skip hidden>Try after Skip</button>':''}
       <div data-crew-turns></div>
       <div data-crew-ruling hidden>
-        <h3>${film?'Review all three shots':'Check the two paths'}</h3>
-        <details><summary>Compare with the original words</summary><p class="ms-quote" data-crew-quote dir="auto"></p></details>
-        <small>${film?'Working title':'Before either choice'}</small><p data-crew-clue></p>
-        ${film?'':'<small>Spoken line</small><p data-crew-line dir="auto"></p>'}
-        <small>${film?'Direction':'After Skip'}</small><p data-crew-reminder></p>
+        <h3 data-crew-heading>${film?'Review all three shots':'Check the two paths'}</h3>
+        ${moment?'<small>Film Director · Opening</small><p data-crew-opening></p>':'<details><summary>Compare with the original words</summary><p class="ms-quote" data-crew-quote dir="auto"></p></details>'}
+        <div data-crew-writing>
+          <small>${film?'Working title':'Before either choice'}</small><p data-crew-clue></p>
+          ${film?'':'<small>Spoken line</small><p data-crew-line dir="auto"></p>'}
+          <small>${film?'Direction':'After Skip'}</small><p data-crew-reminder></p>
+        </div>
         <div class="${film?'ms-film-cues':'ms-pair'}" data-crew-paths></div>
         <h3>${film?'Why this cut?':'Try this film ending'}</h3><p data-crew-why></p>
         <p class="ms-quote" data-crew-check></p><p data-crew-warnings></p>
-        <label class="ms-radio" data-crew-ending hidden><input type="checkbox" data-crew-literal>
-          ${film?'Include shot names and timing where I left the defaults untouched':'Use my exact outcomes for the two final captions'}</label>
+        ${moment?'<p>Your existing lines, stage and film ending stay in place when filling.</p><button type="button" class="quiet" data-crew-switch>Compare versions ↑</button>':`<label class="ms-radio" data-crew-ending hidden><input type="checkbox" data-crew-literal>
+          ${film?'Include shot names and timing where I left the defaults untouched':'Use my exact outcomes for the two final captions'}</label>`}
       </div>
       <div class="ms-line">
         <button type="button" class="action" data-crew-control hidden></button>
@@ -67,7 +84,7 @@ export function crewPanel(view,e){
       </div>
       <button type="button" class="quiet" data-crew-again hidden>Ask for another reading</button>
     </div>
-    <div class="ms-line" data-crew-history>${recent.map(({id,start})=>`<button class="quiet" type="button" data-crew-id="${id}">Reading at character ${start+1}</button>`).join('')}</div>
+    <div class="ms-line" data-crew-history>${recent.map(({id,start,label})=>`<button class="quiet" type="button" data-crew-id="${id}">${moment?'Brief · '+e(label):'Reading at character '+(start+1)}</button>`).join('')}</div>
   </details>
   <p data-crew-source hidden></p>`;
 }

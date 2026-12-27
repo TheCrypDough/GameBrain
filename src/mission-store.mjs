@@ -7260,7 +7260,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         prototype: firstInput?.prototype && !repair && { ...firstInput.prototype, saved: Boolean(db.prepare(
           'SELECT 1 FROM revision WHERE project_id = ? AND mission_id = ? AND id = ?').get(projectId, missionId, firstInput.prototype.revisionId)) },
         chapterSource: firstInput?.chapterScene?.revision,
-          chapterFilm: firstInput?.chapterScene?.version===2,
+        chapterFilm: firstInput?.chapterScene?.version===2,
+        deskScene: !!firstInput?.deskScene,
         storyCheck: firstInput?.specialistWork?.continuity && storyChecks.summary(projectId, missionId, firstInput.specialistWork.continuity),
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource,
           advice: firstInput.specialistWork.checkAdvice },
@@ -7517,7 +7518,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           }
           const practice = input?.specialistWork?.creatorHandoff?.practice;
           if (input?.specialistWork?.continuity) storyChecks.verify(projectId,missionId,input.specialistWork.continuity);
-          if (input?.chapterScene && task.position===1) sceneCrew.prepare(projectId,missionId,input,1);
+          if ((input?.chapterScene||input?.deskScene) && task.position===1) sceneCrew.prepare(projectId,missionId,input,1);
           if (input?.specialistWork?.creatorHandoff?.clarification) verifyBriefSource(projectId,input,task.position);
           if (practice?.kind === 'control') controlChecks.verifyPractice(projectId,practice,missionId);
           if (input?.canvasQuestion && input.canvasQuestion.scopeId !== current.id) {
@@ -8134,9 +8135,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           input.specialistWork.storyNotes = storyChecks.verify(claim.project_id,claim.mission_id,input.specialistWork.continuity,claim.position);
         } catch { return { blockedReason: 'Review the selected facts and the original story handoffs before continuing.' }; }
       }
-      if (input?.chapterScene) {
+      if (input?.chapterScene||input?.deskScene) {
         try { input.sceneRequest=sceneCrew.prepare(claim.project_id,claim.mission_id,input,claim.position); }
-        catch { return {blockedReason:'Check the approved passage, permissions and original crew before continuing.'}; }
+        catch { return {blockedReason:input.deskScene?'Check the rehearsal brief, permissions and original crew before continuing.':
+          'Check the approved passage, permissions and original crew before continuing.'}; }
       }
       if (input?.canvasQuestion?.leadTask || input?.launchLead) {
         const leadTask = input.launchLead ?? input.canvasQuestion.leadTask;

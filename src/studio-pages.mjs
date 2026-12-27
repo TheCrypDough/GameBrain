@@ -10411,6 +10411,7 @@ export function missionPage(project, mission, scope, groups, { experiment, canCo
           : mission.canvasReference.tests.length ? '' : '<p class="muted">No browser checks were supplied to the team.</p>'}
         ${comparison ? '' : mission.canvasReference.tests.map(test => `<p><a href="${browserReportLink(projectPath(project.id), mission.canvasReference.revisionId, test.id)}">${e(test.profile)} ${e(test.storyRun ?? 'playtest')} · ${e(test.outcome)}</a> · ${e(test.passed)} checks passed</p>`).join('')}
         </div>` : ''}
+      ${mission.deskScene?`<p><a class="action" href="${projectPath(project.id)}/story-lab/moment?crew=${mission.id}#scene-crew">Review the scene crew’s proposal</a></p>`:''}
       ${mission.chapterSource?`<p><a class="action" href="${projectPath(project.id)}/manuscript/${e(mission.chapterSource)}?${mission.chapterFilm?'filmCrew':'crew'}=${mission.id}#adapt">Review the passage and crew suggestions</a></p>`:''}
       ${mission.storyCheck ? continuityReport(projectPath(project.id),mission.storyCheck,mission.id) :
         mission.canvasQuestion?.clarification ? clarificationReport(mission,index) : mission.canvasQuestion ? `<details open><summary>Canvas source post · ${e(mission.canvasQuestion.source.author)}</summary>

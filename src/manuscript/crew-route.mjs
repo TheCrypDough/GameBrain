@@ -13,8 +13,9 @@ const available=runner=>Boolean((runner.specialistTextConfigured??runner.localTe
 export function crewOffer(p,chapter,tools,film=false){
   const {store:{missions},runner,initialWorkspace}=tools;
   const scope=missions.scope(p);
-  const {members,receipt}=missions.sceneCrew.roster(p,film);
-  const recent=missions.sceneCrew.list(p,chapter.accepted.id,film);
+  const desk=chapter===null;
+  const {members,receipt}=missions.sceneCrew.roster(p,film,desk);
+  const recent=desk?missions.sceneCrew.deskList(p):missions.sceneCrew.list(p,chapter.accepted.id,film);
   const blocked=!available(runner)?'Connect a text model in Providers & models to invite the crew.':
     (scope?!canConsultSpecialists(scope):!initialWorkspace)?'Allow planning for Local specialist conversations in Missions.':
     members.some(m=>runner.roleModelAvailable?.(m.model)===false)?'Review missing models in Providers & models.':'';
@@ -27,7 +28,8 @@ export async function serveCrew(p,revision,offset,tools,film){
   const {manuscript,missions}=tools.store;
   const crew=missions.sceneCrew;
   const post=request.method==='POST';
-  if(!post&&request.method!=='GET')throw new StudioError('Open the chapter to invite the crew.',405);
+  const desk=revision===null;
+  if(!post&&request.method!=='GET')throw new StudioError('Open the source to invite the crew.',405);
   let id=query.get('mission');
   const inspect=()=>crew.status(p,missions.details(p,id),revision,film);
   if(query.size){
@@ -43,23 +45,26 @@ export async function serveCrew(p,revision,offset,tools,film){
     }
   }else{
     if(!post)throw new StudioError('Choose a crew discussion.',404);
-    const required=['decision','start','end','requestId','scopeId','mode','direction','receipt'];
+    const required=['requestId','scopeId','mode','direction','receipt',...(desk?['brief']:['decision','start','end'])];
     if(film)required.push('format');
-    const fields=await formData(request,7500,required,film?['finalImage']:['leftValue','rightValue']);
+    const fields=await formData(request,desk?18000:7500,required,film?['finalImage']:['leftValue','rightValue']);
     check();
     if(!available(runner))throw new StudioError('Connect a text model before asking the team.',409);
     const {decision,start,end,leftValue='',rightValue='',finalImage='',...draft}=fields;
-    const pin={decision,start:offset(start),end:offset(end)};
-    const selected=manuscript.passage(p,pin);
-    if(selected.revision!==revision||selected.changed)throw new StudioError('Choose the active version of this chapter.',409);
+    if(desk)draft.brief=draft.brief.replace(/\r\n?/gu,'\n').trim();
+    else{
+      const pin={decision,start:offset(start),end:offset(end)};
+      const selected=manuscript.passage(p,pin);
+      if(selected.revision!==revision||selected.changed)throw new StudioError('Choose the active version of this chapter.',409);
+      Object.assign(draft,{revision,pin});
+    }
     draft.direction=draft.direction.replace(/\s+/gu,' ').trim();
     if(leftValue.trim()||rightValue.trim())draft.kept={leftValue:leftValue.trim(),rightValue:rightValue.trim()};
     if(finalImage.trim())draft.kept={picture3:finalImage.replace(/\r\n?/gu,'\n').trim()};
-    const invite={...draft,revision,pin};
-    crew.checkRequest(p,invite);
+    crew.checkRequest(p,draft);
     const workspace=!draft.scopeId&&!missions.scope(p)&&initialWorkspace?await initialWorkspace(p):null;
     check();
-    id=crew.draft(p,invite,workspace,(task,input)=>runner.validateTask(task,input));
+    id=crew.draft(p,draft,workspace,(task,input)=>runner.validateTask(task,input));
   }
   const review=inspect();
   for(const row of review.replies??[]){
