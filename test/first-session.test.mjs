@@ -57,6 +57,7 @@ test('the tour is optional and held regular studios do not gain starter projects
   assert.equal((await send('/studio/tour/hour',{})).status,404);
   assert.equal((await send('/studio/tour/opening',{})).status,404);
   assert.equal((await send('/studio/tour/crossing',{})).status,404);
+  assert.equal((await send('/studio/tour/morning',{})).status,404);
   assert.equal((await send('/studio/tour/chime',{})).status,404);
   assert.equal(store.projects().length,0);
 });
@@ -98,6 +99,113 @@ test('a private first visit starts only the chosen example and returns to the or
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+
+test('the four endings tour leaves chapters and takes alone until the creator keeps a scene',async t=>{
+  const {enter,store,send}=await sample(t);
+  const tour='/studio/tour/morning';
+  await enter();
+  assert.equal((await send(tour)).status,405);
+  assert.equal((await send(tour,{},'https://invalid.example')).status,403);
+  const path=(await send(tour,{})).headers.get('location');
+  assert.match(path,/\/story-lab\/morning$/u);
+  assert.equal((await send(tour,{})).headers.get('location'),path);
+  const [project]=store.projects(),p=project.id;
+  const {storyLab:lab}=store;
+  assert.equal(store.projects().length,1);
+  assert.deepEqual(lab.list(p),[]);
+  assert.deepEqual(store.manuscript.list(p),[]);
+  assert.equal(store.missions.scope(p),undefined);
+  const page=await (await send(path)).text();
+  assert.ok(page.includes('data-watch-route')&&page.includes('data-morning'));
+  assert.equal((await send(path+'?part=school')).status,400);
+  const id=randomUUID(),fields={id,part:'school'};
+  assert.equal((await send(path,{...fields,part:'__proto__'})).status,400);
+  assert.equal((await send(path,{...fields,source:'tide'})).status,400);
+  assert.equal((await send(path,fields,'https://invalid.example')).status,403);
+  assert.deepEqual(lab.list(p),[]);
+  for(let i=0;i<2;i++)assert.equal((await send(path,fields)).headers.get('location'),path.replace(/morning$/u,id));
+  assert.equal((await send(path,{...fields,part:'post'})).status,409);
+  const take=lab.open(p,id);
+  assert.equal(take.status,'draft');
+  assert.equal(take.location.source,'schoolhouse');
+  assert.equal(take.location.set.plan.props.filter(row=>row.kind==='coats').length,2);
+  assert.equal(take.location.set.event,undefined);
+  assert.equal(lab.list(p).length,1);
+  assert.equal((await send(tour,{})).headers.get('location'),path);
+  assert.deepEqual(store.manuscript.list(p),[]);
+  await send('/studio/tour/hour',{});
+  assert.equal(store.projects().length,1);
+  assert.equal(lab.list(p).length,2);
+  assert.deepEqual(lab.open(p,id).reviews,[]);
+});
+
+test('play a different route on a phone, screen those decisions, inspect the set and keep a private copy',
+  {skip:!chrome,timeout:60000},async t=>{
+  const {origin,accessKey,store}=await sample(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:795},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(7500);
+  const errors=[],writes=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{origin}});
+  page.on('request',req=>{
+    if(new URL(req.url()).origin!==origin)errors.push('external request');
+    if(req.method()==='POST')writes.push(req.url());
+  });
+  const q=s=>page.locator(s),go=s=>q(s).tap(),active='[data-stage]:visible ';
+  const next=()=>go(active+'[data-next-beat]');
+  const film=async()=>{for(let n=0;n<4;n++)await next()};
+  async function act(side){
+    await go(active+'[data-skip]');
+    await go(active+'[data-choice='+side+']');
+    await next();
+    await next();
+  }
+  await page.goto(origin+'/studio');
+  await page.getByRole('button',{name:'Play four endings'}).tap();
+  await q('[data-story-run][data-ready]').waitFor();
+  const path=page.url(),p=store.projects()[0].id;
+  assert.equal(await q('[data-watch-route]').isHidden(),true);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  await go('[data-play-story]');
+  await act('left');
+  assert.equal(await q('[data-path-title]').innerText(),'The register');
+  await act('right');
+  const later=await q(active+'[data-line]').innerText();
+  assert.match(later,/salt/u);
+  await go('[data-watch-route]');
+  await film();
+  assert.match(await q('[data-path-number]').innerText(),/your cut/iu);
+  assert.equal(await q('[data-path-title]').innerText(),'The register');
+  await film();
+  assert.equal(await q(active+'[data-line]').innerText(),later);
+  await go('[data-watch-story]');
+  await film();
+  assert.equal(await q('[data-path-title]').innerText(),'Return postage');
+  assert.ok(!(await q('[data-path-number]').innerText()).includes('Your cut'));
+  await go(active+'[data-pause]');
+  await go('[data-lesson="2"] summary');
+  await page.waitForFunction(()=>document.querySelector('[data-stage]:not([hidden]) [data-pause]').textContent==='Continue');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  assert.equal(store.storyLab.list(p).length,0);
+  assert.equal(writes.length,1);
+  await go('[data-lesson="2"] [name=part]');
+  await page.waitForURL(url=>url.href!==path);
+  const id=new URL(page.url()).pathname.split('/').at(-1);
+  const take=store.storyLab.open(p,id);
+  assert.equal(take.scene.title,'Return postage');
+  assert.equal(take.status,'draft');
+  assert.equal(take.location.source,'post-office');
+  assert.equal(take.location.set.plan.props.filter(row=>row.kind==='post').length,1);
+  assert.match(await q('[data-staging]').innerText(),/post office/iu);
+  await page.goto(path);
+  await q('[data-story-run][data-ready]').waitFor();
+  assert.equal(await q('[data-watch-route]').isHidden(),true);
+  assert.equal(writes.length,2);
+  assert.deepEqual(errors,[]);
+});
 
 test('a three-chapter first visit keeps the original approval separate from author edits and never reviews the scene for them',async t=>{
   const {store,enter,send}=await sample(t);

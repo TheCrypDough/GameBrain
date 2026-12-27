@@ -6,6 +6,68 @@ export function furnish(item,frame,simple){
     surface,x*w,y*d,z*h,a*w,b*d,c*h,shape,options);
   const bronze='brass',dark='iron';
   if(kind==='block'||simple)return body(f,0,0,.5,1,1,1);
+  if(kind==='coats'){
+    // The backing, rail, hooks and ten small coats share one collision box.
+    body(f,0,.4,.48,.99,.17,.95);
+    body(dark,0,.08,.05,.99,.8,.1);
+    body(f,0,.08,.11,1,.82,.04);
+    body(f,0,.06,.96,1,.87,.075);
+    body(bronze,0,-.38,.967,.99,.02,.012);
+    for(const i of [-1,1])body(f,i*.49,.08,.52,.02,.8,.85);
+    const wool=[0x2e6369,0x973821,0xcc7725,0x263756,0x6d2434,0x2e5054,0xdab67f,0x9b4224,0x304469,0xc78e22];
+    for(let j=0;j<10;j++){
+      const x=(j-4.5)*.094,top=.775+.009*(j%3),length=.315+.019*((j*7)%6);
+      const tint=wool[item.at[0]<0?j:(j+4)%10];
+      body(bronze,x,.09,.84,.009,.065,.16,'tube',{tilt:90});
+      body(bronze,x,-.18,.84,.014,.10,.029,'orb');
+      body('books',x,.01,.793,.006,.04,.088,'box',{tint});
+      body('books',x,0,top-.061,.081,.43,.117,'orb',{tint});
+      body('books',x,0,top-.117,.065,.37,.195,'pot',{tint});
+      body('books',x,0,top-(length+.106)/2,.071,.37,length-.105,'pot',{tint,roll:180});
+      body('books',x,-.151,top-length*.54,.004,.031,length*.88,'box',{tint:0x725038});
+      for(const sign of [-1,1]){
+        body('books',x+sign*.032,-.018,top-.155,.019,.175,.243,'tube',{tint,roll:sign*7});
+        body('books',x+sign*.039,-.018,top-.263,.020,.18,.033,'tube',{tint,roll:sign*7});
+        body('books',x+sign*.010,-.185,top-.045,.021,.074,.048,'box',{tint:0xf0d8ad,roll:sign*29});
+        body('books',x+sign*.016,-.147,top-.247,.016,.068,.012,'box',{tint,roll:sign*11});
+      }
+      body(dark,x,-.122,top-.022,.022,.14,.032,'orb');
+      body('chalk',x+.014,-.176,top-.095,.018,.021,.018);
+      for(const k of [0,1,2,3])body(bronze,x,-.18,top-.094-k*.052,.004,.044,.009,'orb');
+    }
+    return;
+  }
+  if(kind==='post'){
+    body(f,0,0,.35,.99,.91,.69);
+    body('oak',0,0,.69,1,1,.056);
+    for(const x of [-.32,0,.32]){
+      body('oak',x,-.455,.353,.293,.047,.47);
+      body(f,x,-.469,.353,.276,.05,.435);
+      body(bronze,x,-.487,.572,.205,.024,.011);
+    }
+    // Unsent letters, an ink pad and a wooden date stamp.
+    for(let i=0;i<4;i++){
+      body('chalk',.123,-.055,.724+i*.005,.136,.28,.005,'box',{yaw:i*5-12});
+    }
+    body('red',.175,.016,.746,.014,.075,.004);
+    body(dark,.278,.21,.738,.078,.19,.039);
+    body('red',.278,.21,.758,.068,.169,.005);
+    body(f,.319,-.08,.738,.048,.148,.041);
+    body(bronze,.319,-.08,.78,.013,.047,.076,'tube');
+    body('red',.319,-.08,.823,.032,.102,.052,'orb');
+    // Folded paper facets around an open centre. The stamp sits inside it.
+    const r=Math.min(w*.14,d*.29);
+    for(let i=0;i<12;i++){
+      const theta=i*Math.PI/6;
+      const x=-.118*w+r*Math.sin(theta),n=-r*Math.cos(theta);
+      const yaw=i*30,tint=i%2?0xe3a72a:0xffda65;
+      frame('books',x,n,.773*h,r*.542,r*.039,.109*h,'box',{yaw,tint});
+      frame('books',x,n,.827*h,r*.365,r*.033,r*.365,'box',{yaw,roll:45,tint});
+      frame('red',x+r*.026*Math.sin(theta),n-r*.026*Math.cos(theta),.757*h,r*.535,r*.024,h*.01,'box',{yaw});
+    }
+    body('red',-.118,0,.724,.022,.09,.006);
+    return;
+  }
   if(kind==='cabinet'){
     body(f,0,.45,.5,.99,.1,1);
     for(const i of [-1,1]){

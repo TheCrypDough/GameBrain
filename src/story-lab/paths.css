@@ -40,6 +40,16 @@
 .sp-screen [data-earlier] { border-left:2px solid #ffce84; color:#ffe0b1; padding:.1rem .85rem; margin:.4rem 0 .85rem }
 .sp-screen .sp-after p { flex:1 1 260px; margin:.25rem 0; line-height:1.5 }
 .sp-screen .sp-after b { color:#9ad9cd; display:block }
+.sp-screen .sp-after button[data-watch-route] { color:#102328; background:#ffcf84; border-color:#ffcf84 }
+.sp .sp-lessons { max-width:970px; margin:auto; line-height:1.55 }
+.sp-lessons p { color:var(--muted); max-width:76ch }
+.sp-lessons b { color:var(--ink) }
+.sp-lessons details { border-block:1px solid var(--rule); margin:1rem 0 }
+.sp-lessons summary { cursor:pointer; padding:.85rem 0; color:var(--sea) }
+.sp-craft { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:1.3rem }
+.sp-craft h3 { margin:0 0 .3rem; font-size:1rem; color:#ffcf84 }
+.sp .sp-lessons form { display:flex; align-items:center; gap:.8rem; flex-wrap:wrap; margin:1.4rem 0 1.25rem }
+.sp .sp-lessons form p { flex:1 1 19rem; font-size:.92rem }
 .sp-screen:not([data-ready]) .sl-stage~.sl-stage { display:none }
 .sp [data-test-paths] { border-left:2px solid var(--sea); padding-left:1rem; margin:1.25rem 0 }
 .sp [data-test-paths] h2 { font-size:1.2rem; margin:.3rem 0 }

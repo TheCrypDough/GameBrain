@@ -162,8 +162,13 @@
     ['Compare the last and first lines', 'Play the cut. Use the slider to find the first frame of the new scene. Try After Skip and see which facts you lose.', '[data-run-cut]'],
     ['Ask about one action', 'The crew starts with timing. Review the selected lines in Canvas if you want the specialists to read them. A private observation stays on Canvas.', '[data-ask-transition]'],
     ['Try your own line', 'Change just the opening. Switch between Approved and My line. Keeping a proposal leaves your earlier versions intact.', '[data-opening-form] textarea']]);
+  else if (find('[data-morning]')) add('Four endings', [
+    ['Take the other boat', 'Watch the original cut, then play. Try winding the clock and look at the coat hooks the next morning.', '[data-play-story]'],
+    ['Compare two films', 'Finish both choices. Watch my choices repeats your route as a film. Watch film returns to the original cut.', '[data-story-run]'],
+    ['Look behind the scene', 'Open Inside the scene to pause. Try a writing exercise in an editable copy or continue watching.', '[data-lessons]']]);
   else if (find('[data-story-paths]')) add('What happens next?', [
     ['Follow a decision', 'Watch follows the scene marked Film and game. Play lets you choose. Compare the first decision with the world you enter next.', '[data-story-run]'],
+    ['Watch your choices', 'Finish the story in Play. Watch my choices turns that route into a film for this tab. Watch film still follows the original cut.', '[data-watch-route]'],
     ['Read across the cut', 'Choose an approved scene after one action. Read its first line next to the earlier ending. Could both be true?', '[data-path-form] select'],
     ['Write what follows', 'Start from one action and its result. Write the next scene yourself or prepare a short brief for the scene crew.', '[data-write-next]'],
     ['Ask the crew', 'Choose the action that worries you. You can replay its transition, compare lines and bring the crew’s notes back here.', '[data-test-transition]'],
@@ -669,7 +674,7 @@
       // rows about to scroll into view, before sampling smaller controls.
       const reserved = [...main.querySelectorAll('[data-compose], [data-reading][open], .lc-motion, .lc-queue, iframe, .rr-desk label, .rr-desk .rr-issue, .lc-frame-check[open] table, .cm-info, .cm-time, .cm-keys, .cm-image, .cm-strip, .sj [data-trim-note], .sj [data-image-note], .sj [data-listen], .sj [data-saved-note], .mg [data-mg-status], .mg [data-mg-job], [data-workshop] aside, [data-workshop] #notice, [data-prop-return], [data-direct], [data-rooms] [data-message], .fn [data-read], .fn [data-state], .fn [data-correction], .fn [data-result], .fn .fn-watch, .fn #fn-error, .ed-save, .ed [data-pauses][open], .ed [data-channels][open], .ed [data-labels][open], [data-compare-edits][open], [data-edit-decision] form, [data-edit-decision] .decision-excerpt, .ct-stage, .ct-result, .ct-source, .cf-picture, .cf-comment, .cf-inbox, [data-cf-compose] .cf-reader, [data-cf-status], [data-cf-exchange][open], [data-closeup], [data-compare] .rm-proof, [data-compare] [data-note], [data-compare] [data-divider]')]
         .map(node => node.getBoundingClientRect());
-      for (const part of main.querySelectorAll('.ms video, [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes]'))
+      for (const part of main.querySelectorAll('.ms video, [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes]'))
         reserved.push(part.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();

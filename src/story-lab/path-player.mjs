@@ -3,30 +3,37 @@ import {player} from './player.mjs';
 import {signalRoom} from './room.mjs';
 import {createScore} from './sound.mjs';
 
-export function playPaths(root,{scenes,next},stageWalk){
+export function playPaths(root,{scenes,next},stageWalk,onScene){
   const find=s=>root.querySelector(s);
   const heading=find('[data-path-title]'),back=find('[data-reconsider]'),memory=find('[data-earlier]');
   const watch=find('[data-watch-story]'),play=find('[data-play-story]'),end=find('[data-path-end]');
   const stages=[...root.querySelectorAll('[data-stage]')];
   const score=createScore(find('[data-sound]'));
   const players=new Map();
-  let active=null;
+  const replay=find('[data-watch-route]');
+  // Keep the audience cut in memory only. A fresh play starts a new
+  // route. Neither viewing mode rewrites the author's film decisions.
+  let active=null,playing=[],finished=null,ownCut=false;
   function run(index,mode,{earlier,hold,decide}={}){
     active?.leave();
-    const scene=scenes[index],screen=stages[index];
+    const source=scenes[index],screen=stages[index];
+    const scene=ownCut?{...source,film:finished[index]}:source;
     stages.forEach(node=>{node.hidden=node!==screen});
     const number=index?'02':'01';
-    find('[data-path-number]').textContent='Scene '+number;
+    find('[data-path-number]').textContent='Scene '+number+(ownCut?' · Your cut':'');
     heading.textContent=scene.title;
-    watch.setAttribute('aria-pressed',String(mode==='film'));
+    onScene?.(index);
+    watch.setAttribute('aria-pressed',String(mode==='film'&&!ownCut));
     play.setAttribute('aria-pressed',String(mode==='play'));
     memory.hidden=!earlier;
     memory.textContent=earlier?earlier.action+' · '+earlier.value:'';
     end.hidden=true;
+    replay.hidden=true;
     back.hidden=!earlier;
     if(!players.has(index)){
       const controller=player(screen,stageWalk,{signalRoom,score,owner:root,onFinish:result=>{
         const {branch,mode,automatic}=result;
+        if(mode==='play')playing[index]=branch;
         const action=scene[branch],value=scene[branch+'Value'];
         if(index===0&&next[branch]!==null){
           const moveFocus=root.contains(document.activeElement)||document.activeElement===document.body;
@@ -37,7 +44,9 @@ export function playPaths(root,{scenes,next},stageWalk){
           }
           return;
         }
+        if(mode==='play')finished=playing.slice();
         end.hidden=false;
+        replay.hidden=!finished;
         back.hidden=false;
         find('[data-final-choice]').textContent=action+' · '+value;
         if(screen.contains(document.activeElement)||document.activeElement===document.body)
@@ -51,15 +60,26 @@ export function playPaths(root,{scenes,next},stageWalk){
       active.setup(scene,decide?tick(scene,pose,scene.handoff):pose);
     }else{
       active.setup(scene);
-      if(!mode)screen.querySelector('[data-live-status]').textContent='Watch film follows one route. Play story lets you choose.';
       if(mode)active.start(mode);
     }
   }
-  watch.onclick=()=>run(0,'film');
-  play.onclick=()=>run(0,'play');
-  back.onclick=()=>run(0,'play',{decide:true});
+  watch.onclick=()=>{ownCut=false;run(0,'film')};
+  play.onclick=()=>{ownCut=false;playing=[];run(0,'play')};
+  function returnToStart(asFilm){
+    if(asFilm&&!finished)return;
+    ownCut=asFilm;
+    playing=[];
+    run(0,asFilm?'film':'play',{decide:!asFilm});
+    if(asFilm){
+      heading.focus({preventScroll:true});
+      root.scrollIntoView({block:'start'});
+    }
+  }
+  replay.onclick=()=>returnToStart(true);
+  back.onclick=()=>returnToStart(false);
   root.closest('main')?.addEventListener('gamebrain:guide',()=>active?.stop());
   run(0,null);
   root.dataset.ready='';
   watch.disabled=play.disabled=back.disabled=false;
+  return {pause:()=>active?.stop()};
 }

@@ -49,7 +49,7 @@ const examples={
   }
 };
 
-const bookVisits=new Set(['hour','opening','crossing']);
+const bookVisits=new Set(['hour','opening','crossing','morning']);
 const known=name=>bookVisits.has(name)||name==='clip'||Object.hasOwn(examples,name);
 
 export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEditor,layoutExporter,scratchRoot}){

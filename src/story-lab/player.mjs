@@ -30,7 +30,8 @@ export function player(root,makeSet,{signalRoom,onCue,onFinish,score,owner=root}
     next.disabled=!live;
     pause.textContent=running?'Pause':live?'Continue':'Pause';
     pass.hidden=mode!=='play'||state.frame>=p.handoff;
-    display(status,!mode?'Choose Film for one cut. Play hands the decision to you.':
+    display(status,!mode?(owner.hasAttribute('data-story-run')?'Watch film follows one route. Play story lets you choose.':
+      'Choose Film for one cut. Play hands the decision to you.'):
       shown.control?'Time is stopped. Both choices are available.':shown.ended?'End of scene · '+p[state.branch]:
       state.branch?'What changed · '+state.value:mode==='film'?'Film · The chosen cut runs straight through.':'Play · Watch for the clue or skip to the decision.');
     const focusChoice=shown.control&&shown.stage!==last&&

@@ -16,9 +16,47 @@ export function pathsPlayer(data,stage,e){
     ${data.scenes.map(scene=>stage(!!scene.set,true)).join('')}
     <div class="sp-after">
       <p data-path-end hidden role="status"><b>End of story</b> <span data-final-choice></span></p>
+      <button type="button" hidden data-watch-route>Watch my choices</button>
       <button type="button" disabled hidden data-reconsider>Change the first choice</button>
     </div>
   </section>`;
+}
+
+// Only hand-written notes about the example appear here. This guide never
+// reads character notes, manuscripts or decisions from the open project.
+export function morningPage({base,morning,ids},e,stage){
+  const lessons=[
+    ['pier','The Tide Room','Two boats, one berth. Set the cost before the hand reaches the clock.',
+      'Let the player see the school boat before the ferry turns. After Skip, the clue still needs to do that work.',
+      'Change what Mara says to her father. Can you keep the price clear without naming it?'],
+    ['school','The schoolhouse','An empty classroom should have empty hooks. The twenty coats tell us who paid for the crossing.',
+      'Start low in the aisle. Hold on the door while Dad reads a name. Who will speak if he loses his voice?',
+      'Replace the cough with another sign of life. Leave one detail the ending can bring back.'],
+    ['post','The post office','The paper crown crosses the water in place of Dad. It gives Mara one last chance to answer him.',
+      'Follow the crown to the counter. The space under a stamp makes two short words more powerful than a speech.',
+      'Give Mara a different word. Show what it means later, through something she can touch.']
+  ];
+  return `<div class="sl sp sp-morning" data-morning>
+    <nav><a href="${base}">← Story lab</a><a href="${base}/moment">Rehearse your idea</a></nav>
+    <h1 class="sp-preview-title">The next morning · Two choices, four endings</h1>
+    ${pathsPlayer(morning,stage,e)}
+    <div class="sp-lessons" data-lessons>
+      <p>Choose <b>Play story</b> to change the crossing. After the ending, <b>Watch my choices</b> plays your route as a film. <b>Watch film</b> returns to the original cut.</p>
+      ${lessons.map(([part,place,why,how,prompt],i)=>`<details data-lesson="${i}"${i?' hidden':''}>
+        <summary>Inside the scene · ${place}</summary>
+        <div class="sp-craft">
+          <div><h3>Writing</h3><p>${why}</p></div>
+          <div><h3>Direction</h3><p>${how}</p></div>
+          <div><h3>Try an edit</h3><p>${prompt}</p></div>
+        </div>
+        <form action="${base}/morning" method="post">
+          <input type="hidden" name="id" value="${ids[i]}">
+          <button class="action" name="part" value="${part}">Keep “${e(morning.scenes[i].title)}”</button>
+          <p>Add this scene, its set and both endings as one private proposal. Your choices stay in this tab.</p>
+        </form>
+      </details>`).join('')}
+    </div>
+  </div><script type="module" src="/story-lab/paths-client.mjs"></script>`;
 }
 
 export function pathsPage({project,base,take,paths},e,stage){

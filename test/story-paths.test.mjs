@@ -158,6 +158,16 @@ test('preview, sandbox and offline file play both second scenes and every ending
   assert.equal(await page.locator('[data-path-saved]').getAttribute('href'),path);
   await set('right','');
   assert.equal(await page.locator('[data-path-saved]').isVisible(),false);
+  await go('[data-path-preview]');
+  await page.locator(ready).waitFor();
+  await go('[data-play-story]');
+  await go(visible+'[data-skip]');
+  await go(visible+'[data-choice=right]');
+  for(let n=0;n<2;n++)await go(visible+'[data-next-beat]');
+  await go('[data-watch-route]');
+  for(let n=0;n<4;n++)await go(visible+'[data-next-beat]');
+  assert.ok(await page.locator('[data-path-end]').isVisible());
+  assert.equal(await page.locator(visible+'[data-line]').textContent(),borrowedHour.rightLater);
 
   await page.goto('about:blank');
   page.on('request',r=>{if(/^https?:/u.test(r.url()))network.push(r.url())});
@@ -192,6 +202,11 @@ test('preview, sandbox and offline file play both second scenes and every ending
       await decide(choice,follow);
       assert.equal(await page.locator('[data-path-end]').isVisible(),true);
       assert.equal(await page.locator('[data-final-choice]').textContent(),follow[choice]+' · '+follow[choice+'Value']);
+      await go('[data-watch-route]');
+      for(let n=0;n<4;n++)await next();
+      assert.equal(await page.locator('[data-path-title]').textContent(),follow.title);
+      for(let n=0;n<4;n++)await next();
+      assert.equal(await line('[data-line]'),follow[choice+'Later']);
       await go('[data-reconsider]');
       assert.equal(await page.locator('[data-path-end]').isVisible(),false);
       assert.equal(await page.locator('[data-stage]:visible').count(),1);

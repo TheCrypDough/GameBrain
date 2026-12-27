@@ -10,6 +10,7 @@ export const furniture={
   sofa:['Sofa',2.25,.95,.88,'jade'],bench:['Bench',1.5,.5,.48,'oak'],
   plant:['Potted palm',.58,.58,1.65,'red'],lamp:['Reading lamp',.38,.38,1.9,'brass'],
   model:['Orrery',1.55,1.55,2.45,'brass'],block:['Solid block',1,1,1,'stone'],
+  coats:['Ten school coats',3.74,.54,1.8,'oak'],post:['Post counter with a paper crown',2.66,.76,1.5,'cedar'],
 };
 export function empty(){
   return {name:'Untitled layout',basis:'design',source:'',sheet:null,
