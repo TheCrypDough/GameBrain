@@ -1,6 +1,7 @@
 import {frameTime} from '../frame-notes/notes.mjs';
 import {filmControls} from '../film-print/controls.mjs';
 import {wireIntake} from './reel-add.mjs';
+import {wireSoundComparison} from './reel-listen.mjs';
 import {continuousTake} from './reel-span.mjs';
 
 const lab=document.querySelector('[data-reel]');
@@ -167,4 +168,5 @@ if(form){
     form.querySelectorAll('video').forEach(video=>video.pause());
   });
 }
+wireSoundComparison(lab);
 filmControls(lab,'Could not confirm this rehearsal. Check approval, media pins, clip length and audio, and the local renderer. Your choices are still here.');
