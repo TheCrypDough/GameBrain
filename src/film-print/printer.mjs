@@ -3,6 +3,7 @@ import {accessSync,constants,statSync} from 'node:fs';
 import {isAbsolute,join} from 'node:path';
 import {StudioError} from '../studio-fields.mjs';
 import {filmScore,filmStamp} from '../story-lab/film.mjs';
+import {openingFilm} from '../story-lab/first-cut.mjs';
 import {setModules} from '../story-lab/location.mjs';
 import {encode} from './encode.mjs';
 import {printOpening} from './opening.mjs';
@@ -27,6 +28,11 @@ const files=new Map([
   ...setModules.map(name=>['/'+name+'.mjs',new URL('../rooms/'+name+'.mjs',import.meta.url)]),
   ['/vendor/three.module.js',three],
   ['/vendor/three.core.js',new URL('three.core.js',three)]
+]);
+const openingFiles=new Map([
+  ['/frame.mjs',new URL('../story-lab/first-frame.mjs',import.meta.url)],
+  ...['first-look','first-picture','scene','rehearsal'].map(name=>['/'+name+'.mjs',new URL('../story-lab/'+name+'.mjs',import.meta.url)]),
+  ['/production/plan.mjs',new URL('../production/plan.mjs',import.meta.url)]
 ]);
 const walkFiles=new Map([
   ['/frame.mjs',new URL('../rooms/film-frame.mjs',import.meta.url)],
@@ -149,7 +155,7 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
       if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
       const market=source==='street',scout=source==='scout',splat=source==='splat',blocks=source==='blocks';
-      const walk=source==='walk',camera=source==='camera';
+      const walk=source==='walk',camera=source==='camera',opening=source==='opening';
       const branching=source==='story-branch';
       const route=source==='story-route'||branching&&!!plan.segments;
       if(branching&&!range)throw new StudioError('Choose a linked movie clip.');
@@ -170,13 +176,24 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       }
       if(splat)attest(plan);
       if(scout&&!acceptPlan(plan))throw new StudioError('Reopen the saved scout to render this route.');
-      if(!walk&&!blocks&&!market&&!scout&&!splat&&!camera&&!route&&!branching&&source!=='story')throw new StudioError('Choose an installed film renderer.');
+      if(!opening&&!walk&&!blocks&&!market&&!scout&&!splat&&!camera&&!route&&!branching&&source!=='story')throw new StudioError('Choose an installed film renderer.');
+      if(opening){
+        let safe;
+        try{
+          const {opening:line,clue,cut,look}=plan.clip;
+          safe=openingFilm({opening:line,clue,frames:cut,look});
+        }catch{throw new StudioError('Check the two lines in your opening.')}
+        if(filmStamp(safe)!==filmStamp(plan))throw new StudioError('Reopen the two-line preview.');
+        plan=safe;
+      }
       if(market){
         const safe=streetFilm({config:{...plan.config,name:'Street'}});
         if(streetStamp(safe)!==streetStamp(plan))throw new StudioError('Check the street camera plan.');
         plan=safe;
       }
-      const job=walk?{scripts:plan.mode==='photo'?splatFiles:walkFiles,score:()=>walkScore(plan),
+      const job=opening?{scripts:openingFiles,score:()=>new Int16Array(plan.frames*48000/plan.fps),
+        stamp:filmStamp,name:'gamebrain-opening.mp4'}:
+        walk?{scripts:plan.mode==='photo'?splatFiles:walkFiles,score:()=>walkScore(plan),
         stamp:walkStamp,name:'walkthrough.mp4'}:blocks?{scripts:blockFiles,score:()=>blockScore(plan),stamp:blockStamp,name:'block-orbit.mp4'}:
         splat?{scripts:splatFiles,score:()=>soundtrack(plan),stamp:streetStamp,name:'splat-film.mp4'}:
         scout?{scripts:scoutFiles,score:()=>scoutScore(plan),stamp:streetStamp,name:'scout-film.mp4'}:

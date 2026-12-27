@@ -3,10 +3,11 @@ import {StudioError} from '../studio-fields.mjs';
 import {fps,begin,tick,readScene,endFrame} from './rehearsal.mjs';
 import {storyChecks} from './scene.mjs';
 import {playNotes,shoreSound} from './sound.mjs';
+import {millis} from './film-times.mjs';
+export {millis,filmCaptions} from './film-times.mjs';
 
 const rate=48000;
 const frameSamples=rate/fps;
-export const millis=frame=>Math.round(frame*1000/fps);
 
 export function filmPlan(scene,location){
   if(storyChecks(scene).blocks.length)throw new StudioError('Resolve the route checks before making a film.');
@@ -49,13 +50,6 @@ export function verifiedFilm(plan,bytes,report){
     report.frames===plan.frames&&report.fps===plan.fps&&report.branch===plan.branch&&report.bytes===bytes&&
     Number.isSafeInteger(report.elapsed)&&report.elapsed>=1&&Number.isSafeInteger(report.budget)&&report.budget>=1&&
     typeof report.runtime==='string'&&/^Chromium [\d.]{1,28}$/u.test(report.runtime);
-}
-
-const stamp=n=>new Date(millis(n)).toISOString().slice(11,23);
-const caption=value=>value.replace(/\s+/gu,' ').trim().replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-export function filmCaptions(plan){
-  return 'WEBVTT\n\n'+plan.shots.map((s,i)=>`${i+1}\n${stamp(s.start)} --> ${stamp(s.end)}\n`+
-    [s.line,s.clue].filter(Boolean).map(caption).join('\n')).join('\n\n')+'\n';
 }
 
 function wave(kind,x){

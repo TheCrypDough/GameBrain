@@ -1,4 +1,5 @@
 import {fileControls} from './first-controls.mjs';
+import {filmDownload} from './first-download.mjs';
 import {firstExcerpts,readingFrames} from './first-look.mjs';
 
 async function blankDesk(form){
@@ -17,7 +18,8 @@ export function openingDesk(root,canOpen){
   const panel=template.content.firstElementChild.cloneNode(true);
   root.append(panel);
   const get=k=>panel.querySelector('[data-look-'+k+']'),copy=get('keep');
-  const editor=fileControls(panel,()=>blankDesk(form));
+  const film=filmDownload(root,form,panel);
+  const editor=fileControls(panel,()=>blankDesk(form),film?.reset);
   let previous;
   function desk(){
     return {opening:fields.opening.value,clue:fields.clue.value};
@@ -58,6 +60,7 @@ export function openingDesk(root,canOpen){
   get('close').onclick=()=>panel.close();
   panel.addEventListener('close',()=>{
     editor.stop();
+    film?.stop();
     if(!root.contains(document.activeElement))launch.focus();
   });
   launch.onclick=open;

@@ -308,6 +308,8 @@ Choose **Beacon** to cut from night to sunrise or **Ink** to focus on the words.
 
 **Save offline copy** makes one editable HTML file with both lines, the exact cut and the backdrop. Your browser requests a blank player. It fills in your opening locally. Open your file in a current desktop browser to keep rehearsing without Studio or an account. Save a new copy to keep changes. In Studio, **Open a copy** brings those four values back into the preview without running code from the file. **Use both lines** is a separate decision. The HTML file is readable by anyone you share it with.
 
+With local film rendering enabled, expand **Save a short film** and choose **Make MP4**. This sends both lines, the cut and backdrop to the Studio host for a silent 1280 × 720 film at 24 fps. Download the MP4 and matching WebVTT captions before editing or closing. Keep the files together with the same name. The render makes no Library entry and leaves the story and approvals untouched. In a private tour use `npm run tour -- --media` with Chromium, FFmpeg and ffprobe.
+
 | Direction | Try this | Where to start |
 | --- | --- | --- |
 | Game | Step aboard. Can the player tell which carriage the voice came from? | Make a choice game or Try a first build |

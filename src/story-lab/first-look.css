@@ -4,8 +4,19 @@
   box-shadow:0 22px 80px #000a; overflow-wrap:anywhere;
 }
 .look-studio [hidden],.look-editor [data-look-save]:empty { display:none }
+@media(min-width:816px) and (min-height:650px) {
+  dialog.look-studio .look-player { position:sticky; top:0; align-self:start }
+}
 .look-studio .look-editor [data-look-save] { color:var(--sea) }
 .look-editor .look-files { flex-wrap:wrap; gap:.5rem }
+.look-editor .look-export { margin:0; padding:.12rem 0; border:0; border-top:1px solid #414a45; background:none }
+.look-editor .look-export summary { min-height:44px; cursor:pointer; color:#bde3d6; padding:.62rem 0; font-weight:600 }
+.look-export[open] { padding-bottom:.55rem }
+.look-export-row { display:flex; gap:.62rem; flex-wrap:wrap; align-items:center; margin-top:.6rem }
+.look-export-row a { display:inline-flex; min-height:44px; align-items:center; padding:.35rem .45rem }
+.look-export-row a.action { padding:.5rem .75rem; border-radius:.42rem }
+.look-export progress { width:100%; height:6px; accent-color:var(--sea) }
+.look-editor .look-export [data-print-note] { font-size:.89rem; margin-top:.38rem; color:var(--sea) }
 .look-heading h2:focus-visible { outline:2px solid var(--sea); outline-offset:4px }
 .look-files button { font-size:.92rem; padding:.48rem .72rem }
 .look-heading,.look-end,.look-controls,.look-meter { display:flex; align-items:center; gap:.72rem }
