@@ -438,7 +438,11 @@
   else if (path === '/studio') add('Start a project', [
     ['Pick a first experience', 'Choose a game if the audience acts, or a film if the timing is yours. For a playable film, plan the moment control returns to the player.', '.studio-starts, #idea-brief'],
     ['Begin with a game', game[1], 'a[href="/studio/idea"]'],
-    ['Begin with a film', movie[1], 'a[href="/studio/idea/video"]']]);
+    ['Begin with a film', movie[1], 'a[href="/studio/idea/video"]'],
+    ['Begin with a book', 'Write a chapter or open a text file. Later, choose one passage to try on screen and in play.', 'a[href="/studio/projects/new/manuscript"]'],
+    ...(find('.studio-heading') ? [
+      ['Meet the crew', 'Open a department to see who could help. Back to my pitch returns to your words. Explore this idea saves them privately.', '.studio-heading a[href="#organization"]']
+    ] : [])]);
   else if (path === '/studio/sign-in') add('Open my studio', [
     ['Use your Studio access key', 'Look in the terminal where Studio started. Enter the Studio key only in the sign-in form. Keep it out of project notes and provider prompts.', 'input[name=key]']]);
   else if (path.startsWith('/studio/library')) add('Organize an asset', [
@@ -689,7 +693,7 @@
       resized = false;
       if (!floating() || panel.open || keepPosition || launch.matches(':active')) return;
       launch.dataset.dock = dock;
-      launch.classList.remove('gb-flip', 'gb-raise', 'gb-high', 'gb-top');
+      launch.classList.remove('gb-flip', 'gb-raise', 'gb-high', 'gb-top', 'gb-pitch');
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
@@ -697,6 +701,10 @@
         .map(node => node.getBoundingClientRect());
       for (const part of main.querySelectorAll('.ms video, [data-desk] .fm-frame, [data-desk] [data-crew][open], [data-lines] .fm-block, [data-continuity][open], [data-story-run], [data-lessons], [data-path-form] .sp-quote, [data-transition-screen], .st-paper, .st [data-scene-notes], [data-route-film], [data-route-review] video'))
         reserved.push(part.getBoundingClientRect());
+      // At phone widths the corner of a wrapped link can fall between
+      // sample points. Reserve its entire hit target, including the edge.
+      for (const el of main.querySelectorAll('.studio-entry a, .studio-entry button, #idea-note, #idea-brief'))
+        reserved.push(el.getBoundingClientRect());
       const obstructs = () => {
         const box = launch.getBoundingClientRect();
         if (reserved.some(rect => rect.left < box.right && rect.right > box.left &&
@@ -718,6 +726,17 @@
         if (!obstructs()) return;
         launch.classList.remove('gb-flip');
         if (height) launch.classList.remove(height);
+      }
+      // A phone can have a full-width playable preview in every lower
+      // corner. Try the space beside the pitch button while it is in view.
+      const pitch = main.querySelector('.studio-entry .idea-start .action')?.getBoundingClientRect();
+      if (pitch?.top >= 12 && pitch.bottom <= innerHeight - 12) {
+        launch.style.setProperty('--gb-pitch-y', pitch.top + 'px');
+        launch.classList.add('gb-pitch');
+        launch.classList.toggle('gb-flip', dock === 'left');
+        const box = launch.getBoundingClientRect();
+        if (box.left >= pitch.right + 8 && box.bottom <= pitch.bottom + 1 && !obstructs()) return;
+        launch.classList.remove('gb-pitch', 'gb-flip');
       }
       // If all corners cover controls, the launcher stays in the document
       // after the work. Moving it into the header while scrolling can reflow

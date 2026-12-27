@@ -272,6 +272,8 @@ Schema 102 added private results. Schema 103 links new directions to those resul
 
 ### Start with one sentence
 
+In Studio, type a pitch or go straight to **Game**, **Film or video** or **Book**. **Try a playable film** opens a six-second example. To look around without leaving your unfinished pitch, use **Projects** or **Meet the crew** at the top. Open a department and choose **Back to my pitch**. These shortcuts stay on the same page. Leaving the page can discard unsaved words. **Needs attention** and **Active deliveries** appear here when there’s work to check.
+
 Try “A book, film and game about a lighthouse keeper who can lend an hour to a stranger.” Choose **Explore this idea**. Check the suggested formats, tools and targets. Open **Who would work on each piece?** to compare the first crews and tests.
 
 - **Save shared plan** keeps the pieces in one private project. The optional rule goes on each piece. For instance, “Only the keeper remembers the missing hour.” Use **Adjust formats** first if the suggestions missed something. A book on its own can start with **Save book plan**.

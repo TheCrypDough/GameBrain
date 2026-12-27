@@ -678,7 +678,7 @@ test('a creator choice works offline, stays in one project and cannot replace an
 test('a standalone video brief leads to a private storyboard or cut without a game or model', async t => {
   const { store, post, page, send, origin, cookie } = await studio(t, { offline: true });
   const video = '/studio/idea/video';
-  assert.match(await page('/studio'), /href="\/studio\/idea\/video">Start a film or video/u);
+  assert.match(await page('/studio'), /href="\/studio\/idea\/video" aria-label="Start a film or video"/u);
   const form = await page(video);
   assert.doesNotMatch(form, /Browser prototype|Build prototype/u);
   const fields = { requestId: form.match(/name="requestId" value="([^"]+)"/u)[1],

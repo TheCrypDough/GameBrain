@@ -826,9 +826,10 @@ export function signInPage(message = '') {
     </section>`, 'studio');
 }
 
-function organization(groups) {
-  return `<section class="panel" id="organization"><h2>Studio organization</h2>
+function organization(groups,start) {
+  return `<section class="panel" id="organization" tabindex="-1"><h2>Studio organization</h2>
     <p class="muted">The main studio agent coordinates with the Project Lead, Producer, Creative Director and department heads.</p>
+    ${start?'<a class="back" href="#idea-brief">Back to my pitch ↑</a>':''}
     <div class="departments">${groups.map(({ lead, specialists }) =>
       `<details><summary>${e(lead)}</summary><p>${e(specialists)}</p></details>`).join('')}</div></section>`;
 }
@@ -852,7 +853,7 @@ function studioHomeUrl({ query, format }, view = 'overview', page = 1) {
 function studioWorkPanel(panel, overview, view, heading, empty) {
   const full = overview.view === view;
   if (!full && !panel.rows.length) return '';
-  return `<section class="panel" aria-labelledby="studio-${view}"><h2 id="studio-${view}">${heading}</h2>
+  return `<section class="panel" aria-labelledby="studio-${view}"><h2 id="studio-${view}" tabindex="-1">${heading}</h2>
     ${panel.rows.length ? `<ul class="index">${panel.rows.map(item => {
       const project = projectPath(item.project_id);
       const href = ['blocker','due','expired-check'].includes(item.kind) ? `${project}/missions/${e(item.item_id)}/responsibility`
@@ -998,20 +999,44 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
   const activePanel = studioWorkPanel(active, overview, 'active', 'Active deliveries', 'No active deliveries on this page.');
   return layout('Studio', `
     ${tour && start ? tourIntro(tour) : ''}
-    <div class="hero studio-home">${tour && start ? '<h2>Start your own project</h2>' : '<h1>Studio</h1>'}
-      ${start ? `<form class="idea-start" method="post" action="/studio/idea/explore">
-        <input type="hidden" name="requestId" value="${randomUUID()}">
-        <label for="idea-brief">What do you want someone to experience?</label>
-        <textarea id="idea-brief" rows="2" name="brief" required maxlength="1600"
-          placeholder="The last train arrives empty. My voice is calling from inside."></textarea>
-        <div class="row"><button class="action">Explore this idea</button>${voice ? voiceDraft('idea-brief') : ''}
-          <small class="muted">Private · Try one format or name several, like a book, film and game.</small></div>
-      </form>` : '<p>Track revisions, review builds and cuts, and publish accepted work.</p>'}
-      ${missionDispatch ? '' : '<p class="notice">Mission dispatch is held. You can still review projects, releases and saved assets.</p>'}
-      <div class="row studio-starts"><a href="/studio/idea">Start a game</a>
-      <a href="/studio/idea/video">Start a film or video</a>
-      <a href="/studio/projects/new/manuscript">Start a book</a>
-      ${start && !tour ? '<a href="/studio/second-bell">Try a playable film</a>' : ''}</div>
+    <div class="hero studio-home${start&&!tour?' studio-entry':''}">
+      ${start&&!tour?`<div class="studio-heading">
+        <h1>Studio</h1>
+        <nav aria-label="In the studio">
+          <a href="#studio-projects">Projects</a><a href="#organization">Meet the crew</a>
+          ${attentionPanel?'<a href="#studio-attention">Needs attention</a>':''}
+          ${activePanel?'<a href="#studio-active">Active deliveries</a>':''}
+        </nav>
+      </div>`:tour&&start?'<h2>Start your own project</h2>':'<h1>Studio</h1>'}
+      <div class="studio-entrance">
+        <div>
+          ${start?`<form class="idea-start" method="post" action="/studio/idea/explore">
+            <input type="hidden" name="requestId" value="${randomUUID()}">
+            <label for="idea-brief">What do you want someone to experience?</label>
+            <textarea id="idea-brief" rows="3" name="brief" required maxlength="1600" aria-describedby="idea-note"
+              placeholder="A book, film and game about a train that arrives empty, with my voice calling from inside."></textarea>
+            <div class="row"><button class="action">Explore this idea</button>${voice ? voiceDraft('idea-brief') : ''}
+              <small class="muted" id="idea-note">Save a private pitch. You decide when to invite your team.</small></div>
+          </form>`:'<p>Track revisions, review builds and cuts, and publish accepted work.</p>'}
+          <div class="row studio-starts"><a href="/studio/idea" aria-label="Start a game">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h8q3 0 4 4l2 8q0 4-3 2l-4-4H9l-4 4q-3 2-3-2l2-8q1-4 4-4ZM6 10h4m-2-2v4m7-1h.3m2-2h.3"/></svg>Game</a>
+            <a href="/studio/idea/video" aria-label="Start a film or video">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18v11H3ZM3 9l-1-4 18-3 1 4Zm3-1 3-4m3 3 3-4"/></svg>Film or video</a>
+            <a href="/studio/projects/new/manuscript" aria-label="Start a book">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7C9 5 6 4 2 5v14q5-1 10 1 5-2 10-1V5q-5-1-10 2Zm0 0v13"/></svg>Book</a></div>
+        </div>
+        ${start&&!tour?`<a class="studio-screening" href="/studio/second-bell" aria-label="Try a playable film" aria-description="The Second Bell">
+          ${tourHarbor()}
+          <span class="studio-marquee"><span><strong>The Second Bell</strong>
+            <span>Try a playable film</span></span>
+            <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+              <circle cx="22" cy="22" r="21" stroke="currentColor" fill="none"/>
+              <path d="M18 14l12 8-12 8Z" fill="currentColor"/>
+            </svg>
+          </span>
+        </a>`:''}
+      </div>
+      ${missionDispatch?'':'<p class="notice">Mission dispatch is held. You can still write, rehearse and review your work.</p>'}
       <div class="row studio-utilities">
       <a class="quiet" href="/studio/floor">Studio floor</a>
       <a class="quiet" href="/studio/library">Library</a><a class="quiet" href="/studio/moderation">Moderation</a>
@@ -1019,7 +1044,7 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
       <a class="quiet" href="/studio/sessions">Signed-in devices</a>
       <form method="post" action="/studio/sign-out"><button class="quiet">Sign out</button></form></div>
     </div>
-    <form method="get" action="/studio" class="row studio-project-filter" aria-label="Filter Studio projects">
+    <form id="studio-projects" tabindex="-1" method="get" action="/studio" class="row studio-project-filter" aria-label="Filter Studio projects">
       ${view === 'overview' ? '' : `<input type="hidden" name="view" value="${e(view)}">`}
       <div><label for="studio-project-search">Search projects</label>
         <input id="studio-project-search" type="search" name="q" maxlength="120" value="${e(query)}"></div>
@@ -1044,7 +1069,7 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
         ${input('creator', 'Creator name', 100)}${area('description', 'Public description', 1600)}
         <button class="action">Create project</button></form>
       </section></div>
-    ${organization(groups)}` : `<p><a href="${e(studioHomeUrl(overview))}">Back to projects</a></p>${view === 'attention' ? attentionPanel : activePanel}`}`, 'studio');
+    ${organization(groups,start)}` : `<p><a href="${e(studioHomeUrl(overview))}">Back to projects</a></p>${view === 'attention' ? attentionPanel : activePanel}`}`, 'studio');
 }
 
 export function moderationPage({ pending, holds, history }) {
