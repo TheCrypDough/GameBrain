@@ -156,6 +156,7 @@ import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
 import {downloadMovie} from './portable-film.mjs';
+import {downloadEnding,storyPrint} from './story-lab/ending-movie.mjs';
 import { createSheetWorker } from './frames/render.mjs';
 import { createTour } from './first-session.mjs';
 import { frameSheetPage, productionPage } from './studio-pages.mjs';
@@ -518,7 +519,7 @@ const flightExports = new Map([
 const playableTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teaser(?:/([a-f0-9]{64})/press)?$`);
 const rehearsalRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/rehearsal(?:/(clip))?$`);
 const sceneTeaserRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/teasers/(cut|s[0-9]{1,2}|event-[a-zA-Z0-9_.-]{1,64})(?:/(media)|/([a-f0-9]{64})/(press|brief|mission|kit)|/compare/([a-f0-9]{64})/([a-f0-9]{64}))?$`);
-const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/outcomes$`);
+const filmOutcomeRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/outcomes(?:/(movie))?$`);
 const gameplayRoute = new RegExp(`^/studio/projects/(${uuid})/revisions/(${uuid})/gameplay(/cut)?$`);
 const playableFilmRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film(?:/(rehearse|screen|paths|opening))?$`);
 const planStageRoute = new RegExp(`^/studio/projects/(${uuid})/content/playable-film/stage/(${uuid})$`);
@@ -3973,10 +3974,21 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const filmReview = path.match(filmOutcomeRoute);
         if (filmReview) {
           if (!['GET', 'POST'].includes(method)) throw new StudioError('Open a film or save a review.', 405);
-          const [, projectId, revisionId] = filmReview;
+          const [, projectId, revisionId, movie] = filmReview;
           const base = '/studio/projects/' + projectId;
           back = base + '/revisions/' + revisionId + '/play';
           const query = url.searchParams;
+          if (movie) {
+            if (method !== 'POST') throw new StudioError('Choose one ending to download.', 405);
+            if (query.size) throw new StudioError('Use the controls beside the clips.');
+            const fields = await formData(request, 1024, ['route', 'manifest', 'hold', 'format']);
+            return await downloadEnding(projectId, revisionId, fields, {
+              response, store, webBuilds, filmPrinter, check: () => {
+                if (sessions.find(origin, request.headers.cookie)?.id !== session.id)
+                  throw new StudioError('Sign in again before downloading the film.', 401);
+              }
+            });
+          }
           const note = query.has('note') && filmNote(store, projectId, query.get('note'), revisionId);
           const original = await outcomePaths(store, webBuilds, projectId, revisionId);
           const fromViewer = query.has('response');
@@ -4062,6 +4074,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'");
           return page(response, filmOutcomePage(store.project(projectId), {
             original, selected, src, note, viewer, candidate, scope, configured: runner.localTextConfigured && typeof runner.validateTask === 'function',
+            makeMovie: storyPrint(original.build) && (filmPrinter?.ending ? 'ready' : 'offline'),
             experiment: note && store.releaseExperiment(projectId, note.brief_id),
             copyId: note && store.content.screeningCopy(projectId, note.brief_id),
             desk: note && original.build.playableFilm.studioSource && store.storyMovies.desk(projectId, revisionId),

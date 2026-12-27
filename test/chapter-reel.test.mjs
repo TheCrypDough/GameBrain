@@ -278,8 +278,10 @@ async function probe(path,plan){
   assert.equal(audio.sampleRate,48000);
   const decode=async args=>(await run('ffmpeg',['-v','error','-nostdin','-threads','2','-i',path,...args,'pipe:1'],
     {encoding:'buffer',maxBuffer:4000000,timeout:30000,windowsHide:true})).stdout;
-  const pcm=await decode(['-vn','-ar','48000','-f','s16le']);
-  assert.ok(pcm.length&&pcm.every(b=>b===0));
+  if(!plan.sound){
+    const pcm=await decode(['-vn','-ar','48000','-f','s16le']);
+    assert.ok(pcm.length&&pcm.every(b=>b===0));
+  }
   return await decode(['-an','-vf','scale=32:18','-pix_fmt','rgb24','-threads','1','-f','rawvideo']);
 }
 test('actual silent cards at 24 fps cover every frame, including one-frame portrait shots',{skip:!live,timeout:90000},async t=>{
@@ -1973,6 +1975,72 @@ async function checkEndingDirection(ctx,{revision,ordered,take,page,runner}){
   return direct;
 }
 
+async function checkEndingMovie(ctx,{row,take,ordered,review,opening,build,hidden,context,fits}){
+  const {base,origin,store,p,send,dir,webBuilds}=ctx;
+  const screen=base+'/revisions/'+row.id+'/outcomes';
+  const moviePath=screen+'/movie';
+  const body={format:'zip',route:'s1-s3-wait',hold:'12',manifest:(await filmOutcomes(build,webBuilds)).get('s1-s3-wait').reference.manifest};
+  assert.equal((await send(moviePath)).status,405);
+  assert.equal((await send(moviePath,body,false)).status,401);
+  assert.equal((await send(moviePath,body,true,'https://elsewhere.invalid')).status,403);
+  assert.equal((await send(moviePath.replace(p,ctx.q),body)).status,404);
+  assert.equal((await send(moviePath+'?route=s1-s2',body)).status,400);
+  assert.equal((await send(moviePath,new URLSearchParams(new URLSearchParams(body)+'&hold=25'))).status,400);
+  for(const change of [{hold:'00'},{hold:'241'},{hold:'1.5'},{format:'webm'},{other:'surprise'}])
+    assert.equal((await send(moviePath,{...body,...change})).status,400);
+  assert.equal((await send(moviePath,{...body,manifest:'e'.repeat(64)})).status,409);
+  assert.equal((await send(moviePath,{...body,route:'s1-s2-wait'})).status,409);
+  const pathPage=await context.newPage();
+  await pathPage.goto(origin+screen+'?route=s1-s3-wait');
+  const movieForm=pathPage.locator('[data-ending-movie]');
+  await movieForm.locator('summary').tap();
+  assert.ok(await fits(pathPage));
+  assert.equal(await movieForm.locator('[name=hold]').inputValue(),'120');
+  assert.equal(await movieForm.locator('[name=route]').inputValue(),'s1-s3-wait');
+  await movieForm.locator('[name=hold]').fill('12');
+  const [packageFile]=await Promise.all([pathPage.waitForEvent('download',{timeout:60000}),
+    movieForm.getByRole('button',{name:'Movie and story text ZIP'}).tap()]);
+  assert.equal(packageFile.suggestedFilename(),'gamebrain-ending-B.zip');
+  const archive=await import('yauzl');
+  const {buffer}=await import('node:stream/consumers');
+  const zipFile=await archive.default.fromBufferPromise(await readFile(await packageFile.path()));
+  const entries=new Map();
+  try{
+    for await(const entry of zipFile.eachEntry())entries.set(entry.fileName,await buffer(await zipFile.openReadStreamPromise(entry)));
+  }finally{zipFile.close()}
+  assert.deepEqual([...entries.keys()].sort(),['Film.mp4','Film.vtt','Start here.md']);
+  const track=entries.get('Film.vtt').toString();
+  assert.ok(track.includes(take.scene.rightReply)&&track.includes(take.scene.rightLater));
+  assert.ok(track.includes('00:00:01.000 --> 00:00:01.500'));
+  assert.ok(track.includes('00:00:01.500 --> 00:00:03.000'));
+  assert.ok(track.includes('00:00:03.000 --> 00:00:04.000'));
+  for(const data of entries.values())for(const secret of [take.scene.leftLater,take.scene.reminder,hidden,take.id,review,
+    opening.board,ordered.endingA,ordered.endingB,'Private keeper','Our <private>'])assert.ok(!data.includes(secret));
+  const joined=join(dir,'ending.mp4');
+  await writeFile(joined,entries.get('Film.mp4'));
+  const pictures=await probe(joined,{frames:96,format:'portrait',sound:true});
+  const bSound=await soundWindow(joined);
+  assert.ok(bSound(21,23)>100&&bSound(26,35)<4&&bSound(36,71)<4&&bSound(74,94)>100);
+  // The tall opening stays full size. The wider ending is padded, never
+  // squeezed or cropped. Its pictures begin immediately after the hold.
+  const top=frame=>pictures.subarray(frame*32*18*3,frame*32*18*3+32*3*3);
+  assert.ok(Math.max(...top(33))>9);
+  assert.ok(Math.max(...top(37))<8);
+  await pathPage.goto(origin+screen+'?route=s1-s2');
+  assert.equal(await movieForm.locator('[name=hold]').inputValue(),'0');
+  const cutA=await send(moviePath,{...body,format:'mp4',route:'s1-s2',hold:'0'});
+  assert.equal(cutA.status,200);
+  assert.equal(cutA.headers.get('content-type'),'video/mp4');
+  await writeFile(joined,Buffer.from(await cutA.arrayBuffer()));
+  await probe(joined,{frames:72,format:'portrait',sound:true});
+  const aSound=await soundWindow(joined);
+  assert.ok(aSound(21,23)>100&&aSound(25,47)<4&&aSound(50,71)>100);
+  assert.deepEqual(await readdir(ctx.scratchRoot),[]);
+  await pathPage.close();
+  assert.equal(store.storyMovies.history(p,take.id,review,ordered).length,1);
+
+}
+
 test('review filmed endings on a phone, pack the exact reels and watch both outcomes with no connection',
   {skip:!live,timeout:process.env.GAMEBRAIN_TEST_ENDING_OPENBOT?360000:125000},async t=>{
   const ctx=await host(t,{recording:true,ending:true}),{base,origin,store,p,send,reels,value,key,root,source,dir,webBuilds}=ctx;
@@ -2116,6 +2184,7 @@ test('review filmed endings on a phone, pack the exact reels and watch both outc
     assert.ok(!html.includes(secret));
     assert.ok(!zip.includes(secret));
   }
+  await checkEndingMovie(ctx,{row,take,ordered,review,opening,build,hidden,context,fits});
   const direct=await checkEndingDirection(ctx,{revision:row.id,ordered,take,page,runner:ctx.runner});
   await page.bringToFront();
   await desk.tap();

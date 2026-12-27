@@ -2195,7 +2195,7 @@ function copyScreeningAction(base, experiment, copyId, separate = false) {
   </form>`;
 }
 
-export function filmOutcomePage(project, { original, selected, src, note, viewer, candidate, scope, configured, recent, alternatives, pairs, discussions, sourceCut, desk, experiment, copyId }) {
+export function filmOutcomePage(project, { original, selected, src, note, viewer, candidate, scope, configured, recent, alternatives, pairs, discussions, sourceCut, desk, makeMovie, experiment, copyId }) {
   const base = projectPath(project.id);
   const url = outcomeUrl(base, original.revisionId);
   const current = outcomeUrl(base, original.revisionId, note?.brief_id);
@@ -2250,6 +2250,23 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
       </form>`}
     ${discussions.filter(item => item !== completed).map(item => `<p><a href="${base}/missions/${e(item.id)}">Team discussion · ${e(item.goal)}</a></p>`).join('')}
     </section>`;
+  const pathSide = makeMovie && endingSide(ref);
+  const finish = pathSide ? `<details class="ending-movie" data-ending-movie>
+    <summary>Save ending ${pathSide} as a movie</summary>
+    ${makeMovie === 'ready' ? `<form action="${url}/movie" method="post" target="_blank" rel="noopener">
+      ${field('route', ref.key)}${field('manifest', ref.manifest)}
+      <p>Watch the opening and “${e(ref.action)}” without the controls. The ending fits inside the opening’s frame without cropping.</p>
+      <label>Hold the last opening frame
+        <input type="number" name="hold" min="0" max="240" step="1" required value="${ref.trigger === 'wait' ? ref.seconds * 24 : 0}">
+      </label>
+      <p class="muted">24 frames make one second. Use 0 for a straight cut. The picture holds in silence.</p>
+      <div class="row">
+        <button class="action" type="submit" name="format" value="mp4">Download MP4</button>
+        <button class="quiet" type="submit" name="format" value="zip">Movie and story text ZIP</button>
+      </div>
+      <p class="muted">The ZIP includes the same film and optional on-screen lines and clues as WebVTT. Keep this tab open while your Studio computer makes the film.</p>
+    </form>` : '<p>Enable local FFmpeg on the Studio host to join the clips into a movie.</p>'}
+    </details>` : '';
   const side = desk?.direct && endingSide(ref);
   const redraft = side ? `<p data-ending-invite>
     <a class="action" href="${e(base + desk.path)}&amp;direct=${side}&amp;feedback=${e(note.brief_id)}" target="_blank" rel="noopener">Direct ending ${side} with this note ↗</a>
@@ -2304,6 +2321,7 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
       </div>
       <p><strong>${ref.trigger === 'wait' ? 'Leave the controls untouched' : 'Choose “' + e(ref.action) + '”'}</strong> · ${e(outcomeTiming(ref))}
         These clips play separately. Replay the full film to judge the cut.</p>
+      ${finish}
       ${note ? `${experiment ? experimentSummary(base, experiment, true) : viewer ? '' : `<blockquote class="prose">${e(observation(note))}</blockquote>`}
         ${redraft}
         <div class="detail-grid comparison-grid">${experiment ? compare + review : review + compare}</div>` :

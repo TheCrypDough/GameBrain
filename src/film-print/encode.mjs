@@ -41,12 +41,17 @@ export async function encode({work,executable,probe,frames,fps,pcm,stream,timeou
 export async function encodedMovie({path,probe,frames,fps,width,height}){
   const bytes=(await stat(path)).size;
   const {streams}=await inspectMedia(path,{executable:probe,formatWhitelist:'mov'});
+  if(bytes>=byteLimit)throw Error('Check the encoded movie');
+  checkPrint(streams,{frames,fps,width,height});
+  return {path,bytes};
+}
+
+export function checkPrint(streams,{frames,fps,width,height}){
   const [video,audio]=streams;
   const span=frames/fps;
-  if(bytes>=byteLimit||streams.length!==2||video.codec!=='h264'||audio.codec!=='aac'||
+  if(streams.length!==2||video.codec!=='h264'||audio.codec!=='aac'||
     video.frameCount!==frames||video.frameRate!==fps+'/1'||video.width!==width||video.height!==height||
     video.rotation||audio.sampleRate!==48000||audio.channels!==1||
     ![video,audio].every(s=>Number.isFinite(s.durationSeconds)&&Math.abs(s.durationSeconds-span)<.023&&s.startSeconds===0))
     throw Error('Check the encoded movie');
-  return {path,bytes};
 }
