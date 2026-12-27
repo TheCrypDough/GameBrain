@@ -4,6 +4,7 @@ import {morningPage,pathsPage} from './paths-page.mjs';
 import {routeFilmLinks,routeFilmPage} from './route-film-page.mjs';
 import {transitionPage} from './transition-page.mjs';
 import {momentContent} from './moment-page.mjs';
+import {shortPage} from './short-page.mjs';
 import {crewPanel} from '../manuscript/crew-page.mjs';
 import {sceneNotes,comparison} from './notes-page.mjs';
 import {hasSetGeometry,locationName} from './location.mjs';
@@ -405,6 +406,7 @@ export function storyLabContent(view,e){
   if(view.routeFilm)return routeFilmPage(view,e);
   if(view.transition)return transitionPage(view,e);
   if(view.cut)return cutPage(view,e);
+  if(view.short)return shortPage(view,e);
   if(view.moment)return momentContent(view,e,stage,crewPanel(view,e));
   const {project,base,take,items,edit,blank}=view;
   const p='/studio/projects/'+project.id;
@@ -414,7 +416,7 @@ export function storyLabContent(view,e){
     <nav><a href="${p}">← ${e(project.title)}</a><a href="${p}/manuscript">Manuscript</a><a href="${p}/bible">Story bible</a><a href="${p}/auditions">Test two characters</a><a href="${p}/content/storyboards">Storyboards</a><a href="${p}/canvas">Canvas</a></nav>
     <div class="sl-between"><div><span class="sl-tag">Story lab · Private</span>
       <h1>${e(rehearsal?.scene.title||(blank?'Write a scene':sceneExample.title))}</h1></div>
-      <nav><a href="${base}/moment">Rehearse your idea</a><a href="${base}/new">New scene</a>${blank||take?`<a href="${base}">Try the example</a>`:''}
+      <nav><a href="${base}/moment">Rehearse your idea</a><a href="${base}/short">Direct a short film</a><a href="${base}/new">New scene</a>${blank||take?`<a href="${base}">Try the example</a>`:''}
         ${!view.sample?`<a href="${base}/tide">Walk into a scene</a>`:`<a href="${base}">Try the writing desk</a>`}
         ${!view.sample&&!take&&!blank?`<a href="${base}/morning" data-next-morning>Play four endings</a>`:''}
       ${items.length?'<a href="#scenes">Saved scenes</a>':''}</nav>

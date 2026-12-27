@@ -16,7 +16,7 @@ export const reelCameraSchema=`
 
 const conflict=()=>{throw new StudioError('Reopen the board and check the approved game scene for this passage.',409)};
 const staged=take=>take.location?.set||take.scene.style==='door';
-const same=(source,pin)=>source&&!source.changed&&pin&&!pin.changed&&
+const same=(source,pin)=>source&&!source.standalone&&!source.changed&&pin&&!pin.changed&&
   ['revision','decision','start','end'].every(k=>source[k]===pin[k]);
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const positive=n=>Number.isSafeInteger(n)&&n>0;
@@ -38,7 +38,7 @@ function verify({plan,stamp,range},file,report){
 
 export function createReelCamera(db,write,films,lab,library){
   function choices(p,source){
-    if(source.changed)return [];
+    if(source.standalone||source.changed)return [];
     const candidates=db.prepare(`SELECT t.id FROM beat_take t JOIN beat_passage b ON b.take=t.id
       WHERE t.project_id=? AND b.decision=? AND b.start=? AND b.end=?
       AND t.version=(SELECT max(version) FROM beat_take WHERE story=t.story) ORDER BY t.rowid DESC`)

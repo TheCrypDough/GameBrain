@@ -37,8 +37,8 @@ import { createStoryPaths } from './story-lab/paths.mjs';
 import { locationSchema } from './story-lab/location.mjs';
 import { directorTiming } from './director/store.mjs';
 import { createManuscript,manuscriptSchema } from './manuscript/store.mjs';
-import { createChapterFilms,chapterFilmSchema } from './manuscript/film-store.mjs';
-import { createChapterReels,reelSchema } from './manuscript/reel-store.mjs';
+import { createChapterFilms,chapterFilmSchema,shortBoardSchema } from './manuscript/film-store.mjs';
+import { createChapterReels,reelSchema,shortReelSchema } from './manuscript/reel-store.mjs';
 import { createReelCamera,reelCameraSchema } from './manuscript/reel-camera.mjs';
 import { scoutFilms,scoutFilmSchema } from './scout/films.mjs';
 import { splatFilms,splatFilmSchema } from './splats/films.mjs';
@@ -334,7 +334,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 169;
+export const studioSchemaVersion = 170;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -542,6 +542,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 166) db.exec(firstReaderSchema);
       if (version <= 167) db.exec(readingChangeSchema);
       if (version <= 168) db.exec(guestSchema);
+      if (version <= 169) db.exec(shortBoardSchema+shortReelSchema);
     });
   } catch (error) {
     db.close();

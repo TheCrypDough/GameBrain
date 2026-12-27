@@ -310,6 +310,271 @@ async function host(t,options){
   return {...ctx,base,board,reel,origin,send,key,server,webBuilds};
 }
 const cards={still1:'card',still2:'card',still3:'card'};
+test('a standalone short has private timing and cannot inherit a passage or old rehearsal during the 169 upgrade',async t=>{
+  const {source,close,p,q,value,id,v,pin,reels,store}=await space(t);
+  const original=store.chapterFilms.origin(p,id,1),board=store.storyboards.get(p,id,1);
+  const oldJob=reels.plan(p,id,picks),print=reels.save(p,id,oldJob,video(),receipt(oldJob));
+  close();
+  const path=join(source,'studio.sqlite'),old=new DatabaseSync(path);
+  try{old.exec('DROP TABLE short_reel; DROP TABLE short_storyboard; PRAGMA user_version=169;')}finally{old.close()}
+  const next=openStudio(path);
+  try{
+    const {chapterFilms:films,chapterReels:prints,storyboards}=next;
+    assert.deepEqual(storyboards.get(p,id,1),board);
+    assert.deepEqual(films.origin(p,id,1),original);
+    assert.deepEqual(prints.history(p,id),[print]);
+    assert.deepEqual(prints.plan(p,id,picks),oldJob);
+    assert.throws(()=>films.saveShort(p,value),status(409));
+    const brief={...value,id:uuid(),frames1:'127',frames2:'4',frames3:'19'};
+    const key=films.saveShort(p,brief);
+    assert.equal(key,brief.id);
+    assert.equal(films.saveShort(p,brief),key);
+    assert.throws(()=>films.saveShort(p,{...brief,picture2:'Another picture'}),status(409));
+    assert.throws(()=>films.saveShort(p,{...brief,frames1:'128'}),status(409));
+    assert.throws(()=>films.saveShort(q,brief),status(409));
+    assert.throws(()=>films.save(p,v.id,pin,brief),status(409));
+    assert.deepEqual(films.origin(p,key,1),{standalone:true,changed:false,frames:[127,4,19]});
+    assert.equal(films.origin(q,key,1),null);
+    assert.deepEqual(films.list(p,v.id).map(r=>r.id),[id]);
+    assert.deepEqual(prints.history(p,key),[]);
+    assert.deepEqual(next.reelCamera.choices(p,films.origin(p,key,1)),[]);
+    assert.throws(()=>prints.place(p,key,print.versionId),status(409));
+    const job=prints.plan(p,key,picks),cut=prints.save(p,key,job,video(),receipt(job));
+    assert.equal(job.plan.frames,150);
+    assert.ok(!JSON.stringify(job.plan).includes(hidden));
+    assert.throws(()=>prints.opening(p,{}, {board:key,version:cut.versionId,frame:0}),status(409));
+    assert.deepEqual(prints.history(p,id),[print]);
+    assert.equal(prints.get(q,key,cut.versionId),undefined);
+    assert.equal(prints.place(p,key,cut.versionId),2);
+    assert.deepEqual(films.origin(p,key,2),{standalone:true,changed:false});
+    assert.deepEqual(storyboards.get(p,key,2).shots.map(s=>[s.video.start,s.video.end]),[[0,5292],[5292,5458],[5458,6250]]);
+  }finally{next.close()}
+  const db=new DatabaseSync(path,{readOnly:true});
+  try{assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])}finally{db.close()}
+});
+
+test('opening a short film uses a bounded private copy with no game mission, chapter or saved board',async t=>{
+  const {q,send,store}=await host(t);
+  const url='/studio/projects/'+q+'/story-lab/short',open=url+'/open';
+  const seed={opening:'A light on the platform.',clue:'The light casts two shadows.',openingCut:'127'};
+  const signedOut=await send(url,null,false);
+  assert.equal(signedOut.status,303);
+  assert.match(signedOut.headers.get('location'),/sign-in/u);
+  assert.equal((await send(open,seed,true,'https://different.invalid')).status,403);
+  assert.equal((await send(open)).status,405);
+  assert.equal((await send(url+'?line=1')).status,400);
+  for(const bad of [{opening:' '},{clue:'x'.repeat(400)},{openingCut:'0'},{openingCut:'12.3'},{openingCut:'361'},
+    {openingCut:' 127'},{openingCut:'0127'},{after:uuid()},{want:hidden},{title:hidden},{direction:hidden}])
+    assert.equal((await send(open,{...seed,...bad})).status,400);
+  const res=await send(open,{...seed,opening:'</textarea><script>throw new Error("unsafe")</script>',openingCut:''});
+  assert.equal(res.status,200);
+  const body=await res.text();
+  assert.doesNotMatch(body,/<script>throw/u);
+  assert.match(body,/&lt;script&gt;/u);
+  assert.ok(!body.includes(hidden));
+  // Auto follows paperScene even where the reading exercise weights
+  // graphemes or segments a sentence without spaces differently.
+  for(const [line,cut] of [['月'.repeat(90),72],['a b c d e f g h i j k l',96]]){
+    const copy=await (await send(open,{...seed,opening:line,openingCut:''})).text();
+    assert.ok(copy.includes('&quot;frames1&quot;:'+cut+','),line);
+  }
+  assert.deepEqual(store.storyboards.list(q),[]);
+  assert.equal(store.missions.list(q).length,0);
+  assert.equal(store.manuscript.list(q).length,0);
+  assert.equal(store.storyLab.list(q).length,0);
+  assert.equal((await send(url,{...seed,id:uuid()})).status,400);
+});
+
+test('two lines make a standalone short on a phone, keep the reveal through MP4 and return after a stopped restore',
+  {skip:!live,timeout:125000},async t=>{
+  const {origin,q:p,send,key,store,dir,root,source,close,server}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+  const desk=await context.newPage(),errors=[],posts=[];
+  context.setDefaultTimeout(9200);
+  context.on('page',p=>p.on('pageerror',err=>errors.push(err.message)));
+  desk.on('pageerror',err=>errors.push(err.message));
+  const path='/studio/projects/'+p,base=path+'/story-lab',short=base+'/short';
+  await context.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  context.on('request',req=>{if(req.method()==='POST')posts.push([new URL(req.url()).pathname,req.postData()])});
+  await desk.goto(origin+base);
+  await desk.locator('a[href="'+short+'"]').first().tap();
+  await desk.locator('[data-short-monitor]:visible').waitFor();
+  assert.equal(await desk.locator('[name=picture1]').inputValue(),'');
+  assert.equal(await desk.locator('[name=frames1]').inputValue(),'48');
+  await desk.goto(origin+base+'/moment#opening');
+  const look=k=>desk.locator('[data-look-'+k+']');
+  const first='A paper moon hangs from a single thread.',second='Its shadow keeps rising.';
+  await look('first').fill(first);
+  await look('last').fill(second);
+  await look('delay').fill('127');
+  await look('with-cut').check();
+  await look('keep').tap();
+  await desk.locator('[name=left]').fill('Private action');
+  await desk.locator('.fm-extra summary').filter({hasText:'Title, dialogue'}).tap();
+  await desk.locator('[name=want]').fill(hidden);
+  await desk.locator('[data-cut] summary').tap();
+  await desk.locator('[name=openingCut]').fill('800');
+  await desk.locator('[data-cue-film]').tap();
+  assert.equal(posts.length,0);
+  await desk.locator('[name=openingCut]').fill('127');
+  const opened=context.waitForEvent('page');
+  await desk.locator('[data-cue-film]').tap();
+  const page=await opened,el=s=>page.locator(s),field=k=>el('[name='+k+']');
+  const screen=el('[data-short-monitor]');
+  await screen.waitFor();
+  assert.equal(await page.evaluate(()=>window.opener),null);
+  assert.equal(page.url(),origin+short+'/open');
+  assert.deepEqual(posts.map(([url])=>url),[short+'/open']);
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(posts[0][1])),{opening:first,clue:second,openingCut:'127'});
+  assert.ok(!((await page.content()).includes(hidden)));
+  assert.equal(await field('picture1').inputValue(),first);
+  assert.equal(await field('picture2').inputValue(),second);
+  assert.equal(await field('frames1').inputValue(),'127');
+  assert.equal(await screen.locator('[data-shot-line]').textContent(),first);
+  await el('[data-short-next]').tap();
+  assert.ok(await field('picture3').evaluate(f=>f===document.activeElement));
+  // Press at the last frame of the first shot. Release after the cut
+  // would have passed. Keyboard focus must hold the same shot, too.
+  const held=await screen.evaluate(async area=>{
+    const play=area.querySelector('[data-film-play]'),edit=area.querySelector('[data-edit-shot]');
+    const slider=area.querySelector('[data-scrub]');
+    slider.value='126';
+    slider.dispatchEvent(new Event('input'));
+    play.click();
+    edit.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+    const paused=play.textContent;
+    const at=performance.now();
+    await new Promise(resolve=>requestAnimationFrame(function check(now){
+      if(now-at>100)resolve();
+      else requestAnimationFrame(check);
+    }));
+    edit.click();
+    const focused=document.activeElement.name;
+    play.click();
+    edit.focus();
+    return [paused,focused,play.textContent,slider.value];
+  });
+  assert.deepEqual(held,['Play','picture1','Play','126']);
+  assert.deepEqual(store.storyboards.list(p),[]);
+  await screen.locator('[data-cut="1"]').tap();
+  assert.match(await screen.locator('[data-clock]').innerText(),/^F127 /u);
+  assert.equal(await screen.locator('[data-shot-line]').textContent(),second);
+  await screen.locator('[data-edit-shot]').tap();
+  assert.ok(await field('picture2').evaluate(f=>f===document.activeElement));
+  await field('frames2').fill('0');
+  assert.ok(await screen.locator('[data-film-player]').isHidden());
+  await field('frames2').fill('15');
+  assert.ok(await screen.locator('[data-film-player]').isVisible());
+  await field('format').selectOption('portrait');
+  await field('title').fill('The paper moon');
+  await field('intent').fill('Let the shadow surprise us.');
+  await field('notes1').fill(hidden);
+  await field('frames3').fill('14');
+  await field('picture3').fill('The thread coils around the sun.');
+  assert.match(await screen.locator('[data-clock]').innerText(),/^F142 /u);
+  assert.match(await screen.locator('[data-duration]').innerText(),/9:16/u);
+  for(const width of [320,1210,375]){
+    await page.setViewportSize({width,height:812});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await el('[data-reel-open]').tap();
+  const preview=el('[data-film-dialog][open]');
+  await preview.locator('[data-cut="1"]').tap();
+  assert.match(await preview.locator('[data-clock]').innerText(),/^F127 /u);
+  await preview.locator('[data-dismiss]').tap();
+  const id=await field('id').inputValue(),board=path+'/content/storyboards/'+id;
+  await el('[data-short-form] [type=submit]').tap();
+  await page.waitForURL(origin+board+'/1#film-timing');
+  await el('[data-saved-film][open]').waitFor();
+  assert.equal(await el('a[href*="undefined"]').count(),0);
+  assert.equal(store.manuscript.list(p).length,0);
+  assert.equal(store.storyLab.list(p).length,0);
+  assert.equal(store.missions.list(p).length,0);
+  assert.equal(await desk.locator('[name=left]').inputValue(),'Private action');
+  assert.equal(await desk.locator('[name=want]').inputValue(),hidden);
+  assert.equal(await desk.locator('[name=openingCut]').inputValue(),'127');
+  const reel=board+'/1/reel';
+  await el('a[href="'+reel+'"]').tap();
+  await el('#save-rehearsal').tap();
+  await el('[data-film-output] video').waitFor({timeout:55000});
+  const [film]=store.chapterReels.history(p,id),plan=store.chapterReels.plan(p,id,picks).plan;
+  assert.deepEqual(plan.shots.map(s=>s.start),[0,127,142]);
+  assert.ok(!JSON.stringify(plan).includes(hidden));
+  assert.equal(await el('a[href*="undefined"]').count(),0);
+  const vtt=await (await send(reel+'/cues')).text();
+  assert.ok(vtt.includes('00:00:05.292')&&vtt.includes(second)&&!vtt.includes(hidden));
+  assert.equal(film.report.frames,156);
+  const movie=await probe(join(root,film.versionId),plan);
+  assert.equal(movie.length,156*32*18*3);
+  await page.getByRole('button',{name:'Place shots on storyboard'}).tap();
+  await page.waitForURL(u=>u.pathname===board+'/2');
+  const latest=store.storyboards.get(p,id);
+  assert.deepEqual(latest.shots.map(s=>s.video.start),[0,5292,5917]);
+  assert.deepEqual(errors,[]);
+  await context.close();
+  const stopped=once(server,'close');
+  server.close();
+  server.closeAllConnections();
+  await stopped;
+  close();
+  const archive=join(dir,'backup'),target=join(dir,'relocated');
+  await backupStudio(source,archive);
+  await restoreStudioBackup(archive,target);
+  const reopened=openStudio(join(target,'studio.sqlite'));
+  try{
+    assert.deepEqual(reopened.storyboards.get(p,id),latest);
+    assert.deepEqual(reopened.chapterReels.history(p,id),[{...film,placed:2}]);
+    assert.deepEqual(reopened.chapterFilms.origin(p,id,1).frames,[127,15,14]);
+    assert.equal(reopened.manuscript.list(p).length,0);
+    assert.deepEqual(await readFile(join(target,'library',film.versionId)),await readFile(join(root,film.versionId)));
+  }finally{reopened.close()}
+});
+
+test('a film-only project cuts original footage and keeps just the chosen shot’s sound', {skip:!live,timeout:85000},async t=>{
+  const {store,q:p,value,send,files,root}=await host(t);
+  const {miniatureSource}=await import('../src/pier/miniature.mjs');
+  const original=await miniatureSource();
+  const [{versionId:clip}]=await files.retainGeneratedFiles([original],
+    ([copy])=>[store.library.saveChapterMedia(p,'Harbour rushes',copy,original)]);
+  const board=uuid(),base='/studio/projects/'+p,desk=base+'/story-lab/short';
+  const film={...value,id:board,title:'The other side of the pier'};
+  const saved=await send(desk,film);
+  assert.equal(saved.status,303);
+  const reel=base+'/content/storyboards/'+board+'/1/reel';
+  const camera='clip:'+clip;
+  const fields={still1:camera,still2:camera,still3:camera,from1:'0',from2:'48',from3:'120',sound2:'on'};
+  const first=await send(reel+'/render',fields);
+  assert.equal(first.status,303,(await first.text()).slice(-150));
+  const repeat=await send(reel+'/render',fields);
+  assert.equal(repeat.headers.get('location'),first.headers.get('location'));
+  const history=store.chapterReels.history(p,board);
+  assert.equal(history.length,1);
+  const [movie]=history;
+  assert.deepEqual(movie.choices,[part(clip),part(clip,48,true),part(clip,120)]);
+  assert.equal(movie.report.runtime,'FFmpeg');
+  const path=join(root,movie.versionId);
+  const info=await inspectMedia(path,{executable:'ffprobe',formatWhitelist:'mov'});
+  assert.equal(info.streams[0].frameCount,156);
+  assert.equal(info.streams[0].frameRate,'24/1');
+  const {stdout:pcm}=await run('ffmpeg',['-v','error','-nostdin','-threads','2','-i',path,'-vn','-ac','1',
+    '-ar','48000','-f','s16le','pipe:1'],{encoding:'buffer',timeout:30000,windowsHide:true});
+  const peak=(start,end)=>{
+    let value=0;
+    for(let i=start*2000;i<end*2000;i++)value=Math.max(value,Math.abs(pcm.readInt16LE(i*2)));
+    return value;
+  };
+  assert.ok(peak(1,46)<4);
+  assert.ok(peak(50,118)>120);
+  assert.ok(peak(122,154)<4);
+  assert.deepEqual(store.manuscript.list(p),[]);
+  assert.equal(store.storyLab.list(p).length,0);
+  assert.equal(store.missions.list(p).length,0);
+  assert.equal(store.catalog().length,0);
+});
+
 test('the shot form rejects mismatched, forged and ambiguous video ranges before touching a worker',async t=>{
   const {store,p,q,send,reel,reels,printer,id}=await host(t);
   const clip=clipSource(store,p),foreign=clipSource(store,q),still=photo(store,p),calls=[];

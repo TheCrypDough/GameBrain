@@ -294,6 +294,21 @@
   border-radius:6px; flex:auto; font-weight:600 }
 .ms .ms-format span { background:var(--source); color:#10211b }
 .ms-adapt fieldset.ms-shot { margin:1rem 0 }
+.ms [data-short-hint] { margin-top:.65rem; font-size:.95rem }
+.ms [data-short-next] { margin:0 0 .8rem }
+.ms [data-short-monitor] .ms-picture {
+  background:linear-gradient(135deg,#192e32,#0c151b 62%,#192028);
+  min-height:clamp(9rem,25vh,19rem);
+}
+.ms [data-short-monitor] [data-shot-title] { color:#edb979 }
+.ms [data-short-monitor] .ms-reel-top:first-child { font-size:clamp(.72rem,3.3vw,.86rem) }
+.ms [data-short-form] section { margin-top:0 }
+.ms [data-short-form] h3 { font-size:1.17rem }
+.ms [data-short-form] > button.action { margin-bottom:.65rem }
+.ms [data-short-form] [data-board-status]:not(:empty) { color:#ffd390 }
+@media(min-width:56rem) and (min-height:42rem) {
+  .ms [data-short-monitor] { position:sticky; top:1rem; max-height:calc(100svh - 2rem); overflow:auto }
+}
 .ms-shot legend { color:var(--source); font:.91rem var(--mono); padding:0 .45rem }
 .ms.ms-film-board { margin:1rem 0 }
 .ms-film-board details, .ms-reel { width:min(100%,46rem); margin:.5rem 0 }

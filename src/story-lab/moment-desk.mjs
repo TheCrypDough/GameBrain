@@ -220,6 +220,23 @@ export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
     button.onclick=()=>preview(button.dataset.try);
     button.disabled=false;
   }
+  if(offer)find('cue-film').onclick=()=>{
+    if(offer.hidden||busy||dialog.open||form.inert)return;
+    if(!cut.validity.valid){
+      find('cut').open=true;
+      cut.reportValidity();
+      return;
+    }
+    const copy=document.querySelector('[data-short-copy]');
+    for(const key of ['opening','clue','openingCut']){
+      const entry=document.createElement('input');
+      entry.type='hidden';
+      entry.name=key;
+      entry.value=fields[key].value.trim();
+      copy.append(entry);
+    }
+    try{copy.requestSubmit()}finally{copy.replaceChildren()}
+  };
   if(offer)find('cue-brief').onclick=()=>{
     if(offer.hidden)return;
     const lines=[fields.opening.value.trim(),fields.clue.value.trim()].join('\n\n');
