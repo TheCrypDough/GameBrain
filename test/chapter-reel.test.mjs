@@ -1870,6 +1870,75 @@ function endingRunner(ctx){
     localText:createLocalTextRunner({jobs:store.ollamaJobs,backend})});
 }
 
+async function checkCueAudition(ctx,{editing,work,selected,ordered}){
+  const {store,p,reels,root,send,origin}=ctx;
+  const panel=editing.locator('details[data-sound-check]');
+  await panel.locator('summary').tap();
+  assert.match(await panel.innerText(),/F0 and F5[\s\S]+0.200 s[\s\S]+0.208 s/);
+  const source=reels.endingChoices(p,ordered.version).find(row=>row.id===ordered.endingB);
+  const [original]=reels.history(p,source.board);
+  const {effect}=original.choices[2];
+  const form=panel.locator('form');
+  await form.locator('select').selectOption(effect.id);
+  const job=await form.evaluate(f=>Object.fromEntries(new FormData(f)));
+  assert.equal(job.mission,work.split('/').at(-1));
+  assert.ok(selected.endsWith(job.feedback));
+  const url=await form.getAttribute('action');
+  assert.equal((await send(url,job,false)).status,401);
+  assert.equal((await send(url,job,true,'https://elsewhere.invalid')).status,403);
+  assert.equal((await send(url)).status,400);
+  assert.equal((await send(url,{...job,at:'3'})).status,400);
+  for(const changed of [{direct:'A'},{cue:uuid()},{mission:uuid()},{endingB:uuid()}])
+    assert.equal((await send(url,{...job,...changed})).status,409);
+  assert.equal(reels.history(p,source.board).length,1);
+  const draft=editing.locator('[name=picture1]');
+  await draft.fill('A change still in progress.');
+  const prepare=form.getByRole('button',{name:'Prepare both mixes'});
+  const compare=form.getByRole('link',{name:/Compare sound/});
+  const wait=Promise.withResolvers();
+  // Stop a held request and leave the private draft available for retry.
+  await editing.route(origin+url,async route=>{await wait.promise;await route.abort().catch(()=>{})},{times:1});
+  const intercepted=editing.waitForRequest(origin+url);
+  await prepare.tap();
+  await intercepted;
+  assert.equal(await form.locator('select').isDisabled(),true);
+  await form.getByRole('button',{name:'Stop'}).tap();
+  wait.resolve();
+  await form.getByText(/Stopped waiting/).waitFor();
+  assert.equal(await compare.count(),0);
+  assert.equal(reels.history(p,source.board).length,1);
+  await prepare.tap();
+  await compare.waitFor({timeout:35000});
+  assert.equal(await form.locator('select').isEnabled(),true);
+  const [mix]=await Promise.all([editing.context().waitForEvent('page'),compare.tap()]);
+  await mix.waitForURL('**/reel?listen=*',{timeout:35000});
+  assert.equal(await mix.evaluate(()=>window.opener===null),true);
+  const dialog=mix.locator('[data-reel-listen]');
+  await dialog.waitFor({timeout:14000});
+  assert.match(await dialog.locator('[data-differences]').innerText(),/F0 · 100%[\s\S]*F5 · 100%/);
+  assert.equal(await draft.inputValue(),'A change still in progress.');
+  for(const page of [mix,editing])assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const [later,now,before]=reels.history(p,source.board);
+  assert.deepEqual(original,before);
+  for(const [copy,at] of [[now,0],[later,5]]){
+    assert.deepEqual(copy.choices,[{picture:original.choices[0],effect:{id:effect.id,level:100,at}},...original.choices.slice(1)]);
+    assert.equal(copy.report.quality,original.report.quality);
+    const rms=await soundWindow(join(root,copy.versionId));
+    assert.ok(rms(7,9)>300&&rms(11,34)<4&&rms(39,58)>100);
+    assert.ok(at?rms(1,4)<4:rms(1,4)>300);
+  }
+  const again=await send(url,job);
+  assert.equal(again.status,303);
+  assert.equal(origin+again.headers.get('location'),mix.url());
+  assert.equal(reels.history(p,source.board).length,3);
+  store.library.unpin(p,now.versionId);
+  assert.equal((await send(url,job)).status,409);
+  store.library.pin(p,now.assetId,now.versionId);
+  await form.locator('select').selectOption('');
+  assert.equal(await compare.count(),0);
+  await mix.close();
+}
+
 async function checkEndingDirection(ctx,{revision,ordered,take,page,runner}){
   const {store,p,send,origin,base,dir}=ctx;
   const {missions}=store;
@@ -1969,6 +2038,7 @@ async function checkEndingDirection(ctx,{revision,ordered,take,page,runner}){
   assert.equal(await form.locator('[data-crew-script]').inputValue(),take.scene.right+'\n\n'+take.scene.rightReply);
   const values=await form.locator('input,textarea').evaluateAll(fields=>fields.map(f=>f.value).join('\n'));
   for(const word of [note.observation,proposal.rationale,take.scene.leftLater])assert.ok(!values.includes(word));
+  await checkCueAudition(ctx,{editing,work,selected,ordered});
   assert.equal(missions.list(p).length,6);
   await editing.close();
   await review.close();

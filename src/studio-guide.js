@@ -177,6 +177,7 @@
     ...(find('[data-plan-book]')?[['Ask the team to help', 'Write a separate pitch for the leads in this project. You can explore a book, film and game together while the chapter is still a draft.', '[data-plan-book]']]:[]),
     ['Approve a version', 'Use this chapter as a private source for a film and game. A new draft leaves that source intact until you approve the change.', '.ms-decision button']]);
   else if (find('[data-short-form]')) add('Direct a short film', [
+    ...(find('[data-sound-check] summary')?[['Hear both timings', 'Use one pinned effect on two copies of your ending. A starts on the cut. B rounds your delay to a frame. Switch at the same picture and listen for what changed.', '[data-sound-check] summary']]:[]),
     ...(find('[data-ending-review]')?[['Work from the note', 'A timer and a choice can reach the same shot. Check which one your note belongs to. Try one change in the pictures below. The note stays private when you prepare a brief.', '[data-ending-review]']]:[]),
     ...(find('[data-ending-source]')?[['Show the consequence', 'Try each action as a picture. Shot 3 shows the consequence. You can give the film crew these three pictures and the approved outcome for this path.', '[data-ending-source]']]:[]),
     ['Find the turn', 'Let the first shot pose a question. Use the second to change what the first picture means.', '[name=picture1]'],

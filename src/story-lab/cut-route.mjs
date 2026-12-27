@@ -3,6 +3,7 @@ import {makeStoryMovie,movieReply,rehearseFilms} from './movie.mjs';
 import {endingKeys,endingIds,endingSide,filmSelection} from './endings.mjs';
 import {filmNote,filmObservation,outcomePaths,recordedOutcome} from '../film-outcomes.mjs';
 import {directEnding} from './short.mjs';
+import {cueTest,compareCues} from './ending-sound.mjs';
 import {comparisonFrame} from './cut-review.mjs';
 
 const names=['board','version','review','frame'];
@@ -87,11 +88,13 @@ async function endingFeedback(p,tools,id,cut,side,noteId){
     const reel=store.chapterReels.endingChoices(p,cut.version).find(f=>f.id===version);
     if(!reel)throw new StudioError('Check the pinned ending again.',409);
     const {frames}=store.chapterFilms.origin(p,reel.board,1);
-    original={frames,format:reel.format,number:reel.number,
+    original={board:reel.board,version,frames,format:reel.format,number:reel.number,
       path:'/studio/projects/'+p+'/content/storyboards/'+reel.board+'/1/reel?print='+version+'#film'};
   }
   const latest=store.missions.filmDiscussions(p,noteId,true).find(item=>item.replies?.length);
+  const audition=cueTest(p,tools,{id,noteId,cut,side,original,latest});
   return {
+    audition,
     path:'/studio/projects/'+p+'/revisions/'+revision+'/outcomes?note='+noteId,
     original,waited:reference.trigger==='wait',observation:filmObservation(note),
     team:latest?.replies?.length?{path:'/studio/projects/'+p+'/missions/'+latest.id,replies:latest.replies}:undefined
@@ -106,13 +109,15 @@ export async function serveCut(p,id,tools){
   const root='/studio/projects/'+p;
   const get=request.method==='GET';
   if(!get&&request.method!=='POST')throw new StudioError('Method not allowed.',405);
+  const listen=!get&&query.size===1&&query.get('sound')==='compare';
   const feedback=query.has('feedback');
   if(feedback&&!query.has('direct'))throw new StudioError('Choose the ending to direct.');
   const expected=names.length+Number(query.has('direct'))+Number(feedback)+Number(query.has('discussion'))+
     endingKeys.filter(key=>query.has(key)).length;
-  if(get?query.size!==expected||!names.every(k=>query.has(k)):query.size)
+  if(get?query.size!==expected||!names.every(k=>query.has(k)):query.size&&!listen)
     throw new StudioError('Check the movie, game and final frame.');
-  const cut=recipe(get?Object.fromEntries(query):await formData(request,512,names,endingKeys));
+  const fields=listen?await formData(request,1024,[...names,...endingKeys,'direct','feedback','mission','cue']):null;
+  const cut=recipe(fields??(get?Object.fromEntries(query):await formData(request,512,names,endingKeys)));
   const {review}=cut;
   function current(){
     check();
@@ -121,16 +126,17 @@ export async function serveCut(p,id,tools){
   }
   const take=current();
   const opening=movies.opening(p,id,review,cut);
-  if(get&&query.has('direct')){
-    const side=query.get('direct');
+  if(listen||get&&query.has('direct')){
+    const side=listen?fields.direct:query.get('direct');
     if(query.has('discussion')||!['A','B'].includes(side))
       throw new StudioError('Choose ending A or B from the cut.');
     if(take.passage!==null)throw new StudioError('Direct a separate ending from a standalone film.',409);
-    const note=feedback?await endingFeedback(p,tools,id,cut,side,query.get('feedback')):undefined;
+    const note=feedback||listen?await endingFeedback(p,tools,id,cut,side,fields?.feedback??query.get('feedback')):undefined;
     if(note){
       current();
       movies.opening(p,id,review,cut);
     }
+    if(listen)return movieReply(tools,()=>compareCues(p,tools,fields,note.audition,current));
     return directEnding(p,tools,{take,cut,format:opening.format,side,note});
   }
   const saved=movies.find(p,id,review,cut);

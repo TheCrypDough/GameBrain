@@ -3235,7 +3235,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (latest) {
         const response = discussions.find(item => item.id === latest.id);
         if (!response) discussions.push(latest);
-        (response ?? latest).replies = tasks(latest.id).slice(1).map(({ specialist, answer, lead_proposal }) =>
+        const steps = tasks(latest.id);
+        // Timing is the creator's input on the completed task. Never
+        // derive a render instruction from a model's title or tradeoff.
+        const delay = JSON.parse(steps.at(-1).input).canvasTeamReview?.cueDelay;
+        if (delay && steps.at(-1).lead_proposal) (response ?? latest).cueDelay = delay;
+        (response ?? latest).replies = steps.slice(1).map(({ specialist, answer, lead_proposal }) =>
           ({ specialist, answer, proposals: lead_proposal && JSON.parse(lead_proposal) }));
       }
       return discussions;

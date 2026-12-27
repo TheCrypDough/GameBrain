@@ -11,6 +11,13 @@
 .ms[data-short] [data-ending-saved] .ms-line { gap:.4rem 1.5rem }
 .ms-cut-review #filmed-endings summary { scroll-margin-top:.6rem }
 .ms-cut-review [data-choice-return]:empty { display:none }
+.ms .ms-audition { max-width:70ch; margin-block:.75rem 1.5rem; }
+.ms .ms-audition summary { min-height:44px; padding-block:.6rem; color:var(--source); cursor:pointer; }
+.ms .ms-audition :is(form,label) { display:grid; min-width:0; grid-template-columns:minmax(0,1fr); gap:.5rem; justify-items:start; }
+.ms .ms-audition [hidden] { display:none !important; }
+.ms .ms-audition label { width:100%; }
+.ms .ms-audition select { width:100%; min-width:0; }
+.ms .ms-audition form p { margin:0; font-size:.94rem; }
 .ms [data-ending-review] { margin-block: .8rem; max-width: 70ch; }
 .ms [data-ending-review] a { display:inline-flex; min-height:44px; align-items:center; }
 .ms [data-ending-review] summary { display:list-item; min-height:44px; cursor:pointer; padding-block:.6rem; color:var(--source); }

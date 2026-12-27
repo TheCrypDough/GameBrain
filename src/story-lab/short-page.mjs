@@ -1,6 +1,33 @@
 import {filmFieldsPage,filmPreview,timingPlayer} from '../manuscript/film-page.mjs';
 import {crewPanel} from '../manuscript/crew-page.mjs';
 
+function cueTestForm(test,e){
+  if(!test)return '';
+  if(test.reason)return `<p data-sound-check>${e(test.reason)}</p>`;
+  const {action,fields,at,delay,effects,selected,clip}=test;
+  return `<details class="ms-audition" data-sound-check>
+    <summary>Hear both timings · F0 and F${at}</summary>
+    <p>Try the team’s idea in shot 1 of this ending. Mix A starts the cue on the cut.
+      Mix B waits ${delay} s, rounded to F${at} (${(at/24).toFixed(3)} s) at 24 fps.</p>
+    <form method="post" action="${e(action)}" target="_blank" rel="noopener">
+      ${Object.entries(fields).map(([name,value])=>`<input type="hidden" name="${e(name)}" value="${e(String(value))}">`).join('')}
+      <label>Use the same sound in both mixes
+        <select name="cue" required>
+          ${selected?'':'<option value="">Choose a pinned sound</option>'}
+          ${effects.map(item=>`<option value="${item.version_id}"${selected===item.version_id?' selected':''}>${e(item.title)} · ${e(item.label)}</option>`).join('')}
+        </select>
+      </label>
+      <p>The sound replaces any added cue for this shot. Both mixes use 100% and stop it at the next shot.
+        ${clip?'The recorded clip and cue share the mix equally. ':''}The pictures and both later shots stay the same.</p>
+      <button type="submit" class="action">Prepare both mixes</button>
+      <button type="button" class="quiet" hidden>Stop</button>
+      <span role="status"></span>
+      <a hidden target="_blank" rel="noopener" class="action">Compare sound ↗</a>
+      <p>Studio saves up to two private rehearsals. Existing matches are reused. Your original stays on the cut.</p>
+    </form>
+  </details>`;
+}
+
 function endingReview({note,side},e){
   if(!note)return '';
   const {team}=note;
@@ -35,6 +62,7 @@ export function shortPage(view,e){
     ${ending?`<h1>Direct ending ${ending.side}</h1>
     <p data-ending-source>Take ${ending.take} · After F${ending.frame} · <bdi>${e(seed.picture1)}</bdi></p>
     ${endingReview(ending,e)}
+    ${cueTestForm(ending.note?.audition,e)}
     <div data-edit-intro><p>Turn the action, reaction and consequence into three pictures. Shot 3 starts at frame ${seed.frames1+seed.frames2}.
       Saving this draft leaves the choice you approved unchanged.</p>
     <a data-end-back href="${e(ending.back)}">← Back to the cut</a></div>
