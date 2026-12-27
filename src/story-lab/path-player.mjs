@@ -3,7 +3,7 @@ import {player} from './player.mjs';
 import {signalRoom} from './room.mjs';
 import {createScore} from './sound.mjs';
 
-export function playPaths(root,{scenes,next},stageWalk,onScene){
+export function playPaths(root,{scenes,next},stageWalk,onScene,onComplete){
   const find=s=>root.querySelector(s);
   const heading=find('[data-path-title]'),back=find('[data-reconsider]'),memory=find('[data-earlier]');
   const watch=find('[data-watch-story]'),play=find('[data-play-story]'),end=find('[data-path-end]');
@@ -44,7 +44,10 @@ export function playPaths(root,{scenes,next},stageWalk,onScene){
           }
           return;
         }
-        if(mode==='play')finished=playing.slice();
+        if(mode==='play'){
+          finished=playing.slice();
+          onComplete?.(finished.filter(Boolean).join('-'));
+        }
         end.hidden=false;
         replay.hidden=!finished;
         back.hidden=false;

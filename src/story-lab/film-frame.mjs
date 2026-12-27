@@ -65,6 +65,11 @@ function setCard(ctx,index,progress){
   }
 }
 export function setup(plan){
+  if(plan.segments){
+    const [first,next]=plan.segments.map(setup);
+    const cut=plan.segments[0].frames;
+    return frame=>frame<cut?first(frame):next(frame-cut);
+  }
   const print=canvas(),ctx=print.getContext('2d',{alpha:false});
   const cards=!plan.set&&plan.style==='cards';
   const picture=canvas();

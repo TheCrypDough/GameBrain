@@ -92,3 +92,34 @@
   .sp-screen .sp-after { justify-content:start }
   .sp-screen header { gap:.15rem }
 }
+
+.sp .sp-route, .sp [data-route-place] { border-block:1px solid var(--rule); padding:1.2rem 0; margin:1.3rem 0 }
+.sp .sp-route:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.8rem 1.5rem; align-items:center }
+.sp-route label { display:block; font-size:1.15rem; font-weight:650; line-height:1.3 }
+.sp-route select { margin:.45rem 0; width:100%; min-width:0; text-overflow:ellipsis; min-height:46px; font-size:1rem }
+.sp-route output { display:block; color:var(--sea); line-height:1.5 }
+.sp-route output,.sp-film-grid p,.sp-film-grid a,.sp-films a,.sp-print .sp-opening,.sp-print h1 { overflow-wrap:anywhere }
+.sp .sp-route .sl-actions { margin:0 }
+.sp-route-status { grid-column:1/-1; color:var(--muted); line-height:1.45 }
+.sp-route-status progress { width:100%; accent-color:var(--sea) }
+.sl.sp .sp-films { margin:1.25rem 0 }
+.sp-films summary { padding:.75rem 0; min-height:44px; cursor:pointer }
+.sp-films p { margin-bottom:.75rem }
+.sp-print h1 { font-size:clamp(1.7rem,4vw,2.7rem) }
+.sp-print .sl-tag { text-wrap:balance }
+.sp-print .sp-opening { text-wrap:balance }
+.sp-route button { min-height:44px }
+.sp-film-grid { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(17.5rem,1fr); gap:clamp(1rem,3vw,2.2rem); margin:1rem 0 }
+.sp-film-grid h2 { margin:0 0 .9rem; font-size:1.2rem }
+.sp-film-grid p { margin:.48rem 0; line-height:1.38 }
+.sp-film-grid [data-quote] { margin:.85rem 0; line-height:1.6 }
+.sp-film-grid section+section { margin-top:1rem }
+.sl .sp-film-grid .sl-seek { grid-template-columns:repeat(2,minmax(0,1fr)); margin:.55rem 0 }
+.sp [data-route-place] p { margin-bottom:.8rem; line-height:1.55 }
+@media(max-width:840px){
+  .sp-film-grid { grid-template-columns:minmax(0,1fr) }
+  .sp .sp-route:not([hidden]) { grid-template-columns:minmax(0,1fr) }
+}
+@media(min-width:545px) and (max-width:840px){
+  .sl .sp-film-grid .sl-seek { grid-template-columns:repeat(4,minmax(0,1fr)) }
+}

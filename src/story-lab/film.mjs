@@ -27,6 +27,18 @@ export function filmPlan(scene,location){
 }
 export const filmStamp=plan=>createHash('sha256').update(JSON.stringify(plan)).digest('hex');
 
+// Only retain the fixed report written by the local renderer. Verify the
+// exact shot sequence again while holding the Studio write transaction.
+const reportKeys=['version','status','closed','elapsed','runtime','budget','stamp','frames','fps','branch','bytes'];
+export function verifiedFilm(plan,bytes,report){
+  return !!report&&typeof report==='object'&&!Array.isArray(report)&&
+    Object.keys(report).length===reportKeys.length&&reportKeys.every(key=>Object.hasOwn(report,key))&&
+    report.version===1&&report.status==='verified'&&report.closed===true&&report.stamp===filmStamp(plan)&&
+    report.frames===plan.frames&&report.fps===plan.fps&&report.branch===plan.branch&&report.bytes===bytes&&
+    Number.isSafeInteger(report.elapsed)&&report.elapsed>=1&&Number.isSafeInteger(report.budget)&&report.budget>=1&&
+    typeof report.runtime==='string'&&/^Chromium [\d.]{1,28}$/u.test(report.runtime);
+}
+
 const stamp=n=>new Date(millis(n)).toISOString().slice(11,23);
 const caption=value=>value.replace(/\s+/gu,' ').trim().replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 export function filmCaptions(plan){
@@ -43,6 +55,15 @@ function wave(kind,x){
 }
 
 export function filmScore(plan){
+  if(plan.segments){
+    const pcm=new Int16Array(frameSamples*plan.frames);
+    let offset=0;
+    for(const item of plan.segments){
+      pcm.set(filmScore(item),offset);
+      offset+=item.frames*frameSamples;
+    }
+    return pcm;
+  }
   const mix=new Float32Array(frameSamples*plan.frames);
   for(const {stage,start,end} of plan.shots){
     if(plan.style==='door'){

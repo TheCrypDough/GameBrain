@@ -1,5 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {packPaths} from './portable.mjs';
+import {filmOptions} from './route-film.mjs';
 import {parseTransition} from './transition.mjs';
 
 export async function servePaths(p,id,tools,op){
@@ -30,7 +31,11 @@ export async function servePaths(p,id,tools,op){
   const show=(draft,fields)=>{
     const {first,choices,builds,continuations}=paths.options(p,id);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-    return page(response,render({project,base,take:first,paths:{choices,builds,continuations,draft,fields,available:!!webBuilds}}));
+    const films=store.routeFilms.list(p,id);
+    const filmChoices=draft?filmOptions(draft.data,fields):[];
+    const canPrint=!!(tools.filmPrinter?.ready&&tools.libraryFiles);
+    return page(response,render({project,base,take:first,paths:{choices,builds,continuations,draft,fields,available:!!webBuilds,
+      films,filmChoices,canPrint}}));
   };
   if(request.method==='GET')return show();
   if(request.method!=='POST')throw new StudioError('Open the story before building.',405);

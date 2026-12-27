@@ -1,5 +1,35 @@
 import {playPaths} from './path-player.mjs';
 import {stageWalk} from '../rooms/story-stage.mjs';
+import {movieControls} from './movie-client.mjs';
+import {filmControls} from '../film-print/controls.mjs';
+
+const review=document.querySelector('[data-route-review]');
+if(review)filmControls(review);
+
+const route=document.querySelector('[data-route-film]');
+let completed;
+if(route){
+  const menu=route.elements.subject,use=route.querySelector('[data-use-route]');
+  function update(){
+    const {name,frames}=menu.selectedOptions[0].dataset;
+    route.querySelector('progress').max=Number(frames);
+    route.querySelector('output').textContent=name+' · '+frames+' frames at 24 fps';
+  }
+  menu.addEventListener('change',update);
+  window.addEventListener('pageshow',update);
+  completed=routeKey=>{
+    const match=[...menu.options].find(row=>row.dataset.route===routeKey);
+    if(!match)return;
+    use.hidden=false;
+    use.onclick=()=>{
+      menu.value=match.value;
+      update();
+      menu.focus();
+    };
+  };
+  movieControls(document);
+  update();
+}
 
 const run=document.querySelector('[data-story-run]');
 if(run){
@@ -9,7 +39,7 @@ if(run){
       item.open=false;
       item.hidden=i!==index;
     });
-  });
+  },completed);
   for(const note of notes)note.addEventListener('toggle',()=>{
     if(note.open&&!note.hidden)player.pause();
   });
@@ -27,6 +57,7 @@ if(form){
     if(saved)saved.hidden=edited;
     const tests=document.querySelector('[data-test-paths]');
     if(tests)tests.hidden=edited;
+    if(route)route.hidden=edited;
     reminder.hidden=!edited;
   }
   for(const menu of menus){

@@ -171,6 +171,12 @@ export function createStoryboardStore(db, write, project, projectBrief, rehearsa
       return fromSource(projectId,randomUUID(),fields,shots);
     },
     placeStoryFilm(projectId,id,versionId,trims){return placeFilm(projectId,id,versionId,trims,4)},
+    fromStoryRoute(projectId,fields,shots,versionId,trims){
+      if(!db.isTransaction||![4,8].includes(shots.length))throw new StudioError('Choose one or two approved scenes.');
+      const id=fromSource(projectId,randomUUID(),fields,shots);
+      placeFilm(projectId,id,versionId,trims,shots.length);
+      return id;
+    },
     placeChapterReel(projectId,id,versionId,trims){return placeFilm(projectId,id,versionId,trims,3)},
     // Called from the transaction that also records the private origin.
     // Edit only the chosen placement. Preserve its pinned media and timing.
