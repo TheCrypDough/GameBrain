@@ -4,7 +4,7 @@ import {filmCaptions} from '../story-lab/film.mjs';
 import {readChoices,clipFields} from './reel-clip.mjs';
 
 const token='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues|take|camera))?$`);
+export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues|take|camera|view))?$`);
 
 export async function serveReel([,p,id,op],tools){
   const {store,request,response,query,formData,page,redirect,render,filmPrinter,libraryFiles,check}=tools;
@@ -38,12 +38,20 @@ export async function serveReel([,p,id,op],tools){
     return response.writeHead(200,{'Content-Type':'text/vtt; charset=utf-8',
       'Content-Disposition':'attachment; filename="picture-cues.vtt"'}).end(filmCaptions({shots}));
   }
-  if(request.method!=='POST'||!['render','place','take','camera'].includes(op))throw new StudioError('Method not allowed.',405);
+  if(request.method!=='POST'||!['render','place','take','camera','view'].includes(op))throw new StudioError('Method not allowed.',405);
   const current=()=>{
     check();
     if(response.destroyed)throw new StudioError('The screening disconnected. Reopen the board.',409);
     if(films.origin(p,id,1)?.changed!==false)throw new StudioError('Check the original chapter approval.',409);
   };
+  if(op==='view'){
+    const fields=await formData(request,160,['take','review']);
+    current();
+    if(!available||!filmPrinter.print)throw new StudioError('Enable local film rendering on this host.',409);
+    const plan=camera.view(p,id,fields);
+    response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
+    return response.end(JSON.stringify(plan));
+  }
   if(op==='camera'){
     const fields=await formData(request,256,['take','review','shot','from']);
     current();

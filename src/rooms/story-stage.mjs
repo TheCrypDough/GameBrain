@@ -8,16 +8,16 @@ import {closestAction,distance,markAt,shotPaths} from './story-path.mjs';
 function renderSet(canvas,set,full){
   const renderer=world(canvas,set.plan,{quality:full?'full':'light',time:set.light,coast:set.coast,
     action:set.coast&&set.event==='ferries'?tideAction:null});
-  return {draw:renderer.draw,edge:renderer.edge};
+  return {draw:renderer.draw,edge:renderer.edge,dispose:renderer.dispose};
 }
 
 // The render worker uses the same camera as the player. It must fail if a
 // 3D frame can't be made, rather than silently printing the fallback map.
-export function stageCamera(canvas,set){
+export function stageCamera(canvas,set,width=1280){
   const view=renderSet(canvas,set,true);
   const paths=shotPaths(set);
-  return {draw({scene,frame,branch}){
-    view.draw(markAt(paths,scene,frame,branch),1280,720,{scene,frame,branch});
+  return {dispose:view.dispose,draw({scene,frame,branch}){
+    view.draw(markAt(paths,scene,frame,branch),width,width*9/16,{scene,frame,branch});
   }};
 }
 

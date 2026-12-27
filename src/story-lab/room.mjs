@@ -169,7 +169,7 @@ export function signalRoom(canvas){
   }
   const lead=vessel(-.8,1.75),follower=vessel(1.4,-.9,false);
   let width=0,height=0;
-  return {draw({frame,scene:p,view,branch,reduced}){
+  return {dispose:()=>renderer.dispose(),draw({frame,scene:p,view,branch,reduced}){
     if(canvas.hidden)return;
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w||!h)return;
