@@ -387,8 +387,17 @@ test('the phone tour connects a book, a standalone film and two playable paths i
   await atFrame(frame,127);
   await frame.goto('about:blank');
   await frame.setViewportSize({width:1280,height:812});
-  await frame.goto(here.href);
-  await atFrame(frame,127);
+  // Make metadata win the race against the optional 3D stage. Late
+  // controls must not move the image after its first visible placement.
+  const release=Promise.withResolvers();
+  await frame.route('**/rooms/story-stage.mjs',async route=>{await release.promise;await route.continue()},{times:1});
+  try{
+    await frame.goto(here.href,{waitUntil:'commit'});
+    await atFrame(frame,127);
+    assert.ok(await frame.locator('[data-try-cut]').isVisible());
+    assert.ok(await frame.locator('[data-try-cut]').isDisabled());
+  }finally{release.resolve()}
+  await frame.locator('[data-try-cut]:enabled').waitFor();
   const wide=await frame.locator('[data-print-screen] video').boundingBox();
   assert.ok(wide&&wide.y>=0&&wide.y+wide.height<=812,JSON.stringify(wide));
   assert.ok(await saved.evaluate(s=>s.getBoundingClientRect().top>=0));

@@ -70,7 +70,9 @@ function mark(){
 function syncTransfer(){
   if(!transfers)return;
   const trying=mode==='transfer';
-  transfers.hidden=!preview||!trying&&mode!=='watch';
+  // Reserve the control row while the optional 3D stage loads. Otherwise
+  // it pushes the picture down after a held frame was brought into view.
+  transfers.hidden=!trying&&mode!=='watch';
   back.hidden=!trying;
   const source=find('[data-cut-origin]');
   source.hidden=!trying;
