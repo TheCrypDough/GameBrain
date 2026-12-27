@@ -3352,25 +3352,29 @@ function practicePaths({ projectId, revisionId, plan }) {
   const outcomes = outcomeUrl(base, revisionId);
   const cue = r => r.trigger === 'wait' ? 'Leave the controls untouched' : 'Choose “' + r.action + '”';
   const first = plan.paths[0];
+  const { desk } = plan;
+  const destination = ref => desk && ref.trigger === 'button' ? '' : ' → ' + ref.to;
   return `<section class="film-practice" aria-label="Try the paths" data-practice>
-    <div class="row">${plan.creatorChoice ? `<a href="${base}/content/playable-film/stage/${plan.id}">Your rehearsal</a>` :
+    ${desk ? `<h2>Try both endings</h2>
+    <p>Watch once. Start over, skip the opening and choose differently. Can you still tell what’s at stake?</p>` :
+    `<div class="row">${plan.creatorChoice ? `<a href="${base}/content/playable-film/stage/${plan.id}">Your rehearsal</a>` :
       `<a href="${base}/missions/${plan.id}">${e(plan.specialist)}</a>`} · Draft ${plan.version}
-      ${plan.fromIdea ? `<a href="${base}/idea?view=interactive">Idea and team</a>` : ''}</div>
+      ${plan.fromIdea ? `<a href="${base}/idea?view=interactive">Idea and team</a>` : ''}</div>`}
     <div class="practice-cue">
       <div role="status">
         <strong data-result>${first.mode === 'during' ? 'Choose while the shot plays' : first.mode === 'after' ? 'Choose on the last frame' : 'The film waits for you'}</strong>
-        <p data-next>${e(cue(first))} in ${e(first.from)}. Watch for ${e(first.to)}.</p>
+        <p data-next>${desk ? 'Choose either action or let the timer run out.' : `${e(cue(first))} in ${e(first.from)}. Watch for ${e(first.to)}.`}</p>
       </div>
       <a class="quiet" data-note hidden>Note this path</a>
     </div>
     <details><summary>All paths · <span data-count>${plan.paths.length}</span></summary>
-      <h2>Original plan · ${e(plan.title)}</h2>
+      <h2>${desk ? 'Saved movie' : 'Original plan'} · ${e(plan.title)}</h2>
       <p>Review a path’s clips or save a note for the team. ${plan.paths.some(r => r.trigger === 'wait') ?
         'A timer and a button can lead to the same picture. Try each separately with the timer enabled.' : 'Play again to try the other choices.'}</p>
       <ol>${plan.paths.map(ref => `<li data-path="${ref.key}" data-from="${ref.fromId}" data-to="${ref.toId}"
-          data-result-label="${e((ref.trigger === 'wait' ? 'No input' : 'Chose “' + ref.action + '”') + ' → ' + ref.to)}">
+          data-result-label="${e((ref.trigger === 'wait' ? 'No input' : 'Chose “' + ref.action + '”') + destination(ref))}">
         <small><b>${e(ref.from)}</b><span hidden> · Tried</span></small>
-        <a href="${outcomes}?route=${ref.key}">${e(cue(ref))} → ${e(ref.to)}</a></li>`).join('')}</ol>
+        <a href="${outcomes}?route=${ref.key}">${e(cue(ref) + destination(ref))}</a></li>`).join('')}</ol>
     </details>
   </section><script type="module" src="/film-practice.js"></script>`;
 }
@@ -3378,6 +3382,7 @@ function practicePaths({ projectId, revisionId, plan }) {
 export function playPage({ title, label, src, back, backLabel, build, crew, capture, download, desktopGame, offlineHtml, flightProjects, launchProject, storyProjects, flightReport, rescueReport: rescuePath, playableFilm, characters, gameplay, releaseDetails, liveDialogue, experience, publicWorld, publicCinematic, linkedRelease }) {
   const environment = publicWorld || (build?.provenance?.engine === 'three' && build.provenance.source === 'environment');
   const fitGame = environment || publicCinematic || build?.cinematic || build?.provenance?.source === 'street';
+  const desk = capture?.plan?.desk;
   const player = `<iframe class="web-player" title="Play ${e(title)}" src="${e(src)}" sandbox="allow-scripts allow-pointer-lock"
       allow="fullscreen *; gamepad *" allowfullscreen referrerpolicy="no-referrer"${experience ?
         ` data-release-experience="${e(experience.endpoint)}" data-campaign="${e(experience.campaign)}"` : ''}></iframe>`;
@@ -3385,6 +3390,12 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
     <div class="hero${fitGame ? ' world-player' : linkedRelease ? ' feedback-screen' : capture?.plan ? ' practice-title' : ''}">${fitGame ? '<div class="world-stage">' : ''}
       ${releaseBack(back, backLabel, linkedRelease)}
       ${capture?.plan ? `<h1>${e(label)}</h1>` : `<h1>${e(title)}</h1><p>${e(label)}</p>`}
+      ${desk ? `<div data-source-desk>
+        <a href="${e(projectPath(capture.projectId) + desk.path)}">${desk.frame !== undefined ?
+          'Return to frame ' + desk.frame : 'Open take ' + desk.version}</a>
+      </div>
+      ${desk.changed ? `<p class="muted">${desk.changed === 'film' ?
+        'Check the source films and their Library pins.' : 'The original approval is no longer current.'} This saved movie still plays.</p>` : ''}` : ''}
       ${capture && build?.storyPaths?.format === 'reading-v1' && !capture.plan ?
         `<a class="quiet" href="${projectPath(capture.projectId)}/revisions/${capture.revisionId}/first-reader">First reader</a>` : ''}
       ${capture && playableFilm && !capture.plan ? `<a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>
@@ -3417,7 +3428,7 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
           <a class="quiet" href="${e(download)}?format=godot">Download Godot flight project</a>
           ${editorDownloads(download, 'flight')}
         </div></section>` : ''}
-      ${capture&&download&&canCarryMovie(build)?`<a class="quiet" href="${e(download)}?format=html">Download offline movie</a>`:''}
+      ${capture&&!capture.plan?.desk&&download&&canCarryMovie(build)?`<a class="quiet" href="${e(download)}?format=html">Download offline movie</a>`:''}
       ${download && !capture?.plan ? `<a class="quiet" href="${e(download)}">Download ${playableFilm ? 'playable film' : 'browser'} ZIP</a>` : ''}</div>
     ${capture && desktopGame ? playerDesktopPanel(desktopGame, capture.projectId, build) : ''}
     ${capture && desktopGame?.android ? playerAndroidPanel(desktopGame, capture.projectId, build) : ''}
@@ -3439,9 +3450,10 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
       ${crew.scenes.map(scene => `<div class="row"><a href="${assetPath(scene.asset_id)}/versions/${e(scene.version_id)}/download">Download .blend · ${e(scene.label)}</a>
         <a class="quiet" href="${projectPath(capture.projectId)}/content/shots?sequence=${e(scene.version_id)}">Preview a cut</a></div>`).join('')}</section>` : ''}
     ${gameplay ? gameplayTools(gameplay, 'player') : ''}
-    ${fitGame ? '' : capture?.plan ? `<div class="practice-stage">${player}${practicePaths(capture)}</div>
+    ${fitGame ? '' : capture?.plan ? `<div class="practice-stage${capture.plan.desk ? ' saved-movie' : ''}">${player}${practicePaths(capture)}</div>
       <div class="row"><a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>
         <a class="quiet" href="${projectPath(capture.projectId)}/revisions/${capture.revisionId}/first-choice">First viewer</a>
+        ${capture.plan.desk && download && canCarryMovie(build) ? `<a class="quiet" href="${e(download)}?format=html">Download offline movie</a>` : ''}
         <a class="quiet" href="${e(download)}">Download playable film ZIP</a></div>` : player}
     ${experience ? '<script src="/release-experience.js" defer></script>' : ''}
     ${characters ? `<section class="panel feedback"><h2>Live characters in this revision</h2>

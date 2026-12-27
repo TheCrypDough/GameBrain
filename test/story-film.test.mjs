@@ -274,6 +274,16 @@ test('an approved take builds both outcomes as one private playable movie with i
   assert.equal(response.status,303);
   const location=response.headers.get('location'),revision=location.split('/').at(-2);
   assert.equal(location,root+'/revisions/'+revision+'/play');
+  const desk=()=>store.storyMovies.desk(p,revision);
+  assert.deepEqual(desk(),{path:'/story-lab/'+take.id,version:1});
+  assert.equal(store.storyMovies.desk(other,revision),undefined);
+  assert.equal(store.storyMovies.desk(p,randomUUID()),undefined);
+  const signed=await (await send(location)).text();
+  assert.ok(signed.includes('href="'+url+'">Open take 1</a>'));
+  assert.doesNotMatch(signed,/Return to frame|no longer current/);
+  const guest=await send(location,undefined,false);
+  assert.notEqual(guest.status,200);
+  assert.doesNotMatch(await guest.text(),/data-source-desk|Open take/);
   assert.deepEqual(cuts,[['right',0,26,0,118],['left',26,72,26,118],['right',26,72,72,118]]);
   const {build}=store.revisionWebBuild(p,revision);
   assert.equal(build.playableFilm.scenes,3);
@@ -321,8 +331,26 @@ test('an approved take builds both outcomes as one private playable movie with i
   const second=await send(path,{review:again.reviews[0].id});
   assert.equal(second.status,303);
   assert.notEqual(second.headers.get('location'),location);
+  assert.deepEqual(desk(),{path:'/story-lab/'+take.id,version:1,changed:'take'});
+  assert.match(await (await send(location)).text(),/original approval is no longer current/);
+  const fresh=second.headers.get('location').split('/').at(-2);
+  assert.equal(store.storyMovies.desk(p,fresh).changed,undefined);
   await webBuilds.verify(build);
   assert.equal(await (await send(download)).text(),packed);
+  const db=new DatabaseSync(join(dir,'studio.sqlite'));
+  try{
+    const change=db.prepare(`UPDATE revision_web_build SET build=json_set(build,'$.playableFilm.studioSource',?) WHERE revision_id=?`);
+    // An older build can have no return target. A valid later decision
+    // cannot substitute for this film's original review either.
+    for(const target of [null,'cut.invalid',store.revisionWebBuild(p,fresh).build.playableFilm.studioSource]){
+      change.run(target,revision);
+      assert.equal(desk(),undefined);
+      const legacy=await send(location);
+      assert.equal(legacy.status,200);
+      assert.doesNotMatch(await legacy.text(),/data-source-desk/);
+      assert.equal(await (await send(download)).text(),packed);
+    }
+  }finally{db.close()}
   const clip=build.files.find(f=>f.path.endsWith('.mp4'));
   await writeFile(join(dir,'builds',build.id,clip.path),Buffer.alloc(clip.bytes+1));
   assert.equal((await send(download)).status,409);

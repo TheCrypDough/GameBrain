@@ -1436,6 +1436,19 @@ section#render-copy { margin-top: 24px; border-top: 1px solid var(--rule); paddi
 .film-practice { min-width: 0; overflow-wrap: anywhere; }
 .film-practice .row { font-size: .9rem; color: #addcc7; margin: 0; gap: 6px 12px; }
 .film-practice h2 { font-size: 1.22rem; margin-block: 8px 14px; }
+.saved-movie { margin-bottom: 16px; }
+.practice-title:has([data-source-desk]) { gap: 4px 14px; }
+.practice-title:has([data-source-desk]) h1 { font-size: clamp(.95rem, 1.65vw, 1.3rem); line-height: 1.3; letter-spacing: -.02em; }
+.practice-title [data-source-desk] { margin-left: auto; }
+.practice-title [data-source-desk] a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font-size: .92rem; }
+.practice-title [data-source-desk] + p { margin: 0; min-width: 100%; font-size: .96rem; }
+@media (max-width: 760px) {
+  .practice-title:has([data-source-desk]) { padding-top: 3px; }
+  .practice-title:has([data-source-desk]) h1 { order: 1; width: 100%; }
+  .practice-title [data-source-desk] + p { order: 2; }
+}
+.saved-movie .film-practice > p { margin-block: 8px 18px; color: var(--muted); }
+.practice-stage.saved-movie .web-player:not(:fullscreen) { height: clamp(520px, 100svh - 196px, 780px); }
 .practice-cue { padding-left: 15px; margin-top: 8px; border-left: 2px solid var(--accent); }
 .practice-cue a[hidden] { display: none; }
 .practice-cue a:not([hidden]) { margin-top: 5px; min-height: 44px; }

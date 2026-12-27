@@ -8,7 +8,7 @@ import {assemblePlayableFilm,validateFilm} from '../playable-film.mjs';
 import {filmPlan,filmStamp} from './film.mjs';
 import {movieWaitSeconds,trace} from './rehearsal.mjs';
 import {endingIds} from './endings.mjs';
-import {cutSubject} from './cut-review.mjs';
+import {cutReviewPath,cutSubject,parseCutSubject} from './cut-review.mjs';
 import {discussionFor} from './scene-discussion.mjs';
 
 // A long render can outlive a client's response header or idle deadline.
@@ -41,11 +41,46 @@ export function createStoryMovies(db,write,lab,insertRevision,reels){
   const lookup=db.prepare(`SELECT r.id FROM revision r JOIN revision_web_build w ON w.revision_id=r.id
     WHERE r.project_id=? AND json_extract(w.build,'$.playableFilm.storyReview')=?`);
   const find=(p,take,review,cut)=>lookup.get(p,link(take,review,cut))?.id;
+  const sourceOf=db.prepare(`SELECT json_extract(w.build,'$.playableFilm.studioSource') AS subject,
+    json_extract(w.build,'$.playableFilm.storyReview') AS receipt
+    FROM revision r JOIN revision_web_build w ON w.revision_id=r.id
+    WHERE r.project_id=? AND r.id=?`);
   const history=db.prepare(`SELECT r.id,json_extract(w.build,'$.playableFilm.chapterCut.frame') AS frame
     FROM revision r JOIN revision_web_build w ON w.revision_id=r.id
     WHERE r.project_id=? AND json_extract(w.build,'$.playableFilm.chapterCut.source')=? ORDER BY r.rowid DESC`);
   return {
     find,
+    // Reopen only the decision bound to this saved revision. Older players
+    // retain their original behavior. Never infer an edit from a title.
+    desk(p,revision){
+      const {subject,receipt}=sourceOf.get(p,revision)??{};
+      if(typeof subject!=='string'||!receipt)return;
+      try{
+        let take,review,cut;
+        if(subject.startsWith('cut.')){
+          ({take,cut}=parseCutSubject(subject));
+          review=cut.review;
+        }else{
+          const parts=subject.split('.');
+          if(parts.length!==3||parts[0]!=='take')return;
+          [,take,review]=parts;
+        }
+        if(link(take,review,cut)!==receipt)return;
+        const path='/story-lab/'+take;
+        const entry=lab.open(p,take),{version,passage}=entry;
+        if(!lab.currentApproval(entry,review))return {path,version,changed:'take'};
+        if(!cut)return {path,version};
+        try{
+          reels.opening(p,passage,cut);
+        }catch(error){
+          if(!(error instanceof StudioError))throw error;
+          return {path,version,changed:'film'};
+        }
+        return {path:cutReviewPath(take,cut),version,frame:cut.frame};
+      }catch(error){
+        if(!(error instanceof StudioError))throw error;
+      }
+    },
     opening(p,take,review,cut){
       return reels.opening(p,lab.approved(p,take,review).passage,cut);
     },
@@ -66,7 +101,8 @@ export function createStoryMovies(db,write,lab,insertRevision,reels){
         while(used.get(p,label))label=name+' ('+(++number)+')';
         // These clips came directly from the camera and have no timeline job
         // IDs. Never let a matching title or temporary preview stand for one.
-        const playableFilm={...build.playableFilm,sourceRenders:[],storyReview:link(take,review,cut)};
+        const playableFilm={...build.playableFilm,sourceRenders:[],storyReview:link(take,review,cut),
+          studioSource:cut?cutSubject(take,cut):'take.'+take+'.'+review};
         if(from)playableFilm.chapterCut={source:source(take,review,cut),frame:from.frame,shot:from.shot,offset:from.offset};
         return insertRevision(p,{label,destination:'browser',
           notes:'Story lab · '+scene.title+' · Take '+version+'. Check both choices and the ending when you wait.'},

@@ -213,9 +213,12 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
       return open(p,key);
     });
   }
+  function currentApproval(take,review){
+    return take.latest===take.id&&take.status==='approved'&&!take.checks.blocks.length&&take.reviews[0]?.id===review;
+  }
   function approved(p,key,review){
     const take=open(p,key);
-    if(take.latest!==key||take.status!=='approved'||take.checks.blocks.length||take.reviews[0]?.id!==review)stale();
+    if(!currentApproval(take,review))stale();
     return take;
   }
   function originalBoard(p,take){
@@ -288,5 +291,5 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
       JOIN beat_take b ON b.project_id=d.project_id AND 'beat.'||b.id=d.subject AND b.version=d.version
       WHERE d.project_id=? AND d.mission_id=?`).get(p,mission);
   }
-  return {open,save,review,list,independentChoices,history,board,sources,origin,related,approved,print,place,locations,direct,discussion,missionTake,continuedFrom};
+  return {open,save,review,list,independentChoices,history,board,sources,origin,related,approved,currentApproval,print,place,locations,direct,discussion,missionTake,continuedFrom};
 }
