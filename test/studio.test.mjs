@@ -230,6 +230,39 @@ test('Studio filters and pages the private project library and work lists', asyn
       const [name, value] = cookie.split('=');
       await page.context().addCookies([{ name, value, url: origin }]);
       await page.goto(origin + '/studio');
+      const nav=page.getByRole('navigation',{name:'In the studio'});
+      const idea=page.getByLabel('What do you want someone to experience?');
+      await idea.fill('An unfinished pitch with three possible endings.');
+      const requests=[];
+      page.on('request',request=>{if(request.method()!=='GET')requests.push(request.method())});
+      for(const width of [320,375,768,820,1180]){
+        await page.setViewportSize({width,height:812});
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+        const starts=await page.locator('.studio-starts a').evaluateAll(links=>links.map(el=>{
+          const {top,bottom}=el.getBoundingClientRect();
+          return {top,bottom};
+        }));
+        assert.equal(starts.length,3);
+        assert.ok(starts.every(a=>a.top===starts[0].top&&a.bottom-a.top>=44));
+        const film=await page.getByRole('link',{name:'Try a playable film'}).boundingBox();
+        assert.ok(film.y+film.height<=812);
+      }
+      await page.setViewportSize({width:320,height:812});
+      for(const [label,id] of [['Meet the crew','organization'],['Needs attention','studio-attention'],['Projects','studio-projects']]){
+        await nav.getByRole('link',{name:label}).tap();
+        await page.waitForURL(origin+'/studio#'+id);
+        assert.ok(await page.locator('#'+id).evaluate(el=>document.activeElement===el && el.getBoundingClientRect().top<innerHeight));
+        if(id==='organization'){
+          await page.locator('#organization summary').first().tap();
+          await page.getByRole('link',{name:'Back to my pitch'}).tap();
+          await page.waitForURL(origin+'/studio#idea-brief');
+          assert.ok(await idea.evaluate(el=>document.activeElement===el));
+        }
+      }
+      assert.equal(await nav.getByRole('link',{name:'Active deliveries'}).count(),0);
+      assert.equal(await idea.inputValue(),'An unfinished pitch with three possible endings.');
+      assert.deepEqual(requests,[]);
+      await page.setViewportSize({ width:390,height:844 });
       await page.getByLabel('Search projects').fill('Foley');
       await page.getByLabel('Project format', { exact: true }).selectOption('film');
       await page.getByRole('button', { name: 'Filter projects' }).click();

@@ -438,7 +438,11 @@
   else if (path === '/studio') add('Start a project', [
     ['Pick a first experience', 'Choose a game if the audience acts, or a film if the timing is yours. For a playable film, plan the moment control returns to the player.', '.studio-starts, #idea-brief'],
     ['Begin with a game', game[1], 'a[href="/studio/idea"]'],
-    ['Begin with a film', movie[1], 'a[href="/studio/idea/video"]']]);
+    ['Begin with a film', movie[1], 'a[href="/studio/idea/video"]'],
+    ['Begin with a book', 'Write a chapter or open a text file. Later, choose one passage to try on screen and in play.', 'a[href="/studio/projects/new/manuscript"]'],
+    ...(find('.studio-heading') ? [
+      ['Meet the crew', 'Open a department to see who could help. Back to my pitch returns to your words. Explore this idea saves them privately.', '.studio-heading a[href="#organization"]']
+    ] : [])]);
   else if (path === '/studio/sign-in') add('Open my studio', [
     ['Use your Studio access key', 'Look in the terminal where Studio started. Enter the Studio key only in the sign-in form. Keep it out of project notes and provider prompts.', 'input[name=key]']]);
   else if (path.startsWith('/studio/library')) add('Organize an asset', [
