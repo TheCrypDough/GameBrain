@@ -109,6 +109,10 @@
 .sp-print .sl-tag { text-wrap:balance }
 .sp-print .sp-opening { text-wrap:balance }
 .sp-route button { min-height:44px }
+.sp .sp-playable { margin:1.2rem 0; line-height:1.5; max-width:74ch }
+.sp .sp-playable h2 { margin:0 0 .4rem; line-height:1.3; font-size:1.2rem }
+.sp-playable [role=status] { color:var(--muted) }
+.sp-playable progress { width:100%; accent-color:var(--sea) }
 .sp-film-grid { display:grid; grid-template-columns:minmax(0,1.65fr) minmax(17.5rem,1fr); gap:clamp(1rem,3vw,2.2rem); margin:1rem 0 }
 .sp-film-grid h2 { margin:0 0 .9rem; font-size:1.2rem }
 .sp-film-grid p { margin:.48rem 0; line-height:1.38 }

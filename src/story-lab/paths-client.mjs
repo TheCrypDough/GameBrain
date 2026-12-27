@@ -27,9 +27,9 @@ if(route){
       menu.focus();
     };
   };
-  movieControls(document);
   update();
 }
+movieControls(document);
 
 const run=document.querySelector('[data-story-run]');
 if(run){
@@ -58,6 +58,8 @@ if(form){
     const tests=document.querySelector('[data-test-paths]');
     if(tests)tests.hidden=edited;
     if(route)route.hidden=edited;
+    const movie=document.querySelector('[data-path-movie]');
+    if(movie)movie.hidden=edited;
     reminder.hidden=!edited;
   }
   for(const menu of menus){

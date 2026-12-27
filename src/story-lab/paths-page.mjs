@@ -117,6 +117,23 @@ export function pathsPage({project,base,take,paths},e,stage){
     <h1>What happens next?</h1>
     <p class="sp-opening"><b>${e(first.title)}</b> · ${e(first.opening)}</p>
     <p>Read the last line of each path beside the next opening. Does the world still make sense after that decision?</p>`;
+  function playable(){
+    const {movie}=paths;
+    if(!movie)return '';
+    if(draft.movie)return `<p data-path-movie><a href="${revision(draft.movie)}">Open playable movie · ${movie.endings} endings</a></p>`;
+    if(!movie.available)return '';
+    return `<section class="sp-playable" data-path-movie>
+      <h2>Let the audience choose</h2>
+      <p>Make a playable movie with ${movie.endings} endings. Wait five seconds to follow the original film, or turn off the timer.</p>
+      <form method="post" action="${action}" data-linked-movie>
+        ${proof}${hidden('left',fields.left)}${hidden('right',fields.right)}${hidden('intent','movie')}
+        <div class="sl-actions"><button class="quiet" type="submit" data-linked-make>Render playable movie</button>
+          <button class="quiet" type="button" data-stop-linked hidden>Stop</button></div>
+        <progress aria-label="Playable movie frames" max="${movie.frames}" value="0" hidden></progress>
+        <p role="status">${movie.clips} clips · ${movie.frames} frames. Saves a private version with video and choices. The room layouts stay in Studio.</p>
+      </form>
+    </section>`;
+  }
   function preview(){
     const tests=['left','right'].filter(arm=>fields[arm]).map(arm=>{
       const subject=transitionSubject(take.id,fields.review,arm,fields[arm]);
@@ -135,6 +152,7 @@ export function pathsPage({project,base,take,paths},e,stage){
       </div>
       <p hidden role="status" data-path-refresh>These scenes changed. <a href="#choose-paths">Preview your new paths</a> before saving.</p>
       ${routeFilmForm(base,take.id,paths,e)}
+      ${playable()}
       ${tests.length?`<section data-test-paths><h2>Does the next scene fit?</h2>
         <p>Replay just the cut, ask the crew or try another opening.</p>
         <div class="sl-actions">${tests.join('')}</div></section>`:''}

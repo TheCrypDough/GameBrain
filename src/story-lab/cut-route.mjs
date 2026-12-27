@@ -1,5 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
-import {makeStoryMovie} from './movie.mjs';
+import {makeStoryMovie,movieReply} from './movie.mjs';
 import {comparisonFrame} from './cut-review.mjs';
 
 const names=['board','version','review','frame'];
@@ -41,10 +41,13 @@ export async function serveCut(p,id,tools){
     const trial=movies.opening(p,id,review,{...cut,frame:comparisonFrame(cut.frame,opening.frames)});
     return page(response,render({root,projectId:p,take,cut,opening,trial,available,saved,discussion,history:movies.history(p,id,review,cut)}));
   }
-  if(saved)return redirect(response,play(saved));
+  if(saved)return movieReply(tools,async()=>play(saved));
   if(!available)throw new StudioError('Enable local rendering and browser builds on this host.',409);
-  await libraryFiles.verify(opening.asset);
-  const revision=await makeStoryMovie({take,filmPrinter,libraryFiles,webBuilds,opening,check:current,
-    save:build=>movies.save(p,id,review,build,cut)});
-  return redirect(response,play(revision));
+  return movieReply(tools,async()=>{
+    await libraryFiles.verify(opening.asset);
+    const revision=await makeStoryMovie({take,filmPrinter,libraryFiles,webBuilds,opening,check:current,
+      save:build=>movies.save(p,id,review,build,cut)});
+    current();
+    return play(revision);
+  });
 }

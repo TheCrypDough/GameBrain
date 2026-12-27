@@ -10,6 +10,27 @@ import {movieWaitSeconds} from './rehearsal.mjs';
 import {cutSubject} from './cut-review.mjs';
 import {discussionFor} from './scene-discussion.mjs';
 
+// A long render can outlive a client's response header or idle deadline.
+// Start a private JSON response after authorization and validation. Leading
+// whitespace keeps it active while the existing progress endpoint reports
+// frames. Only the final object can confirm a saved movie.
+export async function movieReply({request,response,redirect},produce){
+  if(request.headers.accept!=='application/json')return redirect(response,await produce());
+  response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store','X-Accel-Buffering':'no'});
+  response.write(' \n');
+  const pulse=setInterval(()=>{
+    if(!response.destroyed&&!response.writableEnded&&!response.writableNeedDrain)response.write(' \n');
+  },15000);
+  try{
+    const location=await produce();
+    if(!response.destroyed)response.end(JSON.stringify({saved:true,location}));
+  }catch(error){
+    if(!response.destroyed)response.end(JSON.stringify({saved:false,status:error instanceof StudioError?error.status:500}));
+  }finally{
+    clearInterval(pulse);
+  }
+}
+
 // A second approval of the same take is a new production decision. The
 // private link lives with the revision, outside the audience's web files.
 const key=parts=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
@@ -94,22 +115,27 @@ function graphFor(scene,previews,cuts){
   return graph;
 }
 
-// Only the three checked clips and the existing playable film player enter
-// the build. Do not overwrite a film draft or retain another copy of each MP4.
 export async function makeStoryMovie({take,filmPrinter,webBuilds,check,save,opening,libraryFiles}){
+  const cuts=cutsFor(take,opening);
+  return renderClips({key:take.id+'/playable',cuts,graph:previews=>graphFor(take.scene,previews,cuts),
+    filmPrinter,webBuilds,check,save,opening,libraryFiles});
+}
+
+// Copy only verified clips into the private player. Keep Studio references
+// outside the audience files and discard staged media on every exit.
+export async function renderClips({key,cuts,graph,filmPrinter,webBuilds,check,save,opening,libraryFiles}){
   const work=await mkdtemp(join(tmpdir(),'gb-story-movie-'));
   try{
     const reviewMedia=createReviewMedia({storageDirectory:work}),previews=[];
-    const cuts=cutsFor(take,opening);
     const retain=async(file,report)=>{
       const copy=await reviewMedia.retainRender(file.path);
       if(copy.size!==report.bytes)throw new StudioError('A clip changed during rendering.',409);
       return copy;
     };
-    for(const {plan,range,opening:chapter,total} of cuts){
+    for(const {plan,range,opening:chapter,total,source='story'} of cuts){
       check();
       if(chapter){
-        const first=await filmPrinter.opening({key:take.id+'/playable',opening:chapter,total,
+        const first=await filmPrinter.opening({key,opening:chapter,total,
           libraryFiles,check,save:(file,report)=>{
             check();
             if(report.version!==1||report.status!=='verified'||!report.closed||report.source!==chapter.asset.sha256||
@@ -119,7 +145,7 @@ export async function makeStoryMovie({take,filmPrinter,webBuilds,check,save,open
         previews.push(first);
         continue;
       }
-      const preview=await filmPrinter.print({key:take.id+'/playable',plan,range,check,save:async(file,report)=>{
+      const preview=await filmPrinter.print({key,source,plan,range,check,save:async(file,report)=>{
         check();
         if(report.version!==1||report.status!=='verified'||!report.closed||report.stamp!==filmStamp(plan)||
           report.start!==range.start||report.end!==range.end||report.branch!==plan.branch||
@@ -130,9 +156,8 @@ export async function makeStoryMovie({take,filmPrinter,webBuilds,check,save,open
       previews.push(preview);
     }
     check();
-    const graph=graphFor(take.scene,previews,cuts);
     const renders=new Map(previews.map(preview=>[preview.id,{id:preview.id,preview}]));
-    return await assemblePlayableFilm({graph,renders},{webBuilds,reviewMedia},async build=>{
+    return await assemblePlayableFilm({graph:graph(previews),renders},{webBuilds,reviewMedia},async build=>{
       await webBuilds.verify(build);
       if(opening)await libraryFiles.verify(opening.asset);
       check();

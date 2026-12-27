@@ -1,6 +1,8 @@
 import {StudioError} from '../studio-fields.mjs';
 import {packPaths} from './portable.mjs';
 import {filmOptions} from './route-film.mjs';
+import {makePathMovie,movieSize} from './path-movie.mjs';
+import {movieReply} from './movie.mjs';
 import {parseTransition} from './transition.mjs';
 
 export async function servePaths(p,id,tools,op){
@@ -27,6 +29,11 @@ export async function servePaths(p,id,tools,op){
       return response.writeHead(201,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({location}));
     return redirect(response,location);
   }
+  if(request.method==='GET'&&query.size===1&&query.get('progress')==='1'){
+    store.storyLab.open(p,id);
+    const progress=tools.filmPrinter?.progress(id+'/linked-movie')??null;
+    return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(progress));
+  }
   if(query.size)throw new StudioError('Choose the next scenes in the form.');
   const show=(draft,fields)=>{
     const {first,choices,builds,continuations}=paths.options(p,id);
@@ -34,8 +41,9 @@ export async function servePaths(p,id,tools,op){
     const films=store.routeFilms.list(p,id);
     const filmChoices=draft?filmOptions(draft.data,fields):[];
     const canPrint=!!(tools.filmPrinter?.ready&&tools.libraryFiles);
+    const movie=draft?.data.scenes.length>1?{...movieSize(draft.data),available:!!(webBuilds&&tools.filmPrinter?.ready)}:null;
     return page(response,render({project,base,take:first,paths:{choices,builds,continuations,draft,fields,available:!!webBuilds,
-      films,filmChoices,canPrint}}));
+      films,filmChoices,canPrint,movie}}));
   };
   if(request.method==='GET')return show();
   if(request.method!=='POST')throw new StudioError('Open the story before building.',405);
@@ -47,6 +55,19 @@ export async function servePaths(p,id,tools,op){
   }
   const draft=current();
   if(intent==='rehearse')return show(draft,fields);
+  if(intent==='movie'){
+    const {filmPrinter}=tools;
+    if(!webBuilds)throw new StudioError('Enable local browser builds on the Studio host.',409);
+    if(!draft.movie&&!filmPrinter?.ready)throw new StudioError('Enable local movie rendering on the Studio host.',409);
+    const sources=paths.movieSources(p,id,fields);
+    return movieReply(tools,async()=>{
+      if(draft.movie)await webBuilds.verify(store.revisionWebBuild(p,draft.movie).build);
+      const revision=draft.movie||await makePathMovie({id,...sources,filmPrinter,webBuilds,
+        check:current,save:build=>paths.saveMovie(p,id,fields,build)});
+      current();
+      return root+'/revisions/'+revision+'/play';
+    });
+  }
   if(intent!=='build')throw new StudioError('Choose a story action.');
   if(!webBuilds)throw new StudioError('Enable local browser builds on the Studio host.',409);
   if(draft.prior)await webBuilds.verify(store.revisionWebBuild(p,draft.prior).build);
