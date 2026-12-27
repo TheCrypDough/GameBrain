@@ -4715,6 +4715,12 @@ Schema 162 stores the reference and three frame counts separately. The board nev
 
 On the first version of a chapter storyboard, open **Shot timing** and choose **Make a rehearsal MP4**. Start with written cards while you plan a shoot. As you bring in footage, replace one shot at a time and keep the timing you already chose.
 
+**Add from this device** works on a signed-in Studio page with local film rendering enabled. Choose a shot, optionally give the take a short name, pick a file you can edit and select **Add to shot**. Studio keeps your other choices. The copy is pinned in this project’s private Library and appears in all three menus. Choosing the same prepared file again reuses that pin.
+
+- Choose an MP4, MOV or WebM up to three minutes, or a PNG or JPEG. Each upload can be up to 128 MiB. The host must be able to decode the file. Keep this page open while the host prepares your copy.
+- Your original stays on the device. The working video is a 24 fps MP4 up to 1920 × 1080 or 1080 × 1920. The still is a PNG up to 1280 × 720 or 720 × 1280. The browser sends a generic filename. The working copy includes any recorded sound, even if the film will be silent.
+- The upload saves a Library item. The shot assignment is a draft until you make the rehearsal. You can also start with existing Library pins.
+
 1. For each shot, keep the card or choose a pinned project still (PNG or JPEG) or video (MP4 or WebM). The same take can supply two different moments. Pictures fit without cropping. Stills can be up to 4 MiB, 16 megapixels and 8,192 pixels per side.
 2. Scrub to a moment and choose **Start here** or enter the first frame. Studio counts from zero on a 24 fps clock. For example, starting at F24 on a 48-frame shot uses the second and third seconds of your recording. **Play range** previews the timing. Include **Use clip sound** only for the shots where you want recorded sound. Scrubbing and the player volume controls do not change this choice.
 3. Choose **Make rehearsal MP4** and keep the page open. Studio uses local FFmpeg and ffprobe, plus Chromium for cards and stills. Check the exact cuts in the 1280 × 720 or 720 × 1280 movie. The MP4 contains the chosen pictures and sound. Written sound notes, intent and manuscript text stay in Studio unless you put them into the pictures or recording. **Picture directions** downloads a separate VTT for all three shots.

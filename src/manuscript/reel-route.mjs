@@ -4,7 +4,7 @@ import {filmCaptions} from '../story-lab/film.mjs';
 import {readChoices,clipFields} from './reel-clip.mjs';
 
 const token='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues))?$`);
+export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues|take))?$`);
 
 export async function serveReel([,p,id,op],tools){
   const {store,request,response,query,formData,page,redirect,render,filmPrinter,libraryFiles,check}=tools;
@@ -25,7 +25,7 @@ export async function serveReel([,p,id,op],tools){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'");
     const videos=store.library.videoSources(p).map(({version_id:id,asset_id:assetId,title,label})=>({id,assetId,title,label}));
-    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,images:motion.images(p),videos}));
+    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,intake:!!filmPrinter?.take,images:motion.images(p),videos}));
   }
   if(get&&op==='progress'){
     response.setHeader('Content-Type','application/json');
@@ -36,12 +36,30 @@ export async function serveReel([,p,id,op],tools){
     return response.writeHead(200,{'Content-Type':'text/vtt; charset=utf-8',
       'Content-Disposition':'attachment; filename="picture-cues.vtt"'}).end(filmCaptions({shots}));
   }
-  if(request.method!=='POST'||!['render','place'].includes(op))throw new StudioError('Method not allowed.',405);
+  if(request.method!=='POST'||!['render','place','take'].includes(op))throw new StudioError('Method not allowed.',405);
   const current=()=>{
     check();
     if(response.destroyed)throw new StudioError('The screening disconnected. Reopen the board.',409);
     if(films.origin(p,id,1)?.changed!==false)throw new StudioError('Check the original chapter approval.',409);
   };
+  if(op==='take'){
+    current();
+    if(!available||!filmPrinter.take)throw new StudioError('Enable local film rendering on this host.',409);
+    const data=await filmPrinter.take({request,key:'take-'+id,check:current,async save(file,name){
+      const [row]=await libraryFiles.retainGeneratedFiles([file],async ([copy])=>{
+        current();
+        const saved=store.library.saveChapterMedia(p,name,copy,file);
+        if(saved.reused)await libraryFiles.verify({id:saved.versionId,size:copy.size,sha256:copy.sha256});
+        return [saved];
+      });
+      const {assetId,versionId:version,title,label,reused}=row;
+      return {assetId,id:version,title,label,reused,kind:file.filename==='camera.png'?'image':'video',
+        frames:file.frames,audio:file.audio};
+    }});
+    current();
+    response.setHeader('Content-Type','application/json');
+    return response.end(JSON.stringify(data));
+  }
   if(op==='place'){
     const {version}=await formData(request,256,['version']);
     current();

@@ -505,6 +505,26 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveChapterMedia(projectId,name,file,{frames,audio}){
+      return write(()=>{
+        project(projectId);
+        const video=file.kind==='video'&&file.preview==='video/mp4'&&file.filename==='camera.mp4';
+        const image=file.kind==='image'&&file.preview==='image/png'&&file.filename==='camera.png';
+        if((!video&&!image)||!Number.isSafeInteger(frames)||frames<1||frames>4320||typeof audio!=='boolean'||
+          (image&&(frames!==1||audio)))throw new StudioError('Check the prepared shot.',409);
+        const tool='GameBrain · Chapter import';
+        const prior=db.prepare(`${pinnedAssets} AND v.tool=? AND v.sha256=? AND v.preview=? LIMIT 1`)
+          .get(projectId,tool,file.sha256,file.preview);
+        if(prior)return {assetId:prior.asset_id,versionId:prior.version_id,title:prior.title,label:prior.label,reused:true};
+        const n=db.prepare('SELECT count(*) AS n FROM library_version WHERE tool=?').get(tool).n+1;
+        const label=video?'Take '+n+' · '+frames+' frames':'Still '+n;
+        const title=name||(video?'Camera':'Picture');
+        const pin=saveVersion(null,{title,label,tool,
+          rights:'Private working copy. Check permission for the pictures and any recorded sound before sharing.'},file);
+        pinVersion(projectId,pin.versionId);
+        return {...pin,title,label,reused:false};
+      });
+    },
     saveChapterReel(projectId,title,file,sound=false){
       if(!db.isTransaction)throw new Error('Record the private reel with its storyboard.');
       const pin=saveVersion(null,{title:title+' · Rehearsal',label:'Chapter board · v1',tool:'GameBrain · Local film render',
