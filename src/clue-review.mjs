@@ -4,10 +4,12 @@ import { webBuildFingerprint } from './web-build.mjs';
 
 const cues = Object.keys(storySounds);
 const cueHelp = Object.entries(storySounds).map(([id, label]) => id + ' = ' + label).join(', ');
-const infer = 'You are testing a puzzle. First identify the sound actually heard at the start of this scene, if any. ' +
-  'Ignore lists of available sounds. Then infer the most likely solution from the objective. Name the action in at most ten words.';
-const compare = 'Play this game as a human. Which button best solves the clue? Similar meanings count. Ignore button order. ' +
-  'Use X if both are equally good or neither makes sense. Explain in one short sentence.';
+const infer = 'You are playing one turn of a game. Read the scene first. The objective is the long-term goal. ' +
+  'Identify the sound described in the scene. Preserve counts. Ignore lists of available sounds. Use none if no sound is described. ' +
+  cueHelp + '. Identify the immediate danger or opportunity and name one practical next move in at most ten words.';
+const compare = 'You have two possible moves, A and B. You can take only one now. Which move makes sense given the evidence in the scene? ' +
+  'You need not finish the whole objective yet. Consider the consequences. Ignore order. ' +
+  'Give the deciding clue in one short sentence, then choose A or B. Choose X if both moves are equally good or neither fits.';
 const soundDirection = 'Identify a sound only if the text clearly describes one, otherwise use none. ' +
   'Pick the sound in the text, not a proposed action or a possible background effect. ' + cueHelp + '. Return JSON only.';
 const schema = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
@@ -36,8 +38,8 @@ export const clueLabels = {
   unclear: 'No clear choice in at least one reading'
 };
 
-// The worker reads a verified private copy. Only the player-visible fields
-// and the reader's initial idea enter a request. The worker alone scores it.
+// Each reading starts with player-visible text. Keep the initial guess and
+// the other vote out of both comparisons. Only the worker sees the answer key.
 export async function reviewClues(source, backend, digest, webBuilds) {
   const { revisionId, manifestSha256, build } = source;
   if (!webBuilds || webBuildFingerprint(build) !== manifestSha256) throw new Error('Reopen the saved illustrated game.');
@@ -60,8 +62,8 @@ export async function reviewClues(source, backend, digest, webBuilds) {
     const { sound: expected, action } = await read(infer, { objective, scene }, { sound, action: { type: 'string' } });
     const readings = [];
     for (const [A, B] of [buttons, [...buttons].reverse()]) {
-      const { pick, reason } = await read(compare, { objective, scene, idea: action, A, B },
-        { pick: { type: 'string', enum: ['A', 'B', 'X'] }, reason: { type: 'string' } });
+      const { pick, reason } = await read(compare, { objective, scene, A, B },
+        { reason: { type: 'string' }, pick: { type: 'string', enum: ['A', 'B', 'X'] } });
       readings.push({ A, B, reason, pick: pick === 'X' ? null : pick === 'A' ? A : B });
     }
     const [first, second] = readings;

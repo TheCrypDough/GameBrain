@@ -1116,7 +1116,17 @@ test('clue review withholds answers and previous plans, scores both orders and s
   for (const [i, turn] of story.turns.entries()) {
     const [blind, first, reversed] = packets.slice(i * 3);
     assert.deepEqual(blind, { objective: story.objective, scene: turn.scene });
-    assert.deepEqual(Object.keys(first), ['objective','scene','idea','A','B']);
+    const [guess, a, b] = reads.slice(i * 3);
+    assert.ok(guess.messages[0].content.includes('two-bells = ' + storySounds['two-bells']));
+    assert.deepEqual(guess.format.properties.sound.enum, Object.keys(storySounds));
+    for (const vote of [a, b]) {
+      assert.doesNotMatch(JSON.stringify(vote.messages), /Look for <land>|Check <script>/u);
+      assert.deepEqual(Object.keys(vote.format.properties), ['reason', 'pick']);
+      assert.deepEqual(vote.format.properties.pick.enum, ['A', 'B', 'X']);
+    }
+    assert.deepEqual(first, { objective: story.objective, scene: turn.scene, A: first.A, B: first.B });
+    assert.deepEqual([first.A, first.B].sort(), [turn.advance, turn.mistake].sort());
+    assert.equal(report.decisions[i].action, 'Look for <land>.');
     assert.deepEqual(reversed, { ...first, A: first.B, B: first.A });
   }
   assert.deepEqual(packets.at(-1), { ending: story.ending });
