@@ -2,6 +2,12 @@
 
 This original 6.875-second miniature is the sound exercise in the [private tour](../../docs/agent-quickstart.md#run-the-tour-yourself). Use **Mix the short film**. You can keep the camera cut and make a third mix. The tour never needs a model, an Earshot installation or Blender to play these shots.
 
+## Take your saved mix into Blender
+
+Start the tour with media and Blender enabled. Choose a saved rehearsal, then **Get Blender set**. The ZIP contains the editable set with the two original sounds packed into it and a short guide. The chosen cue positions and levels travel with the film. An omitted effect becomes a muted strip you can bring back. Changes in the browser draft stay there until you make a rehearsal.
+
+This works for the original picture at its three original cuts. Use the first effect in shot 1, the snip in shot 2 and leave shot 3 quiet. Both HD and Full HD prints are eligible. Other footage, sound edits or personal media stay in the Studio.
+
 ## Why these three files travel together
 
 | Source | What it supplies | Placement in the first mix |

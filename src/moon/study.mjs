@@ -95,3 +95,42 @@ export function matchingMoon({store,p,id,source,selected,history}){
   const a=version(true),b=version(false);
   if(a&&b&&a===selected.versionId)return {other:b};
 }
+
+// This set has a fixed picture edit. Only timing and gain on its two
+// original effects can be carried back into the Blender scene.
+export function moonSet(store,p,id,version){
+  if(id!==moonBoard.id||!version||!store.chapterFilms.origin(p,id,1)?.standalone)return;
+  const sources=store.library.moon.existing(p);
+  if(!sources?.length)return;
+  let verified;
+  try{verified=store.chapterReels.verified(p,id,version)}
+  catch(error){
+    if(error instanceof StudioError)return;
+    throw error;
+  }
+  const {film,job:{plan}}=verified;
+  const [picture,thread,snip]=sources;
+  if(plan.format!=='portrait'||plan.frames!==165||plan.shots.some(({start,clip,effect},i)=>
+    start!==[0,30,105][i]||clip?.id!==picture.versionId||clip.from!==start||clip.sound||
+    effect&&effect.id!==[thread.versionId,snip.versionId][i]))return;
+  const cue=(i,at)=>{
+    const {effect}=plan.shots[i];
+    return effect?{at:effect.at,level:effect.level}:{at,level:0};
+  };
+  return {plan:{thread:cue(0,4),snip:cue(1,41)},sources:[film,...sources]};
+}
+
+export async function downloadMoon({store,p,id,version,layoutExporter,libraryFiles,response,current}){
+  const changed=()=>{throw new StudioError('Open a pinned rehearsal of the original three shots with the original sound effects or silence.',409)};
+  current();
+  const set=moonSet(store,p,id,version);
+  if(!set)changed();
+  if(!layoutExporter?.moon||!libraryFiles)throw new StudioError('Open the tour with Blender and the Library enabled.',409);
+  function recheck(){
+    current();
+    if(!isDeepStrictEqual(moonSet(store,p,id,version),set))changed();
+  }
+  for(const {versionId:id,size,sha256} of set.sources)await libraryFiles.verify({id,size,sha256});
+  recheck();
+  return layoutExporter.moon({p,key:id,response,plan:set.plan,recheck});
+}

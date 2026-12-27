@@ -65,7 +65,7 @@ function soundLesson(base,history,selected){
   </aside>`;
 }
 
-function screening({root,selected,latest,source,boardPath,history,timing,board,base,moon},e){
+function screening({root,selected,latest,source,boardPath,history,timing,board,base,moon,workshop},e){
   if(!selected)return '';
   const {assetId,versionId,pinned,placed,report}=selected;
   const file=`/studio/library/assets/${assetId}/versions/${versionId}`;
@@ -91,6 +91,11 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
       <a href="/studio/library/assets/${assetId}#version-${versionId}">${pinned?'Library version':'Pin again'}</a>
       ${pinned?`<a href="${root}/content/recordings?source=${versionId}">Edit recording</a>`:''}
     </div>
+    ${workshop?`<form method="post" action="${base}/workshop" target="_blank" rel="noopener" data-moon-set>
+      <input type="hidden" name="version" value="${versionId}">
+      <p>Open rehearsal ${history.length-history.indexOf(selected)} in Blender. The ZIP has the editable set, three cameras and both original sounds. It uses the saved timing and levels. Make a rehearsal first to include draft changes.</p>
+      <button type="submit" class="quiet">Get Blender set</button>
+    </form>`:''}
     ${placed?`<a class="action" href="${boardPath}/${placed}#sequence-actions">Open placed shots · Board v${placed}</a>`:
       source.changed?'':!pinned?'<p>Pin the rehearsal again to use it in the editor.</p>':
       latest!==1?'<p>The storyboard has newer edits. This rehearsal stays separate. Open it in the recording editor.</p>':

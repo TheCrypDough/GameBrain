@@ -1,10 +1,5 @@
-import {mkdir,mkdtemp,rm} from 'node:fs/promises';
-import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {blenderSceneWriter} from '../blender-scene.mjs';
-import {streamLibraryZip} from '../library-zip.mjs';
-import {StudioError} from '../studio-fields.mjs';
-import {regularFile} from '../studio-files.mjs';
+import {createSetExport} from '../blender/set-export.mjs';
 import {captions} from './miniature.mjs';
 
 const script=fileURLToPath(new URL('./scene.py',import.meta.url));
@@ -13,37 +8,10 @@ const set='One place at the pier.blend';
 // This job has no creator-supplied inputs. Camera keys, materials, cues and
 // the checked-in soundtrack are fixed to the original tour board.
 export function createPierExport(executable,scratchRoot,turn){
-  const write=blenderSceneWriter(executable,script);
-  return async function pier({p,key,response,recheck}){
-    const leave=await turn('pier',p,key);
-    let work;
-    try{
-      recheck();
-      await mkdir(scratchRoot,{recursive:true,mode:0o700});
-      work=await mkdtemp(join(scratchRoot,'pier-'));
-      const out=join(work,'set'),path=join(out,set);
-      recheck();
-      const version=await write(work,path,['--out',out]);
-      recheck();
-      const {handle,info}=await regularFile(path);
-      let scene;
-      try{
-        if(info.size>64*1024*1024)throw new Error('Check the size of the set.');
-        scene=await handle.readFile();
-      }finally{await handle.close()}
-      recheck();
-      response.setHeader('Cache-Control','no-store');
-      const documents={[set]:scene,'Sound.vtt':captions,'Start here.md':instructions(version)};
-      return await streamLibraryZip(response,null,{filename:'One-place-at-the-pier.zip',
-        timestamp:info.mtime,documents,files:[],recheck});
-    }catch(error){
-      if(error instanceof StudioError||response.headersSent||response.destroyed)throw error;
-      throw new StudioError('Could not prepare the miniatures. Check Blender on the Studio host. You can still watch the film.',409);
-    }finally{
-      try{if(work)await rm(work,{recursive:true,force:true,maxRetries:3})}
-      finally{leave()}
-    }
-  };
+  return createSetExport(executable,scratchRoot,turn,{
+    script,set,kind:'pier',filename:'One-place-at-the-pier.zip',parameters:()=>[],
+    guide:version=>({'Sound.vtt':captions,'Start here.md':instructions(version)})
+  });
 }
 
 function instructions(version){
