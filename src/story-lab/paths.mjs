@@ -90,7 +90,7 @@ export function createStoryPaths(db,write,lab,insertRevision){
     const {takes:[first],draft}=resolve(p,id,fields);
     if(!draft.reading||draft.reading.token!==token)
       throw new StudioError('Review the original passage and all the selected scenes again.',409);
-    return {paths:{...draft.paths,key:token},data:{...draft.data,passage:first.passage.text},prior:draft.reading.prior};
+    return {paths:{...draft.paths,key:token,format:'reading-v1'},data:{...draft.data,passage:first.passage.text},prior:draft.reading.prior};
   }
   function linkedSources(p,id,fields){
     const {takes,draft}=resolve(p,id,fields);

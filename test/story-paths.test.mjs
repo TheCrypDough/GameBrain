@@ -253,7 +253,11 @@ test('only explicit consent for the current selection adds the excerpt to a sepa
   assert.equal((await send(url,edition,true,'https://other.invalid')).status,403);
   assert.equal((await send(url.replace(p,other),edition)).status,404);
   assert.equal((await send(host.url,{...edition,...host.fields})).status,409);
-  for(const change of [{passage:excerpt},{left:''},{right:fields.left},{review:randomUUID()}])
+  // An oversized submission is rejected before checking the approval.
+  assert.equal((await send(url,{...edition,passage:'x'.repeat(641)})).status,413);
+  const wrong=(token[0]==='f'?'e':'f')+token.slice(1);
+  for(const change of [{passage:excerpt.split('\n')[0]},{passage:wrong},
+    {left:''},{right:fields.left},{review:randomUUID()}])
     assert.equal((await send(url,{...edition,...change})).status,409);
   assert.deepEqual(store.projectDetails(p).revisions,[]);
   const save=async fields=>{
@@ -265,6 +269,9 @@ test('only explicit consent for the current selection adds the excerpt to a sepa
   assert.equal(await save(edition),audience);
   assert.equal(await save(ordinary),plain);
   assert.notEqual(audience,plain);
+  const format=path=>store.revisionWebBuild(p,path.split('/').at(-2)).build.storyPaths.format;
+  assert.equal(format(audience),'reading-v1');
+  assert.equal(format(plain),undefined);
   assert.equal(store.projectDetails(p).revisions.length,2);
   assert.deepEqual(store.catalog(),[]);
   const data=html=>JSON.parse(Buffer.from(html.match(/id="file:scene\.json">([\w+/=]+)/u)[1],'base64'));
