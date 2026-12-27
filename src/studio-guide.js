@@ -436,7 +436,7 @@
   if (find('[data-desk] [data-crew-brief]')) add('Direct the scene crew', [
     ['Give one decision', 'From a book, film and game proposal, use Prepare crew brief. Or write your own under Ask the scene crew. Nothing goes to a model on copy.', '[data-starter]:not([hidden]) [data-prepare], [data-desk] [data-crew] > summary'],
     ['Choose the stakes', 'Keep both button labels, both outcomes or all four. Check which model each person will use. In automatic mode the invitation starts work immediately.', '[data-crew-compose]:not([hidden]) .ms-kept summary, [data-crew-quote]'],
-    ['Compare both versions', 'Try the two outcomes after Skip, then the full scene. Check what the writer says happened against each outcome. Only fill lines you want to keep.', '[data-crew-check-mode]:not([hidden]), [data-crew-message]']]);
+    ['Compare the choices', 'Play both paths after Skip. If the crew invented a consequence, open My version and change it. Try it again and save a draft copy. Your edits stay out of the crew discussion.', '[data-crew-check-mode]:not([hidden]), [data-crew-message]']]);
   if (find('[data-reel-example]')) add('Try the miniature film', [
     ['Borrow three shots', 'Choose “Use all three shots” to pin the tour footage once in this project. You can undo the draft before changing any picture, start frame or sound.', '[data-reel-example] [type=submit]:not([hidden]), [data-undo-example]'],
     ['Listen for the cut', 'Try Play range on the school boat, then on the shoes. The silence at frame 120 gives you time to notice what is disappearing.', '[data-picture]:nth-child(2) [data-clip-trim]:not([hidden]) [data-play-range], [data-undo-example]'],

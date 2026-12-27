@@ -1,4 +1,13 @@
-export function scenePanel(form,selectPassage,onChange,setFilling,screen){
+function outcomes(fields){
+  const copy={...fields,line:fields.leftValue,reminder:fields.leftValue,clue:fields.rightValue};
+  for(const path of ['left','right']){
+    copy[path+'Reply']=fields[path];
+    copy[path+'Later']=fields[path+'Value'];
+  }
+  return copy;
+}
+
+export function scenePanel(form,selectPassage,onChange,setFilling,screen,editReading){
   const panel=form.querySelector('[data-crew]');
   if(!panel)return;
   const el=tag=>form.querySelector('[data-crew-'+tag+']');
@@ -6,11 +15,14 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   const permission=el('mode');
   const brief=el('brief');
   const versions=[...panel.querySelectorAll('[data-crew-versions] button')];
-  let outcomesFirst=true;
+  let version='outcomes';
+  const mine=()=>brief&&version==='mine';
+  const editor=brief&&editReading(form,el,outcomes,sync);
   for(const choice of versions)choice.onclick=()=>{
     if(pending||!review?.proposal)return;
-    outcomesFirst=choice.dataset.version==='outcomes';
+    version=choice.dataset.version;
     compare(review.proposal,review);
+    sync();
   };
   if(brief)el('switch').onclick=()=>{
     const active=versions.find(b=>b.getAttribute('aria-pressed')==='true');
@@ -41,10 +53,11 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     const changed=!!review&&!match();
     restore.hidden=!changed||review.stale;
     button.disabled=pending||changed&&review.action!=='pause';
-    use.disabled=pending||changed;
+    use.disabled=pending||changed||!!(mine()&&editor.invalid());
     el('preview').disabled=use.disabled;
     if(brief){
       el('compose').inert=pending;
+      el('rewrite').inert=pending;
       el('literal').disabled=pending;
       el('alternatives').disabled=pending;
       el('skip').disabled=use.disabled;
@@ -109,18 +122,11 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     }
   });
   function suggestions(){
+    if(mine())return editor.revised();
     const suggested={...review.proposal.fields};
-    if(brief&&!outcomesFirst&&el('alternatives').checked)Object.assign(suggested,review.proposal.alternatives);
-    if(brief&&outcomesFirst){
-      // A literal run exposes the two outcomes at the decision and uses
-      // each as its own payoff. A second run can try the writers' versions.
-      suggested.line=suggested.reminder=suggested.leftValue;
-      suggested.clue=suggested.rightValue;
-      for(const path of ['left','right']){
-        suggested[path+'Reply']=suggested[path];
-        suggested[path+'Later']=suggested[path+'Value'];
-      }
-    }else if(!film&&(brief||review.kept)&&el('literal').checked){
+    if(brief&&version==='outcomes')return outcomes(suggested);
+    if(brief&&el('alternatives').checked)Object.assign(suggested,review.proposal.alternatives);
+    if(!film&&(brief||review.kept)&&el('literal').checked){
       suggested.leftLater=suggested.leftValue;
       suggested.rightLater=suggested.rightValue;
     }
@@ -138,7 +144,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     const changes=[];
     for(const [key,text] of Object.entries(lines)){
       const field=form.elements.namedItem(key);
-      if(!canFill(key)||field.value===text)continue;
+      if(!canFill(key)||field.value===text||mine()&&!text)continue;
       changes.push([key,field.value]);
       field.value=text;
       fields.set(key,{pin:review.pin,format:review.format});
@@ -187,7 +193,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   }
   const audition=(button,afterSkip=false)=>verified(()=>screen(button,{
     afterSkip,
-    proposed:review.proposal.fields,fill:suggestions(),kept:review.kept,literal:brief?outcomesFirst:el('literal').checked,
+    proposed:review.proposal.fields,fill:suggestions(),kept:review.kept,local:!!mine(),literal:brief?version!=='scene':el('literal').checked,
     replies:review.replies.map(r=>r.name),useLine,canFill,reason:review.proposal.reason,check:review.proposal.check
   }));
   el('preview').onclick=()=>audition(el('preview'));
@@ -231,16 +237,24 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     }
   }
   function compare({fields:f,reason,check,warnings,alternatives},data){
-    const literal=brief&&outcomesFirst;
+    const literal=brief&&version==='outcomes';
     if(brief){
-      el('opening').textContent=f.opening;
-      el('writing').hidden=outcomesFirst;
-      el('ending').hidden=outcomesFirst;
-      el('buttons').hidden=outcomesFirst||!alternatives||
+      editor.display(data,mine());
+      el('ruling').hidden=mine();
+      el('writing').hidden=version!=='scene';
+      el('ending').hidden=version!=='scene';
+      el('buttons').hidden=version!=='scene'||!alternatives||
         (alternatives.left===f.left&&alternatives.right===f.right);
+      for(const choice of versions)choice.setAttribute('aria-pressed',String(choice.dataset.version===version));
+      el('preview').textContent=mine()?'Watch my version':'Try the crew’s scene';
+      if(mine()){
+        use.textContent='Fill empty fields from my version';
+        el('mode-note').textContent='Try your own words. Nothing goes to the crew. Save a copy or fill the desk before leaving.';
+        return;
+      }
+      el('opening').textContent=f.opening;
       el('heading').textContent=literal?'Outcome check':'Full scene';
       use.textContent=literal?'Fill from outcomes':'Fill from full scene';
-      for(const choice of versions)choice.setAttribute('aria-pressed',String((choice.dataset.version==='outcomes')===outcomesFirst));
       el('mode-note').textContent=literal?'See '+(data.kept?'your two outcomes':'the Screenwriter’s proposed outcomes')+
         ' in A, B order before choosing. Each action leads to its exact outcome.':
         el('literal').checked?'Keep the dialogue and actions. Finish on the two exact outcomes.':
@@ -289,7 +303,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     if(review?.id!==data.id){
       el('turns').replaceChildren();
       if(brief){
-        outcomesFirst=true;
+        version='outcomes';
         el('alternatives').checked=false;
       }
       el('literal').checked=film||!!data.kept;
@@ -462,7 +476,10 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
   document.addEventListener('visibilitychange',check);
   sync();
   if(reopen)load(reopen,null,true);
-  if(brief)return {unsent,copy(text){
+  if(brief)return {leaving(){
+    return [unsent()?'Your unsent crew brief will be lost.':'',
+      editor.unfilled()?'Changes in My version will be lost unless you downloaded them.':''].filter(Boolean).join(' ');
+  },copy(text){
     if(pending||el('compose').hidden)return false;
     if(text!==brief.value.trim()){
       if(words().some(Boolean)&&!confirm('Replace the brief and clear its actions, direction and outcomes?'))return false;
