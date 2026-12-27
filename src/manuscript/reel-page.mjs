@@ -54,6 +54,47 @@ function trim(i,choice,count){
   </div>`;
 }
 
+function gameCamera({root,base,board,timing,scenes=[]},e){
+  if(!scenes.length)return '';
+  const ready=scenes.filter(s=>s.review);
+  const review=scenes.find(s=>!s.review);
+  return `<details class="ms-import ms-device" data-camera-drawer${ready.length?' hidden':''}>
+    <summary>Film a game scene</summary>
+    ${ready.length?`<form method="post" action="${base}/camera" data-reel-camera>
+      <p>Use the camera from an approved take of this passage. Studio saves a silent clip in your private Library, without captions or controls.</p>
+      <fieldset>
+        <legend class="ms-visually-hidden">Choose a scene and a camera range</legend>
+        <div class="ms-titles">
+          <label>Game scene
+            <select name="take">${ready.map(s=>`<option value="${s.id}" data-review="${s.review}" data-frames="${s.frames}"
+              data-marks="${s.marks.join(',')}" data-route="${s.branch==='left'?'A':'B'}">${e(s.title)} · Take ${s.version}</option>`).join('')}</select>
+          </label>
+          <label>Use in
+            <select name="shot">${board.shots.map((s,i)=>`<option value="${i+1}" data-count="${timing[i].end-timing[i].start}">Shot ${i+1} · ${e(s.title)}</option>`).join('')}</select>
+          </label>
+        </div>
+        <div class="ms-line" role="group" aria-label="Jump to a camera mark">
+          ${['Opening','Clue','Choice','Later'].map((name,i)=>`<button type="button" class="quiet" data-mark="${i}">${name}</button>`).join('')}
+        </div>
+        <div class="ms-line">
+          <label>First game frame
+            <input name="from" type="number" min="0" step="1" value="0" required aria-describedby="camera-span">
+          </label>
+          <small id="camera-span" aria-live="polite"></small>
+        </div>
+        <button type="submit" class="action">Film this shot</button>
+      </fieldset>
+      <div data-filming hidden>
+        <progress value="0" aria-label="Camera frames"></progress>
+        <button class="quiet" type="button" data-stop-camera>Stop filming</button>
+      </div>
+      <p role="status"></p>
+    </form>`:''}
+    ${review?`<p><a href="${root}/story-lab/${review.id}#review" target="_blank" rel="noopener">Review ${e(review.title)} · Take ${review.version} ↗</a>
+      After approval, reopen this board to see the scene. Save your current rehearsal before reloading.</p>`:''}
+  </details>`;
+}
+
 function device({board,base,root,intake},e){
   if(!intake)return '';
   return `<details hidden class="ms-import ms-device">
@@ -89,6 +130,7 @@ function pictures(view,e){
   if(!available)return '<p>For a rehearsal MP4, enable local FFmpeg, ffprobe and Chromium on your Studio host.</p>';
   return `<section class="ms-assemble">
     <h2>${selected?'Try another cut':'Choose three pictures'}</h2>
+    ${gameCamera(view,e)}
     ${device(view,e)}
     <form method="post" action="${base}/render" data-print-film>
     <p>For footage, scrub to a moment and choose <b>Start here</b>. Add sound per shot.</p>
@@ -106,7 +148,7 @@ function pictures(view,e){
             <select name="still${i+1}" required data-lock>
               ${missing?'<option value="" disabled selected>Choose a pinned picture</option>':''}
               <option value="card">Written card</option>
-              ${videos.length?`<optgroup label="Footage">${videos.map(v=>`<option value="clip:${v.id}" data-clip="/studio/library/assets/${v.assetId}/versions/${v.id}/preview"${choice?.clip===v.id?' selected':''}>${e(v.title)} · ${e(v.label)}</option>`).join('')}</optgroup>`:''}
+              ${videos.length?`<optgroup label="Footage">${videos.map(v=>`<option value="clip:${v.id}" data-clip="/studio/library/assets/${v.assetId}/versions/${v.id}/preview"${v.camera?' data-camera-clip':''}${choice?.clip===v.id?' selected':''}>${e(v.title)} · ${e(v.label)}</option>`).join('')}</optgroup>`:''}
               ${images.map(image=>`<option value="${image.id}" data-preview="${root}/content/launch-clips/images/${image.id}"${image.id===choice?' selected':''}>${e(image.title)} · ${e(image.label)}</option>`).join('')}
             </select>
           </label>

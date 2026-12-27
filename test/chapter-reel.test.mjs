@@ -308,6 +308,114 @@ function approved({store,p,pin}){
   return lab.review(p,draft.id,review());
 }
 
+const cameraRequest=take=>({take:take.id,review:take.reviews[0].id,shot:'1',from:'26'});
+const cameraReport=job=>({...receipt(job),stamp:filmStamp(job.plan),frames:job.range.total,
+  start:job.range.start,end:job.range.end,branch:job.plan.branch});
+test('the game camera needs the exact passage, active approval, staged picture and a range that fits',async t=>{
+  const ctx=await host(t,{lengths:[12,72,36]});
+  const {p,q,pin,printer,send,reel,store,dir,root,reels,id}=ctx;
+  const lab=store.storyLab,post=reel+'/camera';
+  printer.ready=true;
+  const good=approved(ctx),fields=cameraRequest(good);
+  const other=approved({...ctx,pin:{...pin,start:pin.start+2}});
+  const draft=lab.save(p,{id:uuid(),parent:null,scene:sceneExample,fact:null,passage:pin});
+  const text=lab.save(p,{id:uuid(),parent:null,scene:{...sceneExample,style:'cards'},fact:null,passage:pin});
+  const flat=lab.review(p,text.id,review());
+  const page=await (await send(reel)).text();
+  assert.ok(page.includes(good.id)&&page.includes(draft.id)&&!page.includes(other.id)&&!page.includes(flat.id));
+  assert.doesNotMatch(page,/Private chapter|Private cut|Private scene|Nell|wind floods/iu);
+  let calls=0;
+  printer.print=async job=>{
+    calls++;
+    assert.equal(job.source,'camera');
+    assert.deepEqual(job.range,{start:26,end:38,offset:0,total:12});
+    assert.equal(job.plan.clean,true);
+    assert.equal(job.plan.branch,'right');
+    for(const shot of job.plan.shots)assert.deepEqual(Object.keys(shot).sort(),['end','stage','start']);
+    assert.doesNotMatch(JSON.stringify(job.plan),/Nell|doorway|lighthouse|signal through|private|map room|approval/iu);
+    const path=join(dir,'shot.mp4');
+    await writeFile(path,Buffer.alloc(2000));
+    return job.save({path,filename:'camera.mp4'},cameraReport(job));
+  };
+  assert.equal((await send(post)).status,405);
+  assert.equal((await send(post,fields,false)).status,401);
+  assert.equal((await send(post,fields,true,'https://elsewhere.invalid')).status,403);
+  assert.equal((await send(post.replace(p,q),fields)).status,404);
+  for(const bad of [{shot:'0'},{shot:'4'},{shot:'2'},{shot:'03'},{from:'26.5'},{from:'-1'},{from:'026'},
+    {from:'61'},{branch:'left'},{set:'local'},{frames:'7'},{take:'filename'},{review:''}])
+    assert.equal((await send(post,{...fields,...bad})).status,400,JSON.stringify(bad));
+  for(const bad of [cameraRequest(other),cameraRequest(flat),{...fields,take:draft.id},{...fields,review:other.reviews[0].id}])
+    assert.equal((await send(post,bad)).status,409);
+  assert.equal(calls,0);
+  const first=await send(post,fields);
+  assert.equal(first.status,200,(await first.clone().text()).slice(-300));
+  const row=await first.json();
+  assert.equal(row.reused,false);
+  assert.deepEqual([row.frames,row.kind,row.audio,row.camera],[12,'video',false,true]);
+  assert.equal(row.label,'Take 1 · F26–37 · Silent');
+  assert.deepEqual(await (await send(post,fields)).json(),{...row,reused:true});
+  assert.equal(calls,1);
+  assert.equal(lab.open(p,good.id).print,null);
+  assert.deepEqual(reels.history(p,id),[]);
+  assert.equal(store.library.videoSources(q).length,0);
+  assert.equal(store.library.videoSources(p).length,1);
+  const clip={clip:row.id,from:0,sound:false};
+  for(const changed of [{from:1},{sound:true}])
+    assert.throws(()=>reels.plan(p,id,[{...clip,...changed},'card','card']),status(400));
+  const next=lab.review(p,good.id,review(fields.review));
+  assert.equal((await send(post,fields)).status,409);
+  const repeated=await (await send(post,cameraRequest(next))).json();
+  assert.notEqual(repeated.id,row.id);
+  assert.equal(repeated.reused,false);
+  assert.equal(calls,2);
+  await writeFile(join(root,repeated.id),Buffer.alloc(2000,1));
+  assert.equal((await send(post,cameraRequest(next))).status,409);
+  assert.equal(calls,2);
+});
+
+test('a camera receipt cannot jump ranges, save a draft or survive a changed approval mid-render',async t=>{
+  const ctx=await host(t,{lengths:[12,6,12]});
+  const {store,p,id,printer,send,reel,dir,root,withdraw}=ctx;
+  const fields=cameraRequest(approved(ctx)),job=store.reelCamera.plan(p,id,fields);
+  const shot={...video(),filename:'camera.mp4'};
+  for(const bad of [{frames:11},{start:25},{end:40},{stamp:'wrong'},{bytes:1},{status:'pending'},{fps:25},
+    {runtime:['Chromium 140']},{branch:'left'},{extra:'private'},{closed:false}]){
+    assert.throws(()=>store.reelCamera.save(p,id,fields,shot,{...cameraReport(job),...bad}),status(409));
+  }
+  printer.ready=true;
+  let calls=0;
+  printer.print=async job=>{
+    const path=join(dir,'stale.mp4');
+    await writeFile(path,Buffer.alloc(2000));
+    if(!calls++)store.storyLab.review(p,fields.take,{...review(fields.review),decision:'revise'});
+    else withdraw();
+    return job.save({path,filename:'camera.mp4'},cameraReport(job));
+  };
+  assert.equal((await send(reel+'/camera',fields)).status,409);
+  assert.equal((await send(reel+'/camera',cameraRequest(approved(ctx)))).status,409);
+  assert.equal(calls,2);
+  assert.equal(store.library.videoSources(p).length,0);
+  assert.deepEqual(await readdir(root),[]);
+});
+
+test('a populated schema 163 upgrades without attaching any existing footage to a game',async t=>{
+  const ctx=await space(t),{store,p,id,source,close,reels}=ctx;
+  const take=approved(ctx),fields=cameraRequest(take),job=reels.plan(p,id,picks);
+  const film=reels.save(p,id,job,video(),receipt(job));
+  close();
+  const path=join(source,'studio.sqlite');
+  const prior=new DatabaseSync(path);
+  try{prior.exec('DROP TABLE chapter_camera; PRAGMA user_version=163;')}finally{prior.close()}
+  const next=openStudio(path);
+  try{
+    assert.deepEqual(next.chapterReels.history(p,id),[film]);
+    assert.equal(next.reelCamera.clips(p).size,0);
+    const shot=next.reelCamera.plan(p,id,{...fields,from:'0'});
+    assert.equal(shot.range.total,48);
+    assert.equal(next.reelCamera.find(p,shot),undefined);
+  }finally{next.close()}
+});
+
 test('a playable cut binds a zero-based placement, a pinned movie and the current approved game from one exact passage',t=>{
   const ctx=setup(t),{store,p,q,pin,reels,id,withdraw}=ctx;
   const take=approved(ctx),movies=store.storyMovies;
@@ -973,6 +1081,112 @@ test('camera intake needs the current private board and keeps a single project p
   assert.equal((await submit()).status,409);
   assert.deepEqual(await readdir(scratchRoot),[]);
   assert.deepEqual(await readdir(root),[data.id]);
+});
+
+test('filming a game on a phone replaces only one draft shot and survives replay and restart',
+  {skip:!live,timeout:110000},async t=>{
+  const ctx=await host(t,{lengths:[12,6,12]});
+  const {store,p,id,origin,reel,key,dir,root,reels,scratchRoot,printer,source,close}=ctx;
+  const take=approved(ctx);
+  const path=join(dir,'clip.mp4');
+  await run('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i','color=c=blue:size=160x90:rate=24:d=2',
+    '-f','lavfi','-i','anullsrc=r=48000:cl=mono:d=2','-c:v','libx264','-threads','1','-c:a','aac','-n',path],
+    {windowsHide:true,timeout:20000});
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:812},isMobile:true,hasTouch:true});
+  ui.setDefaultTimeout(12000);
+  const failures=[],requests=[];
+  ui.on('pageerror',err=>failures.push(err.message));
+  ui.on('request',r=>{
+    if(!r.url().startsWith(origin+'/'))failures.push('Outside Studio');
+    if(r.url().endsWith('/camera'))requests.push(r.postData());
+  });
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(origin+reel);
+  const el=s=>ui.locator(s),camera=el('[data-reel-camera]'),open=el('[data-camera-drawer] summary');
+  const first=el('[name=still1]'),second=el('[name=still2]'),third=el('[name=still3]');
+  await ui.getByText('Add from this device',{exact:true}).tap();
+  await el('[data-reel-import] input[type=file]').setInputFiles(path);
+  await el('[data-reel-import] button[type=submit]').tap();
+  await ui.waitForFunction(()=>document.querySelector('[name=still1]').value.startsWith('clip:'));
+  const clip=await first.inputValue();
+  await el('[name=from1]').fill('4');
+  await el('[name=sound1]').check();
+  await third.selectOption(clip);
+  await el('[name=from3]').fill('21');
+  await open.tap();
+  await camera.locator('[name=shot]').selectOption('2');
+  await camera.getByText('Choice',{exact:true}).tap();
+  assert.match(await el('#camera-span').textContent(),/^F26–31 of 72 · 6 frames · Film route B/);
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  const from=camera.locator('[name=from]'),film=camera.locator('[type=submit]');
+  await from.fill('67');
+  assert.ok(await film.isDisabled());
+  await from.fill('26');
+  const original=printer.print;
+  let resume;
+  const pending=new Promise(resolve=>{resume=resolve});
+  printer.print=async job=>{await pending;job.check();throw Error('Unexpected render after stop')};
+  let entered;
+  const closed=new Promise(resolve=>{
+    const observe=(request,response)=>{
+      if(!request.url.endsWith('/camera'))return;
+      ctx.server.off('request',observe);
+      response.once('close',resolve);
+      entered();
+    };
+    ctx.server.on('request',observe);
+  });
+  const receiving=new Promise(resolve=>{entered=resolve});
+  await film.tap();
+  await receiving;
+  await camera.locator('[data-stop-camera]').tap();
+  await ui.waitForFunction(()=>document.querySelector('[data-reel-camera] [role=status]').textContent.includes('Stopped'));
+  await closed;
+  resume();
+  printer.print=original;
+  assert.equal(await second.inputValue(),'card');
+  assert.equal(store.library.videoSources(p).length,1);
+  await film.tap();
+  await ui.waitForFunction(()=>document.querySelector('[name=still2]').value.startsWith('clip:'),undefined,{timeout:55000});
+  const version=(await second.inputValue()).slice(5);
+  assert.equal(await el('[name=from2]').inputValue(),'0');
+  assert.equal(await el('[name=sound2]').isVisible(),false);
+  assert.ok(await el('[name=sound2]').isDisabled());
+  assert.deepEqual(await Promise.all([first.inputValue(),third.inputValue(),el('[name=from1]').inputValue(),
+    el('[name=from3]').inputValue(),el('[name=sound1]').isChecked()]),[clip,clip,'4','21',true]);
+  const rgb=await probe(join(root,version),{frames:6,format:'landscape'});
+  assert.ok(new Set(rgb).size>45);
+  assert.notDeepEqual(rgb.subarray(0,32*18*3),rgb.subarray(-32*18*3));
+  await open.tap();
+  await film.tap();
+  await el('[data-picture]').nth(1).getByText('Reused in Library.',{exact:false}).waitFor();
+  assert.equal(store.library.videoSources(p).length,2);
+  assert.deepEqual(reels.history(p,id),[]);
+  assert.ok(requests.length>=2&&requests.every(s=>new URLSearchParams(s).get('review')===take.reviews[0].id));
+  await el('[data-print-film] button[type=submit]').tap();
+  await el('[data-film-output] video').waitFor({timeout:35000});
+  const [filmRow]=reels.history(p,id);
+  assert.deepEqual(filmRow.choices.map(c=>[c.clip,c.from,c.sound]),
+    [[clip.slice(5),4,true],[version,0,false],[clip.slice(5),21,false]]);
+  assert.ok(await el('[name=sound2]').isDisabled());
+  assert.equal(await el('[name=sound2]').isVisible(),false);
+  assert.deepEqual(failures,[]);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+  await ui.close();
+  close();
+  const archive=join(dir,'snapshot'),target=join(dir,'relocated');
+  await backupStudio(source,archive);
+  await restoreStudioBackup(archive,target);
+  const reopened=openStudio(join(target,'studio.sqlite'));
+  try{
+    const job=reopened.reelCamera.plan(p,id,{...cameraRequest(take),shot:'2'});
+    assert.equal(reopened.reelCamera.find(p,job).versionId,version);
+    assert.deepEqual(await readFile(join(target,'library',version)),await readFile(join(root,version)));
+    assert.equal(reopened.chapterReels.get(p,id,filmRow.versionId).choices[1].clip,version);
+  }finally{reopened.close()}
 });
 
 test('a phone adds a clip and a still to the chosen shots without losing a trim or exposing the local filename',

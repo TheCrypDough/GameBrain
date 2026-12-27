@@ -33,6 +33,7 @@ import { directorTiming } from './director/store.mjs';
 import { createManuscript,manuscriptSchema } from './manuscript/store.mjs';
 import { createChapterFilms,chapterFilmSchema } from './manuscript/film-store.mjs';
 import { createChapterReels,reelSchema } from './manuscript/reel-store.mjs';
+import { createReelCamera,reelCameraSchema } from './manuscript/reel-camera.mjs';
 import { scoutFilms,scoutFilmSchema } from './scout/films.mjs';
 import { splatFilms,splatFilmSchema } from './splats/films.mjs';
 import { reconstructionSchema } from './reconstruction/store.mjs';
@@ -327,7 +328,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 163;
+export const studioSchemaVersion = 164;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -529,6 +530,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 160) db.exec(locationSchema);
       if (version <= 161) db.exec(chapterFilmSchema);
       if (version <= 162) db.exec(reelSchema);
+      if (version <= 163) db.exec(reelCameraSchema);
     });
   } catch (error) {
     db.close();
@@ -1185,6 +1187,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     manuscript,
     chapterFilms,
     chapterReels,
+    reelCamera:createReelCamera(db,write,chapterFilms,storyLab,library),
     motion,
     storyEdits: createStoryEdits({db,write,missions,storyboards,webBuild,insertRevision}),
     projectDecisions,

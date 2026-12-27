@@ -505,6 +505,15 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveChapterCamera(projectId,{title,version,range,plan},file){
+      if(!db.isTransaction)throw new Error('Keep the shot with its camera receipt.');
+      const label='Take '+version+' · F'+range.start+'–'+(range.end-1)+' · Silent';
+      const pin=saveVersion(null,{title,label,tool:'GameBrain · Game camera',
+        credit:'Story lab · Film route '+(plan.branch==='left'?'A':'B'),
+        rights:'Private scene. Check the set and picture rights before sharing.'},file);
+      pinVersion(projectId,pin.versionId);
+      return {...pin,title,label};
+    },
     saveChapterMedia(projectId,name,file,{frames,audio}){
       return write(()=>{
         project(projectId);

@@ -149,7 +149,9 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
       if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
       const market=source==='street',scout=source==='scout',splat=source==='splat',blocks=source==='blocks';
-      const walk=source==='walk';
+      const walk=source==='walk',camera=source==='camera';
+      if(camera?(!plan.clean||!range||(!plan.set&&plan.style!=='door')):plan.clean)
+        throw new StudioError('Choose a staged camera range.');
       if(walk)walkStamp(plan);
       if(blocks){
         const safe=blockFilm(plan);
@@ -158,7 +160,7 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       }
       if(splat)attest(plan);
       if(scout&&!acceptPlan(plan))throw new StudioError('Reopen the saved scout to render this route.');
-      if(!walk&&!blocks&&!market&&!scout&&!splat&&source!=='story')throw new StudioError('Choose an installed film renderer.');
+      if(!walk&&!blocks&&!market&&!scout&&!splat&&!camera&&source!=='story')throw new StudioError('Choose an installed film renderer.');
       if(market){
         const safe=streetFilm({config:{...plan.config,name:'Street'}});
         if(streetStamp(safe)!==streetStamp(plan))throw new StudioError('Check the street camera plan.');
@@ -169,16 +171,17 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
         splat?{scripts:splatFiles,score:()=>soundtrack(plan),stamp:streetStamp,name:'splat-film.mp4'}:
         scout?{scripts:scoutFiles,score:()=>scoutScore(plan),stamp:streetStamp,name:'scout-film.mp4'}:
         market?{scripts:streetFiles,score:streetScore,stamp:streetStamp,name:'street-film.mp4'}:
+        camera?{scripts:files,score:()=>new Int16Array(plan.frames*48000/plan.fps),stamp:filmStamp,name:'camera.mp4'}:
         {scripts:files,score:()=>filmScore(plan),stamp:filmStamp,name:'story-film.mp4'};
       const {fps,branch}=plan;
       if(!Number.isInteger(plan.frames)||plan.frames<1||plan.frames>2160||fps!==24)throw new StudioError('Check the film timing.');
       const {start:first,end,offset,total}=range??{start:0,end:plan.frames,offset:0,total:plan.frames};
       const frames=end-first;
-      if(range&&(source!=='story'||![first,end,offset,total].every(Number.isSafeInteger)||
+      if(range&&(!camera&&source!=='story'||![first,end,offset,total].every(Number.isSafeInteger)||
         first<0||end>plan.frames||frames<1||offset<0||total>4320||total<offset+frames))
         throw new StudioError('Check the movie frame range.');
       current={key,done:offset,total};
-      const start=performance.now(),budget=60000+frames*(walk||blocks||market||scout||splat||plan.set?850:180);
+      const start=performance.now(),budget=60000+frames*(walk||blocks||market||scout||splat||camera||plan.set?850:180);
       let work,output,runtime;
       try{
         check();

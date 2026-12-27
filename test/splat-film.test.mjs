@@ -194,8 +194,22 @@ test('phone-width sound check plays to the last frame, invalidates edits, render
     await by('create').tap();
     await page.waitForFunction(()=>document.querySelector('[data-mix] [name=room]')?.disabled===true);
     await by('film-output').waitFor({timeout:108000});
+    // The pause point is inside F24. Confirm the picture presented by
+    // Chromium as well as the player's position on the 24 fps clock.
+    await page.evaluate(()=>{
+      const video=document.querySelector('[data-film-output] video');
+      const presented=(_,frame)=>{
+        video.dataset.presented=String(Math.round(frame.mediaTime*24));
+        if(video.dataset.presented!=='24')video.requestVideoFrameCallback(presented);
+      };
+      video.requestVideoFrameCallback(presented);
+    });
     await by('film-frame="24"').tap();
-    await page.waitForFunction(()=>document.querySelector('[data-film-output] video').currentTime===1);
+    await page.waitForFunction(()=>{
+      const v=document.querySelector('[data-film-output] video');
+      return v.paused&&!v.seeking&&Math.floor(v.currentTime*24)===24&&v.dataset.presented==='24';
+    });
+    assert.equal(await by('film-frame="24"').getAttribute('aria-pressed'),'true');
     const movie=store.splatFilms.open(p,take.id);
     assert.equal(movie.report.frames,48);assert.equal(movie.mix.room,'dry');assert.equal(movie.mix.feet,52);
     const file=await page.request.get(origin+await page.getByRole('link',{name:'Download MP4'}).getAttribute('href'));

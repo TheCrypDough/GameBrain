@@ -40,7 +40,11 @@ if(form){
     if(audition?.video===video)stopPreview();
     video.pause();
     video.onloadedmetadata=video.onerror=null;
-    trim.hidden=video.hidden=from.disabled=sound.disabled=!clip;
+    const silent=select.selectedOptions[0]?.hasAttribute('data-camera-clip');
+    trim.hidden=video.hidden=from.disabled=!clip;
+    sound.disabled=!clip||silent;
+    sound.closest('label').hidden=!!silent;
+    if(silent)sound.checked=false;
     start.disabled=play.disabled=true;
     if(changed){
       from.value='0';
