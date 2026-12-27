@@ -900,6 +900,7 @@ function tourIntro({media, blender, chime}) {
       <div class="tour-book-actions">
         <button class="action">Read, watch and play</button>
         <button class="quiet" formaction="/studio/tour/opening">Direct the opening</button>
+        <button class="quiet" formaction="/studio/tour/crossing">Rehearse a playable cut</button>
       </div>
     </form>
 
@@ -931,7 +932,7 @@ function tourIntro({media, blender, chime}) {
         <button class="quiet">Test two characters</button>
       </form>
     </div>
-    <p class="tour-info">Private tour · Both parts of A Borrowed Hour open one example project with three chapters.
+    <p class="tour-info">Private tour · All three paths through A Borrowed Hour share one book and one project.
       The night signal and its launch clip also share a project. Automatic missions are off. Try Guide at any step.</p>
   </section>`;
 }

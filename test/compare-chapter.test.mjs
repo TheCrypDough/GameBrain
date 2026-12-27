@@ -66,7 +66,15 @@ test('screenings pair the exact occurrence in this approval and never imply ther
   assert.match(pair,/Take before changes/);
   assert.match(pair,/data-stage-picture/);
   assert.doesNotMatch(pair,/Private casting note|A separate|Secret introduction|Private interval|Excluded ending/);
-  assert.match(await (await send(compare+'take='+game1.id)).text(),/Earlier take/);
+  const earlier=await (await send(compare+'take='+game1.id)).text();
+  assert.match(earlier,/Earlier take/);
+  assert.ok(earlier.includes('/story-lab/'+game2.id+'">Open the latest take'));
+  assert.ok(!earlier.includes('/story-lab/'+game1.id+'#review'));
+  const screening=await (await send(compare+'take='+game1.id+'&watch=scene')).text();
+  assert.doesNotMatch(screening,/data-board-screen/);
+  assert.ok(screening.includes('take='+game2.id+'&amp;watch=scene'));
+  assert.ok(screening.includes('board='+one+'&amp;take='+game1.id));
+  assert.doesNotMatch(screening,/A separate|Secret introduction|Excluded ending/);
   for(const path of [film+'&take='+game1.id,compare+'take='+game2.id,compare+'board='+two+'&take='+cut.id]){
     assert.equal((await send(path)).status,200);
     assert.equal((await send(path.replace(p,q))).status,404);
@@ -100,6 +108,8 @@ test('review preserves earlier decisions, blocks invalid scenes and keeps the or
   const changed=game(fresh,{title:'New approval',clue:''});
   const prior=await (await send(key)).text();
   assert.match(prior,/Earlier approval/);
+  assert.ok(prior.includes('Review the changed source'));
+  assert.doesNotMatch(prior,/Review the latest take before making/);
   assert.match(prior,/Board v2/);
   assert.match(prior,/48,72,36/);
   assert.doesNotMatch(prior,/format=film|format=play|New approval/);
