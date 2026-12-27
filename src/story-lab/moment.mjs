@@ -6,18 +6,7 @@ import {sharedRule} from '../production/opening.mjs';
 import {crewOffer} from '../manuscript/crew-route.mjs';
 import {referenceFilm} from './cut-route.mjs';
 import {choiceOrigin,nextBrief} from './continuation.mjs';
-
-// Only a first discussion carries three named contributions and a sentence
-// from the creator. Keep the risk, rationale and other option in the rail.
-function rehearsalBrief(idea,{storyAnchor:line},{storyDraft,goal}){
-  if(!line||typeof line!=='string'||!idea.body.includes(line)||!storyDraft)return;
-  const {book,film,game}=storyDraft;
-  if(![book,film,game].every(part=>typeof part==='string'&&part.trim()===part&&part.length>0))return;
-  const proposal=`Book · ${book}\nFilm · ${film}\nGame · ${game}`;
-  if(proposal!==goal)return;
-  const brief=`From my pitch · ${line}\n\nCrew proposal\n${proposal}`;
-  if(brief.length<=1100&&brief.isWellFormed()&&!/[\x00-\x08\x0b-\x1f\x7f]/u.test(brief))return brief;
-}
+import {rehearsalBrief} from '../production/openings.mjs';
 
 // A private reading rail. Keep the source material outside all forms, in
 // particular when the same project has a separate interactive film plan.

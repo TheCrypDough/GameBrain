@@ -10,6 +10,29 @@ import { studioWorkReview } from '../src/creative-review.mjs';
 import { suggestOutputs,guideFor,formats,firstOutput } from '../src/production/plan.mjs';
 import { findSpecialist } from '../src/specialist-roster.mjs';
 import { sharedPitch,threeForms } from '../src/production/story-meeting.mjs';
+import { openingTrial } from '../src/production/openings.mjs';
+import { e } from '../src/studio-pages.mjs';
+
+test('both openings belong to this completed, current, three-format discussion only',()=>{
+  const storyAnchor='If I open the gate, the tide comes in.';
+  const idea={intro_mission:'first',body:'Which gate? '+storyAnchor,another:'secret'};
+  const mission={id:'first',complete:true};
+  const options=['I felt the latch.','I heard the tide.'].map(book=>({
+    storyDraft:{book,film:'Gate.',game:'Look.',extra:'secret'},
+    goal:`Book · ${book}\nFilm · Gate.\nGame · Look.`,
+    tradeoff:'A hidden price.',tasks:[{instructions:'Which gate?'}]
+  }));
+  const plan={storyAnchor,options,recommendation:2,rationale:'"><img src=x> & “two”'};
+  const output=openingTrial(idea,mission,plan,e);
+  assert.match(output,/Try both openings/);
+  assert.match(output,/&quot;&gt;&lt;img src=x&gt; &amp;/);
+  assert.doesNotMatch(output,/secret|<img/);
+  for(const change of [{complete:false},{id:'later'},{stale:true}])
+    assert.equal(openingTrial(idea,{...mission,...change},plan,e),'');
+  for(const change of [{storyAnchor:'A different story.'},{options:options.slice(1)},
+    {options:[options[0],{...options[1],goal:'A different take.'}]}])
+    assert.equal(openingTrial(idea,mission,{...plan,...change},e),'');
+});
 
 const concept='A hyperrealistic ocean MMORPG for Steam on Windows in Unreal Engine 5.9. An AR companion on iOS and Android. A feature film and 6-second ads.';
 const game={title:'Harbor',media:'game',creator:'Studio',description:concept};

@@ -2,6 +2,7 @@ import { creativeGuides } from './creative-guide.mjs';
 import {pitchGuest,guestTask} from './idea-specialist.mjs';
 import {guestForm} from './idea-specialist-page.mjs';
 import { firstDiscussion,ideaProduction,kickoffTitle,sharedPanel } from './production/opening.mjs';
+import { openingTrial } from './production/openings.mjs';
 import { readingLink } from './production/discussion.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
 import { studioLead } from './lead-review.mjs';
@@ -151,11 +152,12 @@ function controls(base, idea, mission, action) {
   </form>`;
 }
 
-function proposalOptions(base, mission, task, proposal, production) {
+function proposalOptions(base, mission, task, proposal, production, idea) {
   const saved = JSON.parse(task.proposal_missions || '{}');
   return `<p class="type">${e(task.specialist)} · Recommendation</p>${confirmedService(task,e)}
     <h3>${e(proposal.options[proposal.recommendation - 1].title)}</h3>
     <p>${e(proposal.rationale)}</p>
+    ${openingTrial(idea, mission, proposal, e)}
     ${proposal.storyAnchor ? `<aside class="idea-note" data-story-anchor><strong>Check against your pitch</strong>
       <p class="prose">${e(proposal.storyAnchor)}</p><small>The Project Lead picked these words. Check the cost in each suggestion before using it.</small>
       <small>Book by the Creative Director · Film by the Cinematics &amp; Editorial Lead · Game by the Game Systems Lead</small></aside>` : ''}
@@ -209,7 +211,7 @@ export function meetingReport(idea, mission, dispatch, refresh, options) {
     : crew(idea).find(([name]) => name === pending.specialist));
   const handoff = latest && !proposal ? `<p class="idea-handoff"><strong>${e(latest.specialist)}</strong>
     ${e(excerpt.slice(0, 160).join('').trimEnd())}${excerpt.length > 160 ? '…' : ''}</p>` : '';
-  const html = `${proposal ? proposalOptions(base, mission, last, proposal, idea?.plan_mission === mission.id && idea.direction)
+  const html = `${proposal ? proposalOptions(base, mission, last, proposal, idea?.plan_mission === mission.id && idea.direction, idea)
     : `${handoff}<p role="status">${e(status)}${work ? `<small>${e(work[1])}</small>` : ''}</p>`}
     <details data-history><summary>Discussion · ${replies.length} of ${mission.tasks.length - 1} replies</summary>
       <p class="prose"><strong>You</strong> · ${e(mission.goal)}</p>
