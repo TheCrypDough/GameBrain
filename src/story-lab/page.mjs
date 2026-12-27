@@ -1,4 +1,5 @@
 import {filmPlan} from './film.mjs';
+import {cutReviewPath} from './cut-review.mjs';
 import {cutPage} from './cut-page.mjs';
 import {morningPage,pathsPage} from './paths-page.mjs';
 import {routeFilmLinks,routeFilmPage} from './route-film-page.mjs';
@@ -255,6 +256,21 @@ function continuePath({priorChoice:source,base,take},e){
   </section>`;
 }
 
+function linkedOpening({filmRef:ref,take,project},e,available){
+  if(!ref)return '';
+  if(ref.missing)return '<p class="sl-help" data-missing-film>This film is no longer available here. The scene is saved. Check the Library pins before pairing it again.</p>';
+  const ready=available&&!take.checks.blocks.length;
+  const review=ready&&cutReviewPath(take.id,{...ref.cut,review:take.reviews[0].id});
+  return `<div data-review-film>
+    <p><bdi>${e(ref.title)}</bdi> · Shot ${ref.shot} · F${ref.cut.frame} · +${ref.offset}</p>
+    ${ready?'':'<p>Approval covers the scene. You can review it with the movie before making a playable cut.</p>'}
+    <div class="sl-actions">
+      ${ready?`<a class="action" data-open-cut href="/studio/projects/${project.id}${e(review)}">Review playable cut</a>`:''}
+      <a href="${ref.home}">Original movie</a>
+    </div>
+  </div>`;
+}
+
 function authorize(view,e){
   const {take:t,base,project,next}=view;
   const url=base+'/'+t.id,prior=t.reviews[0],latest=t.id===t.latest;
@@ -268,11 +284,12 @@ function authorize(view,e){
     </article>`).join('');
   return `<section class="sl-block" id="review">
     <div class="sl-between"><h2>Author review</h2><span class="sl-tag">${statuses[t.status]}</span></div>
+    ${linkedOpening(view,e,available)}
     ${continuePath(view,e)}
     ${routeFilmLinks(base,t.id,view.routeFilms,e)}
     ${reviewList?`<details><summary>Review history · ${t.reviews.length}</summary>${reviewList}</details>`:''}
     ${current?`<details data-review><summary>${prior?'Record another review':'Review this take'}</summary>
-      <form method="post" action="${url}/review">
+      <form method="post" action="${url}/review${view.filmRef?.mark?'?opening='+view.filmRef.mark:''}">
         <input type="hidden" name="id" value="${next}"><input type="hidden" name="prior" value="${prior?.id||''}">
         ${Object.entries(rubric).map(([key,[title,q]])=>`<label><span><b>${title}</b> · ${q}</span>
           <select name="${key}">${options(decisions,'question',e)}</select></label>`).join('')}
@@ -423,6 +440,7 @@ export function storyLabContent(view,e){
     </div>
     ${take?.passage?.changed?`<p class="sl-issue" data-changed>The chapter approval changed. ${take.passage.active?'Choose a passage from the approved version for a new take.':'Approve a chapter in Manuscript before making a new take.'} The old rehearsal is preserved.</p>`:
       take?.status==='source-changed'?'<p class="sl-issue" data-changed>The source fact changed. Check the author’s current direction before taking this further. The old rehearsal is preserved.</p>':''}
+    ${view.filmRef?`<p class="sl-intro">${view.filmRef.missing?'Check the original film when you pair this scene.':`<bdi>${e(view.filmRef.title)}</bdi> · F${view.filmRef.cut.frame}`} <a href="#review">Go to author review</a></p>`:''}
     ${!rehearsal?`<p class="sl-intro">${blank?'Start with one moment. Choose a motive, a clue and two consequences.':'An original example. Watch the film, then play. Skip the opening and see which clue survives.'}</p>`:''}
     <div class="sl-layout">
       <div>${edit&&take?comparison(take):''}

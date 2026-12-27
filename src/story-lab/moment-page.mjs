@@ -8,15 +8,29 @@ const sample={title:'Use the opening line',line:'What do you do?',actor:'The pla
   leftReply:'Repeat action A',rightReply:'Repeat action B',reminder:'Repeat the opening',
   leftValue:'Repeat action A',rightValue:'Repeat action B'};
 
-function cue(k,label=prompts[k]){
+const pictureHints={opening:'A detail that matters in the held picture',clue:'What should a player know even after Skip?',
+  left:'One possible move',right:'A different way forward',leftLater:'What do they gain or lose?',rightLater:'How does the world change?'};
+function cue(k,label=prompts[k],example=firstLines[k]??sample[k]){
   const max=sceneFields[k][1],required=Object.hasOwn(firstLines,k);
-  const attrs=`name="${k}" maxlength="${max}" placeholder="${firstLines[k]??sample[k]}"${required?' required':''}`;
+  const attrs=`name="${k}" maxlength="${max}" placeholder="${example}"${required?' required':''}`;
   return `<label><span>${label}</span>${max>100?`<textarea ${attrs} rows="2"></textarea>`:`<input ${attrs}>`}</label>`;
 }
-function references(sources,e,crew,prior){
+function frameReference({mark,title,cut,frames,shot,offset,media,sound},e){
+  return `<figure class="fm-hold" data-film-mark="${mark}" data-frames="${frames}" data-frame="${cut.frame}">
+    <figcaption><bdi>${e(title)}</bdi><span>Shot ${shot} · F${cut.frame} · +${offset}</span></figcaption>
+    <video playsinline muted preload="auto" disablepictureinpicture aria-label="Film held at frame ${cut.frame}" src="${media}"></video>
+    <div class="fm-actions">
+      <button type="button" disabled data-see-mark>Replay to F${cut.frame}</button>
+      ${sound?'<button type="button" disabled data-mark-sound aria-pressed="false">Sound off</button>':''}
+    </div>
+    <p role="status"></p>
+  </figure>`;
+}
+
+function references(sources,e,crew,prior,filmRef){
   if(!sources?.length)return '';
   return `<details class="fm-source" data-reading${prior?' open':''}>
-    <summary>${prior?'What already happened':'Read alongside your scene'} <small>Private · ${sources.length} ${sources.length===1?'source':'sources'}</small></summary>
+    <summary>${prior?'What already happened':filmRef?'Use a shot direction':'Read alongside your scene'} <small>Private · ${sources.length} ${sources.length===1?'source':'sources'}</small></summary>
     <label${prior?' hidden':''}>Reference<select data-sources="${e(JSON.stringify(sources))}">${sources.map((s,i)=>`<option value="${i}">${e(s.title)}</option>`).join('')}</select></label>
     ${crew&&sources.some(s=>s.starter)?`<div class="fm-starter" data-starter hidden>
       ${prior?`<label class="fm-film"><input type="checkbox" data-include-character autocomplete="off">
@@ -32,9 +46,10 @@ function references(sources,e,crew,prior){
     <p role="status"></p></details>`;
 }
 
-function fileBar(offline,base){
+function fileBar(offline,base,filmRef){
   return `<section class="fm-files" aria-label="Draft files">
     <div class="fm-file-row">
+      ${filmRef?'<label class="fm-picker">Open draft<input type="file" accept=".json,application/json" data-import disabled></label><button type="button" data-example-lines>Try an example</button>':''}
       <button type="button" data-export disabled>Save draft file</button>
       ${offline?'':`<form action="${base}/desk" target="_blank" rel="noopener" method="post">
         <button type="submit" name="kind" value="blank">Get blank offline desk</button></form>`}
@@ -65,7 +80,8 @@ function openingExport(enabled){
 }
 
 export function momentContent(view,e,stage,crew=''){
-  const {base,home,next,project,sources,set,prior,offline=false}=view;
+  const {base,home,next,project,sources,set,prior,filmRef,offline=false}=view;
+  const line=k=>cue(k,prompts[k],filmRef?pictureHints[k]:undefined);
   if(prior&&!prior.current)return `<div class="sl fm">
     <nav><a href="${base}">Saved scenes</a><a href="${view.root}/missions/${view.crewId}">Earlier discussion</a></nav>
     <header><div><span class="sl-tag">Story lab · Earlier rehearsal</span><h1>An earlier approval changed</h1>
@@ -74,18 +90,20 @@ export function momentContent(view,e,stage,crew=''){
       <div class="fm-file-row"><a class="action" href="${home}">Check the earlier choice</a>
         <a href="${base}/moment">Write a separate scene</a></div></div></header></div>`;
   return `<div class="sl fm" data-desk${offline?' data-portable':''} data-set="${e(JSON.stringify(set))}">
-    ${offline?'<div class="fm-brand"><b aria-hidden="true">G</b>GameBrain <span>Offline</span></div>':`<nav><a href="${home||base}">← ${prior?'Earlier choice':home?'Idea room':'Story lab'}</a>
+    ${offline?'<div class="fm-brand"><b aria-hidden="true">G</b>GameBrain <span>Offline</span></div>':`<nav><a href="${home||base}">← ${prior?'Earlier choice':filmRef?'Original movie':home?'Idea room':'Story lab'}</a>
       <a href="${base}">Saved scenes</a><a href="/studio/projects/${project.id}/manuscript">Manuscript</a></nav>`}
-    <header><div><span class="sl-tag">Story lab · Private rehearsal</span><h1>${prior?'Write the next scene':'Rehearse your idea'}</h1>
+    <header><div><span class="sl-tag">Story lab · Private rehearsal</span><h1>${prior?'Write the next scene':filmRef?'What can the player change?':'Rehearse your idea'}</h1>
       ${prior?`<p data-previous-choice>After “${e(prior.action)}” · ${e(prior.result)}</p>
         <p>Show what changed. Give the character a new decision. Save this scene for its own review.</p>`:
+        filmRef?`<p>At F${filmRef.cut.frame}, offer two actions with different consequences. Save to review them with the film.</p>`:
         '<p>Choose the film ending. Let the player change it.</p>'}</div>
-      <div class="fm-file-row"><label class="fm-picker">Open draft<input type="file" accept=".json,application/json" data-import disabled></label>
+      ${filmRef?'':`<div class="fm-file-row"><label class="fm-picker">Open draft<input type="file" accept=".json,application/json" data-import disabled></label>
       ${!prior?'<button type="button" data-look-open disabled>Try your opening</button>':''}
-      <button type="button" data-example-lines>Try an example</button></div></header>
+      <button type="button" data-example-lines>Try an example</button></div>`}</header>
     <p role="status" data-file-note></p>
     <div class="fm-work">
-    <aside>${references(sources,e,crew,prior)}
+    <aside>${filmRef?frameReference(filmRef,e):''}
+      ${references(sources,e,crew,prior,filmRef)}
       <div class="fm-monitor" aria-hidden="true">
         <div><span data-title>First cut</span><span>24 FPS</span></div>
         <div class="fm-frame"><strong data-monitor>Your opening goes here.</strong></div>
@@ -101,7 +119,8 @@ export function momentContent(view,e,stage,crew=''){
       ${prior?`<input type="hidden" name="after" value="${e(prior.after)}">`:''}
       ${crew?`<div class="ms fm-crew" id="scene-crew">${crew}</div>`:''}
       <div class="fm-block"><h2>Set the scene</h2>
-        ${cue('opening') }${cue('clue')}
+        ${filmRef?'<p>Describe the picture in your own words. Watch cut and Play choices test the writing. The playable cut will use the movie through the held frame.</p>':''}
+        ${line('opening') }${line('clue')}
         <details class="fm-cut" data-cut>
           <summary>Reveal timing <small data-cut-label>Automatic</small></summary>
           <div>
@@ -115,12 +134,12 @@ export function momentContent(view,e,stage,crew=''){
         <p>Players who skip still get the clue. Under What survives the choice? you can give them a different opening line.</p>
         ${crew&&!prior?`<div class="fm-brief" data-cue-prepare hidden>
           <button type="button" data-cue-brief>Prepare scene brief</button>
-          <button type="button" data-cue-film aria-describedby="short-help">Direct as film ↗</button>
+          <button type="button" data-cue-film${filmRef?' hidden':''} aria-describedby="short-help">Direct as film ↗</button>
           <p data-cue-status role="status">Start a brief for six specialists with just these two lines. Review it before sending.</p>
-          <p id="short-help">Open just the lines and timing in a new Studio tab for a three-shot film. No save or crew request.</p>
+          <p id="short-help"${filmRef?' hidden':''}>Open just the lines and timing in a new Studio tab for a three-shot film. No save or crew request.</p>
         </div>`:''}</div>
       <div class="fm-block"><h2>Give the choice a cost</h2>
-      <div class="fm-pair">${['left','right'].map((k,i)=>`<div>${cue(k)}${cue(k+'Later')}
+      <div class="fm-pair">${['left','right'].map((k,i)=>`<div>${line(k)}${line(k+'Later')}
       <label class="fm-film"><input type="radio" value="${k}" name="film"${i?'':' checked'}> Film follows ${'AB'[i]}</label></div>`).join('')}</div></div>
       <details class="fm-extra"><summary>Title, dialogue and character <small>Optional</small></summary>
         <p>The opening doubles as a working title. Each action appears before its ending. Replace these defaults here.</p>
@@ -147,8 +166,8 @@ export function momentContent(view,e,stage,crew=''){
       ${offline?'':`<div class="fm-save"><button type="submit" class="action">Save as a proposal</button>
         <p>Try as often as you like. Saving adds a private take to Story lab. No model, mission or approval is needed to rehearse.</p></div>`}
     </form></div>
-    ${fileBar(offline,base)}
-    ${!prior?openingStudy(false,offline)+(offline?
+    ${fileBar(offline,base,filmRef)}
+    ${!prior&&!filmRef?openingStudy(false,offline)+(offline?
       `<span hidden data-blank-player="${view.blankPlayer}"></span>`:openingExport(view.filmReady)):''}
     <dialog data-screen aria-labelledby="fm-preview-title">
       <div class="fm-top"><h2 id="fm-preview-title"></h2><button type="button" data-keep-lines hidden>Use these lines</button><button type="button" data-close>Back to writing</button></div>

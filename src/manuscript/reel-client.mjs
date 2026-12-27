@@ -178,6 +178,7 @@ function wireOpening(){
   const summary=box.querySelector('[data-hold]'),status=box.querySelector('[role=status]');
   const select=box.querySelector('select'),actions=box.querySelector('[data-actions]');
   const recheck=box.querySelector('[data-recheck]'),review=box.querySelector('[data-review-choice]');
+  const write=box.querySelector('[data-write-choice]');
   let choices=[];
   function refresh(){
     const frame=input.valueAsNumber,valid=input.validity.valid&&video.paused;
@@ -193,6 +194,9 @@ function wireOpening(){
       'Through F'+frame+' · '+((frame+1)/24).toFixed(2)+' s. Both endings come from the scene. Your film stays intact.';
     actions.hidden=!scene;
     actions.textContent=scene?'A · '+scene.left+'   /   B · '+scene.right:'';
+    write.hidden=!valid;
+    if(valid)write.href=story+'/moment?opening='+[board,print,frame].join('.');
+    else write.removeAttribute('href');
     review.hidden=!scene||!valid;
     if(review.hidden)review.removeAttribute('href');
     else review.href=story+'/'+scene.id+'/cut?'+new URLSearchParams({board,version:print,review:scene.review,frame});

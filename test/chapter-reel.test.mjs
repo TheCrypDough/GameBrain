@@ -1337,6 +1337,140 @@ test('a populated schema 163 upgrades without attaching any existing footage to 
   }finally{next.close()}
 });
 
+test('an opening on the desk is a checked film reference, never a chapter, extra writing or an approval',async t=>{
+  const ctx=await host(t),{store,p,q,id,value,base,reels,send}=ctx;
+  const board=store.chapterFilms.saveShort(p,{...value,id:uuid(),picture3:'The last line stays back.'});
+  const job=reels.plan(p,board,picks);
+  const {versionId:version}=reels.save(p,board,job,video(),receipt(job));
+  const project=base+'/story-lab',mark=board+'.'+version+'.49',suffix='?opening='+mark;
+  const desk=project+'/moment'+suffix;
+  const html=await (await send(desk)).text();
+  assert.match(html,/data-film-mark=/);
+  assert.match(html,/Shot 2 · F49 · \+1/);
+  assert.ok(html.includes(value.picture2)&&html.includes(value.picture1));
+  for(const line of [hidden,'The last line stays back.',value.notes2])assert.ok(!html.includes(line),line);
+  assert.equal(store.storyLab.list(p).length,0);
+  for(const wrong of [desk+'&view=x',desk+'&opening='+mark,desk+'.1',desk.replace('.49','.01'),desk.replace('.49','.-1')])
+    assert.equal((await send(wrong)).status,400);
+  for(const wrong of [desk.replace('.49','.156'),desk.replace(version,uuid()),desk.replace(board,id),desk.replace(p,q)])
+    assert.equal((await send(wrong)).status,409);
+  const chapter=approved(ctx);
+  assert.equal((await send(project+'/'+chapter.id+suffix)).status,409);
+  const draft=store.storyLab.save(p,{id:uuid(),parent:null,scene:sceneExample,fact:null});
+  const url=project+'/'+draft.id;
+  const decision=review(),fields={id:decision.id,prior:'',note:'',decision:'approve',...decision.answers};
+  assert.equal((await send(url+'/review'+suffix+'.0',fields)).status,400);
+  assert.equal((await send(project+'/'+chapter.id+'/review'+suffix,fields)).status,409);
+  assert.equal(store.storyLab.open(p,draft.id).reviews.length,0);
+  assert.match(await (await send(url+suffix)).text(),/data-review-film/);
+  store.library.unpin(p,version);
+  assert.equal((await send(desk)).status,409);
+  const saved=await send(url+'/review'+suffix,fields);
+  assert.equal(saved.status,303);
+  assert.equal(saved.headers.get('location'),url+suffix+'#review');
+  const lost=await (await send(url+suffix)).text();
+  assert.match(lost,/data-missing-film/);
+  assert.doesNotMatch(lost,/data-open-cut/);
+  const independent=store.storyLab.approved(p,draft.id,fields.id);
+  assert.deepEqual(independent.scene,draft.scene);
+  assert.equal(independent.passage,null);
+  assert.doesNotMatch(await (await send(url)).text(),/data-missing-film|data-review-film/);
+});
+
+test('draft both actions beside the held picture, replay it and go straight from approval to the same private cut',
+  {skip:!live,timeout:95000},async t=>{
+  const ctx=await host(t,{lengths:[12,24,12]});
+  const {store,p,value,send,origin,base,key,reels}=ctx;
+  const board=store.chapterFilms.saveShort(p,{...value,id:uuid(),title:'At the light & water'});
+  const reel=base+'/content/storyboards/'+board+'/1/reel';
+  const cue=await pinNoise(ctx);
+  assert.equal((await send(reel+'/render',{...cards,cue2:cue.versionId,at2:2,level2:50})).status,303);
+  const [film]=reels.history(p,board),version=film.versionId;
+  const mark=[board,version,23].join('.');
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const home=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+  const problems=[],saves=[];
+  home.context().on('request',r=>{
+    if(!r.url().startsWith(origin+'/'))problems.push('External request');
+    if(r.method()==='POST')saves.push(r);
+  });
+  home.context().on('page',p=>p.on('pageerror',e=>problems.push(e.message)));
+  home.on('pageerror',e=>problems.push(e.message));
+  home.context().setDefaultTimeout(11000);
+  await home.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key},maxRedirects:0});
+  await home.goto(origin+reel+'#film');
+  const panel=home.locator('[data-handoff]');
+  await panel.locator('summary').tap();
+  await panel.locator('input').fill('23');
+  const [page]=await Promise.all([home.context().waitForEvent('page'),panel.locator('[data-write-choice]').tap()]);
+  const q=s=>page.locator(s);
+  await q('[data-see-mark]:enabled').waitFor();
+  assert.equal(page.url(),origin+base+'/story-lab/moment?opening='+mark);
+  const held=()=>page.waitForFunction(()=>{
+    const v=document.querySelector('[data-film-mark] video');
+    return v.readyState>=2&&v.paused&&!v.seeking&&Math.floor(v.currentTime*24)===23;
+  });
+  await held();
+  assert.equal(await q('[data-film-mark] video').evaluate(v=>v.muted),true);
+  await page.waitForFunction(()=>{
+    const guide=document.querySelector('.gb-coach').getBoundingClientRect();
+    return ['[data-film-mark]','[data-lesson]'].every(selector=>{
+      const r=document.querySelector(selector).getBoundingClientRect();
+      return r.top>=guide.bottom||r.bottom<=guide.top||r.left>=guide.right||r.right<=guide.left;
+    });
+  });
+
+  await q('[data-mark-sound]').tap();
+  await q('[data-see-mark]').tap();
+  await page.waitForFunction(()=>!document.querySelector('[data-film-mark] video').paused);
+  await held();
+  assert.equal(await q('[data-mark-sound]').getAttribute('aria-pressed'),'true');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const draft=name=>q('[data-lines] [name="'+name+'"]');
+  assert.equal(await draft('opening').inputValue(),'');
+  assert.equal(await q('[data-crew-brief]').inputValue(),'');
+  await q('[data-reading] summary').tap();
+  assert.equal(await q('[data-reference]').inputValue(),value.picture2);
+  assert.equal(await q('[data-sources] option').count(),2);
+  await q('[data-reference]').evaluate(field=>field.select());
+  await q('[data-use]').tap();
+  assert.equal(await draft('opening').inputValue(),value.picture2);
+  const lines={clue:'A pin marks your sister’s house.',left:'Shade the map',right:'Open the door',
+    leftLater:'Every house but hers disappears.',rightLater:'The street floods with light.'};
+  for(const [name,line] of Object.entries(lines))await draft(name).fill(line);
+  const id=await draft('id').inputValue();
+  assert.equal(saves.length,0);
+  await q('.fm-save [type=submit]').tap();
+  const url=origin+base+'/story-lab/'+id;
+  await page.waitForURL(url+'?opening='+mark);
+  assert.equal(saves.length,1);
+  assert.equal(saves[0].url(),origin+base+'/story-lab/moment');
+  const body=saves[0].postData();
+  for(const secret of [board,version,cue.versionId,hidden,value.notes2,value.picture1])
+    assert.ok(!decodeURIComponent(body.replaceAll('+',' ')).includes(secret));
+  const take=store.storyLab.open(p,id);
+  assert.equal(take.status,'draft');
+  assert.equal(take.passage,null);
+  assert.equal(take.scene.opening,value.picture2);
+  assert.equal(await q('[data-open-cut]').count(),0);
+  await q('[data-review]>summary').tap();
+  for(const element of await q('[data-review] select').all())await element.selectOption('holds');
+  await q('[data-review] button[value=approve]').tap();
+  await q('[data-open-cut]').waitFor();
+  assert.equal(page.url(),url+'?opening='+mark+'#review');
+  const review=store.storyLab.open(p,id).reviews[0].id;
+  await q('[data-open-cut]').tap();
+  await q('[data-chapter-cut="23"]').waitFor();
+  assert.equal(page.url(),url+'/cut?board='+board+'&version='+version+'&review='+review+'&frame=23');
+  assert.ok((await q('[data-choose-cut=right]').innerText()).includes(lines.right));
+  assert.equal(saves.length,2);
+  assert.equal(store.storyMovies.find(p,id,review,{board,version,frame:23}),undefined);
+  assert.equal(await panel.locator('input').inputValue(),'23');
+  assert.deepEqual(problems,[]);
+});
+
 test('a standalone opening only accepts its project’s current independent approval and original pinned sources',async t=>{
   const ctx=await host(t),{store,p,q,id,value,base,send,reels,withdraw}=ctx;
   const {storyLab:lab,storyMovies:movies}=store;

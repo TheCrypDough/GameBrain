@@ -13,7 +13,7 @@ import {serveShort} from './short.mjs';
 import {serveOpeningFilm} from './first-film-route.mjs';
 import {serveCrew} from '../manuscript/crew-route.mjs';
 import {makeStoryMovie,movieReply} from './movie.mjs';
-import {serveCut} from './cut-route.mjs';
+import {serveCut,openingMark,referenceFilm} from './cut-route.mjs';
 import {servePaths} from './paths-route.mjs';
 import {serveRouteFilm} from './route-film-route.mjs';
 
@@ -43,7 +43,9 @@ export async function serveStoryLab([,p,blank,id,op],tools){
   const project=store.project(p),lab=store.storyLab;
   const root='/studio/projects/'+p,base=root+'/story-lab';
   const notes=id&&(!op||op==='edit')&&query.has('discussion');
-  if(query.size&&!(request.method==='GET'&&query.size===1&&(notes||blank==='new'&&query.has('fact'))))
+  const marked=id&&query.size===1&&query.has('opening')&&
+    (request.method==='GET'&&!op||request.method==='POST'&&op==='review');
+  if(query.size&&!marked&&!(request.method==='GET'&&query.size===1&&(notes||blank==='new'&&query.has('fact'))))
     throw new StudioError('Open a single take.');
   if(blank==='desk'){
     if(request.method!=='POST')throw new StudioError('Download the blank desk from the idea rehearsal.',405);
@@ -107,6 +109,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
     const discussion=take?lab.discussion(p,take,query.get('discussion')):null;
     const movie=take?.reviews[0]&&store.storyMovies.find(p,id,take.reviews[0].id);
     return page(response,render({base,project,canPrint,canPlace,canBlend:!!tools.cutExporter.canBlend,items:lab.list(p),take,edit:!take||op==='edit',blank,discussion,
+      filmRef:marked?referenceFilm(store,p,query.get('opening'),take):null,
       movie,canMakeMovie,canSaveBrowser:!!tools.webBuilds,priorChoice:take?lab.continuedFrom(p,take):null,
       routeFilms:id&&!op?store.routeFilms.list(p,id):[],
       readingChange:take?.parent?store.readingChanges.origin(p,id):null,
@@ -134,8 +137,12 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       const {id:reviewId,prior,note,decision,...answers}=await formData(request,9600,
         ['id','prior','note','decision',...Object.keys(rubric)]);
       check();
+      if(marked){
+        openingMark(query.get('opening'));
+        if(lab.open(p,id).passage)throw new StudioError('Review adaptations from the approved passage.',409);
+      }
       lab.review(p,id,{id:reviewId,prior:prior||null,note,decision,answers});
-      return redirect(response,base+'/'+id+'#review');
+      return redirect(response,base+'/'+id+(marked?'?opening='+query.get('opening'):'')+'#review');
     }
     if(['board','export',...editorExports,'render','playable','place'].includes(op)){
       const {review}=await formData(request,120,['review']);

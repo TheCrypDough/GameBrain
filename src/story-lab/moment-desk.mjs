@@ -271,7 +271,8 @@ export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
       if(result.location!==new URL('./'+fields.id.value,form.action).pathname)throw new Error('Unexpected rehearsal destination.');
       dirty=false;
       saved=true;
-      location.assign(result.location);
+      const mark=find('film-mark')?.dataset.filmMark;
+      location.assign(result.location+(mark?'?opening='+encodeURIComponent(mark):''));
     }catch{feedback.textContent='The save was not confirmed. Your lines are still here. Check saved scenes before trying again.'}
     finally{lock(false)}
   };
