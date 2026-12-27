@@ -1,6 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {options} from '../skill-choices.mjs';
+import {movieWaitSeconds} from './rehearsal.mjs';
 
 // The same movie may hand off to a different take, a later approval or
 // another frame. The private Canvas subject identifies the entire decision.
@@ -67,6 +68,49 @@ export function listeningCheck({first,last,sound}){
     ({test})=>'My pick from Studio’s listening tests · '+checks[test]);
 }
 
+// Film frames stop when the choice appears. Let the designer choose what
+// to compare without inferring intent from the path or an opening frame.
+export function timerCheck({seconds,automatic}){
+  if(seconds!==movieWaitSeconds||!['A','B'].includes(automatic))throw new Error('Check the approved timer settings.');
+  const checks={
+    same:'Let the timer expire, then turn it off and choose '+automatic+' yourself. You can reach the same path both ways. Compare the labels before counting a choice.',
+    pressure:'Ask a viewer to choose with the timer on, then off. Ask which option they meant to pick each time. Record timeouts separately.',
+    read:'With the timer on, ask the viewer to read both options before choosing. Try again without a limit. Did they finish reading before time ran out?'
+  };
+  const labels='After control passes, “Timer ran out · '+automatic+'” marks a '+seconds+'-second timeout. “You chose” marks a button press.';
+  return options({trial:Object.keys(checks)},
+    'Select a test of the decision timer. The movie is paused while the timer runs. '+labels+'\n'+
+    Object.entries(checks).map(([key,step])=>key+' · '+step).join('\n'),
+    ({trial})=>'My pick from Studio’s timer tests · '+checks[trial]+' '+labels);
+}
+
+// The specialist selects what to observe. The two stops come from the same
+// opening and in the same order as the player's Replay both control.
+export function timingCheck({frame,frames}){
+  if(!Number.isSafeInteger(frames)||frames<3||!Number.isSafeInteger(frame)||frame<0||frame>=frames)
+    throw new Error('Check the held frame and movie length.');
+  const other=comparisonFrame(frame,frames);
+  const gap=Math.abs(frame-other);
+  const longer=Math.max(frame,other);
+  const compare='Replay both stops, first F'+frame+', then F'+other+'. The opening through F'+longer+
+    ' gives the viewer '+gap+' more '+(gap===1?'frame.':'frames.');
+  const checks={
+    detail:'Ask what stood out just before the choice. If the detail only registers on the second viewing, swap the order with someone new.',
+    clarity:'Ask a fresh viewer to describe the choice after one stop. Show someone else the other stop. Compare what each can explain without hints.',
+    rhythm:'Ask when the viewer was ready to act. Did the switch interrupt them, keep them waiting, or feel right? Compare the two stops.'
+  };
+  return options({observe:Object.keys(checks)},
+    'Choose a viewing test. You have no pictures or viewing results. '+compare+'\n'+
+    Object.entries(checks).map(([key,step])=>key+' · '+step).join('\n'),
+    ({observe})=>'My pick from Studio’s timing tests · '+compare+' '+checks[observe]);
+}
+
+export function cutExercise({cutListening,cutTiming,cutTimer}){
+  if(cutTiming)return timingCheck(cutTiming);
+  if(cutListening)return listeningCheck(cutListening);
+  if(cutTimer)return timerCheck(cutTimer);
+}
+
 function view(store,p,{take,cut}){
   const {board,version,review,frame}=cut;
   const opening=store.storyMovies.opening(p,take,review,cut);
@@ -83,7 +127,9 @@ function view(store,p,{take,cut}){
   const quiet=offset===0?'Only the final frame of this opening belongs to this shot.':
     'The last '+(offset+1)+' pictures run from F'+(frame-offset)+' through F'+frame+'.';
   const skip='After Skip the last picture and clue remain. A reminder replaces the spoken line. Options A and B are now available.';
-  const timer='Options A and B. With the timer on, waiting five seconds selects '+(scene.film==='left'?'A':'B')+'. With it off, the viewer has unlimited time.';
+  const automatic=scene.film==='left'?'A':'B';
+  const wait=movieWaitSeconds===5?'five':String(movieWaitSeconds);
+  const timer='Options A and B. With the timer on, waiting '+wait+' seconds selects '+automatic+'. With it off, the viewer has unlimited time.';
   const assembly=['Shot '+shot+' · F'+frame+' · +'+offset+' from the start of this shot.',shared[1],audio,skip,timer];
   // The five seconds belong to gameplay. The soundtrack ends at the
   // handoff. Send each department just the facts needed for its test.
@@ -95,6 +141,8 @@ function view(store,p,{take,cut}){
     'narrative-continuity-specialist':'Narrative Continuity Specialist, '+skip+' What could the viewer lose by choosing A or B? Turn that into one open question for them.'
   });
   prompt.parts.listening={first:frame-offset,last:frame,sound:Boolean(selected.sound)};
+  prompt.parts.timer={seconds:movieWaitSeconds,automatic};
+  prompt.parts.timing={frame,frames};
   // Only an explicit choice to substitute the editable lines in Canvas
   // puts these words into a request. Notes and manuscript stay out.
   const direction=[...assembly,'Line · '+scene.line,'Clue · '+scene.clue,'After Skip · '+scene.reminder,

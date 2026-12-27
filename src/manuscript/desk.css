@@ -97,6 +97,17 @@
 .ms-cut-review li+li { border-top:1px solid var(--rule) }
 .ms-cut-review li span,.ms-cut-review [data-last-picture] { font: .875rem/1.6 var(--mono); color:var(--source) }
 .ms-cut-review details { margin-bottom:.8rem }
+.ms-cut-review [data-check-guide] { border-left:2px solid var(--source); padding:.45rem .75rem; margin-top:.85rem }
+.ms-cut-review [data-check-guide] b { color:var(--source) }
+.ms-cut-review [data-check-guide] button,.ms-cut-review [data-crew-test] { white-space:normal; max-width:100% }
+.ms-cut-review [data-check-guide] .ms-line { gap:.4rem }
+.ms-cut-review [data-keep-cut-note] { margin:.25rem 0 .9rem; scroll-margin:1rem }
+.ms-cut-review [data-keep-cut-note] summary { cursor:pointer }
+.ms-cut-review [data-keep-cut-note] textarea { display:block; width:100%; font-size:1rem; line-height:1.5; white-space:pre-wrap }
+.ms-cut-review [data-keep-cut-note] p { font-size:.94rem }
+.ms-cut-review [data-keep-cut-note] [role=status] { color:var(--source) }
+.ms-cut-review [data-return-check] { margin:.5rem 0 }
+.ms-cut-review:has([data-make-movie]:disabled) :is([data-crew-test],[data-check-guide],[data-keep-cut-note]) { display:none }
 .ms-cut-review progress { display:block; width:100%; margin-top:.75rem; accent-color:var(--accent) }
 .ms-cut-review .ms-screening video { max-height:50vh; object-fit:contain }
 .ms-cut-review .ms-screening p:not(.ms-kicker) { margin-bottom:.65rem }

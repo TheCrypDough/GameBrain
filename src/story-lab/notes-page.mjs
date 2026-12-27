@@ -17,6 +17,19 @@ export function comparison(take){
   </div>`;
 }
 
+// The assignment was fixed when the question was sent. Never turn
+// arbitrary model text or a matching display name into a Studio action.
+const tests=new Map([
+  ['editor',['timing','Replay both timings']],
+  ['sound-effects-designer',['listen','Listen to this shot']],
+  ['gameplay-designer',['wait','Try the five-second timer']],
+  ['narrative-continuity-specialist',['skip','Try after Skip']]
+]);
+function tryTest(role){
+  const test=tests.get(role);
+  return test?`<button type="button" class="quiet" hidden data-crew-test="${test[0]}">${test[1]}</button>`:'';
+}
+
 export function sceneNotes({base,project,take,discussion:post,edit,cut},e){
   if(!post)return '';
   const url=base+'/'+take.id;
@@ -25,13 +38,14 @@ export function sceneNotes({base,project,take,discussion:post,edit,cut},e){
   const next=post.newer?`<a data-newer-note href="${link(post.newer)}">Newer →</a>`:'';
   const canEdit=!cut&&take.id===take.latest&&!take.passage?.changed;
   const notes=post.mission?post.replies:[{author:'My direction',body:post.body}];
-  const body=notes.map(({author,body,reply_service},i)=>`
+  const body=notes.map(({author,body,reply_service,testRole},i)=>`
     <details data-scene-note${i===0?' open':''}>
       <summary>${e(author)}</summary>
       ${confirmedService({reply_service},e)}
       ${edit?`<label>Select words to try
         <textarea rows="4" readonly data-note-text>${e(body)}</textarea></label>
         <button type="button" class="quiet" data-borrow hidden>Try selected words</button>`:`<p>${e(body)}</p>`}
+      ${cut?tryTest(testRole):''}
     </details>`).join('');
   return `<section id="${cut?'cut-notes':'scene-notes'}" data-scene-notes>
     <h3>${cut?'Cut notes · F'+cut.frame:'Scene notes'} · Take ${take.version}</h3>
