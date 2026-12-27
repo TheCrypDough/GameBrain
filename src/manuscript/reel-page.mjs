@@ -144,12 +144,16 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
   const tracks=[...(sound?['Clip sound']:[]),...(cues?[cues+(cues===1?' sound cue':' sound cues')]:[])];
   return `<section id="film" data-film-output>
     <p class="ms-kicker">Rehearsal ${history.length-history.indexOf(selected)} · Private</p>
-    <video controls playsinline preload="metadata" aria-label="Private film rehearsal" src="${file}/preview"></video>
-    <div class="ms-cuts" role="group" aria-label="Review each cut">
-      ${timing.map(({start},i)=>`<button class="quiet" data-film-frame="${start}" type="button" disabled>0${i+1} · F${start}</button>`).join('')}
+    <div class="ms-pair">
+      <div>
+        <video controls playsinline preload="metadata" aria-label="Private film rehearsal" src="${file}/preview"></video>
+        <div class="ms-cuts" role="group" aria-label="Review each cut">
+          ${timing.map(({start},i)=>`<button class="quiet" data-film-frame="${start}" type="button" disabled>0${i+1} · F${start}</button>`).join('')}
+        </div>
+        <button type="button" class="quiet" data-compare-sound hidden>Compare sound</button>
+      </div>
+      ${source.standalone&&pinned?playableOpening(root,base,board.id,versionId,report.frames):''}
     </div>
-    <button type="button" class="quiet" data-compare-sound hidden>Compare sound</button>
-    ${source.standalone&&pinned?playableOpening(root,base,board.id,versionId,report.frames):''}
     ${moon?soundLesson(base,history,selected):''}
     ${board.shots.map((s,i)=>`<p hidden data-quote="${timing[i].start}" dir="auto">${e(s.picture)}</p>`).join('')}
     <p>${report.frames} frames · 24 fps · ${report.quality??'720p'} · ${count} ${count===1?'still':'stills'}

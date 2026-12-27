@@ -1458,6 +1458,7 @@ test('pause an independent film on a phone, pair an approved choice and keep bot
   assert.equal(await link.getAttribute('href'),null);
   const current=changed.reviews[0].id;
   await select.selectOption(current);
+  assert.equal(await box.locator('[role=status]').textContent(),'');
   const held={board,version,frame:23};
   const paired=()=>store.storyMovies.history(p,take.id,current,held);
   assert.equal(paired().length,0);
@@ -1496,6 +1497,17 @@ test('pause an independent film on a phone, pair an approved choice and keep bot
   assert.deepEqual(lengths.sort((a,b)=>a-b),[24,46,46]);
   assert.equal(store.catalog().length,0);
   await cut.close();
+  await page.locator('#film').evaluate(node=>node.scrollIntoView({block:'start'}));
+  await page.waitForFunction(()=>{
+    const a=document.querySelector('[data-handoff]').getBoundingClientRect();
+    const b=document.querySelector('.gb-coach').getBoundingClientRect();
+    return a.right<=b.left||a.left>=b.right||a.top>=b.bottom||a.bottom<=b.top;
+  });
+  await page.getByRole('button',{name:'Open Studio guide'}).tap();
+  const guide=page.locator('.gb-tutor');
+  await guide.locator('select').selectOption({label:'Give the player a choice'});
+  assert.match(await guide.locator('.gb-tip').innerText(),/after the clue/);
+  await guide.getByRole('button',{name:'Show me where'}).tap();
   assert.equal(await level.inputValue(),'44');
   assert.equal(await frame.inputValue(),'23');
   assert.deepEqual(await readFile(join(root,version)),original);

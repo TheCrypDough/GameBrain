@@ -237,7 +237,10 @@ function wireOpening(){
   };
   pause.onclick=()=>video.pause();
   input.oninput=seek;
-  select.onchange=refresh;
+  select.onchange=()=>{
+    status.textContent='';
+    refresh();
+  };
   recheck.onclick=loadChoices;
   for(const event of ['pause','play','seeking'])video.addEventListener(event,hold);
   box.ontoggle=()=>{
@@ -245,6 +248,7 @@ function wireOpening(){
     video.pause();
     hold();
     loadChoices();
+    box.scrollIntoView({block:'nearest'});
   };
   box.hidden=false;
 }
