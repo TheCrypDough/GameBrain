@@ -7,8 +7,8 @@ import {inspectMedia} from '../inspect-media.mjs';
 
 const byteLimit=256*1024*1024;
 
-export function outputOptions(path,audioStream){
-  return ['-map','0:v:0','-map',audioStream,'-map_metadata','-1','-map_chapters','-1',
+export function outputOptions(path,audioStream,videoStream='0:v:0'){
+  return ['-map',videoStream,'-map',audioStream,'-map_metadata','-1','-map_chapters','-1',
     '-c:v','libx264','-threads','2','-preset','veryfast','-crf','17','-pix_fmt','yuv420p',
     '-c:a','aac','-b:a','160k','-movflags','+faststart','-fs',String(byteLimit),'-n',path];
 }

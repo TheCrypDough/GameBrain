@@ -4,6 +4,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {artwork} from '../motion/artwork.mjs';
 import {typeStage} from '../motion/printer.mjs';
 import {encode} from '../film-print/encode.mjs';
+import {encodeClips} from './clip-print.mjs';
 
 // Executed in a fresh offline browser. Inputs are text or an opaque slot in
 // the page's private image map. Do not load project code or interpret HTML.
@@ -62,6 +63,7 @@ async function draw({width,height,cards}){
   }
   const rendered=[];
   for(const [i,cue] of cards.entries()){
+    if(!cue){rendered.push(null);continue}
     if(cue.image){
       const input=await fetch('/images/'+i);
       if(!input.ok)throw Error('Missing still');
@@ -91,7 +93,8 @@ export async function printReel({job,check,save,studio,libraryFiles,p},{progress
     check();
     const art=new Map(),cards=[];
     for(const [i,shot] of shots.entries()){
-      if(shot.image){
+      if(shot.clip)cards.push(null);
+      else if(shot.image){
         const image=await artwork(studio,p,libraryFiles,shot.image.id);
         check();
         art.set('/images/'+i,image);
@@ -100,16 +103,20 @@ export async function printReel({job,check,save,studio,libraryFiles,p},{progress
     }
     await mkdir(scratchRoot,{recursive:true,mode:0o700});
     work=await mkdtemp(join(scratchRoot,'chapter-'));
-    const {chromium}=await import('playwright-core');
-    const engine=await chromium.launch({executablePath:browser,chromiumSandbox:true,timeout:15000,env});
-    const timer=setTimeout(()=>engine.close().catch(()=>{}),30000);
-    try{
-      runtime='Chromium '+engine.version().replace(/[^0-9.]/g,'').slice(0,28);
-      const page=await typeStage(engine,{width,height},art);
-      pictures=(await page.evaluate(draw,{width,height,cards})).map(encoded=>Buffer.from(encoded,'base64'));
-    }finally{
-      clearTimeout(timer);
-      await engine.close();
+    if(cards.some(Boolean)){
+      const {chromium}=await import('playwright-core');
+      const engine=await chromium.launch({executablePath:browser,chromiumSandbox:true,timeout:15000,env});
+      const timer=setTimeout(()=>engine.close().catch(()=>{}),30000);
+      try{
+        runtime='Chromium '+engine.version().replace(/[^0-9.]/g,'').slice(0,28);
+        const page=await typeStage(engine,{width,height},art);
+        pictures=(await page.evaluate(draw,{width,height,cards})).map(encoded=>encoded&&Buffer.from(encoded,'base64'));
+      }finally{
+        clearTimeout(timer);
+        await engine.close();
+      }
+    }else{
+      runtime='FFmpeg';
     }
     check();
     async function* stream(){
@@ -123,15 +130,17 @@ export async function printReel({job,check,save,studio,libraryFiles,p},{progress
         }
       }
     }
-    const pcm=new Int16Array(frames*48000/fps);
-    const output=await encode({work,executable,probe,frames,fps,width,height,pcm,stream:stream(),timeout:budget});
+    const options={work,executable,probe,frames,fps,width,height,timeout:budget};
+    const output=shots.some(s=>s.clip)?
+      await encodeClips({...options,shots,pictures,progress,libraryFiles,check}):
+      await encode({...options,pcm:new Int16Array(frames*48000/fps),stream:stream()});
     check();
     const report={version:1,status:'verified',closed:true,runtime,budget,elapsed:Math.ceil(performance.now()-start),
       stamp,frames,fps,bytes:output.bytes};
     return await save({path:output.path,filename:'chapter-rehearsal.mp4'},report);
   }catch(error){
     if(error instanceof StudioError)throw error;
-    throw new StudioError('The rehearsal could not finish. Check the pinned pictures, Chromium and FFmpeg on the Studio host.',409);
+    throw new StudioError('The rehearsal could not finish. Check the pinned media, Chromium and FFmpeg on the Studio host.',409);
   }finally{
     if(work)await rm(work,{recursive:true,force:true,maxRetries:3});
   }

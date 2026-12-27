@@ -29,6 +29,7 @@ export function cutPage({root,take,cut,opening,available,saved,history},e){
       <div>
         <h2>Shot ${shot} · F${frame} · +${offset}</h2>
         <p>Keep ${frame+1} ${frame?'frames':'frame'} · ${seconds(frame+1)} before the choice</p>
+        ${opening.sound?'<p>Includes clip sound. Unmute to check it before the choice.</p>':''}
         <video controls muted playsinline preload="auto" aria-label="Chapter opening"
           src="/studio/library/assets/${assetId}/versions/${asset.id}/preview"></video>
         <div class="ms-line">

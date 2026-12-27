@@ -1,6 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {filmClock} from '../director/clock.mjs';
 import {filmCaptions} from '../story-lab/film.mjs';
+import {readChoices,clipFields} from './reel-clip.mjs';
 
 const token='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues))?$`);
@@ -23,7 +24,8 @@ export async function serveReel([,p,id,op],tools){
     const latest=storyboards.get(p,id).version;
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'");
-    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,images:motion.images(p)}));
+    const videos=store.library.videoSources(p).map(({version_id:id,asset_id:assetId,title,label})=>({id,assetId,title,label}));
+    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,images:motion.images(p),videos}));
   }
   if(get&&op==='progress'){
     response.setHeader('Content-Type','application/json');
@@ -50,10 +52,10 @@ export async function serveReel([,p,id,op],tools){
     const placed=reels.place(p,id,version);
     return redirect(response,boardPath+'/'+placed+'#sequence-actions');
   }
-  const {still1,still2,still3}=await formData(request,512,['still1','still2','still3']);
+  const choices=readChoices(await formData(request,768,['still1','still2','still3'],clipFields));
   current();
   if(!available)throw new StudioError('Enable local film rendering on this host.',409);
-  const job=reels.plan(p,id,[still1,still2,still3]);
+  const job=reels.plan(p,id,choices);
   let film=reels.find(p,id,job.stamp);
   if(film){
     await libraryFiles.verify({id:film.versionId,sha256:film.sha256,size:film.size});

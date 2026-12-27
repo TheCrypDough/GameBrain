@@ -24,7 +24,7 @@ function screen(film,root,e){
   const board=root+'/content/storyboards/'+id;
   return `<section class="ms-film-board" data-board-screen="${e(JSON.stringify(script))}" hidden>
     <h2 dir="auto">${e(title)}</h2>
-    <p>Board v1 · ${print?'Rehearsal '+print.number+' · Silent':'Silent timing rehearsal'}</p>
+    <p>Board v1 · ${print?'Rehearsal '+print.number+' · '+(print.sound?'Clip sound':'Silent'):'Silent timing rehearsal'}</p>
     ${print?`<div data-print-screen>
       <video controls playsinline preload="metadata" aria-label="Chapter rehearsal ${print.number}"
         src="/studio/library/assets/${print.assetId}/versions/${print.versionId}/preview"></video>

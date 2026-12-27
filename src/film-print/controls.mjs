@@ -4,7 +4,7 @@ export function filmControls(lab,retry){
   if(render){
     const progress=render.querySelector('[data-film-progress]');
     const bar=progress.querySelector('progress'),status=progress.querySelector('p');
-    const submit=render.querySelector('[data-create]')??render.querySelector('button');
+    const submit=render.querySelector('[data-create]')??render.querySelector('button[type=submit]')??render.querySelector('button');
     let locked=[],working=false;
     function finish(){
       working=false;
@@ -19,6 +19,8 @@ export function filmControls(lab,retry){
       if(working)return;
       working=true;
       progress.hidden=false;
+      status.textContent='Preparing pictures…';
+      bar.value=0;
       submit.disabled=true;
       const url=new URL(render.action);
       const base=url.pathname.slice(0,-'/render'.length);
@@ -37,11 +39,18 @@ export function filmControls(lab,retry){
         if(working)setTimeout(refresh,640);
       }
       try{
-        const result=fetch(url,{method:'POST',body:new URLSearchParams(new FormData(render))});
+        const result=fetch(url,{method:'POST',headers:{Accept:'application/json'},body:new URLSearchParams(new FormData(render))});
         locked=[...render.querySelectorAll('[data-lock]:enabled')];
         for(const field of locked)field.disabled=true;
         refresh();
         const reply=await result;
+        if(!reply.ok&&reply.headers.get('content-type')?.startsWith('application/json')){
+          const {error}=await reply.json();
+          finish();
+          progress.hidden=false;
+          status.textContent=typeof error==='string'&&error.length?error:retry;
+          return;
+        }
         if(!reply.ok||!reply.redirected||new URL(reply.url).pathname!==base)throw Error('Not saved');
         working=false;
         const resultUrl=new URL(reply.url);

@@ -12,9 +12,9 @@ import {encodedMovie,outputOptions} from './encode.mjs';
 const run=promisify(execFile);
 const fps=24;
 
-// A Library movie can outlive any of its source shots. Only a verified
-// chapter rehearsal is eligible. Never expose the uncut source to the player.
-async function copyMovie(files,asset,path,check){
+// Stage a private snapshot under a worker-controlled name. Never pass
+// Library paths or the original file to a movie player or a filter.
+export async function copyMovie(files,asset,path,check){
   await files.withVerifiedVersion(asset,async handle=>{
     const digest=createHash('sha256');
     async function* bytes(){
