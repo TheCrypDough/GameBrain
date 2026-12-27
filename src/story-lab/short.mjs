@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {filmFields} from '../manuscript/film.mjs';
+import {crewOffer} from '../manuscript/crew-route.mjs';
 import {planOpening} from './first-look.mjs';
 import {paperFrames,selectedCut} from './sketch.mjs';
 
@@ -19,7 +20,14 @@ function fromOpening({opening,clue,openingCut}){
 export async function serveShort(p,action,tools){
   const {store,request,response,query,formData,check,redirect,reply,page,render}=tools;
   const project=store.project(p),root='/studio/projects/'+p,base=root+'/story-lab';
-  if(query.size)throw new StudioError('Open one short film.');
+  const crewId=query.get('crew');
+  if(query.size){
+    if(action!=='short'||request.method!=='GET'||query.size!==1||
+      !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(crewId??''))
+      throw new StudioError('Open one film discussion.');
+    const {missions}=store;
+    missions.sceneCrew.status(p,missions.details(p,crewId),null,true);
+  }
   const post=request.method==='POST';
   if(action==='short'&&post){
     const input=await formData(request,44*1024,['id',...filmFields]);
@@ -36,5 +44,6 @@ export async function serveShort(p,action,tools){
     throw new StudioError('Open the short film desk first.',405);
   }
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-  return page(response,render({short:true,project,root,base,seed,next:randomUUID()}));
+  const offer=crewOffer(p,null,tools,true);
+  return page(response,render({short:true,film:true,project,root,base,seed,next:randomUUID(),crewId,offer}));
 }

@@ -31,13 +31,13 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
     ORDER BY m.rowid DESC LIMIT 8`);
   const fromDesk=db.prepare(`SELECT m.id,m.state,substr(first.input ->> '$.deskScene.brief',1,48) AS label
     FROM mission m JOIN mission_task first ON first.mission_id=m.id AND first.position=1
-    WHERE m.project_id=? AND first.input ->> '$.deskScene.version'=1
+    WHERE m.project_id=? AND first.input ->> '$.deskScene.version'=?
       AND first.input ->> '$.deskScene.after' IS ?
     ORDER BY m.rowid DESC LIMIT 8`);
   function roster(p,film=false,desk=false){
     const selected=consultations.routing(p).selected;
     const members=crewFor(film).map(({role,job})=>({name:role.name,job,model:selected.get(role.id)}));
-    return {members,receipt:hash(desk?[p,'rehearsal',members]:[p,members])};
+    return {members,receipt:hash(desk?[p,film?'short-film':'rehearsal',members]:[p,members])};
   }
   // A rehearsal is a stand-alone copy typed or selected for these six
   // people. It has no chapter identity and cannot grant source approval.
@@ -58,7 +58,9 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
     }
     if(Object.hasOwn(request,'brief')){
       const text=request.brief;
-      if(request.pin!==undefined||request.revision!==undefined||request.format!==undefined||
+      if(request.pin!==undefined||request.revision!==undefined||
+        request.format!==undefined&&(!['landscape','portrait'].includes(request.format)||request.approach!==undefined||
+          request.commands!==undefined||request.after!==undefined)||
         typeof text!=='string'||!text.trim()||text!==text.trim()||text.length>1100||!text.isWellFormed()||
         /[\x00-\x08\x0b-\x1f\x7f]/u.test(text))throw new StudioError('Give the crew a rehearsal brief of up to 1,100 characters.');
       return {text};
@@ -81,7 +83,8 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
         kept.rightValue.normalize('NFKC').toLowerCase().replace(/\s+/gu,' ')))
       throw new StudioError('Enter two different outcomes of up to 100 characters each or leave both blank.');
     const desk=Object.hasOwn(request,'brief');
-    const signature=desk?hash(['rehearsal',p,requestId,scopeId,mode,direction,receipt,source(p,request).text,kept,
+    const signature=desk&&format?hash(['short-film',p,requestId,scopeId,mode,direction,receipt,source(p,request).text,kept,format]):
+      desk?hash(['rehearsal',p,requestId,scopeId,mode,direction,receipt,source(p,request).text,kept,
       ...(request.commands?[request.commands]:[]),...(request.after?[request.after]:[]),
       ...(request.approach?[{approach:request.approach}]:[])]):
       hash(['chapter-scene',p,requestId,scopeId,mode,direction,receipt,request.revision,request.pin,kept,...(format?[format]:[])]);
@@ -109,16 +112,18 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       const crew=crewFor(format);
       const names=crew.map(seat=>seat.role.name);
       const desk=Object.hasOwn(request,'brief');
-      const title=desk?(request.after?'Continue a choice':request.approach?'Develop a choice':'Rehearse an idea')+' · Scene crew':
+      const title=desk&&format?'Direct a short film · Film crew':
+        desk?(request.after?'Continue a choice':request.approach?'Develop a choice':'Rehearse an idea')+' · Scene crew':
         (format?'Film only':'Adapt a passage')+' · Chapter v'+passage.version;
       const id=create(p,{title,goal:goal(request)});
       for(const [index,{role,job}] of crew.entries()){
         const input=reviewWork(p,role,current);
-        if(desk)input.deskScene={version:1,brief:passage.text,direction,...(kept&&{kept}),
+        if(desk&&format)input.deskScene={version:2,brief:passage.text,direction,format,...(kept&&{kept})};
+        else if(desk)input.deskScene={version:1,brief:passage.text,direction,...(kept&&{kept}),
           ...(request.approach&&{approach:request.approach}),
           ...(request.commands&&{commands:request.commands}),...(request.after&&{after:request.after})};
         else input.chapterScene={version:format?2:1,revision:request.revision,pin:request.pin,direction,...(kept&&{kept}),...(format&&{format})};
-        input.specialistWork.canvasSource={kind:'direct',author:desk?'Rehearsal brief':'Selected passage',body:passage.text,excerpt:true};
+        input.specialistWork.canvasSource={kind:'direct',author:desk?(format?'Film brief':'Rehearsal brief'):'Selected passage',body:passage.text,excerpt:true};
         input.canvasQuestion={scopeId:current.id,...(!index&&{requestId,signature,direct:true,recipients:names})};
         const task={roleId:role.id,specialist:role.name,agentId:specialistConsultant.id,action:'plan',instructions:job};
         validate(task,input);
@@ -200,6 +205,6 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       JOIN mission_task first ON first.mission_id=m.id AND first.position=1
       WHERE m.project_id=? AND m.id=? AND first.input ->> '$.deskScene.version'=1`).get(p,id)?.afterChoice??null;
   }
-  return {checkRequest,draft,prepare,status,roster,deskOrigin,deskList:(p,after=null)=>fromDesk.all(p,after),
+  return {checkRequest,draft,prepare,status,roster,deskOrigin,deskList:(p,after=null,film=false)=>fromDesk.all(p,film?2:1,after),
     list:(p,decision,film=false)=>recent.all(p,decision,film?2:1)};
 }

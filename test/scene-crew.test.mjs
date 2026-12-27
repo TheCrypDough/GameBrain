@@ -47,7 +47,7 @@ const filmWords={title:'An empty berth',intent:'Let relief and loss share the pi
   check:'On the last cut, can you still see the empty berth?'};
 const filmPeople=['Screenwriter','Film Director','Storyboard Artist','Sound Effects Designer','Editor','Continuity Editor'];
 
-async function setup(t,{live=false,invalid=false,film=false,reading=values}={}){
+async function setup(t,{live=false,invalid=false,film=false,reading=values,filmReading=filmWords}={}){
   const root=await realpath(await mkdtemp(join(tmpdir(),'gb-passage-')));
   const source=join(root,'studio');
   await mkdir(source);
@@ -56,7 +56,7 @@ async function setup(t,{live=false,invalid=false,film=false,reading=values}={}){
   const requests=[];
   const local=live?createOllamaBackend({model}):{provider:'ollama',model:'crew',async installedDigest(){return 'e'.repeat(64)},
     async complete({format}){
-      const fields=Object.fromEntries(format.required.map(k=>[k,(film?filmWords:reading)[k]]));
+      const fields=Object.fromEntries(format.required.map(k=>[k,(film?filmReading:reading)[k]]));
       if(invalid&&fields.left)fields.right=fields.left;
       if(invalid&&fields.frames1)fields.frames2=1.5;
       return {complete:true,message:{role:'assistant',content:JSON.stringify(fields)}};
@@ -254,6 +254,166 @@ test('film timing must be whole frames and a broken handoff never reaches editor
   assert.equal(requests.at(-1).packet.finalImage,undefined);
   assert.equal(requests.at(-1).packet.handoffs[2].picture3,filmWords.picture3);
   assert.equal(store.chapterFilms.list(p,revision).length,0);
+});
+
+test('a standalone film invitation is private to its desk and hands only a reviewed brief to the six specialists',
+  {timeout:320000},async t=>{
+  const {store,missions,other:p,p:outside,requests,json,send,step,worker}=await setup(t,{film:true,live:!!model});
+  const base='/studio/projects/'+p,short=base+'/story-lab/short',endpoint=short+'/crew',scene=base+'/story-lab/moment/crew';
+  const brief='A paper moon hangs from a single thread. Its shadow keeps rising.';
+  const finalImage='The shadow waits at the window. The paper moon lies on the floor.';
+  const draft={brief,finalImage,format:'portrait',direction:'A child cuts the thread. Hold the shadow still at the window.',
+    receipt:missions.sceneCrew.roster(p,true,true).receipt,requestId:uuid(),scopeId:'',mode:'mission'};
+  for(const extra of [{after:uuid()},{approach:'develop'},{left:'Stop'},{start:'0'},{format:''},{brief:'  '},{finalImage:'x'.repeat(381)}])
+    assert.equal((await send(endpoint,{...draft,...extra})).status,400);
+  for(const receipt of [missions.sceneCrew.roster(p,true).receipt,missions.sceneCrew.roster(p,false,true).receipt])
+    assert.equal((await send(endpoint,{...draft,receipt})).status,409);
+  assert.equal(missions.scope(p),undefined);
+  const review=await json(endpoint,draft);
+  const path=endpoint+'?mission='+review.id;
+  assert.equal((await json(endpoint,draft)).id,review.id);
+  assert.equal((await send(endpoint,{...draft,brief:brief+' Again.'})).status,409);
+  assert.equal((await send(endpoint,{...draft,format:'landscape'})).status,409);
+  assert.equal(review.action,'approve');
+  assert.deepEqual(review.replies.map(r=>r.name),filmPeople);
+  assert.ok((await (await send(base+'/missions/'+review.id)).text()).includes(short+'?crew='+review.id+'#film-crew'));
+  assert.equal(missions.sceneCrew.deskList(p).length,0);
+  assert.deepEqual(missions.sceneCrew.deskList(p,null,true).map(r=>r.id),[review.id]);
+  const game=await json(scene,{brief,direction:'',requestId:uuid(),mode:'mission',scopeId:review.scopeId,
+    receipt:missions.sceneCrew.roster(p,false,true).receipt});
+  assert.equal((await send(short+'?crew='+game.id)).status,404);
+  for(const wrong of [path.replace(p,outside),scene+'?mission='+review.id,endpoint+'?mission='+game.id]){
+    assert.equal((await send(wrong)).status,404);
+    assert.equal((await send(wrong,{intent:'approve',reviewed:review.reviewed})).status,404);
+  }
+  assert.equal(await worker.tick(),false);
+  const active=await json(path,{intent:'approve',reviewed:review.reviewed});
+  assert.equal(active.action,'pause');
+  for(let i=0;i<12;i++)await step();
+  const completed=await json(path);
+  assert.ok(completed.proposal,JSON.stringify(missions.details(p,review.id).tasks.map(t=>t.last_error)));
+  assert.equal(completed.proposal.fields.picture3,finalImage);
+  assert.deepEqual([...new Set(requests.map(r=>r.packet.handoffs.length))],[0,1,2,3,4,5]);
+  for(const {packet} of requests){
+    assert.deepEqual(packet,{handoffs:packet.handoffs,direction:draft.direction,passage:brief,format:'portrait',finalImage});
+  }
+  assert.ok(!JSON.stringify(requests).includes(secret));
+  assert.deepEqual(store.storyboards.list(p),[]);
+  assert.equal(missions.details(p,game.id).state,'draft');
+});
+
+test('from two pictures a phone can compare a film crew take, keep the reveal and save an independent board',
+  {skip:!chrome,timeout:75000},async t=>{
+  const {origin,key,other:p,store,step,missions,requests}=await setup(t,{film:true,filmReading:{...filmWords,frames1:88,frames2:60}});
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({hasTouch:true,isMobile:true,viewport:{width:375,height:812}});
+  const desk=await context.newPage(),errors=[];
+  context.setDefaultTimeout(6500);
+  context.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
+  const base='/studio/projects/'+p,story=base+'/story-lab';
+  await context.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await desk.goto(origin+story+'/moment#opening');
+  const look=k=>desk.locator('[data-look-'+k+']');
+  const opening='Mara watches two boats.',clue='She lets go of the clock.';
+  await look('first').fill(opening);
+  await look('last').fill(clue);
+  await look('delay').fill('48');
+  await look('with-cut').check();
+  await look('keep').tap();
+  const opened=context.waitForEvent('page');
+  await desk.locator('[data-cue-film]').tap();
+  const page=await opened,q=s=>page.locator(s),field=k=>q('[name='+k+']');
+  await q('[data-short-monitor]').waitFor();
+  assert.equal(await field('frames1').inputValue(),'48');
+  assert.equal(await field('frames2').inputValue(),'72');
+  await field('title').fill('My private cut');
+  await field('notes3').fill(secret);
+  await field('format').selectOption('portrait');
+  await q('[data-crew] > summary').tap();
+  const script=q('[data-crew-script]'),ask=q('[data-ask-crew]');
+  assert.equal(await script.inputValue(),'');
+  assert.ok(await ask.isDisabled());
+  await q('[data-crew-copy-opening]').tap();
+  assert.equal(await script.inputValue(),opening+'\n\n'+clue);
+  await q('[data-direction]').fill(filmDirection);
+  await q('[data-final-image]').fill(locked);
+  await field('picture2').fill('The hand stays open.');
+  assert.equal(await script.inputValue(),opening+'\n\n'+clue);
+  await ask.tap();
+  const control=q('[data-crew-control]');
+  await control.waitFor();
+  assert.equal(requests.length,0);
+  assert.equal(await q('[data-crew-quote]').textContent(),opening+'\n\n'+clue);
+  await field('format').selectOption('landscape');
+  assert.ok(await control.isDisabled());
+  await q('[data-crew-restore]').tap();
+  assert.equal(await field('format').inputValue(),'portrait');
+  await control.tap();
+  await page.getByRole('button',{name:'Pause crew'}).waitFor();
+  for(let i=0;i<12;i++)await step();
+  await q('[data-crew-preview]').waitFor();
+  assert.equal(requests.length,6);
+  assert.ok(!/The hand stays open|My private cut|NEVER SENT/u.test(JSON.stringify(requests)));
+  await q('[data-crew-preview]').tap();
+  const preview=q('dialog[open]');
+  await preview.locator('[data-cut="1"]').tap();
+  assert.equal(await preview.locator('[data-scrub]').inputValue(),'88');
+  await preview.locator('[data-version=mine]').tap();
+  assert.equal(await preview.locator('[data-scrub]').inputValue(),'48');
+  assert.equal(await preview.locator('[data-shot-line]').textContent(),'The hand stays open.');
+  await page.keyboard.press('Escape');
+  await q('[data-crew-use]').tap();
+  await page.waitForFunction(()=>document.querySelector('[name=picture3]').value);
+  assert.equal(await field('picture3').inputValue(),locked);
+  assert.equal(await field('notes3').inputValue(),secret);
+  assert.equal(await field('frames1').inputValue(),'48');
+  assert.equal(await field('frames2').inputValue(),'72');
+  assert.equal(await field('frames3').inputValue(),'36');
+  await q('[data-crew-undo]').tap();
+  assert.equal(await field('picture3').inputValue(),'');
+  await q('[data-crew-use]').tap();
+  await page.waitForFunction(()=>document.querySelector('[name=picture3]').value);
+  const [mission]=missions.list(p);
+  const again=await context.newPage();
+  await again.goto(origin+story+'/short?crew='+mission.id+'#film-crew');
+  await again.locator('[data-crew-use]').waitFor();
+  assert.equal(await again.locator('[name=picture1]').inputValue(),'');
+  assert.equal(await again.locator('[name=format]').inputValue(),'portrait');
+  await again.locator('[data-crew-again]').tap();
+  assert.equal(await again.locator('[data-final-image]').inputValue(),locked);
+  assert.ok(await again.locator('[data-ask-crew]').isEnabled());
+  await again.close();
+  await q('[data-crew-again]').tap();
+  await script.fill('An unsent take.');
+  await q('[data-crew-id]').tap();
+  await q('[data-crew-use]').waitFor();
+  await q('[data-crew-again]').tap();
+  assert.equal(await script.inputValue(),'An unsent take.');
+  for(const width of [320,375,1180]){
+    await page.setViewportSize({width,height:812});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  const save=q('[data-short-form] button[type=submit]'),id=await field('id').inputValue();
+  const dialog=page.waitForEvent('dialog');
+  const tap=save.tap();
+  const warning=await dialog;
+  assert.match(warning.message(),/unsent crew brief/);
+  await warning.dismiss();
+  await tap;
+  assert.deepEqual(store.storyboards.list(p),[]);
+  await script.fill('');
+  await q('[data-direction]').fill('');
+  await q('[data-final-image]').fill('');
+  await save.tap();
+  await page.waitForURL(u=>u.pathname===base+'/content/storyboards/'+id+'/1');
+  assert.deepEqual(store.chapterFilms.origin(p,id,1).frames,[48,72,36]);
+  const board=store.storyboards.get(p,id,1);
+  assert.deepEqual(board.shots.map(s=>s.picture),[opening,'The hand stays open.',locked]);
+  assert.equal(board.title,'My private cut');
+  assert.equal(requests.length,6);
+  assert.deepEqual(errors,[]);
 });
 
 test('film-only crew on a phone keeps author edits, scrubs both timings and recovers the discussion', {skip:!chrome,timeout:75000},async t=>{

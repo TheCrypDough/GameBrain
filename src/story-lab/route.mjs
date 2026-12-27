@@ -19,7 +19,7 @@ import {serveRouteFilm} from './route-film-route.mjs';
 
 const id='[0-9a-f]{8}(?:-[a-f0-9]{4}){3}-[0-9a-f]{12}';
 const editorExports=['godot','three','unity','unreal','blender'];
-export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|morning|moment|moment/crew|moment/film|short|short/open|desk)|/(${id})(?:/(edit|review|board|export|${editorExports.join('|')}|render|progress|playable|cut|path-film|paths|transition|movie-progress|place|captions|location))?)?$`);
+export const storyLabRoute=new RegExp(`^/studio/projects/(${id})/story-lab(?:/(new|tide|morning|moment|moment/crew|moment/film|short|short/open|short/crew|desk)|/(${id})(?:/(edit|review|board|export|${editorExports.join('|')}|render|progress|playable|cut|path-film|paths|transition|movie-progress|place|captions|location))?)?$`);
 
 function input({id,parent,fact,...scene}){
   for(const [key,[,rule]] of Object.entries(sceneFields))if(Array.isArray(rule)){
@@ -35,6 +35,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
   if(blank==='short'||blank==='short/open')return serveShort(p,blank,tools);
   if(blank==='moment/film')return serveOpeningFilm(p,tools);
   if(blank==='moment/crew')return serveCrew(p,null,null,tools,false);
+  if(blank==='short/crew')return serveCrew(p,null,null,tools,true);
   if(op==='cut')return serveCut(p,id,tools);
   if(op==='path-film')return serveRouteFilm(p,id,tools);
   if(op==='paths'||op==='transition')return servePaths(p,id,tools,op);

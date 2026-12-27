@@ -1,16 +1,20 @@
 import {filmShots} from '../manuscript/film.mjs';
 import {reel,prepareFilm} from '../manuscript/film-client.mjs';
+import {scenePanel} from '../manuscript/crew-client.mjs';
 
 const form=document.querySelector('[data-short-form]');
 const at=k=>form.elements.namedItem(k);
 const seed=JSON.parse(form.dataset.linesFromOpening);
-if(seed)for(const [key,value] of Object.entries(seed))at(key).value=value;
+if(seed)for(const [key,value] of Object.entries(seed)){
+  at(key).value=value;
+  at(key).dataset.fromOpening='true';
+}
 const monitor=document.querySelector('[data-short-monitor]'),hint=monitor.querySelector('[data-short-hint]');
 const player=reel(monitor),next=document.querySelector('[data-short-next]');
 next.onclick=()=>at('picture'+next.dataset.shot).focus();
 const rehearsal=form.querySelector('[data-reel-open]'),status=form.querySelector('[data-board-status]');
 const save=form.querySelector('button[type=submit]');
-let dirty=false,saving=false,loaded=false;
+let dirty=false,saving=false,saved=false,loaded=false;
 function update(field){
   const frames=filmShots.map((_,i)=>at('frames'+(i+1)).valueAsNumber);
   const valid=frames.every(n=>Number.isSafeInteger(n)&&n>=1&&n<=1440);
@@ -56,18 +60,43 @@ form.addEventListener('input',event=>{
   update(event.target.name);
 });
 form.addEventListener('timingchange',()=>update());
-prepareFilm(form,rehearsal);
+const screen=prepareFilm(form,rehearsal);
+const crew=scenePanel(form,null,()=>{
+  dirty=true;
+  status.textContent='';
+  update();
+},waiting=>{
+  form.inert=waiting;
+  if(waiting)player.stop();
+},(button,selection)=>{
+  player.stop();
+  screen(button,selection);
+});
+const copy=form.querySelector('[data-crew-copy-opening]');
+if(copy)copy.onclick=()=>{
+  const pictures=[at('picture1'),at('picture2')];
+  const empty=pictures.find(field=>!field.value.trim());
+  const note=form.querySelector('[data-crew-copy-note]');
+  if(empty){
+    note.textContent='Write both pictures first, or type a film brief above.';
+    empty.focus();
+  }else if(crew.copy(pictures.map(field=>field.value.trim()).join('\n\n'))){
+    note.textContent='Copied two pictures. Check the brief before sending it.';
+  }
+};
 rehearsal.disabled=false;
 rehearsal.addEventListener('click',player.stop);
 update();
 monitor.hidden=false;
 
 window.addEventListener('beforeunload',event=>{
-  if(dirty){event.preventDefault();event.returnValue=true}
+  if(!saved&&(dirty||crew?.leaving())){event.preventDefault();event.returnValue=true}
 });
 form.addEventListener('submit',async event=>{
   event.preventDefault();
-  if(saving||form.inert)return;
+  if(saving||form.inert||save.disabled)return;
+  const warning=crew?.leaving();
+  if(warning&&!confirm(warning+' Save the storyboard and leave this desk?'))return;
   const body=new URLSearchParams(new FormData(form));
   player.stop();
   form.inert=saving=true;
@@ -84,6 +113,7 @@ form.addEventListener('submit',async event=>{
     const expected=new URL('../content/storyboards/'+at('id').value+'/1#film-timing',form.action);
     if(result.location!==expected.pathname+expected.hash)throw new Error('Check destination.');
     dirty=false;
+    saved=true;
     location.assign(result.location);
   }catch{status.textContent='Save was not confirmed. Check Storyboards in another tab. Your edits are still here.'}
   finally{

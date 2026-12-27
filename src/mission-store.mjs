@@ -7268,6 +7268,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         chapterSource: firstInput?.chapterScene?.revision,
         chapterFilm: firstInput?.chapterScene?.version===2,
         deskScene: !!firstInput?.deskScene,
+        deskFilm: firstInput?.deskScene?.version===2,
         storyCheck: firstInput?.specialistWork?.continuity && storyChecks.summary(projectId, missionId, firstInput.specialistWork.continuity),
         canvasQuestion: firstInput?.canvasQuestion && { ...firstInput.canvasQuestion, source: firstInput.specialistWork.canvasSource,
           advice: firstInput.specialistWork.checkAdvice },
