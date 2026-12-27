@@ -120,6 +120,13 @@ test('public release pages recommend current related work and other releases fro
       assert.equal(new URL(page.url()).pathname, '/releases/' + webRelease);
       await page.getByRole('link', { name: 'Play in browser' }).tap();
       const playerFrame = page.frameLocator('iframe');
+      await page.waitForURL(origin + '/releases/' + webRelease + '/play');
+      // The game extends below the phone viewport. Bring it into view
+      // before delivering one real touch to the sandboxed player.
+      const player = page.locator('iframe.web-player');
+      await player.scrollIntoViewIfNeeded();
+      const bounds = await player.boundingBox();
+      assert.ok(bounds && bounds.y >= 0 && Math.round(bounds.y + bounds.height) <= page.viewportSize().height);
       await playerFrame.getByRole('button', { name: 'Pulse' }).tap();
       await playerFrame.getByRole('button', { name: 'Signal found' }).waitFor();
     } finally {
