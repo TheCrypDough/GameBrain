@@ -355,6 +355,10 @@ Choose **Explore this idea**, give your project a title and set its direction. I
 
 Choose **Moon Ferry → Save and play Moon Ferry** to guide three fireflies home. At the last crossing, listen for the two rings. Try again on mute. Does the clue tell you where the sound came from? Change the wording in **Decision 3** and choose **Play from here**. A saved starter with the older button labels keeps them.
 
+Choose **Player view** in a choice game to let someone try it without seeing your answers. The game opens at the first decision with the current draft, including unsaved edits. Use A or B, or tap a move. Choose **Edit decision** to jump to the clue you are playing, or **Edit ending** after a win. **Back to editor** or Escape closes the player and keeps your place in the editor. If you’re replaying a saved crew change, Player view uses that saved revision and leaves your draft alone.
+
+The player runs here on this device. Opening it saves no revision and sends nothing to the crew. Use it for an informal playthrough. For a private link or test report, save a revision first.
+
 Other ideas can start from the editable *Night Mail* example. You decide how to adapt it to your private sentence. Both games and the two-shot cut work without a model, supplied media or a render worker.
 
 - **Game → Make a choice game**. Find the dock with the sound off. Rewrite the clue and both moves, then use **Play from here** to test your decision. Try a setback. Does it teach you how to recover? **Save and play revision** opens your own copy in Canvas. The browser game contains what you put in the game fields, including the title. Your private brief stays separate. Reopen **Edit decisions** or [export an illustrated game](#export-an-illustrated-game).
