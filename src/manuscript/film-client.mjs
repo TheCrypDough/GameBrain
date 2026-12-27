@@ -64,7 +64,7 @@ export function reel(root,onShot,onScrub){
     last=timing.at(-1).end-1;
     slider.max=String(last);
     buttons.forEach((b,i)=>{
-      b.textContent='0'+(i+1)+' · '+seconds(frames[i]);
+      b.textContent='0'+(i+1)+' · '+seconds(frames[i]).replace(' ','\u00a0');
       b.setAttribute('aria-label',`Shot ${i+1}, ${shots[i].title}, frames ${timing[i].start} to ${timing[i].end-1}`);
     });
     const shape=board.format==='portrait'?'9:16':'16:9';
@@ -82,6 +82,7 @@ export function prepareFilm(form,trigger){
   const el=s=>dialog.querySelector(s);
   const use=el('[data-use-shot]'),versions=el('[data-versions]'),credit=el('[data-reel-credit]');
   const switches=[...versions.querySelectorAll('button')];
+  const pair=el('[data-sound-pair]'),swap=el('[data-switch-sound]'),addSound=el('[data-use-sound]');
   let crew,proposal,mine,current,back;
   const screen=reel(dialog,explain);
   const status=form.querySelector('[role=status]');
@@ -97,6 +98,15 @@ export function prepareFilm(form,trigger){
   count();
   function explain(n){
     if(!crew)return;
+    if(crew.sound){
+      const cue='notes'+n,other=crew.sound.alternate();
+      const authored=current===mine&&!crew.canFill(cue);
+      el('[data-sound-owner]').textContent=authored?'Your sound direction':crew.replies[other?5:3];
+      swap.textContent=other?'Try original cues':'Try one sound';
+      addSound.textContent='Use cue '+n;
+      addSound.hidden=!crew.canFill(cue);
+      el('[data-listen-for]').textContent=authored?'Your sound stays here. Choose Crew proposal to compare the two sets of cues.':crew.sound.listen;
+    }
     const k='picture'+n;
     const own=current.board.shots[n-1].picture!==crew.proposed[k];
     const kept=n===3&&crew.kept;
@@ -121,7 +131,7 @@ export function prepareFilm(form,trigger){
   }
   // Keep the displayed shot through pointer release and keyboard activation.
   const edit=el('[data-edit-shot]');
-  for(const button of [use,edit]){
+  for(const button of [use,edit,swap,addSound]){
     button.addEventListener('pointerdown',screen.stop);
     button.addEventListener('focus',screen.stop);
   }
@@ -130,13 +140,21 @@ export function prepareFilm(form,trigger){
     close(back);
     source.useLine(k,source.proposed[k]);
   };
+  addSound.onclick=()=>{
+    const k='notes'+screen.shot(),source=crew;
+    close(back);
+    source.useLine(k,source.proposed[k]);
+  };
+  swap.onclick=()=>{
+    const key=current===mine?'mine':'crew';
+    crew.proposed=crew.sound.switchCues();
+    views();
+    select(key==='mine'&&!switches[1].disabled?key:'crew',true);
+  };
   edit.onclick=()=>close(form.elements.namedItem('picture'+screen.shot()));
   el('[data-dismiss]').onclick=()=>close(back);
   dialog.oncancel=event=>{event.preventDefault();close(back)};
-  function open(button,suggestion){
-    if(dialog.open)return;
-    back=button;
-    crew=suggestion;
+  function views(){
     const values=Object.fromEntries(new FormData(form));
     const data=crew?{...crew.proposed,format:values.format}:values;
     try{proposal=filmScript(data)}catch(error){
@@ -145,6 +163,7 @@ export function prepareFilm(form,trigger){
     }
     status.textContent='';
     versions.hidden=credit.hidden=!crew;
+    pair.hidden=!crew?.sound;
     if(crew){
       const overlay=Object.fromEntries(filmFields.map(k=>[k,crew.canFill(k)?data[k]:values[k]]));
       let text;
@@ -159,6 +178,13 @@ export function prepareFilm(form,trigger){
       }
       el('[data-what-changed]').textContent=text;
     }
+    return true;
+  }
+  function open(button,suggestion){
+    if(dialog.open)return;
+    back=button;
+    crew=suggestion;
+    if(!views())return;
     select('crew',false);
     dialog.showModal();
     dialog.scrollTop=0;

@@ -23,7 +23,7 @@ import {readDraft} from '../src/story-lab/draft-file.mjs';
 import {trace,readScene} from '../src/story-lab/rehearsal.mjs';
 import {matchCue} from '../src/manuscript/preview.mjs';
 import {storyChecks,publicScene} from '../src/story-lab/scene.mjs';
-import {filmContribution} from '../src/manuscript/film-crew.mjs';
+import {filmBrief,filmContribution,filmCrew,filmProposal} from '../src/manuscript/film-crew.mjs';
 import {proposeScene} from '../src/manuscript/scene-crew.mjs';
 
 const secret='NEVER SENT';
@@ -44,7 +44,9 @@ const filmWords={title:'An empty berth',intent:'Let relief and loss share the pi
   picture1:'Two lamps swing in opposite directions across the water.',picture2:'Mara lets go of the clock.',picture3:'Children run ashore.',
   notes1:'Two horns call.',notes2:'Cut to silence.',notes3:'Wet shoes slap the boards.',
   frames1:48,frames2:72,frames3:36,reason:'Hold on the hand until we understand what Mara gave up.',
-  check:'On the last cut, can you still see the empty berth?'};
+  check:'On the last cut, can you still see the empty berth?',
+  soloShot:2,cue:'One ticking gear stops.',
+  listen:'Let the absence of ticking draw attention to the empty hand.'};
 const filmPeople=['Screenwriter','Film Director','Storyboard Artist','Sound Effects Designer','Editor','Continuity Editor'];
 
 async function setup(t,{live=false,invalid=false,film=false,reading=values,filmReading=filmWords}={}){
@@ -222,6 +224,38 @@ test('the film crew hands an exact final image to six roles and brings a timed p
   assert.equal((await json(path)).proposal,undefined);
 });
 
+test('a proposed sound pass stays separate from the first cues and previous film receipts still validate',()=>{
+  const part={check:filmWords.check};
+  const old=filmContribution('continuity-editor',part);
+  assert.equal(old.answer,'Screening check · '+part.check);
+  assert.deepEqual(old.data.scenePart,part);
+  assert.throws(()=>filmContribution('continuity-editor',part,undefined,true));
+  const newPart={...part,soloShot:filmWords.soloShot,cue:filmWords.cue,listen:filmWords.listen};
+  assert.throws(()=>filmContribution('continuity-editor',newPart));
+  for(const bad of [{soloShot:0},{soloShot:'2'},{soloShot:4},{soloShot:1.5},
+    {cue:'x'.repeat(241)},{listen:42},{cue:'wrong\u0000direction'},{notes1:'Changed'}]){
+    assert.throws(()=>filmContribution('continuity-editor',{...newPart,...bad},undefined,true));
+  }
+  const prior=filmCrew.slice(0,5).map(({fields})=>Object.fromEntries(fields.map(k=>[k,filmWords[k]])));
+  const packet={role:{id:'continuity-editor',name:'Continuity Editor'},craftAdvice:s=>s,passage,direction:filmDirection,
+    notes:prior,format:'landscape'};
+  const original=filmBrief(packet);
+  assert.deepEqual(original.accept(part),old);
+  assert.equal(original.packet.cueSheet,undefined);
+  const check=filmBrief({...packet,compareSound:true});
+  assert.deepEqual(check.packet.cueSheet.map(s=>[s.firstFrame,s.lastFrame]),[[0,47],[48,119],[120,155]]);
+  assert.deepEqual(check.packet.cueSheet.map(s=>s.picture),[filmWords.picture1,filmWords.picture2,filmWords.picture3]);
+  assert.deepEqual(check.packet.cueSheet.map(s=>s.sound),[filmWords.notes1,filmWords.notes2,filmWords.notes3]);
+  assert.deepEqual(check.accept(newPart).data.scenePart,newPart);
+  const take=filmProposal([...prior,newPart],'portrait');
+  assert.equal(take.fields.notes1,filmWords.notes1);
+  assert.equal(take.fields.soloShot,undefined);
+  assert.equal(take.fields.listen,undefined);
+  assert.deepEqual(take.sound.other,{notes1:'Silence.',notes2:newPart.cue,notes3:'Silence.'});
+  const same=prior.map((part,i)=>i===3?take.sound.other:part);
+  assert.equal(filmProposal([...same,newPart],'portrait').sound,undefined);
+});
+
 test('the last image belongs to the author and malformed film notes cannot become directions',async t=>{
   const {json,endpoint,ask,step,requests}=await setup(t,{film:true});
   const locked={picture3:'An open gate.\nNo one enters.'};
@@ -295,7 +329,14 @@ test('a standalone film invitation is private to its desk and hands only a revie
   assert.equal(completed.proposal.fields.picture3,finalImage);
   assert.deepEqual([...new Set(requests.map(r=>r.packet.handoffs.length))],[0,1,2,3,4,5]);
   for(const {packet} of requests){
-    assert.deepEqual(packet,{handoffs:packet.handoffs,direction:draft.direction,passage:brief,format:'portrait',finalImage});
+    const {cueSheet,...rest}=packet;
+    assert.deepEqual(rest,{handoffs:packet.handoffs,direction:draft.direction,passage:brief,format:'portrait',finalImage});
+    const position=packet.handoffs.length;
+    if(position===3||position===5){
+      assert.deepEqual(cueSheet.map(s=>s.picture),[packet.handoffs[2].picture1,packet.handoffs[2].picture2,finalImage]);
+      if(position===3)assert.deepEqual(cueSheet.map(s=>Object.keys(s)),Array(3).fill(['shot','picture']));
+      else assert.equal(cueSheet[1].firstFrame,packet.handoffs[4].frames1);
+    }else assert.equal(cueSheet,undefined);
   }
   assert.ok(!JSON.stringify(requests).includes(secret));
   assert.deepEqual(store.storyboards.list(p),[]);
@@ -360,14 +401,36 @@ test('from two pictures a phone can compare a film crew take, keep the reveal an
   const preview=q('dialog[open]');
   await preview.locator('[data-cut="1"]').tap();
   assert.equal(await preview.locator('[data-scrub]').inputValue(),'88');
+  assert.equal(await preview.locator('[data-shot-sound]').textContent(),'↳ '+filmWords.notes2);
+  await preview.locator('[data-switch-sound]').tap();
+  assert.equal(await preview.locator('[data-scrub]').inputValue(),'88');
+  assert.equal(await preview.locator('[data-shot-sound]').textContent(),'↳ '+filmWords.cue);
+  assert.equal(await preview.locator('[data-sound-owner]').textContent(),'Continuity Editor');
   await preview.locator('[data-version=mine]').tap();
   assert.equal(await preview.locator('[data-scrub]').inputValue(),'48');
   assert.equal(await preview.locator('[data-shot-line]').textContent(),'The hand stays open.');
+  await preview.locator('[data-cut="2"]').tap();
+  assert.equal(await preview.locator('[data-sound-owner]').textContent(),'Your sound direction');
+  assert.equal(await preview.locator('[data-shot-sound]').textContent(),'↳ '+secret);
+  assert.equal(await preview.locator('[data-use-sound]').isVisible(),false);
+  await preview.locator('[data-cut="1"]').tap();
+  await preview.locator('[data-use-sound]').tap();
+  await page.waitForFunction(()=>document.activeElement.name==='notes2');
+  assert.equal(await field('notes2').inputValue(),filmWords.cue);
+  assert.equal(await field('notes1').inputValue(),'');
+  assert.equal(await field('picture3').inputValue(),'');
+  await q('[data-crew-undo]').tap();
+  assert.equal(await field('notes2').inputValue(),'');
+  assert.equal(await q('[data-crew-listen]').inputValue(),'alternate');
+  await q('[data-crew-preview]').tap();
+  await preview.waitFor();
   await page.keyboard.press('Escape');
   await q('[data-crew-use]').tap();
   await page.waitForFunction(()=>document.querySelector('[name=picture3]').value);
   assert.equal(await field('picture3').inputValue(),locked);
   assert.equal(await field('notes3').inputValue(),secret);
+  assert.equal(await field('notes2').inputValue(),filmWords.cue);
+  assert.equal(await field('notes1').inputValue(),'Silence.');
   assert.equal(await field('frames1').inputValue(),'48');
   assert.equal(await field('frames2').inputValue(),'72');
   assert.equal(await field('frames3').inputValue(),'36');
@@ -467,6 +530,10 @@ test('film-only crew on a phone keeps author edits, scrubs both timings and reco
   assert.equal(await el('[data-crew-quote]').textContent(),passage);
   assert.ok((await el('[data-crew-paths]').textContent()).includes(locked));
   assert.equal(await el('[data-crew-why]').textContent(),filmWords.reason);
+  await el('[data-crew-listen]').selectOption('alternate');
+  assert.ok((await el('[data-crew-paths]').textContent()).includes(filmWords.cue));
+  await el('[data-crew-listen]').selectOption('original');
+  assert.ok((await el('[data-crew-paths]').textContent()).includes(filmWords.notes3));
   await el('[data-crew-preview]').tap();
   await el('[data-cut="2"]').tap();
   for(let i=0;i<7;i++)await el('[data-step="1"]').tap();

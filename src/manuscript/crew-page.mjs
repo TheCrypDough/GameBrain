@@ -105,6 +105,14 @@ export function crewPanel(view,e){
           ${film?'':'<small>Spoken line</small><p data-crew-line dir="auto"></p>'}
           <small>${film?'Direction':'After Skip'}</small><p data-crew-reminder></p>
         </div>
+        ${film?`<div data-crew-sound hidden>
+          <label>Sound directions<select data-crew-listen autocomplete="off">
+            <option value="original">Sound Effects Designer</option>
+            <option value="alternate">Continuity Editor · One sound</option>
+          </select></label>
+          <p data-crew-difference></p>
+          <small>Compare written cues at the same cuts. Only empty sound fields can be filled.</small>
+        </div>`:''}
         <div class="${film?'ms-film-cues':'ms-pair'}" data-crew-paths></div>
         <h3>${film?'Why this cut?':'Try this film ending'}</h3><p data-crew-why></p>
         <p class="ms-quote" data-crew-check></p><p data-crew-warnings></p>
