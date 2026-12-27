@@ -16,6 +16,7 @@ import { createGameplayIntake } from '../src/gameplay-footage.mjs';
 import { createSheetWorker } from '../src/frames/render.mjs';
 import { createRecordingEditor } from '../src/edits/render.mjs';
 import { createTour } from '../src/first-session.mjs';
+import { openHour } from '../src/first-hour.mjs';
 import { backupStudio,restoreStudioBackup } from '../src/studio-recovery.mjs';
 import { checkBlender,tourOptions } from '../ops/tour-tools.mjs';
 
@@ -38,7 +39,7 @@ async function sample(t,{tour=true,media=false}={}){
   });
   const origin='http://127.0.0.1:'+server.address().port;
   let cookie='';
-  const send=(path,fields,from=origin)=>fetch(origin+path,{redirect:'manual',headers:{Origin:from,cookie},
+  const send=(path,fields,from=origin,headers={})=>fetch(origin+path,{redirect:'manual',headers:{Origin:from,cookie,...headers},
     ...(fields!==undefined&&{method:'POST',body:new URLSearchParams(fields)})});
   async function enter(){
     const response=await send('/studio/sign-in',{key:accessKey});
@@ -223,6 +224,55 @@ test('a first visit can rehearse a cut without reviewing the game or replacing t
   assert.equal(store.catalog().length,0);
 });
 
+test('only a signed-in tour with the exact original approval can screen the miniature',async t=>{
+  for(const tour of [true,false]){
+    const {store,enter,send}=await sample(t,{tour});
+    // Seed the same ID in a private test database too. There must be no
+    // sample route or example footage just because the IDs are familiar.
+    const path=openHour(store,'crossing');
+    const p=store.projects()[0].id;
+    const board=new URL(path,'http://localhost').searchParams.get('board');
+    const url='/studio/projects/'+p+'/content/storyboards/'+board+'/1/reel/';
+    const clip=url+'miniature';
+    assert.notEqual((await send(clip)).status,200);
+    await enter();
+    const body=async()=>await(await send(path)).text();
+    if(!tour){
+      assert.doesNotMatch(await body(),/Miniature film/);
+      assert.equal((await send(clip)).status,404);
+      assert.equal((await send(url+'sounds')).status,404);
+      continue;
+    }
+    assert.match(await body(),/Miniature film · Tour example/);
+    assert.match(await (await send(url+'sounds')).text(),/00:00:05.000 --> 00:00:06.500\n\[Silence\]/);
+    const range=await send(clip,undefined,undefined,{Range:'bytes=4-7'});
+    assert.equal(range.status,206);
+    assert.equal(range.headers.get('content-type'),'video/mp4');
+    assert.equal(await range.text(),'ftyp');
+    assert.equal((await send(clip+'?path=other')).status,400);
+    assert.equal((await send(clip,{})).status,405);
+    assert.equal((await send(clip.replace(p,randomUUID()))).status,404);
+    const opening=openHour(store,'opening');
+    const other=new URL(opening,'http://localhost').searchParams.get('board');
+    assert.equal((await send(clip.replace(board,other))).status,404);
+    const {revision,decision}=store.chapterFilms.origin(p,board,1);
+    store.manuscript.decide(p,{id:randomUUID(),revision,prior:decision,action:'withdraw'});
+    assert.equal((await send(clip)).status,404);
+    assert.doesNotMatch(await body(),/Miniature film/);
+    assert.deepEqual(store.chapterReels.history(p,board),[]);
+    assert.deepEqual(store.library.videoSources(p),[]);
+  }
+});
+
+async function atFrame(page,frame){
+  await page.waitForFunction(n=>{
+    const v=document.querySelector('[data-print-screen] video');
+    return v?.paused&&!v.seeking&&v.readyState>=2&&Math.floor(v.currentTime*24)===n&&
+      document.querySelector('[data-scrub]').value===String(n);
+  },frame,{timeout:6000});
+  assert.match(await page.locator('[data-clock]').innerText(),new RegExp('^F'+frame+' /'));
+}
+
 test('the phone tour connects a book, a standalone film and two playable paths in the same project',
   {skip:!chrome,timeout:60000},async t=>{
   const {chromium}=await import('playwright-core');
@@ -275,9 +325,26 @@ test('the phone tour connects a book, a standalone film and two playable paths i
   await el('[data-board-screen]').waitFor({state:'attached'});
   const paired=ui.url();
   await el('[data-view=watch]').tap();
+  const film=el('[data-print-screen] video');
+  await film.waitFor();
+  await film.evaluate(v=>{
+    v.textTracks[0].mode='hidden';
+    function record(_,meta){
+      v.dataset.shown=String(Math.round(meta.mediaTime*24));
+      v.requestVideoFrameCallback(record);
+    }
+    v.requestVideoFrameCallback(record);
+  });
   await el('[data-cut="2"]').tap();
   await el('[data-scrub]').focus();
   for(let i=0;i<7;i++)await ui.keyboard.press('ArrowRight');
+  await atFrame(ui,127);
+  await ui.waitForFunction(()=>document.querySelector('[data-print-screen] video').dataset.shown==='127');
+  await ui.waitForFunction(()=>document.querySelector('video').textTracks[0].cues?.length===3);
+  await el('[data-step="-1"]').tap();
+  await atFrame(ui,126);
+  await el('[data-step="1"]').tap();
+  await atFrame(ui,127);
   await el('[data-try-cut]').tap();
   assert.match(await el('[data-cut-origin]').innerText(),/Shot 3.*F127.*\+7/);
   await el('[data-choice=left]').tap();
@@ -303,19 +370,41 @@ test('the phone tour connects a book, a standalone film and two playable paths i
   assert.match(await frame.locator('[data-clock]').textContent(),/^F127 /);
   assert.match(await saved.innerText(),/Shot 3 · F127 · \+7/);
   assert.equal(await saved.locator('a[target=_blank][rel~=noopener]').count(),2);
+  await atFrame(frame,127);
+  const picture=await frame.locator('[data-print-screen] video').boundingBox();
+  assert.ok(picture&&picture.y>=0&&picture.y+picture.height<=780,JSON.stringify(picture));
+  await frame.locator('[data-toggle-print]').tap();
   const waterline=await frame.locator('[data-shot-line]').boundingBox();
   assert.ok(waterline&&waterline.y+waterline.height<=780,JSON.stringify(waterline));
   await frame.locator('[data-cut="1"]').tap();
   assert.match(await frame.locator('[data-clock]').textContent(),/^F48 /);
+  await frame.locator('[data-toggle-print]').tap();
+  await atFrame(frame,48);
   await frame.locator('[data-seek-held]').tap();
-  assert.match(await frame.locator('[data-clock]').textContent(),/^F127 /);
+  await atFrame(frame,127);
   await frame.reload();
   await frame.locator('[data-view=watch][aria-pressed=true]').waitFor();
-  assert.match(await frame.locator('[data-clock]').textContent(),/^F127 /);
+  await atFrame(frame,127);
+  await frame.route('**/reel/miniature',route=>route.abort());
+  await frame.reload();
+  await frame.locator('[data-film-error]').waitFor();
+  assert.ok(await frame.locator('[data-try-cut]').isDisabled());
+  await frame.locator('[data-toggle-print]').tap();
+  assert.match(await frame.locator('[data-clock]').innerText(),/^F127 /);
+  await frame.locator('[data-try-cut]').tap();
+  assert.match(await frame.locator('[data-cut-origin]').innerText(),/Shot 3.*F127.*\+7/);
   await frame.close();
   await el('[data-back-cut]').tap();
   assert.match(await el('[data-clock]').textContent(),/^F127 /);
   await fits(320);
+  await el('[data-cut="0"]').tap();
+  await atFrame(ui,0);
+  await film.evaluate(v=>v.play());
+  await ui.waitForFunction(()=>Number(document.querySelector('[data-scrub]').value)>2);
+  await el('[data-cut="1"]').tap();
+  await atFrame(ui,48);
+  await film.evaluate(v=>{v.currentTime=2.875});
+  await atFrame(ui,69);
   await el('.ms-matches summary').tap();
   await ui.getByRole('link',{name:'Watch the scene’s film path'}).tap();
   await ui.waitForURL(first);

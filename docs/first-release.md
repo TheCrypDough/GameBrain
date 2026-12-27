@@ -4688,7 +4688,9 @@ The [comparison checks](../test/compare-chapter.test.mjs) exercise repeated pass
 
 ### Keep a film opening and let the player choose the ending
 
-To practice without your own material, choose **Rehearse a playable cut** in the private tour. Watch the paper crown in chapter two. Try the choice once on that first picture and again at the waterline. **Other versions of this passage** switches between the three-shot film and the 3D scene. The tour keeps its story proposal unapproved so you can try both paths and decide whether it works.
+To practice without your own material, choose **Rehearse a playable cut** in the private tour. In **Watch**, Mara’s father turns a paper crown. Look through the school boat windows and listen. Try the choice once before the children appear and again when the engine stops. What do the red shoes tell you? **Other versions of this passage** switches between the three-shot film and the 3D scene. The tour keeps its story proposal unapproved so you can try both paths and decide whether it works.
+
+This [original miniature](../src/pier/README.md) plays from the checkout without a render or an account. **Save example film** downloads it. It makes no Library pin or project decision. Rehearsals you make take precedence. On the sample or your own chapter film, use **Timeline frame**, **−1**, **+1** or any shot button to step through the actual footage. **Show directions here** switches to the written cues at that frame, including when the movie cannot load. **Show movie here** takes you back.
 
 You can pick the handoff before you have a movie or approve the game. To finish, you need a rendered chapter movie and the latest author-approved Story lab take for the very same selection and approval. The original storyboard still needs its pinned pictures and footage. Movie rendering and browser builds must be available on this host.
 

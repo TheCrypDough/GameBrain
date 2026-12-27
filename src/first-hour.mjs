@@ -21,6 +21,13 @@ const pier={
   name3:'The waterline',frames3:'36',picture3:'Dark water shows through their shoes.',notes3:'Cut the engine sound.'
 };
 
+// Only the original crossing in the isolated tour has a finished example.
+// Its title, shot lengths or a shared project name alone are never enough.
+export function isPierBoard(id,source){
+  return id===pier.id&&source?.decision===crossing&&source.revision===book[1].id&&!source.changed&&
+    source.frames?.length===3&&source.frames.every((f,i)=>f===Number(pier['frames'+(i+1)]));
+}
+
 function source(store,p,draft,decision,from,through){
   const latest=store.manuscript.open(p,draft.id);
   if(!latest.lastDecision&&latest.latest===draft.id){

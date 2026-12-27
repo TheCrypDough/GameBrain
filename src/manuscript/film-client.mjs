@@ -3,7 +3,7 @@ import {filmFields,filmScript,filmShots} from './film.mjs';
 
 const seconds=frames=>+(frames/24).toFixed(3)+' s';
 
-export function reel(root,onShot){
+export function reel(root,onShot,onScrub){
   const find=s=>root.querySelector(s);
   const slider=find('[data-scrub]'),play=find('[data-film-play]'),steps=[...root.querySelectorAll('[data-step]')];
   const buttons=[...root.querySelectorAll('[data-cut]')],edit=find('[data-edit-shot]');
@@ -35,9 +35,10 @@ export function reel(root,onShot){
     play.textContent=frame===last?'Replay':'Play';
   }
   function seek(at){show(at);stop()}
-  slider.oninput=()=>seek(Number(slider.value));
-  steps.forEach(b=>b.onclick=()=>seek(frame+Number(b.dataset.step)));
-  buttons.forEach((b,i)=>b.onclick=()=>seek(timing[i].start));
+  function scrub(at){seek(at);onScrub?.(frame)}
+  slider.oninput=()=>scrub(Number(slider.value));
+  steps.forEach(b=>b.onclick=()=>scrub(frame+Number(b.dataset.step)));
+  buttons.forEach((b,i)=>b.onclick=()=>scrub(timing[i].start));
   function tick(now){
     const value=Math.floor(Math.max(0,now-start)*24/1000);
     if(value!==frame)show(value);

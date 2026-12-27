@@ -102,7 +102,9 @@
   ]);
   else if (find('[data-passage-compare]')) add('One passage in different forms', [
     ['Pick a detail', 'Look for a detail in the passage that changes what the reader knows. Can you find it in the adaptation?', '[data-view=read]'],
-    ...(find('[data-view=watch]')?[['Watch for a change', find('[data-try-cut]')?
+    ...(find('[data-view=watch]')?[['Watch for a change', find('[data-print-screen] video[src$="/miniature"]')?
+      'In Watch, jump to shot 3. Move seven frames forward. Look at the shoes when the engine stops. What do you know now?':
+      find('[data-try-cut]')?
       'Try Take control here just before the clue appears. Use Back to film and try again just after. When does the choice make sense?':
       'Pause just before the important detail appears. What would someone expect to see next?', '[data-view=watch]']]:[]),
     ...(find('[data-blocks]')?[['Check the take', 'Read what stopped the rehearsal. Open the saved take and revise the scene there.', '[data-view=play]']]:
