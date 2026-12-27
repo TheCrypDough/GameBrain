@@ -701,7 +701,9 @@ test('first play on the private HTTPS host separates owner, guest and public pla
     assert.equal((await guest.goto(publicPlayerOrigin + '/first-screening')).status(), 404);
     await guest.goto(view);
     await guest.getByText('Start screening').tap();
-    await guest.locator('video').evaluate(v => v.play());
+    const screen = guest.locator('video[src]');
+    await screen.waitFor({ state: 'visible' });
+    await screen.evaluate(v => v.play());
     await guest.locator('[data-mark]').tap();
     const url = new URL(await guest.locator('video').evaluate(v => v.src));
     assert.equal(url.origin, privateOrigin);
