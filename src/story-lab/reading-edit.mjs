@@ -65,9 +65,11 @@ export function editReading(room,scene,preview,redraw){
         return;
       }
       const result=await response.json();
+      const expected=new URL('../../story-lab/'+form.dataset.id+'#changes',location.href);
+      if(result?.location!==expected.pathname+expected.hash)throw new Error('Unexpected proposal receipt.');
+      location.assign(expected.href);
       stored=true;
       status.textContent='Saved. Opening the comparison…';
-      location.assign(result.location);
     }catch{
       status.textContent='No confirmation yet. Keep your words here and try saving again.';
     }finally{

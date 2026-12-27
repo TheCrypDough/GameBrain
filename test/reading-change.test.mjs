@@ -232,3 +232,31 @@ test('an approval withdrawn while checking the browser files prevents both a new
   assert.equal(store.readingChanges.result(p,link),null);
   assert.equal(store.readingChanges.origin(p,proposal.id),null);
 });
+
+test('a success response must point to the exact proposed take before the editor will leave', {skip:!chrome,timeout:50000},async t=>{
+  const ctx=await reading(t,{marks:null});
+  const item=await change(ctx);
+  const {tab,el,tap,open,posts,errors}=await compare(ctx,t,item);
+  await open();
+  const entry=el('.reading-edit textarea'),submit=el('.reading-edit .action');
+  await entry.fill(words);
+  const id=await el('.reading-edit form').getAttribute('data-id');
+  for(const receipt of [{},{location:ctx.base+'/'+uuid()+'#changes'},
+    {location:'/studio/projects/'+ctx.other+'/story-lab/'+id+'#changes'},
+    {location:ctx.base+'/'+id+'#review'}]){
+    await tab.route('**/first-reader?**',route=>route.fulfill({status:200,json:receipt}),{times:1});
+    const done=tab.waitForResponse(response=>response.request().method()==='POST');
+    await submit.tap();
+    await done;
+    await el('[data-reading-result]').filter({hasText:/No confirmation/u}).waitFor();
+    assert.equal(tab.url(),ctx.origin+item.url);
+    assert.equal(await entry.inputValue(),words);
+    assert.equal(await entry.evaluate(n=>n.closest('form').inert),false);
+    assert.equal(ctx.lab.history(ctx.p,ctx.first.id).length,1);
+  }
+  await tap('.reading-edit .action');
+  await el('[data-reading-origin]').waitFor();
+  assert.equal(tab.url(),ctx.origin+ctx.base+'/'+id+'#changes');
+  assert.equal(posts.length,5);
+  assert.deepEqual(errors,[]);
+});
