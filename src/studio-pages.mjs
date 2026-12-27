@@ -3449,12 +3449,13 @@ export function playPage({ title, label, src, back, backLabel, build, crew, capt
     ${capture && crew?.scenes?.length ? `<section class="panel"><h2>Pinned Blender sequences</h2>
       ${crew.scenes.map(scene => `<div class="row"><a href="${assetPath(scene.asset_id)}/versions/${e(scene.version_id)}/download">Download .blend · ${e(scene.label)}</a>
         <a class="quiet" href="${projectPath(capture.projectId)}/content/shots?sequence=${e(scene.version_id)}">Preview a cut</a></div>`).join('')}</section>` : ''}
-    ${gameplay ? gameplayTools(gameplay, 'player') : ''}
+    ${gameplay && !desk ? gameplayTools(gameplay, 'player') : ''}
     ${fitGame ? '' : capture?.plan ? `<div class="practice-stage${capture.plan.desk ? ' saved-movie' : ''}">${player}${practicePaths(capture)}</div>
       <div class="row"><a class="quiet" href="${outcomeUrl(projectPath(capture.projectId), capture.revisionId)}">Review outcomes</a>
         <a class="quiet" href="${projectPath(capture.projectId)}/revisions/${capture.revisionId}/first-choice">First viewer</a>
         ${capture.plan.desk && download && canCarryMovie(build) ? `<a class="quiet" href="${e(download)}?format=html">Download offline movie</a>` : ''}
         <a class="quiet" href="${e(download)}">Download playable film ZIP</a></div>` : player}
+    ${gameplay && desk ? gameplayTools(gameplay, 'player') : ''}
     ${experience ? '<script src="/release-experience.js" defer></script>' : ''}
     ${characters ? `<section class="panel feedback"><h2>Live characters in this revision</h2>
       <p>${characters.characters.map(card => e(card.name) + ' · v' + e(card.version)).join(', ')}</p>

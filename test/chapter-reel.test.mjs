@@ -19,6 +19,7 @@ import {once} from 'node:events';
 import {openStudio} from '../src/studio-store.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
+import {createGameplayIntake} from '../src/gameplay-footage.mjs';
 import {createFilmPrinter} from '../src/film-print/printer.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
@@ -302,7 +303,8 @@ async function host(t,options){
   const ctx=await space(t,options);
   const {store,files,p,id,printer}=ctx,key=uuid();
   const webBuilds=createWebBuilds({storageDirectory:join(ctx.source,'web-builds')});
-  const server=createStudioServer({store,accessKey:key,runner:options?.runner??{},libraryFiles:files,filmPrinter:printer,webBuilds}).listen(0,'127.0.0.1');
+  const gameplay=options?.recording&&createGameplayIntake({scratchRoot:join(ctx.source,'gameplay-work'),libraryFiles:files});
+  const server=createStudioServer({store,accessKey:key,runner:options?.runner??{},libraryFiles:files,filmPrinter:printer,webBuilds,gameplay}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{if(!server.listening)return;const done=once(server,'close');server.close();server.closeAllConnections();await done});
   const origin='http://127.0.0.1:'+server.address().port;
@@ -1841,7 +1843,7 @@ test('filmed endings stay on their exact ordered rehearsals, decision and frame,
 
 test('review filmed endings on a phone, pack the exact reels and watch both outcomes with no connection',
   {skip:!live,timeout:125000},async t=>{
-  const ctx=await host(t),{base,origin,store,p,send,reels,value,key,root,source,dir,webBuilds}=ctx;
+  const ctx=await host(t,{recording:true}),{base,origin,store,p,send,reels,value,key,root,source,dir,webBuilds}=ctx;
   const cue=await pinNoise(ctx);
   async function print(title,middle,format='portrait'){
     const board=store.chapterFilms.saveShort(p,{...value,id:uuid(),title,format,frames1:'10',frames2:String(middle),
@@ -1922,7 +1924,15 @@ test('review filmed endings on a phone, pack the exact reels and watch both outc
   const stage=query('.saved-movie .web-player');
   const movie=page.frameLocator('.saved-movie iframe');
   const note=query('[data-practice] [data-note]');
-  assert.ok((await stage.boundingBox()).y<280);
+  const recording=query('[data-gameplay-footage]');
+  for(const width of [320,375]){
+    await page.setViewportSize({width,height:812});
+    await page.evaluate(()=>window.scrollTo(0,0));
+    const box=await stage.boundingBox();
+    assert.ok(box.y>=0&&box.y<230&&box.y+box.height<=812);
+    assert.ok((await recording.boundingBox()).y>=box.y+box.height);
+    assert.ok(await fits(page));
+  }
   assert.equal(await note.isVisible(),false);
   await movie.locator('#untimed').check();
   await movie.locator('#start-film').tap();
@@ -1939,7 +1949,10 @@ test('review filmed endings on a phone, pack the exact reels and watch both outc
   assert.equal(await query('[data-practice] [data-result]').innerText(),'No input → '+take.scene.right);
   assert.ok(await fits(page));
   await page.setViewportSize({width:1280,height:812});
-  assert.ok((await stage.boundingBox()).y<210);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  const large=await stage.boundingBox();
+  assert.ok(large.y>=0&&large.y<210);
+  assert.ok((await recording.boundingBox()).y>=large.y+large.height);
   assert.ok(await fits(page));
   await page.setViewportSize(phone.viewport);
   const found=fields=>store.storyMovies.find(p,take.id,review,fields);
