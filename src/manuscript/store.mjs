@@ -1,4 +1,5 @@
 import {StudioError,choice} from '../studio-fields.mjs';
+import {pitchOpenings} from '../production/plan.mjs';
 
 export const chapterLimit=60000;
 export const manuscriptSchema=`
@@ -39,6 +40,11 @@ function clean(value,size,label){
   if(!s.trim()||s.length>size||!s.isWellFormed()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(s))
     throw new StudioError(label+' needs 1–'+size+' characters of plain text.');
   return s;
+}
+export function manuscriptPitch({requestId,formats,brief}){
+  if(!Object.hasOwn(pitchOpenings,formats))throw new StudioError('Choose an opening for the pitch.');
+  const text=clean(brief,1550,'Pitch').trim();
+  return {requestId:requireUuid(requestId),brief:[pitchOpenings[formats],text].filter(Boolean).join('\n\n')};
 }
 const chapterRevisionSql='SELECT * FROM chapter_version WHERE project_id=? AND id=?';
 const chapterHistorySql=`SELECT v.id,v.title,v.version,v.created FROM chapter_version v WHERE v.project_id=? AND v.chapter=? ORDER BY v.version DESC`;

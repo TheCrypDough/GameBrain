@@ -1117,7 +1117,7 @@ export function launchClipPage(view){
 }
 
 export function manuscriptPage(view) {
-  return layout(view.reading?'Reading copy':'Manuscript',manuscriptContent(view,e),'studio');
+  return layout(view.reading?'Reading copy':view.pitch?'Plan with the team':'Manuscript',manuscriptContent(view,e),'studio');
 }
 export function chapterReelPage(view) {
   return layout('Film rehearsal',reelContent(view,e),'studio');

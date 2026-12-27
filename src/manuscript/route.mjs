@@ -2,7 +2,8 @@ import {randomUUID} from 'node:crypto';
 import {StudioError,choice} from '../studio-fields.mjs';
 import {sceneFields,storyChecks} from '../story-lab/scene.mjs';
 import {adaptFields as fields,adaptationScene} from '../story-lab/sketch.mjs';
-import {chapterLimit} from './store.mjs';
+import {chapterLimit,manuscriptPitch} from './store.mjs';
+import {pitchOpenings} from '../production/plan.mjs';
 import {sharedRule} from '../production/opening.mjs';
 import {readingCopy,verifyCopy} from './reading-copy.mjs';
 import {epub,readingHtml} from './formats.mjs';
@@ -11,7 +12,7 @@ import {filmFields} from './film.mjs';
 import {comparePassage} from './compare.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|pitch))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -80,6 +81,20 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     return redirect(response,'/studio/projects/'+book.start(input)+'/manuscript/'+input.id);
   }
   const project=store.project(p);
+  if(op==='pitch'){
+    if(query.size)throw new StudioError('Open the pitch from a saved chapter.');
+    if(get){
+      book.open(p,revision);
+      if(store.studioIdea(p))return redirect(response,root+'/idea');
+      return page(response,render({pitch:true,base,project,revision,next:randomUUID(),
+        formats:pitchOpenings,hasPlan:!!store.production.latest(p)}));
+    }
+    if(request.method!=='POST')throw new StudioError('Method not allowed.',405);
+    const pitch=manuscriptPitch(await formData(request,16*1024,['requestId','formats','brief']));
+    check();
+    store.exploreIdea(pitch,{projectId:p,revision});
+    return redirect(response,root+'/idea');
+  }
   if(op==='compare'){
     if(!get)throw new StudioError('Open the passage to compare it.',405);
     const comparison=comparePassage(store,p,revision,query);
@@ -115,6 +130,7 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     const plan=store.production.latest(p);
     const rule=plan?.outputs.some(row=>row.kind==='book')?sharedRule(plan):null;
     return page(response,render({base,root,project,items,chapter,edit:!chapter||op==='edit',prior,rule,offer,crewId,
+      hasPitch:!!store.studioIdea(p),
       film,selection,films:chapter&&!op?store.chapterFilms.list(p,revision):[],
       lines:!chapter||op==='edit'?proposedLines(store,p):null,
       facts:prior?.source?lab.sources(p):[],takes:chapter?book.takes(p,revision):[],next:randomUUID(),approval:randomUUID()}));

@@ -32,6 +32,8 @@ The isolated tour uses authored material and keeps automatic missions off. Your 
 
 In your own Studio choose **Start a book** to begin with [your own chapter](first-release.md#manuscript). You can write, paste or choose text from a local file. Saving a draft leaves the separate decision to approve it for adaptations with you.
 
+From the saved chapter, **Plan with the team** starts a separate pitch in this same project. Pick the book, film and game opening, or write your own. Describe one decision and its cost. **Save private pitch** lets you review the proposed formats before you ask the leads. The chapter stays out of the discussion.
+
 ## Try your own story first
 
 Once Studio is open, start with **Explore this idea**. Open **Rehearse your idea** beside the team conversation. Enter a moment, one clue, two actions and their consequences. **Watch cut** follows the ending you pick. **Play choices** lets you skip the opening and try either ending. **Save as a proposal** opens your take in Story lab. To use an approved book passage, start with **Manuscript**.

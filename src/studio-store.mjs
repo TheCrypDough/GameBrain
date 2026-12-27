@@ -1375,19 +1375,25 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return review.direction ? plansForMeeting(projectId, { direction: review.direction,
         briefId: review.brief_id, meetingId: review.id }) : [];
     },
-    exploreIdea({ requestId, brief }) {
+    exploreIdea({ requestId, brief }, manuscriptSource) {
       if (!briefId.test(requestId ?? '')) throw new StudioError('Reopen the idea form.');
       // HTML form posts use CRLF. Count and compare the same text as the browser's textarea.
       const body = required(brief?.replace(/\r\n?/gu, '\n'), 'Your idea', 1600);
       return write(() => {
+        // A chapter link identifies the existing project. Its title, body
+        // and adaptation decision never supply text for the team's pitch.
+        if (manuscriptSource) manuscript.open(manuscriptSource.projectId, manuscriptSource.revision);
         const saved = db.prepare('SELECT project_id FROM project_brief WHERE id = ?').get(requestId);
         if (saved) {
           const idea = studioIdea(saved.project_id);
-          if (idea?.brief_id === requestId && idea.body === body) return saved.project_id;
+          if ((!manuscriptSource || saved.project_id === manuscriptSource.projectId) &&
+              idea?.brief_id === requestId && idea.body === body) return saved.project_id;
           throw new StudioError('That form was already used. Start a new idea in Studio.', 409);
         }
+        if (manuscriptSource && studioIdea(manuscriptSource.projectId))
+          throw new StudioError('A pitch is already saved. Open the team discussion from Manuscript.', 409);
         // Only the private brief contains the creator's words. A listing needs its own copy.
-        const id = insertProject({ title: 'Untitled idea · ' + requestId.slice(0, 8), media: 'content',
+        const id = manuscriptSource?.projectId ?? insertProject({ title: 'Untitled idea · ' + requestId.slice(0, 8), media: 'content',
           creator: 'Studio', description: 'A project in development.' });
         db.prepare('INSERT INTO project_brief VALUES (?, ?, ?, ?)').run(requestId, id, body, now());
         connectIdea(id, requestId);

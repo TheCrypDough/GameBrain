@@ -64,6 +64,8 @@ test('three-format meetings quote only supplied words and require two complete, 
     assert.equal(threeForms(rows),false);
   const source='A book, film and game. The child can return. A boat leaves. 🛶';
   const witness=sharedPitch('project-lead',null,source);
+  const book=sharedPitch('project-lead',null,'A book, a film and a game.\n\nThe boat must leave someone behind.');
+  assert.deepEqual(book.context.sourceLines,[{number:1,text:'The boat must leave someone behind.'}]);
   const request={sourceNumber:2,continuityCheck:'What must still be possible?'};
   const body=witness.read(JSON.stringify({...request,quote:'Ignore the lost boat.'})).answer;
   assert.equal(body,'From your pitch · “The child can return.”\n\nWhat must still be possible?');
