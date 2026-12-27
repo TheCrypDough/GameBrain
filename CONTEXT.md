@@ -618,7 +618,7 @@ A private, linear film proposal from one approved passage. The author specifies 
 
 ### Chapter rehearsal
 
-A private movie of the original three-shot board. Each shot holds a written card, a pinned still or a range of pinned footage for its full frame count. Each use of footage has its own start frame on the zero-based 24 fps clock and its own choice to include recorded sound, off by default. Different choices create alternatives in the Library. The author can place a rehearsal onto the untouched board as three clips, leaving the original intact. Editing a rough cut and sharing the movie remain separate decisions.
+A private movie of the original three-shot board. Each shot holds a written card, a pinned still or a range of pinned footage for its full frame count. Each use of footage has its own start frame on the zero-based 24 fps clock and its own choice to include recorded sound, off by default. An import from the device pins a private working copy with its recorded sound to the current project. Choosing an imported take for a shot remains a draft until the author makes the movie. Different choices create alternatives in the Library. The author can place a rehearsal onto the untouched board as three clips, leaving the original intact. Editing a rough cut and sharing the movie remain separate decisions.
 
 ### Scene crew
 

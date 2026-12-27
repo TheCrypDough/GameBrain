@@ -1,4 +1,5 @@
 import {filmControls} from '../film-print/controls.mjs';
+import {wireIntake} from './reel-add.mjs';
 
 const lab=document.querySelector('[data-reel]');
 window.addEventListener('pageshow',event=>{
@@ -21,6 +22,7 @@ if(form){
     const message=panel.querySelector('[data-warning]');
     const {preview:file,clip}=select.selectedOptions[0]?.dataset??{};
     message.textContent='';
+    panel.querySelector('[data-pin-note]').textContent='';
     img.hidden=true;
     card.hidden=!!file||!!clip;
     img.onload=()=>{if(img.getAttribute('src')===file)img.hidden=false};
@@ -106,6 +108,7 @@ if(form){
     video.src=clip;
     update(false);
   }
+  wireIntake(lab,form,controls);
   for(const select of controls){
     select.onchange=()=>refresh(select,true);
     refresh(select);

@@ -8,6 +8,7 @@ import {encode} from './encode.mjs';
 import {printOpening} from './opening.mjs';
 import {printLabels,printMotion} from '../motion/printer.mjs';
 import {printReel} from '../manuscript/reel-print.mjs';
+import {importTake} from '../manuscript/reel-intake.mjs';
 import {acceptPlan} from '../scout/delivery.mjs';
 import {attest,soundtrack} from '../splats/delivery.mjs';
 import {music as scoutScore} from '../scout/music.mjs';
@@ -118,6 +119,14 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       current={key:request.key,done:0,total:request.total};
       try{
         return await printOpening(request,{scratchRoot,executable,probe});
+      }finally{current=null}
+    },
+    async take(job){
+      if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
+      if(current)throw new StudioError('The film worker is busy. Try again when it finishes.',409);
+      current={key:job.key,done:0,total:1};
+      try{
+        return await importTake(job,{scratchRoot,executable,probe});
       }finally{current=null}
     },
     async chapter(request){

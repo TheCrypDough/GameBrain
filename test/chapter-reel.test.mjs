@@ -645,6 +645,141 @@ test('keep through F127 on a phone, watch and skip offline, play both endings an
   assert.deepEqual(await readdir(scratchRoot),[]);
 });
 
+test('camera intake needs the current private board and keeps a single project pin for each prepared take',
+  {skip:!live,timeout:75000},async t=>{
+  const {dir,store,p,q,id,withdraw,origin,reel,key,root,reels,scratchRoot}=await host(t);
+  const path=join(dir,'private-family-name.mov');
+  await run('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i','color=c=purple:s=90x160:r=30:d=1',
+    '-f','lavfi','-i','anoisesrc=color=pink:r=48000:seed=55:d=1','-metadata','title=Not in my copy',
+    '-c:v','libx264','-threads','1','-c:a','aac','-n',path],{windowsHide:true,timeout:20000});
+  const bytes=await readFile(path);
+  const cookie=(await fetch(origin+'/studio/sign-in',{method:'POST',headers:{Origin:origin},redirect:'manual',
+    body:new URLSearchParams({key})})).headers.get('set-cookie').split(';')[0];
+  const endpoint=origin+reel+'/take';
+  const submit=async({name='private-family-name.mov',body=bytes,auth=true,from=origin,extra,title='Porch',url=endpoint}={})=>{
+    const form=new FormData();
+    form.set('media',new Blob([body]),name);
+    form.set('title',title);
+    if(extra)form.append(extra,'extra');
+    return fetch(url,{method:'POST',redirect:'manual',headers:{cookie:auth?cookie:'',Origin:from,Accept:'application/json'},body:form});
+  };
+  assert.equal((await submit({auth:false})).status,401);
+  assert.equal((await submit({from:'https://unrelated.invalid'})).status,403);
+  assert.equal((await fetch(endpoint,{headers:{cookie}})).status,405);
+  assert.equal((await submit({url:endpoint.replace(p,q)})).status,404);
+  assert.equal((await submit({url:endpoint+'?board=other'})).status,400);
+  for(const bad of [{name:'x.txt'},{name:'x.png'},{body:Buffer.of(0,1,2)},{body:Buffer.alloc(0)},
+    {extra:'title'},{extra:'source'},{extra:'project'},{title:'x'.repeat(121)},{name:'../other.mov'}]){
+    const res=await submit(bad);
+    assert.equal(res.status,400,'Invalid upload '+Object.keys(bad).join(','));
+    assert.doesNotMatch(await res.text(),/private-family-name|Not in my copy/);
+  }
+  assert.equal(store.library.videoSources(p).length,0);
+  const result=await submit();
+  assert.equal(result.status,200,(await result.clone().text()).slice(-300));
+  const data=await result.json();
+  assert.equal(data.kind,'video');
+  assert.equal(data.title,'Porch');
+  assert.equal(data.frames,24);
+  assert.equal(data.audio,true);
+  assert.equal(data.reused,false);
+  assert.doesNotMatch(JSON.stringify(data),/private-family-name|Not in my copy|\\.mov|sha256/);
+  const dup=await submit({title:'Another name'});
+  const row=await dup.json();
+  assert.deepEqual(row,{...data,reused:true});
+  const [file]=store.library.videoSources(p);
+  assert.equal(file.version_id,data.id);
+  assert.equal(file.asset_id,data.assetId);
+  assert.equal(file.filename,'camera.mp4');
+  assert.equal(store.library.videoSources(q).length,0);
+  assert.equal(store.library.videoSources(p).length,1);
+  const info=await inspectMedia(join(root,data.id));
+  assert.equal(info.streams[0].codec,'h264');
+  assert.equal(info.streams[0].height,160);
+  assert.equal(info.streams[0].width,90);
+  assert.equal(info.streams[0].frameRate,'24/1');
+  assert.equal(info.streams[1].sampleRate,48000);
+  assert.equal((await readFile(join(root,data.id))).includes('Not in my copy'),false);
+  assert.deepEqual(await readdir(root),[data.id]);
+  assert.equal(reels.history(p,id).length,0);
+  assert.equal(store.catalog().length,0);
+  withdraw();
+  assert.equal((await submit()).status,409);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+  assert.deepEqual(await readdir(root),[data.id]);
+});
+
+test('a phone adds a clip and a still to the chosen shots without losing a trim or exposing the local filename',
+  {skip:!live,timeout:90000},async t=>{
+  const {dir,store,p,id,origin,reel,key,root,reels,scratchRoot}=await host(t,{lengths:[6,6,6]});
+  const path=join(dir,'private-original.mp4'),still=join(dir,'unshared-image.png');
+  for(const [source,where,codec] of [['color=c=blue:size=160x90:rate=24:d=1',path,['-c:v','libx264']],
+    ['color=c=lime:size=160x90',still,['-frames:v','1']]]){
+    await run('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i',source,...codec,'-threads','1','-n',where],
+      {windowsHide:true,timeout:20000});
+  }
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:780},hasTouch:true,isMobile:true});
+  ui.setDefaultTimeout(9000);
+  const el=s=>ui.locator(s),failures=[],requests=[];
+  ui.on('pageerror',err=>failures.push(err.message));
+  ui.on('request',r=>{
+    if(!r.url().startsWith(origin+'/'))failures.push('External URL');
+    if(r.url().endsWith('/take'))requests.push(r);
+  });
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(origin+reel);
+  const shots=el('[data-picture]');
+  const intake=el('[data-reel-import]');
+  const add=async(i,file,title,wait=true)=>{
+    if(!await intake.isVisible())await ui.getByText('Add from this device',{exact:true}).tap();
+    await intake.locator('select').selectOption(String(i));
+    await intake.locator('input[type=file]').setInputFiles(file);
+    await intake.locator('[name=title]').fill(title);
+    await intake.locator('button[type=submit]').tap();
+    if(wait)await ui.waitForFunction(n=>document.querySelectorAll('[data-picture] select')[n-1].value!=='card',i);
+  };
+  await add(1,path,'Boat');
+  const first=shots.first(),two=shots.nth(1),three=shots.last();
+  const value=await first.locator('select').inputValue();
+  assert.match(value,/^clip:/);
+  assert.equal(await first.locator('[type=checkbox]').isChecked(),false);
+  assert.equal(await two.locator('select').inputValue(),'card');
+  await first.locator('[type=number]').fill('8');
+  await add(2,{name:'wrong.png',mimeType:'image/png',buffer:Buffer.of(3,4,5)},'Wrong',false);
+  await intake.getByText(/could not read/i).waitFor();
+  assert.equal(await two.locator('select').inputValue(),'card');
+  await add(2,still,'Jetty');
+  await two.locator('img').waitFor();
+  await add(3,path,'Already added');
+  assert.equal(await first.locator('select').evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap');
+  assert.equal(await first.locator('[type=number]').inputValue(),'8');
+  assert.equal(await three.locator('select').inputValue(),value);
+  assert.equal(await three.locator('[type=number]').inputValue(),'0');
+  assert.equal(await three.locator('[type=checkbox]').isChecked(),false);
+  assert.equal(await three.locator('option[data-clip]').count(),1);
+  assert.equal(requests.length,4);
+  for(const request of requests)assert.doesNotMatch(request.postDataBuffer()?.toString('latin1')??'',/private-original|unshared-image/);
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  assert.equal(store.library.videoSources(p).length,1);
+  assert.equal(store.motion.images(p).length,1);
+  assert.equal((await readdir(root)).length,2);
+  await ui.getByRole('button',{name:'Make rehearsal MP4'}).tap();
+  await el('[data-film-output]').waitFor({timeout:45000});
+  const [row]=reels.history(p,id);
+  const clip=value.slice(5);
+  assert.deepEqual(row.choices,[part(clip,8),store.motion.images(p)[0].id,part(clip)]);
+  const rgb=await probe(join(root,row.versionId),{frames:18,format:'landscape'});
+  const color=n=>rgb.subarray(n*32*18*3,n*32*18*3+3);
+  assert.ok(color(0)[2]>210&&color(5)[2]>210&&color(6)[1]>210&&color(12)[2]>210);
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  assert.doesNotMatch(await ui.content(),/private-original|unshared-image/);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+  assert.deepEqual(failures,[]);
+});
+
 test('portrait WebM takes normalize to 24 fps, reject absent sound and preserve every one-frame cut',
   {skip:!live,timeout:50000},async t=>{
   const {store,files,dir,p,send,reel,reels,id,root,scratchRoot}=await host(t,{format:'portrait',lengths:[1,1,1]});
@@ -854,7 +989,7 @@ test('portrait rehearsal on a phone decodes pinned A/B/A stills, reuses only ide
   await fit(320);
   await fit(1280);
   await fit(375);
-  await el('[data-print-film] button').tap();
+  await el('[data-print-film] button[type=submit]').tap();
   await el('[data-film-output] video').waitFor({timeout:50000});
   await page.waitForFunction(()=>document.querySelector('video').getBoundingClientRect().top<innerHeight/2);
   const [latest]=reels.history(p,id);

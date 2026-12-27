@@ -40,7 +40,7 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
 function trim(i,choice,count){
   return `<div data-clip-trim data-length="${count}" hidden>
     <div class="ms-line">
-      <label>Start frame · 24 fps
+      <label>Start frame
         <input type="number" min="0" max="999999" step="1" name="from${i+1}" value="${choice?.from??0}"
           required data-lock disabled aria-describedby="clip-range-${i}">
       </label>
@@ -54,13 +54,45 @@ function trim(i,choice,count){
   </div>`;
 }
 
-function pictures({images,videos,root,base,timing,board,selected,available,source},e){
+function device({board,base,root,intake},e){
+  if(!intake)return '';
+  return `<details hidden class="ms-import ms-device">
+    <summary>Add from this device</summary>
+    <form method="post" enctype="multipart/form-data" action="${base}/take"
+      data-reel-import data-stills="${root}/content/launch-clips/images/">
+      <p>Studio saves a private copy with recorded sound. Use media you have permission to edit.</p>
+      <fieldset>
+        <legend class="ms-visually-hidden">Choose a shot and a file</legend>
+        <div class="ms-titles">
+          <label>Use in
+            <select>${board.shots.map((s,i)=>`<option value="${i+1}">Shot ${i+1} · ${e(s.title)}</option>`).join('')}</select>
+          </label>
+          <label>Library name (optional)
+            <input name="title" maxlength="120" placeholder="e.g. The boat arrives" autocomplete="off">
+          </label>
+        </div>
+        <label>Video or still
+          <input type="file" required name="media" aria-describedby="ms-media-limits"
+            accept=".mp4,.webm,.mov,.jpg,.jpeg,.png,video/mp4,video/webm,video/quicktime,image/png,image/jpeg">
+        </label>
+        <p id="ms-media-limits">MP4, MOV or WebM up to 3 minutes. PNG or JPEG. Up to 128 MiB per file.</p>
+        <button class="action" type="submit">Add to shot</button>
+      </fieldset>
+      <p role="status"></p>
+    </form>
+  </details>`;
+}
+
+function pictures(view,e){
+  const {images,videos,root,base,timing,board,selected,available,source}=view;
   if(source.changed)return '<p>The chapter approval changed. Open the latest approved passage to make another film.</p>';
   if(!available)return '<p>For a rehearsal MP4, enable local FFmpeg, ffprobe and Chromium on your Studio host.</p>';
-  return `<form method="post" action="${base}/render" data-print-film>
-    <h2>${selected?'Try different pictures':'Choose three pictures'}</h2>
-    <p>Mix written cards, stills and footage. Scrub a clip and choose <b>Start here</b>, then <b>Play range</b> to try the timing. Sound stays off unless you include it for that shot.</p>
-    <details><summary>Use footage and stills from the Library</summary>
+  return `<section class="ms-assemble">
+    <h2>${selected?'Try another cut':'Choose three pictures'}</h2>
+    ${device(view,e)}
+    <form method="post" action="${base}/render" data-print-film>
+    <p>For footage, scrub to a moment and choose <b>Start here</b>. Add sound per shot.</p>
+    <details><summary>Using your Library</summary>
       <p>Pin a video (MP4 or WebM) or a still (PNG or JPEG) to this project. Reload here. Each still can be up to 4 MiB and 16 megapixels, with at most 8,192 pixels per side.</p>
       <p>Studio fits the whole picture without cropping. The start frame counts from zero at 24 fps. Only the chosen range enters the movie. A card shows its shot title and picture direction. Sound notes stay in Studio.</p>
       <a href="/studio/library" target="_blank" rel="noopener">Open Library ↗</a>
@@ -81,9 +113,10 @@ function pictures({images,videos,root,base,timing,board,selected,available,sourc
           <div class="ms-reel-still">
             <blockquote dir="auto">${e(s.picture)}</blockquote>
             <img hidden alt="Still for shot ${i+1}">
-            ${videos.length?`<video data-shot-clip hidden controls muted playsinline preload="metadata" aria-label="Footage for shot ${i+1}"></video>`:''}
+            <video data-shot-clip hidden controls muted playsinline preload="metadata" aria-label="Footage for shot ${i+1}"></video>
           </div>
-          ${videos.length?trim(i,choice,t.end-t.start):''}
+          ${trim(i,choice,t.end-t.start)}
+          <small data-pin-note role="status"></small>
           <small role="status" data-warning></small>
         </fieldset>`;
       }).join('')}
@@ -93,7 +126,8 @@ function pictures({images,videos,root,base,timing,board,selected,available,sourc
     <div data-film-progress hidden><progress aria-label="Frames rendered" value="0" max="${timing.at(-1).end}"></progress>
       <p role="status">Preparing pictures…</p>
     </div>
-  </form>`;
+    </form>
+  </section>`;
 }
 
 export function reelContent(view,e){
@@ -101,7 +135,7 @@ export function reelContent(view,e){
   return `<div class="ms ms-reel-page" data-reel data-shape="${board.format}">
     <nav aria-label="Rehearsal"><a href="${boardPath}/1#film-timing">← Storyboard v1</a>
       <a href="${base}/cues" download>Picture directions · VTT</a></nav>
-    <p class="ms-kicker">Film rehearsal · ${board.format==='portrait'?'9:16':'16:9'} · ${+(timing.at(-1).end/24).toFixed(3)} s</p>
+    <p class="ms-kicker">Film rehearsal · ${board.format==='portrait'?'9:16':'16:9'} · ${+(timing.at(-1).end/24).toFixed(3)} s · 24 fps</p>
     <h1 dir="auto">${e(board.title)}</h1>
     ${source.changed?'<p>Earlier chapter approval · Saved movies are preserved.</p>':''}
     ${screening(view,e)}
