@@ -1,0 +1,64 @@
+{
+  "sounds": [
+    {
+      "name": "cord",
+      "seed": 1,
+      "sound": "whip/swish"
+    },
+    {
+      "name": "canvas",
+      "seed": 2,
+      "sound": "cloth/flag"
+    },
+    {
+      "name": "hem",
+      "seed": 3,
+      "sound": "cloth/rustle"
+    },
+    {
+      "name": "spark",
+      "seed": 4,
+      "sound": "glass/tap"
+    },
+    {
+      "name": "timber",
+      "seed": 5,
+      "sound": "floor/creak"
+    },
+    {
+      "name": "draft",
+      "seed": 6,
+      "sound": "wind/window"
+    },
+    {
+      "name": "propeller",
+      "seed": 7,
+      "sound": "motorboat/run"
+    },
+    {
+      "name": "swell",
+      "seed": 8,
+      "sound": "waves/pebbles"
+    },
+    {
+      "name": "spray",
+      "seed": 9,
+      "sound": "splash/small"
+    },
+    {
+      "name": "mooring",
+      "seed": 10,
+      "sound": "glass/knock"
+    },
+    {
+      "name": "winder",
+      "seed": 11,
+      "sound": "clock/mechanical"
+    },
+    {
+      "name": "harbor",
+      "seed": 12,
+      "sound": "ship_horn/blast"
+    }
+  ]
+}

@@ -427,12 +427,12 @@ def direction():
 
 
 
-def sound_strip(work, strips, channel, name, shot, frames, cue, count, digest):
+def sound_strip(work, strips, channel, name, shot, frames, cue, count, digest, title):
     at, level = cue
     if not (0 <= at < frames and 0 <= level <= 100):
         raise ValueError("Use a frame in this shot and a level from 0 to 100.")
     path = Path(__file__).with_name(name)
-    if (path.is_symlink() or not path.is_file() or path.stat().st_size > 256 * 1024
+    if (path.is_symlink() or not path.is_file() or path.stat().st_size > 4 * count + 4096
             or sha256(path.read_bytes()).hexdigest() != digest):
         raise ValueError("Check the bundled sound effect.")
     # Extend the short sounds to the next full frame with silence. This
@@ -444,7 +444,6 @@ def sound_strip(work, strips, channel, name, shot, frames, cue, count, digest):
     with wave.open(str(work / name), "wb") as target:
         target.setparams((2, 2, 48000, 0, "NONE", "not compressed"))
         target.writeframes(samples + bytes((-count % 2000) * 4))
-    title = "Cotton and paper" if channel == 1 else "Scissors"
     strip = strips.new_sound(title, "//" + name, channel, shot + at)
     strip.volume = level / 100 if level else 1
     strip.mute = level == 0
@@ -483,6 +482,15 @@ shadow or the cameras. Render a still with F12. Save a copy first.
     studio["Levels (%)"] = [thread[1], snip[1]]
     studio["Blade contact"] = 72
     studio["Focal plane"] = "Watch the focus shift from the floor to the window in camera 03."
+    pack_tracks(studio, out, "Thread of Hope.blend", [
+        ("thread.wav", 0, 30, thread, 39757,
+         "e3191a69b4a4bbfdac36306f8f3e8ccdcf4a15f8c671ff3f603dc857323d48f1", "Cotton and paper"),
+        ("scissors.wav", 30, 75, snip, 7350,
+         "be32b6785d5fa7feb473e2366d02f75261b934f7a077e50c93e5996743d2d7dc", "Scissors")
+    ])
+
+
+def pack_tracks(studio, out, filename, effects):
     with TemporaryDirectory(dir=out) as stage:
         work = Path(stage)
         bpy.context.preferences.filepaths.save_version = 0
@@ -493,21 +501,19 @@ shadow or the cameras. Render a still with F12. Save a copy first.
             raise RuntimeError("Could not prepare the stage.")
         editor = studio.sequence_editor_create()
         strips = editor.strips if hasattr(editor, "strips") else editor.sequences
-        first = sound_strip(work, strips, 1, "thread.wav", 0, 30, thread, 39757,
-                            "e3191a69b4a4bbfdac36306f8f3e8ccdcf4a15f8c671ff3f603dc857323d48f1")
-        second = sound_strip(work, strips, 2, "scissors.wav", 30, 75, snip, 7350,
-                             "be32b6785d5fa7feb473e2366d02f75261b934f7a077e50c93e5996743d2d7dc")
+        tracks = [(sound_strip(work, strips, i, *effect), effect[0])
+                  for i, effect in enumerate(effects, start=1)]
         bpy.ops.file.pack_all()
-        if set(bpy.utils.blend_paths(absolute=False, packed=True)) != {"//thread.wav", "//scissors.wav"}:
+        if set(bpy.utils.blend_paths(absolute=False, packed=True)) != {"//" + name for _, name in tracks}:
             raise RuntimeError("Check the packed media.")
-        for track, name in ((first, "thread.wav"), (second, "scissors.wav")):
+        for track, name in tracks:
             if not track.sound.packed_file or track.sound.packed_file.data != (work / name).read_bytes():
                 raise RuntimeError("The sound changed while packing.")
         studio.render.use_sequencer = False
         studio.sync_mode = "AUDIO_SYNC"
         studio.audio_volume = 1
         studio.frame_set(0)
-        path = out / "Thread of Hope.blend"
+        path = out / filename
         if "FINISHED" not in bpy.ops.wm.save_as_mainfile(
             filepath=str(path), compress=False, relative_remap=False
         ):

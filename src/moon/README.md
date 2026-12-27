@@ -36,6 +36,35 @@ For a silent tour print, run in the new output folder.
 ffmpeg -nostdin -v error -n -framerate 24 -start_number 0 -i F%03d.png -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" -frames:v 165 -an -map_metadata -1 -c:v libx264 -crf 19 -threads 3 -preset slow -color_primaries bt709 -color_trc bt709 -colorspace bt709 -movflags +faststart moon.mp4
 ```
 
+## Follow the last light
+
+[The two endings](endings.py) extend the original movie. In one, a child stitches the moon back in place. The windows stay bright and the mail boat turns away. In the other, the child lets the moon light a way home for the boat. The town goes dark.
+
+The first 24 frames belong to the star. At frame 24 the camera widens to the window. At frame 60 the harbor takes over. The last frame is 143. The pilot, boat, houses, letters, water and both paths are editable geometry and motion. All three sound strips are packed. A zero level mutes a strip without discarding it. The blades and sound controls in the original opening stay independent.
+
+From the source checkout, use a fresh output directory for each set. To check the arrival at the dock, try the last command in place of the second.
+
+```sh
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python src/blender/private-scene.py --python src/moon/endings.py -- --ending stitch --out return
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python src/blender/private-scene.py --python src/moon/endings.py -- --ending sky --out arrival
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python src/blender/private-scene.py --python src/moon/endings.py -- --ending sky --out arrival-test --draft --frames 60 108 143 --boat 0 65
+```
+
+Use `--render` in place of `--draft --frames …` for a full sequence. `--eye`, `--window` and `--boat` each take a frame relative to the shot and an integer level from 0 to 100. OptiX is optional. The default uses the CPU.
+
+| Cue | First frame in ending | What to listen for |
+| --- | ---: | --- |
+| `stitch-1.wav` and `sky-1.wav` | 0 | The reflection catches on the glass. |
+| `stitch-2.wav` and `sky-2.wav` | 24 | Thread tightens, or air enters as the windows go dark. |
+| `stitch-3.wav` and `sky-3.wav` | 60 | A receding horn, or the fender touching the dock. |
+
+The six original WAVs are stereo 48 kHz PCM. They total exactly 288,000 samples per channel in each ending. To rebuild them, copy [harbor.json](harbor.json) and [foley.mjs](foley.mjs) into a fresh directory. Use the Earshot revision below with FFmpeg and Node. Keep generated source effects, frame folders, render logs and .blend files out of Git.
+
+```sh
+earshot make --spec harbor.json -o . --threads 1
+node foley.mjs
+```
+
 ## Rebuild the two effects
 
 Use [Earshot](https://github.com/Leonxlnx/earshot/tree/7a7f7c5c70d4a763a1eca4b3666af7c77e313f97) and FFmpeg in a fresh folder. Copy [sounds.json](sounds.json) there first. The WAV files are sufficient for normal use.
