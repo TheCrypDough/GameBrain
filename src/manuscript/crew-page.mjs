@@ -48,6 +48,7 @@ export function crewPanel(view,e){
         <a href="${root}/missions" target="_blank" rel="noopener">Missions ↗</a></div>
     </div>
     <p data-crew-message tabindex="-1" aria-live="polite"></p>
+    ${moment?'<div data-crew-copies hidden></div>':''}
     <div data-crew-board hidden>
       <p class="ms-kicker" data-crew-count></p>
       <p data-crew-destinations></p>

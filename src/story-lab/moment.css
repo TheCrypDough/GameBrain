@@ -42,6 +42,8 @@
 .fm-crew [data-crew-versions] button[aria-pressed=true] { border-color:var(--sea); background:#203531; color:var(--sea) }
 .fm-crew [data-crew-versions] button[aria-pressed=true]:is(:hover,:focus-visible) { background:#28453f; color:#e2fff7 }
 .fm-crew [data-crew-rewrite] .ms-line { gap:.5rem }
+.fm-crew [data-crew-copies] { overflow-wrap:anywhere; margin:.6rem 0 }
+.fm-crew [data-crew-copies] .prose { white-space:pre-wrap }
 .fm-crew [data-crew-rewrite] .ms-line button { padding-inline:.7rem }
 .fm-track[hidden] { display:none }
 .fm-crew [data-crew-switch] { margin-bottom:.9rem }

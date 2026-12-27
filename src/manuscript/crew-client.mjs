@@ -322,6 +322,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     el('retry').hidden=true;
     el('ruling').hidden=!proposal;
     if(brief){
+      editor.recover(data);
       el('quote').textContent=data.brief;
       el('again').textContent=unsent()?'Return to my unsent brief':'Ask for another reading';
       el('check-mode').hidden=!proposal;
@@ -458,6 +459,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     }
     if(!film&&(keepA.value||keepB.value||commandA?.value||commandB?.value))keepA.closest('details').open=true;
     review=active=null;
+    editor?.recover();
     el('compose').hidden=false;
     el('board').hidden=true;
     tell('');
