@@ -1,5 +1,5 @@
-export function pictureEditor(labels,e){
-  return `<dialog class="place-picture" aria-labelledby="place-title">
+export function pictureEditor(labels,e,{points,review}={}){
+  return `<dialog class="place-picture" aria-labelledby="place-title"${points?` data-points="${e(JSON.stringify(points))}"`:''}>
     <header><h2 id="place-title" autofocus tabindex="-1">Place choices</h2>
       <button type="button" data-cancel>Cancel</button></header>
     <div class="place-pair">
@@ -16,11 +16,15 @@ export function pictureEditor(labels,e){
         </div>
         <p role="status"></p>
         <p data-separation></p>
-        <div class="place-confirm">
+        ${review?`<div class="place-confirm">
+          <a data-apply data-review="${e(review)}" class="action" target="_blank" rel="noopener">Review layout ↗</a>
+          ${points?`<a data-remove href="${e(review)}" target="_blank" rel="noopener">Buttons only ↗</a>`:''}
+        </div>
+        <small>Opens a new review. Save a playable cut there to keep this layout.</small>`:`<div class="place-confirm">
           <button type="button" data-apply class="action">Try on picture</button>
           <button type="button" data-remove>Buttons only</button>
         </div>
-        <small>Only in this tab. The timer stays off until you turn it back on.</small>
+        <small>Choose Review this take to carry the layout forward. Trying it here pauses the timer.</small>`}
       </div>
     </div>
   </dialog><script type="module" src="/story-lab/place-client.mjs"></script>`;

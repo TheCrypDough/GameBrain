@@ -1,3 +1,4 @@
+import {spotFields,splitPlaces,picturePoints} from './places.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {makeStoryMovie,movieReply,rehearseFilms} from './movie.mjs';
 import {endingKeys,endingIds,endingSide,filmSelection} from './endings.mjs';
@@ -13,34 +14,36 @@ function recipe(fields){
   const {board,version,review,frame}=fields;
   if(![board,version,review].every(v=>uuid.test(v))||!frameNumber.test(frame))
     throw new StudioError('Open the cut from the selected movie and game.');
-  return {board,version,review,frame:Number(frame),...filmSelection(fields)};
+  return {board,version,review,frame:Number(frame),...filmSelection(fields),...spotFields(fields.spots)};
 }
 
 // Keep the working reference in private navigation only. A writer can
 // finish a scene even if the movie goes offline before the author review.
 export function openingMark(mark,allowPair=true){
-  const [board,version,frame,...extra]=mark.split('.');
-  if(extra.length&&(!allowPair||extra.length!==2)||!uuid.test(board)||!uuid.test(version)||!frameNumber.test(frame))
+  const [board,version,frame,...parts]=mark.split('.');
+  const {pair:extra,...layout}=splitPlaces(parts);
+  if(parts.length&&(!allowPair||extra.length!==2)||!uuid.test(board)||!uuid.test(version)||!frameNumber.test(frame))
     throw new StudioError('Choose a rehearsal and a whole frame.');
   const pair=extra.length?filmSelection({version,endingA:extra[0],endingB:extra[1]}):{};
-  return {board,version,frame:Number(frame),...pair};
+  return {board,version,frame:Number(frame),...pair,...layout};
 }
 
 export function serveScreen(p,id,{store,request,response,query,page,render}){
   if(request.method!=='GET')throw new StudioError('Method not allowed.',405);
   const names=['board','version','frame',...endingKeys];
-  if(query.size!==names.length||!names.every(key=>query.has(key)))
+  if(query.size!==names.length+Number(query.has('spots'))||!names.every(key=>query.has(key)))
     throw new StudioError('Choose a film and both endings.');
   const fields=Object.fromEntries(query);
   const {board,version,frame}=fields;
   if(![board,version].every(v=>uuid.test(v))||!frameNumber.test(frame))
     throw new StudioError('Check the opening frame.');
-  const cut={board,version,frame:Number(frame),...filmSelection(fields)};
+  const cut={board,version,frame:Number(frame),...filmSelection(fields),...spotFields(fields.spots)};
   const take=store.storyLab.open(p,id);
   if(take.passage!==null||take.latest!==id||take.status==='source-changed')
     throw new StudioError('Choose the current independent take.',409);
   const opening=store.chapterReels.opening(p,null,cut);
   const film=rehearseFilms(take,opening);
+  if(cut.spots)film.scenes[0].points=picturePoints(cut.spots);
   const mark=[board,version,frame,...endingIds(cut)].join('.');
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
     "; script-src 'self'; media-src 'self'");
@@ -48,7 +51,7 @@ export function serveScreen(p,id,{store,request,response,query,page,render}){
   const films=store.chapterReels.endingChoices(p,'');
   const prints=selected.map(id=>films.find(f=>f.id===id));
   if(!prints.every(Boolean))throw new StudioError('Open the three pinned films again.',409);
-  return page(response,render({screen:{p,take,film,mark,prints,format:opening.format}}));
+  return page(response,render({screen:{p,take,film,mark,spots:cut.spots,prints,format:opening.format}}));
 }
 
 export function referenceFilm(store,p,mark,take){
@@ -112,12 +115,12 @@ export async function serveCut(p,id,tools){
   const listen=!get&&query.size===1&&query.get('sound')==='compare';
   const feedback=query.has('feedback');
   if(feedback&&!query.has('direct'))throw new StudioError('Choose the ending to direct.');
-  const expected=names.length+Number(query.has('direct'))+Number(feedback)+Number(query.has('discussion'))+
+  const expected=names.length+Number(query.has('spots'))+Number(query.has('direct'))+Number(feedback)+Number(query.has('discussion'))+
     endingKeys.filter(key=>query.has(key)).length;
   if(get?query.size!==expected||!names.every(k=>query.has(k)):query.size&&!listen)
     throw new StudioError('Check the movie, game and final frame.');
-  const fields=listen?await formData(request,1024,[...names,...endingKeys,'direct','feedback','mission','cue']):null;
-  const cut=recipe(fields??(get?Object.fromEntries(query):await formData(request,512,names,endingKeys)));
+  const fields=listen?await formData(request,1024,[...names,...endingKeys,'direct','feedback','mission','cue'],['spots']):null;
+  const cut=recipe(fields??(get?Object.fromEntries(query):await formData(request,512,names,[...endingKeys,'spots'])));
   const {review}=cut;
   function current(){
     check();
@@ -154,7 +157,7 @@ export async function serveCut(p,id,tools){
   if(!available)throw new StudioError('Enable local rendering and browser builds on this host.',409);
   return movieReply(tools,async()=>{
     for(const film of [opening,...(opening.endings??[])])await libraryFiles.verify(film.asset);
-    const revision=await makeStoryMovie({take,filmPrinter,libraryFiles,webBuilds,opening,check:current,
+    const revision=await makeStoryMovie({take,filmPrinter,libraryFiles,webBuilds,opening,spots:cut.spots,check:current,
       save:build=>movies.save(p,id,review,build,cut)});
     current();
     return play(revision);

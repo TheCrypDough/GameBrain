@@ -1,3 +1,4 @@
+import {spotFields} from './places.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 // Position is meaningful. Swapping the two films is a new review, even
@@ -16,7 +17,7 @@ export function endingIds(cut){
 // when returning to revise the choice. It carries no author decision.
 export function screenPath(take,cut){
   const {board,version,frame}=cut;
-  return '/story-lab/'+take+'/screen?'+new URLSearchParams({board,version,frame:String(frame),...filmSelection(cut)});
+  return '/story-lab/'+take+'/screen?'+new URLSearchParams({board,version,frame:String(frame),...filmSelection(cut),...spotFields(cut.spots)});
 }
 
 // Story movies reserve s1 for the opening, s2 for A and s3 for B.

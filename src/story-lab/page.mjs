@@ -267,6 +267,7 @@ function linkedOpening({filmRef:ref,take,project},e,available){
   return `<div data-review-film>
     ${rehearsalMenu('/studio/projects/'+project.id,take,ref,e)}
     <p><bdi>${e(ref.title)}</bdi> · Shot ${ref.shot} · F${ref.cut.frame} · +${ref.offset}</p>
+    ${ref.cut.spots?'<p>Two choices placed on the picture. Review the layout before saving. A rewrite starts with buttons only.</p>':''}
     ${ready?'':'<p>Approval covers the scene. You can review it with the movie before making a playable cut.</p>'}
     <div class="sl-actions">
       ${ready?`<a class="action" data-open-cut href="/studio/projects/${project.id}${e(review)}">Review playable cut</a>`:''}

@@ -12,7 +12,10 @@ const remove = dialog.querySelector('[data-remove]');
 const status = dialog.querySelector('[role=status]');
 const message = dialog.querySelector('[data-separation]');
 const clamp = n => Math.max(10,Math.min(90,Math.round(n)));
-let selected, draft, kept;
+const review = apply.dataset.review;
+const encode = points => 'm'+points.flat().join('-');
+let selected, draft;
+let kept = dialog.dataset.points && JSON.parse(dialog.dataset.points);
 
 function paint() {
   controls.forEach((button,i)=>{
@@ -24,8 +27,16 @@ function paint() {
   });
   const [x,y] = draft[selected];
   status.textContent = (selected?'B':'A')+' · '+x+'% from left, '+y+'% from top';
-  apply.disabled = !validPlaces(draft);
-  message.textContent = apply.disabled ? 'Move the marks at least 30% of the picture width or height apart.' : '';
+  const ready = validPlaces(draft);
+  if (review) {
+    apply.setAttribute('aria-disabled',String(!ready));
+    if (ready) {
+      const url = new URL(review,location.href);
+      url.searchParams.set('spots',encode(draft));
+      apply.href = url;
+    } else apply.removeAttribute('href');
+  } else apply.disabled = !ready;
+  message.textContent = !ready ? 'Move the marks at least 30% of the picture width or height apart.' : '';
 }
 
 for (const [i,button] of controls.entries()) {
@@ -48,32 +59,47 @@ surface.addEventListener('click',event=>{
   paint();
 });
 
-const host = document.querySelector('[data-place-actions]');
-const edit = host.querySelector('button');
-const video = document.querySelector('#screen video');
-const untimed = document.querySelector('#untimed');
-edit.hidden = false;
-edit.addEventListener('click',()=>{
-  if (!video.ended || video.seeking || video.error || !video.videoWidth || host.hidden) return;
-  if (!untimed.checked) untimed.click();
+function place(video,notice) {
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   try {
     image.drawImage(video,0,0);
   } catch {
-    host.querySelector('small').textContent = 'Play the opening in this window to place choices. You can still use the buttons.';
+    notice.textContent = 'Play the opening in this window to place choices. You can still use the buttons.';
     return;
   }
   selected = 0;
   draft = kept ? kept.map(point=>[...point]) : [[30,50],[70,50]];
   paint();
   dialog.showModal();
-});
-function test(points) {
-  kept = points;
-  dialog.close();
-  host.dispatchEvent(new CustomEvent('gamebrain:placed',{detail:points}));
 }
-apply.addEventListener('click',()=>{ if (validPlaces(draft)) test(draft); });
-remove.addEventListener('click',()=>test(undefined));
+
+if (review) {
+  const root = document.querySelector('[data-chapter-cut]');
+  dialog.addEventListener('gamebrain:place-frame',()=>place(root.querySelector('video'),root.querySelector('[data-last-picture]')));
+} else {
+  const host = document.querySelector('[data-place-actions]');
+  const edit = host.querySelector('button');
+  const video = document.querySelector('#screen video');
+  const untimed = document.querySelector('#untimed');
+  edit.hidden = false;
+  edit.addEventListener('click',()=>{
+    if (!video.ended || video.seeking || video.error || !video.videoWidth || host.hidden) return;
+    if (!untimed.checked) untimed.click();
+    place(video,host.querySelector('small'));
+  });
+  function test(points) {
+    kept = points;
+    dialog.close();
+    host.dispatchEvent(new CustomEvent('gamebrain:placed',{detail:points}));
+    const pair = host.closest('[data-pair]').dataset.pair;
+    for (const link of document.querySelectorAll('[data-place-review]')) {
+      const url = new URL(link.href);
+      url.searchParams.set('opening',pair+(points?'.'+encode(points):''));
+      link.href = url;
+    }
+  }
+  apply.addEventListener('click',()=>{ if (validPlaces(draft)) test(draft); });
+  remove.addEventListener('click',()=>test(undefined));
+}
 dialog.querySelector('[data-cancel]').addEventListener('click',()=>dialog.close());

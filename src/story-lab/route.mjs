@@ -120,9 +120,12 @@ export async function serveStoryLab([,p,blank,id,op],tools){
   if(request.method==='POST'&&!blank){
     // Keep an opening as a private return address. It never supplies
     // scene fields, changes an approval or becomes a passage pin.
-    const suffix=marked?'?opening='+query.get('opening'):'';
+    let suffix=marked?'?opening='+query.get('opening'):'';
     if(marked){
-      openingMark(query.get('opening'));
+      const {spots}=openingMark(query.get('opening'));
+      // A revision may change either action. Keep the films, then let
+      // the author place the new actions on the picture again.
+      if(spots&&op!=='review')suffix=suffix.slice(0,-spots.length-1);
       if(lab.open(p,id).passage)throw new StudioError('Review adaptations from the approved passage.',409);
     }
     if(!id||marked&&op==='edit'){

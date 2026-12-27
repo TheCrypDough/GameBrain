@@ -7,6 +7,7 @@ import {createReviewMedia} from '../review-media.mjs';
 import {assemblePlayableFilm,validateFilm} from '../playable-film.mjs';
 import {filmPlan,filmStamp} from './film.mjs';
 import {movieWaitSeconds,trace} from './rehearsal.mjs';
+import {spotParts,picturePoints,spotFields} from './places.mjs';
 import {endingIds} from './endings.mjs';
 import {cutReviewPath,cutSubject,parseCutSubject} from './cut-review.mjs';
 import {discussionFor} from './scene-discussion.mjs';
@@ -36,7 +37,7 @@ export async function movieReply({request,response,redirect},produce){
 // private link lives with the revision, outside the audience's web files.
 const key=parts=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const source=(take,review,cut)=>key([take,review,cut.board,cut.version,...endingIds(cut)]);
-const link=(take,review,cut)=>cut?key([source(take,review,cut),cut.frame]):key([take,review]);
+const link=(take,review,cut)=>cut?key([source(take,review,cut),cut.frame,...spotParts(cut)]):key([take,review]);
 export function createStoryMovies(db,write,lab,insertRevision,reels){
   const lookup=db.prepare(`SELECT r.id FROM revision r JOIN revision_web_build w ON w.revision_id=r.id
     WHERE r.project_id=? AND json_extract(w.build,'$.playableFilm.storyReview')=?`);
@@ -45,7 +46,8 @@ export function createStoryMovies(db,write,lab,insertRevision,reels){
     json_extract(w.build,'$.playableFilm.storyReview') AS receipt
     FROM revision r JOIN revision_web_build w ON w.revision_id=r.id
     WHERE r.project_id=? AND r.id=?`);
-  const history=db.prepare(`SELECT r.id,json_extract(w.build,'$.playableFilm.chapterCut.frame') AS frame
+  const history=db.prepare(`SELECT r.id,json_extract(w.build,'$.playableFilm.chapterCut.frame') AS frame,
+    json_extract(w.build,'$.playableFilm.chapterCut.spots') AS spots
     FROM revision r JOIN revision_web_build w ON w.revision_id=r.id
     WHERE r.project_id=? AND json_extract(w.build,'$.playableFilm.chapterCut.source')=? ORDER BY r.rowid DESC`);
   return {
@@ -88,7 +90,7 @@ export function createStoryMovies(db,write,lab,insertRevision,reels){
       return discussionFor(db,p,cutSubject(take.id,cut),take.version,key);
     },
     history(p,take,review,cut){
-      return history.all(p,source(take,review,cut));
+      return history.all(p,source(take,review,cut)).map(({spots,...row})=>spots?{...row,spots}:row);
     },
     save(p,take,review,build,cut){
       return write(()=>{
@@ -103,7 +105,7 @@ export function createStoryMovies(db,write,lab,insertRevision,reels){
         // IDs. Never let a matching title or temporary preview stand for one.
         const playableFilm={...build.playableFilm,sourceRenders:[],storyReview:link(take,review,cut),
           studioSource:cut?cutSubject(take,cut):'take.'+take+'.'+review};
-        if(from)playableFilm.chapterCut={source:source(take,review,cut),frame:from.frame,shot:from.shot,offset:from.offset};
+        if(from)playableFilm.chapterCut={source:source(take,review,cut),frame:from.frame,shot:from.shot,offset:from.offset,...spotFields(cut.spots)};
         return insertRevision(p,{label,destination:'browser',
           notes:'Story lab · '+scene.title+' · Take '+version+'. Check both choices and the ending when you wait.'},
           null,null,{...build,playableFilm});
@@ -128,7 +130,7 @@ function cutsFor({scene,location},opening){
   ];
 }
 
-function graphFor(scene,previews,cuts){
+function graphFor(scene,previews,cuts,points){
   const route=(label,next)=>({label,next});
   const graph={title:scene.title,opening:'s1',scenes:[
     {id:'s1',renderId:previews[0].id,label:'Opening',
@@ -163,6 +165,7 @@ function graphFor(scene,previews,cuts){
       .map(({start,line,clue})=>({start:start-range.start,line,clue}));
     node.pictureText={fps:plan.fps,cues,...(i===0&&{afterSkip:scene.reminder})};
   });
+  if(points)graph.scenes[0].points=points;
   validateFilm(graph);
   return graph;
 }
@@ -180,9 +183,11 @@ export function rehearseFilms(take,opening){
   return {...graph,scenes};
 }
 
-export async function makeStoryMovie({take,filmPrinter,webBuilds,check,save,opening,libraryFiles}){
+export async function makeStoryMovie({take,filmPrinter,webBuilds,check,save,opening,libraryFiles,spots}){
+  const points=picturePoints(spots);
+  if(points&&!opening)throw new StudioError('Choose a held opening frame.');
   const cuts=cutsFor(take,opening);
-  return renderClips({key:take.id+'/playable',cuts,graph:previews=>graphFor(take.scene,previews,cuts),
+  return renderClips({key:take.id+'/playable',cuts,graph:previews=>graphFor(take.scene,previews,cuts,points),
     filmPrinter,webBuilds,check,save,opening,libraryFiles});
 }
 

@@ -1,3 +1,5 @@
+import {pictureEditor} from './place-page.mjs';
+import {picturePoints} from './places.mjs';
 import {randomUUID} from 'node:crypto';
 import {cutSubject,cutReviewPath} from './cut-review.mjs';
 import {endingKeys,screenPath} from './endings.mjs';
@@ -141,7 +143,10 @@ export function cutPage({root,projectId,take,cut,opening,trial,films,available,s
   const {scene,version,passage}=take;
   const {frame,assetId,asset,endings}=opening;
   const timings=[opening,trial];
-  const alternative=e(root+cutReviewPath(take.id,{...cut,frame:trial.frame}));
+  const {spots,...buttonsOnly}=cut;
+  const points=picturePoints(spots);
+  const review=root+cutReviewPath(take.id,buttonsOnly);
+  const alternative=e(root+cutReviewPath(take.id,{...buttonsOnly,frame:trial.frame}));
   const gap=seconds(Math.abs(frame-trial.frame))+(trial.frame<frame?' earlier':' later');
   const total=2*(scene.reaction+scene.payoff);
   const story=root+'/story-lab/'+take.id;
@@ -152,7 +157,7 @@ export function cutPage({root,projectId,take,cut,opening,trial,films,available,s
   const controls=saved?`<a class="action" href="${play(saved)}">Open this playable cut</a>`:
     !available?'<p>Enable movie rendering and browser builds on the Studio host to make this cut.</p>':
     `<form action="${story}/cut" method="post" data-print-movie${endings?' data-finished-films':''}>
-      ${pins(cut,e,endings?[...keys,...endingKeys]:keys)}
+      ${pins(cut,e,[...keys,...(endings?endingKeys:[]),...(points?['spots']:[])])}
       <button data-make-movie class="action">Make private playable cut</button>
       <button data-stop-movie type="button" class="quiet" hidden>${endings?'Stop preparing':'Stop rendering'}</button>
       ${endings?'<progress hidden aria-label="Checking the three films"></progress>':`<progress max="${total}" value="0" hidden aria-label="Frames of both endings"></progress>`}
@@ -197,6 +202,10 @@ export function cutPage({root,projectId,take,cut,opening,trial,films,available,s
           <a data-ask-cut href="${root}/canvas?studioWork=${cutSubject(take.id,cut)}">Ask the crew about F${frame}</a>
           ${discussion?'<a href="#cut-notes">Read cut notes</a>':''}
         </div>
+        <div data-at-held>
+          <button type="button" class="quiet" data-place-cut hidden>${points?'Review or move choices':'Place choices on the picture'}</button>
+          ${points?`<p>Choices on F${frame} · A ${points[0].join('%, ')}% · B ${points[1].join('%, ')}%</p>`:''}
+        </div>
         ${cutNote(root,take,cut)}
       </div>
       <aside>
@@ -204,12 +213,13 @@ export function cutPage({root,projectId,take,cut,opening,trial,films,available,s
         <div data-at-held>
           ${endingMenu({root,take,cut,films,opening},e)}
           <div data-save-reviewed>
+            ${points?'<p>Players can tap the picture where both marks fit. The two buttons are always available.</p>':''}
             <p>${saved?'This cut is saved.':endings?`Keep these three films with the choices from take ${version} in a new revision.`:`Save the opening and both endings from approved take ${version} in a new revision.`} Your originals stay unchanged.</p>
             ${controls}
           </div>
         </div>
         <div data-at-trial hidden>
-          <p>Trying F${trial.frame} · ${gap}. Can you still spot the clue? Your notes and saved cuts stay on their original frames.</p>
+          <p>Trying F${trial.frame} · ${gap}. Can you still spot the clue? Your notes and saved cuts stay on their original frames.${points?' Place the actions again if you change frames.':''}</p>
           <a data-review-trial class="action" href="${alternative}">Review F${trial.frame}</a>
           <button class="quiet" type="button" data-return-check hidden>Back to F${frame} to record a note</button>
         </div>
@@ -217,7 +227,7 @@ export function cutPage({root,projectId,take,cut,opening,trial,films,available,s
     </div>
     ${discussion?`<div class="sl" data-at-held>${sceneNotes({project:{id:projectId},base:root+'/story-lab',take,discussion,cut},e)}</div>`:''}
     ${history.length?`<section class="ms-line" data-at-held><h2>Saved cuts from this ${endings?'selection':'pair'}</h2>
-      ${history.map(row=>`<a href="${play(row.id)}">Through F${row.frame}</a>`).join('')}
+      ${history.map(row=>`<a href="${play(row.id)}">Through F${row.frame}${row.spots?` · A ${picturePoints(row.spots)[0].join(',')} · B ${picturePoints(row.spots)[1].join(',')}`:''}</a>`).join('')}
     </section>`:''}
-  </div><script type="module" src="/story-lab/cut-client.mjs"></script>`;
+  </div>${pictureEditor([scene.left,scene.right],e,{points,review})}<script type="module" src="/story-lab/cut-client.mjs"></script>`;
 }

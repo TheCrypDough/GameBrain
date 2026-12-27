@@ -34,6 +34,8 @@
 .place-confirm { display:flex; gap:.5rem; flex-wrap:wrap; }
 .place-confirm button { flex:1 0 auto; }
 .place-confirm button.action { background:var(--accent); color:var(--canvas); }
+.place-confirm a { display:inline-flex; min-height:44px; align-items:center; justify-content:center; padding:.5rem .8rem; }
+.place-confirm a[aria-disabled="true"],
 .place-confirm button:disabled { opacity:.55; cursor:default; }
 @media(max-width:700px) {
   .place-pair { grid-template-columns:minmax(0,1fr); padding:.75rem; gap:.8rem; }

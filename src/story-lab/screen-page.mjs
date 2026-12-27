@@ -3,13 +3,13 @@ import {filmPlayerBody} from '../playable-film.mjs';
 
 // Use the same player and cue clock as the offline movie. The three
 // clips still live in this signed-in project's Library.
-export function screenPage({p,take,film,mark,prints,format},e){
+export function screenPage({p,take,film,mark,spots,prints,format},e){
   const base='/studio/projects/'+p+'/story-lab/'+take.id;
-  const query='?opening='+mark;
-  return `<div class="sl-screening" data-three-films="${format}">
+  const query='?opening='+mark+(spots?'.'+spots:'');
+  return `<div class="sl-screening" data-three-films="${format}" data-pair="${e(mark)}">
     <nav aria-label="Film rehearsal">
-      <a href="${base}${query}#review">← Author review</a>
-      <a href="${base}/edit${query}">Revise this take</a>
+      <a data-place-review href="${base}${query}#review">← Author review</a>
+      <a href="${base}/edit?opening=${e(mark)}">Revise this take</a>
     </nav>
     <div class="sl-projection">
       <header>
@@ -21,11 +21,11 @@ export function screenPage({p,take,film,mark,prints,format},e){
       <p data-invitation>Watch to the choice. Try one ending, then start over and let the film choose.</p>
       ${filmPlayerBody(film,'/playable-film-player.js',true)}
       <footer>
-        <a href="${base}${query}#review">Review this take →</a>
+        <a data-place-review href="${base}${query}#review">Review this take →</a>
         <p>This rehearsal leaves the take and its approval unchanged.</p>
       </footer>
     </div>
-    ${pictureEditor(film.scenes[0].choices.map(action=>action.label),e)}
+    ${pictureEditor(film.scenes[0].choices.map(action=>action.label),e,{points:film.scenes[0].points})}
     <details data-film-sources>
       <summary>Edit the three films</summary>
       <p>Open a saved rehearsal in a new tab. To try a new mix here, return to Author review and choose the new rehearsal.</p>
