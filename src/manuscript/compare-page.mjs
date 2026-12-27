@@ -3,15 +3,17 @@ import {stage} from '../story-lab/page.mjs';
 import {publicScene} from '../story-lab/scene.mjs';
 
 function versions({film,take,takes,boards},chapter,e){
-  if(takes.length<2&&boards.length<2)return '';
+  const paired=!!take&&boards.length>0;
+  if(takes.length<2&&boards.length<2&&!paired)return '';
   const open=(board,scene)=>chapter+'/compare?'+
     [board?'board='+board:'',scene?'take='+scene:''].filter(Boolean).join('&amp;');
   return `<details class="ms-matches"><summary>Other versions of this passage</summary>
-    ${boards.length>1?`<h3>Film boards</h3>
-      ${boards.map((b,i)=>`<a href="${open(b.id,take?.id)}"${b.id===film.id?' aria-current="page"':''}>
+    ${paired&&!take.checks.blocks.length?`<a href="${open(null,take.id)}&amp;watch=scene"${film?'':' aria-current="page"'}>Watch the scene’s film path</a>`:''}
+    ${boards.length>1||paired?`<h3>Film boards</h3>
+      ${boards.map((b,i)=>`<a href="${open(b.id,take?.id)}"${b.id===film?.id?' aria-current="page"':''}>
         ${boards.length-i} · ${e(b.title)} · v1</a>`).join('')}`:''}
     ${takes.length>1?`<h3>Scenes</h3>
-      ${takes.map((t,i)=>`<a href="${open(film?.id,t.id)}"${t.id===take.id?' aria-current="page"':''}>
+      ${takes.map((t,i)=>`<a href="${open(film?.id,t.id)}${paired&&!film?'&amp;watch=scene':''}"${t.id===take.id?' aria-current="page"':''}>
         ${takes.length-i} · ${e(t.title)} · Take ${t.version}</a>`).join('')}`:''}
   </details>`;
 }
@@ -41,7 +43,11 @@ function prepareCut({film,take},root){
   if(!film)return '';
   const url=root+'/story-lab/'+take.id;
   const board=root+'/content/storyboards/'+film.id+'/1/reel';
-  if(take.status!=='approved'||take.latest!==take.id)
+  if(take.latest!==take.id)
+    return `<a href="${root}/story-lab/${take.latest}">Open the latest take to review its source and choices</a>`;
+  if(take.status==='source-changed')
+    return `<a href="${url}">Review the changed source before adapting this take again</a>`;
+  if(take.status!=='approved')
     return `<a href="${url}#review">Review the latest take before making a playable cut</a>`;
   if(!film.print?.pinned)return `<a href="${board}">Prepare a pinned MP4 for this opening</a>`;
   return `<form action="${url}/cut" method="get" target="_blank" rel="noopener">

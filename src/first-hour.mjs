@@ -13,6 +13,14 @@ const camera={
   name3:'The other hand',frames3:'60',picture3:'Her fingers close around the key. Before she can wind it, the key turns against her palm.',notes3:'Let the brass scrape against the ring on her finger.'
 };
 
+const pier={
+  id:'064927ca-a7bd-4161-86e0-fbf6b5c1bab6',title:'One place at the pier',format:'landscape',
+  intent:'Wait for the cost of the crossing to register before offering the key.',
+  name1:'The paper crown',frames1:'48',picture1:'He turns the crown. Two letters on the back. AD.',notes1:'Paper crackles.',
+  name2:'The school boat',frames2:'72',picture2:'Through the yellow windows, twenty children bend to collect their bags.',notes2:'A zip catches.',
+  name3:'The waterline',frames3:'36',picture3:'Dark water shows through their shoes.',notes3:'Cut the engine sound.'
+};
+
 function source(store,p,draft,decision,from,through){
   const latest=store.manuscript.open(p,draft.id);
   if(!latest.lastDecision&&latest.latest===draft.id){
@@ -25,7 +33,7 @@ function source(store,p,draft,decision,from,through){
 
 // Called only by an explicit POST in the isolated first visit. No worker,
 // model, external file, automatic take review or public release is involved.
-export function openHour(store,firstShot){
+export function openHour(store,mode){
   const p=store.exploreIdea({requestId,brief});
   if(!store.studioIdea(p).direction)store.chooseIdea(p,{briefId:requestId,direction:'interactive',
     title:borrowedHour.title,creator:'GameBrain demo crew',
@@ -33,10 +41,16 @@ export function openHour(store,firstShot){
   const root='/studio/projects/'+p+'/manuscript/';
   const [first,second]=book;
   const started=store.chapterFilms.origin(p,film,1);
+  const paired=mode==='crossing'&&store.chapterFilms.origin(p,pier.id,1);
   const scene=store.storyLab.list(p).some(t=>t.story===game);
   const cameraPath=root+first.id+'/compare?board='+film;
-  const playPath=root+second.id+'/compare?take='+game;
-  if(started&&scene)return firstShot?cameraPath:playPath;
+  const playPath=root+second.id+'/compare?take='+game+'&watch=scene';
+  const pairedPath=root+second.id+'/compare?board='+pier.id+'&take='+game;
+  if(started&&scene){
+    if(mode==='opening')return cameraPath;
+    if(mode==='hour')return playPath;
+    if(paired)return pairedPath;
+  }
   // Retrying after a partial first visit reuses the original three records.
   // These exact saves cannot replace a later draft or an author decision.
   for(const chapter of book)store.manuscript.save(p,{...chapter,parent:null});
@@ -44,6 +58,10 @@ export function openHour(store,firstShot){
   const two=source(store,p,second,crossing,'“Dad,','There was room for one boat at the pier.');
   if(one&&!started)store.chapterFilms.save(p,first.id,one,camera);
   if(two&&!scene)store.storyLab.save(p,{id:game,parent:null,fact:null,passage:two,scene:borrowedHour},tideMarks);
-  if(firstShot)return started||one?cameraPath:root+first.id;
+  if(mode==='opening')return started||one?cameraPath:root+first.id;
+  if(mode==='crossing'){
+    if(two&&!paired)store.chapterFilms.save(p,second.id,two,pier);
+    if(two||paired&&scene)return pairedPath;
+  }
   return scene||two?playPath:root+second.id;
 }

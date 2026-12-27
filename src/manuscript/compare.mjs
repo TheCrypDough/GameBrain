@@ -7,8 +7,11 @@ const id=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 export function comparePassage(store,p,revision,query){
   const {manuscript:book,chapterFilms:films,storyLab:lab,storyboards}=store;
   if(!query.size)invalid();
+  const sceneOnly=query.has('watch');
+  if(sceneOnly&&(query.get('watch')!=='scene'||!query.has('take')||query.has('board')))invalid();
   for(const [key,value] of query){
-    if(!['board','take'].includes(key)||query.getAll(key).length!==1||!id.test(value))invalid();
+    if(query.getAll(key).length!==1)invalid();
+    if(key!=='watch'&&(!['board','take'].includes(key)||!id.test(value)))invalid();
   }
   const requestedTake=query.get('take'),requestedBoard=query.get('board');
   const take=requestedTake?lab.open(p,requestedTake):null;
@@ -20,7 +23,7 @@ export function comparePassage(store,p,revision,query){
   const {takes,boards}=book.adaptations(p,pin);
   if(take&&!takes.some(t=>t.id===requestedTake))
     throw new StudioError('These adaptations use different passages or approvals.',409);
-  const chosen=requestedBoard||boards[0]?.id;
+  const chosen=sceneOnly?null:requestedBoard||boards[0]?.id;
   let film=null;
   if(chosen){
     const board=storyboards.get(p,chosen,1);

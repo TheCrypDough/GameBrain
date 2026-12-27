@@ -4684,6 +4684,8 @@ The [comparison checks](../test/compare-chapter.test.mjs) exercise repeated pass
 
 ### Keep a film opening and let the player choose the ending
 
+To practice without your own material, choose **Rehearse a playable cut** in the private tour. Watch the paper crown in chapter two. Try the choice once on that first picture and again at the waterline. **Other versions of this passage** switches between the three-shot film and the 3D scene. The tour keeps its story proposal unapproved so you can try both paths and decide whether it works.
+
 Start with a rendered chapter movie and the latest author-approved Story lab take for the very same selection and approval. The original storyboard still needs its pinned pictures. Movie rendering and browser builds must be available on this host.
 
 1. In **Compare passage → Watch**, pause at the last picture you want the viewer to see. Step forward or back to check the moment. Choose **Take control here** and try either choice through its later consequence.

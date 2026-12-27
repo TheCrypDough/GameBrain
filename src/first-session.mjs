@@ -49,7 +49,8 @@ const examples={
   }
 };
 
-const known=name=>['hour','opening','clip'].includes(name)||Object.hasOwn(examples,name);
+const bookVisits=new Set(['hour','opening','crossing']);
+const known=name=>bookVisits.has(name)||name==='clip'||Object.hasOwn(examples,name);
 
 export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEditor,layoutExporter,scratchRoot}){
   const chime=!!(sheetWorker.canRender&&recordingEditor?.render);
@@ -90,7 +91,7 @@ export function createTour({store,libraryFiles,webBuilds,sheetWorker,recordingEd
       active=true;
       try{
         check();
-        if(name==='hour'||name==='opening')return openHour(store,name==='opening');
+        if(bookVisits.has(name))return openHour(store,name);
         const {projectId}=store.startIdea({...examples[name==='clip'?'signal':name],creator:'GameBrain demo crew',action:'rehearse'});
         const path='/studio/projects/'+projectId;
         if(name==='chime'){
