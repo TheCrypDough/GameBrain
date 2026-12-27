@@ -42,11 +42,13 @@ export function editReading(room,scene,preview,redraw){
   line.oninput=change;
   saved.onclick=()=>show(false);
   mine.onclick=()=>show(true);
-  panel.ontoggle=()=>{
+  // The native toggle event can run after the next paint. Apply the
+  // selected wording as soon as the panel changes visibility.
+  new MutationObserver(()=>{
     if(!room.open)return;
     if(!panel.open){redraw();return}
     show(variant);
-  };
+  }).observe(panel,{attributeFilter:['open']});
   room.addEventListener('cancel',event=>{if(waiting)event.preventDefault()});
   form.onsubmit=async event=>{
     event.preventDefault();
@@ -83,8 +85,6 @@ export function editReading(room,scene,preview,redraw){
     open(button,name){
       current={role:button.dataset.openRehearsal,name};
       panel.open=false;
-      // The native details toggle is asynchronous. The approved line
-      // must be present before the field becomes visible or editable.
       if(!dirty)loadLine();
       panel.querySelector('summary').textContent=dirty?'Continue my line':'Try a different line';
     },

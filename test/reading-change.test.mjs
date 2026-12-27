@@ -161,9 +161,26 @@ test('a phone creator can compare one proposed line, keep the draft through an i
     assert.equal(await shown.textContent(),words);
     assert.equal(await submit.isEnabled(),true);
     assert.equal(await el('[name=field]').isEnabled(),false);
+    // A native details toggle can be delayed or coalesced. Neither state
+    // may paint the other version, even on a rapid close and reopen.
+    const versions=await el('.reading-edit').evaluate(async panel=>{
+      const caption=panel.closest('dialog').querySelector('[data-reading-line]');
+      panel.open=false;
+      await Promise.resolve();
+      const closed=caption.textContent;
+      panel.open=true;
+      await Promise.resolve();
+      return [closed,caption.textContent];
+    });
+    assert.deepEqual(versions,[first.scene.reminder,words]);
     await tab.keyboard.press('Escape');
     await open();
     assert.equal(await text.inputValue(),words);
+    assert.equal(await shown.textContent(),words);
+    const summary=el('.reading-edit summary');
+    await summary.press('Space');
+    assert.equal(await shown.textContent(),first.scene.reminder);
+    await summary.press('Enter');
     assert.equal(await shown.textContent(),words);
     assert.deepEqual(posts,[]);
     assert.equal(lab.history(p,first.id).length,1);
