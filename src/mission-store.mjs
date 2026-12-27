@@ -4203,6 +4203,8 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               delegate && !index ? `Give each person a specific planning assignment in order. Team: ${roles.slice(1).map(member => member.name).join(' → ')}.` :
               delegate ? `Use the assignment from the ${roles[0].name}.${index > 1 ? ' Build on the reply from the ' + roles[index - 1].name + '.' : ''} ${roles[index + 1] ? 'Pass a concrete decision to the ' + roles[index + 1].name + '.' : 'Explain how the creator can test the combined advice.'}` :
               input.canvasQuestion.part?.listening ? 'Choose one listening test. Studio supplies the exact timing.' :
+              input.canvasQuestion.part?.timer ? 'Choose one timer test. The decision clock starts after the movie pauses.' :
+              input.canvasQuestion.part?.timing ? 'Choose one viewing test. Studio supplies the exact stopping frames.' :
               input.canvasQuestion.part?.kind === 'cut' && role.id === 'narrative-continuity-specialist' ? 'Ask the viewer a single open question about both options, A and B. No other text.' :
               input.canvasQuestion.part && role.id === 'audience-researcher' ? 'Return one open question the creator can ask a viewer verbatim. No setup, choices or research plan.' :
               input.canvasQuestion.part ? 'Give one practical action and one observable check. Keep the supplied labels and timing. Answer in two short sentences.' :

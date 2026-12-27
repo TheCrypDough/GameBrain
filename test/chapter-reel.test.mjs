@@ -26,7 +26,8 @@ import {sceneExample,rubric} from '../src/story-lab/scene.mjs';
 import {createWebBuilds} from '../src/web-build.mjs';
 import {filmOutcomes} from '../src/film-outcomes.mjs';
 import {filmStamp} from '../src/story-lab/film.mjs';
-import {comparisonFrame,listeningCheck} from '../src/story-lab/cut-review.mjs';
+import {comparisonFrame,listeningCheck,timerCheck,timingCheck} from '../src/story-lab/cut-review.mjs';
+import {reviewPart} from '../src/review-questions.mjs';
 import {pathToFileURL} from 'node:url';
 
 test('a listening test uses the held movie range and accepts only a choice available for that shot',()=>{
@@ -39,6 +40,31 @@ test('a listening test uses the held movie range and accepts only a choice avail
   assert.match(sound.read('{"test":"tail"}'),/F0,/);
   assert.match(sound.read('{"test":"repeat"}'),/During F0,/);
   assert.equal(sound.read('{"test":"isolate"}'),undefined);
+});
+
+test('a designer selects a timer exercise while the approved path and clock stay fixed',()=>{
+  for(const automatic of ['A','B']){
+    const check=timerCheck({seconds:5,automatic});
+    for(const trial of ['same','pressure','read']){
+      const answer=check.read(JSON.stringify({trial}));
+      assert.ok(answer.includes('Timer ran out · '+automatic));
+      assert.match(answer,/5-second timeout.*You chose/);
+      assert.doesNotMatch(answer,/frame|F\d+/);
+    }
+    for(const raw of ['{"trial":"same","seconds":4}','{"trial":"F124"}','Press before F124.'])
+      assert.equal(check.read(raw),undefined);
+  }
+  assert.throws(()=>timerCheck({seconds:5,automatic:'C'}),/approved timer/);
+  assert.throws(()=>timerCheck({seconds:-1,automatic:'A'}),/approved timer/);
+});
+
+test('an editorial exercise keeps both replay positions and counts even a single extra frame',()=>{
+  const check=timingCheck({frame:0,frames:156});
+  assert.match(check.read('{"observe":"detail"}'),/first F0, then F6.*F6 gives the viewer 6 more frames/);
+  assert.match(timingCheck({frame:1,frames:3}).read('{"observe":"rhythm"}'),/first F1, then F0.*1 more frame\./);
+  assert.equal(check.read('{"observe":"clarity","last":178}'),undefined);
+  assert.equal(check.read('178 frames'),undefined);
+  assert.throws(()=>timingCheck({frame:3,frames:3}),/held frame/);
 });
 
 test('a cut discussion compares distinct pictures even in a three-frame movie',()=>{
@@ -490,6 +516,12 @@ test('a cut discussion is tied to one held frame, movie and approval and keeps p
   assert.match(view.parts.asks.editor,/F127.*F121/);
   assert.match(view.parts.asks['sound-effects-designer'],/F120 through F127/);
   assert.match(view.parts.asks['gameplay-designer'],/five seconds/);
+  const timer={automatic:take.scene.film==='left'?'A':'B',seconds:5};
+  assert.deepEqual(reviewPart(view,view.question,'gameplay-designer').timer,timer);
+  assert.equal(reviewPart(view,view.question,'editor').timer,undefined);
+  assert.deepEqual(reviewPart(view,view.question,'editor').timing,{frame:127,frames:156});
+  assert.equal(reviewPart(view,view.question,'gameplay-designer').timing,undefined);
+  assert.equal(reviewPart(view,view.question+' What if the timer changes?','gameplay-designer'),undefined);
   assert.doesNotMatch(view.parts.shared,/timer|Skip|source F|five seconds/);
   assert.match(draft(subject.replace(/127$/,'0')).parts.asks.editor,/F0.*F6/);
   assert.ok(view.direction.includes(take.scene.reminder));
@@ -552,7 +584,8 @@ async function askCutCrew({dir,p,store,base,send},{subject,path},model){
   const local=model?createOllamaBackend({model}):{
     provider:'ollama',model:'fixture',async installedDigest(){return '3'.repeat(64)},
     async complete({format}){return {complete:true,message:{role:'assistant',
-      content:format?.properties.test?'{"test":"isolate"}':'Watch the door at test '+packets.length+'.'}}}
+      content:format?.properties.test?'{"test":"isolate"}':format?.properties.trial?'{"trial":"same"}':
+        format?.properties.observe?'{"observe":"detail"}':'Watch the door at test '+packets.length+'.'}}}
   };
   const observed={...local,async complete(args){
     systems.push(args.messages[0].content);
@@ -606,7 +639,12 @@ test('four specialists answer only their part and their confirmed replies return
       assert.ok(task.answer.trim().length>10);
       t.diagnostic(task.specialist+' · '+task.answer.slice(0,230));
     }
-  }else for(const i of [1,3,4])assert.ok(html.includes('Watch the door at test '+i+'.'));
+  }else assert.ok(html.includes('Watch the door at test 4.'));
+  assert.match(tasks[0].answer,/first F127, then F121.*F127 gives the viewer 6 more frames/);
+  const gameplay=tasks[2].answer;
+  assert.ok(gameplay.includes('Timer ran out · '+(take.scene.film==='left'?'A':'B')));
+  assert.match(gameplay,/5-second timeout.*You chose/);
+  assert.doesNotMatch(gameplay,/F\d+/u);
   assert.match(html,/Expect silence at F120 through F127/);
   assert.ok(html.includes('/missions/'+mission));
   assert.doesNotMatch(await (await send(base+path.replace(/127$/,'126'))).text(),/Watch the door/);
@@ -615,7 +653,7 @@ test('four specialists answer only their part and their confirmed replies return
 });
 
 test('a creator can test four exact crew replies and save a private observation on the original frame',
-  {skip:!live,timeout:110000},async t=>{
+  {skip:!live,timeout:process.env.GAMEBRAIN_TEST_CUT_OPENBOT?480000:110000},async t=>{
   const ctx=await host(t);
   const {p,id,store,origin,reel,key,reels,send}=ctx,take=approved(ctx);
   assert.equal((await send(reel+'/render',cards)).status,303);
@@ -623,7 +661,7 @@ test('a creator can test four exact crew replies and save a private observation 
   const reviewId=take.reviews[0].id;
   const subject=['cut',take.id,id,version,reviewId,127].join('.');
   const path='/story-lab/'+take.id+'/cut?board='+id+'&version='+version+'&review='+reviewId+'&frame=127';
-  const {exact,mission}=await askCutCrew(ctx,{subject,path});
+  const {exact,mission}=await askCutCrew(ctx,{subject,path},process.env.GAMEBRAIN_TEST_CUT_OPENBOT);
   const {chromium}=await import('playwright-core');
   const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
   t.after(()=>browser.close());
