@@ -9,11 +9,12 @@ import {readingCopy,verifyCopy} from './reading-copy.mjs';
 import {epub,readingHtml} from './formats.mjs';
 import {crewOffer,serveCrew} from './crew-route.mjs';
 import {filmFields} from './film.mjs';
+import {affectedWork,reviewImpact} from './impact.mjs';
 import {comparePassage} from './compare.mjs';
 import {isPierBoard} from '../first-hour.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|pitch))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
+export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|impact|pitch))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
 const passageFormFields=['id','decision','start','end'];
 
 // Keep the approved chapter and its editable text independent of the pitch.
@@ -86,6 +87,11 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     if(!get)throw new StudioError('Open the chapter map to review your adaptations.',405);
     return page(response,render({project,root,base,chapterMap:book.chapterMap(p,query)}));
   }
+  if(op==='impact'){
+    if(!get)throw new StudioError('Open the source review to check affected work.',405);
+    const impact=reviewImpact(book,p,revision,query,offset);
+    return page(response,render({project,base,impact}));
+  }
   if(op==='pitch'){
     if(query.size)throw new StudioError('Open the pitch from a saved chapter.');
     if(get){
@@ -140,6 +146,7 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     const plan=store.production.latest(p);
     const rule=plan?.outputs.some(row=>row.kind==='book')?sharedRule(plan):null;
     return page(response,render({base,root,project,items,chapter,edit:!chapter||op==='edit',prior,rule,offer,crewId,
+      affected:!op?affectedWork(book,p,chapter):null,
       hasPitch:!!store.studioIdea(p),
       film,selection,films:chapter&&!op?store.chapterFilms.list(p,revision):[],
       lines:!chapter||op==='edit'?proposedLines(store,p):null,

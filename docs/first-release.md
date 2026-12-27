@@ -4743,6 +4743,19 @@ adapt** finds approved chapters with no work yet from the current approval.
 These filters can overlap. The map never moves a scene, sends text to a
 model or changes a release. Standalone work stays in Storyboards and Story lab.
 
+### Check a rewrite before changing the source
+
+Open the latest draft. Above its approval button, **Review affected work**
+shows the film boards and current playable scenes that still use the approved
+chapter. Check each marked selection against the draft. Move between repeated
+matches, look for a changed speaker or intention, and screen the original work.
+A missing exact match can mean a cut, a rewrite or even a punctuation change.
+
+Use **Return to the decision** to go back. The review never approves a draft
+or moves an adaptation. On the approved version, **Change approval** offers
+the same check before a withdrawal. With an unsaved scene, that review opens
+in another tab to keep your edit. The review stays in private Studio.
+
 ### Turn the words into a scene
 
 1. Write a chapter or paste up to 60,000 characters. **Save private draft** adds a version. Revising it keeps earlier words available under **Versions**.

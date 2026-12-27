@@ -3,6 +3,7 @@ import {sceneFields} from '../story-lab/scene.mjs';
 import {readingPage} from './reading-page.mjs';
 import {crewPanel} from './crew-page.mjs';
 import {stage} from '../story-lab/page.mjs';
+import {impactLink,impactPage} from './impact-page.mjs';
 import {chapterMapPage} from './chapter-map-page.mjs';
 import {comparisonPage} from './compare-page.mjs';
 import {filmFieldsPage,filmList,filmPreview,formatChoice} from './film-page.mjs';
@@ -69,19 +70,20 @@ ${e(c?.body||'')}</textarea></label>
   </form>`;
 }
 
-function decision({base,chapter:c,approval}){
+function decision({base,chapter:c,approval,affected}){
   const current=c.accepted?.revision===c.id;
   const explain=c.accepted&&!current?`<p>Film and game use <a href="${base}/${c.accepted.revision}">version ${c.accepted.version}</a>.</p>`:'';
   const action=current?'withdraw':'approve';
   if(!current&&c.latest!==c.id)return explain;
-  const form=`<form class="ms-decision" method="post" action="${base}/${c.id}/decide">
+  const form=`${impactLink(base,c,affected)}<form class="ms-decision" method="post" action="${base}/${c.id}/decide">
     <input type="hidden" name="id" value="${approval}"><input type="hidden" name="prior" value="${c.lastDecision||''}">
     <input type="hidden" name="action" value="${action}">
-    ${current||c.accepted?'<p>Existing takes keep their original source. Review them again before further production.</p>':
+    ${affected?'':current||c.accepted?'<p>Existing takes keep their original source. Review them again before further production.</p>':
       '<p>Approve this version for private adaptations. You’ll choose the passage and the words the audience sees.</p>'}
     <button type="submit" class="${current?'quiet':'action'}">${current?'Withdraw approval':'Approve v'+c.version+' for adaptations'}</button>
     <p role="status"></p></form>`;
-  return current?`<details><summary>Change approval</summary>${form}</details>`:explain+form;
+  return current?`<details id="source-decision"><summary>Change approval</summary>${form}</details>`:
+    `<div id="source-decision">${explain}${form}</div>`;
 }
 
 function screens(){
@@ -231,6 +233,7 @@ export function manuscriptContent(view,e){
     <nav aria-label="Manuscript navigation"><a href="/studio">← Studio</a></nav>
     ${compose(view,e)}
   </div><script type="module" src="/manuscript/client.mjs"></script>`;
+  if(view.impact)return impactPage(view,e);
   if(view.chapterMap)return chapterMapPage(view,e);
   if(view.comparison)return comparisonPage(view,e);
   if(view.reading)return readingPage(view,e);

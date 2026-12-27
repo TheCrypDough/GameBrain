@@ -15,9 +15,10 @@ count();
 area.addEventListener('input',count);
 function markDirty(){
   dirty=true;
-  const link=desk.querySelector('a[data-format]');
-  if(link&&!link.target){
+  for(const link of desk.querySelectorAll('a[data-format], a[data-source-impact]')){
+    if(link.target)continue;
     link.target='_blank';
+    link.rel='noopener';
     link.textContent+=' ↗';
     link.setAttribute('aria-label',link.textContent.slice(0,-2)+' · Opens in a new tab to keep your draft');
   }

@@ -2,25 +2,34 @@ import {filters} from './chapter-map.mjs';
 
 const count=(n,label)=>n+' '+label+(n===1?'':'s');
 
+export const workLabel=({films,scenes})=>[films&&count(films,'film board'),scenes&&count(scenes,'playable scene')].filter(Boolean).join(' · ');
+
+export const screeningLabel=({boards,takes})=>
+  boards.length&&takes.length?'Read, watch and play':boards.length?'Read and watch':'Read and play';
+
+export function screeningUrl(base,{revision,boards,takes}){
+  const board=boards[0],take=takes[0];
+  return base+'/'+revision+'/compare?'+(board?'board='+board.id:'')+
+    (take?(board?'&amp;':'')+'take='+take.id:'&amp;watch=board');
+}
+
 function selection(base,root,chapter,passage,index,e){
   const {boards,takes,revision,sourceVersion,active}=passage;
   const chapterUrl=base+'/'+revision;
   const match=active?'Open chapter':revision===chapter.source?'Earlier approval':'Earlier source';
-  const compare=(board,take)=>chapterUrl+'/compare?'+(board?'board='+board.id:'')+
-    (take?(board?'&amp;':'')+'take='+take.id:'&amp;watch=board');
   const link=(row,film)=>{
     const target=film?root+'/content/storyboards/'+row.id+'/'+row.version:root+'/story-lab/'+row.id;
     const label=film?'Board v'+row.version:'Take '+row.version;
     return `<a href="${target}"><span>${label}</span> <bdi>${e(row.title)}</bdi></a>`;
   };
-  const screening=boards.length&&takes.length?'Read, watch and play':boards.length?'Read and watch':'Read and play';
+  const screening=screeningLabel(passage);
   return `<section class="mp-passage" data-passage-group>
     <div class="mp-source">
       <h3>Selection ${index+1}</h3>
       <a href="${chapterUrl}"${active?'':' class="mp-earlier"'}>${match} · v${sourceVersion}</a>
     </div>
     <div class="mp-screen">
-      <a href="${compare(boards[0],takes[0])}" data-chapter-compare>${screening} <span aria-hidden="true">→</span></a>
+      <a href="${screeningUrl(base,passage)}" data-chapter-compare>${screening} <span aria-hidden="true">→</span></a>
       ${boards[0]?.version>1?'<small>The comparison uses the original board.</small>':''}
       ${takes.length>1||boards.length>1?'<small>Switch versions in the comparison.</small>':''}
     </div>
@@ -32,7 +41,7 @@ function selection(base,root,chapter,passage,index,e){
 }
 
 function entry({base,root},row,open,e){
-  const {id,title,version,source,decisionVersion,drafts,changed,ready,passages,films,scenes}=row;
+  const {id,title,version,source,decisionVersion,drafts,changed,ready,passages}=row;
   const sourceState=source?'Source v'+decisionVersion:row.action==='withdraw'?
     'Approval withdrawn for v'+decisionVersion+(decisionVersion===version?'':' · Draft v'+version):'Draft v'+version;
   const titleUrl=base+'/'+id;
@@ -48,7 +57,7 @@ function entry({base,root},row,open,e){
     ${drafts?`<a href="${titleUrl}">Open v${version}</a>`:''}</div></div>`;
   return `<details data-chapter${open?' open':''}>
     <summary class="mp-row">${info}
-      <span class="mp-count">${[films&&count(films,'film board'),scenes&&count(scenes,'playable scene')].filter(Boolean).join(' · ')}</span>
+      <span class="mp-count">${workLabel(row)}</span>
       <span class="mp-fold" aria-hidden="true"></span>
     </summary>
     ${changed||drafts?`<div class="mp-actions">
