@@ -844,7 +844,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const npcCards = createNpcStore(db, write, project);
   const designs = characterDesigns(db, write, { library, npcCards, content });
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript);
+    marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserQa, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript, storyLab);
   const teamRetests = createTeamRetests(db, write, missions.teamChecks);
   const feedbackFollowups = createFeedbackFollowupStore(db, write, workbench, insertFeedback);
 
@@ -1494,7 +1494,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         attachCamera(db, projectId, camera, { brief:id }, result.changes);
         attachReference(db, projectId, referenceSet, { brief:id }, result.changes);
         attachEdit(db, projectId, recordingEdit, { brief:id }, result.changes);
-        attachStudioWork(db,projectId,studioWork,{brief:id},result.changes);
+        attachStudioWork(db,projectId,studioWork,{brief:id,storyLab},result.changes);
         canvas.attach(projectId, id, binding, result.changes, filmOutcome);
         if (crewDirection) {
           if (teamCheck || directionMission || comparisonOption || viewerNote || choiceResponse) {

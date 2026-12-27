@@ -14,6 +14,8 @@ if(form){
     const build=document.querySelector('[data-path-build]'),saved=document.querySelector('[data-path-saved]');
     if(build)build.disabled=edited;
     if(saved)saved.hidden=edited;
+    const tests=document.querySelector('[data-test-paths]');
+    if(tests)tests.hidden=edited;
     reminder.hidden=!edited;
   }
   for(const menu of menus){

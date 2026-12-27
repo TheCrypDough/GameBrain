@@ -1,3 +1,5 @@
+import {transitionSubject,transitionPath,armLabel} from './transition.mjs';
+
 export function pathsPlayer(data,stage,e){
   return `<section class="sp-screen" data-story-run="${e?e(JSON.stringify(data)):''}" aria-label="Watch or play">
     <header><div class="sp-caption">
@@ -64,6 +66,11 @@ export function pathsPage({project,base,take,paths},e,stage){
     <p class="sp-opening"><b>${e(first.title)}</b> · ${e(first.opening)}</p>
     <p>Read the last line of each path beside the next opening. Does the world still make sense after that decision?</p>`;
   function preview(){
+    const tests=['left','right'].filter(arm=>fields[arm]).map(arm=>{
+      const subject=transitionSubject(take.id,fields.review,arm,fields[arm]);
+      const target=draft.data.scenes[draft.data.next[arm]];
+      return `<a data-test-transition="${arm}" href="${e(root+transitionPath({take:take.id,subject}))}">${armLabel(arm)} · ${e(target.title)} →</a>`;
+    });
     return `<h1 class="sp-preview-title">Story preview</h1>
       ${pathsPlayer(draft.data,stage,e)}
       <div class="sp-save">
@@ -75,6 +82,9 @@ export function pathsPage({project,base,take,paths},e,stage){
         <a href="#choose-paths">Change paths</a>
       </div>
       <p hidden role="status" data-path-refresh>These scenes changed. <a href="#choose-paths">Preview your new paths</a> before saving.</p>
+      ${tests.length?`<section data-test-paths><h2>Does the next scene fit?</h2>
+        <p>Replay just the cut, ask the crew or try another opening.</p>
+        <div class="sl-actions">${tests.join('')}</div></section>`:''}
       <p>The browser version includes all the selected endings, even ones you have not played.
         ${draft.data.scenes.some(s=>s.set)?'It also contains the floor plans and camera positions. A layout can identify a place. ':''}
         You decide separately whether to share it.</p>

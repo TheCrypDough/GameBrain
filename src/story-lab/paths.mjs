@@ -1,6 +1,8 @@
 import {createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {publicScene} from './scene.mjs';
+import {discussionFor} from './scene-discussion.mjs';
+import {readTransition} from './transition.mjs';
 
 const pin=/^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/u;
 const digest=key=>createHash('sha256').update(JSON.stringify(key)).digest('hex');
@@ -78,5 +80,20 @@ export function createStoryPaths(db,write,lab,insertRevision){
       return insertRevision(p,{label,notes,destination:'browser'},null,null,{...build,storyPaths:paths});
     });
   }
-  return {options,plan,save};
+  function transition(p,link,token){
+    const pair=readTransition(lab,p,link,{history:true});
+    const discussion=discussionFor(db,p,link.subject,pair.first.version,token);
+    return {...pair,discussion};
+  }
+  function tryOpening(p,link,{id,opening}){
+    const {last}=readTransition(lab,p,link);
+    if(opening.trim().replaceAll('\r\n','\n')===last.scene.opening)
+      throw new StudioError('Try a different opening before saving a proposal.');
+    const fact=last.source?{id:last.source.id,version:last.source.version}:null;
+    // Inherit the second take’s exact set and chapter pin. Recheck the
+    // decision in scene one inside the same transaction as the new take.
+    return lab.save(p,{id,parent:last.id,scene:{...last.scene,opening},fact},undefined,
+      ()=>readTransition(lab,p,link));
+  }
+  return {options,plan,save,transition,tryOpening};
 }

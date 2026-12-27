@@ -34,6 +34,7 @@ import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
 import { cutReviewPath,parseCutSubject } from './story-lab/cut-review.mjs';
+import { transitionPath,parseTransition,armLabel } from './story-lab/transition.mjs';
 import { directorContent,directorPanel } from './director/page.mjs';
 import { manuscriptContent } from './manuscript/page.mjs';
 import { chapterFilmPanel } from './manuscript/film-page.mjs';
@@ -1714,6 +1715,11 @@ export function comparisonIndex(project, revisions, history, experiment) {
 }
 
 export function questionContext(base, post) {
+  if(post.studio_work?.startsWith('transition.')){
+    const key=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
+    const link=parseTransition(post.studio_work);
+    return `<a class="lc-reference" href="${e(base+transitionPath(link,key))}">Transition notes · Choice ${armLabel(link.arm)} · Take ${post.work_version}</a>`+discussionContext(base,post);
+  }
   if(post.studio_work?.startsWith('cut.')){
     const key=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
     const {take,cut}=parseCutSubject(post.studio_work);

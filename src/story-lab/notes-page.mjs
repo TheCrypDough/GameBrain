@@ -1,5 +1,6 @@
 import {confirmedService} from '../subscriptions/page.mjs';
 import {cutReviewPath} from './cut-review.mjs';
+import {transitionPath,armLabel} from './transition.mjs';
 
 const moments={
   opening:'Opening',clue:'Clue',line:'Spoken line',reminder:'After Skip',
@@ -30,25 +31,41 @@ function tryTest(role){
   return test?`<button type="button" class="quiet" hidden data-crew-test="${test[0]}">${test[1]}</button>`:'';
 }
 
-export function sceneNotes({base,project,take,discussion:post,edit,cut},e){
+function checkTransition(role){
+  if(role==='screenwriter')return `<button type="button" class="quiet" data-try-line hidden>Try words from this reply</button>
+    <p data-try-help role="status"></p>`;
+  const test=new Map([
+    ['narrative-continuity-specialist',['read','Read across the cut']],
+    ['film-director',['play','Play this cut']],
+    ['gameplay-designer',['skip','Check after Skip']]
+  ]).get(role);
+  return test?`<button type="button" class="quiet" data-transition-check="${test[0]}" hidden>${test[1]}</button>`:'';
+}
+
+export function sceneNotes({base,project,take,discussion:post,edit,cut,transition},e){
   if(!post)return '';
   const url=base+'/'+take.id;
-  const link=(token,revise=false)=>cut?e('/studio/projects/'+project.id+cutReviewPath(take.id,cut,token)):url+(revise?'/edit':'')+'?discussion='+encodeURIComponent(token)+'#scene-notes';
+  const link=(token,revise=false)=>transition?e('/studio/projects/'+project.id+transitionPath(transition,token)):
+    cut?e('/studio/projects/'+project.id+cutReviewPath(take.id,cut,token)):url+(revise?'/edit':'')+'?discussion='+encodeURIComponent(token)+'#scene-notes';
   const back=post.older?`<a data-older-note href="${link(post.older)}">← Earlier</a>`:'';
   const next=post.newer?`<a data-newer-note href="${link(post.newer)}">Newer →</a>`:'';
-  const canEdit=!cut&&take.id===take.latest&&!take.passage?.changed;
+  const canEdit=!cut&&!transition&&take.id===take.latest&&!take.passage?.changed;
   const notes=post.mission?post.replies:[{author:'My direction',body:post.body}];
   const body=notes.map(({author,body,reply_service,testRole},i)=>`
     <details data-scene-note${i===0?' open':''}>
       <summary>${e(author)}</summary>
       ${confirmedService({reply_service},e)}
-      ${edit?`<label>Select words to try
+      ${transition&&testRole==='screenwriter'?`<label>Opening suggested by the writer
+        <textarea rows="3" readonly data-suggested-opening>${e(body)}</textarea></label>`:
+        edit?`<label>Select words to try
         <textarea rows="4" readonly data-note-text>${e(body)}</textarea></label>
         <button type="button" class="quiet" data-borrow hidden>Try selected words</button>`:`<p>${e(body)}</p>`}
       ${cut?tryTest(testRole):''}
+      ${transition?checkTransition(testRole):''}
     </details>`).join('');
-  return `<section id="${cut?'cut-notes':'scene-notes'}" data-scene-notes>
-    <h3>${cut?'Cut notes · F'+cut.frame:'Scene notes'} · Take ${take.version}</h3>
+  const label=transition?'Transition notes · Choice '+armLabel(transition.arm):cut?'Cut notes · F'+cut.frame:'Scene notes';
+  return `<section id="${transition?'transition-notes':cut?'cut-notes':'scene-notes'}" data-scene-notes>
+    <h3>${label} · Take ${take.version}</h3>
     ${post.mission?`<details><summary>My question</summary><p>${e(post.body)}</p></details>`:''}
     ${body||'<p>No replies yet. Open the mission to check progress.</p>'}
     <div class="sl-actions">

@@ -1,11 +1,29 @@
 import {StudioError} from '../studio-fields.mjs';
 import {packPaths} from './portable.mjs';
+import {parseTransition} from './transition.mjs';
 
-export async function servePaths(p,id,tools){
+export async function servePaths(p,id,tools,op){
   const {store,request,response,query,formData,check,redirect,page,render,webBuilds}=tools;
-  if(query.size)throw new StudioError('Choose the next scenes in the form.');
   const project=store.project(p),paths=store.storyPaths,root='/studio/projects/'+p;
   const base=root+'/story-lab';
+  if(op==='transition'){
+    function source(value){
+      const link=parseTransition(value);
+      if(link.take!==id)throw new StudioError('Open the transition from its first scene.',404);
+      return link;
+    }
+    if(request.method==='GET'&&query.has('via')&&query.size===(query.has('discussion')?2:1)){
+      const pair=paths.transition(p,source(query.get('via')),query.get('discussion'));
+      response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
+      return page(response,render({project,base,transition:pair}));
+    }
+    if(request.method!=='POST'||query.size)throw new StudioError('Open one transition before revising.');
+    const {via,...fields}=await formData(request,2400,['via','id','opening']);
+    check();
+    const proposal=paths.tryOpening(p,source(via),fields);
+    return redirect(response,base+'/'+proposal.id+'#review');
+  }
+  if(query.size)throw new StudioError('Choose the next scenes in the form.');
   const show=(draft,fields)=>{
     const {first,choices,builds}=paths.options(p,id);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
