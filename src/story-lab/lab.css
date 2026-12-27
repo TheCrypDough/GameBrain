@@ -1,3 +1,69 @@
+/* A private rehearsal uses the packaged player. Keep both choices,
+   the line and the timer next to the picture on a wide display. */
+.sl-screening { max-width:70rem; margin:0 auto 4rem; overflow-wrap:anywhere }
+.sl-screening [hidden] { display:none !important }
+.sl-screening nav { display:flex; gap:.4rem 1.5rem; flex-wrap:wrap; justify-content:space-between; margin:.55rem 0 }
+.sl-screening :is(button,a):not([hidden]) { min-height:44px; display:inline-flex; align-items:center; white-space:normal }
+.sl-projection { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(18rem,1fr); align-items:center; align-content:center;
+  grid-template-rows:1fr repeat(6,auto) 1fr; gap:0 clamp(1.25rem,5vw,4.75rem) }
+.sl-projection #screen:not([hidden]) { display:contents }
+.sl-projection > :not(video), .sl-projection #screen > :not(video) { grid-column:2; min-width:0 }
+.sl-projection header { grid-row:1; align-self:end; padding-top:1rem }
+.sl-projection header p,.sl-projection #scene-title { font: .8rem/1.5 var(--mono); text-transform:uppercase; letter-spacing:.065em; color:var(--accent); margin:0 0 .55rem }
+.sl-projection header h1 { font-size:clamp(2.5rem,4vw,4rem); line-height:1.02; letter-spacing:-.045em; margin:0 0 .8rem; text-wrap:balance }
+.sl-projection [data-invitation] { grid-row:2; line-height:1.5; max-width:33ch; margin:0 0 1rem }
+.sl-projection .play-settings { grid-row:3; margin:0 0 .35rem }
+.sl-projection .check { display:flex; align-items:center; gap:.65rem; font-size:.96rem; min-height:44px; cursor:pointer }
+.sl-projection .check input { appearance:auto; width:1.18rem; height:1.18rem; min-height:0; margin:0; padding:0; flex:none; accent-color:var(--accent) }
+.sl-projection #start-film { grid-row:4; justify-self:start; min-width:9rem; justify-content:center }
+.sl-projection video:not(:fullscreen) { grid-column:1; grid-row:1 / 9; width:100%; height:auto; max-height:75svh; background:#090a0b; object-fit:contain; margin:0; justify-self:center }
+.sl-screening[data-three-films=portrait] [data-cover] { aspect-ratio:9/16; width:auto; max-width:100%; height:75svh }
+.sl-screening[data-three-films=portrait] .sl-projection { grid-template-columns:minmax(0,1fr) minmax(18rem,1fr) }
+.sl-projection:has(#start-film[hidden]) :is([data-invitation],[data-cover]) { display:none }
+.sl-projection:has(#start-film[hidden]) h1 { font-size:clamp(1.55rem,2.5vw,2.4rem) }
+.sl-projection #scene-title { grid-row:2; color:var(--muted) }
+.sl-projection #picture-text { grid-row:4; margin:.45rem 0; line-height:1.4; border-left:2px solid var(--accent); padding-left:.9rem }
+.sl-projection #picture-text p { font-size:1.18rem; margin:0; color:var(--ink) }
+.sl-projection #picture-text strong { display:block; font-weight:400; margin-top:.4rem; color:#f6d696 }
+.sl-projection #picture-text strong:empty,.sl-projection #playback-status:empty { display:none }
+.sl-projection #playback-status { grid-row:5 }
+.sl-projection #skip-opening { grid-row:6; justify-self:start }
+.sl-projection #decision { grid-row:7; margin-top:.4rem }
+.sl-projection #decision-title { font-size:1.15rem; margin:0 0 .6rem }
+.sl-projection #choice-timer { font-size:.95rem; margin-bottom:.65rem; color:var(--accent) }
+.sl-projection .actions { display:flex; gap:.45rem; flex-wrap:wrap; margin:0 }
+.sl-projection footer { grid-row:8; align-self:start; margin-top:1.2rem; padding-top:.5rem; border-top:1px solid var(--rule) }
+.sl-projection footer p { font-size:.94rem; line-height:1.45; max-width:36ch }
+.sl [data-select-endings] select { width:100%; display:block; text-overflow:ellipsis; margin:.4rem 0 .9rem }
+.ms-cut-review [data-screen-films] { display:block; width:fit-content; align-content:center }
+@media(max-width:780px) {
+  .sl-screening .sl-projection { display:flex; flex-direction:column; align-items:stretch }
+  .sl-screening nav { margin:.15rem 0 }
+  .sl-projection header { order:0; padding:0; align-self:stretch }
+  .sl-projection header p { margin-bottom:.25rem }
+  .sl-projection header h1 { font-size:2rem; margin-bottom:.65rem }
+  .sl-projection video:not(:fullscreen) { order:1; max-height:42svh; align-self:center }
+  .sl-projection #scene-title { order:0; margin-bottom:.35rem }
+  .sl-projection [data-invitation] { order:2; max-width:none; margin:.75rem 0 0 }
+  .sl-projection #picture-text { order:2; margin:.6rem 0 0 }
+  .sl-projection .play-settings { order:3 }
+  .sl-projection :is(#start-film,#skip-opening,#decision,#playback-status) { order:4 }
+  .sl-projection footer { order:5; width:100%; margin-top:.75rem }
+  .sl-projection:has(#start-film[hidden]) header { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .sl-projection #decision { margin-top:0 }
+  .sl-projection #decision .actions { align-items:stretch }
+  .sl-projection #decision .actions button { flex:1 1 44%; justify-content:center; padding:.5rem; line-height:1.32; overflow-wrap:anywhere }
+  .sl-projection:has(#decision:not([hidden])) .review-video:not(:fullscreen) { max-height:33svh }
+  .sl-projection #decision-title { font-size:1.04rem; margin-bottom:.35rem }
+  .sl-projection #picture-text p { font-size:1.05rem }
+  .sl-projection #choice-timer { line-height:1.32 }
+}
+@media(max-width:550px) {
+  body:has(.sl-screening) .header-inner { flex-direction:column; align-items:start; gap:0; padding-top:.4rem }
+  body:has(.sl-screening) .site-header nav { width:100%; justify-content:space-between; gap:.1rem .3rem }
+  .sl-screening nav { font-size:.94rem; gap:.1rem .55rem }
+}
+
 .sl[data-lab] { margin:1.25rem 0 6rem; --sea:#9ee1cc }
 .sl nav { align-items:center; gap:0 1rem }
 .sl nav a { min-height:44px }

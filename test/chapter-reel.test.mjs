@@ -1497,6 +1497,127 @@ test('draft both actions beside the held picture, replay it and go straight from
   assert.deepEqual(problems,[]);
 });
 
+test('a private three-film rehearsal keeps the same ordered pictures through a rewrite and never approves a scene',
+  {skip:!live,timeout:100000},async t=>{
+  const ctx=await host(t,{lengths:[10,14,24]});
+  const {base,store,origin,key,p,send,reels,value}=ctx;
+  const lab=store.storyLab;
+  async function film(title){
+    const board=store.chapterFilms.saveShort(p,{...value,id:uuid(),title,format:'portrait',picture2:title});
+    assert.equal((await send(base+'/content/storyboards/'+board+'/1/reel/render',cards)).status,303);
+    return {board,version:reels.history(p,board)[0].versionId};
+  }
+  const start=await film('Lamp'),a=await film('Radio'),b=await film('Rowboat');
+  const cut={...start,frame:47,endingA:a.version,endingB:b.version};
+  const scene={...sceneExample,title:'The last lamp',film:'right'};
+  const take=lab.save(p,{id:uuid(),parent:null,scene,fact:null});
+  const story=base+'/story-lab/',url=story+take.id;
+  const preview=url+'/screen',query='?'+new URLSearchParams(cut);
+  const simple='?opening='+start.board+'.'+start.version+'.47';
+  const paired=simple+'.'+cut.endingA+'.'+cut.endingB;
+  const saved=()=>store.projectDetails(p).revisions.length;
+  const count=saved();
+  assert.notEqual((await send(preview+query,null,false)).status,200);
+  assert.equal((await send(preview+query,{})).status,405);
+  for(const path of [preview+query+'&extra=1',preview+query+'&frame=47',preview+query+'&review=x',
+    preview+query.replace(cut.endingB,cut.endingA),preview+query.replace('47&endingA','01&endingA'),story+'moment'+paired])
+    assert.equal((await send(path)).status,400);
+  const adapted=approved(ctx);
+  assert.equal((await send(story+adapted.id+'/screen'+query)).status,409);
+  assert.equal((await send(preview+query.replace('47&endingA','22&endingA'))).status,409);
+  const html=await (await send(preview+query)).text();
+  for(const text of [hidden,scene.prose,scene.secret,value.notes2,'Private cut approval'])assert.ok(!html.includes(text));
+  assert.match(html,/data-three-films/);
+  assert.doesNotMatch(html,/data-review-film|data-print-movie|data-scene-form/);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:375,height:812},hasTouch:true,isMobile:true});
+  const problems=[],saves=[];
+  context.on('page',p=>p.on('pageerror',e=>problems.push(e.message)));
+  context.on('request',r=>{
+    if(!r.url().startsWith(origin+'/'))problems.push('External request');
+    if(r.method()==='POST')saves.push(r);
+  });
+  context.setDefaultTimeout(14000);
+  await context.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key},maxRedirects:0});
+  const home=await context.newPage();
+  await home.goto(origin+url+simple+'#review');
+  const menu=home.locator('[data-select-endings]');
+  await menu.locator('summary').tap();
+  await menu.locator('[name=endingA]').selectOption(a.version);
+  await menu.locator('[name=endingB]').selectOption(b.version);
+  const [page]=await Promise.all([context.waitForEvent('page'),menu.locator('button').tap()]);
+  await page.waitForURL(origin+preview+query);
+  const q=s=>page.locator(s);
+  const fits=()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await q('#start-film:enabled').waitFor();
+  assert.ok(await fits());
+  assert.equal(await page.evaluate(()=>window.opener===null),true);
+  assert.ok(await q('#untimed').evaluate(el=>el.offsetWidth<32));
+  await q('#untimed').check();
+  await q('#start-film').tap();
+  assert.equal(await q('[data-cover]').isVisible(),false);
+  assert.equal(await q('#start-film').isVisible(),false);
+  await q('#skip-opening').tap();
+  await button(scene.left).waitFor();
+  assert.equal(await q('#picture-text p').innerText(),scene.reminder);
+  assert.ok(await fits());
+  assert.ok(await q('#decision .actions button').last().evaluate(b=>b.getBoundingClientRect().bottom<=innerHeight));
+  await button(scene.left).tap();
+  await button('Start over').waitFor();
+  assert.ok((await q('#screen video').getAttribute('src')).includes(cut.endingA));
+  assert.equal(await q('#picture-text p').innerText(),scene.leftLater);
+  await page.setViewportSize({width:1280,height:820});
+  await q('#untimed').uncheck();
+  await button('Start over').tap();
+  await q('#choice-timer:visible').waitFor();
+  assert.equal(await q('#picture-text p').innerText(),scene.line);
+  await q('.gb-coach').tap();
+  assert.equal(await q('#untimed').isChecked(),true);
+  assert.equal(await q('#choice-timer').isVisible(),false);
+  await q('.gb-tutor [data-close]').tap();
+  await q('#untimed').uncheck();
+  await button('Start over').waitFor();
+  assert.ok((await q('#screen video').getAttribute('src')).includes(cut.endingB));
+  assert.equal(await q('#picture-text p').innerText(),scene.rightLater);
+  assert.ok(await fits());
+  assert.equal(saves.length,0);
+  assert.equal(lab.open(p,take.id).status,'draft');
+  await q('[data-three-films] nav a[href*="/edit"]').tap();
+  await page.waitForURL(origin+url+'/edit'+paired);
+  const edit=q('[data-scene-form]');
+  await edit.locator('[name=title]').fill('Goodnight, keeper');
+  const id=await edit.locator('[name=id]').inputValue();
+  await edit.locator('[data-save-take]').tap();
+  await page.waitForURL(origin+story+id+paired);
+  const newPath=story+id+'/screen'+query;
+  assert.equal(await q('[data-screen-films]').getAttribute('href'),newPath);
+  assert.equal(await q('[data-open-cut]').count(),0);
+  assert.equal((await send(preview+query)).status,409);
+  assert.equal((await send(newPath)).status,200);
+  assert.equal(lab.open(p,id).status,'draft');
+  assert.equal(lab.open(p,take.id).reviews.length,0);
+  assert.equal(saves.length,1);
+  assert.ok(!saves[0].postData().includes(cut.endingB));
+  await q('[data-review]>summary').tap();
+  for(const el of await q('[data-review] select').all())await el.selectOption('holds');
+  await q('[data-review] button[value=approve]').tap();
+  await q('[data-open-cut]').waitFor();
+  const decision=lab.open(p,id).reviews[0].id;
+  assert.equal(await q('[data-open-cut]').getAttribute('href'),
+    story+id+'/cut?'+new URLSearchParams({...start,review:decision,frame:47,endingA:a.version,endingB:b.version}));
+  assert.equal(saved(),count);
+  store.library.unpin(p,cut.endingB);
+  assert.equal((await send(newPath)).status,409);
+  const lost=await (await send(story+id+paired)).text();
+  assert.match(lost,/data-missing-film/);
+  assert.doesNotMatch(lost,/data-open-cut|data-screen-films/);
+  assert.equal(lab.open(p,id).status,'approved');
+  assert.deepEqual(problems,[]);
+});
+
 test('filmed endings stay on their exact ordered rehearsals, decision and frame, including Canvas notes',async t=>{
   const ctx=await host(t),{store,p,q,id,value,base,send,reels}=ctx;
   const {storyMovies:movies,chapterFilms:films}=store;

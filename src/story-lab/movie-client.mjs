@@ -1,7 +1,22 @@
 // Rendering belongs to this tab. An aborted connection is checked before
 // every segment, between frames, and again before the revision is kept.
 export function movieControls(lab){
+  const pairing=lab.querySelector('[data-select-endings] form');
+  if(pairing)checkPair(pairing);
   for(const form of lab.querySelectorAll('[data-print-movie], [data-route-film], [data-linked-movie]'))connect(lab,form);
+}
+
+function checkPair(pairing){
+  const [first,second]=pairing.querySelectorAll('select');
+  const status=pairing.querySelector('[role=status]');
+  const validate=()=>{
+    const repeated=first.value!==''&&first.value===second.value;
+    status.textContent=repeated?'Choose a different rehearsal for each path.':'';
+    second.setCustomValidity(status.textContent);
+  };
+  pairing.addEventListener('change',validate);
+  pairing.addEventListener('input',validate);
+  validate();
 }
 
 function connect(lab,form){

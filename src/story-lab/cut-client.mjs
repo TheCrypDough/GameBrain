@@ -13,19 +13,6 @@ const sound=root.querySelector('[data-opening-sound]');
 const form=root.querySelector('[data-print-movie]');
 const render=form?.querySelector('[data-make-movie]');
 const menu=root.querySelector('[data-select-endings]');
-const pairing=menu?.querySelector('form');
-if(pairing){
-  const [first,second]=pairing.querySelectorAll('select');
-  const status=pairing.querySelector('[role=status]');
-  const validate=()=>{
-    const repeated=first.value!==''&&first.value===second.value;
-    status.textContent=repeated?'Choose a different rehearsal for each path.':'';
-    second.setCustomValidity(status.textContent);
-  };
-  pairing.addEventListener('change',validate);
-  pairing.addEventListener('input',validate);
-  validate();
-}
 const fps=24;
 // Give both trials exactly the same lead-in. Long openings only need
 // the two seconds around the change. A short opening starts at zero.

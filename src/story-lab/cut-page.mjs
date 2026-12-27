@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {cutSubject,cutReviewPath} from './cut-review.mjs';
-import {endingKeys} from './endings.mjs';
+import {endingKeys,screenPath} from './endings.mjs';
 import {sceneNotes} from './notes-page.mjs';
 import {movieWaitSeconds,routes,trace} from './rehearsal.mjs';
 
@@ -9,12 +9,38 @@ const seconds=n=>(n/24).toFixed(2)+' s';
 const keys=['board','version','review','frame'];
 const pins=(cut,e,names=keys)=>names.map(key=>`<input type="hidden" name="${key}" value="${e(String(cut[key]))}">`).join('');
 
+function filmSelect(take,films,selected,e){
+  const choices=['left','right'];
+  const path=i=>i?'B':'A';
+  return `${choices.map((choice,i)=>`<label>${path(i)} · <bdi>${e(take.scene[choice])}</bdi>
+        <select name="ending${path(i)}" required>
+          <option value="">Choose a rehearsal</option>
+          ${films.map((film,j)=>`<option value="${film.id}"${selected?.[i].asset.id===film.id?' selected':''}>${j+1}. ${e(film.title)} · Rehearsal ${film.number} · ${e(film.format)} · ${seconds(film.frames)}</option>`).join('')}
+        </select></label>`).join('')}`;
+}
+
+export function rehearsalMenu(root,take,ref,e){
+  const {cut,films}=ref;
+  if(films.length<2||take.id!==take.latest||take.status==='source-changed'||take.checks.blocks.length)return '';
+  const selected=cut.endingA&&[cut.endingA,cut.endingB].map(id=>({asset:{id}}));
+  const ready=selected?`<a data-screen-films class="action" href="${e(root+screenPath(take.id,cut))}">Rehearse the film</a>`:'';
+  return `${ready}<details data-select-endings>
+    <summary>${selected?'Try different endings':'Rehearse with two films'}</summary>
+    <p>The opening and both endings play in full. Try the choice before saving a playable cut.</p>
+    <form method="get" action="${root}/story-lab/${take.id}/screen" target="_blank" rel="noopener">
+      ${pins(cut,e,['board','version','frame'])}
+      ${filmSelect(take,films,selected,e)}
+      <button type="submit" class="quiet">Rehearse in a new tab ↗</button>
+      <p role="status"></p>
+    </form>
+  </details>`;
+}
+
 function endingMenu({root,take,cut,films,opening},e){
   if(!films)return '';
   const standalone=root+'/story-lab/short';
   const print=film=>`<bdi>${e(film.title)}</bdi> · Rehearsal ${film.number} · ${seconds(film.frames)}`;
   const {board,version,review,frame}=cut;
-  const choices=['left','right'];
   const path=i=>i?'B':'A';
   const selected=opening.endings;
   const current=selected?`<div data-selected-endings>
@@ -23,6 +49,7 @@ function endingMenu({root,take,cut,films,opening},e){
       const href=root+'/content/storyboards/'+film.board+'/1/reel?print='+film.id+'#film';
       return `<p><b>${path(i)}</b> · <a href="${href}" target="_blank" rel="noopener">${print(film)}</a></p>`;
     }).join('')}
+    ${frame+1===opening.frames?`<a data-screen-films href="${e(root+screenPath(take.id,cut))}" target="_blank" rel="noopener">Rehearse the whole film ↗</a>`:''}
     <a href="${e(root+cutReviewPath(take.id,{board,version,review,frame}))}" target="_blank" rel="noopener">Review with scene endings ↗</a>
     </div>`:'';
   const title=selected?'Change filmed endings':'Choose filmed endings';
@@ -32,11 +59,7 @@ function endingMenu({root,take,cut,films,opening},e){
       <a href="${standalone}" target="_blank" rel="noopener">Direct a short film ↗</a></p>
     ${films.length<2?'':`<form method="get" action="${root}/story-lab/${take.id}/cut" target="_blank" rel="noopener">
       ${pins(cut,e)}
-      ${choices.map((choice,i)=>`<label>${path(i)} · <bdi>${e(take.scene[choice])}</bdi>
-        <select name="ending${path(i)}" required>
-          <option value="">Choose a rehearsal</option>
-          ${films.map((film,j)=>`<option value="${film.id}"${selected?.[i].asset.id===film.id?' selected':''}>${j+1}. ${e(film.title)} · Rehearsal ${film.number} · ${e(film.format)} · ${seconds(film.frames)}</option>`).join('')}
-        </select></label>`).join('')}
+      ${filmSelect(take,films,selected,e)}
       <button type="submit" class="quiet">Review in a new tab ↗</button>
       <p role="status"></p>
     </form>`}

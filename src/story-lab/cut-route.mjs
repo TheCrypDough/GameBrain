@@ -1,6 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
-import {makeStoryMovie,movieReply} from './movie.mjs';
-import {endingKeys,filmSelection} from './endings.mjs';
+import {makeStoryMovie,movieReply,rehearseFilms} from './movie.mjs';
+import {endingKeys,endingIds,filmSelection} from './endings.mjs';
 import {comparisonFrame} from './cut-review.mjs';
 
 const names=['board','version','review','frame'];
@@ -15,26 +15,51 @@ function recipe(fields){
 
 // Keep the working reference in private navigation only. A writer can
 // finish a scene even if the movie goes offline before the author review.
-export function openingMark(mark){
+export function openingMark(mark,allowPair=true){
   const [board,version,frame,...extra]=mark.split('.');
-  if(extra.length||!uuid.test(board)||!uuid.test(version)||!frameNumber.test(frame))
+  if(extra.length&&(!allowPair||extra.length!==2)||!uuid.test(board)||!uuid.test(version)||!frameNumber.test(frame))
     throw new StudioError('Choose a rehearsal and a whole frame.');
-  return {board,version,frame:Number(frame)};
+  const pair=extra.length?filmSelection({version,endingA:extra[0],endingB:extra[1]}):{};
+  return {board,version,frame:Number(frame),...pair};
+}
+
+export function serveScreen(p,id,{store,request,response,query,page,render}){
+  if(request.method!=='GET')throw new StudioError('Method not allowed.',405);
+  const names=['board','version','frame',...endingKeys];
+  if(query.size!==names.length||!names.every(key=>query.has(key)))
+    throw new StudioError('Choose a film and both endings.');
+  const fields=Object.fromEntries(query);
+  const {board,version,frame}=fields;
+  if(![board,version].every(v=>uuid.test(v))||!frameNumber.test(frame))
+    throw new StudioError('Check the opening frame.');
+  const cut={board,version,frame:Number(frame),...filmSelection(fields)};
+  const take=store.storyLab.open(p,id);
+  if(take.passage!==null||take.latest!==id||take.status==='source-changed')
+    throw new StudioError('Choose the current independent take.',409);
+  const opening=store.chapterReels.opening(p,null,cut);
+  const film=rehearseFilms(take,opening);
+  const mark=[board,version,frame,...endingIds(cut)].join('.');
+  response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+    "; script-src 'self'; media-src 'self'");
+  return page(response,render({screen:{p,take,film,mark,format:opening.format}}));
 }
 
 export function referenceFilm(store,p,mark,take){
-  const cut=openingMark(mark);
+  const cut=openingMark(mark,!!take);
   if(take?.passage)throw new StudioError('Review adaptations from the approved passage.',409);
   let opening;
   try{
     opening=store.chapterReels.opening(p,null,cut);
+    if(opening.endings&&cut.frame!==opening.frames-1)
+      throw new StudioError('Check the complete film.',409);
   }catch(error){
     if(!take||!(error instanceof StudioError))throw error;
     return {missing:true,mark};
   }
   const board=store.storyboards.get(p,cut.board,1);
   const {shot,offset,assetId,asset,frames,sound}=opening;
-  return {mark,cut,shot,offset,frames,sound,title:board.title,
+  const films=take&&cut.frame===frames-1?store.chapterReels.endingChoices(p,cut.version):[];
+  return {mark,cut,shot,offset,frames,sound,films,title:board.title,
     home:'/studio/projects/'+p+'/content/storyboards/'+cut.board+'/1/reel?print='+cut.version+'#film',
     media:'/studio/library/assets/'+assetId+'/versions/'+asset.id+'/preview',
     directions:board.shots.slice(0,shot).map((s,i)=>({title:'Shot '+(i+1)+' · '+s.title,body:s.picture})).reverse()};
