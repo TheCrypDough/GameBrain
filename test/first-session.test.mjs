@@ -238,12 +238,12 @@ test('only a signed-in tour with the exact original approval can screen the mini
     await enter();
     const body=async()=>await(await send(path)).text();
     if(!tour){
-      assert.doesNotMatch(await body(),/Miniature film/);
+      assert.doesNotMatch(await body(),/Miniature film|Tour miniature/);
       assert.equal((await send(clip)).status,404);
       assert.equal((await send(url+'sounds')).status,404);
       continue;
     }
-    assert.match(await body(),/Miniature film · Tour example/);
+    assert.match(await body(),/Board v1 · Tour miniature/);
     assert.match(await (await send(url+'sounds')).text(),/00:00:05.000 --> 00:00:06.500\n\[Silence\]/);
     const range=await send(clip,undefined,undefined,{Range:'bytes=4-7'});
     assert.equal(range.status,206);
@@ -258,7 +258,7 @@ test('only a signed-in tour with the exact original approval can screen the mini
     const {revision,decision}=store.chapterFilms.origin(p,board,1);
     store.manuscript.decide(p,{id:randomUUID(),revision,prior:decision,action:'withdraw'});
     assert.equal((await send(clip)).status,404);
-    assert.doesNotMatch(await body(),/Miniature film/);
+    assert.doesNotMatch(await body(),/Miniature film|Tour miniature/);
     assert.deepEqual(store.chapterReels.history(p,board),[]);
     assert.deepEqual(store.library.videoSources(p),[]);
   }
@@ -385,6 +385,13 @@ test('the phone tour connects a book, a standalone film and two playable paths i
   await frame.reload();
   await frame.locator('[data-view=watch][aria-pressed=true]').waitFor();
   await atFrame(frame,127);
+  await frame.goto('about:blank');
+  await frame.setViewportSize({width:1280,height:812});
+  await frame.goto(here.href);
+  await atFrame(frame,127);
+  const wide=await frame.locator('[data-print-screen] video').boundingBox();
+  assert.ok(wide&&wide.y>=0&&wide.y+wide.height<=812,JSON.stringify(wide));
+  assert.ok(await saved.evaluate(s=>s.getBoundingClientRect().top>=0));
   await frame.route('**/reel/miniature',route=>route.abort());
   await frame.reload();
   await frame.locator('[data-film-error]').waitFor();

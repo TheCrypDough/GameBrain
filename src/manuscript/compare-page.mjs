@@ -25,7 +25,7 @@ function screen(film,root,e){
   const file=print?`/studio/library/assets/${print.assetId}/versions/${print.versionId}/preview`:
     miniature?board+'/1/reel/miniature':null;
   const label=print?'Rehearsal '+print.number+' · '+(print.sound?'Clip sound':'Silent'):
-    miniature?'Miniature film · Tour example':'Silent timing rehearsal';
+    miniature?'Tour miniature':'Silent timing rehearsal';
   const movie=file?`<div data-print-screen>
     <video controls playsinline preload="metadata" aria-label="${print?'Chapter rehearsal '+print.number:'Miniature film'}"
       src="${file}">${miniature?`<track kind="captions" src="${board}/1/reel/sounds" srclang="en" label="English">`:''}</video>

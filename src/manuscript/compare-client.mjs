@@ -192,6 +192,20 @@ if(held&&clock){
     target.scrollIntoView({block:'nearest'});
   };
   restore();
+  // A fresh link may land with the last part of the picture below the
+  // fold. Keep the held decision visible. Respect links, prior scroll,
+  // approval notices and any interaction while the video was loading.
+  if(movie&&!location.hash&&!find('.ms-stale')){
+    function reveal(){
+      if(window.scrollY||mode!=='watch'||display.hidden||clock.frame()!==frame||
+          document.activeElement!==document.body)return;
+      const space=held.getBoundingClientRect().top-12;
+      const need=movie.getBoundingClientRect().bottom-innerHeight+12;
+      if(need>0&&space>0)window.scrollBy({top:Math.min(need,space),behavior:'instant'});
+    }
+    if(movie.readyState>=1)reveal();
+    else movie.addEventListener('loadedmetadata',reveal,{once:true});
+  }
 }
 if(game){
   if(game.dataset.sceneScreen){

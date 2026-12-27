@@ -68,7 +68,7 @@ export function reel(root,onShot,onScrub){
       b.setAttribute('aria-label',`Shot ${i+1}, ${shots[i].title}, frames ${timing[i].start} to ${timing[i].end-1}`);
     });
     const shape=board.format==='portrait'?'9:16':'16:9';
-    find('[data-duration]').textContent=shape+' · '+seconds(last+1)+' · 24 fps';
+    find('[data-duration]').textContent=(find('[data-print-screen]')?'':shape+' · ')+seconds(last+1)+' · 24 fps';
     find('[data-film-hint]').textContent='Silent cues · Frames start at zero.'+
       (timing.some(t=>t.endMs-t.startMs<100)?' Shots under 0.1 s need longer footage for the rough cut.':'');
     seek(previous?timing[previous.index].start+Math.min(previous.offset,frames[previous.index]-1):0);
