@@ -32,6 +32,7 @@ import { continuationSchema } from './story-lab/continuation.mjs';
 import { createRouteFilms,routeFilmSchema } from './story-lab/route-film.mjs';
 import { createFirstReaders,firstReaderSchema } from './story-lab/first-reader.mjs';
 import { createReadingChanges,readingChangeSchema } from './story-lab/reading-changes.mjs';
+import { guestSchema,guestChoice,pitchGuest } from './idea-specialist.mjs';
 import { createStoryPaths } from './story-lab/paths.mjs';
 import { locationSchema } from './story-lab/location.mjs';
 import { directorTiming } from './director/store.mjs';
@@ -333,7 +334,7 @@ const conversationPageSize = 30;
 const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
-export const studioSchemaVersion = 168;
+export const studioSchemaVersion = 169;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -540,6 +541,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 165) db.exec(routeFilmSchema);
       if (version <= 166) db.exec(firstReaderSchema);
       if (version <= 167) db.exec(readingChangeSchema);
+      if (version <= 168) db.exec(guestSchema);
     });
   } catch (error) {
     db.close();
@@ -1393,8 +1395,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       return review.direction ? plansForMeeting(projectId, { direction: review.direction,
         briefId: review.brief_id, meetingId: review.id }) : [];
     },
-    exploreIdea({ requestId, brief }, manuscriptSource) {
+    exploreIdea({ requestId, brief, guest }, manuscriptSource) {
       if (!briefId.test(requestId ?? '')) throw new StudioError('Reopen the idea form.');
+      const specialist=pitchGuest(guest);
       // HTML form posts use CRLF. Count and compare the same text as the browser's textarea.
       const body = required(brief?.replace(/\r\n?/gu, '\n'), 'Your idea', 1600);
       return write(() => {
@@ -1405,7 +1408,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         if (saved) {
           const idea = studioIdea(saved.project_id);
           if ((!manuscriptSource || saved.project_id === manuscriptSource.projectId) &&
-              idea?.brief_id === requestId && idea.body === body) return saved.project_id;
+              idea?.brief_id === requestId && idea.body === body &&
+              idea.guest_id === (specialist?.id ?? null)) return saved.project_id;
           throw new StudioError('That form was already used. Start a new idea in Studio.', 409);
         }
         if (manuscriptSource && studioIdea(manuscriptSource.projectId))
@@ -1415,7 +1419,22 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
           creator: 'Studio', description: 'A project in development.' });
         db.prepare('INSERT INTO project_brief VALUES (?, ?, ?, ?)').run(requestId, id, body, now());
         connectIdea(id, requestId);
+        if (specialist) guestChoice(db,id,specialist);
         return id;
+      });
+    },
+    chooseIdeaGuest(projectId, { requestId, guest }) {
+      if (typeof guest!=='string') throw new StudioError('Choose a specialist or the six leads alone.');
+      const specialist=pitchGuest(guest);
+      return write(() => {
+        const idea=studioIdea(projectId);
+        if (!idea || idea.intro_mission || idea.direction || idea.intro_id!==requestId)
+          throw new StudioError('The first invitation changed. Reopen the discussion before continuing.',409);
+        if (idea.guest_id===(specialist?.id??null)) return;
+        guestChoice(db,projectId,specialist);
+        // Also invalidates an invitation already open in another tab and
+        // one awaiting a model or workspace check outside this transaction.
+        db.prepare('UPDATE studio_idea SET intro_id=? WHERE project_id=?').run(randomUUID(),projectId);
       });
     },
     chooseIdea(projectId, input) {

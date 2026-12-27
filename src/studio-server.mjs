@@ -346,7 +346,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'edits/listen.mjs','edits/listen-samples.mjs','edits/channels.mjs','edits/channel-review.mjs',
   'shot-review/client.mjs',
   'auditions/client.mjs','auditions/rules.mjs','auditions/playback.mjs',
-  'floor/client.mjs','crew-review/filter.js','review-rounds/player.js', 'playtest-trailers/client.js',
+  'floor/client.mjs','crew-review/filter.js','idea-specialist.js','review-rounds/player.js', 'playtest-trailers/client.js',
   ...motionModules.map(file=>'motion/'+file),'motion/client.mjs',
   'film-print/controls.mjs','places/client.mjs',
   'steam-review/client.mjs','steam-review/files.mjs','steam-review/form.mjs',
@@ -607,6 +607,7 @@ const guide = await readFile(new URL('./studio-guide.js', import.meta.url));
 const guideStyle = await readFile(new URL('./studio-guide.css', import.meta.url));
 const guideHash = 'sha256-' + digest(guide).toString('base64');
 const crewFilterHash = 'sha256-'+digest(stageScripts.get('/crew-review/filter.js')).toString('base64');
+const specialistHash = 'sha256-'+digest(stageScripts.get('/idea-specialist.js')).toString('base64');
 const guideEnd = '<!--studio-guide--></body></html>';
 
 function page(response, body, status = 200) {
@@ -2578,7 +2579,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         if (path === '/studio/idea/explore') {
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
-          const fields = await formData(request);
+          const fields = await formData(request,64*1024,['requestId','brief'],['guest']);
           if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to save your idea.', 401);
           return redirect(response, `/studio/projects/${store.exploreIdea(fields)}/idea`);
         }
@@ -2711,6 +2712,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if(method==='GET')return renderIdea();
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
+          if (fields.intent==='guest' && !view) {
+            store.chooseIdeaGuest(projectId,fields);
+            return redirect(response,path+'#idea-discussion');
+          }
           if (fields.intent === 'pair' && !view) {
             return redirect(response, path + '?view=' + store.pairIdea(projectId, fields));
           }
@@ -2719,7 +2724,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return redirect(response, path);
           }
           const { guide, question, focus, roles, requestId } = ideaDiscussion(idea);
-          if (fields.intent !== 'team' || fields.requestId !== requestId) throw new StudioError('Reopen the current idea.', 409);
+          if (fields.intent !== 'team' || fields.requestId !== requestId ||
+              fields.guestId !== (!guide&&idea.guest_id||undefined)) throw new StudioError('Reopen the current idea.', 409);
           const emphasis = fields.emphasis?.replace(/\r\n?/gu, '\n').trim();
           const goal = emphasis ? question + '\nMy direction · ' + required(emphasis, 'Your direction', 600) : question;
           const saved = meeting(guide ? idea.plan_mission : idea.intro_mission);
@@ -3429,9 +3435,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           return page(response, floorPage(view, params.get('room'),
             { held:!missionDispatch, video:Boolean(reviewMedia), web:Boolean(webBuilds) }));
         }
-        if (method === 'GET' && path === '/studio') return page(response, studioHome(store.studioOverview({ query: url.searchParams.get('q') ?? '',
-          format: url.searchParams.get('format') ?? '', view: url.searchParams.get('view') ?? 'overview', page: url.searchParams.get('page') ?? 1 }),
-        departments, missionDispatch, enableDictation(response), firstVisit));
+        if (method === 'GET' && path === '/studio') {
+          const overview=store.studioOverview({ query:url.searchParams.get('q')??'', format:url.searchParams.get('format')??'',
+            view:url.searchParams.get('view')??'overview',page:url.searchParams.get('page')??1 });
+          const voice=enableDictation(response);
+          if (!voice) response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+            `; script-src '${guideHash}' '${specialistHash}'`);
+          return page(response,studioHome(overview,departments,missionDispatch,voice,firstVisit,specialistHash));
+        }
         const editCreator = path.match(creatorStudioRoute);
         if (editCreator) {
           const [, creatorId] = editCreator;

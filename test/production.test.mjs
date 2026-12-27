@@ -22,6 +22,38 @@ const setup=t=>{
 const input=(overrides={})=>({id:randomUUID(),parent:null,vision:concept,outputs:suggestOutputs(concept,'game'),...overrides});
 const status=code=>error=>error.status===code;
 
+test('schema 168 keeps earlier openings at six and preserves one later invitation across restart',t=>{
+  const root=mkdtempSync(join(tmpdir(),'gb-pitch-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const file=join(root,'studio.sqlite');
+  const first=openStudio(file);
+  let p,earlier;
+  try{
+    p=first.exploreIdea({requestId:randomUUID(),brief:concept});
+    earlier=first.studioIdea(p);
+  }finally{first.close()}
+  const old=new DatabaseSync(file);
+  try{old.exec('DROP TABLE idea_guest; PRAGMA user_version=168;')}finally{old.close()}
+  const next=openStudio(file);
+  try{
+    assert.deepEqual(next.studioIdea(p),earlier);
+    const change=guest=>next.chooseIdeaGuest(p,{requestId:next.studioIdea(p).intro_id,guest});
+    change('dialogue-specialist');
+    change('');
+    assert.equal(next.studioIdea(p).guest_id,null);
+    assert.notEqual(next.studioIdea(p).intro_id,earlier.intro_id);
+    assert.throws(()=>change('main-studio-agent'),status(400));
+    change('dialogue-specialist');
+    assert.equal(next.missions.list(p).length,0);
+  }finally{next.close()}
+  const restored=openStudio(file);
+  try{
+    assert.equal(restored.studioIdea(p).guest_id,'dialogue-specialist');
+    assert.equal(restored.studioIdea(p).body,concept);
+    assert.equal(restored.missions.scope(p),undefined);
+  }finally{restored.close()}
+});
+
 test('one ambition, separate build, device, and distribution decisions. Any format has an actionable team',()=>{
   const rows=suggestOutputs(concept,'game');
   assert.deepEqual(rows.map(r=>r.kind),['mmo','ar','film','ad']);

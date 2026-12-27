@@ -1128,6 +1128,94 @@ test('the first meeting rechecks a late service change and can recover a disconn
   assert.equal(questions.length,0);
 });
 
+test('a specialist change on a second device stops a pending YOLO invitation before it acquires permissions',async t=>{
+  const {p,runner,missions,assign,html,fields,path,send,save,questions,store}=await firstMeeting(t);
+  for(const role of [...openingRoles,'dialogue-specialist'])await assign(role,'claude');
+  const submit={...fields,mode:'yolo',...modelFields(await html())};
+  const list=runner.listAgents;
+  runner.listAgents=async()=>{
+    runner.listAgents=list;
+    await save(path,{intent:'guest',requestId:fields.requestId,guest:'dialogue-specialist'});
+    return list();
+  };
+  assert.equal((await send(path,submit)).status,409);
+  assert.equal(store.studioIdea(p).guest_id,'dialogue-specialist');
+  assert.equal(missions.scope(p),undefined);
+  assert.deepEqual(missions.list(p),[]);
+  assert.deepEqual(questions,[]);
+});
+
+test('a phone can recover a private note after inviting a specialist with no assigned model',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {store,p,assign,path,origin,cookie,missions,questions}=await firstMeeting(t);
+  const {chromium}=await import('playwright-core');
+  for(const role of openingRoles)await assign(role,'claude');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  ui.setDefaultTimeout(7000);
+  await ui.context().addCookies([{name:cookie.split('=')[0],value:cookie.split('=')[1],url:origin}]);
+  const el=s=>ui.locator(s),errors=[],posts=[];
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.on('request',r=>{if(r.method()==='POST')posts.push(new URLSearchParams(r.postData()))});
+  await ui.goto(origin+path);
+  await el('[name=title]').fill('Keep my working title');
+  await el('[data-invite] > summary').tap();
+  await el('[name=emphasis]').fill('Leave one shadow.');
+  await el('[name=mode]').selectOption('yolo');
+  const change=async role=>{
+    await el('.guest-choice summary').tap();
+    await el('[name=guest]').selectOption(role);
+    await el('[data-guest-form] button').tap();
+  };
+  await change('dialogue-specialist');
+  await el('[data-unassigned]').waitFor();
+  assert.equal(await el('[data-unassigned]').inputValue(),'Leave one shadow.');
+  assert.equal(await el('[data-invite]').count(),0);
+  assert.equal(store.studioIdea(p).guest_id,'dialogue-specialist');
+  await el('[data-unassigned]').fill('Leave two shadows.');
+  await change('');
+  await el('[name=emphasis]').waitFor();
+  assert.equal(store.studioIdea(p).guest_id,null);
+  assert.equal(await el('[name=emphasis]').inputValue(),'Leave two shadows.');
+  assert.equal(await el('[name=title]').inputValue(),'Keep my working title');
+  assert.equal(await el('[name=mode]').inputValue(),'mission');
+  assert.equal(await el('[data-unassigned]').count(),0);
+  assert.equal(posts.length,2);
+  for(const post of posts)assert.deepEqual([...post.keys()].sort(),['guest','intent','requestId']);
+  assert.equal(missions.scope(p),undefined);
+  assert.deepEqual(missions.list(p),[]);
+  assert.deepEqual(questions,[]);
+  assert.deepEqual(errors,[]);
+});
+
+test('a specialist added before the first discussion needs their own reviewed model destination',async t=>{
+  const {store,p,missions,assign,html,fields,path,save,send,questions}=await firstMeeting(t);
+  for(const role of openingRoles)await assign(role,'codex');
+  const before=modelFields(await html());
+  const guest='dialogue-specialist';
+  await save(path,{intent:'guest',requestId:fields.requestId,guest});
+  assert.match(await html(),/Choose models for the remaining roles/);
+  assert.equal((await send(path,{...fields,...before})).status,409);
+  await assign(guest,'claude');
+  const note={...fields,guestId:guest,requestId:store.studioIdea(p).intro_id};
+  const checked=await html();
+  assert.match(checked,/Up to 8 subscription requests/);
+  const withGuest=modelFields(checked);
+  assert.equal(Object.keys(withGuest).length,8);
+  assert.equal((await send(path,{...note,...before})).status,409);
+  await assign(guest,'antigravity');
+  assert.equal((await send(path,{...note,...withGuest})).status,409);
+  assert.equal(missions.scope(p),undefined);
+  assert.equal(missions.list(p).length,0);
+  await save(path,{...note,...modelFields(await html())});
+  const draft=missions.details(p,store.studioIdea(p).intro_mission);
+  assert.equal(draft.state,'draft');
+  assert.equal(draft.tasks.length,8);
+  assert.equal(JSON.parse(draft.tasks[6].input).specialistModel.provider,'antigravity');
+  assert.equal(questions.length,0);
+});
+
 test('before choosing a format, six leads and a comparison use the explicitly reviewed accounts without a local model',async t=>{
   const {store,p,missions,assign,html,fields,path,send,save,tick,state,questions}=await firstMeeting(t);
   const providers=['codex','claude','antigravity','codex','antigravity','claude','codex'];

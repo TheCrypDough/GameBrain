@@ -1,4 +1,6 @@
 import { creativeGuides } from './creative-guide.mjs';
+import {pitchGuest,guestTask} from './idea-specialist.mjs';
+import {guestForm} from './idea-specialist-page.mjs';
 import { firstDiscussion,ideaProduction,kickoffTitle,sharedPanel } from './production/opening.mjs';
 import { readingLink } from './production/discussion.mjs';
 import { findSpecialist, specialistConsultant } from './specialist-roster.mjs';
@@ -30,7 +32,10 @@ const directions = {
 export function ideaDiscussion(idea) {
   const guide = idea.direction === 'content' ? 'audience' : idea.direction || undefined;
   const { team, focus, question, lead } = guide ? creativeGuides[guide] : firstDiscussion(idea,opening);
-  return { guide, lead, focus, question, team, roles: team.map(([id]) => id),
+  const guest=!guide&&pitchGuest(idea.guest_id);
+  const invited=guest?[...team,[guest.id,guestTask(guest)]]:team;
+  return { guide, lead, focus:guest?focus+' Weigh the '+guest.name+'’s suggestion in the comparison.':focus,
+    question, team:invited, roles:invited.map(([id]) => id),
     requestId: guide ? idea.plan_id : idea.intro_id };
 }
 
@@ -80,10 +85,11 @@ function invite(base, idea, { configured, scope, permitted, destinations, review
     <p><a href="${base}/missions?agents=1#scope">Planning setup</a></p>${people}`;
   const automatic = scope?.mode === 'yolo';
   return `<p>${guide ? `The ${e(members[0][0])} assigns the work. Each specialist builds on the previous reply.` :
-    'Six leads explore the same moment. The Main Studio Agent compares two ways to try it.'}</p>
+    'Six leads'+(idea.guest_id?' and your specialist':'')+' explore the same moment. The Main Studio Agent compares two ways to try it.'}</p>
     <details data-invite${review?' open':''}><summary>${scope ? 'Bring in the team' : 'Invite the team to plan'}</summary>${people}
     <form method="post" action="${ideaPath(base, idea)}#idea-discussion">
       <input type="hidden" name="intent" value="team">
+      ${!guide&&idea.guest_id?`<input type="hidden" name="guestId" value="${e(idea.guest_id)}">`:''}
       <input type="hidden" name="requestId" value="${requestId}">
       <input type="hidden" name="scopeId" value="${e(scope?.id)}">
       ${textOnly?`<input type="hidden" name="comparison" value="text">
@@ -406,7 +412,8 @@ export function ideaRoom(project, idea, options) {
       <p class="prose" data-kept>${e(options.directionNote)}</p></aside>` : ''}
     ${idea.direction && intro ? `<details class="idea-earlier"><summary>From the first discussion</summary>${report(intro)}</details>` : ''}
     ${!current && options.configured && options.permitted ? borrow(options.other, idea) : ''}
-    ${current ? report(current) : invite(base, idea, options)}
+    ${current ? report(current) : idea.direction?invite(base,idea,options):`<div data-opening-crew>
+      ${guestForm(base,idea,e)}${invite(base,idea,options)}</div>`}
     <nav aria-label="Team tools">
       ${current ? `<a href="${base}?team=${idea.direction || 'leads'}#project-team">Project conversation</a>` : ''}
       <a href="${base}/team">Team</a><a href="${base}/providers">Providers &amp; models</a>
@@ -427,5 +434,5 @@ export function ideaRoom(project, idea, options) {
     ${!dispatch ? '<p class="notice">Mission dispatch is held. You can still plan by hand.</p>' : ''}
     <div class="idea-columns">${chosen || options.saved || (!current && (!options.configured || !options.permitted || !dispatch)) ? work + discussion : discussion + work}</div>
     ${idea.direction?launch:''}
-    </div><script defer src="/idea-progress.js"></script>`, 'studio');
+    </div>${!current&&!idea.direction?'<script defer src="/idea-specialist.js"></script>':''}<script defer src="/idea-progress.js"></script>`, 'studio');
 }

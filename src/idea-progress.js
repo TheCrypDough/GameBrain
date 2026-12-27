@@ -1,4 +1,4 @@
-const invite = document.querySelector('[data-invite]');
+let invite = document.querySelector('[data-invite]');
 if (invite && matchMedia('(min-width: 761px)').matches) invite.open = true;
 function labelMode(){
   const mode = invite?.querySelector('[name=mode]');
@@ -232,15 +232,83 @@ for (const link of document.querySelectorAll('[data-switch]')) {
 
 for (const node of document.querySelectorAll('[data-meeting], [data-plan]')) watchReport(node);
 
+// Changing one seat only redraws the invitation. Project fields, the
+// shared rule and any unsent direction never go into the preference POST.
+function guestEditor(){
+  const crew=document.querySelector('[data-opening-crew]');
+  if(!crew)return;
+  const form=crew.querySelector('[data-guest-form]');
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(crew.hasAttribute('aria-busy')||form.inert)return;
+    const body=new URLSearchParams(new FormData(form));
+    const warning=crew.querySelector('[data-guest-error]');
+    warning.textContent='';
+    crew.setAttribute('aria-busy','true');
+    form.inert=true;
+    try{
+      const response=await fetch(form.action,{method:'POST',body});
+      if(!response.ok||new URL(response.url).pathname!==location.pathname)throw new Error();
+      const page=new DOMParser().parseFromString(await response.text(),'text/html');
+      const next=page.querySelector('[data-opening-crew]');
+      if(!next||next.querySelector('[name=guest]').value!==body.get('guest'))throw new Error();
+      const note=crew.querySelector('[name=emphasis], [data-unassigned]');
+      const fresh=next.querySelector('[data-invite]');
+      if(fresh){
+        if(note)fresh.querySelector('[name=emphasis]').value=note.value;
+        if(invite?.open||note?.value)fresh.open=true;
+        const mode=invite?.querySelector('[name=mode]');
+        if(mode&&fresh.querySelector('[name=mode]'))fresh.querySelector('[name=mode]').value=mode.value;
+      }else if(note?.value){
+        const holder=document.createElement('label'),draft=document.createElement('textarea');
+        draft.maxLength=600;
+        draft.value=note.value;
+        draft.dataset.unassigned='';
+        holder.append('Unsent team note · Copy before leaving',draft);
+        next.append(holder);
+      }
+      const jump=page.querySelector('[data-shared-plan] a[href="#idea-discussion"]');
+      const current=document.querySelector('[data-shared-plan] a[href="#idea-discussion"]');
+      if(current&&jump)current.textContent=jump.textContent;
+      crew.replaceWith(next);
+      invite=fresh;
+      document.dispatchEvent(new Event('gamebrain:guest'));
+      guestEditor();
+      labelMode();
+      bindInvite();
+      if(!invite)document.querySelector('[data-copy-rule]')?.remove();
+      else offerSuggestions();
+      next.querySelector('summary').focus();
+    }catch{
+      warning.textContent='Could not confirm the invitation. Keep your note and reopen the idea to check who is on the team.';
+    }finally{
+      crew.removeAttribute('aria-busy');
+      form.inert=false;
+    }
+  };
+}
+guestEditor();
+
 // The creator can fill out the format and credits before inviting the leads.
 // Use the normal authenticated redirect, keeping the unsent fields in this tab.
-if (invite && document.querySelector('.idea-format')) {
+function bindInvite() {
+  if (!invite || !document.querySelector('.idea-format')) return;
   const form = invite.querySelector('form');
   form.addEventListener('submit', async event => {
     event.preventDefault();
+    const crew = form.closest('[data-opening-crew]');
+    if (crew?.hasAttribute('aria-busy')) return;
+    if (crew?.hasAttribute('data-changed')) {
+      crew.querySelector('.guest-choice').open=true;
+      crew.querySelector('[data-guest-error]').textContent='Update the invitation first or restore the saved selection.';
+      crew.querySelector('[data-guest-form] button').focus();
+      return;
+    }
     const submit = form.querySelector('button');
     if (submit.disabled) return;
     submit.disabled = true;
+    const editor=crew?.querySelector('[data-guest-form]');
+    if(editor)editor.inert=true;
     try {
       const response = await fetch(form.action, { method: 'POST', body: new URLSearchParams(new FormData(form)) });
       if ((!response.ok&&response.status!==409) || new URL(response.url).pathname !== location.pathname) throw new Error();
@@ -260,6 +328,7 @@ if (invite && document.querySelector('.idea-format')) {
         const replacement=updated.querySelector('details');
         replacement.open=roster.open;
         roster.replaceWith(replacement);
+        if(editor)editor.inert=false;
         labelMode();
         notice.tabIndex=-1;
         notice.focus();
@@ -285,9 +354,11 @@ if (invite && document.querySelector('.idea-format')) {
       error.setAttribute('role', 'alert');
       error.textContent = 'Could not confirm the invitation. Check the project before sending again.';
       form.append(error);
+      if(editor)editor.inert=false;
     }
   });
 }
+bindInvite();
 
 // Each discussion or chosen plan owns its report. Leave the direction form,
 // sister crew, other plans and any unsent note alone while work runs.

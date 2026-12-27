@@ -1,4 +1,5 @@
 import { leadProposal } from '../lead-review.mjs';
+import {guestTask,pitchGuest} from '../idea-specialist.mjs';
 import { pitchOpenings } from './plan.mjs';
 
 export const storyDuties = Object.freeze({
@@ -75,7 +76,7 @@ const briefing = 'Work from the original pitch and the creator’s direction. Tr
   'Keep the exact people, choices and costs. Add no new lore, currency, rules or third way out. '+
   'All new material is an untested suggestion. No tools, assignments outside the listed team or approvals. '+
   'Give only the required JSON in the language of the pitch. Omit headings, field names and introductions. ';
-const compare = 'Use the six replies as advice. Compare different ways of letting the audience discover the SAME choice. '+
+const compare = 'Use all the replies as advice. Compare different ways of letting the audience discover the SAME choice. '+
   'Option 1 begins on the page with the Creative Director. Option 2 begins in play with the Game Systems Lead. '+
   'Compare each first contribution together against each second contribution together. Do not rewrite their work. '+
   'Each under 15 words. In audienceRisk state a possible drawback of this presentation for the audience, such as clarity or pace. Never change the plot. In observerTest, ask one concrete question someone can answer before choosing. '+
@@ -124,11 +125,12 @@ export function sharedPitch(role, assignments, source, replies) {
     };
     const book=parts('creative-director'),film=parts('cinematics-editorial-lead'),game=parts('game-systems-lead');
     const drafts=[0,1].map(i=>({book:book[i],film:film[i],game:game[i]}));
+    const guest=replies.find(r=>r.roleId&&!Object.hasOwn(storyDuties,r.roleId));
     return {
       format:proposals,
       context:{sourceLine:anchor},
       craft:'Preserve the sourceLine exactly in meaning. Contrast the two approaches. Use the request and replies in canvasReply.',
-      guidance:briefing+compare,
+      guidance:briefing+compare+(guest?' In your rationale, weigh the invited specialist’s reply alongside the leads. Treat it as advice, never as an approved story fact.':''),
       read:raw=>proposal(assignments,JSON.parse(raw),anchor,drafts)
     };
   }
@@ -164,11 +166,12 @@ Use 12 words or fewer for ${first}, 12 or fewer for ${second}, and one quick che
       }
     };
   }
-  if(!Object.hasOwn(contribution,role)) throw new Error('Reopen the first discussion and check the assigned roles.');
-  const [ideaKey,testKey]=contribution[role];
+  const guest=Object.hasOwn(contribution,role)?null:pitchGuest(role);
+  if(!guest&&!Object.hasOwn(contribution,role)) throw new Error('Reopen the first discussion and check the assigned roles.');
+  const [ideaKey,testKey]=guest?['craftSuggestion','tryIt']:contribution[role];
   return {
     format:object({[ideaKey]:text(310),[testKey]:text(210)}),
-    craft:storyDuties[role],
+    craft:guest?guestTask(guest):storyDuties[role],
     guidance:briefing+`Use under 25 words for ${ideaKey} and under 16 words for ${testKey}. Give the actual words or action. Keep this rehearsal just before the choice. Use concrete details only this story could have.`,
     read(raw) {
       const value = JSON.parse(raw);

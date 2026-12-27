@@ -2552,10 +2552,8 @@ test('one idea leads to a creator choice, a crew rehearsal and a private playabl
   };
 });
 
-test('a book, film and game keep one private opening discussion', {timeout:600_000}, async t => {
-  const model = process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
-  const packets = [];
-  const fixture = {
+function openingFixture(packets) {
+  return {
     provider:'ollama', model:'private-opening', async installedDigest(){return 'a'.repeat(64);},
     async complete({messages,format}) {
       const input = JSON.parse(messages[1].content);
@@ -2581,6 +2579,185 @@ test('a book, film and game keep one private opening discussion', {timeout:600_0
       return {complete:true,message:{role:'assistant',content}};
     }
   };
+}
+
+test('the native specialist picker saves only the selected role without scripts or a model call',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const packets=[];
+  const {store,origin,screen,browser}=await crewStudio(t,{fixture:openingFixture(packets),packets});
+  const page=await browser.newPage({javaScriptEnabled:false,viewport:{width:320,height:700}});
+  await page.context().addCookies(await screen.context().cookies());
+  page.setDefaultTimeout(7000);
+  await page.goto(origin+'/studio');
+  const role=page.locator('select[name=guest]');
+  assert.equal(await page.locator('[data-search-guest]').isVisible(),false);
+  await role.selectOption('npc-writer');
+  await page.locator('#idea-brief').fill('A game where a harbor master can hear the ferry talk.');
+  await page.locator('#studio-pitch .action').click();
+  await page.waitForURL('**/projects/*/idea');
+  const p=new URL(page.url()).pathname.split('/')[3];
+  assert.equal(store.studioIdea(p).guest_id,'npc-writer');
+  await page.locator('.guest-choice summary').click();
+  await role.selectOption('dialogue-specialist');
+  await page.locator('[data-guest-form] button').click();
+  await page.locator('.guest-choice summary').filter({hasText:'Dialogue Specialist'}).waitFor();
+  assert.equal(store.studioIdea(p).guest_id,'dialogue-specialist');
+  assert.equal(store.missions.scope(p),undefined);
+  assert.equal(store.missions.list(p).length,0);
+  assert.deepEqual(packets,[]);
+});
+
+test('choose a specialist from Studio and change the first invitation with project drafts still on the phone',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:90000},async t=>{
+  const packets=[];
+  const {store,origin,screen}=await crewStudio(t,{fixture:openingFixture(packets),packets});
+  const errors=[],posts=[];
+  const at=s=>screen.locator(s),tap=s=>at(s).tap();
+  const small=async()=>assert.equal(await screen.evaluate(()=>document.documentElement.scrollWidth),320);
+  screen.on('pageerror',e=>errors.push(e.message));
+  screen.on('request',r=>{
+    if(!r.url().startsWith(origin+'/'))errors.push('Outside request');
+    if(r.method()==='POST')posts.push(Object.fromEntries(new URLSearchParams(r.postData())));
+  });
+  await screen.setViewportSize({width:320,height:740});
+  await screen.goto(origin+'/studio');
+  const line='A book, film and game. A clock can bring one boat home and lose another.';
+  const brief=at('#idea-brief'),guest=at('select[name=guest]'),filter=at('[data-search-guest]');
+  await brief.fill(line);
+  await tap('.studio-heading a[href="#organization"]');
+  await filter.fill('dialogue');
+  await guest.selectOption('dialogue-specialist');
+  await filter.fill('xyz-nothing-1234');
+  assert.match(await at('[data-match-guest]').innerText(),/No matches.*kept/);
+  assert.equal(await guest.inputValue(),'dialogue-specialist');
+  await small();
+  await tap('#organization .back');
+  assert.match(await at('[data-guest-note]').innerText(),/Dialogue Specialist/);
+  await tap('[data-guest-note] button');
+  assert.equal(await guest.inputValue(),'');
+  assert.equal(await brief.inputValue(),line);
+  assert.ok(await brief.evaluate(el=>el===document.activeElement));
+  await tap('.studio-heading a[href="#organization"]');
+  await filter.fill('NPC');
+  await guest.selectOption('npc-writer');
+  await tap('#organization .back');
+  assert.deepEqual(posts,[]);
+  await tap('#studio-pitch .action');
+  await screen.waitForURL('**/projects/*/idea');
+  const p=new URL(screen.url()).pathname.split('/')[3];
+  assert.equal(store.studioIdea(p).guest_id,'npc-writer');
+  assert.equal(store.studioIdea(p).body,line);
+  assert.equal(posts.length,1);
+  assert.deepEqual(Object.keys(posts[0]).sort(),['brief','guest','requestId']);
+  assert.match(await at('.guest-choice summary').innerText(),/NPC Writer/i);
+  await at('[name=rule]').fill('My private rule');
+  await at('[name=title]').fill('My credits');
+  await tap('[data-invite] > summary');
+  await at('[name=emphasis]').fill('Carry this one line');
+  await tap('.guest-choice summary');
+  await filter.fill('dialogue');
+  await guest.selectOption('dialogue-specialist');
+  await small();
+  await tap('[data-invite] form button.action');
+  await at('[data-guest-error]').filter({hasText:'Update the invitation first'}).waitFor();
+  assert.equal(posts.length,1);
+  await tap('[data-guest-form] button');
+  await at('.guest-choice summary').filter({hasText:'Dialogue Specialist'}).waitFor();
+  assert.equal(posts.length,2);
+  assert.deepEqual(Object.keys(posts[1]).sort(),['guest','intent','requestId']);
+  assert.equal(await at('[name=title]').inputValue(),'My credits');
+  assert.equal(await at('[name=rule]').inputValue(),'My private rule');
+  assert.equal(await at('[name=emphasis]').inputValue(),'Carry this one line');
+  assert.equal(store.studioIdea(p).guest_id,'dialogue-specialist');
+  assert.equal(store.missions.list(p).length,0);
+  await tap('[data-invite] form button.action');
+  await at('[data-meeting] [data-control] button').first().waitFor();
+  const draft=store.missions.details(p,store.studioIdea(p).intro_mission);
+  assert.equal(draft.state,'draft');
+  assert.equal(draft.tasks.length,8);
+  assert.equal(draft.tasks[6].specialist,'Dialogue Specialist');
+  assert.ok(draft.goal.includes('Carry this one line'));
+  assert.doesNotMatch(draft.goal,/My private rule|My credits/);
+  assert.equal(posts.length,3);
+  assert.equal(packets.length,0);
+  await small();
+  assert.deepEqual(errors,[]);
+});
+
+test('one invited specialist advises the six leads and the creator keeps control of the opening', {timeout:300_000}, async t=>{
+  const model=process.env.GAMEBRAIN_TEST_GUEST_OPENBOT;
+  const recovery={},packets=[];
+  const {store,runner,worker,send,post,origin,screen}=await crewStudio(t,{
+    model,fixture:openingFixture(packets),packets,delegate:true,storyMeeting:true,recovery
+  });
+  const requestId=randomUUID(),guest='dialogue-specialist';
+  const brief='A book, film and game. Mara can wind the clock to bring her father home. If she does, the school boat vanishes. Nobody on the pier can hear him call.';
+  const start='/studio/idea/explore';
+  assert.equal((await send(start,{requestId,brief,guest:'project-lead'})).status,400);
+  assert.equal(store.projects().length,0);
+  const room=await post(start,{requestId,brief,guest:'npc-writer'});
+  const p=room.split('/')[3],idea=()=>store.studioIdea(p);
+  assert.equal(await post(start,{requestId,brief,guest:'npc-writer'}),room);
+  assert.equal((await send(start,{requestId,brief,guest})).status,409);
+  const initial=idea().intro_id;
+  const invite=(token,role)=>({intent:'team',requestId:token,scopeId:'',mode:'mission',guestId:role,emphasis:'Let the audience hear the cost.'});
+  assert.equal((await send(room,{intent:'guest',requestId:initial,guest:'missing'})).status,400);
+  await post(room,{intent:'guest',requestId:initial,guest});
+  assert.notEqual(idea().intro_id,initial);
+  assert.equal((await send(room,invite(initial,'npc-writer'))).status,409);
+  assert.equal((await send(room,{intent:'guest',requestId:initial,guest:''})).status,409);
+  assert.equal((await send(room,invite(idea().intro_id,'npc-writer'))).status,409);
+  assert.equal(store.missions.scope(p),undefined);
+  assert.deepEqual(store.missions.list(p),[]);
+  assert.equal(idea().body,brief);
+  const token=idea().intro_id;
+  const fields=invite(token,guest);
+  await post(room,fields);
+  await post(room,fields);
+  assert.equal((await send(room,{intent:'guest',requestId:token,guest:''})).status,409);
+  const id=idea().intro_mission;
+  const read=()=>store.missions.details(p,id);
+  const draft=read();
+  assert.equal(draft.state,'draft');
+  assert.equal(draft.tasks.length,8);
+  assert.equal(draft.tasks[6].specialist,'Dialogue Specialist');
+  assert.match(draft.tasks[6].instructions,/craft/);
+  assert.equal(packets.length,0);
+  await post(room,{intent:'approve',missionId:id,reviewed:draft.reviewKey});
+  for(let i=0;i<18&&!read().complete;i++){
+    await worker.tick();
+    await runner.stop();
+  }
+  const {tasks,complete}=read();
+  assert.ok(complete,JSON.stringify(tasks.map(t=>[t.specialist,t.run_state,t.last_error])));
+  assert.equal(packets.length,8);
+  if(model)for(const task of tasks)assert.equal(task.model_provider,'OpenBot transport / Ollama');
+  assert.ok(packets.slice(0,7).every(packet=>packet.sourcePost.text===brief));
+  assert.equal(packets.at(-1).canvasReply.replies[6].text,tasks[6].answer);
+  assert.equal(packets.at(-1).canvasReply.replies[6].author,'Dialogue Specialist');
+  const plan=JSON.parse(tasks.at(-1).lead_proposal);
+  assert.equal(plan.options.length,2);
+  assert.ok(brief.includes(plan.storyAnchor));
+  for(const {storyDraft} of plan.options)for(const [i,k] of ['book','game','film'].entries())
+    assert.ok(tasks[i].answer.includes(storyDraft[k]));
+  const copy=await send(room+'/discussion/'+id);
+  assert.equal(copy.status,200);
+  assert.match(await copy.text(),/Dialogue Specialist/);
+  if(screen){
+    await screen.goto(origin+room);
+    assert.equal(await screen.locator('[data-guest-form]').count(),0);
+    assert.equal(await screen.locator('[data-voice="Dialogue Specialist"]').textContent(),tasks[6].answer);
+  }
+  recovery.verify=restored=>{
+    assert.equal(restored.studioIdea(p).guest_id,guest);
+    assert.equal(restored.missions.details(p,id).tasks[6].answer,tasks[6].answer);
+  };
+});
+
+test('a book, film and game keep one private opening discussion', {timeout:600_000}, async t => {
+  const model = process.env.GAMEBRAIN_TEST_IDEA_OPENBOT;
+  const packets = [];
+  const fixture = openingFixture(packets);
   const {store,runner,worker,post,send,origin,screen} = await crewStudio(t,{model,fixture,packets,delegate:true,storyMeeting:true});
   const requestId = randomUUID();
   const pitch = 'A Borrowed Hour. Mara, keeper of the tide clock, can bring home the ferry that took her father twenty winters ago. If she winds the clock, a school boat vanishes in its place. She sees both boats in the glass. She can also walk away. Who pays when we turn back time?';
