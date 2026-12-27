@@ -265,7 +265,7 @@ import { readControlReference } from './control-reference.mjs';
 import { readTimingReference } from './engine-timing-reference.mjs';
 import { issueSources, readIssue, searchIssues } from './engine-issues.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
-import { ferryBrief, firstSequence, firstStory } from './idea-rehearsal.mjs';
+import { isFerryBrief, firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaDestinations, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
 import { firstDiscussionCopy } from './production/discussion.mjs';
 import { canvasTeamDecisions, projectDiscussion, projectTeam } from './project-team.mjs';
@@ -2657,8 +2657,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const film = idea.direction === 'film';
             const base = `/studio/projects/${projectId}`;
             const home = ideaPath(base, idea);
-            const ferry = !film && (url.searchParams.get('example') === 'tide' || idea.body === ferryBrief);
-            const story = !film && firstStory(project.title, ferry);
+            const ferry = !film && (url.searchParams.get('example') === 'tide' || isFerryBrief(idea.body));
+            const story = !film && firstStory(project.title, ferry, idea.body);
             if (method === 'GET') {
               response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
                 (film ? "; script-src 'self'; media-src 'self'; connect-src 'self'" : "; script-src 'self'; frame-src 'self'"));

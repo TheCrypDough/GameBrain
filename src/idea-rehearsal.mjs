@@ -1,20 +1,30 @@
 // Authored practice material. Never put the private pitch into a player's
 // objective, a public build, or a specialist's mouth.
-export const ferryBrief = [
-  'Use the harbor theme. In Moon Ferry, bring three fireflies home across a midnight bay. Each crossing adds a star. Three decisions. Keep the clues, actions and setbacks separate.',
+const harbor = { objective: 'Steer the ferry into the harbor and bring three fireflies home.',
+  advance: 'Follow the two rings', mistake: 'Follow the echo' };
+const earlier = { objective: 'Bring three fireflies home across a midnight bay. Each crossing adds a star.',
+  advance: 'Follow two bells', mistake: 'Follow one bell' };
+
+const pitch = ({ objective, advance, mistake }) => [
+  'Use the harbor theme. In Moon Ferry, ' + objective[0].toLowerCase() + objective.slice(1) +
+    ' Three decisions. Keep the clues, actions and setbacks separate.',
   '1. A reef cuts across the left channel. The right channel runs deep. Steer right or Steer left. If wrong, the keel scrapes the reef.',
   '2. A gust lifts the glass off your lantern. Shield the flame or Raise the lantern. If wrong, the wick goes dark.',
-  '3. The harbor bell rings twice. A single echo comes from the rocks. Follow two bells or Follow one bell. If wrong, the ferry slips back into the fog.',
+  '3. The harbor bell rings twice. A single echo comes from the rocks. ' + advance + ' or ' + mistake + '. If wrong, the ferry slips back into the fog.',
   'The first action in each pair is safe. Put just the first sentence or two on screen. End with “Harbor lit. Three small lights find their way home.”'
 ].join(' ');
 
-// An explicit starter selection can follow an edited brief. On reopening,
-// recognize only the complete, unchanged example. Never guess from a title.
-export function firstStory(title, ferry = false) {
+export const ferryBrief = pitch(harbor);
+const earlierBrief = pitch(earlier);
+// Only complete practice briefs identify a starter on return. A title alone is never enough.
+export const isFerryBrief = text => text === ferryBrief || text === earlierBrief;
+
+export function firstStory(title, ferry = false, savedBrief) {
+  const crossing = savedBrief === earlierBrief ? earlier : harbor;
   if (ferry) return {
     title: title.length <= 72 ? title : 'Moon Ferry',
     theme: 'harbor',
-    objective: 'Bring three fireflies home across a midnight bay. Each crossing adds a star.',
+    objective: crossing.objective,
     turns: [
       { scene: 'A reef cuts across the left channel. The right channel runs deep.',
         sound: 'wave', advance: 'Steer right', mistake: 'Steer left',
@@ -23,7 +33,7 @@ export function firstStory(title, ferry = false) {
         sound: 'wind', advance: 'Shield the flame', mistake: 'Raise the lantern',
         setback: 'The wick goes dark. A firefly settles on it, just long enough to bring it back.' },
       { scene: 'The harbor bell rings twice. A single echo comes from the rocks.',
-        sound: 'two-bells', advance: 'Follow two bells', mistake: 'Follow one bell',
+        sound: 'two-bells', advance: crossing.advance, mistake: crossing.mistake,
         setback: 'The ferry slips back into the fog. You hear the rocks before you see them.' }
     ],
     ending: 'Harbor lit. Three small lights find their way home.',
