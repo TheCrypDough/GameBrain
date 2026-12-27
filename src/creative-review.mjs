@@ -190,7 +190,7 @@ export function attachStudioWork(db,projectId,subject,{brief=null,mission=null,s
   }
   if(subject===undefined)return;
   const {type,id}=find(subject);
-  const item=type===mixReview?type.reference(chapterReels,projectId,id):
+  const item=type===mixReview||type===cutReview?type.reference(chapterReels,projectId,id,storyLab):
     typeof type.reference==='function'?type.reference(db,projectId,id,storyLab,firstReaders):db.prepare(type.reference).get(projectId,id);
   if(!item)throw new StudioError('Choose a saved version in this project.',404);
   db.prepare('INSERT INTO creative_discussion VALUES (?,?,?,?,?,?)').run(brief,mission,projectId,subject,type.label,item.version);

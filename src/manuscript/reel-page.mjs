@@ -111,6 +111,27 @@ function soundLesson(base,history,selected){
   </aside>`;
 }
 
+function playableOpening(root,base,board,version,frames){
+  return `<details class="ms-handoff" data-handoff data-story="${root}/story-lab" data-base="${base}" data-board="${board}" data-print="${version}" hidden>
+    <summary>Let the player choose</summary>
+    <div class="ms-line">
+      <button type="button" class="quiet" data-stop-here hidden>Pause here</button>
+      <label>Keep through frame <input type="number" inputmode="numeric" min="0" max="${frames-1}" step="1" required></label>
+      <button type="button" class="quiet" aria-label="Previous opening frame" data-step="-1">−1</button>
+      <button type="button" class="quiet" aria-label="Next opening frame" data-step="1">+1</button>
+    </div>
+    <p data-hold></p>
+    <label hidden>Approved scene<select dir="auto"></select></label>
+    <p data-actions dir="auto" hidden></p>
+    <p role="status"></p>
+    <a data-review-choice target="_blank" rel="noopener" class="action" hidden>Review playable cut ↗</a>
+    <div class="ms-line">
+      <a data-write-choice href="${root}/story-lab/moment" target="_blank" rel="noopener">Draft a choice ↗</a>
+      <button type="button" class="quiet" data-recheck>Check again</button>
+    </div>
+  </details>`;
+}
+
 function screening({root,selected,latest,source,boardPath,history,timing,board,base,moon,workshop},e){
   if(!selected)return '';
   const {assetId,versionId,pinned,placed,report}=selected;
@@ -128,6 +149,7 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
       ${timing.map(({start},i)=>`<button class="quiet" data-film-frame="${start}" type="button" disabled>0${i+1} · F${start}</button>`).join('')}
     </div>
     <button type="button" class="quiet" data-compare-sound hidden>Compare sound</button>
+    ${source.standalone&&pinned?playableOpening(root,base,board.id,versionId,report.frames):''}
     ${moon?soundLesson(base,history,selected):''}
     ${board.shots.map((s,i)=>`<p hidden data-quote="${timing[i].start}" dir="auto">${e(s.picture)}</p>`).join('')}
     <p>${report.frames} frames · 24 fps · ${report.quality??'720p'} · ${count} ${count===1?'still':'stills'}

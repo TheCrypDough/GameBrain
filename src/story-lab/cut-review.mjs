@@ -25,30 +25,14 @@ export function cutReviewPath(take,cut,discussion){
 
 // Recheck project, joined sources, timing and review at the instant the
 // post is attached, even if the crew took time to prepare a workspace.
-function reference(db,p,{take,cut}){
-  const entry=db.prepare(`SELECT t.version,r.choices FROM beat_take t
-    JOIN beat_review a ON a.take=t.id AND a.decision='approve'
-    JOIN beat_passage pin ON pin.take=t.id
-    JOIN chapter_storyboard c ON c.decision=pin.decision AND c.start=pin.start AND c.end=pin.end
-    JOIN storyboard s ON s.id=c.storyboard_id AND s.project_id=t.project_id
-    JOIN chapter_reel r ON r.storyboard_id=s.id
-    JOIN project_library_version v ON v.version_id=r.version_id AND v.project_id=t.project_id
-    WHERE t.project_id=? AND t.id=? AND s.id=? AND r.version_id=? AND a.id=? AND ?<c.first+c.middle+c.last
-      AND NOT EXISTS(SELECT 1 FROM beat_review WHERE take=t.id AND rowid>a.rowid)
-      AND NOT EXISTS(SELECT 1 FROM beat_take WHERE story=t.story AND version>t.version)
-      AND NOT EXISTS(SELECT 1 FROM chapter_decision WHERE prior=pin.decision)`)
-    .get(p,take,cut.board,cut.version,cut.review,cut.frame);
-  if(!entry)return;
-  // A cue wraps the original card, still or clip. Check both pins inside
-  // the posting transaction, including choices beyond the held frame.
-  const pin=db.prepare('SELECT 1 FROM project_library_version WHERE project_id=? AND version_id=?');
-  const pinned=id=>typeof id==='string'&&!!pin.get(p,id);
-  for(const choice of JSON.parse(entry.choices)){
-    const picture=choice.picture??choice;
-    if(picture!=='card'&&!pinned(picture.clip??picture))return;
-    if(choice.effect&&!pinned(choice.effect.id))return;
+function reference(reels,p,{take,cut},lab){
+  try{
+    const {version,passage}=lab.approved(p,take,cut.review);
+    reels.opening(p,passage,cut);
+    return {version};
+  }catch(error){
+    if(!(error instanceof StudioError))throw error;
   }
-  return {version:entry.version};
 }
 
 // A quarter second earlier, or later at the start. For short films

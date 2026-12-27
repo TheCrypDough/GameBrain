@@ -68,7 +68,7 @@ export function cutPage({root,projectId,take,cut,opening,trial,available,saved,h
   const total=2*(scene.reaction+scene.payoff);
   const story=root+'/story-lab/'+take.id;
   const board=root+'/content/storyboards/'+cut.board+'/1/reel?print='+asset.id+'#film';
-  const compare=root+'/manuscript/'+passage.revision+'/compare?board='+cut.board+'&amp;take='+take.id+
+  const compare=passage&&root+'/manuscript/'+passage.revision+'/compare?board='+cut.board+'&amp;take='+take.id+
     '&amp;frame='+frame+'&amp;review='+cut.review+'&amp;print='+asset.id;
   const play=id=>root+'/revisions/'+id+'/play';
   const controls=saved?`<a class="action" href="${play(saved)}">Open this playable cut</a>`:
@@ -81,8 +81,8 @@ export function cutPage({root,projectId,take,cut,opening,trial,available,saved,h
       <p role="status"></p>
     </form>`;
   return `<div class="ms ms-compare ms-cut-review" data-chapter-cut="${frame}" data-shot-start="${frame-opening.offset}">
-    <nav aria-label="Cut navigation"><a href="${compare}">← Compare</a>
-      <a href="${board}">Original movie</a><a href="${story}">Take ${version}</a></nav>
+    <nav aria-label="Cut navigation">${compare?`<a href="${compare}">← Compare</a>`:''}
+      <a href="${board}">${compare?'':'← '}Original movie</a><a href="${story}">Take ${version}</a></nav>
     <header>
       <p class="ms-kicker">Playable cut · Private review</p>
       <h1 dir="auto">${e(scene.title)}</h1>
@@ -93,7 +93,7 @@ export function cutPage({root,projectId,take,cut,opening,trial,available,saved,h
           <h2>${i?'Trial · ':''}Shot ${shot} · F${f} · +${offset}</h2>
           <p>Keep ${f+1} ${f?'frames':'frame'} · ${seconds(f+1)} before the choice${effects?' · Pinned sound':sound?' · Clip sound':''}</p>
         </div>`).join('')}
-        <video controls muted playsinline preload="auto" aria-label="Chapter opening"
+        <video controls muted playsinline preload="auto" aria-label="${passage?'Chapter':'Film'} opening"
           src="/studio/library/assets/${assetId}/versions/${asset.id}/preview"></video>
         <div class="ms-line ms-transport">
           <button type="button" class="quiet" data-see-opening hidden>Watch opening</button>

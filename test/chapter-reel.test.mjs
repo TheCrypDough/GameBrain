@@ -1332,6 +1332,177 @@ test('a populated schema 163 upgrades without attaching any existing footage to 
   }finally{next.close()}
 });
 
+test('a standalone opening only accepts its project’s current independent approval and original pinned sources',async t=>{
+  const ctx=await host(t),{store,p,q,id,value,base,send,reels,withdraw}=ctx;
+  const {storyLab:lab,storyMovies:movies}=store;
+  const board=store.chapterFilms.saveShort(p,{...value,id:uuid()});
+  const source=photo(store,p);
+  const make=(id,choices)=>{
+    const job=reels.plan(p,id,choices);
+    return reels.save(p,id,job,video(),receipt(job)).versionId;
+  };
+  const chapter=make(id,picks),version=make(board,['card','card',source]);
+  const other=approved({...ctx,p:q,pin:null}),adapted=approved(ctx);
+  const take=approved({...ctx,pin:null});
+  const reviewId=take.reviews[0].id,cut={board,version,frame:0,review:reviewId};
+  const path=base+'/content/storyboards/'+board+'/1/reel/choices';
+  const request=path+'?print='+version;
+  const url=base+'/story-lab/'+take.id+'/cut';
+  const read=()=>send(request).then(r=>r.json());
+  const {title,left,right}=take.scene;
+  assert.deepEqual(await read(),[{id:take.id,review:reviewId,version:1,title,left,right}]);
+  const denied=await send(request,null,false);
+  assert.notEqual(denied.status,200);
+  assert.equal((await send(path)).status,400);
+  assert.equal((await send(request+'&print='+version)).status,400);
+  assert.equal((await send(path,{})).status,405);
+  assert.equal((await send(request.replace(version,chapter))).status,409);
+  assert.equal((await send(request.replace(board,id).replace(version,chapter))).status,409);
+  assert.throws(()=>reels.opening(p,undefined,cut),status(409));
+  assert.throws(()=>movies.opening(p,take.id,reviewId,{board:id,version:chapter,frame:0}),status(409));
+  assert.throws(()=>movies.opening(p,adapted.id,adapted.reviews[0].id,cut),status(409));
+  assert.throws(()=>movies.opening(p,other.id,other.reviews[0].id,cut),status(404));
+  const open=()=>movies.opening(p,take.id,reviewId,cut);
+  assert.equal(open().frame,0);
+  assert.equal(movies.opening(p,take.id,reviewId,{...cut,frame:155}).offset,35);
+  assert.throws(()=>movies.opening(p,take.id,reviewId,{...cut,frame:156}),status(409));
+  const subject='cut.'+[take.id,board,version,reviewId,0].join('.');
+  const post=()=>store.postBrief(p,{id:uuid(),brief:'On the first frame.'},undefined,undefined,{studioWork:subject});
+  const item=studioWorkReview(store,p,subject);
+  for(const secret of [title,hidden,take.scene.secret,'Private cut approval',source])assert.ok(!item.question.includes(secret));
+  const thread=base+item.link+'&discussion=brief.'+post();
+  const html=await (await send(thread)).text();
+  assert.match(html,/On the first frame/);
+  assert.match(html,/aria-label="Film opening"/);
+  assert.doesNotMatch(html,/← Compare|Private cut approval|Private chapter only/);
+  assert.equal((await send(thread.replace('frame=0','frame=1'))).status,404);
+  withdraw();
+  assert.equal(open().frame,0);
+  for(const key of [source,version]){
+    const {id:asset}=store.library.projectAssets(p).find(item=>item.version_id===key);
+    store.library.unpin(p,key);
+    assert.throws(post,status(404));
+    assert.equal((await send(request)).status,409);
+    assert.equal((await send(url,cut)).status,409);
+    store.library.pin(p,asset,key);
+  }
+  const next=lab.review(p,take.id,review(reviewId));
+  assert.equal((await read())[0].review,next.reviews[0].id);
+  assert.equal((await send(thread)).status,409);
+  assert.equal((await send(url,cut)).status,409);
+  assert.throws(post,status(404));
+  const second=lab.save(p,{id:uuid(),parent:take.id,fact:null,scene:{...take.scene,title:'Later'}});
+  assert.deepEqual(await read(),[]);
+  assert.throws(()=>movies.opening(p,take.id,next.reviews[0].id,cut),status(409));
+  lab.review(p,second.id,{...review(),decision:'revise'});
+  assert.deepEqual(await read(),[]);
+});
+
+test('pause an independent film on a phone, pair an approved choice and keep both endings without altering the film',
+  {skip:!live,timeout:140000},async t=>{
+  const ctx=await host(t,{lengths:[12,24,12]});
+  const {store,p,base,send,origin,key,reels,root,source,value,webBuilds}=ctx;
+  const board=store.chapterFilms.saveShort(p,{...value,id:uuid()});
+  const reel=base+'/content/storyboards/'+board+'/1/reel';
+  const sound=await pinNoise(ctx);
+  assert.equal((await send(reel+'/render',{...cards,cue2:sound.versionId,at2:'1',level2:'60'})).status,303);
+  const [film]=reels.history(p,board),version=film.versionId;
+  const original=await readFile(join(root,version));
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
+  const problems=[];
+  page.context().on('request',r=>{if(!r.url().startsWith(origin+'/'))problems.push('External request')});
+  page.context().on('page',p=>p.on('pageerror',e=>problems.push(e.message)));
+  page.on('pageerror',e=>problems.push(e.message));
+  page.context().setDefaultTimeout(12000);
+  const box=page.locator('[data-handoff]'),step=n=>box.locator('[data-step="'+n+'"]');
+  const select=box.locator('select'),frame=box.locator('input'),link=box.locator('[data-review-choice]');
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key},maxRedirects:0});
+  await page.goto(origin+reel+'?print='+version+'#film');
+  const level=page.locator('[name=level2]');
+  await level.fill('44');
+  await page.locator('[data-film-frame="12"]').tap();
+  await box.locator('summary').tap();
+  await box.getByText(/Draft a choice in another tab/u).waitFor();
+  assert.equal(await frame.inputValue(),'12');
+  assert.equal(await link.count(),1);
+  assert.ok(await link.isHidden());
+  assert.equal(await box.locator('[data-write-choice]').getAttribute('target'),'_blank');
+  const take=approved({...ctx,pin:null});
+  await box.locator('[data-recheck]').tap();
+  await select.selectOption(take.reviews[0].id);
+  assert.ok((await box.locator('[data-actions]').innerText()).includes(take.scene.left));
+  await frame.fill('48');
+  assert.equal(await link.getAttribute('href'),null);
+  await frame.fill('47');
+  assert.ok(await step(1).isDisabled());
+  await frame.fill('0');
+  assert.ok(await step(-1).isDisabled());
+  await frame.fill('22');
+  await step(1).tap();
+  await page.waitForFunction(()=>{
+    const v=document.querySelector('[data-film-output] video');
+    return v.paused&&!v.seeking&&Math.floor(v.currentTime*24)===23;
+  });
+  assert.match(await link.getAttribute('href'),/frame=23$/);
+  await page.locator('[data-film-output] video').evaluate(v=>v.play());
+  await box.locator('[data-stop-here]').waitFor();
+  assert.equal(await link.getAttribute('href'),null);
+  await box.locator('[data-stop-here]').tap();
+  await frame.fill('23');
+  const changed=store.storyLab.review(p,take.id,review(take.reviews[0].id));
+  await box.locator('[data-recheck]').tap();
+  await box.getByText(/approval has changed/u).waitFor();
+  assert.equal(await link.getAttribute('href'),null);
+  const current=changed.reviews[0].id;
+  await select.selectOption(current);
+  const held={board,version,frame:23};
+  const paired=()=>store.storyMovies.history(p,take.id,current,held);
+  assert.equal(paired().length,0);
+  const fits=tab=>tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
+  assert.ok(await fits(page));
+  const [cut]=await Promise.all([page.context().waitForEvent('page'),link.tap()]);
+  await cut.waitForLoadState('domcontentloaded');
+  await cut.locator('[data-chapter-cut="23"]').waitFor();
+  assert.ok(await fits(cut));
+  assert.equal(await cut.getByRole('link',{name:/Original movie/}).getAttribute('href'),reel+'?print='+version+'#film');
+  assert.equal(paired().length,0);
+  await cut.locator('[data-cut-path=skip]').tap();
+  assert.equal(await cut.locator('[data-arrival=skip]').innerText(),take.scene.reminder);
+  for(const side of ['left','right']){
+    await cut.locator('[data-choose-cut="'+side+'"]').tap();
+    await cut.locator('[data-cut-outcome="'+side+'"]:visible').waitFor();
+  }
+  await cut.locator('[data-make-movie]').tap();
+  await cut.waitForURL('**/revisions/*/play',{timeout:90000});
+  const [row]=paired();
+  assert.equal(row.frame,23);
+  const {build}=store.revisionWebBuild(p,row.id);
+  await webBuilds.verify(build);
+  assert.deepEqual([...(await filmOutcomes(build,webBuilds)).keys()],['s1-s2','s1-s3','s1-s3-wait']);
+  const paths=build.files.filter(f=>f.path.endsWith('.mp4')).map(f=>join(source,'web-builds',build.id,f.path));
+  const lengths=[];
+  for(const file of paths){
+    const info=await inspectMedia(file,{formatWhitelist:'mov'});
+    const count=info.streams.find(s=>s.type==='video').frameCount;
+    lengths.push(count);
+    if(count===24){
+      const power=await soundWindow(file);
+      assert.ok(power(0,10)<5&&power(15,23)>100);
+    }
+  }
+  assert.deepEqual(lengths.sort((a,b)=>a-b),[24,46,46]);
+  assert.equal(store.catalog().length,0);
+  await cut.close();
+  assert.equal(await level.inputValue(),'44');
+  assert.equal(await frame.inputValue(),'23');
+  assert.deepEqual(await readFile(join(root,version)),original);
+  assert.equal(reels.history(p,board).length,1);
+  assert.deepEqual(problems,[]);
+});
+
 test('a playable cut binds a zero-based placement, a pinned movie and the current approved game from one exact passage',t=>{
   const ctx=setup(t),{store,p,q,pin,reels,id,withdraw}=ctx;
   const take=approved(ctx),movies=store.storyMovies;

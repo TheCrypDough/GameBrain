@@ -194,6 +194,17 @@
 .ms-reel-page [hidden] { display:none }
 .ms-reel-page nav { justify-content:space-between; margin-bottom:1rem }
 .ms-reel-page [data-film-output] { max-width:46rem; margin:1.5rem auto; padding-block:1rem; scroll-margin-top:1rem }
+.ms-handoff { margin:.35rem 0 .85rem; border-block:1px solid var(--rule); padding-block:.5rem }
+.ms-handoff summary { color:var(--source); font-weight:650; padding-block:.4rem }
+.ms-handoff .ms-line { gap:.45rem; margin:.5rem 0 }
+.ms-handoff .ms-line label { margin:0; font-size:.9rem }
+.ms-handoff .ms-line button { margin:0; min-height:2.75rem; padding:.5rem .65rem }
+.ms-handoff input { width:5.25rem; padding:.5rem; font:1rem var(--mono); margin:0 }
+.ms-handoff select { width:100%; display:block; text-overflow:ellipsis; margin:.25rem 0; font-size:1rem }
+.ms-handoff [data-actions] { color:var(--source); overflow-wrap:anywhere }
+.ms-handoff p { margin:.45rem 0; font-size:.95rem }
+.ms-handoff [role=status]:empty { display:none }
+.ms-handoff .ms-line:has(a) { justify-content:space-between }
 .ms-reel-page video { display:block; width:100%; max-height:55vh; margin-bottom:.75rem; background:#000 }
 .ms-reel-page [data-compare-sound] { width:100%; margin:0 0 .8rem; color:var(--source) }
 .ms-listen { margin:auto; border:1px solid var(--rule); color:var(--ink); background:var(--panel);

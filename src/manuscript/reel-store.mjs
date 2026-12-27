@@ -16,7 +16,7 @@ const table=(name,origin)=>`
 `;
 export const reelSchema=table('chapter_reel','chapter_storyboard')+'PRAGMA user_version=163;';
 export const shortReelSchema=table('short_reel','short_storyboard')+'PRAGMA user_version=170;';
-const changed=()=>{throw new StudioError('Check the original board, its chapter approval and the pinned media.',409)};
+const changed=()=>{throw new StudioError('Check the original board, any chapter approval and the pinned media.',409)};
 const valid=n=>Number.isSafeInteger(n)&&n>0;
 const outputs=name=>`SELECT r.stamp,r.choices,r.placed,r.report,v.id AS versionId,v.asset_id AS assetId,v.size,v.sha256,v.preview,a.kind,
     EXISTS(SELECT 1 FROM project_library_version l WHERE l.project_id=b.project_id AND l.version_id=v.id) AS pinned
@@ -105,7 +105,12 @@ export function createChapterReels(db,write,boards,films,library,images,filmScor
   }
   function opening(p,passage,{board,version,frame}){
     const origin=films.origin(p,board,1);
-    if(!origin||origin.standalone||!passage||['revision','decision','start','end'].some(k=>passage[k]!==origin[k]))changed();
+    // An independent take has an explicit null passage. An omitted or
+    // mismatched pin must never turn an adaptation into an independent cut.
+    if(!origin)changed();
+    if(origin.standalone){
+      if(passage!==null)changed();
+    }else if(!passage||['revision','decision','start','end'].some(k=>passage[k]!==origin[k]))changed();
     const {film,job}=verified(p,board,version);
     const {frames,format}=job.plan;
     const mark=filmMark(origin.frames,frame);
