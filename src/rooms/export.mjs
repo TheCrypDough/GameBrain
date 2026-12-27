@@ -235,10 +235,10 @@ Your edits stay in this copy. Check the layout and on-screen words before sharin
     try{
       recheck();
       const prepare={
-        godot:()=>sceneProject(saved,build),three:()=>threeProject(saved,linked),
+        godot:()=>sceneProject(saved,build,linked),three:()=>threeProject(saved,linked),
         unity:()=>unityProject(saved,build),unreal:()=>unrealProject(saved,build),blender:()=>blenderFilm(saved,recheck)
       };
-      if(!Object.hasOwn(prepare,engine)||linked&&engine!=='three')throw new StudioError('Choose an available scene export.');
+      if(!Object.hasOwn(prepare,engine)||linked&&!['three','godot'].includes(engine))throw new StudioError('Choose an available scene export.');
       const documents=await prepare[engine]();
       response.setHeader('Cache-Control','no-store');
       return await streamLibraryZip(response,libraryFiles,{filename:(linked?'paths-':'story-')+engine+'-v'+saved.version+'.zip',

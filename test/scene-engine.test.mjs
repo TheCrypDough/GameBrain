@@ -7,7 +7,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {studio,unpack} from './fixtures/scene-studio.mjs';
+import {studio,unpack,extract} from './fixtures/scene-studio.mjs';
+import {nextMorning,register,postage} from './fixtures/story-crossing.mjs';
 import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
 import {keepMorning} from '../src/story-lab/next-morning.mjs';
 import {publicScene} from '../src/story-lab/scene.mjs';
@@ -168,10 +169,84 @@ for(const part of ['ferry','custom','school','post']){
   });
 }
 
-async function workspace(t){
-  const {save,approve,send,base}=await studio(t);
-  const take=save();
-  const files=await unpack(await send(base+'/'+take.id+'/godot',{review:approve(take)}));
+async function storyFiles(t,kind){
+  const host=await studio(t);
+  const {first,fields}=nextMorning(host);
+  if(kind==='shared')fields.left=fields.right;
+  if(kind==='partial')fields.left='';
+  return unpack(await host.send(host.base+'/'+first.id+'/paths',{...fields,intent:'godot'}),'godot',true);
+}
+
+test('a connected Godot download pins every set, collision, cut and approval without leaking the private drafts',async t=>{
+  const host=await studio(t),{send,p,other,base,save,approve}=host;
+  const {first,left,right,fields,layout,office}=nextMorning(host);
+  const url=base+'/'+first.id+'/paths',data={...fields,intent:'godot'};
+  const preview=async config=>(await send(url,{...config,intent:'rehearse'})).text();
+  assert.match(await preview(data),/data-export-godot/u);
+  assert.equal((await send(url,data,false)).status,401);
+  assert.equal((await send(url,data,true,'https://other.invalid')).status,403);
+  assert.equal((await send(url.replace(p,other),data)).status,404);
+  assert.equal((await send(url,{...data,room:'other'})).status,400);
+  assert.equal((await send(url,{...data,left:'',right:''})).status,400);
+  const plain=save(register,null);
+  const unstaged={...data,right:plain.id+'.'+approve(plain)};
+  assert.doesNotMatch(await preview(unstaged),/data-export-godot/u);
+  assert.equal((await send(url,unstaged)).status,409);
+  const files=await unpack(await send(url,data),'godot',true);
+  assert.deepEqual(JSON.parse(files['routes.json']),{format:'gamebrain.paths.v1',rooms:3,next:{left:1,right:2}});
+  assert.equal(JSON.parse(files['gamebrain-godot.json']).startupMarker,'GameBrain linked story ready.');
+  for(const [i,take] of [first,left,right].entries()){
+    const scene=files['room'+i+'.tscn'].toString(),k=i||'';
+    for(const path of ['layout'+k+'.glb','collision'+k+'.glb','layout'+k+'.json','story'+k+'.json']){
+      assert.ok(files[path].length>100&&scene.includes('res://'+path),path);
+    }
+    assert.deepEqual(JSON.parse(files['story'+k+'.json']).scene,publicScene(take.scene));
+    assert.equal(JSON.parse(files['layout'+k+'.json']).light.time,take.location.set.light);
+  }
+  assert.notDeepEqual(files['collision1.glb'],files['collision2.glb']);
+  for(const [name,bytes] of Object.entries(files)){
+    for(const hidden of [p,first.id,left.id,right.id,layout.id,office.id,fields.review,fields.left.split('.')[1],
+      first.scene.want,left.scene.prose,right.scene.secret,'Private school floor plan','Private post office','Hidden author notes.'])
+      assert.ok(!bytes.includes(hidden),name);
+  }
+  const tags=Array.from(files['export_presets.cfg'].toString().matchAll(/include_filter="([^"]+)"/gu),m=>m[1].split(','));
+  assert.equal(tags.length,4);
+  for(const tag of tags)assert.deepEqual(tag.sort(),['layout.json','layout1.json','layout2.json','routes.json','story.json','story1.json','story2.json']);
+  const identity=f=>f['export_presets.cfg'].toString().match(/package\/unique_name="([^"]+)"/u)[1];
+  const otherStory=await unpack(await send(url,{...data,left:fields.right,right:fields.left}),'godot',true);
+  assert.notEqual(identity(otherStory),identity(files));
+  const shared=await unpack(await send(url,{...data,left:fields.right}),'godot',true);
+  assert.equal(shared['room2.tscn'],undefined);
+  assert.deepEqual(JSON.parse(shared['routes.json']).next,{left:1,right:1});
+  const one=await unpack(await send(url,{...data,left:''}),'godot',true);
+  assert.deepEqual(JSON.parse(one['routes.json']).next,{left:null,right:1});
+  assert.notEqual(identity(one),identity(shared));
+  save({...right.scene,opening:'A second copy appears.'},null,right.id);
+  assert.equal((await send(url,data)).status,409);
+});
+
+for(const kind of ['complete','shared','partial'])test('Godot plays and replays each '+kind+' story from the downloaded project',
+  {skip:!godot},async t=>{
+    const files=await storyFiles(t,kind);
+    const {root:directory}=await extract(t,files);
+    await run(godot,['--headless','--path',directory,'--import'],{cwd:directory,windowsHide:true,timeout:60000});
+    const smoke=await runGodotSmoke({directory,entry:'smoke.gd',executable:godot});
+    assert.ok(smoke.output.includes('Verified the linked film, all plays, Skip and replay.'));
+    await writeFile(join(directory,'check.gd'),await readFile(new URL('fixtures/connected-engine.gd',import.meta.url)));
+    const {stdout,stderr}=await run(godot,['--headless','--path',directory,'--script','res://check.gd'],
+      {cwd:directory,windowsHide:true,timeout:30000});
+    assert.doesNotMatch(stdout+stderr,/ERROR:|SCRIPT ERROR|leaked at exit|Parse Error/u);
+    assert.ok(stdout.includes('ROUTES OK'));
+  });
+
+async function workspace(t,linked){
+  let files;
+  if(linked)files=await storyFiles(t,'complete');
+  else{
+    const {save,approve,send,base}=await studio(t);
+    const take=save();
+    files=await unpack(await send(base+'/'+take.id+'/godot',{review:approve(take)}));
+  }
   const root=await mkdtemp(join(tmpdir(),'gb-story-build-')),directory=join(root,'scene');
   t.after(()=>rm(root,{recursive:true,force:true,maxRetries:4}));
   await mkdir(directory);
@@ -180,24 +255,24 @@ async function workspace(t){
 }
 
 const desktop=process.env.GAMEBRAIN_TEST_PLAYER_DESKTOP;
-test('GameBrain exports the approved scene with a desktop template and boots the packaged game',
+for(const linked of [false,true])test('GameBrain exports the approved '+(linked?'story':'scene')+' with a desktop template and boots the packaged game',
   {skip:!desktop||!['win32','linux'].includes(process.platform)},async t=>{
     const {buildGodotDesktopRelease}=await import('../src/godot-release.mjs');
-    const {root,directory}=await workspace(t);
+    const {root,directory}=await workspace(t,linked);
     const {smokeScript,startupMarker}=JSON.parse(await readFile(join(directory,'gamebrain-godot.json')));
     await run(desktop,['--headless','--path',directory,'--import'],{cwd:directory,windowsHide:true,timeout:120000});
     const manifest=await buildGodotDesktopRelease(process.platform==='win32'?'windows':'linux',{
       directory,executable:desktop,entry:smokeScript,readyMarker:startupMarker,outputDirectory:join(root,'release')});
     assert.equal(manifest.boot.passed,true);
     assert.equal(manifest.smoke.passed,true);
-    assert.equal(manifest.boot.marker,'GameBrain scene ready.');
+    assert.equal(manifest.boot.marker,linked?'GameBrain linked story ready.':'GameBrain scene ready.');
   });
 
 const web=process.env.GAMEBRAIN_TEST_GODOT_WEB;
-test('the Studio Web builder stages the unmodified downloaded project and packs the complete game',{skip:!web},async t=>{
+for(const linked of [false,true])test('the Studio Web builder stages the unmodified downloaded '+(linked?'story':'project')+' and packs the complete game',{skip:!web},async t=>{
   const {freezeGodotWeb,buildGodotWeb}=await import('../src/godot-web.mjs');
   const {createWebBuilds}=await import('../src/web-build.mjs');
-  const {root,directory}=await workspace(t);
+  const {root,directory}=await workspace(t,linked);
   const state=join(root,'state');
   await mkdir(state);
   const webBuilds=createWebBuilds({storageDirectory:join(state,'builds')});
@@ -226,7 +301,8 @@ test('the Studio Web builder stages the unmodified downloaded project and packs 
     page.on('pageerror',err=>errors.push(err.message));
     page.on('request',request=>{if(!request.url().startsWith(origin+'/')&&/^https?:/u.test(request.url()))errors.push('unexpected request')});
     page.on('console',message=>{if(/SCRIPT ERROR|^ERROR:/u.test(message.text()))errors.push(message.text().slice(0,165))});
-    const ready=page.waitForEvent('console',{predicate:m=>m.text().includes('GameBrain scene ready.'),timeout:45000});
+    const marker=linked?'GameBrain linked story ready.':'GameBrain scene ready.';
+    const ready=page.waitForEvent('console',{predicate:m=>m.text().includes(marker),timeout:45000});
     await page.goto(origin+'/play/');
     await ready.catch(error=>{throw new Error(errors.join(' ')||error.message)});
     const canvas=page.locator('canvas').first();
@@ -239,6 +315,7 @@ test('the Studio Web builder stages the unmodified downloaded project and packs 
     for(const [digit,key,other] of [['Digit1','left','right'],['Digit2','right','left']]){
       await page.keyboard.press('KeyP');
       await verify(borrowedHour.opening);
+      if(linked)await page.waitForFunction(()=>document.querySelector('canvas')?.getAttribute('aria-description')?.includes('K to skip.'));
       await page.keyboard.press('KeyK');
       const prompt=await verify(borrowedHour.reminder);
       assert.ok(prompt.includes(borrowedHour.clue)&&prompt.includes(borrowedHour[key]));
@@ -249,6 +326,27 @@ test('the Studio Web builder stages the unmodified downloaded project and packs 
       await page.keyboard.press('KeyN');
       const ending=await verify(borrowedHour[key+'Later']);
       assert.ok(!ending.includes(borrowedHour[other+'Later']));
+      if(linked){
+        const next=key==='left'?register:postage;
+        await page.keyboard.press('KeyN');
+        await verify(next.opening);
+        assert.ok((await canvas.getAttribute('aria-description')).includes(borrowedHour[key+'Value']));
+        await page.keyboard.press('KeyK');
+        await verify(next.reminder);
+        assert.ok((await canvas.getAttribute('aria-description')).includes(borrowedHour[key+'Later']));
+        await page.keyboard.press(digit);
+        await verify(next[key+'Reply']);
+        await page.keyboard.press('KeyN');
+        await verify(next[key+'Later']);
+        await page.keyboard.press('KeyN');
+        await page.waitForFunction(()=>document.querySelector('canvas')?.getAttribute('aria-description')?.includes('W to watch my choices.'));
+        await page.keyboard.press('KeyW');
+        await verify(borrowedHour.opening);
+        await page.keyboard.press('KeyN');
+        await verify(borrowedHour.line);
+        await page.keyboard.press('KeyN');
+        await verify(borrowedHour[key+'Reply']);
+      }
     }
     assert.deepEqual(errors,[]);
   }finally{
