@@ -50,7 +50,9 @@ for (const expiry of document.querySelectorAll('[data-expires]')) {
       if (result.ok) {
         const state = await result.json();
         if (state.id !== expiry.dataset.id || state.waiting !== Boolean(link)) {
-          if (panel.hasAttribute('data-reader')) {
+          // Keep a creator's open rehearsal and current cue intact as
+          // another reader starts or finishes. The inbox still refreshes.
+          if (panel.hasAttribute('data-reader') || panel.hasAttribute('data-reading-invitation')) {
             const same = state.id === expiry.dataset.id;
             panel.querySelector('[data-reader-status]').textContent = same ? 'Guest is reading' : 'Invitation closed';
             expiry.textContent = same ? 'In use' : 'Refresh responses to continue';

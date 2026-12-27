@@ -4901,6 +4901,17 @@ Open a specific response. Choose **Prepare crew questions** to review the sugges
 
 Use **Reader notes** beside the Canvas post to return to that exact response and discussion. The questions remain proposals. Changed approvals close new requests from the old response and leave its earlier discussion available for reference.
 
+##### Rehearse the reader’s moment
+
+Open a response and choose **Rehearse this moment**. For a specialist’s suggested check, open their **Reader notes** and choose **Try this check**. Both open a silent rehearsal of the edition’s first scene. The studio selects a starting frame from the reported moment and the specialist’s assignment. The reader’s path remains unknown. Selecting a stop or playing between stops changes nothing in the project.
+
+- **Reading the passage** lets you compare the approved excerpt and opening picture. Ask what the last sentence led you to expect.
+- **Watching the scene** lets you step across the reveal and see which action the film chose. Where did you look first?
+- **Taking control** shows **Watched** and **After Skip** at the same frame. Can you still tell what is at stake?
+- **Seeing my choice play out** lets you alternate between A and B at the reaction, its last beat and the later payoff. Try **Picture only** to test whether the images carry the difference. Text scenes and devices without a 3D preview keep the written cues.
+
+Choose **← Notes** to return to the discussion. **Replay this edition** opens the complete saved version, including any later scenes.
+
 #### Edit one ending in Blender
 
 After previewing the connected scenes, finish a playthrough and choose **Use my choices** or pick the actions under **Make a film of one ending**. With Blender configured on the Studio host, choose **Download Blender film**. Each scene you visit needs an approved 3D set. An unvisited scene can still use cards. You can also download the edit from a saved route film while its approvals are current.

@@ -146,6 +146,28 @@ test('a private response becomes four separate tests only when the creator asks,
       const html=await (await send(exact)).text();
       assert.equal(html.match(/data-scene-note[ >]/gu)?.length,4);
       assert.ok(html.includes('id="reader-notes"'));
+      assert.deepEqual(post.replies.map(row=>row.testRole),draft.crew);
+      if(chrome&&lines){
+        const {page,el,errors}=await phone(t,ctx);
+        await page.goto(ctx.origin+exact);
+        const nodes=el('#reader-notes [data-scene-note]');
+        assert.equal(await nodes.count(),4);
+        for(const [i,row] of post.replies.entries()){
+          const node=nodes.nth(i),button=node.locator('[data-open-rehearsal]');
+          if(i)await node.locator('summary').tap();
+          await button.tap();
+          assert.equal(await el('[data-reading-task]').textContent(),row.body);
+          const first=['skip','last','skip','control'][i];
+          assert.equal(await el(rehearsalPoint(first)).getAttribute('aria-pressed'),'true');
+          const room=el('[data-reading-room]');
+          await room.getByRole('button',{name:'Back to notes'}).tap();
+          await room.waitFor({state:'hidden'});
+          assert.equal(page.url(),ctx.origin+exact);
+          assert.ok(await button.evaluate(node=>node===document.activeElement));
+        }
+        await page.close();
+        assert.deepEqual(errors,[]);
+      }
       if(model)for(const task of tasks)t.diagnostic(task.specialist+' · '+task.answer.slice(0,240));
     }
     assert.equal(list().length,2);
@@ -153,7 +175,7 @@ test('a private response becomes four separate tests only when the creator asks,
     withdraw();
     const archived=await (await send(path(one,discussions[0]))).text();
     assert.ok(archived.includes(discussions[1])&&archived.includes('Reader notes'));
-    assert.doesNotMatch(archived,/data-ask-reading/u);
+    assert.doesNotMatch(archived,/data-ask-reading|data-open-rehearsal|data-reading-room/u);
     assert.equal((await send(path(two,discussions[1]))).status,404);
   });
 
@@ -249,3 +271,133 @@ test('reader checks use the saved timing, accept only the assigned options and q
   assert.equal(readerCheck('editor',timing),undefined);
   assert.equal(readerCheck('film-director'),undefined);
 });
+
+const rehearsalPoint=id=>'[data-reading-point="'+id+'"]';
+
+test('a creator can compare the actual opening, control and outcomes from a reader note without a mission or a guessed route',
+  {skip:!chrome,timeout:120000},async t=>{
+    const ctx=await reading(t),{origin,store,p,list,withdraw}=ctx;
+    const refs={};
+    for(const moment of Object.keys(moments))refs[moment]=await arrive(ctx,{moment});
+    const {page,el,go,errors}=await phone(t,ctx);
+    const posted=[];
+    page.on('request',r=>{if(r.method()!=='GET')posted.push(r.method())});
+    const modal=el('[data-reading-room]'),trigger=el('.first-response [data-open-rehearsal]');
+    const text=name=>el('[data-reading-'+name+']').textContent();
+    const at=async (id,frame,line)=>{
+      await go(rehearsalPoint(id));
+      assert.equal(await text('frame'),'F'+frame);
+      assert.equal(await text('line'),line);
+      assert.equal(await el('[data-reading-point][aria-pressed=true]').count(),1);
+      assert.equal(await el(rehearsalPoint(id)).getAttribute('aria-pressed'),'true');
+    };
+    const open=async moment=>{
+      await page.goto(origin+refs[moment].url);
+      assert.equal(await modal.count(),1);
+      assert.ok(!await modal.isVisible());
+      assert.equal((await page.content()).includes(phrase),moment==='passage');
+      for(const value of [borrowedHour.prose,borrowedHour.secret,'Private coda.','Private preface.','Hidden author notes.'])
+        assert.ok(!(await page.content()).includes(value));
+      await trigger.tap();
+      await modal.waitFor();
+      assert.equal(await modal.evaluate(n=>n.scrollWidth<=n.clientWidth),true);
+    };
+    await open('passage');
+    assert.equal(await text('frame'),'F0');
+    await go('.reading-page summary');
+    assert.equal(await el('.reading-page p').textContent(),phrase);
+    await at('before',107,borrowedHour.opening);
+    await page.keyboard.press('Escape');
+    await modal.waitFor({state:'hidden'});
+    assert.equal(await trigger.evaluate(n=>document.activeElement===n),true);
+    await open('film');
+    assert.equal(await text('frame'),'F107');
+    await at('reveal',108,borrowedHour.line);
+    await go('[data-reading-run]');
+    await el('[data-reading-frame]').filter({hasText:'F227'}).waitFor();
+    assert.equal(await text('line'),borrowedHour.line);
+    await at('control',228,borrowedHour.line);
+    await at('film',228,borrowedHour.rightReply);
+    await page.setViewportSize({width:320,height:740});
+    let release;
+    const gate=new Promise(done=>{release=done});
+    const stage='**/rooms/story-stage.mjs';
+    await page.route(stage,async route=>{await gate;await route.continue()});
+    await open('handoff');
+    const position=()=>el(rehearsalPoint('skip')).boundingBox();
+    const pending=await position();
+    release();
+    await el('[data-reading-mask]').waitFor();
+    await page.unroute(stage);
+    assert.deepEqual(await position(),pending);
+    assert.equal(await text('line'),borrowedHour.reminder);
+    await at('last',227,borrowedHour.line);
+    await at('control',228,borrowedHour.line);
+    assert.equal(await text('clue'),borrowedHour.clue);
+    await at('skip',228,borrowedHour.reminder);
+    assert.equal(await text('clue'),borrowedHour.clue);
+    const close=modal.getByRole('button',{name:'Back to notes'});
+    await close.tap();
+    await modal.waitFor({state:'hidden'});
+    assert.equal(page.url(),origin+refs.handoff.url);
+    await open('choice');
+    const mask=el('[data-reading-mask]');
+    await mask.waitFor();
+    await at('a',228,borrowedHour.leftReply);
+    await mask.tap();
+    assert.equal(await el('[data-reading-caption]').isVisible(),false);
+    await at('b',228,borrowedHour.rightReply);
+    assert.equal(await el('[data-reading-caption]').isVisible(),false);
+    assert.ok(!(await modal.innerText()).includes(borrowedHour.rightReply));
+    await mask.tap();
+    await at('holdA',347,borrowedHour.leftReply);
+    await at('holdB',347,borrowedHour.rightReply);
+    await at('laterA',348,borrowedHour.leftLater);
+    await at('laterB',348,borrowedHour.rightLater);
+    assert.ok((await text('status')).includes(borrowedHour.rightValue));
+    await go('[data-reading-run]');
+    await el('[data-reading-frame]').filter({hasText:/^F(?:3[5-9]|4[0-9]|5[01])/u}).waitFor();
+    await close.tap();
+    await trigger.tap();
+    assert.equal(await text('frame'),'F228');
+    await close.tap();
+    assert.deepEqual(posted,[]);
+    assert.equal(list().length,4);
+    assert.equal(store.missions.list(p,1).length,0);
+    withdraw();
+    await page.reload();
+    assert.equal(await modal.count(),0);
+    assert.equal(await trigger.count(),0);
+    assert.deepEqual(errors,[]);
+  });
+
+test('a fresh invitation cannot interrupt an open rehearsal or silently replace its reader',
+  {skip:!chrome,timeout:78000},async t=>{
+    const ctx=await reading(t,{marks:null}),{origin,guest,list}=ctx;
+    const item=await arrive(ctx,{moment:'film'});
+    const {page,el,go,errors}=await phone(t,ctx);
+    await page.goto(origin+item.url);
+    await go('[data-first-reader] button[value=invite]');
+    const share=new URL(await el('[data-link]').inputValue());
+    await go('.first-response [data-open-rehearsal]');
+    await go(rehearsalPoint('last'));
+    assert.equal(await el('[data-reading-mask]').isVisible(),false);
+    assert.equal(await el('[data-reading-line]').textContent(),borrowedHour.line);
+    assert.equal(await el('[data-reading-frame]').textContent(),'F227');
+    const {token}=await (await guest('start',share.hash.slice(1))).json();
+    const state=el('[data-reader-status]');
+    await state.filter({hasText:'Guest is reading'}).waitFor({state:'attached'});
+    assert.equal(await el('[data-link]').inputValue(),'');
+    assert.ok(await el('[data-reading-room]').isVisible());
+    assert.equal((await guest('send',token,{...response,observation:'The second reader.'})).status,200);
+    await state.filter({hasText:'Invitation closed'}).waitFor({state:'attached'});
+    assert.ok(await el('[data-reading-room]').isVisible());
+    assert.equal(await el('[data-reading-frame]').textContent(),'F227');
+    await page.keyboard.press('Escape');
+    assert.equal(page.url(),origin+item.url);
+    assert.equal(list().length,2);
+    assert.ok(!(await page.content()).includes('The second reader.'));
+    await page.getByRole('link',{name:'All responses'}).tap();
+    await page.getByText(/The second reader\./u).waitFor();
+    assert.deepEqual(errors,[]);
+  });

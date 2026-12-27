@@ -57,7 +57,9 @@ export function sceneNotes({base,project,take,discussion:post,edit,cut,transitio
     <details data-scene-note${i===0?' open':''}>
       <summary>${e(author)}</summary>
       ${confirmedService({reply_service},e)}
-      ${transition&&testRole==='screenwriter'?`<label>Opening suggested by the writer
+      ${reading?.rehearse&&testRole?`<p data-reading-advice>${e(body)}</p>
+        <button type="button" class="quiet" data-open-rehearsal="${e(testRole)}" hidden>Try this check</button>`:
+        transition&&testRole==='screenwriter'?`<label>Opening suggested by the writer
         <textarea rows="3" readonly data-suggested-opening>${e(body)}</textarea></label>`:
         edit?`<label>Select words to try
         <textarea rows="4" readonly data-note-text>${e(body)}</textarea></label>
