@@ -836,6 +836,12 @@ test('Moon Ferry opens its own editable three crossings on a phone without a mod
   assert.equal(store.missions.list(project).length,0);
   assert.equal(await field('title').inputValue(),'My first crossing');
   assert.ok(await screen.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  // Scroll the outer page before the first touch crosses into the sandbox.
+  // This keeps Chromium from scrolling both frames during the same gesture.
+  const playerFrame = screen.locator('#rehearsal iframe');
+  await playerFrame.scrollIntoViewIfNeeded();
+  const bounds = await playerFrame.boundingBox();
+  assert.ok(bounds && bounds.y >= -0.5 && Math.round(bounds.y + bounds.height) <= screen.viewportSize().height);
   const game = screen.frameLocator('#rehearsal iframe');
   const hit = name=>game.getByRole('button',{name,exact:true}).tap();
   assert.doesNotMatch(await game.locator('#scene').innerText(),/Steer|secret/);
