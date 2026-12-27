@@ -543,17 +543,12 @@ test('a cut discussion is tied to one held frame, movie and approval and keeps p
   assert.equal(store.catalog().length,0);
 });
 
-test('four specialists answer only their part and their confirmed replies return beside the held frame',
-  {timeout:480000},async t=>{
-  const ctx=await host(t);
-  const {dir,p,store,base,send}=ctx;
-  const {subject,path,take}=handoff(ctx);
+async function askCutCrew({dir,p,store,base,send},{subject,path},model){
   const {missions}=store;
   const workspace=join(dir,'review');
   await mkdir(workspace);
   const packets=[];
   const systems=[];
-  const model=process.env.GAMEBRAIN_TEST_CUT_OPENBOT;
   const local=model?createOllamaBackend({model}):{
     provider:'ollama',model:'fixture',async installedDigest(){return '3'.repeat(64)},
     async complete({format}){return {complete:true,message:{role:'assistant',
@@ -578,6 +573,16 @@ test('four specialists answer only their part and their confirmed replies return
   try{for(let i=0;i<8&&await worker.tick();i++)await runner.stop()}finally{await runner.stop()}
   const {tasks}=missions.details(p,mission);
   assert.deepEqual(tasks.map(r=>r.run_state),Array(4).fill('completed'),tasks.map(r=>r.last_error).join(' '));
+  return {tasks,packets,systems,draft,exact,mission};
+}
+
+test('four specialists answer only their part and their confirmed replies return beside the held frame',
+  {timeout:480000},async t=>{
+  const ctx=await host(t);
+  const {p,store,base,send}=ctx;
+  const {subject,path,take}=handoff(ctx);
+  const model=process.env.GAMEBRAIN_TEST_CUT_OPENBOT;
+  const {tasks,packets,systems,draft,exact,mission}=await askCutCrew(ctx,{subject,path},model);
   assert.equal(packets.length,4);
   assert.match(systems[0],/two stopping frames/);
   assert.match(systems[1],/stated sound setting/);
@@ -595,6 +600,7 @@ test('four specialists answer only their part and their confirmed replies return
   }
   const html=await (await send(exact)).text();
   assert.equal((html.match(/<details data-scene-note/gu)??[]).length,4);
+  assert.deepEqual([...html.matchAll(/data-crew-test="([^"]+)"/gu)].map(m=>m[1]),['timing','listen','wait','skip']);
   if(model){
     for(const task of tasks){
       assert.ok(task.answer.trim().length>10);
@@ -606,6 +612,104 @@ test('four specialists answer only their part and their confirmed replies return
   assert.doesNotMatch(await (await send(base+path.replace(/127$/,'126'))).text(),/Watch the door/);
   assert.equal((await send(exact.replace(/127&discussion/,'126&discussion'))).status,404);
   assert.equal(store.projectDetails(p).revisions.length,0);
+});
+
+test('a creator can test four exact crew replies and save a private observation on the original frame',
+  {skip:!live,timeout:110000},async t=>{
+  const ctx=await host(t);
+  const {p,id,store,origin,reel,key,reels,send}=ctx,take=approved(ctx);
+  assert.equal((await send(reel+'/render',cards)).status,303);
+  const [{versionId:version}]=reels.history(p,id);
+  const reviewId=take.reviews[0].id;
+  const subject=['cut',take.id,id,version,reviewId,127].join('.');
+  const path='/story-lab/'+take.id+'/cut?board='+id+'&version='+version+'&review='+reviewId+'&frame=127';
+  const {exact,mission}=await askCutCrew(ctx,{subject,path});
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:780},hasTouch:true,isMobile:true});
+  const el=s=>ui.locator(s),posts=[],failures=[];
+  ui.setDefaultTimeout(10000);
+  ui.on('pageerror',err=>failures.push(err.message));
+  ui.on('request',r=>{
+    if(!r.url().startsWith(origin+'/'))failures.push('Unexpected network');
+    if(r.method()==='POST')posts.push(new URLSearchParams(r.postData()));
+  });
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await ui.goto(origin+exact+'#cut-notes');
+  await el('[data-both]').waitFor();
+  const run=async test=>{
+    const button=el('[data-crew-test="'+test+'"]');
+    if(!await button.isVisible())await button.locator('..').locator('summary').tap();
+    await button.tap();
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  };
+  const video=el('[data-chapter-cut] video'),note=el('[data-keep-cut-note]'),body=note.locator('textarea');
+  await el('.gb-coach').tap();
+  await el('.gb-tutor select').first().selectOption({label:'Test a crew reply'});
+  await ui.getByRole('button',{name:'Show me where'}).tap();
+  assert.ok(await el('[data-crew-test=timing]').evaluate(b=>b===document.activeElement));
+  assert.ok(await el('[data-check-guide]').isHidden());
+  await note.locator('summary').tap();
+  await body.fill('Holding half a second helped. <private> & quiet.');
+  await run('timing');
+  await ui.waitForFunction(()=>{
+    const player=document.querySelector('[data-chapter-cut] video');
+    return player.paused&&Math.floor(player.currentTime*24)===121&&document.querySelector('[data-return-check]').offsetHeight;
+  });
+  assert.ok(await el('#cut-notes').isHidden());
+  assert.ok(await note.isHidden());
+  await el('[data-return-check]').tap();
+  assert.ok(await body.evaluate(e=>e===document.activeElement));
+  assert.ok((await body.inputValue()).includes('helped'));
+  assert.ok(await el('[data-timing-label="127"]').isVisible());
+  await run('listen');
+  assert.ok(await video.evaluate(v=>!v.muted));
+  await ui.waitForFunction(()=>{
+    const v=document.querySelector('[data-chapter-cut] video');
+    return v.paused&&v.muted&&Math.floor(v.currentTime*24)===127;
+  });
+  await run('wait');
+  assert.ok(await el('[data-clock-left]').innerText());
+  await run('skip');
+  assert.equal(await el('[data-clock-left]').innerText(),'');
+  assert.ok(await el('[data-arrival=skip]').isVisible());
+  await el('[data-choose-cut=right]').tap();
+  await el('[data-back-reply]').tap();
+  assert.ok(await el('[data-crew-test=skip]').evaluate(el=>el===document.activeElement));
+  assert.deepEqual(posts,[]);
+  const brief=await body.inputValue();
+  await note.locator('[type=submit]').tap();
+  const saved=note.getByRole('link',{name:'Read saved note at F127'});
+  await saved.waitFor();
+  assert.equal(posts.length,1);
+  assert.deepEqual([...posts[0].keys()].sort(),['brief','id','studioWork']);
+  assert.equal(posts[0].get('studioWork'),subject);
+  assert.equal(posts[0].get('brief'),brief);
+  assert.equal(await body.inputValue(),'');
+  await saved.tap();
+  await ui.waitForURL('**/cut?**discussion=brief.**#cut-notes');
+  assert.ok((await el('#cut-notes').textContent()).includes(brief));
+  assert.equal(await el('[data-crew-test]').count(),0);
+  assert.equal(await el('private').count(),0);
+  assert.equal(store.missions.list(p,10).length,1);
+  assert.equal(store.projectDetails(p).revisions.length,0);
+  await el('[data-older-note]').tap();
+  await ui.waitForURL('**/cut?**discussion=mission.'+mission+'#cut-notes');
+  assert.equal(await el('[data-crew-test]').count(),4);
+  await note.locator('summary').tap();
+  await body.fill('Keep this unsent after a changed approval.');
+  store.storyLab.review(p,take.id,review(reviewId));
+  await note.locator('[type=submit]').tap();
+  await ui.waitForFunction(()=>{
+    const f=document.querySelector('[data-keep-cut-note] form');
+    return !f.querySelector('button').disabled&&f.querySelector('[role=status]').textContent;
+  });
+  assert.equal(await body.inputValue(),'Keep this unsent after a changed approval.');
+  assert.equal(await note.locator('a').count(),0);
+  assert.equal(store.missions.list(p,10).length,1);
+  assert.equal(store.catalog().length,0);
+  assert.deepEqual(failures,[]);
 });
 
 test('a held frame keeps its exact movie and approval through other rehearsals and later reviews',async t=>{
@@ -1134,7 +1238,10 @@ test('filming a game on a phone replaces only one draft shot and survives replay
   await third.selectOption(clip);
   await el('[name=from3]').fill('21');
   assert.equal(await camera.locator('canvas').count(),0);
-  await open.tap();
+  await el('.gb-coach').tap();
+  await el('.gb-tutor select').first().selectOption({label:'Film a game scene'});
+  await ui.getByRole('button',{name:'Show me where'}).tap();
+  assert.ok(await camera.locator('[name=take]').evaluate(b=>b===document.activeElement));
   const counter=el('[data-counter]');
   await counter.waitFor({timeout:20000});
   assert.match(await counter.innerText(),/Game F0.*Film F0/);

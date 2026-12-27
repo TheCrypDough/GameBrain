@@ -4707,6 +4707,8 @@ Reopening the same cut finds the existing revision. Another frame makes a differ
 - To include the spoken line, clue, reminder and choice labels, open **Use my test direction** and review the editable words. Only include material you intend to share with the chosen models. The crew cannot see or hear the recording.
 - Draft the question. In a connected workspace, review the recipients before posting. With approval required, open the mission and approve it to run. With no model connected, post a private direction note and rehearse it yourself.
 - Follow **Cut notes** back to the exact decision. Use **Earlier** and **Newer** to compare posts. A new rehearsal, another approval or an adjacent frame keeps separate notes. An expired approval holds the old review. A note never edits a cut or goes into the audience file.
+- A specialist’s reply to the timing question includes a way to try it. The Editor replays the two stops. Sound lets you listen to the last two seconds of this shot or the part before control, whichever is shorter. Studio restores your mute preference after playback. Gameplay starts the five-second test. Narrative Continuity puts you at the choice after Skip. These are rehearsal controls. The crew has no access to your reactions.
+- Use **Record an observation** to save what you noticed on the project Canvas, even without a connected model. If a trial stops on a different frame, return to the held frame to write your observation. Write the frame numbers you compared in your own words. Only the words you submit enter the note. Saving an observation keeps your authorship separate from the crew’s suggestions and starts no mission.
 
 ### Film only
 

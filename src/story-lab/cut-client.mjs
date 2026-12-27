@@ -1,6 +1,7 @@
 import {frameTime} from '../frame-notes/notes.mjs';
 import {movieControls} from './movie-client.mjs';
 import {choiceControls} from './cut-choice.mjs';
+import {cutChecks} from './cut-check.mjs';
 
 const root=document.querySelector('[data-chapter-cut]');
 const video=root.querySelector('video'),button=root.querySelector('[data-see-opening]');
@@ -18,7 +19,7 @@ const from=Math.max(0,Math.min(...frames)+1-2*fps);
 let index=0,timer,delay,attempt=0,playing=false,pair=false;
 const rehearsal=choiceControls(root,()=>{if(playing||pair)hold()});
 
-let audible=false;
+let audible=false,listening=false;
 if(sound){
   const showSound=()=>{
     sound.setAttribute('aria-pressed',String(!video.muted));
@@ -35,6 +36,10 @@ function stop(){
   clearTimeout(delay);
   playing=pair=false;
   video.pause();
+  if(listening){
+    listening=false;
+    video.muted=!sound||sound.hidden||!audible;
+  }
   both.textContent='Replay both';
   button.textContent='Watch opening';
 }
@@ -75,7 +80,7 @@ function refresh(){
   if(video.currentTime>=(frames[index]+1)/fps||video.ended)return finish();
   timer=requestAnimationFrame(refresh);
 }
-function play(i,together=false){
+function play(i,together=false,listen=false){
   rehearsal.reset();
   stop();
   show(i);
@@ -84,7 +89,13 @@ function play(i,together=false){
   playing=true;
   if(pair)both.textContent='Stop replay';
   button.textContent='Show final frame';
-  video.currentTime=pair?from/fps:0;
+  if(listen){
+    listening=true;
+    // The creator explicitly asked to listen. Check up to two seconds
+    // of this shot, then restore their playback preference.
+    video.muted=false;
+    video.currentTime=Math.max(Number(root.dataset.shotStart),frames[0]+1-2*fps)/fps;
+  }else video.currentTime=pair?from/fps:0;
   message.textContent=(pair?(i?'2 of 2':'1 of 2')+' · ':'')+'Playing up to F'+frames[i];
   video.play().catch(()=>{
     if(current!==attempt)return;
@@ -125,4 +136,5 @@ else video.addEventListener('loadedmetadata',ready,{once:true});
 root.closest('main').addEventListener('gamebrain:guide',()=>hold(0));
 window.addEventListener('pagehide',()=>hold(0));
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hold()});
+cutChecks(root,{frames,hold,play,rehearsal,busy:()=>render?.disabled});
 movieControls(root);

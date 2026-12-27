@@ -430,6 +430,15 @@
     ['Lock the performance', 'Use an approved face, costume and voice. Change one detail between takes. Check the silhouette, expression and identity at the actual viewing size.'],
     ['Interrupt a line', 'For a live character, talk over a line and then go quiet. Count late words, test missing audio and check that the fallback plays once. For a film, listen for a clipped breath.']],
     'Give me a short character continuity test for appearance, voice and performance. Explain which problem to fix first.');
+  if (find('[data-reel-camera]')) add('Film a game scene', [
+    ['Check the camera', 'Pick the approved take and the shot it should fill. Compare the staged picture with the written direction. Anything missing from the set needs to be staged or filmed separately.', '[data-reel-camera] select[name=take]'],
+    ['Choose the start', 'Scrub the first game frame. The two counters show where this moment lives in the game and in your cut. Check First and Last before filming.', '[data-find-frame]'],
+    ['Protect the choice', 'In a playable opening, end before control to hide the outcome. For a standalone film, you may want to show it. If the shot is too long, choose a shorter one.', '[data-before-control], [data-reel-camera] [name=from]'],
+    ['Keep a clean shot', 'Film this shot saves a silent clip of the set on your host. Your other trims stay in place. Make the rehearsal to remember the three shot choices.', '[data-reel-camera] button[type=submit]']]);
+  if (find('[data-keep-cut-note]')) add('Test a crew reply', [
+    ...(find('[data-crew-test]') ? [['Try a suggestion', 'Use the control under a reply to try the timing, sound, timer or reminder. Listen with the volume set comfortably.', '[data-crew-test]']] :
+      [['Invite the crew', 'You can send the timing question to your chosen team, or try the two stops yourself. A note needs no model.', '[data-ask-cut]']]),
+    ['Record what happened', 'Describe what you actually noticed and name any frames you compared. Save the observation on the private Canvas. No crew request or change to the cut follows.', '[data-keep-cut-note] textarea']]);
   add('Build a world', [
     ['Walk a small route', 'Block a doorway, a landmark and a destination in plain shapes. Check scale at eye height and test collision before adding terrain, foliage or weather.'],
     ['Reuse a prop', 'Try the same prop under a second light and in a second scene. Check its pivot, materials and texture cost. Verify permission before using maps or scanned places.', 'a[href="/studio/library"]']],

@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {cutSubject,cutReviewPath} from './cut-review.mjs';
 import {sceneNotes} from './notes-page.mjs';
 import {movieWaitSeconds,routes,trace} from './rehearsal.mjs';
@@ -42,6 +43,22 @@ function choicePreview(scene,e){
   </section>`;
 }
 
+function cutNote(root,take,cut){
+  return `<details data-keep-cut-note data-at-held>
+    <summary>Record an observation at F${cut.frame}</summary>
+    <form method="post" action="${root}/canvas">
+      <input name="studioWork" type="hidden" value="${cutSubject(take.id,cut)}">
+      <input name="id" type="hidden" value="${randomUUID()}">
+      <label>What did you notice?
+        <textarea name="brief" rows="3" required maxlength="1800" dir="auto" placeholder="What changed when you tried it?"></textarea>
+      </label>
+      <p>Save on the private project Canvas with this frame, rehearsal and approval. This sends no question to the crew.</p>
+      <button type="submit" class="quiet">Save observation</button>
+      <p role="status"></p>
+    </form>
+  </details>`;
+}
+
 export function cutPage({root,projectId,take,cut,opening,trial,available,saved,history,discussion},e){
   const {scene,version,passage}=take;
   const {frame,assetId,asset}=opening;
@@ -63,7 +80,7 @@ export function cutPage({root,projectId,take,cut,opening,trial,available,saved,h
       <progress max="${total}" value="0" hidden aria-label="Frames of both endings"></progress>
       <p role="status"></p>
     </form>`;
-  return `<div class="ms ms-compare ms-cut-review" data-chapter-cut="${frame}">
+  return `<div class="ms ms-compare ms-cut-review" data-chapter-cut="${frame}" data-shot-start="${frame-opening.offset}">
     <nav aria-label="Cut navigation"><a href="${compare}">← Compare</a>
       <a href="${board}">Original movie</a><a href="${story}">Take ${version}</a></nav>
     <header>
@@ -88,10 +105,21 @@ export function cutPage({root,projectId,take,cut,opening,trial,available,saved,h
             aria-pressed="${!i}">F${f}<span>${i?gap:'Held frame'}</span></button>`).join('')}
           <button type="button" class="quiet" data-both>Replay both</button>
         </div>
+        <div data-at-held>
+          <div data-check-guide hidden>
+            <b data-check-name></b>
+            <p data-check-prompt></p>
+            <div class="ms-line">
+              <button type="button" class="quiet" data-record-check>Record what I noticed</button>
+              <button type="button" class="quiet" data-back-reply>Back to reply</button>
+            </div>
+          </div>
+        </div>
         <div class="ms-line" data-at-held>
           <a data-ask-cut href="${root}/canvas?studioWork=${cutSubject(take.id,cut)}">Ask the crew about F${frame}</a>
           ${discussion?'<a href="#cut-notes">Read cut notes</a>':''}
         </div>
+        ${cutNote(root,take,cut)}
       </div>
       <aside>
         ${choicePreview(scene,e)}
@@ -102,6 +130,7 @@ export function cutPage({root,projectId,take,cut,opening,trial,available,saved,h
         <div data-at-trial hidden>
           <p>Trying F${trial.frame} · ${gap}. Can you still spot the clue? Your notes and saved cuts stay on their original frames.</p>
           <a data-review-trial class="action" href="${alternative}">Review F${trial.frame}</a>
+          <button class="quiet" type="button" data-return-check hidden>Back to F${frame} to record a note</button>
         </div>
       </aside>
     </div>
