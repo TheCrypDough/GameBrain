@@ -37,7 +37,24 @@ function screen(film,root,e){
   </section>`;
 }
 
-function scene(take,root,e){
+function prepareCut({film,take},root){
+  if(!film)return '';
+  const url=root+'/story-lab/'+take.id;
+  const board=root+'/content/storyboards/'+film.id+'/1/reel';
+  if(take.status!=='approved'||take.latest!==take.id)
+    return `<a href="${url}#review">Review the latest take before making a playable cut</a>`;
+  if(!film.print?.pinned)return `<a href="${board}">Prepare a pinned MP4 for this opening</a>`;
+  return `<form action="${url}/cut" method="get" target="_blank" rel="noopener">
+    <input type="hidden" name="board" value="${film.id}">
+    <input type="hidden" name="version" value="${film.print.versionId}">
+    <input type="hidden" name="review" value="${take.reviews[0].id}">
+    <input type="hidden" name="frame" data-cut-frame>
+    <button class="action" type="submit">Review playable cut ↗</button>
+  </form>`;
+}
+
+function scene(comparison,root,e){
+  const {take}=comparison;
   const url=root+'/story-lab/'+take.id;
   const state=take.status==='source-changed'?'Source changed':take.status==='approved'?'Author approved':
     take.status==='revise'?'Revision requested':'Proposal';
@@ -49,7 +66,10 @@ function scene(take,root,e){
     ${blocked.length?`<div data-blocks>${blocked.map(b=>`<p>${e(b)}</p>`).join('')}</div>`:
       `${stage(!!take.location)}
       <div data-results hidden><h3>What changed?</h3>
-        <button class="quiet" type="button" data-again-cut hidden>Try this cut again</button>
+        <div class="ms-line" data-cut-options hidden>
+          <button class="quiet" type="button" data-again-cut>Try this cut again</button>
+          ${prepareCut(comparison,root)}
+        </div>
         <p>Only paths you reached here. Try the other decision or skip the opening and compare.</p>
         <ol data-observed></ol>
       </div>`}
@@ -99,7 +119,7 @@ export function comparisonPage({root,base,project,comparison},e){
           </div>
         </article>
         ${film?screen(film,root,e):''}
-        ${take?scene(take,root,e):''}
+        ${take?scene(comparison,root,e):''}
         <noscript>Enable JavaScript to watch and play.</noscript>
       </div>
       <aside>

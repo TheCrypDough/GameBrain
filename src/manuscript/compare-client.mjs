@@ -14,6 +14,7 @@ const positions=new Map();
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 const movie=find('video'),display=find('[data-print-screen]'),script=find('[data-script-screen]');
 const transfers=find('[data-cut-actions]'),enter=find('[data-try-cut]'),back=find('[data-back-cut]'),again=find('[data-again-cut]');
+const options=find('[data-cut-options]'),cutFrame=find('[data-cut-frame]');
 let filmMark;
 let clock,preview,scene,mode='read',lastRun,started=false,lastTip;
 function notice(question,tip){
@@ -29,7 +30,7 @@ function note({stage,branch,mode,skipped}){
   }
   if(stage==='reaction')notice('What happened first?','Wait for the later consequence before deciding whether the scene works.');
   if(stage!=='payoff')return;
-  again.hidden=!filmMark;
+  options.hidden=!filmMark;
   notice('What did the choice cost?',mode==='film'?
     'Play the other path. Look for a difference that lasts beyond the immediate reaction.':
     'Check the later consequence against the words in the chapter.');
@@ -78,7 +79,8 @@ function syncTransfer(){
 }
 function rehearse(){
   lastRun='transfer';
-  again.hidden=true;
+  options.hidden=true;
+  if(cutFrame)cutFrame.value=String(clock.frame());
   for(const button of game.querySelectorAll('[data-begin]'))button.hidden=true;
   preview.setup(scene,tick(scene,begin(scene,'play'),scene.handoff));
   notice('Would you give control here?','Try an action, then go back to the paused frame. Play keeps your separate run.');
@@ -106,7 +108,7 @@ function show(next){
   stop();
   if(lastRun&&lastRun!=='transfer')positions.set(lastRun,preview.position());
   filmMark=next==='transfer'?mark():null;
-  if(again)again.hidden=true;
+  if(options)options.hidden=true;
   mode=next;
   const showBoard=mode==='watch'&&!!film;
   const showGame=mode==='play'||mode==='transfer'||mode==='watch'&&!film;

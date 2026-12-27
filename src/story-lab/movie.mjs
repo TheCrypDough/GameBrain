@@ -9,24 +9,37 @@ import {filmPlan,filmStamp} from './film.mjs';
 
 // A second approval of the same take is a new production decision. The
 // private link lives with the revision, outside the audience's web files.
-const link=(take,review)=>createHash('sha256').update(JSON.stringify([take,review])).digest('hex');
-export function createStoryMovies(db,write,lab,insertRevision){
+const key=parts=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+const source=(take,review,cut)=>key([take,review,cut.board,cut.version]);
+const link=(take,review,cut)=>cut?key([source(take,review,cut),cut.frame]):key([take,review]);
+export function createStoryMovies(db,write,lab,insertRevision,reels){
   const lookup=db.prepare(`SELECT r.id FROM revision r JOIN revision_web_build w ON w.revision_id=r.id
     WHERE r.project_id=? AND json_extract(w.build,'$.playableFilm.storyReview')=?`);
-  const find=(p,take,review)=>lookup.get(p,link(take,review))?.id;
+  const find=(p,take,review,cut)=>lookup.get(p,link(take,review,cut))?.id;
+  const history=db.prepare(`SELECT r.id,json_extract(w.build,'$.playableFilm.chapterCut.frame') AS frame
+    FROM revision r JOIN revision_web_build w ON w.revision_id=r.id
+    WHERE r.project_id=? AND json_extract(w.build,'$.playableFilm.chapterCut.source')=? ORDER BY r.rowid DESC`);
   return {
     find,
-    save(p,take,review,build){
+    opening(p,take,review,cut){
+      return reels.opening(p,lab.approved(p,take,review).passage,cut);
+    },
+    history(p,take,review,cut){
+      return history.all(p,source(take,review,cut));
+    },
+    save(p,take,review,build,cut){
       return write(()=>{
-        const {scene,version}=lab.approved(p,take,review);
-        if(find(p,take,review))throw new StudioError('Open the playable movie already made from this review.',409);
-        const name='Playable film · '+scene.title.slice(0,43).toWellFormed()+' · v'+version;
+        const {scene,version,passage}=lab.approved(p,take,review);
+        const from=cut&&reels.opening(p,passage,cut);
+        if(find(p,take,review,cut))throw new StudioError('Open the playable movie already made from this review.',409);
+        const name='Playable film · '+scene.title.slice(0,43).toWellFormed()+' · v'+version+(from?' · F'+from.frame:'');
         const used=db.prepare('SELECT 1 FROM revision WHERE project_id=? AND label=?');
         let label=name,number=1;
         while(used.get(p,label))label=name+' ('+(++number)+')';
         // These clips came directly from the camera and have no timeline job
         // IDs. Never let a matching title or temporary preview stand for one.
-        const playableFilm={...build.playableFilm,sourceRenders:[],storyReview:link(take,review)};
+        const playableFilm={...build.playableFilm,sourceRenders:[],storyReview:link(take,review,cut)};
+        if(from)playableFilm.chapterCut={source:source(take,review,cut),frame:from.frame,shot:from.shot,offset:from.offset};
         return insertRevision(p,{label,destination:'browser',
           notes:'Story lab · '+scene.title+' · Take '+version+'. Check both choices and the ending when you wait.'},
           null,null,{...build,playableFilm});
@@ -35,14 +48,14 @@ export function createStoryMovies(db,write,lab,insertRevision){
   };
 }
 
-function cutsFor({scene,location}){
+function cutsFor({scene,location},opening){
   const full=filmPlan(scene,location);
-  const {handoff,frames}=full,total=2*frames-handoff;
+  const {handoff,frames}=full,lead=opening?0:handoff,total=lead+2*(frames-handoff);
   return [
-    {plan:full,range:{start:0,end:handoff,offset:0,total}},
+    opening?{opening,total}:{plan:full,range:{start:0,end:handoff,offset:0,total}},
     ...['left','right'].map((branch,i)=>({
       plan:scene.film===branch?full:filmPlan({...scene,film:branch},location),
-      range:{start:handoff,end:frames,offset:handoff+i*(frames-handoff),total}
+      range:{start:handoff,end:frames,offset:lead+i*(frames-handoff),total}
     }))
   ];
 }
@@ -59,7 +72,14 @@ function graphFor(scene,previews,cuts){
   // Only the text visible on the picture and the audience's recovery cue
   // can be repeated by the player. Keep the private manuscript out.
   graph.scenes.forEach((node,i)=>{
-    const {plan,range}=cuts[i];
+    const {plan,range,opening}=cuts[i];
+    if(opening){
+      // Keep the chapter picture unobscured. The two sources have different
+      // clocks. The approved line and clue appear when control changes hands.
+      node.pictureText={fps:24,cues:[{start:0,line:'',clue:''}],
+        decision:{line:scene.line,clue:scene.clue},afterSkip:scene.reminder};
+      return;
+    }
     const cues=plan.shots.filter(shot=>shot.start>=range.start&&shot.end<=range.end)
       .map(({start,line,clue})=>({start:start-range.start,line,clue}));
     node.pictureText={fps:plan.fps,cues,...(i===0&&{afterSkip:scene.reminder})};
@@ -70,22 +90,36 @@ function graphFor(scene,previews,cuts){
 
 // Only the three checked clips and the existing playable film player enter
 // the build. Do not overwrite a film draft or retain another copy of each MP4.
-export async function makeStoryMovie({take,filmPrinter,webBuilds,check,save}){
+export async function makeStoryMovie({take,filmPrinter,webBuilds,check,save,opening,libraryFiles}){
   const work=await mkdtemp(join(tmpdir(),'gb-story-movie-'));
   try{
     const reviewMedia=createReviewMedia({storageDirectory:work}),previews=[];
-    const cuts=cutsFor(take);
-    for(const {plan,range} of cuts){
+    const cuts=cutsFor(take,opening);
+    const retain=async(file,report)=>{
+      const copy=await reviewMedia.retainRender(file.path);
+      if(copy.size!==report.bytes)throw new StudioError('A clip changed during rendering.',409);
+      return copy;
+    };
+    for(const {plan,range,opening:chapter,total} of cuts){
       check();
+      if(chapter){
+        const first=await filmPrinter.opening({key:take.id+'/playable',opening:chapter,total,
+          libraryFiles,check,save:(file,report)=>{
+            check();
+            if(report.version!==1||report.status!=='verified'||!report.closed||report.source!==chapter.asset.sha256||
+              report.fps!==24||report.frames!==chapter.frame+1)throw new StudioError('Check the chapter opening.',409);
+            return retain(file,report);
+          }});
+        previews.push(first);
+        continue;
+      }
       const preview=await filmPrinter.print({key:take.id+'/playable',plan,range,check,save:async(file,report)=>{
         check();
         if(report.version!==1||report.status!=='verified'||!report.closed||report.stamp!==filmStamp(plan)||
           report.start!==range.start||report.end!==range.end||report.branch!==plan.branch||
           report.fps!==plan.fps||report.frames!==range.end-range.start)
           throw new StudioError('Check the picture and timing for each part of the movie.',409);
-        const copy=await reviewMedia.retainRender(file.path);
-        if(copy.size!==report.bytes)throw new StudioError('A clip changed during rendering.',409);
-        return copy;
+        return retain(file,report);
       }});
       previews.push(preview);
     }
@@ -94,6 +128,7 @@ export async function makeStoryMovie({take,filmPrinter,webBuilds,check,save}){
     const renders=new Map(previews.map(preview=>[preview.id,{id:preview.id,preview}]));
     return await assemblePlayableFilm({graph,renders},{webBuilds,reviewMedia},async build=>{
       await webBuilds.verify(build);
+      if(opening)await libraryFiles.verify(opening.asset);
       check();
       return save(build);
     });

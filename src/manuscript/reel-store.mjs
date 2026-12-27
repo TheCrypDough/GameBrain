@@ -66,13 +66,27 @@ export function createChapterReels(db,write,boards,films,library,images){
       return get(p,id,pin.versionId);
     });
   }
+  function verified(p,id,versionId){
+    const film=get(p,id,versionId);
+    if(!film?.pinned)changed();
+    const job=plan(p,id,film.choices);
+    if(job.stamp!==film.stamp)changed();
+    verify(job,film,film.report);
+    return {film,job};
+  }
+  function opening(p,passage,{board,version,frame}){
+    const origin=films.origin(p,board,1);
+    if(!origin||!passage||['revision','decision','start','end'].some(k=>passage[k]!==origin[k]))changed();
+    const {film,job}=verified(p,board,version);
+    const {frames,shots,format}=job.plan;
+    if(!Number.isSafeInteger(frame)||frame<0||frame>=frames)changed();
+    const index=shots.findIndex(s=>frame<s.end);
+    return {frame,frames,format,shot:index+1,offset:frame-shots[index].start,
+      asset:{id:version,size:film.size,sha256:film.sha256},assetId:film.assetId};
+  }
   function place(p,id,versionId){
     return write(()=>{
-      const film=get(p,id,versionId);
-      if(!film?.pinned)changed();
-      const job=plan(p,id,film.choices);
-      if(job.stamp!==film.stamp)changed();
-      verify(job,film,film.report);
+      const {film,job}=verified(p,id,versionId);
       if(film.placed)return film.placed;
       const trims=filmClock(films.origin(p,id,1).frames).map(({startMs:start,endMs:end},i)=>
         ({start,end,still:job.plan.shots[i].image?.id}));
@@ -81,5 +95,5 @@ export function createChapterReels(db,write,boards,films,library,images){
       return version;
     });
   }
-  return {plan,history,get,find,save,place};
+  return {plan,history,get,find,save,place,opening};
 }

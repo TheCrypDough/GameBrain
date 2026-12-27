@@ -4682,6 +4682,17 @@ The comparison starts with the version you opened and the newest matching adapta
 
 The [comparison checks](../test/compare-chapter.test.mjs) exercise repeated passages, approval history, phone controls, Guide and both endings. The [movie check](../test/chapter-reel.test.mjs) leaves an MP4 at frame 127 (shot three, offset seven), tries a choice and returns to that same frame in the movie and written directions. This is a timing rehearsal. The decision point in the saved game stays where you put it.
 
+### Keep a film opening and let the player choose the ending
+
+Start with a rendered chapter movie and the latest author-approved Story lab take for the very same selection and approval. The original storyboard still needs its pinned pictures. Movie rendering and browser builds must be available on this host.
+
+1. In **Compare passage → Watch**, pause at the last picture you want the viewer to see. Step forward or back to check the moment. Choose **Take control here** and try either choice through its later consequence.
+2. **Review playable cut** opens a new tab. The rehearsal stays where you left it. Watch up to the cut again, read both choices and check what a viewer would know after skipping. Opening this page saves nothing.
+3. Choose **Make private playable cut** to keep the opening and both endings as a separate playable revision. For example, F127 includes the first 128 pictures at 24 frames per second, through offset seven of a third shot that starts at F120. Both reactions start at the approved game handoff. The rest of the chapter movie stays out of the export.
+4. In the player, let the opening finish. The clue and question appear with the choices. Try again with **Skip to choice** to check the reminder. Without a choice, the five-second timer follows the film ending. You can switch off the timer. Use **Download offline movie** to play all three paths in one HTML file without Studio.
+
+Reopening the same cut finds the existing revision. Another frame makes a different cut. If an approval or picture changes, review the new source before making a new cut. The [playback and recovery test](../test/chapter-reel.test.mjs) covers the first and last frame, F127, the two reactions, offline viewing and a restore into a new folder.
+
 ### Film only
 
 Choose **Film only** in an approved chapter. If you already started writing, the other format opens in a separate tab to keep your draft. Both use the same selection.

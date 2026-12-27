@@ -7,6 +7,12 @@ import {inspectMedia} from '../inspect-media.mjs';
 
 const byteLimit=256*1024*1024;
 
+export function outputOptions(path,audioStream){
+  return ['-map','0:v:0','-map',audioStream,'-map_metadata','-1','-map_chapters','-1',
+    '-c:v','libx264','-threads','2','-preset','veryfast','-crf','17','-pix_fmt','yuv420p',
+    '-c:a','aac','-b:a','160k','-movflags','+faststart','-fs',String(byteLimit),'-n',path];
+}
+
 export async function encode({work,executable,probe,frames,fps,pcm,stream,timeout,width=1280,height=720}){
   if(pcm.length!==frames*48000/fps)throw Error('Score length');
   const track=join(work,'audio.pcm'),path=join(work,'film.mp4');
@@ -14,9 +20,7 @@ export async function encode({work,executable,probe,frames,fps,pcm,stream,timeou
   const args=['-v','error','-nostdin','-protocol_whitelist','pipe','-f','image2pipe',
     '-framerate',String(fps),'-c:v','mjpeg','-threads','2','-i','pipe:0',
     '-protocol_whitelist','file','-f','s16le','-ar','48000','-ac','1','-i',track,
-    '-map','0:v:0','-map','1:a:0','-map_metadata','-1','-map_chapters','-1',
-    '-c:v','libx264','-threads','2','-preset','veryfast','-crf','17','-pix_fmt','yuv420p',
-    '-c:a','aac','-b:a','160k','-movflags','+faststart','-fs',String(byteLimit),'-n',path];
+    ...outputOptions(path,'1:a:0')];
   const job=spawn(executable,args,{windowsHide:true,stdio:['pipe','ignore','ignore'],timeout});
   const done=once(job,'close');
   try{
@@ -26,6 +30,10 @@ export async function encode({work,executable,probe,frames,fps,pcm,stream,timeou
     if(job.exitCode===null&&!job.killed)job.kill();
     await done.catch(()=>{});
   }
+  return encodedMovie({path,probe,frames,fps,width,height});
+}
+
+export async function encodedMovie({path,probe,frames,fps,width,height}){
   const bytes=(await stat(path)).size;
   const {streams}=await inspectMedia(path,{executable:probe,formatWhitelist:'mov'});
   const [video,audio]=streams;

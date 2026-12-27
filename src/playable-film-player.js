@@ -35,7 +35,7 @@ function showLines(time=video.currentTime){
   if(skipOpening.disabled!==disabled)skipOpening.disabled=disabled;
   if(!text||video.error){lines.hidden=true;visibleCue=undefined;return}
   const position=Math.floor(time*text.fps+1e-4);
-  const cue=skipping||video.ended?text.cues.at(-1):
+  const cue=skipping||video.ended?text.decision??text.cues.at(-1):
     text.cues.findLast(row=>row.start<=position)??text.cues[0];
   const words=skipping?text.afterSkip:cue.line;
   if(visibleCue?.cue===cue&&visibleCue.words===words)return;
@@ -43,7 +43,7 @@ function showLines(time=video.currentTime){
   const display=(node,value)=>{if(node.textContent!==value)node.textContent=value};
   display(lines.querySelector('p'),words);
   display(lines.querySelector('strong'),cue.clue);
-  lines.hidden=false;
+  lines.hidden=!words&&!cue.clue;
 }
 
 if(lines){
