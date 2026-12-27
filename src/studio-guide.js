@@ -693,7 +693,7 @@
       resized = false;
       if (!floating() || panel.open || keepPosition || launch.matches(':active')) return;
       launch.dataset.dock = dock;
-      launch.classList.remove('gb-flip', 'gb-raise', 'gb-high', 'gb-top');
+      launch.classList.remove('gb-flip', 'gb-raise', 'gb-high', 'gb-top', 'gb-pitch');
       // A wrapped label can leave only the edge of a field under the button.
       // Reserve the entire composer and open timing tables, including clipped
       // rows about to scroll into view, before sampling smaller controls.
@@ -722,6 +722,18 @@
         if (!obstructs()) return;
         launch.classList.remove('gb-flip');
         if (height) launch.classList.remove(height);
+      }
+      // A phone can have a full-width playable preview in every lower
+      // corner. Try the space beside the pitch button while it is in view.
+      const pitch = main.querySelector('.studio-entry .idea-start .action')?.getBoundingClientRect();
+      if (pitch?.top >= 12 && pitch.bottom <= innerHeight - 12) {
+        launch.style.setProperty('--gb-pitch-y', pitch.top + 'px');
+        launch.classList.add('gb-pitch');
+        launch.classList.toggle('gb-flip', dock === 'left');
+        reserved.push(main.querySelector('#idea-note').getBoundingClientRect());
+        const box = launch.getBoundingClientRect();
+        if (box.left >= pitch.right + 8 && box.bottom <= pitch.bottom + 1 && !obstructs()) return;
+        launch.classList.remove('gb-pitch', 'gb-flip');
       }
       // If all corners cover controls, the launcher stays in the document
       // after the work. Moving it into the header while scrolling can reflow

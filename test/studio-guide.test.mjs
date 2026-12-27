@@ -143,6 +143,18 @@ test('local teaching respects drafts, keyboard focus, small screens and subscrip
     // without a scroll, a focus change or a viewport resize.
     await visit('/studio');
     const preference = await page.evaluate(() => localStorage.getItem('gamebrain.guide.v1'));
+    for (const [width,height] of [[320,640],[360,740],[375,812],[320,690]]) {
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(() => {
+        const guide = document.querySelector('.gb-coach');
+        const box = guide.getBoundingClientRect();
+        return guide.dataset.dock !== 'off' && box.top >= 0 && box.bottom <= innerHeight &&
+          [...document.querySelectorAll('.studio-entry a, .idea-start button, #idea-note, #idea-brief')].every(control => {
+            const r = control.getBoundingClientRect();
+            return box.left >= r.right || box.right <= r.left || box.top >= r.bottom || box.bottom <= r.top;
+          });
+      });
+    }
     const dock = await open.getAttribute('data-dock');
     assert.notEqual(dock, 'off');
     const headerHeight = () => page.locator('.site-header').evaluate(node => node.offsetHeight);

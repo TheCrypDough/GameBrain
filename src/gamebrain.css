@@ -414,6 +414,8 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
   .studio-entry .idea-start label { font-size:1.75rem; margin-bottom:14px; }
   .studio-entry .idea-start textarea { font-size:1rem; padding:11px; }
   .studio-entry .idea-start .row { margin-top:10px; }
+  .studio-entry .idea-start > .row:has(.voice-open:not([hidden])) > .action { margin-inline-end:54px; }
+  .studio-entry .idea-start:has(.voice-open:not([hidden])) #idea-note { flex-basis:10rem; }
   .studio-heading nav { font-size:.88rem; gap:0 14px; }
   .studio-home .studio-starts a { gap:6px; }
   .studio-home .studio-starts { justify-content:space-between; gap:8px; }
