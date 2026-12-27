@@ -7903,6 +7903,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               replies:clients.some(client=>client.models.length)?conversation.subscriptionReplies(projectId):undefined,
               work:conversation.savedModelTasks(projectId,review?.changes.map(role=>role.id),modelPage),
               available:runner.specialistModelOptions?.()??[],routing:conversation.routing(projectId),
+              configuredLocalModel:runner.configuredLocalModel,
               requiresChoice:runner.needsRoleModel || !runner.localTextConfigured,review,saved,limits
             }));
           };
@@ -7992,6 +7993,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             return page(response, specialistConversationPage(project, role, history, scope, libraryFiles && {
               active: conversations.guides(projectId, roleId), available: store.library.references(projectId)
             }, { selected: conversations.modelReference(projectId, roleId), options: runner.specialistModelOptions?.() ?? [],
+              configuredLocalModel:runner.configuredLocalModel,
               work:conversations.savedModelTasks(projectId,[roleId],url.searchParams.get('modelPage')),
               roleId,historyPage:history.page,stamp:conversations.routing(projectId).stamp,requiresChoice:runner.needsRoleModel },
             voice, performance !== undefined ? store.missions.syncReviews.research(projectId, performance, roleId) : undefined,

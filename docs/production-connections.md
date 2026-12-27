@@ -58,6 +58,8 @@ The December 20 review used [T3 Code’s change rules](https://github.com/pingdo
 3. In **Missions** allow **Plan** for **Local specialist conversations** (the existing queue name). For a leadership review also enable Producer, Creative Director and Main Studio Agent. Assign every participating role or keep a working local default. With mission approval, review each draft. Scoped YOLO can send authorized Plan text automatically.
 4. Ask a specialist a question or bring a brief to the leads. Replies remain available in the project. Changing a role affects new tasks only. To stop using an account, clear its assignments, check pending missions, then remove that client from the host settings. Clearing assignments alone leaves queued tasks pinned. After a client upgrade, changed account, restore or model removal, refresh and review affected assignments. Draft a fresh task if its old selection is unavailable.
 
+**Local default now** names the model configured on this Studio host. Check it under **Providers & models**, on a specialist’s page or before inviting the scene or film crew. A role without an explicit assignment uses the host default when its turn is queued. If that setting changes between turns, earlier replies still show the model recorded for each turn. Viewing the name does not start a model or verify that it is running.
+
 ### Switch everyone using one model
 
 For example, you might give the screenwriter a different model and then move the rest of the team to a new one. Open **Studio team → Providers & models**. Under **By current model**, pick the old choice. Choose the new text model and check **Replace existing choices**. Review the names before confirming.

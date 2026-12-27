@@ -285,6 +285,7 @@ export function createProductionRunner({ openBot, godot, localText, unity, unrea
     },
     browserBuildConfigured: Boolean(browserBuild),
     localTextConfigured: Boolean(localText && localText.hasDefault!==false),
+    configuredLocalModel: localText?.configuredDefault??null,
     get specialistTextConfigured() {
       return Boolean(localText && (localText.hasDefault!==false || localText.roleModelOptions?.length));
     },

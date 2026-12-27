@@ -971,6 +971,34 @@ const modelFields=html=>Object.fromEntries(Array.from(html.matchAll(/name="(mode
 
 const openingRoles=['creative-director','game-systems-lead','cinematics-editorial-lead','marketing-audience-lead',
   'producer-coordinator','project-lead','main-studio-agent'];
+test('the local default can be inspected alongside a subscription without contacting either model',async t=>{
+  let probes=0;
+  const backend={provider:'openbot-ollama',model:'writing <draft>',address:'private-host-fixture',
+    async installedDigest(){probes++;throw Error('No live check expected')}};
+  const {store,runner,one,base,choose,page,writer,scopeId,missions,send,questions}=await studio(t,{backend});
+  assert.deepEqual(runner.configuredLocalModel,{provider:backend.provider,model:backend.model});
+  const passage='Turn the crank. Or let the boat go.';
+  const revision=randomUUID(),decision=randomUUID();
+  store.manuscript.save(one,{id:revision,parent:null,title:'The harbor',body:passage});
+  store.manuscript.decide(one,{id:decision,revision,prior:null,action:'approve'});
+  await choose(writer,'claude');
+  const home=base+'/manuscript/'+revision;
+  for(const url of [home,page,base+'/team/film-director']){
+    const html=await (await send(url)).text();
+    assert.match(html,/OpenBot \/ Ollama · writing &lt;draft&gt;/u);
+    assert.doesNotMatch(html,/writing <draft>|private-host-fixture/u);
+    if(url===home)assert.match(html,/class="ms-assignments" open/u);
+  }
+  const draft=await (await send(home+'/crew',{requestId:randomUUID(),direction:'',scopeId,mode:'yolo',decision,
+    start:'0',end:String(passage.length),receipt:missions.sceneCrew.roster(one).receipt})).json();
+  assert.match(draft.replies[0].route,/Claude Code/u);
+  assert.ok(!draft.replies[0].usesDefault);
+  assert.ok(draft.replies.slice(1).every(row=>row.usesDefault&&row.route.endsWith('writing <draft>')));
+  assert.doesNotMatch(JSON.stringify(draft),/private-host-fixture/u);
+  assert.equal(probes,0);
+  assert.equal(questions.length,0);
+});
+
 test('a selected chapter passage stays with six reviewed role assignments across all three clients',async t=>{
   const {store,one:p,missions,scopeId,base,choose,send,state,questions,tick}=await studio(t);
   const passage='A courier can take a package to the beacon or leave it tied to the boat.';

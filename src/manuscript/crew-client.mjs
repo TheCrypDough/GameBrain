@@ -166,7 +166,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       const part=document.createElement('details'),heading=element('summary',row.name);
       part.dataset.phase=state;
       part.dataset.route=row.route;
-      heading.append(element('small',state+(row.route!=='Local default'&&!row.body?' · '+row.route:'')));
+      heading.append(element('small',state+(!row.usesDefault&&!row.body?' · '+row.route:'')));
       part.append(heading,element('small',row.route),element('p',row.job));
       if(row.body){const words=element('p',row.body);words.className='prose';part.append(words)}
       if(!existing){list.append(part);continue}

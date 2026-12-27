@@ -824,6 +824,10 @@ test('specialist conversations are scoped, persist across reopen and share only 
   assert.deepEqual(JSON.parse(calls[1].messages[1].content).history, [
     { question: first.message, reply: 'Specialist fixture reply 1' }
   ]);
+  const order=Object.keys(JSON.parse(calls[1].messages[1].content));
+  assert.ok(order.indexOf('history')<order.indexOf('guides'));
+  assert.ok(order.indexOf('guides')<order.indexOf('question'));
+  assert.match(calls[1].messages[0].content,/guides and project decisions .* supersede older replies/iu);
   assert.deepEqual(calls.slice(0, 2).map(call => call.model), [storyModel, logicModel]);
   assert.doesNotMatch(await (await send(base)).text(), /Specialist fixture reply|salt orchard/u);
   assert.equal((await send(`${engineer}/${followUp.id}/share`, {})).status, 404);
