@@ -11,7 +11,7 @@ import { promisify } from 'node:util';
 import { buildDigest, readBuildWorkers } from '../src/build-network.mjs';
 import { startBuildWorker } from '../src/build-worker-server.mjs';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
-import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { createBrowserQaRunner, readyForTouch } from '../src/browser-qa-runner.mjs';
 import { desktopStartupPlatform } from '../src/desktop-startup.mjs';
 import { roundtableTeam } from '../src/lead-review.mjs';
 import { createLocalTextRunner } from '../src/local-text-runner.mjs';
@@ -793,10 +793,18 @@ test('a worker browser export resumes transfer and runs its saved playtest in St
   const { chromium } = await import('playwright-core');
   browser = await chromium.launch({ executablePath: chrome, chromiumSandbox: true });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  await page.goto(`${studio}/releases/${released.id}/play`);
-  const player = page.frameLocator('iframe');
-  await player.getByRole('button', { name: 'Send pulse' }).tap();
-  await player.getByText('Remote signal restored.').waitFor();
+  async function playRelease(id, expected) {
+    await page.goto(`${studio}/releases/${id}/play`);
+    const player = page.frameLocator('iframe');
+    // A fresh release can paint before Chromium routes touch into the sandbox.
+    // Use the playtest runner's readiness check and commit exactly one move.
+    await readyForTouch(page);
+    const outcome = player.getByText(expected, { exact: true });
+    assert.equal(await outcome.isVisible(), false);
+    await player.getByRole('button', { name: 'Send pulse' }).tap();
+    await outcome.waitFor();
+  }
+  await playRelease(released.id, 'Remote signal restored.');
   if (!worker) return;
 
   const failingRoundtable = await post(base + '/missions/lead-review', { group: 'production-roundtable', expectedScopeId: roundtableScope,
@@ -854,7 +862,5 @@ test('a worker browser export resumes transfer and runs its saved playtest in St
   await post(updatedRevision + '/publish', {});
   const updated = store.catalog().find(release => release.id !== released.id);
   assert.ok(updated);
-  await page.goto(`${studio}/releases/${updated.id}/play`);
-  await page.frameLocator('iframe').getByRole('button', { name: 'Send pulse' }).tap();
-  await page.frameLocator('iframe').getByText('Signal restored on channel two.').waitFor();
+  await playRelease(updated.id, 'Signal restored on channel two.');
 });
