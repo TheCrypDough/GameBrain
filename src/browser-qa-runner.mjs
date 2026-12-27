@@ -383,10 +383,43 @@ async function beforeMove(frame, page, { action, expected }) {
   return 'The expected result was already visible. Choose a change caused by the first move.';
 }
 
+// A freshly shown sandbox can be visible before Chromium routes touch
+// input into it. Wait once in the outer page before the first tap. A
+// repeated tap could spend an item or commit a second story decision.
+async function readyForTouch(page) {
+  const state = await page.evaluateHandle(() => ({}));
+  try {
+    const ready = await page.waitForFunction(sample => {
+      const frame = document.querySelector('iframe');
+      const box = frame.getBoundingClientRect();
+      const key = [box.left, box.top, box.width, box.height].join(',');
+      if (!box.width || !box.height || document.elementFromPoint(innerWidth / 2, innerHeight / 2) !== frame) {
+        sample.box = null;
+        return false;
+      }
+      if (sample.box !== key) {
+        sample.box = key;
+        sample.since = performance.now();
+        return false;
+      }
+      // Short intervals (120 ms) still dropped touches in repeated cold
+      // launches on Linux. Measure from the last change in the shell.
+      return performance.now() - sample.since >= 550;
+    }, state, { timeout });
+    await ready.dispose();
+  } finally {
+    await state.dispose();
+  }
+}
+
 async function playtest(chromium, executable, origin, plan, footage, guard) {
   const expectedLogs = new Set(plan.steps.filter(step => step.operation === 'expect log').map(step => step.value));
   const logs = [];
   return usePlaytest(chromium, executable, origin, plan.profile, async ({ frame, page, errors, browserVersion }) => {
+    // Overlap stabilization with startup checks and recording. Keep the
+    // opening observable, even if the first assertion ends the test.
+    const touchReady = plan.profile === 'phone' && plan.steps.some(step => step.operation === 'tap')
+      ? readyForTouch(page).then(() => true, () => false) : null;
     let passed = 0;
     let recording = plan.record && await footage?.capture(page).catch(() => null);
     let capture, inputs = 0;
@@ -416,6 +449,7 @@ async function playtest(chromium, executable, origin, plan, footage, guard) {
           if (!result.matched) break;
         } else {
           if (!step.operation.startsWith('expect ')) {
+            if (step.operation === 'tap' && touchReady && !await touchReady) break;
             if (step === plan.cinematicReturn?.action) {
               sceneProblem = await beforeMove(frame, page, plan.cinematicReturn);
               if (sceneProblem) break;
