@@ -215,6 +215,10 @@
 .ms-listen [data-differences]>div { display:flex; flex-wrap:wrap; gap:.45rem .8rem; align-items:center;
   padding:.65rem 0; margin-top:.35rem; border-top:1px solid var(--rule) }
 .ms-listen [data-differences] span { flex:1 0 min(13rem,100%); color:var(--ink); white-space:pre-line; font-size:.94rem; line-height:1.45 }
+.ms-listen details { margin-top:.7rem; border-top:1px solid var(--rule); padding-block:.45rem }
+.ms-listen summary { cursor:pointer; padding:.5rem 0 }
+.ms-listen [data-note-file] { display:block; width:100%; min-height:44px; margin-block:.5rem }
+.ms-listen [data-note-text] { white-space:pre-wrap; overflow-wrap:anywhere }
 .ms-listen small { display:block; color:var(--muted); font-size:.88rem; line-height:1.4 }
 @media (max-height:39rem) {
   .ms-listen-stage video { height:30dvh; min-height:8rem }

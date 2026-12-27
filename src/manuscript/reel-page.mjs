@@ -1,12 +1,16 @@
+import {listeningKey} from './listening-copy.mjs';
+import {noteForm} from './listening-page.mjs';
+import {portableMediaLimit} from '../portable-film.mjs';
 import {soundChanges} from './reel-sound.mjs';
 
-function listenPanel({selected,history,timing},e){
+function listenPanel({base,board,source,selected,history,timing,canCopy},e){
   const number=history.length-history.indexOf(selected);
   const choices=history.flatMap((other,i)=>{
     if(other===selected||other.report.quality!==selected.report.quality)return [];
     const changes=soundChanges(selected.choices,other.choices,timing);
     if(!changes.length)return [];
     return [`<option value="/studio/library/assets/${other.assetId}/versions/${other.versionId}/preview"
+      data-pair="${listeningKey(board.id,selected,other)}" data-version="${other.versionId}"${selected.pinned&&other.pinned&&selected.size+other.size<=portableMediaLimit?' data-downloadable="1"':''}
       data-changes="${e(JSON.stringify(changes))}">Rehearsal ${history.length-i}</option>`];
   });
   if(!choices.length)return '';
@@ -29,6 +33,16 @@ function listenPanel({selected,history,timing},e){
     <p data-mix-status role="status"></p>
     <div data-differences></div>
     <small>Switch at the same frame. Replay starts up to half a second before each change. Closing returns to your original edit.</small>
+    ${canCopy&&!source.changed?`<details class="ms-listening-copy">
+      <summary>Take both mixes offline</summary>
+      <form method="post" action="${base}/listen" target="_blank" rel="noopener" data-listening-copy>
+        <input type="hidden" name="a" value="${selected.versionId}">
+        <input type="hidden" name="b" value="">
+        <p data-copy-hint></p>
+        <button type="submit" class="quiet" data-save-copy disabled>Download listening copy</button>
+      </form>
+    </details>`:''}
+    ${noteForm()}
   </dialog>`;
 }
 

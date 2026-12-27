@@ -4822,6 +4822,17 @@ Open **Add sound at a frame** on the rehearsal page. Each shot shows the sound d
 
 Older Studio versions can play the saved MP4 in Library. Use a version that supports pinned sounds to revise this rehearsal. Back up the stopped Studio database and Library before switching versions.
 
+#### Send a listening copy
+
+Use **Compare sound → Take both mixes offline → Download listening copy**. Open the HTML in a browser. Anyone with the file can play and save both movies. Check the visible pictures, recorded sound and rights first. The file carries the rendered movies and numbered sound changes. Private project fields, source recordings, chapter text and Library paths stay behind unless they appear in the movies themselves.
+
+1. Listen to A and B before opening **What changed?**. Replay a cue and watch for a change in how the picture feels.
+2. Use **−1** and **+1** to step through the cut. **Mark this frame** holds the current mix and frame while you keep watching. The first frame is zero. **Move mark here** changes the anchor.
+3. Write a note and choose **Save note file**. Return that JSON to the editor yourself. Close the page only after saving any notes you want to keep.
+4. Use **Open a note file** in the same listening copy or in the original Studio comparison. Choose **Show** to see the held frame. Keep the A and B order. The file must match both saved versions. A match identifies the movies. Confirm who wrote the note separately. Review the text as a suggestion.
+
+The download needs the original pins and current approval for a chapter. Two movies can total up to 96 MiB in one HTML file. For a larger pair, try shorter cuts or HD. Opening a note reads it on your device. It leaves the Studio, frame discussions and private drafts unchanged.
+
 ### Ask the film crew
 
 For a linear sequence, choose **Film only**, select portrait or landscape and open **Ask the film crew**. Give one direction. Try “Stay on her face until the bell stops.” If you know the end, type the exact picture under **Keep my last picture**. This reserves shot three for your words.

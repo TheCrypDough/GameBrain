@@ -1,4 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
+import {downloadListeningCopy} from './listening-copy.mjs';
 import {filmClock} from '../director/clock.mjs';
 import {filmCaptions} from '../story-lab/film.mjs';
 import {readChoices,clipFields} from './reel-clip.mjs';
@@ -6,7 +7,7 @@ import {isPierBoard} from '../first-hour.mjs';
 import {showMiniature,miniatureSource} from '../pier/miniature.mjs';
 
 const token='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues|take|camera|view|miniature|sounds|set|example))?$`);
+export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|listen|cues|take|camera|view|miniature|sounds|set|example))?$`);
 
 export async function serveReel([,p,id,op],tools){
   const {store,request,response,query,formData,page,redirect,render,filmPrinter,libraryFiles,check}=tools;
@@ -47,7 +48,7 @@ export async function serveReel([,p,id,op],tools){
     const scenes=available&&filmPrinter.print?camera.choices(p,source):[];
     const videos=store.library.videoSources(p).map(({version_id:id,asset_id:assetId,title,label})=>({id,assetId,title,label,camera:clips.has(id)}));
     const example=tools.tour&&isPierBoard(id,source);
-    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,scenes,example,
+    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,scenes,example,canCopy:!!libraryFiles,
       intake:!!filmPrinter?.take,images:motion.images(p),videos,effects:reels.effects(p)}));
   }
   if(get&&op==='progress'){
@@ -59,7 +60,7 @@ export async function serveReel([,p,id,op],tools){
     return response.writeHead(200,{'Content-Type':'text/vtt; charset=utf-8',
       'Content-Disposition':'attachment; filename="picture-cues.vtt"'}).end(filmCaptions({shots}));
   }
-  if(request.method!=='POST'||!['render','place','take','camera','view','example'].includes(op))throw new StudioError('Method not allowed.',405);
+  if(request.method!=='POST'||!['render','place','listen','take','camera','view','example'].includes(op))throw new StudioError('Method not allowed.',405);
   const current=()=>{
     check();
     if(response.destroyed)throw new StudioError('The screening disconnected. Reopen the board.',409);
@@ -125,6 +126,12 @@ export async function serveReel([,p,id,op],tools){
     current();
     response.setHeader('Content-Type','application/json');
     return response.end(JSON.stringify(data));
+  }
+  if(op==='listen'){
+    const fields=await formData(request,256,['a','b']);
+    current();
+    if(!libraryFiles)throw new StudioError('Open a Studio with a private Library.',409);
+    return downloadListeningCopy({reels,p,id,fields,libraryFiles,response,check:current});
   }
   if(op==='place'){
     const {version}=await formData(request,256,['version']);
