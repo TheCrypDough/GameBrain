@@ -144,6 +144,14 @@
 .ms-cut span { flex:1 1 13rem; font-size:.94rem; line-height:1.45; color:var(--muted) }
 .ms-cut [data-cut-origin] { color:var(--source); font: .875rem/1.5 var(--mono,monospace) }
 .ms-screening video { display:block; background:#000; width:100%; max-height:54vh; margin-bottom:1rem }
+.ms-screening .ms-reel [hidden] { display:none }
+.ms-screening .ms-reel video { margin-bottom:0; border-radius:.35rem }
+.ms-screening .ms-reel [data-toggle-print] { margin-inline-start:auto }
+.ms-screening .ms-reel [data-print-screen]:not([hidden]) ~ label { margin-top:.4rem }
+@media (max-width:30rem) {
+  .ms-screening .ms-reel .ms-reel-top button { padding:.48rem .6rem; font-size:.86rem }
+  .ms-screening .ms-reel .ms-cuts { margin-block:.65rem }
+}
 .ms-screening .sl-stage [data-live-status] { padding-inline:.8rem }
 .ms-screening .sl-stage { display:flex; flex-direction:column }
 .ms-screening .sl-control { scroll-margin-bottom:1rem }

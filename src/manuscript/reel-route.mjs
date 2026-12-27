@@ -2,9 +2,11 @@ import {StudioError} from '../studio-fields.mjs';
 import {filmClock} from '../director/clock.mjs';
 import {filmCaptions} from '../story-lab/film.mjs';
 import {readChoices,clipFields} from './reel-clip.mjs';
+import {isPierBoard} from '../first-hour.mjs';
+import {showMiniature} from '../pier/miniature.mjs';
 
 const token='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues|take|camera|view))?$`);
+export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|cues|take|camera|view|miniature|sounds))?$`);
 
 export async function serveReel([,p,id,op],tools){
   const {store,request,response,query,formData,page,redirect,render,filmPrinter,libraryFiles,check}=tools;
@@ -17,6 +19,11 @@ export async function serveReel([,p,id,op],tools){
   const get=request.method==='GET',key='reel-'+id;
   const available=!!(filmPrinter?.ready&&filmPrinter.chapter&&libraryFiles);
   if(query.size&&!(get&&!op&&query.size===1&&query.has('print')))throw new StudioError('Open one rehearsal.');
+  if(op==='miniature'||op==='sounds'){
+    if(!tools.tour||!isPierBoard(id,source))throw new StudioError('Open the original tour storyboard.',404);
+    if(!get)throw new StudioError('Method not allowed.',405);
+    return showMiniature(request,response,op==='sounds');
+  }
   if(get&&!op){
     const history=reels.history(p,id);
     const selected=query.has('print')?history.find(row=>row.versionId===query.get('print')):history[0];

@@ -20,19 +20,23 @@ function versions({film,take,takes,boards},chapter,e){
 }
 
 function screen(film,root,e){
-  const {id,latest,title,script,print}=film;
+  const {id,latest,title,script,print,miniature}=film;
   const board=root+'/content/storyboards/'+id;
+  const file=print?`/studio/library/assets/${print.assetId}/versions/${print.versionId}/preview`:
+    miniature?board+'/1/reel/miniature':null;
+  const label=print?'Rehearsal '+print.number+' · '+(print.sound?'Clip sound':'Silent'):
+    miniature?'Tour miniature':'Silent timing rehearsal';
+  const movie=file?`<div data-print-screen>
+    <video controls playsinline preload="metadata" aria-label="${print?'Chapter rehearsal '+print.number:'Miniature film'}"
+      src="${file}">${miniature?`<track kind="captions" src="${board}/1/reel/sounds" srclang="en" label="English">`:''}</video>
+    <p role="status" data-film-error hidden>Could not load the film. Choose the directions to keep rehearsing.</p>
+  </div>`:'';
   return `<section class="ms-film-board" data-board-screen="${e(JSON.stringify(script))}" hidden>
     <h2 dir="auto">${e(title)}</h2>
-    <p>Board v1 · ${print?'Rehearsal '+print.number+' · '+(print.sound?'Clip sound':'Silent'):'Silent timing rehearsal'}</p>
-    ${print?`<div data-print-screen>
-      <video controls playsinline preload="metadata" aria-label="Chapter rehearsal ${print.number}"
-        src="/studio/library/assets/${print.assetId}/versions/${print.versionId}/preview"></video>
-      <p role="status" data-film-error hidden>Could not load this movie. Check its Library version or follow the shot directions.</p>
-    </div>`:''}
-    <div data-script-screen${print?' hidden':''}>${timingPlayer(false)}</div>
-    ${print?'<button class="quiet" type="button" data-toggle-print>Show directions here</button>':''}
+    <p>Board v1 · ${label}</p>
+    ${timingPlayer(false,movie)}
     <div class="ms-line">
+      ${miniature?`<a href="${file}" download="One place at the pier.mp4">Save example film</a>`:''}
       <a href="${board}/1#film-timing">Original storyboard</a>
       ${latest>1?`<a href="${board}/${latest}#sequence-actions">Later edits · Board v${latest}</a>`:''}
       <a href="${board}/1/reel${print?'?print='+print.versionId+'#film':''}">${print?'Movie and other passes':'Rehearsal MP4'}</a>

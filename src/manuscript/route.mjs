@@ -10,6 +10,7 @@ import {epub,readingHtml} from './formats.mjs';
 import {crewOffer,serveCrew} from './crew-route.mjs';
 import {filmFields} from './film.mjs';
 import {comparePassage} from './compare.mjs';
+import {isPierBoard} from '../first-hour.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|pitch))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
@@ -98,6 +99,10 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
   if(op==='compare'){
     if(!get)throw new StudioError('Open the passage to compare it.',405);
     const comparison=comparePassage(store,p,revision,query);
+    const {film}=comparison;
+    if(tools.tour&&film&&!film.print&&isPierBoard(film.id,store.chapterFilms.origin(p,film.id,1))){
+      film.miniature=true;
+    }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; media-src 'self'");
     return page(response,render({project,root,base,comparison}));

@@ -1841,6 +1841,16 @@ test('portrait rehearsal on a phone decodes pinned A/B/A stills, reuses only ide
   await page.getByRole('link',{name:'Compare passage'}).tap();
   await el('[data-view=watch]').tap();
   await page.waitForFunction(()=>document.querySelector('video').readyState>=1);
+  // A creator's own film uses these same controls. Step directly across
+  // the boundary in the footage before comparing the written direction.
+  await el('[data-cut="1"]').tap();
+  await el('[data-step="-1"]').tap();
+  await page.waitForFunction(()=>{
+    const v=document.querySelector('video');
+    return v.paused&&!v.seeking&&Math.floor(v.currentTime*24)===47;
+  });
+  assert.match(await el('[data-clock]').innerText(),/^F47 .* \+47/);
+  assert.ok(await el('[data-cut="0"]').getAttribute('aria-current'));
   await el('[data-toggle-print]').tap();
   await el('[data-cut="2"]').tap();
   await el('[data-scrub]').focus();

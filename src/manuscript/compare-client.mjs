@@ -1,4 +1,4 @@
-import {frameTime} from '../frame-notes/notes.mjs';
+import {linkFootage} from './compare-movie.mjs';
 import {reel} from './film-client.mjs';
 
 import {player} from '../story-lab/player.mjs';
@@ -70,13 +70,15 @@ function mark(){
 function syncTransfer(){
   if(!transfers)return;
   const trying=mode==='transfer';
-  transfers.hidden=!preview||!trying&&mode!=='watch';
+  // Reserve the control row while the optional 3D stage loads. Otherwise
+  // it pushes the picture down after a held frame was brought into view.
+  transfers.hidden=!trying&&mode!=='watch';
   back.hidden=!trying;
   const source=find('[data-cut-origin]');
   source.hidden=!trying;
   if(source.textContent!==(filmMark||''))source.textContent=filmMark||'';
   enter.hidden=find('[data-cut-hint]').hidden=trying;
-  enter.disabled=!preview||!!(movie&&!display.hidden&&(!movie.readyState||movie.seeking||movie.error));
+  enter.disabled=!preview||!!(movie&&!display.hidden&&(movie.readyState<2||movie.seeking||movie.error));
 }
 function rehearse(){
   lastRun='transfer';
@@ -100,7 +102,7 @@ if(transfers){
     enter.focus({preventScroll:true});
     enter.scrollIntoView({block:'nearest',behavior:'instant'});
   };
-  for(const event of ['loadedmetadata','seeking','seeked','error','emptied'])movie?.addEventListener(event,syncTransfer);
+  for(const event of ['loadedmetadata','loadeddata','seeking','seeked','error','emptied'])movie?.addEventListener(event,syncTransfer);
 }
 
 function show(next,scroll=true){
@@ -120,6 +122,7 @@ function show(next,scroll=true){
   syncTransfer();
   if(mode==='read')notice(bookQuestion,bookTip);
   if(showBoard){
+    if(movie)movie.preload='auto';
     notice('Where does the meaning change?','Try the cut one frame at a time. Which picture tells you that something has changed?');
     if(!started&&!reduced.matches){
       if(movie)movie.play().catch(()=>{}); // Native controls stay available when autoplay is restricted.
@@ -148,36 +151,11 @@ function show(next,scroll=true){
   if(bounds.top<0||bounds.top>innerHeight*.16)controls.scrollIntoView({block:'start'});
 }
 if(film){
-  clock=reel(film);
+  clock=reel(film,null,frame=>{
+    if(movie&&!display.hidden)seekMovie(frame);
+  });
   clock.load(JSON.parse(film.dataset.boardScreen));
-  if(movie){
-    let pending;
-    const failure=find('[data-film-error]');
-    movie.onerror=()=>{failure.hidden=false};
-    if(movie.error)failure.hidden=false;
-    const seek=()=>{
-      if(pending!==undefined&&movie.readyState>0){
-        movie.currentTime=frameTime({fps:24,duration:movie.duration},pending);
-        pending=undefined;
-      }
-    };
-    movie.addEventListener('loadedmetadata',seek);
-    seekMovie=frame=>{pending=frame;seek()};
-    const toggle=find('[data-toggle-print]');
-    toggle.onclick=()=>{
-      stop();
-      if(display.hidden){
-        seekMovie(clock.frame());
-        toggle.textContent='Show directions here';
-      }else{
-        clock.seek(pending??Math.floor(movie.currentTime*24+.0001));
-        toggle.textContent='Show movie here';
-      }
-      display.hidden=!display.hidden;
-      script.hidden=!display.hidden;
-      syncTransfer();
-    };
-  }
+  if(movie)seekMovie=linkFootage({movie,display,script,find,clock,syncTransfer});
 }
 // These events can fire while the optional walking modules are in flight.
 window.addEventListener('pagehide',stop);
@@ -216,6 +194,20 @@ if(held&&clock){
     target.scrollIntoView({block:'nearest'});
   };
   restore();
+  // A fresh link may land with the last part of the picture below the
+  // fold. Keep the held decision visible. Respect links, prior scroll,
+  // approval notices and any interaction while the video was loading.
+  if(movie&&!location.hash&&!find('.ms-stale')){
+    function reveal(){
+      if(window.scrollY||mode!=='watch'||display.hidden||clock.frame()!==frame||
+          document.activeElement!==document.body)return;
+      const space=held.getBoundingClientRect().top-12;
+      const need=movie.getBoundingClientRect().bottom-innerHeight+12;
+      if(need>0&&space>0)window.scrollBy({top:Math.min(need,space),behavior:'instant'});
+    }
+    if(movie.readyState>=1)reveal();
+    else movie.addEventListener('loadedmetadata',reveal,{once:true});
+  }
 }
 if(game){
   if(game.dataset.sceneScreen){

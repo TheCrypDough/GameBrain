@@ -31,19 +31,21 @@ export function filmFieldsPage(crew){
   </section>`;
 }
 
-export function timingPlayer(editing){
+export function timingPlayer(editing,movie=''){
   return `<div data-film-player class="ms-reel">
     <div class="ms-reel-top"><span data-clock></span><span data-duration></span></div>
-    <div class="ms-picture">
+    ${movie}
+    <div class="ms-picture" data-script-screen${movie?' hidden':''}>
       <span data-shot-title dir="auto"></span>
       <p data-shot-line dir="auto"></p>
       <p data-shot-sound dir="auto"></p>
     </div>
     <label>Timeline frame<input type="range" min="0" step="1" data-scrub value="0"></label>
     <div class="ms-reel-top">
-      <button type="button" class="action" data-film-play>Play</button>
+      <button type="button" class="action" data-film-play${movie?' hidden':''}>Play</button>
       <button type="button" class="quiet" data-step="-1" aria-label="Previous frame">−1</button>
       <button type="button" class="quiet" data-step="1" aria-label="Next frame">+1</button>
+      ${movie?'<button type="button" class="quiet" data-toggle-print>Show directions here</button>':''}
       ${editing?'<button type="button" class="quiet" data-edit-shot>Edit shot</button>':''}
     </div>
     <div role="group" aria-label="Go to shot" class="ms-cuts">
