@@ -36,6 +36,8 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   const keepA=panel.querySelector('[data-keep-a]'),keepB=panel.querySelector('[data-keep-b]');
   const finalImage=panel.querySelector('[data-final-image]');
   const film=!!finalImage;
+  const listen=el('listen');
+  if(listen)listen.onchange=()=>compare(review.proposal,review);
   const edited=new Set();
   const ask=panel.querySelector('[data-ask-crew]'),direction=panel.querySelector('[data-direction]');
   const button=el('control'),note=el('message'),use=el('use'),restore=el('restore');
@@ -55,6 +57,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
       form.querySelector('button[type=submit]').disabled=pending;
     }
     if(ask)ask.disabled=pending||!(desk?desk.value.trim():value('end'))||form.querySelector('button[type=submit]').disabled;
+    if(listen)listen.disabled=pending;
     const changed=!!review&&!match();
     restore.hidden=!changed||review.stale;
     button.disabled=pending||changed&&review.action!=='pause';
@@ -139,6 +142,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   function suggestions(){
     if(mine())return editor.revised();
     const suggested={...review.proposal.fields};
+    if(film&&listen.value==='alternate')Object.assign(suggested,review.proposal.sound?.other);
     if(brief&&version==='outcomes')return outcomes(suggested);
     if(brief&&el('alternatives').checked)Object.assign(suggested,review.proposal.alternatives);
     if(!film&&(brief||review.kept)&&el('literal').checked){
@@ -208,7 +212,16 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   }
   const audition=(button,afterSkip=false,withOpening=false)=>verified(()=>screen(button,{
     afterSkip,withOpening,
-    proposed:review.proposal.fields,fill:suggestions(),kept:review.kept,local:!!mine(),literal:brief?version!=='scene':el('literal').checked,
+    ...(film&&review.proposal.sound&&{sound:{
+      listen:el('difference').textContent,
+      alternate:()=>listen.value==='alternate',
+      switchCues(){
+        listen.value=listen.value==='original'?'alternate':'original';
+        compare(review.proposal,review);
+        return suggestions();
+      }
+    }}),
+    proposed:film?suggestions():review.proposal.fields,fill:suggestions(),kept:review.kept,local:!!mine(),literal:brief?version!=='scene':el('literal').checked,
     replies:review.replies.map(r=>r.name),useLine,canFill,reason:review.proposal.reason,check:review.proposal.check
   }));
   el('preview').onclick=()=>audition(el('preview'));
@@ -284,13 +297,17 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     el('check').textContent=check;
     el('warnings').textContent=warnings.join(' ');
     if(film){
+      el('sound').hidden=!data.proposal.sound;
+      const solo=data.proposal.sound;
+      el('difference').textContent=solo?'One sound on shot '+solo.soloShot+' · '+solo.listen:'';
+      const cues=suggestions();
       el('clue').textContent=f.title;
       el('reminder').textContent=f.intent;
       el('paths').replaceChildren(...[1,2,3].map(n=>{
         const part=document.createElement('div');
         part.append(element('strong','0'+n+' · '+f['name'+n]),element('small',f['frames'+n]+' frames · 24 fps'));
         if(n===3&&data.kept)part.append(element('small','Your last picture'));
-        part.append(element('p',f['picture'+n]),element('p',f['notes'+n]));
+        part.append(element('p',f['picture'+n]),element('p',cues['notes'+n]));
         return part;
       }));
       el('why').textContent=reason;
@@ -323,6 +340,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
         version='outcomes';
         el('alternatives').checked=false;
       }
+      if(listen)listen.value='original';
       el('literal').checked=film||!!data.kept||data.approach==='develop';
     }
     review=data;

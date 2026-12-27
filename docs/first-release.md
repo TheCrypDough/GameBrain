@@ -526,6 +526,10 @@ For another take, open **Ask the film crew**. Write a film brief or choose **Cop
 
 Review the model names before sending. Mission mode waits for approval. Automatic planning starts on request. Compare **Crew proposal** with your timing before you fill the desk. A reveal brought in from your opening stays in place, even if it matches a default. You can undo a fill. Discussions reopen on a fresh desk from Missions. Save your storyboard before leaving if you want to keep your edits.
 
+**Check picture and sound together.** In a new film discussion the Sound Effects Designer gets the three pictures in order. The Continuity Editor gets the same pictures with the proposed sounds and exact frame ranges. To isolate one sound the editor chose and try silence on the two other shots, choose **Try one sound** inside **Try the crew’s timing**. The player pauses at the same frame. Check which shot contains the action that makes the sound. Switch back to the original cues or choose **Use cue** to copy just one into an empty field. These are silent written directions. No audio is generated or sent to a service.
+
+The selected set also appears under **Sound directions**. Filling respects your existing notes. A later change to the draft stays local. The specialists reviewed the proposed cut they received. Earlier discussions keep their original screening question and sound plan.
+
 This path needs no manuscript, game project, branching choice or model subscription. It does not create a chapter approval. To adapt an approved passage and retain a link to its source, start from **Manuscript → Film only**.
 
 The schema 170 upgrade adds separate tables for standalone board timing and rehearsal versions. Back up the Studio database and Library assets together before upgrading a working host. Roll back by restoring the stopped pre-upgrade backup to a separate location with the previous Studio version.

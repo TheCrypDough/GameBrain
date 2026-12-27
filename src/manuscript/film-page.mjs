@@ -69,6 +69,14 @@ export function filmPreview(){
       <p data-what-changed></p>
     </div>
     ${timingPlayer(true)}
+    <div data-sound-pair hidden>
+      <strong data-sound-owner aria-live="polite"></strong>
+      <div class="ms-line">
+        <button type="button" class="quiet" data-switch-sound></button>
+        <button type="button" class="quiet" data-use-sound></button>
+      </div>
+      <p data-listen-for></p>
+    </div>
     <footer data-reel-credit hidden><div><strong data-reel-role></strong><p data-reel-lesson></p></div>
       <button type="button" class="quiet" data-use-shot>Use picture</button>
     </footer>

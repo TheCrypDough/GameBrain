@@ -5,7 +5,7 @@ import {canConsultSpecialists,findSpecialist,specialistConsultant} from '../spec
 import {studioLead} from '../lead-review.mjs';
 import {isSubscription} from '../subscriptions/host.mjs';
 import {contribution,proposal,sceneCrew} from './scene-crew.mjs';
-import {filmContribution,filmProposal,filmCrew} from './film-crew.mjs';
+import {filmContribution,filmProposal,filmCrew,checkedFilmCrew} from './film-crew.mjs';
 import {choiceOrigin} from '../story-lab/continuation.mjs';
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -19,7 +19,8 @@ const goal=({direction,kept,format,brief,commands,approach})=>(format?'Plan thre
   (brief!==undefined?'\nUse this rehearsal brief only. Leave story decisions and drafts intact.':'\nLeave the chapter and story decisions intact.');
 const members=seats=>seats.map(seat=>({...seat,role:findSpecialist(seat.id)}));
 const playable=members(sceneCrew),linear=members(filmCrew);
-const crewFor=format=>format?linear:playable;
+const withSound=members(checkedFilmCrew);
+const crewFor=(format,compareSound=true)=>format?(compareSound?withSound:linear):playable;
 
 // This is a fixed Canvas question. Keep the selected occurrence and approval
 // in the local mission, outside the model packet. No new store or queue.
@@ -118,11 +119,11 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       const id=create(p,{title,goal:goal(request)});
       for(const [index,{role,job}] of crew.entries()){
         const input=reviewWork(p,role,current);
-        if(desk&&format)input.deskScene={version:2,brief:passage.text,direction,format,...(kept&&{kept})};
+        if(desk&&format)input.deskScene={version:2,compareSound:true,brief:passage.text,direction,format,...(kept&&{kept})};
         else if(desk)input.deskScene={version:1,brief:passage.text,direction,...(kept&&{kept}),
           ...(request.approach&&{approach:request.approach}),
           ...(request.commands&&{commands:request.commands}),...(request.after&&{after:request.after})};
-        else input.chapterScene={version:format?2:1,revision:request.revision,pin:request.pin,direction,...(kept&&{kept}),...(format&&{format})};
+        else input.chapterScene={version:format?2:1,revision:request.revision,pin:request.pin,direction,...(kept&&{kept}),...(format&&{format,compareSound:true})};
         input.specialistWork.canvasSource={kind:'direct',author:desk?(format?'Film brief':'Rehearsal brief'):'Selected passage',body:passage.text,excerpt:true};
         input.canvasQuestion={scopeId:current.id,...(!index&&{requestId,signature,direct:true,recipients:names})};
         const task={roleId:role.id,specialist:role.name,agentId:specialistConsultant.id,action:'plan',instructions:job};
@@ -139,7 +140,8 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
   function inspect(p,id,ref,count){
     const passage=source(p,ref);
     const rows=tasks(id);
-    const crew=crewFor(ref.format);
+    if(ref.compareSound!==undefined&&(!ref.format||ref.compareSound!==true))throw missing();
+    const crew=crewFor(ref.format,ref.compareSound===true);
     if(ref.version!==(ref.format?2:1)||mission(p,id).goal!==goal(ref)||rows.length!==crew.length)throw missing();
     const notes=[];
     for(const [i,row] of rows.entries()){
@@ -153,7 +155,8 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
       const data=repairResult(id,row.id,'ollama');
       if(row.run_state!=='completed'||!data?.scenePart||
         (isSubscription(input.specialistModel?.provider)&&!row.reply_service))throw missing();
-      const saved=(ref.format?filmContribution:contribution)(role.id,data.scenePart,ref.kept);
+      const saved=ref.format?filmContribution(role.id,data.scenePart,ref.kept,ref.compareSound):
+        contribution(role.id,data.scenePart,ref.kept);
       if(row.answer!==saved.answer||!isDeepStrictEqual(data.scenePart,saved.data.scenePart))throw missing();
       notes.push(saved.data.scenePart);
     }
@@ -171,7 +174,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
     return {direction:ref.direction,passage:input.specialistWork.canvasSource.body,notes,...(ref.kept&&{kept:ref.kept}),
       ...(input.deskScene&&{rehearsal:true}),...(ref.after&&{continuation:true}),
       ...(ref.approach&&{approach:ref.approach}),
-      ...(ref.commands&&{commands:ref.commands}),...(ref.format&&{format:ref.format})};
+      ...(ref.commands&&{commands:ref.commands}),...(ref.format&&{format:ref.format}),...(ref.compareSound&&{compareSound:true})};
   }
   function status(p,detail,revision,film=false){
     const first=JSON.parse(detail.tasks[0]?.input||'null');
