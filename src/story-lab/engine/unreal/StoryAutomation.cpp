@@ -35,4 +35,48 @@ bool FGameBrainStoryRehearsal::RunTest(const FString& Parameters)
     }
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGameBrainStoryPaths, "GameBrain.Story.RoomsAndReplay",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FGameBrainStoryPaths::RunTest(const FString& Parameters)
+{
+    using namespace GameBrainStory;
+    TArray<Take> Scripts;
+    Session Story;
+    if (!TestTrue(TEXT("Load all rooms and routes"), LoadStory(Scripts, Story))) return false;
+    Story.Begin(false);
+    Story.Advance(5000);
+    TestTrue(TEXT("A complete authored film without a save"), Story.Complete && !Story.CanWatch());
+    for (Route First : {Route::Left, Route::Right})
+    {
+        const int Target = First == Route::Left ? Story.Links.Left : Story.Links.Right;
+        for (Route Last : {Route::Left, Route::Right})
+        {
+            Story.Begin(true);
+            Story.Player.Skip();
+            if (!TestTrue(TEXT("Decision at the first mark"), Story.Choose(First))) return false;
+            Story.Advance(5000);
+            if (Target >= 0)
+            {
+                if (!TestTrue(TEXT("Stopped at the right mark"), Story.Player.Waiting() && Story.Slot == Target)) return false;
+                TestEqual(TEXT("The new clue"), Scripts[Target].Caption(Story.Player), Scripts[Target].Line);
+                Story.Change();
+                if (!TestTrue(TEXT("Change an unfinished play"), Story.Player.Waiting() && Story.Choose(First))) return false;
+                Story.Next();
+                Story.Next();
+                Story.Player.Skip();
+                TestEqual(TEXT("Recover after Skip"), Scripts[Target].Caption(Story.Player), Scripts[Target].Reminder);
+                if (!TestTrue(TEXT("Take the second action"), Story.Choose(Last))) return false;
+                Story.Advance(5000);
+            }
+            TestTrue(TEXT("Allow completed play replay"), Story.CanWatch());
+            Story.Watch();
+            Story.Advance(5000);
+            TestTrue(TEXT("Watch the same choices"), !Story.Player.IsPlay() && Story.Current.Steps[0].Branch == First
+                && Story.Player.Result() == (Target >= 0 ? Last : First));
+        }
+    }
+    return true;
+}
 #endif

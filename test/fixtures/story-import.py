@@ -44,7 +44,9 @@ def rejected(run):
     raise AssertionError("Invalid input accepted")
 
 
-for name in ("layout.glb", "collision.glb"):
+rooms = assembly["story_rooms"](project / "Content", folder)
+paths = [stem + suffix + ".glb" for suffix, _, _ in rooms for stem in ("layout", "collision")]
+for name in paths:
     source, baked = folder / name, project / name
     original = source.read_bytes()
     before, data = split(original)
@@ -102,3 +104,13 @@ stage.preview_opening = lambda: True
 assembly["assemble"](unreal)
 assert saved.read_bytes() == b"existing edits"
 assert json.loads(receipt.read_bytes()) == {"schema": 1, "map": assembly["MAP"]}
+
+# Mutated room counts, cycles or path-like inputs must never select new files.
+route = project / "Content/GameBrainData/routes.json"
+original = route.read_bytes()
+try:
+    for change in (dict(left=0), dict(right=-2), dict(left="other"), dict(rooms=4), dict(rooms=2, right=-1, left=-1)):
+        route.write_text(json.dumps({**json.loads(original), **change}), encoding="utf-8")
+        rejected(lambda: assembly["story_rooms"](project / "Content", folder))
+finally:
+    route.write_bytes(original)

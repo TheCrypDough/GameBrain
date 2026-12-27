@@ -1,18 +1,17 @@
 import {readFile} from 'node:fs/promises';
 import {editorTarget} from '../../engine-releases.mjs';
 import {axisProbe} from '../../environment-unreal.mjs';
-import {offlineScene} from '../portable.mjs';
-import {filmCaptions,filmPlan} from '../film.mjs';
-import {stageSource} from './project.mjs';
+import {playableReference} from './reference.mjs';
+import {stageFiles} from './project.mjs';
 import {storyRecipe} from './unreal-recipe.mjs';
 
 const installed=file=>readFile(new URL('./unreal/'+file,import.meta.url),'utf8').then(text=>text.replaceAll('\r\n','\n'));
 const json=record=>JSON.stringify(record,null,2)+'\n';
 
-export async function unrealProject(take,build){
+export async function unrealProject(take,build,linked){
   const {version,channel}=editorTarget('unreal');
   const {project,editor,marker}=storyRecipe;
-  const stage=await stageSource(take,build);
+  const stage=await stageFiles(take,build,linked);
   const input='Build/GameBrain/Input/';
   const files={
     [project]:json({FileVersion:3,EngineAssociation:version.split('.').slice(0,2).join('.'),Category:'Game',
@@ -21,23 +20,24 @@ export async function unrealProject(take,build){
     [marker]:json({schema:1,recipe:'gamebrain-story'}),
     'gamebrain-unreal.json':json({project,editorVersion:version,editorChannel:channel,editorTarget:editor,testSuite:'GameBrain.Story'}),
     [input+'AxisProbe.glb']:axisProbe(),
+    'Content/GameBrainData/routes.json':json({format:'gamebrain.unreal.paths.v1',rooms:linked?.takes.length??1,
+      left:linked?.next.left??-1,right:linked?.next.right??-1}),
     'Content/Python/GameBrainAxes.py':await installed('../../../environment/unreal/GameBrainAxes.py')
   };
   const templates={
     'Config/':['DefaultEngine.ini','DefaultGame.ini'],
     'Content/Python/':['AssembleStory.py','StoryImport.py'],
     'Source/':['GameBrainStory.Target.cs','GameBrainStoryEditor.Target.cs'],
-    'Source/GameBrainStory/':['GameBrainStory.Build.cs','StoryClock.h','StoryTake.h','StoryTake.cpp',
+    'Source/GameBrainStory/':['GameBrainStory.Build.cs','StoryClock.h','StorySession.h','StoryTake.h','StoryTake.cpp',
       'StoryStage.h','StoryStage.cpp','StoryHUD.cpp','StoryAutomation.cpp']
   };
   for(const [folder,names] of Object.entries(templates))
     for(const name of names)files[folder+name]=await installed(name);
   for(const [name,content] of Object.entries(stage))
-    files[(name==='story.json'?'Content/GameBrainData/':input)+name]=content;
+    files[(/^story[12]?\.json$/u.test(name)?'Content/GameBrainData/':input)+name]=content;
   return {
     'README.md':(await installed('README.md')).replaceAll('EDITOR_VERSION',version),
-    'Play.html':await offlineScene(take.scene,take.location),
-    'Film.vtt':filmCaptions(filmPlan(take.scene)),
+    ...await playableReference(take,linked),
     ...Object.fromEntries(Object.entries(files).map(([name,content])=>['project/'+name,content]))
   };
 }

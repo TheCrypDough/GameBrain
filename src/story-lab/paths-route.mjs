@@ -57,7 +57,7 @@ export async function servePaths(p,id,tools,op){
   }
   const draft=current();
   if(intent==='rehearse')return show(draft,fields);
-  if(['three','godot','unity'].includes(intent)){
+  if(['three','godot','unity','unreal'].includes(intent)){
     const linked=paths.linkedSources(p,id,fields);
     if(intent!=='three'&&linked.takes.some(t=>!hasSetGeometry(t.location)))
       throw new StudioError('Stage and approve each scene with a floor, wall or furnishing for this engine.',409);
