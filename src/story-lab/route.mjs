@@ -44,7 +44,7 @@ export async function serveStoryLab([,p,blank,id,op],tools){
   const root='/studio/projects/'+p,base=root+'/story-lab';
   const notes=id&&(!op||op==='edit')&&query.has('discussion');
   const marked=id&&query.size===1&&query.has('opening')&&
-    (request.method==='GET'&&!op||request.method==='POST'&&op==='review');
+    (request.method==='GET'&&(!op||op==='edit')||request.method==='POST'&&['edit','review','location'].includes(op));
   if(query.size&&!marked&&!(request.method==='GET'&&query.size===1&&(notes||blank==='new'&&query.has('fact'))))
     throw new StudioError('Open a single take.');
   if(blank==='desk'){
@@ -117,11 +117,19 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       previous:take?.parent?lab.open(p,take.parent):null}));
   }
   if(request.method==='POST'&&!blank){
-    if(!id){
+    // Keep an opening as a private return address. It never supplies
+    // scene fields, changes an approval or becomes a passage pin.
+    const suffix=marked?'?opening='+query.get('opening'):'';
+    if(marked){
+      openingMark(query.get('opening'));
+      if(lab.open(p,id).passage)throw new StudioError('Review adaptations from the approved passage.',409);
+    }
+    if(!id||marked&&op==='edit'){
       const fields=await formData(request,100000,['id','parent','fact',...Object.keys(sceneFields)]);
       check();
+      if(marked&&fields.parent!==id)throw new StudioError('Revise the take you opened.');
       const saved=lab.save(p,input(fields));
-      return redirect(response,base+'/'+saved.id);
+      return redirect(response,base+'/'+saved.id+suffix);
     }
     if(op==='location'){
       // A removal sends only id and source. directLocation validates the
@@ -131,18 +139,14 @@ export async function serveStoryLab([,p,blank,id,op],tools){
       const saved=lab.direct(p,id,staging);
       if(request.headers.accept==='application/json')
         return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({id:saved.id}));
-      return redirect(response,base+'/'+saved.id);
+      return redirect(response,base+'/'+saved.id+suffix);
     }
     if(op==='review'){
       const {id:reviewId,prior,note,decision,...answers}=await formData(request,9600,
         ['id','prior','note','decision',...Object.keys(rubric)]);
       check();
-      if(marked){
-        openingMark(query.get('opening'));
-        if(lab.open(p,id).passage)throw new StudioError('Review adaptations from the approved passage.',409);
-      }
       lab.review(p,id,{id:reviewId,prior:prior||null,note,decision,answers});
-      return redirect(response,base+'/'+id+(marked?'?opening='+query.get('opening'):'')+'#review');
+      return redirect(response,base+'/'+id+suffix+'#review');
     }
     if(['board','export',...editorExports,'render','playable','place'].includes(op)){
       const {review}=await formData(request,120,['review']);

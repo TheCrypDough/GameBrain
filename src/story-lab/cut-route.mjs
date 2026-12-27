@@ -29,7 +29,7 @@ export function referenceFilm(store,p,mark,take){
     opening=store.chapterReels.opening(p,null,cut);
   }catch(error){
     if(!take||!(error instanceof StudioError))throw error;
-    return {missing:true};
+    return {missing:true,mark};
   }
   const board=store.storyboards.get(p,cut.board,1);
   const {shot,offset,assetId,asset,frames,sound}=opening;

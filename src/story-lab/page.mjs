@@ -61,6 +61,8 @@ function passageInfo(take,project,e){
     ${pin.changed?choose:''}</div>`;
 }
 
+const filmQuery=view=>view.filmRef?.mark?'?opening='+view.filmRef.mark:'';
+
 function editor(view,e){
   const {take,base,project,sources,blank,next}=view;
   const source=take?.source||view.seed;
@@ -76,7 +78,7 @@ function editor(view,e){
     return `<label${wide?' class="sl-wide"':''}>${e(label)}${edit}</label>`;
   };
   const fields=names=>names.split(' ').map(k=>write(k)).join('');
-  return `<form class="sl-editor" action="${base}" method="post" data-scene-form>
+  return `<form class="sl-editor" action="${base}${view.filmRef?'/'+take.id+'/edit'+filmQuery(view):''}" method="post" data-scene-form>
     <input type="hidden" name="id" value="${next}"><input type="hidden" name="parent" value="${take?.id||''}">
     ${write('title')}
     <label>Start from an accepted fact <select name="fact" required>
@@ -289,7 +291,7 @@ function authorize(view,e){
     ${routeFilmLinks(base,t.id,view.routeFilms,e)}
     ${reviewList?`<details><summary>Review history · ${t.reviews.length}</summary>${reviewList}</details>`:''}
     ${current?`<details data-review><summary>${prior?'Record another review':'Review this take'}</summary>
-      <form method="post" action="${url}/review${view.filmRef?.mark?'?opening='+view.filmRef.mark:''}">
+      <form method="post" action="${url}/review${filmQuery(view)}">
         <input type="hidden" name="id" value="${next}"><input type="hidden" name="prior" value="${prior?.id||''}">
         ${Object.entries(rubric).map(([key,[title,q]])=>`<label><span><b>${title}</b> · ${q}</span>
           <select name="${key}">${options(decisions,'question',e)}</select></label>`).join('')}
@@ -343,7 +345,7 @@ function authorize(view,e){
 function setControls(view,e){
   const {take:t,locations,base,next,project}=view;
   const {location}=t,set=location?.set;
-  const url=base+'/'+t.id+'/location';
+  const url=base+'/'+t.id+'/location'+filmQuery(view);
   const mark=(name,label,first,defaultValue)=>{
     const selected=set?.[name]??defaultValue;
     const items=Array.from({length:9-first},(_,i)=>i+first);
@@ -389,14 +391,14 @@ function takeInfo(view,e){
     <details><summary>Character and direction</summary>
     <dl>${Object.entries(sceneFields).filter(([k])=>!['title','prose'].includes(k)).map(([key,[label]])=>`<dt>${label}</dt><dd>${key==='style'&&take.location?'Walkable set':e(scene[key]||'—')}</dd>`).join('')}</dl>
     </details>
-    <div class="sl-actions">${take.latest===take.id?(take.passage?.changed?'':`<a class="action" data-edit href="${url}/edit">Revise this take</a>`):
-      `<a class="action" href="${base}/${take.latest}">Return to latest</a>`}
+    <div class="sl-actions">${take.latest===take.id?(take.passage?.changed?'':`<a class="action" data-edit href="${url}/edit${filmQuery(view)}">Revise this take</a>`):
+      `<a class="action" href="${base}/${take.latest}${filmQuery(view)}">Return to latest</a>`}
       <a href="#review">Author review</a>
       <a data-ask href="/studio/projects/${project.id}/canvas?studioWork=beat.${take.id}">Ask the scene team</a>
     </div>
     ${sceneNotes(view,e)}
     <details><summary>${view.history.length} saved take${view.history.length===1?'':'s'}</summary>
-      ${view.history.map(v=>`<p><a href="${base}/${v.id}">Take ${v.version} · ${e(v.created.slice(0,10))}</a></p>`).join('')}
+      ${view.history.map(v=>`<p><a href="${base}/${v.id}${filmQuery(view)}">Take ${v.version} · ${e(v.created.slice(0,10))}</a></p>`).join('')}
     </details>
   </aside>`;
 }
@@ -440,7 +442,7 @@ export function storyLabContent(view,e){
     </div>
     ${take?.passage?.changed?`<p class="sl-issue" data-changed>The chapter approval changed. ${take.passage.active?'Choose a passage from the approved version for a new take.':'Approve a chapter in Manuscript before making a new take.'} The old rehearsal is preserved.</p>`:
       take?.status==='source-changed'?'<p class="sl-issue" data-changed>The source fact changed. Check the author’s current direction before taking this further. The old rehearsal is preserved.</p>':''}
-    ${view.filmRef?`<p class="sl-intro">${view.filmRef.missing?'Check the original film when you pair this scene.':`<bdi>${e(view.filmRef.title)}</bdi> · F${view.filmRef.cut.frame}`} <a href="#review">Go to author review</a></p>`:''}
+    ${view.filmRef?`<p class="sl-intro">${view.filmRef.missing?'Check the original film when you pair this scene.':`<bdi>${e(view.filmRef.title)}</bdi> · F${view.filmRef.cut.frame}`}${edit?'':' <a href="#review">Go to author review</a>'}</p>`:''}
     ${!rehearsal?`<p class="sl-intro">${blank?'Start with one moment. Choose a motive, a clue and two consequences.':'An original example. Watch the film, then play. Skip the opening and see which clue survives.'}</p>`:''}
     <div class="sl-layout">
       <div>${edit&&take?comparison(take):''}
