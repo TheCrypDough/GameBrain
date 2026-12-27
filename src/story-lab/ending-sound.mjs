@@ -55,5 +55,5 @@ export async function compareCues(p,{store,libraryFiles,filmPrinter},fields,requ
   }
   const [a,b]=pair;
   const {review}=listeningPair(reels,p,board,{a,b});
-  return '/studio/projects/'+p+mixPath(['mix',board,a,b,review.pair,'A',0].join('.'));
+  return '/studio/projects/'+p+mixPath(['mix',board,a,b,review.pair,'A',0].join('.'),null,mission);
 }

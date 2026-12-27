@@ -6776,7 +6776,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const reel=path.match(reelRoute);
         if(reel){
           back='/studio/projects/'+reel[1]+'/content/storyboards/'+reel[2]+'/1';
-          return await serveReel(reel,{store,tour,layoutExporter,request,response,query:url.searchParams,formData,page,
+          return await serveReel(reel,{store,tour,webBuilds,layoutExporter,request,response,query:url.searchParams,formData,page,
             redirect,render:chapterReelPage,filmPrinter,libraryFiles,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

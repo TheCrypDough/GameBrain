@@ -6,6 +6,7 @@ import { reactions } from './first-play.mjs';
 import { storyEvent, storySounds } from './story-game.mjs';
 import { outcomeLabel, outcomeTeams, outcomeTiming, reviewConstraint, filmObservation as observation } from './film-outcomes.mjs';
 import { endingSide } from './story-lab/endings.mjs';
+import { pairedEndingPath } from './story-lab/ending-links.mjs';
 import { voiceDraft } from './voice-draft.mjs';
 import { artDecisions, artNoteLimit, artQuestionLimit, artReviewSpecialists } from './art-direction-store.mjs';
 import { iosChannels } from './apple-distribution.mjs';
@@ -2251,6 +2252,7 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
     ${discussions.filter(item => item !== completed).map(item => `<p><a href="${base}/missions/${e(item.id)}">Team discussion · ${e(item.goal)}</a></p>`).join('')}
     </section>`;
   const pathSide = makeMovie && endingSide(ref);
+  const suggestedPath = pairedEndingPath(original, selected, candidate);
   const finish = pathSide ? `<details class="ending-movie" data-ending-movie>
     <summary>Save ending ${pathSide} as a movie</summary>
     ${makeMovie === 'ready' ? `<form action="${url}/movie" method="post" target="_blank" rel="noopener">
@@ -2291,7 +2293,8 @@ export function filmOutcomePage(project, { original, selected, src, note, viewer
     ${candidate ? `<form method="post" action="${current}&amp;candidate=${e(candidate.revisionId)}">
       ${request('compare')}${field('manifest', candidate.paths.values().next().value.reference.manifest)}
       <label>Path in ${e(candidate.label)}<select name="route" required><option value="">Choose the corresponding path</option>
-        ${routes(candidate.paths)}</select></label>
+        ${routes(candidate.paths, suggestedPath)}</select></label>
+      ${suggestedPath ? `<p>The same ${ref.trigger === 'wait' ? 'timer result' : 'button choice'} is selected. Check it or choose a different path to compare.</p>` : ''}
       ${experiment ? field('experimentNoteId', experiment.noteId) : ''}
       ${area('criterion', 'What should improve?', comparisonLimits.criterion, experiment?.question ?? observation(note).slice(0, comparisonLimits.criterion))}
       <button class="action">Compare outcomes</button></form>` : ''}
