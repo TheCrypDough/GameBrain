@@ -971,6 +971,110 @@ test('a standalone short has private timing and cannot inherit a passage or old 
   try{assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])}finally{db.close()}
 });
 
+test('a two-shot rehearsal can open a short draft with only the fields and exact timing from the editor',async t=>{
+  const {q,send,store}=await host(t);
+  const url='/studio/projects/'+q+'/story-lab/short',copy=url+'/pair';
+  const pair={title:'Hourglass',intent:'Which boat will disappear?',format:'portrait',
+    name1:'Lens',picture1:'Glass.\r\nA reflection turns.',notes1:'Clock stops.',frames1:'120',
+    name2:'Harbor',picture2:'</script><img src=x>',notes2:'',frames2:'72'};
+  assert.equal((await send(copy)).status,405);
+  assert.notEqual((await send(copy,pair,false)).status,200);
+  assert.equal((await send(copy,pair,true,'https://other.invalid')).status,403);
+  for(const bad of [{name1:''},{frames2:'12.5'},{frames1:'1441'},{frames2:'0'},{intent:' '},{format:'dome'},
+    {title:'x'.repeat(101)},{picture1:'x'.repeat(381)},{picture2:'\x00'},{notes1:'x'.repeat(241)},
+    {briefId:uuid()},{mission:uuid()},{notes3:hidden},{scene0:'lift'},{cue:'bell'},{id:uuid()}]){
+    assert.equal((await send(copy,{...pair,...bad})).status,400);
+  }
+  assert.equal((await send(copy+'?crew='+uuid(),pair)).status,400);
+  assert.equal((await send(url,pair)).status,400);
+  const res=await send(copy,pair);
+  assert.equal(res.status,200);
+  const body=await res.text();
+  assert.ok(!body.includes(hidden)&&!body.includes('<img src=x>'));
+  assert.ok(body.includes('&lt;img src=x&gt;'));
+  assert.ok(body.includes('data-from-rehearsal'));
+  assert.deepEqual(store.storyboards.list(q),[]);
+  assert.equal(store.missions.list(q).length,0);
+  assert.equal(store.manuscript.list(q).length,0);
+  assert.equal(store.storyLab.list(q).length,0);
+});
+
+test('an unsaved two-shot edit becomes a separate three-shot film and keeps its frames after relocation',
+  {skip:!live,timeout:115000},async t=>{
+  const {origin,send,key,store,dir,root,source,close,server}=await host(t);
+  const result=await send('/studio/idea/video',{requestId:uuid(),action:'rehearse',brief:hidden,title:'The switch',
+    creator:'Studio',description:'A short film.'});
+  assert.equal(result.status,303);
+  const path=result.headers.get('location'),p=path.split('/')[3];
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  const ctx=page.context(),errors=[];
+  ctx.setDefaultTimeout(12000);
+  ctx.on('page',p=>p.on('pageerror',err=>errors.push(err.message)));
+  page.on('pageerror',err=>errors.push(err.message));
+  await ctx.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  await page.goto(origin+path);
+  const field=k=>page.locator('#stage-settings [name='+k+']');
+  const extend=page.locator('[data-extend-cut] button');
+  await extend.waitFor();
+  await field('picture1').fill('  ');
+  await extend.tap();
+  assert.ok(await field('picture1').evaluate(el=>el===document.activeElement));
+  const first='A hand rests on the switch.',second='One light goes out.';
+  await field('picture0').fill(first);
+  await field('picture1').fill(second);
+  await field('notes0').fill('Listen for a click.');
+  await field('seconds0').selectOption('2');
+  await field('seconds1').selectOption('3');
+  await field('intent').fill('Where did the signal go?');
+  const opening=page.waitForEvent('popup');
+  await extend.tap();
+  const film=await opening;
+  const el=s=>film.locator(s);
+  await el('[data-short-next]:visible').waitFor();
+  assert.equal(await el('[name=notes1]').inputValue(),'Listen for a click.');
+  assert.equal(await el('[name=frames1]').inputValue(),'48');
+  assert.equal(await el('[name=frames2]').inputValue(),'72');
+  assert.equal(await el('[name=frames3]').inputValue(),'36');
+  assert.deepEqual(store.storyboards.list(p),[]);
+  await el('[name=picture3]').fill('A distant window flashes in reply.');
+  await el('[data-short-form] button[type=submit]').tap();
+  await film.waitForURL('**/content/storyboards/*/1#film-timing');
+  const [board]=store.storyboards.list(p);
+  assert.equal(board.shots[1].picture,second);
+  assert.ok(!JSON.stringify(board).includes(hidden));
+  const reel=new URL(film.url()).pathname+'/reel';
+  await el('a[href="'+reel+'"]').tap();
+  await el('#save-rehearsal').tap();
+  await el('[data-film-output] video').waitFor({timeout:55000});
+  const [saved]=store.chapterReels.history(p,board.id);
+  const {plan}=store.chapterReels.plan(p,board.id,picks);
+  assert.deepEqual(plan.shots.map(s=>s.start),[0,48,120]);
+  assert.equal(saved.report.frames,156);
+  assert.equal((await probe(join(root,saved.versionId),plan)).length,156*32*18*3);
+  assert.equal(await field('picture0').inputValue(),first);
+  assert.equal(store.missions.list(p).length,0);
+  assert.equal(store.storyboards.list(p).length,1);
+  assert.deepEqual(errors,[]);
+  await ctx.close();
+  const stopped=once(server,'close');
+  server.close();
+  server.closeAllConnections();
+  await stopped;
+  close();
+  const archive=join(dir,'backup'),target=join(dir,'restored');
+  await backupStudio(source,archive);
+  await restoreStudioBackup(archive,target);
+  const reopened=openStudio(join(target,'studio.sqlite'));
+  try{
+    assert.deepEqual(reopened.storyboards.get(p,board.id),board);
+    assert.deepEqual(reopened.chapterFilms.origin(p,board.id,1).frames,[48,72,36]);
+    assert.deepEqual(await readFile(join(target,'library',saved.versionId)),await readFile(join(root,saved.versionId)));
+  }finally{reopened.close()}
+});
+
 test('opening a short film uses a bounded private copy with no game mission, chapter or saved board',async t=>{
   const {q,send,store}=await host(t);
   const url='/studio/projects/'+q+'/story-lab/short',open=url+'/open';

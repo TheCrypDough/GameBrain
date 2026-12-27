@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
-import {filmFields} from '../manuscript/film.mjs';
+import {filmFields,pairFields,rehearsalOpening} from '../manuscript/film.mjs';
 import {crewOffer} from '../manuscript/crew-route.mjs';
 import {cutReviewPath} from './cut-review.mjs';
 import {planOpening} from './first-look.mjs';
@@ -18,12 +18,12 @@ function fromOpening({opening,clue,openingCut}){
   }catch{throw new StudioError('Check both lines and the reveal frame in your opening.')}
 }
 
-function shortDesk(p,tools,{seed,crewId,ending}){
+function shortDesk(p,tools,{seed,crewId,ending,fromPair}){
   const {store,response,page,render}=tools;
   const project=store.project(p),root='/studio/projects/'+p,base=root+'/story-lab';
   response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
   const offer=crewOffer(p,null,tools,true);
-  return page(response,render({short:true,film:true,project,root,base,seed,next:randomUUID(),crewId,offer,ending}));
+  return page(response,render({short:true,film:true,project,root,base,seed,next:randomUUID(),crewId,offer,ending,fromPair}));
 }
 
 // Make an independent draft from just this approved path. The player
@@ -66,6 +66,13 @@ export async function serveShort(p,action,tools){
     return request.headers.accept==='application/json'?reply(response,{location}):redirect(response,location);
   }
   let seed;
+  if(action==='short/pair'&&post){
+    const fields=await formData(request,36*1024,pairFields);
+    check();
+    try{seed=rehearsalOpening(fields)}
+    catch(error){throw new StudioError(error.message)}
+    return shortDesk(p,tools,{seed,fromPair:true});
+  }
   if(action==='short/open'&&post){
     seed=fromOpening(await formData(request,6000,['opening','clue','openingCut']));
     check();

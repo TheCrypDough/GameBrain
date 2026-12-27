@@ -75,9 +75,10 @@ export function shortPage(view,e){
         <a data-direct-board target="_blank" rel="noopener">Open storyboard ↗</a>
       </div>
     </section>`:`<h1>Direct a short film</h1>
-    <p>${view.crewId?'You reopened a crew discussion on a fresh desk. Try their cut or copy suggestions into the fields below. Saved boards stay in Storyboards.':seed?'Your two lines open the film. The reveal starts at frame '+seed.frames1+
+    ${view.fromPair?`<p data-from-rehearsal>Shot 2 starts at frame ${seed.frames1}. Shot 3 starts at frame ${seed.frames1+seed.frames2}.
+      Write the image that should linger. Saving makes a separate storyboard. The original timing exercise stays open.</p>`:`<p>${view.crewId?'You reopened a crew discussion on a fresh desk. Try their cut or copy suggestions into the fields below. Saved boards stay in Storyboards.':seed?'Your two lines open the film. The reveal starts at frame '+seed.frames1+
       '. Write a final image for shot 3. Your original desk is still open.':
-      'Set the scene, reveal a detail, then hold on what changed. Try the cut before you save.'}</p>`}
+      'Set the scene, reveal a detail, then hold on what changed. Try the cut before you save.'}</p>`}`}
     <button type="button" class="quiet" data-short-next hidden></button>
     <div class="ms-desk">
       <section class="ms-monitor" aria-label="Draft timing" data-short-monitor hidden>

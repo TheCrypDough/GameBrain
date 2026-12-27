@@ -261,6 +261,9 @@
     ['Make room for one detail', 'Give the first shot another second. Will viewers have time to see the detail that changes how they read the next shot?', '#stage-settings [name=seconds0]'],
     ['Compare the timing', 'Play my edit uses your latest shots and settings. Try both cuts. Which gets the point across sooner?', '.stage-controls [data-edit]'],
     ['Keep your version', 'Save private storyboard keeps your fields even if you just watched the first cut. It leaves your chapter and release plan alone.', '.stage-monitor [data-next] button']]);
+  if (find('[data-extend-cut]')) add('Finish with a third shot', [
+    ['Find the change', 'Play your edit. What can we see at the end that we could not see at the start?', '.stage-controls [data-edit]'],
+    ['Carry the cut forward', 'Add a third shot opens your current words, frame shape and shot lengths in a new tab. Use the last image to show the change. Saving there creates a separate storyboard.', '[data-extend-cut] button']]);
   if (find('[data-shot-review]')) add('Read a cut', [
     ['Check the source clock', 'Study the main picture before edits. If Studio planned this film, compare the known shot times with a pass based only on the picture.', '[data-shot-list], [data-window] summary'],
     ['Watch one join', 'Pick a shot after the opening. Check the change in brightness, the subject’s eyes and the direction of movement. You decide whether the camera moved.', '[data-motion], [data-run-scan]'],
