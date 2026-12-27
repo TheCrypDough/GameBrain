@@ -21,7 +21,10 @@ export async function servePaths(p,id,tools,op){
     const {via,...fields}=await formData(request,2400,['via','id','opening']);
     check();
     const proposal=paths.tryOpening(p,source(via),fields);
-    return redirect(response,base+'/'+proposal.id+'#review');
+    const location=base+'/'+proposal.id+'#review';
+    if(request.headers.accept==='application/json')
+      return response.writeHead(201,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({location}));
+    return redirect(response,location);
   }
   if(query.size)throw new StudioError('Choose the next scenes in the form.');
   const show=(draft,fields)=>{

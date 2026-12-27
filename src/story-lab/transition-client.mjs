@@ -88,11 +88,34 @@ if(edit){
   const buttons=[...root.querySelectorAll('[data-wording]')];
   const undo=find('[data-undo-words]');
   const crew=find('[data-ask-transition]');
-  let saving=false;
-  form.addEventListener('submit',()=>{saving=true});
-  window.addEventListener('pageshow',()=>{saving=false});
+  const feedback=find('[data-opening-feedback]');
+  let waiting=false,saved=false;
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(waiting||!custom)return;
+    const body=new URLSearchParams(new FormData(form));
+    const target=new URL('../'+body.get('id'),form.action).pathname+'#review';
+    waiting=form.inert=true;
+    feedback.textContent='Saving your line…';
+    try{
+      const response=await fetch(form.action,{method:'POST',body,headers:{Accept:'application/json'},redirect:'error'});
+      const data=await response.json();
+      if(!response.ok){
+        feedback.textContent=(response.status===409?'Check the latest scenes and approvals in a new tab.':
+          response.status===401?'Sign in again in a new tab.':data.error||'Check your opening.')+' Your line is still here.';
+        return;
+      }
+      if(response.status!==201||data.location!==target||edit.value!==body.get('opening'))throw new Error('Unconfirmed proposal.');
+      saved=true;
+      location.assign(target);
+    }catch{
+      saved=false;
+      feedback.textContent='The save was not confirmed. Your line is still here. Check saved scenes before trying again.';
+    }finally{waiting=form.inert=false}
+  };
+  window.addEventListener('pageshow',()=>{saved=false});
   window.addEventListener('beforeunload',event=>{
-    if(!saving&&edit.value.trim()!==b.opening){
+    if(!saved&&edit.value.trim()!==b.opening){
       event.preventDefault();
       event.returnValue=true;
     }
@@ -117,12 +140,13 @@ if(edit){
     jump(0,fromButton);
   }
   for(const button of buttons)button.onclick=()=>compare(button.dataset.wording==='draft',true);
-  edit.oninput=()=>{undo.hidden=true;compare(true)};
+  edit.oninput=()=>{undo.hidden=true;feedback.textContent='';compare(true)};
   for(const tryWords of root.querySelectorAll('[data-try-line]')){
     const note=tryWords.closest('[data-scene-note]'),box=note.querySelector('[data-suggested-opening]');
     const help=note.querySelector('[data-try-help]');
     tryWords.hidden=false;
     tryWords.onclick=()=>{
+      if(waiting)return;
       const {value,selectionStart:start,selectionEnd:end}=box;
       const words=(end>start?value.slice(start,end):value).trim();
       if(!words||words.length>edit.maxLength||!words.isWellFormed()){

@@ -298,3 +298,36 @@ test('only listed checks and an original short line with the same quantities pas
   const reply=play.read(JSON.stringify({check:'knowledge',focus:'reminder'}));
   assert.ok(reply.includes('F288')&&reply.includes(register.reminder));
 });
+
+test('an interrupted, unauthorized or stale save keeps the new opening in place on a phone',{skip:!chrome},async t=>{
+  const ctx=await prepare(t);
+  const {p,origin,path,first,left,lab}=ctx;
+  const {page,el,go}=await phone(t,ctx);
+  await page.goto(origin+path);
+  await el('[data-transition][data-ready]').waitFor();
+  const edit=el('[data-opening-form] textarea'),feedback=el('[data-opening-feedback]');
+  await edit.fill(proposal);
+  await go('[data-opening-save] summary');
+  async function fails(reason){
+    await go('[data-opening-save] button');
+    await page.waitForFunction(needle=>document.querySelector('[data-opening-feedback]').textContent.includes(needle),reason);
+    assert.match(await feedback.textContent(),/still here/u);
+    assert.equal(page.url(),origin+path);
+    assert.equal(await edit.inputValue(),proposal);
+    assert.equal(await el('[data-st-line]').textContent(),proposal);
+    assert.equal(await edit.isEditable(),true);
+    assert.equal(lab.open(p,left.id).latest,left.id);
+  }
+  const post=origin+path.split('?')[0];
+  await page.route(post,r=>r.abort(),{times:1});
+  await fails('not confirmed');
+  await page.route(post,r=>r.fulfill({status:401,json:{error:'Expired'}}),{times:1});
+  await fails('Sign in');
+  await page.route(post,r=>r.fulfill({status:201,json:{location:'/somewhere-else'}}),{times:1});
+  await fails('not confirmed');
+  const prior=lab.open(p,first.id).reviews[0];
+  lab.review(p,first.id,{id:uuid(),prior:prior.id,answers:prior.answers,decision:'approve',note:'Changed elsewhere.'});
+  await fails('latest scenes');
+  assert.equal(await el('[data-opening-save] button').isEnabled(),true);
+  await page.close();
+});

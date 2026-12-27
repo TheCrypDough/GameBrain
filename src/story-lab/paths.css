@@ -61,6 +61,7 @@
 .st summary { cursor:pointer; min-height:44px; padding:.78rem 0 }
 .st [data-opening-form] { margin:.5rem 0 }
 .st [data-opening-form] textarea { margin-top:.4rem }
+.st [data-opening-feedback]:not(:empty) { margin-top:.8rem; color:#ffdfab; line-height:1.52 }
 .st [data-transition-screen] { scroll-margin-top:.8rem }
 .st [data-transition-screen] button:focus-visible { outline:2px solid #ffcf84; outline-offset:2px }
 @media(max-width:840px){

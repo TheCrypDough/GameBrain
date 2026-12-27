@@ -33,6 +33,7 @@ export function transitionPage({project,base,transition},e){
         Review the new take before using it in another build. This also affects other paths into this scene.</p>
       <button type="submit" class="action">Save my line as a proposal</button>
     </details>
+    <p role="status" data-opening-feedback></p>
   </form>`;
   return `<div class="sl sp st" data-transition="${e(JSON.stringify({a,b,arm}))}">
     <nav>
