@@ -7,7 +7,7 @@ export { unrealInvocation } from './unreal-command.mjs';
 import { unrealAssemblyReceipt, unrealAssemblyScript, unrealEnvironmentMap, unrealEnvironmentMarker,
   unrealEnvironmentPreview, unrealEnvironmentProject, unrealEnvironmentStable } from './environment-unreal.mjs';
 import { previousEditors } from './engine-releases.mjs';
-import { storyRecipe } from './story-lab/engine/unreal.mjs';
+import { storyRecipe } from './story-lab/engine/unreal-recipe.mjs';
 import { unrealFittingEditorTarget, unrealFittingMap, unrealFittingMarker, unrealFittingProject, unrealFittingReceipt,
   unrealFittingScript } from './unreal-fitting-project.mjs';
 import { inspectDesktopLauncher } from './godot-release.mjs';

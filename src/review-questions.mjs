@@ -6,11 +6,15 @@ export function reviewQuestions(lines,asks){
 }
 
 export function reviewPart(draft,goal,roleId){
-  if(!draft?.parts||draft.question!==goal.replaceAll('\r\n','\n'))return;
-  const {shared,asks}=draft.parts;
+  if(!draft?.parts)return;
+  const message=goal.replaceAll('\r\n','\n');
+  const parts=draft.question===message?draft.parts:draft.direction===message?draft.selectedParts:null;
+  if(!parts)return;
+  const {shared,asks}=parts;
   if(!Object.hasOwn(asks,roleId))return;
   const cut=draft.subject?.startsWith('cut.');
   return {shared,ask:asks[roleId],...(cut&&{kind:'cut'}),
+    ...(draft.subject?.startsWith('transition.')&&{kind:'transition',lines:parts===draft.selectedParts,transition:parts.transition}),
     ...(cut&&roleId==='editor'&&draft.parts.timing&&{timing:draft.parts.timing}),
     ...(cut&&roleId==='sound-effects-designer'&&{listening:draft.parts.listening}),
     ...(cut&&roleId==='gameplay-designer'&&draft.parts.timer&&{timer:draft.parts.timer})};

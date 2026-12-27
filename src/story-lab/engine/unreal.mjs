@@ -4,12 +4,7 @@ import {axisProbe} from '../../environment-unreal.mjs';
 import {offlineScene} from '../portable.mjs';
 import {filmCaptions,filmPlan} from '../film.mjs';
 import {stageSource} from './project.mjs';
-
-export const storyRecipe={
-  kind:'story',flag:'playableScene',project:'GameBrainStory.uproject',editor:'GameBrainStoryEditor',
-  marker:'Config/GameBrainStoryBuild.json',script:'Content/Python/AssembleStory.py',
-  receipt:'Saved/GameBrain/StoryAssembly.json',mapFile:'Content/GameBrain/PlayableScene.umap',map:'/Game/GameBrain/PlayableScene'
-};
+import {storyRecipe} from './unreal-recipe.mjs';
 
 const installed=file=>readFile(new URL('./unreal/'+file,import.meta.url),'utf8').then(text=>text.replaceAll('\r\n','\n'));
 const json=record=>JSON.stringify(record,null,2)+'\n';

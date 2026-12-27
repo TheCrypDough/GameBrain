@@ -132,7 +132,7 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
     const fact=take.source?{id:take.source.id,version:take.source.version}:null;
     return save(p,{id,parent:key,scene:take.scene,fact},selection);
   }
-  function save(p,data,selection){
+  function save(p,data,selection,beforeInsert){
     exact(data,['id','parent','fact','scene','passage']);
     const id=validId(data.id),parent=data.parent===null?null:validId(data.parent);
     const content=normalize(data.scene);
@@ -157,6 +157,7 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
       if(fact&&!sources(p).some(f=>f.id===fact&&f.version===fv))stale();
       if(passage?.changed||previous&&previous.passage?.chapter!==passage?.chapter)stale();
       if(previous&&previous.latest!==parent)stale();
+      beforeInsert?.();
       const story=previous?.story||id,version=(previous?.version||0)+1;
       db.prepare('INSERT INTO beat_take VALUES (?,?,?,?,?,?,?,?,?)').run(id,p,story,version,parent,fact,fv,content,now());
       if(pin)db.prepare('INSERT INTO beat_passage VALUES(?,?,?,?)').run(id,pin.decision,pin.start,pin.end);

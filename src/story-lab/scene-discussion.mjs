@@ -29,6 +29,8 @@ export function discussionFor(db,project,subject,version,key=null){
   // never a reply, even when an agent or model is already assigned.
   const replies=post.mission?db.prepare(`SELECT t.specialist AS author,r.answer AS body,
       CASE WHEN t.input ->> '$.canvasQuestion.part.kind'='cut'
+        OR (t.input ->> '$.canvasQuestion.part.kind'='transition'
+          AND (t.input ->> '$.specialistWork.roleId'<>'screenwriter' OR t.input ->> '$.canvasQuestion.part.lines'=1))
         THEN t.input ->> '$.specialistWork.roleId' END AS testRole,
       ${confirmedReplyServiceSql} AS reply_service
     FROM mission_task t JOIN mission_run r ON r.task_id=t.id
@@ -37,6 +39,6 @@ export function discussionFor(db,project,subject,version,key=null){
     WHERE t.mission_id=? AND r.state='completed' AND r.answer IS NOT NULL
       AND (c.id IS NULL OR c.shared_at IS NOT NULL)
     ORDER BY t.position`).all(post.mission):[];
-  for(const reply of replies)if(!reply.testRole||!subject.startsWith('cut.'))delete reply.testRole;
+  for(const reply of replies)if(!reply.testRole||!subject.startsWith('cut.')&&!subject.startsWith('transition.'))delete reply.testRole;
   return {...post,replies};
 }

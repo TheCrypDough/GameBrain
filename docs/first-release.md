@@ -4816,6 +4816,14 @@ In **Story lab** → **Author review**, open **What happens next?** on a current
 2. Use **Change the first choice** to compare routes without replaying the opening. If an ending makes the next opening impossible, revise the scene and review the new take. Preview any new links before you save.
 3. **Save private browser version** keeps this combination in the project. **Use these paths** recalls a saved combination while the same approvals are current. Changing an approval leaves the saved player intact. To share later, review the browser version and use the usual export or release controls. The downloadable HTML plays offline and includes every selected ending, stage layout and camera mark. Leave out places you need to keep private.
 
+#### Test the cut with the crew
+
+After **Preview story**, pick a destination under **Does the next scene fit?** **Play cut** runs just the last line and the next opening, silently. Move the slider one frame right from the last line to see the next scene at F0. **After Skip** shows its real clue and reminder. Compare both reminders and ask what the player still knows about the choice.
+
+- **Ask the crew** opens a private Canvas draft for continuity, writing, film direction and gameplay. The default shares timings and route labels. To send the audience lines for that action, review **Use my test direction** and tick **Use this text for the draft**. Unchanged drafts give each specialist the shared facts and one question. Edits, additional recipients and handoffs can share the full message. Check the recipients and model assignments before sending. Your permission mode controls when the team starts.
+- Follow **Transition notes** from Canvas. The crew can select a comparison to try. The screenwriter can propose an opening when you include the lines. Try it in context, undo the suggestion or switch between **Approved** and **My line**. Studio checks the length and common number words and digits in the writer’s line. Check the meaning, names and quantities yourself. Your edits stay in this tab until saved.
+- **Keep my line** creates a proposal for the second scene, retaining its earlier location and source. Review the new take before linking it again. **Record a private observation** also works without a model. A note stays on that action and those two approvals. A later decision leaves it available as history.
+
 ### Open this scene in Godot
 
 Stage a take in the Tide Room or on a saved layout with at least one floor, wall or furnishing. Review the film and both choices. Once you approve the latest take, under **Author review** choose **Open this scene in Godot → Download Godot project**. Changing an approval or saving a newer take before the download starts stops the earlier export.

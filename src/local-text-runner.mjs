@@ -17,6 +17,7 @@ import { draftReview } from './skill-drafts.mjs';
 import { releaseGuard } from './skill-release.mjs';
 import { contributionReview, exactCueReview } from './skill-contributions.mjs';
 import { cutExercise } from './story-lab/cut-review.mjs';
+import { transitionCheck } from './story-lab/transition-checks.mjs';
 import { sourceReview } from './skill-sources.mjs';
 import { skillCalculation } from './skill-calculation.mjs';
 import { councilSkillIds, reviewSkillAdvice, skillAdvice } from './role-skills.mjs';
@@ -348,7 +349,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
       ? releaseGuard(role,input.context.instructions,
           contributionReview(role,input.context.instructions,baseReview,context),context)
       : canvasSource && !format && !work.delegatedTask && !creator && !work.editorialReview
-        ? cutExercise(input) ?? exactCueReview(role.id, input.context.goal)
+        ? cutExercise(input) ?? transitionCheck(role.id,input.transition) ?? exactCueReview(role.id, input.context.goal)
         : baseReview;
     // Recent replies can quote an earlier edition, even for the same question.
     // Keep them as context and put this task's frozen sources next to its ask.
@@ -911,6 +912,7 @@ export function createLocalTextRunner({ jobs, backend, visionBackend, roleBacken
         ...(part?.listening && { cutListening: part.listening }),
         ...(part?.timer && { cutTimer: part.timer }),
         ...(part?.timing && { cutTiming: part.timing }),
+        ...(part?.transition && { transition: part.transition }),
         ...(request.input?.storyMeeting && {storyMeeting:request.input.storyMeeting}),
         ...(request.input?.sceneRequest && {sceneRequest:request.input.sceneRequest}),
         canvasTextUse: request.input?.canvasTextUse,

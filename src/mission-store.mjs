@@ -243,7 +243,7 @@ const allowsFrozenDesktopStartup = (scope, inputs) => scope.actions.includes('te
   inputs?.every(input => scope.agents.includes(input?.desktopStartupAssignment?.agentId ?? desktopStartupSpecialist.id));
 
 export function createMissionStore(db, write, requireProject, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
-  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript) {
+  marketing, artDirection, gameDesign, storyboards, toolSearch, editorTests, projectDecisions, announcements, launchPlan, browserReports, canvasVersions, content, canvas, playableFilms, releaseGuide, rehearsalSaves, npcCards, designs, storyBible, manuscript, storyLab) {
   const teamChecks = createTeamChecks(db, canvasOption, browserReports);
   const revisionCrew = createRevisionCrew(db, canvas, playableFilms, canvasOption);
   const crewTests = createCrewTests(db, write, canvasOption, revisionCrew);
@@ -4147,7 +4147,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         attachCamera(db, projectId, camera, { mission:id });
         attachReference(db, projectId, referenceSet, { mission:id });
         attachEdit(db, projectId, recordingEdit, { mission:id });
-        attachStudioWork(db,projectId,studioWork,{mission:id});
+        attachStudioWork(db,projectId,studioWork,{mission:id,storyLab});
         if (moment || review) db.prepare('INSERT INTO workbench_mission VALUES (?, ?)').run(id, review?.findingId ?? moment.id);
         const taskIds = [];
         for (const [index, role] of roles.entries()) {
@@ -4206,6 +4206,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               input.canvasQuestion.part?.timer ? 'Choose one timer test. The decision clock starts after the movie pauses.' :
               input.canvasQuestion.part?.timing ? 'Choose one viewing test. Studio supplies the exact stopping frames.' :
               input.canvasQuestion.part?.kind === 'cut' && role.id === 'narrative-continuity-specialist' ? 'Ask the viewer a single open question about both options, A and B. No other text.' :
+              input.canvasQuestion.part?.kind === 'transition' && input.canvasQuestion.part.lines && role.id === 'screenwriter' ?
+                'Write only one proposed opening line of at most 130 characters, with no label, quotation marks or commentary. Preserve the stated outcome.' :
+              input.canvasQuestion.part?.kind === 'transition' ? 'Choose one transition check from the available options. Studio supplies the exact cues and controls.' :
               input.canvasQuestion.part && role.id === 'audience-researcher' ? 'Return one open question the creator can ask a viewer verbatim. No setup, choices or research plan.' :
               input.canvasQuestion.part ? 'Give one practical action and one observable check. Keep the supplied labels and timing. Answer in two short sentences.' :
               reviewOnly ? 'Respond to the creator from your own craft. Treat new ideas as suggestions. You have no access to the reviewed media or project background.' :
