@@ -1,3 +1,4 @@
+import { ferryBrief } from './idea-rehearsal.mjs';
 import { originNote } from './story-edit-page.mjs';
 import { randomUUID } from 'node:crypto';
 import { voiceDraft } from './voice-draft.mjs';
@@ -14,7 +15,7 @@ import { courierOf, courierPart, courierSkies, courierTargets, courierWorlds } f
 const starters = {
   ...Object.fromEntries(Object.entries(threeStarters).map(([key, { game, brief }]) => [key, [game.title, brief]])),
   sky: ['Ember Post', 'Build a 3D air courier game called Ember Post. Fly a tiny sun through polar night over a frozen city to light the last greenhouse. Choose the city world and polar sky. Six gates in this order, left, center, right, left, right, center. End with the first crocus opening under the glass.'],
-  tide: ['Moon Ferry', 'Use the harbor theme. Ferry three fireflies across a midnight bay. Each safe crossing adds a star. Use exactly three decisions. First, white foam marks a reef on your left, so steer right. Next, a gust rattles your lantern, so shield its flame. Finally, the harbor answers with two bells and the echo only rings once, so follow the double chime. Describe the clues and offer concrete choices. End with “Harbor lit”.'],
+  tide: ['Moon Ferry', ferryBrief],
   garden: ['Under glass', 'Grow a miniature terrarium under a cracked glass dome. Water adds two drops, sunlight consumes one. Grow three leaves without flooding the roots at five drops. Show the changing plant and water line.'],
   signal: ['Last frequency', 'Find a lost radio station on a mountain ridge. Tune up or down one step at a time. Make the signal bars glow as you approach the hidden frequency. Rescue the caller in six moves.']
 };
@@ -104,7 +105,7 @@ function writingNotes(report, field) {
   </aside>`;
 }
 
-export function storyEditorPage(project, revisionId, label, build, story, { report, writing, scope, canReview, starter, crew = '', change } = {}) {
+export function storyEditorPage(project, revisionId, label, build, story, { report, writing, scope, canReview, starter, ferry = false, crew = '', change } = {}) {
   const picker = (name, caption, selected) => `<div class="row sound-picker" data-sound-picker>
     <label>${caption}<select name="${name}">${Object.entries(storySounds).map(([id, sound]) =>
       `<option value="${id}"${id === (selected || 'none') ? ' selected' : ''}>${sound}</option>`).join('')}</select></label>
@@ -119,7 +120,9 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
   return layout(heading, `<section class="idea">
     ${starter ? `<a class="back" href="${base}/idea">← ${e(project.title)} · Your idea</a>
     <h1>${heading}</h1>
-    <p>Try the <em>Night Mail</em> example. Can you find the dock with the sound off?</p>
+    ${ferry ? `<p>Try <em>Moon Ferry</em> with the sound off. Which clue keeps you off the rocks?</p>
+    <p class="muted">This example starts with the three crossings. Your brief stays private. Change a clue below to try your version.</p>` :
+    '<p>Try the <em>Night Mail</em> example. Can you find the dock with the sound off?</p>'}
     <details><summary>Your private brief</summary><p class="prose">${e(starter.body)}</p></details>` :
     `<a class="back" href="${base}/canvas?revision=${revisionId}">← ${e(project.title)} · ${e(label)}</a>
     <h1>Edit decisions</h1>${originNote(base,change)}
@@ -129,7 +132,7 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
     ${crew}
     ${clueSummary(base, revisionId, build, report, scope, canReview)}
     ${writingSummary(base, revisionId, build, writing, scope, canReview)}`}
-    <form method="post" class="idea-form story-edit" action="${starter ? base + '/idea/rehearse' : base + '/revisions/' + revisionId + '/story'}">
+    <form method="post" class="idea-form story-edit" action="${starter ? base + '/idea/rehearse' + (ferry ? '?example=tide' : '') : base + '/revisions/' + revisionId + '/story'}">
       ${starter ? `<input type="hidden" name="briefId" value="${starter.brief_id}">` :
         `<input type="hidden" name="sha256" value="${e(build.files[0].sha256)}">`}
       <div>${story.turns.map((turn, i) => `<section class="panel" id="decision-${i + 1}"${turn.advanceButton ? ` data-advance-button="${e(turn.advanceButton)}"` : ''}>
@@ -233,6 +236,7 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
     <option value="">Team chooses</option>${Object.entries(choices).map(([id, name]) =>
       `<option value="${id}"${starter === 'sky' && id === preset ? ' selected' : ''}>${name}</option>`).join('')}</select></label>`;
   const [title, prompt] = Object.hasOwn(starters, starter) ? starters[starter] : ['Untitled game', ''];
+  const ferry = !project && starter === 'tide' && manual;
   const route = !project && Object.hasOwn(threeStarters, starter) ? threeStarters[starter].route : '';
   const base = project ? projectPath(project.id) : '/studio';
   const path = project ? base + '/prototype/' + brief.id + (plan ? '?fromPlan=' + e(plan.id) : '') : '/studio/idea';
@@ -289,6 +293,7 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
             </div>
             ${route ? `<p><a class="open" href="/studio/idea/example/${starter}" target="_blank" rel="noopener">Play ${e(title)} example ↗</a></p>
               <p class="muted">Try the Studio example in a new tab. No model needed. Keep its name in your 3D brief to give the developer the working example as a starting point.</p>` : ''}
+            ${ferry?`<p class="muted">Try one crossing before you build. Give the player a clue, two actions and a reason to try again.</p>`:''}
             <label>Private Canvas brief<textarea name="brief" rows="6" maxlength="1800" required
               placeholder="A lighthouse keeper sends coded flashes to guide ships through a storm…">${e(prompt)}</textarea></label>
             ${voice ? voiceDraft('brief') : `<details class="voice-help"><summary>Set up voice drafts</summary>
@@ -304,7 +309,10 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
         <section class="panel">
           <h2>${source ? 'Edit settings' : 'Browser prototype'}</h2>
           ${!missionDispatch ? '<p class="notice">Mission dispatch is held on this host.</p>' : ''}
-          ${manual && !build ? `<p>Play a three-decision example and rewrite the clues. No model needed.</p>
+          ${ferry ? `<p>Play the three crossings in <em>Moon Ferry</em> and edit them yourself. The example starts with its own words. Your private brief is saved alongside it.</p>
+            <button class="${build?'quiet':'action'}" type="submit" name="action" value="rehearse" formaction="/studio/idea?example=tide">Save and play Moon Ferry</button>
+            <p class="muted">No model needed.${build?' To have the team build your version from the brief, use the settings below.':''}</p>` :
+          manual && !build ? `<p>Play a three-decision example and rewrite the clues. No model needed.</p>
             ${project ? `<a class="action" href="${base}/idea/rehearse">Make a choice game</a>` :
             '<button class="action" name="action" value="rehearse">Save and make a choice game</button>'}` : ''}
           ${!models.length ? `<p>To build with the team, start Studio with an installed local text model. Use <code>GAMEBRAIN_OLLAMA_MODEL</code>, <code>GAMEBRAIN_OMARCHY_MODEL</code> or <code>GAMEBRAIN_LM_STUDIO_MODEL</code>.</p>

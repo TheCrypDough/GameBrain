@@ -265,7 +265,7 @@ import { readControlReference } from './control-reference.mjs';
 import { readTimingReference } from './engine-timing-reference.mjs';
 import { issueSources, readIssue, searchIssues } from './engine-issues.mjs';
 import { clueSummary, ideaPage, storyEditorPage, videoIdeaPage, writingSummary } from './idea-page.mjs';
-import { firstSequence, firstStory } from './idea-rehearsal.mjs';
+import { ferryBrief, firstSequence, firstStory } from './idea-rehearsal.mjs';
 import { ideaAction, ideaDiscussion, ideaDestinations, ideaPath, ideaRoom, meetingReport, planReport } from './idea-room.mjs';
 import { firstDiscussionCopy } from './production/discussion.mjs';
 import { canvasTeamDecisions, projectDiscussion, projectTeam } from './project-team.mjs';
@@ -2657,13 +2657,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const film = idea.direction === 'film';
             const base = `/studio/projects/${projectId}`;
             const home = ideaPath(base, idea);
-            const story = !film && firstStory(project.title);
+            const ferry = !film && (url.searchParams.get('example') === 'tide' || idea.body === ferryBrief);
+            const story = !film && firstStory(project.title, ferry);
             if (method === 'GET') {
               response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') +
                 (film ? "; script-src 'self'; media-src 'self'; connect-src 'self'" : "; script-src 'self'; frame-src 'self'"));
               return page(response, film ? rehearsalPage(project, firstSequence(project.title), {
                 starter: { home, path: ideaPath(base, idea, '/rehearse'), idea }, renders: []
-              }) : storyEditorPage(project, null, null, null, story, { starter: idea }));
+              }) : storyEditorPage(project, null, null, null, story, { starter: idea, ferry }));
             }
             if (!fields) throw new StudioError('Method not allowed.', 405);
             if (fields.briefId !== idea.brief_id) throw new StudioError('Reopen the original idea.', 409);
@@ -2680,7 +2681,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const id = prior?.id ?? await webBuilds.assemble([{ path: 'index.html', content }], candidate => {
               checkSession();
               return store.addRevision(projectId, { label, destination: 'browser',
-                notes: 'Private choice game from the Night Mail example. Play both paths before sharing.' }, null, null,
+                notes: 'Private choice game from the ' + (ferry ? 'Moon Ferry' : 'Night Mail') + ' example. Play both paths before sharing.' }, null, null,
               { ...candidate, storyEdit: { briefId: idea.brief_id, storyVersion } });
             });
             return redirect(response, `${base}/canvas?revision=${id}`);
@@ -2838,7 +2839,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           }
           if (!project && (fields.action === 'save' || (fields.action === 'rehearse' && webBuilds))) {
             const { projectId } = store.startIdea({ ...fields, media: 'game' });
-            return redirect(response, `/studio/projects/${projectId}/${fields.action === 'rehearse' ? 'idea/rehearse' : 'canvas'}`);
+            const demo = url.searchParams.get('example') === 'tide' ? 'idea/rehearse?example=tide' : 'idea/rehearse';
+            return redirect(response, `/studio/projects/${projectId}/${fields.action === 'rehearse' ? demo : 'canvas'}`);
           }
           const mode = choice(fields.action, { mission: true, yolo: true }, 'execution mode');
           const crew = choice(fields.crew, { solo: true, team: true }, 'prototype team');

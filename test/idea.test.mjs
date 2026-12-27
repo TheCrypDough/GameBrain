@@ -120,6 +120,7 @@ async function studio(t, { offline, model, retryPlan = false, html = game, story
   };
   cookie = (await send('/studio/sign-in', { key: accessKey })).headers.get('set-cookie').split(';')[0];
   const form = await page('/studio/idea?starter=tide');
+  assert.match(form,/formaction="\/studio\/idea\?example=tide">Save and play Moon Ferry/);
   const fields = { requestId: form.match(/name="requestId" value="([^"]+)"/u)[1], title: 'Moon ferry',
     brief: form.match(/name="brief"[^>]*>([^<]+)</u)[1], description: 'Light the harbor.', creator: 'Night crew',
     scopeId: '', style: model ? 'story' : 'custom', model: 'studio', crew: 'solo', action: 'mission' };
