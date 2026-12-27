@@ -22,7 +22,7 @@ A six-specialist OpenBot run with local Qwen2.5 7B proposed the title, intent, s
 
 ## Rebuild the scene
 
-From the checkout, use Blender 5.3.1 or a compatible version. Choose a **new** output directory each time.
+Run the command below in a fresh Blender process from the checkout. Keep the startup flags and the two scripts in this order. Choose a **new** output directory each time. Tested with Blender 5.3.1 and 4.4.3. The saved files use the version you build them with.
 
 ```sh
 blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python src/blender/private-scene.py --python src/moon/scene.py -- --out new-window --frames 29 72 144

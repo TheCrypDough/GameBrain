@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {execFile} from 'node:child_process';
-import {copyFile,mkdtemp,readFile,rm} from 'node:fs/promises';
+import {copyFile,mkdtemp,readdir,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {promisify} from 'node:util';
@@ -14,6 +14,20 @@ const cases=[
   ['stitch','Stitch the moon back',[0,35,60],[100,65,0]],
   ['sky','Give it the sky',[23,24,143],[44,0,74]]
 ];
+
+test('an earlier edit in the background process prevents the harbor builder from clearing the scene',
+  {skip:!blender,timeout:45000},async t=>{
+    const build=await mkdtemp(join(tmpdir(),'gb-harbor-dirty-'));
+    t.after(()=>rm(build,{recursive:true,force:true,maxRetries:3}));
+    const prepare=fileURLToPath(new URL('../src/blender/private-scene.py',import.meta.url));
+    await assert.rejects(promisify(execFile)(blender,
+      ['--background','--factory-startup','--disable-autoexec','--python-exit-code','1',
+        '--python',prepare,'--python-expr','import bpy; bpy.ops.mesh.primitive_cube_add()',
+        '--python',script,'--','--ending','sky','--out',join(build,'set')],
+      {cwd:build,windowsHide:true,timeout:40000}),
+    error=>error.code===2&&error.stderr.includes('fresh Blender background'));
+    assert.deepEqual(await readdir(build),[]);
+  });
 
 for(const [ending,title,starts,levels] of cases){
   test('reopen the editable harbor away from the original pictures and sounds · '+title,

@@ -535,8 +535,7 @@ def main():
     frames.add_argument("--frames", type=int, choices=range(165), nargs="+", metavar="0-164")
     frames.add_argument("--render", action="store_true", help="Render all 165 pictures")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
-    if not bpy.app.background or bpy.data.filepath or bpy.data.is_dirty:
-        parser.error("Run in a fresh background session using --factory-startup.")
+    scene.require_fresh_studio(parser, __file__)
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
     bpy.ops.wm.read_factory_settings(use_empty=True)

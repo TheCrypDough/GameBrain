@@ -403,8 +403,7 @@ def main():
     picks.add_argument("--frames", nargs="+", type=int, choices=range(LAST+1), metavar="0-143")
     picks.add_argument("--render", action="store_true")
     args=parser.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else [])
-    if not bpy.app.background or bpy.data.filepath or bpy.data.is_dirty:
-        parser.error("Use Blender background mode with --factory-startup.")
+    scene.require_fresh_studio(parser, __file__)
     if not any(h.__name__=="private_scene" for h in bpy.app.handlers.save_pre):
         parser.error("Run with src/blender/private-scene.py first to clear folder history.")
     out=args.out.resolve()
