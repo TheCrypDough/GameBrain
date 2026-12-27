@@ -5219,6 +5219,23 @@ export function stageTeamForm(saved, complete) {
     <p class="muted">They read the saved shot descriptions and notes. They can’t see or hear the clips.</p></form>`;
 }
 
+function extendRehearsal(base,board,starter){
+  if (!starter && (!board.rehearsal || board.shots.length !== 2 ||
+      board.shots.some(shot => !shot.standIn || shot.video || shot.still))) return '';
+  // A saved rehearsal doesn't have editable text fields. Only pass the
+  // directions and names to the new desk, never a board or an asset record.
+  const {title,format,intent,shots}=board;
+  const saved=starter ? null : {title,format,intent,
+    shots:shots.map(({title,picture,notes})=>({title,picture,notes}))};
+  return `<form class="stage-extend" method="post" action="${base}/story-lab/short/pair"
+      data-extend-cut="${e(JSON.stringify(saved))}" target="_blank" rel="noopener" hidden>
+    <button class="quiet" aria-describedby="third-shot">Add a third shot ↗</button>
+    <p id="third-shot">Open a separate film draft with your current words, frame shape and timing.
+      The stand-ins, camera moves and sound presets stay here.</p>
+    <p role="status"></p>
+  </form>`;
+}
+
 export function rehearsalPage(project, board, { crew = '', team, renders, latest, scope, configured, setup, textConfigured, cut, footage = [], starter }) {
   const base = projectPath(project.id);
   const saved = storyboardPath(project.id, board.id, board.version);
@@ -5330,7 +5347,9 @@ export function rehearsalPage(project, board, { crew = '', team, renders, latest
         <input type="hidden" name="requestId" value="${randomUUID()}"><input type="hidden" name="scopeId" value="${e(scope?.id ?? '')}">
         <button class="quiet" type="button" data-reset hidden>Restore ${complete || hasTiming ? 'saved' : team ? 'team' : 'original'} settings</button>
         ${settings}${starter ? `<input type="hidden" name="briefId" value="${starter.idea.brief_id}">
-          ${storyboardSequenceFields(board)}<button class="action">Save private storyboard</button>` : ''}</form></section></div>
+          ${storyboardSequenceFields(board)}<button class="action">Save private storyboard</button>` : ''}</form>
+      ${extendRehearsal(base,board,starter)}
+      </section></div>
     <script type="module" src="/stage-player.js"></script>
     ${crew ? '<script type="module" src="/rehearsal-crew.js"></script>' : ''}`, 'studio');
 }

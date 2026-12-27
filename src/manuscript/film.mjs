@@ -3,10 +3,32 @@ export const filmShots=[
   {name:'Turn',frames:72,hint:'Which detail changes what we think we saw?'},
   {name:'Hold',frames:36,hint:'What stays on screen after the change?'}
 ];
-export const filmFields=['title','intent','format',...filmShots.flatMap((_,i)=>
+const fieldNames=shots=>['title','intent','format',...shots.flatMap((_,i)=>
   ['name','picture','notes','frames'].map(k=>k+(i+1)))];
+export const filmFields=fieldNames(filmShots);
+const pair=filmShots.slice(0,2);
+export const pairFields=fieldNames(pair);
+
+// The first two directions are editable. Shot three stays empty until
+// the creator supplies it. Saving always validates a complete script.
+export function rehearsalOpening(fields){
+  const {board,frames}=readScript(fields,pair);
+  const seed={title:board.title,format:board.format,intent:board.intent};
+  board.shots.forEach(({title,picture,notes},i)=>{
+    const n=i+1;
+    seed['name'+n]=title;
+    seed['picture'+n]=picture;
+    seed['notes'+n]=notes;
+    seed['frames'+n]=frames[i];
+  });
+  return seed;
+}
 
 export function filmScript(fields){
+  return readScript(fields,filmShots);
+}
+
+function readScript(fields,parts){
   function text(key,label,max,optional=false){
     const raw=fields[key];
     if(typeof raw!=='string'||!raw.isWellFormed()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(raw))
@@ -19,7 +41,7 @@ export function filmScript(fields){
   if(!['landscape','portrait'].includes(format))throw new Error('Choose a film format.');
   const title=text('title','film title',100),intent=text('intent','direction',1400);
   const frames=[];
-  const shots=filmShots.map((_,i)=>{
+  const shots=parts.map((_,i)=>{
     const n=i+1,raw=fields['frames'+n];
     if(typeof raw!=='string'||!/^[1-9]\d{0,3}$/u.test(raw)||Number(raw)>1440)
       throw new Error('Shot '+n+' needs 1–1,440 whole frames.');

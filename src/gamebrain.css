@@ -306,6 +306,8 @@ main { padding-bottom: 72px; }
 .stage-note { font-size: .96rem; }
 .stage-note details { margin-top: 6px; color: var(--muted); }
 .stage-monitor [data-status], .stage-save .muted, .stage-inspector form p.muted { font-size: .86rem; }
+.stage-inspector .stage-extend { padding-top:1rem; border-top:1px solid var(--rule); }
+.stage-extend p { margin-top:.5rem; color:var(--muted); font-size:.94rem; }
 .stage-layout form, .stage-monitor h2 { margin-top: 16px; }
 .stage-inspector fieldset { min-width: 0; padding: 14px; margin: 0 0 18px; border: 1px solid var(--rule); }
 .stage-inspector legend { padding: 0 6px; font-weight: 650; overflow-wrap: anywhere; }

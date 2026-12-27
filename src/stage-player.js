@@ -15,6 +15,7 @@ const status = monitor.querySelector('[data-status]');
 const rows = [...document.querySelectorAll('#stage-settings fieldset')];
 const settings = document.querySelector('#stage-settings');
 const draft = settings.hasAttribute('data-draft');
+const extend = document.querySelector('form[data-extend-cut]');
 const reset = settings.querySelector('[data-reset]');
 const change = monitor.querySelector('[data-change]');
 const save = monitor.querySelector('[data-save]');
@@ -66,6 +67,7 @@ function describeEdit() {
       changes.push('Shot ' + (i + 1) + ' · ' + before + ' → ' + after);
     }
   }
+  if (extend) extend.hidden = footageChanged;
   if (save) {
     save.hidden = !footageChanged;
     next.hidden = footageChanged;
@@ -379,6 +381,36 @@ if (playTeam) {
     load('edit');
   };
 }
+if (extend) {
+  const saved = JSON.parse(extend.dataset.extendCut);
+  const field = name => settings.elements.namedItem(name);
+  const note = extend.querySelector('[role=status]');
+  extend.onsubmit = event => {
+    note.textContent = '';
+    const required = [field('title'),field('intent'),field('title0'),field('picture0'),field('title1'),field('picture1')];
+    const empty = draft && required.find(el => !el.value.trim());
+    if (extend.hidden || empty || !settings.reportValidity()) {
+      event.preventDefault();
+      note.textContent = 'Check both shots and the direction before continuing.';
+      if (empty) empty.focus();
+      return;
+    }
+    if (running) pause.click();
+  };
+  // Use a separate POST. The player might be showing the original timing
+  // but the creator is continuing from the fields in the editor.
+  extend.onformdata = ({formData}) => {
+    for (const key of ['title','format','intent']) formData.set(key, draft ? field(key).value : saved[key]);
+    for (const i of [0,1]) {
+      const value = key => draft ? field(key + i).value : saved.shots[i][key];
+      formData.set('name' + (i + 1), value('title'));
+      formData.set('picture' + (i + 1), value('picture'));
+      formData.set('notes' + (i + 1), value('notes'));
+      formData.set('frames' + (i + 1), String(Number(field('seconds' + i).value) * 24));
+    }
+  };
+}
+
 if (draft) settings.elements.format.onchange = () => load('edit');
 reset.onclick = () => {
   // Reset timing without losing private writing or changing the save request.
