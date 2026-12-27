@@ -17,6 +17,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     active.focus({preventScroll:true});
     active.scrollIntoView({block:'center'});
   };
+  if(brief)el('literal').onchange=()=>compare(review.proposal,review);
   const keepA=panel.querySelector('[data-keep-a]'),keepB=panel.querySelector('[data-keep-b]');
   const finalImage=panel.querySelector('[data-final-image]');
   const film=!!finalImage;
@@ -42,6 +43,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     el('preview').disabled=use.disabled;
     if(brief){
       el('compose').inert=pending;
+      el('literal').disabled=pending;
       el('skip').disabled=use.disabled;
       for(const choice of versions)choice.disabled=pending;
     }
@@ -114,9 +116,9 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
         suggested[path+'Reply']=suggested[path];
         suggested[path+'Later']=suggested[path+'Value'];
       }
-    }else if(!brief&&!film&&review.kept&&el('literal').checked){
-      suggested.leftLater=review.kept.leftValue;
-      suggested.rightLater=review.kept.rightValue;
+    }else if(!film&&(brief||review.kept)&&el('literal').checked){
+      suggested.leftLater=suggested.leftValue;
+      suggested.rightLater=suggested.rightValue;
     }
     return suggested;
   }
@@ -229,11 +231,13 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     if(brief){
       el('opening').textContent=f.opening;
       el('writing').hidden=outcomesFirst;
+      el('ending').hidden=outcomesFirst;
       el('heading').textContent=literal?'Outcome check':'Full scene';
       use.textContent=literal?'Fill from outcomes':'Fill from full scene';
       for(const choice of versions)choice.setAttribute('aria-pressed',String((choice.dataset.version==='outcomes')===outcomesFirst));
       el('mode-note').textContent=literal?'See '+(data.kept?'your two outcomes':'the Screenwriter’s proposed outcomes')+
         ' in A, B order before choosing. Each action leads to its exact outcome.':
+        el('literal').checked?'Keep the dialogue and actions. Finish on the two exact outcomes.':
         'Try the crew’s clue, dialogue and later scenes. Does each ending honor its outcome?';
     }
     else{
@@ -262,7 +266,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
       const part=document.createElement('div');
       part.append(element('strong','AB'[i]+' · '+f[key]));
       const cues=[[data.kept?'Your outcome':'Proposed outcome','Value']];
-      if(!literal)cues.push(['Now','Reply'],['Later','Later']);
+      if(!literal)cues.push(['Now','Reply'],[brief&&el('literal').checked?'Writer’s alternative':'Later','Later']);
       for(const [name,suffix] of cues){
         part.append(element('small',name),element('p',f[key+suffix]));
       }
@@ -274,7 +278,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen){
     if(review?.id!==data.id){
       el('turns').replaceChildren();
       if(brief)outcomesFirst=true;
-      else el('literal').checked=film||!!data.kept;
+      el('literal').checked=film||!!data.kept;
     }
     review=data;
     active=data.id;

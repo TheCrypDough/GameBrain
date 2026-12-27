@@ -18,6 +18,7 @@ import {trace,readScene} from '../src/story-lab/rehearsal.mjs';
 import {matchCue} from '../src/manuscript/preview.mjs';
 import {storyChecks,publicScene} from '../src/story-lab/scene.mjs';
 import {filmContribution} from '../src/manuscript/film-crew.mjs';
+import {proposeScene} from '../src/manuscript/scene-crew.mjs';
 
 const secret='NEVER SENT';
 const passage='Mara sees two boats. Winding the tide clock will bring her father home on the missing ferry. A school boat will vanish in its place. Walking away leaves the ferry lost, but saves the children.';
@@ -466,6 +467,26 @@ test('only the selected occurrence reaches all six crew members and the author k
   assert.ok((await (await send(base+'/missions/'+draft.id)).text()).includes(home+'?crew='+draft.id));
 });
 
+test('a path field name cannot reach a rehearsal caption or trigger another subscription request',async()=>{
+  const model={calls:0,bad:'Look again at Paths.left.outcome.',async installedDigest(){return 'verified'},async complete(){
+    this.calls++;
+    return {complete:true,message:{role:'assistant',content:JSON.stringify({
+      opening:'Two boats at dusk.',clue:this.calls===1?this.bad:'One boat for another.'
+    })}};
+  }};
+  const request={role:{id:'film-director',name:'Film Director'},craftAdvice:m=>m,model,digest:'verified',
+    direction,passage,kept:outcomes,rehearsal:true,notes:[{title:'A trade',actor:'Mara',want:'Bring her father home.'}]};
+  for(const bad of [model.bad,'{"Two boats on the tide."}',"Her father','outcomes':{'leftValue':'boat gone."]){
+    model.bad=bad;
+    model.calls=0;
+    await assert.rejects(proposeScene({...request,connected:true}),/complete proposal/u);
+    assert.equal(model.calls,1);
+  }
+  model.calls=0;
+  assert.equal((await proposeScene(request)).data.scenePart.clue,'One boat for another.');
+  assert.equal(model.calls,2);
+});
+
 function rehearsalDesk({store,missions}){
   const p=store.exploreIdea({requestId:uuid(),brief:passage+'\n\n'+secret+' · only the author can read this.'});
   const base='/studio/projects/'+p,desk=base+'/story-lab/moment',endpoint=desk+'/crew';
@@ -517,7 +538,8 @@ test('a first idea can invite six specialists on a reviewed excerpt without appr
   assert.ok(!JSON.stringify(requests).includes(p));
   assert.deepEqual([...new Set(requests.map(r=>r.packet.handoffs.length))],[0,1,2,3,4,5]);
   for(const {packet} of requests){
-    assert.deepEqual(Object.keys(packet).sort(),['direction','handoffs','passage']);
+    assert.deepEqual(Object.keys(packet).sort(),['direction','handoffs','passage',...(packet.handoffs.length?['paths']:[])]);
+    verifyPaths(packet,completed.proposal.fields);
     assert.equal(packet.passage,passage);
     assert.equal(packet.direction,direction);
   }
@@ -531,6 +553,16 @@ test('a first idea can invite six specialists on a reviewed excerpt without appr
   assert.equal(book.list(p).length,0);
   assert.equal(store.catalog().length,0);
 });
+
+function verifyPaths(packet,fields){
+  assert.ok(!('rehearsal' in packet));
+  if(!packet.handoffs.length)return assert.equal(packet.paths,undefined);
+  const ready=packet.handoffs.some(h=>h.from==='gameplay-designer');
+  assert.deepEqual(packet.paths,{
+    left:{...(ready&&{action:fields.left}),outcome:fields.leftValue},
+    right:{...(ready&&{action:fields.right}),outcome:fields.rightValue}
+  });
+}
 
 test('the desk crew keeps unsent notes out of other briefs and warns before losing them',
   {skip:!chrome,timeout:45000},async t=>{
@@ -587,8 +619,8 @@ test('the desk crew keeps unsent notes out of other briefs and warns before losi
 });
 
 test('the desk crew can rehearse either version before filling, keep author edits and return to the exact brief',
-  {skip:!chrome,timeout:60000},async t=>{
-  const context=await setup(t);
+  {skip:!chrome,timeout:model?300000:60000},async t=>{
+  const context=await setup(t,{live:!!model});
   const {store,origin,key,missions,requests,step,book}=context;
   const {p,desk}=rehearsalDesk(context);
   const {chromium}=await import('playwright-core');
@@ -628,9 +660,15 @@ test('the desk crew can rehearse either version before filling, keep author edit
   assert.equal(await q('[data-crew-turns] details').count(),6);
   assert.equal(await q('[data-version=outcomes]').getAttribute('aria-pressed'),'true');
   assert.ok(await q('[data-crew-writing]').isHidden());
-  assert.equal(requests.length,6);
+  assert.equal(await q('[data-crew-literal]').isVisible(),false);
+  const count=requests.length;
+  if(model)assert.ok(count>=6&&count<=12);
+  else assert.equal(count,6);
+  const {fields:values}=(await context.json(desk+'/crew?mission='+mission.id)).proposal;
+  if(model)t.diagnostic(JSON.stringify(values));
   for(const request of requests){
     assert.deepEqual(request.packet.authorOutcomes,outcomes);
+    verifyPaths(request.packet,values);
     assert.ok(!JSON.stringify(request).includes(secret));
     assert.ok(!JSON.stringify(request).includes('wrote at home'));
   }
@@ -650,6 +688,20 @@ test('the desk crew can rehearse either version before filling, keep author edit
   await q('[data-version=scene]').tap();
   assert.ok(await q('[data-crew-writing]').isVisible());
   assert.equal(await q('[data-crew-line]').textContent(),values.line);
+  const exact=q('[data-crew-literal]');
+  assert.ok(await exact.isChecked());
+  await q('[data-crew-skip]').tap();
+  await stage.locator('[data-choice=right]').tap();
+  await stage.locator('[data-next-beat]').tap();
+  assert.equal(await stage.locator('[data-line]').textContent(),outcomes.rightValue);
+  await q('[data-close]').tap();
+  await q('[data-crew-use]').tap();
+  await q('[data-crew-undo]').waitFor();
+  assert.equal(await field('leftLater').inputValue(),outcomes.leftValue);
+  assert.equal(await field('rightLater').inputValue(),outcomes.rightValue);
+  assert.equal(await field('line').inputValue(),values.line);
+  await q('[data-crew-undo]').tap();
+  await exact.uncheck();
   await q('[data-crew-preview]').tap();
   await stage.locator('[data-next-beat]').waitFor();
   assert.match(await q('[data-screen] h2').first().innerText(),/Crew proposal/);
@@ -691,7 +743,7 @@ test('the desk crew can rehearse either version before filling, keep author edit
   await q('[data-crew-preview]').waitFor();
   assert.equal(await q('[data-crew-quote]').textContent(),passage);
   assert.equal(await field('opening').inputValue(),'');
-  assert.equal(requests.length,6);
+  assert.equal(requests.length,count);
   assert.deepEqual(err,[]);
 });
 
