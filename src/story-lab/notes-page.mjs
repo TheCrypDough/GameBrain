@@ -1,4 +1,5 @@
 import {confirmedService} from '../subscriptions/page.mjs';
+import {cutReviewPath} from './cut-review.mjs';
 
 const moments={
   opening:'Opening',clue:'Clue',line:'Spoken line',reminder:'After Skip',
@@ -16,13 +17,13 @@ export function comparison(take){
   </div>`;
 }
 
-export function sceneNotes({base,project,take,discussion:post,edit},e){
+export function sceneNotes({base,project,take,discussion:post,edit,cut},e){
   if(!post)return '';
   const url=base+'/'+take.id;
-  const link=(token,revise=false)=>url+(revise?'/edit':'')+'?discussion='+encodeURIComponent(token)+'#scene-notes';
+  const link=(token,revise=false)=>cut?e('/studio/projects/'+project.id+cutReviewPath(take.id,cut,token)):url+(revise?'/edit':'')+'?discussion='+encodeURIComponent(token)+'#scene-notes';
   const back=post.older?`<a data-older-note href="${link(post.older)}">← Earlier</a>`:'';
   const next=post.newer?`<a data-newer-note href="${link(post.newer)}">Newer →</a>`:'';
-  const canEdit=take.id===take.latest&&!take.passage?.changed;
+  const canEdit=!cut&&take.id===take.latest&&!take.passage?.changed;
   const notes=post.mission?post.replies:[{author:'My direction',body:post.body}];
   const body=notes.map(({author,body,reply_service},i)=>`
     <details data-scene-note${i===0?' open':''}>
@@ -32,8 +33,8 @@ export function sceneNotes({base,project,take,discussion:post,edit},e){
         <textarea rows="4" readonly data-note-text>${e(body)}</textarea></label>
         <button type="button" class="quiet" data-borrow hidden>Try selected words</button>`:`<p>${e(body)}</p>`}
     </details>`).join('');
-  return `<section id="scene-notes" data-scene-notes>
-    <h3>Scene notes · Take ${take.version}</h3>
+  return `<section id="${cut?'cut-notes':'scene-notes'}" data-scene-notes>
+    <h3>${cut?'Cut notes · F'+cut.frame:'Scene notes'} · Take ${take.version}</h3>
     ${post.mission?`<details><summary>My question</summary><p>${e(post.body)}</p></details>`:''}
     ${body||'<p>No replies yet. Open the mission to check progress.</p>'}
     <div class="sl-actions">

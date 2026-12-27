@@ -33,6 +33,7 @@ import { auditionContent } from './auditions/page.mjs';
 import { playtestTrailer } from './playtest-trailers/page.mjs';
 import { motionPage } from './motion/page.mjs';
 import { storyLabContent } from './story-lab/page.mjs';
+import { cutReviewPath,parseCutSubject } from './story-lab/cut-review.mjs';
 import { directorContent,directorPanel } from './director/page.mjs';
 import { manuscriptContent } from './manuscript/page.mjs';
 import { chapterFilmPanel } from './manuscript/film-page.mjs';
@@ -1713,6 +1714,11 @@ export function comparisonIndex(project, revisions, history, experiment) {
 }
 
 export function questionContext(base, post) {
+  if(post.studio_work?.startsWith('cut.')){
+    const key=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
+    const {take,cut}=parseCutSubject(post.studio_work);
+    return `<a class="lc-reference" href="${e(base+cutReviewPath(take,cut,key))}">Cut notes · F${cut.frame} · Take ${post.work_version}</a>`+discussionContext(base,post);
+  }
   if(post.studio_work?.startsWith('beat.')){
     const key=post.kind==='brief'?'brief.'+post.id:'mission.'+post.mission_id;
     return `<a class="lc-reference" href="${base}/story-lab/${e(post.studio_work.slice(5))}?discussion=${e(key)}#scene-notes">Scene notes · Take ${post.work_version}</a>`+discussionContext(base,post);
