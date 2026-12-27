@@ -418,8 +418,12 @@ export function ideaRoom(project, idea, options) {
       ${current ? `<a href="${base}?team=${idea.direction || 'leads'}#project-team">Project conversation</a>` : ''}
       <a href="${base}/team">Team</a><a href="${base}/providers">Providers &amp; models</a>
     </nav></section>`;
-  const practice = `<p class="idea-demo"><a href="${base}/story-lab/moment${idea.secondary?'?view='+idea.direction:''}" target="_blank" rel="noopener">Rehearse your idea ↗</a>
-    · Write six lines and try two endings. <a href="${base}/story-lab/tide" target="_blank" rel="noopener">Walk into a scene ↗</a></p>`;
+  const desk=base+'/story-lab/moment'+(idea.secondary?'?view='+idea.direction:'');
+  const practice = `<nav class="idea-demo" aria-label="Private rehearsals">
+    <a class="idea-opening" href="${desk}#opening" target="_blank" rel="noopener">Try your opening ↗</a>
+    <a href="${desk}" target="_blank" rel="noopener">Rehearse your idea ↗</a>
+    <a href="${base}/story-lab/tide" target="_blank" rel="noopener">Walk into a scene ↗</a>
+    </nav>`;
   // Make the way back to an existing production the first action on a phone.
   const resume = chosen || options.saved;
   const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project,together)}${resume?practice:''}</section>`;

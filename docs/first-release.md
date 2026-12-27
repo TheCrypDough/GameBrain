@@ -302,6 +302,10 @@ In **Studio**, describe what you want someone to experience. Type or [dictate](#
 
 Try **“The last train arrives empty. My voice is calling from inside.”** Decide which moment to test first.
 
+**Try your opening** opens a private two-line exercise. Start with excerpts of your pitch or type your own. **Read** shows the lines together. **Watch** cuts between them at 24 frames per second. **Play** holds the first line until you press **Reveal**. Compare your timing with the film. You can use that delay for a replay or choose any cut from half a second to 15 seconds. The control shows the nearest available timing if you wait longer or act sooner.
+
+Choose **Beacon** to cut from night to sunrise or **Ink** to focus on the words. Close the exercise to go back to the scene desk. Reopen it in the same tab to resume editing. **Use both lines** copies only the words to Opening and Clue. The scene sets its own timing. Save a draft file there to keep your words. Rehearsing sends no question and makes no change to the project.
+
 | Direction | Try this | Where to start |
 | --- | --- | --- |
 | Game | Step aboard. Can the player tell which carriage the voice came from? | Make a choice game or Try a first build |

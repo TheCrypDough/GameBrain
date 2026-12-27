@@ -1,5 +1,6 @@
 import {sceneFields} from './scene.mjs';
 import {firstLines} from './sketch.mjs';
+import {openingStudy} from './first-page.mjs';
 
 const prompts={opening:'What do we see first?',clue:'What makes us hesitate?',left:'Action A',right:'Action B',
   leftLater:'After A',rightLater:'After B'};
@@ -62,6 +63,7 @@ export function momentContent(view,e,stage,crew=''){
         <p>Show what changed. Give the character a new decision. Save this scene for its own review.</p>`:
         '<p>Choose the film ending. Let the player change it.</p>'}</div>
       <div class="fm-file-row"><label class="fm-picker">Open draft<input type="file" accept=".json,application/json" data-import disabled></label>
+      ${!offline&&!prior?'<button type="button" data-look-open disabled>Try your opening</button>':''}
       <button type="button" data-example-lines>Try an example</button></div></header>
     <p role="status" data-file-note></p>
     <div class="fm-work">
@@ -112,6 +114,7 @@ export function momentContent(view,e,stage,crew=''){
         <p>Try as often as you like. Saving adds a private take to Story lab. No model, mission or approval is needed to rehearse.</p></div>`}
     </form></div>
     ${fileBar(offline,base)}
+    ${!offline&&!prior?openingStudy():''}
     <dialog data-screen aria-labelledby="fm-preview-title">
       <div class="fm-top"><h2 id="fm-preview-title"></h2><button type="button" data-keep-lines hidden>Use these lines</button><button type="button" data-close>Back to writing</button></div>
       <div data-viewer="cards" hidden>${stage(false)}</div><div data-viewer="tide" hidden>${stage(true)}</div>

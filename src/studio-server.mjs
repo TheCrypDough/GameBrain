@@ -317,6 +317,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./story-lab/lab.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/paths.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./story-lab/moment.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./story-lab/first-look.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./director/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./harbor/player.css', import.meta.url), 'utf8') + '\n' +
@@ -357,6 +358,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/paths-client.mjs','story-lab/path-player.mjs','story-lab/transition-client.mjs',
   'story-lab/reader-rehearsal.mjs','story-lab/reading-edit.mjs',
   'story-lab/sketch.mjs','story-lab/moment-client.mjs','story-lab/moment-desk.mjs',
+  'story-lab/first-look.mjs','story-lab/first-client.mjs','story-lab/first-player.mjs','story-lab/first-picture.mjs',
   'story-lab/draft-file.mjs','story-lab/compare.mjs','story-lab/movie-client.mjs','story-lab/cut-client.mjs','story-lab/cut-choice.mjs','story-lab/cut-check.mjs',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
   'manuscript/client.mjs','manuscript/file-client.mjs','manuscript/reading-client.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',

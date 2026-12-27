@@ -16,7 +16,7 @@ const hints={
   rightValue:['B changes the world','What can happen now that cannot happen after A?']
 };
 
-export function mountDesk(loadWalk,connectCrew){
+export function mountDesk(loadWalk,connectCrew,connectOpening){
   const root=document.querySelector('[data-desk]'),find=key=>root.querySelector('[data-'+key+']');
   if(!root)return;
   const form=find('lines'),fields=form.elements,dialog=find('screen'),feedback=find('feedback');
@@ -77,7 +77,7 @@ export function mountDesk(loadWalk,connectCrew){
   });
   form.addEventListener('invalid',event=>{const parent=event.target.closest('details');if(parent)parent.open=true},true);
   window.addEventListener('beforeunload',event=>{
-    if(dirty||(!saved&&prepare?.leaving())){event.preventDefault();event.returnValue=true}
+    if(dirty||(!saved&&(prepare?.leaving()||look?.leaving()))){event.preventDefault();event.returnValue=true}
   });
   function populate(data){
     for(const k of momentFields)fields[k].value=data[k];
@@ -156,7 +156,7 @@ export function mountDesk(loadWalk,connectCrew){
     root.setAttribute('aria-busy',String(on));
     const crew=find('crew');
     if(crew)crew.inert=on;
-    for(const field of root.querySelectorAll('form input,form textarea,form button,form select,[data-use],[data-prepare],[data-example-lines],[data-import],[data-export]'))
+    for(const field of root.querySelectorAll('form input,form textarea,form button,form select,[data-use],[data-prepare],[data-example-lines],[data-look-open],[data-import],[data-export]'))
       if(!crew?.contains(field))field.disabled=on;
     if(!on)form.dispatchEvent(new Event('deskready'));
   }
@@ -204,16 +204,17 @@ export function mountDesk(loadWalk,connectCrew){
   }
   const prepare=connectCrew?.(form,null,()=>changed('opening'),waiting=>{
     form.inert=waiting;
-    for(const key of ['example-lines','import','use','prepare']){
+    for(const key of ['look-open','example-lines','import','use','prepare']){
       const button=find(key);
       if(button)button.disabled=waiting||busy;
     }
   },(_,{fill,afterSkip,local})=>preview(afterSkip?'skip':'film',false,fill,local));
+  const look=connectOpening?.(root,()=>!busy&&!form.inert);
   form.onsubmit=async event=>{
     event.preventDefault();
     if(root.hasAttribute('data-portable'))return;
     if(busy||!compose())return;
-    const warning=prepare?.leaving();
+    const warning=[prepare?.leaving(),look?.leaving()].filter(Boolean).join(' ');
     if(warning&&!confirm('Save the scene and leave this desk? '+warning))return;
     const body=new URLSearchParams(new FormData(form));
     lock(true);

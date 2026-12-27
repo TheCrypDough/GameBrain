@@ -1,4 +1,5 @@
 import {mountDesk} from './moment-desk.mjs';
+import {openingDesk} from './first-client.mjs';
 import {scenePanel} from '../manuscript/crew-client.mjs';
 import {momentDraft,momentScene} from './sketch.mjs';
 import {downloadDraft} from './draft-file.mjs';
@@ -99,4 +100,4 @@ function editReading(form,el,outcomes,sync){
 }
 
 mountDesk(()=>import('../rooms/story-stage.mjs').then(module=>module.stageWalk),
-  (...args)=>scenePanel(...args,editReading));
+  (...args)=>scenePanel(...args,editReading),openingDesk);
