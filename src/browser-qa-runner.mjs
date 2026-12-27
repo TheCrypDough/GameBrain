@@ -386,7 +386,7 @@ async function beforeMove(frame, page, { action, expected }) {
 // A freshly shown sandbox can be visible before Chromium routes touch
 // input into it. Wait once in the outer page before the first tap. A
 // repeated tap could spend an item or commit a second story decision.
-async function readyForTouch(page) {
+export async function readyForTouch(page) {
   const state = await page.evaluateHandle(() => ({}));
   try {
     const ready = await page.waitForFunction(sample => {
