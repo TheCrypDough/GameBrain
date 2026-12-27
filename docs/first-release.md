@@ -4726,6 +4726,23 @@ Check the suggested formats and change them in **Production plan** if needed. A 
 
 Try “A book, a film for cinemas and a game in Godot for PC.” In **Production plan**, check the three suggested pieces, their first crews and their separate tests. You can also open **Manuscript** directly from an idea, a project or Story lab. Keep the chapters and their adaptations in one project. A linked project starts blank.
 
+### Find a chapter’s film and game
+
+Open **Manuscript → Chapter map** in a private project. Chapters appear in
+creation order. Expand a chapter to follow its film boards and the latest
+take of each playable scene. Each selection groups work by the exact approval
+and location in the chapter, even if a sentence appears twice. Select **Read,
+watch and play** to compare the words, the original board timing and the
+matching scene. Open a board by name to see its latest edit. A scene that
+moved to different words no longer accompanies its old film on the map.
+Earlier takes are still available in Story lab.
+
+**Newer draft** means the last approval still stands. **Source changed**
+means a film or scene uses an earlier or withdrawn approval. **Ready to
+adapt** finds approved chapters with no work yet from the current approval.
+These filters can overlap. The map never moves a scene, sends text to a
+model or changes a release. Standalone work stays in Storyboards and Story lab.
+
 ### Turn the words into a scene
 
 1. Write a chapter or paste up to 60,000 characters. **Save private draft** adds a version. Revising it keeps earlier words available under **Versions**.

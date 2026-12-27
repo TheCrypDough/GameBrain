@@ -43,6 +43,98 @@ async function setup(t){
   return {...ctx,store,origin,key,send};
 }
 
+test('the chapter map keeps each approval, occurrence and current adaptation separate',async t=>{
+  const {p,q,v,decision,pin,other,game,board,book,store,send,home}=await setup(t);
+  const path='/studio/projects/'+p+'/manuscript/map';
+  const view=async(suffix='')=>{
+    const res=await send(path+suffix);
+    assert.equal(res.status,200);
+    return res.text();
+  };
+  assert.equal((await send(path,{})).status,405);
+  assert.notEqual((await send(path,undefined,false)).status,200);
+  for(const bad of ['?show=lost','?show=changed&show=changed','?take='+uuid(),'?page=0','?page=01','?page=2'])
+    assert.equal((await send(path+bad)).status,400);
+  assert.ok((await (await send(home)).text()).includes('href="'+path+'"'));
+  const fresh=await view('?show=ready');
+  assert.ok(fresh.includes('At the rail')&&fresh.includes('Adapt a passage'));
+  const clock=board(pin,'Clock <b> & glass'),ferry=board(other,'The second crossing');
+  const before=game(other,{title:'Try the crown'}),after=game(other,{title:'Turn it twice'},before.id);
+  const privateWords='Personal message hidden here';
+  const draft=book.save(p,{id:uuid(),parent:v.id,title:'The tide turns',body:privateWords});
+  const elsewhere=book.save(q,{id:uuid(),parent:null,title:'Other project',body:privateWords});
+  const excluded=[privateWords,'Secret introduction.','Private casting note',passage,'the “second boat”','Light falls across','this intention',
+    elsewhere.title,elsewhere.id,'Clock <b>',before.id];
+  const map=await view();
+  for(const word of excluded)assert.ok(!map.includes(word),word);
+  assert.match(map,/Clock &lt;b&gt; &amp; glass/);
+  const together=home+'/compare?board='+ferry+'&amp;take='+after.id;
+  assert.ok(map.includes(together)&&map.includes(home+'/compare?board='+clock+'&amp;watch=board"'));
+  assert.ok(!map.includes('board='+clock+'&amp;take='));
+  assert.equal((await send(together.replace('&amp;','&'))).status,200);
+  assert.ok(map.includes('Newer draft')&&map.includes('The tide turns'));
+  assert.ok((await view('?show=drafts')).includes(after.id));
+  assert.ok(!(await view('?show=changed')).includes(after.id));
+  assert.ok(!(await view('?show=ready')).includes(after.id));
+  assert.ok(!(await (await send(path.replace(p,q))).text()).includes(clock));
+  const newApproval=uuid();
+  book.decide(p,{id:newApproval,action:'approve',revision:draft.id,prior:decision});
+  const changed=await view('?show=changed');
+  assert.ok(changed.includes(together)&&changed.includes('Earlier source'));
+  assert.ok((await view('?show=ready')).includes('The tide turns'));
+  assert.equal(store.manuscript.open(p,draft.id).lastDecision,newApproval);
+  assert.equal(store.storyboards.list(p).length,2);
+  assert.equal(store.missions.list(p).length,0);
+});
+
+test('withdrawing and approving the same words again cannot attach an earlier film to the new take',async t=>{
+  const {p,v,decision,pin,game,board,book,send}=await setup(t);
+  const path='/studio/projects/'+p+'/manuscript/map';
+  const first=board(pin);
+  const withdrawn=uuid();
+  book.decide(p,{id:withdrawn,action:'withdraw',revision:v.id,prior:decision});
+  const old=await (await send(path+'?show=changed')).text();
+  assert.ok(old.includes(first)&&old.includes('Approval withdrawn'));
+  const next=uuid();
+  book.decide(p,{id:next,action:'approve',revision:v.id,prior:withdrawn});
+  const take=game({...pin,decision:next},{title:'Same words'});
+  const after=await (await send(path)).text();
+  assert.ok(after.includes('Earlier approval')&&after.includes('take='+take.id));
+  assert.ok(!after.includes('board='+first+'&amp;take='));
+  assert.ok(!(await (await send(path+'?show=ready')).text()).includes('Same words'));
+});
+
+test('the chapter map names the withdrawn source separately from an unapproved rewrite',async t=>{
+  const {p,v,pin,decision,book,board,send}=await setup(t);
+  board(pin);
+  const rewrite=book.save(p,{id:uuid(),parent:v.id,title:'The night crossing',body:'A new draft.'});
+  book.decide(p,{id:uuid(),action:'withdraw',revision:v.id,prior:decision});
+  const old=await (await send('/studio/projects/'+p+'/manuscript/map?show=changed')).text();
+  assert.ok(old.includes('Approval withdrawn for v1')&&old.includes('Draft v2'));
+  assert.ok(old.includes(rewrite.id)&&!old.includes('Adapt a passage'));
+  assert.ok(!old.includes('Approval withdrawn for v2'));
+});
+
+test('a chapter map screening never adds a historical take after its story moves to other words',async t=>{
+  const {pin,other,game,board,send,compare,p}=await setup(t);
+  const film=board(pin);
+  const retired=game(pin,{title:'Closed crossing'});
+  const current=game(other,{title:'The other landing'},retired.id);
+  const page=await (await send('/studio/projects/'+p+'/manuscript/map')).text();
+  const filmOnly=compare+'board='+film+'&watch=board';
+  assert.ok(page.includes(filmOnly.replace('&','&amp;'))&&page.includes('take='+current.id));
+  assert.ok(!page.includes(retired.id));
+  const reel=await (await send(filmOnly)).text();
+  assert.match(reel,/data-board-screen/);
+  assert.doesNotMatch(reel,/data-scene-screen|Closed crossing|The other landing/);
+  const earlier=await (await send(compare+'take='+retired.id)).text();
+  assert.match(earlier,/Closed crossing/);
+  assert.match(earlier,/Earlier take/);
+  for(const query of ['watch=board','watch=board&take='+current.id,'board='+film+'&watch=board&take='+retired.id,
+    'board='+film+'&watch=other','board='+film+'&watch=board&watch=board'])
+    assert.equal((await send(compare+query)).status,400);
+});
+
 test('screenings pair the exact occurrence in this approval and never imply there is a playable version',async t=>{
   const {pin,other,board,game,book,p,q,v,send,decision,store,compare,home}=await setup(t);
   const one=board(pin),two=board(other,'A separate board');
@@ -122,6 +214,89 @@ test('review preserves earlier decisions, blocks invalid scenes and keeps the or
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('the chapter map reaches the selected words, first film, current game and next page on a phone',
+  {skip:!chrome,timeout:60000},async t=>{
+  const {game,pin,board,home,p,origin,key,book,store,send}=await setup(t);
+  const take=game(pin,{title:'Turn back the tide'}),film=board(pin,'The second boat');
+  const base='/studio/projects/'+p+'/manuscript',path=base+'/map';
+  store.storyboards.update(p,film,'sequence',null,{expected:'1',title:'Pier at dawn',format:'landscape',intent:'Hear the clock.'});
+  const titles=['The coast road','Postage due','A room above the water','Two tickets','The short way home',
+    'Where we left off','The keeper','Crown and anchor','The third crossing','Time borrowed','First light',
+    'The last watch','X'.repeat(100)];
+  for(const [index,title] of titles.entries()){
+    const v=book.save(p,{id:uuid(),parent:null,title,body:passage});
+    if(index===1||index===3)continue;
+    const decision=uuid();
+    book.decide(p,{id:decision,prior:null,action:'approve',revision:v.id});
+    if(index===0){
+      const link={decision,start:0,end:passage.length};
+      game(link,{title:'Ring the bell'});
+      book.save(p,{id:uuid(),parent:v.id,title:'The coast road',body:'Earlier morning.'});
+    }
+    if(index===2){
+      game({decision,start:0,end:passage.length},{title:'A window seat'});
+      book.decide(p,{id:uuid(),prior:decision,action:'withdraw',revision:v.id});
+    }
+  }
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:740},hasTouch:true,isMobile:true});
+  const errors=[],writes=[],el=s=>ui.locator(s);
+  ui.on('pageerror',e=>errors.push(e.message));
+  ui.setDefaultTimeout(9000);
+  await ui.request.post(origin+'/studio/sign-in',{form:{key},headers:{origin},maxRedirects:0});
+  ui.on('request',r=>{if(r.method()!=='GET'||!r.url().startsWith(origin+'/'))writes.push(r.method())});
+  await ui.goto(origin+home);
+  await ui.getByRole('link',{name:'Chapter map'}).tap();
+  await el('[data-chapter-map]').waitFor();
+  assert.equal(await el('[data-chapter]').count(),12);
+  const first=el('[data-chapter]').first();
+  assert.ok((await first.innerText()).includes('Pier at dawn'));
+  const edit=await first.getByRole('link',{name:/Pier at dawn/}).getAttribute('href');
+  assert.equal(edit,'/studio/projects/'+p+'/content/storyboards/'+film+'/2');
+  assert.equal((await send(edit)).status,200);
+  assert.equal(await first.locator('[data-chapter-compare]').getAttribute('href'),home+'/compare?board='+film+'&take='+take.id);
+  const fits=async()=>assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  for(const width of [320,375,768,1024,1280]){
+    await ui.setViewportSize({width,height:780});
+    await fits();
+    const clear=await ui.evaluate(async()=>{
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      const bounds=selector=>document.querySelector(selector).getBoundingClientRect();
+      const a=bounds('.gb-coach'),b=bounds('.mp-list');
+      return a.right<=b.left||a.left>=b.right||a.top>=b.bottom||a.bottom<=b.top;
+    });
+    assert.equal(clear,true,'Studio guide covers the map at '+width);
+  }
+  await ui.setViewportSize({width:320,height:740});
+  await ui.getByRole('button',{name:'Open Studio guide'}).tap();
+  assert.match(await el('dialog.gb-tutor').innerText(),/Find the source/);
+  await ui.keyboard.press('Escape');
+  await first.locator('[data-chapter-compare]').tap();
+  await el('[data-book-screen]').waitFor();
+  assert.equal(await el('blockquote').textContent(),passage);
+  await ui.goto(origin+path);
+  await ui.getByRole('link',{name:'Next →'}).tap();
+  await el('.mp-pagination').filter({hasText:'Page 2 of 2'}).waitFor();
+  assert.equal(await el('[data-chapter]').count(),2);
+  assert.ok((await el('.mp-list').innerText()).includes(titles.at(-1)));
+  await fits();
+  await el('a[href$="?show=changed"]').tap();
+  await el('a[href$="?show=changed"][aria-current="page"]').waitFor();
+  assert.equal(await el('[data-chapter]').count(),1);
+  assert.match(await el('.mp-list').innerText(),/A window seat/);
+  await el('a[href$="?show=drafts"]').tap();
+  await el('a[href$="?show=drafts"][aria-current="page"]').waitFor();
+  assert.equal(await el('[data-chapter]').count(),1);
+  assert.match(await el('.mp-list').innerText(),/Ring the bell/);
+  await fits();
+  await el('a[href$="?show=ready"]').tap();
+  await el('a[href$="?show=ready"][aria-current="page"]').waitFor();
+  await el('.mp-list a').first().tap();
+  await el('[data-adapt]').waitFor();
+  assert.deepEqual(writes,[]);
+  assert.deepEqual(errors,[]);
+});
 test('read, watch and play keep the shot and the choice across phone switches without saving anything',
   {skip:!chrome,timeout:55000},async t=>{
   const {game,pin,board,home,p,origin,key,lab,store,compare}=await setup(t);
