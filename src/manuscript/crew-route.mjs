@@ -15,7 +15,7 @@ export function crewOffer(p,chapter,tools,film=false,after=null){
   const scope=missions.scope(p);
   const desk=chapter===null;
   const {members,receipt}=missions.sceneCrew.roster(p,film,desk);
-  const recent=desk?missions.sceneCrew.deskList(p,after):missions.sceneCrew.list(p,chapter.accepted.id,film);
+  const recent=desk?missions.sceneCrew.deskList(p,after,film):missions.sceneCrew.list(p,chapter.accepted.id,film);
   const blocked=!available(runner)?'Connect a text model in Providers & models to invite the crew.':
     (scope?!canConsultSpecialists(scope):!initialWorkspace)?'Allow planning for Local specialist conversations in Missions.':
     members.some(m=>runner.roleModelAvailable?.(m.model)===false)?'Review missing models in Providers & models.':'';

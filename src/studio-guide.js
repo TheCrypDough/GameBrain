@@ -145,6 +145,7 @@
   else if (find('[data-short-form]')) add('Direct a short film', [
     ['Find the turn', 'Let the first shot pose a question. Use the second to change what the first picture means.', '[name=picture1]'],
     ['Let it land', 'Write the image we should leave with. Try ending on a detail from the first shot.', '[name=picture3]'],
+    ['Ask the film crew', 'You can ask six people for a different cut. Type a brief or copy two pictures. Try their timing before you fill anything.', '[data-short-form] [data-crew] > summary'],
     ['Watch the cut', 'Play the three shots. If you spot the clue too early, add frames to shot 1. Each second takes 24 frames.', '[data-short-monitor] [data-film-play]'],
     ['Keep the timing', 'Save a private storyboard. Open Shot timing from version one to add footage and make an MP4.', '[data-short-form] [type=submit]']]);
   else if (find('[data-desk] [data-lines]')) add('Rehearse your idea', [

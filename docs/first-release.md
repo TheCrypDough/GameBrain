@@ -522,6 +522,10 @@ Choose **Story lab → Direct a short film** for a clean three-shot desk. Or wri
 3. **Save storyboard** keeps these three placements and frame counts on version one. In **Shot timing → Make a rehearsal MP4**, use direction cards, pinned stills or recorded footage. Select clip sound per shot. The render needs the media tools on your Studio host.
 4. Download the movie and VTT cues, or place the movie as three clips on board version two. The editor uses cumulative cut times and needs at least 100 ms per shot. If a shot is shorter, keep the whole movie or try a longer cut.
 
+For another take, open **Ask the film crew**. Write a film brief or choose **Copy pictures 1 and 2**. Check the copy, add direction and optionally lock the final picture. The six specialists see these words, the frame shape and the earlier replies. They do not receive other shots, sound notes, title or frame counts from the desk. Changes to a picture after copying do not change the brief.
+
+Review the model names before sending. Mission mode waits for approval. Automatic planning starts on request. Compare **Crew proposal** with your timing before you fill the desk. A reveal brought in from your opening stays in place, even if it matches a default. You can undo a fill. Discussions reopen on a fresh desk from Missions. Save your storyboard before leaving if you want to keep your edits.
+
 This path needs no manuscript, game project, branching choice or model subscription. It does not create a chapter approval. To adapt an approved passage and retain a link to its source, start from **Manuscript → Film only**.
 
 The schema 170 upgrade adds separate tables for standalone board timing and rehearsal versions. Back up the Studio database and Library assets together before upgrading a working host. Roll back by restoring the stopped pre-upgrade backup to a separate location with the previous Studio version.
