@@ -112,12 +112,21 @@ export function wireSoundComparison(lab){
     dialog.showModal();
     cue(current(),frame(source),false);
   };
-  get('[data-back]').onclick=()=>dialog.close();
-  dialog.addEventListener('close',()=>{
+  function release(){
     for(const movie of movies)discard(movie);
     movies=[];
+  }
+  function dismiss(){
+    if(!dialog.open)return;
+    // The browser queues 'close' after it returns focus. Stop the sound
+    // before the editor becomes usable, including a quick Escape and reopen.
+    release();
+    dialog.close();
     open.focus({preventScroll:true});
-  });
+  }
+  get('[data-back]').onclick=dismiss;
+  dialog.addEventListener('cancel',event=>{event.preventDefault();dismiss()});
+  dialog.addEventListener('close',()=>{if(!dialog.open)release()});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)current()?.pause()});
-  window.addEventListener('pagehide',()=>{if(dialog.open)dialog.close()});
+  window.addEventListener('pagehide',dismiss);
 }
