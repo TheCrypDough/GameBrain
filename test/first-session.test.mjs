@@ -608,15 +608,30 @@ test('the set download holds the selected frame during a wait, an error and a re
   await atFrame(ui,120);
   const button=ui.getByRole('button',{name:'Get Blender set'});
   const note=ui.locator('[data-miniature-set] [role=status]');
+  await ui.locator('[data-toggle-print]').tap();
+  await ui.locator('[data-cut="0"]').tap();
+  const play=ui.locator('[data-film-play]');
+  await play.tap();
+  await ui.waitForFunction(()=>Number(document.querySelector('[data-scrub]').value)>1);
+  let frame;
   try{
-    await button.tap();
+    frame=await button.evaluate(b=>{
+      const at=document.querySelector('[data-scrub]').value;
+      b.click();
+      return at;
+    });
     await start.promise;
+    assert.equal(await play.innerText(),'Play');
     assert.ok(await button.isDisabled());
     assert.match(await note.innerText(),/Building/);
     assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
   }finally{resume.resolve()}
   await note.filter({hasText:'Check Blender.'}).waitFor();
   assert.ok(await button.isEnabled());
+  assert.equal(await ui.locator('[data-scrub]').inputValue(),frame);
+  await ui.locator('[data-cut="2"]').tap();
+  await ui.locator('[data-toggle-print]').tap();
+  await atFrame(ui,120);
   const [download]=await Promise.all([ui.waitForEvent('download'),button.tap()]);
   assert.equal(download.suggestedFilename(),'One-place-at-the-pier.zip');
   assert.equal(await download.failure(),null);

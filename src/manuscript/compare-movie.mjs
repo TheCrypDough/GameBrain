@@ -6,7 +6,7 @@ export function linkFootage({movie,display,script,find,clock,syncTransfer}){
   const failure=find('[data-film-error]'),toggle=find('[data-toggle-print]');
   const play=find('[data-film-play]'),hint=find('[data-film-hint]');
   const form=find('[data-miniature-set]');
-  if(form)downloadSet(form,movie);
+  if(form)downloadSet(form,movie,clock);
   const silent=hint.textContent;
   const guide='Use the frame controls to pause on a detail. The shot buttons jump to the first frame.';
   hint.textContent=guide;
@@ -54,13 +54,14 @@ export function linkFootage({movie,display,script,find,clock,syncTransfer}){
   return setFrame;
 }
 
-function downloadSet(form,movie){
+function downloadSet(form,movie,clock){
   const button=form.querySelector('button'),report=form.querySelector('[role=status]');
   form.onsubmit=async event=>{
     event.preventDefault();
     if(button.disabled)return;
     button.disabled=true;
     movie.pause();
+    clock.stop();
     report.textContent='Building three editable sets on the Studio host…';
     try{
       const reply=await fetch(form.action,{method:'POST',body:new URLSearchParams(),headers:{Accept:'application/json'}});
