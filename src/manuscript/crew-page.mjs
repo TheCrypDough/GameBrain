@@ -20,7 +20,9 @@ export function crewPanel(view,e){
         <textarea data-crew-brief rows="4" maxlength="1100" autocomplete="off"
           placeholder="Who must decide? Name two actions and what each one costs."></textarea></label>
         <p>${view.prior?'Include only what the crew needs to know. They can suggest the next dilemma, or you can give them both actions below.':
-          (view.sources?.length?'Write here or copy from Read alongside your scene. ':'')+'Check who must act and what each action costs. The brief stays separate from the book.'}</p>`:''}
+          (view.sources?.length?'Write here or copy from Read alongside your scene. ':'')+'Name the person facing the choice. The brief stays separate from the book.'}</p>`:''}
+      ${moment&&!view.prior?`<label class="ms-radio"><input type="checkbox" data-crew-develop autocomplete="off">
+        <span>Develop a new choice <small>The crew can propose actions and consequences. Any pairs you give them below stay fixed.</small></span></label>`:''}
       <label>${view.prior?'Where should the next choice take us?':'What should survive the adaptation?'} · Optional
         <textarea data-direction rows="2" maxlength="240" placeholder="${view.prior?'What could they lose by trying to put things right?':film?'Stay with the face until the bell stops.':'Keep the cost of both actions visible.'}"></textarea></label>
       ${film?`<label>Keep my last picture · Optional
@@ -54,6 +56,7 @@ export function crewPanel(view,e){
       <p class="ms-kicker" data-crew-count></p>
       <p data-crew-destinations></p>
       ${moment?`<small>Brief for this discussion</small><p class="ms-quote" dir="auto" data-crew-quote></p>
+      <small data-crew-approach hidden>Develop a new choice · Your supplied actions and outcomes take priority</small>
       <div data-crew-check-mode hidden>
         <div role="group" aria-label="Compare the writing" data-crew-versions>
           <button type="button" class="quiet" data-version="outcomes" aria-pressed="true">Outcome check</button>

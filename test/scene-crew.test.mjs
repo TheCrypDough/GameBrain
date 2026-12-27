@@ -483,7 +483,8 @@ test('a path field name cannot reach a rehearsal caption or trigger another subs
   }};
   const request={role:{id:'film-director',name:'Film Director'},craftAdvice:m=>m,model,digest:'verified',
     direction,passage,kept:outcomes,rehearsal:true,notes:[{title:'A trade',actor:'Mara',want:'Bring her father home.'}]};
-  for(const bad of [model.bad,'Use authorActions.left here.','{"Two boats on the tide."}',"Her father','outcomes':{'leftValue':'boat gone."]){
+  for(const bad of [model.bad,'Use authorActions.left here.','{"Two boats on the tide."}',
+    '{"I" step on the ferry.}','Left later, feeling both warmth and cold.',"Her father','outcomes':{'leftValue':'boat gone."]){
     model.bad=bad;
     model.calls=0;
     await assert.rejects(proposeScene({...request,connected:true}),/complete proposal/u);
@@ -664,10 +665,14 @@ test('play with my opening uses today’s two lines and timing without sending e
   assert.equal(await draft.inputValue(),brief);
   assert.match(await aim.inputValue(),/different costs/u);
   const guidance=await aim.inputValue();
+  const develop=q('[data-crew-develop]');
+  assert.ok(await develop.isChecked());
+  await develop.uncheck();
   await q('[data-crew-mode]').selectOption('yolo');
   await aim.fill('Let the player choose at the pier.');
   await q('[data-cue-brief]').tap();
   assert.equal(await aim.inputValue(),'Let the player choose at the pier.');
+  assert.ok(!await develop.isChecked());
   assert.equal(await q('[data-crew-mode]').inputValue(),'yolo');
   assert.deepEqual(posts,[]);
   await q('[data-crew-mode]').selectOption('mission');
@@ -680,6 +685,7 @@ test('play with my opening uses today’s two lines and timing without sending e
   await q('[data-cue-brief]').tap();
   assert.equal(await draft.inputValue(),brief);
   assert.equal(await aim.inputValue(),guidance);
+  assert.ok(await develop.isChecked());
   assert.deepEqual(posts,[]);
   assert.equal(requests.length,0);
   assert.equal(missions.scope(p),undefined);
@@ -694,6 +700,10 @@ test('play with my opening uses today’s two lines and timing without sending e
   for(let i=0;i<12&&!missions.details(p,mission.id).complete;i++)await step();
   await q('[data-crew-preview]').waitFor();
   const result=await context.json(desk+'/crew?mission='+mission.id),proposed=result.proposal.fields;
+  assert.equal(result.approach,'develop');
+  assert.ok(await q('[data-crew-approach]').isVisible());
+  assert.match(requests[0].system,/Invent two incompatible actions/u);
+  assert.doesNotMatch(requests[0].system,/Do not invent results/u);
   if(model)t.diagnostic(JSON.stringify(proposed));
   assert.equal(result.replies.filter(r=>r.body&&r.route).length,6);
   assert.deepEqual([...new Set(requests.map(r=>r.packet.handoffs.length))],[0,1,2,3,4,5]);
@@ -711,6 +721,7 @@ test('play with my opening uses today’s two lines and timing without sending e
   assert.equal(await q('[data-crew-quote]').textContent(),brief);
   await q('[data-version=scene]').tap();
   assert.match(await q('[data-crew-mix-note]').textContent(),/frame 127/u);
+  assert.ok(await q('[data-crew-literal]').isChecked());
   await q('[data-cut] summary').tap();
   await cut.fill('361');
   assert.ok(await mix.isDisabled());
@@ -740,6 +751,13 @@ test('play with my opening uses today’s two lines and timing without sending e
   const literal=await q('[data-crew-literal]').isChecked();
   assert.equal(await line.textContent(),literal?proposed.rightValue:proposed.rightLater);
   await q('[data-close]').tap();
+  await q('[data-crew-literal]').uncheck();
+  await mix.tap();
+  await stage.locator('[data-skip]').tap();
+  await stage.locator('[data-choice=left]').tap();
+  await stage.locator('[data-next-beat]').tap();
+  assert.equal(await line.textContent(),proposed.leftLater);
+  await q('[data-close]').tap();
   assert.equal(await field('left').inputValue(),'');
   await q('[data-crew-preview]').tap();
   await stage.locator('[data-line]').waitFor();
@@ -752,6 +770,9 @@ test('play with my opening uses today’s two lines and timing without sending e
   assert.equal(await field('clue').inputValue(),clue);
   assert.equal(await cut.inputValue(),'127');
   assert.equal(await field('want').inputValue(),secret);
+  await q('[data-crew-again]').tap();
+  assert.ok(await develop.isChecked());
+  assert.equal(await draft.inputValue(),brief);
   assert.equal(posts.length,2);
   for(const word of [secret,edit,clue,'Unsent alternate idea'])
     assert.ok(!JSON.stringify([requests,posts.map(body=>Object.fromEntries(new URLSearchParams(body)))]).includes(word));
@@ -1115,6 +1136,53 @@ test('the desk can rewrite a proposed choice locally, compare it with the crew a
   assert.equal(requests.length,count);
   assert.deepEqual(posts,[]);
   assert.deepEqual(errors,[]);
+});
+
+test('developing a new choice is explicit, bound to the mission and compatible with fixed actions and costs',async t=>{
+  const context=await setup(t);
+  const {p,endpoint,ask}=rehearsalDesk(context);
+  const {json,send,missions,step,requests,root,source,stop}=context;
+  for(const approach of ['','auto','rehearse','Develop'])
+    assert.equal((await send(endpoint,{...ask,approach})).status,400);
+  assert.equal((await send(context.endpoint,{...context.ask,approach:'develop'})).status,400);
+  const request={...ask,approach:'develop',...commands,...outcomes,mode:'yolo'};
+  assert.equal((await send(endpoint,{...request,after:uuid()})).status,400);
+  assert.equal(missions.scope(p),undefined);
+  const draft=await json(endpoint,request);
+  assert.equal(draft.approach,'develop');
+  assert.equal((await json(endpoint,request)).id,draft.id);
+  assert.equal((await send(endpoint,{...ask,...commands,...outcomes,mode:'yolo'})).status,409);
+  assert.equal(missions.list(p).length,1);
+  assert.match(missions.details(p,draft.id).goal,/Develop a new choice/u);
+  for(let i=0;i<12;i++)await step();
+  const before=await json(endpoint+'?mission='+draft.id);
+  assert.equal(before.proposal.fields.left,commands.left);
+  assert.equal(before.proposal.fields.right,commands.right);
+  assert.equal(before.proposal.fields.leftValue,outcomes.leftValue);
+  assert.equal(before.proposal.fields.rightValue,outcomes.rightValue);
+  assert.equal(requests.length,6);
+  assert.match(requests[0].system,/Respect the two outcomes exactly/u);
+  assert.match(requests[4].system,/each path in isolation/u);
+  for(const {packet} of requests){
+    assert.deepEqual(packet.authorActions,commands);
+    assert.deepEqual(packet.authorOutcomes,outcomes);
+    verifyPaths(packet,before.proposal.fields,commands);
+  }
+  await stop();
+  const archive=join(root,'backup'),next=join(root,'moved');
+  await backupStudio(source,archive);
+  await restoreStudioBackup(archive,next);
+  const recovered=openStudio(join(next,'studio.sqlite'));
+  try{
+    const {missions}=recovered;
+    const review=missions.sceneCrew.status(p,missions.details(p,draft.id),null);
+    assert.equal(review.approach,'develop');
+    assert.deepEqual(review.proposal,before.proposal);
+    assert.equal(review.action,null);
+    assert.equal(requests.length,6);
+    assert.equal(recovered.manuscript.list(p).length,0);
+    assert.equal(recovered.storyLab.list(p).length,0);
+  }finally{recovered.close()}
 });
 
 test('the desk crew returns after a stopped restore with no chapter, take or additional dispatch',async t=>{

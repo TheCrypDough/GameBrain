@@ -119,10 +119,43 @@ function rehearsalAim(seat,kept){
   }
 }
 
+// The writer is supplying a setup, not necessarily an existing dilemma.
+// The first handoff establishes two futures. Later seats work from those
+// paths even when the original two lines don't mention a single action.
+function openingAim(seat,commands,kept){
+  const viewpoint='Keep the point of view of the opening. First person means the narrator makes the choice. ';
+  const preserve=commands?'Use authorActions in the given order. ':'';
+  switch(seat.id){
+    case 'screenwriter':
+      return viewpoint+'Give a short title. In actor name the decision maker (I for a first-person story). In want give one personal wish. '+
+        (kept?'Respect the two outcomes exactly.':(preserve||'Invent two incompatible actions the same person can take right now. ')+
+        'Build both around the reveal at the END of the passage. Keep the last line central. For leftValue start with the first action, show a gain and its cost. '+
+        'For rightValue make the opposite trade. One short sentence each, under twelve words. No new people.');
+    case 'film-director':
+      return viewpoint+preserve+'The moment is BEFORE either choice. In opening show just the FIRST image in the passage. '+
+        'Use the SECOND line of the passage for clue. Keep the same senses, places and nouns. No new details. No spoilers.';
+    case 'dialogue-specialist':
+      return viewpoint+preserve+'For line, write a direct question the speaker might whisper before choosing. Use I or you. No stage direction. '+
+        'For reminder, write one sentence telling a player what the speaker heard or saw before choosing. No labels, button instructions or outcomes.';
+    case 'gameplay-designer':
+      return commands?'Offer shorter labels for authorActions. Match the verbs and order exactly.':
+        'For left, give the command that causes the left outcome. For right, the opposite command. Two to four words each. Use a noun from the passage in each action. No consequences.';
+    case 'game-writer':
+      return viewpoint+preserve+'Write each path in isolation. '+
+        'Read the LEFT action only. leftReply is its immediate physical effect. leftLater shows what was gained and lost in that exact outcome. '+
+        'Reset to BEFORE the choice. Read the RIGHT action only. rightReply is its physical effect. rightLater shows the right outcome. '+
+        'Keep the same objects and location on each path. No extra twists, people or objects. One short sentence per caption.';
+    case 'narrative-continuity-specialist':
+      return 'Pick the path with the clearest cost for the film. Name what the character lost in reason. '+
+        'Read each action against its reply and ending. In check, flag any contradiction or ask what a player who skipped might miss. You have not played it.';
+    default:return seat.aim;
+  }
+}
+
 // Each person gets the same excerpt and the actual earlier contributions.
 // Construct a small, new packet so project metadata, other chapters, model
 // credentials, private guides and work folders cannot become story context.
-function playableBrief({role,craftAdvice,passage,direction,notes,kept,rehearsal=false,commands,continuation}){
+function playableBrief({role,craftAdvice,passage,direction,notes,kept,rehearsal=false,commands,continuation,approach}){
   const seat=sceneCrew[notes.length];
   if(seat?.id!==role.id)throw invalid();
   const handoffs=notes.map((part,i)=>({from:sceneCrew[i].id,...contribution(sceneCrew[i].id,part,kept).data.scenePart}));
@@ -145,7 +178,8 @@ function playableBrief({role,craftAdvice,passage,direction,notes,kept,rehearsal=
     ]));
   }
   let aim=rehearsal?rehearsalAim(seat,kept):seat.aim;
-  if(commands){
+  if(approach==='develop')aim=openingAim(seat,commands,kept);
+  else if(commands){
     if(seat.id==='gameplay-designer')
       aim='Offer shorter alternative labels for the author’s two actions. Keep the same verbs, order and meaning. No results.';
     else if(seat.id==='screenwriter'&&!kept)
@@ -189,7 +223,8 @@ ${seat.job} ${method}${paths} Reply only with the requested JSON.`;
     // Keep references to the internal handoff out of audience text. Do
     // this on new replies only so older missions can still be reopened.
     if(rehearsal&&Object.values(report.data.scenePart).some(line=>
-      /^\{["“].+["”]\}$/u.test(line)||/['"]\s*,\s*['"]\w+['"]\s*:\s*['"{[]/u.test(line)||
+      /^\{\s*["“'‘]/u.test(line)||/['"]\s*,\s*['"]\w+['"]\s*:\s*['"{[]/u.test(line)||
+      /^(?:left|right)\s*(?:later|reply|value)\s*[:,·]/iu.test(line)||
       /\b(?:paths\.(?:left|right)\.(?:action|outcome)|authorActions\.(?:left|right)|authorOutcomes\.(?:leftValue|rightValue))\b/iu.test(line)))throw invalid();
     if(notes.length===sceneCrew.length-1)proposal([...notes,report.data.scenePart],passage,kept,commands);
     return report;
