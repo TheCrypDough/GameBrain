@@ -35,6 +35,10 @@ In your own Studio choose **Start a book** to begin with [your own chapter](firs
 
 From the saved chapter, **Plan with the team** starts a separate pitch in this same project. Pick the book, film and game opening, or write your own. Describe one decision and its cost. **Save private pitch** lets you review the proposed formats before you ask the leads. The chapter stays out of the discussion.
 
+After the leads reply, choose **Try both openings** in the idea room. Start on the page or in play. **Frame the shot** shows the proposed camera direction. Try **Skip film** and name what the player might lose before you uncover the line the Project Lead picked from your pitch. Compare your answer with the team’s test. This is a paper rehearsal. No new models run and no media is created.
+
+**Make a private note** keeps your reaction in the open page. **Add to my direction** adds only what you wrote to the unsaved field. You can take either suggestion into Manuscript or Story Lab in a new tab. Keep the idea tab open until you’ve saved what you want.
+
 ## Try your own story first
 
 Once Studio is open, start with **Explore this idea**. Open **Rehearse your idea** beside the team conversation. Enter a moment, one clue, two actions and their consequences. **Watch cut** follows the ending you pick. **Play choices** lets you skip the opening and try either ending. **Save as a proposal** opens your take in Story lab. To use an approved book passage, start with **Manuscript**.

@@ -501,6 +501,7 @@
     ['Give useful feedback', 'Describe one moment and the device you used. Separate what happened from your suggestion. Leave private information out of public comments.', '#ratings, textarea']]);
   else if (find('[data-shared-plan]')) add('Start from a shared idea', [
     ['Keep the pieces together', 'Check the formats. You can adjust them in the production plan. Save a rule for every piece without choosing a release or sending anything.', '[data-shared-plan]'],
+    ['Try both openings', 'Read the line. Skip the film. Can you tell what the choice costs before you reveal the words from your pitch? Try the other opening and see which clue helps.', '[data-openings]:not([hidden])'],
     ['Test one moment', 'Try the same moment on the page, on camera and under player control. Pick one detail the audience should understand in every version.', '.idea-demo a, [data-shared-plan] .action'],
     ['Bring in the leads', 'You can add one specialist before the first discussion. Check the team and models. A shared rule stays private unless you put it in your team note.', '#idea-discussion'], scope]);
   else if (find('#idea-direction')) add('Choose a format', [

@@ -322,6 +322,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./director/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./manuscript/desk.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./harbor/player.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./production/openings.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./production/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./frames/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./rescue-report.css', import.meta.url), 'utf8') + '\n' +
@@ -378,7 +379,8 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   ['/' + file, await readFile(new URL('./' + file, import.meta.url), 'utf8')])));
 const comparisonGuideScript = await readFile(new URL('./comparison-guide.js', import.meta.url), 'utf8');
 const comparisonPracticeScript = await readFile(new URL('./comparison-practice.js', import.meta.url), 'utf8');
-const ideaProgressScript = await readFile(new URL('./idea-progress.js', import.meta.url), 'utf8');
+const ideaProgressScript = await readFile(new URL('./production/openings-client.js', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./idea-progress.js', import.meta.url), 'utf8');
 const projectTeamScript = await readFile(new URL('./project-team.js', import.meta.url), 'utf8');
 const cinematicEditorScript = await readFile(new URL('./cinematic-editor.js', import.meta.url), 'utf8');
 const cueComparisonScript = await readFile(new URL('./cue-comparison.js', import.meta.url), 'utf8');

@@ -161,6 +161,7 @@ function offerSuggestions() {
   const planning = document.querySelector(emphasis);
   for (const report of document.querySelectorAll('[data-meeting]')) {
     const destination = choosing ? carry : planning && report.closest('.idea-earlier') ? emphasis : null;
+    offerOpenings(report);
     compareVoices(report, destination);
   }
   if (!choosing && !planning) return;
