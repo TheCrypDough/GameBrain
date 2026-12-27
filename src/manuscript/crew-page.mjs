@@ -20,9 +20,9 @@ export function crewPanel(view,e){
       ${short?`<label>Film brief
         <textarea data-crew-script rows="4" maxlength="1100" autocomplete="off"
           placeholder="What happens, and how should the audience feel?"></textarea></label>
-        <button type="button" class="quiet" data-crew-copy-opening>Copy pictures 1 and 2</button>
+        <button type="button" class="quiet" data-crew-copy-opening>${view.ending?'Prepare this ending for the crew':'Copy pictures 1 and 2'}</button>
         <p data-crew-copy-note role="status"></p>
-        <p>The crew receives the text above only when you ask. Changes to the pictures won’t update the copy.</p>`:''}
+        <p>${view.ending?`Pictures 1 and 2 become the brief. The direction includes your approved outcome, “${e(view.ending.change)}” and picture 3 stays fixed. Review the copy before sending.`:'The crew receives the text above only when you ask.'} Changes to the pictures won’t update the copy.</p>`:''}
       ${moment?`<label>Rehearsal brief
         <textarea data-crew-brief rows="4" maxlength="1100" autocomplete="off"
           placeholder="Who must decide? Name two actions and what each one costs."></textarea></label>

@@ -110,7 +110,7 @@
     ['Compare two timings', 'Replay both from the same starting picture. Does the extra moment help you catch the clue? Choose the held frame to return to your notes.', '[data-both]'],
     ['Try a shorter path', 'Compare the spoken line with the reminder after Skip. Can you still name what you risk losing?', '[data-cut-path=skip]'],
     ['Follow the choice', 'Try both choices, then open What changes later? Run the timer once without choosing. The timer stays off here until you try it.', '[data-choose-cut=left]'],
-    ...(find('[data-select-endings]')?[['Use two films', 'Have two other rehearsals? Choose one per path. Review them in a new tab, then try A and B. Check whether the consequence makes sense when shot 3 starts.', '[data-select-endings] summary']]:[]),
+    ...(find('[data-select-endings]')?[['Use two films', 'Direct A or B from the choice you approved. Make a rehearsal for each path, then choose those films here. Can you tell what changed as shot 3 starts?', '[data-select-endings] summary']]:[]),
     ['Ask about this frame', 'The editor, sound designer, gameplay designer and continuity specialist can each give you a test. Review the draft first. Only include dialogue if you want them to read it.', '[data-ask-cut]'],
     ['Keep the cut', 'Make a private revision. Try both outcomes, then wait five seconds on a third run to check the scripted ending.', '[data-print-movie] button, [data-chapter-cut] aside a.action']
   ]);
@@ -162,6 +162,7 @@
     ...(find('[data-plan-book]')?[['Ask the team to help', 'Write a separate pitch for the leads in this project. You can explore a book, film and game together while the chapter is still a draft.', '[data-plan-book]']]:[]),
     ['Approve a version', 'Use this chapter as a private source for a film and game. A new draft leaves that source intact until you approve the change.', '.ms-decision button']]);
   else if (find('[data-short-form]')) add('Direct a short film', [
+    ...(find('[data-ending-source]')?[['Show the consequence', 'Try each action as a picture. Shot 3 shows the consequence. You can give the film crew these three pictures and the approved outcome for this path.', '[data-ending-source]']]:[]),
     ['Find the turn', 'Let the first shot pose a question. Use the second to change what the first picture means.', '[name=picture1]'],
     ['Let it land', 'Write the image we should leave with. Try ending on a detail from the first shot.', '[name=picture3]'],
     ['Ask the film crew', 'You can ask six people for a different cut. Type a brief or copy two pictures. Try their timing before you fill anything.', '[data-short-form] [data-crew] > summary'],

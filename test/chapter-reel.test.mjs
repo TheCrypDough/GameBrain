@@ -1618,6 +1618,156 @@ test('a private three-film rehearsal keeps the same ordered pictures through a r
   assert.deepEqual(problems,[]);
 });
 
+test('the director opens one approved path at a time and the desk cannot assume another approval',async t=>{
+  const ctx=await host(t),{store,p,q,id,value,base,send,reels}=ctx;
+  const board=store.chapterFilms.saveShort(p,{...value,id:uuid()});
+  const make=id=>{
+    const job=reels.plan(p,id,picks);
+    return reels.save(p,id,job,video(),receipt(job)).versionId;
+  };
+  const version=make(board),chapter=make(id);
+  const take=approved({...ctx,pin:null}),author=take.reviews[0].id;
+  const path=base+'/story-lab/'+take.id+'/cut';
+  const cut={board,version,review:author,frame:0};
+  const open=(extra={})=>path+'?'+new URLSearchParams({...cut,direct:'A',...extra});
+  for(const [side,arm,other] of [['A','left','right'],['B','right','left']]){
+    const url=open({direct:side});
+    const guest=await send(url,null,false);
+    assert.equal(guest.status,303);
+    assert.equal(guest.headers.get('location'),'/studio/sign-in');
+    const res=await send(url);
+    assert.equal(res.status,200);
+    const html=await res.text();
+    assert.ok(html.includes('Direct ending '+side));
+    assert.ok(html.includes(take.scene[arm+'Later']));
+    assert.ok(!html.includes(take.scene[other+'Later']));
+    assert.ok(!html.includes(take.scene.secret));
+    assert.ok(!url.includes(take.scene[arm]));
+  }
+  assert.equal(store.storyLab.history(p,take.id).length,1);
+  assert.equal(store.missions.list(p,10).length,0);
+  assert.equal((await send(open({direct:'both'}))).status,400);
+  assert.equal((await send(open()+'&direct=B')).status,400);
+  assert.equal((await send(open({discussion:uuid()}))).status,400);
+  assert.equal((await send(open({review:uuid()}))).status,409);
+  assert.equal((await send(open({endingA:version}))).status,400);
+  assert.equal((await send(path,{...cut,direct:'B'})).status,400);
+  assert.notEqual((await send(open().replace(p,q))).status,200);
+  const adapted=approved(ctx);
+  const adaptedCut={direct:'B',board:id,version:chapter,frame:0,review:adapted.reviews[0].id};
+  assert.equal((await send(base+'/story-lab/'+adapted.id+'/cut?'+new URLSearchParams(adaptedCut))).status,409);
+  store.library.unpin(p,version);
+  assert.equal((await send(open())).status,409);
+  assert.equal(store.catalog().length,0);
+});
+
+test('direct two endings on a phone, invite the crew only by choice and return to the exact cut',
+  {skip:!live,timeout:130000},async t=>{
+  const ctx=await host(t),{store,p,base,send,reels,value,key,origin}=ctx;
+  const board=store.chapterFilms.saveShort(p,{...value,id:uuid(),format:'portrait'});
+  const reel=base+'/content/storyboards/'+board+'/1/reel';
+  assert.equal((await send(reel+'/render',cards)).status,303);
+  const version=reels.history(p,board)[0].versionId;
+  const take=approved({...ctx,pin:null}),review=take.reviews[0].id;
+  const path=base+'/story-lab/'+take.id+'/cut';
+  const url=origin+path+'?'+new URLSearchParams({board,version,review,frame:13});
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  context.setDefaultTimeout(13000);
+  const errors=[],sent=[],versions=[],boards=[];
+  context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
+  context.on('request',r=>{
+    if(!r.url().startsWith(origin+'/'))errors.push('unexpected destination');
+    if(r.url().endsWith('short/crew')&&r.method()==='POST')sent.push(true);
+  });
+  await context.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key},maxRedirects:0});
+  const fits=page=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth);
+  const original=await context.newPage();
+  await original.goto(url);
+  await original.locator('[data-keep-cut-note] summary').tap();
+  const note=original.locator('[data-keep-cut-note] textarea');
+  await note.fill('Do not lose this note.');
+  await original.locator('[data-select-endings] summary').tap();
+  let cut=original;
+  for(const [side,arm] of [['A','left'],['B','right']]){
+    const [desk]=await Promise.all([cut.waitForEvent('popup'),cut.locator('[data-direct-ending='+side+']').tap()]);
+    const q=s=>desk.locator(s),field=name=>q('[name='+name+']');
+    await q('[data-short-monitor]').waitFor();
+    assert.equal(await desk.evaluate(()=>window.opener===null),true);
+    assert.ok(await fits(desk));
+    assert.equal(await q('[data-short-next]').isVisible(),false);
+    assert.equal(await field('format').inputValue(),'portrait');
+    assert.equal(await field('intent').inputValue(),take.scene[arm+'Value']);
+    assert.equal(await field('picture1').inputValue(),take.scene[arm]);
+    assert.equal(await field('picture2').inputValue(),take.scene[arm+'Reply']);
+    assert.equal(await field('picture3').inputValue(),take.scene[arm+'Later']);
+    assert.equal(Number(await field('frames1').inputValue())+Number(await field('frames2').inputValue()),17);
+    assert.equal(await field('frames3').inputValue(),'29');
+    const next=await field('id').inputValue();
+    boards.push(next);
+    if(side==='A'){
+      await q('[data-crew]>summary').tap();
+      const brief=q('[data-crew-script]');
+      assert.equal(await brief.inputValue(),'');
+      await q('[data-crew-copy-opening]').tap();
+      const snapshot=take.scene.left+'\n\n'+take.scene.leftReply;
+      assert.equal(await brief.inputValue(),snapshot);
+      assert.equal(await q('[data-final-image]').inputValue(),take.scene.leftLater);
+      await field('picture1').fill('The bar judders on the hook.');
+      desk.once('dialog',dialog=>dialog.dismiss());
+      await q('[data-crew-copy-opening]').tap();
+      assert.equal(await brief.inputValue(),snapshot);
+      desk.once('dialog',dialog=>dialog.accept());
+    }
+    await q('[data-short-form] button[type=submit]').tap();
+    await q('[data-ending-saved]').waitFor();
+    assert.ok(await fits(desk));
+    const [edit]=await Promise.all([desk.waitForEvent('popup'),q('[data-direct-print]').tap()]);
+    await edit.locator('#save-rehearsal').tap();
+    await edit.waitForURL(u=>u.hash==='#film',{timeout:45000});
+    const printed=reels.history(p,next)[0];
+    assert.equal(printed.report.frames,46);
+    versions.push(printed.versionId);
+    await edit.close();
+    await q('[data-direct-return]').tap();
+    await desk.waitForURL(url+'#filmed-endings?side='+side+'&board='+next+(side==='B'?'&keep='+versions[0]:''));
+    await desk.locator('[data-select-endings][open]').waitFor();
+    assert.ok(await fits(desk));
+    cut=desk;
+  }
+  const menu=cut.locator('[data-select-endings]');
+  assert.equal(await menu.locator('[name=endingA]').inputValue(),versions[0]);
+  assert.equal(await menu.locator('[name=endingB]').inputValue(),versions[1]);
+  const [reviewPage]=await Promise.all([cut.waitForEvent('popup'),menu.locator('form button').tap()]);
+  await reviewPage.locator('[data-selected-endings]').waitFor();
+  const query=new URL(reviewPage.url()).searchParams;
+  assert.equal(query.get('endingA'),versions[0]);
+  assert.equal(query.get('endingB'),versions[1]);
+  assert.equal(query.get('frame'),'13');
+  assert.equal(query.get('review'),review);
+  // When another mix exists for the same board, only the other path
+  // may carry over. A missing one must not fall back to any other film.
+  const cue=await pinNoise(ctx);
+  const editor=base+'/content/storyboards/'+boards[1]+'/1/reel/render';
+  assert.equal((await send(editor,{...cards,cue3:cue.versionId,at3:1,level3:50})).status,303);
+  await cut.reload();
+  await menu.getByText(/several rehearsals/).waitFor();
+  assert.equal(await menu.locator('[name=endingA]').inputValue(),versions[0]);
+  assert.equal(await menu.locator('[name=endingB]').inputValue(),'');
+  for(const f of reels.history(p,boards[1]))store.library.unpin(p,f.versionId);
+  await cut.reload();
+  await menu.getByText(/No pinned rehearsal/).waitFor();
+  assert.equal(await menu.locator('[name=endingA]').inputValue(),versions[0]);
+  assert.equal(await menu.locator('[name=endingB]').inputValue(),'');
+  assert.equal(await note.inputValue(),'Do not lose this note.');
+  assert.deepEqual(store.storyLab.open(p,take.id),take);
+  assert.deepEqual(store.missions.list(p,5),[]);
+  assert.deepEqual(sent,[]);
+  assert.deepEqual(errors,[]);
+});
+
 test('filmed endings stay on their exact ordered rehearsals, decision and frame, including Canvas notes',async t=>{
   const ctx=await host(t),{store,p,q,id,value,base,send,reels}=ctx;
   const {storyMovies:movies,chapterFilms:films}=store;

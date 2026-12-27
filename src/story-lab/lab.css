@@ -7,6 +7,17 @@
 .sl-screening [data-film-sources] ol { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:1rem; padding:0; list-style:none }
 .sl-screening [data-film-sources] li { display:grid; align-content:start; min-width:0 }
 .sl-screening [data-film-sources] a { width:fit-content; max-width:100% }
+.ms[data-short] [data-ending-saved] a { display:inline-flex; align-items:center }
+.ms[data-short] [data-ending-saved] .ms-line { gap:.4rem 1.5rem }
+.ms-cut-review #filmed-endings summary { scroll-margin-top:.6rem }
+.ms-cut-review [data-choice-return]:empty { display:none }
+.ms .ms-which-ending { display:grid; gap:.35rem; margin:0 0 .75rem }
+.ms .ms-which-ending a { display:flex; align-items:center; min-height:44px; overflow-wrap:anywhere }
+.ms[data-short] [data-ending-source] { font-weight:600; color:var(--ink); overflow-wrap:anywhere }
+.ms[data-short] :is(.ms-desk,[data-short-next],[data-ending-saved])[hidden] { display:none !important }
+.ms[data-short]:has([data-ending-saved]:not([hidden])) [data-edit-intro] { display:none }
+.ms[data-short] [data-end-back] { display:inline-flex; align-items:center }
+.ms[data-short] [data-ending-saved] { margin-top:1.5rem }
 .sl-screening nav { display:flex; gap:.4rem 1.5rem; flex-wrap:wrap; justify-content:space-between; margin:.55rem 0 }
 .sl-screening :is(button,a):not([hidden]) { min-height:44px; display:inline-flex; align-items:center; white-space:normal }
 .sl-projection { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(18rem,1fr); align-items:center; align-content:center;

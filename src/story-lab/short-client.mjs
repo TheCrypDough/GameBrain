@@ -74,15 +74,22 @@ const crew=scenePanel(form,null,()=>{
 });
 const copy=form.querySelector('[data-crew-copy-opening]');
 if(copy)copy.onclick=()=>{
+  const ending=!!document.querySelector('[data-ending-source]');
   const pictures=[at('picture1'),at('picture2')];
+  if(ending)pictures.push(at('picture3'));
   const empty=pictures.find(field=>!field.value.trim());
   const note=form.querySelector('[data-crew-copy-note]');
   if(empty){
-    note.textContent='Write both pictures first, or type a film brief above.';
+    note.textContent=ending?'Finish all three pictures, or write a separate brief.':'Write both pictures first, or type a film brief above.';
     empty.focus();
-  }else if(crew.copy(pictures.map(field=>field.value.trim()).join('\n\n'))){
-    note.textContent='Copied two pictures. Check the brief before sending it.';
+    return;
   }
+  const text=pictures.slice(0,2).map(field=>field.value.trim()).join('\n\n');
+  if(ending){
+    const aim=seed.intent+' Show this change in the final shot. Keep the action and its reaction distinct.';
+    if(crew.copy(text,aim,pictures[2].value.trim()))
+      note.textContent='Copied this path only. Check the brief, direction and last picture before sending.';
+  }else if(crew.copy(text))note.textContent='Copied two pictures. Check the brief before sending it.';
 };
 rehearsal.disabled=false;
 rehearsal.addEventListener('click',player.stop);
@@ -114,6 +121,20 @@ form.addEventListener('submit',async event=>{
     if(result.location!==expected.pathname+expected.hash)throw new Error('Check destination.');
     dirty=false;
     saved=true;
+    const done=document.querySelector('[data-ending-saved]');
+    if(done){
+      done.querySelector('[data-direct-board]').href=result.location;
+      done.querySelector('[data-direct-print]').href=expected.pathname+'/reel';
+      const back=done.querySelector('[data-direct-return]');
+      const mark=new URLSearchParams({side:back.dataset.directReturn,board:at('id').value});
+      const keep=location.hash.slice(1);
+      if(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(keep))mark.set('keep',keep);
+      back.hash='filmed-endings?'+mark;
+      form.closest('.ms-desk').hidden=next.hidden=true;
+      done.hidden=false;
+      done.focus();
+      return;
+    }
     location.assign(result.location);
   }catch{status.textContent='Save was not confirmed. Check Storyboards in another tab. Your edits are still here.'}
   finally{

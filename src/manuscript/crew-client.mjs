@@ -528,14 +528,18 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   if(desk)return {leaving(){
     return [unsent()?'Your unsent crew brief will be lost.':'',
       editor?.unfilled()?'Changes in My version will be lost unless you downloaded them.':''].filter(Boolean).join(' ');
-  },copy(text,aim=''){
+  },copy(text,aim='',last){
     if(pending||el('compose').hidden)return false;
-    if(text!==desk.value.trim()){
-      if(words().some(Boolean)&&!confirm(script?'Replace the film brief and clear the direction and last picture?':'Replace the brief and clear its actions, direction and outcomes?'))return false;
+    const ending=last!==undefined&&film;
+    if(text!==desk.value.trim()||ending&&last!==finalImage.value.trim()){
+      const prompt=ending?'Replace the brief, direction and last picture with this ending?':
+        script?'Replace the film brief and clear the direction and last picture?':'Replace the brief and clear its actions, direction and outcomes?';
+      if(words().some(Boolean)&&!confirm(prompt))return false;
       desk.value=text;
       if(develop)develop.checked=!!aim;
       desk.rows=text.includes('\n')?8:4;
       for(const field of notes)field.value='';
+      if(ending)finalImage.value=last;
       sync();
     }
     if(aim&&!direction.value.trim())direction.value=aim;

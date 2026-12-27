@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {filmFields} from '../manuscript/film.mjs';
 import {crewOffer} from '../manuscript/crew-route.mjs';
+import {cutReviewPath} from './cut-review.mjs';
 import {planOpening} from './first-look.mjs';
 import {paperFrames,selectedCut} from './sketch.mjs';
 
@@ -17,9 +18,33 @@ function fromOpening({opening,clue,openingCut}){
   }catch{throw new StudioError('Check both lines and the reveal frame in your opening.')}
 }
 
-export async function serveShort(p,action,tools){
-  const {store,request,response,query,formData,check,redirect,reply,page,render}=tools;
+function shortDesk(p,tools,{seed,crewId,ending}){
+  const {store,response,page,render}=tools;
   const project=store.project(p),root='/studio/projects/'+p,base=root+'/story-lab';
+  response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
+  const offer=crewOffer(p,null,tools,true);
+  return page(response,render({short:true,film:true,project,root,base,seed,next:randomUUID(),crewId,offer,ending}));
+}
+
+// Make an independent draft from just this approved path. The player
+// shows the later consequence at the start of shot 3. Preserve that beat.
+export function directEnding(p,tools,{take,cut,format,side}){
+  const {scene}=take;
+  const arm=side==='A'?'left':'right';
+  const start=Math.floor(scene.reaction/2);
+  const seed={
+    format,title:side+' · '+scene[arm].replace(/[\r\n]+/gu,' '),intent:scene[arm+'Value'],
+    name1:'Action',picture1:scene[arm],frames1:start,
+    name2:'Reaction',picture2:scene[arm+'Reply'],frames2:scene.reaction-start,
+    name3:'Consequence',picture3:scene[arm+'Later'],frames3:scene.payoff
+  };
+  const back='/studio/projects/'+p+cutReviewPath(take.id,cut)+'#filmed-endings';
+  return shortDesk(p,tools,{seed,ending:{side,back,take:take.version,frame:cut.frame,change:seed.intent}});
+}
+
+export async function serveShort(p,action,tools){
+  const {store,request,response,query,formData,check,redirect,reply}=tools;
+  const root='/studio/projects/'+p;
   const crewId=query.get('crew');
   if(query.size){
     if(action!=='short'||request.method!=='GET'||query.size!==1||
@@ -43,7 +68,5 @@ export async function serveShort(p,action,tools){
   }else if(action!=='short'||request.method!=='GET'){
     throw new StudioError('Open the short film desk first.',405);
   }
-  response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-  const offer=crewOffer(p,null,tools,true);
-  return page(response,render({short:true,film:true,project,root,base,seed,next:randomUUID(),crewId,offer}));
+  return shortDesk(p,tools,{seed,crewId});
 }

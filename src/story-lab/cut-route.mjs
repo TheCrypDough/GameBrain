@@ -1,6 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {makeStoryMovie,movieReply,rehearseFilms} from './movie.mjs';
 import {endingKeys,endingIds,filmSelection} from './endings.mjs';
+import {directEnding} from './short.mjs';
 import {comparisonFrame} from './cut-review.mjs';
 
 const names=['board','version','review','frame'];
@@ -77,7 +78,7 @@ export async function serveCut(p,id,tools){
   const root='/studio/projects/'+p;
   const get=request.method==='GET';
   if(!get&&request.method!=='POST')throw new StudioError('Method not allowed.',405);
-  const expected=names.length+Number(query.has('discussion'))+endingKeys.filter(key=>query.has(key)).length;
+  const expected=names.length+Number(query.has('direct'))+Number(query.has('discussion'))+endingKeys.filter(key=>query.has(key)).length;
   if(get?query.size!==expected||!names.every(k=>query.has(k)):query.size)
     throw new StudioError('Check the movie, game and final frame.');
   const cut=recipe(get?Object.fromEntries(query):await formData(request,512,names,endingKeys));
@@ -89,6 +90,13 @@ export async function serveCut(p,id,tools){
   }
   const take=current();
   const opening=movies.opening(p,id,review,cut);
+  if(get&&query.has('direct')){
+    const side=query.get('direct');
+    if(query.has('discussion')||!['A','B'].includes(side))
+      throw new StudioError('Choose ending A or B from the cut.');
+    if(take.passage!==null)throw new StudioError('Direct a separate ending from a standalone film.',409);
+    return directEnding(p,tools,{take,cut,format:opening.format,side});
+  }
   const saved=movies.find(p,id,review,cut);
   const available=!!(filmPrinter?.ready&&filmPrinter.opening&&webBuilds&&libraryFiles);
   const play=revision=>root+'/revisions/'+revision+'/play';
