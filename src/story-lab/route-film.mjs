@@ -126,6 +126,12 @@ export function createRouteFilms(db,write,lab,library,boards){
     const item=selected(lab,p,id,subject);
     return {...assemble(item),prior:lookup.get(id,subject)?.id};
   }
+  function selectedTakes(p,id,subject){
+    // Make a private cut of just these actions. Never change the author's
+    // film choice or load a set from an unchosen destination.
+    return selected(lab,p,id,subject).parts.map(({take,arm})=>
+      ({...take,scene:{...take.scene,film:arm}}));
+  }
   function open(p,id,version){
     const saved=byVersion.get(p,p,id,version);
     if(!saved)throw new StudioError('Choose a film for this scene.',404);
@@ -161,5 +167,5 @@ export function createRouteFilms(db,write,lab,library,boards){
       return board;
     });
   }
-  return {prepare,save,place,open,list:(p,id)=>history.all(p,id),check:(p,id,subject)=>{selected(lab,p,id,subject)}};
+  return {prepare,save,place,open,selectedTakes,list:(p,id)=>history.all(p,id),check:(p,id,subject)=>{selected(lab,p,id,subject)}};
 }

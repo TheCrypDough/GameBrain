@@ -7,7 +7,7 @@ import {shotPaths,markAt} from '../../rooms/story-path.mjs';
 import {boatPose,tideAt} from '../../rooms/tide-time.mjs';
 import {publicScene} from '../scene.mjs';
 import {fps} from '../rehearsal.mjs';
-import {filmPlan,filmCaptions} from '../film.mjs';
+import {filmPlan,filmCaptions,sequencePlan} from '../film.mjs';
 import {vesselFile} from './boats.mjs';
 
 function sequence({scene:source,location:{set}}){
@@ -63,6 +63,25 @@ export async function filmSource(take,build){
   const boats=track[0].boats&&track.map(f=>f.boats);
   const cut={coast,starts:film.shots.map(s=>s.start),boats};
   return {...files,'cut.json':JSON.stringify(cut),'Film.vtt':filmCaptions(film)};
+}
+
+// Keep each camera, lighting rig and animation on its own local clock.
+// Only the edit and the audience captions use the combined frame numbers.
+export async function routeSource(takes,build,recheck){
+  const cut=sequencePlan(takes.map(take=>filmPlan(take.scene)));
+  const first=await filmSource(takes[0],build);
+  recheck();
+  if(takes[1]){
+    const follow=await filmSource(takes[1],build);
+    recheck();
+    for(const name of ['cut.json','layout.json','layout.glb','collision.glb'])
+      first[name.replace('.','2.')]=follow[name];
+    for(const name of ['ferry.glb','school.glb'])if(follow[name])first[name]=follow[name];
+  }
+  first['Film.vtt']=filmCaptions(cut);
+  first['edit.json']=JSON.stringify({durations:cut.segments.map(s=>s.frames),
+    captions:cut.shots.map(({start,end,line,clue})=>({start,end,text:[line,clue].filter(Boolean).join('\n')}))});
+  return first;
 }
 
 // All three editable 3D editor projects use the exact same per-frame camera

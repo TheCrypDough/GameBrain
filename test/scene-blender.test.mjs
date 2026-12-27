@@ -6,10 +6,12 @@ import {execFile} from 'node:child_process';
 import {mkdtemp,readdir,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {studio,unpack} from './fixtures/scene-studio.mjs';
+import {nextMorning,postage} from './fixtures/story-crossing.mjs';
 import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
-import {filmPlan,filmCaptions} from '../src/story-lab/film.mjs';
+import {filmPlan,filmCaptions,sequencePlan} from '../src/story-lab/film.mjs';
 import {cutData,filmSource} from '../src/story-lab/engine/project.mjs';
 import {createLayoutExporter} from '../src/rooms/export.mjs';
 import {observatory} from '../src/rooms/practice.mjs';
@@ -146,3 +148,124 @@ for i,p in enumerate(e["poses"]):
             assert abs(model.matrix_world.to_scale().x-b["scale"]*.063) < .00001
 print("Verified all film frames")
 `;
+
+test('Blender export checks the selected approvals again and never changes the reviewed cut',async t=>{
+  const hold=Promise.withResolvers(),started=Promise.withResolvers();
+  const layoutExporter={canBlend:true,async scene({route,recheck}){
+    started.resolve(route);
+    await hold.promise;
+    recheck();
+    assert.fail('A new take must stop the download');
+  }};
+  const host=await studio(t,{layoutExporter});
+  const {first,left,fields}=nextMorning(host);
+  const url=host.base+'/'+first.id+'/path-film',args={intent:'blender',subject:fields.review+'.left.'+fields.left+'.left'};
+  const plain=host.save(postage,null);
+  assert.equal((await host.send(url,{...args,subject:fields.review+'.left.'+plain.id+'.'+host.approve(plain)+'.right'})).status,409);
+  assert.equal((await host.send(url,args,false)).status,401);
+  assert.equal((await host.send(url,args,true,'https://other.invalid')).status,403);
+  assert.equal((await host.send(url,{...args,script:'run'})).status,400);
+  assert.equal((await host.send(url.replace(host.p,host.other),args)).status,404);
+  assert.equal((await host.send(url,{...args,subject:fields.review+'.left.'+fields.left+'.third'})).status,409);
+  const pending=host.send(url,args);
+  const route=await started.promise;
+  assert.deepEqual(route.map(take=>take.scene.film),['left','left']);
+  assert.equal(host.lab.open(host.p,first.id).scene.film,first.scene.film);
+  host.save({...left.scene,film:'left'},undefined,left.id);
+  hold.resolve();
+  assert.equal((await pending).status,409);
+  assert.equal((await host.send(url,args)).status,409);
+  assert.deepEqual(host.store.routeFilms.list(host.p,first.id),[]);
+});
+
+function expectations(chosen){
+  const cut=sequencePlan(chosen.map(([take,arm])=>filmPlan({...take.scene,film:arm})));
+  const tracks=chosen.map(([take,arm])=>{
+    const {shots}=cutData(take);
+    return [...shots.opening,...shots[arm]];
+  });
+  return {frames:cut.frames,shots:cut.shots,captions:filmCaptions(cut),tracks};
+}
+
+async function openRelocated(cwd,files,chosen){
+  const expected=expectations(chosen);
+  assert.deepEqual(Object.keys(files).sort(),['Film.blend','Film.vtt','OFL.txt','README.md']);
+  assert.equal(files['Film.vtt'].toString(),expected.captions);
+  assert.match(files['OFL.txt'].toString(),/SIL OPEN FONT LICENSE/u);
+  assert.ok(files['README.md'].includes(expected.frames+' frames'));
+  await writeFile(join(cwd,'expected.json'),JSON.stringify(expected));
+  await writeFile(join(cwd,'relocated.blend'),files['Film.blend']);
+  const script=fileURLToPath(new URL('fixtures/blender-route.py',import.meta.url));
+  const {stdout}=await run(blender,['--background','--factory-startup','--disable-autoexec','-t','2','relocated.blend',
+    '--python-exit-code','12','--python',script],{cwd,windowsHide:true,timeout:80000});
+  assert.ok(stdout.includes('Checked all '+expected.frames+' frames and '+expected.shots.length+' caption strips'));
+}
+
+for(const choice of ['school','coast second','one set'])test('the Blender edit reopens every frame and timed caption · '+choice,
+  {skip:!blender,timeout:175000},async t=>{
+    const scratchRoot=await folder(t),cwd=await folder(t);
+    const host=await studio(t,{layoutExporter:createLayoutExporter({scratchRoot,executable:blender})});
+    const {first,left,right,fields,layout,office}=nextMorning(host);
+    const chosen=choice==='school'?[[first,'left'],[left,'left']]:
+      choice==='coast second'?[[left,'right'],[first,'left']]:[[first,'right']];
+    const subject=choice==='school'?fields.review+'.left.'+fields.left+'.left':
+      choice==='coast second'?fields.left.split('.')[1]+'.right.'+first.id+'.'+fields.review+'.left':fields.review+'.right';
+    const root=chosen[0][0].id,url=host.base+'/'+root+'/path-film';
+    const files=await unpack(await host.send(url,{intent:'blender',subject}),'blender',true);
+    assert.deepEqual(await readdir(scratchRoot),[]);
+    assert.deepEqual(host.store.routeFilms.list(host.p,root),[]);
+    const omit=[host.p,first.id,left.id,right.id,layout.id,office.id,'Hidden author notes','Private author','Private school',
+      fields.review,right.scene.opening,right.scene.leftLater,scratchRoot,process.env.USERPROFILE,process.env.HOME];
+    for(const [{scene},arm] of chosen){
+      const other=arm==='left'?'right':'left';
+      omit.push(scene.want,scene.secret,scene.prose,scene[other+'Later'],scene[other+'Reply']);
+    }
+    for(const file of Object.values(files))for(const value of omit.filter(v=>v&&v.length>4))
+      assert.ok(!file.includes(value)&&!file.includes(value.replaceAll('\\','/')),'Unexpected private data in the edit');
+    await openRelocated(cwd,files,chosen);
+  });
+
+const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('a phone can download one staged Blender cut while the other ending has no set',
+  {skip:!chrome||!blender,timeout:170000},async t=>{
+    const scratchRoot=await folder(t);
+    const host=await studio(t,{layoutExporter:createLayoutExporter({scratchRoot,executable:blender}),
+      libraryFiles:{},filmPrinter:{ready:true}});
+    const {first,left,fields}=nextMorning(host);
+    const plain=host.save(postage,null),plainApproval=host.approve(plain);
+    const {chromium}=await import('playwright-core');
+    const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+    t.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:320,height:812},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(12000);
+    const errors=[],sent=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('request',r=>{if(r.method()==='POST'&&r.url().endsWith('/path-film'))sent.push(r.postData())});
+    const auth=await page.request.post(host.origin+'/studio/sign-in',{form:{key:host.accessKey},headers:{Origin:host.origin},maxRedirects:0});
+    assert.equal(auth.status(),303);
+    await page.goto(host.origin+host.base+'/'+first.id+'/paths');
+    const select=(name,value)=>page.locator('select[name='+name+']').selectOption(value);
+    await select('left',fields.left);
+    await select('right',plain.id+'.'+plainApproval);
+    await page.locator('[data-path-preview]').click();
+    const download=page.locator('[data-route-blender]'),mp4=page.locator('[data-route-film] [data-make-movie]');
+    await download.waitFor();
+    assert.ok(await download.isDisabled());
+    assert.ok(await mp4.isEnabled());
+    assert.match(await page.locator('[data-route-set-tip]').textContent(),/Stage and approve/u);
+    await page.locator('[data-story-run][data-ready]').waitFor();
+    const subject=fields.review+'.left.'+fields.left+'.left';
+    await select('subject',subject);
+    assert.ok(await download.isEnabled());
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    const [file]=await Promise.all([page.waitForEvent('download',{timeout:100000}),download.click()]);
+    assert.equal(await file.failure(),null);
+    assert.equal(file.suggestedFilename(),'paths-blender-v1.zip');
+    assert.equal(sent.length,1);
+    assert.deepEqual(Object.fromEntries(new URLSearchParams(sent[0])),{subject,intent:'blender'});
+    assert.ok(await mp4.isEnabled());
+    assert.equal(await page.locator('select[name=subject]').inputValue(),subject);
+    assert.ok((await page.locator('#route-selection').textContent()).includes(left.scene.left));
+    assert.deepEqual(host.store.routeFilms.list(host.p,first.id),[]);
+    assert.deepEqual(errors,[]);
+  });

@@ -16,12 +16,14 @@ import { exportPlan,placement } from './transfer.mjs';
 import { gameDocuments } from './package.mjs';
 import { readSet } from './linked.mjs';
 import { stampProps } from './prop-source.mjs';
-import { sceneProject,filmSource } from '../story-lab/engine/project.mjs';
+import { sceneProject,filmSource,routeSource } from '../story-lab/engine/project.mjs';
 import { threeProject } from '../story-lab/engine/three.mjs';
 import { unityProject } from '../story-lab/engine/unity.mjs';
 import { unrealProject } from '../story-lab/engine/unreal.mjs';
 
 const script=fileURLToPath(new URL('../blender/layout.py',import.meta.url));
+const captionFace='AtkinsonHyperlegible-Regular.ttf';
+const typeFile=name=>readFile(new URL('../../third_party/atkinson-hyperlegible/'+name,import.meta.url));
 const changed=()=>new StudioError('The saved plan or photo model changed. Reopen the layout and check this version.',409);
 const failed=()=>new StudioError('The kit could not be prepared. Check Studio dependencies and free space, or try Lightweight.',409);
 
@@ -115,8 +117,12 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       for(const name of ['layout.glb','collision.glb','layout.json'])
         await writeFile(join(scratch,name),documents[name],options);
       if(film){
-        for(const name of ['cut.json','Film.vtt','ferry.glb','school.glb'])
+        for(const name of ['cut.json','Film.vtt','ferry.glb','school.glb','edit.json','cut2.json','layout2.json','layout2.glb','collision2.glb'])
           if(documents[name])await writeFile(join(scratch,name),documents[name],options);
+        if(documents['edit.json']){
+          await writeFile(join(scratch,captionFace),await typeFile(captionFace),options);
+          await writeFile(join(scratch,'OFL.txt'),await typeFile('OFL.txt'),options);
+        }
       }
       if(linked)await writeFile(join(scratch,'prop-tags.json'),JSON.stringify(tags),options);
       if(pin||raw){
@@ -126,7 +132,7 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       }
       recheck();
       const file=join(scratch,linked?'Stage.blend':film?'Film.blend':'layout.blend');
-      const version=await writer(scratch,file,linked?[file,'linked']:film?[file,'cut']:[file]);
+      const version=await writer(scratch,file,linked?[file,'linked']:film?[file,documents['edit.json']?'sequence':'cut']:[file]);
       recheck();
       if(linked)Object.assign(documents,await readSet(scratch,JSON.parse(documents['layout.json']),version));
       else{
@@ -212,11 +218,30 @@ export function createLayoutExporter({libraryFiles,executable,scratchRoot}){
       throw new StudioError('The photo check could not finish. Check your model pins and the saved layout.',409);
     }finally{finish();}
   }
-  async function blenderFilm(saved,recheck){
+  async function blenderFilm(saved,recheck,route){
     if(!writer)throw new StudioError('Configure Blender on the Studio host to make an editable film.',409);
-    const source=await filmSource(saved,build);
+    const source=route?await routeSource(route,build,recheck):await filmSource(saved,build);
     recheck();
     const version=await native(source,recheck,{film:true});
+    if(route){
+      const {durations,captions}=JSON.parse(source['edit.json']);
+      return {'Film.blend':source['Film.blend'],'Film.vtt':source['Film.vtt'],'OFL.txt':await typeFile('OFL.txt'),'README.md':`# Edit the route you chose
+
+Open Film.blend in Blender ${version} or a compatible version. **Film** is the master edit.
+Press Space over the timeline to play. Home frames the strips. Channel 1 holds the 3D scenes.
+Channel 2 holds ${captions.length} editable text strips. Mute that channel to see the film without captions.
+The separate Film.vtt file and its Text Editor copy keep the original caption timing.
+The film includes Atkinson Hyperlegible Regular by Braille Institute of America. See OFL.txt.
+
+The edit runs at 24 fps for ${durations.reduce((a,b)=>a+b,0)} frames. Blender frame 1 is Studio frame 0.
+${durations[1]?'Scene 2 begins at Blender frame '+(durations[0]+1)+'. Each 3D scene starts on its own frame 1.':'This choice ends in the first scene.'}
+Use the scene selector to open a numbered set and the Animation workspace to change the camera.
+In an interior, adjust the Soft fill area light to make the clue easier to see.
+Return to Film to see your changes. F12 renders the current frame with the finished lighting.
+This editable project is silent. Your other endings and private writing stay in Studio.
+Look over every set and caption before sharing a copy.
+`};
+    }
     return {'Film.blend':source['Film.blend'],'Film.vtt':source['Film.vtt'],'README.md':`# Edit your film
 
 Open Film.blend in Blender ${version} or a compatible version. Press Space in the 3D view to play.
@@ -229,19 +254,19 @@ This scene is silent. The separate Film.vtt captions also appear in Blender’s 
 Your edits stay in this copy. Check the layout and on-screen words before sharing.
 `};
   }
-  async function scene({response,saved,recheck,engine='godot',linked}){
+  async function scene({response,saved,recheck,engine='godot',linked,route}){
     if(busy)throw new StudioError('One layout is exporting. Wait for it to finish and try again.',409);
     busy=true;
     try{
       recheck();
       const prepare={
         godot:()=>sceneProject(saved,build,linked),three:()=>threeProject(saved,linked),
-        unity:()=>unityProject(saved,build,linked),unreal:()=>unrealProject(saved,build,linked),blender:()=>blenderFilm(saved,recheck)
+        unity:()=>unityProject(saved,build,linked),unreal:()=>unrealProject(saved,build,linked),blender:()=>blenderFilm(saved,recheck,route)
       };
       if(!Object.hasOwn(prepare,engine)||linked&&engine==='blender')throw new StudioError('Choose an available scene export.');
       const documents=await prepare[engine]();
       response.setHeader('Cache-Control','no-store');
-      return await streamLibraryZip(response,libraryFiles,{filename:(linked?'paths-':'story-')+engine+'-v'+saved.version+'.zip',
+      return await streamLibraryZip(response,libraryFiles,{filename:(linked||route?'paths-':'story-')+engine+'-v'+saved.version+'.zip',
         timestamp:saved.created,documents,files:[],recheck});
     }catch(error){
       if(error instanceof StudioError||response.headersSent)throw error;

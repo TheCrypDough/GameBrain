@@ -169,11 +169,13 @@
   else if (find('[data-route-review]')) add('Your route film', [
     ['Check the cut', 'Select a shot to pause on its first frame. Check the last payoff against the next opening.', '[data-film-frame]'],
     ['Keep the timing', 'Download the movie and captions together. Both use the same 24 frames per second.', 'a[href*="?captions="]'],
+    ['Open the sets', 'Download the Blender film to adjust a camera or caption in a separate copy. Your saved movie stays in the Library.', '[data-route-blender]'],
     ['Try another edit', 'Make a separate storyboard with the shots already trimmed. Experiment there without changing the original scenes.', '[data-route-place], [data-route-board]']]);
   else if (find('[data-story-paths]')) add('What happens next?', [
     ['Follow a decision', 'Watch follows the scene marked Film and game. Play lets you choose. Compare the first decision with the world you enter next.', '[data-story-run]'],
     ['Watch your choices', 'Finish the story in Play. Watch my choices turns that route into a film for this tab. Watch film still follows the original cut.', '[data-watch-route]'],
-    ['Make one ending a film', 'Choose a route or finish a playthrough and select Use my choices. Check the actions before you render. Only this ending goes into the MP4.', '[data-route-film]'],
+    ['Make one ending a film', 'Choose a route or finish a playthrough and select Use my choices. Check the actions before you make the film.', '[data-route-film]'],
+    ['Edit the chosen ending', 'Stage the sets on this route and download the Blender film. In Film.blend, mute channel 2 to see if the pictures tell the story without words.', '[data-route-blender]'],
     ['Let the audience choose', 'Render the playable movie to let viewers pick their way through the footage. Try waiting at both choices, then play again with unlimited time.', '[data-path-movie]'],
     ['Build on the story', 'Try Play.html in the Three.js download. For the other engines, stage each set first. Follow README.md in your download to change one ending and test every path.', '[data-path-engines]'],
     ['Read across the cut', 'Choose an approved scene after one action. Read its first line next to the earlier ending. Could both be true?', '[data-path-form] select'],
