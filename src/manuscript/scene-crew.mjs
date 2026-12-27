@@ -66,10 +66,48 @@ export function proposal(notes,passage,kept){
   return {fields,reason,check,warnings:checks.warnings};
 }
 
+function rehearsalAim(seat,kept){
+  switch(seat.id){
+    case 'screenwriter':
+      if(kept)return 'Write a short title. actor is the decision maker. want names one personal wish in five words. Leave outcomes out of the wish.';
+      return 'Read in passage order, ignoring what the character wants. '+
+        'For leftValue, write FIRST action, its gain and its loss. '+
+        'For rightValue, write SECOND action, its gain and its loss. '+
+        'Repeat exact nouns from the passage. '+
+        'Do not invent results or soften losses. '+seat.aim;
+    case 'film-director':
+      return 'Opening is a single camera image before the choice. '+
+        'For clue write one sentence stating what will happen if the character takes the first action. No labels or explanation.';
+    case 'dialogue-specialist':
+      return 'Write two lines the audience can read. Never repeat the direction. '+
+        'For line, ask one first-person question about paying the price of the first option. Use the word if. '+
+        'For reminder, give the two different actions and the result of each in passage order. One sentence, no headings.';
+    case 'gameplay-designer':
+      return 'left names the action causing the left outcome. '+
+        'right names the action causing the right outcome. '+
+        'Each is a short command of two to five words. Omit all results.';
+    case 'game-writer':
+      return 'Write two independent endings. '+
+        'For leftReply show one physical detail of the left action. '+
+        'For leftLater, show both facts in the left outcome. '+
+        'For rightReply show one physical detail of the right action. '+
+        'For rightLater show both facts in the right outcome. '+
+        'Keep exactly what each person gained and lost. '+
+        'No invented twists. Write only plain sentences.';
+    case 'narrative-continuity-specialist':
+      return 'Choose one film path, left or right. '+
+        'For reason, say what is gained and lost in that path alone. '+
+        'Ignore the character’s wish. '+
+        'For check, write one short question for a player who skipped the opening about the price of one action. '+
+        'End with a question mark. No answer or list.';
+    default:return seat.aim;
+  }
+}
+
 // Each person gets the same excerpt and the actual earlier contributions.
 // Construct a small, new packet so project metadata, other chapters, model
 // credentials, private guides and work folders cannot become story context.
-function playableBrief({role,craftAdvice,passage,direction,notes,kept}){
+function playableBrief({role,craftAdvice,passage,direction,notes,kept,rehearsal=false}){
   const seat=sceneCrew[notes.length];
   if(seat?.id!==role.id)throw invalid();
   const handoffs=notes.map((part,i)=>({from:sceneCrew[i].id,...contribution(sceneCrew[i].id,part,kept).data.scenePart}));
@@ -82,7 +120,17 @@ function playableBrief({role,craftAdvice,passage,direction,notes,kept}){
     kept?' The author fixed both outcomes. Keep authorOutcomes unchanged.':
     notes.length?' Match leftValue to the first action and rightValue to the second.':
     ' leftValue tells the first action and its entire consequence in one simple sentence. rightValue does the same for the alternative. Describe what physically happens to whom. Keep both specific, even if the protagonist dislikes the outcome.';
-  const method=craftAdvice(seat.aim)||seat.aim;
+  // Pair each result with its own action as soon as the Gameplay Designer
+  // has supplied it. Earlier dialogue and wishes are proposals, not facts.
+  if(rehearsal&&notes.length){
+    const facts=kept??notes[0];
+    const actions=handoffs.find(row=>row.from==='gameplay-designer');
+    packet.paths=Object.fromEntries(['left','right'].map(key=>[
+      key,{...(actions&&{action:actions[key]}),outcome:facts[key+'Value']}
+    ]));
+  }
+  const aim=rehearsal?rehearsalAim(seat,kept):seat.aim;
+  const method=craftAdvice(aim)||aim;
   // The two cues before control are read verbatim. Keep the crew's job
   // description and routing language out of this part of the script.
   const guidance=seat.id==='film-director'||seat.id==='dialogue-specialist'?
@@ -91,6 +139,11 @@ function playableBrief({role,craftAdvice,passage,direction,notes,kept}){
 ${seat.job} ${method}${paths} Reply only with the requested JSON.`;
   return {packet,guidance,format,accept(raw){
     const report=contribution(role.id,raw,kept);
+    // Keep references to the internal handoff out of audience text. Do
+    // this on new replies only so older missions can still be reopened.
+    if(rehearsal&&Object.values(report.data.scenePart).some(line=>
+      /^\{["“].+["”]\}$/u.test(line)||/['"]\s*,\s*['"]\w+['"]\s*:\s*['"{[]/u.test(line)||
+      /\b(?:paths\.(?:left|right)\.(?:action|outcome)|authorOutcomes\.(?:leftValue|rightValue))\b/iu.test(line)))throw invalid();
     if(notes.length===sceneCrew.length-1)proposal([...notes,report.data.scenePart],passage,kept);
     return report;
   }};

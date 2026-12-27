@@ -55,6 +55,8 @@ export function crewPanel(view,e){
           <button type="button" class="quiet" data-version="scene" aria-pressed="false">Full scene</button>
         </div>
         <p data-crew-mode-note></p>
+        <label class="ms-radio" data-crew-ending hidden><input type="checkbox" data-crew-literal>
+          Use exact outcomes for both final captions</label>
       </div>`:''}
       <p data-crew-kept></p>
       <button type="button" class="quiet" data-crew-preview hidden>${film?'Try the crew’s timing':'Try the crew’s scene'}</button>

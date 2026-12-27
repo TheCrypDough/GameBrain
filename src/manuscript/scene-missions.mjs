@@ -141,7 +141,7 @@ export function createSceneMissions({db,write,scope,insertScope,mission,create,t
     const ref=reference(input);
     const notes=inspect(p,id,ref,position-1);
     return {direction:ref.direction,passage:input.specialistWork.canvasSource.body,notes,...(ref.kept&&{kept:ref.kept}),
-      ...(ref.format&&{format:ref.format})};
+      ...(input.deskScene&&{rehearsal:true}),...(ref.format&&{format:ref.format})};
   }
   function status(p,detail,revision,film=false){
     const first=JSON.parse(detail.tasks[0]?.input||'null');
