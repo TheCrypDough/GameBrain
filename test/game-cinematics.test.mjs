@@ -15,7 +15,7 @@ import { cinematicReview, revisedScene } from '../src/game-cinematics.mjs';
 import { exitChange, repairContext } from '../src/return-retest.mjs';
 import { sourceReviewLimits } from '../src/source-files.mjs';
 import { browserQaSpecialist } from '../src/browser-qa-plan.mjs';
-import { createBrowserQaRunner } from '../src/browser-qa-runner.mjs';
+import { createBrowserQaRunner, readyForTouch as waitForReleaseInput } from '../src/browser-qa-runner.mjs';
 import { createWorkbenchFiles } from '../src/workbench-files.mjs';
 import { buildGodotWeb, draftGodotWeb } from '../src/godot-web.mjs';
 import { studioLead, transitionComparison } from '../src/lead-review.mjs';
@@ -1872,6 +1872,9 @@ test('an engine export can await one clip, recover from bad media and continue a
   await page.context().clearCookies();
   await page.goto(new URL('/releases/' + release + '/play', page.url()).href);
   const audience = page.frameLocator('iframe');
+  // On a cold launch Chromium may deliver a click to the frame's owner
+  // before it can send it to the game. Send exactly one real input.
+  await waitForReleaseInput(page);
   await audience.locator('#gate').click();
   await ready(audience);
   const skip = await audience.locator('#gb-skip').boundingBox();
