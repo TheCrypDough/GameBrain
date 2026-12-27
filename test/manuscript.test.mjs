@@ -305,6 +305,9 @@ test('a phone can start with a chapter, pitch other formats and return to the sa
   assert.equal(await form.locator('textarea').inputValue(),'');
   assert.equal(await form.locator('select').inputValue(),'all');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  const links=await page.locator('.site-header nav a').evaluateAll(rows=>rows.map(r=>r.getBoundingClientRect()));
+  assert.equal(links.length,3);
+  assert.ok(links.every(r=>r.top===links[0].top&&r.height>=44));
   const save=await form.locator('[type=submit]').boundingBox();
   assert.ok(save.y+save.height<=780);
   await form.locator('select').selectOption('film');
