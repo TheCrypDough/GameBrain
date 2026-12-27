@@ -19,6 +19,7 @@ import {once} from 'node:events';
 import {openStudio} from '../src/studio-store.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
+import {createGameplayIntake} from '../src/gameplay-footage.mjs';
 import {createFilmPrinter} from '../src/film-print/printer.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
@@ -302,7 +303,8 @@ async function host(t,options){
   const ctx=await space(t,options);
   const {store,files,p,id,printer}=ctx,key=uuid();
   const webBuilds=createWebBuilds({storageDirectory:join(ctx.source,'web-builds')});
-  const server=createStudioServer({store,accessKey:key,runner:options?.runner??{},libraryFiles:files,filmPrinter:printer,webBuilds}).listen(0,'127.0.0.1');
+  const gameplay=options?.recording&&createGameplayIntake({scratchRoot:join(ctx.source,'gameplay-work'),libraryFiles:files});
+  const server=createStudioServer({store,accessKey:key,runner:options?.runner??{},libraryFiles:files,filmPrinter:printer,webBuilds,gameplay}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{if(!server.listening)return;const done=once(server,'close');server.close();server.closeAllConnections();await done});
   const origin='http://127.0.0.1:'+server.address().port;
@@ -1841,7 +1843,7 @@ test('filmed endings stay on their exact ordered rehearsals, decision and frame,
 
 test('review filmed endings on a phone, pack the exact reels and watch both outcomes with no connection',
   {skip:!live,timeout:125000},async t=>{
-  const ctx=await host(t),{base,origin,store,p,send,reels,value,key,root,source,dir,webBuilds}=ctx;
+  const ctx=await host(t,{recording:true}),{base,origin,store,p,send,reels,value,key,root,source,dir,webBuilds}=ctx;
   const cue=await pinNoise(ctx);
   async function print(title,middle,format='portrait'){
     const board=store.chapterFilms.saveShort(p,{...value,id:uuid(),title,format,frames1:'10',frames2:String(middle),
@@ -1915,6 +1917,44 @@ test('review filmed endings on a phone, pack the exact reels and watch both outc
   await page.waitForURL('**/revisions/*/play',{timeout:60000});
   const [row]=store.storyMovies.history(p,take.id,review,ordered);
   assert.equal(row.frame,23);
+  const desk=query('[data-source-desk] a');
+  assert.equal(await desk.textContent(),'Return to frame 23');
+  assert.equal(await desk.evaluate(a=>a.href),url(ordered));
+  assert.ok(await fits(page));
+  const stage=query('.saved-movie .web-player');
+  const movie=page.frameLocator('.saved-movie iframe');
+  const note=query('[data-practice] [data-note]');
+  const recording=query('[data-gameplay-footage]');
+  for(const width of [320,375]){
+    await page.setViewportSize({width,height:812});
+    await page.evaluate(()=>window.scrollTo(0,0));
+    const box=await stage.boundingBox();
+    assert.ok(box.y>=0&&box.y<230&&box.y+box.height<=812);
+    assert.ok((await recording.boundingBox()).y>=box.y+box.height);
+    assert.ok(await fits(page));
+  }
+  assert.equal(await note.isVisible(),false);
+  await movie.locator('#untimed').check();
+  await movie.locator('#start-film').tap();
+  await movie.locator('#skip-opening').tap();
+  await movie.getByRole('button',{name:take.scene.right,exact:true}).tap();
+  await note.waitFor();
+  assert.equal(await note.getAttribute('href'),origin+base+'/revisions/'+row.id+'/outcomes?route=s1-s3');
+  assert.equal(await query('[data-practice] [data-result]').innerText(),'Chose “'+take.scene.right+'”');
+  await movie.locator('#untimed').uncheck();
+  await movie.getByRole('button',{name:'Start over'}).tap();
+  await movie.locator('#choice-timer:visible').waitFor();
+  await page.waitForFunction(()=>document.querySelector('[data-practice] [data-note]').href.endsWith('s1-s3-wait'));
+  assert.equal(await query('[data-practice] [data-count]').textContent(),'2 of 3 tried');
+  assert.equal(await query('[data-practice] [data-result]').innerText(),'No input → '+take.scene.right);
+  assert.ok(await fits(page));
+  await page.setViewportSize({width:1280,height:812});
+  await page.evaluate(()=>window.scrollTo(0,0));
+  const large=await stage.boundingBox();
+  assert.ok(large.y>=0&&large.y<210);
+  assert.ok((await recording.boundingBox()).y>=large.y+large.height);
+  assert.ok(await fits(page));
+  await page.setViewportSize(phone.viewport);
   const found=fields=>store.storyMovies.find(p,take.id,review,fields);
   assert.equal(found(ordered),row.id);
   assert.equal(found(other),undefined);
@@ -1935,8 +1975,34 @@ test('review filmed endings on a phone, pack the exact reels and watch both outc
   const exported=await send(link),file=join(dir,'endings.html');
   assert.equal(exported.status,200);
   const html=Buffer.from(await exported.arrayBuffer());
-  for(const secret of [a.version,b.version,opening.board,hidden,'Private keeper','Private lantern','Private first board',review])
+  const download=await send(base+'/revisions/'+row.id+'/play/export');
+  assert.equal(download.status,200);
+  const zip=Buffer.from(await download.arrayBuffer());
+  assert.equal(zip.readUInt16LE(0),0x4b50);
+  for(const secret of [a.version,b.version,opening.board,hidden,'Private keeper','Private lantern','Private first board',
+    review,take.id,opening.version,'studioSource','data-source-desk','/story-lab/']){
     assert.ok(!html.includes(secret));
+    assert.ok(!zip.includes(secret));
+  }
+  await desk.tap();
+  await page.waitForURL(url(ordered));
+  await query('[data-selected-endings]').waitFor();
+  assert.match(await query('[data-selected-endings]').innerText(),/Private lantern[\s\S]+Private keeper/);
+  assert.ok(await fits(page));
+  const returning=()=>store.storyMovies.desk(p,row.id);
+  const pin=store.library.projectAssets(p).find(item=>item.version_id===a.version);
+  store.library.unpin(p,a.version);
+  assert.deepEqual(returning(),{path:'/story-lab/'+take.id,version:1,changed:'film'});
+  const paused=await send(base+'/revisions/'+row.id+'/play');
+  assert.equal(paused.status,200);
+  const advice=await paused.text();
+  assert.match(advice,/Check the source films and their Library pins/);
+  assert.doesNotMatch(advice,/Return to frame/);
+  store.library.pin(p,pin.id,a.version);
+  assert.equal(origin+base+returning().path,url(ordered));
+  store.storyLab.save(p,{id:uuid(),parent:take.id,fact:null,scene:{...take.scene,title:'Another morning'}});
+  assert.deepEqual(returning(),{path:'/story-lab/'+take.id,version:1,changed:'take'});
+  assert.deepEqual(Buffer.from(await (await send(link)).arrayBuffer()),html);
   await writeFile(file,html);
   const offline=await browser.newPage({...phone,offline:true});
   watch(offline);
@@ -2747,6 +2813,8 @@ test('only an intentional request for the reviewed cut builds a private movie, w
   assert.deepEqual(made,[['opening',127],['left',26,72,0,92],['right',26,72,46,92]]);
   assert.equal(store.storyMovies.find(p,take.id,fields.review),undefined);
   assert.equal(store.storyMovies.find(p,take.id,fields.review,{...fields,frame:127}),revision);
+  const desk=()=>store.storyMovies.desk(p,revision);
+  assert.deepEqual(desk(),{path:get.slice(base.length),version:take.version,frame:127});
   assert.deepEqual(build.playableFilm.sourceRenders,[]);
   assert.equal((await send(url,fields)).headers.get('location'),link);
   assert.ok((await (await send(get)).text()).includes(link));
@@ -2768,9 +2836,16 @@ test('only an intentional request for the reviewed cut builds a private movie, w
   assert.equal((await send(url,{...fields,frame:'1'})).status,409);
   assert.equal(made.length,6);
   await writeFile(pinned,original);
+  const zero=await send(url,{...fields,frame:'0'});
+  assert.equal(zero.status,303);
+  const player=zero.headers.get('location');
+  assert.match(await (await send(player)).text(),/Return to frame 0/);
+  assert.equal(store.storyMovies.desk(p,player.split('/').at(-2)).frame,0);
+  assert.equal(desk().frame,127);
   invalidated=true;
   assert.equal((await send(url,{...fields,frame:'128'})).status,409);
   assert.equal(store.storyMovies.find(p,take.id,fields.review,{...fields,frame:128}),undefined);
+  assert.deepEqual(desk(),{path:'/story-lab/'+take.id,version:take.version,changed:'take'});
   assert.equal((await send(url,fields)).status,409);
   await webBuilds.verify(build);
   assert.equal(lab.open(p,take.id).status,'source-changed');
@@ -3066,6 +3141,10 @@ test('keep through F127 on a phone, watch and skip offline, play both endings an
     assert.equal(other.storyMovies.find(p,take.id,cut.review,cut),row.id);
     const restored=other.revisionWebBuild(p,row.id).build;
     assert.deepEqual(restored.playableFilm.chapterCut,build.playableFilm.chapterCut);
+    const from=other.storyMovies.desk(p,row.id);
+    assert.equal(from.frame,127);
+    assert.equal(from.path,'/story-lab/'+take.id+'/cut?'+new URLSearchParams({
+      board:cut.board,version:cut.version,review:cut.review,frame:'127'}));
     await createWebBuilds({storageDirectory:join(target,'web-builds')}).verify(restored);
     assert.deepEqual(await readFile(join(target,'library',cut.version)),original);
   }finally{other.close()}

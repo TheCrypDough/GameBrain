@@ -100,6 +100,11 @@
   else if (find('[data-director-home]')) add('Bring a sequence into Studio', [
     ['Try the lift', 'The same wide shot appears twice. Watch for the moment the doors move on the return.', '[data-dr-example]'],
     ['Keep the footage separate', 'Use a sequence of approved text cues. Bring footage into your own storyboard later.', '[name=sequence]']]);
+  else if (find('[data-source-desk]')) add('Rehearse the saved movie', [
+    ['Compare the endings', 'Play once with unlimited time. Restart, skip the opening and try the other action. Then turn the timer back on and wait.', '.saved-movie .web-player'],
+    ['Keep the right path', 'The timer and a button can lead to the same picture. Use Note this path for the ending you just played. Reload to clear the checklist.', '.saved-movie .practice-cue'],
+    ['Go back to the source', 'This link leads to the exact cut or take. A new approval or a missing pin takes you back to the original writing. The saved movie stays here.', '[data-source-desk] a']
+  ]);
   else if (find('[data-three-films]')) add('Try both endings', [
     ['Take your time', 'Opening Guide pauses the movie. During the five-second choice, it gives you unlimited time. Uncheck the box to restart the timer.', '[data-three-films] .play-settings'],
     ['Revisit a shot', 'Change one sound or replace a shot in a new tab. The current rehearsal stays here while you compare.', '[data-film-sources] summary'],

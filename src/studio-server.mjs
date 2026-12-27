@@ -3899,7 +3899,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             await webBuilds.verify(build);
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to preview the sequence.', 401);
           }
-          const plan = build.playableFilm && store.playableFilms.origin(projectId, revisionId);
+          const desk = build.playableFilm?.studioSource && store.storyMovies.desk(projectId, revisionId);
+          const plan = build.playableFilm && (store.playableFilms.origin(projectId, revisionId) ||
+            (desk && { desk, title: build.playableFilm.title }));
           if (plan) {
             plan.paths = await filmPractice(build, webBuilds);
             if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to play the film.', 401);
