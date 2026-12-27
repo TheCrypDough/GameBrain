@@ -354,7 +354,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'story-lab/sketch.mjs','story-lab/moment-client.mjs','story-lab/moment-desk.mjs',
   'story-lab/draft-file.mjs','story-lab/compare.mjs','story-lab/movie-client.mjs',
   'rooms/story-path.mjs','rooms/story-stage.mjs','rooms/tide-action.mjs','rooms/tide-time.mjs','rooms/tide-vessel.mjs','rooms/visit-input.mjs','rooms/visit-plan.mjs',
-  'manuscript/client.mjs','manuscript/reading-client.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',
+  'manuscript/client.mjs','manuscript/file-client.mjs','manuscript/reading-client.mjs','manuscript/crew-client.mjs','manuscript/preview.mjs',
   'manuscript/film-client.mjs','manuscript/film.mjs','director/clock.mjs',
   'manuscript/reel-client.mjs','manuscript/compare-client.mjs',
   'director/client.mjs',
@@ -2043,7 +2043,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const manuscriptMatch=path.match(manuscriptRoute);
         if(manuscriptMatch){
-          back='/studio/projects/'+manuscriptMatch[1]+'/manuscript';
+          back=manuscriptMatch[1]==='new'?'/studio':'/studio/projects/'+manuscriptMatch[1]+'/manuscript';
           return await serveManuscript(manuscriptMatch,{store,request,response,query:url.searchParams,formData,page,
             runner,dispatch:missionDispatch,reply:canvasReply,initialWorkspace:prototypeWorkspace&& (async projectId=>{
               const directory=join(prototypeWorkspace,projectId);

@@ -20,12 +20,16 @@ function contents({items,base,chapter},e){
   </div>`;
 }
 
-function compose({base,chapter:c,next,lines},e){
+function compose({base,chapter:c,next,lines,starting},e){
   return `<form class="ms-write" method="post" action="${base}" data-compose>
-    <input type="hidden" name="id" value="${next}"><input type="hidden" name="parent" value="${c?.id||''}">
-    <p class="ms-kicker">Private draft · ${c?'Version '+(c.version+1):'New chapter'}</p>
-    <h1>${c?'Revise the chapter':'Write a chapter'}</h1>
-    <p>Write or paste your prose here. You choose which version the film and game can draw from.</p>
+    <input type="hidden" name="id" value="${next}">
+    ${starting?`<p class="ms-kicker">New project · Private</p>
+      <h1>Start a book</h1>
+      <p>Bring a chapter or write a few lines. Saving creates your project and first draft. You decide later what the film and game can use.</p>`:
+    `<input type="hidden" name="parent" value="${c?.id||''}">
+      <p class="ms-kicker">Private draft · ${c?'Version '+(c.version+1):'New chapter'}</p>
+      <h1>${c?'Revise the chapter':'Write a chapter'}</h1>
+      <p>Write or paste your prose here. You choose which version the film and game can draw from.</p>`}
     ${lines?`<details data-ideas class="ms-ideas">
       <summary>Two possible lines from the first discussion</summary>
       ${lines[0].anchor?`<p><strong>From your pitch</strong> · ${e(lines[0].anchor)}</p>`:''}
@@ -38,8 +42,25 @@ function compose({base,chapter:c,next,lines},e){
         <button type="button" class="quiet" data-undo hidden>Undo addition</button></div>
       <small data-insert-status aria-live="polite">Nothing changes until you add a line. Save the draft separately.</small>
     </details>`:''}
-    <label>Chapter title<input required name="title" maxlength="100" value="${e(c?.title||'')}" autocomplete="off"></label>
-    <label>Manuscript<textarea class="ms-text" required name="body" maxlength="${chapterLimit}" rows="13" spellcheck="true">
+    <div class="ms-titles">
+      ${starting?'<label>Project title<input required name="work" maxlength="120" autocomplete="off"></label>':''}
+      <label>Chapter title<input required name="title" maxlength="100" value="${e(c?.title||'')}" autocomplete="off"></label>
+    </div>
+    <details class="ms-import" data-file-desk hidden>
+      <summary>Bring in a text file</summary>
+      <p>Open a UTF-8 .txt or .md file up to 4 MB. Preview stays in this browser. Only the words in your draft go to Studio when you save.</p>
+      <label>Choose a file<input type="file" accept=".txt,.md" data-file></label>
+      <div data-file-preview hidden>
+        <label>Preview · Select a passage or use the whole file
+          <textarea rows="7" readonly dir="auto" spellcheck="false" data-file-text></textarea></label>
+      </div>
+      <div class="ms-line">
+        <button class="quiet" type="button" disabled hidden data-file-add>Add to draft</button>
+        <button class="quiet" type="button" hidden data-file-undo>Undo addition</button>
+      </div>
+      <small data-file-status aria-live="polite"></small>
+    </details>
+    <label>Manuscript<textarea class="ms-text" required name="body" maxlength="${chapterLimit}" rows="13" spellcheck="true" dir="auto"${starting?' placeholder="What changes on the first page?"':''}>
 ${e(c?.body||'')}</textarea></label>
     <div class="ms-line"><button type="submit" class="action">Save private draft</button>
       ${c?`<a href="${base}/${c.id}">Cancel</a>`:''}<span data-count></span></div>
@@ -176,6 +197,10 @@ ${e(c.body)}</textarea></label>
 }
 
 export function manuscriptContent(view,e){
+  if(view.starting)return `<div class="ms ms-first" data-manuscript>
+    <nav aria-label="Manuscript navigation"><a href="/studio">← Studio</a></nav>
+    ${compose(view,e)}
+  </div><script type="module" src="/manuscript/client.mjs"></script>`;
   if(view.comparison)return comparisonPage(view,e);
   if(view.reading)return readingPage(view,e);
   const {root,project,edit}=view;

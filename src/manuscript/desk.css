@@ -16,6 +16,17 @@
 .ms-contents [aria-current],.ms-contents a span { color:var(--source) }
 .ms-contents a span { margin-right:1rem; font-family:var(--mono) }
 .ms form.ms-write { max-width:min(48rem,100%); margin:auto }
+.ms-first { max-width:48rem; margin-inline:auto }
+.ms-first textarea.ms-text { height:clamp(11rem,29vh,23rem); resize:vertical }
+.ms-titles { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr)); gap:0 1rem }
+.ms-import+label { margin-top:.8rem }
+.ms-import { border-block:1px solid var(--rule); padding:.15rem 0 }
+.ms-import[hidden],.ms-import [hidden] { display:none!important }
+.ms-import summary { padding:.4rem 0 }
+.ms-import input { width:100%; font:inherit }
+.ms-import textarea { width:100%; font:1.07rem/1.6 Georgia,serif }
+.ms-import .ms-line { margin:.7rem 0 }
+.ms-import [data-file-status] { display:block; margin:0 0 .65rem; line-height:1.5; color:var(--source) }
 .ms h1 { font:normal clamp(2.05rem,4vw,3.4rem)/1.09 Georgia,serif; letter-spacing:-.038em; margin:0 0 .85rem }
 .ms h2 { font-size:1.72rem; margin:0 0 .7rem; line-height:1.1 }
 .ms h3 { font-size:1.18rem; margin:1.5rem 0 .65rem }

@@ -7,7 +7,8 @@ const pageSize = 20;
 const previewSize = 6;
 const matching = `
   SELECT p.id, p.title, p.media, p.created_at FROM project p
-  WHERE ($format = '' OR p.media = $format) AND ($query = '' OR
+  WHERE ($format = '' OR p.media = $format OR
+    ($format = 'manuscript' AND EXISTS(SELECT 1 FROM chapter_version c WHERE c.project_id = p.id))) AND ($query = '' OR
     instr(lower(p.title), lower($query)) > 0 OR instr(lower(p.description), lower($query)) > 0 OR instr(lower(p.creator), lower($query)) > 0
     OR EXISTS (SELECT 1 FROM studio_idea i JOIN project_brief b ON b.id = i.brief_id
       WHERE i.project_id = p.id AND i.direction IS NULL AND instr(lower(b.body), lower($query)) > 0))
@@ -16,7 +17,7 @@ const matching = `
 export function readStudioOverview(db, { query = '', format = '', view = 'overview', page = 1 } = {}, { mediaTypes, activeHold }) {
   query = typeof query === 'string' ? query.trim() : '';
   if (query.length > 120) throw new StudioError('Use up to 120 characters to search projects.');
-  if (format) choice(format, mediaTypes, 'project format');
+  if (format) choice(format, {...mediaTypes,manuscript:'Has manuscript'}, 'project format');
   choice(view, views, 'Studio view');
   page = Number(page);
   const offset = (page - 1) * pageSize;
@@ -24,7 +25,8 @@ export function readStudioOverview(db, { query = '', format = '', view = 'overvi
     throw new StudioError('Choose a valid Studio page.');
   }
   const projectRows = view === 'overview' ? db.prepare(`WITH matching AS (${matching})
-    SELECT p.*, l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held, b.body AS open_idea
+    SELECT p.*, l.release_id, ${activeHold('r.revision_id')} IS NOT NULL AS held, b.body AS open_idea,
+      EXISTS(SELECT 1 FROM chapter_version c WHERE c.project_id = p.id) AS has_chapters
     FROM matching p LEFT JOIN listing l ON l.project_id = p.id LEFT JOIN release r ON r.id = l.release_id
     LEFT JOIN studio_idea i ON i.project_id = p.id AND i.direction IS NULL
     LEFT JOIN project_brief b ON b.id = i.brief_id AND b.project_id = p.id

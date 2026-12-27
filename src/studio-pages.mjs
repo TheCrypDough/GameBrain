@@ -1005,6 +1005,7 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
       ${missionDispatch ? '' : '<p class="notice">Mission dispatch is held. You can still review projects, releases and saved assets.</p>'}
       <div class="row studio-starts"><a href="/studio/idea">Start a game</a>
       <a href="/studio/idea/video">Start a film or video</a>
+      <a href="/studio/projects/new/manuscript">Start a book</a>
       ${start && !tour ? '<a href="/studio/second-bell">Try a playable film</a>' : ''}</div>
       <div class="row studio-utilities">
       <a class="quiet" href="/studio/floor">Studio floor</a>
@@ -1018,7 +1019,7 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
       <div><label for="studio-project-search">Search projects</label>
         <input id="studio-project-search" type="search" name="q" maxlength="120" value="${e(query)}"></div>
       <div><label for="studio-project-format">Project format</label>
-        <select id="studio-project-format" name="format"><option value="">All formats</option>${options(mediaTypes, format)}</select></div>
+        <select id="studio-project-format" name="format"><option value="">All formats</option>${options({...mediaTypes,manuscript:'Has manuscript'}, format)}</select></div>
       <button class="quiet">Filter projects</button>
       ${query || format ? `<a href="${e(studioHomeUrl({}, view))}">Clear filters</a>` : ''}</form>
     ${view === 'overview' ? `${attentionPanel || activePanel ? `<div class="studio-work ${attentionPanel && activePanel ? 'detail-grid studio-grid' : 'stack'}">${attentionPanel}${activePanel}</div>` : ''}
@@ -1027,7 +1028,8 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
       ${projects.rows.length ? `<ul class="index">${projects.rows.map(project => `
         <li class="project-row"><div><h3><a href="${projectPath(project.id)}${project.open_idea ? '/idea' : ''}">${project.open_idea
           ? e(project.open_idea.slice(0, 90)) + (project.open_idea.length > 90 ? '…' : '') : e(project.title)}</a></h3>
-        <p class="muted">${project.open_idea ? 'Open idea' : e(mediaTypes[project.media])} · ${project.held ? 'Moderation hold' : project.release_id ? 'Listed' : 'Private'}</p></div></li>`).join('')}</ul>` :
+        <p class="muted">${project.open_idea ? 'Open idea' : project.has_chapters && project.media==='content' ? 'Manuscript' : e(mediaTypes[project.media])} · ${project.held ? 'Moderation hold' : project.release_id ? 'Listed' : 'Private'}</p>
+        ${project.has_chapters ? `<a href="${projectPath(project.id)}/manuscript" aria-label="Open manuscript for ${e(project.title)}">Open manuscript</a>` : ''}</div></li>`).join('')}</ul>` :
         `<p class="empty">${query || format || overview.page > 1 ? 'No projects on this page match the filters.' : 'Create a project to add a build, cut, or other revision.'}</p>`}
         ${studioPageNav(overview, view, projects.hasNext, 'Project')}
       </section>
