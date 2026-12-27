@@ -121,6 +121,22 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
       WHERE project_id=? AND version=(SELECT max(version) FROM beat_take WHERE story=t.story)
       ORDER BY created DESC,rowid DESC`).all(p);
   }
+  // Only offer current approvals with no chapter. A withdrawn chapter or
+  // a newer unapproved take must not bring an older choice back into play.
+  function independentChoices(p){
+    project(p);
+    const rows=db.prepare(`SELECT t.id FROM beat_take t WHERE t.project_id=?
+      AND NOT EXISTS(SELECT 1 FROM beat_passage WHERE take=t.id)
+      AND t.version=(SELECT max(version) FROM beat_take WHERE story=t.story)
+      AND (SELECT decision FROM beat_review WHERE take=t.id ORDER BY rowid DESC LIMIT 1)='approve'
+      ORDER BY t.rowid DESC`).all(p);
+    return rows.flatMap(({id})=>{
+      const take=open(p,id);
+      if(take.status!=='approved'||take.checks.blocks.length)return [];
+      const {title,left,right}=take.scene;
+      return [{id,review:take.reviews[0].id,version:take.version,title,left,right}];
+    });
+  }
   function history(p,key){
     const {story}=open(p,key);
     return db.prepare('SELECT id,version,created FROM beat_take WHERE project_id=? AND story=? ORDER BY version DESC').all(p,story);
@@ -272,5 +288,5 @@ export function createStoryLab(db,write,project,bible,boards,library,manuscript)
       JOIN beat_take b ON b.project_id=d.project_id AND 'beat.'||b.id=d.subject AND b.version=d.version
       WHERE d.project_id=? AND d.mission_id=?`).get(p,mission);
   }
-  return {open,save,review,list,history,board,sources,origin,related,approved,print,place,locations,direct,discussion,missionTake,continuedFrom};
+  return {open,save,review,list,independentChoices,history,board,sources,origin,related,approved,print,place,locations,direct,discussion,missionTake,continuedFrom};
 }

@@ -1,4 +1,4 @@
-import {frameTime} from '../frame-notes/notes.mjs';
+import {frameAt,frameTime} from '../frame-notes/notes.mjs';
 import {filmControls} from '../film-print/controls.mjs';
 import {wireIntake} from './reel-add.mjs';
 import {wireSoundComparison} from './reel-listen.mjs';
@@ -168,6 +168,92 @@ if(form){
     form.querySelectorAll('video').forEach(video=>video.pause());
   });
 }
+function wireOpening(){
+  const box=lab.querySelector('[data-handoff]');
+  if(!box)return;
+  const {base,board,print,story}=box.dataset;
+  const video=lab.querySelector('[data-film-output] video');
+  const input=box.querySelector('input'),frames=Number(input.max)+1,clock={fps:24,frames,duration:frames/24};
+  const steps=box.querySelectorAll('[data-step]'),pause=box.querySelector('[data-stop-here]');
+  const summary=box.querySelector('[data-hold]'),status=box.querySelector('[role=status]');
+  const select=box.querySelector('select'),actions=box.querySelector('[data-actions]');
+  const recheck=box.querySelector('[data-recheck]'),review=box.querySelector('[data-review-choice]');
+  let choices=[];
+  function refresh(){
+    const frame=input.valueAsNumber,valid=input.validity.valid&&video.paused;
+    const scene=choices.find(s=>s.review===select.value);
+    pause.hidden=video.paused;
+    input.disabled=!video.paused;
+    for(const step of steps){
+      const next=frame+Number(step.dataset.step);
+      step.disabled=!valid||next<0||next>=frames;
+    }
+    summary.textContent=!video.paused?'Pause where the player takes control.':
+      !valid?'Enter a whole frame from 0 to '+(frames-1)+'.':
+      'Through F'+frame+' · '+((frame+1)/24).toFixed(2)+' s. Both endings come from the scene. Your film stays intact.';
+    actions.hidden=!scene;
+    actions.textContent=scene?'A · '+scene.left+'   /   B · '+scene.right:'';
+    review.hidden=!scene||!valid;
+    if(review.hidden)review.removeAttribute('href');
+    else review.href=story+'/'+scene.id+'/cut?'+new URLSearchParams({board,version:print,review:scene.review,frame});
+  }
+  function hold(){
+    if(!box.open)return;
+    if(video.paused)input.value=String(frameAt(clock,video.currentTime));
+    refresh();
+  }
+  function seek(){
+    if(input.validity.valid)video.currentTime=frameTime(clock,input.valueAsNumber);
+    refresh();
+  }
+  async function loadChoices(){
+    if(recheck.disabled)return;
+    const prior=select.value;
+    recheck.disabled=select.disabled=true;
+    choices=[];
+    refresh();
+    status.textContent='Checking approved scenes…';
+    try{
+      const response=await fetch(base+'/choices?print='+print,{cache:'no-store',redirect:'error'});
+      if(!response.ok)throw Error();
+      choices=await response.json();
+      select.replaceChildren(new Option('Choose a scene…',''));
+      for(const s of choices)select.add(new Option(s.title+' · Take '+s.version,s.review));
+      if(choices.some(s=>s.review===prior))select.value=prior;
+      select.closest('label').hidden=!choices.length;
+      status.textContent=prior&&!select.value?'That approval has changed. Choose a current scene.':
+        choices.length?'':'Draft a choice in another tab. Save and approve it there, then come back and check again.';
+    }catch{
+      select.closest('label').hidden=true;
+      status.textContent='Could not load choices. Check the saved film and its Library pins, then try again.';
+    }finally{
+      recheck.disabled=select.disabled=false;
+      refresh();
+    }
+  }
+  for(const step of steps)step.onclick=()=>{
+    input.value=String(input.valueAsNumber+Number(step.dataset.step));
+    seek();
+  };
+  pause.onclick=()=>video.pause();
+  input.oninput=seek;
+  select.onchange=()=>{
+    status.textContent='';
+    refresh();
+  };
+  recheck.onclick=loadChoices;
+  for(const event of ['pause','play','seeking'])video.addEventListener(event,hold);
+  box.ontoggle=()=>{
+    if(!box.open)return;
+    video.pause();
+    hold();
+    loadChoices();
+    box.scrollIntoView({block:'nearest'});
+  };
+  box.hidden=false;
+}
+wireOpening();
+
 function wireLesson(form){
   const box=lab.querySelector('.ms-moon');
   if(!box)return;

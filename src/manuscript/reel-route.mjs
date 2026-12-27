@@ -10,7 +10,7 @@ import {isPierBoard} from '../first-hour.mjs';
 import {showMiniature,miniatureSource} from '../pier/miniature.mjs';
 
 const token='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|listen|cues|take|camera|view|miniature|sounds|set|workshop|example))?$`);
+export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|listen|cues|take|camera|view|miniature|sounds|set|workshop|example|choices))?$`);
 
 export async function serveReel([,p,id,op],tools){
   const {store,request,response,query,formData,page,redirect,render,filmPrinter,libraryFiles,check}=tools;
@@ -22,6 +22,14 @@ export async function serveReel([,p,id,op],tools){
   const timing=filmClock(source.frames);
   const get=request.method==='GET',key='reel-'+id;
   const available=!!(filmPrinter?.ready&&filmPrinter.chapter&&libraryFiles);
+  if(op==='choices'){
+    if(!get)throw new StudioError('Method not allowed.',405);
+    if(!source.standalone)throw new StudioError('Open a standalone film.',409);
+    if(query.size!==1||!query.has('print'))throw new StudioError('Choose one saved rehearsal.');
+    reels.verified(p,id,query.get('print'));
+    const choices=store.storyLab.independentChoices(p);
+    return response.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(choices));
+  }
   let listening;
   if(get&&!op&&query.has('listen')){
     if(query.size!==(query.has('discussion')?2:1))throw new StudioError('Choose one listening mark.');
