@@ -25,17 +25,22 @@ export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
   const jumps=[...root.querySelectorAll('[data-jump]')];
   for(const button of jumps)button.onclick=()=>fields[button.dataset.jump].focus();
   let dirty=false,showing='opening',current,busy=false,saved=false;
-  const cut=fields.openingCut;
+  const cut=fields.openingCut,offer=find('cue-prepare');
   const read=()=>({...Object.fromEntries(momentFields.map(k=>[k,fields[k].value])),
     ...(cut.value&&{openingCut:cut.value})});
   find('cut-reset').onclick=()=>{
     cut.value='';
-    changed('opening');
+    cut.dispatchEvent(new Event('input',{bubbles:true}));
     cut.focus();
   };
 
   function refresh(key){
     if(Object.hasOwn(hints,key))showing=key;
+    if(offer){
+      offer.hidden=!fields.opening.value.trim()||!fields.clue.value.trim();
+      if(key==='opening'||key==='clue')find('cue-status').textContent=
+        'Start a brief for six specialists with just these two lines. Review it before sending.';
+    }
     const at=selectedCut(cut.value);
     cut.setCustomValidity(cut.value&&!at?'Use frame 12 through 360, or clear the field.':'');
     find('cut-label').textContent=at?(at/fps).toFixed(2)+' s · frame '+at:cut.value?'Check frame':'Automatic';
@@ -92,8 +97,8 @@ export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
   function populate(data){
     for(const k of momentFields)fields[k].value=data[k];
     cut.value=data.openingCut??'';
-    form.dispatchEvent(new Event('draftreplacement'));
     changed('opening');
+    form.dispatchEvent(new Event('draftreplacement'));
   }
   const demo={...Object.fromEntries(momentFields.map(k=>[k,''])),...firstLines,film:'left',setting:'cards'};
   example.onclick=()=>preview('film',true);
@@ -103,6 +108,17 @@ export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
     populate(demo);
     fields.opening.focus();
   };
+  function copyBrief(text,note,aim=''){
+    if(!text||busy||!prepare||form.inert||dialog.open)return;
+    if(find('crew-compose').hidden){
+      note.textContent='Return to the brief before copying new words.';
+      find('crew').open=true;
+      find('crew-again').focus();
+      return;
+    }
+    const copied=prepare.copy(text,aim);
+    note.textContent=copied?'Copied to the brief. No message sent.':'The existing brief is unchanged.';
+  }
   const source=find('sources');
   if(source){
     const list=JSON.parse(source.dataset.sources),area=find('reference');
@@ -124,19 +140,9 @@ export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
       find('reading').open=true;
       source.focus();
     }else source.onchange();
-    function copyBrief(text){
-      if(!text||busy||!prepare)return;
-      if(find('crew-compose').hidden){
-        note.textContent='Return to the brief before copying new words.';
-        find('crew').open=true;
-        find('crew-again').focus();
-        return;
-      }
-      if(prepare.copy(text))note.textContent='Copied to the brief. No message sent.';
-    }
     if(starter)find('prepare').onclick=()=>{
       const item=list[source.value];
-      copyBrief(find('include-character')?.checked?item.withCharacter:item.starter);
+      copyBrief(find('include-character')?.checked?item.withCharacter:item.starter,note);
     };
     find('use').onclick=()=>{
       const selected=area.value.slice(area.selectionStart,area.selectionEnd).trim();
@@ -149,7 +155,7 @@ export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
         note.textContent='Highlight a single line for this action.';
         return;
       }
-      if(crew)return copyBrief(selected);
+      if(crew)return copyBrief(selected,note);
       if(field.value.trim()&&!confirm('Replace that line with the selected words?'))return;
       field.value=selected;
       field.dispatchEvent(new Event('input',{bubbles:true}));
@@ -174,11 +180,12 @@ export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
   draftFiles(root,{read,replace:populate,dirty:()=>dirty,lock});
   dialog.addEventListener('close',()=>{current?.stop();current=null});
   find('close').onclick=()=>dialog.close();
-  async function preview(mode,sample=false,suggestion=null,local=false){
+  async function preview(mode,sample=false,suggestion=null,local=false,withOpening=false){
     if(busy||dialog.open)return;
     let scene;
     try{
-      scene=suggestion?momentScene({...suggestion,setting:fields.setting.value}):sample?momentScene(demo):compose();
+      const start=withOpening?{opening:fields.opening.value,clue:fields.clue.value,openingCut:cut.value}:{};
+      scene=suggestion?momentScene({...suggestion,...start,setting:fields.setting.value}):sample?momentScene(demo):compose();
     }catch(error){feedback.textContent=error.message;return}
     if(!scene)return;
     const setting=sample?'cards':fields.setting.value;
@@ -190,7 +197,7 @@ export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
       feedback.textContent='Preparing the rehearsal…';
       const walker=location?await loadWalk():null;
       for(const other of root.querySelectorAll('[data-viewer]'))other.hidden=slot!==other;
-      dialog.querySelector('h2').textContent=(local?'My version · ':suggestion?'Crew proposal · ':'')+scene.title;
+      dialog.querySelector('h2').textContent=(withOpening?'My opening · Crew scene · ':local?'My version · ':suggestion?'Crew proposal · ':'')+scene.title;
       dialog.showModal();
       dialog.scrollTop=0;
       if(!views.has(setting))views.set(setting,player(slot.querySelector('[data-stage]'),walker));
@@ -213,13 +220,18 @@ export function mountDesk(loadWalk,connectCrew,connectOpening,exampleScene){
     button.onclick=()=>preview(button.dataset.try);
     button.disabled=false;
   }
+  if(offer)find('cue-brief').onclick=()=>{
+    if(offer.hidden)return;
+    const lines=[fields.opening.value.trim(),fields.clue.value.trim()].join('\n\n');
+    copyBrief(lines,find('cue-status'),'Start from these two lines. Propose two actions with different costs. Show a detail that changes later on each path. Recommend one for the film. Check what survives Skip.');
+  };
   const prepare=connectCrew?.(form,null,()=>changed('opening'),waiting=>{
     form.inert=waiting;
     for(const key of ['look-open','example-lines','import','use','prepare']){
       const button=find(key);
       if(button)button.disabled=waiting||busy;
     }
-  },(_,{fill,afterSkip,local})=>preview(afterSkip?'skip':'film',false,fill,local));
+  },(_,{fill,afterSkip,local,withOpening})=>preview(withOpening?'play':afterSkip?'skip':'film',false,fill,local,withOpening));
   const look=connectOpening?.(root,()=>!busy&&!form.inert);
   form.onsubmit=async event=>{
     event.preventDefault();

@@ -13,7 +13,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   const el=tag=>form.querySelector('[data-crew-'+tag+']');
   const {endpoint,project,receipt,reopen}=panel.dataset;
   const permission=el('mode');
-  const brief=el('brief');
+  const brief=el('brief'),mix=el('mix');
   const versions=[...panel.querySelectorAll('[data-crew-versions] button')];
   let version='outcomes';
   const mine=()=>brief&&version==='mine';
@@ -55,6 +55,15 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     button.disabled=pending||changed&&review.action!=='pause';
     use.disabled=pending||changed||!!(mine()&&editor.invalid());
     el('preview').disabled=use.disabled;
+    if(mix){
+      const ready=!!value('opening').trim()&&!!value('clue').trim();
+      mix.hidden=!review?.proposal||version!=='scene'||!ready||review.stale;
+      const cut=form.elements.openingCut;
+      el('play').disabled=use.disabled||!cut.validity.valid;
+      el('mix-note').textContent=!cut.validity.valid?'Check Reveal timing on the desk before playing.':
+        'Your Opening and Clue at '+(cut.value?'frame '+cut.value:'automatic timing')+
+        ' with the crew’s dialogue, choices and endings. This comparison stays on your device.';
+    }
     if(brief){
       el('compose').inert=pending;
       el('rewrite').inert=pending;
@@ -191,12 +200,13 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
     });
     focus.focus();
   }
-  const audition=(button,afterSkip=false)=>verified(()=>screen(button,{
-    afterSkip,
+  const audition=(button,afterSkip=false,withOpening=false)=>verified(()=>screen(button,{
+    afterSkip,withOpening,
     proposed:review.proposal.fields,fill:suggestions(),kept:review.kept,local:!!mine(),literal:brief?version!=='scene':el('literal').checked,
     replies:review.replies.map(r=>r.name),useLine,canFill,reason:review.proposal.reason,check:review.proposal.check
   }));
   el('preview').onclick=()=>audition(el('preview'));
+  if(mix)el('play').onclick=()=>audition(el('play'),false,true);
   if(brief)el('skip').onclick=()=>audition(el('skip'),true);
   el('undo').onclick=()=>{
     for(const [key,text] of undo??[]){
@@ -482,7 +492,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
   if(brief)return {leaving(){
     return [unsent()?'Your unsent crew brief will be lost.':'',
       editor.unfilled()?'Changes in My version will be lost unless you downloaded them.':''].filter(Boolean).join(' ');
-  },copy(text){
+  },copy(text,aim=''){
     if(pending||el('compose').hidden)return false;
     if(text!==brief.value.trim()){
       if(words().some(Boolean)&&!confirm('Replace the brief and clear its actions, direction and outcomes?'))return false;
@@ -491,6 +501,7 @@ export function scenePanel(form,selectPassage,onChange,setFilling,screen,editRea
       for(const field of notes)field.value='';
       sync();
     }
+    if(aim&&!direction.value.trim())direction.value=aim;
     panel.open=true;
     brief.setSelectionRange(0,0);
     brief.focus();
