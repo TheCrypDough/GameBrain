@@ -1,17 +1,20 @@
-import {momentDraft} from './sketch.mjs';
+import {momentDraft,earlierDraft,continuityFields} from './sketch.mjs';
 
 export const draftLimit=32768;
 const signature='gamebrain.first-rehearsal';
 export function draftText(input){
-  return JSON.stringify({type:signature,version:1,scene:momentDraft(input)},null,2)+'\n';
+  const scene=momentDraft(input);
+  const version=continuityFields.some(key=>scene[key])?2:1;
+  if(version===1)for(const key of continuityFields)delete scene[key];
+  return JSON.stringify({type:signature,version,scene},null,2)+'\n';
 }
 export function readDraft(raw){
   const error=new Error('Choose a GameBrain draft file saved by this desk.');
   if(typeof raw!=='string'||raw.length>draftLimit||new TextEncoder().encode(raw).length>draftLimit)throw error;
   let record;
   try{record=JSON.parse(raw)}catch{throw error}
-  if(!record||record.type!==signature||record.version!==1||Object.keys(record).length!==3)throw error;
-  return momentDraft(record.scene);
+  if(!record||record.type!==signature||![1,2].includes(record.version)||Object.keys(record).length!==3)throw error;
+  return momentDraft(record.version===1?earlierDraft(record.scene):record.scene);
 }
 
 // Draft data has no identifiers, paths, scripts to run or approvals.

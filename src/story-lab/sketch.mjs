@@ -34,7 +34,17 @@ export const firstLines=Object.freeze({
   left:'Hold the doors',leftLater:'The lift never moves again. A staircase appears in every mirror.',
   right:'Step inside',rightLater:'You get home before she disappeared. The coat is in your hands.'
 });
-export const momentFields=Object.freeze([...adaptFields,'setting']);
+export const firstDeskFields=Object.freeze([...adaptFields,'setting']);
+export const continuityFields=Object.freeze(['reminder','leftValue','rightValue']);
+export const momentFields=Object.freeze([...firstDeskFields,...continuityFields]);
+
+// Existing desks and version 1 draft files know only the six beats and
+// character fields. Missing continuity cues should keep their old defaults.
+export function earlierDraft(data){
+  if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==firstDeskFields.length||
+      !firstDeskFields.every(k=>Object.hasOwn(data,k)))throw new Error('Check the fields in this draft.');
+  return {...data,reminder:'',leftValue:'',rightValue:''};
+}
 
 export function momentDraft(input){
   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==momentFields.length||
@@ -43,8 +53,8 @@ export function momentDraft(input){
   if(!['cards','tide'].includes(input.setting))throw new Error('Choose a stage.');
   if(!['left','right'].includes(input.film))throw new Error('Choose a film ending.');
   const values={film:input.film,setting:input.setting};
-  for(const k of adaptFields){
-    if(k==='film')continue;
+  for(const k of momentFields){
+    if(k==='film'||k==='setting')continue;
     const [label,max]=sceneFields[k],raw=input[k].replace(/\r\n?/gu,'\n');
     if(!raw.isWellFormed()||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(raw)||raw.length>max)
       throw new Error('Use up to '+max+' plain text characters for '+label+'.');
@@ -56,7 +66,7 @@ export function momentDraft(input){
 
 export function momentScene(input){
   const values=momentDraft(input);
-  for(const k of adaptFields){
+  for(const k of [...adaptFields,...continuityFields]){
     values[k]=values[k].trim();
     if(Object.hasOwn(firstLines,k)&&!values[k])throw new Error('Add a few words for '+sceneFields[k][0]+'.');
   }
@@ -68,8 +78,8 @@ export function momentScene(input){
   values.line||='What do you do?';
   values.leftReply||=left;
   values.rightReply||=right;
-  const scene=paperScene(values,opening+'\n'+clue);
-  scene.reminder=opening;
+  const scene=adaptationScene(values,opening+'\n'+clue);
+  scene.reminder=values.reminder||opening;
   const checks=storyChecks(scene);
   if(checks.blocks.length)throw new Error(checks.blocks[0]);
   return scene;

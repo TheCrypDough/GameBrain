@@ -17,6 +17,15 @@ test('a draft file preserves incomplete work and rejects unknown fields, approva
   const draft={...inputs(),opening:' I can still see it. \n🪁 ',want:'Private note',right:'Take a turn'};
   assert.deepEqual(readDraft(draftText(draft)),draft);
   const data=JSON.parse(draftText(draft));
+  assert.equal(data.version,1);
+  assert.ok(!Object.hasOwn(data.scene,'reminder'));
+  const custom={...draft,reminder:'Find the landing.',leftValue:'The door stays shut.'};
+  const saved=JSON.parse(draftText(custom));
+  assert.equal(saved.version,2);
+  assert.deepEqual(readDraft(JSON.stringify(saved)),custom);
+  for(const changes of [{rightValue:undefined},{leftValue:'x'.repeat(101)},{reminder:'x'.repeat(161)},{crew:'private'}])
+    assert.throws(()=>readDraft(JSON.stringify({...saved,scene:{...saved.scene,...changes}})));
+  assert.throws(()=>readDraft(JSON.stringify({...saved,version:1})));
   for(const invalid of [null,[],{...data,version:2},{...data,approval:true},{...data,scene:null},{}])
     assert.throws(()=>readDraft(JSON.stringify(invalid)));
   for(const update of [{key:uuid()},{id:uuid()},{leftLater:{text:'okay'}},{film:'both'},{setting:'../world'},
@@ -117,7 +126,15 @@ test('move a draft from a disconnected file through the Studio reader without si
   await view.locator('[data-next-beat]').click();
   assert.equal(await view.locator('[data-line]').textContent(),firstLines.rightLater);
   await q('[data-close]').click();
+  await q('[data-continuity] summary').click();
+  await field('reminder').fill('The letter arrived on the roof.');
+  await field('rightValue').fill('Time is running backwards.');
+  await q('[data-try=skip]').click();
+  await view.locator('[data-choice=left]').waitFor();
+  assert.equal(await view.locator('[data-line]').textContent(),'The letter arrived on the roof.');
+  await q('[data-close]').click();
   const finished=await write();
+  assert.equal(JSON.parse(finished).version,2);
   await load(' '.repeat(draftLimit+1));
   await q('[data-file-note]').filter({hasText:'smaller'}).waitFor();
   await load('{"version":1,"id":"bad"}');
@@ -136,6 +153,7 @@ test('move a draft from a disconnected file through the Studio reader without si
   await q('[data-file-note]').filter({hasText:'Loaded'}).waitFor();
   assert.equal(await field('setting').inputValue(),'tide');
   assert.equal(await field('opening').inputValue(),opening);
+  assert.equal(await q('[data-continuity-count]').innerText(),'2 cues');
   assert.equal(await q('[data-monitor] b').count(),0);
   assert.equal(await q('[data-reference]').inputValue(),brief);
   assert.ok(!finished.includes(brief));
@@ -148,6 +166,9 @@ test('move a draft from a disconnected file through the Studio reader without si
   await page.waitForURL(u=>u.pathname!==moment);
   const take=store.storyLab.open(p,page.url().split('/').at(-1));
   assert.equal(take.scene.opening,opening);
+  assert.equal(take.scene.reminder,'The letter arrived on the roof.');
+  assert.equal(take.scene.rightValue,'Time is running backwards.');
+  assert.equal(take.scene.leftValue,firstLines.left);
   assert.equal(take.status,'draft');
   assert.equal(take.location.source,'tide');
   assert.equal(store.missions.list(p).length,0);

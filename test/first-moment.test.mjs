@@ -35,6 +35,20 @@ test('six lines can be screened, skipped and played without adding private chara
   assert.equal(specific.leftReply,'She lets go.');
   assert.equal(specific.line,'Who called?');
   assert.equal(specific.title,'After midnight');
+  const staged=momentScene({...source,reminder:'She is on the other side.',leftValue:'The lift has stopped.',rightValue:'You are early.'});
+  const audience=publicScene(staged);
+  assert.equal(readScene(audience,skip(audience,begin(audience,'play'))).line,staged.reminder);
+  const paths=storyChecks(staged).paths;
+  assert.equal(paths.length,5);
+  for(const path of paths){
+    assert.equal(path.value,staged[path.branch+'Value']);
+    assert.equal(path.paid,staged[path.branch+'Later']);
+  }
+  assert.equal(paths[0].branch,'right');
+  assert.equal(paths[0].value,'You are early.');
+  assert.notEqual(staged.line,staged.reminder);
+  assert.throws(()=>momentScene({...source,leftValue:'Same   world',rightValue:'same world'}),/same state/);
+  assert.throws(()=>momentScene({...source,leftValue:'One\ntwo'}),/single line/);
   const long=momentScene({...source,opening:'A'.repeat(79)+'🪁 in the wind.'});
   assert.ok(long.title.length<=80&&long.title.isWellFormed());
   for(const patch of [{opening:' '},{clue:'x'.repeat(136)},{film:'all'},{setting:'unknown'},{left:source.right},
@@ -86,6 +100,21 @@ test('a rehearsal can precede a format, mission or chapter and keeps the origina
   assert.equal(store.studioIdea(p).direction,null);
   assert.equal(store.manuscript.list(p).length,0);
   assert.equal(store.latestRevision(p),undefined);
+});
+
+test('a desk left open before the upgrade keeps its action defaults and never drops a partial edit',async t=>{
+  const {p,lab,send,url}=await fixture(t);
+  const {reminder,leftValue,rightValue,...old}=input();
+  const original={...old,id:uuid()};
+  assert.equal((await send(url,{...original,reminder:'Partial'})).status,400);
+  assert.equal((await send(url,original)).status,303);
+  const {scene}=lab.open(p,original.id);
+  assert.equal(scene.reminder,old.opening);
+  assert.equal(scene.leftValue,old.left);
+  assert.equal(scene.rightValue,old.right);
+  assert.equal((await send(url,{...input(),id:original.id})).status,303);
+  assert.equal((await send(url,{...input(),id:original.id,reminder:'Changed after save'})).status,409);
+  assert.equal(lab.list(p).length,1);
 });
 
 test('the second film gets its own reference list and cannot borrow the creator’s first direction',async t=>{
@@ -160,6 +189,25 @@ test('a creator on a narrow screen can screen a draft locally, reject a suggesti
   await stage.locator('[data-next-beat]').tap();
   assert.equal(await stage.locator('[data-line]').textContent(),firstLines.leftLater);
   await q('[data-close]').tap();
+  await q('[data-continuity] summary').tap();
+  const back='One more step and the doors will close.',state='You get a second chance.';
+  await field('reminder').fill(back);
+  await field('rightValue').fill(state);
+  await field('leftValue').fill(state);
+  await act('skip');
+  assert.match(await q('[data-feedback]').textContent(),/same state/);
+  await field('leftValue').fill('The lift is stranded.');
+  await act('skip');
+  await stage.locator('[data-choice=right]').waitFor();
+  assert.equal(await stage.locator('[data-line]').textContent(),back);
+  assert.equal(await stage.locator('[data-clue]').textContent(),firstLines.clue);
+  assert.ok(await stage.locator('[data-skip]').isHidden());
+  await stage.locator('[data-choice=right]').tap();
+  assert.equal(await stage.locator('[data-live-status]').textContent(),'What changed · '+state);
+  await stage.locator('[data-next-beat]').tap();
+  assert.equal(await stage.locator('[data-line]').textContent(),firstLines.rightLater);
+  await q('[data-close]').tap();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.equal(lab.list(p).length,0);
   assert.deepEqual(posts,[]);
   await page.setViewportSize({width:1250,height:900});
@@ -174,6 +222,8 @@ test('a creator on a narrow screen can screen a draft locally, reject a suggesti
   await page.waitForURL(u=>u.pathname!==url);
   const take=lab.open(p,page.url().split('/').at(-1));
   assert.equal(take.scene.film,'right');
+  assert.equal(take.scene.reminder,back);
+  assert.equal(take.scene.rightValue,state);
   assert.equal(take.status,'draft');
   assert.equal(take.location.source,'tide');
   assert.equal(store.studioIdea(p).direction,null);

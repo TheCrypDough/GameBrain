@@ -4846,7 +4846,8 @@ In the idea room, choose **Rehearse your idea**. It opens in another tab, so you
 2. Write what we see first and the detail that makes us hesitate. Give the viewer two actions and a different consequence for each. The six lines are audience material. Under **Read alongside your scene** you can consult your original pitch, the current version’s private direction, completed replies and the Main Studio Agent’s alternatives. Highlight only what you want to copy. Opening the desk calls no model.
 3. Pick **Film follows A** or **Film follows B**. Watch the cut, then play the other ending. Try Skip. Does the player still get the clue? Switch from text to **Walk the Tide Room** to try a camera handoff. This uses an undecorated rehearsal of the room without the two-boat effect.
 4. Change the title, decision line, reactions or private character notes if you wish. By default the opening supplies a working title, the audience sees “What do you do?” and the action appears before its result. Reading time is estimated at 24 fps. The creator can change every cue and duration on the saved take.
-5. **Save as a proposal** adds an independent private take. It leaves the original conversation, story facts, chapters, project format, missions and public work alone. To link an exact approved passage instead, use [Manuscript](#manuscript) first.
+5. In **What survives the choice?**, try a line for someone who missed the opening. Write what changes in the world after A and B. These lines are visible to players. By default, they get the opening with the clue, then the action they chose. **Start after Skip** goes straight to the decision. Try each path. Does the later scene show the change you just saw?
+6. **Save as a proposal** adds an independent private take. It leaves the original conversation, story facts, chapters, project format, missions and public work alone. To link an exact approved passage instead, use [Manuscript](#manuscript) first.
 
 The [desk tests](../test/first-moment.test.mjs) follow editing and preview through a failed save, a second version’s private sources, Skip and a successful retry. The [crew tests](../test/creative-guide.test.mjs) check the six actual stored replies and both recommendations with controlled provider responses.
 
@@ -4856,7 +4857,7 @@ The [desk tests](../test/first-moment.test.mjs) follow editing and preview throu
 
 **Save draft file** writes `gamebrain-scene.json`. The file can hold an unfinished scene. It includes the visible cues, staging choice, film path and any private character fields in plain text. It carries no project identifiers, manuscript links or approval. Keep it private. Check that your download succeeded before closing the page.
 
-**Open draft** reads a version 1 GameBrain file up to 32 KB. Inspect the lines, watch and play. In Studio, **Save as a proposal** creates a new take in the current project. A file opened on its own cannot save to Studio. Downloads of approved scenes use the separate audience player.
+**Open draft** reads version 1 or 2 GameBrain files up to 32 KB. The new desk still writes version 1 for scenes without custom Skip or world changes. If you use those fields, it writes version 2. Get a fresh offline desk to open those files on another device. Inspect the lines, watch and play. In Studio, **Save as a proposal** creates a new take in the current project. A file opened on its own cannot save to Studio. Downloads of approved scenes use the separate audience player.
 
 The [file tests](../test/desk-file.test.mjs) cover a disconnected browser, transfer of an incomplete draft, cancellation, malformed files, the return to Studio and a separate decision to save.
 
