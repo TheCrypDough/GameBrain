@@ -58,6 +58,19 @@ export const storyFormat = record({ title: string, theme: { type: 'string', enum
   ending: string });
 export const audibleStoryFormat = record({ ...storyFormat.properties, endingSound: cue,
   turns: { ...storyFormat.properties.turns, items: record({ ...storyFormat.properties.turns.items.properties, sound: cue }) } });
+
+// The local model also needs limits in its JSON grammar. Prose guidance
+// alone can yield an entire sentence where the player needs one action.
+// Only new single-builder games opt in. Existing scene teams and targeted
+// edits retain their original contracts.
+const short = maxLength => ({type:'string',minLength:1,maxLength});
+export const buttonStoryFormat = record({
+  title:short(40),theme:storyFormat.properties.theme,objective:short(100),
+  turns:{...storyFormat.properties.turns,items:record({
+    scene:short(165),advance:short(64),mistake:short(64),setback:short(110),sound:cue
+  })},
+  ending:short(140),endingSound:cue
+});
 export const cueDirection = ' For each turn choose a sound that matches the audible clue or setting. Use none for silence. ' +
   'Describe the clue in text too. Name the action in full on both buttons, never initials or key presses. ' +
   'For example, write “Ring the bell” instead of “B”. The player supplies A and B automatically. ' +

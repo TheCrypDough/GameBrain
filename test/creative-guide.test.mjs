@@ -4007,6 +4007,13 @@ test('a first move reaches each game style without replacing the style or expand
       assert.ok(guided.messages[1].content.includes(text));
     }
     if (style !== 'custom') assert.deepEqual(guided.format, plain.format);
+    if (style === 'story') {
+      const withTeam = prototypeInput({}, idea, style, '', {}, direction, true);
+      assert.equal(withTeam.format.properties.turns.items.properties.advance.maxLength, undefined);
+      assert.doesNotMatch(withTeam.messages[1].content,/Button wording/);
+      assert.match(withTeam.messages[1].content,/Line up/);
+      assert.notEqual(withTeam.promptSha256, guided.promptSha256);
+    }
     assert.equal(Boolean(guided.guidedCustom), style === 'custom');
     assert.equal(matchesPrototypePrompt(plain, guided), false);
     assert.equal(matchesPrototypePrompt(guided, { ...guided, firstPromptSha256: plain.promptSha256 }), false);

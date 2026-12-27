@@ -40,7 +40,7 @@ const game = `<!doctype html><html><body><style>button{min-width:80px;min-height
 document.querySelector('#action').onclick = () => count.textContent = Number(count.textContent) + 1;
 document.querySelector('#reset').onclick = () => count.textContent = 0;</script></body></html>`;
 
-async function studio(t, { offline, model, html = game, story, patches = [], repairModel, duringRepair, record, pick, clues, scenes, writing } = {}) {
+async function studio(t, { offline, model, retryPlan = false, html = game, story, patches = [], repairModel, duringRepair, record, pick, clues, scenes, writing } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-idea-')));
   const store = openStudio(':memory:');
   const builds = join(root, 'builds');
@@ -62,6 +62,10 @@ async function studio(t, { offline, model, html = game, story, patches = [], rep
       }
       if (request.clueRead && typeof clues === 'function') {
         return { complete: true, message: { role: 'assistant', content: JSON.stringify(await clues(request)) } };
+      }
+      if (retryPlan && requests.length === 2) {
+        assert.ok(!request.prototype);
+        return {complete:false,truncated:true,message:{role:'assistant',content:'A clipped suggestion'}};
       }
       if (installed) return installed.complete(request);
       if (scenes && request.prototype) {
@@ -734,8 +738,8 @@ test('a standalone video brief leads to a private storyboard or cut without a ga
   await cut.waitForURL('**/content/cuts/*');
 });
 
-async function play(t, model) {
-  const { store, post, page, send, fields, worker, run, requests, builds } = await studio(t, { model });
+async function play(t, model, retryPlan = false) {
+  const { store, post, page, send, fields, worker, run, requests, builds } = await studio(t, { model, retryPlan });
   const payload = { ...fields, crew: 'team', ...(executable && { phone: 'yes' }) };
   const mission = await post('/studio/idea', payload);
   const [, , , project, , id] = mission.split('/');
@@ -757,13 +761,26 @@ async function play(t, model) {
   assert.equal(done.complete, true, JSON.stringify(done.tasks.map(task => [task.run_state, task.last_error])));
   assert.equal(done.prototype.saved, true);
   const [designer, playability, build] = done.tasks;
-  assert.ok(requests[1].messages[1].content.includes(JSON.stringify(designer.answer.slice(0, 100)).slice(1, -1)));
+  // A planning handoff may need a shorter second attempt. Check the actual
+  // recipients and the one build, irrespective of where a retry occurred.
+  const plans = requests.filter(request => !request.prototype);
+  const buildsSent = requests.filter(request => request.prototype);
+  assert.equal(buildsSent.length, 1);
+  const [builder] = buildsSent;
+  assert.equal(requests.at(-1), builder);
+  assert.ok(plans.length >= 2 && plans.length <= 4);
+  if (retryPlan) {
+    assert.equal(plans.length, 3);
+    assert.match(plans.at(-1).messages[0].content, /at most 80 words/);
+    assert.doesNotMatch(builder.messages[1].content, /A clipped suggestion/);
+  }
+  assert.ok(plans.at(-1).messages[1].content.includes(JSON.stringify(designer.answer.slice(0, 100)).slice(1, -1)));
   for (const text of [designer.answer, playability.answer, fields.brief]) {
-    assert.ok(requests[2].messages[1].content.includes(text.slice(0, 1100)));
+    assert.ok(builder.messages[1].content.includes(text.slice(0, 1100)));
   }
   const { revisionId } = done.prototype;
   const saved = store.revisionWebBuild(project, revisionId).build;
-  assert.equal(saved.modelTrial.promptSha256, createHash('sha256').update(JSON.stringify(requests[2].messages)).digest('hex'));
+  assert.equal(saved.modelTrial.promptSha256, createHash('sha256').update(JSON.stringify(builder.messages)).digest('hex'));
   assert.equal(JSON.parse(build.model_trial_result).digest, saved.modelTrial.digest);
   assert.equal(store.projectDetails(project).revisions.length, 1);
   assert.equal(store.browserBuildJobs.list(project).length, 0);
@@ -790,6 +807,7 @@ async function play(t, model) {
 }
 
 test('One installed model plans, builds and saves a private Canvas revision after approval', t => play(t));
+test('a shorter planning retry still hands both completed replies to exactly one game build', t => play(t, undefined, true));
 test('Installed Ollama builds Moon ferry from both studio handoffs', { skip: !realModel }, t => play(t, realModel));
 
 const story = { title: 'Moon Ferry', objective: 'Bring three lights home.', theme: 'harbor',
@@ -1664,6 +1682,10 @@ test('the developer can score the clues, targeted story changes preserve the own
     await noteOnGame(t, { story: scored, patches: [{ decision }] }, 'Keep the ferry close to shore.');
   const schema = requests[0].format.properties;
   assert.deepEqual(schema.turns.items.properties.sound.enum, Object.keys(storySounds));
+  for (const [key,max] of Object.entries({scene:165,advance:64,mistake:64,setback:110})) {
+    assert.deepEqual(schema.turns.items.properties[key],{type:'string',minLength:1,maxLength:max});
+  }
+  assert.match(requests[0].messages[1].content,/two to four words/);
   assert.deepEqual(schema.endingSound.enum, Object.keys(storySounds));
   assert.equal(await readFile(join(builds, build.id, 'index.html'), 'utf8'), storyGame(scored));
   await post(path, { ...request, target: 'turn1' });

@@ -1725,7 +1725,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
       }
     }
-    const base = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks, firstMove) : prototypeInput(ref, brief.body, style, checks, settings, firstMove);
+    const base = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks, firstMove) : prototypeInput(ref, brief.body, style, checks, settings, firstMove, Boolean(sceneModels));
     const trial = sceneModels ? planScenes(base, sceneModels) : base;
     const customTest = phone && ['custom', 'three'].includes(style);
     if (defaultReader && (style !== 'story' || !team)) throw new StudioError('Choose the studio team for an illustrated clue review.');
@@ -1797,9 +1797,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ['playability-specialist', 'Check the design for clear feedback on a phone. Suggest a winning sequence using the three button names. The player supplies restart, moves, score and a result. Use under 100 words.']
       ] : [
         ['gameplay-designer', sceneModels ? 'Propose exactly three linked decisions. Give the opening, turning point and finale distinct clues, actions and consequences in under 120 words.' :
-          style === 'story' ? 'Propose a sequence of three to six concrete choices from the brief. Each must have a fair clue in the text and two short actions. Stay under 120 words.' :
+          style === 'story' ? 'Keep the three to six decisions in brief order. One line per decision. Give the clue and two plausible actions, each named by a verb plus its object or direction. Make the labels short and equally tempting. Use under 100 words.' :
           'Propose one small phone game loop for the brief. Honor the owner’s controls and sequence exactly. The first tap on #action must increment #moves from 0 to 1. Describe the win and restart. Give the developer a concise handoff under 150 words.'],
-        ['playability-specialist', style === 'story' ? 'Check each proposed decision against the brief. Give the builder a concise note on fairness, clue wording and consequences in under 100 words.' :
+        ['playability-specialist', style === 'story' ? 'Read the proposed moves as a new player. Give one test for the hardest clue and flag any action that gives away the answer or refers to a different scene. Keep the original sequence. Do not repeat the plan. Use fewer than 50 words.' :
           'Read the gameplay handoff. Recommend legible feedback, touch controls and one recovery check for a 390px phone. Stay under 150 words.']
       ]) {
         const role = findSpecialist(roleId);
