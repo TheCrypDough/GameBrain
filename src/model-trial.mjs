@@ -3,6 +3,7 @@ import { guidedDirection, guidedFormat, guidedGame } from './guided-game.mjs';
 import { performance } from 'node:perf_hooks';
 import { createLocalWorker } from './local-worker.mjs';
 import { buildScenes } from './scene-team.mjs';
+import { choiceNote, fillChoices } from './kept-decisions.mjs';
 import { localModelProviders, readLocalModelOptions } from './local-model-options.mjs';
 import { required, StudioError } from './studio-fields.mjs';
 import { storyDirection, audibleStoryFormat, buttonStoryFormat, cueDirection, storyGame, storyVersion } from './story-game.mjs';
@@ -150,6 +151,8 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
     if (trial.courierVersion && trial.courierVersion !== courierVersion) throw new Error('The 3D courier changed. Draft a new flight.');
     if (trial.storyVersion && trial.storyVersion !== storyVersion) throw new Error('The illustrated player changed. Draft a new prototype.');
     if (trial.promptSha256 !== hash(JSON.stringify(trial.messages))) throw new Error('The saved trial prompt changed.');
+    if (trial.decisions && (!trial.storyVersion || trial.edit || trial.patch || trial.decisions.length !== 3 ||
+        !trial.messages[1].content.endsWith(choiceNote(trial.decisions, !trial.sceneTeam)))) throw new Error('The saved decisions changed. Review a new game build.');
     const patch = trial.edit ? await readPrototypeEdit(webBuilds, trial) : trial.patch && await readPrototypePatch(webBuilds, trial);
     let messages = patch?.messages ?? trial.messages;
     if (!trial.sceneTeam && trial.digest !== await backend.installedDigest()) throw new Error('The installed trial model changed after the mission was drafted.');
@@ -179,9 +182,16 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
           return generate();
         }
       }
+      if (trial.decisions) {
+        try {
+          if (!completion?.complete || completion.message?.role !== 'assistant' || completion.message?.tool_calls?.length) throw new Error();
+          const storyContribution = JSON.parse(completion.message.content);
+          return { html: fillChoices(trial.decisions, storyContribution), storyContribution };
+        } catch { throw new Error('No game saved. The developer did not return a complete story around your decisions.'); }
+      }
       return patch ? patch.apply(completion) : { html: prototypeHtml(completion, trial.storyVersion) };
     }
-    const { html, change, courier, sceneTeam } = await generate().catch(error => {
+    const { html, change, courier, sceneTeam, storyContribution } = await generate().catch(error => {
       if (!(error instanceof UnchangedStory) || !trial.edit?.retryUnchanged) throw error;
       const [system, request] = messages;
       patch.evidence.unchangedPromptSha256 = hash(JSON.stringify(messages));
@@ -193,6 +203,7 @@ export function createModelTrial({ jobs, backends, webBuilds, clock = Date.now }
     const modelTrial = { provider: trial.provider, model: trial.model, digest: trial.digest,
       ...(corrected && { firstPromptSha256: trial.promptSha256 }),
       ...(sceneTeam && { sceneTeam }),
+      ...(storyContribution && { storyContribution }),
       ...(trial.threeVersion && { threeVersion }),
       ...(courier && { courierVersion, courier, courierSeed: trial.edit?.courierSeed ?? courierSeed(courier.title) }),
       promptSha256: hash(JSON.stringify(messages)), elapsedMs, ...(trial.slice && { slice: trial.slice }),

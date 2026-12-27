@@ -902,6 +902,16 @@ New guided games, illustrated choices, [Godot Web stories](#bring-a-godot-story-
 
 To repeat the [cinematic checks](../test/game-cinematics.test.mjs), run `node --test test/game-cinematics.test.mjs`. Set `GAMEBRAIN_TEST_CHROMIUM` to the Chrome executable and `GAMEBRAIN_TEST_FFMPEG=1` for playback. To use a short test render instead of generated test footage, point `GAMEBRAIN_TEST_CINEMATIC_MP4` at a local two to ten second MP4. Set `GAMEBRAIN_TEST_GUIDE_OPENBOT` to an installed Ollama model for the separate local team test.
 
+#### Keep your decisions in an illustrated game
+
+Choose **Start a game → Moon Ferry → Keep my three decisions** to try a complete example. You can also write your own three choices from a blank game. For each, give the player a clue, a move that advances the story and a different move that costs a chance. Pick a sound and use **Listen**. Turn off the sound when you play to check whether the written clue works on its own.
+
+- **Save idea only** keeps the choices with this private brief. Reopen **Build prototype → Play my saved decisions** to try them without a model. The example provides an objective, consequences and ending you can change. Saving an idea starts no work.
+- **Review mission** shows the choices the crew will use. Solo or the Studio team writes around them. With three scene builders, each supplies the consequence of one wrong move. A disagreement from the blind readers is a suggestion. You decide which changes to make in **Edit decisions**.
+- Leave **Keep my three decisions** off for a free draft. A model can interpret or change directions in the brief, including which move wins or which sound plays. Review the actual game before sharing.
+
+The brief and the crew’s working notes stay with the private project. Clues, moves, sounds and story text appear in the game itself. Keep private material out of player-facing fields and review generated text before release. The database adds `idea_decisions` in schema 171. Earlier briefs have no saved choices. Keep a backup made before the upgrade for use with older Studio versions.
+
 #### Build three scenes in parallel
 
 For a new **Illustrated choices** game, select **Studio team → Build three scenes in parallel**. Start with one installed local model for all roles. With several configured, choose a different model for each scene if you like. The build model directs the story. The two planning handoffs and your brief establish the outline. Put anything the whole team needs in the brief.

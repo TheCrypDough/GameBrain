@@ -109,6 +109,7 @@ import { higgsfieldSpecialist } from './higgsfield-runner.mjs';
 import { gameDesignMarkdown } from './game-design-store.mjs';
 import { matchesPrototypePrompt, modelTrialInput, modelTrialProviders, modelTrialSpecialist, prototypeInput, prototypeWithHandoffs, sliceTrialInput } from './model-trial.mjs';
 import { matchesSceneTeam, planScenes } from './scene-team.mjs';
+import { choiceNote, keepChoices, matchesChoices } from './kept-decisions.mjs';
 import { storyReviewer } from './story-review.mjs';
 import { canRepairPrototype, preferredPrototypeTest, prototypeRepairInput, prototypeRepairLimits, samePrototypeTest } from './prototype-repair.mjs';
 import { editReference, prototypeEditInput } from './prototype-edit.mjs';
@@ -1683,7 +1684,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
   }
 
   // The caller holds the transaction for the initial project, brief, scope and all tasks.
-  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit, playerRunId, scenery, defaultReader, sceneModels, reviewWriting, fromPlan }, validateTask) {
+  function preparePrototype(projectId, briefId, { requestId, scopeId, mode, workspace, ref, team, phone, style, onFailure, checks, record, opening, edit, playerRunId, scenery, defaultReader, sceneModels, reviewWriting, fromPlan, decisions }, validateTask) {
     if (!batchIdPattern.test(requestId ?? '') || requireProject(projectId).media !== 'game') throw new StudioError('Reopen a game idea.');
     const run = playerRunId && browserReports.playerRun(projectId, playerRunId);
     const brief = run ? null : projectBrief(projectId, briefId);
@@ -1725,7 +1726,10 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         }
       }
     }
-    const base = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks, firstMove) : prototypeInput(ref, brief.body, style, checks, settings, firstMove, Boolean(sceneModels));
+    if (decisions && (style !== 'story' || edit)) throw new StudioError('Choose a new illustrated game to keep your decisions.');
+    const request = edit ? prototypeEditInput(ref, edit.source, edit.fields, checks, firstMove)
+      : prototypeInput(ref, brief.body, style, checks, settings, firstMove, Boolean(sceneModels || decisions));
+    const base = decisions ? keepChoices(request, decisions, Boolean(sceneModels)) : request;
     const trial = sceneModels ? planScenes(base, sceneModels) : base;
     const customTest = phone && ['custom', 'three'].includes(style);
     if (defaultReader && (style !== 'story' || !team)) throw new StudioError('Choose the studio team for an illustrated clue review.');
@@ -1735,6 +1739,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     if (record && !phone) throw new StudioError('Recording requires a phone check.');
     const signature = createHash('sha256').update(JSON.stringify([briefId, scopeId, mode, ref, team, phone, style,
       ...(defaultReader ? ['review-clues'] : []),
+      ...(decisions ? ['keep-choices', decisions] : []),
       ...(firstMove ? ['first-move', firstMove] : []),
       ...(previousTest ? ['previous-test', previousTest] : []),
       ...(trial.sceneTeam ? [trial.sceneTeam, defaultReader] : []),
@@ -1764,6 +1769,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       goal: (run ? `Revise “${edit.source.label}” in a private copy and repeat the player challenge with no memory of the earlier run. ${edit.source.note}` :
         edit ? `Apply the Canvas note to “${edit.source.label}”. Save the change as a new private revision and keep the original.` :
         'Turn the private brief into one playable loop and save a private browser revision.') + direction +
+        (decisions ? ' Keep all three creator decisions, including the assigned sounds. The team writes the setbacks and ending.' : '') +
         (sceneModels ? ' Direct three scene builders in parallel, then check every clue without the answer key.' : '') +
         (phone ? style === 'courier' ? ' Fly a 3D courier route in phone emulation. Test missed gates, restart and a perfect delivery.'
           : style === 'story' ? ' Test defeat, restart, recovery and the winning route in phone emulation.'
@@ -1789,6 +1795,9 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         ['gameplay-designer', focus + (run ? ' Refer to a recorded choice or where play stopped.' : '') +
           ' Propose the smallest change that meets the owner’s note in under 100 words.'],
         ['playability-specialist', focus + ' Review the plan. Give the developer a player-visible acceptance check in under 100 words.']
+      ] : decisions ? [
+        ['gameplay-designer', 'Use the three creator decisions in order. Suggest one setback per mistake. Keep all moves, clues and sounds as written. Use under 100 words.'],
+        ['playability-specialist', 'Propose one way to test the hardest choice without sound. Keep the creator decisions intact. Use under 50 words.']
       ] : style === 'courier' ? [
         ['gameplay-designer', 'Design a 3D courier run. Name cargo and destination, choose islands, city or glacier, and place six gates in left, center or right lanes. Keep the owner’s route. Use under 100 words.'],
         ['playability-specialist', 'Review the six gates for clarity on a phone. A first miss costs a shield and a second ends the flight. Give a clear playability check and one recommendation in under 100 words.']
@@ -1808,6 +1817,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           const { move, response, check } = firstMove;
           work.specialistWork.firstMove = { move, response, check };
         }
+        if (decisions) work.specialistWork.brief += choiceNote(decisions);
         if (edit) work.specialistWork.gameEdit = editReference(edit.source.story, trial.edit);
         if (edit?.source.experimentChange) work.specialistWork.brief = edit.source.note;
         if (run) Object.assign(work.specialistWork, { brief: edit.source.note, playtest: edit.source.playtest });
@@ -1816,6 +1826,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     }
     add({ specialist: sceneModels ? 'Scene director and three builders' : 'Browser game developer', agentId: modelTrialSpecialist.id, action: 'build',
       instructions: (edit ? 'Revise the selected game (' + trial.edit.label + ')' :
+        decisions ? 'Keep the three decisions and supply their consequences' :
         sceneModels ? 'Outline a three-scene game and dispatch one decision per specialist in parallel' :
         trial.guidedCustom ? 'Write the scene and rules for one tap per turn' :
         style === 'courier' ? 'Build a six-gate Three.js courier game' :
@@ -2305,7 +2316,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         proof.reportId === patch.reportId && proof.attempt === patch.attempt) &&
       result.prototypeChange?.file?.sha256 === proof.sourceSha256 && result.prototypeChange.resultHash === build.files?.[0]?.sha256
       : !proof && !build?.modelTrial?.edit && matchesPrototypePrompt(expected, build?.modelTrial);
-    if (!expected || !build?.id || !verified || !matchesSceneTeam(expected, build) ||
+    if (!expected || !build?.id || !verified || !matchesSceneTeam(expected, build) || !matchesChoices(expected, build) ||
         !['model', 'provider', 'digest', 'storyVersion', 'courierVersion', 'threeVersion'].every(key => build.modelTrial?.[key] === expected[key]) ||
         Object.entries(expected.scenery ?? {}).some(([key, value]) => build.modelTrial?.courier?.[key] !== value) ||
         db.prepare('SELECT 1 FROM revision WHERE project_id = ? AND label = ?').get(claim.project_id, revisionLabel)) {

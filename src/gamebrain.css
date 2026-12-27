@@ -976,6 +976,16 @@ body:has(.listening, .icon-workshop, .voice-audition, .shot-room, .radio-room, .
 .idea .sound-picker { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
 .idea .sound-picker label { flex: 1 1 145px; margin: 0; }
 .idea .sound-picker [hidden] { display: none; }
+.idea-decisions:not(:has([name=keepChoices]:checked)) > div { display: none; }
+.idea-decisions { border-top: 1px solid var(--rule); margin-top: 22px; }
+.idea-decisions .idea-check { min-height: 44px; cursor: pointer; }
+.idea-decisions fieldset { min-width: 0; margin: 20px 0; padding: 14px 16px 0; border: 1px solid var(--rule); }
+.idea-decisions .idea-moves { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); column-gap: 14px; }
+.idea-decisions label { min-width: 0; }
+.idea-decisions fieldset :is(input, select, textarea) { min-height: 44px; font-size: 1rem; font-weight: 400; }
+.idea-decisions fieldset textarea[name] { min-height: 5.5em; }
+.idea-decisions :user-invalid { border-color: var(--accent); }
+.idea-decisions legend { color: var(--accent); font-weight: 600; padding: 0 6px; }
 .idea .sound-picker button { margin: 0; min-height: 44px; }
 .idea [hidden] { display: none; }
 .idea [data-swap] { margin: 0 0 16px; }

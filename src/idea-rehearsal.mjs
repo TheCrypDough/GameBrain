@@ -5,7 +5,21 @@ const harbor = { objective: 'Steer the ferry into the harbor and bring three fir
 const earlier = { objective: 'Bring three fireflies home across a midnight bay. Each crossing adds a star.',
   advance: 'Follow two bells', mistake: 'Follow one bell' };
 
-const pitch = ({ objective, advance, mistake }) => [
+export const ferryBrief = [
+  'Moon Ferry. Use the harbor theme. ' + harbor.objective,
+  'Three decisions. Keep my clues and choices. Each quoted line is a scene.',
+  '1. “A reef cuts across the left channel. The right channel runs deep.”',
+  'Advance with Steer right. Mistake is Steer left. The keel scrapes the reef.',
+  '2. “A gust lifts the glass off your lantern.”',
+  'Advance with Shield the flame. Mistake is Raise the lantern. The wick goes dark.',
+  '3. “The harbor bell rings twice. A single echo comes from the rocks.”',
+  'Advance with ' + harbor.advance + '. Mistake is ' + harbor.mistake + '. The ferry slips back into fog.',
+  'Use wave, wind and two-bells for the three scenes in order.',
+  'End with the three fireflies lighting the harbor and a rising chime.'
+].join(' ');
+
+// Preserve exact matches for both earlier versions of the exercise.
+const previousPitch = ({ objective, advance, mistake }) => [
   'Use the harbor theme. In Moon Ferry, ' + objective[0].toLowerCase() + objective.slice(1) +
     ' Three decisions. Keep the clues, actions and setbacks separate.',
   '1. A reef cuts across the left channel. The right channel runs deep. Steer right or Steer left. If wrong, the keel scrapes the reef.',
@@ -14,10 +28,11 @@ const pitch = ({ objective, advance, mistake }) => [
   'The first action in each pair is safe. Put just the first sentence or two on screen. End with “Harbor lit. Three small lights find their way home.”'
 ].join(' ');
 
-export const ferryBrief = pitch(harbor);
-const earlierBrief = pitch(earlier);
+const previewBrief = previousPitch(harbor);
+const earlierBrief = previousPitch(earlier);
+
 // Only complete practice briefs identify a starter on return. A title alone is never enough.
-export const isFerryBrief = text => text === ferryBrief || text === earlierBrief;
+export const isFerryBrief = text => text === ferryBrief || text === earlierBrief || text === previewBrief;
 
 export function firstStory(title, ferry = false, savedBrief) {
   const crossing = savedBrief === earlierBrief ? earlier : harbor;

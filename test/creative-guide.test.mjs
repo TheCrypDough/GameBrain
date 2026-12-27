@@ -634,6 +634,13 @@ test('first private rehearsals need no model, assets, workspace permissions or r
   assert.match(previous, /Follow two bells/);
   assert.match(previous, /Follow one bell/);
   assert.doesNotMatch(previous, /Follow the two rings/);
+  const previewBrief = priorBrief
+    .replace('bring three fireflies home across a midnight bay. Each crossing adds a star.', 'steer the ferry into the harbor and bring three fireflies home.')
+    .replace('Follow two bells or Follow one bell', 'Follow the two rings or Follow the echo');
+  const preview = await post('/studio/idea', { ...draft, requestId:randomUUID(), brief:previewBrief });
+  const reopened = await (await send(preview)).text();
+  assert.match(reopened, /Try <em>Moon Ferry<\/em>/);
+  assert.match(reopened, /name="advance2"[^>]*value="Follow the two rings"/);
   const unrelated = await post('/studio/idea', { ...draft, requestId:randomUUID(), brief });
   assert.match(await (await send(unrelated)).text(), /Night Mail/);
   const game = await make('game'), film = await make('interactive');

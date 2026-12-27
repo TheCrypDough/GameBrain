@@ -1,4 +1,4 @@
-import { ferryBrief } from './idea-rehearsal.mjs';
+import { ferryBrief, firstStory } from './idea-rehearsal.mjs';
 import { originNote } from './story-edit-page.mjs';
 import { randomUUID } from 'node:crypto';
 import { voiceDraft } from './voice-draft.mjs';
@@ -105,11 +105,12 @@ function writingNotes(report, field) {
   </aside>`;
 }
 
-export function storyEditorPage(project, revisionId, label, build, story, { report, writing, scope, canReview, starter, ferry = false, crew = '', change } = {}) {
-  const picker = (name, caption, selected) => `<div class="row sound-picker" data-sound-picker>
-    <label>${caption}<select name="${name}">${Object.entries(storySounds).map(([id, sound]) =>
-      `<option value="${id}"${id === (selected || 'none') ? ' selected' : ''}>${sound}</option>`).join('')}</select></label>
-    <button type="button" class="quiet" hidden>Listen</button></div>`;
+const picker = (name, caption, selected) => `<div class="row sound-picker" data-sound-picker>
+  <label>${caption}<select name="${name}">${Object.entries(storySounds).map(([id, sound]) =>
+    `<option value="${id}"${id === (selected || 'none') ? ' selected' : ''}>${sound}</option>`).join('')}</select></label>
+  <button type="button" class="quiet" hidden>Listen</button></div>`;
+
+export function storyEditorPage(project, revisionId, label, build, story, { report, writing, scope, canReview, starter, ferry = false, decisions, crew = '', change } = {}) {
   const base = projectPath(project.id);
   const field = (name, caption, value, limit) => `<label>${caption}
     <input name="${name}" maxlength="${limit}" value="${e(value)}" required></label>`;
@@ -120,7 +121,8 @@ export function storyEditorPage(project, revisionId, label, build, story, { repo
   return layout(heading, `<section class="idea">
     ${starter ? `<a class="back" href="${base}/idea">← ${e(project.title)} · Your idea</a>
     <h1>${heading}</h1>
-    ${ferry ? `<p>Try <em>Moon Ferry</em> with the sound off. Which clue keeps you off the rocks?</p>
+    ${decisions ? '<p>Play your three saved decisions. The objective, setbacks and ending are examples. Adjust them to fit your game.</p>' :
+    ferry ? `<p>Try <em>Moon Ferry</em> with the sound off. Which clue keeps you off the rocks?</p>
     <p class="muted">This example starts with the three crossings. Your brief stays private. Change a clue below to try your version.</p>` :
     '<p>Try the <em>Night Mail</em> example. Can you find the dock with the sound off?</p>'}
     <details><summary>Your private brief</summary><p class="prose">${e(starter.body)}</p></details>` :
@@ -230,7 +232,31 @@ function moveFields(move) {
     <label>Manual check<textarea name="manualCheck" rows="3" maxlength="180" required>${e(move.check)}</textarea></label>`;
 }
 
-export function ideaPage({ project, brief, source, plan, scope, models, permitted, team, phone, canRecord, canReviewClues, starter, missionDispatch, voice, setup, browserAvailable, manual }) {
+function choiceFields(ferry, saved, build) {
+  const starter = saved ?? (ferry ? firstStory('Moon Ferry', true).turns : []);
+  return `<div class="idea-story idea-decisions">
+    ${build ? '' : '<input type="hidden" name="style" value="story">'}
+    <label class="idea-check"><input type="checkbox" name="keepChoices" value="yes"${saved ? ' checked' : ''}>Keep my three decisions</label>
+    <div>
+      <p>These clues, moves and sounds appear in your game as written. ${build ? 'The team writes the consequences and ending.' : 'Edit the example consequences and ending when you play.'}</p>
+      ${[0, 1, 2].map(i => {
+        const turn = starter[i], prefix = 'keep-' + i + '-';
+        const field = (name, label, limit) => `<label>${label}<input name="${prefix + name}" maxlength="${limit}" value="${e(turn?.[name] ?? '')}"></label>`;
+        return `<fieldset><legend>Decision ${i + 1}</legend>
+          <label>Clue<textarea rows="2" name="${prefix}scene" maxlength="280">${e(turn?.scene ?? '')}</textarea></label>
+          <div class="idea-moves">
+            ${field('advance', 'Move that advances', 70)}
+            ${field('mistake', 'Move that costs a chance', 70)}
+          </div>
+          ${picker(prefix + 'sound', 'Sound', turn?.sound)}
+        </fieldset>`;
+      }).join('')}
+      <a class="open" href="#game-settings">Continue to ${build ? 'build settings' : 'save options'}</a>
+    </div>
+  </div>`;
+}
+
+export function ideaPage({ project, brief, source, plan, decisions, storyFieldHash, scope, models, permitted, team, phone, canRecord, canReviewClues, starter, missionDispatch, voice, setup, browserAvailable, manual }) {
   const review = source?.review;
   const scenery = (key, label, choices, preset) => `<label>${label}<select name="${key}">
     <option value="">Team chooses</option>${Object.entries(choices).map(([id, name]) =>
@@ -241,12 +267,15 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
   const base = project ? projectPath(project.id) : '/studio';
   const path = project ? base + '/prototype/' + brief.id + (plan ? '?fromPlan=' + e(plan.id) : '') : '/studio/idea';
   const build = models.length > 0 && permitted;
+  const selectDecisions = !source && (build || (manual && !project));
+  const trySaved = manual && project && decisions
+    ? `<p><a class="open" href="${base}/idea/rehearse">Play my saved decisions</a> · No model needed</p>` : '';
   if (setup) return layout('Prepare a game build', `<section class="idea">
     <a class="back" href="${plan ? base + '/missions/' + plan.id : base + '/canvas'}">← ${plan ? 'Team plan' : 'Canvas'}</a>
     <h1>${e(project.title)}</h1>
     <div class="idea-form">
       <section class="idea-brief production-brief"><h2>${plan ? e(plan.title) : 'Your brief'}</h2>
-        <p class="prose">${e(brief.body)}</p>
+        <p class="prose">${e(brief.body)}</p>${trySaved}
         ${plan ? `<h3>From ${e(plan.specialist)}</h3>
           <p class="prose">${e(plan.handoff.move)}</p><p class="prose">${e(plan.handoff.response)}</p>
           <p class="prose"><strong>Try this</strong> · ${e(plan.handoff.check)}</p>
@@ -281,7 +310,7 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
               ${review.baseline ? `<p>Original phone check · ${e(review.baseline.outcome)} · ${review.baseline.total} steps.</p>
                 <p class="muted">${phone ? 'Keep the phone check on and leave the steps unchanged to repeat it. If the intended behavior changed, review Extra gameplay checks before continuing.' : 'Phone testing is unavailable. This edit will not repeat the check.'}</p>` : ''}` : ''}
             <details class="edit-hash"><summary>Source file · SHA-256</summary><code class="preview-hash">${e(source.build.files[0].sha256)}</code></details>` :
-          brief ? `<h2>Private Canvas brief</h2><p class="prose">${e(brief.body)}</p>
+          brief ? `<h2>Private Canvas brief</h2><p class="prose">${e(brief.body)}</p>${trySaved}
             ${plan ? `<h2>${e(plan.title)}</h2>
               <p>From <a href="${base}/missions/${e(plan.id)}">${e(plan.specialist)}</a>. Edit this build’s direction without changing the original brief or plan.</p>
               <input type="hidden" name="planDigest" value="${e(plan.digest)}">
@@ -305,14 +334,15 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
             </div>
             <label>Public description<textarea name="description" rows="2" maxlength="1600" required>An original browser game in development.</textarea></label>
             <p class="muted">Title, credit and description can appear on a future listing. This project starts private.</p>`}
+          ${selectDecisions ? choiceFields(ferry, decisions, build) : ''}
         </section>
         <section class="panel">
-          <h2>${source ? 'Edit settings' : 'Browser prototype'}</h2>
+          <h2 id="game-settings" tabindex="-1">${source ? 'Edit settings' : 'Browser prototype'}</h2>
           ${!missionDispatch ? '<p class="notice">Mission dispatch is held on this host.</p>' : ''}
-          ${ferry ? `<p>Play the three crossings in <em>Moon Ferry</em> and edit them yourself. The example starts with its own words. Your private brief is saved alongside it.</p>
+          ${ferry ? `<p>Play <em>Moon Ferry</em> with the example choices or your own. Edit the story as you play. Your private brief stays in Studio.</p>
             <button class="${build?'quiet':'action'}" type="submit" name="action" value="rehearse" formaction="/studio/idea?example=tide">Save and play Moon Ferry</button>
             <p class="muted">No model needed.${build?' To have the team build your version from the brief, use the settings below.':''}</p>` :
-          manual && !build ? `<p>Play a three-decision example and rewrite the clues. No model needed.</p>
+          manual && !build && !trySaved ? `<p>Play a three-decision example and rewrite the clues. No model needed.</p>
             ${project ? `<a class="action" href="${base}/idea/rehearse">Make a choice game</a>` :
             '<button class="action" name="action" value="rehearse">Save and make a choice game</button>'}` : ''}
           ${!models.length ? `<p>To build with the team, start Studio with an installed local text model. Use <code>GAMEBRAIN_OLLAMA_MODEL</code>, <code>GAMEBRAIN_OMARCHY_MODEL</code> or <code>GAMEBRAIN_LM_STUDIO_MODEL</code>.</p>
@@ -322,7 +352,7 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
               <option value="courier"${starter === 'sky' ? ' selected' : ''}>3D sky courier · Three.js</option>
               <option value="three"${['rain', 'wind'].includes(starter) ? ' selected' : ''}>Custom 3D · Three.js</option>
               <option value="custom"${plan ? ' selected' : ''}>${plan ? 'One-button game · custom code' : 'Custom code · experimental'}</option></select></label>
-            <p class="idea-story muted">Play through 3–6 illustrated decisions. Describe sounds you want the developer to match to the clues. You can audition and change them in Edit decisions.</p>
+            <p class="idea-story muted">In a free draft the developer chooses 3–6 clues and sounds. Select Keep my three decisions to use your own.</p>
             <div class="idea-courier">
               <p class="muted">Fly through six rings with touch or keyboard. Requires WebGL 2. These choices override the brief for this build.</p>
               <div class="idea-credit">${scenery('courierWorld', 'Landscape', courierWorlds, 'city')}${scenery('courierSky', 'Sky', courierSkies, 'polar')}</div>
@@ -338,7 +368,7 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
             ${team && canReviewClues ? `<div class="idea-story idea-clues">
               ${source ? '' : `<label class="idea-check"><input type="checkbox" name="sceneTeam" value="yes">Build three scenes in parallel</label>
               <div class="idea-builders">
-                <p>The build model directs the story. Each specialist writes one decision from the same outline. A blind clue review is included.</p>
+                <p>The build model directs the story. Each specialist writes one decision, or just the consequence if you supplied the moves. A blind clue review is included.</p>
                 ${sceneRoles.map(({ slot, name, label }) => `<label>${e(label)} · ${e(name)}<select name="${slot}Model">
                   <option value="">Use build model</option>${models.map(model => `<option value="${e(model.id)}">${e(model.label)}</option>`).join('')}</select></label>
                   <label>${e(label)} direction (optional)<input name="${slot}Direction" maxlength="240" placeholder="A note for this builder only"></label>`).join('')}
@@ -382,5 +412,6 @@ export function ideaPage({ project, brief, source, plan, scope, models, permitte
           </div>
         </section>
       </form>
+      ${selectDecisions ? `<script type="module" src="/story-fields.js" integrity="${storyFieldHash}"></script>` : ''}
     </section>`, 'studio');
 }
