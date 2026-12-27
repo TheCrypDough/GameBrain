@@ -424,6 +424,11 @@ test('on a phone a pinned sound starts inside shot two, ends at the cut and reop
   assert.equal(await at.inputValue(),'7');
   assert.equal(await level.inputValue(),'60');
   assert.equal(await el('[name=still2]').inputValue(),'card');
+  await page.setViewportSize({width:1280,height:812});
+  const area=await el('[data-film-output]').boundingBox();
+  const movie=await el('[data-film-output] video').boundingBox();
+  assert.ok(movie.width>=area.width*.95,`Chapter movie ${movie.width} of ${area.width}`);
+  assert.equal(await el('[data-handoff]').count(),0);
   const repeat=await send(reel+'/render',{...cards,cue2:cue,at2:7,level2:60});
   assert.ok(repeat.headers.get('location').includes(printed.versionId));
   store.library.unpin(p,cue);
@@ -1421,6 +1426,10 @@ test('pause an independent film on a phone, pair an approved choice and keep bot
   const select=box.locator('select'),frame=box.locator('input'),link=box.locator('[data-review-choice]');
   await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key},maxRedirects:0});
   await page.goto(origin+reel+'?print='+version+'#film');
+  await page.setViewportSize({width:1280,height:812});
+  const width=async selector=>(await page.locator(selector).boundingBox()).width;
+  assert.ok(await width('[data-film-output] video')>=await width('[data-film-output]')*.95);
+  await page.setViewportSize({width:375,height:812});
   const level=page.locator('[name=level2]');
   await level.fill('44');
   await page.locator('[data-film-frame="12"]').tap();

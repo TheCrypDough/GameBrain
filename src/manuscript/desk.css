@@ -209,9 +209,9 @@
 .ms-handoff .ms-line:has(a) { justify-content:space-between }
 @media (min-width:58rem) {
   .ms-reel-page [data-film-output]:has(.ms-handoff[open]) { max-width:71rem }
-  .ms-reel-page .ms-pair:has(.ms-handoff[open]) { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(20rem,1fr);
+  .ms-reel-page .ms-opening-review:has(.ms-handoff[open]) { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(20rem,1fr);
     gap:1.85rem; align-items:start }
-  .ms-pair .ms-handoff[open] { margin:0; padding-top:0 }
+  .ms-opening-review .ms-handoff[open] { margin:0; padding-top:0 }
 }
 .ms-reel-page video { display:block; width:100%; max-height:55vh; margin-bottom:.75rem; background:#000 }
 .ms-reel-page [data-compare-sound] { width:100%; margin:0 0 .8rem; color:var(--source) }

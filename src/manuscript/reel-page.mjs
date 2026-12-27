@@ -144,7 +144,7 @@ function screening({root,selected,latest,source,boardPath,history,timing,board,b
   const tracks=[...(sound?['Clip sound']:[]),...(cues?[cues+(cues===1?' sound cue':' sound cues')]:[])];
   return `<section id="film" data-film-output>
     <p class="ms-kicker">Rehearsal ${history.length-history.indexOf(selected)} · Private</p>
-    <div class="ms-pair">
+    <div class="ms-opening-review">
       <div>
         <video controls playsinline preload="metadata" aria-label="Private film rehearsal" src="${file}/preview"></video>
         <div class="ms-cuts" role="group" aria-label="Review each cut">
