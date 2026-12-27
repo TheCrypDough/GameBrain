@@ -197,7 +197,7 @@
     ['Keep the timing', 'Placing the shots creates a new board version. For very short shots or a board with edits, work on the movie as one recording.', '[data-film-output] form button, [data-film-output] a[href*="/content/recordings"], [data-film-output] a']]);
   else if (find('[data-reel] [data-print-film]')) add('Screen a rehearsal', [
     ['Choose a picture', 'Start with written directions. Pin a still or video from the Library to this project, then select it here.', '[name=still1]'],
-    ['Find the first frame', 'Scrub a clip, pause and choose Start here. The shot keeps its length. Use clip sound includes just the selected range.', '[data-clip-trim]:not([hidden]) [data-start-here], [data-print-film] details summary'],
+    ['Find the first frame', 'Scrub a clip and choose Start here. With enough footage in shot 1, Fill shots 2 and 3 continues the take. Choose sound for each shot.', '[data-clip-trim]:not([hidden]) [data-start-here], [data-print-film] details summary'],
     ['Save a private movie', 'Leave this page open while Studio checks the frames. Change a picture, its timing or its sound to save another pass.', '[data-print-film] button[type=submit]']]);
   else if (find('[data-film-output]')) add('Review the film', [
     ['Check the handoff', 'Play the reaction shot. Does the audience see a consequence, and does it match the film choice?', '[data-film-frame]:nth-child(3)'],

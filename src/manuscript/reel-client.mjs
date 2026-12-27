@@ -1,6 +1,7 @@
 import {frameTime} from '../frame-notes/notes.mjs';
 import {filmControls} from '../film-print/controls.mjs';
 import {wireIntake} from './reel-add.mjs';
+import {continuousTake} from './reel-span.mjs';
 
 const lab=document.querySelector('[data-reel]');
 window.addEventListener('pageshow',event=>{
@@ -9,6 +10,7 @@ window.addEventListener('pageshow',event=>{
 const form=lab.querySelector('[data-print-film]');
 if(form){
   const controls=[...form.querySelectorAll('select')];
+  const showFill=continuousTake(form,controls,refresh);
   let audition;
   function stopPreview(){
     if(!audition)return;
@@ -52,6 +54,7 @@ if(form){
       video.muted=true;
     }
     if(!clip){
+      showFill();
       if(video.hasAttribute('src')){
         video.removeAttribute('src');
         video.load();
@@ -59,6 +62,7 @@ if(form){
       return;
     }
     function update(seek){
+      showFill();
       const first=from.valueAsNumber,end=first+count;
       range.textContent=from.validity.valid?'Use F'+first+'–'+(end-1)+' · '+count+' frames':'Enter a whole start frame.';
       if(!video.readyState)return;
@@ -72,7 +76,7 @@ if(form){
     }
     from.oninput=()=>{video.pause();update(false)};
     from.onchange=()=>update(true);
-    sound.onchange=()=>{video.muted=!sound.checked};
+    sound.onchange=()=>{video.muted=!sound.checked;showFill()};
     // This is a local timing preview. The renderer makes the precise cut
     // after resampling to 24 fps, even when the source uses another clock.
     play.onclick=async()=>{
@@ -107,6 +111,7 @@ if(form){
       update(true);
     };
     video.onerror=()=>{
+      showFill();
       start.disabled=play.disabled=true;
       message.textContent='No preview here. Set the start frame by number or choose a different clip.';
     };

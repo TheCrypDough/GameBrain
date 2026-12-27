@@ -4736,6 +4736,8 @@ The camera opens beside the written direction. Drag the start slider or step wit
 
 **Add from this device** works on a signed-in Studio page with local film rendering enabled. Choose a shot, optionally give the take a short name, pick a file you can edit and select **Add to shot**. Studio keeps your other choices. The copy is pinned in this project’s private Library and appears in all three menus. Choosing the same prepared file again reuses that pin.
 
+**Use a continuous recording.** Choose the clip in shot 1 and set its first frame. If it covers the whole storyboard, **Fill shots 2 and 3** continues from there without a gap or a repeated frame. A 48 / 72 / 36 board starting at F0 uses F0–47, F48–119 and F120–155. Check the ranges before replacing those two draft shots. They start muted. **Undo fill** restores the previous choices before you edit again. The Library and saved rehearsals stay as they were.
+
 - Choose an MP4, MOV or WebM up to three minutes, or a PNG or JPEG. Each upload can be up to 128 MiB. The host must be able to decode the file. Keep this page open while the host prepares your copy.
 - Your original stays on the device. The working video is a 24 fps MP4 up to 1920 × 1080 or 1080 × 1920. The still is a PNG up to 1280 × 720 or 720 × 1280. The browser sends a generic filename. The working copy includes any recorded sound, even if the film will be silent.
 - The upload saves a Library item. The shot assignment is a draft until you make the rehearsal. You can also start with existing Library pins.
