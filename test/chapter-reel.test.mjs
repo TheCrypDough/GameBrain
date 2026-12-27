@@ -372,6 +372,12 @@ test('opening a short film uses a bounded private copy with no game mission, cha
   assert.doesNotMatch(body,/<script>throw/u);
   assert.match(body,/&lt;script&gt;/u);
   assert.ok(!body.includes(hidden));
+  // Auto follows paperScene even where the reading exercise weights
+  // graphemes or segments a sentence without spaces differently.
+  for(const [line,cut] of [['月'.repeat(90),72],['a b c d e f g h i j k l',96]]){
+    const copy=await (await send(open,{...seed,opening:line,openingCut:''})).text();
+    assert.ok(copy.includes('&quot;frames1&quot;:'+cut+','),line);
+  }
   assert.deepEqual(store.storyboards.list(q),[]);
   assert.equal(store.missions.list(q).length,0);
   assert.equal(store.manuscript.list(q).length,0);
@@ -430,6 +436,28 @@ test('two lines make a standalone short on a phone, keep the reveal through MP4 
   assert.equal(await screen.locator('[data-shot-line]').textContent(),first);
   await el('[data-short-next]').tap();
   assert.ok(await field('picture3').evaluate(f=>f===document.activeElement));
+  // Press at the last frame of the first shot. Release after the cut
+  // would have passed. Keyboard focus must hold the same shot, too.
+  const held=await screen.evaluate(async area=>{
+    const play=area.querySelector('[data-film-play]'),edit=area.querySelector('[data-edit-shot]');
+    const slider=area.querySelector('[data-scrub]');
+    slider.value='126';
+    slider.dispatchEvent(new Event('input'));
+    play.click();
+    edit.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));
+    const paused=play.textContent;
+    const at=performance.now();
+    await new Promise(resolve=>requestAnimationFrame(function check(now){
+      if(now-at>100)resolve();
+      else requestAnimationFrame(check);
+    }));
+    edit.click();
+    const focused=document.activeElement.name;
+    play.click();
+    edit.focus();
+    return [paused,focused,play.textContent,slider.value];
+  });
+  assert.deepEqual(held,['Play','picture1','Play','126']);
   assert.deepEqual(store.storyboards.list(p),[]);
   await screen.locator('[data-cut="1"]').tap();
   assert.match(await screen.locator('[data-clock]').innerText(),/^F127 /u);

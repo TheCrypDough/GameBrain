@@ -1,14 +1,16 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {filmFields} from '../manuscript/film.mjs';
-import {planOpening,readingFrames} from './first-look.mjs';
-import {selectedCut} from './sketch.mjs';
+import {planOpening} from './first-look.mjs';
+import {paperFrames,selectedCut} from './sketch.mjs';
 
 // A private copy on the Studio host. Keep the text out of the URL,
 // project records, crew discussions and the original desk's save action.
 function fromOpening({opening,clue,openingCut}){
   try{
-    const frames=openingCut?selectedCut(openingCut):readingFrames(opening.trim());
+    opening=opening.replace(/\r\n?/gu,'\n');
+    clue=clue.replace(/\r\n?/gu,'\n');
+    const frames=openingCut?selectedCut(openingCut):paperFrames(opening.trim());
     const plan=planOpening({opening,clue,frames,look:'coast'});
     return {picture1:plan.opening,picture2:plan.clue,frames1:plan.cut,frames2:plan.end-plan.cut};
   }catch{throw new StudioError('Check both lines and the reveal frame in your opening.')}

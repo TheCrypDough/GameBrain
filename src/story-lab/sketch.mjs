@@ -2,19 +2,20 @@ import {openingCuts,sceneFields,storyChecks} from './scene.mjs';
 
 export const adaptFields=['title','actor','want','opening','clue','line','left','leftReply','leftLater','right','rightReply','rightLater','film'];
 
+export const paperFrames=(...lines)=>Math.min(360,Math.max(72,...lines.map(t=>Math.ceil(t.split(/\s+/u).length*8))));
+
 // A local paper rehearsal. Only the creator's audience cues enter the cards.
 // The manuscript, character's goal and staging notes remain private.
 export function paperScene(input,prose){
   const s=Object.fromEntries(adaptFields.map(k=>[k,input[k].trim()]));
-  const read=(...lines)=>Math.min(360,Math.max(72,...lines.map(t=>Math.ceil(t.split(/\s+/u).length*8))));
-  const reveal=read(s.opening);
+  const reveal=paperFrames(s.opening);
   const scene={...s,prose,style:'cards',secret:'',forbidden:'',
     pov:'Stay with '+s.actor+'. Limit the scene to the clue on screen.',
     voice:'Read as a caption. Check the voice before recording.',
     turn:'From noticing the clue to acting on it.',bridge:s.clue,
     theme:'What does this decision cost?',picture:s.opening,sound:'Leave space for the clue.',
     reminder:s.line,echo:s.clue,leftValue:s.left,rightValue:s.right,
-    reveal,handoff:reveal+read(s.clue+' '+s.line),reaction:read(s.leftReply,s.rightReply),payoff:read(s.leftLater,s.rightLater)};
+    reveal,handoff:reveal+paperFrames(s.clue+' '+s.line),reaction:paperFrames(s.leftReply,s.rightReply),payoff:paperFrames(s.leftLater,s.rightLater)};
   return scene;
 }
 

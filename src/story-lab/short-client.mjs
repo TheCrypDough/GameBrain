@@ -37,7 +37,12 @@ function update(field){
   hint.textContent=empty<0?'Check the cut. If the reveal feels early, give shot 1 more frames.':
     'Shot '+(empty+1)+' needs a picture. The prompts are for rehearsal only.';
 }
-monitor.querySelector('[data-edit-shot]').onclick=()=>{
+const editShot=monitor.querySelector('[data-edit-shot]');
+// Freeze the visible shot before a long press or keyboard activation
+// can carry playback across a cut.
+editShot.addEventListener('pointerdown',player.stop);
+editShot.addEventListener('focus',player.stop);
+editShot.onclick=()=>{
   player.stop();
   at('picture'+player.shot()).focus();
 };
