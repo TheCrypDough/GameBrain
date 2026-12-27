@@ -149,6 +149,61 @@ async function serverFor(t){
   cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
   return {...ctx,send,key,origin,base,home:base+'/manuscript'};
 }
+const newBook='/studio/projects/new/manuscript';
+test('a first chapter creates one private project atomically and keeps the writing away from listings, briefs and approvals',async t=>{
+  const {studio,send,book}=await serverFor(t);
+  const size=()=>studio.studioOverview().projects.rows.length;
+  const before=size(),fields={id:uuid(),work:'After the Last Stop',title:'Secret floor',body:'Keep me private.\r\n\r\n'+passage};
+  assert.equal((await send(newBook,undefined,false)).status,303);
+  assert.equal((await send(newBook,fields,false)).status,401);
+  assert.equal((await send(newBook,fields,true,'https://another.example')).status,403);
+  assert.equal((await send(newBook+'/new')).status,404);
+  assert.match(await (await send('/studio')).text(),/Start a book/);
+  const start=await send(newBook);
+  assert.equal(start.status,200);
+  assert.match(await start.text(),/name="work"/);
+  assert.equal(size(),before);
+  for(const change of [{work:' '},{work:'One\nTwo'},{work:'A'.repeat(121)},{id:'bad'},{title:''},
+    {body:'\u0000'}, {body:' '},{body:'a'.repeat(60001)},{approve:'yes'},{parent:''},{file:'draft'}]){
+    assert.equal((await send(newBook,{...fields,...change})).status,400);
+    assert.equal(size(),before);
+  }
+  const result=await send(newBook,fields);
+  assert.equal(result.status,303);
+  const location=result.headers.get('location'),p=location.split('/')[3],base='/studio/projects/'+p;
+  assert.equal(location,base+'/manuscript/'+fields.id);
+  const first=book.open(p,fields.id);
+  assert.equal(first.body,fields.body.replaceAll('\r\n','\n'));
+  assert.equal(first.accepted,null);
+  assert.equal(first.lastDecision,null);
+  assert.equal(first.version,1);
+  assert.ok(!studio.studioIdea(p));
+  assert.equal(studio.project(p).title,fields.work);
+  assert.doesNotMatch(JSON.stringify(studio.project(p)),/Secret floor|Keep me private/);
+  const home=await (await send('/studio')).text();
+  assert.match(home,/After the Last Stop/);
+  assert.ok(home.includes(base+'/manuscript'));
+  assert.doesNotMatch(home,/Secret floor|Keep me private|arrow blinks/);
+  const filter=()=>studio.studioOverview({format:'manuscript'}).projects.rows.map(row=>row.id);
+  assert.deepEqual(filter(),[p]);
+  const film=studio.studioOverview({format:'film'}).projects.rows[0].id;
+  book.save(film,draft());
+  assert.deepEqual(new Set(filter()),new Set([p,film]));
+  const results=await (await send('/studio?format=manuscript')).text();
+  assert.match(results,/Has manuscript/);
+  assert.match(results,/Manuscript · Private/);
+  assert.doesNotMatch(results,/Secret floor|Keep me private|arrow blinks/);
+  assert.doesNotMatch(await (await send('/')).text(),/After the Last Stop|Secret floor|Keep me private/);
+  const v2=book.save(p,draft(first.id));
+  assert.equal((await send(newBook,fields)).headers.get('location'),location);
+  for(const change of [{work:'Elsewhere'},{title:'Changed'},{body:'Different'},{id:v2.id}]){
+    assert.equal((await send(newBook,{...fields,...change})).status,409);
+  }
+  assert.equal(book.list(p).length,1);
+  assert.equal(book.list(p)[0].id,v2.id);
+  assert.equal(size(),before+1);
+});
+
 test('the private desk adapts only the selected passage into an editable film and two playable outcomes',async t=>{
   const {p,q,lab,book,send,base,home}=await serverFor(t);
   const fields={...draft(),title:'A & B </textarea><script>0</script>',parent:''},url=home+'/'+fields.id;
@@ -277,6 +332,132 @@ test('a reading preview and both formats use the same private selection without 
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('a writer can begin from Studio, recover a failed save and find the private chapter again on a phone',
+  {skip:!chrome,timeout:45000},async t=>{
+  const {studio,book,origin,key}=await serverFor(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:320,height:675},isMobile:true,hasTouch:true});
+  const at=s=>page.locator(s),write=text=>at('[name=body]').fill(text);
+  const failures=[],posts=[];
+  page.on('pageerror',e=>failures.push(e.message));
+  page.setDefaultTimeout(6000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key},maxRedirects:0});
+  page.on('request',r=>{
+    if(!r.url().startsWith(origin+'/'))failures.push('Unexpected request');
+    if(r.method()!=='GET')posts.push(new URL(r.url()).pathname);
+  });
+  await page.goto(origin+'/studio');
+  await page.getByRole('link',{name:'Start a book',exact:true}).tap();
+  await page.waitForURL(origin+newBook);
+  await at('[name=work]').fill('Last Station');
+  await at('[name=title]').fill('The platform');
+  const prose='The conductor let me hold his ticket.\n\n'+passage;
+  await write(prose);
+  assert.deepEqual(posts,[]);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const save=at('[data-compose] [type=submit]');
+  await page.route('**'+newBook,route=>route.fulfill({status:401,contentType:'application/json',body:'{}'}),{times:1});
+  await save.tap();
+  await page.getByText(/Sign in again in a new tab/).waitFor();
+  assert.equal(await at('[name=body]').inputValue(),prose);
+  await save.tap();
+  await at('[data-body]').waitFor();
+  const p=new URL(page.url()).pathname.split('/')[3];
+  assert.equal(await at('[data-body]').inputValue(),prose);
+  assert.equal(studio.project(p).title,'Last Station');
+  assert.equal(book.open(p,book.list(p)[0].id).accepted,null);
+  await page.goto(origin+'/studio');
+  await page.locator('a[href="/studio/projects/'+p+'/manuscript"]').tap();
+  assert.equal(await at('[data-body]').inputValue(),prose);
+  assert.deepEqual(posts,[newBook,newBook]);
+  assert.deepEqual(failures,[]);
+});
+
+test('text file review stays in the browser and only the chosen words join the draft after an explicit addition',
+  {skip:!chrome,timeout:50000},async t=>{
+  const {book,studio,origin,key}=await serverFor(t);
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:750}});
+  const at=s=>page.locator(s),area=at('textarea[name=body]'),region=at('[data-file-desk]');
+  const open=()=>region.locator('summary').click(),add=at('[data-file-add]'),undo=at('[data-file-undo]');
+  const file=region.locator('input[type=file]'),source=at('[data-file-text]'),note=at('[data-file-status]');
+  const pick=(content,name='author-private.md')=>file.setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(content)});
+  const failures=[],posts=[];
+  page.on('pageerror',e=>failures.push(e.message));
+  page.setDefaultTimeout(6000);
+  await page.request.post(origin+'/studio/sign-in',{headers:{origin},form:{key},maxRedirects:0});
+  page.on('request',r=>{
+    if(!r.url().startsWith(origin+'/'))failures.push(r.url());
+    if(r.method()!=='GET')posts.push(new URLSearchParams(r.postData()));
+  });
+  await page.goto(origin+newBook);
+  await at('[name=work]').fill('The Third Chime');
+  await at('[name=title]').fill('Opening');
+  await area.fill('My first sentence.');
+  await open();
+  for(const [data,name,message] of [
+    ['Small','notes.exe',/\.txt/i],
+    [Buffer.from([0xff,0x61]),'invalid.txt',/UTF-8/],
+    ['NUL\0Byte','binary.md',/plain text/i],
+    [' '.repeat(7),'empty.md',/empty/i],
+    [Buffer.alloc(4*1024*1024+1,97),'huge.md',/4 MB/]
+  ]){
+    await pick(data,name);
+    await note.filter({hasText:message}).waitFor();
+    assert.ok(!await add.isVisible()||await add.isDisabled());
+    assert.equal(await area.inputValue(),'My first sentence.');
+  }
+  const before='Never send this preface.\n'.repeat(3000);
+  const selected='“もう一度,” she said. 🕰\n\n</textarea><script>throw Error()</script> [linked](https://outside.invalid/)';
+  await pick('\uFEFF'+before+selected.replaceAll('\n','\r\n')+'\r\nPrivate afterword.\n');
+  await note.filter({hasText:/shorter|select|choose part/i}).waitFor();
+  assert.ok(await add.isDisabled());
+  assert.ok((await source.inputValue()).startsWith(before));
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await source.evaluate((area,[i,n])=>{area.focus();area.setSelectionRange(i,i+n)},[before.length,selected.length]);
+  await add.click();
+  const combined='My first sentence.\n\n'+selected;
+  assert.equal(await area.inputValue(),combined);
+  await source.evaluate(s=>s.dispatchEvent(new Event('selectionchange')));
+  assert.match(await note.innerText(),/Added/);
+  await undo.click();
+  assert.equal(await area.inputValue(),'My first sentence.');
+  await add.click();
+  assert.equal(await area.inputValue(),combined);
+  await area.fill(combined+'!');
+  assert.ok(!await undo.isVisible());
+  assert.deepEqual(posts,[]);
+  await at('[data-compose] [type=submit]').click();
+  await at('[data-body]').waitFor();
+  assert.equal(posts.length,1);
+  assert.deepEqual([...posts[0].keys()].sort(),['body','id','title','work']);
+  assert.doesNotMatch(posts[0].toString(),/author-private|preface|afterword/);
+  const p=new URL(page.url()).pathname.split('/')[3];
+  const first=book.open(p,book.list(p)[0].id);
+  assert.equal(first.body,combined+'!');
+  assert.equal(first.accepted,null);
+  assert.equal(studio.studioOverview().projects.rows.length,3);
+  await page.getByRole('link',{name:'Revise chapter'}).click();
+  await open();
+  await pick('Final line.','plain.txt');
+  await add.click();
+  assert.equal(await area.inputValue(),combined+'!\n\nFinal line.');
+  await pick('Bad\0','bad.md');
+  await note.filter({hasText:/plain text/i}).waitFor();
+  assert.ok(await undo.isVisible());
+  await undo.click();
+  assert.equal(await area.inputValue(),combined+'!');
+  await pick('Final line.','plain.txt');
+  await add.click();
+  await at('[data-compose] [type=submit]').click();
+  await at('[data-body]').waitFor();
+  assert.equal(book.list(p)[0].version,2);
+  assert.equal(book.open(p,first.id).body,combined+'!');
+  assert.deepEqual(failures,[]);
+});
+
 test('a phone assembles specific drafts, checks them and reads the downloaded book with no server',{skip:!chrome},async t=>{
   const {key,origin,p,home,book}=await serverFor(t);
   const one=book.save(p,{...draft(),title:'Before the lift',body:'A lantern.\n\nBack at noon.\n\n'+
@@ -391,7 +572,7 @@ test('a phone can write, choose a repeated passage, watch, play after Skip and m
   await find('[data-compose] input[name=title]').fill('A stop between floors');
   await find('[name=body]').fill('\n'+draft().body);
   await fits();
-  await find('[data-compose] button').click();
+  await find('[data-compose] button[type=submit]').click();
   await find('.ms-decision button').waitFor();
   const original=book.open(p,book.list(p)[0].id);
   assert.equal(original.body[0],'\n');
@@ -433,7 +614,7 @@ test('a phone can write, choose a repeated passage, watch, play after Skip and m
   await find('[data-passage] > a').first().click();
   await ui.getByRole('link',{name:'Revise chapter'}).click();
   await find('[name=body]').fill('A bell rings at the lost floor.');
-  await find('[data-compose] button').click();
+  await find('[data-compose] button[type=submit]').click();
   await find('.ms-decision button').click();
   await find('[data-adapt]').waitFor();
   await ui.goto(originalURL);

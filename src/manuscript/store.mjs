@@ -44,7 +44,7 @@ const chapterRevisionSql='SELECT * FROM chapter_version WHERE project_id=? AND i
 const chapterHistorySql=`SELECT v.id,v.title,v.version,v.created FROM chapter_version v WHERE v.project_id=? AND v.chapter=? ORDER BY v.version DESC`;
 const latestChapterDecisionSql=`SELECT d.id,d.revision,d.action,v.version FROM chapter_decision d JOIN chapter_version v ON v.id=d.revision
   WHERE d.chapter=? ORDER BY d.rowid DESC LIMIT 1`;
-export function createManuscript(db,write,project){
+export function createManuscript(db,write,project,insertProject){
   function list(p){
     project(p);
     return db.prepare(`SELECT v.id,v.version,v.title,v.created FROM chapter_version first
@@ -68,24 +68,40 @@ export function createManuscript(db,write,project){
     const accepted=decision?.action==='approve'?{id:decision.id,revision:decision.revision,version:decision.version}:null;
     return {...row,history,latest:history[0].id,lastDecision:decision?.id??null,accepted};
   }
-  function save(p,input){
+  // Both entry points hold the same Studio transaction. A failed first
+  // chapter must never leave a hollow project behind on the home screen.
+  function writeDraft(p,input){
     shape(input,['id','title','parent','body']);
     const id=requireUuid(input.id),parent=input.parent===null?null:requireUuid(input.parent);
     const title=clean(input.title,100,'Chapter title').trim();
     if(title.includes('\n'))throw new StudioError('Keep the chapter title on one line.');
     const body=clean(input.body,chapterLimit,'Chapter');
-    return write(()=>{
-      project(p);
-      const old=db.prepare('SELECT * FROM chapter_version WHERE id=?').get(id);
-      if(old){
-        if(old.project_id!==p||old.parent!==parent||old.title!==title||old.body!==body)stale();
-        return open(p,id);
-      }
-      const previous=parent?open(p,parent):null;
-      if(previous&&previous.latest!==parent)stale();
-      db.prepare('INSERT INTO chapter_version VALUES(?,?,?,?,?,?,?,?)').run(
-        id,p,previous?.chapter??id,(previous?.version??0)+1,parent,title,body,now());
+    project(p);
+    const old=db.prepare('SELECT * FROM chapter_version WHERE id=?').get(id);
+    if(old){
+      if(old.project_id!==p||old.parent!==parent||old.title!==title||old.body!==body)stale();
       return open(p,id);
+    }
+    const previous=parent?open(p,parent):null;
+    if(previous&&previous.latest!==parent)stale();
+    db.prepare('INSERT INTO chapter_version VALUES(?,?,?,?,?,?,?,?)').run(
+      id,p,previous?.chapter??id,(previous?.version??0)+1,parent,title,body,now());
+    return open(p,id);
+  }
+  function save(p,input){
+    return write(()=>writeDraft(p,input));
+  }
+  function start(input){
+    shape(input,['id','work','title','body']);
+    const {id,title,body}=input;
+    const name=clean(input.work,120,'Project title').trim();
+    if(name.includes('\n'))throw new StudioError('Keep the project title on one line.');
+    return write(()=>{
+      const prior=db.prepare('SELECT project_id FROM chapter_version WHERE id=?').get(requireUuid(id));
+      if(prior&&project(prior.project_id).title!==name)stale();
+      const p=prior?.project_id??insertProject({title:name,creator:'Studio',media:'content',description:'A project in development.'});
+      writeDraft(p,{id,parent:null,title,body});
+      return p;
     });
   }
   function decide(p,input){
@@ -144,5 +160,5 @@ export function createManuscript(db,write,project){
       .all(p,decision,start,end);
     return {takes,boards};
   }
-  return {list,catalog,open,save,decide,passage,takes,adaptations};
+  return {list,catalog,open,start,save,decide,passage,takes,adaptations};
 }

@@ -102,8 +102,9 @@
     ['Read a chapter', 'Open each title to check the text. Change selection brings back this order and these exact versions.', '[data-preview-text]'],
     ['Choose a format', 'Use EPUB in a reading app or HTML in a browser. Keep the file private. It includes the complete text you chose.', '.ms-book-check form']]);
   else if (find('[data-manuscript] [data-compose]')) add('Write a private chapter', [
+    ...(find('[data-file-desk]')?[['Already have a chapter?', 'Open a local text or Markdown file. Select a passage, add it to the draft and check your words before saving.', '[data-file-desk] summary']]:[]),
     ['Begin with a decision', 'Try a moment when someone can do one of two things. Let the reader see what is at stake.', '[name=body]'],
-    ['Keep a draft', 'Save your prose. You choose separately when to make a version available for adaptation.', '[data-compose] button']]);
+    ['Keep a draft', 'Save your prose. You choose separately when to make a version available for adaptation.', '[data-compose] button[type=submit]']]);
   else if (find('[data-manuscript] [data-adapt] input[name=parent]')) add('Check the new source', [
     ['Choose a passage', 'Select the moment in this version that should guide the existing scene.', '[data-body]'],
     ['Read both passages', 'Compare what the character knew. Do they still have a reason to make each choice?', '[data-adapt] input[name=parent] ~ h3'],

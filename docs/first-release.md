@@ -4648,7 +4648,15 @@ Schema 119 keeps saved worlds, their voyages and linked browser builds. [Rule, s
 
 ## Manuscript
 
+Already writing? Choose **Studio → Start a book**. Give the project and chapter a title, then write, paste or **Bring in a text file**. Saving the first draft creates one private project. Your project title appears in Studio. The chapter stays out of pitches and listings. You can return from **Open manuscript** in Projects. Filter by **Has manuscript** to find books and any film or game projects with chapters.
+
+Open a UTF-8 `.txt` or `.md` file up to 4 MB in the browser. Markdown stays plain text. Select a passage or add the whole file if it fits. Check the text at the end of your draft. **Undo addition** works until your next edit. The file name and unselected material stay out of the saved draft. Adding text leaves your original file unchanged. For longer works, bring in one chapter at a time with **New chapter**.
+
+### Start from a pitch
+
 Try “A book, a film for cinemas and a game in Godot for PC.” In **Production plan**, check the three suggested pieces, their first crews and their separate tests. You can also open **Manuscript** directly from an idea, a project or Story lab. Keep the chapters and their adaptations in one project. A linked project starts blank.
+
+### Turn the words into a scene
 
 1. Write a chapter or paste up to 60,000 characters. **Save private draft** adds a version. Revising it keeps earlier words available under **Versions**.
 2. **Approve for adaptations** makes that version available for private scenes. A newer draft can wait until you approve it. Story bible facts, scene approvals and publication have their own decisions.

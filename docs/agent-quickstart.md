@@ -23,11 +23,13 @@ Leave me a way to reopen the result and a short list of what worked, what failed
 In the private tour choose **A Borrowed Hour → Read, watch and play**. Both buttons open the same example project.
 
 1. **Read** the passage from chapter two. Look for the paper crown. Scroll to **Watch this moment** or choose **Watch** to see the 3D rehearsal. Whose place is at risk?
-2. **Play** the scene and **Skip opening**. Try winding the clock. Walk to the other mark or choose **Walk away** on a second run. Check the later consequences together. They last for this visit.
+2. In **Watch**, choose **Take control here**. Try winding the clock. When you see the consequence, **Try this cut again** and walk away. **Back to film** returns to your frame. For a separate run choose **Play** and **Skip opening**. The comparison lasts for this visit.
 3. Go back to **Studio → Direct the opening**. This is a standalone three-shot film from chapter one. **Watch** the timing, then open **Original storyboard**. Try [screening a private MP4](first-release.md#screen-a-chapter-rehearsal) with media enabled.
 4. **Read the whole chapter** opens Manuscript. Open the third chapter or make a [reading copy](first-release.md#make-a-private-reading-copy). The example has two source approvals and a third draft. You decide whether to approve a scene. Trying the example again preserves your later edits.
 
 The isolated tour uses authored material and keeps automatic missions off. Your normal Studio and your own writing stay separate. This is a local preview. It needs no subscription, external generation or publishing.
+
+In your own Studio choose **Start a book** to begin with [your own chapter](first-release.md#manuscript). You can write, paste or choose text from a local file. Saving a draft leaves the separate decision to approve it for adaptations with you.
 
 ## Try your own story first
 

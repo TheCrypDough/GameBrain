@@ -1,4 +1,5 @@
 import {scenePanel} from './crew-client.mjs';
+import {changeText,openText} from './file-client.mjs';
 const desk=document.querySelector('[data-manuscript]');
 const area=desk.querySelector('textarea[name=body], [data-body]');
 const adapt=desk.querySelector('[data-adapt]');
@@ -21,7 +22,9 @@ function markDirty(){
     link.setAttribute('aria-label',link.textContent.slice(0,-2)+' · Opens in a new tab to keep your draft');
   }
 }
-desk.addEventListener('input',markDirty);
+const files=desk.querySelector('[data-file-desk]');
+if(files)openText(files,area);
+desk.addEventListener('input',event=>{if(!files?.contains(event.target))markDirty()});
 window.addEventListener('beforeunload',event=>{
   if(dirty){event.preventDefault();event.returnValue=true}
 });
@@ -169,12 +172,6 @@ if(ideas){
   }
   show();
   append.hidden=false;
-  function change(text){
-    area.value=text;
-    area.dispatchEvent(new Event('input',{bubbles:true}));
-    area.setSelectionRange(text.length,text.length);
-    area.scrollTop=area.scrollHeight;
-  }
   area.addEventListener('input',()=>{last=undefined;undo.hidden=true;status.textContent=''});
   append.onclick=()=>{
     const before=area.value,line=quote.textContent;
@@ -184,7 +181,7 @@ if(ideas){
     }else if(after.length>area.maxLength){
       status.textContent='This line would exceed the chapter limit. Your text is unchanged.';
     }else{
-      change(after);
+      changeText(area,after);
       last={before,after};
       undo.hidden=false;
       status.textContent='Added at the end of your draft. Edit or undo before saving.';
@@ -192,7 +189,7 @@ if(ideas){
   };
   undo.onclick=()=>{
     if(last?.after!==area.value)return;
-    change(last.before);
+    changeText(area,last.before);
     status.textContent='Undid the last addition.';
     append.focus();
   };
