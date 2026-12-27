@@ -1,5 +1,6 @@
 import {filmPlan} from './film.mjs';
 import {cutPage} from './cut-page.mjs';
+import {pathsPage} from './paths-page.mjs';
 import {momentContent} from './moment-page.mjs';
 import {crewPanel} from '../manuscript/crew-page.mjs';
 import {sceneNotes,comparison} from './notes-page.mjs';
@@ -12,13 +13,13 @@ function options(choices,value,e){
   return Object.entries(choices).map(([k,label])=>`<option value="${e(k)}"${value===k?' selected':''}>${e(label)}</option>`).join('');
 }
 
-export function stage(onLocation=false){
+export function stage(onLocation=false,sharedControls=false){
   return `<section class="sl-stage" data-stage aria-label="Scene rehearsal">
-    <div class="sl-mode" aria-label="Rehearse as">
+    ${sharedControls?'':`<div class="sl-mode" aria-label="Rehearse as">
       <button disabled data-begin="film" type="button">Watch film</button>
       <button disabled data-begin="play" type="button">Play the scene</button>
       <button disabled data-sound type="button" aria-pressed="false">Sound off</button>
-    </div>
+    </div>`}
     <div class="sl-screen">
       <canvas data-stage-picture role="img" aria-label="Rehearsal stage"></canvas>
       <div class="sl-label"><span data-moment></span><span data-frame></span></div>
@@ -259,6 +260,7 @@ function authorize(view,e){
       <div class="sl-actions">
         ${link||`<form method="post" action="${url}/board">${proof}<button class="quiet" data-board>Make storyboard</button></form>`}
         <form method="post" action="${url}/export">${proof}<button class="action" data-export>Download rehearsal</button></form>
+        <a class="quiet" data-connect-story href="${url}/paths">What happens next?</a>
       </div>
       ${hasSetGeometry(t.location)?`<details data-engine-cut><summary>Open this scene in Godot</summary>
         <p>Download an editable Godot 4 project. Watch the cut or walk through the set and choose either ending. Includes both paths, on-screen words, camera moves and collision. Sound and photo models stay out.</p>
@@ -364,6 +366,7 @@ function example(view,e){
 }
 
 export function storyLabContent(view,e){
+  if(view.paths)return pathsPage(view,e,stage);
   if(view.cut)return cutPage(view,e);
   if(view.moment)return momentContent(view,e,stage,crewPanel(view,e));
   const {project,base,take,items,edit,blank}=view;

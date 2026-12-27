@@ -39,7 +39,7 @@ export async function studio(t,options={}){
       answers:Object.fromEntries(Object.keys(rubric).map(k=>[k,'holds']))});
     return id;
   }
-  return {p,other,lab,store,base,send,save,approve};
+  return {p,other,lab,store,base,send,save,approve,origin,accessKey:key};
 }
 
 export async function unpack(response,engine='godot'){

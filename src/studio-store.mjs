@@ -28,6 +28,7 @@ import { createMotionStudio,motionSchema } from './motion/store.mjs';
 import { shotReviewSchema } from './shot-review/store.mjs';
 import { auditions,auditionSchema } from './auditions/store.mjs';
 import { beatSchema,beatFilmSchema,createStoryLab } from './story-lab/store.mjs';
+import { createStoryPaths } from './story-lab/paths.mjs';
 import { locationSchema } from './story-lab/location.mjs';
 import { directorTiming } from './director/store.mjs';
 import { createManuscript,manuscriptSchema } from './manuscript/store.mjs';
@@ -1184,6 +1185,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     storyBible,
     storyLab,
     storyMovies:createStoryMovies(db,write,storyLab,insertRevision,chapterReels),
+    storyPaths:createStoryPaths(db,write,storyLab,insertRevision),
     manuscript,
     chapterFilms,
     chapterReels,

@@ -1,0 +1,82 @@
+import {createHash} from 'node:crypto';
+import {StudioError} from '../studio-fields.mjs';
+import {publicScene} from './scene.mjs';
+
+const pin=/^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/u;
+const digest=key=>createHash('sha256').update(JSON.stringify(key)).digest('hex');
+const proof=take=>take.id+'.'+take.reviews[0].id;
+const title=take=>take.scene.title+' · Take '+take.version;
+const publicTake=take=>publicScene(take.scene,take.location);
+const current=take=>take.id===take.latest&&take.status==='approved'&&!take.checks.blocks.length;
+const stale=()=>new StudioError('Choose the current approved version of each scene and try again.',409);
+
+// Match the approvals, not just the text. The audience file contains no
+// source identifiers, notes, previous versions or other unselected scenes.
+export function createStoryPaths(db,write,lab,insertRevision){
+  const history=db.prepare(`SELECT r.id,r.label,json_extract(w.build,'$.storyPaths') AS paths
+    FROM revision r JOIN revision_web_build w ON r.id=w.revision_id
+    WHERE r.project_id=? AND json_extract(w.build,'$.storyPaths.opening')=?
+    ORDER BY r.rowid DESC`);
+  const lookup=db.prepare(`SELECT r.id FROM revision r JOIN revision_web_build w ON r.id=w.revision_id
+    WHERE r.project_id=? AND json_extract(w.build,'$.storyPaths.key')=?`);
+  const labelTaken=db.prepare('SELECT 1 FROM revision WHERE project_id=? AND label=?');
+  const candidates=db.prepare(`SELECT t.id FROM beat_take t
+    WHERE t.project_id=? AND t.story<>?
+      AND t.version=(SELECT max(version) FROM beat_take WHERE story=t.story)
+      AND 'approve'=(SELECT decision FROM beat_review WHERE take=t.id ORDER BY rowid DESC LIMIT 1)
+    ORDER BY t.created DESC,t.rowid DESC`);
+
+  function options(p,id){
+    const first=lab.open(p,id);
+    if(!current(first))throw stale();
+    const choices=[];
+    for(const row of candidates.all(p,first.story)){
+      // Still check the referenced manuscript and story bible before offering it.
+      const take=lab.open(p,row.id);
+      if(current(take))choices.push({proof:proof(take),title:title(take),line:take.scene.opening});
+    }
+    const byDigest=new Map(choices.map(item=>[digest(item.proof),item.proof]));
+    const builds=history.all(p,digest(proof(first))).map(({paths,...previous})=>{
+      const {left,right}=JSON.parse(paths);
+      const match=hash=>!hash?'':byDigest.get(hash);
+      return {...previous,left:match(left),right:match(right)};
+    });
+    return {first,choices,builds};
+  }
+
+  function plan(p,id,{review,left,right}){
+    const first=lab.approved(p,id,review);
+    const paths={opening:digest(proof(first)),left:null,right:null};
+    const scenes=[publicTake(first)],next={left:null,right:null};
+    const added=new Map();
+    for(const [side,value] of Object.entries({left,right})){
+      if(value==='')continue;
+      const found=pin.exec(value);
+      if(!found)throw stale();
+      const take=lab.approved(p,found[1],found[2]);
+      if(take.story===first.story)throw new StudioError('Choose another scene for what happens next.',409);
+      paths[side]=digest(value);
+      if(!added.has(value)){
+        added.set(value,scenes.length);
+        scenes.push(publicTake(take));
+      }
+      next[side]=added.get(value);
+    }
+    const key=digest(paths);
+    return {paths:{...paths,key},data:{scenes,next},prior:lookup.get(p,key)?.id};
+  }
+
+  function save(p,id,fields,build){
+    return write(()=>{
+      const {paths,data,prior}=plan(p,id,fields);
+      if(prior)throw new StudioError('Open the browser version already made from these scenes.',409);
+      const name='Story · '+data.scenes[0].title.slice(0,46).toWellFormed();
+      let label=name,index=1;
+      while(labelTaken.get(p,label))label=name+' ('+(++index)+')';
+      const notes=data.scenes.length===1?'Watch the film and compare both choices.':
+        'Follow the film path. Try each first action and check what changes in the next scene.';
+      return insertRevision(p,{label,notes,destination:'browser'},null,null,{...build,storyPaths:paths});
+    });
+  }
+  return {options,plan,save};
+}
