@@ -45,8 +45,12 @@ const withSound = template.replace('<footer>', `<div id="audio-controls">
 #sound[aria-pressed=true] { color:#ffcf88; border-color:currentColor }
 </style>`).replace('</body>', () => `<script>${createStoryAudio.toString().replaceAll('\r\n', '\n')}
 ${audioControls}</script></body>`);
+// For targeted edits Studio must still reconstruct byte-for-byte copies of
+// older games. Only players that need the new signal carry its extra voices.
+const originalSound = withSound.replace(/      case 'two-bells':[^]*?(?=      case 'whistle':)/u, '');
+const hasSignal = game => game.endingSound === 'two-bells' || game.turns.some(turn => turn.sound === 'two-bells');
 export const storySounds = { none: 'Silent', bell: 'Church bell', whistle: 'Train whistle', knock: 'Three knocks',
-  radio: 'Radio call', wave: 'Breaking wave', wind: 'Mountain wind', bird: 'Songbird', chime: 'Rising chime' };
+  radio: 'Radio call', wave: 'Breaking wave', wind: 'Mountain wind', bird: 'Songbird', chime: 'Rising chime', 'two-bells': 'Two bell strikes' };
 const cue = { type: 'string', enum: Object.keys(storySounds) };
 const sound = (id, key = 'sound') => id === undefined || id === 'none' ? {} : { [key]: choice(id, storySounds, 'sound cue') };
 export const storyThemes = { harbor: 'Moonlit harbor', garden: 'Growing garden', ridge: 'Radio ridge', orbit: 'Planetary orbit' };
@@ -74,6 +78,7 @@ export const buttonStoryFormat = record({
 export const cueDirection = ' For each turn choose a sound that matches the audible clue or setting. Use none for silence. ' +
   'Describe the clue in text too. Name the action in full on both buttons, never initials or key presses. ' +
   'For example, write “Ring the bell” instead of “B”. The player supplies A and B automatically. ' +
+  'For two strikes of a bell choose two-bells. For one choose bell. ' +
   'For endingSound match the exact sound in the last line. If the ending is a knock, use knock. Use none if no match. ' +
   Object.entries(storySounds).map(([id, label]) => id + ' = ' + label).join(', ') + '.';
 export const storyDirection = 'Write an original, playable short choice game based on the owner’s idea. Return JSON only. ' +
@@ -94,8 +99,9 @@ function withPositions(html) {
     "turn.advanceButton ? turn.advanceButton === (side ? 'B' : 'A') : side === (turn.scene.length + index) % 2");
 }
 const hasPositions = game => game.turns.some(turn => turn.advanceButton);
-const positionedVersion = createHash('sha256').update(withPositions(withSound)).digest('hex');
-export const storyPlayerVersion = game => hasPositions(game) ? positionedVersion : storyVersion;
+const versions = [originalSound, withSound].map(source =>
+  [source, withPositions(source)].map(text => createHash('sha256').update(text).digest('hex')));
+export const storyPlayerVersion = game => versions[Number(hasSignal(game))][Number(hasPositions(game))];
 
 // Only trusted player code enters this sandbox. Draft text travels over a
 // private port after load and uses the exported player's textContent path.
@@ -154,7 +160,8 @@ export function storyGame(input) {
 function renderStory(game) {
   // Model text only enters a JSON data block. The player renders it through textContent.
   const json = JSON.stringify(game).replaceAll('<', '\\u003c');
-  const player = game.endingSound || game.turns.some(turn => turn.sound) ? withSound : template;
+  const player = hasSignal(game) ? withSound :
+    game.endingSound || game.turns.some(turn => turn.sound) ? originalSound : template;
   return (hasPositions(game) ? withPositions(player) : player).replace('<!--GAME-->', () => json);
 }
 

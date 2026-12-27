@@ -611,6 +611,17 @@ test('first private rehearsals need no model, assets, workspace permissions or r
     await post(room, { intent: 'choose', direction, briefId, title: 'Last letter', creator: 'Studio', description: 'In production' });
     return { project, room, path, base, briefId };
   };
+  const starter = await (await send('/studio/idea?starter=tide')).text();
+  const ferryBrief = starter.match(/name="brief"[^>]*>([^<]+)</u)[1];
+  assert.match(ferryBrief, /A single echo comes from the rocks/);
+  const draft = { action:'rehearse', creator:'Studio', description:'First crossings', title:'Moon Ferry' };
+  const rehearsal = await post('/studio/idea', { ...draft, requestId:randomUUID(), brief:ferryBrief });
+  const demo = await (await send(rehearsal)).text();
+  assert.match(demo, /Try <em>Moon Ferry<\/em>/);
+  assert.match(demo, /<textarea [^>]*name="scene0"[^>]*>A reef cuts across the left channel\. The right channel runs deep\.<\/textarea>/);
+  assert.doesNotMatch(demo, /last letter across the bay/);
+  const unrelated = await post('/studio/idea', { ...draft, requestId:randomUUID(), brief });
+  assert.match(await (await send(unrelated)).text(), /Night Mail/);
   const game = await make('game'), film = await make('interactive');
   assert.equal((await send(film.path)).status, 404);
   assert.ok((await (await send(game.room)).text()).includes(game.path));
@@ -782,6 +793,54 @@ test('a phone can play, rewrite and save both first rehearsals without setup', {
     await fits();
   }
   assert.deepEqual(errors, []);
+});
+
+test('Moon Ferry opens its own editable three crossings on a phone without a model', {
+  skip: !process.env.GAMEBRAIN_TEST_CHROMIUM, timeout: 55_000
+}, async t => {
+  const {store,screen,origin} = await crewStudio(t,{offline:true});
+  const errors = [];
+  screen.on('pageerror', err=>errors.push(err.message));
+  await screen.setViewportSize({width:320,height:740});
+  await screen.goto(origin+'/studio/idea?starter=tide');
+  const field = name=>screen.locator('[name='+name+']').first();
+  const brief = 'An unpublished detail about the shore. <secret>';
+  await field('brief').fill(brief);
+  await field('title').fill('My first crossing');
+  await screen.getByRole('button',{name:'Save and play Moon Ferry'}).tap();
+  await screen.waitForURL('**/idea/rehearse?example=tide');
+  const project = new URL(screen.url()).pathname.split('/')[3];
+  assert.equal(store.studioIdea(project).body,brief);
+  assert.equal(store.missions.scope(project),undefined);
+  assert.equal(store.missions.list(project).length,0);
+  assert.equal(await field('title').inputValue(),'My first crossing');
+  assert.ok(await screen.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const game = screen.frameLocator('#rehearsal iframe');
+  const hit = name=>game.getByRole('button',{name,exact:true}).tap();
+  assert.doesNotMatch(await game.locator('#scene').innerText(),/Steer|secret/);
+  await hit('Steer left');
+  assert.match(await game.locator('#feedback').innerText(),/keel scrapes/);
+  await hit('Steer right');
+  await hit('Shield the flame');
+  assert.equal(await game.locator('#scene').innerText(),'The harbor bell rings twice. A single echo comes from the rocks.');
+  assert.equal(await field('sound2').inputValue(),'two-bells');
+  await hit('Follow two bells');
+  assert.equal(await game.locator('#turn').textContent(),'Complete');
+  await screen.getByRole('link',{name:'Edit decision 1'}).tap();
+  await field('scene0').fill('A broken oar points to a reef on the left.');
+  await field('label').fill('Reef test');
+  await screen.getByRole('button',{name:'Save and play revision'}).tap();
+  await screen.waitForURL('**/canvas?revision=*');
+  const revision = store.latestRevision(project);
+  const base = '/studio/projects/'+project+'/revisions/'+revision.id;
+  const player = screen.frameLocator('iframe.web-player');
+  assert.equal(await player.locator('#scene').innerText(),'A broken oar points to a reef on the left.');
+  const json = await (await screen.request.get(origin+base+'/play/export?format=story-json')).text();
+  assert.match(json,/A broken oar/);
+  assert.match(json,/two-bells/);
+  assert.doesNotMatch(json,/unpublished|secret|Night Mail/);
+  assert.equal(store.missions.list(project).length,0);
+  assert.deepEqual(errors,[]);
 });
 
 test('two crew options use the actual editor settings and keep each proposal in its assigned field', () => {

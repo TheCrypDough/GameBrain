@@ -1,6 +1,6 @@
 extends Control
 
-const SOUNDS := ["none", "bell", "whistle", "knock", "radio", "wave", "wind", "bird", "chime"]
+const SOUNDS := ["none", "bell", "whistle", "knock", "radio", "wave", "wind", "bird", "chime", "two-bells"]
 const THEMES := ["harbor", "garden", "ridge", "orbit"]
 var game: Dictionary
 var turns: Array

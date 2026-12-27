@@ -120,6 +120,7 @@ async function studio(t, { offline, model, retryPlan = false, html = game, story
   };
   cookie = (await send('/studio/sign-in', { key: accessKey })).headers.get('set-cookie').split(';')[0];
   const form = await page('/studio/idea?starter=tide');
+  assert.match(form,/formaction="\/studio\/idea\?example=tide">Save and play Moon Ferry/);
   const fields = { requestId: form.match(/name="requestId" value="([^"]+)"/u)[1], title: 'Moon ferry',
     brief: form.match(/name="brief"[^>]*>([^<]+)</u)[1], description: 'Light the harbor.', creator: 'Night crew',
     scopeId: '', style: model ? 'story' : 'custom', model: 'studio', crew: 'solo', action: 'mission' };
@@ -1695,7 +1696,7 @@ test('the developer can score the clues, targeted story changes preserve the own
   assert.equal(await readFile(join(builds, next.id, 'index.html'), 'utf8'), storyGame(scored));
 });
 
-test('offline story audio produces eight distinct non-clipping cues, replay, mute and silence after loss',
+test('offline story audio produces nine distinct non-clipping cues, replay, mute and silence after loss',
   { skip: !executable }, async t => {
     const { chromium } = await import('playwright-core');
     const browser = await chromium.launch({ executablePath: executable, chromiumSandbox: true });
@@ -1706,7 +1707,7 @@ test('offline story audio produces eight distinct non-clipping cues, replay, mut
     page.setDefaultTimeout(5500);
     const game = structuredClone(story);
     game.turns[0].sound = 'bell';
-    game.turns[2].sound = 'whistle';
+    game.turns[2].sound = 'two-bells';
     game.endingSound = 'knock';
     await page.setContent(storyGame(game));
     const rendered = await page.evaluate(async ids => {
@@ -1720,10 +1721,13 @@ test('offline story audio produces eight distinct non-clipping cues, replay, mut
           peak = Math.max(peak, Math.abs(sample));
           energy += sample ** 2;
         }
-        results.push({ id, peak, energy: Math.round(energy * 100) });
+        const rms = from => Math.sqrt(wave.slice(from, from+960).reduce((sum,n)=>sum+n*n,0) / 960);
+        results.push({ id, peak, energy: Math.round(energy * 100), attacks: [rms(1400),rms(36200),rms(37880)] });
       }
       return results;
     }, Object.keys(storySounds));
+    const [one, gap, two] = rendered.find(item => item.id === 'two-bells').attacks;
+    assert.ok(one > .05 && two > .05 && gap < two / 6);
     assert.equal(rendered[0].peak, 0);
     assert.equal(new Set(rendered.map(result => result.energy)).size, rendered.length);
     for (const { id, peak } of rendered.slice(1)) assert.ok(peak > .04 && peak < 1, id + ' peak ' + peak);
