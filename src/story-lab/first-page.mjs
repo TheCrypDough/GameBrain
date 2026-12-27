@@ -46,8 +46,8 @@ export function openingStudy(file=false){
         </div>
         <p role="status" data-look-hint></p>
         ${file?'':`<div class="look-end">
+          <label class="look-copy-cut"><input type="checkbox" data-look-with-cut autocomplete="off"> Copy timing too</label>
           <button type="button" class="quiet" data-look-keep>Use both lines</button>
-          <span>Copy to Opening and Clue. The scene has its own timing.</span>
         </div>`}
         <div class="look-end look-files">
           <button type="button" class="action" data-look-file>Save offline copy</button>

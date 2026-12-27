@@ -69,7 +69,7 @@ export async function serveMoment(p,tools){
         ...(prior.current&&{starter:nextBrief(prior),withCharacter:nextBrief(prior,true)})}]:momentSources(store,p,idea)}));
   }
   if(request.method!=='POST'||query.size)throw new StudioError('Open the rehearsal desk before saving.',405);
-  const {id,after,...input}=await formData(request,29000,['id',...firstDeskFields],[...continuityFields,'after']);
+  const {id,after,...input}=await formData(request,29000,['id',...firstDeskFields],[...continuityFields,'after','openingCut']);
   check();
   let scene;
   try{

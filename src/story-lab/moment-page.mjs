@@ -102,6 +102,16 @@ export function momentContent(view,e,stage,crew=''){
       ${crew?`<div class="ms fm-crew" id="scene-crew">${crew}</div>`:''}
       <div class="fm-block"><h2>Set the scene</h2>
         ${cue('opening') }${cue('clue')}
+        <details class="fm-cut" data-cut>
+          <summary>Reveal timing <small data-cut-label>Automatic</small></summary>
+          <div>
+            <label>Frame at 24 fps
+              <input type="text" name="openingCut" maxlength="3" inputmode="numeric" pattern="[1-9][0-9]{1,2}"
+                autocomplete="off" placeholder="Auto" aria-describedby="cut-help"></label>
+            <button type="button" data-cut-reset>Use automatic timing</button>
+          </div>
+          <p id="cut-help">Choose frame 12 to 360. The clue appears here in both the film and the game. Clear the field to let the scene set its pace.</p>
+        </details>
         <p>Players who skip still get the clue. Under What survives the choice? you can give them a different opening line.</p></div>
       <div class="fm-block"><h2>Give the choice a cost</h2>
       <div class="fm-pair">${['left','right'].map((k,i)=>`<div>${cue(k)}${cue(k+'Later')}

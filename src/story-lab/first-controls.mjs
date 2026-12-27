@@ -83,5 +83,11 @@ export function fileControls(panel,blank,update){
     choose.value='';
     if(source)transfer(source);
   };
-  return {data,replace,refresh,dirty:()=>initial!==undefined&&stamp()!==initial,stop};
+  // Only the copied values have made it to the desk. A chosen backdrop
+  // or an uncopied timing change still belongs to the local preview.
+  function copied(includeCut){
+    const {opening,clue,frames}=data();
+    initial=JSON.stringify({...JSON.parse(initial),opening,clue,...(includeCut&&{frames})});
+  }
+  return {data,replace,refresh,copied,dirty:()=>initial!==undefined&&stamp()!==initial,stop};
 }

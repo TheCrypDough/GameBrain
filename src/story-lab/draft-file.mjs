@@ -4,7 +4,8 @@ export const draftLimit=32768;
 const signature='gamebrain.first-rehearsal';
 export function draftText(input){
   const scene=momentDraft(input);
-  const version=continuityFields.some(key=>scene[key])?2:1;
+  // Keep earlier readers usable whenever no custom cut is needed.
+  const version=scene.openingCut?3:continuityFields.some(key=>scene[key])?2:1;
   if(version===1)for(const key of continuityFields)delete scene[key];
   return JSON.stringify({type:signature,version,scene},null,2)+'\n';
 }
@@ -13,7 +14,9 @@ export function readDraft(raw){
   if(typeof raw!=='string'||raw.length>draftLimit||new TextEncoder().encode(raw).length>draftLimit)throw error;
   let record;
   try{record=JSON.parse(raw)}catch{throw error}
-  if(!record||record.type!==signature||![1,2].includes(record.version)||Object.keys(record).length!==3)throw error;
+  if(!record||record.type!==signature||![1,2,3].includes(record.version)||Object.keys(record).length!==3)throw error;
+  if(!record.scene||Object.hasOwn(record.scene,'openingCut')!==(record.version===3)||
+      record.version===3&&!record.scene.openingCut)throw error;
   return momentDraft(record.version===1?earlierDraft(record.scene):record.scene);
 }
 

@@ -58,6 +58,16 @@
 .fm-crew :is([data-crew-preview],[data-crew-skip]) { margin-bottom:.85rem }
 .fm .fm-block+.fm-block,.fm-extra { padding-top:1.35rem; margin-top:1.15rem; border-top:1px solid var(--rule) }
 .fm .fm-extra { padding:0; border-bottom:1px solid var(--rule); margin:1rem 0 }
+.fm .fm-cut { margin:.1rem 0 .45rem; padding:0; background:none; border:0 }
+.fm .fm-cut summary { display:flex; align-items:center; gap:.45rem; flex-wrap:wrap; padding:.5rem 0; min-height:44px; color:var(--ink); cursor:pointer }
+.fm .fm-cut summary::before { content:'▸'; color:var(--sea) }
+.fm .fm-cut[open] summary::before { content:'▾' }
+.fm-cut summary small { color:var(--sea); font-variant-numeric:tabular-nums }
+.fm-cut div { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.7rem; margin:.35rem 0 .55rem }
+.fm .fm-cut label { flex:0 0 8rem; margin:0 }
+.fm .fm-cut input[name=openingCut] { margin-bottom:0 }
+.fm .fm-cut button { min-height:44px; padding:.5rem .84rem; background:#1d2926; border:1px solid #53665f; border-radius:.42rem; color:#ccebe3; cursor:pointer }
+.fm .fm-cut button:hover:enabled { border-color:var(--sea); color:#fff }
 .fm-extra p { margin-bottom:1rem }
 .fm-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem }
 .fm-pair textarea { min-height:5.8rem }
