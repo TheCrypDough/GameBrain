@@ -74,8 +74,9 @@
   const moon=find('.tour-intro form[action$="/moon"]');
   if(moon){
     const hint=moon.querySelector('[role=status]'),before=hint.textContent;
-    moon.addEventListener('submit',()=>{
-      hint.textContent='Preparing the paper moon and both mixes…';
+    moon.addEventListener('submit',event=>{
+      hint.textContent=event.submitter?.formAction.endsWith('/tour/light')?
+        'Preparing both mixes and two endings. Keep this tab open…':'Preparing the paper moon and both mixes…';
     });
     window.addEventListener('pageshow',()=>{
       hint.textContent=before;
@@ -84,7 +85,8 @@
   if (find('.tour-intro')) add('Try the studio', [
     ['Take the controls', 'Watch the ferry scene once. Then choose Watch & play and wait past the second bell. Notice when the timing becomes your decision.', '.tour-intro a[href="/studio/second-bell"]'],
     ['Change a game', 'Steer to the nearest raft. In Test and edit rescue, move just that raft. Play it again and check if you spot the crew sooner.', '.tour-intro form[action$="/rescue"] button'],
-    ...(moon?[['Mix a short film', 'Play both versions of Thread of Hope. Switch to the snip alone, then back to the paper rustle. Change the thread level to hear a third version.', '.tour-intro form[action$="/moon"] button']]:[]),
+    ...(moon?[['Play the paper moon', 'Watch until the shadow opens its eye. Who gets the last light? Try both choices, then revise the words before approving a take.', '.tour-intro button[formaction$="/light"]']]:[]),
+    ...(moon?[['Mix a short film', 'Play both versions of Thread of Hope. Switch to the snip alone, then back to the paper rustle. Change the thread level to hear a third version.', '.tour-intro form[action$="/moon"] button:not([formaction])']]:[]),
     ['Direct the courier', 'Check the courier’s landing. With local media tools, review all four shots and make a film cut. The sprite exercise lets you change the poses.', '.tour-intro form[action$="/wick"] button'],
     ...(find('.tour-intro button[formaction$="/chime"]')?[['Hear two cuts', 'Watch the light on the letter box. Choose Check another cut, replay each cue and listen for the first glass note. Which timing makes the box feel alive?', '.tour-intro button[formaction$="/chime"]']]:[]),
     ['Turn the page into a decision', 'Open A Borrowed Hour. Read the selected lines. Watch what Mara does, then play and choose for her. Use Direct the opening for a standalone film.', '.tour-intro form[action$="/hour"] button'],
@@ -100,6 +102,7 @@
     ['Keep the footage separate', 'Use a sequence of approved text cues. Bring footage into your own storyboard later.', '[name=sequence]']]);
   else if (find('[data-three-films]')) add('Try both endings', [
     ['Take your time', 'Opening Guide pauses the movie. During the five-second choice, it gives you unlimited time. Uncheck the box to restart the timer.', '[data-three-films] .play-settings'],
+    ['Revisit a shot', 'Change one sound or replace a shot in a new tab. The current rehearsal stays here while you compare.', '[data-film-sources] summary'],
     ['Review your scene', 'Open the author review to keep working with these three films. A rehearsal alone never approves a take or creates a revision.', '[data-three-films] footer a']
   ]);
   else if (find('[data-chapter-cut]')) add('When the player takes over', [

@@ -1,5 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
 import {fileURLToPath} from 'node:url';
+import {harbor,endingSet} from './lantern.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 export const moonBrief={
@@ -31,37 +32,44 @@ const sources=[
 ];
 const tool='GameBrain · Thread of Hope · Original tour';
 const missing=()=>{throw new StudioError('Pin the original paper moon, thread, scissors and both movies again in the Library.',409)};
+const missingEnding=()=>{throw new StudioError('Pin the original ending and all three sounds in the Library.',409)};
 const matches=(file,spec)=>file?.filename===spec.filename&&file.size===spec.size&&file.sha256===spec.sha256;
 
 export function moonLibrary(db,write,saveVersion,pinVersion){
-  // There is one lesson in a tour database. A failed render may leave
-  // either zero or one movies, but the three source pins are one unit.
-  function existing(p){
-    if(!db.prepare('SELECT 1 FROM project_brief WHERE project_id=? AND id=?').get(p,moonBrief.requestId))return;
-    const rows=db.prepare(`SELECT v.id AS versionId,v.asset_id AS assetId,v.filename,v.size,v.sha256,
-      EXISTS(SELECT 1 FROM project_library_version l WHERE l.project_id=? AND l.version_id=v.id) AS pinned
-      FROM library_version v WHERE v.tool=? LIMIT 4`).all(p,tool);
-    if(!rows.length)return [];
-    if(rows.length!==sources.length)return;
-    const pins=sources.map(spec=>rows.find(file=>file.pinned&&matches(file,spec)));
-    if(pins.every(Boolean))return pins;
-  }
-  return {existing,save(p,files){
-    return write(()=>{
-      const prior=existing(p);
-      if(!prior)missing();
-      if(prior.length)return prior;
-      if(files.length!==sources.length||files.some((f,i)=>!matches(f,sources[i])))
-        throw new StudioError('Check the bundled picture and two sound effects for Thread of Hope.',409);
-      return files.map((file,i)=>{
-        const {title,label}=sources[i];
-        const pin=saveVersion(null,{title,label,tool,credit:i?'GameBrain · Earshot and FFmpeg':'GameBrain · Blender',
-          rights:'Original tour material for private editing and review.'},file);
-        pinVersion(p,pin.versionId);
-        return {...pin,size:file.size,sha256:file.sha256};
+  // The original exercise and each of the endings are independent
+  // groups. Rehearsing a sound mix never installs the other two films.
+  const main=group(sources,tool,missing);
+  const branches=harbor.map(({files,board})=>group(files,tool+' · '+board.id,missingEnding));
+  return {...main,branches};
+
+  function group(sources,tool,missing){
+    function existing(p){
+      if(!db.prepare('SELECT 1 FROM project_brief WHERE project_id=? AND id=?').get(p,moonBrief.requestId))return;
+      const rows=db.prepare(`SELECT v.id AS versionId,v.asset_id AS assetId,v.filename,v.size,v.sha256,
+        EXISTS(SELECT 1 FROM project_library_version l WHERE l.project_id=? AND l.version_id=v.id) AS pinned
+        FROM library_version v WHERE v.tool=? LIMIT 5`).all(p,tool);
+      if(!rows.length)return [];
+      if(rows.length!==sources.length)return;
+      const pins=sources.map(spec=>rows.find(file=>file.pinned&&matches(file,spec)));
+      if(pins.every(Boolean))return pins;
+    }
+    return {existing,save(p,files){
+      return write(()=>{
+        const prior=existing(p);
+        if(!prior)missing();
+        if(prior.length)return prior;
+        if(files.length!==sources.length||files.some((f,i)=>!matches(f,sources[i])))
+          throw new StudioError('Check the bundled picture and sound effects for Thread of Hope.',409);
+        return files.map((file,i)=>{
+          const {title,label,credit}=sources[i];
+          const pin=saveVersion(null,{title,label,tool,credit:credit??(i?'GameBrain · Earshot and FFmpeg':'GameBrain · Blender'),
+            rights:'Original tour material for private editing and review.'},file);
+          pinVersion(p,pin.versionId);
+          return {...pin,size:file.size,sha256:file.sha256};
+        });
       });
-    });
-  }};
+    }};
+  }
 }
 
 export function moonChoices([picture,thread,snip],full){
@@ -70,12 +78,14 @@ export function moonChoices([picture,thread,snip],full){
     {picture:clip(30),effect:{id:snip.versionId,at:41,level:85}},clip(105)];
 }
 
-export async function moonSources(store,p,libraryFiles,check){
-  const library=store.library.moon;
+export async function moonSources(store,p,libraryFiles,check,branch){
+  const moon=store.library.moon;
+  const library=branch===undefined?moon:moon.branches[branch];
+  const manifest=branch===undefined?sources:harbor[branch].files;
   let pins=library.existing(p);
-  if(!pins)missing();
+  if(!pins)(branch===undefined?missing:missingEnding)();
   if(!pins.length){
-    const files=sources.map(({filename})=>({filename,path:fileURLToPath(new URL(filename,import.meta.url))}));
+    const files=manifest.map(({filename})=>({filename,path:fileURLToPath(new URL(filename,import.meta.url))}));
     pins=await libraryFiles.retainGeneratedFiles(files,copies=>{
       check();
       return library.save(p,copies);
@@ -99,8 +109,11 @@ export function matchingMoon({store,p,id,source,selected,history}){
 // This set has a fixed picture edit. Only timing and gain on its two
 // original effects can be carried back into the Blender scene.
 export function moonSet(store,p,id,version){
-  if(id!==moonBoard.id||!version||!store.chapterFilms.origin(p,id,1)?.standalone)return;
-  const sources=store.library.moon.existing(p);
+  if(!version)return;
+  const branch=harbor.findIndex(item=>item.board.id===id);
+  if((id!==moonBoard.id&&branch<0)||!store.chapterFilms.origin(p,id,1)?.standalone)return;
+  const library=store.library.moon;
+  const sources=(branch<0?library:library.branches[branch]).existing(p);
   if(!sources?.length)return;
   let verified;
   try{verified=store.chapterReels.verified(p,id,version)}
@@ -109,6 +122,7 @@ export function moonSet(store,p,id,version){
     throw error;
   }
   const {film,job:{plan}}=verified;
+  if(branch>=0)return endingSet(branch,sources,film,plan);
   const [picture,thread,snip]=sources;
   if(plan.format!=='portrait'||plan.frames!==165||plan.shots.some(({start,clip,effect},i)=>
     start!==[0,30,105][i]||clip?.id!==picture.versionId||clip.from!==start||clip.sound||
