@@ -65,10 +65,17 @@ export async function filmSource(take,build){
   return {...files,'cut.json':JSON.stringify(cut),'Film.vtt':filmCaptions(film)};
 }
 
-export async function sceneProject(take,build){
+// All three editable 3D editor projects use the exact same per-frame camera
+// samples and proxy geometry. Only the editor code around them changes.
+export async function stageSource(take,build){
   const cut=cutData(take);
   const files=await setFiles(take.location.set,[...cut.shots.opening,...cut.shots[cut.scene.film]],build);
-  const bundle={...files,'story.json':JSON.stringify(cut)+'\n',
+  return {...files,'story.json':JSON.stringify(cut)+'\n'};
+}
+
+export async function sceneProject(take,build){
+  const files=await stageSource(take,build);
+  const bundle={...files,
     'project.godot':layoutProject.replace('Walkthrough','Playable scene'),
     'layout.tscn':sceneFile,'layout.gd':await installed('../../rooms/layout.gd'),
     'scene.gd':await installed('scene.gd'),'coast.gd':await installed('coast.gd'),

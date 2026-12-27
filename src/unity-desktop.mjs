@@ -13,6 +13,7 @@ export const unityVersion = /\b[0-9]{4}\.[0-9]+\.[0-9]+[abfp][0-9]+[a-z0-9]*\b/u
 export const unityVersionFile = 'ProjectSettings/ProjectVersion.txt';
 export const unitySourceFolders = ['Assets', 'Packages', 'ProjectSettings'];
 const desktopRecipes = [
+  { kind: 'scene', file: 'GameBrainSceneBuild.json', recipe: 'gamebrain-scene', method: 'GameBrain.Story.Editor.StoryProject.BuildDesktop' },
   { kind: 'environment', file: 'GameBrainEnvironmentBuild.json', recipe: 'gamebrain-environment', method: 'GameBrain.EnvironmentKit.Editor.EnvironmentProject.BuildDesktop' },
   { kind: 'fitting', file: 'GameBrainFittingBuild.json', recipe: 'gamebrain-garment-fitting', method: 'GameBrain.FittingKit.Editor.FittingProject.BuildDesktop' }
 ];

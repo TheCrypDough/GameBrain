@@ -4832,6 +4832,18 @@ Source edits stay in your copy. The offline reference and film captions keep the
 
 Set `GAMEBRAIN_TEST_VITE=1` and `GAMEBRAIN_TEST_CHROMIUM` to the browser executable to [exercise the exported project through the Studio build worker](../test/scene-three.test.mjs) with `node --test test/scene-three.test.mjs`. This optional test installs the locked packages inside a disposable folder.
 
+### Open this scene in Unity
+
+Choose **Author review → Open this scene in Unity → Download Unity project** on an approved take with geometry. Unzip in a new folder. Start with `Play.html` to watch, try Skip and make both choices in the browser. The Unity version is silent.
+
+Open **project** in [Unity 6000.7.1f1](https://unity.com/releases/editor/whats-new/6000.7.1f1). Let the editor download [glTFast](https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.21/manual/index.html) and resolve the other packages. Use the Built-in Render Pipeline and classic Input Manager. Choose **GameBrain → Open Playable Scene** and press Play. The command saves a new scene once and reopens the editable copy on subsequent visits. Follow the [control and editing guide](../src/story-lab/engine/unity/README.md).
+
+Run the **EditMode** suite. In the Game view, press **P** then **K**, walk through a doorway and try **1** and **2** on separate runs. Compare the camera, clue, button meanings and outcomes against the browser reference. If there are boats, confirm the correct boat disappears. In **Assets/GameBrain/SceneData/story.json**, change `rightLater` and test it again. To continue into another scene, handle `StoryPlayer.Decided` and check the mode before updating player state.
+
+Studio can plan a Windows or Linux x64 desktop build with a matching Unity host and build module. Select the extracted **project** folder. A fixed build method assembles the scene if needed. It never reads a method name from the project marker. Check the resulting player before sharing. The download includes both routes and a layout that could identify a real place.
+
+[Export and clock tests](../test/scene-unity.test.mjs) check the archived data and desktop plan. PowerShell 7 can compile and exercise the C# clock independently with `GAMEBRAIN_TEST_PWSH`. Set `GAMEBRAIN_TEST_SCENE_UNITY` to the exact activated editor for an actual Edit Mode run. The clock and plan tests alone do not certify an editor import, native rendering or a desktop package.
+
 ### Edit this film in Blender
 
 Use **Author review → Edit this film in Blender → Download Blender film** on the approved, staged take. Set `GAMEBRAIN_BLENDER` to the native executable when starting the Studio host. This is a local download. You can keep using the rehearsal or Godot path without Blender.

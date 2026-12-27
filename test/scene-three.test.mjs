@@ -3,12 +3,11 @@ import {test} from 'node:test';
 import {exec,execFile} from 'node:child_process';
 import {once} from 'node:events';
 import {createServer} from 'node:http';
-import {mkdir,mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {dirname,join} from 'node:path';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
-import {studio,unpack} from './fixtures/scene-studio.mjs';
+import {studio,unpack,extract} from './fixtures/scene-studio.mjs';
 import {borrowedHour,tideMarks} from '../src/story-lab/borrowed-hour.mjs';
 import {publicScene} from '../src/story-lab/scene.mjs';
 import {observatory} from '../src/rooms/practice.mjs';
@@ -20,17 +19,6 @@ const realVite=process.env.GAMEBRAIN_TEST_VITE==='1';
 const line='Try “</script><script>window.ran=1</script>” by the pier. 猫';
 const playCopy=files=>JSON.parse(Buffer.from(files['Play.html'].toString()
   .match(/id="file:scene\.json">([a-zA-Z0-9+/=]+)/u)[1],'base64'));
-
-async function extract(t,files){
-  const root=await realpath(await mkdtemp(join(tmpdir(),'gb-three-scene-')));
-  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
-  for(const [name,body] of Object.entries(files)){
-    const target=join(root,name);
-    await mkdir(dirname(target),{recursive:true});
-    await writeFile(target,body,{flag:'wx'});
-  }
-  return {root,workspace:join(root,'project')};
-}
 
 test('the editable web scene requires the current project, approval and a staged set',async t=>{
   const {p,other,base,save,approve,send,store}=await studio(t);

@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {randomUUID as uuid} from 'node:crypto';
 import {buffer} from 'node:stream/consumers';
+import {mkdir,mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {dirname,join} from 'node:path';
 import yauzl from 'yauzl';
 import {openStudio} from '../../src/studio-store.mjs';
 import {createStudioServer} from '../../src/studio-server.mjs';
@@ -44,17 +47,32 @@ export async function unpack(response,engine='godot'){
   assert.equal(response.headers.get('content-type'),'application/zip');
   assert.equal(response.headers.get('cache-control'),'no-store');
   const name=response.headers.get('content-disposition');
-  assert.equal(/^attachment; filename="story-(godot|three|blender)-v\d+\.zip"$/u.exec(name)?.[1],engine);
+  assert.equal(/^attachment; filename="story-(godot|three|unity|blender)-v\d+\.zip"$/u.exec(name)?.[1],engine);
   const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
   const files={};
   try{
     for await(const entry of zip.eachEntry()){
       const name=entry.fileName;
-      const file=/^[a-zA-Z0-9_-]+\.[a-z]+$/u;
-      assert.match(name,engine==='three'?/^(?:project\/(?:(?:public|runtime)\/)?)?[a-zA-Z0-9_-]+\.[a-z]+$/u:file);
+      const nested={
+        three:/^(?:project\/(?:(?:public|runtime)\/)?)?[a-zA-Z0-9_-]+\.[a-z]+$/u,
+        unity:/^(?:project\/(?:(?:Packages|ProjectSettings|Assets\/GameBrain(?:\/(?:Runtime|Editor|SceneData|Tests))?)\/)?)?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*\.[a-z]+$/u
+      };
+      assert.match(name,nested[engine]??/^[a-zA-Z0-9_-]+\.[a-z]+$/u);
       assert.ok(!Object.hasOwn(files,name));
       files[name]=await buffer(await zip.openReadStreamPromise(entry));
     }
   }finally{zip.close()}
   return files;
+}
+
+// Use only the paths accepted by unpack above. Never extract an external ZIP.
+export async function extract(t,files){
+  const root=await realpath(await mkdtemp(join(tmpdir(),'gb-editor-scene-')));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3}));
+  for(const [name,body] of Object.entries(files)){
+    const target=join(root,name);
+    await mkdir(dirname(target),{recursive:true});
+    await writeFile(target,body,{flag:'wx'});
+  }
+  return {root,workspace:join(root,'project')};
 }

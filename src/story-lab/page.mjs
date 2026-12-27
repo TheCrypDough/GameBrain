@@ -268,12 +268,16 @@ function authorize(view,e){
         <p>Keep a playable copy and edit the 3D scene for the web. Both choices, camera moves, collision and sound travel with it.</p>
         <form method="post" action="${url}/three">${proof}<button class="action" data-download-three>Download Three.js project</button></form>
         <p>Unzip and open <code>Play.html</code> to try it offline. To edit an ending, open <code>project/scene.json</code> and follow the steps in <code>README.md</code>.</p></details>
+      <details data-unity-cut><summary>Open this scene in Unity</summary>
+        <p>Start with the approved camera moves, walkable set, collision and both endings. Includes a silent Unity project and a browser copy with sound for comparison.</p>
+        <form method="post" action="${url}/unity">${proof}<button class="action" data-download-unity>Download Unity project</button></form>
+        <p>Unzip and open <code>project</code> in Unity Hub. Let the packages load, choose <b>GameBrain → Open Playable Scene</b> and press Play. Check the set and both paths in your editor before building.</p></details>
       <details data-film-cut><summary>Edit this film in Blender</summary>
         <p>Edit the set, lighting and camera for your chosen ending. Includes captions. The scene is silent and leaves out photo models.</p>
         ${view.canBlend?`<form method="post" action="${url}/blender">${proof}<button class="action" data-download-blender>Download Blender film</button></form>
         <p>Unzip and open <code>Film.blend</code>. Press Space to play. Four markers show where each shot starts. Edits stay in your copy.</p>`:
         '<p>Configure Blender on the Studio host with <code>GAMEBRAIN_BLENDER</code> to make this download available.</p>'}</details>`:
-        t.location?'<p>Add a floor, wall or furnishing to a new layout and stage another take to export to Godot, Three.js or Blender.</p>':''}`:link}
+        t.location?'<p>Add a floor, wall or furnishing to a new layout and stage another take to export to Godot, Three.js, Unity or Blender.</p>':''}`:link}
     ${movie(view,e,proof,available)}
     ${playableMovie(view,e,proof,available)}
   </section>`;
