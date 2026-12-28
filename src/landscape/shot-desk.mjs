@@ -1,3 +1,4 @@
+import {opening,planMove} from './move-design.mjs';
 import {cameraFrames,fps,maxShots,maxFrames,totalFrames,mark,readShots} from './shots.mjs';
 
 export function mountShots(root,{freeze,pose,paint,restore,changed}){
@@ -19,6 +20,8 @@ export function mountShots(root,{freeze,pose,paint,restore,changed}){
     el('open').textContent='Shots · '+count;
     el('preview').hidden=el('end').hidden=el('edit').hidden=!shot;
     el('undo').disabled=!edits.length;
+    el('error').textContent='';
+    el('series').hidden=el('guide').hidden=!!shots.length;
     el('new').disabled=count>=maxShots||remaining<limit;
     el('total').textContent=seconds(total)+' of 12 s';
     const buttons=shots.map((row,index)=>{
@@ -50,7 +53,7 @@ export function mountShots(root,{freeze,pose,paint,restore,changed}){
     el('motion').value=motion;
     const lens=`${start.lens}${end&&end.lens!==start.lens?' → '+end.lens:''} mm`;
     const metres=end&&Math.hypot(start.east-end.east,start.north-end.north,start.up-end.up);
-    el('detail').textContent=`Shot ${selected+1} · ${lens} · ${end?metres.toFixed(1)+' m between marks':'Stationary'} · ${frames} frames`;
+    el('detail').textContent=`Shot ${selected+1} · ${lens} · ${end?metres.toFixed(1)+' m between marks':'Stationary'} · ${frames} frames${shot.aim?' · Follows a fixed point until you replace a mark':''}`;
   }
   function reset(file,ground){
     recipe=file;
@@ -59,6 +62,7 @@ export function mountShots(root,{freeze,pose,paint,restore,changed}){
     edits=[];
     selected=Math.max(0,shots.length-1);
     open(false);
+    el('design').open=false;
     display();
     inform(shots.length?'Preview the sequence or select a shot to adjust it.':
       'Start a shot here. Move or change the lens, then set its end. Leave the end unset for a still camera.');
@@ -85,8 +89,8 @@ export function mountShots(root,{freeze,pose,paint,restore,changed}){
     shots.push({start:mark(pose()),frames:Math.min(3*fps,maxFrames-totalFrames(shots)),motion:'ease'});
     return `Shot ${selected+1} starts here. Move and set an end, or leave the camera still. Save in the editor when ready.`;
   });
-  el('start').onclick=()=>change(shot=>{shot.start=mark(pose());});
-  el('end').onclick=()=>change(shot=>{shot.end=mark(pose());});
+  el('start').onclick=()=>change(shot=>{shot.start=mark(pose());delete shot.aim;});
+  el('end').onclick=()=>change(shot=>{shot.end=mark(pose());delete shot.aim;});
   el('lock').onclick=()=>change(shot=>{delete shot.end;});
   el('frames').onchange=el('length').onchange=event=>{
     const input=event.target;
@@ -150,18 +154,41 @@ export function mountShots(root,{freeze,pose,paint,restore,changed}){
       el('preview').focus();
     }
   }
-  el('preview').onclick=()=>{
+  function preview(first=0){
     if(!shots.length)return;
     freeze();
     film=cameraFrames({...recipe,shots},site);
     root.classList.add('tr-screening');
     player.hidden=false;
     seek.max=film.length-1;
-    draw(0);
+    draw(first);
     el('toggle').focus({preventScroll:true});
     root.scrollTop=0;
     play();
-  };
+  }
+  el('preview').onclick=()=>preview();
+  function stage(list){
+    if(maxShots-shots.length<list.length||totalFrames(shots)+totalFrames(list)>maxFrames){
+      el('error').textContent='Make room first. Up to four shots and 12 seconds fit in a sequence.';
+      return;
+    }
+    el('error').textContent='';
+    change(()=>{
+      shots.push(...list);
+      selected=shots.length-1;
+      return list.length===1?'Added the move. Undo it or adjust the camera marks.':'Added three shots. Undo removes this opening.';
+    });
+    open(true);
+    el('design').open=false;
+    const first=totalFrames(shots)-totalFrames(list);
+    preview(first);
+  }
+  function design(){
+    const setup=Object.fromEntries(Array.from(root.querySelectorAll('[data-direct-field]'),field=>[field.dataset.directField,field.value]));
+    stage([planMove(site,setup)]);
+  }
+  el('add').onclick=design;
+  el('series').onclick=()=>stage(opening(site));
   el('finish').onclick=()=>close(true);
   el('toggle').onclick=()=>request?pause():play();
   seek.oninput=()=>{draw(seek.valueAsNumber);pause();};
@@ -171,5 +198,11 @@ export function mountShots(root,{freeze,pose,paint,restore,changed}){
       close(true);
     }
   });
-  return {reset,close,pause,active};
+  function plan(){
+    freeze();
+    el('design').open=true;
+    el('design').querySelector('summary').focus();
+    el('design').scrollIntoView({block:'nearest'});
+  }
+  return {reset,close,pause,active,plan};
 }

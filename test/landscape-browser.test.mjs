@@ -289,6 +289,17 @@ test('the landscape editor keeps an orbit and a weather beat from phone through 
     const offline=await play.text();
     assert.ok(!offline.includes('data-shot-new')&&!offline.includes('data-shot-player'));
     assert.ok(!offline.includes('&quot;shots&quot;'));
+    await el('direct').tap();
+    assert.ok(await shot('add').isVisible());
+    assert.equal(await shot('series').isVisible(),false);
+    await page.selectOption('[data-direct-field=travel]','right');
+    await shot('add').tap();
+    assert.ok(await shot('player').isVisible());
+    await shot('finish').tap();
+    assert.equal(await shot('choices').locator('button').count(),3);
+    await shot('undo').tap();
+    await tr('exit').tap();
+    assert.deepEqual(JSON.parse(await download('save')),reel);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
   });

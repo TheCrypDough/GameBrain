@@ -145,10 +145,10 @@ const explore=fieldTrip(trip,callbacks=>mountShots(trip,{...callbacks,changed:li
   edited();
   notice('Unsaved camera changes. Save a project version or recipe to keep them.');
 }}));
-el('trip').onclick=()=>{
+el('direct').onclick=el('trip').onclick=event=>{
   edited();
   stop();
-  try{explore(snapshot());}
+  try{explore(snapshot(),event.currentTarget===el('direct'));}
   catch{notice('Could not open a second 3D view. Close other 3D tabs and try again.');}
 };
 el('save').onclick=()=>{

@@ -146,7 +146,7 @@ export function fieldTrip(root,recording){
     cancelAnimationFrame(request);
     request=0;
   }
-  function enter(recipe){
+  function enter(recipe,design=false){
     close();
     manifest=recipe;
     data=readLand(recipe);
@@ -164,7 +164,8 @@ export function fieldTrip(root,recording){
     draw();
     if(!portable)root.showModal();
     screen.focus({preventScroll:true});
-    if(!matchMedia('(prefers-reduced-motion: reduce)').matches)play();
+    if(design&&shots)shots.plan();
+    else if(!matchMedia('(prefers-reduced-motion: reduce)').matches)play();
   }
   if(!portable){
     el('exit').onclick=()=>root.close();

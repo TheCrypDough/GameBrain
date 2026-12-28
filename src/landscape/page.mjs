@@ -140,6 +140,7 @@ export function landscapeContent({project,crew,saved,history,apply,built,canBuil
           <button type="button" class="quiet" data-ls-view="water" aria-pressed="false">Low</button>
           <button type="button" class="quiet" data-ls-view="survey" aria-pressed="false">Above</button>
           <button type="button" class="action" data-ls-trip>Step inside</button>
+          <button type="button" class="quiet" data-ls-direct>Plan camera moves</button>
           <button type="button" class="quiet" data-ls-still>Save frame</button>
         </div>
         <p class="muted" data-ls-shots>Step inside to frame a camera move or cut between views.</p>
