@@ -1,3 +1,4 @@
+import {lineupsContent,lineupEditor,stageBar} from './lineup-page.mjs';
 import {decisionsPanel} from './decisions-page.mjs';
 import {sequencePanel} from './sequence-page.mjs';
 import {choosePerson,chooseParts,showParts} from './handoff-page.mjs';
@@ -22,7 +23,7 @@ const pad=v=>String(v).padStart(2,'0');
 const heading=({project},base,e)=>`<header class="ws-header">
   <div><a href="${base}">← ${e(project.title)}</a><span> / ${kinds[project.media]} workspace</span></div>
   <nav aria-label="Project workspace">
-    <a href="${base}/canvas">Canvas</a><a href="${base}/team">Team</a>
+    <a href="${base}/workspace/lineups">Team lineups</a><a href="${base}/canvas">Canvas</a><a href="${base}/team">Team</a>
     <a href="${base}/missions">Missions</a><a href="${base}/providers">Models</a>
   </nav></header>`;
 
@@ -114,7 +115,7 @@ function editor(e){
 
 function soloBrief(view,base,e){
   const {solo,previous,capabilities,copy}=view;
-  const {title,jobs,test,brief,goal}=individualPlan(solo,copy?previous.plan.brief:'');
+  const {title,jobs,test,brief,goal}=individualPlan(solo,view.lineup?.brief??(copy?previous.plan.brief:''));
   const fixed=[goal,test,title+' · '+jobs[0][1]].join('\n');
   return `<section class="ws-open ws-solo">
     <div class="ws-brief">
@@ -149,7 +150,7 @@ function composer(view,base,e){
   const {previous}=view;
   const presets=[['design','Design a game'],['board','Direct a film'],['fiction','Write a book'],['narrative','Make a playable movie']];
   const longIdea=view.idea&&view.idea.length>briefLimit;
-  const initial=previous&&!view.key?previous.plan.brief:longIdea?'':view.idea??'';
+  const initial=view.lineup?.brief??(previous&&!view.key?previous.plan.brief:longIdea?'':view.idea??'');
   const excerpt=view.idea?`<div class="ws-idea">
     <a href="${base}/idea">← Idea and team</a>
     ${longIdea?`<label>Private idea · highlight up to ${briefLimit} characters to use in the request
@@ -164,21 +165,28 @@ function composer(view,base,e){
   </div>`:'';
   return `${parent}${chooseParts(view,base,e)}${excerpt}<section class="ws-open">
     <div class="ws-brief">
-      <h1>What do you want to make?</h1>
+      <h1>${view.stage?'Prepare this step':'What do you want to make?'}</h1>
       <form method="post" data-ws-request>
         <label for="ws-intent" class="sr-only">What should your team do?</label>
         <textarea id="ws-intent" rows="3" data-ws-idea="${view.idea&&!longIdea?'yes':'no'}" maxlength="${briefLimit}" dir="auto"
           placeholder="Describe a scene, a mechanic or a whole production. Name any people or tools you want.">${e(initial)}</textarea>
         <div class="ws-buttons">
-          <button class="ws-main" data-ws-suggest>Find my crew <span aria-hidden="true">→</span></button>
-          <button type="button" data-ws-browse>All ${workflows.size} workflows</button>
+          <button class="ws-main" data-ws-suggest>${view.stage?'Reload this crew':'Find my crew'} <span aria-hidden="true">→</span></button>
+          ${view.stage?'':'<button type="button" data-ln-open>Plan several teams</button>'}
+          <button type="button" data-ws-browse${view.stage?' hidden':''}>All ${workflows.size} workflows</button>
         </div>
       </form>
       <p data-ws-status role="status">Suggestions use the local roster. Nothing goes to a model here.</p>
-      <div class="ws-starts">${presets.map(([k,title])=>`<button data-ws-key="${k}">${title}</button>`).join('')}</div>
+      <div class="ws-starts"${view.stage?' hidden':''}>${presets.map(([k,title])=>`<button data-ws-key="${k}">${title}</button>`).join('')}</div>
     </div>
     ${panorama()}
   </section>
+  ${view.stage?'':`<dialog class="ln-overlay" data-ln-dialog aria-labelledby="ln-heading">
+    <header class="ws-line ws-between"><strong>Team lineup</strong><button type="button" data-ln-close>Back</button></header>
+    ${lineupEditor({kind:view.project.media==='content'?'short':view.project.media},base,e)}
+  </dialog>`}
+  ${view.recent?`<div class="ln-active"><strong>Latest lineup</strong>
+    <a href="${base}/workspace/lineups?open=${view.recent.id}">${e(view.recent.title)} · ${view.recent.count} steps →</a></div>`:''}
   <noscript>Use JavaScript to edit a workflow. The project tools, team directory and saved work are available below.</noscript>
   ${editor(e)}
   <dialog class="ws-picker" data-ws-dialog aria-labelledby="ws-dialog-title">
@@ -303,7 +311,8 @@ export function workspaceContent(view,e){
   return `<div class="ws" data-workspace="${base}" data-ws-id="${requestId}" data-ws-job="${e(key??'')}"
     ${previous&&!key&&!view.solo?`data-ws-copy="${e(JSON.stringify(previous.plan))}"`:''}>
     ${heading(view,base,e)}
-    ${view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):view.solo?soloBrief(view,base,e):composer(view,base,e)+
+    ${stageBar(view,base,e)}
+    ${view.lineups?lineupsContent(view.lineups,base,e):view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):view.solo?soloBrief(view,base,e):composer(view,base,e)+
       savedHistory(view,base,e)+progress(view,base,e)+directory(view,base,e)+council(view,base,e)}
     <script type="module" src="/workspace/client.mjs"></script>
   </div>`;

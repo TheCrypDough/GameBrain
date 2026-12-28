@@ -1,3 +1,4 @@
+import {setupLineup} from './lineup-client.mjs';
 import {earlierCelJob,targetLine,validTarget} from '../cels/target.mjs';
 import {connectCritique} from './critique-client.mjs';
 import {writeCopy} from './write-copy.mjs';
@@ -37,6 +38,8 @@ async function request(url,data){
   return result;
 }
 
+const step=root.querySelector('[data-ln-stage]');
+const attached=step?{stage:JSON.parse(step.dataset.lnStage)}:{};
 const parts=$('parts');
 const selectedParts=()=>[...root.querySelectorAll('[data-ws-line]:checked')];
 const earlier=()=>selectedParts().map(input=>input.dataset.wsLine);
@@ -103,7 +106,7 @@ function assignOne(form){
     lockParts(true);
     for(const node of controls)node.disabled=true;
     try{
-      const {id}=await request(path+'/save',{request:root.dataset.wsId,parent:form.dataset.wsParent||null,plan});
+      const {id}=await request(path+'/save',{request:root.dataset.wsId,parent:form.dataset.wsParent||null,plan,...attached});
       saved=true;
       location.assign(draft?base+'/canvas?studioWork=workflow.'+id+'#independent':path+'/'+id);
     }catch(error){
@@ -255,10 +258,12 @@ function toolSearch(input){
   };
 }
 
+let catalogRequest;
+const getCatalog=()=>catalogRequest??=request(path+'/catalog');
 async function compose(){
   const status=$('status'),field=root.querySelector('#ws-intent'),browse=root.querySelectorAll('[data-ws-browse]');
   let catalog;
-  try{catalog=await request(path+'/catalog');}
+  try{catalog=await getCatalog();}
   catch(error){issue(status,error);return;}
   const {limit,characters,people,workflows}=catalog;
   const person=new Map(people.map(r=>[r.id,r]));
@@ -323,7 +328,7 @@ async function compose(){
   function open(){
     show();picker.showModal();query.focus();query.select();
   }
-  for(const b of browse)b.onclick=open;
+  for(const b of browse){b.hidden=!!step;b.onclick=open;}
   for(const b of root.querySelectorAll('[data-ws-key]'))b.onclick=()=>void choose(b.dataset.wsKey);
 
   function drawingPlan(){
@@ -471,6 +476,7 @@ async function compose(){
     $('test').value=data.test;
     list.replaceChildren();
     for(const [id,ask] of data.jobs)assignment(id,ask);
+    $('other').hidden=!!step;
     $('other').replaceChildren(element('h3','Other workflows'),...choice.alternatives.map(key=>
       button(inventory.get(key).title,()=>void choose(key))));
     root.classList.add('ws-composing');
@@ -501,11 +507,11 @@ async function compose(){
         reuse?'Restored your edits for this workflow.':'Check the proposed assignments. Nothing has been sent.');
     }catch(error){if(n===serial)issue(status,error);}
   }
-  $('request').onsubmit=event=>{event.preventDefault();void choose(null);};
+  $('request').onsubmit=event=>{event.preventDefault();void choose(step?root.dataset.wsJob:null);};
   plan.onsubmit=async event=>{
     event.preventDefault();
     if(!refresh())return;
-    const data={parent,request:root.dataset.wsId,plan:values()};
+    const data={parent,request:root.dataset.wsId,plan:values(),...attached};
     const controls=[...root.querySelectorAll('button,textarea,select,input')].filter(item=>!item.disabled);
     for(const el of controls)el.disabled=true;
     lockParts(true);
@@ -540,7 +546,7 @@ async function compose(){
   if(root.dataset.wsCopy){
     const copy=JSON.parse(root.dataset.wsCopy);
     await choose(copy.key,copy,false);
-  }else if(location.hash==='#next'||withPerson)open();
+  }else if((location.hash==='#next'&&!step)||withPerson)open();
   else if(field.dataset.wsIdea==='yes')await choose(null,undefined,false);
   else if(root.dataset.wsJob)await choose(root.dataset.wsJob,undefined,false);
 }
@@ -556,3 +562,4 @@ if($('decision')){
 if($('tools'))toolSearch($('tools'));
 if($('solo'))assignOne($('solo'));
 if($('request'))void compose();
+if(root.querySelector('[data-ln-form]'))void setupLineup({getCatalog,root,path,element,button,filter,clean,request,issue});

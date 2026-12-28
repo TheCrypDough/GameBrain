@@ -1,0 +1,42 @@
+.ws .ln-view { display:grid; gap:18px; max-width:970px; margin:20px auto 0 }
+.ws .ln-overlay { width:min(1120px,96vw); max-height:min(940px,94dvh); border:1px solid #555951; border-radius:12px; color:var(--ink); background:var(--low); padding:0 24px 22px; overscroll-behavior:contain }
+.ws .ln-overlay::backdrop { background:rgb(11 12 10 / 76%) }
+.ws .ln-overlay>header { position:sticky; top:0; background:var(--low); border-bottom:1px solid var(--edge); padding:10px 0; z-index:2 }
+.ws .ln-editor { display:grid; grid-template-columns:minmax(280px, .78fr) minmax(0,1.22fr); gap:clamp(18px,4vw,52px); align-items:start; padding-top:18px }
+.ws .ln-intent,.ws .ln-order,.ws .ln-description,.ws .ln-tools { display:grid; gap:12px; align-items:start }
+.ws .ln-description { gap:7px; line-height:1.45 }
+.ws .ln-description h3 { font-size:1.15rem; line-height:1.28 }
+.ws .ln-description details p { line-height:1.5; margin-block:7px 13px; max-width:73ch }
+.ws .ln-editor label { display:grid; gap:6px; font-size:.94rem; font-weight:600 }
+.ws .ln-editor :is(input,textarea,select) { font-weight:400 }
+.ws .ln-tools { gap:8px; padding:15px; background:#1c201e; border-radius:8px }
+.ws .ln-add { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px }
+.ws .ln-item { display:grid; grid-template-columns:32px minmax(0,1fr); padding:21px 0; gap:10px; border-top:1px solid var(--edge); scroll-margin-block-start:84px }
+.ws .ln-editor .ln-item { grid-template-columns:28px minmax(0,1fr) auto; gap:8px; padding:16px 0 }
+.ws .ln-editor .ln-item .ws-line { align-self:start; gap:5px }
+.ws .ln-editor .ln-item button { min-width:44px; padding-inline:9px }
+.ws .ln-item[data-ln-current] { border-color:var(--accent) }
+.ws .ln-item[data-ln-current] .ws-counter { color:var(--accent) }
+.ws .ln-state { color:#ddded5; font-size:.92rem }
+.ws .ln-state[data-ln-state="complete"] { color:var(--aqua) }
+.ws .ln-state[data-ln-state="changes"],.ws .ln-editor [role=alert] { color:#ffb59f }
+.ws .ln-bar { border-bottom:1px solid var(--edge); font-size:.95rem; padding-block:12px; justify-content:space-between }
+.ws .ln-bar a,.ws .ln-view>a { color:var(--aqua); padding-block:7px }
+.ws .ln-editor [role=status] { font-size:.93rem; line-height:1.5; color:var(--aqua) }
+.ws .ln-view>.ws-history { margin-block:0 }
+.ws .ln-editor :is(button,input,textarea,select,summary,[data-ln-heading]) { scroll-margin-block:85px 18px }
+.ws .ln-active { display:flex; flex-wrap:wrap; gap:10px 24px; border-top:1px solid var(--edge); padding-block:15px; align-items:center }
+.ws .ln-active a { padding-block:7px; color:var(--aqua) }
+@media(max-width:900px){
+  .ws .ln-editor .ln-item { grid-template-columns:28px minmax(0,1fr) }
+  .ws .ln-editor .ln-item .ws-line { grid-column:2 }
+}
+@media(max-width:700px){
+  .ws .ln-overlay { padding:0 14px 20px; width:96vw }
+  .ws .ln-editor { grid-template-columns:minmax(0,1fr) }
+  .ws .ln-intent { gap:10px }
+  .ws .ln-order { gap:10px }
+  .ws .ln-description .ws-line { gap:10px }
+  .ws .ln-item { grid-template-columns:25px minmax(0,1fr) }
+  .ws .ln-tools { padding:10px }
+}

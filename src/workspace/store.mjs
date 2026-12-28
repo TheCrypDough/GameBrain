@@ -1,3 +1,4 @@
+import {crewLineups} from './lineup-store.mjs';
 import {protectFields,instruction,lockedValues} from './decisions.mjs';
 import {sequencePlan,incoming} from './sequence.mjs';
 import {passage,sourceParts,selectedParts} from './handoff.mjs';
@@ -98,6 +99,7 @@ function definition(data){
 }
 
 export function projectWorkflows(db,write,project,revision){
+  const {link,...lineups}=crewLineups(db,write,project);
   const recent=db.prepare(`SELECT d.id,d.state,d.result,d.revision,d.created_at,r.label
     FROM workflow_decision d LEFT JOIN revision r ON r.id=d.revision
     WHERE d.workflow=? ORDER BY d.rowid DESC LIMIT 1`);
@@ -112,7 +114,7 @@ export function projectWorkflows(db,write,project,revision){
   function save(p,body){
     return write(()=>{
       project(p);
-      fields(body,'request','parent','plan');
+      fields(body,'request','parent','plan',...(body&&Object.hasOwn(body,'stage')?['stage']:[]));
       const {request,parent}=body;
       check(uuid(request));
       if(parent!==null)open(p,parent);
@@ -141,13 +143,17 @@ export function projectWorkflows(db,write,project,revision){
       const payload=JSON.stringify(plan);
       if(prior){
         check(prior.parent===parent&&prior.definition===payload,'This save was already used. Reopen your saved workflow.',409);
-        return open(p,prior.id);
+        const earlier=open(p,prior.id);
+        link(p,body,earlier,true);
+        return earlier;
       }
       const version=db.prepare('SELECT coalesce(max(version),0)+1 AS n FROM crew_workflow WHERE project_id=?').get(p).n;
       const id=randomUUID();
       db.prepare('INSERT INTO crew_workflow VALUES (?,?,?,?,?,?,?)')
         .run(id,p,version,request,parent,payload,new Date().toISOString());
-      return open(p,id);
+      const saved=open(p,id);
+      link(p,body,saved,false);
+      return saved;
     });
   }
   function decide(p,id,body){
@@ -209,7 +215,7 @@ export function projectWorkflows(db,write,project,revision){
     const revisions=db.prepare('SELECT id,label FROM revision WHERE project_id=? ORDER BY rowid DESC LIMIT 40').all(p);
     return {entry,threads,decisions,children,revisions,room:specialistMessageLimit-draft({...entry.plan,locks:[]}).question.length};
   }
-  return {save,open,history,decide,details};
+  return {save,open,history,decide,details,lineups};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

@@ -1,0 +1,150 @@
+import {findSpecialist} from '../specialist-roster.mjs';
+import {roleSkill} from '../role-skills.mjs';
+import {workflows} from './workflows.mjs';
+import {briefLimit} from './suggest.mjs';
+import {labels,stepLimit} from './paths.mjs';
+
+const number=n=>String(n).padStart(2,'0');
+const path=(base,id)=>base+'/workspace/lineups?open='+id;
+const draft=(base,id,position,from)=>base+'/workspace?stage='+id+'.'+position+(from?'&amp;from='+from:'');
+const state={continue:'In progress',changes:'Needs changes',complete:'Completed'};
+function assignment({key,work}){
+  if(key.startsWith('@')){
+    const id=key.slice(1),{purpose,check}=roleSkill(id);
+    return {title:findSpecialist(id).name,solo:true,goal:purpose,test:check,jobs:[[id,purpose]]};
+  }
+  return {...workflows.get(key),...work};
+}
+
+export function lineupEditor(view,base,e){
+  const {copy,kind,piece,targets,selected}=view;
+  const steps=copy?.rows.map(row=>row.key);
+  const title=copy?.title??selected?.name??'';
+  const source=selected?`<p>From <a href="${base}/production/${selected.plan}/${piece}">${e(selected.name)}</a>
+    · ${e(labels[selected.kind])}. Only the request you write here goes into draft assignments.</p>`:'';
+  return `<form class="ln-editor" method="post" data-ln-form
+      data-ln-piece="${piece??''}" data-ln-targets="${e(JSON.stringify(targets??[]))}"
+      data-ln-steps="${e(JSON.stringify(steps??null))}">
+    <div class="ln-intent">
+      <p class="ws-kicker">${copy?'Fresh copy · original work stays in place':'Producer · private planning'}</p>
+      <h2 id="ln-heading">${copy?'Reuse this lineup':'Who should work on this?'}</h2>${source}
+      <label>What are you making?
+        <select data-ln-kind>${Object.entries(labels).map(([key,name])=>`<option value="${key}"${kind===key?' selected':''}>${e(name)}</option>`).join('')}</select>
+      </label>
+      <label>Request for the team
+        <textarea dir="auto" rows="4" maxlength="${briefLimit}" required data-ln-brief placeholder="Describe what to make and what the audience should experience.">${e(copy?.brief??'')}</textarea>
+      </label>
+      <label>Lineup name<input required dir="auto" maxlength="100" data-ln-title value="${e(title)}"></label>
+      <p class="ws-caption">Try a starting order, then add a whole crew or just one person. You can do any step first.</p>
+      <div class="ws-line"><button type="button" data-ln-suggest>Suggest steps</button>
+        <button type="button" data-ln-undo disabled>Undo</button>
+        <button type="button" data-ln-order>View steps ↓</button></div>
+      <p data-ln-info role="status">Loading your roster…</p>
+      <button class="ws-main" data-ln-save disabled>Save lineup →</button>
+      <p class="ws-caption">Each step opens as a draft. You choose what to share. Saving starts no missions.</p>
+      <p role="alert" data-ln-error></p>
+    </div>
+    <div class="ln-order">
+      <div class="ws-line ws-between"><h3 data-ln-heading tabindex="-1">Order of work</h3><span class="ws-caption" data-ln-total></span></div>
+      <div class="ln-tools">
+        <label>Find a workflow or a person
+          <input type="search" data-ln-search autocomplete="off" placeholder="Anime, NPC, Unreal, fashion…">
+        </label>
+        <div class="ln-add"><select data-ln-add aria-label="Add to the lineup"></select>
+          <button type="button" data-ln-insert disabled>Add</button></div>
+        <span class="ws-caption" data-ln-count role="status"></span>
+      </div>
+      <ol data-ln-list aria-label="Proposed order"></ol>
+      <p class="ws-caption">Up to ${stepLimit} steps. Repeating a person or workflow gives them a new assignment.</p>
+      <button type="button" data-ln-top>Back to the request ↑</button>
+    </div>
+  </form>`;
+}
+
+function rowView(lineup,row,base,e,active){
+  const {work,position}=row,info=assignment(row);
+  const people=info.solo?'Individual assignment':findSpecialist(info.lead).name+' · '+info.jobs.length+' contributors';
+  const options=lineup.rows.slice(0,position-1).filter(r=>r.work).reverse();
+  const start=draft(base,lineup.id,position,options[0]?.work.id);
+  const stateLabel=state[work?.decision]??(work?.mission?'Mission created':work?'Ready to ask':'To prepare');
+  return `<li class="ln-item" id="team-step-${position}" data-ln-row="${position}"${active?' data-ln-current':''}>
+    <span class="ws-counter">${number(position)}</span>
+    <div class="ln-description">
+      <div class="ws-line ws-between"><h3>${e(info.title)}</h3>
+        <span class="ln-state" data-ln-state="${work?.decision??''}">${stateLabel}</span></div>
+      <p class="ws-caption">${e(people)}</p>
+      <p>${e(info.goal)}</p>
+      <details><summary>${info.solo?'View profile and check':'Assignments and check'}</summary>
+        ${info.jobs.map(([id,job])=>`<p><a href="${base}/team/${id}">${e(findSpecialist(id).name)}</a>${info.solo?'':' · '+e(job)}</p>`).join('')}
+        <p><strong>Check the result</strong> · ${e(info.test)}</p>
+      </details>
+      <div class="ws-line">
+        <a class="${active?'ws-main':'ws-run'}" data-ln-start href="${work?base+'/workspace/'+work.id:start}">${work?'Open workflow '+number(work.version):'Prepare this step'} →</a>
+        ${work?.mission?`<a href="${base}/missions/${work.mission}">View mission</a>`:''}
+        ${work?`<a href="${base}/workspace/${work.id}#creator-decision">Record a result</a>`:''}
+      </div>
+      ${options.length||work?`<details class="ln-sources"><summary>${work?'Start a fresh version':'Choose the previous team'}</summary>
+        <p class="ws-caption">${work?'The earlier workflow stays saved. ':''}Only fields you select travel to the next team.</p>
+        <div class="ws-line"><a href="${draft(base,lineup.id,position)}">Use just the brief</a>
+          ${options.map(o=>`<a href="${draft(base,lineup.id,position,o.work.id)}">From ${number(o.position)} · ${e(assignment(o).title)}</a>`).join('')}</div>
+      </details>`:''}
+    </div>
+  </li>`;
+}
+
+function current(entry,base,e){
+  const {id,rows,source,piece}=entry;
+  const complete=rows.filter(r=>r.work?.decision==='complete').length;
+  const active=rows.find(r=>r.work?.decision==='changes')??rows.find(r=>r.work?.decision!=='complete');
+  const count=new Set(rows.flatMap(row=>{
+    const {lead,jobs}=assignment(row);
+    return [lead,...jobs.map(([id])=>id)].filter(Boolean);
+  })).size;
+  return `<section class="ln-view">
+    <a href="${base}/workspace/lineups">← Team lineups</a>
+    ${source?`<a href="${base}/production/${source.plan}/${piece}">Production plan · ${e(source.name)}</a>`:''}
+    <div class="ws-top">
+      <p class="ws-kicker">${e(labels[entry.kind])} · ${count} people</p>
+      <h1 dir="auto">${e(entry.title)}</h1><p class="ws-pre" dir="auto">${e(entry.brief)}</p>
+      <div class="ws-line">
+        <span data-ln-completed>${complete} of ${rows.length} completed</span>
+        ${active?`<a href="#team-step-${active.position}">Next up · ${e(assignment(active).title)}</a>`:'<span>All results recorded</span>'}
+        <a href="${base}/workspace/lineups?copy=${id}">Make a fresh copy</a>
+      </div>
+      <p class="ws-caption">Work in any order. Your saved decisions set progress. Drafting, running and publishing are separate.</p>
+    </div>
+    <ol aria-label="Lineup">${rows.map(row=>rowView(entry,row,base,e,row===active)).join('')}</ol>
+  </section>`;
+}
+
+export function lineupsContent(view,base,e){
+  const {entry,history,piece,before}=view;
+  if(entry)return current(entry,base,e);
+  const home=base+'/workspace/lineups',filter=piece?'?piece='+piece:'';
+  return `<div class="ln-view">
+    <a href="${base}/workspace">← Workspace</a>
+    <h1>Team lineups</h1>
+    ${history?.items.length?`<section class="ws-history">
+      <h2>${piece?'Saved for this piece':'Saved lineups'}</h2>
+      <ol>${history.items.map(r=>`<li><a href="${path(base,r.id)}"><span class="ws-counter">${number(r.version)}</span>
+        <span dir="auto">${e(r.title)}</span><span class="ws-state">${r.count} steps</span></a></li>`).join('')}</ol>
+      <div class="ws-line">${before?`<a href="${home}${filter}">Latest</a>`:''}
+        ${history.before?`<a href="${home}${filter}${piece?'&amp;':'?'}before=${history.before}">Earlier lineups</a>`:''}</div>
+      </section>`:''}
+    ${lineupEditor(view,base,e)}
+  </div>`;
+}
+
+export function stageBar({lineup,position,stage,details},base,e){
+  if(!lineup)return '';
+  const next=lineup.rows[position],here=lineup.rows[position-1];
+  const latest=here.work?.id,stale=details&&latest!==details.entry.id;
+  const url=next&&(next.work?base+'/workspace/'+next.work.id:draft(base,lineup.id,next.position,latest));
+  return `<nav class="ln-bar ws-line" aria-label="Team lineup">
+    <a href="${path(base,lineup.id)}#team-step-${position}">← ${e(lineup.title)}</a>
+    <span>Step ${position} of ${lineup.rows.length} · ${e(assignment(here).title)}</span>
+    ${stage?`<span data-ln-stage="${e(JSON.stringify(stage))}">Private draft${latest?' · new version':''}</span>`:
+      stale?`<a href="${base}/workspace/${latest}">View current version</a>`:
+      next?`<a data-ln-next href="${url}">Next · ${e(assignment(next).title)} →</a>`:''}
+  </nav>`;
+}
