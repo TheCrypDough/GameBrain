@@ -1,6 +1,7 @@
 import {directTeam} from './crew-client.mjs';
 import {fittingSheet} from './fitting-sheet.mjs';
-import {readFigure,timing,moves,draped} from './recipe.mjs';
+import {offerSettings} from '../workspace/guide-settings.mjs';
+import {readFigure,timing,moves,draped,bodies,suits,weaves,lights,faces} from './recipe.mjs';
 
 const root=document.querySelector('[data-performance]');
 const $=key=>root.querySelector('[data-ac-'+key+']');
@@ -9,6 +10,13 @@ const {data,design,workflow,previous,credits,offers,canFit,source,reference}=JSO
 const {studio}=root.dataset;
 const original=structuredClone(data);
 const baseTake=reference??original;
+offerSettings(root,()=>[
+  ['Performance',bodies[data.body][0]+', '+moves[data.motion][0]+', '+faces[data.face]],
+  ['Timing',timing(data).frames+' frames at 24 fps, tempo '+data.tempo+'%, intensity '+data.power+'%'],
+  ['Costume',suits[data.suit]+(draped(data.suit)?', '+weaves[data.weave]+', crosswind '+data.breeze+'%':'')],
+  ['Wardrobe colors',[data.fabric,data.trim,data.pants].join(' ')],
+  ['Light',lights[data.light]]
+]);
 let pair,onPair=false,makeViewer,other,referenceTime;
 function fitReference(){
   if(!onPair||!pair)return;

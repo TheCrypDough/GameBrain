@@ -236,11 +236,19 @@
     ['Smooth the change', 'Choose the first of the two poses. Insert in-between drawings if the motion feels too sudden. Compare it with even spacing.', '.ce-tween summary'],
     ['Keep a version', 'Save the drawings here. Export an editable file for another Studio or a sheet and its timing for a game.', '[data-cel="save"]']
   ]);
+  if (find('[data-landscape]')) add('Make a world you can play and film', [
+    ['Shape the route', 'Try two ground treatments with the same seed. The hills and roots stay put. Change the seed for a different route.', '[data-ls-surface]'],
+    ['Ask about your terrain', 'Open Ask a specialist or crew below. Choose Add settings from this editor and pick a line such as Terrain or Water. Review it with the weather team or a specialist.', '[data-ls-screen]'],
+    ['Stand inside the scene', 'Walk toward the first stop. Fly over the ridge and land on the other side. The distance and direction help you find the route.', '[data-ls-trip]'],
+    ['Film a crossing', 'Choose Plan camera moves. Try a sequence or frame one move. Review the first and last frame to check where the path takes you.', '[data-ls-direct]'],
+    ['Keep it playable', 'Export a GLB for editing or a Godot project for playing. With shots recorded you can choose an opening. Watch it or skip it to reach the same moment.', '[data-ls-godot]']
+  ]);
   if (find('[data-look-studio]')) add('Set the visual direction', [
     ['Choose a technique', 'Start with shape and movement. Mix in a second style at a smaller weight. A future city can use ink, physical miniatures or realistic materials.', '[data-primary]'],
     ['Check a real frame', 'Open an image or clip on this device. Move the comparison line across the face or player target. Look for details that vanish in the shadows.', '[data-wipe]'],
     ['Explain what matters', 'Open Brief. Describe one detail the audience should notice and one thing to avoid. Only the written direction describes changes to acting and shapes.', '[data-pane="brief"]'],
     ['Keep an alternative', 'Save a version for comparison. Use for project chooses the direction for future work. Earlier versions remain available.', '[data-use]'],
+    ['Direct the art team', 'Describe one subject and what should stand out. Keep the settings you want. Prepare the brief, review and send. Check for replies here to try the artists’ choices.', '[data-lk-ask] summary'],
     ['Choose a crew', 'Open Crew and pick the next job. Read each person’s task, then take the saved version into Canvas. Change the lead or the order before sending.', '[data-pane="crew"]']
   ]);
   if (find('[data-steam-review]')) add('Rehearse a Steam release', [

@@ -3,7 +3,9 @@ import {voiceDesk} from './stage-voice-client.mjs';
 import {detach} from './stage-voice.mjs';
 import {stageModels} from './stage-model-client.mjs';
 import {stageProfile,exposure} from './stage-style.mjs';
-import {plateFor,stageTime,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration} from './stage.mjs';
+import {offerSettings} from '../workspace/guide-settings.mjs';
+import {plateFor,stageTime,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration,
+  moves as cameraMoves,heights,focusModes,sets,lights as stageLights} from './stage.mjs';
 import {moves as motions,timing} from './recipe.mjs';
 
 const root=document.querySelector('[data-film-stage]');
@@ -19,6 +21,18 @@ let frame=0,selected=-1,draw,playing=false,raf,dirty=false,busy='',leaving=false
 const selectedShot=()=>plan.shots[selected];
 const button=(name,flag)=>{el(name).disabled=!!busy||flag;};
 const current=()=>({plan,lead,partner,frame});
+offerSettings(root,()=>{
+  const cue=clock.shots.find(row=>row.end>frame)??clock.shots.at(-1);
+  const shot=plan.shots[cue.index];
+  return [
+    ['Film',clock.width+' × '+clock.height+', '+plan.shots.length+(plan.shots.length===1?' shot, ':' shots, ')+clock.frames+' frames at '+clock.fps+' fps'],
+    ['Playhead','Frame '+(frame+1)+', shot '+(cue.index+1)+', '+(frame-cue.start+1)+' of '+shot.frames],
+    ['Framing',[views[shot.view],sizes[shot.size],heights[shot.height],shot.lens+' mm'].join(', ')],
+    ['Camera',[cameraMoves[shot.move],focusModes[shot.focus],'yaw '+shot.yaw+'°'].join(', ')],
+    ['Stage',[sets[plan.set],stageLights[plan.light],partner?'Two actors':'Solo'].join(', ')],
+    ['Cut lengths',plan.shots.map(row=>row.frames).join(' / ')+' frames']
+  ];
+});
 function settings({plan,lead,partner}=current()){
   const preview={};
   for(const [slot,who] of [['a',lead],['b',partner]]){

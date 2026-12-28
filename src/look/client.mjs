@@ -1,4 +1,5 @@
-import {techniques,startingLook,readLook,mixGrade,visualPlan,lookBrief} from './profiles.mjs';
+import {offerSettings} from '../workspace/guide-settings.mjs';
+import {techniques,startingLook,readLook,mixGrade,visualPlan,lookBrief,worlds} from './profiles.mjs';
 import {colorCube} from './grade.mjs';
 import {monitor} from './monitor.mjs';
 import {tryDirection} from './try.mjs';
@@ -11,6 +12,16 @@ const buttons=key=>[...root.querySelectorAll('[data-'+key+']')];
 const endpoint=root.dataset.root;
 let {selected,active,base,history:historyPage}=JSON.parse(root.dataset.lookStudio);
 const look=startingLook();
+offerSettings(root,()=>{
+  const g=look.grade;
+  return [
+    ['Style',techniques[look.primary].name+(look.mix?' with '+look.mix+'% '+techniques[look.accent].name:'')+', '+worlds[look.world][0]],
+    ['Palette',look.palette.join(' ')],
+    ['Light','Exposure '+g.light+', contrast '+g.contrast+', glow '+g.glow],
+    ['Color','Warmth '+g.warmth+', saturation '+g.color+'%, palette influence '+g.tint+'%'],
+    ['Surface','Cel shading '+g.bands+'%, ink '+g.ink+'%, grain '+g.grain+'%, pixel size '+g.grid]
+  ];
+});
 const render=monitor(root,get,look,download);
 const message=text=>{get('notice').textContent=text;};
 const names=['name','direction','avoid','primary','accent','world'];
