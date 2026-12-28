@@ -56,6 +56,8 @@ The Studio **Team** directory exposes the named craft specialists, department le
 
 ## From an assignment to a crew
 
+[Coordinate several departments](first-release.md#coordinate-departments) by combining individual specialists and teams. Choose which proposals travel forward and which details the next crew should follow.
+
 In **Look Studio → Crew**, choose a goal, inspect each specialist’s assignment and open the saved version in Canvas. The lead sets the order. You can change it or ask for independent replies. Use **Team** for private conversations, second opinions and model settings. A craft assignment can guide the first production task. The worker still needs a compatible tool and permission to build or render.
 
 - **Plan hand-drawn animation** takes the layout artist’s framing through line work, cel timing, compositing and the final edit. The Animator handles general motion. The Cel Animator owns the drawing exposure sheet.

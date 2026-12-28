@@ -12,7 +12,17 @@ export function writeCopy(root,request){
   const next=root.querySelector('[data-next-missing]');
   const progress=root.querySelector('[data-progress]');
   const required=[...form.querySelectorAll('[required]')];
-  const missing=()=>required.filter(node=>!node.value.trim());
+  const details=sheets.flatMap(panel=>[...panel.querySelectorAll('textarea')]);
+  const missing=()=>{
+    const blank=required.filter(node=>!node.value.trim());
+    if(details.length&&!details.some(node=>node.value.trim()))blank.push(details[0]);
+    return blank;
+  };
+  function focusMissing(node){
+    const panel=node.closest('[data-sheet-role]');
+    if(panel)panel.open=true;
+    node.focus();
+  }
   let dirty=false;
   function update(changed=true){
     dirty||=changed;
@@ -22,9 +32,10 @@ export function writeCopy(root,request){
       const items=[...panel.querySelectorAll('textarea')];
       panel.querySelector('[data-sheet-count]').textContent=items.filter(v=>v.value.trim()).length+' / '+items.length+' written';
     }
-    progress.textContent=(required.length-count)+' / '+required.length+' required fields filled';
+    progress.textContent=sheets.length?(count?'Needed · '+missing().map(node=>node===details[0]?'one specialist detail':'title').join(' and '):
+      'Ready · '+details.filter(node=>node.value.trim()).length+' details filled'):(required.length-count)+' / '+required.length+' required fields filled';
   }
-  next.addEventListener('click',()=>missing()[0]?.focus());
+  next.addEventListener('click',()=>{const node=missing()[0];if(node)focusMissing(node);});
   window.addEventListener('beforeunload',event=>{
     if(!dirty)return;
     event.preventDefault();
@@ -36,10 +47,7 @@ export function writeCopy(root,request){
   const caption=key=>area(key).querySelector('[data-credit]');
   const undo=key=>area(key).querySelector('[data-revert]');
   function reveal(key){
-    const target=field(key);
-    const panel=target.closest('[data-sheet-role]');
-    if(panel)panel.open=true;
-    target.focus();
+    focusMissing(field(key));
   }
   if(prior){
     for(const [key,source] of Object.entries(JSON.parse(prior.dataset.sheetCredits)))credit(key,{...source,value:field(key).value});
@@ -115,7 +123,7 @@ export function writeCopy(root,request){
     event.preventDefault();
     if(form.hasAttribute('aria-busy'))return;
     const blank=missing()[0];
-    if(blank){blank.focus();problem.textContent='Please complete the required fields.';return;}
+    if(blank){focusMissing(blank);problem.textContent=blank===details[0]?'Write or insert at least one specialist detail.':'Please complete the required fields.';return;}
     const data=new FormData(form);
     const fields=Object.fromEntries(data);
     for(const node of form.querySelectorAll('input[type=checkbox]'))fields[node.name]=data.getAll(node.name);

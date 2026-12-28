@@ -36,6 +36,12 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       if(query.size!==Number(before!==null))invalid();
       return page(response,render({project,sheets:production.shelf(p,before),before,requestId:randomUUID()}));
     }
+    if(kit==='brief'){
+      const collected=book.sheetBrief(p,section,outputId);
+      response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+        "; script-src 'self'; connect-src 'self'");
+      return page(response,render({project,lineups:{collected},capabilities,requestId:randomUUID()}));
+    }
     if(kit){
       const output=production.open(p,section,outputId);
       return kit==='kit'?downloadKit(response,output,check):sendSheet(response,output,kit,check);

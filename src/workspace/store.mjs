@@ -1,4 +1,4 @@
-import {lineupReplies,gather} from './collect.mjs';
+import {lineupReplies,gather,sheetReplies} from './collect.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
@@ -181,20 +181,33 @@ export function projectWorkflows(db,write,project,revision){
   function replies(p,id){
     return lineupReplies(lineups.open(p,id),work=>details(p,work));
   }
+  function sheetBrief(p,workflow,id){
+    check(uuid(workflow)&&uuid(id));
+    const row=db.prepare(`SELECT id,workflow,version,snapshot FROM workflow_output
+      WHERE project_id=? AND workflow=? AND id=? AND kind='sheet'`).get(p,workflow,id);
+    check(row,'Choose a production sheet from this project.',404);
+    return sheetReplies(row,lineups.locate(p,workflow));
+  }
   function combine(p,body){
     return write(()=>{
       const {media}=project(p);
-      fields(body,'request','lineup','to','brief','take');
-      const {request,lineup,to,take}=body;
-      check(uuid(request)&&uuid(lineup)&&typeof to==='string'&&Array.isArray(take)&&take.every(k=>typeof k==='string'));
+      const fromSheet=body&&Object.hasOwn(body,'sheet');
+      fields(body,'request','to','brief','take',...(fromSheet?['workflow','sheet','directions']:['lineup']));
+      const {request,lineup,to,take,workflow,sheet,directions}=body;
+      check(uuid(request)&&typeof to==='string'&&Array.isArray(take)&&take.every(k=>typeof k==='string'));
+      if(fromSheet)check(uuid(sheet)&&uuid(workflow)&&Array.isArray(directions)&&
+        new Set(directions).size===directions.length&&directions.every(k=>take.includes(k)));
+      else check(uuid(lineup));
       const brief=clean(body.brief,'New request',briefLimit);
-      const signature=fingerprint([lineup,to,brief,take]);
+      const signature=fingerprint(fromSheet?[workflow,sheet,directions,to,brief,take]:[lineup,to,brief,take]);
       const prior=db.prepare('SELECT id,definition FROM crew_workflow WHERE project_id=? AND request=?').get(p,request);
       if(prior){
         check(JSON.parse(prior.definition).collection===signature,'This request was already saved. Reopen your workflow.',409);
         return open(p,prior.id);
       }
-      const {inputs,key,parent,stage}=gather(replies(p,lineup),to,take);
+      const pool=fromSheet?sheetBrief(p,workflow,sheet):replies(p,lineup);
+      const {inputs,key,parent,stage}=gather(pool,to,take);
+      if(fromSheet)inputs.forEach((part,i)=>{if(directions.includes(take[i]))part.direction=true;});
       const plan=definition(prepared(standard(key,brief,media)));
       plan.inputs=inputs;
       plan.collection=signature;
@@ -262,7 +275,7 @@ export function projectWorkflows(db,write,project,revision){
     const revisions=db.prepare('SELECT id,label FROM revision WHERE project_id=? ORDER BY rowid DESC LIMIT 40').all(p);
     return {entry,threads,decisions,children,revisions,room:specialistMessageLimit-draft({...entry.plan,locks:[]}).question.length};
   }
-  return {save,open,history,decide,details,lineups,replies,combine};
+  return {save,open,history,decide,details,lineups,replies,sheetBrief,combine};
 }
 
 // A J suffix refers to the original position in this immutable workflow.
