@@ -1,0 +1,64 @@
+.studio-entry .idea-start [data-pick-launch]{color:#b1e8d8;min-height:44px;padding:7px 10px}
+.studio-entry .idea-start [data-pick-edit]{text-align:left;overflow-wrap:anywhere;color:var(--accent)}
+.pk{border:1px solid #51544b;border-radius:12px;background:var(--canvas);color:var(--ink);padding:0;width:min(1000px,96vw);height:min(800px,92svh);max-width:100%;max-height:96svh;overflow:hidden}
+.pk[open]{display:grid;grid-template-rows:auto minmax(0,1fr)}
+.pk::backdrop{background:rgb(3 7 6/.78)}
+.pk *{min-width:0;min-height:0}
+.pk [hidden]{display:none!important}
+.pk h2,.pk h3,.pk h4,.pk p{margin:0;overflow-wrap:anywhere}
+.pk .pk-head,.pk .pk-match{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pk .pk-head{padding:10px 22px;border-bottom:1px solid var(--rule)}
+.pk h2{font-size:1.38rem;letter-spacing:-.03em}
+.pk .pk-layout{display:grid;grid-template-columns:minmax(0,41%) minmax(0,1fr)}
+.pk small,.pk .pk-match,.pk .pk-choice p{font-size:.9rem;color:var(--muted)}
+.pk button,.pk input,.pk select{font-size:.99rem;line-height:1.38;min-height:44px;margin:0;overflow-wrap:anywhere}
+.pk button:focus-visible,.pk input:focus-visible,.pk select:focus-visible{outline-offset:-3px}
+.pk .pk-options{display:grid;grid-template-rows:auto auto auto minmax(0,1fr);padding:18px;border-right:1px solid var(--rule)}
+.pk .pk-switch{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pk .pk-switch button{border-radius:6px;padding:6px;border:1px solid var(--rule);color:var(--muted);background:transparent}
+.pk .pk-switch button[aria-pressed=true]{background:#24362f;border-color:#699586;color:#c6efe2}
+.pk .pk-filter{display:grid;gap:9px;padding-top:16px}
+.pk .pk-filter>*{width:100%}
+.pk .pk-match{padding:2px 0}
+.pk [data-pick-count]{padding:6px 3px}
+.pk .pk-match button{color:#c6efe2}
+.pk [data-pick-list],.pk [data-pick-card]{overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.pk .pk-hit{display:block;width:100%;padding:11px 12px;background:none;border:0;border-bottom:1px solid var(--rule);text-align:left;color:var(--ink)}
+.pk .pk-hit:hover,.pk .pk-hit:focus{background:var(--panel)}
+.pk .pk-hit[aria-pressed=true]{background:#332d23;box-shadow:inset 3px 0 0 var(--accent);color:var(--accent)}
+.pk .pk-hit>*{display:block}
+.pk .pk-detail{display:grid;grid-template-rows:minmax(0,1fr) auto;background:#1a1d1a}
+.pk [data-pick-card],.pk .pk-choice{padding:clamp(16px,3vw,32px)}
+.pk [data-pick-card]>small{color:#b2e6d6;font-weight:600}
+.pk h3{font-size:clamp(1.6rem,3vw,2.2rem);line-height:1.14;letter-spacing:-.04em;margin:8px 0 15px}
+.pk h4{color:var(--accent);margin:22px 0 8px;font-size:1rem;letter-spacing:0}
+.pk ol{padding:0 0 0 25px;margin:0}
+.pk li::marker{color:var(--muted);font:500 .92rem var(--mono)}
+.pk li>small{display:block;line-height:1.42;overflow-wrap:anywhere}
+.pk .pk-detail .quiet{display:block;text-align:left;padding:5px 0;border:none;text-decoration:underline;text-underline-offset:4px}
+.pk .pk-choice{border-top:1px solid var(--rule);padding-block:14px}
+.pk .pk-choice p{margin-top:8px}
+.pk .pk-detail .pk-back{display:none}
+@media(max-width:710px){
+  .pk{width:100vw;height:100svh;max-height:100svh;border-radius:0;border:0}
+  .pk .pk-head{padding:8px 14px}
+  .pk .pk-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  .pk .pk-options{border-right:none;padding:12px}
+  .pk .pk-detail .pk-back{display:block;margin-bottom:6px}
+  .pk.pk-viewing .pk-options,.pk:not(.pk-viewing) .pk-detail{display:none}
+  .pk .pk-choice .action{width:100%}
+}
+@media(max-width:420px){
+  .studio-entry .idea-start .row:has([data-pick-launch]){column-gap:8px}
+  .studio-entry .idea-start .row:has([data-pick-launch])>button{padding-inline:10px}
+}
+@media(max-width:370px){
+  .studio-entry .idea-start [data-pick-launch] span{display:none}
+  .studio-entry .idea-start [data-pick-launch]{text-transform:capitalize}
+}
+@media(max-height:460px){
+  .pk .pk-options{grid-template-rows:auto auto auto minmax(96px,1fr);overflow-y:auto}
+  .pk .pk-choice p{display:none}
+  .pk .pk-choice{padding-block:6px}
+  .pk .pk-filter{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);padding-top:5px}
+}
