@@ -17,6 +17,15 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
+  if(query.has('lessons')){
+    const before=query.get('before'),inline=query.has('read');
+    if(section||request.method!=='GET'||query.get('lessons')!=='1'||inline&&query.get('read')!=='1'||
+       before!==null&&!/^[1-9]\d{0,15}$/u.test(before)||query.size!==1+Number(inline)+Number(before!==null))invalid();
+    const lessons=book.lessons(p,before===null?null:Number(before));
+    check();
+    if(inline)return reply(response,lessons);
+    return page(response,render({project,lessons}));
+  }
   let coaching=null;
   if(!section&&!query.size&&request.method==='POST'){
     const {recipient,question}=await formData(request,6144,['recipient','question']);

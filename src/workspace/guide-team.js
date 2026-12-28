@@ -1,6 +1,6 @@
 // Shared shell. Recommendations use public craft terms, the visible tool
 // and the creator's own question. Editor values and project files stay out.
-function guideTeam({people,jobs,checks},base){
+function guideTeam({people,jobs,checks},base,study){
   const main=document.querySelector('main#content');
   if(!main)return;
   const node=(tag,text)=>{
@@ -69,6 +69,7 @@ function guideTeam({people,jobs,checks},base){
     const summary=node('summary','Ask a specialist or crew');
     wrap.append(summary);
     panel.querySelector('.gb-page').before(wrap);
+    study(panel);
     const search=panel.querySelector('.gb-ask input');
     let topic,title,form,select,question,chosen,suggestions,previous,manual=false,edited=false;
     const open=node('button','Find people for this question');

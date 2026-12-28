@@ -1286,6 +1286,9 @@ test('lesson arithmetic stays out of ambiguous timecodes and grouped numbers',()
 });
 
 test('each specialist can teach or produce and a lesson keeps the selected role through approval',async t=>{
+  await assignedLesson(t);
+});
+async function assignedLesson(t){
   const {s,p,packets,worker,runner,scopeId}=await localCrewHost(t,'board',false,'mission');
   const brief='At 24 fps, my mouth opens on frame 12 and I hear the voice on frame 15. How do I compare them?';
   const save=(role,teach,request=randomUUID())=>s.workflows.save(p,{request,parent:null,plan:{key:'solo',role,brief,teach}});
@@ -1312,6 +1315,53 @@ test('each specialist can teach or produce and a lesson keeps the selected role 
   const lesson=s.workflows.details(p,saved.id).threads[0].tasks[0].contribution;
   assert.equal(lesson.shape,'lesson');
   assert.deepEqual(Object.keys(lesson.fields),['answer','why','action','check','handoff']);
+  return {s,p,saved,lesson};
+}
+
+test('an editor can read an approved lesson on request while keeping the current tool active',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const {s,p,saved,lesson}=await assignedLesson(t);
+  const other=s.createProject({title:'Other project',creator:'Creator',media:'game',description:'No history'});
+  s.workflows.decide(p,saved.id,{base:null,state:'changes',result:'For the creator only',revisionId:null});
+  const {page,errors}=await visit(t,s,p,saved.id);
+  const project=page.url().split('/workspace')[0],url=project+'/workspace?lessons=1';
+  const get=link=>page.request.get(link);
+  assert.deepEqual((await (await get(url.replace(p,other)+'&read=1')).json()).items,[]);
+  for(const suffix of ['&before=-1','&before=1.2','&read=0','&idea=1','&read=1&read=1']){
+    assert.equal((await get(url+suffix)).status(),400);
+  }
+  const data=await (await get(url+'&read=1')).json();
+  assert.equal(data.items.length,8);
+  assert.equal(data.items[0].steps[0][1],lesson.fields.answer);
+  assert.equal(data.items[1].steps,null);
+  assert.doesNotMatch(JSON.stringify(data),/For the creator only|mission_id|task_id/);
+  const older=await (await get(url+'&read=1&before='+data.before)).json();
+  assert.ok(older.items.every(row=>row.version<data.before));
+  await page.goto(url);
+  assert.ok((await page.locator('main').innerText()).includes(lesson.fields.action));
+  const requests=[];
+  page.on('request',request=>{if(request.url().includes('lessons='))requests.push(request.url());});
+  await page.goto(project+'/workspace?solo=editor');
+  const note=page.locator('#ws-brief');
+  await note.fill('Unsent revisions');
+  await page.locator('.gb-coach').click();
+  assert.deepEqual(requests,[]);
+  await page.locator('.gb-study').getByRole('button',{name:'My lessons'}).click();
+  await page.getByText('Try beside editor',{exact:true}).first().click();
+  const card=page.locator('.gb-beside');
+  assert.equal(await card.locator('p').innerText(),lesson.fields.answer);
+  assert.equal(await page.locator('.gb-tutor[open]').count(),0);
+  await note.fill('Unsent revisions, still editing.');
+  await card.getByText('Next',{exact:true}).click();
+  await card.getByText('Next',{exact:true}).click();
+  assert.equal(await card.locator('p').innerText(),lesson.fields.action);
+  await page.setViewportSize({width:320,height:640});
+  assert.ok(await card.evaluate(n=>n.scrollWidth<=n.clientWidth&&n.getBoundingClientRect().right<=innerWidth));
+  await card.getByText('Move down').click();
+  await card.getByText('Close',{exact:true}).click();
+  assert.equal(await note.inputValue(),'Unsent revisions, still editing.');
+  assert.deepEqual(requests,[url+'&read=1']);
+  assert.deepEqual(errors,[]);
 });
 
 test('individual assignments cover the entire roster and a crew seat cannot cross projects or include other jobs',t=>{

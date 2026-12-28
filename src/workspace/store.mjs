@@ -17,7 +17,7 @@ import {workflows} from './workflows.mjs';
 import {earlierCelJob,targetLine,validTarget} from '../cels/target.mjs';
 import {returnSource} from './redraft.mjs';
 import {readContribution} from './contribution.mjs';
-import {lessonJob,lessonGoal,lessonTest} from './teaching.mjs';
+import {lessonJob,lessonGoal,lessonTest,lessonFields} from './teaching.mjs';
 import {expectedShape} from './deliverable.mjs';
 
 export const workspaceSchema=`
@@ -279,7 +279,24 @@ export function projectWorkflows(db,write,project,revision){
     const revisions=db.prepare('SELECT id,label FROM revision WHERE project_id=? ORDER BY rowid DESC LIMIT 40').all(p);
     return {entry,threads,decisions,children,revisions,room:specialistMessageLimit-draft({...entry.plan,locks:[]}).question.length};
   }
-  return {save,open,history,decide,details,lineups,replies,sheetBrief,combine};
+  function lessons(p,before=null){
+    check(before===null||Number.isSafeInteger(before)&&before>0);
+    const rows=db.prepare(`SELECT id,version FROM crew_workflow WHERE project_id=? AND version<?
+      AND definition->>'$.key'='solo' AND definition->>'$.teach'=1 ORDER BY version DESC LIMIT 9`)
+      .all(p,before??Number.MAX_SAFE_INTEGER);
+    const items=rows.slice(0,8).map(({id,version})=>{
+      const {entry:{plan},threads}=details(p,id);
+      const role=plan.jobs[0][0];
+      const answer=threads.flatMap(thread=>thread.tasks)
+        .find(t=>t.role===role&&t.contribution?.shape==='lesson');
+      // Reuse the validated contribution. Never include a mission record,
+      // raw model transcript, private decision or evidence attachment.
+      const steps=answer?lessonFields.map(([key,label])=>[label,answer.contribution.fields[key]]):null;
+      return {id,version,name:plan.title,brief:plan.brief,steps};
+    });
+    return {items,before:rows.length>8?items.at(-1).version:null};
+  }
+  return {save,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.
