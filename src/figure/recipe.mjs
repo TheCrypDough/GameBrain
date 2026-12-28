@@ -1,0 +1,53 @@
+import {looks,defaultLook,readLook} from '../cast/look.mjs';
+
+export const bodies={
+  story:['Feature animation',.213,.96,1.04],
+  compact:['Cartoon',.276,.79,1.08],
+  line:['Long lines',.178,1.065,.92],
+  study:['Natural proportions',.139,1.045,1]
+};
+export const suits={rally:'Rally jacket',orbit:'Orbital suit',tailor:'Tailored vest',knit:'Street knit'};
+export const moves={
+  still:['Stand',96,'Watch the shoulders rise with each breath.'],
+  walk:['Walk',28,'Follow the heel through contact, weight and push-off.'],
+  run:['Run',20,'Watch for the moment both feet leave the ground.'],
+  jump:['Jump',40,'Compare the crouch before takeoff with the softer landing.'],
+  greet:['Wave',64,'The eyes lead. The wrist finishes after the elbow.'],
+  guard:['Guard',56,'Read the change in weight before the hands move.']
+};
+export const lights={atelier:'Studio',amber:'Late sun',frost:'Blue hour',graphic:'Graphic'};
+export const faces={listen:'Listen',nod:'Nod',scan:'Look around',steady:'Steady'};
+export const labels={skin:'Complexion',face:'Face',hair:'Hair',cut:'Cut',beard:'Facial hair',makeup:'Makeup',
+  eyes:'Eyes',expression:'Expression',hat:'Headwear',detail:'Accessory'};
+export const defaultFigure={
+  name:'New performance',body:'story',suit:'rally',motion:'walk',face:'listen',
+  power:100,tempo:100,travel:false,light:'atelier',fabric:'#e65b31',trim:'#ffdd95',pants:'#273749',
+  look:{...defaultLook,hat:'none',cut:'curl',expression:'soft',detail:'none'}
+};
+
+export function fromPortrait({look,actor}){
+  return {...defaultFigure,name:actor.name.slice(0,80),look:readLook(look),fabric:looks.dye[look.dye][1],
+    trim:looks.accent[look.accent][1],suit:({flight:'orbit',bridge:'tailor',slicker:'rally'})[look.wardrobe]};
+}
+const exact=(data,base)=>data&&typeof data==='object'&&!Array.isArray(data)&&
+  Object.keys(data).length===Object.keys(base).length&&Object.keys(base).every(key=>Object.hasOwn(data,key));
+export function readFigure(data){
+  const demand=ok=>{if(!ok)throw new Error('Check the actor, motion and wardrobe settings.');};
+  demand(exact(data,defaultFigure)&&exact(data.look,defaultLook));
+  for(const [key,options] of Object.entries({body:bodies,suit:suits,motion:moves,face:faces,light:lights})){
+    demand(typeof data[key]==='string'&&Object.hasOwn(options,data[key]));
+  }
+  demand(typeof data.travel==='boolean'&&Number.isInteger(data.power)&&data.power>=50&&data.power<=125);
+  demand(Number.isInteger(data.tempo)&&data.tempo>=50&&data.tempo<=150);
+  for(const color of [data.fabric,data.trim,data.pants])demand(typeof color==='string'&&/^#[0-9a-fA-F]{6}$/u.test(color));
+  if(typeof data.name!=='string'||!data.name.trim()||data.name.length>80||/[\u0000-\u001f\u007f]/u.test(data.name)){
+    throw new Error('Name this performance in 80 characters or fewer.');
+  }
+  return {...defaultFigure,...data,name:data.name.trim(),look:readLook(data.look)};
+}
+
+export function timing(data){
+  const frames=Math.round(moves[data.motion][1]*100/data.tempo);
+  const stride=data.motion==='walk'?1.18:data.motion==='run'?2.04:0;
+  return {frames,seconds:frames/24,stride:stride*bodies[data.body][2]*data.power/100};
+}

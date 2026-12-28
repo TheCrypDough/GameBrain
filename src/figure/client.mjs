@@ -1,0 +1,219 @@
+import {readFigure,timing,moves} from './recipe.mjs';
+
+const root=document.querySelector('[data-performance]');
+const $=key=>root.querySelector('[data-ac-'+key+']');
+const control=key=>root.querySelector('[data-actor="'+key+'"]');
+const {data,design,workflow,previous}=JSON.parse(root.dataset.performance);
+const {studio}=root.dataset;
+const original=structuredClone(data);
+const camera={yaw:24,pitch:6,zoom:1,guides:true,ink:false};
+const canvas=$('canvas'),slider=$('time');
+let clock=timing(data),index=0,stage,playing=false,frame,drag,dirty=false,saving=false,pending;
+const travel=()=>!!clock.stride;
+const status=text=>{$('status').textContent=text;};
+const issue=error=>{$('error').textContent=error?.message||'';};
+function changed(){
+  dirty=JSON.stringify(data)!==JSON.stringify(original);
+  status(dirty?'Unsaved changes':previous?'Saved version':'Private draft');
+  if(previous)$('model').textContent=(dirty?'Saved GLB':'GLB')+' · v'+$('model').dataset.acModel+' ↓';
+  if(previous)$('export').textContent=dirty?'The GLB is still the saved version. Save your changes before exporting a new GLB.':
+    'The GLB uses the saved actor and motion. Camera, guides and lighting are preview tools.';
+}
+function readout(input){
+  const label=root.querySelector('[data-read="'+input.dataset.actor+'"]');
+  if(label)label.textContent=input.value+input.dataset.unit;
+}
+function display(){
+  for(const node of root.querySelectorAll('[data-ac-move]'))node.setAttribute('aria-pressed',node.dataset.acMove===data.motion);
+  $('tip').textContent=moves[data.motion][2];
+  $('mark').textContent=moves[data.motion][0]+'   /   24 fps';
+  $('travel').hidden=!travel();
+  $('distance').hidden=!travel();
+  $('distance').textContent=data.travel?'Forward travel · '+clock.stride.toFixed(2)+' m per cycle.':'In place · move at '+(clock.stride/clock.seconds).toFixed(2)+' m/s in your game.';
+  control('power').closest('label').hidden=['greet','still'].includes(data.motion);
+  $('duration').textContent=clock.seconds.toFixed(2)+' s · '+clock.frames+' frames';
+  $('stage').dataset.acStage=camera.ink?'ink':data.light;
+  $('focus').setAttribute('aria-pressed',camera.zoom>1.5);
+  $('ink').setAttribute('aria-pressed',camera.ink);
+  slider.max=clock.frames;
+}
+function show(){
+  slider.value=index+1;
+  $('code').textContent=String(index+1).padStart(2,'0')+' / '+clock.frames;
+  stage?.draw(data,{...camera,time:index/24});
+}
+function stop(){
+  playing=false;
+  cancelAnimationFrame(frame);
+  $('play').textContent='Play';
+}
+function play(){
+  if(!stage)return;
+  const start=performance.now()-1000*index/24;
+  playing=true;
+  $('play').textContent='Pause';
+  function tick(now){
+    if(!playing)return;
+    const next=Math.max(0,Math.floor((now-start)*.024))%clock.frames;
+    if(next!==index){index=next;show();}
+    frame=requestAnimationFrame(tick);
+  }
+  frame=requestAnimationFrame(tick);
+}
+function update(change,reset=false){
+  const resume=playing;
+  stop();
+  const progress=index/clock.frames;
+  clock=timing(data);
+  index=reset?0:Math.min(clock.frames-1,Math.round(progress*clock.frames));
+  if(['tempo','power','face','motion','travel'].includes(change))stage?.retime(data);
+  else if(change!=='light')stage?.build(data);
+  changed();display();show();
+  if(resume)play();
+}
+function view(options){
+  Object.assign(camera,options);
+  for(const key of ['zoom','yaw','pitch']){
+    const input=control(key);
+    input.value=Math.round(camera[key]*(key==='zoom'?100:1));
+    readout(input);
+  }
+  display();show();
+}
+function seek(n){
+  stop();
+  index=(n+clock.frames)%clock.frames;
+  show();
+}
+
+for(const tab of root.querySelectorAll('[data-ac-tab]'))tab.onclick=()=>{
+  for(const other of root.querySelectorAll('[data-ac-tab]'))other.setAttribute('aria-pressed',other===tab);
+  for(const section of root.querySelectorAll('[data-ac-panel]'))section.hidden=section.id!=='ac-'+tab.dataset.acTab;
+};
+for(const node of root.querySelectorAll('[data-ac-move]'))node.onclick=()=>{
+  data.motion=node.dataset.acMove;
+  update('motion',true);
+  if(!playing&&!matchMedia('(prefers-reduced-motion: reduce)').matches)play();
+};
+for(const input of root.querySelectorAll('[data-actor]')){
+  const key=input.dataset.actor;
+  input.addEventListener(input.type==='color'?'change':'input',()=>{
+    const v=input.type==='checkbox'?input.checked:input.type==='range'?input.valueAsNumber:input.value;
+    readout(input);
+    if(Object.hasOwn(camera,key)){view({[key]:key==='zoom'?v/100:v});return;}
+    if(key.startsWith('look.'))data.look[key.slice(5)]=v;
+    else data[key]=v;
+    if(key==='name')changed();
+    else update(key);
+  });
+}
+$('reset').onclick=()=>{
+  for(const key of ['fabric','trim','pants'])control(key).value=data[key]=original[key];
+  update();
+};
+$('reset-view').onclick=()=>view({yaw:24,pitch:6,zoom:1});
+$('home').onclick=()=>view({yaw:0,pitch:4,zoom:1});
+$('side').onclick=()=>view({yaw:90,pitch:3,zoom:1});
+$('focus').onclick=()=>view({zoom:camera.zoom>1.5?1:2.64});
+$('ink').onclick=()=>view({ink:!camera.ink});
+$('play').onclick=()=>playing?stop():play();
+$('sub').onclick=()=>seek(index-1);
+$('add').onclick=()=>seek(index+1);
+slider.oninput=()=>seek(slider.valueAsNumber-1);
+const tilt=value=>Math.max(-18,Math.min(34,value));
+const turn=value=>value-360*Math.floor((value+180)/360);
+canvas.onpointerdown=event=>{
+  if(!event.isPrimary||event.button!==0)return;
+  canvas.setPointerCapture(event.pointerId);
+  drag={x:event.clientX,y:event.clientY,yaw:camera.yaw,pitch:camera.pitch,id:event.pointerId};
+};
+canvas.onlostpointercapture=()=>{drag=null;};
+canvas.onpointermove=event=>{
+  if(!drag||drag.id!==event.pointerId)return;
+  view({yaw:turn(drag.yaw+(drag.x-event.clientX)*.57),pitch:tilt(drag.pitch+(event.clientY-drag.y)*.26)});
+};
+canvas.onkeydown=event=>{
+  const arrows={ArrowLeft:[-8,0],ArrowRight:[8,0],ArrowUp:[0,4],ArrowDown:[0,-4]};
+  const delta=arrows[event.key];
+  if(!delta)return;
+  event.preventDefault();
+  view({yaw:turn(camera.yaw+delta[0]),pitch:tilt(camera.pitch+delta[1])});
+};
+$('still').onclick=()=>{
+  if(!stage)return;
+  stop();
+  const scale=1600/Math.max(canvas.height,canvas.width*.5);
+  const h=Math.round(canvas.height*scale),w=Math.round(canvas.width*scale);
+  try{
+    stage.draw(data,{...camera,time:index/24},{w:Math.min(3200,w),h},true);
+    const link=document.createElement('a');
+    link.download='gamebrain-'+data.motion+'-'+(index+1)+'.png';
+    link.href=canvas.toDataURL('image/png');
+    link.click();
+  }catch{issue(new Error('Could not export this frame. Check graphics memory.'));}
+  finally{show();}
+};
+
+async function request(url,body){
+  const response=await fetch(url,{headers:{accept:'application/json'},...(body&&{
+    method:'POST',body:new URLSearchParams({data:JSON.stringify(body)})})});
+  if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('Sign in to Studio in another tab, then retry.');
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||'Review this take and try again.');
+  return result;
+}
+async function save(fork){
+  if(saving||!control('name').reportValidity())return;
+  saving=true;
+  root.inert=true;
+  stop();issue(null);
+  try{
+    const payload={data:readFigure(data),previous:fork?null:previous,workflow,design};
+    const key=JSON.stringify(payload);
+    if(pending?.key!==key)pending={id:crypto.randomUUID(),key};
+    const result=await request(studio,{id:pending.id,...payload});
+    dirty=false;
+    location.assign(studio+'/'+result.id);
+  }catch(error){
+    saving=false;root.inert=false;
+    issue(error);$('error').scrollIntoView({block:'nearest'});
+  }
+}
+$('save').onclick=()=>save(false);
+if($('fork'))$('fork').onclick=()=>save(true);
+const more=$('more');
+if(more)more.onclick=async()=>{
+  more.disabled=true;issue(null);
+  try{
+    const {rows,before}=await request(studio+'/history/'+more.dataset.acMore);
+    for(const row of rows){
+      const item=document.createElement('li'),a=document.createElement('a');
+      a.textContent=row.name+' · v'+row.version;a.href=studio+'/'+row.id;
+      item.append(a);$('list').append(item);
+    }
+    if(before)more.dataset.acMore=before;
+    else more.hidden=true;
+  }catch(error){issue(error);}
+  finally{more.disabled=false;}
+};
+
+window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue=true;}});
+window.addEventListener('pageshow',event=>{if(event.persisted&&saving)location.reload();});
+window.addEventListener('pagehide',event=>{stop();if(!event.persisted)stage?.close();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+display();show();
+try{
+  const {viewer}=await import('./viewer.mjs');
+  stage=viewer(canvas);
+  stage.build(data);
+  show();
+  $('fallback').hidden=true;
+  new ResizeObserver(show).observe(canvas);
+  canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();stop();$('fallback').hidden=false;
+    $('fallback').textContent='Preview interrupted. Save the settings before reloading.';});
+  canvas.addEventListener('webglcontextrestored',()=>{show();$('fallback').hidden=true;});
+}catch{
+  stage?.close();stage=null;
+  $('fallback').textContent='The preview needs WebGL 2. You can still edit, save and export the animated GLB.';
+  for(const key of ['play','still'])$(key).disabled=true;
+}

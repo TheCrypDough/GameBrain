@@ -256,6 +256,8 @@ function detail(view,base,e){
       ${single&&capabilities.chat?'':capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
       ${makeLink(view,base)}
+      ${['animate','wardrobe','characters','model','portrait'].includes(key)||single&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0])?
+        `<a class="ws-run" href="${base}/actors?from=${id}">Performance Studio →</a>`:''}
       <a class="ws-run" data-sheet-link href="${base}/workspace/${id}/sheet">Production sheet →</a>
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='cel'||key==='systems'?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
       <a href="${url}">${plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>

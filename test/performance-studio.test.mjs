@@ -1,0 +1,198 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {once} from 'node:events';
+import {mkdtemp,mkdir,rm,readFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
+import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
+import {workflows} from '../src/workspace/workflows.mjs';
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {buildActor,sole} from '../src/figure/mesh.mjs';
+import {action} from '../src/figure/action.mjs';
+import {defaultFigure,readFigure,moves,timing,bodies} from '../src/figure/recipe.mjs';
+
+const project=(s,media)=>s.createProject({media,title:'Animation',creator:'Crew',description:'A moment in motion'});
+function savePlan(s,p,key){
+  const {lead,jobs,goal,test}=workflows.get(key);
+  return s.workflows.save(p,{plan:{key,lead,jobs,goal,test,brief:'Time a lift.'},request:randomUUID(),parent:null}).id;
+}
+async function host(t,options={}){
+  const s=openStudio(':memory:'),p=project(s,'game'),q=project(s,'film'),key=randomUUID();
+  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false,...options}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>{server.closeAllConnections();server.close();s.close();});
+  const origin='http://127.0.0.1:'+server.address().port;
+  let cookie='';
+  const send=(path,body,from=origin)=>fetch(origin+path,{redirect:'manual',
+    headers:{cookie,origin:from,accept:'application/json'},...(body?{method:'POST',body:new URLSearchParams(body)}:{})});
+  cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
+  return {s,p,q,cookie,origin,send,path:'/studio/projects/'+p+'/actors'};
+}
+
+const payload=(data,previous=null,workflow=null)=>({id:randomUUID(),data,design:null,previous,workflow});
+const point=node=>node.getWorldPosition(new T.Vector3());
+test('the actor keeps a planted foot on the floor while the frame travels forward',()=>{
+  for(const body of Object.keys(bodies)){
+    const rig=buildActor(T,{...defaultFigure,body});
+    for(const motion of Object.keys(moves)){
+      const data={...defaultFigure,body,motion,power:125,tempo:150,travel:true};
+      const {frames,stride}=timing(data),clip=action(T,rig,data);
+      const mixer=new T.AnimationMixer(rig.base);
+      mixer.clipAction(clip).play();
+      const foot=rig.sides.find(row=>row.s===1).foot;
+      const start=point(foot);
+      assert.ok(Math.abs(start.y-sole*rig.frame.scale.y)<1e-6);
+      for(let i=0;i<frames;i++){
+        mixer.setTime(i/24);
+        if(stride&&i/frames<.32)assert.ok(point(foot).distanceTo(start)<1e-5,motion+' frame '+i);
+        for(const limb of rig.sides)assert.ok(point(limb.foot).y>=sole*rig.frame.scale.y-1e-6);
+      }
+      if(stride)for(let sample=0;sample<=128;sample++){
+        mixer.setTime(clip.duration*sample/400);
+        assert.ok(point(foot).distanceTo(start)<.001,motion+' planted foot moved over a millimetre');
+      }
+      const root=clip.tracks.find(track=>track.name==='Frame.position');
+      assert.ok(Math.abs(root.values.at(-1)-stride)<1e-6);
+      for(const track of clip.tracks){
+        assert.ok(track.values.every(Number.isFinite));
+        assert.equal((track.times.length-1)%frames,0);
+        assert.ok(track.times.length>frames);
+        if(track===root)continue;
+        const size=track.getValueSize();
+        for(let k=0;k<size;k++)assert.ok(Math.abs(track.values[k]-track.values.at(k-size))<1e-5,track.name);
+      }
+      mixer.stopAllAction();mixer.uncacheRoot(rig.base);
+    }
+  }
+});
+
+test('a project upgraded from 184 keeps exact previous takes, role links and isolated settings through restore',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-actor-'));
+  t.after(()=>rm(root,{force:true,recursive:true,maxRetries:3}));
+  const from=join(root,'source'),to=join(root,'relocated'),archive=join(root,'backup'),db=join(from,'studio.sqlite');
+  await mkdir(join(from,'library'),{recursive:true});
+  const old=openStudio(db),p=project(old,'film'),q=project(old,'game');
+  const workflow=savePlan(old,p,'animate'),other=savePlan(old,q,'model');
+  old.close();
+  const prior=new DatabaseSync(db);
+  prior.exec('DROP TABLE figure_take; PRAGMA user_version=184;');
+  prior.close();
+  const s=openStudio(db);
+  const first=payload(defaultFigure,null,workflow);
+  const one=s.actors.save(p,first),two=s.actors.save(p,payload({...defaultFigure,motion:'jump'},one.id,workflow));
+  assert.equal(two.version,2);
+  assert.equal(s.actors.save(p,first).id,one.id);
+  assert.throws(()=>s.actors.save(p,{...first,data:two.data}),{status:409});
+  assert.throws(()=>s.actors.save(p,payload(defaultFigure,one.id,workflow)),{status:409});
+  assert.throws(()=>s.actors.save(q,payload(defaultFigure,two.id,other)),{status:404});
+  assert.throws(()=>s.actors.save(p,payload(defaultFigure,null,other)),{status:404});
+  assert.throws(()=>s.actors.save(p,payload(defaultFigure,two.id)),{status:400});
+  assert.throws(()=>s.actors.open(q,two.id),{status:404});
+  assert.deepEqual(s.actors.page(q).rows,[]);
+  for(const invalid of [{power:126},{suit:'none'},{tempo:49},{body:'constructor'},{travel:0},{fabric:'#abc'},
+    {name:' '},{actor:'other'},{look:{...defaultFigure.look,hat:'unknown'}}]){
+    assert.throws(()=>readFigure({...defaultFigure,...invalid}));
+  }
+  s.close();
+  assert.equal((await backupStudio(from,archive)).schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,to);
+  const copy=openStudio(join(to,'studio.sqlite'));
+  try{
+    assert.deepEqual(copy.actors.open(p,two.id),two);
+    assert.deepEqual(copy.actors.open(p,two.previous).data,first.data);
+    assert.equal(copy.actors.view(p,two.id,null,null).crew.id,workflow);
+  }finally{copy.close();}
+});
+
+test('private GLB export plays actual rig tracks, without card names, production notes or file dependencies',async t=>{
+  const {s,p,q,origin,path,send}=await host(t);
+  assert.equal((await fetch(origin+path,{redirect:'manual'})).status,303);
+  const data={...defaultFigure,name:'Unreleased performance',motion:'run',travel:true};
+  const entry=payload(data,null,savePlan(s,p,'animate'));
+  const body={data:JSON.stringify(entry)};
+  assert.equal((await send(path,body,'https://example.org')).status,403);
+  assert.equal((await send(path,body)).status,201);
+  const file=path+'/'+entry.id+'/model';
+  assert.equal((await send(file.replace(p,q))).status,404);
+  assert.equal((await send(file+'?design='+randomUUID())).status,400);
+  const response=await send(file);
+  assert.equal(response.headers.get('content-type'),'model/gltf-binary');
+  const bytes=await response.arrayBuffer();
+  const raw=Buffer.from(bytes);
+  const meta=raw.toString('utf8',20,20+raw.readUInt32LE(12));
+  assert.doesNotMatch(meta,/Unreleased performance|Time a lift|"uri"|\/studio\//u);
+  assert.ok(!meta.includes(entry.id)&&!meta.includes(entry.workflow));
+  const {scene,animations}=await new GLTFLoader().parseAsync(bytes,'');
+  assert.equal(animations.length,1);
+  assert.equal(animations[0].tracks.length,28);
+  const mixer=new T.AnimationMixer(scene);
+  mixer.clipAction(animations[0]).play();
+  const hand=scene.getObjectByName('Hand_R'),foot=scene.getObjectByName('Foot_L');
+  mixer.setTime(0);
+  const handStart=point(hand),footStart=point(foot);
+  mixer.setTime(.16);
+  assert.ok(handStart.distanceTo(point(hand))>.04);
+  assert.ok(footStart.distanceTo(point(foot))<1e-4);
+});
+
+test('a creator frames an actor, exports PNG, saves a take and revisits it at phone width',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+  const {s,p,cookie,origin,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,
+    chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:1220,height:900},hasTouch:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(9500);
+  const [name,value]=cookie.split('='),errors=[];
+  await page.context().addCookies([{name,value,url:origin}]);
+  page.on('pageerror',error=>errors.push(error.message));
+  const el=key=>page.locator('[data-ac-'+key+']');
+  const field=key=>page.locator('[data-actor="'+key+'"]');
+  const workflow=savePlan(s,p,'animate');
+  await page.goto(origin+path.replace('/actors','/workspace/')+workflow);
+  await page.locator('a[href$="/actors?from='+workflow+'"]').click();
+  await el('fallback').waitFor({state:'hidden'});
+  const frame=()=>el('canvas').evaluate(node=>node.toDataURL().length);
+  const initial=await frame();
+  assert.ok(initial>10000);
+  await el('move=greet').tap();
+  await el('time').fill('30');
+  await el('tab=wardrobe').tap();
+  await field('suit').selectOption('orbit');
+  await el('ink').tap();
+  assert.notEqual(await frame(),initial);
+  const [download]=await Promise.all([page.waitForEvent('download'),el('still').tap()]);
+  const png=await readFile(await download.path());
+  assert.equal(png.toString('ascii',1,4),'PNG');
+  assert.equal(png.readUInt32BE(20),1600);
+  await field('name').fill('Turning around');
+  await el('save').tap();
+  await el('model').waitFor();
+  const first=s.actors.page(p).rows[0];
+  assert.equal(first.workflow,workflow);
+  await page.setViewportSize({width:375,height:812});
+  await el('fallback').waitFor({state:'hidden'});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  assert.ok((await el('tab=motion').boundingBox()).y<780);
+  await el('tab=body').tap();
+  await field('body').selectOption('line');
+  await el('save').tap();
+  await el('fork').waitFor();
+  await page.waitForURL(url=>!url.pathname.endsWith(first.id));
+  const second=s.actors.open(p,s.actors.page(p).rows[0].id);
+  assert.equal(second.previous,first.id);
+  assert.equal(second.data.motion,'greet');
+  assert.equal(second.data.suit,'orbit');
+  assert.equal(second.data.body,'line');
+  await el('tab=history').tap();
+  await el('list').locator('a').last().tap();
+  await page.waitForURL(origin+path+'/'+first.id);
+  assert.ok(await el('save').isHidden());
+  assert.deepEqual(errors,[]);
+});

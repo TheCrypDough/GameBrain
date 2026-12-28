@@ -17,7 +17,13 @@ function portrait() {
   const rig = makeCharacter(T, workerData.look);
   return { scene: rig.base, clip: performance(T, rig, workerData.pose, workerData.voice) };
 }
-const { scene, clip } = workerData.shots
+async function figure(){
+  const {buildActor}=await import('../figure/mesh.mjs');
+  const {action}=await import('../figure/action.mjs');
+  const rig=buildActor(T,workerData.figure);
+  return {scene:rig.base,clip:action(T,rig,workerData.figure)};
+}
+const { scene, clip } = workerData.figure ? await figure() : workerData.shots
   ? (await import('./blocking-take.mjs')).blockingTake(workerData.shots)
   : portrait();
 const exported = await new GLTFExporter().parseAsync(scene, {
