@@ -39,6 +39,13 @@
 .ip-strip button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
 .ip-strip canvas{width:auto;height:69px;min-width:80px;background:#080b0a;margin:0 auto 4px;border-radius:3px;touch-action:auto}
 .ip-studio[data-ip-mode=move] .ip-reel,.ip-studio[data-ip-mode=ending] .ip-reel{display:none}
+.ip-package{margin:0;padding:12px 14px;border:1px solid var(--edge);background:#131918;border-radius:8px}
+.ip-package form,.ip-saved{display:grid;gap:12px;padding:14px 0}
+.ip-package summary{color:var(--sea);cursor:pointer;font-size:1.05rem}
+.ip .ip-saved{border-bottom:1px solid var(--edge)}
+.ip .ip-consent{display:flex;gap:9px;align-items:flex-start}
+.ip .ip-consent input{width:20px;height:20px;min-height:20px;flex-shrink:0;accent-color:var(--gold)}
+.ip-package [role=status]{color:var(--gold)}
 .ip-teach{margin:16px 0;border:none;background:none;color:var(--dim);padding:0}
 .ip-teach summary{font-size:.97rem;cursor:pointer;color:var(--sea);padding:5px 0}
 .ip-fields{display:grid;gap:19px}

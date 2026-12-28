@@ -2379,7 +2379,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const filmStage=path.match(filmStageRoute);
         if(filmStage){
           back='/studio/projects/'+filmStage[1]+(filmStage[2]?'/actors/'+filmStage[2]:'/content');
-          return await serveFilmStage(filmStage,{request,response,store,query:url.searchParams,formData,page,filmPrinter,libraryFiles,
+          return await serveFilmStage(filmStage,{request,response,store,query:url.searchParams,formData,page,filmPrinter,libraryFiles,webBuilds,
             render:filmStagePage,insidePage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

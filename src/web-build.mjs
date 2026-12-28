@@ -60,7 +60,7 @@ async function* cameraCopy(chunks, sequence) {
 export async function downloadWebBuild(response, build, webBuilds, format = null, sequence = null) {
   if (format === 'html') {
     const [asset] = build.files;
-    const episode = !sequence && ['radio-film', 'character-scene', 'harbor', 'street', 'story-paths'].includes(build.provenance?.source);
+    const episode = !sequence && ['radio-film', 'character-scene', 'harbor', 'street', 'story-paths', 'interactive-scene'].includes(build.provenance?.source);
     if (build.provenance?.offlineHtml !== true || (!episode && build.provenance.source !== 'environment') ||
         build.provenance.engine !== 'three' || build.files.length !== 1 || asset.path !== topPage) {
       throw new StudioError('This revision has no single-file world.', 404);

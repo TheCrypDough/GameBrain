@@ -3,6 +3,7 @@
 import {parentPort,workerData} from 'node:worker_threads';
 import {readFile} from 'node:fs/promises';
 import {posix} from 'node:path';
+import {stageLibraries} from './stage-libraries.mjs';
 import {rollup} from '@rollup/wasm-node';
 
 const three=new URL(import.meta.resolve('three'));
@@ -23,22 +24,30 @@ const modules=new Map([
     ['levels/'+name+'.mjs',new URL('../levels/'+name+'.mjs',import.meta.url)]),
   ...['offline','play','paint','player','rival','rules'].map(name=>
     ['encounter/'+name+'.mjs',new URL('../encounter/'+name+'.mjs',import.meta.url)]),
+  ...['inside-offline','inside-player','inside-rules','inside-frame','stage-frame','stage','stage-set','stage-material','stage-style','stage-voice','stage-photo','stage-model','shot']
+    .map(name=>['figure/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
+  ['look/profiles.mjs',new URL('../look/profiles.mjs',import.meta.url)],
   ...['game-client','game-scene','game-motion','game-garden','viewer','recipe','mesh','drape','action']
     .map(name=>['figure/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
   ...['look','model'].map(name=>['cast/'+name+'.mjs',new URL('../cast/'+name+'.mjs',import.meta.url)]),
   ...['three.module.js','three.core.js'].map(file=>['cast/'+file,new URL(file,three)])
 ]);
 const job=await rollup({
-  input:({quest:'quest/offline.mjs',voxel:'voxel/offline.mjs',life:'life/offline.mjs',shooter:'range/offline.mjs',stealth:'patrol/offline.mjs',levels:'levels/offline.mjs',
+  input:({inside:'figure/inside-offline.mjs',quest:'quest/offline.mjs',voxel:'voxel/offline.mjs',life:'life/offline.mjs',shooter:'range/offline.mjs',stealth:'patrol/offline.mjs',levels:'levels/offline.mjs',
     encounter:'encounter/offline.mjs',movement:'figure/game-client.mjs'})[workerData.game],
   plugins:[{
     name:'movement-player',
     resolveId(id,parent){
+      if(workerData.game==='inside'&&stageLibraries.has(id))return id;
+      if(workerData.game==='inside'&&id==='/cast/three.module.js')return id.slice(1);
       const file=parent?posix.join(posix.dirname(parent),id):id;
       if(!modules.has(file))throw new Error('Unknown player dependency.');
       return file;
     },
-    async load(id){return (await readFile(modules.get(id),'utf8')).replace(/\r\n?/gu,'\n');}
+    async load(id){
+      const text=stageLibraries.has(id)?stageLibraries.get(id).toString('utf8'):await readFile(modules.get(id),'utf8');
+      return text.replace(/\r\n?/gu,'\n');
+    }
   }]
 });
 try{

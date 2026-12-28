@@ -10,7 +10,7 @@ const el=k=>root.querySelector('[data-ip-'+k+']');
 const edit=k=>root.querySelector('[data-edit="'+k+'"]');
 const field=(side,k)=>root.querySelector('[data-ip-side="'+side+'"] [data-field="'+k+'"]');
 const clock=stageTime(plan);
-let player,valid=true,generation=0,dirty=false;
+let player,valid=true,generation=0,dirty=false,packing=false;
 window.addEventListener('beforeunload',event=>{
   if(!dirty)return;
   event.preventDefault();
@@ -126,12 +126,57 @@ function shotStrip(draw,sound){
     button.setAttribute('aria-pressed',String(spec.settings.at>=start&&spec.settings.at<end));
     button.setAttribute('aria-label','Hand over after shot '+(index+1));
     button.onclick=()=>{
+      if(packing)return;
       edit('at').value=end-1;
       edit('at').dispatchEvent(new Event('input',{bubbles:true}));
     };
     strip.append(button);
   }
 }
+function packaging(){
+  const form=el('build');
+  if(!form)return;
+  const label=form.elements.namedItem('label'),include=form.elements.namedItem('include');
+  const desk=root.querySelector('.ip-fields');
+  const panel=el('package');
+  let previous,token;
+  el('prepare').onclick=()=>{
+    if(packing)return;
+    panel.open=true;panel.scrollIntoView({block:'nearest'});
+    (el('download')??label).focus();
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(packing)return;
+    const message=el('progress');
+    let settings;
+    try{settings=read();}catch(e){message.textContent=e.message;return;}
+    const body={label:label.value,settings,include:!!include?.checked};
+    const stamp=JSON.stringify(body);
+    if(previous!==stamp){token=crypto.randomUUID();previous=stamp;}
+    packing=true;
+    generation++;
+    player?.pause();
+    el('open').disabled=true;
+    desk.inert=true;
+    message.textContent='Packaging this scene for offline play…';
+    try{
+      const response=await fetch(location.pathname,{method:'POST',redirect:'error',headers:{accept:'application/json'},
+        body:new URLSearchParams({data:JSON.stringify({...body,request:token})})});
+      if(!response.headers.get('Content-Type')?.includes('application/json'))throw Error('Reopen the scene and sign in again.');
+      const answer=await response.json();
+      if(!response.ok||!answer.id)throw Error(answer.error??'Review this revision and try again.');
+      dirty=false;
+      location.assign(location.pathname+'?revision='+encodeURIComponent(answer.id));
+    }catch(error){
+      packing=false;desk.inert=false;el('open').disabled=false;
+      message.textContent=error.message;
+      form.querySelector('button').focus();
+    }
+  };
+}
+packaging();
+
 async function start(){
   display(spec.settings);
   const media={};
