@@ -147,9 +147,21 @@ function fixedPanel(){
       </section>`;
 }
 
+function ideaExcerpt(view,base,e){
+  const longIdea=view.idea&&view.idea.length>briefLimit;
+  return view.idea?`<div class="ws-idea">
+    <a href="${base}/idea">← Idea and team</a>
+    ${longIdea?`<label>Private idea · highlight up to ${briefLimit} characters to use in the request
+      <textarea readonly rows="5" data-ws-source dir="auto">${e(view.idea)}</textarea></label>
+      <button data-ws-excerpt>Use highlighted text</button><span role="status" data-ws-help></span>`:
+      '<p>Your saved idea is in the request below. Edit it before sharing. The original stays unchanged.</p>'}
+  </div>`:'';
+}
+
 function soloBrief(view,base,e){
   const {solo,previous,capabilities,copy}=view;
-  const source=individualPlan(solo,view.coaching?.brief??view.lineup?.brief??(copy?previous.plan.brief:''));
+  const idea=view.idea&&view.idea.length<=briefLimit?view.idea:'';
+  const source=individualPlan(solo,view.coaching?.brief??view.lineup?.brief??(copy?previous.plan.brief:idea));
   const {title,jobs,test,brief,goal}=source;
   const lesson=individualPlan(solo,brief,true);
   const teaching=!view.lineup&&!!(view.coaching||copy&&previous.plan.teach);
@@ -158,7 +170,7 @@ function soloBrief(view,base,e){
   const choices=(rows,check)=>`<ol>${rows.map(([,label,,guide],i)=>`<li><span class="ws-counter">${pad(i+1)}</span>
     <div><strong>${e(label)}</strong><p>${e(guide)}</p></div></li>`).join('')}</ol>
     <h3>Check the result</h3><p>${e(check)}</p>`;
-  return `<section class="ws-open ws-solo">
+  return `${ideaExcerpt(view,base,e)}<section class="ws-open ws-solo">
     <div class="ws-brief">
       <a href="${base}/${previous?'workspace/'+previous.id:'team/'+e(solo)}">← ${previous?copy?'Original assignment':'Previous workflow':'Profile'}</a>
       <p class="ws-kicker">Individual assignment</p>
@@ -199,13 +211,7 @@ function composer(view,base,e){
   const presets=[['design','Design a game'],['board','Direct a film'],['fiction','Write a book'],['narrative','Make a playable movie']];
   const longIdea=view.idea&&view.idea.length>briefLimit;
   const initial=view.coaching?.brief??view.lineup?.brief??(previous&&(!view.key||previous.plan.meeting?.target===view.key)?previous.plan.brief:longIdea?'':view.idea??'');
-  const excerpt=view.idea?`<div class="ws-idea">
-    <a href="${base}/idea">← Idea and team</a>
-    ${longIdea?`<label>Private idea · highlight up to ${briefLimit} characters to use in the request
-      <textarea readonly rows="5" data-ws-source dir="auto">${e(view.idea)}</textarea></label>
-      <button data-ws-excerpt>Use highlighted text</button><span role="status" data-ws-help></span>`:
-      '<p>Your saved idea is in the request below. Edit it before sharing. The original stays unchanged.</p>'}
-  </div>`:'';
+  const excerpt=ideaExcerpt(view,base,e);
   const parent=previous?`<div class="ws-source" data-ws-parent="${previous.id}">
     <a href="${base}/workspace/${previous.id}">From ${pad(previous.version)} · ${e(previous.plan.title)}</a>
     ${previous.latest?`<details><summary>Previous creator note · stays private</summary><p dir="auto" class="ws-pre">${e(previous.latest.result)}</p></details>`:''}

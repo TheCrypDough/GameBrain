@@ -121,6 +121,7 @@ import {serveSystems} from './systems/route.mjs';
 import {serveStageCrew} from './figure/stage-crew-route.mjs';
 import {stageLibraries} from './figure/stage-libraries.mjs';
 import {serveBranchFilm} from './figure/branch-route.mjs';
+import {pitchDestination,entranceScript} from './workspace/entrance.mjs';
 import {branchPage} from './studio-pages.mjs';
 import {insidePage} from './studio-pages.mjs';
 import {serveFilmStage} from './figure/stage-route.mjs';
@@ -322,6 +323,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./moves/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./references/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./responsibilities/crew.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./workspace/entrance.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./crew-review/review.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./review-rounds/rounds.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./street/player.css', import.meta.url), 'utf8') + '\n' +
@@ -500,6 +502,7 @@ const promoScript = await readFile(new URL('./promo-preview.js', import.meta.url
 const voiceInput = await readFile(new URL('./voice-input.js', import.meta.url), 'utf8');
 const storyFieldModule = [createStoryAudio.toString(), connectStoryFields.toString(),
   'export const stopSample = connectStoryFields(createStoryAudio);'].join('\n');
+stageScripts.set('/workspace/entrance.js',entranceScript());
 for(const [path,bytes] of stageLibraries)stageScripts.set(path,bytes);
 const studioModules = new Map([
   ['/release-rehearsal.js', await readFile(new URL('./release-rehearsal.js', import.meta.url), 'utf8')],
@@ -731,6 +734,7 @@ const guideStyle = await readFile(new URL('./studio-guide.css', import.meta.url)
 const guideHash = 'sha256-' + digest(guide).toString('base64');
 const crewFilterHash = 'sha256-'+digest(stageScripts.get('/crew-review/filter.js')).toString('base64');
 const storyFieldHash = 'sha256-' + digest(storyFieldModule).toString('base64');
+const directoryHash='sha256-'+digest(stageScripts.get('/workspace/entrance.js')).toString('base64');
 const specialistHash = 'sha256-'+digest(stageScripts.get('/idea-specialist.js')).toString('base64');
 const guideEnd = '<!--studio-guide--></body></html>';
 
@@ -2864,9 +2868,10 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         if (path === '/studio/idea/explore') {
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
-          const fields = await formData(request,64*1024,['requestId','brief'],['guest']);
+          const {startWith,...fields}=await formData(request,64*1024,['requestId','brief'],['guest','startWith']);
+          const destination=pitchDestination(startWith);
           if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again to save your idea.', 401);
-          return redirect(response, `/studio/projects/${store.exploreIdea(fields)}/idea`);
+          return redirect(response, `/studio/projects/${store.exploreIdea(fields)}${destination}`);
         }
         const teamDiscussion = path.match(teamDiscussionRoute);
         if (teamDiscussion) {
@@ -3745,8 +3750,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             view:url.searchParams.get('view')??'overview',page:url.searchParams.get('page')??1 });
           const voice=enableDictation(response);
           if (!voice) response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-            `; script-src '${guideHash}' '${specialistHash}'`);
-          return page(response,studioHome(overview,departments,missionDispatch,voice,firstVisit,specialistHash));
+            `; script-src '${guideHash}' '${specialistHash}' '${directoryHash}'`);
+          return page(response,studioHome(overview,departments,missionDispatch,voice,firstVisit,specialistHash,directoryHash));
         }
         const editCreator = path.match(creatorStudioRoute);
         if (editCreator) {

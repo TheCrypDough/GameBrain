@@ -126,6 +126,7 @@ import { leadMission,leadView } from './responsibilities/lead-page.mjs';
 import { responsibilityView } from './responsibilities/page.mjs';
 import { floorView } from './floor/page.mjs';
 import { studioTeam } from './team-directory.mjs';
+import {pitchPicker,entranceDirectory} from './workspace/entrance.mjs';
 import { guestPicker } from './idea-specialist-page.mjs';
 import { providerContent, savedModelTasks, draftDestinations, replyService, clientName, consent, privacy, questionModels, specialistModelName, localDefaultName } from './subscriptions/page.mjs';
 import { originNote } from './story-edit-page.mjs';
@@ -1043,7 +1044,7 @@ export function floorPage(view, room, capabilities) {
   return layout('Studio floor', floorView(view, room, capabilities, e), 'studio');
 }
 
-export function studioHome(overview, groups, missionDispatch = true, voice = false, tour = false, pickerHash) {
+export function studioHome(overview, groups, missionDispatch = true, voice = false, tour = false, pickerHash, directoryHash) {
   const { query, format, view, projects, attention, active } = overview;
   const start = view === 'overview' && !query && !format && overview.page === 1;
   const attentionPanel = studioWorkPanel(attention, overview, 'attention', 'Needs attention', 'No items need attention on this page.');
@@ -1066,10 +1067,12 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
             <label for="idea-brief">What do you want someone to experience?</label>
             <textarea id="idea-brief" rows="3" name="brief" required maxlength="1600" aria-describedby="idea-note"
               placeholder="A book, film and game about a train that arrives empty, with my voice calling from inside."></textarea>
+            ${directoryHash?pitchPicker():''}
             <div class="pitch-companion" data-guest-note hidden>
               <a href="#organization"></a><button type="button" class="quiet">Remove</button>
             </div>
-            <div class="row"><button class="action">Explore this idea</button>${voice ? voiceDraft('idea-brief') : ''}
+            <div class="row"><button class="action">Explore this idea</button>
+              ${directoryHash?'<button type="button" class="quiet" aria-label="Choose crew" data-pick-launch hidden><span>Choose </span>crew</button>':''}${voice ? voiceDraft('idea-brief') : ''}
               <small class="muted" id="idea-note">Save a private pitch. You decide when to invite your team.</small></div>
           </form>`:'<p>Track revisions, review builds and cuts, and publish accepted work.</p>'}
           <div class="row studio-starts"><a href="/studio/idea" aria-label="Start a game">
@@ -1124,6 +1127,7 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
         ${input('creator', 'Creator name', 100)}${area('description', 'Public description', 1600)}
         <button class="action">Create project</button></form>
       </section></div>
+    ${start&&directoryHash?entranceDirectory(directoryHash):''}
     ${organization(groups,start)}
     ${start&&pickerHash?`<script defer src="/idea-specialist.js" integrity="${pickerHash}"></script>`:''}` : `<p><a href="${e(studioHomeUrl(overview))}">Back to projects</a></p>${view === 'attention' ? attentionPanel : activePanel}`}`, 'studio');
 }

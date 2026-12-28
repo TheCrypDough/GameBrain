@@ -17,6 +17,8 @@ import {reviewPart} from '../src/review-questions.mjs';
 import {findSpecialist,specialistTeams,studioLeadership,specialistConsultant} from '../src/specialist-roster.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
 import {suggest,workflowCatalog} from '../src/workspace/suggest.mjs';
+import {rankDirectory,pitchDestination} from '../src/workspace/entrance.mjs';
+import {positivePitch} from '../src/workspace/screen.mjs';
 
 const create=(s,media)=>s.createProject({title:'Private title',description:'Private project description',creator:'Studio',media});
 function payload(key,brief=''){
@@ -1022,6 +1024,91 @@ test('a phone creator changes a crew, drafts ordered and separate missions and l
   assert.equal(s.workflows.details(p,first.id).children.length,1);
   assert.equal(s.workflows.history(p).items.length,2);
   await width();
+  assert.deepEqual(errors,[]);
+});
+
+test('the entrance directory ranks a pitch without confusing a genre with an engine or a frame rate',async t=>{
+  const catalog=workflowCatalog();
+  const first=(text,solo=false)=>rankDirectory(catalog,text,solo,'',true,positivePitch)[0];
+  for(const [words,job,person] of [
+    ['A huge online RPG with a living city','online','mmorpg-specialist'],
+    ['RPG Maker','rpg-maker-specialist','rpg-maker-specialist'],
+    ['NPCs','characters','npc-behavior-engineer'],
+    ['cutscenes','intercut','cutaway-and-sequence-planner'],
+    ['feature animation','animate','animator'],
+    ['tactical espionage','stealth','stealth-action-specialist']
+  ]){
+    assert.equal(first(words).key,job,words);
+    assert.equal(first(words,true).id,person,words);
+  }
+  assert.equal(first('A cartoon at 24 fps without a shooter').key,'cel');
+  assert.equal(pitchDestination(undefined),'/idea');
+  for(const {id} of catalog.people)assert.equal(pitchDestination('@'+id),'/workspace?idea=1&solo='+id);
+  for(const {key} of catalog.workflows)assert.equal(pitchDestination(key),'/workspace?idea=1&job='+key);
+  const {s,origin,cookie}=await host(t);
+  const before=s.studioOverview();
+  for(const startWith of ['', '@__proto__','../outside','quest&job=launch','@not-here']){
+    const res=await fetch(origin+'/studio/idea/explore',{method:'POST',redirect:'manual',headers:{origin,cookie},
+      body:new URLSearchParams({requestId:randomUUID(),brief:'Do not save a stale choice.',startWith})});
+    assert.equal(res.status,400);
+  }
+  assert.deepEqual(s.studioOverview(),before);
+});
+
+test('a pitch can choose a person or a workflow before the first project and keep the whole idea private',
+  {skip:!browser,timeout:30000},async t=>{
+  const {s,cookie,origin}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:320,height:750}});
+  const [name,value]=cookie.split('=');
+  await ui.context().addCookies([{name,value,url:origin}]);
+  ui.setDefaultTimeout(6000);
+  const errors=[],requests=[];
+  ui.on('pageerror',e=>errors.push(e.message));
+  const pick=k=>ui.locator('[data-pick-'+k+']');
+  const pitch=ui.locator('#idea-brief'),submit=ui.locator('#studio-pitch .action');
+  await ui.goto(origin+'/studio');
+  ui.on('request',r=>requests.push(r.url()));
+  await pitch.fill('Use these words '+'and keep the rest private. '.repeat(28));
+  await pick('launch').click();await pick('solo').click();
+  await pick('find').fill('npc');
+  await pick('find').press('ArrowDown');
+  await ui.keyboard.press('End');
+  assert.equal(await pick('list').evaluate(l=>l.lastElementChild===document.activeElement),true);
+  assert.equal(await pick('list').locator('button[tabindex="0"]').count(),1);
+  await ui.keyboard.press('Enter');
+  await ui.locator('.pk-back').click();
+  await ui.locator('[data-key="@npc-behavior-engineer"]').click();
+  await pick('add').click();
+  assert.equal(await pick('value').inputValue(),'@npc-behavior-engineer');
+  await pick('edit').click();
+  await ui.keyboard.press('Escape');
+  assert.equal(await ui.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+  assert.deepEqual(requests,[]);
+  await submit.click();
+  await ui.waitForURL('**/workspace?idea=1&solo=npc-behavior-engineer');
+  const brief=ui.locator('#ws-brief');
+  assert.equal(await brief.inputValue(),'');
+  await ui.locator('[data-ws-source]').evaluate(src=>src.setSelectionRange(0,15));
+  await ui.locator('[data-ws-excerpt]').click();
+  assert.equal(await brief.inputValue(),'Use these words');
+  await ui.locator('[data-ws-purpose]').selectOption('teach');
+  await ui.locator('form[data-ws-solo] button[value=save]').click();
+  await ui.waitForURL(/workspace\/[a-f0-9-]{36}/u);
+  assert.equal(s.missions.list(new URL(ui.url()).pathname.split('/')[3],5).length,0);
+  await ui.goto(origin+'/studio');
+  await pitch.fill('A voxel island.');
+  await pick('launch').click();
+  await ui.locator('[data-key="voxel"]').click();
+  await pick('add').click();
+  await pick('remove').click();
+  assert.equal(await pick('value').isDisabled(),true);
+  await pick('launch').click();
+  await ui.locator('[data-key="voxel"]').click();
+  await pick('add').click();
+  await submit.click();await ui.waitForURL('**/workspace?idea=1&job=voxel');
+  assert.equal(await ui.locator('#ws-intent').inputValue(),'A voxel island.');
   assert.deepEqual(errors,[]);
 });
 

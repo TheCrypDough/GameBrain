@@ -77,6 +77,25 @@ function lockParts(lock){
   if(parts)parts.inert=lock;
 }
 
+function setupExcerpt(field,changed){
+  if($('excerpt'))$('excerpt').onclick=()=>{
+    const src=$('source');
+    const excerpt=src.value.slice(src.selectionStart,src.selectionEnd).trim();
+    if(!excerpt||excerpt.length>field.maxLength){
+      text($('help'),'Highlight 1 to '+field.maxLength+' characters first.');
+      return;
+    }
+    const next=[field.value.trimEnd(),excerpt].filter(Boolean).join('\n');
+    if(next.length>field.maxLength){
+      text($('help'),'That would exceed the request limit. Shorten it or choose a smaller passage.');
+      return;
+    }
+    text($('help'),'Copied your selection to the request below.');
+    field.value=next;
+    field.focus();changed();
+  };
+}
+
 function assignOne(form){
   const text=form.querySelector('textarea');
   const max=Number(form.dataset.wsMax);
@@ -103,6 +122,7 @@ function assignOne(form){
     form.querySelector('[role=alert]').textContent=problem||(msg.length>max?'Remove a field or shorten the request by '+(msg.length-max)+' characters.':'');
     return !problem&&msg.length<=max;
   }
+  setupExcerpt(text,refresh);
   watchParts(refresh);
   form.oninput=refresh;
   if(purpose)purpose.onchange=refresh;
@@ -581,22 +601,7 @@ async function compose(){
       $('failure').scrollIntoView({block:'nearest'});
     }
   }
-  if($('excerpt'))$('excerpt').onclick=()=>{
-    const src=$('source');
-    const excerpt=src.value.slice(src.selectionStart,src.selectionEnd).trim();
-    if(!excerpt||excerpt.length>field.maxLength){
-      text($('help'),'Highlight 1 to '+field.maxLength+' characters first.');
-      return;
-    }
-    const next=[field.value.trimEnd(),excerpt].filter(Boolean).join('\n');
-    if(next.length>field.maxLength){
-      text($('help'),'That would exceed the request limit. Shorten it or choose a smaller passage.');
-      return;
-    }
-    text($('help'),'Copied your selection to the request below.');
-    field.value=next;
-    field.focus();changed();
-  };
+  setupExcerpt(field,changed);
   if(root.dataset.wsCopy){
     const copy=JSON.parse(root.dataset.wsCopy);
     await choose(copy.key,copy,false);
