@@ -13,10 +13,12 @@ const range=(id,label,from,to,value,suffix='')=>`<label class="ac-range"><span>$
   value="${value}" data-actor="${id}" data-unit="${suffix}"></label>`;
 
 export function actorContent({project,view},e){
-  const {initial:d,saved,crew,portrait,history}=view;
+  const {initial:d,saved,crew,portrait,history,base:source,reference}=view;
   const base='/studio/projects/'+project.id,studio=base+'/actors';
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(p=>p.settings))??[];
-  const setup=JSON.stringify({data:d,credits:saved?.credits??[],offers,design:portrait?.id??null,workflow:crew?.id??null,previous:saved?.id??null});
+  const setup=JSON.stringify({data:d,credits:(saved??source)?.credits??[],offers,design:portrait?.id??null,
+    workflow:crew?.id??null,previous:saved?.id??null,canFit:!saved&&!!crew?.canFit,
+    source:source?.id??null,reference:reference?.data??null});
   const select=(key,label,options)=>control(key,label,options,d[key],e);
   const historic=saved&&saved.latest!==saved.id;
   const nav=[['motion','Motion'],['body','Actor'],['wardrobe','Wardrobe'],['view','Camera'],['history','Takes']];
@@ -32,12 +34,14 @@ export function actorContent({project,view},e){
       <div class="ac-save">
         <label class="ac-name"><span class="sr-only">Take name</span><input data-actor="name" maxlength="80" required value="${e(d.name)}" dir="auto"></label>
         ${saved?'':`<a href="${base}/film-stage">Start a scene →</a>`}
-        <button class="ac-main" data-ac-save${historic?' hidden':''}>${saved?'Save v'+(saved.version+1):'Save take'}</button>
-        ${saved?`<a href="${studio}/${saved.id}/film" data-ac-film>Film this take →</a>
-        <a href="${studio}/${saved.id}/stage" data-ac-stage-link>Film stage →</a>
-        <a href="${studio}/${saved.id}/game" data-ac-game>Play this actor →</a>
-        <a href="${studio}/${saved.id}/sprites" data-ac-sprites>Make sprites →</a>
-        <button data-ac-fork>Save as new</button>`:''}
+        <button class="ac-main" data-ac-save${historic?' hidden':''}>${saved?'Save v'+(saved.version+1):source?'Save new take':'Save take'}</button>
+        ${saved?`<button data-ac-fork>Save as new</button>
+        <div class="ac-shortcuts">
+          <a href="${studio}/${saved.id}/film" data-ac-film title="Film this take">Film shot →</a>
+          <a href="${studio}/${saved.id}/stage" data-ac-stage-link>Film stage →</a>
+          <a href="${studio}/${saved.id}/game" data-ac-game title="Play this actor">Play →</a>
+          <a href="${studio}/${saved.id}/sprites" data-ac-sprites title="Make sprites">Sprites →</a>
+        </div>`:''}
       </div>
     </header>
     <div class="ac-status">
@@ -45,12 +49,18 @@ export function actorContent({project,view},e){
       ${historic?`<a href="${studio}/${saved.latest}">Open latest</a>`:''}
       ${saved?.copyOf?`<a href="${studio}/${saved.copyOf}">Copied from</a>`:''}
       ${saved?.previous?`<a href="${studio}/${saved.previous}">Previous version</a>`:''}
+      ${source?`<a href="${studio}/${source.id}">Based on ${e(source.name)} · v${source.version}</a>`:''}
       <span data-ac-error role="alert"></span>
     </div>
     <div class="ac-desk">
       <section class="ac-preview" aria-label="3D preview">
         <div class="ac-window" data-ac-stage="${d.light}">
           <canvas data-ac-canvas aria-label="Full body character. Drag to orbit, or use the camera controls." tabindex="0"></canvas>
+          <div class="ac-reference" data-ac-left hidden>
+            <canvas data-ac-reference aria-label="Reference actor at the same point in the gesture"></canvas>
+            <span>${reference?'v'+reference.version:'Opening'}</span>
+          </div>
+          <span class="ac-result" data-ac-right hidden>Current</span>
           <span class="ac-mark" data-ac-mark></span>
           <div class="ac-views">
             <button data-ac-home title="Front view">Front</button><button data-ac-side>Side</button>
@@ -68,13 +78,22 @@ export function actorContent({project,view},e){
         <div class="ac-under">
           <span data-ac-duration></span>
           <button data-ac-ink aria-pressed="false">Silhouette</button>
+          <button data-ac-compare-take aria-pressed="false">Compare</button>
           <button data-ac-still>PNG frame ↓</button>
           ${saved?`<a href="${studio}/${saved.id}/model" data-ac-model="${saved.version}" download>GLB · v${saved.version} ↓</a>`:''}
+        </div>
+        <div class="ac-pair" data-ac-pair hidden>
+          <label><input type="checkbox" data-ac-sync checked> Same motion &amp; light</label>
+          <span>${reference?`<a href="${studio}/${reference.id}">${e(reference.name)} · v${reference.version}</a>`:'Opening look'} on the left. Orbit the right view to turn both.</span>
         </div>
         <p class="ac-hint" data-ac-export>${saved?'The GLB uses the saved actor and motion. Camera, guides and lighting are preview tools.':'Save a take to download an animated GLB for Blender and game engines.'}</p>
       </section>
       <section class="ac-inspector" aria-label="Direct the performance">
-        ${crewPanel(crew,saved,base,e)}
+        ${!saved&&crew?.canFit&&history.rows.length?`<div class="ac-ref">
+          <button data-ac-choose>Use a saved actor</button>
+          <span>${source?'Keeps the original take.':'Try this team on an earlier take.'}</span>
+        </div>`:''}
+        ${crewPanel(crew,saved??source,base,e)}
         <nav aria-label="Performance tools">${nav.map(([id,name],i)=>`<button data-ac-tab="${id}"
           aria-pressed="${!i}" aria-controls="ac-${id}">${name}</button>`).join('')}</nav>
         <div id="ac-motion" data-ac-panel>
@@ -120,7 +139,8 @@ export function actorContent({project,view},e){
           <h2>Saved takes</h2>
           <a href="${studio}">Start a new actor</a>
           <ol data-ac-list>${history.rows.map(row=>`<li><a href="${studio}/${row.id}"${row.id===saved?.id?' aria-current="page"':''}>
-            <span dir="auto">${e(row.name)}</span><small>v${row.version}</small></a></li>`).join('')}</ol>
+            <span dir="auto">${e(row.name)}</span><small>v${row.version}</small></a>
+            ${!saved&&crew?.canFit?`<a class="ac-ref-use" data-ac-use="${row.id}" href="${studio}?from=${crew.id}&amp;fit=${row.id}">Try this actor with the team →</a>`:''}</li>`).join('')}</ol>
           ${history.rows.length?'':'<p class="ac-hint">Save your first take to compare versions here.</p>'}
           ${history.before?`<button data-ac-more="${history.before}">Earlier takes</button>`:''}
         </div>

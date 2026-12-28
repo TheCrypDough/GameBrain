@@ -1820,6 +1820,57 @@ test('five separate specialties can propose one actor without silently editing a
   assert.throws(()=>s.actors.save(p,{...fork,id:randomUUID(),previous:take.id}));
 });
 
+test('bring a saved performer to another crew, carry only matching credits and keep both versions',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:48000},async t=>{
+  const {s,p,saved}=await directProduction(t,'wardrobe');
+  const {initial}=s.actors.view(p,null,null,null);
+  const first=s.actors.save(p,{id:randomUUID(),previous:null,design:null,workflow:null,data:{...initial,
+    name:'Earlier performance',look:{...initial.look,cut:'braid',skin:'walnut'},motion:'run',suit:'knit'}});
+  const other=s.createProject({title:'Other',description:'Different',media:'film',creator:'Private'});
+  const foreign=s.actors.save(other,{id:randomUUID(),previous:null,design:null,workflow:null,data:initial});
+  assert.throws(()=>s.actors.view(p,null,null,saved.id,foreign.id),{status:404});
+  assert.throws(()=>s.actors.view(p,null,null,null,first.id));
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('a[href$="/actors?from='+saved.id+'"]').tap();
+  const ac=key=>page.locator('[data-ac-'+key+']');
+  await ac('choose').tap();
+  await ac('use="'+first.id+'"').tap();
+  await page.waitForURL('**/actors?from=*&fit=*');
+  await ac('fallback').waitFor({state:'hidden'});
+  await ac('team').locator('summary').first().tap();
+  await ac('group').first().tap();
+  await ac('return').tap();
+  await ac('compare-take').tap();
+  assert.ok(await ac('reference').isVisible());
+  await ac('sync').uncheck();
+  await ac('time').fill('12');
+  assert.equal(await ac('compare-take').getAttribute('aria-pressed'),'true');
+  assert.ok(await ac('reference').evaluate(node=>node.toDataURL().length>10000));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await ac('save').tap();await ac('model').waitFor();
+  const copy=s.actors.open(p,s.actors.page(p).rows[0].id);
+  assert.equal(copy.copyOf,first.id);
+  assert.equal(copy.workflow,saved.id);
+  assert.equal(copy.data.look.skin,'walnut');
+  assert.equal(copy.data.look.cut,'braid');
+  assert.equal(copy.credits.length,9);
+  assert.equal(s.actors.open(p,first.id).latest,first.id);
+  assert.equal(s.actors.open(p,first.id).data.suit,'knit');
+  assert.notEqual(copy.performance,first.performance);
+  const animation=workflows.get('animate');
+  const anim=s.workflows.save(p,{request:randomUUID(),parent:null,plan:{key:'animate',lead:animation.lead,
+    goal:animation.goal,test:animation.test,jobs:animation.jobs,brief:'Try another movement.'}});
+  const next=s.actors.save(p,{id:randomUUID(),previous:null,workflow:anim.id,design:null,fittedFrom:copy.id,
+    data:copy.data,sources:copy.credits.map(c=>c.token)});
+  assert.equal(next.credits.length,9);
+  const bad={id:randomUUID(),previous:null,workflow:anim.id,design:null,fittedFrom:copy.id,
+    data:{...copy.data,fabric:'#ababab'},sources:copy.credits.map(c=>c.token)};
+  assert.throws(()=>s.actors.save(p,bad),/matching contributor/);
+  assert.throws(()=>s.actors.save(p,{...bad,fittedFrom:foreign.id}),{status:404});
+  assert.throws(()=>s.actors.save(p,{...bad,previous:first.id}));
+  assert.deepEqual(errors,[]);
+});
+
 test('a fitting crew dresses the moving actor and hands two notes to cloth without inferring identity',async t=>{
   const {s,p,saved,reply}=await directProduction(t,'wardrobe');
   for(const [id,job] of workflows.get('wardrobe').jobs){

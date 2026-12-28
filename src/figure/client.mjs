@@ -5,9 +5,48 @@ import {readFigure,timing,moves} from './recipe.mjs';
 const root=document.querySelector('[data-performance]');
 const $=key=>root.querySelector('[data-ac-'+key+']');
 const control=key=>root.querySelector('[data-actor="'+key+'"]');
-const {data,design,workflow,previous,credits,offers}=JSON.parse(root.dataset.performance);
+const {data,design,workflow,previous,credits,offers,canFit,source,reference}=JSON.parse(root.dataset.performance);
 const {studio}=root.dataset;
 const original=structuredClone(data);
+const baseTake=reference??original;
+let pair,onPair=false,makeViewer,other,referenceTime;
+function fitReference(){
+  if(!onPair||!pair)return;
+  other=structuredClone(baseTake);
+  if($('sync').checked){
+    for(const key of ['motion','power','travel','tempo','face','light'])other[key]=data[key];
+  }
+  pair.build(other);
+  referenceTime=timing(other).seconds;
+  $('left').dataset.acLeft=camera.ink?'ink':other.light;
+}
+function hidePair(){
+  onPair=false;
+  $('stage').classList.remove('ac-split');
+  $('left').hidden=$('right').hidden=$('pair').hidden=true;
+  $('compare-take').setAttribute('aria-pressed','false');
+}
+$('compare-take').onclick=()=>{
+  if(!stage)return;
+  if(onPair){hidePair();show();return;}
+  try{
+    pair??=makeViewer($('reference'));
+    onPair=true;fitReference();
+    $('stage').classList.add('ac-split');
+    $('left').hidden=$('right').hidden=$('pair').hidden=false;
+    $('compare-take').setAttribute('aria-pressed','true');
+    show();
+  }catch{
+    hidePair();show();issue(new Error('A second 3D view is unavailable. Close another preview and retry.'));
+  }
+};
+$('sync').onchange=()=>{fitReference();show();};
+if($('choose'))$('choose').onclick=()=>{
+  const tab=root.querySelector('[data-ac-tab="history"]');
+  tab.click();
+  const target=$('list').querySelector('[data-ac-use]');
+  target?.focus();target?.scrollIntoView({block:'center'});
+};
 const camera={yaw:24,pitch:6,zoom:1,guides:true,ink:false};
 const canvas=$('canvas'),slider=$('time');
 let clock=timing(data),index=0,stage,playing=false,frame,drag,dirty=false,saving=false,pending;
@@ -35,9 +74,9 @@ const team=directTeam({root,data,saved:credits,offers,describe,refresh(){
 function changed(){
   dirty=team.dirty()||JSON.stringify(data)!==JSON.stringify(original);
   status(dirty?'Unsaved changes':previous?'Saved version':'Private draft');
-  if(previous)$('film').textContent=dirty?'Film saved take →':'Film this take →';
-  if(previous)$('game').textContent=dirty?'Play saved take →':'Play this actor →';
-  if(previous)$('sprites').textContent=dirty?'Saved take sprites →':'Make sprites →';
+  if(previous)$('film').textContent=dirty?'Film saved take →':'Film shot →';
+  if(previous)$('game').textContent=dirty?'Play saved take →':'Play →';
+  if(previous)$('sprites').textContent=dirty?'Saved take sprites →':'Sprites →';
   if(previous)$('model').textContent=(dirty?'Saved GLB':'GLB')+' · v'+$('model').dataset.acModel+' ↓';
   if(previous)$('export').textContent=dirty?'The GLB is still the saved version. Save your changes before exporting a new GLB.':
     'The GLB uses the saved actor and motion. Camera, guides and lighting are preview tools.';
@@ -64,6 +103,10 @@ function show(){
   slider.value=index+1;
   $('code').textContent=String(index+1).padStart(2,'0')+' / '+clock.frames;
   stage?.draw(data,{...camera,time:index/24});
+  if(onPair&&pair){
+    $('left').dataset.acLeft=camera.ink?'ink':other.light;
+    pair.draw(other,{...camera,time:index/clock.frames*referenceTime});
+  }
 }
 function stop(){
   playing=false;
@@ -91,6 +134,7 @@ function update(change,reset=false){
   index=reset?0:Math.min(clock.frames-1,Math.round(progress*clock.frames));
   if(['tempo','power','face','motion','travel'].includes(change))stage?.retime(data);
   else if(change!=='light')stage?.build(data);
+  if(onPair)fitReference();
   changed();display();show();
   if(resume)play();
 }
@@ -205,7 +249,8 @@ async function save(fork){
   root.inert=true;
   stop();issue(null);
   try{
-    const payload={data:readFigure(data),previous:fork?null:previous,copyOf:fork?previous:null,workflow,design,sources:team.selected()};
+    const payload={data:readFigure(data),previous:fork?null:previous,...(source?{fittedFrom:source}:{copyOf:fork?previous:null}),
+      workflow,design,sources:team.selected()};
     const key=JSON.stringify(payload);
     if(pending?.key!==key)pending={id:crypto.randomUUID(),key};
     const result=await request(studio,{id:pending.id,...payload});
@@ -227,6 +272,13 @@ if(more)more.onclick=async()=>{
       const item=document.createElement('li'),a=document.createElement('a');
       a.textContent=row.name+' · v'+row.version;a.href=studio+'/'+row.id;
       item.append(a);$('list').append(item);
+      if(canFit){
+        const apply=document.createElement('a');
+        apply.className='ac-ref-use';apply.dataset.acUse=row.id;
+        apply.href=studio+'?from='+workflow+'&fit='+row.id;
+        apply.textContent='Try this actor with the team →';
+        item.append(apply);
+      }
     }
     if(before)more.dataset.acMore=before;
     else more.hidden=true;
@@ -236,12 +288,12 @@ if(more)more.onclick=async()=>{
 
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue=true;}});
 window.addEventListener('pageshow',event=>{if(event.persisted&&saving)location.reload();});
-window.addEventListener('pagehide',event=>{stop();if(!event.persisted)stage?.close();});
+window.addEventListener('pagehide',event=>{stop();if(!event.persisted){pair?.close();stage?.close();}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 display();show();
 try{
   const {viewer}=await import('./viewer.mjs');
-  stage=viewer(canvas);
+  makeViewer=viewer;stage=viewer(canvas);
   stage.build(data);
   show();
   $('fallback').hidden=true;
@@ -252,5 +304,5 @@ try{
 }catch{
   stage?.close();stage=null;
   $('fallback').textContent='The preview needs WebGL 2. You can still edit, save and export the animated GLB.';
-  for(const key of ['play','still','fit'])$(key).disabled=true;
+  for(const key of ['play','still','fit','compare-take'])$(key).disabled=true;
 }
