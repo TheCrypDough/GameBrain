@@ -51,7 +51,7 @@ export function survey(grid,plan,plants){
   const far=pick(p=>-distance(p,start)+p.grade*14+distance(p,high)*.37,93);
   const route=[{...shore,name:Math.abs(shore.delta)<=3?'Shoreline':shore.delta<0?'Open water':'Low ground'},
     {...high,name:high.delta>1?'Lookout':'Horizon'},{...far,name:'Far side'}];
-  return {start,route,ground,clear,water:plan.water};
+  return {start,route,ground,clear,trees,water:plan.water};
 }
 
 export function face(player,site){

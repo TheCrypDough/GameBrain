@@ -1,3 +1,22 @@
+import {firstMove,moveFields} from './move-design.mjs';
+
+function designer(){
+  const fields=Object.entries(moveFields).map(([key,[label,options]])=>
+    `<label>${label}<select data-direct-field="${key}">${Object.entries(options).map(([value,name])=>
+      `<option value="${value}"${value===firstMove[key]?' selected':''}>${name}</option>`).join('')}</select></label>`).join('');
+  return `<details data-shot-design>
+    <summary>Plan a camera move</summary>
+    <p>Pick a stop and the view you want. The camera aims just above the stop and checks the ground along the move. Open view looks for a clear angle across the land. Check trees and waves in preview.</p>
+    <div class="tr-design">${fields}</div>
+    <div class="tr-line">
+      <button type="button" data-shot-add>Add move and preview</button>
+      <button type="button" data-shot-series>Try a 3-shot opening</button>
+    </div>
+    <p data-shot-guide>For an empty timeline, try a 9-second opening. Push toward the start, track along the low stop and rise over the high stop. Undo removes all three.</p>
+    <p data-shot-error role="status"></p>
+  </details>`;
+}
+
 function cameraDesk(){
   return `<div class="tr-shot-list">
     <div class="tr-line">
@@ -7,6 +26,7 @@ function cameraDesk(){
       <button type="button" data-shot-preview hidden>Preview</button>
     </div>
     <p role="status" data-shot-status>Start a shot here. Move or change the lens, then set its end. Leave the end unset for a still camera.</p>
+    ${designer()}
     <section id="tr-timeline" hidden data-shot-desk aria-label="Camera shots">
       <div class="tr-line" data-shot-choices role="group" aria-label="Choose a shot"></div>
       <div data-shot-edit hidden>

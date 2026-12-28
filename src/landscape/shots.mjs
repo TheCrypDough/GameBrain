@@ -1,4 +1,4 @@
-import {clamp} from './traversal.mjs';
+import {clamp,bearing,radians,distance} from './traversal.mjs';
 
 export const fps=24;
 export const maxShots=4;
@@ -21,13 +21,23 @@ export function mark(view){
   return {...result,lens:view.lens};
 }
 
+function readAim(point){
+  const aim={};
+  for(const axis of ['east','north','up']){
+    const value=point?.[axis],[low,high]=range[axis];
+    check(Number.isFinite(value)&&value>=low&&value<=high);
+    aim[axis]=value;
+  }
+  return aim;
+}
+
 export function readShots({shots=[]}){
   check(Array.isArray(shots)&&shots.length<=maxShots);
   const list=shots.map(shot=>{
     check(Number.isInteger(shot?.frames)&&shot.frames>=fps/2&&shot.frames<=fps*6);
     check(['ease','linear'].includes(shot.motion));
     return {start:mark(shot.start),...(shot.end!==undefined&&{end:mark(shot.end)}),
-      frames:shot.frames,motion:shot.motion};
+      ...(shot.aim!==undefined&&{aim:readAim(shot.aim)}),frames:shot.frames,motion:shot.motion};
   });
   check(totalFrames(list)<=maxFrames);
   return list;
@@ -64,6 +74,11 @@ export function cameraFrames(file,site){
         lift=Math.max(lift,gap[j]*(1-t*t*(3-2*t)));
       }
       v.up+=lift;
+      if(shot.aim){
+        const d=distance(v,shot.aim);
+        if(d>.001)v.heading=(bearing(v,shot.aim)+360)%360;
+        v.pitch=clamp(Math.atan2(shot.aim.up-v.up,d)/radians,-77,77);
+      }
       result.push({view:v,index,lift,second:file.frame.clock+result.length/fps});
     }
   }

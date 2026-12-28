@@ -1,6 +1,13 @@
 @media(min-width:701px) and (min-height:671px) {
   dialog.ls-trip:not(.tr-screening) .tr-body {max-width:min(1150px,max(565px,calc((100dvh - 336px)*16/9)))}
 }
+.ls-trip .tr-design {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.25rem),1fr));gap:.55rem .8rem;margin:.6rem 0 .9rem}
+@media(min-width:740px) {.ls-trip .tr-design {grid-template-columns:repeat(4,minmax(0,1fr))}}
+.ls-trip .tr-design label {display:grid;min-width:0;gap:.35rem;font-size:.86rem}
+.ls-trip .tr-design select {width:100%;min-width:0;min-height:42px;background:#192220;font:1rem system-ui;color:var(--tr-ink);border:1px solid var(--tr-edge);border-radius:6px;padding:.35rem}
+.ls-trip [data-shot-design] summary {color:#aee0d5}
+.ls-trip [data-shot-add] {background:#174338;border-color:#60a894}
+.ls-trip p[data-shot-error] {color:#ffcf8b}
 .ls-trip .tr-shot-list,.ls-trip .tr-preview {grid-column:1/-1;border-top:1px solid var(--tr-edge);margin-top:.55rem;padding-top:.6rem}
 .ls-trip .tr-shot-list p {font-size:.87rem;line-height:1.45;color:#c1d0cd;margin:.4rem 0}
 .ls-trip [data-shot-new],.ls-trip [data-shot-preview] {color:#b0f0df;border-color:#498777;background:#183630}
