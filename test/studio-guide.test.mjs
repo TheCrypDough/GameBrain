@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { test } from 'node:test';
+import {workflows} from '../src/workspace/workflows.mjs';
 import { liveCanvasFeed } from '../src/live-canvas-page.mjs';
 import { createStudioServer } from '../src/studio-server.mjs';
 import { openStudio } from '../src/studio-store.mjs';
@@ -58,7 +59,9 @@ test('the floating guide moves a private question into a separate role or crew d
   await question.fill('What do I change if the mouth moves before the voice?');
   await pro.getByText('Find a match').tap();
   assert.equal(await pick.inputValue(),'@lip-sync-timing-specialist');
-  assert.equal(await pick.locator('option').count(),184+94);
+  const destinations=await pick.locator('option').evaluateAll(items=>items.map(o=>o.value));
+  assert.equal(new Set(destinations.filter(id=>id.startsWith('@'))).size,184);
+  assert.deepEqual(destinations.filter(id=>!id.startsWith('@')).sort(),[...workflows.keys()].sort());
   const prompt='Unsent </textarea>\nHow should I time this line?';
   await question.fill(prompt);
   await pick.selectOption('@editor');
