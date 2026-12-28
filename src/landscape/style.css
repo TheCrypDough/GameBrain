@@ -26,6 +26,9 @@
 .ls [data-ls-notice] {margin:1.15rem 0}
 .ls .ls-tip {border-left:2px solid #52887e;padding:0 .9rem;margin:1.1rem 0}
 .ls .ls-exports {border-top:1px solid #38413e;padding:1.1rem 0}
+.ls .ls-film .ls-actions[hidden] {display:none}
+.ls .ls-film [data-ls-build-status] {color:#f8d69b}
+.ls .ls-film .ls-actions {gap:1.2rem;line-height:1.6}
 .ls .ls-exports summary {font-weight:700;cursor:pointer}
 .ls [data-ls-notice] {color:#f8d69b}
 .ls .ls-crew {margin:0 0 1rem}

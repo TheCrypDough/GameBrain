@@ -4,6 +4,7 @@ import {landscapeScene} from './scene.mjs';
 import {sampleEnvironment} from '../environment/sampler.mjs';
 import {arrival,changeFlight,clamp,distance,bearing,face,survey,travel} from './traversal.mjs';
 import {trailMap} from './compass.mjs';
+import {playEvents,move as reportMove} from '../levels/film.mjs';
 import {tripControls} from './trip-controls.mjs';
 
 export function fieldTrip(root){
@@ -13,16 +14,37 @@ export function fieldTrip(root){
   const angles=[24,35,50,85];
   let site,player,scene,grid,plan,data,mapView,manifest;
   let opened=false,paused=true,last,request=0,time=0,lens=0,fast=false;
+  const shown=new Set();
+  let screening=false,resumeAfterCut=false;
+  // Commit the world change first. Returning from a clip must not repeat a
+  // movement step, a stop or a lens change, whether the viewer skips or waits.
+  function cue(name){
+    if(!portable||shown.has(name)||screening)return;
+    shown.add(name);
+    resumeAfterCut=!paused;
+    if(!playEvents([name],()=>{
+      screening=false;
+      if(!opened)return;
+      controls.reset();
+      if(resumeAfterCut&&!document.hidden)play();
+      resumeAfterCut=false;
+      schedule();
+    }))return;
+    screening=true;
+    pause(true);
+    schedule();
+  }
   function schedule(){
     if(!request&&opened)request=requestAnimationFrame(update);
   }
-  function pause(){
+  function pause(forCut=false){
+    if(!forCut)resumeAfterCut=false;
     controls.reset();
     paused=true;
     el('time').textContent='Resume';
   }
   function play(){
-    if(!opened||!paused)return;
+    if(!opened||screening||!paused)return;
     paused=false;
     last=performance.now();
     el('time').textContent='Pause';
@@ -32,6 +54,7 @@ export function fieldTrip(root){
   function turn(dx,dy){
     player.heading=(player.heading+dx+360)%360;
     player.pitch=clamp(player.pitch+dy,-77,77);
+    if(portable&&(dx||dy))reportMove('Look','Changed camera');
     schedule();
   }
   function mode(){
@@ -41,24 +64,32 @@ export function fieldTrip(root){
   function flight(){
     if(!opened)return;
     controls.reset();
+    const flying=player.flying;
     changeFlight(player,site);
+    if(portable&&player.flying!==flying){
+      reportMove(player.flying?'Take off':'Land',player.flying?'Flying':player.swimming?'Swimming':'Walking');
+      cue(player.flying?'takeoff':'landing');
+    }
     el('note').textContent=player.blocked;
     mode();
     schedule();
   }
   function move(input,dt){
     const hit=travel(player,site,sampleEnvironment(plan.profile,time),input,dt);
+    if(portable&&(input.forward||input.right||input.lift&&player.flying))
+      reportMove('Travel',hit?'Reached stop '+player.index:player.blocked?'Obstacle':'In play');
     if(!hit)return;
     const done=player.index===site.route.length;
     el('note').textContent=done?'All three stops reached. Keep exploring.':hit+' reached. Face the next stop.';
     el('face').textContent=done?'Face start':'Face stop';
+    cue('stop-'+player.index);
   }
   function nudge(name){
     const step=(a,b)=>Number(name===a)-Number(name===b);
     move({forward:step('forward','back'),right:step('right','left'),lift:step('up','down'),boost:fast},.083);
     schedule();
   }
-  const controls=tripControls(root,screen,{live:()=>opened,play,turn,flight,toggle,nudge});
+  const controls=tripControls(root,screen,{live:()=>opened&&!screening,play,turn,flight,toggle,nudge});
   function state(){
     const target=site.route[player.index];
     el('goal').textContent=target?`${player.index+1} / 3 · ${target.name}`:'3 / 3 · Route complete';
@@ -91,6 +122,7 @@ export function fieldTrip(root){
     draw();
   }
   function reset(){
+    shown.clear();
     player=arrival(site);
     time=readView(manifest).clock;
     controls.reset();
@@ -144,6 +176,10 @@ export function fieldTrip(root){
   };
   el('lens').onclick=()=>{
     lens=(lens+1)%angles.length;
+    if(portable){
+      reportMove('Lens',angles[lens]+' mm');
+      cue('lens');
+    }
     el('lens').textContent=angles[lens]+' mm';
     schedule();
   };

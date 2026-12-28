@@ -582,7 +582,7 @@ const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(cat
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
-const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(play\\.html))?|/(save)|/history/(${uuid}))?$`);
+const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(build|play\\.html))?|/(save)|/history/(${uuid}))?$`);
 const levelRoute = new RegExp(`^/studio/projects/(${uuid})/levels(?:/(${uuid})(?:/(build|play\\.html|scenery\\.glb|course\\.zip|set))?|/history/([1-9][0-9]{0,15}))?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
@@ -2363,9 +2363,9 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+p+'/landscape';
           if(output){
             if(url.search)throw new StudioError('Open a saved landscape.');
-            return await releaseLandscape(p,id,output,{request,response,store,check(){
+            return await releaseLandscape(p,id,output,{request,response,store,formData,webBuilds,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
-                throw new StudioError('Sign in again before downloading this landscape.',401);
+                throw new StudioError('Sign in again to build or download this landscape.',401);
             }},{game:take=>walkHTML(take.data),book:store.landscapes,filename:'GameBrain-landscape.html'});
           }
           const project=store.project(p);
@@ -2386,7 +2386,8 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if(method!=='GET'||action)throw new StudioError('Open Landscape from Content Studio.',405);
           if(before)return canvasReply(response,store.landscapes.history(p,before));
           response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
-          return page(response,landscapePage({project,...store.landscapes.view(p,id,url.searchParams)}));
+          return page(response,landscapePage({project,...store.landscapes.view(p,id,url.searchParams),
+            canBuild:!!webBuilds,built:id?store.landscapes.built(p,id):null}));
         }
         const level=path.match(levelRoute);
         if(level){

@@ -6,5 +6,5 @@ import {landKind,readLand,readView} from './plan.mjs';
 export async function walkHTML(data){
   const {clock,position}=readView(data);
   const recipe={kind:landKind,land:readLand(data),frame:{...position,clock}};
-  return standalone('landscape',escape=>tripPanel(escape,recipe));
+  return standalone('landscape',escape=>tripPanel(escape,recipe),'landscape');
 }

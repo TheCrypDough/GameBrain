@@ -453,6 +453,84 @@ test('a saved visit cuts to film on the promise, errand, return and memory bound
     assert.deepEqual(errors,[]);
 });
 
+test('landscape routes pin a film to real movement, support a team comparison and return control offline',live,async t=>{
+  const {originalLand,landKind}=await import('../src/landscape/plan.mjs');
+  const {root,store,project,other,base,send,route,get,post,clip0,open}=await studio(t,true);
+  const data={kind:landKind,land:{...originalLand,landform:'coast'},
+    frame:{turn:18,tilt:24,distance:140,clock:5}};
+  const take=store.landscapes.save(project,{id:randomUUID(),title:'Private hillside',workflow:null,
+    previous:null,copied:null,data,sources:[]});
+  const path=base+'/landscape/'+take.id;
+  const label='Walk this coast';
+  const build=()=>send(path+'/build',{data:JSON.stringify({label})});
+  const result=await build();
+  assert.equal(result.status,201);
+  const {id}=await result.json();
+  assert.equal((await (await build()).json()).id,id);
+  assert.equal(store.landscapes.original(project,id),true);
+  assert.equal(store.landscapes.original(other,id),false);
+  assert.equal(store.landscapes.built(other,take.id),null);
+  const original=get(id);
+  const home=await (await send(path)).text();
+  assert.ok(home.includes('href="'+route(id)+'"'));
+  const editor=await (await send(route(id))).text();
+  for(const [name] of levelEvents.landscape)assert.ok(editor.includes('value="'+name+'"'),name);
+  assert.ok(editor.includes('data-cut-plan'));
+  const snapshot=webBuildFingerprint(original);
+  const plan=(await post(route(id),{intent:'intercut',requestId:randomUUID(),snapshot,video:clip0,
+    a:'takeoff',b:'stop-1',description:'A light appears over the bay.'})).split('/').at(-1);
+  assert.equal(store.workflows.open(project,plan).plan.sequence.length,6);
+  const cut=(await post(route(id),{when0:'takeoff',clip0,when1:'lens',clip1:clip0,when2:'stop-1',clip2:clip0,
+    label:'Coastal film',fingerprint:snapshot})).split('=').at(-1);
+  assert.deepEqual(get(id),original);
+  assert.ok(canCarryLevel(store,project,get(cut)));
+  assert.equal(canCarryLevel(store,other,get(cut)),false);
+  const {page,frame}=await open(cut,true,['--enable-unsafe-swiftshader']);
+  await frame.locator('[data-tr-flight]').tap();
+  const dialog=frame.locator('#gb-cinematic[data-gb-event=takeoff]');
+  await dialog.locator('#gb-skip').tap();
+  await dialog.waitFor({state:'detached'});
+  assert.match(await frame.locator('[data-tr-state]').innerText(),/Flying/);
+  const file=join(root,'offline coast.html');
+  const response=await send(base+'/revisions/'+cut+'/play/export?format=html');
+  assert.equal(response.status,200);
+  const html=await response.text();
+  for(const privateText of ['Private hillside',take.id,project,'private-footage.mp4','Private credit'])
+    assert.ok(!html.includes(privateText));
+  await writeFile(file,html);
+  const issues=[];
+  await page.goto('about:blank');
+  await page.context().setOffline(true);
+  page.on('request',r=>{if(/^https?:/u.test(r.url()))issues.push(r.url());});
+  page.on('pageerror',error=>issues.push(error.message));
+  page.on('console',m=>{if(m.type()==='error')issues.push(m.text().slice(0,160));});
+  await page.goto(pathToFileURL(file).href);
+  const tr=name=>page.locator('[data-tr-'+name+']');
+  const clip=event=>page.locator('#gb-cinematic[data-gb-event="'+event+'"]');
+  await tr('lens').tap();
+  await clip('lens').locator('video').evaluate(video=>video.play());
+  await clip('lens').waitFor({state:'detached'});
+  assert.equal(await tr('lens').innerText(),'35 mm');
+  await tr('flight').tap();
+  await clip('takeoff').waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  await clip('takeoff').locator('#gb-skip').tap();
+  await clip('takeoff').waitFor({state:'detached'});
+  assert.equal(await tr('time').innerText(),'Resume','an interruption during the clip must survive skip');
+  await tr('speed').tap();
+  await tr('face').tap();
+  await page.keyboard.down('w');
+  await clip('stop-1').waitFor({timeout:20000});
+  await page.keyboard.up('w');
+  await clip('stop-1').locator('#gb-skip').tap();
+  await clip('stop-1').waitFor({state:'detached'});
+  assert.match(await tr('goal').innerText(),/2 \/ 3/);
+  await tr('lens').tap();
+  assert.equal(await tr('lens').innerText(),'50 mm');
+  assert.equal(await page.locator('#gb-cinematic').count(),0);
+  assert.deepEqual(issues,[]);
+});
+
 async function levelMovie(t,playable){
   const c=await studio(t,playable);
   const {store,project,base,send,get,post,route,clip0}=c;
