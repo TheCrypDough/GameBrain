@@ -56,7 +56,7 @@ export function survey(grid,plan,plants){
 
 export function face(player,site){
   const to=site.route[player.index]??site.start;
-  player.heading=bearing(player,to);
+  player.heading=(bearing(player,to)+360)%360;
   const diff=Math.max(site.water,to.z)+1-player.up;
   player.pitch=clamp(Math.atan2(diff,Math.max(1,distance(player,to)))/radians,-60,38);
 }

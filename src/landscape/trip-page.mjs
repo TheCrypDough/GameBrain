@@ -1,3 +1,49 @@
+function cameraDesk(){
+  return `<div class="tr-shot-list">
+    <div class="tr-line">
+      <button type="button" data-shot-new>Start shot</button>
+      <button type="button" data-shot-end hidden>Set end here</button>
+      <button type="button" data-shot-open aria-expanded="false" aria-controls="tr-timeline">Shots · 0</button>
+      <button type="button" data-shot-preview hidden>Preview</button>
+    </div>
+    <p role="status" data-shot-status>Start a shot here. Move or change the lens, then set its end. Leave the end unset for a still camera.</p>
+    <section id="tr-timeline" hidden data-shot-desk aria-label="Camera shots">
+      <div class="tr-line" data-shot-choices role="group" aria-label="Choose a shot"></div>
+      <div data-shot-edit hidden>
+        <p data-shot-detail></p>
+        <div class="tr-line">
+          <label>Seconds <input type="number" inputmode="decimal" aria-label="Shot seconds" data-shot-length min=".5" max="6" step="any" required></label>
+          <label>Frames <input type="number" inputmode="numeric" aria-label="Shot frames" data-shot-frames min="12" max="144" step="1" required></label>
+          <label>Motion <select data-shot-motion><option value="ease">Ease in and out</option><option value="linear">Steady</option></select></label>
+          <button type="button" data-shot-start>Replace start</button>
+          <button type="button" data-shot-lock>Hold still</button>
+        </div>
+        <div class="tr-line">
+          <button type="button" data-shot-left>Move earlier</button>
+          <button type="button" data-shot-right>Move later</button>
+          <button type="button" data-shot-drop>Remove shot</button>
+        </div>
+      </div>
+      <div class="tr-line">
+        <button type="button" data-shot-undo disabled>Undo</button>
+        <span data-shot-total></span>
+      </div>
+      <p>Four shots · 12 seconds total · 24 fps. The editor’s weather clock sets the start. The camera rises over terrain. Check for trees. Save a version or recipe in the editor to keep your shots.</p>
+    </section>
+  </div>`;
+}
+
+function previewBar(){
+  return `<div class="tr-preview" data-shot-player hidden>
+    <div class="tr-line">
+      <button type="button" data-shot-toggle>Pause film</button>
+      <span data-shot-counter></span>
+      <button type="button" data-shot-finish>Back to exploring</button>
+    </div>
+    <input type="range" data-shot-seek min="0" value="0" step="1" aria-label="Preview frame">
+  </div>`;
+}
+
 export function tripPanel(escape,data=null){
   const portable=data!==null;
   const tag=portable?'main':'dialog';
@@ -16,6 +62,7 @@ export function tripPanel(escape,data=null){
         <div class="tr-card"><strong data-tr-goal></strong><br><span data-tr-range></span></div>
         <div class="tr-cross" aria-hidden="true"></div>
       </div>
+      ${portable?'':previewBar()}
       <div class="tr-dock">
         <div class="tr-move" role="group" aria-label="Hold to move">
           <button type="button" data-tr-go="forward" aria-label="Move forward">↑</button>
@@ -39,6 +86,7 @@ export function tripPanel(escape,data=null){
         </div>
       </div>
       <div class="tr-log"><span data-tr-state></span> <span data-tr-note role="status"></span></div>
+      ${portable?'':cameraDesk()}
       <details class="tr-help"><summary>How to explore</summary>
         <p id="tr-controls">Reach the three gold stops or roam freely. Hold the direction buttons or use W A S D. Drag the view or use the arrow keys to look. Fly with F and change height with E and Q. Hold Shift for speed. Press P to pause. A movement control resumes travel.</p>
         <p>Swimming starts in deep water. The current can carry you. Fly over steep cliffs and land on clear ground. The map faces north. The blue dot is you, with a line showing where you face.</p>

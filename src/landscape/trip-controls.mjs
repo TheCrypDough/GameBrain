@@ -8,7 +8,7 @@ export function tripControls(root,canvas,{live,play,turn,flight,toggle,nudge}){
   const axis=(a,b)=>Number(active(a))-Number(active(b));
   const shortcuts={KeyF:flight,KeyP:toggle};
   root.addEventListener('keydown',event=>{
-    if(!live()||event.altKey||event.ctrlKey||event.metaKey)return;
+    if(!live()||event.target.closest('input,select,textarea')||event.altKey||event.ctrlKey||event.metaKey)return;
     const {code}=event;
     if(Object.hasOwn(keys,code)){
       event.preventDefault();
