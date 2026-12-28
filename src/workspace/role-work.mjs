@@ -1,5 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist,specialistConsultant} from '../specialist-roster.mjs';
+import {draftStamp} from './critique-store.mjs';
 import {readContribution} from './contribution.mjs';
 
 // Only the signed-in Team room reads these projections. Individual chat,
@@ -78,7 +79,8 @@ export function roleAssignments(db,p,role,before){
     const tasks=query.all(p,row.mission,specialistConsultant.id);
     for(const t of tasks)t.draft=readContribution(t);
     const mine=tasks.find(t=>t.id===row.task);
-    return {...row,state:mine.state??row.state,draft:mine.draft,...handoffs(tasks,mine)};
+    const stamp=mine.draft?draftStamp({id:mine.id,specialist:mine.specialist,contribution:mine.draft}):null;
+    return {...row,role,stamp,state:mine.state??row.state,draft:mine.draft,...handoffs(tasks,mine)};
   });
   return {earlier:!!limit,items,next:entries.length>pageSize?items.at(-1).task:null};
 }

@@ -1,16 +1,25 @@
 import {approvalNotice} from './claims.mjs';
-import {specialistTeams,studioLeadership} from '../specialist-roster.mjs';
+import {findSpecialist,specialistTeams,studioLeadership} from '../specialist-roster.mjs';
 import {sourceKey,passage} from './handoff.mjs';
 
+export function recipientOptions(e,priority=[]){
+  const first=[...new Set(priority)].map(findSpecialist).filter(Boolean);
+  const groups=[['On this assignment',first],['Project leadership',studioLeadership],
+    ...specialistTeams.map(t=>[t.name,[t.lead,...t.specialists]])];
+  return groups.map(([name,people])=>{
+    const shown=people===first?first:people.filter(r=>!first.includes(r));
+    return !shown.length?'':`<optgroup label="${e(name)}">
+      ${shown.map(r=>`<option value="${e(r.id)}">${e(r.name)}</option>`).join('')}</optgroup>`;
+  }).join('');
+}
+
 export function choosePerson(base,id,e){
-  const groups=[['Project leadership',studioLeadership],...specialistTeams.map(t=>[t.name,[t.lead,...t.specialists]])];
   return `<form class="ws-send-one" method="get" action="${base}/workspace">
     <input type="hidden" name="from" value="${id}">
     <label>Or work with one person
       <select name="solo" required>
         <option value="">Choose a specialist or lead</option>
-        ${groups.map(([name,people])=>`<optgroup label="${e(name)}">
-          ${people.map(r=>`<option value="${e(r.id)}">${e(r.name)}</option>`).join('')}</optgroup>`).join('')}
+        ${recipientOptions(e)}
       </select>
     </label>
     <button>Prepare follow-up →</button>
@@ -25,16 +34,16 @@ export function sourceLink(part,base,e,text='',newTab=false){
 }
 const origin=part=>part.sheet?(part.direction?' · Creator direction':' · Sheet reference'):part.fixed?' · Creator wording':'';
 
-export function chooseParts({parts,copy,previous,picked},base,e){
+export function chooseParts({parts,copy,previous,picked,relay},base,e){
   if(!parts?.length)return '';
   const saved=new Set(picked??(copy?previous.plan.inputs?.map(sourceKey):[]));
   const groups=Map.groupBy(parts,row=>row.sheet?row.sheet.id+'.'+row.author:row.task);
   return `<section data-ws-parts class="ws-parts" aria-label="Earlier proposals">
     ${picked?'<p class="ws-check-brief" data-mt-review>Check the selected proposals below. Edit your question or remove any fields before saving. The meeting made no creator decisions.</p>':''}
-    <details>
-      <summary>Bring work forward · ${groups.size} draft${groups.size===1?'':'s'}</summary>
+    <details${relay?' open':''}>
+      <summary>${relay?'Choose fields from '+e(parts[0].author):`Bring work forward · ${groups.size} draft${groups.size===1?'':'s'}`}</summary>
       <p class="ws-caption">Choose up to six fields to include in the shared message. The text may quote the earlier request. Your private decisions stay behind.</p>
-      ${[...groups.values()].map(rows=>`<details>
+      ${[...groups.values()].map(rows=>`<details${relay?' open':''}>
         <summary>${e(rows[0].author)} · ${rows[0].label&&e(rows[0].label)} <span data-ws-using></span></summary>
         ${sourceLink(rows[0],base,e,'',true)}
         ${rows.map(row=>`<label><input type="checkbox" value="${sourceKey(row)}" data-ws-line="${e(passage(row))}"${saved.has(sourceKey(row))?' checked':''}>
