@@ -1,5 +1,5 @@
 // Shared shell. Recommendations use public craft terms, the visible tool
-// and the creator's own question. Editor values and project files stay out.
+// and the creator's own draft. Editors can offer specific settings on request.
 function guideTeam({people,jobs,checks},base,study){
   const main=document.querySelector('main#content');
   if(!main)return;
@@ -47,7 +47,7 @@ function guideTeam({people,jobs,checks},base,study){
     if(page==='team'&&index.has('@'+section[1]))return ['@'+section[1]];
     if(page==='cels')return ['@cel-animator','@animation-layout-artist','cel'];
     if(page==='actors')return ['@animator','@rigging-specialist','animate'];
-    if(page==='looks')return ['@styling-specialist','@colorist','direction'];
+    if(page==='look')return ['@styling-specialist','@colorist','lookdev'];
     if(page==='encounters')return ['@action-combat-designer','@encounter-designer','combat'];
     if(page==='content'&&section[1]==='cuts')return ['@editor','@audio-mixer','cut'];
     if(page==='workspace')return ['@producer-coordinator','@production-coordinator','spark'];
@@ -78,13 +78,39 @@ function guideTeam({people,jobs,checks},base,study){
     panel.querySelector('.gb-page').before(wrap);
     study(panel);
     const search=panel.querySelector('.gb-ask input');
-    let topic,title,form,select,question,chosen,suggestions,previous,manual=false,edited=false;
+    let topic,title,form,select,question,chosen,suggestions,previous,purpose,work,settings,meter;
+    let manual=false,edited=false;
+    function starter(){
+      if(purpose.disabled)return 'Work together on “'+title+'” in “'+topic+'”. Propose one change and how to test it.';
+      return work.checked?
+        'Make one concrete improvement to “'+title+'” in “'+topic+'”. Explain how I can check it.':
+        'Teach me one way to approach “'+title+'” in “'+topic+'”. What should I try first and how can I check it?';
+    }
+    function count(){meter.textContent=question.value.length+' / '+question.maxLength;}
+    function offer(){
+      const source=main.querySelector('[data-guide-choices]');
+      if(!source)return;
+      settings=node('details');
+      settings.className='gb-editor';
+      const list=node('div'),feedback=node('small');
+      feedback.setAttribute('role','status');
+      settings.append(node('summary','Add settings from this editor'),
+        node('small','Select a line to copy it into your draft. Only the visible draft goes to Workspace.'),list,feedback);
+      settings.ontoggle=()=>{
+        list.replaceChildren();
+        feedback.textContent='';
+        if(settings.open)source.dispatchEvent(new CustomEvent('gamebrain:pick-settings',{detail:{list,question,feedback}}));
+      };
+    }
     const open=node('button','Find people for this question');
     open.type='button';open.hidden=!search.value.trim();
     panel.querySelector('.gb-ask').append(open);
     search.addEventListener('input',()=>{open.hidden=!search.value.trim();});
     function advice(){
       const target=index.get(select.value);
+      purpose.hidden=purpose.disabled=!!target.crew;
+      if(!edited)question.value=starter();
+      count();
       chosen.textContent=target.group+' · '+target.check;
     }
     function options(keep){
@@ -115,7 +141,7 @@ function guideTeam({people,jobs,checks},base,study){
       form=node('form');
       form.method='post';form.action=base+'/workspace';form.target='_blank';form.rel='noopener';
       form.autocomplete='off';
-      const line=node('label','Your question');
+      const line=node('label','Your request');
       question=node('textarea');question.rows=3;question.name='question';question.maxLength=420;
       question.placeholder='What do you want to change or learn?';question.required=true;
       question.dir='auto';line.append(question);
@@ -126,13 +152,30 @@ function guideTeam({people,jobs,checks},base,study){
       const note=node('small','Opens a private draft in a new tab. You choose whether to save it or send it to a model.');
       const update=node('button','Find a match');update.type='button';
       suggestions=node('small');suggestions.className='gb-matches';
-      form.append(line,update,pick,chosen,submit,note,suggestions);
+      meter=node('small');meter.className='gb-draft-length';
+      purpose=node('fieldset');
+      purpose.className='gb-purpose';
+      purpose.append(node('legend','Individual assignment'));
+      for(const [kind,label] of [['teach','Teach me'],['work','Do the work']]){
+        const option=node('input');
+        option.type='radio';option.name='purpose';option.value=kind;option.checked=kind==='teach';
+        if(kind==='work')work=option;
+        const row=node('label');
+        row.append(option,label);
+        purpose.append(row);
+      }
+      purpose.onchange=()=>{
+        if(!edited)question.value=starter();
+        count();
+      };
+      offer();
+      form.append(line,meter,...(settings?[settings]:[]),update,pick,purpose,chosen,submit,note,suggestions);
       previous=node('small','Your earlier question is still here. Clear the box and choose Find people again to replace it.');
       previous.hidden=true;previous.setAttribute('aria-live','polite');
       form.prepend(previous);
       wrap.append(form);
       select.onchange=()=>{manual=true;advice();};
-      question.oninput=()=>{edited=true;previous.hidden=true;question.setCustomValidity('');};
+      question.oninput=()=>{edited=true;count();previous.hidden=true;question.setCustomValidity('');};
       update.onclick=()=>{manual=false;options(false);select.focus();};
       form.onsubmit=event=>{
         if(!question.value.trim()){
@@ -145,7 +188,7 @@ function guideTeam({people,jobs,checks},base,study){
       create();
       if(!edited&&!manual){
         const asked=search.value.trim();
-        question.value=asked||'Teach me one way to approach “'+title+'” in “'+topic+'”. What should I try first and how can I check it?';
+        question.value=asked||starter();
         edited=!!asked;
       }
       options(manual);
@@ -165,6 +208,7 @@ function guideTeam({people,jobs,checks},base,study){
     return detail=>{
       const changed=topic!==detail.topic||title!==detail.title;
       ({topic,title}=detail);
+      if(settings)settings.open=false;
       if(changed&&form){
         wrap.open=false;
       }

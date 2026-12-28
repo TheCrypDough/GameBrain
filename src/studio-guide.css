@@ -107,6 +107,14 @@ body > .gb-coach[data-dock=off] { display: flex; margin: 0 auto 16px; }
 .gb-tutor .gb-specialist textarea { min-height:92px }
 .gb-tutor .gb-specialist .gb-team-check { font-size:.94rem; margin:10px 0 14px }
 .gb-tutor .gb-specialist small { margin-top:9px; line-height:1.45 }
+.gb-tutor .gb-specialist .gb-draft-length {text-align:right;margin-top:-6px;font-variant-numeric:tabular-nums}
+.gb-tutor .gb-specialist .gb-editor {border-bottom:1px solid #475450;margin:0 0 12px}
+.gb-tutor .gb-editor button {display:block;width:100%;margin:.35rem 0;text-align:left;line-height:1.35;overflow-wrap:anywhere}
+.gb-tutor .gb-editor [role=status]:not(:empty) {color:#bdebdc;padding-bottom:.6rem}
+.gb-tutor .gb-purpose {border:0;min-width:0;padding:0;margin:14px 0 0}
+.gb-tutor .gb-purpose legend {padding:0;font-size:.94rem}
+.gb-tutor .gb-specialist .gb-purpose label {display:inline-flex;gap:7px;align-items:center;min-height:44px;margin:0 .85rem 0 0;cursor:pointer}
+.gb-tutor .gb-purpose input {width:18px;height:18px;min-height:0;margin:0;accent-color:var(--accent)}
 .gb-tutor .gb-specialist .gb-matches { font-size:.78rem; border-top:1px solid #475450; padding-top:10px }
 .gb-tutor .gb-specialist [type=submit] { color:#13231f; background:#a7e6c9; font-weight:680 }
 .gb-tutor small { display: block; font-size: .82rem; color: var(--muted); }

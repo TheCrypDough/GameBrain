@@ -183,7 +183,7 @@ function soloBrief(view,base,e){
   const source=individualPlan(solo,view.coaching?.brief??view.lineup?.brief??(includeJob?request+'\n'+assigned:request));
   const {title,jobs,test,brief,goal}=source;
   const lesson=individualPlan(solo,brief,true);
-  const teaching=!view.lineup&&!!(view.coaching||copy&&previous.plan.teach);
+  const teaching=!view.lineup&&!!(view.coaching&&!view.coaching.work||copy&&previous.plan.teach);
   const notes=plan=>[plan.goal,plan.test,title+' · '+plan.jobs[0][1]].join('\n');
   const fixed=notes({goal,test,jobs});
   const choices=(rows,check)=>`<ol>${rows.map(([,label,,guide],i)=>`<li><span class="ws-counter">${pad(i+1)}</span>
@@ -445,7 +445,7 @@ export function workspaceContent(view,e){
   return `<div class="ws" data-workspace="${base}" data-ws-id="${requestId}" data-ws-job="${e(key??'')}"
     ${previous&&!key&&!view.solo?`data-ws-copy="${e(JSON.stringify({...previous.plan,keep:view.confirmed}))}"`:''}>
     ${heading(view,base,e)}
-    ${view.coaching?'<p class="ws-caption" role="status">Private draft from Guide · Edit your question here. Save when ready. No one has received it.</p>':''}
+    ${view.coaching?'<p class="ws-caption" role="status">Private draft from Guide · Edit your request here. Save when ready. No one has received it.</p>':''}
     ${view.confirmed?`<p class="ws-caption">This copy keeps ${view.confirmed.length} fixed choices. Review the exact wording below. Earlier replies and connections are separate.</p>`:''}
     ${stageBar(view,base,e)}
     ${view.sheets?sheetShelf(view,base,e):view.lineups?lineupsContent(view.lineups,base,e):view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):view.solo?soloBrief(view,base,e):composer(view,base,e)+

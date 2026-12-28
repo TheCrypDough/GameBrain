@@ -1,4 +1,5 @@
-import {readClip,newClip,exposures,reframe} from './model.mjs';
+import {offerSettings} from '../workspace/guide-settings.mjs';
+import {readClip,newClip,exposures,reframe,formats} from './model.mjs';
 import {firstAction} from './study.mjs';
 import {renderer,setSize} from './paint.mjs';
 import {drawingPad,putMarks,marksAt} from './draw.mjs';
@@ -17,6 +18,11 @@ const view={paper:true,ghost:!info.study,guides:false,hidden:new Set()};
 get('ghost').setAttribute('aria-pressed',String(view.ghost));
 const undo=[],redo=[];
 const state=()=>({clip,clock,index,time,running});
+offerSettings(root,()=>[
+  ['Animation',clip.poses.length+(clip.poses.length===1?' drawing, ':' drawings, ')+clock.frames+(clock.frames===1?' frame at ':' frames at ')+clip.fps+' fps'],
+  ['Drawing '+(index+1),'Hold '+clip.poses[index].hold+(clip.poses[index].hold===1?' frame':' frames')+', starts on frame '+(clock.poses[index].start+1)],
+  ['Canvas',formats[clip.size].join(' × ')+(clip.transparent?', transparent':', paper '+clip.paper)]
+]);
 const onDesk=projectPanel({root,get,info,state,apply,importClip,notice,stop,drawing:()=>padInput.active()});
 const strip=timeline({get,state,seek,apply,notice,stop,play});
 const padInput=drawingPad(pad,{get(){

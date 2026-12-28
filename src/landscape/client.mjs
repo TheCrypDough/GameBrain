@@ -1,4 +1,5 @@
-import {readSurface,surfaceData} from './surfaces.mjs';
+import {offerSettings} from '../workspace/guide-settings.mjs';
+import {readSurface,surfaceData,surfaces} from './surfaces.mjs';
 import {finishControls} from './finish-client.mjs';
 import {landDirection,portableDirection} from './direction.mjs';
 import {cameraProposals} from './camera-proposals.mjs';
@@ -204,6 +205,19 @@ function take(list){
     'Step inside to frame a camera move or cut between views.';
 }
 take(readShots(ref.data??{}));
+offerSettings(root,()=>{
+  const option=k=>landFields[k][1][data[k]];
+  const {turn,tilt,distance}=camera.current();
+  return [
+    ['Terrain',[option('landform'),option('scale'),option('relief'),surfaces[surface]].join(', ')],
+    ['Layout','512 m square, seed '+data.seed+', '+plants.length+(plants.length===1?' plant':' plants')],
+    ['Sky',[option('light'),option('weather'),option('wind')+' toward '+option('bearing')].join(', ')],
+    ['Water',option('tide')+' tide, '+option('surf')+', '+option('current')+' current'],
+    ['View','Turn '+Math.round(turn)+'°, tilt '+Math.round(tilt)+'°, '+Math.round(distance)+' m'],
+    ...shots.map((shot,i)=>['Shot '+(i+1),shot.frames+' frames at 24 fps, '+shot.start.lens+' mm'+
+      (shot.end?' to '+shot.end.lens+' mm, '+shot.motion:' hold')+(shot.aim?', fixed target':'')])
+  ];
+});
 const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second},...(shots.length&&{shots}),...surfaceData({surface}),...finish.save()});
 const trip=root.querySelector('[data-trip]');
 const moves=cameraProposals(root,ref.moves,()=>{
