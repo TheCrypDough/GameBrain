@@ -141,7 +141,7 @@ export function producerRoom(root,path,request,issue){
     });
     el('linked').textContent=problems.length?'Finish the highlighted handoffs below.':
       summaries.length?'Each receiving team gets the chosen answers in its request.\n'+summaries.join('\n'):'';
-    const members=current.flatMap(row=>[...row.querySelectorAll('ul li:not([hidden])')]);
+    const members=current.flatMap(row=>[...row.querySelectorAll('.pr-members li:not([hidden])')]);
     const online=members.filter(n=>n.hasAttribute('data-pr-online'));
     send.disabled=!members.length||!!problems.length;
     el('picks').replaceChildren(...current.map(row=>{

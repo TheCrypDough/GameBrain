@@ -6,7 +6,7 @@ import {fingerprint} from '../subscriptions/host.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
 import {protectFields,instruction,lockedValues,triples} from './decisions.mjs';
-import {sequencePlan,incoming} from './sequence.mjs';
+import {sequencePlan,incoming,connectionFields} from './sequence.mjs';
 import {passage,sourceParts,selectedParts} from './handoff.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError,required} from '../studio-fields.mjs';
@@ -113,8 +113,8 @@ export function standard(key,brief,media){
 export function prepared(plan){
   if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief,...(plan.teach&&{teach:true}),
     ...(plan.locks&&{keep:triples(plan.locks)})};
-  const {title,locks,...fields}=plan;
-  return locks?{...fields,keep:triples(locks)}:fields;
+  const {title,locks,sequence,...fields}=plan;
+  return {...fields,...(locks&&{keep:triples(locks)}),...(sequence&&{passes:connectionFields(sequence)})};
 }
 
 function definition(data){
@@ -128,7 +128,9 @@ function definition(data){
   }
   const timed=data&&Object.hasOwn(data,'timing');
   const keeping=data&&Object.hasOwn(data,'keep');
-  fields(data,'key','lead','brief','goal','test','jobs',...(timed?['timing']:[]),...(keeping?['keep']:[]));
+  const connected=data&&Object.hasOwn(data,'passes');
+  fields(data,'key','lead','brief','goal','test','jobs',...(timed?['timing']:[]),...(keeping?['keep']:[]),
+    ...(connected?['passes']:[]));
   const {key,lead,jobs}=data;
   check(workflows.has(key)&&leads.has(lead),'Select a workflow and lead.');
   check(Array.isArray(jobs)&&jobs.length>=2&&jobs.length<=guidedCrewLimit,'Assign two to six people plus a lead.');
@@ -153,7 +155,7 @@ function definition(data){
   const combined=keeping?protectFields(plan,data.keep):plan;
   check(draft(combined).question.length<=specialistMessageLimit,
     'Shorten the request or assignments to fit one Canvas message.');
-  return combined;
+  return connected?sequencePlan(combined,data.passes):combined;
 }
 
 export function projectWorkflows(db,write,project,revision){
@@ -219,7 +221,7 @@ export function projectWorkflows(db,write,project,revision){
         previous.jobs.every(([role],i)=>role===plan.jobs[i][0]),'The agenda changed. Open a new meeting.',409);
       // Reuse just the saved routes. Never forward a hidden field, previous
       // decision or original request to a participant of this next turn.
-      const passes=previous.sequence.flatMap(seat=>seat.read.map(item=>[item.from,item.key,seat.id]));
+      const passes=connectionFields(previous.sequence);
       plan=sequencePlan(plan,passes);
     }
     if(selected.length){

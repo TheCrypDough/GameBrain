@@ -1,3 +1,5 @@
+import {incoming} from './sequence.mjs';
+import {findSpecialist} from '../specialist-roster.mjs';
 import {localDefaultName,specialistModelName} from '../subscriptions/page.mjs';
 
 function member(person,base,e,lead=false){
@@ -81,6 +83,11 @@ function team(row,desk,base,e){
       ${detail}
     </div>
     ${people(row,base,e)}
+    ${plan.sequence?`<details data-pr-handoffs>
+      <summary>Who receives what inside this team</summary>
+      <dl>${plan.sequence.map(seat=>`<dt>${e(findSpecialist(seat.id).name)}</dt><dd>${e(incoming(seat))}</dd>`).join('')}</dl>
+      <p class="ws-caption">Everyone gets the brief and any answers shared from the previous step. Inside this team, only the fields shown above pass between contributors.</p>
+    </details>`:''}
     ${passOptions(row,e)}
     ${blocked?`<a href="${base}/providers">Check missing models →</a>`:''}
     <details><summary>Read the request and sharing details</summary>

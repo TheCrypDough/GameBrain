@@ -20,6 +20,8 @@
 .ws .pr-item .pr-choose { display:grid; min-height:44px; cursor:pointer; grid-template-columns:auto 1.8rem minmax(0,1fr);align-items:center;gap:8px }
 .ws .pr-choose:has(:disabled) {cursor:default}
 .ws .pr-choose input {min-height:22px;width:22px; accent-color:var(--accent)}
+.ws [data-pr-handoffs] dt {font-weight:600;margin-top:10px}
+.ws [data-pr-handoffs] dd {margin:3px 0 0;color:var(--aqua);line-height:1.45}
 .ws .pr-members {background:var(--low); padding:6px 14px; border-radius:8px}
 .ws .pr-members .ws-caption {padding-block:6px 3px}
 .ws .pr-picks { display:grid; gap:4px; font-size:.92rem; max-height:140px; overflow:auto }

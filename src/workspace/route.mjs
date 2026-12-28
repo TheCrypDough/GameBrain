@@ -12,6 +12,7 @@ import {handoffSpace} from './transfers.mjs';
 import {choiceFields,lockLimit,canRepeat,triples} from './decisions.mjs';
 import {workflows} from './workflows.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
+import {suggestConnections} from './connections/suggest.mjs';
 import {describeRoute} from './production-route.mjs';
 import {briefLimit,suggest,workflowCatalog} from './suggest.mjs';
 
@@ -190,5 +191,6 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(!body||typeof body!=='object'||Object.keys(body).length!==2)invalid();
   const choice=suggest(body.brief,project.media,body.key);
   return reply(response,{...choice,production:describeRoute(choice.key),
+    connections:suggestConnections(workflows.get(choice.key)),
     space:handoffSpace(choice.key,project.media),lockLimit,settings:choiceFields(workflows.get(choice.key))});
 }

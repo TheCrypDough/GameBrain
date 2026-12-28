@@ -719,6 +719,28 @@ test('every workflow prepares a private three-step path that fits the longest br
   assert.equal(s.missions.list(p,10).length,0);
 });
 
+test('a connected first brief round trips across every production route with backwards and foreign links rejected',async t=>{
+  const {p,s}=await host(t);
+  const runner={localTextConfigured:true,validateTask(){}};
+  for(const [key,template] of workflows){
+    const {request,plan}=payload(key,'Start with the smallest playable scene.');
+    plan.passes=suggestedPasses(suggestConnections(template));
+    const {id,workflow}=s.producer.prepare(p,{request,plan});
+    const opened=s.workflows.open(p,workflow);
+    assert.deepEqual(suggestedPasses(opened.plan.sequence),plan.passes,key);
+    const room=s.producer.room(p,id,runner);
+    assert.ok(room.rows[1].receive&&room.advice?.links,key);
+    assert.deepEqual(s.producer.prepare(p,{request,plan}),{id,workflow});
+  }
+  const data=payload('characters','Meet a keeper.');
+  for(const edge of [
+    ['npc-writer','imaginary','dialogue-specialist'],
+    ['dialogue-specialist','greeting','npc-writer'],
+    ['dreamer','premise','dialogue-specialist']
+  ])assert.throws(()=>s.workflows.save(p,{...data,plan:{...data.plan,passes:[edge]}}),{status:400});
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
 test('a failed linked preparation rolls back, and fresh edits never redirect a queued answer',async t=>{
   const {p,s,path,send}=await host(t),runner={localTextConfigured:true,validateTask(){}};
   const {request,plan}=payload('board','Frame a reveal.');
@@ -860,6 +882,13 @@ test('a phone creator keeps their assignments while reviewing an editable sugges
   assert.equal(await ui.evaluate(()=>document.activeElement.id),'ws-intent');
   await ui.locator('#ws-intent').fill('One friend recognizes another at a crowded station.');
   await ws('goal').fill('Show only the eye contact.');
+  const connect=ui.locator('[data-link-crew]');
+  await connect.check();
+  await ws('connect-start').locator('summary').tap();
+  const entries=ui.locator('[data-link-list] input');
+  assert.equal(await entries.count(),12);
+  await entries.last().uncheck();
+  assert.equal(await connect.isChecked(),true);
   assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
   await ws('prepare').tap();
   await el('clear').waitFor();
@@ -867,6 +896,10 @@ test('a phone creator keeps their assignments while reviewing an editable sugges
   const id=await el('form').getAttribute('data-pr-form');
   const {rows}=s.workflows.lineups.open(p,id);
   assert.equal(rows[1].work.goal,'Show only the eye contact.');
+  await el('handoffs').locator('summary').tap();
+  assert.equal(await el('handoffs').locator('dd').count(),5);
+  assert.match(await el('count').innerText(),/8 assignments/u);
+  assert.equal(s.workflows.open(p,rows[1].work.id).plan.sequence.at(-1).read.length,2);
   assert.equal(await ui.locator('[data-pr-pick]:checked').count(),3);
   assert.match(await el('linked').textContent(),/Opening shot/);
   assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
