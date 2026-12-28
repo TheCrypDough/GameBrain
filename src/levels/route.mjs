@@ -25,7 +25,6 @@ export async function serveLevel([,p,id,action,before],tools){
   if(action==='course.zip'){
     if(request.method!=='GET')throw new StudioError('Download the kit from a saved level.',405);
     const take=book.open(p,id);
-    if(take.genre==='voxel')throw new StudioError('Download the offline game and island from this level.',409);
     if(take.genre==='life')throw new StudioError('Download the offline game and rules from this household.',409);
     return downloadCourse(response,take,await platformHTML(take.data),check);
   }
