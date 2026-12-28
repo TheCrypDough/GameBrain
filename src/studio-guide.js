@@ -136,6 +136,7 @@
   if (find('[data-lv-game]')) add('Build a platform level', [
     ['Try a crossing', 'Press Play level. Hold Space or Jump for height. Touch a flag before trying a risky move. Reach the gate with as many sparks as you can.', '[data-lv-start], [data-lv-screen]'],
     ['Draw the route', 'Back in edit mode, choose Stone or Ledge and draw. Erase clears a square. Restore reveals the original route beneath your paint. Tap the map to move.', '[data-lv-brush], [data-lv-map]'],
+    ['Try the crossing', 'Find a route tests real moves at 60 steps per second. Watch the run, pause or drag the tick slider, then take over at a difficult landing. A short search can miss other paths.', '[data-lv-test], [data-lv-seek], [data-lv-screen]'],
     ['Tune a jump', 'In Movement try a different speed or peak and turn on the jump guide. The dotted arc assumes a full jump with no obstacles. Test the real landing.', '[data-lv-tab="motion"], [data-lv-screen]'],
     ['Work with a team', 'Use Platformer team to ask for a route, physics and controls. Keep the proposals that play well. Save the level for an offline game or a private revision.', '[data-ac-team] summary, [data-lv-save], [data-lv-fork]']
   ]);

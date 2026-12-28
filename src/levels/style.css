@@ -31,6 +31,11 @@
 .lv #level-versions,.lv .lv-deliver {border-top:1px solid var(--line);margin-top:12px;padding-top:14px}
 .lv #level-versions summary {cursor:pointer;min-height:44px}
 .lv #level-versions li {list-style:none;padding-block:8px}
+.lv [data-lv-finding] {border-left:2px solid var(--mint);padding-left:11px;gap:10px}
+.lv [data-lv-progress] {flex:1 1 190px;line-height:1.4}
+.lv .lv-trial {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px}
+.lv .lv-trial input {width:100%}
+.lv .lv-trial span {font-size:.9rem;font-variant-numeric:tabular-nums}
 .lv .lv-pad {display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:10px}
 .lv .lv-pad button {touch-action:none;user-select:none;min-height:56px;font-size:1.22rem}
 .lv .lv-pad button:active {background:#6c887e;color:#101e19}
@@ -51,6 +56,7 @@
   .lv:is(.lv-testing,.lv-portable) .lv-scene {display:grid;grid-template-columns:minmax(0,1fr) 218px;align-items:start}
   .lv:is(.lv-testing,.lv-portable) [data-lv-screen] {max-width:164dvh;justify-self:center}
   .lv.lv-testing .lv-strip {display:none}
+  .lv .lv-trial {grid-template-columns:minmax(0,1fr)}
   .lv .lv-pad {gap:5px}
   .lv .lv-pad button {padding-inline:4px}
 }

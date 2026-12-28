@@ -12,6 +12,7 @@ import {createWebBuilds} from '../src/web-build.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {initial,layout,pack,unpack,options,columns,height,readLevel,mark,problem} from '../src/levels/track.mjs';
+import {crossing,replay} from '../src/levels/crossing.mjs';
 import {arc,begin,step} from '../src/levels/physics.mjs';
 import {earlierPlatform,platformShapes} from '../src/levels/roles.mjs';
 import {expectedShape} from '../src/workspace/deliverable.mjs';
@@ -101,6 +102,28 @@ test('collisions include a moving platform, hazards, checkpoints, sparks, one-wa
   assert.equal(ferry.y,8);
 });
 
+test('a crossing is confirmed by exact replay while a short search can miss an edited route',()=>{
+  function tryRoute(data){
+    const it=crossing(data);
+    let next;
+    do{next=it.next();}while(!next.done);
+    return next.value;
+  }
+  for(const route of ['Bridges','Islands','Terraces'])for(const pace of options.pace[1])for(const apex of options.apex[1]){
+    const data={...initial,route,pace,apex};
+    const test=tryRoute(data);
+    assert.ok(test.ok&&test.jumps>0&&test.controls.length<=1800&&test.examined<=1650);
+    const mid=Math.floor(test.controls.length/2);
+    const run=replay(data,test.controls,mid);
+    assert.equal(run.won,false);
+    for(const input of test.controls.slice(mid))step(run,input);
+    assert.ok(run.won&&!run.retries);
+    assert.equal(run.stars.size,test.stars);
+  }
+  const blank=tryRoute({...initial,route:'Empty'});
+  assert.ok(!blank.ok&&blank.controls.length>0&&blank.x<7);
+});
+
 test('version saves reject stale or foreign parents and cannot invent proposal credit',t=>{
   const s=openStudio(':memory:');t.after(()=>s.close());
   const create=()=>s.createProject({title:'Private title',creator:'Studio',description:'Internal',media:'game'});
@@ -176,6 +199,24 @@ test('a phone creator edits a level, plays offline, opens in private Canvas, nee
   await page.waitForFunction(()=>document.querySelector('[data-lv-setting="route"]').value==='Bridges');
   await at('tab="motion"').tap();
   await at('guide').tap();
+  await at('test').tap();
+  await at('show').tap();
+  await at('seek').fill('59');
+  assert.equal(await at('signal').innerText(),'Route paused');
+  assert.match(await at('tick').innerText(),/^Tick 59 /);
+  await at('take').tap();
+  assert.ok(await at('seek').isHidden());
+  assert.ok(await at('pad="jump"').isVisible());
+  await at('back').tap();
+  await at('tab="route"').tap();
+  await at('setting="route"').selectOption('Empty');
+  assert.ok(await at('finding').isHidden());
+  await at('test').tap();
+  await at('locate').tap();
+  assert.match(await at('progress').innerText(),/No crossing found/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await at('undo').tap();
+  assert.ok(await at('finding').isHidden());
   await at('start').tap();
   for(const action of ['left','right','jump']){
     const pad=at('pad="'+action+'"');
