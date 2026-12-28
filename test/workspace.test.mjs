@@ -389,6 +389,92 @@ test('follow an individual through the full lineup and save only the selected wo
   assert.deepEqual(errors,[]);
 });
 
+test('department meetings keep ordered proposals private and follow the selected work',async t=>{
+  const {s,p,q,path,send}=await host(t);
+  const topic={key:'department-call',brief:'Use the storm once. Should the player hear it before the cut?',target:'board',departments:null};
+  assert.equal((await send(path+'/suggest',topic,'https://elsewhere.example')).status,403);
+  const result=await (await send(path+'/suggest',topic)).json();
+  assert.ok(result.selected.includes('cinematics-editorial-lead'));
+  assert.equal(result.turns[0].id,'creative-director');
+  assert.equal(result.turns.at(-1).id,'main-studio-agent');
+  assert.equal(Object.keys(result.reasons).length,specialistTeams.length);
+  const save=plan=>({request:randomUUID(),parent:null,plan});
+  const draft={...topic,departments:['game-systems-lead','narrative-worlds-lead','cinematics-editorial-lead']};
+  const current=save(draft),write=body=>send(path+'/save',body);
+  const response=await write(current);
+  assert.equal(response.status,201);
+  const {id}=await response.json();
+  assert.equal((await (await write(current)).json()).id,id);
+  assert.equal((await write({...current,plan:{...draft,brief:'Other direction'}})).status,409);
+  const {plan}=s.workflows.open(p,id);
+  assert.deepEqual(plan.jobs.map(([who])=>who),['creative-director',...draft.departments,'producer-coordinator','main-studio-agent']);
+  const review=studioWorkReview(s,p,'workflow.'+id);
+  assert.equal(review.lead,'project-lead');
+  assert.equal(review.sequence.length,6);
+  assert.deepEqual(review.sequence[2].read.map(x=>x.key),['north']);
+  assert.deepEqual(review.sequence.at(-2).read.map(x=>x.key),['loop','beat','sequence']);
+  assert.deepEqual(review.sequence.at(-1).read.map(x=>x.key),['north','loop','scope']);
+  assert.ok(review.question.includes(topic.brief));
+  assert.equal((await send(path.replace(p,q)+'?meeting='+id)).status,404);
+  assert.equal((await send(path+'?meeting='+id+'&job=board')).status,400);
+  for(const department of specialistTeams){
+    const entry=s.workflows.save(p,save({...draft,brief:'X'.repeat(420),departments:[department.lead.id]}));
+    const call=studioWorkReview(s,p,'workflow.'+entry.id);
+    assert.ok(call.question.length<=1600);
+    assert.equal(call.shapes[department.lead.id],'craft-'+department.lead.id);
+  }
+  for(const patch of [{departments:null},{departments:[]},{departments:['animator']},
+    {departments:[...draft.departments,'technical-art-lead']},{departments:['game-systems-lead','game-systems-lead']},
+    {target:null},{target:'meeting'},{target:'invented'},{brief:''},{brief:'x'.repeat(421)},{sequence:[]}]){
+    assert.equal((await write(save({...draft,...patch}))).status,400);
+  }
+  assert.equal(s.missions.list(p,10).length,0);
+});
+
+test('a creator can change the group and follow the agreed work on a phone without dispatch',
+  {skip:!browser,timeout:25000},async t=>{
+    const {s,p,origin,path,cookie}=await host(t);
+    const {chromium}=await import('playwright-core');
+    const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+    t.after(()=>app.close());
+    const ui=await app.newPage({viewport:{width:360,height:800},hasTouch:true});
+    ui.setDefaultTimeout(6000);
+    const [name,value]=cookie.split('='),errors=[];
+    ui.on('pageerror',error=>errors.push(error.message));
+    await ui.context().addCookies([{name,value,url:origin}]);
+    await ui.goto(origin+path.split('/workspace')[0]);
+    await ui.getByRole('link',{name:'Meet the leads',exact:true}).tap();
+    const el=k=>ui.locator('[data-mt-'+k+']');
+    const question='A living city. How does a silent film become a playable scene?';
+    await el('topic').fill(question);
+    await el('target').selectOption('board');
+    await el('pick').tap();
+    await el('choices').waitFor();
+    assert.ok(await el('turns').locator('li').count()>=4);
+    await el('topic').fill(question+' With a storm.');
+    assert.ok(await el('save').isDisabled());
+    await el('pick').tap();
+    await el('choices').waitFor();
+    await ui.locator('[data-mt-options]').tap();
+    await ui.locator('[data-mt-choices] input:checked').first().uncheck();
+    await el('status').filter({hasText:'Ready to review'}).waitFor();
+    const leave=ui.waitForEvent('dialog');
+    const aboutToLeave=ui.getByRole('link',{name:'← Workspace',exact:true}).click({noWaitAfter:true});
+    const warning=await leave;
+    assert.equal(warning.type(),'beforeunload');
+    await warning.dismiss();
+    await aboutToLeave;
+    assert.equal(await el('topic').inputValue(),question+' With a storm.');
+    assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),360);
+    await el('save').tap();
+    await el('after').waitFor();
+    await el('handoff').tap();
+    assert.equal(await ui.locator('#ws-intent').inputValue(),question+' With a storm.');
+    assert.equal(new URL(ui.url()).searchParams.get('job'),'board');
+    assert.equal(s.missions.list(p,5).length,0);
+    assert.deepEqual(errors,[]);
+  });
+
 test('a phone lines up a film crew and an individual, then follows an approved result',
   {skip:!browser,timeout:40000},async t=>{
   const {s,p,q,origin,path,cookie,send}=await host(t);

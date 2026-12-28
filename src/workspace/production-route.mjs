@@ -9,6 +9,8 @@ function via(start,field,owner,answers,end,why){
 }
 
 const plans={
+  meeting:via('dreamer','premise','main-studio-agent','route','production-coordinator',
+    'Turn an imagined moment into one small handoff with a named recipient and a check.'),
   spark:via('dreamer','premise','creative-director','north testFrame','independent-evidence-reviewer',
     'Test the most surprising promise before you invest in a bigger production.'),
   design:via('main-studio-agent','intent','gameplay-designer','loop','playability-specialist',

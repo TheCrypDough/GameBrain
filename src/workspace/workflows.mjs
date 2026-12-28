@@ -1,3 +1,4 @@
+import {meeting} from './meeting-roles.mjs';
 import {productions} from '../look/passes.mjs';
 import {fittingJobs} from '../figure/wardrobe.mjs';
 import {engineReference,findSpecialist,specialistTeams} from '../specialist-roster.mjs';
@@ -13,6 +14,8 @@ function add(key,group,tool,terms,{title,lead,goal,test,jobs}){
 function job(key,group,tool,terms,title,lead,goal,test,jobs){
   add(key,group,tool,terms,{title,lead,goal,test,jobs});
 }
+
+add('meeting','Start','canvas','department heads leadership conference roundtable',meeting);
 
 job('spark','Start','story-lab/moment','idea brainstorm inspiration dreamer beginner start concept direction',
   'Explore an idea','main-studio-agent',
