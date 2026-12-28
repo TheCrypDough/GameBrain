@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { e, layout, projectPath } from './studio-pages.mjs';
+import {intercutForm,tryPanel} from './levels/intercut-page.mjs';
 import { maxCues } from './game-cinematics.mjs';
 import { storyEvent } from './story-game.mjs';
 import { cueVerdicts, sceneChange } from './revision-comparison.mjs';
@@ -89,16 +90,24 @@ export function gameScenePage(project, cutId, render, games, match, performances
       </section></div>`, 'studio');
 }
 
+function clipOptions({clips,incoming,scenes},selected){
+  function trackFor(id) {
+    const track = scenes?.get(id)?.captions;
+    return track ? `data-track="?captions=${e(id)}&amp;hash=${track.sha256}" data-language="${e(track.language)}" data-label="${e(track.label)}"` : '';
+  }
+  return `${clips.map(clip => `<option value="${e(clip.version_id)}" data-src="/studio/library/assets/${e(clip.asset_id)}/versions/${e(clip.version_id)}/preview"
+        data-rights="${e([clip.rights, clip.credit].filter(Boolean).join(' · ') || 'No rights or credit recorded')}"
+        ${trackFor(clip.version_id)} ${selected === clip.version_id ? 'selected' : ''}>${clip.version_id === incoming ? 'New cut · ' : ''}${e(clip.title)} · ${e(clip.label)} · ${e(clip.version_id.slice(0, 7))}</option>`).join('')}`;
+}
+const clipPreview=`<div data-preview hidden><video class="review-video" controls playsinline preload="none" aria-label="Preview selected video"></video>
+      <p class="meta" data-credit-line></p></div>`;
+
 function eventRow({ source, clips, incoming, scenes, previous, replace, checkedEvent }, cue, index = 0) {
   const move = source.events.has('move') && cue?.event.match(/^move-(\d+)$/u);
   const when = move ? 'move' : cue?.event;
   const missing = cue && !clips.some(clip => clip.version_id === cue.versionId);
   const swapped = cue && replace === cue.event;
   const selected = swapped ? incoming : cue?.versionId ?? (!previous ? incoming : null);
-  function trackFor(id) {
-    const track = scenes?.get(id)?.captions;
-    return track ? `data-track="?captions=${e(id)}&amp;hash=${track.sha256}" data-language="${e(track.language)}" data-label="${e(track.label)}"` : '';
-  }
   return `<fieldset class="environment-keyframes">
     <legend>Event <span data-number>${index + 1}</span></legend>
     ${source.kind === 'custom' ? `<input type="hidden" name="when${index}" data-key="when" value="custom">
@@ -111,14 +120,11 @@ function eventRow({ source, clips, incoming, scenes, previous, replace, checkedE
       value="${move ? move[1] : index + 1}" min="1" max="999999" required></label>` : ''}
     <label>Video version<select name="clip${index}" data-key="clip" required>
       <option value="">${missing ? 'No longer pinned · choose a replacement' : 'Choose a pinned video'}</option>
-      ${clips.map(clip => `<option value="${e(clip.version_id)}" data-src="/studio/library/assets/${e(clip.asset_id)}/versions/${e(clip.version_id)}/preview"
-        data-rights="${e([clip.rights, clip.credit].filter(Boolean).join(' · ') || 'No rights or credit recorded')}"
-        ${trackFor(clip.version_id)} ${selected === clip.version_id ? 'selected' : ''}>${clip.version_id === incoming ? 'New cut · ' : ''}${e(clip.title)} · ${e(clip.label)} · ${e(clip.version_id.slice(0, 7))}</option>`).join('')}
+      ${clipOptions({clips,incoming,scenes},selected)}
     </select></label>
     ${incoming && previous && cue?.versionId !== incoming ? `<button type="button" class="quiet" data-swap="${e(incoming)}"
       ${swapped ? `data-previous="${e(cue.versionId)}"` : ''} hidden>${swapped ? 'Undo replacement' : 'Try new cut here'}</button>` : ''}
-    <div data-preview hidden><video class="review-video" controls playsinline preload="none" aria-label="Preview selected video"></video>
-      <p class="meta" data-credit-line></p></div>
+    ${clipPreview}
     <button type="button" class="quiet" data-remove hidden>Remove event</button>
   </fieldset>`;
 }
@@ -224,6 +230,8 @@ export function cinematicPage(project, settings) {
     </div><div class="detail-grid studio-grid game-cinematics">
     <section class="panel"><h2>Choose the moment</h2>
       ${settings.retryExit ? `<p><strong>Retest ${e(settings.retryExit.event)}</strong> · Replace just this video or its captions. Keep the other events and gameplay cues as they are.</p>` : ''}
+      ${tryPanel(base,settings,e)}
+      ${intercutForm(settings,e,clipOptions,clipPreview)}
       ${projectCuts(project, settings)}
       ${scene ? `<p><strong>New cut · ${e(clips.find(clip => clip.version_id === settings.incoming).title)}</strong>
         · ${scene.durationSeconds.toFixed(2)} s${scene.captions ? ' · With captions' : ''}</p>
@@ -235,7 +243,7 @@ export function cinematicPage(project, settings) {
       ${clips.length ? `<form method="post" data-cinematics data-limit="${maxCues}">
         <input type="hidden" name="fingerprint" value="${source.fingerprint}">
         ${retryField(settings.retryExit)}
-        <div data-events>${(previous?.cues ?? [null]).map((cue, index) => eventRow(settings, cue, index)).join('')}</div>
+        <div data-events>${(settings.trial?.rows ?? previous?.cues ?? [null]).map((cue, index) => eventRow(settings, cue, index)).join('')}</div>
         <template>${eventRow({ ...settings, checkedEvent: null })}</template>
         <button type="button" class="quiet" data-add hidden>Add event</button>
         ${previous?.cues.some(cue => cue.returnCue) ? `<p>Keeping an event keeps its gameplay cue, even with a different video.</p>

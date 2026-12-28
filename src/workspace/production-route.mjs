@@ -119,6 +119,8 @@ const plans={
     'Check the camera path against the action and choose a cut that preserves the subject’s direction.'),
   sound:via('narrator','copy','voice-specialist','line read','audio-mixer',
     'Check whether the key words remain clear over the loudest sound effect.'),
+  intercut:via('film-director','intent','playable-film-assembly-specialist','moment rejoin','playability-specialist',
+    'Compare the next input at two possible cuts. Watch once and skip once.'),
   play:via('narrative-systems-designer','decision','playable-film-assembly-specialist','skip rejoin','playability-specialist',
     'Compare the first available action after watching, skipping and retrying the same scene.'),
   interface:via('onboarding-designer','lesson','ui-ux-designer','flow states','accessibility-specialist',

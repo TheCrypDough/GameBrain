@@ -35,6 +35,10 @@
   color:var(--muted); font-size:.88rem; line-height:1.5;
 }
 .ws .ws-pre { white-space:pre-wrap }
+.ws-cut-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;max-width:680px;margin:16px 0}
+.ws-cut-choices a{display:flex;align-items:center;gap:14px;min-height:48px;padding:10px 16px;border:1px solid var(--rule);border-radius:6px}
+.ws-cut-choices a:is(:hover,:focus-visible){border-color:var(--aqua);background:#202c2a}
+.ws-cut-choices strong{font-variant-numeric:tabular-nums;color:var(--accent);font-size:1.3rem}
 .ws [role=alert]:not(:empty) { color:var(--danger); font-size:.94rem }
 .ws [role=alert]:empty {display:none}
 .ws .ws-line,.ws-header,.ws-header nav,.ws-buttons,.ws-others,.ws-starts,.ws-source {

@@ -3,6 +3,7 @@ import {sendSheet} from './sheet.mjs';
 import {draftStep,lineupView} from './lineup-route.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {cutChoices} from '../levels/intercut.mjs';
 import {sourceParts,selectedParts,sourceKey} from './handoff.mjs';
 import {downloadKit} from './dialogue-export.mjs';
 import {handoffSpace} from './transfers.mjs';
@@ -126,7 +127,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const systems=details?.entry.plan.key==='systems'&&!action?store.systems.recent(p,section):[];
     const lineup=step??(details?book.lineups.locate(p,section):null);
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
-    const view={project,...lineup,picked,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
+    const intercut=details&&!action?cutChoices(details):null;
+    const view={project,intercut,...lineup,picked,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }
