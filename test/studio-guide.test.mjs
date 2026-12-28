@@ -233,7 +233,7 @@ test('local teaching respects drafts, keyboard focus, small screens and subscrip
         const guide = document.querySelector('.gb-coach');
         const box = guide.getBoundingClientRect();
         return guide.dataset.dock !== 'off' && box.top >= 0 && box.bottom <= innerHeight &&
-          [...document.querySelectorAll('.studio-entry a, .idea-start button, #idea-note, #idea-brief')].every(control => {
+          [...document.querySelectorAll('.studio-entry a, .idea-start button, .studio-entry label[for=idea-brief], #idea-note, #idea-brief')].every(control => {
             const r = control.getBoundingClientRect();
             return box.left >= r.right || box.right <= r.left || box.top >= r.bottom || box.bottom <= r.top;
           });

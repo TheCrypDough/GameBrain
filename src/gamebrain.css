@@ -268,7 +268,7 @@ main { padding-bottom: 72px; }
 .stage-decision button[value=timing] { margin-top: 14px; }
 .stage-decision:has(button) + [data-next] > p { margin-top: 10px; }
 @media (min-width: 1080px) {
-  .stage-monitor:has([data-team-play]) { --screen-height: 35vh; }
+  .stage-monitor:has([data-team-play]) { --screen-height: 31vh; }
   .stage-decision { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
   .stage-decision p { flex: 1 1 8rem; margin: 0; }
   .stage-decision button[value=timing] { margin-top: 0; }
@@ -294,6 +294,11 @@ main { padding-bottom: 72px; }
 .stage-controls button:disabled { opacity: .56; cursor: default; }
 .stage-note [data-change] { font-size: .86rem; color: var(--accent); }
 .stage-note [data-change] + p { margin-top: 3px; }
+/* Leave the editor's question, both play options and the save action together. */
+.stage-monitor:has([data-team-play]) .stage-note p + p { margin-top: 4px; }
+.stage-monitor:has([data-team-play]) .stage-strip { margin-bottom: 6px; }
+.stage-monitor:has([data-team-play]) .stage-controls { margin-block: 7px 4px; }
+.stage-monitor:has([data-team-play]) .stage-time { margin-top: 6px; }
 .stage-monitor .stage-time { display: flex; justify-content: space-between; margin-top: 10px; font: .83rem var(--mono); }
 .stage-monitor input[type=range] { width: 100%; accent-color: var(--accent); padding: 0; margin-block: 6px; }
 .stage-layout .stage-controls { gap: 6px; margin: 12px 0 6px; }
@@ -324,6 +329,20 @@ main { padding-bottom: 72px; }
   .stage-monitor { --screen-height: 29vh; }
   .stage-monitor:has(.stage-proposal) { --screen-height: 23vh; }
   .stage-layout .stage-controls button { font-size: .82rem; padding: 9px 8px; }
+  .stage-monitor:has([data-team-play]) .stage-controls {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    gap: 4px;
+  }
+  .stage-monitor:has([data-team-play]) .stage-controls button { min-width: 0; padding-inline: 3px; white-space: normal; }
+  .stage-monitor:has([data-team-play]) .stage-decision {
+    display: grid;
+    grid-template-columns: auto minmax(0,1fr);
+    align-items: center;
+    gap: 8px;
+  }
+  .stage-monitor:has([data-team-play]) .stage-decision p { margin: 0; }
+  .stage-monitor:has([data-team-play]) .stage-decision button[value=timing] { margin: 0; grid-column: 1/-1; }
 }
 @media (max-width: 360px) {
   .stage-proposal { font-size: .84rem; padding-left: 8px; }
@@ -434,6 +453,7 @@ nav a[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent
 @media (max-width:540px) {
   .studio-entry { padding-top:12px; }
   .studio-entry .idea-start label { font-size:1.75rem; margin-bottom:14px; }
+  .studio-entry .idea-start label[for=idea-brief] { max-width:min(24ch,calc(100% - 58px)); }
   .studio-entry .idea-start textarea { font-size:1rem; padding:11px; }
   .studio-entry .idea-start .row { margin-top:10px; }
   .studio-entry .idea-start > .row:has(.voice-open:not([hidden])) > .action { margin-inline-end:54px; }
