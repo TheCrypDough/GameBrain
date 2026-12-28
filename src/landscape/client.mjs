@@ -1,3 +1,4 @@
+import {fieldTrip} from './trip.mjs';
 import {projectVersions} from './versions.mjs';
 import {briefCrew} from './brief.mjs';
 import {directTeam} from '../figure/crew-client.mjs';
@@ -33,6 +34,7 @@ function unavailable(){
   stop();
   el('fallback').hidden=false;
   el('still').disabled=true;
+  el('trip').disabled=true;
   scene?.dispose();
   scene=null;
 }
@@ -126,6 +128,13 @@ el('height').onclick=async()=>{
   catch{notice('The 16-bit map needs a browser with PNG compression support. Your landscape is still open.');}
 };
 const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second}});
+const explore=fieldTrip(root.querySelector('[data-trip]'));
+el('trip').onclick=()=>{
+  edited();
+  stop();
+  try{explore(snapshot());}
+  catch{notice('Could not open a second 3D view. Close other 3D tabs and try again.');}
+};
 el('save').onclick=()=>{
   stop();
   json('recipe',snapshot());

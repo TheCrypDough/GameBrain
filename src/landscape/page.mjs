@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {tripPanel} from './trip-page.mjs';
 import {landMenus} from './crew.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
 import {briefLimit} from '../workspace/suggest.mjs';
@@ -40,6 +41,7 @@ function versions(saved,history,apply,base,e){
     <p data-ls-feedback role="status" hidden></p>
     ${saved?`<p class="ls-meta">
       <strong>v${saved.version}</strong>
+      <a href="${path}${saved.id}/play.html" download>Download playable v${saved.version}</a>
       ${saved.credits.length?`<span>${saved.credits.length} credited ${saved.credits.length===1?'setting':'settings'}</span>`:''}
       ${saved.previous?link(saved.previous,'Previous'):saved.copied?link(saved.copied,'Copied from'):''}
       ${latest?'Earlier version. Save a copy to branch. '+link(saved.latest,'Latest'):''}
@@ -96,6 +98,7 @@ export function landscapeContent({project,crew,saved,history,apply},e){
           <button type="button" class="quiet" data-ls-view="vista" aria-pressed="true">Vista</button>
           <button type="button" class="quiet" data-ls-view="water" aria-pressed="false">Low</button>
           <button type="button" class="quiet" data-ls-view="survey" aria-pressed="false">Above</button>
+          <button type="button" class="action" data-ls-trip>Step inside</button>
           <button type="button" class="quiet" data-ls-still>Save frame</button>
         </div>
         ${versions(saved,history,apply,base,e)}
@@ -115,6 +118,7 @@ export function landscapeContent({project,crew,saved,history,apply},e){
         <p class="ls-tip" data-ls-tip></p>
       </div>
     </div>
+    ${tripPanel(e)}
     <p data-ls-notice role="status">Save to this project to keep team credits. A recipe shares only the landscape, camera and time.</p>
     <details class="ls-exports"><summary>Use the terrain and weather in another scene</summary>
       <p data-ls-dim></p>

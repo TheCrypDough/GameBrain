@@ -12,6 +12,29 @@ export function angle(view){
   return {turn,tilt,distance};
 }
 
+function eye(view,grid,plan){
+  if(view.lens){
+    const yaw=T.MathUtils.degToRad(view.heading),pitch=T.MathUtils.degToRad(view.pitch);
+    const x=view.east,y=view.up,z=-view.north;
+    const tx=x+Math.sin(yaw)*Math.cos(pitch),tz=z-Math.cos(yaw)*Math.cos(pitch);
+    const target=y+Math.sin(pitch);
+    return {x,y,z,tx,tz,target,fov:T.MathUtils.radToDeg(2*Math.atan(10.125/view.lens))};
+  }
+  const turn=T.MathUtils.degToRad(view.turn),tilt=T.MathUtils.degToRad(view.tilt);
+  const r=view.distance*Math.cos(tilt);
+  const x=r*Math.sin(turn),z=r*Math.cos(turn);
+  const target=Math.max(plan.water,grid.height(0,0));
+  let y=Math.max(target+view.distance*Math.sin(tilt),grid.height(x,-z)+6,plan.water+4);
+  // Keep the overview above near ridges without lifting the low shoreline view.
+  if(view.tilt>=12&&view.tilt<78){
+    for(let i=4;i<=10;i++){
+      const t=i/10,ground=grid.height(x*t,-z*t);
+      y=Math.max(y,target+(ground+5-target)/t);
+    }
+  }
+  return {x,y,z,tx:0,tz:0,target,fov:48};
+}
+
 export function landscapeScene(canvas){
   const gpu=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
   const camera=new T.PerspectiveCamera(48,16/9,.25,2600);
@@ -24,7 +47,7 @@ export function landscapeScene(canvas){
   sea.frustumCulled=false;
   scene.add(sky,land,trees,sea,rain.lines);
   let shadeAt,roots=[];
-  gpu.setSize(1152,648,false);
+  gpu.setSize(canvas.width,canvas.height,false);
   return {
     setGrid(grid){
       land.geometry.dispose();
@@ -46,27 +69,23 @@ export function landscapeScene(canvas){
         shadows(land.geometry,grid,roots,u.sun.value);
         shadeAt=data.light;
       }
-      const turn=T.MathUtils.degToRad(view.turn),tilt=T.MathUtils.degToRad(view.tilt);
-      const r=view.distance*Math.cos(tilt);
-      const x=r*Math.sin(turn),z=r*Math.cos(turn);
-      const target=Math.max(plan.water,grid.height(0,0));
-      let y=Math.max(target+view.distance*Math.sin(tilt),grid.height(x,-z)+6,plan.water+4);
-      // Keep the overview above near ridges without lifting the low shoreline view.
-      if(view.tilt>=12&&view.tilt<78){
-        for(let i=4;i<=10;i++){
-          const t=i/10,ground=grid.height(x*t,-z*t);
-          y=Math.max(y,target+(ground+5-target)/t);
-        }
+      const {x,y,z,tx,tz,target,fov}=eye(view,grid,plan);
+      if(fov!==camera.fov){
+        camera.fov=fov;
+        camera.near=view.lens ? .075 : .25;
+        camera.updateProjectionMatrix();
+        reflector.projectionMatrix.copy(camera.projectionMatrix);
+        reflector.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
       }
       camera.position.set(x,y,z);
-      camera.lookAt(0,target,0);
+      camera.lookAt(tx,target,tz);
       rain.update(camera,state);
       // Mirror across the current waterline. Exclude the water and foreground
       // rain from this pass so neither is reflected back into itself.
       if(!u.overhead.value){
         reflector.position.set(x,2*plan.water-y,z);
         reflector.up.set(0,-1,0);
-        reflector.lookAt(0,2*plan.water-target,0);
+        reflector.lookAt(tx,2*plan.water-target,tz);
         reflector.updateMatrixWorld();
         projector.multiplyMatrices(reflector.projectionMatrix,reflector.matrixWorldInverse);
         u.reflected.value=1;

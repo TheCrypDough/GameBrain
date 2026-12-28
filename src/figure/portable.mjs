@@ -41,10 +41,10 @@ export function playerScript(game){
 
 // Only known Studio surfaces can provide this template and player.
 export async function standalone(game,content,level=null){
-  if(!['movement','encounter','quest','levels','stealth','shooter','life','voxel'].includes(game))throw new Error('Choose a game.');
+  if(!['landscape','movement','encounter','quest','levels','stealth','shooter','life','voxel'].includes(game))throw new Error('Choose a game.');
   const encounter=game==='encounter';
   const [script,base,css,extra]=await Promise.all([playerScript(game),source('style.css'),
-    source(['quest','levels','stealth','shooter','life','voxel'].includes(game)?'../levels/style.css':encounter?'../encounter/encounter.css':'game.css'),
+    game==='landscape'?source('../landscape/trip.css'):source(['quest','levels','stealth','shooter','life','voxel'].includes(game)?'../levels/style.css':encounter?'../encounter/encounter.css':'game.css'),
     game==='quest'?source('../quest/style.css'):game==='voxel'?source('../voxel/style.css'):game==='life'?source('../life/style.css'):game==='shooter'?source('../range/style.css'):'']);
   const style=base+css+extra+`
     :root{color-scheme:dark;--ink:#f0f3ef;--accent:#ffbd61}
@@ -63,6 +63,6 @@ export async function standalone(game,content,level=null){
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">${entry}
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${game==='quest'?'Branching quest':game==='life'?'Household':game==='shooter'?'Beacon run':game==='stealth'?'Night watch':game==='levels'?'Crossing':encounter?'Encounter':'Movement range'}</title><style>${style}</style></head>
+<title>${game==='landscape'?'Field trip':game==='quest'?'Branching quest':game==='life'?'Household':game==='shooter'?'Beacon run':game==='stealth'?'Night watch':game==='levels'?'Crossing':encounter?'Encounter':'Movement range'}</title><style>${style}</style></head>
 <body>${body}<script type="module">${script}</script></body></html>`;
 }
