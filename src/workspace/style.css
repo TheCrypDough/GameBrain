@@ -119,7 +119,7 @@
 .ws-composing .ws-brief h1 { font-size:1.5rem }
 .ws-composing .ws-brief form { margin-top:13px }
 .ws-composing .ws-starts { display:none }
-.ws-composing .ws-brief textarea { height:76px }
+.ws-composing .ws-brief textarea {min-height:6em;max-height:21rem;field-sizing:content;overflow:auto}
 .ws-top,.ws-editor,.ws-desks,.ws-history,.ws-resume,.ws-review,.ws-next,.ws-replies { padding:25px 0; border-top:1px solid var(--rule); scroll-margin-top:15px }
 .ws .ws-top { border-top:none; display:flex; flex-wrap:wrap; align-items:center; gap:16px; padding-block:30px }
 .ws-top :is(h1,p,div){width:100%}

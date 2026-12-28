@@ -1,0 +1,100 @@
+import {findSpecialist} from '../specialist-roster.mjs';
+import {StudioError} from '../studio-fields.mjs';
+import {workflows} from './workflows.mjs';
+import {briefLimit,pitchSuggestion} from './suggest.mjs';
+import {suggestOutputs} from '../production/plan.mjs';
+import {startingFormat} from './paths.mjs';
+import {destinations} from './directory.mjs';
+
+const projectTypes={mmo:'online',ar:'spatial',vr:'spatial',interactive:'play',ad:'campaign',
+  trailer:'campaign',book:'fiction',animation:'cel',feature:'staging',adaptation:'adaptation'};
+const play=[
+  [/\b(?:life sim\w*|household sim\w*|sims[- ]style|simulated lives)\b/iu,'life'],
+  [/\b(?:side[- ]?scroller\w*|platformer\w*|platform game)\b/iu,'scroll'],
+  [/\b(?:stealth|infiltration)\b/iu,'stealth'],
+  [/\b(?:first[- ]person shooter|fps game|shooter)\b/iu,'shooter'],
+  [/\b(?:mmorpg|multiplayer|mmo)\b/iu,'online'],
+  [/\b(?:voxel\w*)\b/iu,'voxel'],
+  [/\b(?:combat|action battle|boss fight)\b/iu,'combat']
+];
+const starts={
+  life:['Open household','Try a missed meeting. See who changes plans and why.'],
+  shooter:['Open first-person course','Light one beacon, adjust the aim and play again.'],
+  stealth:['Open stealth level','Walk across a patrol route, then try the same path quietly.'],
+  scroll:['Open platformer','Try the first gap. Adjust jump height and try it again.'],
+  combat:['Open encounter','encounters'], board:['Open storyboards','content/storyboards'],
+  animate:['Open Performance Studio','actors'],coverage:['Open Film stage','film-stage'],
+  play:['Open playable film','content/playable-film'],cel:['Open Cel Studio','cels'],
+  adaptation:['Open production plan','production'],staging:['Open Film stage','film-stage'],
+  characters:['Open characters','characters'],direction:['Open Look Studio','look']
+};
+const levels=new Set(['life','shooter','scroll','stealth']);
+
+// A first experiment is local advice. Keep a requested platform or engine
+// accessible when a genre gives the creator a more useful place to begin.
+export function positivePitch(brief){
+  return brief.replace(/\b(?:do not|don['’]t|not(?!\s+(?:only|just)\b)|never|avoid|without|no|skip|exclude|instead of)\s+[^.,!?;\n]*?(?=\s+but\b|[.,!?;\n]|$)/giu,' ');
+}
+export function openingCrew(brief,media){
+  if(typeof brief!=='string'||!brief.trim()||brief.length>1600)return null;
+  try{
+    const inferred=pitchSuggestion(brief,media,null);
+    // Explicit exclusions are poor hints about the experience to build.
+    // Drop those clauses for ranking only. The request stays verbatim.
+    const positive=positivePitch(brief);
+    const format=startingFormat(positive,'other');
+    const outputs=suggestOutputs(positive,media).map(v=>v.kind);
+    const pair=outputs.includes('film')&&outputs.some(k=>['game','mmo','ar','vr'].includes(k));
+    const genre=play.find(([match])=>match.test(positive))?.[1];
+    const explicitTask=/\b(?:deploy|export|package|publish|release|submit|port|debug|fix|troubleshoot|optimi[sz]e|test|compile)\b/iu;
+    const subject=positive.split(/[.!?\n]/u)[0];
+    const intent=explicitTask.test(subject)&&!/\b(?:make|create|design|prototype|build)\b/iu.test(subject)?
+      null:pair?'adaptation':['interactive','adaptation','ad','trailer','book'].includes(format)?projectTypes[format]:
+      genre??projectTypes[format]??(/^\s*(?:a |an |my )?(?:story|tale|novel)\b/iu.test(positive)?'fiction':null);
+    const key=intent??(positive!==brief?pitchSuggestion(positive,media,null).key:null);
+    const chosen=key&&key!==inferred.key?pitchSuggestion(brief,media,key):inferred;
+    const primary=chosen.jobs.length?chosen:inferred;
+    const work=workflows.get(primary.key);
+    if(!work||!primary.jobs.length)return null;
+    const linked=primary.key!==inferred.key&&positive===brief?[inferred.key]:[];
+    const extras=[...new Set([...linked,...inferred.requested])].filter(key=>key!==primary.key&&
+      workflows.has(key)&&!primary.omitted.includes(key)).slice(0,3);
+    const tool=destinations(media,false).find(v=>v.path===work.tool);
+    const [open,path]=Object.hasOwn(starts,primary.key)?starts[primary.key]:
+      tool?['Open '+tool.name,tool.path]:['Open workspace','workspace'];
+    const level=levels.has(primary.key);
+    return {
+      key:primary.key,title:work.title,lead:findSpecialist(primary.lead).name,
+      members:primary.jobs.map(([id,job])=>({name:findSpecialist(id).name,job})),extras,
+      check:level?path:work.test,open,path:level?'levels?idea=1':path,level,
+      keepTeam:primary===inferred,excerpt:brief.length>briefLimit
+    };
+  }catch(error){
+    if(error instanceof StudioError)return null;
+    throw error;
+  }
+}
+
+export function crewPreview(brief,media,base,e){
+  const crew=openingCrew(brief,media);
+  if(!crew)return '';
+  const link=key=>base+'/workspace?idea=1'+(crew.excerpt||crew.keepTeam&&key===crew.key?'':'&amp;job='+encodeURIComponent(key));
+  return `<section class="idea-starting" data-idea-team aria-label="Local crew suggestion">
+    <div>
+      <small>Suggested first step · Local</small>
+      <h2>${e(crew.title)}</h2>
+      <p>${e(crew.check)}</p>
+      <details>
+        <summary>${e(crew.lead)} and ${crew.members.length} ${crew.members.length===1?'specialist':'specialists'}</summary>
+        <ul>${crew.members.map(({name,job})=>`<li><strong>${e(name)}</strong> ${e(job)}</li>`).join('')}</ul>
+      </details>
+    </div>
+    <div class="idea-first-actions">
+      <a class="action" data-idea-crew href="${link(crew.key)}">${crew.excerpt?'Choose a pitch excerpt':'Review this crew'} →</a>
+      <a data-idea-editor href="${base}/${e(crew.path)}">${e(crew.open)}</a>
+      <small>${crew.excerpt?'Select what to share first.':'Nothing has been sent.'}</small>
+    </div>
+    ${crew.extras.length&&!crew.excerpt?`<nav aria-label="Other crews"><span>Also in your pitch</span>
+      ${crew.extras.map(key=>`<a href="${link(key)}">${e(workflows.get(key).title)}</a>`).join('')}</nav>`:''}
+  </section>`;
+}

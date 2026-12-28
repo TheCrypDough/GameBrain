@@ -130,6 +130,7 @@ export function levelContent({project,view,portable=false},e){
     ${portable?(home?'<h1>Household</h1>':shooter?'<h1>Beacon run</h1>':stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
       <div>
         <div class="ac-links">
+          ${view.hints?`<a href="${base}/idea">← My idea</a>`:''}
           <a href="${base}/workspace">← Workspace</a>
           <a href="${base}/workspace${crew?'/'+crew.id:home?'?job=life':shooter?'?job=shooter':stealth?'?job=stealth':'?job=scroll'}">${crew?'Crew replies':home?'Household team':shooter?'First-person team':stealth?'Stealth team':'Platformer team'}</a>
           ${home||stealth||shooter?`<a href="${path}">New platformer</a>`:''}
@@ -152,6 +153,7 @@ export function levelContent({project,view,portable=false},e){
       ${saved?.previous?`<a href="${path}/${saved.previous}">Earlier version</a>`:''}
       ${saved?.copied?`<a href="${path}/${saved.copied}">Copied from</a>`:''}
       <span role="alert" data-lv-error></span>
+      ${view.hints?`<span data-lv-hints>${view.hints.length?'Suggested starting settings · '+e(view.hints.join(' / ')):'Starter layout · change any setting'}</span>`:''}
     </div>`}
     ${home?householdPage(view,base,e,portable,portable?'':setTools(view,path,base)+delivery(view,path,base,e)):`<div class="lv-body">
       <div class="lv-scene">

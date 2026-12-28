@@ -1,4 +1,5 @@
 import { creativeGuides } from './creative-guide.mjs';
+import {crewPreview} from './workspace/opening-crew.mjs';
 import {pitchGuest,guestTask} from './idea-specialist.mjs';
 import {guestForm} from './idea-specialist-page.mjs';
 import { firstDiscussion,ideaProduction,kickoffTitle,sharedPanel } from './production/opening.mjs';
@@ -431,6 +432,7 @@ export function ideaRoom(project, idea, options) {
     </nav>`;
   // Make the way back to an existing production the first action on a phone.
   const resume = chosen || options.saved;
+  const preview=!resume&&!current&&!idea.direction?crewPreview(idea.body,project.media,base,e):'';
   const work = `<section id="idea-direction">${idea.direction ? nextStep(base, idea, options) : choiceForm(base, idea, project,together)}${resume?practice:''}</section>`;
   return layout(idea.direction ? project.title : 'Explore an idea', `<div class="idea-room">
     <nav aria-label="Idea navigation"><a href="/studio">← Studio</a><a href="${base}/production">Production plan</a><a href="${base}/manuscript">Manuscript</a><a href="${base}">Project</a>
@@ -438,6 +440,7 @@ export function ideaRoom(project, idea, options) {
     <h1>${idea.direction ? e(project.title) : together?kickoffTitle(together):'Watch, play or both?'}</h1>
     <blockquote class="prose">${e(idea.body)}</blockquote>
     ${!idea.direction?launch:''}
+    ${preview}
     ${resume?'':practice}
     ${versions(base, idea)}
     ${!dispatch ? '<p class="notice">Mission dispatch is held. You can still plan by hand.</p>' : ''}

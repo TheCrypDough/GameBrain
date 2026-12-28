@@ -1,0 +1,56 @@
+import {openingCrew,positivePitch} from '../workspace/opening-crew.mjs';
+import {levelKind} from './kinds.mjs';
+import {StudioError} from '../studio-fields.mjs';
+
+// The editor receives only named controls. Never copy free text into a
+// playable release, a character name or a team request.
+const hints={
+  life:[
+    [/\b(?:garden|greenhouse|botanical)\b/iu,{home:'Garden'}],
+    [/\b(?:rooftop|futur\w*|neon|skyscraper\w*)\b/iu,{home:'Skyline'}],
+    [/\b(?:morning|10 ?am)\b/iu,{hour:10}],
+    [/\b(?:midday|noon|lunch)\b/iu,{hour:12}],
+    [/\b(?:afternoon|2 ?pm)\b/iu,{hour:14}],
+    [/\b(?:host|innkeeper|café|cafe|bakery)\b/iu,{first:'Host',second:'Maker'}],
+    [/\b(?:slow|eas\w*|gentle|cozy|relax\w*)\b/iu,{interval:1,goal:2,outage:'None'}],
+    [/\b(?:difficult|hard|challenge|hectic)\b/iu,{goal:6,supply:0}]
+  ],
+  scroll:[
+    [/\b(?:islands?|archipelago)\b/iu,{route:'Islands'}],
+    [/\b(?:terrace\w*|mountain\w*|cliff\w*)\b/iu,{route:'Terraces'}],
+    [/\b(?:forest\w*|trees|jungle|rainforest\w*)\b/iu,{theme:'Rainforest'}],
+    [/\b(?:night\w*|moon\w*|dark)\b/iu,{theme:'Moonrise'}],
+    [/\b(?:easy|gentle|beginner\w*|forgiving)\b/iu,{flags:'Frequent',edge:8,buffer:10}],
+    [/\b(?:high jump\w*|float\w*|low gravity)\b/iu,{rise:4.5,apex:30}],
+    [/\b(?:sprint\w*|fast|quick|speedrun\w*)\b/iu,{pace:9}]
+  ],
+  stealth:[
+    [/\b(?:museum|gallery|exhibition)\b/iu,{route:'Gallery'}],
+    [/\b(?:hangar|aircraft|airport)\b/iu,{route:'Hangar'}],
+    [/\b(?:night\w*|moon\w*|purple|neon)\b/iu,{theme:'Orchid'}],
+    [/\b(?:sunset|fire|ember\w*)\b/iu,{theme:'Ember'}],
+    [/\b(?:only one|one|a single|single|1) (?:guard|patrol|watcher)\b/iu,{guards:'One'}],
+    [/\b(?:easy|gentle|forgiving|slow)\b/iu,{pace:1,exposure:1.5}],
+    [/\b(?:fast|difficult|hard|tough)\b/iu,{pace:2,exposure:.5}]
+  ],
+  shooter:[
+    [/\b(?:sunset|evening|dusk)\b/iu,{theme:'Sundown'}],
+    [/\b(?:night\w*|neon|dark)\b/iu,{theme:'Eclipse'}],
+    [/\b(?:causeway|bridge\w*)\b/iu,{route:'Causeway'}],
+    [/\b(?:circular|ring|arena)\b/iu,{route:'Halo'}],
+    [/\b(?:steady|still|slow|easy|beginner\w*|low motion)\b/iu,{motion:'Still',comfort:'Steady',turn:14}],
+    [/\b(?:fast|quick|difficult|moving targets)\b/iu,{motion:'Quick'}],
+    [/\b(?:wide angle|wide fov)\b/iu,{fov:85}]
+  ]
+};
+export function levelStart(idea,media){
+  const crew=openingCrew(idea?.body,media);
+  if(!crew?.level)throw new StudioError('Choose a level from this project’s idea.');
+  const genre=crew.key,kind=levelKind(genre);
+  const changes={},positive=positivePitch(idea.body);
+  for(const [pattern,patch] of hints[genre]){
+    if(pattern.test(positive))Object.assign(changes,patch);
+  }
+  const data=kind.readLevel({...kind.initial,...changes});
+  return {data,genre,labels:Object.keys(changes).map(k=>kind.options[k][0]+' · '+changes[k])};
+}
