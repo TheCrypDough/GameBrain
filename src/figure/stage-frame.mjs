@@ -205,6 +205,11 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     pendingImage=null;
   };
   picture.loadModel=(url,slot='piece')=>models[slot].load(url);
+  picture.lead=data=>{
+    const actor=performer(scene,data);
+    actors[0].dispose();
+    actors[0]=actor;
+  };
   picture.cast=(data)=>{
     while(actors.length>1)actors.pop().dispose();
     if(data)actors.push(performer(scene,data));

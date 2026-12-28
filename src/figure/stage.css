@@ -29,7 +29,7 @@
 .film-stage .fs-swatches span {flex:1 1 0;height:23px}
 .film-stage [data-fs-compare] {margin-top:12px}
 .film-stage [data-fs-compare][aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
-.film-stage [data-fs-styled][hidden] {display:none}
+.film-stage [data-fs-styled][hidden],.film-stage [data-fs-preview][hidden] {display:none}
 .film-stage [data-fs-panel=look] p {margin-block:10px}
 .film-stage .fs-tabs { display:flex; flex-wrap:wrap; gap:4px }
 .film-stage .fs-model { min-width:0 }

@@ -8,7 +8,7 @@ export function avatarPanel(models,plan,side,e){
   return `<div class="fs-art">
     <label>${side.toUpperCase()} · On screen
       <select data-fs-avatar="${side}">
-        <option value="">Use the saved performance</option>
+        <option value="">Use the stage actor</option>
         ${missing?`<option value="${avatar.version}" disabled>Missing model · pin the original</option>`:''}
         ${models.map(v=>`<option value="${v.id}">${e(v.title)} · ${e(v.label)}</option>`).join('')}
       </select>
