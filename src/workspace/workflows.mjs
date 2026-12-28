@@ -182,6 +182,18 @@ job('online','Play','workbench','mmorpg multiplayer online co op coop multiplaye
     ['test-engineer','Choose a rehearsal and compare what two players see after it.']
   ]);
 
+job('flyover','Film','landscape','camera move flight aerial flyover framing establish terrain landscape film reveal drone camera',
+  'Film a landscape','cinematics-editorial-lead',
+  'Propose one editable camera move for a stop in a playable world.',
+  'Preview the opening, middle and final frame. Is the subject readable and the exit clear?',
+  [
+    ['film-director','Name the dramatic beat and choose the stop that anchors it.'],
+    ['storyboard-artist','Stage the target against the horizon and choose a viewing direction.'],
+    ['cinematographer','Frame the first and last image with a motivated lens choice.'],
+    ['blender-camera-and-shots-specialist','Choose one move and its timing curve. Flag a clearance check.'],
+    ['editor','Choose the shot length and a moment to cut or return control.']
+  ]);
+
 job('habitat','Worlds','landscape','3d landscape coast mountain ridge storm wind trees sea foliage terrain tide hills',
   'Direct a 3D landscape','environment-simulation-lead',
   'Shape a 512 m exterior, its light and a 16-second weather change.',

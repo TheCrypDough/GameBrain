@@ -1,3 +1,4 @@
+import {cameraProposals} from './camera-proposals.mjs';
 import {movieControls} from './movie-client.mjs';
 import {mountShots} from './shot-desk.mjs';
 import {readShots,fps,totalFrames} from './shots.mjs';
@@ -88,7 +89,7 @@ function refresh(){
   for(const field of fields)field.value=String(data[field.dataset.landKey]);
   queue();
 }
-const team=directTeam({root,data,saved:ref.credits,offers:JSON.parse(root.dataset.landscape),
+const team=directTeam({root,scope:el('land-team'),data,saved:ref.credits,offers:JSON.parse(root.dataset.landscape),
   describe:(key,value)=>landFields[key][1][value],refresh:()=>{
     edited();
     stop();
@@ -140,6 +141,11 @@ function take(list){
 take(readShots(ref.data??{}));
 const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second},...(shots.length&&{shots})});
 const trip=root.querySelector('[data-trip]');
+const moves=cameraProposals(root,ref.moves,()=>{
+  edited();
+  stop();
+  notice('Your camera plan changed. Use Frame this move to review it, then save a version to keep your setup.');
+});
 const explore=fieldTrip(trip,callbacks=>mountShots(trip,{...callbacks,changed:list=>{
   take(list);
   edited();
@@ -201,10 +207,11 @@ if(ref.data){
   second=clock;
   camera.restore(position);
 }
-const currentTake=()=>({data:snapshot(),sources:team.selected()});
+const currentTake=()=>({data:snapshot(),sources:team.selected(),...(moves&&{camera:moves()})});
 const hold=()=>{edited();stop();};
 projectVersions(root,ref,currentTake,hold);
 movieControls(root,ref,currentTake,hold);
 briefCrew(el('brief'));
+briefCrew(el('camera-brief'));
 refresh();
 root.inert=false;

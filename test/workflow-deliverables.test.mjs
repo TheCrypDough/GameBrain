@@ -2455,6 +2455,67 @@ test('a creator challenges a reply without forwarding it or losing fixed fields 
     assert.deepEqual(errors,[]);
   });
 
+test('a camera crew can propose a move on a saved landscape without rewriting existing shots',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+    const passes=suggestedPasses(suggestConnections(workflows.get('flyover')));
+    const locks=[['cinematographer','lens','50 mm'],['editor','seconds','2 seconds']];
+    const {s,p,saved,results,packets}=await exercise(t,{key:'flyover',ordered:true,limit:5,passes,locks,
+      brief:'Start long on the far stop, then reveal a route home.'});
+    assert.equal(results.length,6);
+    assert.equal(results[3].contribution.fields.lens,'50 mm');
+    assert.ok(packets[4].handoff.read.some(row=>row.proposal==='50 mm'));
+    const {landKind,originalLand}=await import('../src/landscape/plan.mjs');
+    const prior={frames:24,motion:'linear',start:{east:0,north:10,up:45,heading:78,pitch:-11,lens:35}};
+    const input={id:randomUUID(),title:'Land',workflow:null,copied:null,previous:null,sources:[],
+      data:{kind:landKind,land:originalLand,frame:{turn:40,tilt:28,distance:214,clock:3},shots:[prior]}};
+    const previous=s.landscapes.save(p,input);
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    const link=page.locator('a[href$="/landscape?from='+saved.id+'"]').first();
+    await link.tap();
+    await page.waitForSelector('[data-landscape]:not([inert])');
+    await page.locator('.ls-versions summary').tap();
+    const open=page.getByRole('link',{name:'Try with this crew'}).first();
+    const href=await open.getAttribute('href');
+    assert.ok(href.includes(previous.id));
+    await page.goto(new URL(href,page.url()).href);
+    await page.waitForSelector('[data-landscape]:not([inert])');
+    const panel=page.locator('[data-ls-camera-team]');
+    const at=key=>panel.locator('[data-ac-'+key+']');
+    await at('team').locator('summary').first().tap();
+    await at('group').first().tap();
+    assert.equal(await at('chosen').locator('a').count(),8);
+    await panel.locator('[data-ls-try-move]').tap();
+    const lens=page.locator('[data-direct-field=lens]');
+    assert.equal(await lens.inputValue(),'50');
+    await lens.selectOption('24');
+    await page.locator('[data-shot-add]').tap();
+    await page.locator('[data-shot-finish]').tap();
+    await page.locator('[data-tr-exit]').tap();
+    assert.equal(await at('chosen').locator('a').count(),7);
+    await at('group').first().tap();
+    assert.equal(await at('chosen').locator('a').count(),7);
+    await page.locator('[data-ls-pin]').tap();
+    await page.waitForURL(url=>!url.search&&url.pathname.endsWith(previous.id)===false);
+    await page.waitForSelector('[data-landscape]:not([inert])');
+    const id=page.url().split('/').at(-1),take=s.landscapes.open(p,id);
+    assert.equal(take.camera.workflow,saved.id);
+    assert.equal(take.camera.credits.length,7);
+    assert.equal(take.camera.choices.lens,'24');
+    assert.equal(take.workflow,null);
+    assert.equal(take.data.shots[1].start.lens,24);
+    assert.equal(take.data.shots[1].frames,48);
+    assert.deepEqual(take.data.shots[0],prior);
+    assert.equal(JSON.stringify(take.data).includes(saved.id),false);
+    const payload={...input,id,previous:previous.id,data:take.data,
+      camera:{workflow:saved.id,choices:take.camera.choices,sources:take.camera.credits.map(c=>c.token)}};
+    assert.deepEqual(s.landscapes.save(p,payload),take);
+    payload.camera.sources[0]='other';
+    assert.throws(()=>s.landscapes.save(p,{...payload,previous:id,id:randomUUID()}),{status:409});
+    assert.throws(()=>s.landscapes.save(p,{...input,workflow:saved.id,id:randomUUID()}));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.deepEqual(errors,[]);
+  });
+
 test('the landscape crew sends selected proposals to an editable world and respects creator decisions',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:50000},async t=>{
     const passes=suggestedPasses(suggestConnections(workflows.get('habitat')));

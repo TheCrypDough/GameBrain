@@ -151,6 +151,16 @@ export const art={
     'makeup-designer':['Keep the face readable next to the wardrobe in the chosen light.',
       ['casting-director','expression'],['fashion-and-costume-designer','fabric','trim']]
   },
+  flyover:{
+    'storyboard-artist':['Stage the chosen place so the intended discovery reads.',
+      ['film-director','subject','beat']],
+    'cinematographer':['Set the lens to preserve staging as the shot changes.',
+      ['film-director','beat'],['storyboard-artist','height','edge']],
+    'blender-camera-and-shots-specialist':['Move around the chosen stop without losing the framing.',
+      ['film-director','subject'],['storyboard-artist','height'],['cinematographer','lens']],
+    'editor':['Cut on a visible change and describe how control or action continues.',
+      ['film-director','beat'],['blender-camera-and-shots-specialist','travel','speed']]
+  },
   habitat:{
     'weather-systems-specialist':['Light the chosen landform and keep its silhouettes legible.',
       ['terrain-generation-specialist','landform','relief']],

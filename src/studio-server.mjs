@@ -132,7 +132,7 @@ import {serveReplay} from './encounter/replay-route.mjs';
 import {landscapeMovie} from './landscape/movie-route.mjs';
 import {walkHTML} from './landscape/portable.mjs';
 import {releaseGame as releaseLandscape} from './figure/game-release.mjs';
-import {requestLand,requestKeys as landscapeKeys} from './landscape/crew.mjs';
+import {requestLand,requestKeys as landscapeKeys,cameraKeys as moveKeys} from './landscape/crew.mjs';
 import {serveLevel} from './levels/route.mjs';
 import {serveEncounter} from './encounter/route.mjs';
 import {serveFigure,serveGame} from './figure/route.mjs';
@@ -414,7 +414,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'environment-plants.mjs','landscape/camera.mjs','landscape/grid.mjs','landscape/heightmap.mjs','landscape/plan.mjs',
-  'landscape/trip.mjs','landscape/trip-controls.mjs','landscape/shots.mjs','landscape/shot-desk.mjs','landscape/move-design.mjs','landscape/traversal.mjs','landscape/compass.mjs',
+  'landscape/trip.mjs','landscape/trip-controls.mjs','landscape/shots.mjs','landscape/shot-desk.mjs','landscape/move-design.mjs','landscape/camera-proposals.mjs','landscape/traversal.mjs','landscape/compass.mjs',
   'landscape/versions.mjs','landscape/movie-client.mjs','landscape/brief.mjs','landscape/mesh.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/client.mjs',
   'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
   'quest/track.mjs','quest/rules.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs',
@@ -584,7 +584,7 @@ const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(cat
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
-const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(build|movie|play\\.html))?|/(save)|/history/(${uuid}))?$`);
+const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(build|movie|play\\.html))?|/(save|cameras)|/history/(${uuid}))?$`);
 const levelRoute = new RegExp(`^/studio/projects/(${uuid})/levels(?:/(${uuid})(?:/(build|play\\.html|scenery\\.glb|course\\.zip|set))?|/history/([1-9][0-9]{0,15}))?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
@@ -2378,7 +2378,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const project=store.project(p);
           if(method==='POST'&&!id&&!before&&!url.search){
             const saving=action==='save';
-            const fields=await formData(request,saving?32768:8192,saving?['data']:landscapeKeys);
+            const fields=await formData(request,saving?32768:8192,saving?['data']:action==='cameras'?moveKeys:landscapeKeys);
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
               throw new StudioError('Sign in again before saving your landscape.',401);
             if(saving){
@@ -2387,7 +2387,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               const take=store.landscapes.save(p,input);
               return canvasReply(response,{id:take.id,version:take.version},201);
             }
-            const job=requestLand(store.workflows,p,fields);
+            const job=requestLand(store.workflows,p,fields,action==='cameras');
             return redirect(response,'/studio/projects/'+p+'/workspace/'+job);
           }
           if(method!=='GET'||action)throw new StudioError('Open Landscape from Content Studio.',405);

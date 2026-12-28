@@ -24,6 +24,7 @@ function guideTeam({people,jobs,checks},base,study){
   function context(){
     const at=selector=>!!main.querySelector(selector);
     if(at('[data-card-deck],#promo-form,[data-shared-trailer]'))return ['@store-copywriter','@trailer-and-shorts-producer','trailer'];
+    if(at('[data-shot-design][open],[data-ls-camera-team]'))return ['@cinematographer','@blender-camera-and-shots-specialist','flyover'];
     if(at('[data-landscape]'))return ['@terrain-generation-specialist','@weather-systems-specialist','habitat'];
     if(at('[data-visit-panel]'))return ['@npc-behavior-engineer','@live-ai-character-engineer','companion'];
     if(at('[data-fs-panel="cues"]:not([hidden]),[data-sc-effect]'))
