@@ -153,6 +153,12 @@
     ['Use it in a game', 'The GLB includes all six actions in place. Your controller supplies the travel so it can respond to walls and turns.', '[data-game-model]'],
     ['Take the controls with you', 'Download the kit and unzip it. Open index.html offline to share the playtest, or import project.godot in Godot 4 to edit the controller.', '[data-game-kit]']
   ]);
+  if (find('[data-camera-review]')) add('Review a camera proposal', [
+    ['Look at the original', 'Start with the timing and camera that prompted the brief. Each specialist can suggest one or more changes.', '[data-sc-original]'],
+    ['Try the handoff', 'Use the crew choices or select individual settings. A suggestion that needs another actor or more time stays unavailable.', '[data-sc-all]'],
+    ['Compare the timing', 'Switch on the same frame. Replay cut starts just before this shot. Watch what happens to the next shot if the duration changes.', '[data-sc-replay]'],
+    ['Save a separate scene', 'Keep the choices and credits with a fresh copy. The original performance and any existing movie stay intact.', '[data-sc-save]']
+  ]);
   if (find('[data-film-stage]')) add('Direct a scene', [
     ['Choose your cast', 'Open Cast to bring in another saved performance. Delay the second actor by 24 frames for a one-second pause.', '[data-fs-tab="cast"]'],
     ['Plan the reaction', 'Play the scene and pause before the reaction. Choose Cut here, then follow the actor who reacts. Both performances keep their timing.', '[data-fs-split]'],

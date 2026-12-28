@@ -352,12 +352,13 @@ import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 import {lineupSchema} from './workspace/lineup-store.mjs';
 import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
 import {figureSchema,actorCreditSchema,actorStudio} from './figure/store.mjs';
+import {stageCrewSchema,stageDirection} from './figure/stage-crew-store.mjs';
 import {stageSchema,filmStage} from './figure/stage-store.mjs';
 import {actorFilmSchema,actorShots} from './figure/shot-store.mjs';
 import {highlightSchema,highlights} from './encounter/clip-store.mjs';
 import {replaySchema,playtestReplays} from './encounter/replay-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
-export const studioSchemaVersion = 192;
+export const studioSchemaVersion = 193;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -592,6 +593,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 189) db.exec(replaySchema);
       if (version <= 190) db.exec(highlightSchema);
       if (version <= 191) db.exec(stageSchema);
+      if (version <= 192) db.exec(stageCrewSchema);
     });
   } catch (error) {
     db.close();
@@ -911,7 +913,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const npcCards = createNpcStore(db, write, project);
   const workflows=projectWorkflows(db,write,project,revision);
+  // Each stage direction refers to the exact saved scene that prompted the brief.
   const actors=actorStudio(db,write,project,workflows);
+  const scenes=filmStage(db,write,actors,library);
   const encounters=encounterStudio(db,write,project,workflows,actors,insertRevision);
   const replays=playtestReplays(db,write,project,encounters,workflows);
   const cels=projectCels(db,write,project,workflows);
@@ -1428,7 +1432,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     roomMovies,
     looks:projectLooks(db,write,project),
     cels,celMovies:celMovies(db,write,cels,library),
-    actors,actorShots:actorShots(db,write,actors,library),filmStage:filmStage(db,write,actors,library),
+    actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
+    stageDirection:stageDirection(db,write,scenes,workflows,project),
     encounters,replays,highlights:highlights(db,write,replays,actors,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,

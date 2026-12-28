@@ -1,7 +1,8 @@
 import {formats,sets,lights,marks,finishes,views,sizes,moves,heights,lenses,focusModes} from './stage.mjs';
+import {stageAssignment} from './stage-crew-page.mjs';
 import {moves as motions} from './recipe.mjs';
 
-export function stageContent({project,lead,record,plan,history,roles,printing,film},e){
+export function stageContent({project,lead,record,plan,history,roles,printing,film,assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=actor+'/stage';
   const partner=record?.cast[1]??null;
   const config={base,url,id:record?.id??null,lead,partner,plan,printing,film};
@@ -119,6 +120,7 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
           </div>
         </fieldset>
         <div class="ac-save fs-actions"><button data-fs-undo>Undo</button><button data-fs-redo>Redo</button><button data-fs-reset>Reset scene</button></div>
+        ${stageAssignment({base,url,record,assignments,chosen},e)}
         <details id="saved-scenes">
           <summary>Saved scenes with this lead</summary>
           <ol data-fs-history>${history.rows.map(row=>`<li><a href="${url}/${row.id}">Scene ${row.number} · ${row.shots} shot${row.shots===1?'':'s'} · ${row.printed?'Movie ready':'Saved'}</a></li>`).join('')}</ol>

@@ -1,0 +1,25 @@
+.ac .sc-help,.ac.sc-review p,.ac .sc-ask p,.ac .sc-credits li { color:var(--quiet); font-size:.89rem; margin-top:10px }
+.ac .sc-ask input,.sc-review select { display:block; margin:6px 0 12px; width:100% }
+.ac .sc-ask input { font-size:1rem }
+.ac.sc-review .fs-title button { width:auto; white-space:nowrap }
+.ac.sc-review .fs-title { flex-wrap:wrap }
+.ac.sc-review .sc-change { color:var(--mint); margin-block:14px; padding:11px 0; border-block:1px solid var(--line) }
+.ac.sc-review .sc-change output { display:block; color:var(--ink); margin-block:6px }
+@media(max-width:900px) and (min-height:620px){
+  .ac.sc-review .fs-screen canvas { max-height:30dvh }
+}
+.sc-review .sc-switch { margin-block:14px }
+.sc-review .sc-switch button { flex:1; padding-inline:6px; font-size:.88rem }
+.sc-review [data-sc-people] section { margin-top:18px; border-top:1px solid var(--line); padding-top:16px }
+.sc-review [data-sc-people] h3 { font-size:1rem; margin:0 }
+.sc-review [data-sc-people] button { display:flex; flex-wrap:wrap; justify-content:space-between; width:100%; margin-top:10px; text-align:left; gap:6px; font-size:.88rem }
+.sc-review [data-sc-people] button[aria-pressed=true] strong::before { content:'✓ '; }
+.sc-review [data-sc-people] details { border:0; padding:0; margin-top:3px; font-size:.86rem }
+.sc-review [data-sc-people] summary { padding-block:10px }
+@media(max-width:900px) and (min-height:620px){
+  .ac.sc-review .ac-desk { display:block }
+  .ac.sc-review .ac-preview { display:contents }
+  .ac.sc-review .fs-screen { position:sticky; top:0; z-index:2 }
+  .ac.sc-review .fs-title { margin-top:20px }
+  .ac.sc-review button { scroll-margin-top:36dvh }
+}

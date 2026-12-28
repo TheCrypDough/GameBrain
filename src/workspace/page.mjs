@@ -1,3 +1,4 @@
+import {stageDesk} from '../figure/stage-crew-page.mjs';
 import {sheetShelf} from './sheet-page.mjs';
 import {lineupsContent,lineupEditor,stageBar} from './lineup-page.mjs';
 import {decisionsPanel} from './decisions-page.mjs';
@@ -253,6 +254,7 @@ function detail(view,base,e){
       <p>${e(view.replay.proof)}</p>
       <p class="ws-caption">The game ran these trials. Treat team replies as suggestions. Check a timing change in the replay before editing the encounter.</p>
       <a href="${base}/encounters/${view.replay.take}/runs/${view.replay.run}?tick=${view.replay.tick}#guard-trial">Try another tick →</a></div>`:''}
+    ${stageDesk(view.stageDesk,base,id,e)}
     ${trialPanel(view.replay,base,e)}
     ${view.replay?`<details><summary>Full team brief</summary><p class="ws-pre" dir="auto">${e(brief)}</p></details>`:
       brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}

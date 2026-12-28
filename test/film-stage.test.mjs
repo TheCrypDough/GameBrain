@@ -54,7 +54,7 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await mkdir(dir);
   openStudio(file).close();
   const prior=new DatabaseSync(file);
-  prior.exec('DROP TABLE performance_scene; PRAGMA user_version=191;');
+  prior.exec('DROP TABLE stage_choice; DROP TABLE stage_assignment; DROP TABLE performance_scene; PRAGMA user_version=191;');
   prior.close();
   const storageDirectory=join(dir,'library'),libraryFiles=createLibraryFiles({storageDirectory});
   const filmPrinter=createFilmPrinter({browser,scratchRoot:join(tmp,'print'),enabled:true});

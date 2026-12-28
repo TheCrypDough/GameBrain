@@ -2,6 +2,7 @@ import {craftId,craftFields} from './crafts/index.mjs';
 import {recipeForms,makerShapes} from '../systems/recipes.mjs';
 import {trialForms,trialSeats} from '../encounter/qa-roles.mjs';
 import {encounterShapes,encounterForms} from '../encounter/roles.mjs';
+import {cameraShapes,cameraForms} from '../figure/stage-roles.mjs';
 import {actorShapes,actorForms} from '../figure/roles.mjs';
 import {poseAssignment} from '../cels/assignment.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
@@ -15,6 +16,7 @@ const pass=['handoff','Handoff',165,'The next decision or risk for the receiver.
 const templates={
   ...craftFields,
   ...recipeForms,
+  ...cameraForms,
   ...actorForms,
   ...encounterForms,
   ...trialForms,
@@ -108,6 +110,7 @@ const templates={
 
 const forms={
   systems:makerShapes,
+  coverage:cameraShapes,
   animate:actorShapes,
   combat:encounterShapes,
   characters:{'npc-writer':'character','dialogue-specialist':'lines','npc-behavior-engineer':'behavior',
@@ -166,6 +169,7 @@ export function readContribution(row){
     if(typeof saved.shape==='string'&&saved.shape.startsWith('craft-')&&saved.shape!==craftId(row.role))return null;
     if(Object.hasOwn(trialForms,saved.shape)&&trialSeats[row.role]?.[0]!==saved.shape)return null;
     if(Object.hasOwn(encounterForms,saved.shape)&&encounterShapes[row.role]!==saved.shape)return null;
+    if(Object.hasOwn(cameraForms,saved.shape)&&cameraShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(actorForms,saved.shape)&&actorShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(recipeForms,saved.shape)&&makerShapes[row.role]!==saved.shape)return null;
     const locked=row.fixed?JSON.parse(row.fixed):undefined;
@@ -190,6 +194,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(trial&&trialSeats[role.id]?.[0]!==shape)throw invalid();
   const battle=Object.hasOwn(encounterForms,shape);
   if(battle&&encounterShapes[role.id]!==shape)throw invalid();
+  const directing=Object.hasOwn(cameraForms,shape);
+  if(directing&&cameraShapes[role.id]!==shape)throw invalid();
   const acting=Object.hasOwn(actorForms,shape);
   if(acting&&actorShapes[role.id]!==shape)throw invalid();
   const numeric=Object.hasOwn(recipeForms,shape);
@@ -224,6 +230,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(numeric)packet.rules='A turn may gather material, refine material into one part for XP, recycle one part or finish an item. XP is earned only by refining and is never spent. If any cost, unlock or capacity check fails, nothing changes. Nothing is discarded automatically. For quantities return one of the allowed decimal strings, without units. Counts may match. Write names without punctuation.';
   if(trial)packet.stage='Choose a concrete timing experiment. The selected press is always relative to the original guard window, including when changing its duration. A press inside the final window blocks the hit. Outside the window, a clear lane dodges and a marked lane is hit. Predict the main trial only. The Studio independently runs it and the control. Use the exact options in the format.';
   if(battle)packet.stage='Propose an original fantasy encounter in a three-lane game. Wait for the warning, dodge or guard, then counter after contact. Use exact listed labels. Frame counts are decimal strings without units. Keep explanatory text distinct.';
+  if(directing)packet.stage='Direct only the selected shot at 24 fps. The scene light affects all shots. Other choices affect one shot. A and B are performer marks. A solo has no B. Use the exact listed labels. Numeric choices are decimal strings without units. Give practical advice in other fields and preserve the requested action.';
   if(acting)packet.stage='Propose a stylized performance the creator can preview. Use exact listed labels, including case and spacing. Use decimal strings without units for percentages. Keep free text distinct. Preserve the creator’s look and do not infer identity or complexion.';
   if(poses)packet.fields.timing=poses.instructions;
   const method=skillAdvice(skill,role.id,false,false,ask);

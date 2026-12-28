@@ -36,6 +36,7 @@ import {highlightContent} from './encounter/clip-page.mjs';
 import {replayContent} from './encounter/replay-page.mjs';
 import {encounterContent} from './encounter/page.mjs';
 import {actorGameContent} from './figure/game-page.mjs';
+import {crewCameraContent} from './figure/stage-crew-page.mjs';
 import {stageContent} from './figure/stage-page.mjs';
 import {actorShotContent} from './figure/shot-page.mjs';
 import {actorContent} from './figure/page.mjs';
@@ -1291,6 +1292,10 @@ export function encounterPage(view){
 
 export function actorGamePage(view){
   return layout('Play this actor',actorGameContent(view,e),'studio');
+}
+
+export function stageCrewPage(view){
+  return layout('Direct a shot',crewCameraContent(view,e),'studio');
 }
 
 export function filmStagePage(view){

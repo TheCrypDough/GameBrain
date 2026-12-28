@@ -68,11 +68,12 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const reviews=details&&!action?store.missions.critiques.recent(p,section):null;
     const replay=details&&!action?store.replays.focus(p,section,details):null;
     const encounters=details?.entry.plan.key==='combat'&&!action?store.encounters.recent(p,section):[];
+    const stageDesk=details?.entry.plan.key==='coverage'&&!action?store.stageDirection.desk(p,section):null;
     const takes=details&&!action?store.actors.recent(p,section):[];
     const systems=details?.entry.plan.key==='systems'&&!action?store.systems.recent(p,section):[];
     const lineup=step??(details?book.lineups.locate(p,section):null);
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
-    const view={project,...lineup,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,encounters,replay,
+    const view={project,...lineup,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }

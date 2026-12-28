@@ -178,7 +178,7 @@ The private relay check connects to the same HTTPS origin a phone will use. In t
 
 ### Project workspace
 
-Open **Workspace** beside your project. Describe the next result and choose **Find my crew**, or browse **All 90 workflows**. You can start without a saved look, media, model or sample project. Suggestions use local role names and craft terms. Check the match, especially if a word has several meanings.
+Open **Workspace** beside your project. Describe the next result and choose **Find my crew**, or browse **All 91 workflows**. You can start without a saved look, media, model or sample project. Suggestions use local role names and craft terms. Check the match, especially if a word has several meanings.
 
 Try “Give an NPC a memory that changes the second conversation.” The NPC Writer defines what the character knows, the Dialogue Specialist changes the lines, two engineers handle behavior and live memory, and the Test Engineer challenges the fallback. For film, try a storyboard, an animated performance or a sound cue. You can edit the lead, two to six people, their order, their assignments, the goal and how to check the result. When swapping people the job stays put. Open the skill under a name to see a check or replace the job with that role’s usual brief.
 
@@ -267,6 +267,14 @@ Save a take in **Performance Studio** and open **Film stage**. Direct a solo or 
 A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds total. Download the current frame as a PNG or export camera timing as a JSON shot list. The stage uses original stylized figures and procedural 3D sets. Green screen supplies a flat background for later keying.
 
 On a host with movie rendering enabled, render a private silent MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Add audio and captions there. **Source scene** returns to the saved cameras and both exact takes. Save another version to keep the earlier edit. A recording or interactive project is optional.
+
+### Direct a shot with the film crew
+
+Select a shot on a saved Film stage, choose **Direct shot with the crew** and add an optional direction. Preparing the brief creates a private Workspace assignment. Choose whether to send it in Canvas. The brief includes motion labels and delays, the target camera, scene lighting and timing. Cast names and media are left out. A Film Director, Animation Layout Artist, Cinematographer, Lighting Artist and Editor can work independently or in a handoff with the Cinematics & Editorial Lead.
+
+Open the review from Workspace. Choose individual settings or a round of replies. Toggle between the saved camera and the proposed changes on the same frame. Lighting changes the entire scene. A duration change shifts later cuts, while performances stay on their original clock. A solo cannot follow B. Suggestions beyond the remaining scene time stay unavailable. Saved choices and their authors stay with a new version. A field held by the creator retains creator credit.
+
+An unassigned **Direct one shot with the film crew** workflow can try its replies on one of the twelve recent saved scenes. An anchored workflow returns to its exact scene and shot, including when the creator protects a field or connects a handoff.
 
 ### Coordinate departments
 

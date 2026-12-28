@@ -1,0 +1,177 @@
+import {labelFor,limitReason,proposal,timingChange} from './stage-options.mjs';
+import {stageTime,frameAt} from './stage.mjs';
+
+const root=document.querySelector('[data-camera-review]');
+const {current,link,runs,url,stage}=JSON.parse(root.dataset.cameraReview);
+const el=name=>root.querySelector('[data-sc-'+name+']');
+const original=current.plan,clock=stageTime(original),selected=new Map();
+const time=el('time'),play=el('play'),error=el('error');
+let index=link?.shot??0,round=0,alternate=original,preview=false;
+let frame=clock.shots[index].start,raf,draw,playing=false,busy=false,pending,leaving=false;
+const display=()=>preview?alternate:original;
+const currentRound=()=>runs[round]?.people??[];
+const valid=()=>currentRound().flatMap(p=>p.settings).filter(v=>!limitReason(current,index,v));
+const existing=k=>k==='light'?original.light:original.shots[index][k];
+
+function show(){
+  const plan=display(),{frames}=stageTime(plan);
+  frame=Math.max(0,Math.min(frame,frames-1));
+  const {interval,local}=frameAt(plan,frame);
+  el('frame').textContent=`Frame ${frame+1} of ${frames} · Shot ${interval.index+1} +${local}`;
+  el('prev').disabled=frame===0;
+  el('next').disabled=frame===frames-1;
+  time.max=frames;time.value=frame+1;
+  if(draw){
+    try{draw(frame,plan);}catch{draw.close();draw=null;unavailable();}
+  }
+}
+function unavailable(){
+  stop();play.disabled=el('replay').disabled=true;
+  el('off').hidden=false;el('monitor').hidden=true;
+}
+function stop(){
+  playing=false;cancelAnimationFrame(raf);play.textContent='Play';
+}
+function seek(n){
+  stop();frame=n;show();
+}
+function animate(n){
+  stop();
+  const start=performance.now()-n*1000/24,end=stageTime(display()).frames;
+  playing=true;play.textContent='Pause';
+  function step(now){
+    if(!playing)return;
+    const f=Math.max(0,Math.floor((now-start)*24/1000));
+    if(f>=end){seek(end-1);return;}
+    if(frame!==f){frame=f;show();}
+    raf=requestAnimationFrame(step);
+  }
+  raf=requestAnimationFrame(step);
+}
+play.onclick=()=>{
+  if(playing)stop();
+  else animate(frame>=stageTime(display()).frames-1?0:frame);
+};
+el('replay').onclick=()=>animate(Math.max(0,clock.shots[index].start-12));
+el('prev').onclick=()=>seek(frame-1);el('next').onclick=()=>seek(frame+1);
+time.oninput=()=>seek(time.valueAsNumber-1);
+
+const switches=[];
+function refresh(){
+  stop();
+  alternate=proposal(current,index,[...selected.values()]);
+  el('original').setAttribute('aria-pressed',String(!preview));
+  el('compare').setAttribute('aria-pressed',String(preview));
+  el('all').disabled=!valid().length;
+  el('compare').disabled=el('save').disabled=!selected.size;
+  if(el('clear'))el('clear').disabled=!selected.size;
+  const names=new Set([...selected.values()].map(x=>x.held?'Creator':x.name));
+  const change=timingChange(original,index,alternate.shots[index].frames);
+  el('change').hidden=!change;
+  if(change){
+    el('delta').textContent=change.text;
+    el('difference').hidden=change.jump===null;
+    if(change.jump!==null){
+      el('difference').textContent='Compare at frame '+(change.jump+1);
+      el('difference').onclick=()=>seek(change.jump);
+    }
+  }
+  el('length').textContent='Shot '+(index+1)+' · '+display().shots[index].frames+'f';
+  el('status').textContent=(preview?'With choices':'Original')+' · '+(selected.size?
+    selected.size+' selected · '+[...names].join(', '):'Choose a suggestion to compare');
+  let note=selected.has('light')&&alternate.light!==original.light?'The lighting changes throughout the scene. ':'';
+  if(change)note+='The actors keep their timing. ';
+  el('note').textContent=note+'Switch views on the same frame. Saving keeps both versions.';
+  for(const {btn,choice} of switches)btn.setAttribute('aria-pressed',String(selected.get(choice.control)?.token===choice.token));
+  show();
+}
+function audition(){
+  if(frameAt(display(),frame).interval.index!==index)frame=clock.shots[index].start;
+  preview=selected.size>0;
+  refresh();
+}
+function element(tag,text){
+  const node=document.createElement(tag);
+  if(text)node.textContent=text;
+  return node;
+}
+function people(){
+  const host=el('people');
+  if(!host)return;
+  host.replaceChildren();switches.length=0;
+  for(const person of currentRound()){
+    const card=element('section'),heading=element('h3',person.name);
+    card.append(heading);
+    if(person.settings.some(c=>c.control==='frames')){
+      const length=person.settings.find(c=>c.control==='frames');
+      const change=timingChange(original,index,length.value);
+      card.append(element('p',change?'Stage timing · '+change.text:'The crew kept the original duration.'));
+      const advice=element('details');
+      advice.append(element('summary','Editing advice'));
+      for(const {text} of person.notes)advice.append(element('p',text));
+      card.append(advice);
+    }else for(const {text} of person.notes)card.append(element('p',text));
+    for(const choice of person.settings){
+      const {label,held,control:k,value}=choice;
+      const before=existing(k),why=limitReason(current,index,choice);
+      const btn=element('button');
+      const read=labelFor(k,value);
+      const valueText=before===value?'Keep '+read:labelFor(k,before)+' → '+read;
+      btn.append(element('span',held?label+' · Creator':label),element('strong',valueText));
+      if(why){btn.disabled=true;btn.append(element('span',why));}
+      btn.onclick=()=>{
+        if(selected.get(k)?.token===choice.token)selected.delete(k);else selected.set(k,choice);
+        audition();
+      };
+      switches.push({btn,choice});card.append(btn);
+    }
+    const detail=element('details');
+    detail.append(element('summary','Check and handoff'),element('p',person.check),element('p',person.handoff));
+    card.append(detail);host.append(card);
+  }
+}
+
+el('all').onclick=()=>{
+  selected.clear();
+  for(const option of valid())selected.set(option.control,option);
+  audition();
+};
+if(el('clear'))el('clear').onclick=()=>{selected.clear();preview=false;refresh();};
+if(el('run'))el('run').onchange=e=>{round=Number(e.target.value);people();refresh();};
+if(el('target'))el('target').onchange=e=>{
+  index=Number(e.target.value);selected.clear();preview=false;
+  frame=clock.shots[index].start;people();refresh();
+};
+el('original').onclick=()=>{preview=false;refresh();};
+el('compare').onclick=()=>{preview=true;refresh();};
+el('save').onclick=async()=>{
+  if(busy||!selected.size)return;
+  stop();busy=true;root.inert=true;
+  const sources=[...selected.values()].map(v=>v.token);
+  el('status').textContent='Saving a new scene…';
+  error.textContent='';
+  try{
+    const key=JSON.stringify([index,sources]);
+    if(pending?.key!==key)pending={key,id:crypto.randomUUID()};
+    const res=await fetch(url,{method:'POST',headers:{accept:'application/json'},
+      body:new URLSearchParams({data:JSON.stringify({id:pending.id,index,sources})})});
+    if(!res.headers.get('content-type')?.includes('application/json'))throw new Error('Sign in again to continue.');
+    const result=await res.json();
+    if(!res.ok)throw new Error(result.error??'Reopen the film crew.');
+    leaving=true;location.assign(stage+'/'+result.id);
+  }catch(e){
+    busy=false;root.inert=false;refresh();
+    error.textContent=e.message;error.scrollIntoView({block:'nearest'});
+  }
+};
+window.addEventListener('beforeunload',e=>{
+  if(!leaving&&(selected.size||busy)){e.preventDefault();e.returnValue=true;}
+});
+window.addEventListener('pageshow',e=>{if(e.persisted&&busy)location.reload();});
+window.addEventListener('pagehide',e=>{stop();if(!e.persisted)draw?.close();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+try{
+  const {setup}=await import('./stage-frame.mjs');
+  draw=setup({figures:current.cast.map(r=>r.data),plan:original},el('monitor'),.75);
+}catch{unavailable();}
+people();refresh();root.inert=false;
