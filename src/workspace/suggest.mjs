@@ -113,5 +113,5 @@ export function pitchSuggestion(value,media,key){
 export function workflowCatalog(){
   return {people:roster(),limit:guidedCrewLimit,characters:specialistMessageLimit,briefLimit,
     workflows:index.map(({w,ids})=>({key:w.key,title:w.title,group:w.group,goal:w.goal,
-      terms:w.terms,test:w.test,ids,roles:ids.map(id=>findSpecialist(id).name)}))};
+      tasks:Object.fromEntries(w.jobs),terms:w.terms,test:w.test,ids,roles:ids.map(id=>findSpecialist(id).name)}))};
 }

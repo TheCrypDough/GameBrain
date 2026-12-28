@@ -3,7 +3,10 @@
 .ws .ln-overlay::backdrop { background:rgb(11 12 10 / 76%) }
 .ws .ln-overlay>header { position:sticky; top:0; background:var(--low); border-bottom:1px solid var(--edge); padding:10px 0; z-index:2 }
 .ws .ln-editor { display:grid; grid-template-columns:minmax(280px, .78fr) minmax(0,1.22fr); gap:clamp(18px,4vw,52px); align-items:start; padding-top:18px }
-.ws .ln-intent,.ws .ln-order,.ws .ln-description,.ws .ln-tools { display:grid; gap:12px; align-items:start }
+.ws .ln-intent,.ws .ln-order,.ws .ln-description,.ws .ln-tools,.ws .ln-excerpt { display:grid; gap:12px; align-items:start; min-width:0 }
+.ws .ln-excerpt button { justify-self:start }
+.ws .ln-excerpt p:empty {display:none}
+.ws .ln-intent textarea { min-height:8em; max-height:28em; field-sizing:content; overflow-y:auto; resize:vertical }
 .ws .ln-editor .ln-rehearse,.ws .ln-check { border-block:1px solid var(--edge); line-height:1.5; padding-block:10px }
 .ws .ln-rehearse summary { color:var(--aqua); cursor:pointer; padding-block:6px }
 .ws .ln-rehearse h3,.ws .ln-rehearse p,.ws .ln-rehearse ol { margin:9px 0 }
@@ -11,6 +14,18 @@
 .ws .ln-rehearse li::marker { color:var(--aqua); font-variant-numeric:tabular-nums }
 .ws .ln-check strong { color:var(--aqua); display:block }
 .ws .ln-description { gap:7px; line-height:1.45 }
+.ws .ln-description .ln-names { display:grid; gap:9px; margin:12px 0; padding:0; list-style:none }
+.ws .ln-description .ln-names li { display:grid; gap:2px; padding-left:12px; border-left:2px solid var(--edge) }
+.ws .ln-names strong { font-size:.94rem }
+.ws .ln-names span { color:var(--quiet,var(--ink)); font-size:.9rem }
+.ws .ln-duties { display:grid; gap:8px }
+.ws .ln-duties button { display:grid; gap:5px; white-space:normal; text-align:left; line-height:1.4; padding:10px 12px }
+.ws .ln-duties button span { font-size:.92rem; font-weight:400 }
+.ws .ln-people select { width:100%; min-width:0 }
+.ws .ln-people label { margin-top:8px }
+.ws .ln-names [data-ln-found] { border-color:var(--aqua); background:var(--low); padding-block:10px }
+.ws .ln-names [tabindex] { scroll-margin-block:90px 40px }
+.ws .ln-names [tabindex]:focus { outline:2px solid var(--aqua); outline-offset:4px }
 .ws .ln-description h3 { font-size:1.15rem; line-height:1.28 }
 .ws .ln-description details p { line-height:1.5; margin-block:7px 13px; max-width:73ch }
 .ws .ln-editor label { display:grid; gap:6px; font-size:.94rem; font-weight:600 }

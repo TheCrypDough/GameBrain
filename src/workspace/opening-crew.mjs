@@ -1,4 +1,5 @@
-import {formatHints} from './screen.mjs';
+import {formatHints,positivePitch} from './screen.mjs';
+export {positivePitch} from './screen.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {workflows} from './workflows.mjs';
@@ -33,9 +34,6 @@ const levels=new Set(['life','shooter','scroll','stealth']);
 
 // A first experiment is local advice. Keep a requested platform or engine
 // accessible when a genre gives the creator a more useful place to begin.
-export function positivePitch(brief){
-  return brief.replace(/\b(?:do not|don['’]t|not(?!\s+(?:only|just)\b)|never|avoid|without|no|skip|exclude|instead of)\s+[^.,!?;\n]*?(?=\s+but\b|[.,!?;\n]|$)/giu,' ');
-}
 export function openingCrew(brief,media){
   if(typeof brief!=='string'||!brief.trim()||brief.length>1600)return null;
   try{
@@ -103,6 +101,7 @@ export function crewPreview(brief,media,base,e){
       <a class="action" data-idea-crew href="${link(crew.key)}">${crew.excerpt?'Choose a pitch excerpt':'Review this crew'} →</a>
       <a data-idea-editor href="${base}/${e(crew.path)}">${e(crew.open)}</a>
       ${crew.stage&&crew.path!=='film-stage?idea=1'?`<a data-idea-stage href="${base}/film-stage?idea=1">Block a scene in 3D</a>`:''}
+      <a data-idea-lineup href="${base}/workspace/lineups?idea=1">Plan the full team</a>
       <small>${crew.excerpt?'Select what to share first.':'Nothing has been sent.'}</small>
     </div>
     ${crew.extras.length&&!crew.excerpt?`<nav aria-label="Other crews"><span>Also in your pitch</span>

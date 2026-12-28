@@ -1,3 +1,4 @@
+import {formatHints,positivePitch} from './screen.mjs';
 import {formats,suggestOutputs} from '../production/plan.mjs';
 
 // These are editable work orders. The selected format never changes the
@@ -5,11 +6,11 @@ import {formats,suggestOutputs} from '../production/plan.mjs';
 const opening='spark @audience-researcher';
 const film='board camera take sound cut';
 const close='proof deliver launch';
-const game='design input layout systems teach';
+const game='design input layout @gameplay-systems-engineer teach';
 const first='@production-coordinator';
 export const lineups={
   game:        `${opening} ${game} @playability-specialist deliver launch`,
-  mmo:         `${opening} design lore world systems online @world-streaming-engineer ongoing @performance-qa-specialist deliver launch`,
+  mmo:         `${opening} design lore world @gameplay-systems-engineer online @world-streaming-engineer ongoing @performance-qa-specialist deliver launch`,
   ar:          `${opening} design spatial input @accessibility-qa-specialist deliver launch`,
   vr:          `${opening} spatial simulation sound input @playability-specialist deliver launch`,
   film:        `${opening} @screenwriter wardrobe ${film} ${close}`,
@@ -22,25 +23,30 @@ export const lineups={
   other:       `${opening} ${first} @overall-design-specialist @independent-evidence-reviewer launch`,
   animation:   `${opening} direction wardrobe board draw cel sound cut ${close}`,
   feature:     `${opening} direction wardrobe board model creature camera animate staging coverage sound cut ${close}`,
+  filmgame:    `${opening} lore narrative design board @gameplay-designer input layout staging @gameplay-systems-engineer sound cut @playability-specialist ${close}`,
   adaptation:  `${opening} lore fiction adaptation narrative board play @narrative-continuity-specialist @playability-specialist launch`,
   custom:      ''
 };
-export const labels={...formats,animation:'Drawn animation',feature:'3D animation',adaptation:'Book, film & game',custom:'Choose every step'};
+export const labels={...formats,filmgame:'Film & game',animation:'Drawn animation',feature:'3D animation',adaptation:'Book, film & game',custom:'Choose every step'};
 export const stepLimit=32;
 
 export function startingFormat(brief,fallback){
-  const kinds=suggestOutputs(brief,'content').map(row=>row.kind);
-  if(kinds.includes('book')&&kinds.includes('film')&&kinds.includes('game'))return 'adaptation';
+  const words=formatHints(positivePitch(brief));
+  const kinds=suggestOutputs(words,'content').map(row=>row.kind);
+  if(kinds.includes('film')&&kinds.some(k=>['game','mmo','ar','vr'].includes(k))){
+    return kinds.includes('book')?'adaptation':'filmgame';
+  }
   const first=kinds[0];
   if(['other','film','short'].includes(first)){
-    if(/\b(?:3d animat\w*|animated feature|feature animation)\b/iu.test(brief))return 'feature';
-    if(/\b(?:anime|cartoon|2d animation|hand.drawn|cel animation)\b/iu.test(brief))return 'animation';
+    if(/\b(?:3d (?:animat\w*|anime|cartoon\w*)|animated feature|feature animation)\b/iu.test(words))return 'feature';
+    if(/\b(?:anime|cartoon|2d animat\w*|hand.drawn|cel animat\w*)\b/iu.test(words))return 'animation';
   }
+  if(first==='other'&&/\b(?:stealth|life sim\w*|run and gun|action combat|voxel game|infiltration|role.playing)\b/iu.test(words))return 'game';
   return first&&first!=='other'?first:fallback;
 }
 
 const cues=[
-  [/\b(?:anime|cartoon|2d animation|hand.drawn|cel animation)\b/iu,'draw cel'],
+  [/\b(?:anime|cartoon|2d animat\w*|hand.drawn|cel animation)\b/iu,'draw cel'],
   [/\b(?:hyper.?real\w*|photoreal\w*|live action)\b/iu,'realism portrait'],
   [/\b(?:futuris\w*|sci.fi|art direction)\b/iu,'direction grade'],
   [/\b(?:blender|3d animat\w*)\b/iu,'model camera'],
@@ -48,13 +54,26 @@ const cues=[
   [/\b(?:weather|water|foliage|terrain)\b/iu,'world'],
   [/\bvoxel\w*\b/iu,'voxel'],
   [/\b(?:npc|npcs)\b/iu,'characters'],
+  [/\b(?:crafting|recipe\w*|material economy|progression)\b/iu,'systems'],
   [/\b(?:fps|first.person shooter|shooter)\b/iu,'shooter combat'],
   [/\b(?:side.?scroller|platformer)\b/iu,'scroll'],
   [/\b(?:life sim\w*|simulated lives)\b/iu,'life'],
   [/\b(?:rpg|role.playing|mmorpg)\b/iu,'quest'],
   [/\b(?:stealth|infiltration)\b/iu,'stealth'],
   [/\b(?:online|multiplayer|mmorpg|mmo)\b/iu,'online'],
-  [/\b(?:lip.?sync|dub\w*)\b/iu,'sync']
+  [/\b(?:lip.?sync|dub\w*)\b/iu,'sync'],
+  [/\b(?:dialogue|dialog|talking|branching lines)\b/iu,'characters'],
+  [/\b(?:vfx|particle\w*|visual effects)\b/iu,'@vfx-artist'],
+  [/\b(?:lighting|light rig)\b/iu,'@lighting-artist'],
+  [/\b(?:cloth|clothing|costume\w*|makeup|fashion)\b/iu,'wardrobe'],
+  [/\b(?:rigging|mocap|motion capture)\b/iu,'@rigging-specialist animate'],
+  [/\b(?:narrat\w*|voice[- ]?(?:acting|over)|casting)\b/iu,'@casting-director @voice-specialist'],
+  [/\b(?:soundtrack|score composer|music\w*)\b/iu,'score'],
+  [/\b(?:locali[sz]\w*|translation\w*|subtitles?)\b/iu,'languages'],
+  [/\b(?:hud|menu\w*|ui|user interface)\b/iu,'interface'],
+  [/\b(?:gdd|game design document)\b/iu,'design'],
+  [/\b(?:playtest|testers?|testing|qa)\b/iu,'proof'],
+  [/\b(?:trailer|marketing campaign|social campaign)\b/iu,'campaign']
 ];
 
 export function startingSteps(kind,brief,recommended=[]){
@@ -66,10 +85,16 @@ export function startingSteps(kind,brief,recommended=[]){
     list.splice(i<0?list.length:i,0,key);
   }
   const finish=['proof','deliver','launch'];
-  const build=['camera','take','cel','animate','play','systems','teach','cut',...finish];
-  for(const [match,steps] of cues)if(match.test(brief))for(const key of steps.split(' '))insert(key,
-    key==='direction'||key==='grade'?['wardrobe','board','draw','model',...build]:build);
+  const build=['camera','take','cel','animate','play','systems','@gameplay-systems-engineer','teach','cut',...finish];
+  // Reserve space for requested tools and launch platforms first.
   for(const key of recommended)insert(key,key.endsWith('-release-specialist')?['deliver','launch']:build);
+  const words=formatHints(positivePitch(brief));
+  for(const [match,steps] of cues)if(match.test(words))for(const key of steps.split(' ')){
+    const art=['direction','grade','wardrobe','@casting-director','@rigging-specialist'];
+    const late=['languages','campaign','proof'];
+    const anchors=late.includes(key)?finish:art.includes(key)?['wardrobe','board','draw','model',...build]:build;
+    insert(key,anchors);
+  }
   return list;
 }
 
@@ -77,7 +102,7 @@ export function startingSteps(kind,brief,recommended=[]){
 // never an alternative way to dispatch agents or replace a project plan.
 const take=(title,keys,check)=>({title,steps:keys.split(' '),check});
 const focus={
-  game:take('Try one game loop','@gameplay-designer systems @playability-specialist','Can someone earn a reward, spend it and reach the goal from a fresh start?'),
+  game:take('Try one game loop','@main-studio-agent design @playability-specialist','Can a new player see what to try, notice the result and choose a different action on the next attempt?'),
   mmo:take('Meet in one shared space','@multiplayer-engineer online @test-engineer','Have two players reach for the same item. After one reconnects, do both see the same owner?'),
   ar:take('Place one object','@xr-interaction-designer spatial @accessibility-qa-specialist','Place an object, look away and return. Can a seated player still find and move it?'),
   vr:take('Reach one destination','@xr-interaction-designer input @playability-specialist','Can a seated player turn, reach the goal and reset without leaning through a wall?'),
@@ -90,10 +115,13 @@ const focus={
   book:take('Change a character’s mind','@character-development-specialist fiction @continuity-editor','Point to the sentence that changes the decision. Does the character know enough at that moment?'),
   animation:take('Animate one gesture','@animation-layout-artist cel @editor','Play the poses at speed. Can you read the intention before the movement starts?'),
   feature:take('Stage a 3D performance','@rigging-specialist animate @cinematographer','Check the silhouette from the final camera. Do planted feet stay still as the weight shifts?'),
+  filmgame:take('Show and play the same choice','@narrative-systems-designer board @gameplay-designer','Can a player discover the consequence of a choice on their own, even without seeing the film?'),
   adaptation:take('Follow one beat across formats','@prose-writer board play','Can a reader, a viewer and a player each discover the same clue, even if the film is skipped?'),
   other:take('Explore one idea','@dreamer spark @independent-evidence-reviewer','Which assumption could change your mind? Make the smallest thing that would settle it.')
 };
 const topics=[
+  [/\b(?:platformers?|side[- ]?scrollers?)\b/iu,take('Land a jump','@animator scroll @playability-specialist','Try the first gap on a keyboard and a touchscreen. Is the landing visible before the jump?')],
+  [/\b(?:life sim\w*|household sim\w*|simulated lives)\b/iu,take('Test a shared routine','@character-development-specialist life @database-engineer','Can both characters recover from a missed appointment without losing their other goals?')],
   [/\b(?:npcs?|dialogue)\b/iu,take('Try a second conversation','@npc-writer characters @test-engineer','Choose a reply and come back. Does the character remember only what they heard?')],
   [/\b(?:craft\w*|recipes?|economy|progression)\b/iu,take('Play a recipe','@crafting-designer systems @game-economy-designer','Can you craft the item and still finish? Repeat the trade to check for free rewards.')],
   [/\b(?:stealth|infiltration)\b/iu,take('Cross one sightline','@level-designer stealth @playability-specialist','Can you predict when the guard will spot you and recover after a mistake?')],
@@ -101,6 +129,9 @@ const topics=[
   [/\b(?:voxel|voxels)\b/iu,take('Change one block','@level-designer voxel @test-engineer','Remove a block at a chunk boundary. Does the path stay open after a reload?')]
 ];
 export function firstPass(kind,brief){
-  if(kind==='game')for(const [pattern,pass] of topics)if(pattern.test(brief))return pass;
+  if(kind==='game'){
+    const words=formatHints(positivePitch(brief));
+    for(const [pattern,pass] of topics)if(pattern.test(words))return pass;
+  }
   return focus[kind];
 }

@@ -1,6 +1,9 @@
 import {StudioError} from '../studio-fields.mjs';
 import {guideFor} from '../production/plan.mjs';
-import {labels} from './paths.mjs';
+import {labels,startingFormat} from './paths.mjs';
+import {briefLimit} from './suggest.mjs';
+import {openingCrew} from './opening-crew.mjs';
+import {formatHints,positivePitch} from './screen.mjs';
 import {workflows} from './workflows.mjs';
 
 function valid(ok){
@@ -9,6 +12,18 @@ function valid(ok){
 
 export function lineupView(store,project,query){
   const {lineups}=store.workflows,p=project.id;
+  if(query.has('idea')){
+    valid(query.size===1&&query.get('idea')==='1');
+    const idea=store.studioIdea(p)?.body;
+    const crew=openingCrew(idea,project.media);
+    valid(crew);
+    const formats=formatHints(positivePitch(idea));
+    const fallback=crew.level||['combat','voxel','quest','systems'].includes(crew.key)?'game':
+      crew.key==='fiction'?'book':crew.stage?'film':project.media==='content'?'other':project.media;
+    const kind=crew.key==='cel'?'animation':
+      crew.key==='staging'?'feature':startingFormat(formats,fallback);
+    return {kind,idea,excerpt:idea.length>briefLimit};
+  }
   const id=query.get('open'),copy=query.get('copy'),kind=query.get('kind');
   const before=query.get('before'),piece=query.get('piece');
   valid(query.size===[id,copy,kind,before,piece].filter(k=>k!==null).length);

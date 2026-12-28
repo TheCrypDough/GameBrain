@@ -19,7 +19,7 @@ function assignment({key,work}){
 }
 
 export function lineupEditor(view,base,e){
-  const {copy,kind,piece,targets,selected}=view;
+  const {copy,kind,piece,targets,selected,idea,excerpt}=view;
   const steps=copy?.rows.map(row=>row.key);
   const title=copy?.title??selected?.name??'';
   const source=selected?`<p>From <a href="${base}/production/${selected.plan}/${piece}">${e(selected.name)}</a>
@@ -33,8 +33,13 @@ export function lineupEditor(view,base,e){
       <label>What are you making?
         <select data-ln-kind>${Object.entries(labels).map(([key,name])=>`<option value="${key}"${kind===key?' selected':''}>${e(name)}</option>`).join('')}</select>
       </label>
+      ${excerpt?`<div class="ln-excerpt"><label>Private idea
+        <textarea data-ln-original rows="5" readonly dir="auto">${e(idea)}</textarea></label>
+        <p class="ws-caption">Select up to ${briefLimit} characters to share, or write a shorter request below. Only your request goes to the teams you authorize.</p>
+        <button type="button" data-ln-excerpt>Use selected words</button>
+        <p role="status" data-ln-hint></p></div>`:''}
       <label>Request for the team
-        <textarea dir="auto" rows="4" maxlength="${briefLimit}" required data-ln-brief placeholder="Describe what to make and what the audience should experience.">${e(copy?.brief??'')}</textarea>
+        <textarea dir="auto" rows="4" maxlength="${briefLimit}" required data-ln-brief placeholder="Describe what to make and what the audience should experience.">${e(copy?.brief??(excerpt?'':idea??''))}</textarea>
       </label>
       <label>Lineup name<input required dir="auto" maxlength="100" data-ln-title value="${e(title)}"></label>
       <p class="ws-caption">Try a starting order, then add a whole crew or just one person. You can do any step first.</p>
@@ -56,6 +61,12 @@ export function lineupEditor(view,base,e){
     </div>
     <div class="ln-order">
       <div class="ws-line ws-between"><h3 data-ln-heading tabindex="-1">Order of work</h3><span class="ws-caption" data-ln-total></span></div>
+      <details class="ln-people ln-rehearse" data-ln-people hidden>
+        <summary>Follow a specialist through the project</summary>
+        <label>Planned team<select data-ln-who></select></label>
+        <p class="ws-caption" data-ln-role></p>
+        <div data-ln-duties class="ln-duties"></div>
+      </details>
       <div class="ln-tools">
         <label>Find a workflow or a person
           <input type="search" data-ln-search autocomplete="off" placeholder="Anime, NPC, Unreal, fashion…">
@@ -139,7 +150,7 @@ export function lineupsContent(view,base,e){
   if(entry)return current(entry,base,e);
   const home=base+'/workspace/lineups',filter=piece?'?piece='+piece:'';
   return `<div class="ln-view">
-    <a href="${base}/workspace">← Workspace</a>
+    ${view.idea?`<a href="${base}/idea">← My idea</a>`:`<a href="${base}/workspace">← Workspace</a>`}
     <h1>Team lineups</h1>
     ${history?.items.length?`<section class="ws-history">
       <h2>${piece?'Saved for this piece':'Saved lineups'}</h2>
