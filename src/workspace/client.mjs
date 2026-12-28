@@ -1,3 +1,4 @@
+import {correctBrief} from './correction-client.mjs';
 import {connectionPicker} from './connections/picker.mjs';
 import {invite,carryMeeting} from './meeting-client.mjs';
 import {choiceEditor} from './choice-client.mjs';
@@ -632,6 +633,7 @@ const meeting=root.querySelector('[data-mt-form]');
 if(meeting)invite(meeting,path,request,root.dataset.wsId);
 const carry=root.querySelector('[data-mt-carry]');
 if(carry)carryMeeting(carry);
+correctBrief(root,path,request);
 if($('protect'))protect($('protect'));
 if($('sequence'))connectCrew($('sequence'));
 if($('decision')){

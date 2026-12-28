@@ -1,3 +1,4 @@
+import {draftStamp} from '../workspace/critique-store.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {maxCues} from '../game-cinematics.mjs';
 import {webBuildFingerprint} from '../web-build.mjs';
@@ -40,13 +41,14 @@ export function cutChoices(details){
   const {options,revision}=entry.plan.cut;
   const replies=threads.map(thread=>({
     mission:thread.mission,
-    voices:thread.tasks.flatMap(({role,contribution})=>{
+    voices:thread.tasks.flatMap(task=>{
+      const {role,contribution}=task;
       if(!contribution||contribution.shape!==intercutShapes[role])return [];
       const {moment,reason}=contribution.fields;
-      return [{name:findSpecialist(role).name,moment,reason}];
+      return [{name:findSpecialist(role).name,moment,reason,task:task.id,stamp:draftStamp(task)}];
     })
   })).filter(group=>group.voices.length);
-  return {id:entry.id,version:entry.version,revision,options,replies};
+  return {id:entry.id,version:entry.version,revision,options,replies,brief:entry.plan.brief};
 }
 
 export function tryIntercut(context,query){

@@ -1,0 +1,12 @@
+.ws .ws-correction {border-left:3px solid #dcb16e;margin:1rem 0;padding:.6rem 1rem;background:#1b201f;line-height:1.5;overflow-wrap:anywhere}
+.ws .ws-correction summary {cursor:pointer;color:#a6e5d6;padding:.45rem 0;font-weight:650}
+.ws .ws-correction p {margin:.65rem 0}
+.ws .ws-correction input {box-sizing:border-box;display:block;width:100%;min-width:0;font-size:1rem;margin:.5rem 0}
+.ws .ws-correction label {display:block;margin-top:.8rem}
+.ws .ws-correction blockquote {margin:.5rem 0;border-left:1px solid #5c766b;padding-left:.8rem;max-height:12rem;overflow:auto}
+.ws .ws-correction .ws-line {margin-top:.7rem}
+.ws .ws-correction [data-correct-state]:empty {display:none}
+.ws .ws-cut-tally {font-weight:650;letter-spacing:.01em}
+.ws .ws-cut-reply {display:block;cursor:pointer;margin:.28rem 0 .8rem}
+.ws .ws-cut-basis {color:#bcd2cb;line-height:1.55;white-space:pre-line}
+@media(max-width:580px){.ws .ws-correction{padding:.55rem .7rem}.ws .ws-correction .ws-line{display:grid;gap:.72rem}}

@@ -30,22 +30,25 @@ export function intercutForm(settings,e,clipOptions,clipPreview){
   </details>`;
 }
 
-function responses(view,e){
+function responses(view,e,canCorrect){
   if(!view.replies.length)return '';
   return view.replies.map(({voices},index)=>`<details${index===0?' open':''}>
     <summary>${index===0?'Latest recommendations':'Earlier recommendations'} · ${voices.length}</summary>
-    ${voices.map(v=>`<p><strong>${e(v.name)} · ${e(v.moment)}</strong><br>${e(v.reason)}</p>`).join('')}
+    <p class="ws-cut-tally">${[...choices,'Neither'].map(k=>k+' · '+voices.filter(v=>v.moment===k).length).join(' ')}</p>
+    ${voices.map(v=>`<p><strong>${e(v.name)} · ${e(v.moment)}</strong><br>${e(v.reason)}
+      ${canCorrect?`<button type="button" class="quiet ws-cut-reply" data-correct-task="${v.task}" data-correct-stamp="${v.stamp}" data-correct-author="${e(v.name)}" data-correct-quote="${e(v.reason)}">Question this assumption</button>`:''}</p>`).join('')}
     </details>`).join('');
 }
 
-export function intercutPanel(base,view,e){
+export function intercutPanel(base,view,e,canCorrect=false){
   if(!view)return '';
   return `<section class="ws-next" aria-label="Compare moments">
     <strong>Where would you give up control?</strong>
     <p>Try either moment in the editor or keep playing without a new scene. The choice is yours.</p>
     <div class="ws-cut-choices">${choices.map(k=>`<a data-cut-try="${k}" href="${target(base,view,k)}"><strong>${k}</strong> ${e(view.options[k].label)} →</a>`).join('')}</div>
     ${view.replies.length?'<p class="ws-caption">The crew worked from the description and event labels. Check their assumptions against the video.</p>':''}
-    ${responses(view,e)}
+    ${view.replies.length?`<p class="ws-cut-basis" dir="auto">${e(view.brief)}</p>`:''}
+    ${responses(view,e,canCorrect)}
     <p><a href="${base}/canvas?revision=${view.revision}">Play the saved version unchanged</a></p>
   </section>`;
 }

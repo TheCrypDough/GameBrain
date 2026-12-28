@@ -2334,6 +2334,54 @@ test('a creator keeps their own makeup, prints the fitted costume and reopens th
   assert.deepEqual(errors,[]);
 });
 
+test('a creator challenges a reply without forwarding it or losing fixed fields and handoffs',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+    const passes=suggestedPasses(suggestConnections(workflows.get('habitat')));
+    const locks=[['weather-systems-specialist','light','First light']];
+    const {s,p,saved,results}=await exercise(t,{key:'habitat',ordered:true,limit:5,passes,locks,brief:'A single island.'});
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    const reply=results[1];
+    const flag=page.locator('[data-correct-task="'+reply.id+'"]');
+    await flag.scrollIntoViewIfNeeded();
+    await flag.tap();
+    assert.ok(await page.locator('[data-ws-correct] [data-correct-quote]').isVisible());
+    const form=page.locator('[data-ws-correct]');
+    await form.locator('input').fill('Keep a single island and no structures.');
+    await form.locator('button[type=submit]').tap();
+    await page.waitForURL(url=>!url.pathname.endsWith(saved.id));
+    const id=page.url().split('/').at(-1);
+    await page.waitForSelector('[data-correction]');
+    const fresh=s.workflows.open(p,id);
+    assert.deepEqual(fresh.plan.sequence,saved.plan.sequence);
+    assert.deepEqual(fresh.plan.locks,saved.plan.locks);
+    assert.equal(fresh.plan.correction.stamp,draftStamp(reply));
+    assert.equal(fresh.plan.correction.task,reply.id);
+    assert.equal(fresh.parent,saved.id);
+    assert.equal(fresh.latest,null);
+    const review=studioWorkReview(s,p,'workflow.'+id);
+    assert.ok(!review.question.includes(reply.contribution.fields.footing));
+    assert.ok(!review.question.includes(reply.id));
+    assert.equal(await page.locator('[data-correct-one]').count(),1);
+    assert.ok((await page.locator('[data-correct-one]').getAttribute('href')).endsWith(id+'.J1#independent'));
+    const amend=page.locator('[data-correction-editor] > summary');
+    await amend.tap();
+    await form.locator('input').fill('One uninhabited island. Keep the shore clear.');
+    await form.locator('button[type=submit]').tap();
+    await page.waitForURL(url=>!url.pathname.endsWith(id));
+    const next=page.url().split('/').at(-1);
+    assert.equal(s.workflows.open(p,next).plan.correction.stamp,draftStamp(reply));
+    assert.equal(await page.locator('[data-correct-one]').count(),1);
+    await amend.tap();
+    await form.locator('[data-correct-clear]').tap();
+    await form.locator('button[type=submit]').tap();
+    await page.waitForURL(url=>!url.pathname.endsWith(next));
+    const unlinked=page.url().split('/').at(-1);
+    assert.deepEqual(s.workflows.open(p,unlinked).plan.correction,{text:'One uninhabited island. Keep the shore clear.'});
+    assert.equal(await page.locator('[data-correct-one]').count(),0);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.deepEqual(errors,[]);
+  });
+
 test('the landscape crew sends selected proposals to an editable world and respects creator decisions',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:50000},async t=>{
     const passes=suggestedPasses(suggestConnections(workflows.get('habitat')));
