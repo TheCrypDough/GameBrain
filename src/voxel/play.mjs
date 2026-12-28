@@ -1,3 +1,4 @@
+import {move,playEvents,screening} from '../levels/film.mjs';
 import {index,layout,spot,height,side,editable,change} from './track.mjs';
 import {location,stand,walk,route,start,path} from './walk.mjs';
 import {summit,mapPanel} from './map.mjs';
@@ -69,6 +70,7 @@ export function island(root,data,edit=null){
   function schedule(){if(!frame&&!document.hidden)frame=requestAnimationFrame(tick);}
   function tick(now){
     frame=0;
+    if(screening())return;
     clock=now/1000;
     if(pending.length&&clock>=after)advance(pending.shift());
     if(draw()||step||pending.length)schedule();
@@ -100,6 +102,8 @@ export function island(root,data,edit=null){
     note.textContent=goal.label+' · '+[way(dx,1),way(dz,2)].filter(Boolean).join(' ')+' · '+(state.next-1)+'/3';
   }
   function advance(action){
+    if(screening())return;
+    const before=state.next;
     const from=location(state.at);
     if(!walk(world,state,action)){
       pending=[];note.textContent='Blocked · try another direction or use Next step.';
@@ -109,6 +113,8 @@ export function island(root,data,edit=null){
       step=valid()&&!reduced?{start:clock,from,duration,leap:action>=4}:null;
       after=clock+duration;
       prompt();
+      move(action>=4?'Jump':'Walk',point()?'On island':'At the gate');
+      if(state.next!==before)playEvents([point()?'light-'+before:'won'],schedule);
     }
     jump=false;update();
   }

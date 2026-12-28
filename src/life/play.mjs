@@ -1,3 +1,4 @@
+import {move,playEvents,screening} from '../levels/film.mjs';
 import {replay,restore,checkpoint,goals,plan,tips,rooms,stamp,finish} from './rules.mjs';
 import {stage} from './scene.mjs';
 
@@ -82,11 +83,27 @@ export function household(root,d){
     update(before);
   }
   function advance(){
-    if(reading||run.hour===finish||root.inert)return;
+    if(reading||run.hour===finish||root.inert||screening())return;
     const before=run;
     log.push(actions());forward=[];
     el('note').textContent='';
     refresh(before);
+    move('Advance one hour',stamp(run.hour));
+    const events=[];
+    if(log.length===1)events.push('morning');
+    if(!before.made&&run.made)events.push('made');
+    if(run.met>before.met)events.push('met');
+    if(run.missed>before.missed)events.push('missed');
+    if(run.hour===finish)events.push('evening');
+    if(!events.length)return;
+    // Keep a full interval after the final clip. A pause from a blur,
+    // hidden tab or other interruption still wins.
+    const current=timer;
+    if(playEvents(events,()=>{
+      if(!current||current!==timer)return;
+      if(document.hidden||!document.hasFocus())pause();
+      else timer=setInterval(advance,1930);
+    })&&current)clearInterval(current);
   }
   for(const field of fields){
     field.onfocus=pause;field.onchange=()=>{pause();explain();};

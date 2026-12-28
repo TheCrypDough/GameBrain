@@ -146,7 +146,11 @@ const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('a phone creator edits a level, plays offline, opens in private Canvas, needs review and restores the same approved revision',
   {skip:!browser,timeout:75000},async t=>{
   const tmp=await mkdtemp(join(tmpdir(),'gb-level-build-'));
-  t.after(()=>rm(tmp,{recursive:true,force:true,maxRetries:3}));
+  let release=()=>{};
+  t.after(async()=>{
+    try{await release();}
+    finally{await rm(tmp,{recursive:true,force:true,maxRetries:3});}
+  });
   const dir=join(tmp,'home'),to=join(tmp,'restore'),archive=join(tmp,'archive');
   await mkdir(dir);
   const storageDirectory=join(dir,'web-builds'),webBuilds=createWebBuilds({storageDirectory});
@@ -160,7 +164,7 @@ test('a phone creator edits a level, plays offline, opens in private Canvas, nee
   await once(server,'listening');
   const origin='http://127.0.0.1:'+server.address().port;
   let closed=false;
-  t.after(()=>{if(!closed){server.closeAllConnections();server.close();s.close();}});
+  release=()=>{if(!closed){server.closeAllConnections();server.close();s.close();closed=true;}};
   const create=()=>s.createProject({title:'Private game',creator:'Studio',description:'Internal request',media:'game'});
   const p=create(),q=create();
   const path=origin+'/studio/projects/'+p+'/levels';
@@ -168,7 +172,8 @@ test('a phone creator edits a level, plays offline, opens in private Canvas, nee
   const [name,value]=login.headers.get('set-cookie').split(';')[0].split('=');
   const {chromium}=await import('playwright-core');
   const app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
-  t.after(()=>app.close());
+  const dispose=release;
+  release=async()=>{try{await app.close();}finally{dispose();}};
   const page=await app.newPage({acceptDownloads:true,hasTouch:true,viewport:{width:375,height:812}});
   page.setDefaultTimeout(17000);
   const errors=[];

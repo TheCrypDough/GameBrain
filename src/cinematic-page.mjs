@@ -186,6 +186,9 @@ function team(base, { previous, current, scope, exitCheck, guest }) {
 }
 
 function coaching(kind) {
+  if (kind === 'level') return `<h2>Cut from play to film</h2>
+    <p>Choose a moment from Level Studio and a pinned clip. The game applies the action before the cut and waits for the scene to finish. Skipping keeps the same outcome.</p>
+    <p>Try the moment twice. Watch once, then skip. Compare the next move, score and any change in the world. If you switched windows, resume the game when you return.</p>`;
   if (kind === 'courier') return `<h2>Fly the same gate twice</h2>
     <p>Pick a gate for your scene. The score and shields update before the cut, even if you miss the ring.
       Delivery or losing both shields plays the ending instead.</p>

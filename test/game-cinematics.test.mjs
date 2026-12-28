@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {levelKind} from '../src/levels/kinds.mjs';
+import {levelEvents} from '../src/levels/events.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -352,6 +354,103 @@ test('Godot Web plays story cinematics and reports the first move back to the cr
     assert.match(note.exit, /Full playback/u);
     assert.equal(note.observation, 'I followed the bell.');
     await guest.close();
+  });
+
+test('saved Level Studio games cut to pinned movies at real actions and resume across all six genres',
+  {skip:live.skip,timeout:125000},async t=>{
+    const {store,project,base,send,route,get,post,clip0,open}=await studio(t,true);
+    const wanted={quest:'maker',life:'morning',shooter:'pulse',scroll:'star',stealth:'key',voxel:'light-1'};
+    for(const [genre,when0] of Object.entries(wanted)){
+      const data=levelKind(genre).initial;
+      const take=store.levels.save(project,{id:randomUUID(),workflow:null,previous:null,copied:null,data,sources:[]});
+      const path=base+'/levels/'+take.id;
+      const result=await send(path+'/build',{data:JSON.stringify({label:'Level '+genre})});
+      assert.equal(result.status,201,genre);
+      const {id}=await result.json();
+      const original=get(id);
+      const home=await (await send(path)).text();
+      assert.ok(home.includes('href="'+route(id)+'"'),genre);
+      const editor=await (await send(route(id))).text();
+      assert.ok(editor.includes('Cut from play to film'),genre);
+      for(const [name] of levelEvents[genre])assert.ok(editor.includes('value="'+name+'"'),genre+' · '+name);
+      const fields={clip0,when0,label:'With scene '+genre,fingerprint:webBuildFingerprint(original)};
+      // The first pulse lights the first beacon on this route. Bind both
+      // so the second dialog opens before the next simulation tick.
+      if(genre==='shooter')Object.assign(fields,{clip1:clip0,when1:'light'});
+      const cid=(await post(route(id),fields)).split('=').at(-1);
+      assert.deepEqual(get(id),original);
+      assert.equal(get(cid).cinematic.kind,'level');
+      assert.equal(get(cid).cinematic.cues[0].event,when0);
+      const {page,frame}=await open(cid,true,['--enable-unsafe-swiftshader']);
+      try{
+        const errors=[];
+        page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,260));});
+        page.on('pageerror',error=>errors.push(error.message));
+        const at=k=>frame.locator('[data-'+k+']');
+        const dialog=frame.locator('#gb-cinematic[data-gb-event="'+when0+'"]');
+        if(genre==='quest')await at('q-action=maker').tap();
+        else if(genre==='life')await at('life-step').tap();
+        else if(genre==='voxel')await at('vx-run').tap();
+        else{
+          await at('lv-find').tap();
+          await at('lv-watch').tap({timeout:16000});
+        }
+        await dialog.waitFor({timeout:22500});
+        const video=dialog.locator('video');
+        await dialog.locator('video').evaluate(v=>v.readyState>=2?true:new Promise((resolve,reject)=>{
+          v.addEventListener('loadeddata',resolve,{once:true});
+          v.addEventListener('error',()=>reject(new Error('Cinematic playback failed.')),{once:true});
+          setTimeout(()=>reject(new Error('Cinematic did not load.')),7000);
+        }));
+        const stats=['quest','life','voxel'].includes(genre)?null:at('lv-tick');
+        const snapshot=stats&&await stats.innerText();
+        if(stats){
+          await video.evaluate(v=>new Promise(resolve=>setTimeout(resolve,135)));
+          assert.equal(await stats.innerText(),snapshot);
+        }
+        if(genre==='quest'){
+          await dialog.locator('#gb-skip').tap();
+          await dialog.waitFor({state:'detached'});
+          const retained=await at('q-bag').innerText();
+          assert.ok(retained.includes(data.maker));
+          await at('q-back').tap();
+          await at('q-action=maker').tap();
+          await dialog.waitFor();
+          await dialog.locator('video').evaluate(v=>v.play());
+          await dialog.waitFor({state:'detached'});
+          assert.equal(await at('q-bag').innerText(),retained);
+        }else{
+          const interrupted=genre==='scroll';
+          if(interrupted)await video.evaluate(()=>{
+            window.dispatchEvent(new Event('blur'));window.dispatchEvent(new Event('focus'));
+          });
+          await dialog.locator('#gb-skip').tap();
+          await dialog.waitFor({state:'detached'});
+          if(genre==='shooter'){
+            const next=frame.locator('#gb-cinematic[data-gb-event="light"]');
+            await next.waitFor();
+            assert.equal(await stats.innerText(),snapshot);
+            await next.locator('#gb-skip').tap();
+            await next.waitFor({state:'detached'});
+          }
+          if(interrupted){
+            assert.equal(await at('lv-pause').innerText(),'Resume');
+            assert.equal(await stats.innerText(),snapshot);
+            await at('lv-pause').tap();
+          }
+          if(stats)await stats.evaluate((node,prior)=>new Promise((resolve,reject)=>{
+            const end=performance.now()+3200;
+            function check(){
+              if(node.textContent!==prior)return resolve(true);
+              if(performance.now()>end)return reject(new Error('Player did not resume'));
+              requestAnimationFrame(check);
+            }
+            check();
+          }),snapshot);
+        }
+        assert.deepEqual(errors,[]);
+      }finally{await page.close();}
+    }
   });
 
 test('cinematics preserve the export and original game, reuse verified video, and re-edit from source', async t => {

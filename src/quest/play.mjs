@@ -1,3 +1,4 @@
+import {move,playEvents,screening} from '../levels/film.mjs';
 import {places,purposes,readLevel} from './track.mjs';
 import {actions,begin,turn,moment,objective,replay,saveRun,readRun} from './rules.mjs';
 import {atlas,width,height,tile} from './atlas.mjs';
@@ -41,9 +42,12 @@ export function questGame(root,data){
     if(refocus)(el('actions').querySelector(':enabled')??el('exits').firstElementChild??el('branch')).focus({preventScroll:true});
   }
   function press(key){
-    if(busy)return;
+    if(busy||screening())return;
     if(moves.length>=2048){fail('This playthrough has reached 2,048 turns. Undo a turn or restart.');return;}
     m=turn(data,m,key);moves.push(key);fail('');label('message','');paint();
+    const travel=key.startsWith('go');
+    move(travel?'Travel':key,'Turn '+m.steps);
+    if(!travel)playEvents([key]);
   }
   function resume(next){
     m=replay(data,next);moves=[...next];fail('');label('message','');paint();

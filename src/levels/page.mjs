@@ -111,6 +111,7 @@ function delivery(view,path,base,e){
       <a data-lv-html href="${path}/${saved.id}/play.html" download>Offline game ↓</a>
       <a data-lv-kit href="${path}/${saved.id}/course.zip" download>Web + Godot project ↓</a>
       <div class="lv-row" data-lv-review${built?'':' hidden'}>
+        <a data-lv-film href="${base}/revisions/${built??''}/cinematics">Add a film scene →</a>
         <a data-lv-canvas href="${base}/canvas?revision=${built??''}">Review on Canvas →</a>
         <a data-lv-revision href="${base}#revision-${built??''}">Revision and release</a>
       </div>

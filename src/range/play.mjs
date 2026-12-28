@@ -1,3 +1,4 @@
+import {stepWithFilm,screening} from '../levels/film.mjs';
 import {layout,problem} from './track.mjs';
 import {begin,hz,accuracy,step} from './physics.mjs';
 import {scene} from './scene.mjs';
@@ -27,23 +28,35 @@ export function playtest(root,data,leave){
     write(el('tick'),'Tick '+run.tick+' / '+demo.length+' · '+(!move?'End':move.fire?'Pulse':move.forward?'Walk':'Aim'));
     el('take').disabled=run.won;
   }
+  let resumeAfterCut=false;
   function pause(){
+    resumeAfterCut=false;
     if(frame!=null)cancelAnimationFrame(frame);
     frame=null;last=null;running=false;lag=0;driver.release();
     display();
+  }
+  function backFromFilm(){
+    const allowed=resumeAfterCut;
+    resumeAfterCut=false;
+    if(allowed&&!document.hidden&&document.hasFocus())resume();
   }
   function advance(now){
     if(!running||!run)return;
     if(last!=null)lag+=Math.min(135,now-last);
     last=now;
     while(lag>=1000/hz&&!ended()){
-      step(run,demo?demo[run.tick]:driver.input());lag-=1000/hz;
+      const input=demo?demo[run.tick]:driver.input();
+      lag-=1000/hz;
+      if(stepWithFilm(step,run,input,backFromFilm,demo)){
+        // Arm after the dialog takes focus. Later interruptions win.
+        pause();resumeAfterCut=true;return;
+      }
     }
     if(ended()){pause();return;}
     display();frame=requestAnimationFrame(advance);
   }
   function resume(){
-    if(!run||running||ended())return;
+    if(!run||running||ended()||screening())return;
     driver.focus();running=true;last=null;display();frame=requestAnimationFrame(advance);
   }
   function trial(list){
@@ -101,7 +114,7 @@ export function playtest(root,data,leave){
   window.addEventListener('pagehide',e=>{
     pause();if(!e.persisted)state?.dispose();
   });
-  root.addEventListener('focusout',e=>{if(run&&e.relatedTarget&&!root.contains(e.relatedTarget))pause();});
+  root.addEventListener('focusout',e=>{if(running&&e.relatedTarget&&!root.contains(e.relatedTarget))pause();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   return {active,start,stop,pause};
 }

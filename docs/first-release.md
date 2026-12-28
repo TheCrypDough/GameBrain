@@ -230,6 +230,10 @@ Once the team replies, open **Performance Studio → Team directions** from the 
 
 ### Level Studio
 
+**Cut from a game into a film.** Save a level, then choose **Build for review → Add a film scene**. Choose a pinned MP4 or WebM, or make a cut in Content Studio. Select the game event, give the combination a new label and save. The original build stays playable. Try the same event after letting the clip finish and after skipping. The action happens before the cut. Check the item, consequence or next move after both exits.
+
+All six new browser players announce events. Use a star or checkpoint in a side-scroller, a key or alert in stealth, a pulse or beacon in first person, a light in the voxel world, a meeting in a household, or a choice and reward in an RPG. Use the saved cinematic revision for distribution. The plain level download and Godot starter project do not include the clips. Earlier builds made before these events existed keep their original controls. Save a new level version to use the event list.
+
 Open **#Level Studio** in project search. Start with a side-scroller, a stealth route, a first-person training range, a household, a voxel island or a branching RPG quest. Use the corresponding team in Workspace to get proposed settings. You can keep individual choices, play them, change them or import your own rules. The version history preserves the earlier level. Save a version to download the independent browser game and an editable Godot 4.8 project.
 
 - On a stealth map, edit patrols, sight lines and decoys. Watch the planned route to learn when to move or wait. Take over at any point.
