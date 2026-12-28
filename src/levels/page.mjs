@@ -11,12 +11,12 @@ function transport(portable,stealth){
       <strong data-lv-signal role="status"></strong>
       <span data-lv-stats></span>
     </div>
-    ${portable?'':`<div class="lv-trial" data-lv-trial hidden>
+    <div class="lv-trial" data-lv-trial hidden>
       <label><span data-lv-tick></span>
         <input data-lv-seek type="range" min="0" value="0" step="1" aria-label="Route at simulation tick">
       </label>
       <button data-lv-take class="ac-main">Take over</button>
-    </div>`}
+    </div>
     ${stealth?patrolPads():`<div class="lv-pad" data-lv-padbar aria-label="Touch controls">
       <button data-lv-pad="left" aria-label="Move left">←</button>
       <button data-lv-pad="right" aria-label="Move right">→</button>
@@ -102,7 +102,7 @@ function delivery(view,path,base,e){
   return `<section data-lv-deliver class="lv-deliver" aria-label="Export the saved level">
     <div class="lv-row">
       <a data-lv-html href="${path}/${saved.id}/play.html" download>Offline game ↓</a>
-      ${saved.genre==='shooter'?`<a data-lv-kit href="${path}/${saved.id}/course.zip" download>Web + Godot project ↓</a>`:''}
+      <a data-lv-kit href="${path}/${saved.id}/course.zip" download>Web + Godot project ↓</a>
       <div class="lv-row" data-lv-review${built?'':' hidden'}>
         <a data-lv-canvas href="${base}/canvas?revision=${built??''}">Review on Canvas →</a>
         <a data-lv-revision href="${base}#revision-${built??''}">Revision and release</a>
@@ -172,6 +172,12 @@ export function levelContent({project,view,portable=false},e){
           aria-describedby="${portable?'lv-keys':'lv-help'}"></canvas>
         ${shooter?'</div><p role="alert" data-rg-error></p>':''}
         ${shooter?rangeTransport(portable):transport(portable,stealth)}
+        ${portable?`<div class="lv-row">
+          <button data-lv-find>Find a practice run</button>
+          <button data-lv-watch hidden></button>
+          <button data-lv-own hidden>Play from start</button>
+          <span data-lv-report role="status" class="ac-hint"></span>
+        </div>`:''}
         ${portable?'':`${shooter||stealth?'':`<canvas class="lv-strip" width="640" height="82" data-lv-map aria-label="Overview of the entire level"></canvas>`}
         <div data-lv-navigate>
           ${shooter||stealth?'':`<label>View <input aria-label="Scroll across the level" type="range" min="0" max="40" value="0" data-lv-scroll></label>`}

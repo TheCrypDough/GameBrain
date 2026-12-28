@@ -5,29 +5,33 @@ import {once} from 'node:events';
 import {randomUUID} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
 import {join,dirname} from 'node:path';
 import {tmpdir} from 'node:os';
 import {buffer} from 'node:stream/consumers';
 import yauzl from 'yauzl';
 import {openStudio} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
-import {initial,layout,pack} from '../src/range/track.mjs';
-import {initial as patrol} from '../src/patrol/track.mjs';
+import {levelKind} from '../src/levels/kinds.mjs';
+import {crossing as stealth} from '../src/patrol/crossing.mjs';
+import {crossing as scroll} from '../src/levels/crossing.mjs';
 import {rehearsal} from '../src/range/guide.mjs';
 import {platformHTML} from '../src/levels/route.mjs';
 
 const godot=process.env.GAMEBRAIN_TEST_GODOT;
 
-test('a saved first-person kit keeps the level and controls private until its owner downloads them',
+for(const [kind,plan] of Object.entries({shooter:rehearsal,stealth,scroll}))
+test(kind+' kits keep the level and controls private until the owner downloads them',
   {timeout:90000},async t=>{
   const s=openStudio(':memory:');
   const key=randomUUID();
   const project=()=>s.createProject({title:'Private project',creator:'Studio',description:'Private context',media:'film'});
   const p=project(),q=project();
-  const data={...initial,motion:'Quick',heading:'South',pace:7,comfort:'Bob',title:'Secret </script><i>private'};
+  const {initial,layout,pack}=levelKind(kind);
+  const shooter=kind==='shooter';
+  const data={...initial,...(shooter?{motion:'Quick',heading:'South',pace:7,comfort:'Bob'}:{}),title:'Secret </script><i>private'};
   const save=value=>s.levels.save(p,{id:randomUUID(),workflow:null,previous:null,copied:null,sources:[],data:value});
   const take=save(data);
-  const other=save(patrol);
   const server=createStudioServer({store:s,accessKey:key,missionDispatch:false}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(()=>{server.closeAllConnections();server.close();s.close();});
@@ -40,14 +44,14 @@ test('a saved first-person kit keeps the level and controls private until its ow
   assert.equal((await fetch(url+'?name=Secret',{headers})).status,400);
   const page=await (await fetch(url.slice(0,-11),{headers})).text();
   assert.ok(page.includes(take.id+'/course.zip'));
-  assert.equal((await fetch(url.replace(take.id,other.id),{headers})).status,409);
   const response=await fetch(url,{headers});
   assert.equal(response.headers.get('content-type'),'application/zip');
   const zip=await yauzl.fromBufferPromise(Buffer.from(await response.arrayBuffer()),{strictFileNames:true});
   const dir=await mkdtemp(join(tmpdir(),'gb-course-'));
   t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
-  const names=['README.md','index.html','level.json','godot/project.godot','godot/Scenery.glb',
-    'godot/Course.tscn','godot/Course.gd','godot/Rules.gd','godot/Hud.gd','godot/course.json'];
+  const names=['README.md','index.html','level.json','godot/project.godot','godot/course.json','godot/Rules.gd',
+    ...(shooter?['godot/Scenery.glb','godot/Course.tscn','godot/Course.gd','godot/Hud.gd']:
+      ['godot/Level.tscn','godot/Level.gd','godot/Board.gd'])];
   const files=new Map();
   try{
     for await(const entry of zip.eachEntry()){
@@ -66,13 +70,42 @@ test('a saved first-person kit keeps the level and controls private until its ow
   assert.equal(files.get('index.html').toString(),await platformHTML(data));
   assert.deepEqual(JSON.parse(files.get('level.json')),pack(data));
   const profile=JSON.parse(files.get('godot/course.json'));
-  assert.equal(profile.pace,7);
-  assert.equal(profile.heading,'South');
-  assert.equal(profile.yaw,Math.PI/2);
-  assert.equal(files.get('godot/Scenery.glb').readUInt32LE(),0x46546c67);
-  assert.equal(files.get('godot/Scenery.glb').includes('Beacon lights'),false);
+  assert.equal(profile.pace,data.pace);
+  assert.deepEqual(profile.map,layout(data).map.map(row=>row.join('')));
+  if(shooter){
+    assert.equal(profile.heading,'South');
+    assert.equal(profile.yaw,Math.PI/2);
+    assert.equal(files.get('godot/Scenery.glb').readUInt32LE(),0x46546c67);
+    assert.equal(files.get('godot/Scenery.glb').includes('Beacon lights'),false);
+  }
+  const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+  await t.test('find a route, watch it offline and take over at a chosen tick',{skip:!browser},async()=>{
+    const {chromium}=await import('playwright-core');
+    const app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+    try{
+      const tab=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+      tab.setDefaultTimeout(12000);
+      const errors=[],loads=[];
+      tab.on('pageerror',error=>errors.push(error.message));
+      tab.on('request',req=>loads.push(req.url()));
+      const path=pathToFileURL(join(dir,'index.html')).href;
+      await tab.goto(path);
+      const el=k=>tab.locator('[data-lv-'+k+']');
+      await el('find').tap();
+      await el('watch').filter({hasText:'Watch route'}).tap();
+      await el('seek').fill('18');
+      await el('tick').filter({hasText:'Tick 18 /'}).waitFor();
+      await el('take').tap();
+      await el('trial').waitFor({state:'hidden'});
+      await el('watch').tap();
+      await el('own').tap();
+      await el('trial').waitFor({state:'hidden'});
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(loads,[path]);
+    }finally{await app.close();}
+  });
   await t.test('Godot imports the scene and finishes using the browser rehearsal inputs',{skip:!godot},async()=>{
-    const walk=rehearsal(data,layout(data));
+    const walk=shooter?plan(data,layout(data)):plan(data);
     let end;
     do{end=walk.next();}while(!end.done);
     assert.ok(end.value.ok);
@@ -89,14 +122,14 @@ test('a saved first-person kit keeps the level and controls private until its ow
 func _initialize() -> void:
     call_deferred("play")
 func play() -> void:
-    var room = load("res://Course.tscn").instantiate()
+    var room = load("res://${shooter?'Course':'Level'}.tscn").instantiate()
     root.add_child(room)
     room.set_physics_process(false)
     room._physics_process(1.0 / 60.0)
     room.restart()
     var run = JSON.parse_string(FileAccess.get_file_as_string("res://run.json"))
     var r = room.rules
-    assert(room.lamps.size() == run.hits)
+${shooter?`    assert(room.lamps.size() == run.hits)
     assert(room.get_node("Scenery").get_child_count() > 0)
     assert(abs(room.get_node("Camera").fov - r.data.fov) < 0.001)
     assert(not r.allowed(2.5, 1.5))
@@ -117,7 +150,20 @@ func play() -> void:
             room.sync_view()
     room.sync_view()
     assert(r.won and r.lit.size() == run.hits and r.shots == run.shots)
-    assert(abs(r.x - run.x) < 0.0001 and abs(r.y - run.y) < 0.0001)
+    assert(abs(r.x - run.x) < 0.0001 and abs(r.y - run.y) < 0.0001)`:kind==='stealth'?`    r.decoy(-1)
+    assert(r.delay == 180 and not r.wave.is_empty())
+    room.effect("Alert")
+    room.restart()
+    r = room.rules
+    for v in run.controls:
+        r.step(v.axis, v.vertical, false, false, v.quiet, -1)
+    assert(r.won and r.keys.size() == run.keys)
+    assert(r.retries == 0 and r.heard == 0 and r.exposed == 0 and r.alerts == 0)
+    assert(abs(r.hero.x - run.x) < 0.0001 and abs(r.hero.y - run.y) < 0.0001)`:`    for v in run.controls:
+        r.step(v.axis, 0, v.press, v.held, false, -1)
+    assert(r.won and r.retries == 0 and r.stars.size() == run.stars)
+    assert(abs(r.x - run.x) < 0.0001 and abs(r.y - run.y) < 0.0001)`}
+    await process_frame
     print("Course verified")
     quit()
 `);
