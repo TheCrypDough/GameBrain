@@ -29,6 +29,19 @@
 .ws .pr-item select {width:auto}
 .ws .pr-item .ws-pre {border-left:2px solid var(--edge);padding-left:12px}
 .ws .pr-room :is(button,h2) {scroll-margin-block:90px 20px}
+.ws .pr-room [hidden] {display:none!important}
+.ws .pr-after,.ws .pr-batch,.ws .pr-after :is([data-pr-pass],[data-pr-fields]) {display:grid;gap:10px;min-width:0}
+.ws .pr-after,.ws .pr-batch {padding:10px 0 12px;border-block:1px solid var(--edge)}
+.ws .pr-batch strong,.ws .pr-expected,.ws .pr-after label {color:var(--aqua)}
+.ws .pr-expected {display:grid;gap:5px}
+.ws .pr-after label select {margin-top:6px}
+.ws .pr-item .pr-after select {width:100%;min-width:0;max-width:100%;text-overflow:ellipsis;min-height:44px}
+.ws .pr-after :is([data-pr-pass],[data-pr-fields],label) {grid-template-columns:minmax(0,1fr)}
+.ws .pr-room .pr-item,.ws .pr-after,.ws .pr-room .pr-batch {grid-template-columns:minmax(0,1fr)}
+.ws .pr-after p,.ws .pr-expected {font-size:.94rem}
+.ws [data-pr-linked] {font-size:.92rem;max-height:175px;overflow:auto;white-space:pre-line}
+.ws [data-pr-linked]:empty {display:none}
+.ws [data-pr-transfer="held"] {border-top-color:#ffb59f}
 @media(max-width:745px){
   .ws .pr-room {grid-template-columns:minmax(0,1fr);gap:22px}
   .ws .pr-room aside {position:static;max-height:none;overflow:visible;padding:0}

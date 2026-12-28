@@ -447,6 +447,87 @@ test('the Producer binds each model and saves the complete selection or nothing'
   assert.throws(()=>send({...approved,teams:approved.teams.slice(0,1)}),{status:409});
 });
 
+test('a Studio upgraded from 193 reserves only valid fields and project-local handoffs',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-reserve-')),path=join(root,'studio.sqlite');
+  let reopened;
+  t.after(async()=>{
+    reopened?.close();
+    await rm(root,{recursive:true,force:true,maxRetries:3});
+  });
+  const before=openStudio(path),p=create(before,'game'),q=create(before,'film');
+  const id=startLineup(before,p);
+  before.missions.saveScope(p,{workspace:root,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  before.close();
+  const old=new DatabaseSync(path);
+  old.exec('DROP TABLE lineup_transfer; PRAGMA user_version=193;');
+  old.close();
+  const runner={localTextConfigured:true,validateTask(){}};
+  const s=openStudio(path);
+  const desk=()=>s.producer.room(p,id,runner),request=roomRequest(desk());
+  const {role,field}=desk().rows[0].options[0];
+  const attempt=after=>s.producer.submit(p,{...request,teams:[request.teams[0],{...request.teams[1],after}]},runner);
+  const item={role,field};
+  for(const after of [{position:1,fields:[item,item]},{position:3,fields:[item]},
+    {position:1,fields:[{role,field:'unknown'}]},{position:1,fields:[{role,field,value:'forged'}]}])
+    assert.throws(()=>attempt(after),{status:400});
+  assert.equal(s.missions.list(p,10).length,0);
+  assert.equal(s.workflows.history(p).items.length,0);
+  const body={position:1,fields:[item]};
+  attempt(body);
+  const {batch,stamp}=desk().batches[0];
+  assert.throws(()=>s.producer.submit(p,{...request,request:randomUUID(),teams:request.teams.slice(1)},runner),{status:409});
+  assert.throws(()=>s.producer.control(q,{batch,stamp,action:'pause'}),{status:404});
+  s.close();
+  reopened=openStudio(path);
+  assert.equal(reopened.producer.room(p,id,runner).rows[1].transfer.state,'waiting');
+  assert.deepEqual(reopened.producer.control(p,{batch,stamp,action:'pause'}),{changes:1});
+});
+
+test('a creator connects steps and pauses the pending group on a narrow phone',
+  {skip:!browser,timeout:35000},async t=>{
+  const {p,s,origin,cookie,path,send}=await host(t),id=startLineup(s,p);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:320,height:790},hasTouch:true});
+  const [name,value]=cookie.split('='),errors=[];
+  await ui.context().addCookies([{name,value,url:origin}]);
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.setDefaultTimeout(5000);
+  const el=k=>ui.locator('[data-pr-'+k+']');
+  assert.equal((await send(path+'/transfers')).status,400);
+  assert.equal((await send(path+'/transfers',{},'https://example.org')).status,403);
+  await ui.goto(origin+path+'/lineups?room='+id);
+  await el('pick').first().check();
+  await el('pick').nth(1).check();
+  await el('after').first().selectOption('1');
+  assert.ok(await el('send').isDisabled());
+  await el('field').first().selectOption({index:1});
+  assert.match(await el('linked').textContent(),/Screenwriter · Scene/);
+  await el('pick').first().uncheck();
+  assert.ok(await el('send').isDisabled());
+  await el('pick').first().check();
+  assert.ok(await el('send').isEnabled());
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  await el('send').tap();
+  const state=key=>ui.locator('[data-pr-transfer="'+key+'"]').waitFor();
+  await state('waiting');
+  await el('pick').first().check();
+  await ui.getByRole('button',{name:'Pause handoffs'}).tap();
+  await state('paused');
+  // The server badge can paint before the client restores the other steps.
+  await ui.locator('[data-pr-pick]:checked').waitFor();
+  assert.ok(await el('pick').first().isChecked());
+  await ui.getByRole('button',{name:'Resume handoffs'}).tap();
+  await state('waiting');
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),320);
+  await ui.getByRole('button',{name:'Stop pending steps'}).tap();
+  await el('batch').waitFor({state:'detached'});
+  assert.equal(await el('pick').count(),2);
+  assert.equal(s.missions.list(p,10).length,1);
+  assert.deepEqual(errors,[]);
+});
+
 test('a producer reviews exact requests on a phone, saves separate missions and still needs approval',
   {skip:!browser,timeout:35000},async t=>{
   const {p,q,s,origin,cookie,path,send}=await host(t),id=startLineup(s,p);
@@ -469,7 +550,7 @@ test('a producer reviews exact requests on a phone, saves separate missions and 
   await ui.goto(origin+path+'/lineups?open='+id);
   await ui.locator('[data-ln-producer]').tap();
   await ui.locator('.gb-coach').tap();
-  assert.equal(await ui.locator('.gb-tutor h2').textContent(),'Choose parallel work');
+  assert.equal(await ui.locator('.gb-tutor h2').textContent(),'Connect steps');
   await ui.locator('.gb-tutor [data-close]').tap();
   await el('send').waitFor();
   assert.ok(await el('send').isDisabled());

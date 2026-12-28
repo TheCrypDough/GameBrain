@@ -1,3 +1,4 @@
+import {readTransfer,reserveTransfer,pendingTransfers,controlTransfers,advanceTransfer,exportable} from './transfers.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist,canConsultSpecialists} from '../specialist-roster.mjs';
@@ -37,14 +38,16 @@ function exact(value,...keys){
 const stale=ok=>requireThat(ok,'A request, model or permission changed. Reopen the Producer room to check the current assignments.',409);
 
 export function producerDesk(db,write,project,workflows,missions){
-  const receipt=db.prepare('SELECT position,workflow,mission FROM lineup_mission WHERE call_id=? ORDER BY position');
+  const receipt=db.prepare(`SELECT m.position,m.workflow,m.mission FROM lineup_mission m WHERE m.call_id=?
+    AND NOT EXISTS(SELECT 1 FROM lineup_transfer t WHERE t.call_id=m.call_id AND t.position=m.position)
+    ORDER BY m.position`);
   const summary=db.prepare(`SELECT m.id,m.state,m.scope_id,count(*) AS total,
     sum(CASE WHEN r.state='completed' THEN 1 ELSE 0 END) AS done,
     sum(CASE WHEN r.state IN ('failed','cancelled','interrupted','needs-evidence') THEN 1 ELSE 0 END) AS held
     FROM mission m JOIN mission_task t ON t.mission_id=m.id LEFT JOIN mission_run r ON r.task_id=t.id
     WHERE m.project_id=? AND m.id=? GROUP BY m.id`);
 
-  function room(p,id,runner){
+  function room(p,id,runner,continuing=null){
     const {media}=project(p),lineup=workflows.lineups.open(p,id),scope=missions.scope(p);
     const configured=typeof runner.validateTask==='function'&&Boolean(runner.specialistTextConfigured??runner.localTextConfigured);
     const allowed=canConsultSpecialists(scope);
@@ -56,9 +59,12 @@ export function producerDesk(db,write,project,workflows,missions){
       return {role,name:findSpecialist(role).name,method:roleSkill(role).pin,
         model,online,missing:!!missing,defaultModel:model?null:runner.configuredLocalModel??null};
     }
+    const {batches,waiting}=pendingTransfers(db,p,id);
     const rows=lineup.rows.map(({position,key,work})=>{
       const display=work?.title??(key.startsWith('@')?findSpecialist(key.slice(1)).name:templates.get(key).title);
       const named={position,key,work,title:display};
+      const transfer=waiting.get(position);
+      if(transfer&&transfer.batch!==continuing)return {...named,transfer};
       if(work?.mission){
         const state=summary.get(p,work.mission);
         const {scope_id,...progress}=state;
@@ -79,24 +85,39 @@ export function producerDesk(db,write,project,workflows,missions){
       // Includes the exact text, standard assignments, skill and model
       // choice. A stale tab cannot reuse a different team's empty slot.
       const stamp=fingerprint([p,id,position,work?.id,work?.decision,scope?.id,scope?.mode,plan,message,lead,crew]);
-      return {...named,plan,message,lead,crew,stamp};
+      return {...named,plan,message,lead,crew,stamp,options:exportable(plan)};
     });
-    return {lineup,rows,configured,allowed,scopeId:scope?.id,mode:scope?.mode};
+    return {lineup,rows,batches,configured,allowed,scopeId:scope?.id,mode:scope?.mode};
+  }
+
+  function dispatch(p,call,position,method,runner,row,current,token){
+    const lineup=current.lineup.id,ordered=method==='ordered';
+    const models=clientAssignments(p,missions.consultations.routing(p))??{};
+    const workflow=row.work?.id??workflows.save(p,{request:randomUUID(),parent:null,plan:prepared(row.plan),
+      stage:{id:lineup,position,base:null}},token).id;
+    const subject='workflow.'+workflow,review=studioWorkReview({workflows},p,subject);
+    stale(review.question===row.message.question&&review.lead===row.plan.lead);
+    const mission=missions.draftCanvasQuestion(p,{kind:'direct',scopeId:current.scopeId,requestId:randomUUID(),
+      roleIds:review.crew,...(ordered&&{handoffLead:row.lead.role}),teamReceipt:models,studioWork:subject,
+      reviewDraft:review,question:review.question},(task,input)=>runner.validateTask(task,input),token);
+    db.prepare('INSERT INTO lineup_mission VALUES (?,?,?,?)').run(workflow,call,position,mission);
   }
 
   function submit(p,body,runner){
     exact(body,'request','lineup','teams');
     const {request,lineup,teams}=body;
     requireThat(uuid(request)&&uuid(lineup)&&Array.isArray(teams)&&teams.length>0&&teams.length<=stepLimit);
-    const seen=new Set();
+    const seen=new Set(),links=new Map();
     for(const row of teams){
-      exact(row,'position','stamp','method');
+      const linked=Object.hasOwn(row??{},'after');
+      exact(row,'position','stamp','method',...(linked?['after']:[]));
       const {position,stamp,method}=row;
       requireThat(Number.isInteger(position)&&position>0&&position<=stepLimit&&!seen.has(position)&&
         typeof stamp==='string'&&/^[a-f0-9]{64}$/u.test(stamp)&&['separate','ordered'].includes(method));
+      if(linked)links.set(position,readTransfer(row.after,position,seen));
       seen.add(position);
     }
-    const signature=fingerprint([lineup,teams.map(t=>[t.position,t.stamp,t.method])]);
+    const signature=fingerprint([lineup,teams.map(t=>[t.position,t.stamp,t.method,...(links.has(t.position)?[links.get(t.position)]:[])])]);
     return inLineup(db,write,token=>{
       const prior=db.prepare('SELECT id,signature,mode FROM lineup_call WHERE project_id=? AND request=?').get(p,request);
       if(prior){
@@ -105,7 +126,6 @@ export function producerDesk(db,write,project,workflows,missions){
       }
       const current=room(p,lineup,runner);
       stale(current.allowed&&current.configured);
-      const models=clientAssignments(p,missions.consultations.routing(p))??{};
       const call=randomUUID();
       db.prepare('INSERT INTO lineup_call VALUES (?,?,?,?,?,?,?)')
         .run(call,p,lineup,request,signature,current.mode,new Date().toISOString());
@@ -114,17 +134,13 @@ export function producerDesk(db,write,project,workflows,missions){
         const ordered=method==='ordered';
         stale(row?.stamp===stamp&&(!ordered||row.lead)&&(!row.plan.sequence||ordered)&&
           !row.crew.some(r=>r.missing)&&(!ordered||!row.lead.missing));
-        const workflow=row.work?.id??workflows.save(p,{request:randomUUID(),parent:null,plan:prepared(row.plan),
-          stage:{id:lineup,position,base:null}},token).id;
-        const subject='workflow.'+workflow,review=studioWorkReview({workflows},p,subject);
-        stale(review.question===row.message.question&&review.lead===row.plan.lead);
-        const mission=missions.draftCanvasQuestion(p,{kind:'direct',scopeId:current.scopeId,requestId:randomUUID(),
-          roleIds:review.crew,...(ordered&&{handoffLead:row.lead.role}),teamReceipt:models,studioWork:subject,
-          reviewDraft:review,question:review.question},(task,input)=>runner.validateTask(task,input),token);
-        db.prepare('INSERT INTO lineup_mission VALUES (?,?,?,?)').run(workflow,call,position,mission);
+        if(links.has(position))reserveTransfer(db,call,lineup,row,{method,after:links.get(position)},current.rows);
+        else dispatch(p,call,position,method,runner,row,current,token);
       }
       return {mode:current.mode,created:receipt.all(call)};
     });
   }
-  return {room,submit};
+  return {room:(p,id,runner)=>room(p,id,runner),submit,
+    control:(p,body)=>controlTransfers(db,write,p,body),
+    advance:runner=>advanceTransfer(db,write,workflows,room,dispatch,runner)};
 }

@@ -17,7 +17,7 @@ export async function resolveWorkspace(value) {
   }
 }
 
-export function createMissionWorker({ missions, runner, reviewNewRevision, clock = Date.now, interval = 3000 }) {
+export function createMissionWorker({ missions, runner, reviewNewRevision, advanceLineup, clock = Date.now, interval = 3000 }) {
   let working;
   let timer;
   let prefer = 'poll';
@@ -71,8 +71,9 @@ export function createMissionWorker({ missions, runner, reviewNewRevision, clock
       console.error('GameBrain revision review:', error.message);
       return false;
     });
+    const advanced = advanceLineup?.() ?? false;
     const claim = missions.claim(clock(), prefer);
-    if (!claim) return reviewed ?? false;
+    if (!claim) return advanced || (reviewed ?? false);
     prefer = claim.kind === 'send' ? 'poll' : 'send';
     try {
       if (claim.kind === 'send') await send(claim);

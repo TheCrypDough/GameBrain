@@ -19,7 +19,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const step=!section&&query.has('stage')?draftStep(book,p,query):null;
   const key=step?.key??query.get('job'),parent=query.get('from'),before=query.get('before');
   const production=store.workflowOutputs;
-  if(action&&['catalog','suggest','save','lineups','produce','combine','sheets'].includes(section)||outputId&&request.method!=='GET')invalid();
+  if(action&&['catalog','suggest','save','lineups','produce','transfers','combine','sheets'].includes(section)||outputId&&request.method!=='GET')invalid();
   if(request.method==='GET'){
     if(section==='lineups'){
       if((query.has('room')||query.has('replies'))&&query.size!==1)invalid();
@@ -31,7 +31,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     }
     if(section&&query.size&&(before===null||action||section==='catalog')||action==='decide'||action==='review')invalid();
     if(section==='catalog')return reply(response,catalog??=workflowCatalog());
-    if(['suggest','save','produce','combine'].includes(section))invalid();
+    if(['suggest','save','produce','transfers','combine'].includes(section))invalid();
     if(section==='sheets'){
       if(query.size!==Number(before!==null))invalid();
       return page(response,render({project,sheets:production.shelf(p,before),before,requestId:randomUUID()}));
@@ -77,7 +77,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }
-  if(query.size||request.method!=='POST'||!action&&!['suggest','save','lineups','produce','combine'].includes(section)){
+  if(query.size||request.method!=='POST'||!action&&!['suggest','save','lineups','produce','transfers','combine'].includes(section)){
     throw new StudioError('Use the workflow controls in your project.',405);
   }
   const {data}=await formData(request,action==='sheet'?1024*1024:action==='make'?600*1024:32768,['data']);
@@ -85,6 +85,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   try{body=JSON.parse(data);}catch{invalid();}
   check();
   if(section==='combine')return reply(response,{id:book.combine(p,body).id},201);
+  if(section==='transfers')return reply(response,store.producer.control(p,body));
   if(section==='produce')return reply(response,store.producer.submit(p,body,tools.runner),201);
   if(section==='lineups')return reply(response,{id:book.lineups.save(p,body)},201);
   if(action==='review'){
