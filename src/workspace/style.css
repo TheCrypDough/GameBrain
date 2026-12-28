@@ -70,6 +70,17 @@
 .ws .ws-starts button { padding:6px 0; border:0; background:none; color:var(--aqua); min-height:36px; font-size:.88rem }
 .ws-land { width:100%; height:auto; display:block }
 .ws-composing .ws-land { width:82%; justify-self:end }
+.ws-route {border-bottom:1px solid var(--edge);margin-bottom:24px;padding-bottom:18px}
+.ws-route>details>summary {color:var(--aqua);font-weight:640; padding-block:12px}
+.ws-route form {display:grid;gap:6px;margin-top:12px}
+.ws-route form details {border-top:1px solid var(--edge);padding-block:8px}
+.ws-route form summary {padding-block:6px}
+.ws-route summary span,.ws-route li span {display:block; font-size:.92rem;line-height:1.5; margin-top:4px; color:#c7d4c8}
+.ws-route li {padding-block:9px}
+.ws-route fieldset {padding:8px 12px; margin:12px 0; min-width:0;border:1px solid var(--edge)}
+.ws-route legend {padding-inline:6px;max-width:100%}
+.ws .ws-route .ws-select {min-height:40px;display:flex;align-items:center}
+.ws .ws-route .ws-over summary span {color:#ffcda5}
 .ws-send-one {margin-block:18px; display:grid; gap:10px; grid-template-columns:minmax(0,1fr)}
 .ws-send-one button {justify-self:start}
 .ws-send-one select {margin-top:7px; width:100%}

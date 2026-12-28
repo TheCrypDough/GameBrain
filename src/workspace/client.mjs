@@ -114,6 +114,58 @@ function assignOne(form){
   });
 }
 
+function connectCrew(form){
+  const rows=[...form.querySelectorAll('[data-ws-recipient]')];
+  const inputs=[...form.querySelectorAll('input')];
+  const save=form.querySelector('[type=submit]');
+  const alert=form.querySelector('[role=alert]');
+  let saved=false;
+  function draw(){
+    let error='';
+    for(const row of rows){
+      const checked=[...row.querySelectorAll('input:checked')];
+      const used=checked.reduce((sum,node)=>sum+Number(node.dataset.size),0);
+      for(const el of row.querySelectorAll('input'))el.disabled=!el.checked&&checked.length>=3;
+      const long=used>Number(form.dataset.budget);
+      if(long)error='Choose shorter fields for the highlighted person.';
+      row.classList.toggle('ws-over',long);
+      text($('receives',row),(checked.map(el=>el.dataset.via).join(', ')||'No earlier drafts')+(long?' · Too long':''));
+    }
+    text(alert,error);
+    save.disabled=!!error;
+    return !error;
+  }
+  form.onchange=draw;
+  $('clear-sequence').onclick=()=>{
+    for(const el of inputs)el.checked=false;
+    draw();
+  };
+  draw();
+  window.addEventListener('beforeunload',event=>{
+    if(!saved&&inputs.some(el=>el.checked!==el.defaultChecked)){
+      event.preventDefault();event.returnValue=true;
+    }
+  });
+  window.addEventListener('pageshow',event=>{
+    if(event.persisted&&saved)location.reload();
+  });
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(form.inert||!draw())return;
+    const passes=inputs.filter(el=>el.checked).map(el=>JSON.parse(el.value));
+    form.inert=true;
+    try{
+      const {id}=await request(path+'/save',{parent:form.dataset.wsSequence,request:root.dataset.wsId,
+        plan:{key:'sequence',passes}});
+      saved=true;
+      location.assign(path+'/'+id);
+    }catch(error){
+      form.inert=false;
+      issue(alert,error);
+    }
+  };
+}
+
 function record(form){
   form.addEventListener('submit',async event=>{
     event.preventDefault();
@@ -445,6 +497,7 @@ async function compose(){
 }
 
 writeCopy(root,request);
+if($('sequence'))connectCrew($('sequence'));
 if($('decision')){
   record($('decision'));
   reviewDeliveries(root);

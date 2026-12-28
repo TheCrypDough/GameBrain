@@ -61,6 +61,7 @@ import { canConveneLeads, canPlanCanvasReply, leadReviewTeam, leadScopeMessage, 
 import { councilSkillIds, roleSkill, skillPlanningWork } from './role-skills.mjs';
 import { isSubscription, ProviderError } from './subscriptions/host.mjs';
 import { assertSubscriptionScope, canvasTextSource } from './subscriptions/registry.mjs';
+import {deliveries,incoming,receivedFields} from './workspace/sequence.mjs';
 import {crewCritiques} from './workspace/critique-store.mjs';
 import {priorReadings} from './workspace/critique.mjs';
 import { canConveneCouncil, councilScorePairs, councilSeats, councilSpecialist } from './review-council.mjs';
@@ -3820,6 +3821,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
+      const sequence=handoffLead!==undefined&&reviewDraft?.sequence;
+      if(sequence&&(studioWork!==reviewDraft.subject||reviewDraft.lead!==handoffLead||kind!=='direct'||postId||watchPlay||
+        practice||clarification||teamPlan||suggestCrew||goal.replaceAll('\r\n','\n')!==reviewDraft.question||
+        !isDeepStrictEqual(roleIds,reviewDraft.crew))){
+        throw new StudioError('Keep the saved message, lead and order for these connections. Edit a workflow copy to change the assignments.',409);
+      }
       if (checkAdvice && (kind !== 'handoff' || teamPlan || roles.length !== 1 || roles[0]?.id !== 'independent-evidence-reviewer')) {
         throw new StudioError('Choose one shared answer for the Independent Evidence Reviewer.');
       }
@@ -3970,6 +3977,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           ...(referenceSet ? ['references', referenceSet] : []),
           ...(recordingEdit ? ['recording', recordingEdit] : []),
           ...(studioWork ? ['work',studioWork] : []),
+          ...(sequence?['sequence',sequence]:[]),
           ...(delegate ? ['delegate', delegate] : []),
           ...(ideaMeeting?.textOnly ? ['idea-text-plan'] : []),
           ...(watchPlay ? ['watch-play', watchPlay] : []),
@@ -4161,7 +4169,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (checkAdvice && (!source.previousQuestion || source.roleId === 'independent-evidence-reviewer')) {
           throw new StudioError('Select a shared specialist answer to a Canvas question.');
         }
-        const title = clarification ? 'Clarify the brief' : continuity ? 'Check story continuity' : controlPractice ? 'Debrief the return to play' : suggestCrew ? 'Recommend a crew' : impressions ? 'Plan a fair retest' : comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
+        const title = sequence ? 'Connected crew' : clarification ? 'Clarify the brief' : continuity ? 'Check story continuity' : controlPractice ? 'Debrief the return to play' : suggestCrew ? 'Recommend a crew' : impressions ? 'Plan a fair retest' : comparison?.recheckMissionId ? 'Discuss the unchanged version' : comparison ? 'Plan another revision' : observation ? 'Review the creator’s observations' :
           firstReport ? 'Check the audience report' : repeat ? 'What did the check miss?' :
           cueEdit ? 'Compare sound timing' : viewer ? 'Review a first screening' : moment ? 'Review a film moment' : returnComparisonId ? 'Review the return to play' :
             transition ? 'Plan the return to play' : ideaMeeting && !delegate ? 'Explore the idea with the leads' :
@@ -4226,7 +4234,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             input.specialistWork.crew = roles.slice(1).map(member => member.id);
           } else if (delegate) {
             input.canvasQuestion.leadTask = taskIds[0];
-            if (index > 1) input.canvasQuestion.previousTask = taskIds.at(-1);
+            if(sequence){
+              const seat=sequence[index-1];
+              if(seat.id!==role.id||seat.shape!==input.canvasQuestion.contribution?.shape)
+                throw new StudioError('Reopen the original assignments and connections.',409);
+              input.canvasQuestion.routing=deliveries(sequence,index-1,taskIds);
+            }else if (index > 1) input.canvasQuestion.previousTask = taskIds.at(-1);
             if (source.canvasReference?.returningRoles && index > 2) input.canvasQuestion.editTask = taskIds[1];
           }
           const task = { specialist: role.name, agentId: specialistConsultant.id, action: 'plan',
@@ -4240,6 +4253,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
               source.experimentNoteId && index === 1 ? 'Propose one small change on a copy. Explain what it should help the creator notice.' :
               source.experimentNoteId && index === roles.length - 1 ? 'Check the previous suggestion against the unchanged version. Teach the creator what to look or listen for before editing.' :
               source.experimentNoteId && index > 1 ? `Review the ${roles[index - 1].name}’s suggestion from your craft. Pass a risk and a way to isolate it to the ${roles[index + 1].name}.` :
+              input.canvasQuestion.routing ? 'Use the lead assignment. '+incoming(sequence[index-1])+'. Return your proposal, a practical check and a next step.' :
               input.canvasQuestion.contribution ? 'Write a draft from your saved assignment, a concrete check and a handoff. The creator makes the decision.' :
               delegate && !index ? `Give each person a specific planning assignment in order. Team: ${roles.slice(1).map(member => member.name).join(' → ')}.` :
               delegate ? `Use the assignment from the ${roles[0].name}.${index > 1 ? ' Build on the reply from the ' + roles[index - 1].name + '.' : ''} ${roles[index + 1] ? 'Pass a concrete decision to the ' + roles[index + 1].name + '.' : 'Explain how the creator can test the combined advice.'}` :
@@ -8212,10 +8226,20 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
         if (editTask && (!edit?.answer || !JSON.parse(edit.result)?.replayEdit)) {
           return { blockedReason: 'The team needs the original proposed edit from this discussion.' };
         }
-        if (!job?.assignment || job.id !== input.specialistWork.roleId || (!input.launchLead && claim.position > 2 && !prior?.answer)) {
+        const routing=input.canvasQuestion?.routing;
+        if (!job?.assignment || job.id !== input.specialistWork.roleId || (!input.launchLead && !routing && claim.position > 2 && !prior?.answer)) {
           return { blockedReason: 'This specialist needs the original lead assignment and preceding handoff from this discussion.' };
         }
+        let read;
+        if(routing){
+          try{
+            read=receivedFields(db,claim,routing.take);
+          }catch{
+            return {blockedReason:'A connected field is missing or changed. Review the original mission before asking the team again.'};
+          }
+        }
         input.specialistWork.delegatedTask = { lead: lead.specialist, assignment: job.assignment,
+          ...(routing&&{read,send:routing.send}),
           ...(edit && { proposal: { author: edit.specialist, text: edit.answer } }),
           ...(input.specialistWork.canvasSource?.impressionId && job.impressionFocus && { impressionFocus: job.impressionFocus }),
           ...(prior && { previous: { author: prior.specialist, text: prior.answer.slice(0, specialistMessageLimit),

@@ -1,3 +1,4 @@
+import {sequencePlan,incoming} from './sequence.mjs';
 import {passage,sourceParts,selectedParts} from './handoff.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError,required} from '../studio-fields.mjs';
@@ -117,7 +118,12 @@ export function projectWorkflows(db,write,project,revision){
       const prior=db.prepare('SELECT * FROM crew_workflow WHERE project_id=? AND request=?').get(p,request);
       const hasInputs=body.plan&&Object.hasOwn(body.plan,'take');
       const {take,...rest}=hasInputs?body.plan:{};
-      const plan=definition(hasInputs?rest:body.plan);
+      let plan;
+      if(body.plan?.key==='sequence'){
+        fields(body.plan,'key','passes');
+        check(parent!==null,'Open the workflow before choosing connections.');
+        plan=sequencePlan(open(p,parent).plan,body.plan.passes);
+      }else plan=definition(hasInputs?rest:body.plan);
       if(hasInputs){
         check(parent!==null,'Choose a previous workflow.');
         // Retried saves must work even when a newer mission has pushed
@@ -221,11 +227,15 @@ export const workflowReview={
     const plan=assignment(source,position);
     const {title,lead,goal,test}=plan;
     const review=draft(plan);
-    const shapes=Object.fromEntries(plan.jobs.map(([role,job])=>[role,expectedShape(plan.key,role,job)]));
-    return {title,version,lead,...review,shapes,...(plan.timing&&{timing:plan.timing}),
+    const sequence=lead&&plan.sequence;
+    const shapes=Object.fromEntries(plan.jobs.map(([role,job])=>[role,
+      source.sequence?.find(s=>s.id===role)?.shape??expectedShape(plan.key,role,job)]));
+    const steps=sequence?sequence.slice(1).map(row=>findSpecialist(row.id).name+' receives · '+incoming(row)):[];
+    return {title,version,lead,...review,shapes,...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),
       link:'/workspace/'+id,reopen:'Return to this workflow',
-      assembly:[goal,[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),test],
-      disclosure:plan.inputs?'The selected proposal fields are shared with every recipient. Check the message before sending. Unselected replies and private decisions stay here.':
+      assembly:[goal,[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],
+      disclosure:sequence?'The lead sees the complete request. In order, the team shares only the listed draft fields alongside the brief and lead assignments. A reply can repeat earlier details. Separate replies omit these connections. Review every recipient and model.':
+        plan.inputs?'The selected proposal fields are shared with every recipient. Check the message before sending. Unselected replies and private decisions stay here.':
         !lead?'This draft includes the request, shared instructions and one assignment. Earlier replies and private decisions stay in the workflow. Check the recipient and model before sending.':
         'Check the request and assignments before sending. Ordered handoffs share the whole message. Private results, linked revisions and earlier workflows stay here.'};
   }
