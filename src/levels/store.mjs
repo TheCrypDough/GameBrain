@@ -93,6 +93,11 @@ export function levelStudio(db,write,project,workflows,insertRevision){
     check(kind);
     return {saved,crew,data:saved?.data??kind.initial,history:page(p)};
   }
+  function original(p,revision){
+    return !!db.prepare(`SELECT 1 FROM level_build b JOIN level_take t ON t.id=b.take
+      JOIN revision r ON r.id=b.revision_id WHERE t.project_id=? AND r.project_id=t.project_id AND b.revision_id=?`)
+      .get(p,revision);
+  }
   function built(p,id){
     return db.prepare(`SELECT b.revision_id FROM level_build b JOIN level_take t ON t.id=b.take
       JOIN revision r ON r.id=b.revision_id WHERE t.project_id=? AND r.project_id=t.project_id AND b.take=?`)
@@ -111,5 +116,5 @@ export function levelStudio(db,write,project,workflows,insertRevision){
       return revision;
     });
   }
-  return {recent,page,open,save,view,built,build};
+  return {recent,page,open,save,view,built,original,build};
 }

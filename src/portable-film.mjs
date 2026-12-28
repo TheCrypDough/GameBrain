@@ -101,9 +101,13 @@ export async function downloadMovie(response,build,webBuilds,check){
     yield `<script>${code}</script>${end}`;
   }
   check();
+  return sendMovie(response,build,page());
+}
+
+export async function sendMovie(response,build,chunks){
   response.setHeader('Content-Type','application/octet-stream');
   response.setHeader('Content-Disposition',`attachment; filename="gamebrain-playable-film-${build.id}.html"`);
   response.setHeader('Content-Security-Policy',"sandbox; default-src 'none'");
   response.setHeader('X-Content-Type-Options','nosniff');
-  await pipeline(Readable.from(page()),response);
+  await pipeline(Readable.from(chunks),response);
 }

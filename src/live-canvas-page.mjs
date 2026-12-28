@@ -943,6 +943,7 @@ export function liveCanvasPage(project, settings) {
             ${view?.id === 'preview' ? `<a ${open} href="${target}/first-screening">First screening</a>` : ''}
             <a ${open} href="${target}/council">Review council</a>
             ${settings.cinema ? `<a ${open} href="${target}/cinematics">${settings.cinema.events ? 'Edit' : 'Add'} cinematics</a>` : ''}
+            ${settings.cinema?.carry ? `<a href="${target}/play/export?format=html" download>Download game and film</a>` : ''}
             ${flight ? `<a ${open} href="${target}/flight">Test flight balance</a>` : ''}
             ${rescue ? `<a ${open} href="${target}/rescue">Test and edit rescue</a>` : ''}
             ${settings.illustrated ? `<a ${open} href="${target}/story">Edit decisions</a>

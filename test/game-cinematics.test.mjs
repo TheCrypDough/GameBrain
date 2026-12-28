@@ -3,6 +3,8 @@ import {levelKind} from '../src/levels/kinds.mjs';
 import {levelEvents} from '../src/levels/events.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import {pathToFileURL} from 'node:url';
+import {canCarryLevel} from '../src/levels/movie.mjs';
 import { once } from 'node:events';
 import { request as httpRequest } from 'node:http';
 import { createServer as httpsServer } from 'node:https';
@@ -355,6 +357,80 @@ test('Godot Web plays story cinematics and reports the first move back to the cr
     assert.equal(note.observation, 'I followed the bell.');
     await guest.close();
   });
+
+async function levelMovie(t,playable){
+  const c=await studio(t,playable);
+  const {store,project,base,send,get,post,route,clip0}=c;
+  const data=levelKind('quest').initial;
+  const take=store.levels.save(project,{id:randomUUID(),workflow:null,previous:null,copied:null,data,sources:[]});
+  const result=await send(base+'/levels/'+take.id+'/build',{data:JSON.stringify({label:'Test game'})});
+  const {id}=await result.json();
+  const fields={when0:'maker',clip0,when1:'envoy',clip1:clip0,label:'Both roles',fingerprint:webBuildFingerprint(get(id))};
+  const cut=(await post(route(id),fields)).split('=').at(-1);
+  return {...c,data,id,cut,path:base+'/revisions/'+cut+'/play/export?format=html'};
+}
+
+test('a Level Studio movie carries only the saved game and clips, never an imported player',async t=>{
+  const {store,project,other,send,get,route,builds,id,cut,path,game}=await levelMovie(t,false);
+  const build=get(cut);
+  assert.equal(canCarryLevel(store,other,build),false);
+  assert.equal(canCarryLevel(store,project,{...build,files:[{bytes:96*1024*1024+1}]}),false);
+  assert.equal((await send(path.replace(project,other))).status,404);
+  const page=await (await send(route(cut))).text();
+  assert.ok(page.includes('href="'+path+'"'));
+  const download=await send(path);
+  assert.equal(download.status,200);
+  assert.match(download.headers.get('content-disposition'),/^attachment; .*\.html"$/u);
+  assert.equal(download.headers.get('content-type'),'application/octet-stream');
+  assert.equal(download.headers.get('x-content-type-options'),'nosniff');
+  const html=await download.text();
+  assert.equal(html.match(/data-media="/gu)?.length,1);
+  assert.ok(html.includes("media-src blob:"));
+  assert.ok(!html.includes(" 'self'"));
+  assert.ok(!html.includes('<script src='));
+  for(const privateText of [project,id,cut,build.cinematic.cues[0].versionId,'Hidden <name>','private-footage','Private credit'])
+    assert.ok(!html.includes(privateText),privateText);
+  const entry=await readFile(join(builds,get(id).id,'index.html'),'utf8');
+  const imported=await game(entry);
+  const repeat=await imported.save({when0:'maker'});
+  assert.equal(get(repeat).cinematic.kind,'level');
+  assert.ok(!(await (await send(route(repeat))).text()).includes('Download game and film'));
+  assert.equal((await send(path.replace(cut,repeat))).status,409);
+  await writeFile(join(builds,build.id,'gb-cinematics','clip-1.mp4'),'damaged content');
+  const changed=await send(path);
+  assert.ok(changed.status>=400);
+  assert.ok(!changed.headers.has('content-disposition'));
+});
+
+test('the one-file Level Studio movie plays and hands back both choices with the network off',live,async t=>{
+  const {root,cut,open,send,path,data}=await levelMovie(t,true);
+  const {page}=await open(cut,true,['--enable-unsafe-swiftshader']);
+  const file=join(root,'play offline.html');
+  const response=await send(path);
+  assert.equal(response.status,200);
+  await writeFile(file,Buffer.from(await response.arrayBuffer()));
+  const issues=[];
+  await page.locator('a[href="'+path+'"]').first().waitFor({state:'attached'});
+  await page.goto('about:blank');
+  await page.context().setOffline(true);
+  page.on('request',r=>{if(/^https?:/u.test(r.url()))issues.push(r.url());});
+  page.on('pageerror',e=>issues.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')issues.push(m.text().slice(0,260));});
+  await page.goto(pathToFileURL(file).href);
+  for(const role of ['maker','envoy']){
+    await page.locator('[data-q-action='+role+']').tap();
+    const dialog=page.locator('#gb-cinematic[data-gb-event="'+role+'"]');
+    await dialog.waitFor();
+    const video=dialog.locator('video');
+    await video.evaluate(v=>v.play());
+    assert.ok(await video.evaluate(v=>v.currentSrc.startsWith('blob:')));
+    if(role==='maker')await dialog.locator('#gb-skip').tap();
+    await dialog.waitFor({state:'detached'});
+    assert.ok((await page.locator('[data-q-bag]').innerText()).includes(data[role]));
+    await page.locator('[data-q-back]').tap();
+  }
+  assert.deepEqual(issues,[]);
+});
 
 test('saved Level Studio games cut to pinned movies at real actions and resume across all six genres',
   {skip:live.skip,timeout:125000},async t=>{
