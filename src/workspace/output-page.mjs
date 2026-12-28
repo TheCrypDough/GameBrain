@@ -1,3 +1,4 @@
+import {sheetFields,sheetView} from './sheet-page.mjs';
 import {characterRoom} from './dialogue.mjs';
 import {fieldList} from './contribution.mjs';
 import {editionFor} from './workbench.mjs';
@@ -22,9 +23,9 @@ export function outputHistory(view,base,e){
   const {items,before}=outputs;
   return `<section id="outputs" class="ws-saved">
     <div class="ws-line ws-between"><h2>Created here</h2>
-    <a href="${base}/workspace/${details.entry.id}/make">Make another</a></div>
+    ${editionFor(view.project,details.entry)?`<a href="${base}/workspace/${details.entry.id}/make">Make another</a>`:'<a href="'+base+'/workspace/'+details.entry.id+'/sheet">Edit sheet</a>'}</div>
     <ol>${items.map(item=>`<li>
-      <a href="${job(base,item)}">${e(item.title)} · v${item.version}</a>
+      <a href="${job(base,item)}">${item.kind==='sheet'?'Sheet · ':''}${e(item.title)} · v${item.version}</a>
       <span>${e(item.created_at.slice(0,16).replace('T',' '))} UTC</span>
     </li>`).join('')}</ol>
     ${before?`<a href="${base}/workspace/${details.entry.id}?before=${before}#outputs">Earlier work</a>`:''}
@@ -120,6 +121,7 @@ function saved({output},base,path,e){
 
 export function outputContent(view,base,e){
   const path=base+'/workspace/'+view.details.entry.id;
+  if(view.output?.kind==='sheet')return sheetView(view.output,base,path,e);
   if(view.output)return saved(view,base,path,e);
   const {editor,details}=view;
   const {edition,previous,initial,source}=editor;
@@ -128,7 +130,7 @@ export function outputContent(view,base,e){
     <a href="${path}">← ${e(plan.title)}</a>
     <span class="ws-kicker">Workflow ${version} · Private</span>
     <h1>${edition.title}</h1><p>${edition.intro}</p>
-    ${previous?`<p>Starting from <a target="_blank" rel="noopener" href="${base}/game-design/${previous}">game design v${previous} ↗</a>. Its fields stay in place until you change them.</p>`:''}
+    ${editor.prior?`<p>Editing a copy of <a target="_blank" rel="noopener" href="${path}/output/${editor.prior}">sheet v${previous} ↗</a>. Review and save the next version here.</p>`:previous?`<p>Starting from <a target="_blank" rel="noopener" href="${base}/game-design/${previous}">game design v${previous} ↗</a>. Its fields stay in place until you change them.</p>`:''}
     <div class="ws-line">
       <a class="ws-run" href="#fields">${source.length?'Write my own':'Start writing'}</a>
       <button type="button" data-next-missing hidden>Next empty field</button>
@@ -146,7 +148,7 @@ export function outputContent(view,base,e){
       ${source.length?'<a href="#fields">Review fields</a>':''}
     </section>
     <form method="post" data-write="${previous}" id="fields">
-      ${edition.fields.map(field=>control(field,initial[field.key]??field.initial??'',e)).join('')}
+      ${edition.sheet?sheetFields(editor,e,control):edition.fields.map(field=>control(field,initial[field.key]??field.initial??'',e)).join('')}
       <div class="ws-finish" id="finish">
         <p>${edition.consequence}</p>
         <div class="ws-line">

@@ -954,8 +954,8 @@ test('a creator keeps a draft decision through refresh and exports only the sele
   assert.deepEqual(errors,[]);
 });
 
-function contributions(s,p,workflow){
-  const {edition,source,previous}=s.workflowOutputs.start(p,s.workflows.details(p,workflow));
+function contributions(s,p,workflow,sheet=false){
+  const {edition,source,previous}=s.workflowOutputs.start(p,s.workflows.details(p,workflow),sheet);
   const fields=Object.fromEntries(edition.fields.map(f=>[f.key,f.choices?[]:f.initial??'']));
   const sources={};
   for(const {id,values} of source[0].rows){
@@ -968,6 +968,106 @@ function contributions(s,p,workflow){
   }
   return {request:randomUUID(),previous,fields,sources};
 }
+
+test('every individual and team assignment has corresponding production fields',t=>{
+  const s=openStudio(':memory:');
+  t.after(()=>s.close());
+  const p=s.createProject({media:'film',title:'Private project',description:'Keep private',creator:'Studio'});
+  const people=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
+  const create=plan=>s.workflows.save(p,{request:randomUUID(),parent:null,plan:{...plan,brief:'Work privately.'}});
+  const inputs=[...people.map(r=>({key:'solo',role:r.id})),...[...workflows].map(([key,{lead,goal,test,jobs}])=>({key,lead,goal,test,jobs}))];
+  for(const plan of inputs){
+    const entry=create(plan),details=s.workflows.details(p,entry.id);
+    const {edition}=s.workflowOutputs.start(p,details,true);
+    assert.ok(edition.sheet);
+    assert.equal(edition.sections.length,entry.plan.jobs.length);
+    assert.equal(new Set(edition.fields.map(f=>f.key)).size,edition.fields.length);
+    edition.sections.forEach((section,i)=>{
+      const [id,job]=entry.plan.jobs[i];
+      assert.equal(section.role,id);
+      assert.deepEqual(section.fields.map(f=>f.id),fieldList(expectedShape(plan.key,id,job)).map(([key])=>key));
+    });
+  }
+  assert.equal(s.missions.list(p,12).length,0);
+});
+
+test('production sheets preserve prior versions and exact credits, even with the same return form twice',async t=>{
+  const {s,p,saved}=await exercise(t,{key:'wardrobe',limit:4});
+  const desk=s.workflowOutputs,id=saved.id;
+  const first=contributions(s,p,id,true);
+  assert.ok(first.fields.seat3_costume&&first.sources.seat4_look);
+  assert.throws(()=>desk.save(p,id,first),{status:404});
+  const original=desk.save(p,id,first,true);
+  const other=s.createProject({media:'game',title:'Other',description:'Elsewhere',creator:'Studio'});
+  assert.throws(()=>desk.open(other,id,original),{status:404});
+  assert.deepEqual(desk.shelf(other).items,[]);
+  const next={...structuredClone(first),request:randomUUID(),previous:1};
+  next.fields.seat3_costume='A new pocket.';
+  assert.throws(()=>desk.save(p,id,next,true),{status:409});
+  delete next.sources.seat3_costume;
+  const update=desk.save(p,id,next,true);
+  assert.equal(desk.save(p,id,first,true),original);
+  assert.equal(desk.save(p,id,next,true),update);
+  assert.throws(()=>desk.save(p,id,{...next,request:randomUUID()},true),{status:409});
+  const before=desk.open(p,id,original),after=desk.open(p,id,update);
+  assert.equal(before.latest,update);
+  assert.equal(after.previous.id,original);
+  assert.equal(after.version,2);
+  assert.equal(after.links.seat3_costume,undefined);
+  assert.deepEqual(after.links.seat4_look,before.links.seat4_look);
+  assert.notEqual(before.fields.seat3_costume,after.fields.seat3_costume);
+  assert.deepEqual(desk.shelf(p).items.map(row=>row.id),[update]);
+  const {lead,goal,test:check}=workflows.get('wardrobe');
+  const custom=s.workflows.save(p,{parent:null,request:randomUUID(),plan:{key:'wardrobe',brief:'A.',lead,goal,test:check,
+    jobs:[['makeup-designer','New request A.'],['casting-director','New request B.']]}});
+  const {edition}=desk.start(p,s.workflows.details(p,custom.id),true);
+  assert.ok(edition.fields.some(f=>f.key==='seat1_draft')&&edition.fields.some(f=>f.key==='seat2_draft'));
+  assert.throws(()=>desk.save(p,custom.id,{request:randomUUID(),previous:0,sources:{},
+    fields:Object.fromEntries(edition.fields.map(f=>[f.key,f.initial??'']))},true),/at least one/);
+});
+
+test('a phone edits, reopens, compares and exports a private sheet without the source prompts',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const {s,p,saved}=await exercise(t,{key:'wardrobe',limit:4});
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  const ui=query=>page.locator(query);
+  const save=async()=>{
+    await ui('form[data-write] [type=submit]').tap();
+    await ui('.sh-section').first().waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  };
+  await ui('[data-sheet-link]').tap();
+  await ui('[data-fill]').first().tap();
+  await ui('[data-sheet-expand]').tap();
+  const edited=ui('#write-seat3_costume');
+  assert.equal(await edited.inputValue(),'Proposal for costume.');
+  await edited.fill('Buttoned cuff.');
+  await save();
+  await ui('a[href$="/sheet"]').tap();
+  assert.equal(await edited.inputValue(),'Buttoned cuff.');
+  await ui('#write-purpose').fill('Hold the mark.');
+  await save();
+  await ui('.sh-compare summary').tap();
+  assert.match(await ui('.sh-compare').innerText(),/Hold the mark/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  for(const format of ['md','json']){
+    const [download]=await Promise.all([page.waitForEvent('download'),ui('a[href$="/'+format+'"]').tap()]);
+    const source=await readFile(await download.path(),'utf8');
+    assert.match(source,/Buttoned cuff\./);
+    assert.doesNotMatch(source,/Proposal for costume|station clerk|Private evidence|Hidden context|\/studio\/|\.sqlite/);
+    assert.ok(!source.includes(p)&&!source.includes(saved.id));
+    if(format==='json'){
+      const exported=JSON.parse(source);
+      assert.equal(exported.version,2);
+      assert.equal(exported.sections[2].fields[0].credit,undefined);
+      assert.equal(exported.sections[3].fields[0].credit,'Makeup Designer');
+    }
+  }
+  await ui('.ws-top a[href$="/sheets"]').tap();
+  await ui('.ws-history ol a').first().tap();
+  await ui('.sh-compare summary').waitFor();
+  assert.deepEqual(errors,[]);
+});
 
 test('three images and cut notes open as an editable board with private, verified links',async t=>{
   const {s,p,saved}=await exercise(t,{key:'board',limit:5});

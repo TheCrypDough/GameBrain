@@ -6,6 +6,7 @@ import {roleAliases} from '../crew-vocabulary.mjs';
 const tools={
   Project:[
     ['workspace','Workspace','resume overview latest current continue home'],
+    ['workspace/sheets','Production sheets','working documents departments earlier version compare export JSON Markdown proposals'],
     ['workspace/lineups','Team lineups','crew workflow assignments production plan producer order invite multiple departments'],
     ['canvas','Live Canvas','group chat main agent team discuss question review feedback comments'],
     ['','Project overview','files revisions approvals publish release export download builds versions upload'],

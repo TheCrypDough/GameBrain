@@ -326,6 +326,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./workspace/lineup.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/producer.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/collect.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./workspace/sheet.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/reading.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./systems/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./systems/reel.css',import.meta.url),'utf8') + '\n' +
@@ -500,7 +501,7 @@ const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
 const openProjectRoute = new RegExp(`^/studio/projects/(${uuid})(?:/|$)`);
-const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|produce|combine|${uuid})(?:/(decide|make|review|output/(${uuid})(?:/(kit))?))?)?$`);
+const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|produce|combine|sheets|${uuid})(?:/(decide|make|sheet|review|output/(${uuid})(?:/(kit|md|json))?))?)?$`);
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const celRoute = new RegExp(`^/studio/projects/(${uuid})/cels(?:/(${uuid})(?:/(movie))?|/history/([1-9][0-9]{0,15}))?$`);
 const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/version/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);

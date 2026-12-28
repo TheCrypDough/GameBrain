@@ -1,3 +1,4 @@
+import {sendSheet} from './sheet.mjs';
 import {draftStep,lineupView} from './lineup-route.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
@@ -18,7 +19,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const step=!section&&query.has('stage')?draftStep(book,p,query):null;
   const key=step?.key??query.get('job'),parent=query.get('from'),before=query.get('before');
   const production=store.workflowOutputs;
-  if(action&&['catalog','suggest','save','lineups','produce','combine'].includes(section)||outputId&&request.method!=='GET')invalid();
+  if(action&&['catalog','suggest','save','lineups','produce','combine','sheets'].includes(section)||outputId&&request.method!=='GET')invalid();
   if(request.method==='GET'){
     if(section==='lineups'){
       if((query.has('room')||query.has('replies'))&&query.size!==1)invalid();
@@ -31,7 +32,14 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     if(section&&query.size&&(before===null||action||section==='catalog')||action==='decide'||action==='review')invalid();
     if(section==='catalog')return reply(response,catalog??=workflowCatalog());
     if(['suggest','save','produce','combine'].includes(section))invalid();
-    if(kit)return downloadKit(response,production.open(p,section,outputId),check);
+    if(section==='sheets'){
+      if(query.size!==Number(before!==null))invalid();
+      return page(response,render({project,sheets:production.shelf(p,before),before,requestId:randomUUID()}));
+    }
+    if(kit){
+      const output=production.open(p,section,outputId);
+      return kit==='kit'?downloadKit(response,output,check):sendSheet(response,output,kit,check);
+    }
     const pitch=query.get('idea'),member=query.get('person'),person=step?.solo??query.get('solo');
     if((pitch!==null||member!==null)&&query.size!==1)invalid();
     if(person!==null&&(key!==null||before!==null))invalid();
@@ -48,7 +56,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const room=store.floor(null,p).rooms.find(r=>r.id===p);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");
-    const editor=action==='make'?production.start(p,details):null;
+    const editor=['make','sheet'].includes(action)?production.start(p,details,action==='sheet'):null;
     const output=outputId?production.open(p,section,outputId):null;
     const outputs=details&&!action?production.history(p,section,before):null;
     const reviews=details&&!action?store.missions.critiques.recent(p,section):null;
@@ -62,7 +70,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(query.size||request.method!=='POST'||!action&&!['suggest','save','lineups','produce','combine'].includes(section)){
     throw new StudioError('Use the workflow controls in your project.',405);
   }
-  const {data}=await formData(request,action==='make'?600*1024:32768,['data']);
+  const {data}=await formData(request,action==='sheet'?1024*1024:action==='make'?600*1024:32768,['data']);
   let body;
   try{body=JSON.parse(data);}catch{invalid();}
   check();
@@ -74,7 +82,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const mission=store.missions.critiques.request(p,section,body);
     return reply(response,{id:mission,nextRequest:randomUUID()},201);
   }
-  if(action==='make')return reply(response,{id:production.save(p,section,body)},201);
+  if(action==='make'||action==='sheet')return reply(response,{id:production.save(p,section,body,action==='sheet')},201);
   if(action==='decide')return reply(response,book.decide(p,section,body));
   if(section==='save')return reply(response,{id:book.save(p,body).id},201);
   if(!body||typeof body!=='object'||Object.keys(body).length!==2)invalid();

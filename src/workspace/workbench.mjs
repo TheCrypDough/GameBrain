@@ -1,3 +1,4 @@
+import {sheetMapper} from './sheet.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {cutFormats} from '../content-store.mjs';
 import {gameDesignFields,gameDesignLenses} from '../game-design-store.mjs';
@@ -79,9 +80,9 @@ export function editionFor(project,entry){
   return Object.hasOwn(editions,key)?editions[key]:null;
 }
 
-function exactOption(edition,revision,shape,fields,values){
-  if(!revision?.field||!Object.hasOwn(edition.map,shape))return;
-  const revised=edition.map[shape]({...fields,[revision.field]:revision.change});
+function exactOption(edition,revision,mapper,fields,values){
+  if(!revision?.field||!mapper)return;
+  const revised=mapper({...fields,[revision.field]:revision.change});
   const alternatives={};
   for(const [key,value] of Object.entries(revised)){
     const field=edition.fields.find(row=>row.key===key);
@@ -94,12 +95,13 @@ function exactOption(edition,revision,shape,fields,values){
 
 export function proposals(edition,threads){
   return threads.map(({mission,title,tasks})=>{
-    const rows=tasks.filter(t=>t.contribution).map(({id,specialist,revision,contribution:{shape,fields,held}})=>{
-      const values=Object.hasOwn(edition.map,shape)?edition.map[shape](fields):{};
+    const rows=tasks.filter(t=>t.contribution).map(({id,role,specialist,revision,contribution:{shape,fields,held}})=>{
+      const mapper=edition.sheet?sheetMapper(edition,role,shape):Object.hasOwn(edition.map,shape)?edition.map[shape]:null;
+      const values=mapper?mapper(fields):{};
       const draft=fields.draft??(shape.startsWith('craft-')?Object.values(fields)[0]:fields.check);
       const fixed=held&&Object.keys(values).filter(key=>held.some(id=>
-        edition.map[shape]({...fields,[id]:''})[key]!==values[key]));
-      return {id,specialist,shape,values,draft,fields,...(held&&{held,fixed}),exact:exactOption(edition,revision,shape,fields,values)};
+        mapper({...fields,[id]:''})[key]!==values[key]));
+      return {id,specialist,shape,values,draft,fields,...(held&&{held,fixed}),exact:exactOption(edition,revision,mapper,fields,values)};
     });
     return {mission,title,rows};
   }).filter(m=>m.rows.length);
