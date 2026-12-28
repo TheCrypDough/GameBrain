@@ -6,7 +6,8 @@ const root=document.querySelector('[data-encounter]'),path=root.dataset.studio;
 const setup=JSON.parse(root.dataset.encounter),data=structuredClone(setup.data);
 const get=key=>root.querySelector('[data-ec-'+key+']');
 const player=()=>setup.cast?.find(entry=>entry.id===get('actor')?.value)?.data??setup.player;
-const game=play(root,data,player);
+import {capture} from './capture.mjs';
+const hooks={},game=play(root,data,player,hooks);
 
 function editor(){
   let busy=false,dirty=false,pending;
@@ -19,8 +20,10 @@ function editor(){
   }});
   const idle=status.textContent;
   const deliver=get('delivery');
+  const enableRecording=previous?capture({root,get,game,hooks,request,url:path+'/'+previous+'/runs'}):null;
   function changes(){
     dirty=JSON.stringify(data)!==JSON.stringify(setup.data)||team.dirty()||(get('actor').value||null)!==actor;
+    enableRecording?.(!dirty);
     if(deliver){
       get('download').hidden=dirty;
       if(get('prepare'))get('prepare').hidden=dirty;

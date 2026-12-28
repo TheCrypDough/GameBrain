@@ -218,6 +218,14 @@ For help, choose **Design a readable combat encounter** in Workspace. Keep or ed
 
 **Play offline** downloads the saved encounter as a single browser game. It uses the creature name as its title. **Build for Canvas** makes a private playable revision for review on hosts with browser builds enabled. It includes the rules and the selected performer. Review the revision name before release. The private encounter name, take name, crew replies and rehearsal log stay behind. Open the source from Canvas to continue working. Save a new version for a different build.
 
+### Review a recorded playtest
+
+In a saved encounter, **Record a new run** starts a fresh attempt. This is opt-in and captures the moves you try, including out-of-window presses. Pause or step as you play. **Keep replay** saves up to 30 seconds of game time or 360 inputs against this exact version. **Discard** leaves no replay. The game clock excludes pauses and counts half-speed practice at its original rate. No screen, mic, typed text or camera is captured.
+
+Use **Test a different guard time** to repeat contact with one guard at another tick. Try the last early tick and the first valid tick. The game executes both cases. Trial results are calculated separately from the recorded attempt. Team replies can be wrong about timing, so the team page keeps this calculation beside the workflow.
+
+Pick a moment in the list or scrub at 60 ticks per second. An ignored input reached the game but did not qualify. Copy **Link to tick** for someone who already has private Studio access. **Frame PNG** exports the paused picture. Pick Playability for a confusing cue, Debugging & QA for suspected faults, Combat design for alternate timing, or Editorial or Sound to plan a clip. Read the short brief and choose **Prepare workflow**. Repeating this choice returns the same workflow, with a link back to this moment. Start a mission separately when ready.
+
 ### Make sprites
 
 From a saved performance choose **Make sprites**. Use **All six moves** facing right or left for a side-scroller. Use **Eight directions** for a single action seen from eight angles. Try a raised camera for an overhead view. Each row samples eight poses, with a shared floor pivot. Playback uses a rounded rate. The timing JSON records both that rate and the source duration. Pixel art renders at 64 pixels before nearest-neighbor enlargement.
