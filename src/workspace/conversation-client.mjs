@@ -24,7 +24,7 @@ function line(field,author){
   label.append(box,text);
   return label;
 }
-function speaker(item,i,mission){
+function speaker(item,i,mission,ask){
   const card=el('li');
   const initials=item.name.split(/\s+/u).filter(n=>n!=='&').slice(0,2).map(s=>s[0]).join('').toUpperCase();
   const badge=el('span',initials,'tk-badge '+colors[i%colors.length]);
@@ -41,12 +41,17 @@ function speaker(item,i,mission){
   const receives=item.receives?el('small','Receives '+item.receives,'tk-from'):null;
   if(receives)body.append(receives);
   body.append(reply);
+  const respond=el('button','Reply to '+item.name,'tk-direct');
+  respond.type='button';
+  respond.onclick=()=>ask(item.role);
+  body.append(respond);
   card.append(badge,body);
   card.tabIndex=-1;
   let stamp;
   function draw(data){
     status.textContent=labels[data.state]??'Check mission';
     card.dataset.state=data.state;
+    respond.hidden=data.state!=='completed';
     const text=data.assigned?'Lead assignment · '+data.job:data.job;
     if(job.textContent!==text)job.textContent=text;
     const fields=data.fields;
@@ -74,6 +79,111 @@ function speaker(item,i,mission){
   return {card,draw};
 }
 
+
+function replies(root,read,form,session){
+  const ask=root.querySelector('#tk-question');
+  const continueTo=form.querySelector('[data-mt-submit]');
+  const text=read('text'),who=read('who'),how=read('wish'),save=read('save');
+  const history=read('history'),base=root.dataset.path+'/workspace';
+  let writing=false,busy=false,saved=false,signature;
+  function sync(){
+    read('how').hidden=!who.value;
+    read('length').textContent=text.value.length+' / 420';
+    read('quote').disabled=busy||!!text.value.trim();
+    save.disabled=busy||!writing||!text.value.trim()||!!form.dataset.stale;
+  }
+  function mode(reply){
+    if(busy)return;
+    writing=reply;
+    read('answer').setAttribute('aria-pressed',String(reply));
+    read('next').setAttribute('aria-pressed',String(!reply));
+    read('compose').hidden=save.hidden=!reply;
+    read('job').hidden=continueTo.hidden=reply;
+    if(!reply)read('problem').hidden=true;
+    sync();
+    if(reply){
+      text.focus({preventScroll:true});
+      text.scrollIntoView({block:'center'});
+    }
+  }
+  read('answer').onclick=()=>mode(true);
+  read('quote').onclick=()=>{
+    if(text.value.trim()||busy)return;
+    text.value=session.brief;
+    sync();
+    text.focus();
+  };
+  read('next').onclick=()=>mode(false);
+  text.oninput=who.onchange=sync;
+  window.addEventListener('beforeunload',event=>{
+    if(!saved&&text.value.trim()){event.preventDefault();event.returnValue=true;}
+  });
+  window.addEventListener('pageshow',event=>{
+    if(!event.persisted)return;
+    if(saved){location.reload();return;}
+    mode(writing);
+  });
+  form.addEventListener('submit',event=>{if(writing)event.preventDefault();});
+  ask.onsubmit=async event=>{
+    event.preventDefault();
+    if(busy||!writing||saved||!text.value.trim()||form.dataset.stale)return;
+    const plan={key:'follow-meeting',turn:session.mission,who:who.value||null,
+      brief:text.value,teach:!!who.value&&how.value==='learn',
+      selected:JSON.parse(form.elements.namedItem('selection').value)};
+    const data={request:session.request,parent:session.id,plan};
+    const trouble=read('problem');
+    busy=true;
+    trouble.hidden=true;
+    text.disabled=who.disabled=how.disabled=save.disabled=true;
+    form.querySelector('.tk-chat').inert=true;
+    save.textContent='Saving for review…';
+    try{
+      const response=await fetch(base+'/save',{method:'POST',redirect:'error',
+        headers:{accept:'application/json'},body:new URLSearchParams({data:JSON.stringify(data)})});
+      const result=await response.json();
+      if(!response.ok||!result.id){
+        trouble.textContent=result.error||'Check your question and selected proposals.';
+        trouble.hidden=false;
+        return;
+      }
+      saved=true;
+      location.assign(base+'/'+result.id);
+    }catch{
+      trouble.textContent='Could not confirm the save. Check your Studio connection. Your draft stays here.';
+      trouble.hidden=false;
+    }finally{
+      if(!saved){
+        busy=false;
+        text.disabled=who.disabled=how.disabled=false;
+        form.querySelector('.tk-chat').inert=false;
+        save.textContent='Save follow-up for review →';
+        sync();
+      }
+    }
+  };
+  mode(false);
+  function update(entries){
+    sync();
+    const hash=JSON.stringify(entries);
+    if(hash===signature)return;
+    signature=hash;
+    history.hidden=!entries.length;
+    history.querySelector('ul').replaceChildren(...entries.map(item=>{
+      const li=el('li');
+      const link=el('a','v'+item.version+' · '+item.title);
+      link.href=base+'/'+item.id;
+      li.append(link,el('small',item.brief));
+      return li;
+    }));
+  }
+  function address(role){
+    if(busy||form.dataset.stale)return;
+    who.value=role;
+    mode(true);
+  }
+  return {address,update};
+}
+
 export function followConversation(root){
   if(!root)return;
   const read=key=>root.querySelector('[data-tk-'+key+']');
@@ -81,7 +191,8 @@ export function followConversation(root){
   const initial=JSON.parse(root.dataset.room);
   root.removeAttribute('data-room');
   const url=root.dataset.path+'/workspace/'+initial.id+'?updates='+initial.mission;
-  const rows=initial.speakers.map((s,i)=>speaker(s,i,read('mission').href));
+  const conversation=replies(root,read,form,initial);
+  const rows=initial.speakers.map((s,i)=>speaker(s,i,read('mission').href,conversation.address));
   read('speakers').append(...rows.map(r=>r.card));
   const carry=carryMeeting(form);
   const pause=read('auto'),refresh=read('refresh');
@@ -122,6 +233,7 @@ export function followConversation(root){
       })){
       stale=true;
       form.dataset.stale='true';
+      read('save').disabled=true;
       pause.hidden=true;
       refresh.disabled=true;
       for(const field of form.elements)field.disabled=true;
@@ -140,6 +252,7 @@ export function followConversation(root){
     if(maker)note.textContent='Main suggests '+maker.name+'. '+maker.task;
     else if(data.outside)note.textContent=data.outside+' is outside the planned team. Check the assignment.';
     last=data;
+    conversation.update(data.followups);
     if(data.done&&document.activeElement===pause)refresh.focus({preventScroll:true});
     pause.hidden=data.done;
     read('latest').disabled=data.completed===0;

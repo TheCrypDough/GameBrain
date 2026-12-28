@@ -35,7 +35,7 @@ export function confirmedOrder(entry,thread,assignments){
 
 // A small, read-only snapshot. The meeting uses the validated work
 // products, never the mission log, provider transcript or project notes.
-export function meetingLog({entry,threads},mission,dispatch){
+export function meetingLog({entry,threads,followups},mission,dispatch){
   const row=threads.find(row=>row.mission===mission&&row.connected);
   if(!row)throw new StudioError('Open a connected meeting in this project.',404);
   const {plan}=entry;
@@ -62,7 +62,7 @@ export function meetingLog({entry,threads},mission,dispatch){
     current?current.name+' is working':!dispatch?'Waiting for a worker':waiting.name+' is next';
   const route=speakers.find(s=>s.role===main)?.fields.find(f=>f.opening);
   const owner=route&&firstMaker(route.value,jobs);
-  return {id:entry.id,mission,speakers,completed,status,done:isDone,canRun:row.state==='ready'&&!stop&&dispatch,
+  return {id:entry.id,mission,followups,previous:plan.discussion,speakers,completed,status,done:isDone,canRun:row.state==='ready'&&!stop&&dispatch,
     recommended:owner?.match?.id,outside:owner&&!owner.match?owner.name:undefined,
     target:plan.meeting.target,title:workflows.get(plan.meeting.target).title,brief:plan.brief,jobs};
 }
@@ -72,7 +72,8 @@ export function conversation(view,base,e){
   const path=base+'/workspace/'+id,task=base+'/missions/'+mission;
   return `<section class="talk" data-room="${e(JSON.stringify(view))}" data-path="${base}">
     <header class="tk-top">
-      <a href="${path}">← Meeting brief</a>
+      <div><a href="${path}">← Meeting brief</a>
+        ${view.previous?`<a data-room-parent href="${base}/workspace/${view.previous.workflow}?room=${view.previous.turn}">Earlier conversation</a>`:''}</div>
       <a href="${task}" data-tk-mission>Review mission ↗</a>
     </header>
     <div class="tk-title">
@@ -89,7 +90,7 @@ export function conversation(view,base,e){
       <span data-tk-total></span>
     </div>
     <p data-tk-alert hidden role="alert"></p>
-    <a class="tk-forward" href="#take-next" data-tk-skip>Review selection ↓</a>
+    <a class="tk-forward" href="#take-next" data-tk-skip>Reply or review selection ↓</a>
     <form data-mt-carry class="tk-flow" method="post" action="${base}/workspace?from=${id}&amp;job=${target}">
       <input type="hidden" name="turn" value="${mission}">
       <input type="hidden" name="selection" value="[]">
@@ -98,6 +99,11 @@ export function conversation(view,base,e){
         <ol data-tk-speakers aria-label="Speaking order"></ol>
       </div>
       <section class="tk-compose" id="take-next">
+        <div class="tk-switch" role="group" aria-label="What next?">
+          <button type="button" data-tk-next aria-pressed="true">Next crew</button>
+          <button type="button" data-tk-answer aria-pressed="false">Reply</button>
+        </div>
+        <div data-tk-job>
         <p class="ws-kicker">Next step</p><h2>${e(title)}</h2>
         <p>Pick the lines you want to pass on. They stay proposals until you decide.</p>
         ${view.jobs.length?`<label>Who gets the request?
@@ -105,11 +111,34 @@ export function conversation(view,base,e){
             `<option value="${e(j.id)}" data-task="${e(j.task)}">${e(j.name)}</option>`).join('')}</select>
           </label><p data-mt-job>Select one specialist to see the assignment.</p>`:''}
         <p data-tk-maker hidden></p>
+        </div>
+        <div data-tk-compose hidden>
+          <h2>Ask a follow-up</h2>
+          <label>Who should respond?
+            <select data-tk-who form="tk-question"><option value="">Same meeting · ${view.speakers.length} people</option>
+              ${view.speakers.map(s=>`<option value="${e(s.role)}">${e(s.name)}</option>`).join('')}
+            </select>
+          </label>
+          <label data-tk-how hidden>Response
+            <select data-tk-wish form="tk-question"><option value="work">Make a proposal</option><option value="learn">Teach me</option></select>
+          </label>
+          <label>Your question
+            <textarea form="tk-question" rows="4" maxlength="420" data-tk-text dir="auto" required></textarea>
+          </label>
+          <div class="tk-count"><small data-tk-length></small>
+            <button type="button" class="tk-direct" data-tk-quote>Use earlier question</button>
+          </div>
+          <p>Only your new question, selected lines and assignments go into the request. Mention any earlier details you want the team to remember.</p>
+        </div>
         <div class="tk-picked"><strong role="status">No fields selected</strong><ul data-tk-selection></ul></div>
-        <button class="ws-main" disabled>Prepare the next crew →</button>
-        <a href="${base}/workspace?meeting=${id}">Ask another question</a>
+        <button class="ws-main" data-mt-submit disabled>Prepare the next crew →</button>
+        <button class="ws-main" data-tk-save type="submit" form="tk-question" hidden>Save follow-up for review →</button>
+        <p role="alert" data-tk-problem hidden></p>
+        <a href="${base}/workspace?meeting=${id}">Change the meeting group</a>
+        <details data-tk-history hidden><summary>Recent follow-ups</summary><ul></ul></details>
       </section>
     </form>
+    <form id="tk-question" method="post"></form>
     <noscript><a href="${path}#team-work">Read saved replies in the workflow</a></noscript>
   </section>`;
 }

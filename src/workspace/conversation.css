@@ -58,9 +58,24 @@
   .ws .tk-chat li { grid-template-columns:28px minmax(0,1fr);gap:8px; }
   .tk-badge { font-size:.75rem;width:28px;height:28px; }
 }
+.tk-switch { display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:18px; }
+.ws .tk-switch button[aria-pressed=true] { background:#233b32;color:#bbf2dd;border-color:#86d7bf; }
+.tk-top div { display:flex;flex-wrap:wrap;gap:0 18px; }
+.ws .tk-compose [hidden] { display:none; }
+.ws .tk-compose label { display:block;margin:10px 0; }
+.tk-compose small { display:block;color:var(--muted);margin-top:4px; }
+.ws .tk-compose textarea { margin-top:6px;min-height:88px; }
+.tk-compose details summary { min-height:44px;cursor:pointer;display:list-item;color:var(--aqua);padding-block:10px; }
+.tk-compose details ul { list-style:none;padding-left:0; }
+.tk-compose details a { display:block;padding:9px 0; }
+.ws .tk-compose [data-tk-problem] { color:#ffd090;margin-top:12px; }
+.ws .talk .tk-direct { font-size:.9rem;min-height:44px;background:none;color:var(--aqua);
+  border:0;justify-content:flex-start;text-align:left;padding:5px 0; }
+.ws .talk .tk-direct[hidden] { display:none; }
+.tk-count { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center; }
 .tk-forward { display:none; }
 @media(max-width:770px) {
-  .talk:has(.tk-answer input:checked) .tk-forward { display:flex;align-items:center;justify-content:center;min-height:44px;
+  .talk .tk-forward { display:flex;align-items:center;justify-content:center;min-height:44px;
     position:sticky;top:0;z-index:2;background:#1c352d;color:#b6fbe1;border-bottom:1px solid var(--aqua); }
   .tk-compose,.tk-answer { scroll-margin-block-start:55px; }
 }
