@@ -1,4 +1,4 @@
-import {invite} from './meeting-client.mjs';
+import {invite,carryMeeting} from './meeting-client.mjs';
 import {choiceEditor} from './choice-client.mjs';
 import {combineReplies} from './collect-client.mjs';
 import {producerRoom} from './producer-client.mjs';
@@ -610,6 +610,8 @@ producerRoom(root,path,request,issue);
 writeCopy(root,request);
 const meeting=root.querySelector('[data-mt-form]');
 if(meeting)invite(meeting,path,request,root.dataset.wsId);
+const carry=root.querySelector('[data-mt-carry]');
+if(carry)carryMeeting(carry);
 if($('protect'))protect($('protect'));
 if($('sequence'))connectCrew($('sequence'));
 if($('decision')){
