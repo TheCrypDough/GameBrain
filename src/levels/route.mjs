@@ -1,6 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {releaseGame} from '../figure/game-release.mjs';
 import {standalone} from '../figure/portable.mjs';
+import {levelStart} from './pitch.mjs';
 import {downloadCourse} from './kit.mjs';
 import {levelModel} from './scenery-route.mjs';
 import {levelContent} from './page.mjs';
@@ -17,8 +18,8 @@ export async function platformHTML(settings){
 export async function serveLevel([,p,id,action,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p),book=store.levels,workflow=query.get('from');
-  const genre=query.get('genre');
-  if(query.size&&(request.method!=='GET'||id||before||query.size!==1||workflow===null&&!['stealth','shooter','life'].includes(genre)))
+  const genre=query.get('genre'),pitch=query.get('idea')==='1';
+  if(query.size&&(request.method!=='GET'||id||before||query.size!==1||!pitch&&workflow===null&&!['stealth','shooter','life'].includes(genre)))
     throw new StudioError('Start from a supported level, workflow or saved version.');
   if(action==='scenery.glb'||action==='set')return levelModel(p,id,action,tools);
   if(action==='course.zip'){
@@ -30,7 +31,9 @@ export async function serveLevel([,p,id,action,before],tools){
   if(action)return releaseGame(p,id,action,tools,{game:saved=>platformHTML(saved.data),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
-    const view=book.view(p,id,workflow,genre??'scroll');
+    const start=pitch?levelStart(store.studioIdea(p),project.media):null;
+    const view=book.view(p,id,workflow,start?.genre??genre??'scroll');
+    if(start){view.data=start.data;view.hints=start.labels;}
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");
     view.built=id?book.built(p,id):null;

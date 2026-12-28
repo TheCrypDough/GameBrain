@@ -66,6 +66,13 @@ function score(entry,input,requested,split,media){
 // its published order. Matched names can be added or removed in the editor.
 export function suggest(value,media,key){
   if(typeof value!=='string'||value.length>briefLimit)throw new StudioError('Keep the request to 420 characters.');
+  return pitchSuggestion(value,media,key);
+}
+
+// A private idea can be longer than a shareable assignment. Only suggest()
+// is exposed to the request endpoint. It retains the shorter message limit.
+export function pitchSuggestion(value,media,key){
+  if(typeof value!=='string'||value.length>1600)throw new StudioError('Check the pitch.');
   if(key!==null&&!workflows.has(key))throw new StudioError('Choose a production workflow.');
   const text=value.trim();
   const {matches,namedLeads,omitted,reviews,split}=matchBrief(text);

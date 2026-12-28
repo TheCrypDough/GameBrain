@@ -50,7 +50,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       return kit==='kit'?downloadKit(response,output,check):sendSheet(response,output,kit,check);
     }
     const pitch=query.get('idea'),member=query.get('person'),person=step?.solo??query.get('solo');
-    if((pitch!==null||member!==null)&&query.size!==1)invalid();
+    if((pitch!==null&&query.size!==1+Number(key!==null))||(member!==null&&query.size!==1))invalid();
     if(person!==null&&(key!==null||before!==null))invalid();
     const idea=pitch==='1'?store.studioIdea(p)?.body:null;
     if(pitch!==null&&!idea||member!==null&&!findSpecialist(member)||person!==null&&!findSpecialist(person))invalid();

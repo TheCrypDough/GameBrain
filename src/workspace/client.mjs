@@ -571,7 +571,7 @@ async function compose(){
     const copy=JSON.parse(root.dataset.wsCopy);
     await choose(copy.key,copy,false);
   }else if((location.hash==='#next'&&!step)||withPerson)open();
-  else if(field.dataset.wsIdea==='yes')await choose(null,undefined,false);
+  else if(field.dataset.wsIdea==='yes')await choose(root.dataset.wsJob||null,undefined,false);
   else if(root.dataset.wsJob)await choose(root.dataset.wsJob,undefined,false);
 }
 
