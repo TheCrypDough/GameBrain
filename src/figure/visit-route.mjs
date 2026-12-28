@@ -1,19 +1,19 @@
 import {StudioError} from '../studio-fields.mjs';
 import {dialogueGraph} from '../workspace/dialogue.mjs';
 import {actorGameContent} from './game-page.mjs';
-import {reactions} from './visit-page.mjs';
+import {visitDefaults,gameRules,validRule} from './visit-rules.mjs';
 import {standalone} from './portable.mjs';
 
 function invalid(){throw new StudioError('Choose the cast and a return action in this project.');}
 
 function prepare(store,p,output,query){
   const graph=dialogueGraph(output);
-  const selection={player:'',guest:'',after:'follow'};
+  const selection={player:'',guest:'',...visitDefaults};
   for(const key of query.keys()){
     if((!Object.hasOwn(selection,key)&&key!=='before')||query.getAll(key).length!==1)invalid();
     if(key!=='before')selection[key]=query.get(key);
   }
-  if(!Object.hasOwn(reactions,selection.after))invalid();
+  for(const key of Object.keys(visitDefaults))if(!validRule(key,selection[key]))invalid();
   const picked=[];
   function cast(key,mark,name){
     const take=selection[key]?store.actors.open(p,selection[key]):store.filmStage.standIn(mark);
@@ -21,7 +21,7 @@ function prepare(store,p,output,query){
     return {...take.data,name};
   }
   const take={data:cast('player','a','Player')};
-  const spec={figure:cast('guest','b','Partner'),graph,after:selection.after};
+  const spec={figure:cast('guest','b','Partner'),graph,...gameRules(selection)};
   return {take,spec,selection,picked};
 }
 

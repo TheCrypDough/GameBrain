@@ -62,6 +62,8 @@
 .ag .ag-cast label { display:grid; gap:5px; color:var(--quiet) }
 .ag .ag-cast select { width:100% }
 .ag .ag-cast a { text-align:center }
+.ag .ag-behavior { padding:2px 0; border-block:1px solid var(--line) }
+.ag .ag-behavior label { margin:6px 0 14px }
 @media(max-width:570px){
   .ag[data-visitor] .ag-field [data-game-screen] { aspect-ratio:1.58; max-height:38svh }
   .ag[data-visitor] .ag-field .ag-chip { font-size:.76rem; left:7px; top:7px; max-width:calc(100% - 100px) }

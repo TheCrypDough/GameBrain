@@ -134,6 +134,51 @@ test('visit gestures and offline interruptions use the saved graph without inven
   assert.ok(!visit.status().remembered);
 });
 
+test('the errand must be completed before the return, or explicitly abandoned',()=>{
+  for(const step of [1/15,1/60]){
+    const player=start(),clips=movement(defaultFigure);
+    const {action,status,guest,update}=visitState({graph,after:'jump',task:'two',approach:'auto',hello:'guard',
+      refusal:'still',figure:defaultFigure},player);
+    assert.equal(status().line,fields.greeting);assert.equal(guest.motion,'guard');
+    action('ask');assert.equal(guest.motion,'still');
+    action('choose');action('leave');action('return');
+    assert.equal(status().text,'Beacon 1 of 2');
+    const approach=id=>{
+      action(id);
+      for(let i=0;i<14/step&&status().options[0].id==='cancel';i++)update(0,0,false,step,clips);
+    };
+    assert.deepEqual(status().options.map(r=>r.id),['beacon','forget']);
+    const first=player.visitTarget;
+    approach('beacon');
+    assert.equal(status().text,'Beacon 2 of 2');
+    assert.notDeepEqual(first,player.visitTarget);
+    approach('beacon');
+    assert.equal(player.visitTarget,null);
+    assert.equal(status().notice,'Promise kept.');
+    approach('return');
+    assert.equal(status().line,fields.return);assert.equal(guest.motion,'jump');
+    action('leave');action('cancel');
+    assert.equal(status().options[0].id,'return');
+    approach('forget');action('choose');action('leave');
+    assert.ok(player.visitTarget);
+    approach('forget');assert.equal(player.visitTarget,null);
+    assert.equal(status().line,fields.greeting);
+  }
+});
+
+test('the character clears memory and stops following on the chosen boundary only',()=>{
+  for(const [forget,actionName] of [['interrupt','interrupt'],['offline','offline'],['once','leave']]){
+    const {action,status}=visitState({graph,after:'follow',forget,figure:defaultFigure},start());
+    action('talk');action('choose');action('leave');action('cancel');
+    assert.ok(status().remembered);
+    action('return');assert.ok(status().following);
+    action(actionName);action('cancel');
+    assert.ok(status().notice&&!status().remembered&&!status().following);
+    action(({interrupt:'resume',offline:'reconnect',once:'return'})[forget]);
+    assert.equal(status().line,fields.greeting);
+  }
+});
+
 test('walk up to a saved character in Studio and on a phone offline',
   {skip:!chromiumPath,timeout:50000},async t=>{
   const root=await folder(t);
@@ -155,7 +200,7 @@ test('walk up to a saved character in Studio and on a phone offline',
   const read=href=>fetch(href,{headers:{cookie}});
   assert.equal((await read(url.replace(p,q))).status,404);
   assert.equal((await read(url+'.html?guest='+other)).status,404);
-  for(const query of ['?guest='+npc+'&guest='+me,'?name=who','?after=__proto__','?before=-1'])
+  for(const query of ['?guest='+npc+'&guest='+me,'?name=who','?after=__proto__','?task=xyz','?pace=wrong','?forget=never','?before=-1'])
     assert.equal((await read(url+query)).status,400);
   const browser=await chromium.launch({executablePath:chromiumPath,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
   t.after(()=>browser.close());
@@ -171,8 +216,10 @@ test('walk up to a saved character in Studio and on a phone offline',
   assert.equal(await page.url(),url);
   await page.selectOption('[name=player]',me);await page.selectOption('[name=guest]',npc);
   await page.selectOption('[name=after]','jump');
+  await page.selectOption('[name=task]','one');
+  await page.selectOption('[name=forget]','interrupt');
   await page.locator('.ag-cast [type=submit]').first().click();
-  await page.waitForURL('**/*after=jump');
+  await page.waitForURL(u=>u.searchParams.get('after')==='jump'&&u.searchParams.get('task')==='one');
   await page.locator('[data-visit-action=talk]').waitFor();
   assert.equal(await page.evaluate(()=>JSON.parse(document.querySelector('[data-visitor]').dataset.visitor).figure.fabric),'#441188');
   assert.equal(await page.locator('.ag-speech bdi').textContent(),fields.name);
@@ -180,9 +227,11 @@ test('walk up to a saved character in Studio and on a phone offline',
   await page.locator('[data-game-view=above]').tap();
   await page.locator('[data-visit-action=undo]').waitFor();
   assert.ok(await page.locator('[data-visit-memory]').isVisible());
-  await play('leave');await play('return');
+  await play('leave');await play('beacon');await play('return');
   await page.waitForFunction(line=>document.querySelector('[data-visit-line]').textContent===line,multiline.return);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await play('interrupt');await play('resume');
+  await page.waitForFunction(line=>document.querySelector('[data-visit-line]').textContent===line,fields.greeting);
   const [download]=await Promise.all([page.waitForEvent('download'),page.locator('[data-visit-download]').click()]);
   const filename=join(root,'meet.html');
   await download.saveAs(filename);
@@ -195,7 +244,8 @@ test('walk up to a saved character in Studio and on a phone offline',
   await page.context().setOffline(true);
   const file=pathToFileURL(filename).href;
   await page.goto(file);
-  await play('talk');await play('choose');await play('leave');await play('forget');
+  await play('talk');await play('choose');await play('leave');
+  await page.locator('[data-visit-action=beacon]').waitFor();await play('forget');
   await page.waitForFunction(line=>document.querySelector('[data-visit-line]').textContent===line,fields.greeting);
   await play('choose');await page.locator('[data-game-reset]').tap();
   await page.locator('[data-visit-action=talk]').waitFor();

@@ -27,14 +27,16 @@ function speak(id){
   resume();redraw();
 }
 function conversation(){
-  const {text,line,hint,options,remembered}=visit.status();
-  const signature=JSON.stringify({line,hint,options,remembered});
+  const {text,line,hint,options,remembered,notice}=visit.status();
+  const signature=JSON.stringify({line,hint,options,remembered,notice});
   if(signature!==shown){
     shown=signature;
     const replies=panel.querySelector('[data-visit-replies]');
     const old=replies.contains(document.activeElement)?document.activeElement.dataset.visitAction:null;
     panel.querySelector('[data-visit-line]').textContent=line||hint;
-    panel.querySelector('[data-visit-memory]').hidden=!remembered;
+    const memory=panel.querySelector('[data-visit-memory]');
+    memory.textContent=notice||'Choice remembered';
+    memory.hidden=!remembered&&!notice;
     const buttons=options.map(({id,label})=>{
       const button=document.createElement('button');
       button.dataset.visitAction=id;
@@ -60,6 +62,12 @@ function radar(){
     map.fillStyle='#819189';map.fillRect(-7,-.04,14,.08);
   }else for(const [x,z] of islands)dot(x,z,radius,'#62886d');
   if(visit)dot(visit.guest.x,visit.guest.z,.6,'#ffcd63');
+  if(state.visitTarget){
+    map.save();
+    map.translate(state.visitTarget.x,state.visitTarget.z);map.rotate(Math.PI/4);
+    map.fillStyle='#fff2a3';map.fillRect(-.62,-.62,1.24,1.24);
+    map.restore();
+  }
   const goal=!visit&&markers(state.view)[state.marked];
   if(goal)dot(goal[0],goal[1],.56,'#ffca49');
   map.translate(state.x,state.z);map.rotate(-state.yaw);
@@ -168,7 +176,7 @@ function input(event){
   if(event.code==='Space'&&event.target.closest('button,a,summary'))return;
   if(visit&&(event.code==='KeyF'||event.code==='Escape')){
     const options=visit.status().options;
-    const allowed=event.code==='KeyF'?['talk','return','resume']:['cancel','leave'];
+    const allowed=event.code==='KeyF'?['talk','beacon','return','resume']:['cancel','leave'];
     const option=options.find(c=>allowed.includes(c.id));
     if(option){
       event.preventDefault();
