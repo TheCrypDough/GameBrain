@@ -15,6 +15,9 @@ import {createProductionRunner} from '../src/production-runner.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
 import {findSpecialist,specialistConsultant} from '../src/specialist-roster.mjs';
 import {roleSkill} from '../src/role-skills.mjs';
+import {credits} from '../src/workspace/output-store.mjs';
+import {editionFor} from '../src/workspace/workbench.mjs';
+import {revisionTargets} from '../src/workspace/redraft.mjs';
 import {draftStamp} from '../src/workspace/critique-store.mjs';
 import {councilSpecialist} from '../src/review-council.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
@@ -41,6 +44,7 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
     if(packet.sources)return answers(format,packet);
     const data=Object.fromEntries(format.required.map((id,i)=>[id,packet.crew?
       ['Propose one motive for the clerk.','Write a response grounded in that motive.'][i]:textFor(id)]));
+    if(packet.assignment?.includes('Proposed change ·')&&Object.hasOwn(data,'loop'))data.loop='Release once to land.';
     return respond(data);
   });
   const backend=live?createOpenBotTextBackend({backend:configured,scratchRoot:join(root,'agent'),
@@ -310,6 +314,23 @@ test('existing design and game types survive transfer, and a stale form cannot r
   assert.equal(s.gameDesign.latest(p).design.loop,'Choose a direction.');
 });
 
+test('one verdict can supply wording for two different passages by the same novelist',()=>{
+  const edition=editionFor({},{plan:{key:'fiction'}});
+  const verdict=randomUUID(),review=randomUUID();
+  const threads=['A door opens.','A door closes.'].map(opening=>({
+    mission:randomUUID(),tasks:[{id:randomUUID(),specialist:'Prose Writer',
+      revision:{field:'turn',change:'Wait.',owner:'Prose Writer',verdict,review},
+      contribution:{shape:'prose',fields:{opening,turn:'Run.',image:'Dust.'}}}]
+  }));
+  const pick=body=>credits(edition,{threads},{body:verdict},{body});
+  for(const {tasks} of threads){
+    const {opening}=tasks[0].contribution.fields;
+    assert.deepEqual(pick(opening+'\n\nWait.\n\nDust.').body,
+      {id:verdict,mission:review,name:'Improvement Council · Prose Writer'});
+  }
+  assert.throws(()=>pick('Another opening.\n\nWait.\n\nDust.'),/proposal changed/);
+});
+
 test('a novelist can keep the proposed passage as a first draft without approving it',async t=>{
   const {s,p,saved}=await exercise(t,{key:'fiction',limit:4});
   const id=saved.id,desk=s.workflowOutputs,data=contributions(s,p,id);
@@ -367,6 +388,33 @@ function answers(format,packet){
     {...output,finding:'The action could need two different inputs.'});
 }
 
+test('a narrow revision retains untouched fields and rejects a newly invented timer',async()=>{
+  const role=findSpecialist('mechanics-designer'),skill=roleSkill(role.id).pin;
+  let calls=0;
+  const input={approved:{shape:'rules',role:role.id,ask:'Revise only systems. Release to land.',shared:'One input.',
+    revision:{old:{systems:'Touch to fly.',edge:'Retry the jump.'},field:'systems'}},
+    role,skill,work:{roleId:role.id},guides:[],digest:fingerprint,connected:false,
+    model:fixture(async({format})=>{
+      assert.deepEqual(format.required,['systems','check','handoff']);
+      return respond({systems:++calls===1?'Keep flying for 30 seconds.':'Hold to fly, release to land.',
+        check:'Release on a platform.',handoff:'Check the landing.'});
+    })};
+  const result=await produceContribution(input);
+  assert.equal(calls,2);
+  assert.equal(result.data.contribution.fields.systems,'Hold to fly, release to land.');
+  assert.equal(result.data.contribution.fields.edge,'Retry the jump.');
+});
+
+test('returns follow the cited draft when a contributor has multiple proposals',()=>{
+  const owner='Gameplay Designer',other='Mechanics Designer';
+  const packet={sources:{'D1.loop':{role:owner},'D2.loop':{role:owner},'D2.fantasy':{role:owner},'D3.systems':{role:other}}};
+  const choose=(at,against)=>revisionTargets(packet,{owner,at,against});
+  assert.deepEqual(choose('D3.systems','D2.loop'),['D2']);
+  assert.deepEqual(choose('D2.loop','D2.fantasy'),['D2']);
+  assert.deepEqual(choose('D1.loop','D2.loop'),['D1','D2']);
+  assert.deepEqual(choose('D3.systems','none'),['D1','D2']);
+});
+
 function pick(s,p,workflow,scope){
   const tasks=s.workflows.details(p,workflow).threads[0].tasks.filter(t=>t.contribution).slice(0,2);
   return {request:randomUUID(),scope,includeBrief:false,focus:'Do these actions agree?',
@@ -421,6 +469,15 @@ test('independent local judges get selected fields only and the council compares
   assert.equal(messages[0].judges,undefined);
   assert.deepEqual(messages[0],messages[1]);
   assert.deepEqual(messages[2].judges.map(row=>row.seat),['experience','evidence']);
+  const revise=studioWorkReview(s,p,'redraft.'+mission);
+  assert.deepEqual(revise.crew,['gameplay-designer']);
+  assert.equal(revise.revision.field,'loop');
+  assert.throws(()=>studioWorkReview(s,p,'redraft.'+mission+'.D2'),{status:404});
+  assert.equal(studioWorkReview(s,p,'redraft.'+mission+'.D1').question,revise.question);
+  assert.ok(revise.question.includes(textFor('loop')));
+  assert.match(revise.question,/Close the sail/);
+  assert.doesNotMatch(revise.question,/station clerk|Private evidence|systems|Proposal for edge|D1\.|D2\./);
+  assert.throws(()=>studioWorkReview(s,q,'redraft.'+mission),{status:404});
   const report=jury.recent(p,saved.id)[0];
   assert.equal(report.readings.length,3);
   assert.equal(report.readings[2].state,'completed');
@@ -433,6 +490,7 @@ test('independent local judges get selected fields only and the council compares
   const info=s.missions.details(p,second);
   assert.equal(info.state,'ready');
   assert.equal(info.draftReview.packet.brief,saved.plan.brief);
+  assert.throws(()=>studioWorkReview(s,p,'redraft.'+second),{status:404});
 });
 
 test('a phone creator chooses draft material before preparing a review, then copies an improvement into a private unsaved note',
@@ -466,6 +524,57 @@ test('a phone creator chooses draft material before preparing a review, then cop
   await review.locator('[data-use-reading]').last().click();
   assert.equal(review.url(),url+'#draft-reviews');
   assert.match(await review.locator('[name=result]').inputValue(),/Close the sail/);
+  const [canvas]=await Promise.all([review.waitForEvent('popup'),review.locator('[data-revise]').click()]);
+  canvas.setDefaultTimeout(5500);
+  const team=canvas.getByRole('dialog',{name:'Ask the team'});
+  await team.waitFor();
+  const revision=studioWorkReview(s,p,'redraft.'+mission);
+  assert.equal(await canvas.locator('#lc-text').inputValue(),revision.question);
+  assert.ok(revision.question.includes(saved.plan.brief));
+  assert.equal(s.workflows.details(p,saved.id).threads.length,1);
+  await team.locator('[data-apply]').click();
+  const written=canvas.waitForResponse(r=>r.request().method()==='POST');
+  await canvas.locator('[data-send]').click();
+  assert.equal((await written).status(),201);
+  const pending=s.workflows.details(p,saved.id).threads[0];
+  assert.equal(pending.state,'draft');
+  assert.equal(pending.revision,mission);
+  assert.equal(pending.tasks.length,1);
+  const todo=s.missions.details(p,pending.mission);
+  assert.equal(JSON.parse(todo.tasks[0].input).canvasQuestion.contribution.shape,'play');
+  s.missions.authorize(p,pending.mission,'mission',todo.reviewKey);
+  assert.equal(await ctx.worker.tick(),true);
+  await ctx.runner.stop();
+  assert.equal(await ctx.worker.tick(),true);
+  await ctx.runner.stop();
+  const [next,original]=s.workflows.details(p,saved.id).threads;
+  assert.equal(original.tasks[0].contribution.fields.loop,textFor('loop'));
+  assert.equal(next.tasks[0].contribution.fields.loop,'Release once to land.');
+  assert.equal(next.tasks[0].revision.source,original.tasks[0].id);
+  const viaCouncil=contributions(s,p,saved.id);
+  viaCouncil.fields.playtest='Attempt to land.';
+  viaCouncil.fields.loop=next.tasks[0].revision.change;
+  viaCouncil.sources.loop=next.tasks[0].revision.verdict;
+  const savedCopy=s.workflowOutputs.save(p,saved.id,viaCouncil);
+  const exact=s.workflowOutputs.open(p,saved.id,savedCopy);
+  assert.equal(exact.links.loop.mission,mission);
+  assert.equal(exact.links.loop.name,'Improvement Council · Gameplay Designer');
+  assert.equal(exact.fields.loop,'Close the sail on release.');
+  await review.locator('[data-reload]').click();
+  const compare=review.locator('.ws-recompare');
+  await compare.locator('summary').click();
+  assert.match(await compare.innerText(),/1 field changed[\s\S]*Proposal for loop\.[\s\S]*Release once to land\./);
+  assert.match(await review.locator('[name=result]').inputValue(),/Close the sail/);
+  assert.equal(await review.evaluate(()=>document.documentElement.scrollWidth),375);
+  await canvas.goto(url+'/make');
+  const loop=canvas.locator('[name=loop]');
+  await canvas.locator('[data-field=loop] textarea').fill('');
+  await canvas.locator('[data-desk-group="0"] [data-fill]').click();
+  assert.equal(await loop.inputValue(),'Release once to land.');
+  await canvas.locator('[data-exact]').click();
+  assert.equal(await loop.inputValue(),'Close the sail on release.');
+  await canvas.locator('[data-field=loop] [data-revert]').click();
+  assert.equal(await loop.inputValue(),'Release once to land.');
   assert.equal(s.workflows.open(p,saved.id).latest.result,'Private evidence');
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
   assert.deepEqual(errors,[]);

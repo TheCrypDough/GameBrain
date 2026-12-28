@@ -20,6 +20,7 @@ import { steamReview } from './steam-review/crew.mjs';
 import { layoutReview,markupReview,departmentReview } from './rooms/review.mjs';
 import { sheetReview } from './frames/review.mjs';
 import {lookReviews} from './look/crew.mjs';
+import {revisionRequest} from './workspace/redraft.mjs';
 import {workflowReview} from './workspace/store.mjs';
 
 // A private discussion keeps the source version that the creator actually
@@ -38,7 +39,7 @@ export const creativeReviewSchema=`
 
 const types={
   ...lookReviews,
-  workflow:workflowReview,
+  workflow:workflowReview,redraft:revisionRequest,
   covers:coverReview,
   feedback:feedbackReview,
   notes:frameReview,
@@ -174,6 +175,8 @@ const types={
 };
 
 function find(subject){
+  if(typeof subject==='string'&&/^redraft\.[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}\.D[1-6]$/u.test(subject))
+    return {type:revisionRequest,id:subject.slice('redraft.'.length)};
   if(isReaderResponse(subject))return {type:readerReview,id:readingLink(subject)};
   if(typeof subject==='string'&&subject.startsWith('transition.'))return {type:transitionReview,id:parseTransition(subject)};
   if(typeof subject==='string'&&subject.startsWith('mix.'))return {type:mixReview,id:parseMixSubject(subject)};

@@ -739,7 +739,7 @@ if(reviewDraft){
   reviewDraft.onclick=()=>prepare(false);
   // These links prepare the same editable draft and require the same Send
   // action as the button. No submission, even in scoped YOLO mode.
-  if(compose.elements.studioWork?.value.startsWith('workflow.')&&
+  if(/^(?:workflow|redraft)\./u.test(compose.elements.studioWork?.value)&&
      (location.hash==='#handoff'||location.hash==='#independent')){
     const separate=location.hash==='#independent';
     history.replaceState(history.state,'',location.pathname+location.search+'#lc-chat');

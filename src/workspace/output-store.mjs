@@ -24,12 +24,15 @@ function check(ok){
 const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const columns='id,workflow,kind,entity,version,title,created_at';
 
-function credits(edition,details,picks,fields){
-  const rows=proposals(edition,details.threads).flatMap(t=>t.rows.map(r=>({...r,mission:t.mission})));
+export function credits(edition,details,picks,fields){
+  const rows=proposals(edition,details.threads).flatMap(t=>t.rows.flatMap(r=>
+    [{...r,mission:t.mission},...(r.exact?[r.exact]:[])]));
   const list={};
   for(const [key,id] of Object.entries(picks)){
-    const role=rows.find(row=>row.id===id&&Object.hasOwn(row.values,key));
-    if(!role||role.values[key]!==fields[key]){
+    // One verdict can cover distinct drafts with the same owner. Each
+    // alternative combines its change with that draft's untouched fields.
+    const role=rows.find(row=>row.id===id&&Object.hasOwn(row.values,key)&&row.values[key]===fields[key]);
+    if(!role){
       throw new StudioError('This proposal changed or is no longer visible. Keep your edits and remove the links to the drafts.',409);
     }
     list[key]={id,mission:role.mission,name:role.specialist};

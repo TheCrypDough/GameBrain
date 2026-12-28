@@ -41,6 +41,15 @@ function parse(packet,seat,raw){
   return {answer:reading,verdict:{edition,seat,fields:data}};
 }
 
+export function approvedReading(packet,row){
+  try{
+    const saved=JSON.parse(row.result).workflowVerdict;
+    if(saved.edition!==edition||saved.seat!=='improvement')return null;
+    const result=parse(packet,saved.seat,saved.fields);
+    return result.answer===row.answer?result.verdict.fields:null;
+  }catch{return null;}
+}
+
 export function priorReadings(packet,prior){
   if(prior.length!==2)return null;
   const reports=[];

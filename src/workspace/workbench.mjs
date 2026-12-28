@@ -79,12 +79,25 @@ export function editionFor(project,entry){
   return Object.hasOwn(editions,key)?editions[key]:null;
 }
 
+function exactOption(edition,revision,shape,fields,values){
+  if(!revision?.field||!Object.hasOwn(edition.map,shape))return;
+  const revised=edition.map[shape]({...fields,[revision.field]:revision.change});
+  const alternatives={};
+  for(const [key,value] of Object.entries(revised)){
+    const field=edition.fields.find(row=>row.key===key);
+    if(value!==values[key]&&field&&value.length<=field.max)alternatives[key]=value;
+  }
+  if(!Object.keys(alternatives).length)return;
+  return {id:revision.verdict,mission:revision.review,values:alternatives,
+    specialist:'Improvement Council · '+revision.owner};
+}
+
 export function proposals(edition,threads){
   return threads.map(({mission,title,tasks})=>{
-    const rows=tasks.filter(t=>t.contribution).map(({id,specialist,contribution:{shape,fields}})=>{
+    const rows=tasks.filter(t=>t.contribution).map(({id,specialist,revision,contribution:{shape,fields}})=>{
       const values=Object.hasOwn(edition.map,shape)?edition.map[shape](fields):{};
       const draft=fields.draft??fields.check;
-      return {id,specialist,shape,values,draft,fields};
+      return {id,specialist,shape,values,draft,fields,exact:exactOption(edition,revision,shape,fields,values)};
     });
     return {mission,title,rows};
   }).filter(m=>m.rows.length);
