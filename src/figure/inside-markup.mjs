@@ -1,0 +1,91 @@
+import {displayClock,reactions,sides} from './inside-rules.mjs';
+import {stageTime} from './stage.mjs';
+
+function branchEditor(settings,clock,e,side){
+  const choice=settings[side];
+  const shots=selected=>clock.shots.map(({index},i)=>`<option value="${index}"${selected===index?' selected':''}>Shot ${i+1}</option>`).join('');
+  const mark=side==='left'?'Left':'Right';
+  return `<fieldset class="ip-branch" data-ip-side="${side}"><legend>${mark} mark</legend>
+    <div class="ip-twin">
+      <label>Action<input data-field="label" required maxlength="30" value="${e(choice.label)}"></label>
+      <label>Reaction<select data-field="gesture">${Object.entries(reactions).map(([key,label])=>
+        `<option value="${key}"${choice.gesture===key?' selected':''}>${label}</option>`).join('')}</select></label>
+    </div>
+    <div class="ip-twin">
+      <label>Cut to<select data-field="first"><option value="-1">End here</option>${shots(choice.first)}</select></label>
+      <label>Play through<select data-field="last"><option value="-1">End here</option>${shots(choice.last)}</select></label>
+    </div>
+    <label>Consequence<textarea data-field="reply" maxlength="144" rows="2" required>${e(choice.reply)}</textarea></label>
+  </fieldset>`;
+}
+
+export function front(){
+  return `<div class="ip-front">
+    <div class="ip-meta"><span data-ip-state aria-live="polite">Preparing the stage…</span><span data-ip-clock></span></div>
+    <div class="ip-screen"><canvas data-ip-stage tabindex="0" aria-label="Interactive film and movement controls"></canvas></div>
+    <div class="ip-bar">
+      <button class="ip-main" data-ip-play disabled>Play</button>
+      <button data-ip-skip disabled>Take control</button>
+      <button data-ip-back hidden>Try other path</button>
+      <button data-ip-restart disabled>Restart</button>
+      <button data-ip-mute hidden>Mute</button>
+    </div>
+    <section class="ip-turn" data-ip-turn hidden>
+      <h2 data-ip-question></h2>
+      <div class="ip-actions"><button data-ip-left></button><button data-ip-right></button></div>
+      <p data-ip-prompt role="status"></p>
+      <button class="ip-main" data-ip-choose disabled>Confirm</button>
+    </section>
+    <section class="ip-result" data-ip-result hidden aria-live="polite">
+      <h2 data-ip-answer></h2><p data-ip-outcome></p>
+    </section>
+    <p class="ip-error" data-ip-problem role="alert"></p>
+  </div>`;
+}
+
+export function insideContent({base,url,record,settings},e){
+  const {id,cast,plan}=record;
+  const clock=stageTime(plan);
+  const spec={source:url,base,figures:cast.map(r=>r.data),plan,settings};
+  return `<section class="ip ip-studio" data-ip-editor data-ip="${e(JSON.stringify(spec))}">
+    <header class="ip-top">
+      <div><a href="${url}/${id}">← Film stage · Scene ${record.number}</a>
+        <h1>Make it playable</h1></div>
+      <div class="ip-files">
+        <button data-ip-open>Open choices</button>
+        <input type="file" accept=".json,application/json" data-ip-file hidden>
+        <button data-ip-save>Save choices ↓</button>
+      </div>
+    </header>
+    <div class="ip-desk">
+      <div class="ip-monitor">
+        ${front()}
+        <section class="ip-reel"><p>Hand over after a shot</p>
+          <div class="ip-strip" data-ip-strip></div>
+        </section>
+        <details class="ip-teach"><summary>How to direct a handoff</summary>
+          <p>Stop on the last frame the audience needs to understand the choice. Try picking both sides without watching the opening. Can you tell what changes?</p>
+          <p>The shot and voice pause while you move. When you confirm, your actor reacts and the film cuts to the shots you picked. Those shots keep their original blocking and sound. Movement stays inside the choice.</p>
+          <p>Use the arrows or WASD to move and Space to confirm. You can also tap a destination, then confirm. Escape pauses. Stay inside the lit acting area. Imported scenery has no collision mesh.</p>
+        </details>
+      </div>
+      <div class="ip-fields">
+        <label>Title<input data-edit="name" required maxlength="72" value="${e(settings.name)}"></label>
+        <fieldset><legend>Hand over control</legend>
+          <label>Playable actor<select data-edit="slot">
+            ${cast.map(({data},i)=>`<option value="${i?'b':'a'}">${i?'B':'A'} · ${e(data.name)}</option>`).join('')}
+          </select></label>
+          <label>Stop at the end of<select data-ip-shot>${clock.shots.map(({end,index})=>
+            `<option value="${end-1}">Shot ${index+1} · ${displayClock(end-1)}</option>`).join('')}<option value="-1" disabled>Custom frame</option></select></label>
+          <label>Fine tune · frame <output data-ip-at></output><input aria-label="Handoff frame" type="range" min="0" max="${clock.frames-1}" data-edit="at" value="${settings.at}"></label>
+          <label>Ask the player<input data-edit="question" maxlength="100" required value="${e(settings.question)}"></label>
+        </fieldset>
+        <p>Each mark leads to a reaction, then a shot or a run of shots. Choose End here to finish on the reaction.</p>
+        <p data-ip-animated hidden>Imported actors use their own motion when they move. Reaction choices apply to Studio performers.</p>
+        ${sides.map(side=>branchEditor(settings,clock,e,side)).join('')}
+        <p>Save choices keeps the direction as a small JSON file. Use it again with a saved scene. Your original movie stays unchanged.</p>
+        <p role="status" data-ip-info></p>
+      </div>
+    </div>
+  </section><script type="module" src="/figure/inside-editor.mjs"></script>`;
+}

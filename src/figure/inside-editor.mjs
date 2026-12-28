@@ -1,0 +1,149 @@
+import {frameAt,stageTime,sceneModels} from './stage.mjs';
+import {readPlay,sides,displayClock} from './inside-rules.mjs';
+import {analyze,voiceMix} from './stage-voice.mjs';
+import {loadPicture,playPicture} from './inside-player.mjs';
+
+const root=document.querySelector('[data-ip-editor]');
+const spec=JSON.parse(root.dataset.ip);
+const {plan,source,base,figures}=spec;
+const el=k=>root.querySelector('[data-ip-'+k+']');
+const edit=k=>root.querySelector('[data-edit="'+k+'"]');
+const field=(side,k)=>root.querySelector('[data-ip-side="'+side+'"] [data-field="'+k+'"]');
+const clock=stageTime(plan);
+let player,valid=true,generation=0,dirty=false;
+window.addEventListener('beforeunload',event=>{
+  if(!dirty)return;
+  event.preventDefault();
+  event.returnValue=true;
+});
+
+function display(data){
+  for(const key of ['name','slot','at','question'])edit(key).value=data[key];
+  for(const side of sides)for(const [key,value] of Object.entries(data[side]))field(side,key).value=value;
+  refresh();
+}
+
+function read(){
+  const raw={};
+  for(const key of ['name','slot','question'])raw[key]=edit(key).value;
+  raw.at=edit('at').valueAsNumber;
+  for(const side of sides){
+    raw[side]={};
+    for(const key of ['label','gesture','reply'])raw[side][key]=field(side,key).value;
+    for(const key of ['first','last'])raw[side][key]=Number(field(side,key).value);
+  }
+  return readPlay(raw,plan,figures.length===2);
+}
+
+function refresh(){
+  const n=edit('at').valueAsNumber;
+  const {interval}=frameAt(plan,n);
+  for(const button of root.querySelectorAll('[data-ip-select]')){
+    button.setAttribute('aria-pressed',String(Number(button.dataset.ipSelect)===interval.index));
+  }
+  el('at').textContent=n+' · '+displayClock(n);
+  el('shot').value=n===interval.end-1?n:-1;
+  const custom=!!plan[edit('slot').value].avatar;
+  el('animated').hidden=!custom;
+  for(const side of sides){
+    field(side,'gesture').disabled=custom;
+    field(side,'last').disabled=field(side,'first').value==='-1';
+  }
+  let next;
+  try{next=read();el('info').textContent='';}
+  catch(e){el('info').textContent=e.message;}
+  valid=!!next;
+  if(!valid)player?.pause();
+  for(const k of ['play','skip','restart','back','save'])el(k).disabled=!valid||k!=='save'&&!player;
+  if(next){
+    spec.settings=next;
+    player?.audition(next,n);
+  }
+}
+
+root.querySelector('.ip-fields').addEventListener('input',event=>{
+  generation++;dirty=true;
+  const input=event.target;
+  if(input===el('shot')&&input.value!=='-1')edit('at').value=input.value;
+  if(input.dataset.field==='first'||input.dataset.field==='last'){
+    const key=input.closest('[data-ip-side]').dataset.ipSide;
+    const a=field(key,'first'),b=field(key,'last');
+    if(input===a&&(a.value==='-1'||Number(b.value)<Number(a.value)))b.value=a.value;
+    if(input===b&&Number(a.value)>Number(b.value))a.value=b.value;
+  }
+  refresh();
+});
+el('open').onclick=()=>el('file').click();
+el('file').onchange=async e=>{
+  const file=e.target.files[0];
+  e.target.value='';
+  if(!file)return;
+  const opening=++generation;
+  try{
+    if(file.size>8192)throw Error();
+    const input=JSON.parse(await file.text());
+    if(opening!==generation)return;
+    if(input?.format!=='gamebrain-choices-v1')throw Error();
+    const next=readPlay(input.settings,plan,figures.length===2);
+    if(dirty&&!confirm('Replace the changes you have not saved?'))return;
+    display(next);
+    dirty=false;
+    el('info').textContent='Choices loaded. Check each shot against this scene.';
+  }catch{if(opening===generation)el('info').textContent='Choose a GameBrain choices file with matching actors and shot numbers.';}
+};
+el('save').onclick=()=>{
+  const data=JSON.stringify({format:'gamebrain-choices-v1',settings:read()},null,2);
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));
+  link.download='scene-choices.json';link.click();
+  dirty=false;
+  el('info').textContent='Check your downloads for scene-choices.json.';
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+};
+async function soundFor(){
+  if(!plan.sound)return null;
+  const sources=new Map();
+  for(const {version} of Object.values(plan.sound)){
+    if(sources.has(version))continue;
+    const response=await fetch(source+'?voice='+version);
+    if(!response.ok||response.headers.get('content-type')!=='application/octet-stream')throw Error();
+    sources.set(version,analyze(new Int16Array(await response.arrayBuffer())));
+  }
+  return voiceMix(plan.sound,sources,clock.frames,plan.balance);
+}
+function shotStrip(draw,sound){
+  const strip=el('strip');
+  for(const {start,end,index} of clock.shots){
+    const button=document.createElement('button');
+    const thumb=document.createElement('canvas');
+    thumb.width=Math.round(Math.min(176,142*clock.width/clock.height));
+    thumb.height=Math.round(thumb.width*clock.height/clock.width);
+    const n=Math.floor((start+end-1)/2);
+    const frame=draw(n,plan,thumb.width/clock.width,false,sound?.mouths);
+    thumb.getContext('2d').drawImage(frame,0,0,thumb.width,thumb.height);
+    button.append(thumb,'Shot '+(index+1));
+    button.dataset.ipSelect=index;
+    button.setAttribute('aria-pressed',String(spec.settings.at>=start&&spec.settings.at<end));
+    button.setAttribute('aria-label','Hand over after shot '+(index+1));
+    button.onclick=()=>{
+      edit('at').value=end-1;
+      edit('at').dispatchEvent(new Event('input',{bubbles:true}));
+    };
+    strip.append(button);
+  }
+}
+async function start(){
+  display(spec.settings);
+  const media={};
+  if(plan.plate)media.plate=base+'/content/launch-clips/images/'+plan.plate.version;
+  for(const [key,model] of sceneModels(plan))media[key]=source+'?model='+model.version;
+  const sound=await soundFor();
+  const draw=await loadPicture(spec,el('stage'),media);
+  shotStrip(draw,sound);
+  player=playPicture(root,spec,draw,sound);
+  if(!valid)refresh();
+}
+start().catch(()=>{
+  el('state').textContent='Rehearsal unavailable';
+  el('problem').textContent='Check WebGL 2 and the pinned cast, set and sound on Film stage. Your choices can still be saved.';
+});
