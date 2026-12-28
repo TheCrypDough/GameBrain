@@ -8,6 +8,10 @@ import {rollup} from '@rollup/wasm-node';
 
 const three=new URL(import.meta.resolve('three'));
 const modules=new Map([
+  ...['offline','trip','trip-controls','traversal','compass','plan','scene','grid','mesh','light']
+    .map(name=>['landscape/'+name+'.mjs',new URL('../landscape/'+name+'.mjs',import.meta.url)]),
+  ['environment/sampler.mjs',new URL('../environment-sampler.mjs',import.meta.url)],
+  ['environment-plants.mjs',new URL('../environment-plants.mjs',import.meta.url)],
   ...['offline','track','rules','atlas','play'].map(name=>
     ['quest/'+name+'.mjs',new URL('../quest/'+name+'.mjs',import.meta.url)]),
   ...['offline','track','play','walk','map','scene'].map(name=>
@@ -33,7 +37,7 @@ const modules=new Map([
   ...['three.module.js','three.core.js'].map(file=>['cast/'+file,new URL(file,three)])
 ]);
 const job=await rollup({
-  input:({inside:'figure/inside-offline.mjs',quest:'quest/offline.mjs',voxel:'voxel/offline.mjs',life:'life/offline.mjs',shooter:'range/offline.mjs',stealth:'patrol/offline.mjs',levels:'levels/offline.mjs',
+  input:({landscape:'landscape/offline.mjs',inside:'figure/inside-offline.mjs',quest:'quest/offline.mjs',voxel:'voxel/offline.mjs',life:'life/offline.mjs',shooter:'range/offline.mjs',stealth:'patrol/offline.mjs',levels:'levels/offline.mjs',
     encounter:'encounter/offline.mjs',movement:'figure/game-client.mjs'})[workerData.game],
   plugins:[{
     name:'movement-player',

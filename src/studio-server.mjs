@@ -129,6 +129,8 @@ import {serveShot} from './figure/shot-route.mjs';
 import {serveAtlas} from './figure/atlas-route.mjs';
 import {serveHighlight} from './encounter/clip-route.mjs';
 import {serveReplay} from './encounter/replay-route.mjs';
+import {walkHTML} from './landscape/portable.mjs';
+import {releaseGame as releaseLandscape} from './figure/game-release.mjs';
 import {requestLand,requestKeys as landscapeKeys} from './landscape/crew.mjs';
 import {serveLevel} from './levels/route.mjs';
 import {serveEncounter} from './encounter/route.mjs';
@@ -349,6 +351,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./quest/party.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./voxel/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./life/style.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./landscape/trip.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./landscape/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./levels/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./range/style.css',import.meta.url),'utf8') + '\n' +
@@ -409,6 +412,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'environment-plants.mjs','landscape/camera.mjs','landscape/grid.mjs','landscape/heightmap.mjs','landscape/plan.mjs',
+  'landscape/trip.mjs','landscape/trip-controls.mjs','landscape/traversal.mjs','landscape/compass.mjs',
   'landscape/versions.mjs','landscape/brief.mjs','landscape/mesh.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/client.mjs',
   'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
   'quest/track.mjs','quest/rules.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs',
@@ -578,7 +582,7 @@ const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(cat
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
-const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})|/(save)|/history/(${uuid}))?$`);
+const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})(?:/(play\\.html))?|/(save)|/history/(${uuid}))?$`);
 const levelRoute = new RegExp(`^/studio/projects/(${uuid})/levels(?:/(${uuid})(?:/(build|play\\.html|scenery\\.glb|course\\.zip|set))?|/history/([1-9][0-9]{0,15}))?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
@@ -2355,8 +2359,15 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const landscape=path.match(landscapeRoute);
         if(landscape){
-          const [,p,id,action,before]=landscape;
+          const [,p,id,output,action,before]=landscape;
           back='/studio/projects/'+p+'/landscape';
+          if(output){
+            if(url.search)throw new StudioError('Open a saved landscape.');
+            return await releaseLandscape(p,id,output,{request,response,store,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
+                throw new StudioError('Sign in again before downloading this landscape.',401);
+            }},{game:take=>walkHTML(take.data),book:store.landscapes,filename:'GameBrain-landscape.html'});
+          }
           const project=store.project(p);
           if(method==='POST'&&!id&&!before&&!url.search){
             const saving=action==='save';
