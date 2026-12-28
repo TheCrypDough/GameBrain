@@ -12,7 +12,7 @@ import {filmFields} from './film.mjs';
 import {previousFilm} from './rework.mjs';
 import {affectedWork,reviewImpact} from './impact.mjs';
 import {comparePassage} from './compare.mjs';
-import {isPierBoard} from '../first-hour.mjs';
+import {tourMiniature} from '../first-hour.mjs';
 
 const id='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const manuscriptRoute=new RegExp(`^/studio/projects/(new(?=/manuscript$)|${id})/manuscript(?:/(new|map)|/(${id})(?:/(edit|decide|adapt|film|relink|crew|film-crew|compare|impact|pitch))?|/(reading)(?:/(preview|arrange|html|epub))?)?$`);
@@ -111,9 +111,10 @@ export async function serveManuscript([,p,blank,revision,op,reading,step],tools)
     if(!get)throw new StudioError('Open the passage to compare it.',405);
     const comparison=comparePassage(store,p,revision,query);
     const {film}=comparison;
-    if(tools.tour&&film&&isPierBoard(film.id,store.chapterFilms.origin(p,film.id,1))){
-      film.miniature=!film.print;
-      film.editSet=!!tools.layoutExporter?.pier;
+    const example=tools.tour&&film&&tourMiniature(store,p,film.id);
+    if(example){
+      film.miniature=film.print?null:example.kind;
+      if(tools.layoutExporter?.[example.kind])film.editSet=example;
     }
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; media-src 'self'");

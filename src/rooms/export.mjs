@@ -8,6 +8,7 @@ import { StudioError } from '../studio-fields.mjs';
 import { streamLibraryZip } from '../library-zip.mjs';
 import { blenderSceneWriter } from '../blender-scene.mjs';
 import { createMoonExport } from '../moon/export.mjs';
+import { createClockExport } from '../tide-clock/export.mjs';
 import { createPierExport } from '../pier/export.mjs';
 import { checkAngles } from '../survey/check.mjs';
 import { saveFilm } from './film-route.mjs';
@@ -274,7 +275,8 @@ Your edits stay in this copy. Check the layout and on-screen words before sharin
       throw failed();
     }finally{busy=false}
   }
+  const clock=writer&&createClockExport(executable,scratchRoot,turn);
   const pier=writer&&createPierExport(executable,scratchRoot,turn);
   const moon=writer&&createMoonExport(executable,scratchRoot,turn);
-  return {download,preview,angles,scene,pier,moon,canBlend:!!writer};
+  return {download,preview,angles,scene,pier,clock,moon,canBlend:!!writer};
 }

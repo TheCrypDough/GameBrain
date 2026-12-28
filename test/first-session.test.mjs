@@ -35,11 +35,14 @@ async function sample(t,{tour=true,media=false,layoutExporter,filmPrinter}={}){
     recordingEditor:createRecordingEditor({libraryFiles,scratchRoot,encode:media}),
     gameplay:media && createGameplayIntake({libraryFiles,scratchRoot}),environmentScratchRoot:scratchRoot,missionDispatch:false,tour}).listen(0,'127.0.0.1');
   await once(server,'listening');
-  t.after(async()=>{
+  let stopped=false;
+  async function stop(){
+    if(stopped)return;
     const closing=once(server,'close');
     server.close();server.closeAllConnections();await closing;
-    store.close();await rm(dir,{recursive:true,force:true,maxRetries:3});
-  });
+    store.close();stopped=true;
+  }
+  t.after(async()=>{await stop();await rm(dir,{recursive:true,force:true,maxRetries:3})});
   const origin='http://127.0.0.1:'+server.address().port;
   let cookie='';
   const send=(path,fields,from=origin,headers={})=>fetch(origin+path,{redirect:'manual',headers:{Origin:from,cookie,...headers},
@@ -48,7 +51,7 @@ async function sample(t,{tour=true,media=false,layoutExporter,filmPrinter}={}){
     const response=await send('/studio/sign-in',{key:accessKey});
     cookie=response.headers.get('set-cookie').split(';')[0];
   }
-  return {store,accessKey,origin,send,enter,dir};
+  return {store,accessKey,origin,send,enter,dir,stop};
 }
 
 test('the tour is optional and held regular studios do not gain starter projects',async t=>{
@@ -363,9 +366,7 @@ test('only a signed-in tour with the exact original approval can screen the mini
     assert.equal((await send(clip+'?path=other')).status,400);
     assert.equal((await send(clip,{})).status,405);
     assert.equal((await send(clip.replace(p,randomUUID()))).status,404);
-    const opening=openHour(store,'opening');
-    const other=new URL(opening,'http://localhost').searchParams.get('board');
-    assert.equal((await send(clip.replace(board,other))).status,404);
+    assert.equal((await send(clip.replace(board,randomUUID()))).status,404);
     const {revision,decision}=store.chapterFilms.origin(p,board,1);
     store.manuscript.decide(p,{id:randomUUID(),revision,prior:decision,action:'withdraw'});
     assert.equal((await send(clip)).status,404);
@@ -402,8 +403,7 @@ test('only the tour can pin its original film and only an explicit request makes
     assert.equal((await send(pin,{id:'other'})).status,400);
     assert.equal((await send(pin,{id:board})).status,413);
     assert.equal((await send(pin.replace(p,randomUUID()),{})).status,404);
-    const other=new URL(openHour(store,'opening'),'http://localhost').searchParams.get('board');
-    assert.equal((await send(pin.replace(board,other),{})).status,404);
+    assert.equal((await send(pin.replace(board,randomUUID()),{})).status,404);
     assert.deepEqual(store.library.videoSources(p),[]);
     const post=async()=>{
       const response=await send(pin,{});
@@ -434,6 +434,197 @@ test('only the tour can pin its original film and only an explicit request makes
     assert.deepEqual(store.chapterReels.history(p,board),[]);
     assert.deepEqual(store.catalog(),[]);
   }
+});
+
+function openingReel(store){
+  const path=openHour(store,'opening');
+  const {pathname,searchParams}=new URL(path,'http://localhost');
+  const p=pathname.split('/')[3],board=searchParams.get('board');
+  return {p,board,path,url:'/studio/projects/'+p+'/content/storyboards/'+board+'/1/reel'};
+}
+
+test('only a current opening in the signed-in tour gets the clock, its captions, private pin and editable set',async t=>{
+  for(const tour of [false,true]){
+    let calls=0;
+    const layoutExporter={pier(){assert.fail('Wrong set')},clock({response,recheck}){
+      recheck();calls++;response.end('clock');
+    }};
+    const {store,send,enter}=await sample(t,{tour,layoutExporter,filmPrinter:{ready:true,chapter:true}});
+    const {p,path,board,url}=openingReel(store);
+    const clip=url+'/miniature',subtitles=url+'/sounds',pin=url+'/example',set=url+'/set';
+    for(const [route,fields] of [[clip],[subtitles],[pin,{}],[set,{}]])assert.notEqual((await send(route,fields)).status,200);
+    await enter();
+    const blocked=async()=>{
+      assert.doesNotMatch(await(await send(path)).text(),/Tour miniature|data-miniature-set/);
+      assert.doesNotMatch(await(await send(url)).text(),/data-reel-example/);
+      for(const [route,fields] of [[clip],[subtitles],[pin,{}],[set,{}]])assert.equal((await send(route,fields)).status,404);
+    };
+    if(!tour){await blocked();assert.equal(calls,0);continue}
+    const screen=await(await send(path)).text();
+    assert.match(screen,/download="One turn.mp4"/);
+    assert.match(screen,/data-miniature-set="One-turn.zip"/);
+    assert.doesNotMatch(screen,/One place at the pier/);
+    assert.match(await(await send(subtitles)).text(),/00:00:09.500\n\[Brass scrapes/);
+    const bytes=await send(clip,undefined,undefined,{Range:'bytes=4-7'});
+    assert.equal(bytes.status,206);
+    assert.equal(await bytes.text(),'ftyp');
+    assert.equal(bytes.headers.get('content-disposition'),'inline; filename="One turn.mp4"');
+    assert.equal((await send(clip+'?id=other')).status,400);
+    assert.equal((await send(clip,{})).status,405);
+    assert.equal((await send(pin,{},'https://other.invalid')).status,403);
+    assert.equal((await send(set,{},'https://other.invalid')).status,403);
+    assert.equal((await send(set,{path:'other'})).status,400);
+    assert.equal(await(await send(set,{})).text(),'clock');
+    assert.equal(calls,1);
+    assert.deepEqual(store.library.videoSources(p),[]);
+    const first=await(await send(pin,{})).json();
+    assert.equal(first.frames,228);
+    assert.ok(first.audio);
+    assert.equal(first.reused,false);
+    assert.deepEqual(await(await send(pin,{})).json(),{...first,reused:true});
+    const {url:pier}=pierReel(store);
+    const second=await(await send(pier+'/example',{})).json();
+    assert.notEqual(first.id,second.id);
+    assert.equal(second.frames,156);
+    const {revision,decision}=store.chapterFilms.origin(p,board,1);
+    store.manuscript.decide(p,{id:randomUUID(),revision,prior:decision,action:'withdraw'});
+    await blocked();
+    assert.equal(calls,1);
+    assert.equal((await send(pier+'/miniature',undefined,undefined,{Range:'bytes=0-7'})).status,206);
+    assert.equal(store.library.videoSources(p).length,2);
+    assert.deepEqual(store.chapterReels.history(p,board),[]);
+    assert.deepEqual(store.catalog(),[]);
+  }
+});
+
+test('a different first shot under the same tour board ID and timings cannot borrow the film',async t=>{
+  const original=await sample(t);
+  const {p,board,url}=openingReel(original.store);
+  const {decision,revision,start,end,frames}=original.store.chapterFilms.origin(p,board,1);
+  const {title,intent,format,shots}=original.store.storyboards.get(p,board,1);
+  const other=await sample(t,{filmPrinter:{ready:true,chapter:true}});
+  const s=other.store;
+  const {id,title:name,body}=original.store.manuscript.open(p,revision);
+  const requestId=randomUUID();
+  const project=s.exploreIdea({requestId,brief:'Another film about time'});
+  s.chooseIdea(project,{briefId:requestId,direction:'interactive',
+    title:'Another hour',creator:'Second crew',description:'Same timings, different picture.'});
+  s.manuscript.save(project,{id,title:name,body,parent:null});
+  s.manuscript.decide(project,{id:decision,revision,prior:null,action:'approve'});
+  const fields={id:board,title,intent,format};
+  shots.forEach(({title,picture,notes},i)=>{
+    fields['name'+(i+1)]=title;
+    fields['picture'+(i+1)]=i?picture:'A flower opens.';
+    fields['notes'+(i+1)]=notes;
+    fields['frames'+(i+1)]=String(frames[i]);
+  });
+  s.chapterFilms.save(project,revision,{decision,start,end},fields);
+  await other.enter();
+  const path=url.replace(p,project);
+  assert.equal((await other.send(path+'/miniature')).status,404);
+  assert.equal((await other.send(path+'/example',{})).status,404);
+  assert.deepEqual(s.library.videoSources(project),[]);
+});
+
+test('a phone director revisits F199, tries a quieter first shot and recovers the audible key after a move',
+  {skip:!chrome||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:120000},async t=>{
+  const layoutExporter={clock:async({response,recheck})=>{
+    recheck();
+    response.writeHead(200,{'Content-Type':'application/zip'}).end('fixture');
+  }};
+  const {store,origin,accessKey,dir,stop}=await sample(t,{media:true,filmPrinter:true,layoutExporter});
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:chrome,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const ui=await browser.newPage({viewport:{width:320,height:740},hasTouch:true,isMobile:true});
+  const errors=[],el=s=>ui.locator(s);
+  ui.setDefaultTimeout(10000);
+  ui.on('pageerror',err=>errors.push(err.message));
+  await ui.request.post(origin+'/studio/sign-in',{form:{key:accessKey},headers:{origin}});
+  await ui.goto(origin+'/studio');
+  await ui.getByRole('button',{name:'Direct the opening'}).tap();
+  await el('[data-view=watch]').tap();
+  const {p,board,path}=openingReel(store);
+  const movie=el('[data-print-screen] video');
+  await el('[data-cut="2"]').tap();
+  await atFrame(ui,168);
+  assert.equal(await movie.evaluate(v=>Math.round(v.duration*24)),228);
+  await movie.evaluate(v=>{v.textTracks[0].mode='hidden'});
+  await el('[data-scrub]').fill('199');
+  await atFrame(ui,199);
+  await ui.waitForFunction(()=>document.querySelector('[data-print-screen] video')
+    .textTracks[0].activeCues?.[0]?.text.includes('ring'));
+  await el('[data-toggle-print]').tap();
+  assert.match(await el('[data-shot-line]').textContent(),/against her palm/);
+  await el('[data-toggle-print]').tap();
+  await atFrame(ui,199);
+  await ui.getByRole('button',{name:'Open Studio guide'}).tap();
+  await ui.getByRole('button',{name:/Next step/}).tap();
+  assert.match(await el('.gb-tutor .gb-tip').innerText(),/Who moves first, Mara or the key/);
+  await ui.getByRole('button',{name:'Close guide'}).tap();
+  await atFrame(ui,199);
+  const [download]=await Promise.all([ui.waitForEvent('download'),ui.getByRole('button',{name:'Get Blender set'}).tap()]);
+  assert.equal(download.suggestedFilename(),'One-turn.zip');
+  await el('[data-miniature-set] [role=status]').filter({hasText:'One turn.blend. Try frame 199.'}).waitFor();
+  await atFrame(ui,199);
+  assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.deepEqual(store.library.videoSources(p),[]);
+  await ui.getByRole('link',{name:'Rehearsal MP4'}).tap();
+  const example=el('[data-reel-example]'),use=example.locator('[type=submit]'),undo=example.locator('[data-undo-example]');
+  const shots=el('[data-picture]');
+  const draft=()=>shots.evaluateAll(items=>items.map(el=>[el.querySelector('select').value,
+    el.querySelector('[type=number]').value,el.querySelector('[type=checkbox]').checked,el.querySelector('video').muted]));
+  await use.waitFor();
+  const prior=await draft();
+  await use.tap();
+  await undo.waitFor();
+  const clip=store.library.videoSources(p)[0].version_id;
+  assert.deepEqual(await draft(),[0,72,168].map(n=>['clip:'+clip,String(n),true,false]));
+  await undo.tap();
+  assert.deepEqual(await draft(),prior);
+  await use.tap();
+  await undo.waitFor();
+  await shots.first().locator('[type=checkbox]').uncheck();
+  assert.deepEqual(store.chapterReels.history(p,board),[]);
+  await el('[data-print-film] button[type=submit]').tap();
+  await el('[data-film-output] video').waitFor({timeout:60000});
+  const [edit]=store.chapterReels.history(p,board);
+  assert.equal(edit.report.frames,228);
+  assert.deepEqual(edit.choices,[0,72,168].map(from=>({clip,from,sound:from!==0})));
+  const {stdout}=await promisify(execFile)('ffmpeg',['-v','error','-nostdin','-threads','2',
+    '-i',join(dir,'library',edit.versionId),'-vn','-ac','1','-ar','48000','-f','s16le','pipe:1'],
+    {encoding:'buffer',timeout:30000,windowsHide:true,maxBuffer:2000000});
+  function peak(from,to){
+    let level=0;
+    for(let i=from*2000;i<to*2000;i++)level=Math.max(level,Math.abs(stdout.readInt16LE(i*2)));
+    return level;
+  }
+  assert.ok(peak(1,70)<4);
+  assert.ok(peak(114,125)>400);
+  assert.ok(peak(194,211)>1200);
+  await ui.goto(origin+path);
+  await el('[data-view=watch]').tap();
+  assert.match(await movie.getAttribute('src'),new RegExp(edit.versionId));
+  assert.ok(await ui.getByRole('button',{name:'Get example Blender set'}).isVisible());
+  assert.ok(await ui.getByRole('link',{name:'Save example film'}).isHidden());
+  assert.deepEqual(errors,[]);
+  await ui.close();
+  await stop();
+  const recovery=await mkdtemp(join(tmpdir(),'gb-clock-restore-'));
+  t.after(()=>rm(recovery,{recursive:true,force:true,maxRetries:3}));
+  const archive=join(recovery,'archive'),target=join(recovery,'relocated');
+  await backupStudio(dir,archive);
+  await restoreStudioBackup(archive,target);
+  const reopened=openStudio(join(target,'studio.sqlite'));
+  try{
+    assert.equal(openHour(reopened,'opening'),path);
+    assert.deepEqual(reopened.chapterReels.history(p,board),[edit]);
+    const files=createLibraryFiles({storageDirectory:join(target,'library')});
+    await files.verify({id:edit.versionId,size:edit.size,sha256:edit.sha256});
+    const original=reopened.library.videoSource(p,clip);
+    await files.verify({id:clip,size:original.size,sha256:original.sha256});
+    assert.deepEqual(reopened.catalog(),[]);
+  }finally{reopened.close()}
 });
 
 test('the example draft waits for confirmation, includes the sound cut and restores the previous mobile edit',

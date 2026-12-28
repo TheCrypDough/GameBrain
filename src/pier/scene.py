@@ -954,7 +954,11 @@ def shoes():
     )
 
 
-def add_sound(scene, out, master):
+def save_with_sound(scene, out, master, *, title, label, wav, movie, size, digest):
+    """Save a 24 fps tour set with a packed soundtrack and no external references."""
+    if (scene.frame_start, scene.render.fps, scene.render.fps_base) != (0, 24, 1):
+        raise ValueError("The sound strip starts on frame zero at 24 frames a second")
+    frames = scene.frame_end + 1
     # Resolve the relative strip against an empty working file, never a
     # workstation path. A renamed absolute path can leave a suffix in DNA.
     with TemporaryDirectory(dir=out) as staging:
@@ -965,24 +969,23 @@ def add_sound(scene, out, master):
         ):
             raise RuntimeError("Could not prepare the stage")
         if master:
-            validate_mix(master)
-            name = "Pier.wav"
+            validate_mix(master, frames)
+            name = wav
             copyfile(master, work / name)
         else:
             name = "miniature.mp4"
-            movie = Path(__file__).with_name(name)
-            if not movie.is_file() or movie.is_symlink() or movie.stat().st_size != 1361345:
+            if not movie.is_file() or movie.is_symlink() or movie.stat().st_size != size:
                 raise RuntimeError("Use the original tour movie beside this script.")
             payload = movie.read_bytes()
-            if sha256(payload).hexdigest() != "c6e8d83d495b6dc865e67e8faa486c1b421403b5bfbc6bb57573983497864d72":
+            if sha256(payload).hexdigest() != digest:
                 raise RuntimeError("Check the tour movie")
             (work / name).write_bytes(payload)
         editor = scene.sequence_editor_create()
         strips = editor.strips if hasattr(editor, "strips") else editor.sequences
-        track = strips.new_sound("Pier • paper, launch and bags", "//" + name, 1, 0)
+        track = strips.new_sound(label, "//" + name, 1, 0)
         duration = track.duration if hasattr(track, "duration") else track.frame_final_duration
-        if duration != 156:
-            raise ValueError("The film needs exactly 156 frames of sound.")
+        if duration != frames:
+            raise ValueError(f"The film needs exactly {frames} frames of sound.")
         bpy.ops.file.pack_all()
         if not track.sound.packed_file or set(bpy.utils.blend_paths(absolute=False, packed=True)) != {"//" + name}:
             raise RuntimeError("Check the packed sound")
@@ -992,17 +995,18 @@ def add_sound(scene, out, master):
         scene.sync_mode = "AUDIO_SYNC"
         scene.audio_volume = 1
         scene.frame_set(0)
-        path = out / "One place at the pier.blend"
+        path = out / (title + ".blend")
         if "FINISHED" not in bpy.ops.wm.save_as_mainfile(filepath=str(path), compress=False, relative_remap=False):
             raise RuntimeError("Could not save the editable set")
 
 
-def validate_mix(path):
-    if not path.is_file() or path.is_symlink() or path.stat().st_size > 1300000:
+def validate_mix(path, frames):
+    samples = frames * 2000
+    if not path.is_file() or path.is_symlink() or path.stat().st_size > samples * 4 + 65536:
         raise ValueError("Choose the fresh stereo WAV mix")
     with wave.open(str(path), "rb") as sound:
-        if sound.getparams()[:4] != (2, 2, 48000, 312000):
-            raise ValueError("Expected exactly 6.5 seconds, stereo 16-bit PCM at 48 kHz")
+        if sound.getparams()[:4] != (2, 2, 48000, samples):
+            raise ValueError(f"Expected exactly {samples} stereo sample frames, 16-bit PCM at 48 kHz")
 
 
 def reading_room(scene):
@@ -1117,7 +1121,12 @@ def main():
             area.spaces.active.overlay.show_overlays = False
             area.spaces.active.shading.color_type = "MATERIAL"
     reading_room(SCENE)
-    add_sound(SCENE, out, args.mix)
+    save_with_sound(
+        SCENE, out, args.mix,
+        title="One place at the pier", label="Pier • paper, launch and bags", wav="Pier.wav",
+        movie=Path(__file__).with_name("miniature.mp4"), size=1361345,
+        digest="c6e8d83d495b6dc865e67e8faa486c1b421403b5bfbc6bb57573983497864d72",
+    )
     print("GameBrain Blender version: " + bpy.app.version_string)
     if args.optix:
         prefs = bpy.context.preferences.addons["cycles"].preferences

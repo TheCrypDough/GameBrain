@@ -4787,6 +4787,8 @@ The selected passage starts as private scene prose. The interview and prose stay
 
 For a ready-made example, start the [private tour](agent-quickstart.md#try-one-story-three-ways) and choose **Read, watch and play** under *A Borrowed Hour*. The [first visit checks](../test/first-session.test.mjs) cover both routes, the independent opening and returning to your project after a change of source.
 
+**Direct the opening** adapts chapter one into [One turn](../src/tide-clock/README.md). **Rehearse a playable cut** pairs the [pier film](../src/pier/README.md) from chapter two with a decision. Each film plays only in its original tour comparison while its chapter approval still applies. In the rehearsal editor **Use all three shots** pins a private copy, sets the correct trims and restores the sound choices for that film. Saving a rehearsal makes it the version you see on return. The Blender download always gives you the original example.
+
 Choose **Compare passage** beside a saved film board or scene in Manuscript. You can also open it from the original chapter storyboard or its linked Story lab take.
 
 1. **Read** the exact words. Pick one detail a reader would understand that a viewer might miss.
