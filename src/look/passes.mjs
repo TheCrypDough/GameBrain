@@ -5,6 +5,73 @@ function pass(title,lead,goal,test,jobs){
 }
 
 export const productions={
+  schedule:pass('Plan a production handoff','producer-coordinator',
+    'Get from the visual decision to one deliverable two departments can use.',
+    'Open the agreed version on the receiving desk before calling the task done.',
+    [
+      ['project-lead','Name the next decision, its dependencies and the smallest useful deliverable.'],
+      ['art-assets-lead','Specify the version that can be shared and one limitation on its use.'],
+      ['technical-art-lead','Propose an import or render check that would accept that version.'],
+      ['production-coordinator','Build the call sheet with owners, receipt checks, timing and one fallback.']
+    ]),
+  adaptation:pass('Adapt a passage into play','narrative-worlds-lead',
+    'Preserve the point of view while changing how a discovery is made.',
+    'Trace the discovery into the next scene after watching, skipping and loading a save.',
+    [
+      ['prose-writer','Draft a short beat. Separate author decisions from proposed details.'],
+      ['screenwriter','Replace the inner thought with one visible action.'],
+      ['cinematographer','Choose a perspective and the moment to reveal the key detail.'],
+      ['narrative-systems-designer','Map the player action to the state change and delayed payoff.'],
+      ['narrative-continuity-specialist','Check the knowledge of each character across paths.']
+    ]),
+  cel:pass('Plan hand-drawn animation','cinematics-editorial-lead',
+    'Take a held pose into a short expressive animated action.',
+    'Count the exposures and replay the outline at the delivery frame rate.',
+    [
+      ['animation-layout-artist','Mark the horizon, acting space and extreme framing on two background planes.'],
+      ['2d-artist','Set model landmarks and a cleanup rule for line weight.'],
+      ['cel-animator','Number key drawings, breakdowns and holds. Specify the total frames and contact drawing.'],
+      ['compositor','Separate the character, foreground and background. Test edge quality during parallax.'],
+      ['editor','Test the hold through the next cut and name the first frame that could go.']
+    ]),
+  portrait:pass('Light a digital actor','technical-art-lead',
+    'Keep a subtle expression recognizable in close-up and at gameplay distance.',
+    'Compare the same expression on the two cameras with matching light direction.',
+    [
+      ['character-modeler','Give the facial landmarks and topology test for one expression.'],
+      ['rigging-specialist','Check lid contact, mouth closure and cheek volume.'],
+      ['cinematographer','Choose the camera distance, perspective and focus mark.'],
+      ['lighting-artist','Preserve the important expression with motivated fill.'],
+      ['colorist','Match the reference tone through the cut and decoded output.']
+    ]),
+  spatial:pass('Stage a scene in AR or VR','ui-ux-accessibility-lead',
+    'Turn a dramatic beat into a spatial action that remains reachable.',
+    'Pause tracking before confirmation and recover without committing a second action.',
+    [
+      ['xr-interaction-designer','Place the action in space with a seated reach alternative.'],
+      ['controls-designer','Specify direct and indirect selection, confirmation and cancel.'],
+      ['world-streaming-engineer','Identify the first required surface and its readiness deadline.'],
+      ['accessibility-qa-specialist','Test a lost anchor, recenter and an alternate input.']
+    ]),
+  ongoing:pass('Plan an online world event','game-systems-lead',
+    'Introduce a timed change in a persistent world without losing existing progress.',
+    'Reconnect after the event ends. Check both the saved state and the visible reward.',
+    [
+      ['mmorpg-specialist','Choose a shared objective and the difference between solo and group progress.'],
+      ['game-economy-designer','Balance repeatable rewards against costs and check conversion loops.'],
+      ['multiplayer-engineer','Define authoritative participation and late arrival behavior.'],
+      ['database-engineer','Specify durable progress and how repeated claims resolve.'],
+      ['live-operations-engineer','Rehearse closure, reconnect and rollback on synthetic accounts.']
+    ]),
+  languages:pass('Localize a scene and its interface','release-distribution-lead',
+    'Preserve the timing of a reveal in dialogue, subtitles and the first prompt.',
+    'Watch muted and switch language before the first input. Check the reveal stays in order.',
+    [
+      ['dialogue-specialist','Mark which word carries the reveal and what the speaker wants.'],
+      ['localization-specialist','Carry intent, variables and timing into long and right-to-left text.'],
+      ['menu-and-hud-specialist','Lay out subtitle and prompt without covering the action.'],
+      ['accessibility-specialist','Check reading time and focus order with expanded text.']
+    ]),
   direction:pass('Find a visual language','creative-direction-lead',
     'Make the same moment readable in two genuinely different ways.',
     'Cover the dialogue. Ask what the subject is doing in each version.',
@@ -180,7 +247,7 @@ export const productions={
 export function suggestedPass(look){
   if(look.world==='neon')return 'city';
   if(look.world==='wild')return 'world';
-  return ({cartoon:'draw',anime:'draw',feature:'creature',realism:'realism',cinema:'camera',
+  return ({cartoon:'cel',anime:'cel',feature:'creature',realism:'realism',cinema:'camera',
     gouache:'direction',ink:'draw',clay:'miniature',pixel:'pixel',lowpoly:'engine',
     cutout:'miniature',custom:'direction'})[look.primary];
 }

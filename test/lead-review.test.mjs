@@ -465,7 +465,7 @@ test('studio leads turn a Canvas brief into scoped proposals and a separate draf
   assert.equal((await send(base + '/team-discussion', { ...reply, replyId: review.tasks[0].id })).status, 409);
   const producerFollowUp = await post(base + '/team-discussion', reply);
   const [follow] = missions.projectFollowUps(project, roundtableId);
-  assert.equal(follow.specialist, 'Producer / Coordinator');
+  assert.equal(follow.specialist, 'Producer');
   assert.equal(follow.state, 'draft');
   assert.ok((await (await send(producerFollowUp)).text()).includes('?team=brief.' + roundtableId + '#project-team'));
   assert.equal(missions.projectFollowUps(project, reviewId).length, 0);

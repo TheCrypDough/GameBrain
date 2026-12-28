@@ -3701,7 +3701,7 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
             return {complete:true,message:{role:'assistant',content:'{"exercise":"delay","focus":"loose hood"}'}};
           }
           if (format.properties.idea || format.properties.comparison?.enum?.includes('delay')) {
-            const producer=messages[0].content.includes('Producer / Coordinator');
+            const producer=messages[0].content.includes('You are the Producer.');
             assert.deepEqual(format.required,producer?['comparison','reason']:['idea','reason','check']);
             assert.deepEqual(packet.creatorCues,{film:'The first gust',play:'Only on my turn'});
             assert.equal(packet.sourcePost.precedingQuestion,brief);
@@ -3974,8 +3974,8 @@ test('the Project Lead can propose an editable crew without dispatching it', {ti
   assert.equal(unrelated.status,409);
   assert.match(await unrelated.text(),/original crew suggestion/u);
   for(const row of replies().tasks) {
-    const labels=row.specialist==='Producer / Coordinator'?['Focus','A','B','Keep fixed','Why','Try this']:['Idea','Why','Try this'];
-    if (row.specialist==='Producer / Coordinator') {
+    const labels=row.specialist==='Producer'?['Focus','A','B','Keep fixed','Why','Try this']:['Idea','Why','Try this'];
+    if (row.specialist==='Producer') {
       assert.match(row.answer,/Focus · “loose hood”/u);
       assert.match(row.answer,/\(Studio exercise\)$/u);
       assert.doesNotMatch(row.answer,/triggers the change/u);
@@ -4004,7 +4004,7 @@ test('a project can assemble and reuse a crew before the first build without inh
   const add=id=>tab.locator('[data-person="'+id+'"] [data-add]');
   await tab.goto(origin+directory+'?q=Blender');
   await at('compose').waitFor();
-  assert.equal(await tab.locator('[data-person]').count(),170);
+  assert.equal(await tab.locator('[data-person]').count(),studioLeadership.length+specialistTeams.reduce((n,t)=>n+1+t.specialists.length,0));
   assert.equal(await tab.locator('[data-group]').count(),13);
   assert.equal(await at('lead').locator('option').count(),17);
   assert.equal(await at('send').count(),0);

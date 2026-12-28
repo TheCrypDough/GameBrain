@@ -14,7 +14,7 @@ import {googleImageSpecialist} from '../src/google-image-runner.mjs';
 import {lookBrief,mixGrade,startingLook,techniques,worlds,readLook} from '../src/look/profiles.mjs';
 import {productions} from '../src/look/passes.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
-import {specialistTeams,specialistConsultant} from '../src/specialist-roster.mjs';
+import {findSpecialist,specialistNamed,specialistTeams,specialistConsultant} from '../src/specialist-roster.mjs';
 import {studioLead} from '../src/lead-review.mjs';
 import {reviewPart} from '../src/review-questions.mjs';
 import {colorCube,gradePixels} from '../src/look/grade.mjs';
@@ -147,6 +147,28 @@ test('every department can start a bounded, version-specific handoff without dis
   for(const team of specialistTeams)assert.ok(leads.has(team.lead.id));
 });
 
+test('the Producer keeps earlier records while coordination has its own assignments and guide',async t=>{
+  const {s,p,state}=await host(t);
+  const producer=specialistNamed('Producer'),coordinator=specialistNamed('Production Coordinator');
+  assert.equal(specialistNamed('Producer / Coordinator'),producer);
+  assert.equal(producer.id,'producer-coordinator');
+  assert.notEqual(producer,coordinator);
+  const firstLook=s.looks.save(p,first());
+  const scopeId=s.missions.saveScope(p,{workspace:state,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id]});
+  for(const phase of ['schedule','adaptation','cel','portrait','spatial','ongoing','languages']){
+    const subject='look'+phase+'.'+firstLook.active.id,draft=studioWorkReview(s,p,subject);
+    const mission=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+      roleIds:draft.crew,handoffLead:draft.lead,studioWork:subject,reviewDraft:draft,question:draft.question},()=>{});
+    const {tasks}=s.missions.details(p,mission);
+    const members=tasks.map(t=>findSpecialist(JSON.parse(t.input).specialistWork.roleId));
+    assert.deepEqual(members.map(r=>r.id),[draft.lead,...draft.crew]);
+    if(phase==='schedule'){
+      assert.equal(members[0],producer);
+      assert.equal(members.at(-1),coordinator);
+    }
+  }
+});
+
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('adjust a private frame, save, export, reopen and explicitly add the brief to artwork',{skip:!browser,timeout:35000},async t=>{
   const {s,p,cookie,origin,path}=await host(t);
@@ -230,7 +252,7 @@ test('a phone creator chooses a look crew and drafts the ordered discussion on i
   const el=k=>ui.locator('[data-'+k+']');
   await ui.goto(origin+path);
   await ui.locator('[data-pane=crew]').tap();
-  assert.equal(await el('crew-title').innerText(),productions.draw.goal);
+  assert.equal(await el('crew-title').innerText(),productions.cel.goal);
   await el('production').selectOption('creature');
   const subject='lookcreature.'+firstLook.active.id;
   const draft=studioWorkReview(s,p,subject);
