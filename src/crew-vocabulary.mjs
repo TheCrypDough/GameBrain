@@ -36,7 +36,7 @@ const aliases = {
   'voice-specialist':['voice','voices','voiceover','voice skill','eleven labs','elevenlabs'],
   'casting-director':['cast','casting'],
   'dialogue-specialist':['dialogue','dialog','dialogue writing'],
-  'editor-automation-specialist':['editor manipulation','editor automation','editor script'],
+  'editor-automation-specialist':['editor manipulation','editor automation','editor script','editor macro'],
   'gameplay-systems-engineer':['gameplay systems','gameplay programming'],
   'debugging-specialist':['debugging','debugger','reproduce a bug'],
   'test-engineer':['testing','test suite','automated tests'],

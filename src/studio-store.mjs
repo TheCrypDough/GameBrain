@@ -336,8 +336,9 @@ const briefId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const now = () => new Date().toISOString();
 
 import {lookSchema,projectLooks} from './look/store.mjs';
+import {workspaceSchema,projectWorkflows} from './workspace/store.mjs';
 
-export const studioSchemaVersion = 172;
+export const studioSchemaVersion = 173;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -554,6 +555,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
         PRAGMA user_version = 171;
       `);
       if (version <= 171) db.exec(lookSchema);
+      if (version <= 172) db.exec(workspaceSchema);
     });
   } catch (error) {
     db.close();
@@ -1382,6 +1384,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     blocks:blockStore(db,write,library),
     roomMovies,
     looks:projectLooks(db,write,project),
+    workflows:projectWorkflows(db,write,project,revision),
     coverTrials:coverTrials(db,write,artDirection),
     frameNotes:frameNotebook(db,write,library,roomMovies),
     angles:angleBook(db,write,library.places.rooms),

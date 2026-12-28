@@ -714,7 +714,7 @@ const team = picker && teamComposer(picker);
 const reviewDraft=find('[data-move-crew], [data-reference-crew]');
 if(reviewDraft){
   reviewDraft.hidden=false;
-  reviewDraft.onclick=()=>{
+  const prepare=separate=>{
     const text=compose.elements.brief;
     const {question,moveCrew,referenceCrew}=reviewDraft.dataset;
     const custom=find('[data-use-piece]')?.checked;
@@ -726,7 +726,7 @@ if(reviewDraft){
       return;
     }
     if(text.value||text.disabled||text.readOnly||draft.length>text.maxLength||compose.getAttribute('aria-busy')==='true'||
-      team&&!team.forReview((moveCrew||referenceCrew).split(','),reviewDraft.dataset.reviewLead)){
+      team&&!team.forReview((moveCrew||referenceCrew).split(','),separate?undefined:reviewDraft.dataset.reviewLead)){
       notice(result,'Finish your current draft or clear its recipients first. Nothing changed.');
       text.focus();return;
     }
@@ -736,6 +736,15 @@ if(reviewDraft){
     text.dispatchEvent(new Event('input',{bubbles:true}));
     if(!team)text.focus();
   };
+  reviewDraft.onclick=()=>prepare(false);
+  // These links prepare the same editable draft and require the same Send
+  // action as the button. No submission, even in scoped YOLO mode.
+  if(compose.elements.studioWork?.value.startsWith('workflow.')&&
+     (location.hash==='#handoff'||location.hash==='#independent')){
+    const separate=location.hash==='#independent';
+    history.replaceState(history.state,'',location.pathname+location.search+'#lc-chat');
+    prepare(separate);
+  }
 }
 const advice = find('.lc-advice');
 const review = find('[data-review-advice]');

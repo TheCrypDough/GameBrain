@@ -29,6 +29,7 @@ import { referencePage } from './references/page.mjs';
 import { shotContent } from './shot-review/page.mjs';
 import {coverFeedbackContent} from './covers/feedback-page.mjs';
 import {lookContent,artworkDirection} from './look/page.mjs';
+import {workspaceContent} from './workspace/page.mjs';
 import {coverTrialContent} from './covers/page.mjs';
 import { frameNoteContent } from './frame-notes/page.mjs';
 import { editPage } from './edits/page.mjs';
@@ -1093,7 +1094,8 @@ export function studioHome(overview, groups, missionDispatch = true, voice = fal
         <li class="project-row"><div><h3><a href="${projectPath(project.id)}${project.open_idea ? '/idea' : ''}">${project.open_idea
           ? e(project.open_idea.slice(0, 90)) + (project.open_idea.length > 90 ? '…' : '') : e(project.title)}</a></h3>
         <p class="muted">${project.open_idea ? 'Open idea' : project.has_chapters && project.media==='content' ? 'Manuscript' : e(mediaTypes[project.media])} · ${project.held ? 'Moderation hold' : project.release_id ? 'Listed' : 'Private'}</p>
-        ${project.has_chapters ? `<a href="${projectPath(project.id)}/manuscript" aria-label="Open manuscript for ${e(project.title)}">Open manuscript</a>` : ''}</div></li>`).join('')}</ul>` :
+        <a href="${projectPath(project.id)}/workspace" aria-label="Open workspace for ${e(project.title)}">Workspace</a>
+        ${project.has_chapters ? ` · <a href="${projectPath(project.id)}/manuscript" aria-label="Open manuscript for ${e(project.title)}">Open manuscript</a>` : ''}</div></li>`).join('')}</ul>` :
         `<p class="empty">${query || format || overview.page > 1 ? 'No projects on this page match the filters.' : 'Create a project to add a build, cut, or other revision.'}</p>`}
         ${studioPageNav(overview, view, projects.hasNext, 'Project')}
       </section>
@@ -1246,6 +1248,10 @@ export function sourceShotPage(view) {
 export function coverFeedbackPage(view){
   return layout('Cover feedback',coverFeedbackContent(view,e),'studio');
 }
+export function workspacePage(view){
+  return layout('Project workspace',workspaceContent(view,e),'studio');
+}
+
 export function lookPage(view){
   return layout('Look Studio',lookContent(view,e),'studio');
 }
@@ -4924,7 +4930,8 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
   return layout(project.title, `
     <div class="hero"><a class="back" href="/studio">← Studio</a>
       <h1>${e(project.title)}</h1><p>${e(mediaTypes[project.media])} · ${e(project.creator)} · <a href="/studio/floor?room=${e(project.id)}">Studio floor</a></p>
-      <div class="row"><a class="action" href="${path}/canvas">Open live Canvas</a>
+      <div class="row"><a class="action" href="${path}/workspace">Open workspace</a>
+      <a class="quiet" href="${path}/canvas">Open live Canvas</a>
       ${conversation.team ? `<a class="quiet" href="#project-team">${e(conversation.team.title)}</a>` : ''}
       ${conversation.guestReview?.link ?? ''}
       ${idea ? `<a class="quiet" href="${path}/idea">Idea and team</a>` : ''}

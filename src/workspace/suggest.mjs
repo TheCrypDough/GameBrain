@@ -1,0 +1,90 @@
+import {matchBrief,roleAliases} from '../crew-vocabulary.mjs';
+import {normalized} from '../crew-search.mjs';
+import {handoffLeads,guidedCrewLimit} from '../creative-guide.mjs';
+import {specialistTeams,studioLeadership,findSpecialist} from '../specialist-roster.mjs';
+import {specialistMessageLimit} from '../specialist-conversations.mjs';
+import {roleSkill} from '../role-skills.mjs';
+import {StudioError} from '../studio-fields.mjs';
+import {workflows} from './workflows.mjs';
+
+export const briefLimit=420;
+export const leads=new Set(handoffLeads.map(r=>r.id));
+const people=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
+const groupIds=new Set(['Engines','Platforms']);
+const common=new Set('a an and the of to from on i in for with make build create it how my our your want need help me this into at is work game games'.split(' '));
+const tokens=value=>new Set(normalized(value).trim().split(/\s+/u).filter(t=>t&&!common.has(t)));
+const intent={
+  animator:'animate',editor:'cut','art-assets-lead':'direction','test-engineer':'debug',
+  'qa-playtest-lead':'debug','blender-build-specialist':'model','vfx-artist':'cut',
+  'level-designer':'layout','map-designer':'layout','physics-engineer':'simulation',
+  'controls-designer':'input','color-gradients-specialist':'grade','styling-specialist':'grade',
+  'production-coordinator':'schedule','gameplay-designer':'design','gameplay-systems-engineer':'design',
+  'animation-layout-artist':'cel','3d-modeler':'model','gdd-specialist':'design',
+  'voice-specialist':'sound','marketing-audience-lead':'launch','creative-director':'spark'
+};
+const index=Array.from(workflows.values(),w=>{
+  const ids=[w.lead,...w.jobs.map(([id])=>id)];
+  return {w,ids,terms:tokens(w.title+' '+w.terms)};
+});
+
+export function roster(){
+  return people.map(({id,name,team})=>{
+    const {title,purpose,check}=roleSkill(id);
+    return {id,name,team,aliases:roleAliases(findSpecialist(id)),lead:leads.has(id),title,purpose,check};
+  });
+}
+
+function score(entry,input,requested,split,media){
+  const {w,terms,ids}=entry;
+  const target=groupIds.has(w.group);
+  const product=target&&requested.includes(w.key);
+  // Avoid dozens of identical engine matches for "test" or "editor".
+  if(target&&!product&&!(w.key==='linux-release-specialist'&&input.has('omarchy')))return 0;
+  const hits=requested.filter(id=>ids.includes(id));
+  let value=hits.length*10+Number(product)*4;
+  if(requested.length===1&&intent[requested[0]]===w.key)value+=4;
+  if(w.key==='board'&&(input.has('film')||input.has('movie')))value+=2;
+  for(const t of terms)if(input.has(t))value+=2;
+  if(split&&['narrative','adaptation','play'].includes(w.key))value+=7;
+  if(!value)return 0;
+  if(w.group===(media==='game'?'Play':media==='film'?'Film':'Release'))value+=0.25;
+  return value;
+}
+
+// Show a local suggestion before asking anyone. A supplied workflow keeps
+// its published order. Matched names can be added or removed in the editor.
+export function suggest(value,media,key){
+  if(typeof value!=='string'||value.length>briefLimit)throw new StudioError('Keep the request to 420 characters.');
+  if(key!==null&&!workflows.has(key))throw new StudioError('Choose a production workflow.');
+  const text=value.trim();
+  const {matches,namedLeads,omitted,reviews,split}=matchBrief(text);
+  const requested=[...namedLeads,...matches];
+  const input=tokens(text);
+  const ranked=index.map(row=>({key:row.w.key,points:score(row,input,requested,split,media)}))
+    .filter(x=>x.points>0).sort((a,b)=>b.points-a.points);
+  const primary=key??ranked[0]?.key??'spark';
+  const source=workflows.get(primary);
+  const available=id=>!omitted.includes(id);
+  const lead=(!key&&namedLeads[0])||[source.lead,...leads].find(available);
+  if(!lead)throw new StudioError('Allow at least one lead for a handoff.');
+  const planned=new Map(source.jobs);
+  const jobs=new Map();
+  function assign(id){
+    if(id===lead||jobs.has(id)||!available(id)||jobs.size===guidedCrewLimit)return;
+    jobs.set(id,planned.get(id)??roleSkill(id).purpose);
+  }
+  // Preserve the original sequence whenever it covers what was asked for.
+  if(!key)requested.forEach(assign);
+  for(const [id] of source.jobs)assign(id);
+  const order=[...jobs].sort(([a],[b])=>
+    (planned.has(a)?source.jobs.findIndex(j=>j[0]===a):99)-(planned.has(b)?source.jobs.findIndex(j=>j[0]===b):99));
+  const alternatives=[...new Set([...ranked.map(x=>x.key),'spark','board','design','launch'])].filter(k=>k!==primary).slice(0,3);
+  return {key:primary,lead,jobs:order,requested,omitted,reviews,alternatives,
+    fallback:!key&&!ranked.length,tool:source.tool};
+}
+
+export function workflowCatalog(){
+  return {people:roster(),limit:guidedCrewLimit,characters:specialistMessageLimit,briefLimit,
+    workflows:index.map(({w,ids})=>({key:w.key,title:w.title,group:w.group,goal:w.goal,
+      terms:w.terms,test:w.test,roles:ids.map(id=>findSpecialist(id).name)}))};
+}

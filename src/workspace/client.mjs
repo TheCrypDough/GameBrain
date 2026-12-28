@@ -1,0 +1,312 @@
+const root=document.querySelector('[data-workspace]');
+const $=(label,parent=root)=>parent.querySelector('[data-ws-'+label+']');
+const base=root.dataset.workspace;
+const path=base+'/workspace';
+const text=(node,value)=>{node.textContent=value;return node;};
+function element(tag,value,cls){
+  const node=document.createElement(tag);
+  if(cls)node.className=cls;
+  if(value!==undefined)text(node,value);
+  return node;
+}
+function button(name,callback){
+  const b=element('button',name);
+  b.type='button';
+  b.addEventListener('click',callback);
+  return b;
+}
+function link(name,path){
+  const anchor=element('a',name);
+  anchor.href=path;
+  return anchor;
+}
+const issue=(field,error)=>text(field,error?.message||'Try again after reconnecting to Studio.');
+async function request(url,data){
+  const response=await fetch(url,{headers:{accept:'application/json'},...(data&&{
+    method:'POST',body:new URLSearchParams({data:JSON.stringify(data)})})});
+  if(!response.headers.get('content-type')?.includes('application/json')){
+    throw new Error('Reopen Studio to check your sign-in. Keep this tab to preserve your edits.');
+  }
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.error||'Review the selected fields.');
+  return result;
+}
+
+function record(form){
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const fields=new FormData(form),action=$('decide');
+    action.disabled=true;
+    try{
+      await request(location.pathname+'/decide',{base:form.dataset.wsDecision||null,state:fields.get('state'),
+        result:fields.get('result'),revisionId:fields.get('revisionId')||null});
+      location.hash='creator-decision';
+      location.reload();
+    }catch(error){
+      issue(form.querySelector('[role=alert]'),error);
+      action.disabled=false;
+    }
+  });
+}
+const clean=value=>value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const filter=value=>{
+  const terms=clean(value).split(' ').filter(Boolean);
+  return haystack=>terms.every(term=>haystack.includes(term));
+};
+
+function toolSearch(input){
+  const groups=[...root.querySelectorAll('.ws-folds details')].map(group=>({
+    group,links:[...group.querySelectorAll('a')].map(a=>[a,clean(a.textContent+' '+a.dataset.wsTerms+' '+group.firstElementChild.textContent)])
+  }));
+  input.oninput=()=>{
+    const test=filter(input.value);
+    let total=0;
+    for(const {group,links} of groups){
+      const active=links.filter(([a,terms])=>!(a.hidden=!test(terms))).length;
+      total+=active;
+      group.open=active>0&&Boolean(input.value);
+      group.hidden=!active;
+      text(group.querySelector('span'),active);
+    }
+    text($('tool-count'),input.value?total?total+' matching tools':'No matching tools. Try a shorter term.':'');
+  };
+}
+
+async function compose(){
+  const status=$('status'),field=root.querySelector('#ws-intent'),browse=root.querySelectorAll('[data-ws-browse]');
+  let catalog;
+  try{catalog=await request(path+'/catalog');}
+  catch(error){issue(status,error);return;}
+  const {limit,characters,people,workflows}=catalog;
+  const person=new Map(people.map(r=>[r.id,r]));
+  const inventory=new Map(workflows.map(w=>[w.key,w]));
+  const picker=$('dialog'),group=$('group'),query=$('filter'),matches=$('match');
+  const editor=$('editor'),plan=$('plan'),lead=$('lead'),list=$('jobs'),add=$('add');
+  const choices=document.createElement('select');
+  const areas=new Map();
+  const option=r=>new Option(r.name,r.id);
+  const pool=people.filter(r=>!r.lead).concat(people.filter(r=>r.lead));
+  for(const r of pool){
+    if(r.lead)lead.add(option(r));
+    const channel=r.lead?'Leads':r.team;
+    if(!areas.has(channel)){
+      const group=document.createElement('optgroup');
+      group.label=channel;
+      choices.append(group);
+      areas.set(channel,group);
+    }
+    areas.get(channel).append(option(r));
+  }
+  const parent=$('parent')?.dataset.wsParent??null;
+  // Keep edited lineups local to this tab. Refinding a crew for the same
+  // brief, even after exploring another workflow, must not erase them.
+  const drafts=new Map();
+  const draftId=key=>JSON.stringify([key,field.value.trim()]);
+  let current=null,serial=0,dirty=false;
+  window.addEventListener('beforeunload',event=>{
+    if(dirty){event.preventDefault();event.returnValue=true;}
+  });
+  const labels=workflows.map(w=>[w,clean([w.title,w.terms,...w.roles].join(' '))]);
+  for(const name of [...new Set(workflows.map(w=>w.group))].sort())group.add(new Option(name,name));
+  function show(){
+    const test=filter(query.value);
+    const results=labels.filter(([w,terms])=>(!group.value||w.group===group.value)&&test(terms));
+    matches.replaceChildren(...results.map(([w])=>{
+      const b=button('',()=>{picker.close();void choose(w.key);});
+      b.dataset.wsPick=w.key;
+      b.append(element('span',w.group),element('strong',w.title),element('small',w.goal));
+      return b;
+    }));
+    matches.scrollTop=0;
+    text($('results'),results.length?results.length+' of '+labels.length+' workflows':'No workflow found. Try a shorter phrase or look in Team.');
+    $('council').hidden=!!query.value&&!test('council of judges improvement council revision review');
+  }
+  query.oninput=show;
+  group.onchange=show;
+  query.onkeydown=event=>{
+    if(event.isComposing)return;
+    if(event.key==='Escape'){event.preventDefault();picker.close();return;}
+    if(event.key==='Enter')matches.querySelector('button')?.click();
+    if(event.key==='ArrowDown'){event.preventDefault();matches.querySelector('button')?.focus();}
+  };
+  $('close').onclick=()=>picker.close();
+  function open(){
+    show();picker.showModal();query.focus();query.select();
+  }
+  for(const b of browse)b.onclick=open;
+  for(const b of root.querySelectorAll('[data-ws-key]'))b.onclick=()=>void choose(b.dataset.wsKey);
+
+  function values(){
+    return {key:current.key,lead:lead.value,brief:field.value.trim(),goal:$('goal').value.trim(),test:$('test').value.trim(),
+      jobs:[...list.children].map(row=>[row.querySelector('select').value,row.querySelector('textarea').value.trim()])};
+  }
+  function message(p){
+    return [p.brief,p.goal,p.test,...p.jobs.map(([id,ask])=>person.get(id).name+' · '+ask)].filter(Boolean).join('\n');
+  }
+  function refresh(){
+    if(!current)return;
+    const data=values();
+    const ids=[data.lead,...data.jobs.map(([id])=>id)];
+    const queue=current.requested.filter(id=>!ids.includes(id));
+    const preview=message(data);
+    const count=data.jobs.length;
+    add.disabled=count>=limit;
+    $('lead-link').href=base+'/team/'+lead.value;
+    text($('count'),count+' of '+limit+' contributors');
+    text($('question'),preview);
+    text($('length'),preview.length+' / '+characters+' characters');
+    text($('queue'),queue.length?'Not on this step · '+queue.map(id=>person.get(id).name).join(', '):'');
+    const problem=count<2?'Add a second person to make a handoff.':new Set(ids).size!==ids.length?
+      'Each person can take one seat. Change the repeated name.':
+      preview.length>characters?'Shorten the message by '+(preview.length-characters)+' characters.':'';
+    $('save').disabled=!!problem;
+    text($('failure'),problem);
+    for(const [i,row] of [...list.children].entries()){
+      const role=person.get(data.jobs[i][0]);
+      text($('counter',row),String(i+1).padStart(2,'0'));
+      $('up',row).disabled=i===0;
+      $('down',row).disabled=i===count-1;
+      $('member',row).setAttribute('aria-label','Contributor '+(i+1));
+      $('ask',row).setAttribute('aria-label','Assignment for '+role.name);
+      for(const [action,label] of [['up','Move up'],['down','Move down'],['remove','Remove']]){
+        $(action,row).setAttribute('aria-label',label+' '+role.name);
+      }
+    }
+    return !problem;
+  }
+  function changed(){dirty=true;refresh();}
+  field.oninput=changed;
+  plan.oninput=changed;
+  lead.onchange=changed;
+
+  function assignment(id,ask){
+    const row=element('li');
+    const counter=element('span','','ws-counter');
+    counter.dataset.wsCounter='';
+    const body=element('div');
+    const member=choices.cloneNode(true);
+    member.dataset.wsMember='';
+    member.value=id;
+    const work=element('textarea');
+    work.dir='auto';work.required=true;work.maxLength=240;work.rows=2;
+    work.dataset.wsAsk='';work.value=ask;
+    const note=element('details'),hint=element('summary');
+    const craft=element('p'),profile=link('Meet this specialist ↗',base+'/team/'+id);
+    profile.target='_blank';profile.rel='noopener';
+    note.append(hint,craft,profile);
+    const revise=()=>{
+      const role=person.get(member.value);
+      text(hint,role.title);
+      text(craft,role.check);
+      profile.href=base+'/team/'+role.id;
+    };
+    const use=button('Use role brief',()=>{work.value=person.get(member.value).purpose;changed();work.focus();});
+    use.title='Replace the assignment with this person’s usual brief';
+    note.append(use);
+    member.onchange=()=>{revise();changed();};
+    revise();
+    const move=(action,name,fn)=>{
+      const control=button(name,()=>{fn();changed();member.focus();});
+      control.setAttribute('data-ws-'+action,'');return control;
+    };
+    const up=move('up','↑',()=>list.insertBefore(row,row.previousElementSibling));
+    const down=move('down','↓',()=>list.insertBefore(row.nextElementSibling,row));
+    const remove=button('Remove',()=>{
+      const next=row.nextElementSibling||row.previousElementSibling;
+      row.remove();changed();
+      if(next)$('member',next).focus();else add.focus();
+    });
+    remove.dataset.wsRemove='';
+    const bar=element('div',undefined,'ws-tools');
+    bar.append(note,up,down,remove);
+    body.append(member,work,bar);
+    row.append(counter,body);
+    list.append(row);
+    return member;
+  }
+  add.onclick=()=>{
+    const used=new Set([lead.value,...values().jobs.map(([id])=>id)]);
+    const id=[...current.requested,...pool.map(r=>r.id)].find(id=>!used.has(id)&&!current.omitted.includes(id));
+    if(!id||list.children.length>=limit)return;
+    const select=assignment(id,person.get(id).purpose);
+    changed();select.focus();
+  };
+
+  function display(choice,data,focus){
+    current={...choice,cacheKey:draftId(choice.key)};
+    const source=inventory.get(choice.key);
+    const names=ids=>ids.map(id=>person.get(id).name).join(', ');
+    text($('label'),source.group+' · Local suggestion');
+    text($('title'),source.title);
+    text($('why'),[choice.fallback?'Start with two possible directions.':'',
+      choice.requested.length?'Recognized in your request · '+names(choice.requested)+'.':'',
+      choice.omitted.length?'Left out · '+names(choice.omitted)+'.':'',
+      'Change any person or task. Switching people keeps the assignment.'].filter(Boolean).join(' '));
+    $('alert').replaceChildren();
+    if(choice.reviews.length){
+      const review=$('council').firstElementChild.cloneNode(true);
+      $('alert').append(review);
+    }
+    lead.value=data.lead;
+    $('goal').value=data.goal;
+    $('test').value=data.test;
+    list.replaceChildren();
+    for(const [id,ask] of data.jobs)assignment(id,ask);
+    $('other').replaceChildren(element('h3','Other workflows'),...choice.alternatives.map(key=>
+      button(inventory.get(key).title,()=>void choose(key))));
+    root.classList.add('ws-composing');
+    editor.hidden=false;
+    refresh();
+    if(focus){
+      $('title').focus({preventScroll:true});
+      editor.scrollIntoView({block:'start'});
+    }
+  }
+  async function choose(key,copy,focus=true){
+    const n=++serial;
+    const brief=field.value;
+    text(status,'Matching your request to the local roster…');
+    try{
+      const choice=await request(path+'/suggest',{key,brief});
+      if(n!==serial)return;
+      if(brief!==field.value){
+        text(status,'Your request changed. Choose Find my crew again.');
+        return;
+      }
+      if(current)drafts.set(current.cacheKey,values());
+      const source=inventory.get(choice.key);
+      const reuse=drafts.get(draftId(choice.key));
+      const data=copy??reuse??{...source,...choice};
+      display(choice,data,focus);
+      text(status,copy?'Editing a private copy. The original workflow stays unchanged.':
+        reuse?'Restored your edits for this workflow.':'Check the proposed assignments. Nothing has been sent.');
+    }catch(error){if(n===serial)issue(status,error);}
+  }
+  $('request').onsubmit=event=>{event.preventDefault();void choose(null);};
+  plan.onsubmit=async event=>{
+    event.preventDefault();
+    if(!refresh())return;
+    const data={parent,request:root.dataset.wsId,plan:values()};
+    const controls=[...root.querySelectorAll('button,textarea,select')].filter(item=>!item.disabled);
+    for(const el of controls)el.disabled=true;
+    text($('save'),'Saving…');
+    try{
+      const result=await request(path+'/save',data);
+      dirty=false;
+      location.assign(path+'/'+result.id);
+    }catch(error){
+      for(const el of controls)el.disabled=false;
+      text($('save'),'Save workflow');
+      issue($('failure'),error);
+    }
+  };
+  if(root.dataset.wsCopy){
+    const copy=JSON.parse(root.dataset.wsCopy);
+    await choose(copy.key,copy,false);
+  }else if(location.hash==='#next')open();
+  else if(root.dataset.wsJob)await choose(root.dataset.wsJob,undefined,false);
+}
+
+if($('decision'))record($('decision'));
+if($('tools'))toolSearch($('tools'));
+if($('request'))void compose();

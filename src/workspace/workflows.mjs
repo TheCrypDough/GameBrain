@@ -1,0 +1,454 @@
+import {productions} from '../look/passes.mjs';
+import {engineReference,findSpecialist,specialistTeams} from '../specialist-roster.mjs';
+
+// Jobs are deliberately short. Together they must fit one inspectable Canvas
+// message. Every handoff has a receiver and a way to challenge the result.
+export const workflows=new Map();
+function add(key,group,tool,terms,{title,lead,goal,test,jobs}){
+  if(workflows.has(key))throw new Error('Duplicate workflow '+key);
+  workflows.set(key,{key,group,tool,terms,title,lead,goal,test,jobs});
+}
+
+function job(key,group,tool,terms,title,lead,goal,test,jobs){
+  add(key,group,tool,terms,{title,lead,goal,test,jobs});
+}
+
+job('spark','Start','story-lab/moment','idea brainstorm inspiration dreamer beginner start concept direction',
+  'Explore an idea','main-studio-agent',
+  'Find two directions for the idea and a small first experiment that can distinguish them.',
+  'Can the creator choose by watching or trying something, even without final art?',
+  [
+    ['dreamer','Pitch two different audience experiences in one sentence each.'],
+    ['inspiration-researcher','Choose a principle to study for each. Separate known sources from research leads.'],
+    ['creative-director','Name the promise of each choice and a detail that would make it unmistakable.'],
+    ['producer-coordinator','Compare the effort and dependencies of the two smallest trials.'],
+    ['project-lead','Offer the next decision, a concrete first task and the reason to try it.']
+  ]);
+
+job('design','Start','game-design','gdd bmad game design document core loop gameplay rules game mechanic mechanics prototype',
+  'Write the first game design document','game-systems-lead',
+  'Make the core loop concrete enough to play on paper.',
+  'Trace an attempt, a failure, a retry and a change in strategy without adding a rule.',
+  [
+    ['gameplay-designer','Give the player an objective, an action and visible feedback.'],
+    ['mechanics-designer','Specify the rules, starting values and one edge case.'],
+    ['controls-designer','Map the action to an input and specify how to undo or retry.'],
+    ['gdd-specialist','Write a mini GDD with assumptions, open decisions and an acceptance check.'],
+    ['playability-specialist','Play through the written rules and report the first ambiguous move.']
+  ]);
+
+job('fiction','Write','manuscript','novel writing prose author narrator book chapter character development arc',
+  'Develop a chapter','narrative-worlds-lead',
+  'Make a character want something specific and leave the scene changed.',
+  'Read only the first and last paragraphs. Is the change earned and within the viewpoint?',
+  [
+    ['character-development-specialist','Give the character a contradiction, an immediate want and a cost.'],
+    ['storyline-specialist','Offer two turns that expose the contradiction. Mark each as a proposal.'],
+    ['prose-writer','Try the opening, turning point and closing image from one point of view.'],
+    ['narrative-continuity-specialist','List new facts for the author to decide, separate from approved facts.']
+  ]);
+
+job('lore','Write','bible','worldbuilding lore history story bible cultures world rules factions society',
+  'Build the rules of a world','narrative-worlds-lead',
+  'Connect a physical constraint to a custom, a conflict and a choice.',
+  'Test the rule on a stranger and a resident. Flag contradictions before adding lore.',
+  [
+    ['worldbuilding-specialist','Offer one rule, two customs that follow and someone who benefits.'],
+    ['game-writer','Reveal the rule through something the player does or discovers.'],
+    ['immersiveness-specialist','Convey the custom in a repeated behavior, object or sound.'],
+    ['narrative-continuity-specialist','Track what each character can know. Separate proposals from decisions.']
+  ]);
+
+job('quest','Play','story-lab','role playing roleplaying rpg quest mission npc branching choices companions party',
+  'Write a branching RPG quest','narrative-worlds-lead',
+  'Connect a character’s demand to a decision with a delayed cost.',
+  'Try refusal, early completion and a return visit. Check the reward and the next line.',
+  [
+    ['rpg-specialist','Give two builds different routes to the same objective.'],
+    ['quest-writer','Sketch the offer, requirements, refusal, completion and a way back.'],
+    ['npc-writer','Write one line before the decision and a different line for each outcome.'],
+    ['narrative-systems-designer','Record the state that survives re-entry and prevents a second reward.'],
+    ['progression-designer','Check each route against the next objective and its requirements.']
+  ]);
+
+job('characters','Cast','characters','npc npcs live ai character dialogue conversation behavior behaviour memory companion',
+  'Give an NPC a voice and memory','narrative-worlds-lead',
+  'Create a character who can react to the player and stay inside the rules of the world.',
+  'Ask for a secret, interrupt an answer, then reconnect offline. Inspect which facts survive.',
+  [
+    ['npc-writer','Define what the character wants, knows, conceals and cannot know.'],
+    ['dialogue-specialist','Write a greeting, a refusal and a changed response after a promise.'],
+    ['npc-behavior-engineer','Map goals and observations to behavior states and interrupt rules.'],
+    ['live-ai-character-engineer','Define allowed memories, a deterministic fallback and a private-data boundary.'],
+    ['test-engineer','Challenge the boundary and compare the offline and live outcomes.']
+  ]);
+
+job('systems','Play','game-design','crafting gathering recipes loot crafting progression resources crafting economy inventory',
+  'Balance crafting and progression','game-systems-lead',
+  'Make the next upgrade a choice while preserving a path out of a bad purchase.',
+  'Spend every resource the wrong way. Verify recovery and check for infinite resale.',
+  [
+    ['crafting-designer','List ingredients, recipe yields and an alternative use for a scarce input.'],
+    ['game-economy-designer','Trace costs and income for three turns, including sale of leftovers.'],
+    ['progression-designer','Compare time to unlock on a direct route and one with a detour.'],
+    ['gameplay-systems-engineer','Specify atomic inventory changes and the result of a duplicate input.']
+  ]);
+
+job('combat','Play','game-design','monsters enemies enemy attacks weaponry weapons action combat melee boss encounter',
+  'Design a readable combat encounter','game-systems-lead',
+  'Stage a fictional encounter that teaches its counterplay before it demands mastery.',
+  'Play through one warning, dodge, hit and recovery. Can a newcomer explain the loss?',
+  [
+    ['monsters-and-enemies-designer','Define a creature’s silhouette, motive and warning behavior.'],
+    ['fictional-attacks-and-weaponry-designer','Write fictional move data for wind-up, active and recovery frames.'],
+    ['action-combat-designer','Give the player a counter window and a fair cost for missing it.'],
+    ['animator','Block readable poses for warning, contact and recovery.'],
+    ['encounter-designer','Stage a safe introduction and a later variation. Keep the exit visible.']
+  ]);
+
+job('shooter','Play','game-design','fps first person shooter shooting aim camera recoil crosshair controller',
+  'Tune first-person aiming and movement','game-systems-lead',
+  'Connect player input to aim, movement and readable game feedback.',
+  'Repeat a moving-target drill with pointer and stick, with camera shake disabled.',
+  [
+    ['first-person-shooter-specialist','Specify movement speed, field of view and target travel for a practice room.'],
+    ['controls-designer','Compare turn curves and propose an adjustable sensitivity range.'],
+    ['fictional-attacks-and-weaponry-designer','Define the fictional tool’s recharge and feedback states.'],
+    ['menu-and-hud-specialist','Distinguish ready, hit and empty states without relying on color.'],
+    ['accessibility-specialist','Provide an equivalent low-motion and remappable control option.']
+  ]);
+
+job('life','Play','game-design','3d sims life simulation life sim relationships schedule household daily routines social needs',
+  'Simulate everyday lives','game-systems-lead',
+  'Let a relationship and a daily need compete for the same hour.',
+  'Advance time through a missed meeting, save and reload. Check both people’s schedules.',
+  [
+    ['3d-life-simulation-specialist','Propose two routines, their shared space and one conflicting need.'],
+    ['npc-behavior-engineer','Resolve a blocked route and a missed reservation without freezing either actor.'],
+    ['character-development-specialist','Give each person a distinct reaction to the same setback.'],
+    ['database-engineer','List the clock, relationship and occupancy data to persist together.']
+  ]);
+
+job('scroll','Play','game-design','platformer sidescroller side scrolling side scroller jumps 2d platform game',
+  'Build a side-scrolling level','game-systems-lead',
+  'Teach a movement rule with a safe landing before testing it under pressure.',
+  'Try the shortest and longest jumps, miss a moving platform and resume from a checkpoint.',
+  [
+    ['sidescroller-specialist','Define the jump arc, early release and camera lead at running speed.'],
+    ['physics-engineer','Map the arc to collision bounds and a stable simulation step.'],
+    ['level-designer','Draw three gaps using those bounds, with a safe retry near the third.'],
+    ['controls-designer','Set a forgiving input buffer and a way to measure late presses.']
+  ]);
+
+job('stealth','Play','game-design','stealth action infiltration sneak patrol detection alert cover line of sight',
+  'Plan a stealth infiltration','game-systems-lead',
+  'Make a patrol route that supports a quiet crossing and a recoverable mistake.',
+  'Cross unseen, trigger suspicion, break sight and repeat. Check that every change has a cue.',
+  [
+    ['stealth-action-specialist','Define hidden, suspicious, alert and searching states with transition cues.'],
+    ['map-designer','Mark two paths, their sight lines, hiding places and a shared exit.'],
+    ['npc-behavior-engineer','Walk the patrol through a missed sighting and a false alarm.'],
+    ['sound-effects-designer','Signal rising suspicion and the return to safety. Provide a visual equivalent.']
+  ]);
+
+job('online','Play','workbench','mmorpg multiplayer online co op coop multiplayer servers network database persistent world party',
+  'Keep a shared world consistent','engineering-lead',
+  'Follow a party through a shared event and a disconnect without losing or duplicating progress.',
+  'Replay the last action after reconnect. Compare both clients, the server and the stored reward.',
+  [
+    ['mmorpg-specialist','Describe a shared event and what late arrivals should see.'],
+    ['multiplayer-engineer','Map authority, prediction and correction for the final interaction.'],
+    ['online-services-engineer','Handle joining, disconnecting and restoring a session.'],
+    ['database-engineer','Define a durable event identity, commit boundary and safe retry.'],
+    ['test-engineer','Specify an observable check for duplicates and divergent state.']
+  ]);
+
+job('voxel','Worlds','content/terrain','voxel blocks procedural terrain destructible chunks meshing',
+  'Make an editable voxel world','environment-simulation-lead',
+  'Change a block on a boundary and preserve the edit across travel and reload.',
+  'Edit the corner of four chunks, leave, then return. Check seams, collision and persistence.',
+  [
+    ['voxel-specialist','Choose cell dimensions, chunk boundaries and the neighboring cells to refresh.'],
+    ['terrain-generation-specialist','Separate seeded generation from persistent edits.'],
+    ['world-streaming-engineer','Order mesh replacement and unloading while the player moves.'],
+    ['physics-engineer','Keep collision synchronized with the visible surface.']
+  ]);
+
+job('sourcing','Visuals','content/materials','assets free assets poly haven textures materials licensing stock rights library',
+  'Source reusable assets','art-assets-lead',
+  'Find a usable asset and keep a record of where it came from and what it permits.',
+  'Open the source, verify the exact license and import a copy. Hold anything uncertain.',
+  [
+    ['concept-artist','State the silhouette, dimensions and surface cues that matter.'],
+    ['free-asset-scout','Offer search terms and candidate sources. Identify anything still unverified.'],
+    ['asset-rights-specialist','List required license evidence, attribution and restrictions for this use.'],
+    ['asset-librarian','Specify a source record, version and a link to the working copy.'],
+    ['asset-import-and-performance-specialist','Check scale, orientation, texture sizes and runtime cost on import.']
+  ]);
+
+job('board','Film','content/storyboards','movie short film storyboard storyboarding animatic video cutaways editing directing shot list film director',
+  'Storyboard a short film','cinematics-editorial-lead',
+  'Turn a dramatic change into a shootable sequence with an edit that works in silence.',
+  'Read the frames without the script. Can the viewer tell what changed and where to look?',
+  [
+    ['screenwriter','Distill the action to a setup, a turn and a consequence.'],
+    ['film-director','Choose whose experience governs the sequence and the moment to reveal new information.'],
+    ['storyboard-artist','Describe opening and closing frames, action and duration for each shot.'],
+    ['cutaway-and-sequence-planner','Provide one insert that can bridge a change in timing.'],
+    ['editor','Give a cut order and total frame count. Check the eyelines across the insert.']
+  ]);
+
+job('take','Film','content/higgsfield','video prompt ai video higgsfield google flow take continuity camera prompts clip',
+  'Direct a generated video take','cinematics-editorial-lead',
+  'Write a controllable take with a clean entrance and exit for the editor.',
+  'Compare first and last frames to adjacent shots. Flag missing rights or changed identity.',
+  [
+    ['film-director','Name the subject’s action and the one beat that cannot change.'],
+    ['cinematographer','Define viewpoint, light and one motivated camera move.'],
+    ['video-prompt-specialist','Write the take with explicit start, motion, duration and stop conditions.'],
+    ['continuity-editor','List the details to compare across takes and an edit if one drifts.']
+  ]);
+
+job('sync','Sound','content/voice','lip sync lipsync voice narration narrator monologue facial animation dubbing phonemes',
+  'Sync narration and facial animation','audio-performance-lead',
+  'Place the voice, breath and mouth shapes against one locked action.',
+  'Scrub the close, release and rest positions. Check an alternate take without moving the cut.',
+  [
+    ['narrator','Mark emphasis, pace and a breath for a short original line.'],
+    ['voice-specialist','Give a take direction and a permission check for any selected voice.'],
+    ['lip-sync-timing-specialist','Mark audible closures and stressed vowels in frames at the chosen rate.'],
+    ['lip-sync-implementation-specialist','Translate marks into jaw and mouth curves with a return to rest.'],
+    ['animator','Check that the eyes and head support the phrase without distracting from the mouth.']
+  ]);
+
+job('score','Sound','content/score','music score soundtrack composer sfx sound effects ambience foley mix',
+  'Spot a score and sound effects','audio-performance-lead',
+  'Decide where sound carries the action and where silence is stronger.',
+  'Compare the moment with the score muted and on a small speaker. Preserve the crucial cue.',
+  [
+    ['music-specialist','Map the emotional turns and choose where music enters and leaves.'],
+    ['score-composer','Propose original instrumentation, texture and changes at those turns.'],
+    ['sound-effects-designer','Mark action sounds, ambient perspective and one intentional gap.'],
+    ['audio-mixer','Prioritize dialogue and action cues where layers compete. Plan a mono check.']
+  ]);
+
+job('teach','Play','workbench/browser-qa','onboarding tutorial player research playtest testing qa playability accessibility usability',
+  'Teach the first minute of play','qa-playtest-lead',
+  'Observe a newcomer learning the first action, making a mistake and trying again.',
+  'Compare an unaided first attempt with a second attempt. Record behavior separately from guesses.',
+  [
+    ['onboarding-designer','Reveal the next action through a cue that can be dismissed or replayed.'],
+    ['playability-specialist','Define the first sign of understanding and one recoverable mistake.'],
+    ['player-researcher','Write a neutral observation prompt and a follow-up that avoids suggesting the answer.'],
+    ['accessibility-qa-specialist','Repeat without sound or precise pointer motion. Specify a comparable success check.']
+  ]);
+
+job('research','Build','tools','docs documentation reddit forums cheats fixes tools research open source opensource plugins workarounds',
+  'Research a tool or a fix','engineering-lead',
+  'Separate documented behavior, community reports and reproducible evidence for one exact setup.',
+  'Check versions and permissions, then test on a copy. Keep unverified links and claims marked.',
+  [
+    ['tool-research-specialist','Define the missing capability, target platform and a way to compare options.'],
+    ['documentation-researcher','Identify the authoritative manual and version. Flag claims without a source.'],
+    ['reddit-researcher','Look for public user reports with the same symptoms and version. Mark anecdotes.'],
+    ['forum-researcher','Distinguish maintainer replies from guesses and note any later correction.'],
+    ['open-source-scout','Compare a candidate project’s license, dependencies, activity and removal path.'],
+    ['workarounds-and-fixes-specialist','Turn the strongest lead into a reversible trial with a stop condition.']
+  ]);
+
+job('debug','Build','workbench/source-review','debugging bug crash regression failing broken qa fix tests debugging performance profiling',
+  'Isolate a bug and prove the fix','qa-playtest-lead',
+  'Reduce the failure to the smallest repeatable case and protect the neighboring behavior.',
+  'Record a failing run, the same run after the change and a clean run of an adjacent case.',
+  [
+    ['debugging-specialist','Distinguish the symptom from the likely cause and offer a discriminating test.'],
+    ['workarounds-and-fixes-specialist','Suggest the smallest reversible change and specify when to undo it.'],
+    ['test-engineer','Turn the reproduction into a regression test with a clear failure signal.'],
+    ['independent-evidence-reviewer','Challenge the comparison for changed inputs, versions or missing evidence.']
+  ]);
+
+job('automate','Build','workbench/editor-checks','editor manipulation automation macro batch import rename scene hierarchy prefab',
+  'Automate an editor task','engineering-lead',
+  'Repeat a routine change on a disposable copy while preserving unrelated work.',
+  'Compare before and after, run twice, then undo. Verify that untouched objects stayed untouched.',
+  [
+    ['documentation-researcher','Check the supported editor API for the requested version and identify limits.'],
+    ['editor-automation-specialist','Define an exact selection, a dry run, an undo group and a cancellation point.'],
+    ['asset-librarian','Identify dependent files and references that must remain stable.'],
+    ['test-engineer','List fixtures for an empty selection, mixed selection and interrupted change.']
+  ]);
+
+job('launch','Release','marketing/launch','marketing campaign social media launch creators community audience growth sales sharing promotion',
+  'Plan a launch and learn from it','marketing-audience-lead',
+  'Show what the audience can do or feel, then learn which invitation works.',
+  'Follow one invitation to its destination. Verify the promise, permissions and success measure.',
+  [
+    ['growth-strategist','Select a reachable audience, one hypothesis and an outcome that matters.'],
+    ['launch-producer','Sequence the reveal, preview, release and a fallback if a build slips.'],
+    ['social-media-specialist','Draft two channel-specific openings with one honest invitation.'],
+    ['creator-relations-specialist','Prepare an outreach brief with disclosure and reuse limits. Leave it unsent.'],
+    ['community-lead','Prepare a welcome, a feedback question and a path to report a problem.'],
+    ['campaign-analyst','Describe how to compare results against a baseline before expanding the launch.']
+  ]);
+
+job('input','Play','workbench/browser-qa','controls input remap mapping keyboard gamepad mouse touch controller rebinding',
+  'Map one action across devices','game-systems-lead',
+  'Make an action feel predictable on a phone, keyboard and controller.',
+  'Start on one device, switch during a hold, cancel and resume. Check for a stuck action.',
+  [
+    ['gameplay-designer','Describe the player’s intention and the start, hold and cancel states.'],
+    ['controls-designer','Map the action, sensitivity and dead zones. Allow a one-handed alternative.'],
+    ['input-and-readability-specialist','Show the right prompt when the active device changes.'],
+    ['accessibility-qa-specialist','Repeat with remapped input and a toggle instead of a hold.']
+  ]);
+
+job('layout','Play','game-design','levels maps map level layout navigation blockout dungeon route geometry',
+  'Block out a playable level','game-systems-lead',
+  'Make a route that teaches its own geography and rewards a second visit.',
+  'Enter from both ends. Find the destination without a marker and spot the optional detour.',
+  [
+    ['map-designer','Sketch entrances, landmarks, sight lines, scale and travel times.'],
+    ['level-designer','Lay out thresholds, safe areas and a return path using those measurements.'],
+    ['encounter-designer','Place pressure and relief along the route. Preserve a retreat.'],
+    ['lighting-artist','Lead the eye between landmarks at walking speed.'],
+    ['playability-specialist','Identify the first potential wrong turn and a useful recovery cue.']
+  ]);
+
+job('simulation','Worlds','content/environment','physics forces movement collision cloth simulation dynamics performance frame rate',
+  'Tune a physical interaction','engineering-lead',
+  'Make movement predictable at different frame rates and preserve the feel of contact.',
+  'Measure the same interaction at two frame rates. Check rest, impact and recovery.',
+  [
+    ['physics-engineer','State units, collision shapes, forces, timing and a measurable expected result.'],
+    ['gameplay-systems-engineer','Separate simulation events from rendering and define the reset behavior.'],
+    ['animator','Mark contact poses and specify where animation gives way to physics.'],
+    ['performance-qa-specialist','Compare timing and drift under load against a baseline.']
+  ]);
+
+job('model','Visuals','content/models','blender builds 3d model mesh sculpt uv texture prop object topology materials shading',
+  'Build a model in Blender','art-assets-lead',
+  'Make a production asset that keeps its silhouette, scale and material response on export.',
+  'Open the exported file in a clean scene. Compare dimensions, shading, origin and face orientation.',
+  [
+    ['concept-artist','Choose the views and measurements that define the silhouette.'],
+    ['3d-modeler','Plan the mesh, topology and detail budget at the intended distance.'],
+    ['blender-build-specialist','Set units, origins, object names, modifiers and a reversible export path.'],
+    ['texture-and-materials-artist','Choose UV density and material channels. Identify a seam to inspect.'],
+    ['asset-import-and-performance-specialist','Check import scale and cost in the destination.']
+  ]);
+
+job('animate','Film','content/motion','animation animations character performance expressive feature stylized 3d acting body movement',
+  'Direct an animated performance','cinematics-editorial-lead',
+  'Convey a change of mind through expression, timing and weight before adding speech.',
+  'Watch in silhouette, then in close-up. Check if the change reads at the same instant.',
+  [
+    ['film-director','Choose the moment of realization and the response the audience should anticipate.'],
+    ['character-modeler','Preserve the identifying features through the most extreme expression.'],
+    ['rigging-specialist','Identify face and body controls, deformation risks and contact constraints.'],
+    ['animator','Time the glance, weight shift, held pose and settle at a stated frame rate.'],
+    ['lighting-artist','Separate the face and hands from the set throughout the motion.']
+  ]);
+
+job('grade','Visuals','look','color gradients palette grading look art direction styling grade contrast saturation tones colorist',
+  'Design a color script','creative-direction-lead',
+  'Let a shift in color signal a change of feeling while keeping the action easy to read.',
+  'Compare the before and after frames in grayscale and at phone size. Keep the focal point intact.',
+  [
+    ['styling-specialist','Give the two moments a consistent shape language and a deliberate difference.'],
+    ['color-direction-specialist','Set the palette, dominant light and emotional turn.'],
+    ['color-gradients-specialist','Define shadow, midtone, highlight and accent transitions.'],
+    ['colorist','Check exposure, clipping and shot matching before proposing a grade.'],
+    ['input-and-readability-specialist','Verify that the contrast protects text and interactive cues.']
+  ]);
+
+job('cut','Film','content','editor edit editing movie film footage timeline vfx cut continuity montage post production',
+  'Edit a scene from available footage','cinematics-editorial-lead',
+  'Choose a cut that preserves the performance and works with the available picture and sound.',
+  'Play the cut with and without sound, then inspect both sides of the edit one frame at a time.',
+  [
+    ['editor','Choose the incoming and outgoing action, trim point and an alternate timing.'],
+    ['continuity-editor','Check gaze, screen direction and hand positions across the cut.'],
+    ['vfx-artist','Identify practical fixes and any clean plate or tracking data still needed.'],
+    ['compositor','Check edges, grain, perspective and light through the transition.'],
+    ['audio-mixer','Bridge the room tone and protect the most important sound.']
+  ]);
+
+const passes={
+  schedule:['Start','production','producer coordinator dependencies schedule handoff production planning'],
+  adaptation:['Write','story-lab','adapt chapter book novel playable movie interactive film game'],
+  cel:['Visuals','content/frames','cel hand drawn anime cartoon animation keyframes exposures'],
+  portrait:['Visuals','casting','portrait face digital actor skin character modeler expressions'],
+  spatial:['Play','workbench','ar vr xr augmented virtual reality spatial interaction'],
+  ongoing:['Play','harbor','live operations mmo event seasonal persistent world'],
+  languages:['Release','content','localization translation subtitles captions language'],
+  direction:['Visuals','look','art style styles concept art color gradients futurism futuristic stylized overall design'],
+  draw:['Visuals','art-direction','drawing pose sketch illustration 2d animation motion'],
+  creature:['Visuals','content/motion','rigging rig skeleton creature animation motion capture 3d modeling blender build'],
+  miniature:['Film','content/frames','stop motion miniature clay animation puppet'],
+  pixel:['Visuals','content/frames','pixel art sprites sheet atlas 2d tiles'],
+  realism:['Visuals','look','photorealistic live action hyperrealism hyperreal vfx compositing rendering lighting'],
+  wardrobe:['Cast','casting','fashion costume makeup wardrobe casting styling cloth'],
+  narrative:['Write','story-lab','narrative storyline cutscenes playable film watch play interactive movie'],
+  world:['Worlds','content/environment','landscape environment weather water wind foliage simulation physics maps'],
+  city:['Worlds','scout','terrain location mapping google earth interiors buildings cities city scan splats street view'],
+  camera:['Film','content/shots','blender shots camera cutaway cinematography framing sequence staging'],
+  sound:['Sound','content/sounds','voice performance acting casting original character audio'],
+  play:['Play','content/playable-film','playable movie hand control gameplay return skip film interactive cutscene'],
+  interface:['Play','art-direction/icons','ui ux menus menu hud interface controls icons readability'],
+  engine:['Build','workbench','renderer shaders rendering materials textures engine performance realtime'],
+  proof:['Visuals','art-direction','visual qa quality art review image test'],
+  deliver:['Release','content','release export video distribution film delivery master store'],
+  campaign:['Release','marketing','ad trailer cut marketing short social clip commercial promo teaser']
+};
+for(const [key,details] of Object.entries(passes))add(key,...details,productions[key]);
+
+// Use each engine's own review instructions. A crew can plan a target even
+// when no native editor, build runner or platform account is connected.
+for(const {specialists} of specialistTeams){
+  for(const role of specialists){
+    const engine=engineReference(role);
+    if(!engine?.focus)continue;
+    const name=role.name.replace(/ Specialist$/u,'');
+    job(role.id,'Engines','workbench',name+' engine editor build',
+      'Build a test scene in '+name,'engineering-lead',
+      'Choose the smallest scene that proves the intended behavior in '+name+'.',
+      'Reopen the scene and compare editor and target behavior. Name any step still unverified.',
+      [
+        [role.id,engine.focus],
+        ['documentation-researcher','Identify the exact version and the source for the feature being used.'],
+        ['editor-automation-specialist','Describe a reversible setup on a copy and a way to inspect the change.'],
+        ['test-engineer','Specify a repeatable check in the editor and on the chosen target.']
+      ]);
+  }
+}
+
+const platforms={
+  browser:'Check fresh load, focus, touch input, sound activation and cache after an update.',
+  steam:'Map build, depot and branch. Check clean install, controller and saved progress on a private build.',
+  ios:'Compare safe areas, permissions, interruption and resume on the intended iPhone or iPad.',
+  android:'Check packaging, device variation, back navigation and process recovery on the target phone.',
+  desktop:'Verify install, input selection, window changes, saved state and removal on each desktop target.',
+  windows:'Check a clean Windows profile, runtime prerequisites, display scaling and save permissions.',
+  linux:'Test portable paths and permissions, Wayland input and audio on the target Linux installation.',
+  macos:'Identify bundle and signing requirements. Test launch, display changes and saves on the target Mac.',
+  console:'Identify platform access, controller ownership, suspend and return on the approved test device.',
+  playstation:'Plan checks for signed-in user changes, controller reassignment, save ownership and resume.',
+  xbox:'Check profile transitions, controller loss, save synchronization and resume on the selected target.',
+  'nintendo-switch':'Compare handheld and docked readability, input reassignment and return from sleep.'
+};
+for(const [platform,check] of Object.entries(platforms)){
+  const id=platform+'-release-specialist';
+  const name=findSpecialist(id).name.replace(/ Release Specialist$/u,'');
+  job(id,'Platforms',platform==='steam'?'marketing/steam':'workbench',
+    name+' platform port release target publish '+(platform==='linux'?'Omarchy Wayland':''),
+    'Prepare for '+name,'release-distribution-lead',
+    'Identify the exact '+name+' build, its audience and what blocks a private trial.',
+    'Open the intended package on the actual target and verify rollback. Keep publication separate.',
+    [
+      [id,check],
+      ['platform-integration-specialist','List the required services, permissions and degraded behavior if unavailable.'],
+      ['packaging-specialist','Identify the package, dependencies and clean install procedure.'],
+      ['performance-qa-specialist','Specify device, frame budget and a repeatable performance check.'],
+      ['publishing-coordinator','Record missing evidence and the decision still needed before release.']
+    ]);
+}
