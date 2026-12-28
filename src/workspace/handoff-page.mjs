@@ -28,7 +28,7 @@ export function chooseParts({parts,copy,previous},base,e){
         <summary>${e(rows[0].author)} · ${rows[0].label&&e(rows[0].label)} <span data-ws-using></span></summary>
         <a href="${base}/missions/${rows[0].mission}#task-${rows[0].task}" target="_blank" rel="noopener">Original reply ↗</a>
         ${rows.map(row=>`<label><input type="checkbox" value="${sourceKey(row)}" data-ws-line="${e(passage(row))}"${saved.has(sourceKey(row))?' checked':''}>
-          <span class="ws-pre" dir="auto"><strong>${e(row.label)}</strong>${e(row.value)}</span>
+          <span class="ws-pre" dir="auto"><strong>${e(row.label)}${row.fixed?' · Creator wording':''}</strong>${e(row.value)}</span>
         </label>`).join('')}
       </details>`).join('')}
     </details>
@@ -42,7 +42,7 @@ export function showParts(plan,base,e){
   if(!plan.inputs)return '';
   return `<details class="ws-shared" data-ws-shared>
     <summary>Shared proposals · ${plan.inputs.length}</summary>
-    ${plan.inputs.map(part=>`<p class="ws-pre" dir="auto"><a href="${base}/missions/${part.mission}#task-${part.task}">${e(part.author)} · ${e(part.label)}</a>
+    ${plan.inputs.map(part=>`<p class="ws-pre" dir="auto"><a href="${base}/missions/${part.mission}#task-${part.task}">${e(part.author)} · ${e(part.label)}${part.fixed?' · Creator wording':''}</a>
 ${e(part.value)}</p>`).join('')}
   </details>`;
 }

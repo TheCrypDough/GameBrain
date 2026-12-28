@@ -114,6 +114,53 @@ function assignOne(form){
   });
 }
 
+function protect(form){
+  const fields=[...form.querySelectorAll('[data-lock]')];
+  const max=Number(form.dataset.limit);
+  const save=form.querySelector('[type=submit]');
+  const alert=form.querySelector('[role=alert]');
+  const clean=el=>el.value.trim().replace(/\s+/gu,' ');
+  const changed=()=>fields.some(el=>el.value!==el.defaultValue);
+  let saved=false;
+  function preview(){
+    const used=fields.filter(el=>clean(el));
+    for(const row of form.querySelectorAll('details')){
+      const count=used.filter(el=>row.contains(el)).length;
+      text($('held',row),count?' · '+count+' fixed':'');
+    }
+    const left=Number(form.dataset.room)-used.reduce((n,el)=>n+el.dataset.prefix.length+clean(el).length+1,0);
+    const issues=used.length>max?'Limit the fixed fields to '+max+'.':
+      left<0?'Shorten the decisions by '+(-left)+' characters.':
+      used.some(el=>el.value!==clean(el))?'Use a single line, with one space between words and none at the ends.':'';
+    text($('space'),used.length+' of '+max+' fields · '+Math.max(0,left)+' characters remaining in the brief');
+    text(alert,issues);
+    save.disabled=!!issues||!changed();
+    return !save.disabled;
+  }
+  form.oninput=preview;
+  $('reset-locks').onclick=()=>{form.reset();preview();};
+  preview();
+  window.addEventListener('beforeunload',event=>{
+    if(!saved&&changed()){
+      event.preventDefault();event.returnValue=true;
+    }
+  });
+  window.addEventListener('pageshow',event=>{
+    if(event.persisted&&saved)location.reload();
+  });
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(form.inert||!preview())return;
+    const values=fields.filter(el=>clean(el)).map(el=>[el.dataset.owner,el.dataset.lock,el.value]);
+    form.inert=true;
+    try{
+      const {id}=await request(path+'/save',{parent:form.dataset.wsProtect,request:root.dataset.wsId,plan:{key:'decisions',values}});
+      saved=true;
+      location.assign(path+'/'+id+'#creator-fields');
+    }catch(error){form.inert=false;issue(alert,error);}
+  };
+}
+
 function connectCrew(form){
   const rows=[...form.querySelectorAll('[data-ws-recipient]')];
   const inputs=[...form.querySelectorAll('input')];
@@ -497,6 +544,7 @@ async function compose(){
 }
 
 writeCopy(root,request);
+if($('protect'))protect($('protect'));
 if($('sequence'))connectCrew($('sequence'));
 if($('decision')){
   record($('decision'));

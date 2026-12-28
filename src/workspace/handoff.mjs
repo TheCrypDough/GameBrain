@@ -5,7 +5,7 @@ import {draftStamp} from './critique-store.mjs';
 // Persist the exact excerpt beside its attribution. The model sees the
 // proposal and author, never this Studio reference or the rest of the task.
 export const sourceKey=part=>part.task+'.'+part.field+'.'+part.stamp;
-export const passage=part=>'Proposal from '+part.author+' · '+part.label+' · '+part.value;
+export const passage=part=>(part.fixed?'Creator wording via ':'Proposal from ')+part.author+' · '+part.label+' · '+part.value;
 
 export function sourceParts({entry,threads}){
   const parts=[...(entry.plan.inputs??[])];
@@ -14,7 +14,8 @@ export function sourceParts({entry,threads}){
     const stamp=draftStamp(task);
     const {shape,fields}=task.contribution;
     for(const [field,label] of fieldList(shape))if(typeof fields[field]==='string'&&fields[field].trim()){
-      parts.push({task:task.id,mission:thread.mission,author:task.specialist,stamp,field,label,value:fields[field]});
+      parts.push({task:task.id,mission:thread.mission,author:task.specialist,stamp,field,label,value:fields[field],
+        ...(task.contribution.held?.includes(field)&&{fixed:true})});
     }
   }
   return parts;

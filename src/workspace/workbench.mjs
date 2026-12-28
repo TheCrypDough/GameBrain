@@ -94,10 +94,12 @@ function exactOption(edition,revision,shape,fields,values){
 
 export function proposals(edition,threads){
   return threads.map(({mission,title,tasks})=>{
-    const rows=tasks.filter(t=>t.contribution).map(({id,specialist,revision,contribution:{shape,fields}})=>{
+    const rows=tasks.filter(t=>t.contribution).map(({id,specialist,revision,contribution:{shape,fields,held}})=>{
       const values=Object.hasOwn(edition.map,shape)?edition.map[shape](fields):{};
       const draft=fields.draft??(shape.startsWith('craft-')?Object.values(fields)[0]:fields.check);
-      return {id,specialist,shape,values,draft,fields,exact:exactOption(edition,revision,shape,fields,values)};
+      const fixed=held&&Object.keys(values).filter(key=>held.some(id=>
+        edition.map[shape]({...fields,[id]:''})[key]!==values[key]));
+      return {id,specialist,shape,values,draft,fields,...(held&&{held,fixed}),exact:exactOption(edition,revision,shape,fields,values)};
     });
     return {mission,title,rows};
   }).filter(m=>m.rows.length);

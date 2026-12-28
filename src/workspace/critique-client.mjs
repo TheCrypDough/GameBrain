@@ -19,13 +19,13 @@ export function connectCritique(root,request){
     list.replaceChildren();roles.replaceChildren();
     let size=0;
     drafts=picks.map((input,i)=>{
-      const {fields,role}=JSON.parse(input.dataset.piece);
+      const {fields,role,held}=JSON.parse(input.dataset.piece);
       const label='D'+(i+1);
       roles.append(node('p',label+' · '+role));
       for(const [name,text] of Object.entries(fields)){
         if(name==='check'||name==='handoff')continue;
         size+=text.length;
-        list.append(node('dt',label+'.'+name),node('dd',text));
+        list.append(node('dt',label+'.'+name+(held?.includes(name)?' · Fixed by creator':'')),node('dd',text));
       }
       return {id:input.closest('[data-delivery]').dataset.delivery,stamp:input.dataset.stamp};
     });

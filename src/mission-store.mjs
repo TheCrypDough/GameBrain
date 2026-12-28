@@ -3821,6 +3821,11 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
+      if(reviewDraft?.locked&&(studioWork!==reviewDraft.subject||kind!=='direct'||postId||watchPlay||practice||
+        clarification||teamPlan||suggestCrew||delegate!==undefined||checkAdvice||goal.replaceAll('\r\n','\n')!==reviewDraft.question||
+        roleIds.some(id=>!reviewDraft.crew.includes(id))||handoffLead!==undefined&&handoffLead!==reviewDraft.lead)){
+        throw new StudioError('Keep the message and recipients to use fixed fields. Open the workflow to change them.',409);
+      }
       const sequence=handoffLead!==undefined&&reviewDraft?.sequence;
       if(sequence&&(studioWork!==reviewDraft.subject||reviewDraft.lead!==handoffLead||kind!=='direct'||postId||watchPlay||
         practice||clarification||teamPlan||suggestCrew||goal.replaceAll('\r\n','\n')!==reviewDraft.question||
@@ -4220,6 +4225,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             const part=reviewPart(reviewDraft,goal,role.id);
             if(part&&Object.hasOwn(reviewDraft.shapes,role.id)){
               input.canvasQuestion.contribution={role:role.id,shape:reviewDraft.shapes[role.id],shared:part.shared,ask:part.ask,
+                ...(reviewDraft.locked?.[role.id]&&{fixed:reviewDraft.locked[role.id]}),
                 ...(studioWork.startsWith('workflow.')&&role.id==='cel-animator'&&reviewDraft.timing&&{timing:reviewDraft.timing}),
                 ...(studioWork.startsWith('redraft.')&&{revision:reviewDraft.revision})};
             }

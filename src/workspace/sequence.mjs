@@ -7,7 +7,7 @@ import {expectedShape} from './deliverable.mjs';
 const invalid=()=>new StudioError('Choose up to three fields per person from earlier contributors in this workflow.');
 export function seats(plan){
   return plan.jobs.map(([id,job],index)=>{
-    const shape=plan.sequence?.[index]?.shape??expectedShape(plan.key,id,job);
+    const shape=plan.locks?.find(f=>f.role===id)?.shape??plan.sequence?.[index]?.shape??expectedShape(plan.key,id,job);
     return {id,name:findSpecialist(id).name,shape,fields:fieldList(shape)};
   });
 }
@@ -52,7 +52,8 @@ export function deliveries(sequence,index,taskIds){
 
 export function receivedFields(db,claim,selected){
   const task=db.prepare(`SELECT t.specialist,t.input->>'$.specialistWork.roleId' AS role,
-    t.input->>'$.canvasQuestion.contribution.shape' AS shape,r.state,r.answer,j.result
+    t.input->'$.canvasQuestion.contribution.fixed' AS fixed,
+      t.input->>'$.canvasQuestion.contribution.shape' AS shape,r.state,r.answer,j.result
     FROM mission_task t JOIN mission_run r ON r.task_id=t.id
     JOIN local_job j ON j.task_id=t.id AND j.id=r.delivery_id AND j.provider='ollama'
       AND j.status='completed' AND j.answer=r.answer

@@ -70,8 +70,21 @@
 .ws .ws-starts button { padding:6px 0; border:0; background:none; color:var(--aqua); min-height:36px; font-size:.88rem }
 .ws-land { width:100%; height:auto; display:block }
 .ws-composing .ws-land { width:82%; justify-self:end }
+.ws-fixed {border-bottom:1px solid var(--edge); margin-bottom:12px; padding-bottom:8px}
+.ws .ws-fixed>details>summary,.ws .ws-route>details>summary {color:var(--aqua);font-weight:620;padding-block:12px}
+.ws-fixed>details p {margin-block:6px}
+.ws-fixed form {margin:16px 0}
+.ws-fixed form summary {padding-block:10px}
+.ws-fixed form label {display:block; margin:6px 0 12px}
+.ws-fixed .ws-caption {margin:12px 0}
+.ws-fixed li span,.ws-fixed label span {display:block;color:var(--muted);font-weight:400;font-size:.9rem}
+.ws-fixed li {border-inline-start:2px solid var(--accent); margin:14px 0; padding:1px 12px}
+.ws-fixed li strong {display:block; margin-top:4px; font-weight:600}
+.ws-route [data-ws-receivers] {counter-reset:receiver; margin:16px 0 8px}
+.ws-route [data-ws-receivers] li {counter-increment:receiver; padding-inline-start:46px;position:relative}
+.ws-route [data-ws-receivers] li::before {content:counter(receiver,decimal-leading-zero); position:absolute;inset-inline-start:0; top:7px; width:31px; height:31px; display:grid; place-items:center; font:600 .8rem monospace; color:var(--aqua); border:1px solid #567b73; border-radius:50%}
+.ws-route [data-ws-receivers] li:not(:last-child)::after {content:"";position:absolute;left:16px;top:40px;bottom:-7px;width:1px;background:#567b73}
 .ws-route {border-bottom:1px solid var(--edge);margin-bottom:24px;padding-bottom:18px}
-.ws-route>details>summary {color:var(--aqua);font-weight:640; padding-block:12px}
 .ws-route form {display:grid;gap:6px;margin-top:12px}
 .ws-route form details {border-top:1px solid var(--edge);padding-block:8px}
 .ws-route form summary {padding-block:6px}
