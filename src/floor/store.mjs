@@ -43,18 +43,57 @@ const jobs = `WITH work AS (
 )
 SELECT * FROM work ORDER BY priority, at DESC, mission, position LIMIT ?`;
 
+// Keep private titles and prompt text off the floor. Use the same saved
+// identities on both pages, including the parent of a nested scene or sheet.
 const desks = {
-  chapter_version:['Manuscript', '/manuscript/'],
-  beat_take:['Story lab', '/story-lab/'],
-  actor_pair:['Character test', '/auditions/'],
-  harbor_world:['Shared world', '/harbor/'],
-  frame_sheet:['Animation', '/content/frames/'],
+  chapter_version:['Manuscript', '/manuscript/', 'created'],
+  beat_take:['Story lab', '/story-lab/', 'created'],
+  actor_pair:['Character test', '/auditions/', 'created'],
+  harbor_world:['Shared world', '/harbor/', 'created'],
+  frame_sheet:['Animation', '/content/frames/', 'created'],
   recording_edit:['Recording edit', '/content/recordings/', 'saved'],
-  motion_board:['Launch clip', '/content/launch-clips/']
+  motion_board:['Launch clip', '/content/launch-clips/', 'created'],
+  figure_take:['Performance Studio','/actors/'],
+  crew_workflow:['Crew workflow','/workspace/'],
+  crew_lineup:['Producer room','/workspace/lineups?room='],
+  level_take:['Level Studio','/levels/'],
+  encounter_take:['Encounter Studio','/encounters/'],
+  system_version:['Systems lab','/systems/'],
+  cel_version:['Cel Studio','/cels/'],
+  project_look:['Look Studio','/look/'],
+  content_cut:['Rough cut','/content/cuts/','created_at','NULL'],
+  performance_scene:['Film stage','/actors/','created_at','d.number','/stage/','figure_take','take'],
+  figure_shot:['Camera','/actors/','created_at','d.number','/film/','figure_take','take'],
+  workflow_output:['Production sheet','/workspace/','created_at','d.version','/output/',null,'workflow'],
+  quest_party:['Quest party','/parties/play/','updated','d.step','', 'level_take','level']
 };
-const recentDesks = Object.entries(desks).map(([table,[,,date='created']]) =>
-  `SELECT * FROM (SELECT '${table}' AS desk, id, version, ${date} AS saved FROM ${table}
-    WHERE project_id=$project ORDER BY ${date} DESC,rowid DESC LIMIT 1)`).join(' UNION ALL ');
+const recentDesks = Object.entries(desks).map(([table,[,,date='created_at',version='d.version',,parent,key]]) =>
+  `SELECT * FROM (SELECT '${table}' AS desk,d.id,${version} AS version,d.${date} AS saved,
+    ${key?'d.'+key:'NULL'} AS owner FROM ${table} d
+    ${parent?`JOIN ${parent} p ON p.id=d.${key}`:''}
+    WHERE ${parent?'p':'d'}.project_id=$project ORDER BY d.${date} DESC,d.rowid DESC LIMIT 1)`)
+  .join(' UNION ALL ')+' ORDER BY saved DESC, desk';
+
+function recentWork(statement,project){
+  return statement.all({$project:project}).map(({desk,version,id,saved,owner})=>{
+    const [label,base,,,sub]=desks[desk];
+    const suffix=desk==='quest_party'?'Step ':desk==='performance_scene'?'Scene ':desk==='figure_shot'?'Shot ':'v';
+    return {label:label+(version==null?'':' · '+suffix+version),
+      path:base+(sub?encodeURIComponent(owner)+sub:'')+encodeURIComponent(id),saved};
+  });
+}
+
+const alertsByKind=`SELECT kind,count(*) AS n FROM (${flags}) WHERE project_id=? GROUP BY kind`;
+
+export function projectActivity(db,id){
+  return {
+    recent:recentWork(db.prepare(recentDesks),id),
+    alerts:Object.fromEntries(db.prepare(alertsByKind).all(id).map(row=>[row.kind,row.n])),
+    tasks:db.prepare(jobs).all(id,visibleTasks).map(task),
+    play:revisions(db,'JOIN revision_web_build b ON b.revision_id=v.id').get(id),
+    watch:revisions(db,'JOIN revision_preview f ON f.revision_id=v.id').get(id)
+  };
+}
 
 // Separate the newest revision from the newest private, locally attached
 // play and watch targets. An external-only update must not replace either.
@@ -80,8 +119,8 @@ function read(db, level) {
     LEFT JOIN revision_caption c ON c.revision_id=v.id`,
     `, c.track ->> '$.language' AS language, c.track ->> '$.label' AS caption, c.track ->> '$.burned' AS burned`);
   const tasks = db.prepare(jobs);
-  const alerts = db.prepare(`SELECT kind,count(*) AS n FROM (${flags}) WHERE project_id=? GROUP BY kind`);
-  const desk = db.prepare(recentDesks+' ORDER BY saved DESC, desk');
+  const alerts = db.prepare(alertsByKind);
+  const desk = db.prepare(recentDesks);
   const last = db.prepare(`SELECT max(at) AS at FROM (
     SELECT unixepoch(max(created_at),'subsec')*1000 AS at FROM project_brief WHERE project_id=$project
     UNION ALL SELECT unixepoch(max(w.created_at),'subsec')*1000 FROM revision v
@@ -92,8 +131,7 @@ function read(db, level) {
     UNION ALL SELECT unixepoch(max(created_at),'subsec')*1000 FROM production_plan WHERE project_id=$project
   )`);
   const rooms = projects.map(({ id, media, title, idea, created }, i) => {
-    const recent = desk.all({ $project:id }).map(({desk,version,id,saved}) =>
-      ({label:desks[desk][0]+' · v'+version, path:desks[desk][1]+id, saved}));
+    const recent = recentWork(desk,id);
     const work = tasks.all(id, visibleTasks + 1);
     const head = revision.get(id);
     const at = Math.max(Date.parse(created), last.get({ $project:id }).at ?? 0,

@@ -76,7 +76,7 @@ import { rounds,roundSchema } from './review-rounds/store.mjs';
 import { reviewPracticeSchema } from './crew-review/store.mjs';
 import { leadBriefSchema } from './responsibilities/leads.mjs';
 import { responsibilitySchema } from './responsibilities/store.mjs';
-import { studioFloor } from './floor/store.mjs';
+import { projectActivity, studioFloor } from './floor/store.mjs';
 import { automaticToolSearchSchema, createToolSearchStore, toolSearchSchema } from './tool-search.mjs';
 import { createStoryboardStore, storyboardSchema } from './storyboard-store.mjs';
 import { createReleaseCoverStore, releaseCoverSchema } from './release-cover-store.mjs';
@@ -1429,6 +1429,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     },
     close: () => db.close(),
     floor: (level, room) => studioFloor(db, level, room),
+    projectActivity(id) { project(id); return projectActivity(db,id); },
     studioOverview: filters => readStudioOverview(db, filters, { mediaTypes, activeHold }),
     createProject(input) {
       return write(() => insertProject(input));

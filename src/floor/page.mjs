@@ -96,7 +96,9 @@ function detail(r, selected, e, capabilities) {
     <a href="${base}/responsibilities" class="fl-revision">
       Crew responsibilities${r.alerts.blocker?' · Blocked':r.alerts.due||r.alerts['expired-check']?' · Check due':''}</a>
     ${r.recent.length?`<section class="fl-recent"><h3>Return to</h3><div class="fl-links">
-      ${r.recent.map(item=>`<a href="${base}${e(item.path)}">${e(item.label)}</a>`).join('')}</div></section>`:''}
+      ${r.recent.slice(0,4).map(item=>`<a href="${base}${e(item.path)}">${e(item.label)}</a>`).join('')}</div>
+      ${r.recent.length>4?`<details><summary>More saved work</summary><div class="fl-links">
+        ${r.recent.slice(4).map(item=>`<a href="${base}${e(item.path)}">${e(item.label)}</a>`).join('')}</div></details>`:''}</section>`:''}
     ${setup(r)}
     <a class="fl-back" href="#rooms">↑ Back to rooms</a>
   </article>`;
