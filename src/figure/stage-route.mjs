@@ -1,4 +1,4 @@
-import {loadStageModel} from './stage-glb.mjs';
+import {loadStageModel,stageSources} from './stage-glb.mjs';
 import {artwork} from '../motion/artwork.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {finishCameraMovie} from './shot-route.mjs';
@@ -42,7 +42,7 @@ export async function serveFilmStage([,p,take,id],tools){
     const {data}=await formData(request,12288,['data']);
     let body;
     try{body=JSON.parse(data);}catch{throw new StudioError('Check the scene and its shots.');}
-    if(body?.plan?.piece)await loadStageModel(shots,p,libraryFiles,body.plan.piece.version,body.plan.piece.motion);
+    await stageSources(shots,p,libraryFiles,body?.plan);
     if(body?.plan?.plate)await artwork(store.motion,p,libraryFiles,body.plan.plate.version);
     current();
     return reply(response,{id:shots.save(p,take,body)},201);

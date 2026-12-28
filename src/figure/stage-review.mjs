@@ -1,5 +1,5 @@
 import {labelFor,limitReason,proposal,timingChange} from './stage-options.mjs';
-import {stageTime,frameAt} from './stage.mjs';
+import {stageTime,frameAt,sceneModels} from './stage.mjs';
 
 const root=document.querySelector('[data-camera-review]');
 const {current,link,runs,url,stage}=JSON.parse(root.dataset.cameraReview);
@@ -173,11 +173,11 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 try{
   const {setup}=await import('./stage-frame.mjs');
   draw=setup({figures:current.cast.map(r=>r.data),plan:original},el('monitor'),.75);
-  if(original.plate||original.piece){
+  if(original.plate||sceneModels(original).length){
     const project=stage.split('/actors/')[0];
     try{
       if(original.plate)await draw.loadImage(project+'/content/launch-clips/images/'+original.plate.version);
-      if(original.piece)await draw.loadModel(stage+'?model='+original.piece.version);
+      for(const [key,model] of sceneModels(original))await draw.loadModel(stage+'?model='+model.version,key);
     }catch{
       draw.close();draw=null;
       el('off').textContent='Pin the original background or model to this project again to compare the pictures.';

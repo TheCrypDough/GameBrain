@@ -1,4 +1,4 @@
-import {setupPiece} from './stage-model-client.mjs';
+import {stageModels} from './stage-model-client.mjs';
 import {stageProfile,exposure} from './stage-style.mjs';
 import {plateFor,stageTime,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration} from './stage.mjs';
 import {moves as motions,timing} from './recipe.mjs';
@@ -18,7 +18,7 @@ const settings=()=>({plan,partner:partner?.id??null});
 const original=JSON.stringify(settings());
 
 let loaded=null,loading=null,broken=null,imageRequest=0;
-const model=setupPiece({el,all,url,change,state:()=>({plan,draw}),refresh:()=>paint(true),release:()=>{drag=null;}});
+const model=stageModels({el,all,url,change,state:()=>({plan,draw}),refresh:()=>paint(true),release:()=>{drag=null;}});
 const waitingForImage=()=>!!model.message()||!!plan.plate&&(draw?plan.plate.version!==loaded:
   ![...el('image').options].some(o=>o.value===plan.plate.version&&!o.disabled));
 function needImage(){
@@ -173,7 +173,7 @@ function controls(){
   for(const node of all('delay'))node.value=plan[node.dataset.fsDelay].delay;
   for(const node of all('finish')){
     const key=node.dataset.fsFinish,actor=key==='a'?lead:partner;
-    node.querySelector('[value="enter"]').disabled=!actor||!timing(actor.data).stride;
+    node.querySelector('[value="enter"]').disabled=!!plan[key].avatar||!actor||!timing(actor.data).stride;
     node.value=plan[key].finish;
   }
   el('partner').value=partner?.id??'';
@@ -224,7 +224,11 @@ function paint(force=false){
   if(force||changed)controls();
   time.max=clock.frames;time.value=frame+1;
   el('clock').textContent=`Frame ${frame+1} / ${clock.frames} · Shot ${selected+1} +${local}`;
-  const cue=(who,data,key)=>key+' '+(frame<who.delay?'waiting':(poseFrame(data,who,exposure(frame,who,plan.style?.step))+1)+'f');
+  const cue=(who,data,key)=>{
+    if(frame<who.delay)return key+' waiting';
+    if(who.avatar)return key+' '+(who.avatar.motion?'Action '+who.avatar.motion:'Rest');
+    return key+' '+(poseFrame(data,who,exposure(frame,who,plan.style?.step))+1)+'f';
+  };
   el('pose').textContent=cue(plan.a,lead.data,'A')+(partner?' · '+cue(plan.b,partner.data,'B'):'');
   if(showImageState()&&draw){
     try{draw(frame,plan,undefined,compare);}
@@ -398,6 +402,7 @@ el('partner').onchange=async()=>{
     busy='';
     change(n=>{
       n.partner=next;
+      delete n.plan.b.avatar;
       if(!next)for(const s of n.plan.shots)if(s.view==='b')s.view='a';
       if(n.plan.b.finish==='enter'&&(!next||!timing(next.data).stride))n.plan.b.finish='hold';
     });

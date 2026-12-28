@@ -44,8 +44,11 @@ async function decode(url,signal){
     const pivot=new T.Group(),origin=new T.Group();
     pivot.add(origin);origin.add(scene);
     origin.position.set(-centre.x,-bounds.min.y,-centre.z);
+    const aim=scene.getObjectByName('AimPoint');
+    const reference=aim?.getWorldPosition(new T.Vector3());
+    const rest=new T.Vector3(),face=new T.Vector3();
     const mixer=new T.AnimationMixer(scene);
-    const info=animations.map((action,i)=>({number:i+1,frames:Math.ceil(action.duration*fps)}));
+    const info=animations.map((action,i)=>({number:i+1,frames:Math.ceil(action.duration*fps),head:!!aim}));
     let active,shadow;
     function place(n,piece,step){
       const {x,y,z,speed,delay,motion}=piece;
@@ -71,7 +74,22 @@ async function decode(url,signal){
       action.play();
       mixer.setTime(time);
     }
-    return {pivot,info,place,close(){
+    function subject({eyes,height:cm,track}){
+      const top=cm/100;
+      face.copy(pivot.position);
+      face.y+=top*eyes/100;
+      // Preserve the creator's eye line. A rig's head bone may be at
+      // the neck. Only add its change in position since the rest pose.
+      if(track&&aim){
+        rest.copy(reference);
+        pivot.localToWorld(rest);
+        aim.getWorldPosition(delta);
+        face.add(delta.sub(rest));
+      }
+      return {face,top,headRadius:top*.126};
+    }
+    const delta=new T.Vector3();
+    return {pivot,info,place,subject,close(){
       mixer.stopAllAction();mixer.uncacheRoot(scene);
       pivot.removeFromParent();release(scene);
     }};
@@ -99,6 +117,7 @@ export function modelSlot(scene){
       if(piece&&!current)throw new Error('Load the pinned model first.');
       if(current)current.pivot.visible=!!piece;
       if(piece)current.place(n,piece,step);
-    },close
+    },
+    subject(avatar){return current.subject(avatar);},close
   };
 }

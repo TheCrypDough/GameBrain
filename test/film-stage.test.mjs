@@ -18,7 +18,7 @@ import {encodePng} from '../src/png.mjs';
 import {stageModel} from '../src/figure/stage-glb.mjs';
 import {renderGlb} from '../src/cast/glb-worker.mjs';
 import {encodeGlbDocument,readGlbDocument} from '../src/glb-model.mjs';
-import {pieceFor,coverage,frameAt,plateFor,poseFrame,readStage,shot,shotList,stageTime} from '../src/figure/stage.mjs';
+import {avatarFor,pieceFor,coverage,frameAt,plateFor,poseFrame,readStage,shot,shotList,stageTime} from '../src/figure/stage.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
 
 test('a look changes color and pose holds without changing the scene clock or leaking project notes',()=>{
@@ -115,6 +115,18 @@ test('a Studio rig keeps six sampled actions without custom metadata, remote res
     assert.throws(()=>readStage({...scene,piece:{...piece,...patch}},false));
   }
   assert.ok(!JSON.stringify(shotList(scene,false)).includes(piece.version));
+  const actor=avatarFor(randomUUID());
+  scene.a.avatar=actor;
+  scene.b.avatar={...actor,motion:5,eyes:55,speed:110};
+  assert.deepEqual(readStage(scene,true),scene);
+  assert.throws(()=>readStage(scene,false));
+  const list=shotList(scene,true);
+  assert.equal(list.B.avatar.eyes,55);
+  assert.ok(!JSON.stringify(list).includes(actor.version));
+  for(const patch of [{eyes:0},{track:1},{speed:320},{motion:-1},{height:0},{version:['v']},{name:'Private'}]){
+    assert.throws(()=>readStage({...scene,a:{...scene.a,avatar:{...actor,...patch}}},true));
+  }
+  assert.throws(()=>readStage({...scene,a:{...scene.a,finish:'enter'}},true));
 });
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -183,6 +195,8 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   const [prop]=await libraryFiles.retainGeneratedSet([{filename:'private.glb',bytes:originalModel}],
     ([file])=>[s.library.save(null,{title:'Private runner',label:'Original',rights:'Test model'},file)]);
   s.library.pin(q,prop.assetId,prop.versionId);
+  plan.a.avatar={...avatarFor(prop.versionId),motion:2,speed:115};
+  plan.b.avatar={...avatarFor(prop.versionId),motion:6,height:140,track:false};
   plan.piece={...pieceFor(prop.versionId),motion:3,x:0,height:110,yaw:60};
   const modelPath=url+'?model='+prop.versionId;
   assert.equal((await fetch(modelPath,{headers:{cookie}})).status,409);
@@ -277,6 +291,37 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   assert.equal(await at('motion').inputValue(),'5');
   assert.equal(await at('repeat').inputValue(),'0');
   assert.equal(await at('place="delay"').inputValue(),'3');
+  // Compare a wide two-shot. The previous camera may be a single and
+  // place the other actor entirely outside the field of view.
+  await at('time').fill('10');
+  await at('tab="camera"').tap();
+  await choose('view','stage');
+  await choose('size','full');
+  const wide=await frame();
+  await at('tab="cast"').tap();
+  await at('avatar="a"').selectOption(prop.versionId);
+  await at('missing').waitFor({state:'hidden'});
+  await at('act="a"').selectOption('2');
+  assert.equal(await page.locator('.fs-controls input[type=range]').evaluateAll(nodes=>nodes.every(n=>n.labels.length>0)),true);
+  await page.locator('[data-fs-body="a"][data-adjust="eyes"]').fill('75');
+  const ownActor=await frame();
+  assert.ok(ownActor!==wide);
+  await at('avatar="b"').selectOption(prop.versionId);
+  await at('missing').waitFor({state:'hidden'});
+  await at('act="b"').selectOption('6');
+  await page.locator('[data-fs-body="b"][data-adjust="height"]').fill('89');
+  const both=await frame();
+  assert.ok(ownActor!==both);
+  await at('partner').selectOption('');
+  await at('b').waitFor({state:'hidden'});
+  await at('undo').tap();
+  await at('missing').waitFor({state:'hidden'});
+  assert.equal(await at('act="b"').inputValue(),'6');
+  assert.equal(await page.locator('[data-fs-body="b"][data-adjust="height"]').inputValue(),'89');
+  const recovered=await frame();
+  assert.ok(recovered!==ownActor&&recovered!==wide);
+  await at('avatar="a"').selectOption('');
+  assert.ok(await frame()!==recovered);
   assert.equal(await at('off').isVisible(),false);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await at('tab="camera"').tap();
@@ -303,6 +348,8 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await at('missing').waitFor({state:'hidden'});
   await at('tab="look"').tap();
   assert.equal(await at('style').inputValue(),'pinned');
+  assert.equal(await at('act="a"').inputValue(),'2');
+  assert.equal(await at('act="b"').inputValue(),'6');
   assert.equal(await at('rate').inputValue(),'2');
   assert.doesNotMatch(await page.locator('[data-film-stage]').getAttribute('data-film-stage'),/Project instructions|Studio only|Private colors/);
   await at('tab="camera"').tap();
