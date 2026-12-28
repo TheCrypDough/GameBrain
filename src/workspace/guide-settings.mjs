@@ -1,5 +1,24 @@
 // Each editor supplies an explicit list of craft choices. Do not pass a raw
 // snapshot, a filename, a title, a voice line, an identifier or crew history.
+// The options tables contain only fixed menu items. Many editors also have
+// free-text fields and casts. Do not infer the list of shareable fields.
+export function playSettings(root,data,options,groups,observe){
+  offerSettings(root,()=>{
+    const rows=[];
+    const result=observe();
+    if(result)rows.push(result);
+    for(const [label,keys] of groups){
+      const picked=[];
+      for(const key of keys.split(' ')){
+        const [name,allowed]=options[key];
+        if(allowed.includes(data[key]))picked.push(name+' '+data[key]);
+      }
+      if(picked.length)rows.push([label,picked.join(', ')]);
+    }
+    return rows;
+  });
+}
+
 export function offerSettings(root,read){
   root.dataset.guideChoices='';
   root.addEventListener('gamebrain:pick-settings',event=>{

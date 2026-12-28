@@ -26,7 +26,17 @@ const undo=[],redo=[],fields=[...nodes('setting')];
 const {previous,credits,offers,workflow}=setup;
 const idle=status.textContent;
 let world=layout(data),brush='#',camera=0,cursor={x:2,y:10},stroke=null,dirty=false;
+import {playSettings} from '../workspace/guide-settings.mjs';
 const game=playtest(root,data,leave);
+playSettings(root,data,options,shooter?[
+  ['Course','route theme heading'],['Camera','pace fov motion comfort'],
+  ['Aim','turn curve reticle'],['Pulse','recharge feedback']
+]:stealth?[
+  ['Route','route guards theme pace'],['Sight','range angle exposure'],
+  ['Distraction','memory noise signal']
+]:[
+  ['Track','route flags theme'],['Movement','pace lead rise apex'],['Forgiveness','edge buffer']
+],()=>game.readout());
 const team=directTeam({root,data,saved:credits,offers,refresh(){change(false);}});
 const snapshot=()=>JSON.stringify([data,team.selected()]);
 const saved=snapshot();

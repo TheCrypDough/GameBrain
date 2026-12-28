@@ -1,4 +1,5 @@
-import {readRules,replay} from './rules.mjs';
+import {readRules,replay,met} from './rules.mjs';
+import {offerSettings} from '../workspace/guide-settings.mjs';
 import {starter} from './starters.mjs';
 import {tag} from './pieces.mjs';
 import {play} from './play.mjs';
@@ -20,6 +21,22 @@ const editor=design(root,model,next=>{
   open(next,[],false);
   announce('New rules applied. Playtest restarted.');
 },announce);
+// Use only the applied rules. Resource and action names can be private.
+offerSettings(root,()=>{
+  const steps=player.trail(),state=replay(model,steps).at(-1);
+  const rows=[
+    ['Starting stock',model.stock.map(r=>r.initial+'/'+r.cap).join(', ')],
+    ['Goal','Stock '+model.goal.items.join(', ')+' and '+model.goal.xp+' XP']
+  ];
+  if(state.turn)rows.unshift(['Playtest','Turn '+state.turn+' after action '+(steps.at(-1)+1)+
+    ', stock ['+state.items.join(', ')+']'+
+    ', '+state.xp+' XP'+(met(model.goal,state)?', goal reached':'')]);
+  for(const [i,m] of model.moves.entries()){
+    rows.push(['Action '+(i+1),'Pay ['+m.pay.join(', ')+'], gain ['+m.gain.join(', ')+
+      '], needs '+m.gate+' XP, awards '+m.xp+' XP']);
+  }
+  return rows;
+});
 function open(rules,steps,fresh){
   model=rules;dirty=true;
   if(fresh){

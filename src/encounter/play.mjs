@@ -106,5 +106,15 @@ export function play(root,data,player,hooks={}){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
   paint();
   import('./player.mjs').then(({actorLayer})=>{layer=actorLayer();paint();}).catch(fallback);
-  return {reset,stop,toggle};
+  function readout(){
+    if(state.phase==='ready')return null;
+    const warning=span({phase:'warning',turn:state.turn},data);
+    const start=warning-data.guard;
+    const guard=state.shield<0?'no guard':(state.shield<start?'early guard':'timed guard')+' at '+state.shield;
+    const outcome=state.result?', '+state.result.toLowerCase():'';
+    return ['Playtest','Round '+state.turn+', counters '+state.points+', health '+state.health+
+      '/3, '+labels[state.phase]+' at tick '+state.total+'. Guard once on warning frames '+
+      start+' to '+(warning-1)+' (0-based), '+guard+outcome];
+  }
+  return {reset,stop,toggle,readout};
 }

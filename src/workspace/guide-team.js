@@ -48,6 +48,7 @@ function guideTeam({people,jobs,checks},base,study){
     if(page==='cels')return ['@cel-animator','@animation-layout-artist','cel'];
     if(page==='actors')return ['@animator','@rigging-specialist','animate'];
     if(page==='look')return ['@styling-specialist','@colorist','lookdev'];
+    if(page==='systems')return ['@mechanics-designer','@game-economy-designer','systems'];
     if(page==='encounters')return ['@action-combat-designer','@encounter-designer','combat'];
     if(page==='content'&&section[1]==='cuts')return ['@editor','@audio-mixer','cut'];
     if(page==='workspace')return ['@producer-coordinator','@production-coordinator','spark'];
@@ -95,7 +96,7 @@ function guideTeam({people,jobs,checks},base,study){
       const list=node('div'),feedback=node('small');
       feedback.setAttribute('role','status');
       settings.append(node('summary','Add settings from this editor'),
-        node('small','Select a line to copy it into your draft. Only the visible draft goes to Workspace.'),list,feedback);
+        node('small','Select lines to add to your draft. Reopen to refresh. Only the visible draft goes to Workspace.'),list,feedback);
       settings.ontoggle=()=>{
         list.replaceChildren();
         feedback.textContent='';

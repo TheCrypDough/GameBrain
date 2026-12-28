@@ -17,7 +17,7 @@ export function playLoop(root,data,leave,{layout,problem,begin,step,hz,actionKey
     if(action===actionKey)pressed=true;
     refreshPads();
   }
-  let run,running=false,raf,last,accumulator=0,pressed=false,demo=null,target;
+  let replayTicks=0,latest,run,running=false,raf,last,accumulator=0,pressed=false,demo=null,target;
   if(aim)screen.addEventListener('pointerdown',event=>{
     if(!running||demo||event.button!==0)return;
     event.preventDefault();screen.focus({preventScroll:true});
@@ -33,6 +33,7 @@ export function playLoop(root,data,leave,{layout,problem,begin,step,hz,actionKey
   function release(){keys.clear();pointers.clear();taps.clear();target=undefined;pressed=false;refreshPads();}
   function display(){
     const {tally,note}=displayGame({screen,el,data,run,running,demo,ended:ended()});
+    latest=tally;
     if(info.textContent!==tally)info.textContent=tally;
     if(demo){
       el('seek').value=run.tick;
@@ -89,7 +90,7 @@ export function playLoop(root,data,leave,{layout,problem,begin,step,hz,actionKey
     const world=layout(data);
     if(problem(world))return false;
     pause();
-    trial(controlsToWatch);
+    replayTicks=0;trial(controlsToWatch);
     run=begin(data,world);
     controls.hidden=false;
     resume();
@@ -113,7 +114,7 @@ export function playLoop(root,data,leave,{layout,problem,begin,step,hz,actionKey
     };
     el('take').onclick=()=>{
       if(!demo||run.won)return;
-      pause();trial(null);resume();
+      pause();replayTicks=run.tick;trial(null);resume();
     };
   }
   if(el('trace'))el('trace').onchange=()=>{if(run)display();};
@@ -159,5 +160,11 @@ export function playLoop(root,data,leave,{layout,problem,begin,step,hz,actionKey
   root.addEventListener('focusout',e=>{if(running&&e.relatedTarget&&!root.contains(e.relatedTarget))pause();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   window.addEventListener('pagehide',pause);
-  return {start,pause,stop,active:()=>!!run};
+  function readout(){
+    if(!run)return null;
+    const label=demo?'Route replay':replayTicks?'Assisted playtest':'Playtest';
+    const prefix=replayTicks?'First '+replayTicks+' ticks replayed · ':'';
+    return [label,prefix+latest+(run.won?' · Gate reached':'')];
+  }
+  return {start,pause,stop,active:()=>!!run,readout};
 }
