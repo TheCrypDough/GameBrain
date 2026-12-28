@@ -1,4 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
+import {fingerprint} from '../subscriptions/host.mjs';
 import {sourceParts,selectedParts} from './handoff.mjs';
 import {workflows} from './workflows.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
@@ -23,6 +24,28 @@ export function lineupReplies(lineup,details){
     }
   }
   return {lineup,groups};
+}
+
+// A sheet is immutable. Rebuild the candidate text, credits and author
+// labels from that edition, including when it is no longer the latest.
+export function sheetReplies({id,workflow,version,snapshot},location){
+  const {fields,links,sheet}=JSON.parse(snapshot);
+  const {lineup,position}=location??{lineup:{id:'',rows:[]},position:0};
+  const origin={id,workflow,version};
+  const source={workflow,...(position&&{lineup:lineup.id,position})};
+  const groups=[];
+  for(const section of sheet.sections){
+    const parts=[];
+    for(const {key:field,label} of section.fields){
+      const value=fields[field];
+      if(!value)continue;
+      const author=links[field]?.name??section.name+' (sheet edit)';
+      const stamp=fingerprint([id,field,value,label,author]);
+      parts.push({sheet:origin,source,field,label,author,stamp,value});
+    }
+    if(parts.length)groups.push({position,title:sheet.title,workflow,role:section.role,name:section.name,parts});
+  }
+  return {sheet:origin,lineup,groups};
 }
 
 export function gather({lineup,groups},to,keys){

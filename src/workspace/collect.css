@@ -9,6 +9,8 @@
 .ws .rc-room :is(input,button,select,textarea) {scroll-margin-block:84px 15px}
 .ws .rc-room aside ol li {padding:10px 0;border-top:1px solid var(--edge);font-size:.93rem}
 .ws .rc-room aside ol button {display:block;margin-top:8px}
+.ws .rc-room [data-rc-direct][aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
+.ws .rc-room [data-rc-direct][aria-pressed=true]::before {content:'✓ '}
 .ws .rc-room [data-rc-up],.ws .rc-room [data-rc-jump] {display:none}
 @media(max-width:745px){
  .ws .rc-room {grid-template-columns:minmax(0,1fr)}

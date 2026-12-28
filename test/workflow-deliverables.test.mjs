@@ -1026,6 +1026,91 @@ test('production sheets preserve prior versions and exact credits, even with the
     fields:Object.fromEntries(edition.fields.map(f=>[f.key,f.initial??'']))},true),/at least one/);
 });
 
+test('a brief pins individual edited fields and instructions from one exact sheet',async t=>{
+  const {s,p,created,lineup,run,packets}=await twoReplies(t);
+  const workflow=created[0].workflow;
+  const first=contributions(s,p,workflow,true);
+  first.fields.title='Secret wardrobe title';
+  first.fields.purpose='Secret purpose';
+  first.fields.seat1_costume='A red glove.';
+  delete first.sources.seat1_costume;
+  const sheet=s.workflowOutputs.save(p,workflow,first,true);
+  const {groups}=s.workflows.sheetBrief(p,workflow,sheet);
+  const details=groups[0].parts;
+  const part=details.find(r=>r.field==='seat1_costume');
+  const other=details.find(r=>r.field!=='seat1_costume');
+  const take=[part,other].map(sourceKey);
+  const input={request:randomUUID(),workflow,sheet,to:'stage-3',brief:'Carry the detail into the next scene.',take,directions:[take[0]]};
+  const save=value=>s.workflows.combine(p,{...input,...value});
+  const next=structuredClone(first);
+  next.previous=1;next.request=randomUUID();next.fields.seat1_costume='A blue glove.';
+  const newer=s.workflowOutputs.save(p,workflow,next,true);
+  const outside=s.createProject({media:'content',title:'Other',creator:'Studio',description:'Elsewhere'});
+  assert.throws(()=>s.workflows.combine(outside,input),{status:404});
+  for(const bad of [{sheet:newer},{workflow:created[1].workflow},{to:'stage-1'},{directions:take.concat(take)},
+    {directions:['seat1_costume']},{take:take.slice(1)},{directions:true},{lineup}])assert.throws(()=>save(bad));
+  const saved=save();
+  assert.deepEqual(save(),saved);
+  assert.throws(()=>save({directions:[]}),{status:409});
+  assert.equal(s.workflows.lineups.open(p,lineup).rows[2].work.id,saved.id);
+  assert.equal(saved.plan.inputs[0].sheet.version,1);
+  assert.equal(saved.plan.inputs[0].direction,true);
+  assert.equal(saved.plan.inputs[1].direction,undefined);
+  assert.equal(saved.plan.inputs[1].author,s.workflowOutputs.open(p,workflow,sheet).links[other.field].name);
+  const solo=save({to:'@cinematographer',request:randomUUID()});
+  const message=studioWorkReview(s,p,'workflow.'+solo.id);
+  const mission=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId:s.missions.scope(p).id,requestId:randomUUID(),
+    roleIds:message.crew,studioWork:message.subject,reviewDraft:message,question:message.question},()=>{});
+  await run(mission);
+  const packet=JSON.stringify(packets.at(-1));
+  assert.match(packet,/Creator direction.*red glove/);
+  assert.ok(packet.includes('Sheet reference')&&packet.includes(other.value));
+  assert.doesNotMatch(packet,/Secret wardrobe title|Secret purpose|blue glove|Private production notes|Never repeat this request/);
+  for(const key of [sheet,workflow,lineup,...take])assert.ok(!packet.includes(key));
+});
+
+test('a phone creator can share a sheet edit as a direction without dispatching work',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const {s,p,saved}=await exercise(t,{key:'wardrobe',limit:4});
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  const ui=query=>page.locator(query);
+  const rc=key=>ui('[data-rc-'+key+']');
+  const count=s.missions.list(p,12).length;
+  await ui('[data-sheet-link]').tap();
+  await ui('[data-sheet-fold]').tap();
+  assert.match(await ui('[data-progress]').textContent(),/one specialist detail/);
+  await ui('[data-next-missing]').tap();
+  assert.ok(await page.evaluate(()=>document.activeElement.closest('[data-sheet-role]').open));
+  await ui('[data-sheet-expand]').tap();
+  await ui('#write-seat3_costume').fill('Brass cuff.');
+  await ui('form[data-write] [type=submit]').tap();
+  const link=ui('a[href$="/brief"]');
+  await link.waitFor();
+  const origin=page.url();
+  await link.tap();
+  await rc('search').fill('brass');
+  await rc('check').check();
+  assert.match(await rc('chosen').textContent(),/Sheet reference/);
+  await rc('direct').tap();
+  assert.match(await rc('chosen').textContent(),/Creator direction/);
+  await rc('clear').tap();
+  await rc('check').check();
+  assert.match(await rc('chosen').textContent(),/Sheet reference/);
+  await rc('direct').tap();
+  await rc('to').selectOption('@cinematographer');
+  await rc('brief').fill('Plan the reveal.');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await rc('save').tap();
+  const detail=ui('[data-ws-shared]');
+  await detail.waitFor();
+  await detail.locator('summary').tap();
+  assert.match(await detail.textContent(),/Creator direction.*v1/s);
+  assert.equal(s.missions.list(p,12).length,count);
+  await detail.locator('a').tap();
+  await page.waitForURL(origin);
+  assert.deepEqual(errors,[]);
+});
+
 test('a phone edits, reopens, compares and exports a private sheet without the source prompts',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
   const {s,p,saved}=await exercise(t,{key:'wardrobe',limit:4});

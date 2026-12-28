@@ -16,19 +16,27 @@ export function choosePerson(base,id,e){
   </form>`;
 }
 
+export function sourceLink(part,base,e,text='',newTab=false){
+  const {sheet}=part;
+  const url=sheet?`${base}/workspace/${sheet.workflow}/output/${sheet.id}`:`${base}/missions/${part.mission}#task-${part.task}`;
+  const label=text||(sheet?'Saved sheet · v'+sheet.version:'Original reply');
+  return `<a href="${url}"${newTab?' target="_blank" rel="noopener"':''}>${e(label)}${newTab?' ↗':''}</a>`;
+}
+const origin=part=>part.sheet?(part.direction?' · Creator direction':' · Sheet reference'):part.fixed?' · Creator wording':'';
+
 export function chooseParts({parts,copy,previous},base,e){
   if(!parts?.length)return '';
   const saved=new Set(copy?previous.plan.inputs?.map(sourceKey):[]);
-  const groups=Map.groupBy(parts,row=>row.task);
+  const groups=Map.groupBy(parts,row=>row.sheet?row.sheet.id+'.'+row.author:row.task);
   return `<section data-ws-parts class="ws-parts" aria-label="Earlier proposals">
     <details>
       <summary>Bring work forward · ${groups.size} draft${groups.size===1?'':'s'}</summary>
       <p class="ws-caption">Choose up to six fields to include in the shared message. The text may quote the earlier request. Your private decisions stay behind.</p>
       ${[...groups.values()].map(rows=>`<details>
         <summary>${e(rows[0].author)} · ${rows[0].label&&e(rows[0].label)} <span data-ws-using></span></summary>
-        <a href="${base}/missions/${rows[0].mission}#task-${rows[0].task}" target="_blank" rel="noopener">Original reply ↗</a>
+        ${sourceLink(rows[0],base,e,'',true)}
         ${rows.map(row=>`<label><input type="checkbox" value="${sourceKey(row)}" data-ws-line="${e(passage(row))}"${saved.has(sourceKey(row))?' checked':''}>
-          <span class="ws-pre" dir="auto"><strong>${e(row.label)}${row.fixed?' · Creator wording':''}</strong>${e(row.value)}</span>
+          <span class="ws-pre" dir="auto"><strong>${e(row.label)}${origin(row)}</strong>${e(row.value)}</span>
         </label>`).join('')}
       </details>`).join('')}
     </details>
@@ -41,8 +49,8 @@ export function chooseParts({parts,copy,previous},base,e){
 export function showParts(plan,base,e){
   if(!plan.inputs)return '';
   return `<details class="ws-shared" data-ws-shared>
-    <summary>Shared proposals · ${plan.inputs.length}</summary>
-    ${plan.inputs.map(part=>`<p class="ws-pre" dir="auto">${part.source?`<a href="${base}/workspace/${part.source.workflow}">Step ${part.source.position}</a> · `:''}<a href="${base}/missions/${part.mission}#task-${part.task}">${e(part.author)} · ${e(part.label)}${part.fixed?' · Creator wording':''}</a>
+    <summary>${plan.inputs.some(p=>p.sheet)?'Shared details':'Shared proposals'} · ${plan.inputs.length}</summary>
+    ${plan.inputs.map(part=>`<p class="ws-pre" dir="auto">${part.source?.position?`<a href="${base}/workspace/${part.source.workflow}">Step ${part.source.position}</a> · `:''}${sourceLink(part,base,e,part.author+' · '+part.label+origin(part)+(part.sheet?' · v'+part.sheet.version:''))}
 ${e(part.value)}</p>`).join('')}
   </details>`;
 }

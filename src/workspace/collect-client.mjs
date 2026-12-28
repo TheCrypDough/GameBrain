@@ -9,7 +9,7 @@ export function combineReplies({root,path,element,button,filter,clean,request,is
   let sending=false,saved=false;
   const jump=node=>{node.focus({preventScroll:true});node.scrollIntoView({block:'start'});};
   const index=drafts.map(node=>[node,clean(node.closest('section').querySelector('h3').textContent+' '+node.textContent)]);
-  const original=new Set();
+  const original=new Set(),directions=new Set();
   let searching=false;
   function show(){
     const words=filter(search.value),typing=!!search.value.trim();
@@ -26,6 +26,7 @@ export function combineReplies({root,path,element,button,filter,clean,request,is
   }
   function refresh(){
     const picked=selected();
+    for(const input of directions)if(!input.checked)directions.delete(input);
     const end=Math.max(0,...picked.map(input=>Number(input.dataset.rcCheck)));
     for(const option of slots){
       option.disabled=Number(option.dataset.rcSlot)<=end;
@@ -45,7 +46,24 @@ export function combineReplies({root,path,element,button,filter,clean,request,is
     }
     el('summary').textContent=picked.length+' of 6 fields selected';
     el('chosen').replaceChildren(...picked.map(input=>{
-      const item=element('li',input.dataset.wsLine,'ws-pre');
+      const item=element('li','','ws-pre');
+      const line=element('span',input.dataset.wsLine);
+      item.append(line);
+      if(input.dataset.rcDirection){
+        const toggle=button('Use as my direction',()=>{
+          if(directions.has(input))directions.delete(input);
+          else directions.add(input);
+          display();
+        });
+        toggle.dataset.rcDirect='';
+        function display(){
+          const on=directions.has(input);
+          toggle.setAttribute('aria-pressed',String(on));
+          line.textContent=on?input.dataset.rcDirection:input.dataset.wsLine;
+        }
+        display();
+        item.append(toggle);
+      }
       item.append(button('Remove',()=>{
         input.checked=false;refresh();jump(el('clear').disabled?to:el('clear'));
       }));
@@ -63,7 +81,9 @@ export function combineReplies({root,path,element,button,filter,clean,request,is
   form.onsubmit=async event=>{
     event.preventDefault();
     if(sending||save.disabled)return;
-    const body={lineup:form.dataset.rcForm,request:root.dataset.wsId,to:to.value,
+    const {rcSheet:sheet,rcWorkflow:workflow,rcForm:lineup}=form.dataset;
+    const origin=sheet?{sheet,workflow,directions:selected().filter(input=>directions.has(input)).map(input=>input.value)}:{lineup};
+    const body={...origin,request:root.dataset.wsId,to:to.value,
       brief:brief.value,take:selected().map(input=>input.value)};
     sending=true;
     form.inert=true;

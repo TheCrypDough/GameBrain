@@ -193,6 +193,16 @@ Try “Give an NPC a memory that changes the second conversation.” The NPC Wri
 
 From a signed-in project page, use **Find in project** or Ctrl K (Command K on a Mac). Start the search with `@` for a person, `>` for a workflow or `#` for a tool. Open results in a fresh tab to preserve the page you are editing. From a profile choose **Give an individual assignment** for a saved, structured draft or **Workflows with this person** to assemble a team. You can assign a lead individually too. On an existing workflow, **Ask just this person** prepares that contributor’s assignment with the shared instructions. Only that person is selected. The reply stays with the original workflow for comparison and council review. Check what you share if you change the recipients or text in Canvas. From an original pitch use **Find a crew for this idea** and choose a passage when the idea exceeds 420 characters.
 
+### Coordinate departments
+
+1. Open **Team lineups** in the project workspace. Choose a format or arrange your own mix of teams and individual specialists. You can leave later steps open.
+2. In **Producer room**, choose the steps that can work independently. Check their assignments, models and permissions. Save draft missions for review or explicitly start the selected work with the available automation controls.
+3. Use **Crew replies** to combine up to six fields from several teams. For example, pass a costume detail and a control binding to the storyboard team. Open the resulting workflow to review the assignment before anyone receives it.
+4. To write or revise the wording yourself, open the workflow’s **Production sheet**. Type details or insert selected fields. Unchanged inserts keep their contributor credits. Reopen any saved version, compare changes, or export Markdown and JSON.
+5. From that version choose **Brief another team**. Select up to six fields and mark individual requirements with **Use as my direction**. For example, keep the glove red as a direction and offer a suggested camera angle as a reference. The team gets those fields and your new request. The Studio link takes you back to that exact version, even after later edits.
+
+Review the result for conflicts. A direction tells the team what to follow. To guarantee exact words in a supported return field, fix that field in the destination workflow before dispatch. Neither action approves a release.
+
 ### Collect drafts from the crew
 
 Open **What this person can deliver** on any Studio team profile to see their typical work. Each of the 184 people has a distinct set of questions to answer when contributing. Leads who run an ordered handoff assign the work first. An editor-specific form takes priority when a workflow needs a particular format. The crew editor shows the fields expected for each assignment, so you can see what will change before sending.

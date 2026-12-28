@@ -146,6 +146,8 @@ After opening a few examples, try [**Studio floor**](first-release.md#studio-flo
 
 ## Start your own production
 
+For a multi-team production, use the [Producer room and production sheets](first-release.md#coordinate-departments). Keep the creator’s directions distinct from references. Check the saved version before forwarding a field.
+
 Keep the tour for experiments. For a separate working Studio follow [Development](../README.md#development). A regular `npm start` uses your configured Studio state or the default `.gamebrain` folder. Never point a fresh demo at someone else’s database or credentials. Back up your working database and managed Library together.
 
 1. **Pitch one experience.** In Studio, write what the audience should feel, see or do. Choose **Explore this idea**. Keep the full vision in the brief. Choose a film, a game or an interactive version.

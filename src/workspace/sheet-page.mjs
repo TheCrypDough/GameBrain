@@ -57,6 +57,7 @@ export function sheetView(output,base,path,e){
     <div class="ws-line">
       ${output.latest===output.id?`<a href="${path}/sheet" class="ws-main">Edit next version →</a>`:
         `<a href="${path}/output/${output.latest}" class="ws-main">Open latest version →</a>`}
+      <a href="${here}/brief" class="ws-run">Brief another team →</a>
       <a href="${here}/md" download class="ws-run">Markdown</a>
       <a href="${here}/json" download class="ws-run">JSON</a>
       <a href="${base}/workspace/sheets">Production sheets</a>
