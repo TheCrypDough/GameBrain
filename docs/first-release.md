@@ -1271,6 +1271,18 @@ From a startup finding, **Draft candidate rebuild and retest** uses the original
 
 On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, and downloaded the rendered *No Light on Channel Five* footage from the Library. A game project and a film project pinned the original copy. Importing a smaller teaser as a second version preserved both original pins. Anonymous playback returned HTTP 401. The Windows and Ubuntu WSL tests also cover restart persistence, altered-byte rejection, private release metadata, and one-project unpinning. Live provider-generated assets and tool and skill catalogs remain open.
 
+### Look Studio
+
+Open **Look Studio** from any game or film project or from **Art Direction**. Try a technique under the same light, then change the world design. For example, pair anime with futurism or a stop motion approach with a historical setting. Mix in a second technique at up to half strength before fine tuning the five palette stops and **Color** controls. Choose **Custom** for a clean starting point.
+
+Compare a pinned project image or open a local picture or clip. Drag the comparison slider to check the original on the left against the treatment on the right. A clip supplies a single frame at its playhead. The monitor works on display RGB, up to 1,920 pixels on the long side. This is a look test. Changing a rig, building a set or changing an actor’s movement takes separate work.
+
+**Crew brief** combines the visual plan with your direction and exclusions. Save alternatives under **Save version**. **Use for project** records the current choice. You can return to an earlier version or clear the project choice without erasing versions. On **Generate artwork**, review the saved direction and use **Add project look** to include it in a provider prompt. Check for private details before drafting. Choosing a look runs no model and grants no generation, publication or spending authority.
+
+Export the graded PNG, a 33³ display RGB .cube color table or the full look file. The table leaves out spatial effects like contour lines, grain, glow and pixel size. Importing a look file starts an unsaved copy. It contains your notes and settings. It contains no project references or source frames. Local preview media stays in the browser. Save the original separately if you need it on another device.
+
+Studio schema 172 adds project look versions and choices. A project starts without an active direction. Keep the previous stopped backup for use with older Studio versions.
+
 ### Art Direction
 
 Open a project’s **Art Direction** to inspect a pinned image and save approval or request changes. A change request can draft a Plan mission for a named Art & Assets specialist. The reviewed version, file digest and owner note stay with that mission. The local text task proposes changes and review criteria. Import and pin a new Library version for the next review. Unpinning an image keeps its decision history.

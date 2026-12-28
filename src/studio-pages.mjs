@@ -28,6 +28,7 @@ import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
 import { shotContent } from './shot-review/page.mjs';
 import {coverFeedbackContent} from './covers/feedback-page.mjs';
+import {lookContent,artworkDirection} from './look/page.mjs';
 import {coverTrialContent} from './covers/page.mjs';
 import { frameNoteContent } from './frame-notes/page.mjs';
 import { editPage } from './edits/page.mjs';
@@ -1245,6 +1246,10 @@ export function sourceShotPage(view) {
 export function coverFeedbackPage(view){
   return layout('Cover feedback',coverFeedbackContent(view,e),'studio');
 }
+export function lookPage(view){
+  return layout('Look Studio',lookContent(view,e),'studio');
+}
+
 export function coverTrialsPage(view){
   return layout('Compare covers',coverTrialContent(view,e),'studio');
 }
@@ -1313,7 +1318,8 @@ export function artDirectionPage(project, history) {
   return layout('Art Direction', `
     <div class="hero"><a class="back" href="${projectUrl}">← ${e(project.title)}</a>
       <h1>Art Direction</h1><p>Review concept art, textures, storyboards and other pinned images.</p>
-      <div class="row"><a class="quiet" href="${projectUrl}/content/covers">Compare covers</a>
+      <div class="row"><a class="quiet" href="${projectUrl}/look">Look Studio</a>
+        <a class="quiet" href="${projectUrl}/content/covers">Compare covers</a>
         <a class="quiet" href="${path}/generate">Generate artwork</a>
         <a class="quiet" href="${path}/icons">Icon workshop</a></div></div>
     <section class="panel"><h2>Image versions</h2>
@@ -1326,7 +1332,7 @@ export function artDirectionPage(project, history) {
     </section>`, 'studio');
 }
 
-export function artGenerationPage(project, configured, images, scope) {
+export function artGenerationPage(project, configured, images, scope, activeLook) {
   const projectUrl = projectPath(project.id);
   const base = projectUrl + '/art-direction';
   const path = base + '/generate';
@@ -1344,6 +1350,7 @@ export function artGenerationPage(project, configured, images, scope) {
   return layout('Generate artwork', `
     <div class="hero"><a class="back" href="${base}">← Art Direction</a>
       <h1>Generate artwork</h1></div>
+    ${artworkDirection(activeLook,e)}
     <div class="detail-grid studio-grid">
       ${providerForm({ provider: 'sorceress', title: 'Sorceress Z-Image', agent: sorceressSpecialist, ready: configured.sorceress,
         limit: sorceressPromptLimit, ratios: sorceressRatios, instructions: 'Review the provider quote and prompt in the mission before sending the request.',
@@ -4928,7 +4935,7 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
       <a class="quiet" href="${path}/street">Street set</a>
       ${project.media==='game'?`<a class="quiet" href="${path}/harbor">Shared world</a>`:''}
       ${productionOrigin?`<a class="quiet" href="/studio/projects/${productionOrigin.owner}/production/${productionOrigin.plan}/${productionOrigin.output}">Original production · v${productionOrigin.version}</a>`:''}
-      <a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
+      <a class="quiet" href="#project-assets">Project assets</a><a class="quiet" href="${path}/look">Look Studio</a><a class="quiet" href="${path}/art-direction">Art Direction</a><a class="quiet" href="${path}/content">Content Studio</a>
       <a class="quiet" href="${path}/team">Team</a><a class="quiet" href="${path}/tools">Project tools</a><a class="quiet" href="${path}/workbench">Workbench</a>
       <a class="quiet" href="${path}/marketing">Marketing</a>
       <a class="quiet" href="/studio${creatorPath(creatorProfileId)}">Creator profile</a>
