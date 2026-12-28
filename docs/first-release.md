@@ -178,7 +178,7 @@ The private relay check connects to the same HTTPS origin a phone will use. In t
 
 ### Project workspace
 
-Open **Workspace** beside your project. Describe the next result and choose **Find my crew**, or browse **All 91 workflows**. You can start without a saved look, media, model or sample project. Suggestions use local role names and craft terms. Check the match, especially if a word has several meanings.
+Open **Workspace** beside your project. Describe the next result and choose **Find my crew**, or browse **All 93 workflows**. You can start without a saved look, media, model or sample project. Suggestions use local role names and craft terms. Check the match, especially if a word has several meanings.
 
 **Save and review three steps** keeps the exact workflow you edited, including its lead, tasks and timing, in a private lineup. Every standard workflow has a suggested opening specialist, a receiving specialist and a practical check. For a film storyboard the Screenwriter offers a scene, the storyboard team plans the reveal and the Cinematographer gets the opening and turning shots. Inspect the selected fields and models in **Producer room**. Change them or clear the selections before sending. If you change a role or write a custom assignment, you may need to choose different answers. No model runs on save.
 
@@ -209,6 +209,17 @@ The export uses a hierarchy of rigid parts and one baked clip. The editor runs a
 **Direct with a crew.** In **Workspace**, choose **Direct an animated performance**. A standard assignment gives the Film Director the head gesture and expression, the Character Modeler the proportions and outfit, the Rigging Specialist intensity and travel, the Animator the action and speed, and the Lighting Artist the preview light. You can fix individual fields in the workflow first. Earlier assignments and custom wording keep their original response formats.
 
 Once the team replies, open **Performance Studio → Team directions** from the workflow. Try one setting, a group, or a mix. Undo restores the last audition until you start making manual changes. Save a take to keep exact credits and the links back to the mission. Editing a control removes its credit. **Clear credits** preserves the settings. Recent takes appear on the original workflow.
+
+### Level Studio
+
+Open **#Level Studio** in project search. Start with a side-scroller, a stealth route, a first-person training range, a household or a voxel island. Use the corresponding team in Workspace to get proposed settings. You can keep individual choices, play them, change them or import your own rules. The version history preserves the earlier level. Save a version to download an editable Godot 4.8 project alongside the independent browser game.
+
+- On a stealth map, edit patrols, sight lines and decoys. Watch the planned route to learn when to move or wait. Take over at any point.
+- In the first-person range, set the layout and movement, then rehearse beacon aiming with keyboard and mouse, touch or a gamepad.
+- In a household, give two residents routines, needs, shared resources and an appointment. Direct the next hour or let the simulation run. Take a day save from the browser to Godot and bring it back to the matching game.
+- On a voxel island, choose terrain and season, edit blocks and cross chunk boundaries. Try walking the route or take control. Download VOX for a voxel editor. Each island has 48 × 24 × 48 cells.
+
+To film the level, keep a GLB set in the project Library and open it on **Film stage**. The set preserves geometry for camera work. Play the game separately to see its rules in action.
 
 ### Build a side-scrolling level
 
@@ -282,7 +293,17 @@ Choose **Look** to use a project palette and grade, or try a finish like Cartoon
 
 A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds total. Download the current frame as a PNG or export camera timing as a JSON shot list. The stage uses original stylized figures and procedural 3D sets. Green screen supplies a flat background for later keying.
 
-On a host with movie rendering enabled, render a private silent MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Add audio and captions there. **Source scene** returns to the saved cameras and both exact takes. Save another version to keep the earlier edit. A recording or interactive project is optional.
+On a host with movie rendering enabled, render a private MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Each clip includes the rendered dialogue. Add captions, music or effects there. **Source scene** returns to the saved cameras and exact takes. Save another version to keep the earlier edit. You can make a film without a game.
+
+### Direct voices
+
+Open **Film stage → Voices**, select an actor and seek to the start of their line. Each of the two marks accepts one pinned WAV or MP3 up to 16 MiB. You can trim from the first minute. The on-screen clock starts at frame 1. Cuts leave both lines on the scene clock. The shot list includes relative timing and manual corrections. It omits recording IDs and file names.
+
+For a new take choose **Record against picture** on localhost or HTTPS. Allow microphone access when you press Start. Follow the silent picture after the count. Stop within 24 seconds and play it back with the picture. Download a WAV, discard it or choose **Keep & use line**. Only Keep uploads the recording to your private Studio Library and places it on the mark. Save the scene to keep your edit. A line can outlast the picture. The WAV keeps the entire recording.
+
+Drag the waveform and listen to a second around the current frame. Automatic mouth opening follows signal strength. Positive lead moves the mouth earlier. A hand-set closed, round, open or wide shape follows its source frame when the recording moves. Choose **Auto** to release it. Imported GLBs retain their own facial motion. A two-speaker mix can lower one voice when the other speaks.
+
+Save the scene and choose **Ask the sound crew**. The brief contains timing and peak measurements plus your note. The recording stays with the project. The Audio & Performance Lead coordinates a Dialogue Performance Director, Voice Specialist, two lip-sync specialists and an Audio Mixer. Compare individual choices in **Hear original** and **Hear choices**. Recommended cues use local estimates of entrances, peaks, endings and overlap. A quiet recording may have no reliable cue. Verify by ear. Save the selected changes as a new credited scene. Check permission for each recorded voice before sharing.
 
 ### Direct a shot with the film crew
 

@@ -14,7 +14,7 @@ async function loadLine(url,id,signal){
 export function listener(url,refresh){
   let ctx,node,mixed,key,error='';
   const loading=new Map(),sources=new Map(),failed=new Set();
-  function needed(sound,frames){
+  function needed(sound,frames,balance){
     const ids=new Set(Object.values(sound??{}).map(v=>v.version));
     for(const [id,task] of loading)if(!ids.has(id)){
       loading.delete(id);task.abort();
@@ -36,11 +36,11 @@ export function listener(url,refresh){
       });
     }
     error=failed.size?retry:loading.size?'Opening the recording…':'';
-    const next=sound&&!error?JSON.stringify([sound,frames]):null;
+    const next=sound&&!error?JSON.stringify([sound,frames,balance]):null;
     if(next===null||key!==next){
       mixed=null;key=null;
       if(next){
-        try{mixed=voiceMix(sound,sources,frames);key=next;}
+        try{mixed=voiceMix(sound,sources,frames,balance);key=next;}
         catch(e){error=e.message;}
       }
     }

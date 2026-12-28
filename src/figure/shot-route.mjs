@@ -52,7 +52,7 @@ export async function finishCameraMovie(tools,{p,take,id,current,shots,record,st
   }else{
     if(action!=='print'||!filmPrinter?.ready||stage&&!filmPrinter.stage)throw new StudioError('Enable local movie rendering and render the shot first.',409);
     const model=stage&&sceneModels(record.plan).length?()=>stageSources(shots,p,libraryFiles,record.plan):null;
-    const sound=stage&&record.plan.sound?()=>stageAudio(shots,p,libraryFiles,record.plan.sound,record.frames):null;
+    const sound=stage&&record.plan.sound?()=>stageAudio(shots,p,libraryFiles,record.plan.sound,record.frames,record.plan.balance):null;
     const photo=stage&&record.plan.plate?()=>artwork(store.motion,p,libraryFiles,record.plan.plate.version):null;
     await filmPrinter[stage?'stage':'actor']({key,record,check:current,...(photo&&{photo}),...(model&&{model}),...(sound&&{sound}),
       save:(file,report)=>libraryFiles.retainGeneratedFiles([file],([copy])=>{

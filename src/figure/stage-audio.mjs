@@ -34,7 +34,7 @@ export async function loadVoice(shots,p,files,id){
     if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3});
   }
 }
-export async function stageAudio(shots,p,files,sound,frames){
+export async function stageAudio(shots,p,files,sound,frames,balance){
   let voices;
   try{voices=readVoices(sound,true);}
   catch(e){throw new StudioError(e.message);}
@@ -47,5 +47,11 @@ export async function stageAudio(shots,p,files,sound,frames){
     }
     if(v.trim>=sources.get(v.version).count)throw new StudioError('Choose a start inside the recording.');
   }
-  if(frames)return voiceMix(voices,sources,frames);
+  if(frames)return voiceMix(voices,sources,frames,balance);
+  return Object.fromEntries(Object.entries(voices).map(([key,v])=>{
+    const {count,peaks}=sources.get(v.version);
+    const duration=Math.min(576,count-v.trim,v.length||576);
+    const peak=Math.round(100*Math.max(...peaks.slice(v.trim,v.trim+duration)));
+    return [key,{duration,peak}];
+  }));
 }

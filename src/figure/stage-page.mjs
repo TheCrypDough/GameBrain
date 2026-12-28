@@ -11,7 +11,8 @@ export function stageContent({project,lead,record,plan,start=null,standby=null,t
   const projectStyle=look&&stageProfile('project',look);
   const pinned=plan.style?.source==='project'&&plan.style.look!==look?.id?plan.style:null;
   const review=team?'/crew/'+team.id:'';
-  const config={base,url,panel,review,id:record?.id??null,lead,partner,plan,printing,film,projectStyle};
+  const voiceCrew=team?.team==='dubbing';
+  const config={base,url,panel,review,voiceCrew,id:record?.id??null,lead,partner,plan,printing,film,projectStyle};
   const options=index=>Object.entries(index).map(([value,label])=>
     `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
   const slider=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true" data-fs-read="${key}"></span>
@@ -50,7 +51,7 @@ export function stageContent({project,lead,record,plan,start=null,standby=null,t
     </div>`:''}
     ${team?`<section class="fs-desk-link" data-fs-work>
       <div><strong>${e(team.title)}</strong>
-        <p>Choose a saved scene or save this one to compare the team’s choices. You decide what to keep.</p></div>
+        <p>${voiceCrew?'Choose a saved scene with dialogue or give this one a voice and save it. You can hear the changes before keeping them.':'Choose a saved scene or save this one to compare the team’s choices. You decide what to keep.'}</p></div>
       ${history.rows.length?`<a class="ac-main" href="${base}/actors/${history.rows[0].take}/stage/${history.rows[0].id}${review}">Compare on latest scene →</a>`:''}
     </section>`:''}
     <div class="ac-status"><span data-fs-status role="status">Preparing the stage…</span><span data-fs-error role="alert"></span></div>
@@ -143,7 +144,7 @@ export function stageContent({project,lead,record,plan,start=null,standby=null,t
             <p>A delayed entrance holds the first pose until its cue. Switching to Solo removes B’s voice and changes B shots to A. Undo brings them back.</p>
             <a href="${base}/actors">Direct another performance →</a>
           </div>
-          ${voicePanel(voices,plan,e,recordable?base:null)}
+          ${voicePanel(voices,plan,e,recordable?base:null,!!record?.plan.sound)}
           <div data-fs-panel="look" hidden>
             <h2>Scene look</h2>
             <label>Color and finish

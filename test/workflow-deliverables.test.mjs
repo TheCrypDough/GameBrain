@@ -1,3 +1,6 @@
+import {createLibraryFiles} from '../src/library-files.mjs';
+import {voiceFor} from '../src/figure/stage-voice.mjs';
+import {waveBlob} from '../src/voice-wave.js';
 import {defaultFigure} from '../src/figure/recipe.mjs';
 import {coverage,shot} from '../src/figure/stage.mjs';
 import {limitReason,proposal} from '../src/figure/stage-options.mjs';
@@ -432,6 +435,88 @@ async function exercise(t,{makeSource,key='characters',ordered=false,live=false,
   assert.doesNotMatch(JSON.stringify(packets),/Private evidence|Private title|Hidden context/);
   return {s,p,plan,mission,saved,packets,results,draft,runner,worker,scopeId};
 }
+
+test('a voice crew hears no media and returns selectable timing, mix and lip settings on the saved exchange',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:65000},async t=>{
+  const storageDirectory=await mkdtemp(join(tmpdir(),'gb-dialogue-'));
+  t.after(()=>rm(storageDirectory,{recursive:true,force:true,maxRetries:3}));
+  const libraryFiles=createLibraryFiles({storageDirectory});
+  const bytes=Buffer.from(await waveBlob(Int16Array.from({length:72000},(_,i)=>Math.round(Math.sin(.04*i)*12000)),48000).arrayBuffer());
+  const [snapshot]=await libraryFiles.retainGeneratedSet([{filename:'private-take.wav',bytes}],
+    ([file])=>[{versionId:file.id,snapshot:file}]);
+  let lead,scene,pin;
+  function makeSource(s,p){
+    pin=s.library.save(null,{title:'Private recording',label:'Private line',rights:'Synthetic test'},snapshot.snapshot);
+    s.library.pin(p,pin.assetId,pin.versionId);
+    const plan=coverage(true);
+    plan.sound={a:{...voiceFor(pin.versionId,18),keys:[[5,0,100]]},b:voiceFor(pin.versionId,43)};
+    const result=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:'stand-in',plan});
+    lead=result.take;scene=result.id;
+    const workflow=s.stageDirection.prepare(p,lead,scene,{index:1,team:'dubbing',note:'Leave a pause.'});
+    return s.workflows.open(p,workflow);
+  }
+  const {s,p,saved,packets,results}=await exercise(t,{key:'dubbing',ordered:true,makeSource,
+    passes:[['dialogue-performance-director','listen','voice-specialist'],
+      ['lip-sync-timing-specialist','closure','lip-sync-implementation-specialist']],
+    locks:[['audio-mixer','duet','Favor B']]});
+  assert.equal(results.length,6);
+  const review=s.stageDirection.open(p,lead,scene,saved.id);
+  const options=review.runs[0].people.flatMap(person=>person.settings);
+  for(const r of results.slice(1)){
+    const {shape,fields}=r.contribution;
+    assert.ok(fieldList(shape).every(([key,,,,choices])=>choices?.includes(fields[key])));
+    const row={state:'completed',shape,role:r.role,answer:r.answer,result:JSON.stringify({contribution:r.contribution}),
+      fixed:r.contribution.held?JSON.stringify(Object.fromEntries(r.contribution.held.map(k=>[k,fields[k]]))):undefined};
+    assert.ok(readContribution(row));
+    assert.equal(readContribution({...row,role:'editor'}),null);
+  }
+  assert.equal(options.length,9);
+  const proposed=proposal(review.current,1,options);
+  assert.equal(proposed.balance,'b');
+  assert.equal(proposed.sound.a.at,6);
+  assert.equal(proposed.sound.b.amount,30);
+  assert.deepEqual(proposed.sound.a.keys,[[5,0,100]]);
+  assert.doesNotMatch(JSON.stringify(packets),/private-take|Private (recording|line)|Studio lead|Studio partner/);
+  assert.ok(!JSON.stringify(packets).includes(pin.versionId));
+  assert.ok(limitReason({...review.current,plan:coverage()},0,options[0]));
+  assert.ok(limitReason({...review.current,plan:{...review.current.plan,a:{avatar:{}}}},1,
+    options.find(x=>x.control==='leadA')));
+  const {page,errors}=await visit(t,s,p,saved.id,true,libraryFiles);
+  await page.locator('[data-ws-stage]').tap();
+  await page.locator('[data-camera-review]:not([inert])').waitFor();
+  const at=k=>page.locator('[data-sc-'+k+']');
+  await at('all').tap();
+  await at('point').first().tap();
+  await page.waitForFunction(()=>document.querySelector('[data-sc-play]').textContent==='Play');
+  assert.equal(await at('time').inputValue(),'24');
+  await at('hear-mix').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-sc-time]').valueAsNumber>3);
+  await at('cue="b"').tap();
+  assert.equal(await at('time').inputValue(),'32');
+  await at('hear-original').tap();
+  await at('cue="b"').tap();
+  assert.equal(await at('time').inputValue(),'44');
+  await at('compare').tap();
+  await at('save').tap();
+  await page.locator('[data-fs-credits] summary').tap();
+  const id=page.url().split('/').at(-1);
+  const credits=s.stageDirection.chosen(p,lead,id);
+  assert.equal(credits.credits.length,9);
+  assert.equal(credits.credits.find(c=>c.control==='duet').held,true);
+  assert.equal(credits.previous,scene);
+  assert.deepEqual(s.filmStage.open(p,lead,id).plan,proposed);
+  assert.equal(s.filmStage.open(p,lead,scene).plan.sound.a.at,18);
+  await page.locator('[data-fs-edit-lines]').tap();
+  await page.locator('[data-fs-ask-sound]').tap();
+  await page.locator('[data-fs-note]').fill('Make space before the reply.');
+  await page.locator('[data-fs-prepare]').tap();
+  await page.waitForURL('**/workspace/*');
+  const next=s.workflows.open(p,page.url().split('/').at(-1));
+  assert.equal(next.plan.key,'dubbing');
+  assert.match(next.plan.brief,/peak 37%/u);
+  assert.ok(!next.plan.brief.includes(pin.versionId));
+  assert.deepEqual(errors,[]);
+});
 
 test('a design crew previews the whole film without changing cameras or copying source names',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:52000},async t=>{
@@ -1640,10 +1725,10 @@ test('every handoff can use a bounded contribution form',()=>{
     }
   }
 });
-async function visit(t,s,p,id,hasTouch=false){
+async function visit(t,s,p,id,hasTouch=false,libraryFiles){
   const {chromium}=await import('playwright-core');
   const key=randomUUID();
-  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false,
+  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false,libraryFiles,
     runner:{validateTask(){},localTextConfigured:true}}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(()=>{server.closeAllConnections();server.close();});
