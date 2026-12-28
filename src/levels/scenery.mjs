@@ -1,3 +1,4 @@
+import {questSet} from '../quest/set.mjs';
 import {islandSet} from '../voxel/set.mjs';
 import {household} from '../life/home.mjs';
 import {sculpt} from './sculpt.mjs';
@@ -81,6 +82,7 @@ function scroll(add,w,d){
 }
 export function scenery({data,genre},{live=false}={}){
   const world=levelKind(genre).layout(data);
+  if(genre==='quest')return questSet(world);
   if(genre==='voxel')return islandSet(world);
   if(genre==='life'){
     const model=sculpt(1,0,0);

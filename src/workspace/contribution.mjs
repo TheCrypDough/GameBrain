@@ -4,6 +4,7 @@ import {recipeForms,makerShapes} from '../systems/recipes.mjs';
 import {trialForms,trialSeats} from '../encounter/qa-roles.mjs';
 import {platformShapes,platformForms} from '../levels/roles.mjs';
 import {patrolShapes,patrolForms} from '../patrol/roles.mjs';
+import {questShapes,questForms} from '../quest/roles.mjs';
 import {voxelShapes,voxelForms} from '../voxel/roles.mjs';
 import {lifeShapes,lifeForms} from '../life/roles.mjs';
 import {rangeShapes,rangeForms} from '../range/roles.mjs';
@@ -30,6 +31,7 @@ const templates={
   ...actorForms,
   ...platformForms,
   ...patrolForms,
+  ...questForms,
   ...voxelForms,
   ...lifeForms,
   ...rangeForms,
@@ -131,6 +133,7 @@ const forms={
   animate:actorShapes,
   scroll:platformShapes,
   stealth:patrolShapes,
+  quest:questShapes,
   voxel:voxelShapes,
   life:lifeShapes,
   shooter:rangeShapes,
@@ -192,6 +195,7 @@ export function readContribution(row){
     if(saved?.edition!==1||saved.shape!==row.shape)return null;
     if(typeof saved.shape==='string'&&saved.shape.startsWith('craft-')&&saved.shape!==craftId(row.role))return null;
     if(Object.hasOwn(trialForms,saved.shape)&&trialSeats[row.role]?.[0]!==saved.shape)return null;
+    if(Object.hasOwn(questForms,saved.shape)&&questShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(voxelForms,saved.shape)&&voxelShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(lifeForms,saved.shape)&&lifeShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(rangeForms,saved.shape)&&rangeShapes[row.role]!==saved.shape)return null;
@@ -223,6 +227,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(typeof shape==='string'&&shape.startsWith('craft-')&&shape!==craftId(role.id))throw invalid();
   const trial=Object.hasOwn(trialForms,shape);
   if(trial&&trialSeats[role.id]?.[0]!==shape)throw invalid();
+  const quest=Object.hasOwn(questForms,shape);
+  if(quest&&questShapes[role.id]!==shape)throw invalid();
   const island=Object.hasOwn(voxelForms,shape);
   if(island&&voxelShapes[role.id]!==shape)throw invalid();
   const life=Object.hasOwn(lifeForms,shape);
@@ -275,6 +281,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(shape==='lesson')packet.stage=lessonContext(shared);
   if(numeric)packet.rules='A turn may gather material, refine material into one part for XP, recycle one part or finish an item. XP is earned only by refining and is never spent. If any cost, unlock or capacity check fails, nothing changes. Nothing is discarded automatically. For quantities return one of the allowed decimal strings, without units. Counts may match. Write names without punctuation.';
   if(trial)packet.stage='Choose a concrete timing experiment. The selected press is always relative to the original guard window, including when changing its duration. A press inside the final window blocks the hit. Outside the window, a clear lane dodges and a marked lane is hit. Predict the main trial only. The Studio independently runs it and the control. Use the exact options in the format.';
+  if(quest)packet.stage='An RPG keeper needs a relic for two competing causes. The player may refuse, craft a tool or recruit an ally, obtain the relic and spend it on one cause. Choice one helps the town, choice two the camp. The keeper remembers the decision and pays XP once. Craft and recruit each grant 2 XP once. The other skill remains available. The pass shows the later consequence. Use decimal strings for numbers. Write original lines and button labels ready for players, no headings or surrounding quotes. Follow the request. Keep names generic unless supplied.';
   if(island)packet.stage='A 48 by 24 by 48 voxel island in chunks of 16. Camp at x24 z39, then west, north, east lights and a gate. The walker needs two cells of headroom. Steps climb one and jumps travel two. Water blocks landing. Crossing a chunk boundary loads or removes visible meshes. Block overrides stay at their original coordinates when the terrain changes. Propose a test the creator can perform.';
   if(life)packet.stage='An editable household from 08:00 to 20:00. Two residents compete for a workshop, kitchen, garden and desk. Auto prioritizes appointments, low needs and recovery. Make costs one supply. Grow yields two. Cook and Rest replenish separate needs. Meeting together gains trust. A missed meeting triggers a response then a new appointment. Play saves replay the exact hourly choices. Use A and B without inferring any identity.';
   if(range)packet.stage='A first-person arcade game. Light all the orange beacons with a fictional light projector. A fence blocks movement, a wall also blocks sight. Walk to the green portal to finish. WASD to move, drag or use arrows to aim, Space or click to pulse. Two touch sticks and standard gamepad support. Use exact options as strings without units. Do not claim a playtest.';

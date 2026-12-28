@@ -7,6 +7,8 @@ import {rollup} from '@rollup/wasm-node';
 
 const three=new URL(import.meta.resolve('three'));
 const modules=new Map([
+  ...['offline','track','rules','atlas','play'].map(name=>
+    ['quest/'+name+'.mjs',new URL('../quest/'+name+'.mjs',import.meta.url)]),
   ...['offline','track','play','walk','map','scene'].map(name=>
     ['voxel/'+name+'.mjs',new URL('../voxel/'+name+'.mjs',import.meta.url)]),
   ...['volume','palette','surface'].map(name=>
@@ -27,7 +29,7 @@ const modules=new Map([
   ...['three.module.js','three.core.js'].map(file=>['cast/'+file,new URL(file,three)])
 ]);
 const job=await rollup({
-  input:({voxel:'voxel/offline.mjs',life:'life/offline.mjs',shooter:'range/offline.mjs',stealth:'patrol/offline.mjs',levels:'levels/offline.mjs',
+  input:({quest:'quest/offline.mjs',voxel:'voxel/offline.mjs',life:'life/offline.mjs',shooter:'range/offline.mjs',stealth:'patrol/offline.mjs',levels:'levels/offline.mjs',
     encounter:'encounter/offline.mjs',movement:'figure/game-client.mjs'})[workerData.game],
   plugins:[{
     name:'movement-player',

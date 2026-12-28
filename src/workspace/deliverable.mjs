@@ -3,6 +3,7 @@ import {roleSkill} from '../role-skills.mjs';
 import {trialShape} from '../encounter/qa-roles.mjs';
 import {earlierPlatform} from '../levels/roles.mjs';
 import {earlierPatrol} from '../patrol/roles.mjs';
+import {earlierQuest} from '../quest/roles.mjs';
 import {earlierVoxel} from '../voxel/roles.mjs';
 import {earlierLife} from '../life/roles.mjs';
 import {earlierRange} from '../range/roles.mjs';
@@ -20,6 +21,7 @@ export function expectedShape(key,id,job){
   const stock=workflows.get(key)?.jobs.find(([role])=>role===id)?.[1];
   if(key==='debug'&&trialShape(id,job))return trialShape(id,job);
   const old=key==='cel'&&id==='cel-animator'&&job===earlierCelJob;
+  if(key==='quest'&&Object.hasOwn(earlierQuest,id)&&job===earlierQuest[id])return craftId(id)??'piece';
   if(key==='voxel'&&Object.hasOwn(earlierVoxel,id)&&job===earlierVoxel[id])return craftId(id)??'piece';
   if(key==='life'&&Object.hasOwn(earlierLife,id)&&job===earlierLife[id])return craftId(id)??'piece';
   if(key==='shooter'&&Object.hasOwn(earlierRange,id)&&job===earlierRange[id])return craftId(id)??'piece';

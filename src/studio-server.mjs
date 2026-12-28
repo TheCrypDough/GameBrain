@@ -335,6 +335,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./encounter/qa.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/clip.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/replay.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./quest/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./voxel/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./life/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./levels/style.css',import.meta.url),'utf8') + '\n' +
@@ -391,6 +392,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
+  'quest/track.mjs','quest/rules.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs',
   'voxel/track.mjs','voxel/walk.mjs','voxel/scene.mjs','voxel/map.mjs','voxel/play.mjs','voxel/client.mjs',
   'life/track.mjs','life/rules.mjs','life/residents.mjs','life/home.mjs','life/scene.mjs','life/play.mjs','life/client.mjs','levels/files.mjs',
   'levels/tile-grid.mjs','range/track.mjs','range/physics.mjs','range/art.mjs','range/palette.mjs',
