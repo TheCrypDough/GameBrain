@@ -102,6 +102,7 @@ function delivery(view,path,base,e){
   return `<section data-lv-deliver class="lv-deliver" aria-label="Export the saved level">
     <div class="lv-row">
       <a data-lv-html href="${path}/${saved.id}/play.html" download>Offline game ↓</a>
+      ${saved.genre==='shooter'?`<a data-lv-kit href="${path}/${saved.id}/course.zip" download>Web + Godot project ↓</a>`:''}
       <div class="lv-row" data-lv-review${built?'':' hidden'}>
         <a data-lv-canvas href="${base}/canvas?revision=${built??''}">Review on Canvas →</a>
         <a data-lv-revision href="${base}#revision-${built??''}">Revision and release</a>

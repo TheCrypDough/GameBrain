@@ -1,6 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {releaseGame} from '../figure/game-release.mjs';
 import {standalone} from '../figure/portable.mjs';
+import {downloadCourse} from './kit.mjs';
 import {levelModel} from './scenery-route.mjs';
 import {levelContent} from './page.mjs';
 import {levelKind,genreOf} from './kinds.mjs';
@@ -20,6 +21,12 @@ export async function serveLevel([,p,id,action,before],tools){
   if(query.size&&(request.method!=='GET'||id||before||query.size!==1||workflow===null&&!['stealth','shooter'].includes(genre)))
     throw new StudioError('Start from a supported level, workflow or saved version.');
   if(action==='scenery.glb'||action==='set')return levelModel(p,id,action,tools);
+  if(action==='course.zip'){
+    if(request.method!=='GET')throw new StudioError('Download the kit from a saved level.',405);
+    const take=book.open(p,id);
+    if(take.genre!=='shooter')throw new StudioError('Choose a first-person level for this kit.',409);
+    return downloadCourse(response,take,await platformHTML(take.data),check);
+  }
   if(action)return releaseGame(p,id,action,tools,{game:saved=>platformHTML(saved.data),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));

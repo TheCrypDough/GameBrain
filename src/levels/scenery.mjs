@@ -6,7 +6,7 @@ import {metres,beaconAt,radius} from '../range/physics.mjs';
 import {columns,height,cell,center} from './tile-grid.mjs';
 
 const cyan='#64eeec',green='#68f1ae',gold='#ffbb4b',ink='#10344b',cream='#ffe5b7';
-function range(add,w,d){
+function range(add,w,d,live){
   const p=skies[d.theme];
   architecture(w,p,(color,x,z,y,width,depth,h,light)=>{
     add(y<.01?'Deck':y<.5?'Low barriers':'Walls','block',color,x,z,y,width,depth,h,light);
@@ -14,7 +14,7 @@ function range(add,w,d){
   for(const b of w.beacons){
     const v=beaconAt({tick:0,data:d},b);
     add('Beacon mounts','drum',p.dark,b.x,b.y,.028,.56,.56,.056);
-    add('Beacon lights','ball',p.flash,v.x,v.y,v.z,radius*2,radius*2,radius*2,true);
+    if(!live)add('Beacon lights','ball',p.flash,v.x,v.y,v.z,radius*2,radius*2,radius*2,true);
   }
 }
 function patrol(add,w,d){
@@ -77,7 +77,7 @@ function scroll(add,w,d){
     add(name,'block',color,at.x+.5,0,13.5-at.y,.5,.5,.96,true);
   }
 }
-export function scenery({data,genre}){
+export function scenery({data,genre},{live=false}={}){
   const world=levelKind(genre).layout(data);
   if(genre==='scroll'){
     const model=sculpt(1,32,0);
@@ -86,7 +86,7 @@ export function scenery({data,genre}){
     return {bytes,placement:{x:0,y:0,z:-250,height:Math.max(8,Math.round(cm*.13))}};
   }
   const model=sculpt(metres,columns/2,height/2);
-  if(genre==='shooter')range(model.add,world,data);
+  if(genre==='shooter')range(model.add,world,data,live);
   else patrol(model.add,world,data);
   markers(model.add,world);
   const {bytes,height:cm,floor}=model.finish(),place=stageMark(world);
