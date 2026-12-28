@@ -24,7 +24,7 @@ const modules=new Map([
     ['levels/'+name+'.mjs',new URL('../levels/'+name+'.mjs',import.meta.url)]),
   ...['offline','play','paint','player','rival','rules'].map(name=>
     ['encounter/'+name+'.mjs',new URL('../encounter/'+name+'.mjs',import.meta.url)]),
-  ...['branch-rules','inside-offline','inside-player','inside-rules','inside-frame','stage-frame','stage','stage-set','stage-material','stage-style','stage-voice','stage-photo','stage-model','shot']
+  ...['branch-rules','inside-offline','inside-player','inside-rules','inside-frame','stage-frame','stage','stage-set','stage-material','stage-style','stage-voice','stage-cues','stage-photo','stage-model','shot']
     .map(name=>['figure/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
   ['look/profiles.mjs',new URL('../look/profiles.mjs',import.meta.url)],
   ...['game-client','game-scene','game-motion','game-garden','viewer','recipe','mesh','drape','action']

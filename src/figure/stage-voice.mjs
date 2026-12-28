@@ -1,3 +1,4 @@
+import {mixCues} from './stage-cues.mjs';
 // Both playback and printing use the scene clock. A camera cut never
 // restarts a line. The first sample of frame n is exactly n * 2000.
 export const sampleRate=48000,perFrame=2000,sourceFrames=1440,markLimit=48;
@@ -127,7 +128,7 @@ function overlap(sound,sources,frames,balance){
   }
   return curve;
 }
-export function voiceMix(sound,sources,frames,balance){
+export function voiceMix(sound={},sources,frames,balance,cues){
   const curve=balance&&overlap(sound,sources,frames,balance);
   const mix=new Float32Array(frames*perFrame),mouths={};
   for(const [slot,v] of Object.entries(sound)){
@@ -142,6 +143,7 @@ export function voiceMix(sound,sources,frames,balance){
       mix[start+i]+=t.pcm[trim+i]*v.volume/100*ramp*scale;
     }
   }
+  if(cues)mixCues(mix,cues,sources,perFrame);
   let peak=0;
   for(const s of mix)peak=Math.max(peak,Math.abs(s));
   const gain=Math.min(1,32112/(peak||1));

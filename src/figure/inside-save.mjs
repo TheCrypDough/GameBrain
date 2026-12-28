@@ -1,3 +1,4 @@
+import {recordings} from './stage-cues.mjs';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {StudioError,required} from '../studio-fields.mjs';
@@ -20,6 +21,7 @@ const source=async path=>(await readFile(new URL(path,import.meta.url),'utf8')).
 export function sceneMaterials({plan}){
   const media=[];
   if(plan.plate)media.push('background image');
+  if(plan.cues)media.push('mixed sound cues heard on either path');
   if(plan.sound)media.push('mixed dialogue heard on either path');
   if(sceneModels(plan).length)media.push('full 3D models with embedded textures and animation');
   return media;
@@ -46,8 +48,8 @@ export function audibleFrames(record,play){
 async function mediaFor(store,p,record,spec,files,check){
   const {plan,frames}=record;
   const media=packMedia();
-  if(plan.sound){
-    const {mouths,pcm}=await stageAudio(store.filmStage,p,files,plan.sound,frames,plan.balance);
+  if(plan.sound||plan.cues){
+    const {mouths,pcm}=await stageAudio(store.filmStage,p,files,plan.sound,frames,plan.balance,plan.cues);
     const keep=audibleFrames(record,spec.settings);
     for(let i=0;i<frames;i++){
       if(keep[i])continue;
@@ -202,7 +204,7 @@ export async function buildInside(tools,p,record){
 
 export function scenePins(store,p,record){
   for(const [,model] of sceneModels(record.plan))store.filmStage.model(p,model.version);
-  for(const voice of Object.values(record.plan.sound??{}))store.filmStage.voice(p,voice.version);
+  for(const voice of recordings(record.plan.sound,record.plan.cues))store.filmStage.voice(p,voice.version);
   if(record.plan.plate&&!store.motion.images(p).some(item=>item.id===record.plan.plate.version))
     throw new StudioError('Reattach the original background first.',409);
 }

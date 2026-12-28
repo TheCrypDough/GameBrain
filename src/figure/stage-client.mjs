@@ -1,3 +1,4 @@
+import {soundDesk} from './stage-cue-client.mjs';
 import {voiceDesk} from './stage-voice-client.mjs';
 import {detach} from './stage-voice.mjs';
 import {stageModels} from './stage-model-client.mjs';
@@ -32,6 +33,7 @@ const original=JSON.stringify(settings());
 const lines=voiceDesk({url,base,el,all,state:()=>({plan,lead,partner,clock,frame,busy,draw}),seek,tab,change,
   pause:()=>{stop();video.pause();availability();},
   refresh:()=>paint(true),hear,release:()=>{drag=null;}});
+const sound=soundDesk({el,all,state:()=>({plan,clock,frame,busy}),change,lines,seek,hear,tab});
 const incomplete=()=>!!lines.message()||waitingForImage();
 let loaded=null,loading=null,broken=null,imageRequest=0;
 const model=stageModels({el,all,url,change,state:()=>({plan,draw}),refresh:()=>paint(true),release:()=>{drag=null;}});
@@ -148,7 +150,7 @@ function availability(){
     if(film.cut)el('edit').href=base+'/content/cuts/'+film.cut;
   }
   el('message').textContent=show?'The rough cut opens each camera shot separately. Edit the mix and captions in the editor.':
-    film?'Pin the saved movie to use it again.':printing?(plan.sound?
+    film?'Pin the saved movie to use it again.':printing?(plan.cues?'Render with sound. Check permission for the recordings before sharing.':plan.sound?
       'Render with dialogue. Review voice permissions before sharing.':'Render a silent picture master and keep it in the project Library.'):
     'Enable the Library and local movie rendering on the Studio host to finish the MP4.';
 }
@@ -263,7 +265,7 @@ function paint(force=false){
     return key+' '+(poseFrame(data,who,exposure(frame,who,plan.style?.step))+1)+'f';
   };
   el('pose').textContent=cue(plan.a,lead.data,'A')+(partner?' · '+cue(plan.b,partner.data,'B'):'');
-  lines.sync();
+  lines.sync();sound.sync();
   if(showImageState()&&draw){
     try{draw(frame,plan,undefined,compare,lines.mix()?.mouths);}
     catch{disableMonitor();}

@@ -28,10 +28,10 @@ function show(){
   el('next').disabled=frame===frames-1;
   time.max=frames;time.value=frame+1;
   if(draw){
-    const mixed=lines.needed(plan.sound,frames,plan.balance);
+    const mixed=lines.needed(plan.sound,frames,plan.balance,plan.cues);
     play.disabled=el('replay').disabled=!!lines.message();
     if(dubbing){
-      el('hear-original').disabled=!!lines.message()||!original.sound;
+      el('hear-original').disabled=!!lines.message()||!(original.sound||original.cues);
       el('hear-mix').disabled=el('hear-original').disabled||!selected.size;
       if(!playing){
         const points=listeningPoints(plan,lines.sources,frames);
