@@ -7,7 +7,7 @@ export async function serveStageCrew([,p,take,scene,workflow],tools){
   if(request.method==='GET'&&workflow){
     const view=crew.open(p,take,scene,workflow);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-      "; script-src 'self'; connect-src 'self'");
+      "; script-src 'self'; connect-src 'self' blob:; img-src blob:");
     return page(response,render({project,...view}));
   }
   if(request.method!=='POST')throw new StudioError('Use the film crew controls.',405);

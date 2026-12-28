@@ -15,7 +15,10 @@ import {stageProfile,stageStyles,exposure} from '../src/figure/stage-style.mjs';
 import {startingLook} from '../src/look/profiles.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
 import {encodePng} from '../src/png.mjs';
-import {coverage,frameAt,plateFor,poseFrame,readStage,shot,shotList,stageTime} from '../src/figure/stage.mjs';
+import {stageModel} from '../src/figure/stage-glb.mjs';
+import {renderGlb} from '../src/cast/glb-worker.mjs';
+import {encodeGlbDocument,readGlbDocument} from '../src/glb-model.mjs';
+import {pieceFor,coverage,frameAt,plateFor,poseFrame,readStage,shot,shotList,stageTime} from '../src/figure/stage.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
 
 test('a look changes color and pose holds without changing the scene clock or leaking project notes',()=>{
@@ -81,6 +84,39 @@ test('background framing and shadow survive shot exchange without a private vers
   }
 });
 
+test('a Studio rig keeps six sampled actions without custom metadata, remote resources or unsafe geometry',async()=>{
+  const source=await renderGlb({figure:defaultFigure,game:true});
+  const model=await readGlbDocument(source,source.length);
+  const binary=source.subarray(28+source.readUInt32LE(12));
+  const pack=object=>encodeGlbDocument(object,binary);
+  model.extras={label:'Private'};
+  model.nodes[0].name='Private';
+  const {bytes,count}=await stageModel(pack(model));
+  assert.equal(count,6);
+  const data=await readGlbDocument(bytes,bytes.length);
+  assert.doesNotMatch(JSON.stringify(data),/Private|Blush/u);
+  assert.equal(data.animations[5].name,'Action 6');
+  for(const change of [
+    m=>{m.images=[{uri:'https://example.org/image.png'}];},
+    m=>{m.accessors[0].count=1e10;},
+    m=>{m.accessors[0].sparse={count:1};},
+    m=>{m.bufferViews[0].byteOffset=-1;},
+    m=>{m.nodes[1].children=[0];},
+    m=>{m.scenes[0].nodes.push(m.scenes[0].nodes[0]);},
+    m=>{m.extensionsRequired=['KHR_draco_mesh_compression'];},
+    m=>{m.animations[0].channels[0].target.path='material';}
+  ]){
+    const bad=structuredClone(model);change(bad);
+    await assert.rejects(stageModel(pack(bad)),/self-contained/);
+  }
+  const piece=pieceFor(randomUUID()),scene={...coverage(),piece};
+  assert.deepEqual(readStage(scene,false),scene);
+  for(const patch of [{version:'file.glb'},{motion:65},{motion:-1},{yaw:181},{speed:0},{delay:576},{height:0},{shadow:'yes'},{x:1.2},{extra:true}]){
+    assert.throws(()=>readStage({...scene,piece:{...piece,...patch}},false));
+  }
+  assert.ok(!JSON.stringify(shotList(scene,false)).includes(piece.version));
+});
+
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('a phone director can cast two takes, cut between cameras and retain a private, editable 24 fps master',
   {skip:!browser,timeout:127000},async t=>{
@@ -143,7 +179,18 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   assert.equal((await post(url,form(body))).status,409);
   assert.throws(()=>s.filmStage.save(p,a.id,body),/Pin/);
   s.library.pin(p,pin.assetId,pin.versionId);
-  assert.equal(s.filmStage.save(p,a.id,body),body.id);
+  const originalModel=await renderGlb({figure:{...defaultFigure,motion:'run'},game:true});
+  const [prop]=await libraryFiles.retainGeneratedSet([{filename:'private.glb',bytes:originalModel}],
+    ([file])=>[s.library.save(null,{title:'Private runner',label:'Original',rights:'Test model'},file)]);
+  s.library.pin(q,prop.assetId,prop.versionId);
+  plan.piece={...pieceFor(prop.versionId),motion:3,x:0,height:110,yaw:60};
+  const modelPath=url+'?model='+prop.versionId;
+  assert.equal((await fetch(modelPath,{headers:{cookie}})).status,409);
+  assert.equal((await post(url,form(body))).status,409);
+  assert.throws(()=>s.filmStage.save(p,a.id,body),/Pin/);
+  s.library.pin(p,prop.assetId,prop.versionId);
+  assert.equal((await post(url,form({...body,plan:{...plan,piece:{...plan.piece,motion:7}}}))).status,409);
+  assert.equal((await post(url,form(body))).status,201);
   assert.equal(s.filmStage.save(p,a.id,body),body.id);
   assert.throws(()=>s.filmStage.save(p,a.id,{...body,plan:{...plan,gap:189}}),/another scene/);
   const {chromium}=await import('playwright-core');
@@ -210,6 +257,26 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await at('undo').tap();
   await at('missing').waitFor({state:'hidden'});
   assert.equal(await at('adjust="heading"').inputValue(),'150');
+  const plain=await frame();
+  await at('tab="model"').tap();
+  await at('model').selectOption(prop.versionId);
+  await at('missing').waitFor({state:'hidden'});
+  assert.equal(await at('motion').locator('option').count(),7);
+  await at('motion').selectOption('5');
+  await at('place="x"').fill('0');
+  await at('place="z"').fill('50');
+  await at('place="delay"').fill('3');
+  await at('repeat').selectOption('0');
+  const moved=await frame();
+  assert.ok(moved!==plain);
+  await at('model').selectOption('');
+  assert.ok(await frame()===plain);
+  await at('undo').tap();
+  await at('missing').waitFor({state:'hidden'});
+  assert.ok(await frame()===moved);
+  assert.equal(await at('motion').inputValue(),'5');
+  assert.equal(await at('repeat').inputValue(),'0');
+  assert.equal(await at('place="delay"').inputValue(),'3');
   assert.equal(await at('off').isVisible(),false);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await at('tab="camera"').tap();
@@ -218,6 +285,12 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await at('render').waitFor();
   assert.equal(s.filmStage.history(p,a.id).rows.length,2);
   applyLook(p,'Current project setting',choice.base);
+  s.library.unpin(p,prop.versionId);
+  await page.goto(url+'/'+body.id);
+  await page.waitForFunction(()=>document.querySelector('[data-fs-missing]')?.textContent.includes('unavailable'));
+  assert.ok(await at('render').isDisabled()&&await at('view').isHidden());
+  assert.equal((await post(url+'/'+body.id,{action:'print'})).status,409);
+  s.library.pin(p,prop.assetId,prop.versionId);
   s.library.unpin(p,pin.versionId);
   assert.equal((await post(url+'/'+body.id,{action:'print'})).status,409);
   await page.goto(url+'/'+body.id);
@@ -237,7 +310,7 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   const [fileDownload]=await Promise.all([page.waitForEvent('download'),at('list').tap()]);
   const json=await readFile(await fileDownload.path(),'utf8');
   assert.deepEqual(JSON.parse(json),shotList(plan,true));
-  assert.ok(!json.includes(pin.versionId)&&!json.includes(a.id)&&!json.includes(choice.active.id)&&!json.includes('Private'));
+  assert.ok(!json.includes(prop.versionId)&&!json.includes(pin.versionId)&&!json.includes(a.id)&&!json.includes(choice.active.id)&&!json.includes('Private'));
   const [still]=await Promise.all([page.waitForEvent('download'),at('still').tap()]);
   const image=await readFile(await still.path());
   assert.deepEqual([image.readUInt32BE(16),image.readUInt32BE(20)],[720,1280]);
@@ -283,6 +356,7 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
     assert.deepEqual(saved.plan,plan);
     const restored=createLibraryFiles({storageDirectory:join(to,'library')});
     await restored.verify(kept);
+    await restored.verify(copy.filmStage.model(p,prop.versionId));
     assert.deepEqual(await restored.readImage(copy.motion.images(p).find(r=>r.id===pin.versionId)),bytes);
   }finally{copy.close();}
 });

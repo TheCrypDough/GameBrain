@@ -119,6 +119,7 @@ import { sourceShotPage } from './studio-pages.mjs';
 import {serveLook} from './look/route.mjs';
 import {serveSystems} from './systems/route.mjs';
 import {serveStageCrew} from './figure/stage-crew-route.mjs';
+import {stageLibraries} from './figure/stage-libraries.mjs';
 import {serveFilmStage} from './figure/stage-route.mjs';
 import {serveShot} from './figure/shot-route.mjs';
 import {serveAtlas} from './figure/atlas-route.mjs';
@@ -393,7 +394,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/atlas-client.mjs','figure/atlas-frame.mjs','figure/atlas.mjs',
   'figure/game-client.mjs','figure/game-motion.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
   'figure/stage-review.mjs','figure/stage-options.mjs',
-  'figure/stage.mjs','figure/stage-client.mjs','figure/stage-frame.mjs','figure/stage-set.mjs','figure/stage-style.mjs','figure/stage-material.mjs','figure/stage-photo.mjs',
+  'figure/stage.mjs','figure/stage-client.mjs','figure/stage-frame.mjs','figure/stage-set.mjs','figure/stage-style.mjs','figure/stage-material.mjs','figure/stage-photo.mjs','figure/stage-model.mjs','figure/stage-model-client.mjs',
   'figure/shot-client.mjs','figure/shot-frame.mjs','figure/shot.mjs',
   'figure/crew-client.mjs','figure/recipe.mjs','figure/mesh.mjs','figure/action.mjs','figure/viewer.mjs','figure/client.mjs',
   'workspace/collect-client.mjs','workspace/producer-client.mjs','workspace/pulse-client.mjs','workspace/paths.mjs','workspace/lineup-client.mjs',
@@ -467,6 +468,7 @@ const promoScript = await readFile(new URL('./promo-preview.js', import.meta.url
 const voiceInput = await readFile(new URL('./voice-input.js', import.meta.url), 'utf8');
 const storyFieldModule = [createStoryAudio.toString(), connectStoryFields.toString(),
   'export const stopSample = connectStoryFields(createStoryAudio);'].join('\n');
+for(const [path,bytes] of stageLibraries)stageScripts.set(path,bytes);
 const studioModules = new Map([
   ['/release-rehearsal.js', await readFile(new URL('./release-rehearsal.js', import.meta.url), 'utf8')],
   ['/promo-frame.js', await readFile(new URL('./promo-frame.js', import.meta.url), 'utf8')],

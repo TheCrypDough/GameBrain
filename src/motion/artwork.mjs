@@ -2,7 +2,7 @@ import {StudioError} from '../studio-fields.mjs';
 
 // Accept still PNGs and common sequential or progressive JPEGs only. The
 // browser decodes the exact pinned file, after size and header inspection.
-function dimensions(bytes,type){
+export function dimensions(bytes,type){
   if(type==='image/png'){
     if(bytes.length<33)return;
     for(let pos=8;pos+12<=bytes.length;){

@@ -1,3 +1,4 @@
+import {modelSlot} from './stage-model.mjs';
 import {decodePlate,photoSet} from './stage-photo.mjs';
 import {exposure} from './stage-style.mjs';
 import {lookPass,materialPass} from './stage-material.mjs';
@@ -147,6 +148,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
   key.shadow.camera.updateProjectionMatrix();
   rim.position.set(2.38,3.4,-3.67);
   scene.add(key,rim,fill);
+  const model=modelSlot(scene);
   const lens=lensPass(renderer);
   let set,environment;
   const actors=figures.map(data=>performer(scene,data));
@@ -161,6 +163,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const [above,below,ambient,main,power,edge,level]=lighting[plan.light];
     fill.color.setHex(above);fill.groundColor.setHex(below);fill.intensity=ambient;
     key.color.setHex(main);key.intensity=power;rim.color.setHex(edge);rim.intensity=level;
+    model.place(n,plan.piece,plan.style?.step);
     actors.forEach((a,index)=>a.place(plan,n,actors.length===2,index?-1:1));
     const {distance,strength}=frameCamera(camera,actors,plan,n,w,h);
     environment.update(n,camera,plan.plate);
@@ -182,13 +185,14 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     image?.dispose();image=next;
     pendingImage=null;
   };
+  picture.loadModel=model.load;
   picture.cast=(data)=>{
     while(actors.length>1)actors.pop().dispose();
     if(data)actors.push(performer(scene,data));
   };
   picture.close=()=>{
     for(const a of actors)a.dispose();
-    abortPhoto();image?.dispose();
+    model.close();abortPhoto();image?.dispose();
     lens.dispose();environment?.dispose();key.shadow.dispose();renderer.dispose();
   };
   return picture;
