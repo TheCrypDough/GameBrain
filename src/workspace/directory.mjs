@@ -34,7 +34,7 @@ const tools={
     ['art-direction','Art Direction','review image pin approve replace concepts'],
     ['art-direction/generate','Generate artwork','prompt concept image google nano banana sorceress'],
     ['art-direction/icons','Icon workshop','transparent png hud ui logo'],
-    ['levels','Level Studio','map paint jump stealth patrol infiltration sight guards stealth action detection decoy cover arcade platformer tile grid gameplay scroll sidescroller side scrolling terrain physics controls movement game playtest'],
+    ['levels','Level Studio','map paint jump first person shooter beacon course fps aim controller HUD stealth patrol infiltration sight guards stealth action detection decoy cover arcade platformer tile grid gameplay scroll sidescroller side scrolling terrain physics controls movement game playtest'],
     ['encounters','Encounter Studio','game encounter combat enemy counter guard action attack dodge enemy creature rival frames lanes fight playtest'],
     ['film-stage','Film stage','3d film scene camera shot set lights motion GLB model cast animation video movie staging scene background cinematography directing cut action'],
     ['actors','Performance Studio','3d animation character full body acting rig rigging actor lighting pose walk run wardrobe GLB Blender'],

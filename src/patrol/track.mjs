@@ -1,6 +1,7 @@
 // Hand paint always overlays the chosen route. Markers can move without
 // deleting the tile underneath, including on a change of route.
-export const columns=24,height=14,visible=columns;
+import {columns,height,blank,cell,connections,distances,path} from '../levels/tile-grid.mjs';
+export {columns,height,visible,blank,cell,center,distances,path} from '../levels/tile-grid.mjs';
 export const options={
   route:['Floor plan',['Docks','Gallery','Hangar','Empty']],
   guards:['Patrols',['One','Two']],
@@ -28,9 +29,6 @@ export const brushes={
   ' ':['Restore','Remove your paint to reveal the starting floor plan.']
 };
 const marks={'@':'start',G:'gate',A:'a',B:'b',C:'c',D:'d'};
-export const blank=()=>Array(height).fill(' '.repeat(columns));
-export const cell=(x,y)=>Math.floor(y)*columns+Math.floor(x);
-export const center=k=>({x:k%columns+.5,y:Math.floor(k/columns)+.5});
 export const initial={genre:'stealth',title:'New infiltration',route:'Docks',guards:'Two',theme:'Harbor',
   pace:1.5,range:6,angle:90,exposure:1,memory:4,noise:4,signal:'Click',
   start:cell(1,12),gate:cell(22,2),a:cell(3,7),b:cell(13,7),c:cell(17,2),d:cell(17,11),paint:blank()};
@@ -106,13 +104,7 @@ export function layout(data){
     if(map[y][x]==='*')keys.push(k);
     if(map[y][x]==='F')flags.push(k);
   }
-  const neighbors=map.flat().map((kind,k)=>{
-    if(kind==='#')return [];
-    const x=k%columns,y=Math.floor(k/columns);
-    return [[1,0],[0,1],[-1,0],[0,-1]]
-      .filter(([i,j])=>map[y+j]?.[x+i]&&map[y+j][x+i]!=='#')
-      .map(([i,j])=>cell(x+i,y+j));
-  });
+  const neighbors=connections(map);
   const world={map,points,keys,flags,neighbors,total:keys.length};
   world.patrols=[[data.a,data.b]];
   if(data.guards==='Two')world.patrols.push([data.c,data.d]);
@@ -120,29 +112,6 @@ export function layout(data){
   return world;
 }
 
-// Uniform walking cost. The same flood fill drives hearing, authored patrols,
-// chases and the editor's reachability hints.
-export function distances(world,from){
-  const costs=new Int16Array(columns*height).fill(-1),queue=[from];
-  costs[from]=0;
-  for(const here of queue){
-    for(const k of world.neighbors[here]){
-      if(costs[k]!==-1)continue;
-      costs[k]=costs[here]+1;queue.push(k);
-    }
-  }
-  return costs;
-}
-export function path(world,from,to){
-  const cost=distances(world,to);
-  if(cost[from]<0)return [];
-  const route=[from];
-  while(from!==to){
-    from=world.neighbors[from].find(n=>cost[n]===cost[from]-1);
-    route.push(from);
-  }
-  return route;
-}
 export function problem(world){
   const broken=world.paths.findIndex(route=>!route.length);
   if(broken>=0)return 'Open a path between '+(broken?'C and D.':'A and B.');

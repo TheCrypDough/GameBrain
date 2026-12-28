@@ -7,9 +7,11 @@ import {rollup} from '@rollup/wasm-node';
 
 const three=new URL(import.meta.resolve('three'));
 const modules=new Map([
+  ...['offline','track','physics','art','palette','play','scene','input'].map(name=>
+    ['range/'+name+'.mjs',new URL('../range/'+name+'.mjs',import.meta.url)]),
   ...['offline','play','art','track','physics'].map(name=>
     ['patrol/'+name+'.mjs',new URL('../patrol/'+name+'.mjs',import.meta.url)]),
-  ...['offline','play','play-loop','art','track','physics'].map(name=>
+  ...['offline','play','play-loop','tile-grid','art','track','physics'].map(name=>
     ['levels/'+name+'.mjs',new URL('../levels/'+name+'.mjs',import.meta.url)]),
   ...['offline','play','paint','player','rival','rules'].map(name=>
     ['encounter/'+name+'.mjs',new URL('../encounter/'+name+'.mjs',import.meta.url)]),
@@ -19,7 +21,8 @@ const modules=new Map([
   ...['three.module.js','three.core.js'].map(file=>['cast/'+file,new URL(file,three)])
 ]);
 const job=await rollup({
-  input:workerData.game==='stealth'?'patrol/offline.mjs':workerData.game==='levels'?'levels/offline.mjs':workerData.game==='encounter'?'encounter/offline.mjs':'figure/game-client.mjs',
+  input:({shooter:'range/offline.mjs',stealth:'patrol/offline.mjs',levels:'levels/offline.mjs',
+    encounter:'encounter/offline.mjs',movement:'figure/game-client.mjs'})[workerData.game],
   plugins:[{
     name:'movement-player',
     resolveId(id,parent){
