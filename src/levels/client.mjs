@@ -1,0 +1,254 @@
+import {options,brushes,columns,visible,height,mark,layout,blank,readLevel,pack,unpack,problem} from './track.mjs';
+import {arc,clamp} from './physics.mjs';
+import {mapStrip,paint} from './art.mjs';
+import {playtest} from './play.mjs';
+import {directTeam} from '../figure/crew-client.mjs';
+
+const root=document.querySelector('[data-lv-game]'),path=root.dataset.project+'/levels';
+const setup=JSON.parse(root.dataset.lvGame),data=structuredClone(setup.data);
+const el=key=>root.querySelector('[data-lv-'+key+']');
+const nodes=key=>root.querySelectorAll('[data-lv-'+key+']');
+const screen=el('screen'),strip=el('map'),issue=el('issue'),status=el('status'),error=el('error');
+const undo=[],redo=[],fields=[...nodes('setting')];
+const {previous,credits,offers,workflow}=setup;
+const idle=status.textContent;
+let world=layout(data),brush='#',camera=0,cursor={x:2,y:10},stroke=null,busy=false,dirty=false,pending;
+const game=playtest(root,data,leave);
+const team=directTeam({root,data,saved:credits,offers,refresh(){change(false);}});
+const snapshot=()=>JSON.stringify([data,team.selected()]);
+const saved=snapshot();
+let current=saved;
+function fail(message){error.textContent=message;error.scrollIntoView({block:'nearest'});}
+function draw(){
+  if(game.active())return;
+  paint(screen,data,world,camera,{cursor,grid:el('grid').checked,arcOn:el('arc').checked});
+  mapStrip(strip,data,world,camera);
+  el('position').textContent='Column '+(cursor.x+1)+' · Row '+(cursor.y+1);
+  el('scroll').value=camera;
+}
+function sync(){
+  dirty=current!==saved;
+  status.textContent=dirty?'Unsaved edits':idle;
+  if(el('save'))el('save').disabled=!!previous&&!dirty;
+  if(el('deliver'))el('deliver').hidden=dirty||!!problem(world);
+  el('undo').disabled=!undo.length;el('redo').disabled=!redo.length;
+  el('name').value=data.title;
+  for(const node of fields)node.value=data[node.dataset.lvSetting];
+  el('distance').textContent=arc(data).distance.toFixed(1)+' tiles at full speed on level ground · '+data.apex*2+' frames in the air';
+  el('guide').textContent=el('arc').checked?'Hide jump guide':'Show jump guide';
+  issue.textContent=problem(world);
+  el('start').disabled=!!issue.textContent;
+  draw();
+}
+function change(manual=true,clear=false){
+  if(manual)team.changed(clear?[]:undefined);
+  const after=snapshot();
+  if(current!==after){
+    undo.push(current);if(undo.length>64)undo.shift();
+    redo.length=0;
+    current=after;
+  }
+  error.textContent='';
+  world=layout(data);
+  sync();
+}
+function recover(from,to){
+  if(game.active())return;
+  endStroke();
+  if(!from.length)return;
+  to.push(current);
+  const [prior,tokens]=JSON.parse(from.pop());
+  Object.assign(data,prior);
+  team.changed(tokens);
+  current=snapshot();
+  world=layout(data);
+  error.textContent='';
+  sync();
+}
+function select(brushKey){
+  brush=brushKey;
+  for(const b of nodes('brush'))b.setAttribute('aria-pressed',String(b.dataset.lvBrush===brush));
+  el('tip').textContent=brushes[brush][1];
+}
+function activate(panel){
+  for(const button of nodes('tab'))button.setAttribute('aria-pressed',String(button.dataset.lvTab===panel));
+  for(const box of nodes('panel'))box.hidden=box.dataset.lvPanel!==panel;
+}
+for(const b of nodes('brush'))b.onclick=()=>select(b.dataset.lvBrush);
+for(const b of nodes('tab'))b.onclick=()=>activate(b.dataset.lvTab);
+for(const field of fields)field.onchange=()=>{
+  const key=field.dataset.lvSetting;
+  data[key]=options[key][1].find(v=>String(v)===field.value);
+  change();
+};
+el('name').oninput=()=>{
+  data.title=el('name').value;
+  change();
+};
+el('clear').onclick=()=>{data.paint=blank();change();};
+el('undo').onclick=()=>recover(undo,redo);
+el('redo').onclick=()=>recover(redo,undo);
+el('grid').onchange=draw;
+el('arc').onchange=sync;
+el('guide').onclick=()=>{el('arc').checked=!el('arc').checked;sync();screen.focus();};
+
+function scrollToTile(x){
+  camera=clamp(Math.round(x),0,columns-visible);
+  cursor.x=clamp(cursor.x,camera,camera+visible-1);
+  draw();
+}
+el('scroll').oninput=()=>scrollToTile(el('scroll').valueAsNumber);
+strip.onpointerdown=event=>{
+  if(game.active()||event.button!==0)return;
+  const bounds=strip.getBoundingClientRect();
+  scrollToTile((event.clientX-bounds.left)/bounds.width*columns-visible/2);
+};
+function position(event){
+  const box=screen.getBoundingClientRect();
+  return {x:camera+clamp(Math.floor((event.clientX-box.left)/box.width*visible),0,visible-1),
+    y:clamp(Math.floor((event.clientY-box.top)/box.height*height),0,height-1)};
+}
+function paintTo(point){
+  const {x,y}=cursor;
+  const count=Math.max(1,Math.abs(point.x-x),Math.abs(point.y-y));
+  for(let i=1;i<=count;i++){
+    mark(data,Math.round(x+(point.x-x)*i/count),Math.round(y+(point.y-y)*i/count),stroke.brush);
+  }
+  cursor=point;world=layout(data);draw();
+}
+function endStroke(event){
+  if(!stroke||event&&event.pointerId!==stroke.id)return;
+  stroke=null;change();
+}
+screen.onpointerdown=event=>{
+  if(game.active()||stroke||event.button!==0&&event.button!==2)return;
+  screen.focus({preventScroll:true});
+  cursor=position(event);
+  if(event.shiftKey){draw();return;}
+  screen.setPointerCapture(event.pointerId);
+  stroke={id:event.pointerId,brush:event.button===2?'.':brush};
+  paintTo(cursor);
+};
+screen.oncontextmenu=e=>e.preventDefault();
+screen.onpointermove=event=>{
+  if(game.active()||stroke&&stroke.id!==event.pointerId)return;
+  const point=position(event);
+  if(cursor.x===point.x&&cursor.y===point.y)return;
+  if(stroke)paintTo(point);else{cursor=point;draw();}
+};
+screen.onpointerup=screen.onpointercancel=screen.onlostpointercapture=endStroke;
+screen.addEventListener('keydown',event=>{
+  if(game.active()||event.ctrlKey||event.altKey||event.metaKey)return;
+  const keys={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+  if(Object.hasOwn(keys,event.key)){
+    const [x,y]=keys[event.key];
+    cursor.x=clamp(cursor.x+x,0,columns-1);cursor.y=clamp(cursor.y+y,0,height-1);
+    scrollToTile(clamp(camera,cursor.x-visible+1,cursor.x));
+  }else if(['Enter',' ','Delete','Backspace'].includes(event.key)){
+    mark(data,cursor.x,cursor.y,['Enter',' '].includes(event.key)?brush:'.');change();
+  }else return;
+  event.preventDefault();
+});
+root.addEventListener('keydown',event=>{
+  if(game.active()||!event.ctrlKey&&!event.metaKey||event.target.closest('input,textarea,select'))return;
+  if(event.code==='KeyZ'||event.code==='KeyY'){
+    event.preventDefault();
+    if(event.shiftKey||event.code==='KeyY')recover(redo,undo);else recover(undo,redo);
+  }
+});
+function mode(play){
+  root.classList.toggle('lv-testing',play);
+  for(const key of ['navigate','toolbar','design'])el(key).hidden=play;
+  screen.setAttribute('aria-describedby',play?'lv-keys':'lv-help');
+  screen.scrollIntoView({block:'nearest'});
+}
+el('start').onclick=()=>{
+  endStroke();
+  if(!game.start())return;
+  mode(true);
+};
+function leave(){
+  game.stop();mode(false);sync();screen.focus({preventScroll:true});
+}
+
+async function request(url,body){
+  const res=await fetch(url,{redirect:'error',headers:{accept:'application/json'},
+    ...(body&&{method:'POST',body:new URLSearchParams({data:JSON.stringify(body)})})});
+  const result=await res.json();
+  if(!res.ok)throw new Error(result.error||'Reopen this project.');
+  return result;
+}
+async function save(fork){
+  if(busy)return;
+  endStroke();
+  try{
+    const draft={previous:fork?null:previous,copied:fork?previous:null,workflow,sources:team.selected(),data:readLevel(data)};
+    const key=JSON.stringify(draft);
+    if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
+    busy=true;root.inert=true;game.pause();
+    status.textContent='Saving…';error.textContent='';
+    const result=await request(path,{id:pending.id,...draft});
+    dirty=false;
+    location.assign(path+'/'+result.id);
+  }catch(e){busy=false;root.inert=false;sync();fail(e.message);}
+}
+if(el('save'))el('save').onclick=()=>save(false);
+if(el('fork'))el('fork').onclick=()=>save(true);
+if(el('build'))el('build').onsubmit=async event=>{
+  event.preventDefault();
+  if(busy||dirty||!previous)return;
+  root.inert=true;busy=true;game.pause();
+  el('delivery').textContent='Making a private revision…';
+  try{
+    const result=await request(path+'/'+previous+'/build',{label:el('label').value});
+    el('canvas').href=root.dataset.project+'/canvas?revision='+result.id;
+    el('revision').href=root.dataset.project+'#revision-'+result.id;
+    el('build').remove();el('review').hidden=false;
+    el('delivery').textContent='Ready for your review.';
+  }catch(e){el('delivery').textContent=e.message;}
+  finally{busy=false;root.inert=false;if(!el('review').hidden)el('canvas').focus();}
+};
+el('versions').onclick=()=>{document.getElementById('level-versions').open=true;};
+const more=el('more');
+if(more)more.onclick=async()=>{
+  more.disabled=true;
+  try{
+    const result=await request(path+'/history/'+more.dataset.lvMore);
+    for(const item of result.rows){
+      const a=document.createElement('a'),li=document.createElement('li');
+      a.textContent=item.title+' · v'+item.version;a.href=path+'/'+item.id;
+      li.append(a);el('history').append(li);
+    }
+    if(result.before)more.dataset.lvMore=result.before;
+    else more.hidden=true;
+  }catch(e){fail(e.message);}
+  finally{more.disabled=false;}
+};
+el('export').onclick=()=>{
+  try{
+    const url=URL.createObjectURL(new Blob([JSON.stringify(pack(data),null,2)],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download='GameBrain-level.json';link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),10000);
+  }catch(e){fail(e.message);}
+};
+el('import').onclick=()=>el('file').click();
+el('file').onchange=async()=>{
+  const file=el('file').files[0];
+  if(!file||busy)return;
+  el('file').value='';busy=true;root.inert=true;
+  try{
+    if(file.size>16384)throw new Error('size');
+    const raw=JSON.parse(await file.text());
+    Object.assign(data,unpack(raw,data.title));
+    change(true,true);
+    scrollToTile(0);
+  }catch{fail('Choose a valid GameBrain level JSON up to 16 KiB. Your draft is unchanged.');}
+  finally{busy=false;root.inert=false;}
+};
+window.addEventListener('beforeunload',event=>{
+  if(dirty||stroke){event.preventDefault();event.returnValue=true;}
+});
+window.addEventListener('pageshow',event=>{if(event.persisted&&busy)location.reload();});
+select(brush);
+sync();
+root.inert=false;

@@ -281,7 +281,7 @@ function detail(view,base,e){
       ${['animate','wardrobe','characters','model','portrait'].includes(key)||single&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0])?
         `<a class="ws-run" href="${base}/actors?from=${id}">Performance Studio →</a>`:''}
       <a class="ws-run" data-sheet-link href="${base}/workspace/${id}/sheet">Production sheet →</a>
-      ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='cel'||key==='systems'?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
+      ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='cel'||key==='systems'||key==='scroll'?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
       <a href="${url}">${plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
       ${view.reviews?.length?'<a href="#draft-reviews">Draft reviews</a>':''}
@@ -316,6 +316,8 @@ function detail(view,base,e){
     <div>
       ${view.takes?.length?`<section class="ws-next"><h2>Recent performances</h2>
         ${view.takes.map(row=>`<p><a href="${base}/actors/${row.id}">${e(row.name)} · v${row.version}</a></p>`).join('')}</section>`:''}
+      ${view.levels?.length?`<section class="ws-next"><h2>Recent levels</h2>
+        ${view.levels.map(row=>`<p><a href="${base}/levels/${row.id}">${e(row.title)} · v${row.version}</a></p>`).join('')}</section>`:''}
       ${view.encounters?.length?`<section class="ws-next"><h2>Recent encounters</h2>
         ${view.encounters.map(row=>`<p><a href="${base}/encounters/${row.id}">${e(row.title)} · v${row.version}</a></p>`).join('')}</section>`:''}
       ${view.systems?.length?`<section class="ws-next"><h2>Recent systems</h2>

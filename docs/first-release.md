@@ -210,6 +210,16 @@ The export uses a hierarchy of rigid parts and one baked clip. The editor runs a
 
 Once the team replies, open **Performance Studio → Team directions** from the workflow. Try one setting, a group, or a mix. Undo restores the last audition until you start making manual changes. Save a take to keep exact credits and the links back to the mission. Editing a control removes its credit. **Clear credits** preserves the settings. Recent takes appear on the original workflow.
 
+### Build a side-scrolling level
+
+Use Ctrl K or Command K in a project to open **#Level Studio**. Paint over a starting route or choose Empty and build across the gap. Select a brush and drag, or focus the canvas and use the arrow keys and Enter. Erase removes a tile. Restore uncovers the starting route at that square. Tap the overview to reach the far end of the map. Undo covers painting, movement changes and imported levels.
+
+In **Movement**, inspect a full-speed jump from any square. The dotted guide assumes level ground without collisions. Test with **Play level**, then use short and long presses, try the ferries and check the flags. The 60 Hz player uses the same rules in the editor and the independent game. A playable start does not prove the full route can be finished.
+
+For team help, open **Build a side-scrolling level** in Workspace. The Sidescroller Specialist, Physics Engineer, Level Designer and Controls Designer can propose nine settings. The lead coordinates the exchange. Apply them separately or together, change what you want and save a version. Matching choices retain credit. An earlier assignment keeps its original reply format.
+
+Level JSON contains the route, custom paint and movement settings. Import into another draft or save the level and download the self-contained browser game. Neither carries the private name, mission history or credits. **Build for review** makes a private revision for Canvas. Release is a separate decision.
+
 ### Playtest a combat encounter
 
 Press Ctrl K or Command K and search for **#Encounter Studio**. From a saved actor you can also choose **Play this actor → Build an encounter**. Choose a player and an opponent, then **Play**. A or D moves one lane. During a warning, move to an unmarked lane or press J once near contact. Keep clear for the active frames. Press K during recovery after a successful defense. A hit costs one heart and the next counter. Land the required counters before you run out of hearts.

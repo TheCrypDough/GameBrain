@@ -1,0 +1,147 @@
+import {crewPanel} from '../figure/crew-page.mjs';
+import {options,brushes,pack} from './track.mjs';
+
+function transport(portable){
+  return `<div class="lv-game" data-lv-input hidden>
+    <div class="lv-row lv-between">
+      <strong data-lv-signal role="status"></strong>
+      <span data-lv-stats></span>
+    </div>
+    <div class="lv-pad" aria-label="Touch controls">
+      <button data-lv-pad="left" aria-label="Move left">←</button>
+      <button data-lv-pad="right" aria-label="Move right">→</button>
+      <button data-lv-pad="jump" class="ac-main">Jump</button>
+    </div>
+    <div class="lv-row">
+      ${portable?'':'<button data-lv-back>Back to edit</button>'}
+      <button data-lv-pause>Pause</button>
+      <button data-lv-restart>Restart</button>
+      ${portable?'':'<label><input type="checkbox" data-lv-trace> Show path</label>'}
+    </div>
+    <p class="ac-hint" id="lv-keys">A / D or arrows to run. Hold Space, W or ↑ for a higher jump. P pauses. Light the flags and reach the gate. Sparks are optional.</p>
+  </div>`;
+}
+
+function editor(base,{crew,saved},e){
+  const control=key=>{
+    const [title,list]=options[key];
+    return `<label>${e(title)}<select data-lv-setting="${key}">${list.map(item=>`<option>${e(item)}</option>`).join('')}</select></label>`;
+  };
+  return `<aside class="lv-inspector" data-lv-design>
+    <div class="lv-row" aria-label="Level controls">
+      <button data-lv-tab="paint" aria-pressed="true">Paint</button>
+      <button data-lv-tab="motion" aria-pressed="false">Movement</button>
+      <button data-lv-tab="route" aria-pressed="false">Route</button>
+    </div>
+    <div data-lv-panel="paint">
+      <h2>Brush</h2>
+      <div class="lv-brushes">
+        ${Object.entries(brushes).map(([brush,[title]])=>`<button data-lv-brush="${brush}" aria-pressed="false">
+          <span aria-hidden="true">${e(({'#':'▰','=':'━','~':'↔','+':'⇧','*':'✦','!':'▲',F:'⚑','@':'◉',G:'◈','.':'×',' ':'↶'})[brush])}</span>${e(title)}
+        </button>`).join('')}
+      </div>
+      <p class="ac-hint" data-lv-tip></p>
+      <div class="lv-row">
+        <label><input type="checkbox" checked data-lv-grid> Grid</label>
+        <label><input type="checkbox" data-lv-arc> Jump guide</label>
+      </div>
+    </div>
+    <div data-lv-panel="motion" hidden>
+      <h2>Run &amp; jump</h2>
+      <div class="ac-fields">${['pace','lead','rise','apex','edge','buffer'].map(control).join('')}</div>
+      <p data-lv-distance></p>
+      <button data-lv-guide>Show jump guide</button>
+      <p class="ac-hint">Each frame is 1/60 second. Late jump gives time after leaving a ledge. Early press remembers a jump just before landing. The guide starts at the selected square. It assumes full speed, a held jump and no obstacles.</p>
+    </div>
+    <div data-lv-panel="route" hidden>
+      <h2>Starting route</h2>
+      ${control('route')}${control('flags')}${control('theme')}
+      <p class="ac-hint">Paint stays on top when you change the route or flags. Restore a tile to uncover the route. The gate and start keep their positions.</p>
+      <button data-lv-clear>Clear my paint</button>
+      <div class="lv-row">
+        <button data-lv-export>Level JSON ↓</button>
+        <button data-lv-import>Import JSON</button>
+        <input type="file" accept=".json" data-lv-file hidden>
+      </div>
+      <p class="ac-hint">JSON keeps layout and movement. Import replaces the draft and clears credits. You can undo the change.</p>
+    </div>
+    ${crewPanel(crew,saved,base,e,{object:'level',back:'See level'})}
+    ${crew&&!crew.runs.length?`<a href="${base}/workspace/${crew.id}#team-work">Check the crew’s proposals →</a>`:''}
+  </aside>`;
+}
+
+function delivery(view,path,base,e){
+  const {saved,built,canBuild}=view;
+  if(!saved)return '';
+  return `<section data-lv-deliver class="lv-deliver" aria-label="Export the saved level">
+    <div class="lv-row">
+      <a data-lv-html href="${path}/${saved.id}/play.html" download>Offline game ↓</a>
+      <div class="lv-row" data-lv-review${built?'':' hidden'}>
+        <a data-lv-canvas href="${base}/canvas?revision=${built??''}">Review on Canvas →</a>
+        <a data-lv-revision href="${base}#revision-${built??''}">Revision and release</a>
+      </div>
+      ${canBuild&&!built?`<form class="lv-row" data-lv-build method="post">
+        <label><span class="sr-only">Revision name</span><input maxlength="80" data-lv-label required value="Level · v${saved.version}"></label>
+        <button type="submit">Build for review</button>
+      </form>`:''}
+    </div>
+    <p class="ac-hint" data-lv-delivery>The game includes your layout and movement. Your draft name, team and notes stay private.</p>
+  </section>`;
+}
+
+export function levelContent({project,view,portable=false},e){
+  const base=portable?'':'/studio/projects/'+project.id,path=base+'/levels';
+  const {saved,data,crew,history}=view;
+  const current=!saved||saved.latest===saved.id;
+  const config=portable?pack(data):{data,previous:saved?.id??null,workflow:crew?.id??null,credits:saved?.credits??[],
+    offers:crew?.runs.flatMap(row=>row.people.flatMap(person=>person.settings))??[]};
+  return `<section class="ac lv${portable?' lv-portable':''}" inert data-lv-game="${e(JSON.stringify(config))}" data-project="${base}">
+    ${portable?'<h1>Crossing</h1>':`<header class="ac-head">
+      <div>
+        <div class="ac-links">
+          <a href="${base}/workspace">← Workspace</a>
+          <a href="${base}/workspace${crew?'/'+crew.id:'?job=scroll'}">${crew?'Crew replies':'Platformer team'}</a>
+          <a href="#level-versions" data-lv-versions>Versions</a>
+        </div>
+        <h1>Level Studio</h1>
+      </div>
+      <div class="ac-save">
+        <label><span class="sr-only">Level name</span><input data-lv-name maxlength="80" dir="auto" value="${e(data.title)}"></label>
+        ${current?`<button class="ac-main" data-lv-save>${saved?'Save v'+(saved.version+1):'Save level'}</button>`:''}
+        ${saved?'<button data-lv-fork>Save as new</button>':''}
+      </div>
+    </header>
+    <div class="ac-status">
+      <span data-lv-status role="status">${saved?'Saved privately · v'+saved.version:'Private draft'}</span>
+      ${current?'':`<a href="${path}/${saved.latest}">Open latest</a>`}
+      ${saved?.previous?`<a href="${path}/${saved.previous}">Earlier version</a>`:''}
+      ${saved?.copied?`<a href="${path}/${saved.copied}">Copied from</a>`:''}
+      <span role="alert" data-lv-error></span>
+    </div>`}
+    <div class="lv-body">
+      <div class="lv-scene">
+        ${portable?'':`<div class="lv-row lv-between" data-lv-toolbar>
+          <div class="lv-row"><button data-lv-start class="ac-main">Play level ▶</button>
+            <button data-lv-undo disabled>Undo</button><button data-lv-redo disabled>Redo</button></div>
+          <span class="ac-hint" data-lv-position></span>
+        </div>`}
+        <canvas width="960" height="560" tabindex="0" data-lv-screen data-ac-canvas aria-label="Side-scrolling level"
+          aria-describedby="${portable?'lv-keys':'lv-help'}"></canvas>
+        ${transport(portable)}
+        ${portable?'':`<canvas class="lv-strip" width="640" height="82" data-lv-map aria-label="Overview of the entire level"></canvas>
+        <div data-lv-navigate>
+          <label>View <input aria-label="Scroll across the level" type="range" min="0" max="40" value="0" data-lv-scroll></label>
+          <p id="lv-help" class="ac-hint">Draw on the level. Tap the map to move the view. On the canvas use arrows and Enter to paint or Delete to erase. Hold Shift to inspect without painting.</p>
+          <p data-lv-issue role="status"></p>
+        </div>
+        ${delivery(view,path,base,e)}`}
+      </div>
+      ${portable?'':editor(base,view,e)}
+    </div>
+    ${portable?'':`<details id="level-versions">
+      <summary>Saved levels</summary>
+      <ol data-lv-history>${history.rows.map(item=>`<li><a href="${path}/${item.id}">${e(item.title)} · v${item.version}</a></li>`).join('')}</ol>
+      ${history.before?`<button data-lv-more="${history.before}">Older levels</button>`:''}
+    </details>`}
+  </section>${portable?'':'<script type="module" src="/levels/client.mjs"></script>'}`;
+}

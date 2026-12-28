@@ -359,7 +359,8 @@ import {actorFilmSchema,actorShots} from './figure/shot-store.mjs';
 import {highlightSchema,highlights} from './encounter/clip-store.mjs';
 import {replaySchema,playtestReplays} from './encounter/replay-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
-export const studioSchemaVersion = 194;
+import {levelSchema,levelStudio} from './levels/store.mjs';
+export const studioSchemaVersion = 195;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -596,6 +597,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 191) db.exec(stageSchema);
       if (version <= 192) db.exec(stageCrewSchema);
       if (version <= 193) db.exec(transferSchema);
+      if (version <= 194) db.exec(levelSchema);
     });
   } catch (error) {
     db.close();
@@ -1437,6 +1439,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     cels,celMovies:celMovies(db,write,cels,library),
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
     stageDirection:stageDirection(db,write,scenes,workflows,project),
+    levels:levelStudio(db,write,project,workflows,insertRevision),
     encounters,replays,highlights:highlights(db,write,replays,actors,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,
@@ -1810,6 +1813,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
              WHERE r.revision_id = v.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS play_checked_at,
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             (SELECT json_extract(b.build, '$.modelTrial') FROM revision_web_build b WHERE b.revision_id = v.id) AS model_trial,
+            (SELECT take FROM level_build WHERE revision_id = v.id) AS level_version,
             (SELECT take FROM encounter_build WHERE revision_id = v.id) AS encounter_version,
             (SELECT version_id FROM system_build WHERE revision_id = v.id) AS system_version,
             (SELECT json_extract(b.build, '$.playableFilm.screening.draftVersion') FROM revision_web_build b WHERE b.revision_id = v.id) AS screened_draft,

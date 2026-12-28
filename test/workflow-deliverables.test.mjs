@@ -132,6 +132,20 @@ async function directProduction(t,key='animate',live=false){
   return {s,p,rows:result,packets,saved,reply};
 }
 
+test('a level crew proposes bounded settings without taking over painted tiles or creator edits',async t=>{
+  const {s,p,saved,reply}=await directProduction(t,'scroll');
+  const level=s.levels.view(p,null,saved.id);
+  const options=level.crew.runs[0].people.flatMap(r=>r.settings);
+  assert.equal(options.length,9);
+  const data={...level.data,...Object.fromEntries(options.map(o=>[o.control,o.value]))};
+  const body={id:randomUUID(),workflow:saved.id,previous:null,copied:null,data,sources:options.map(o=>o.token)};
+  assert.deepEqual(reply.plan.inputs.map(o=>o.field),['path','forgiveness']);
+  const take=s.levels.save(p,body);
+  assert.equal(take.credits.length,9);
+  assert.throws(()=>s.levels.save(p,{...body,id:randomUUID(),data:{...data,pace:9}}),{status:409});
+  assert.deepEqual(s.levels.recent(p,saved.id).map(r=>r.id),[take.id]);
+});
+
 test('the exact edited workflow runs between two specialists and retains its earlier version',async t=>{
   const {packets,reply}=await directProduction(t,'board');
   assert.equal(packets.length,8);
