@@ -91,7 +91,7 @@
     ['Connect steps', 'Use Suggest handoffs if available, or pick two steps. On the second, choose an earlier team and up to three answers. For example, send a costume silhouette to the storyboard artist. Leave other steps independent.', '[data-pr-pick], [data-pr-form] aside a, [data-pr-heading]'],
     ['Choose who sees what', 'Everyone on a receiving team sees the fields you choose. Inside that team, keep replies separate or let the lead coordinate an ordered handoff.', '[data-pr-method], [data-pr-stage]'],
     ['Check the mode', 'Read the model names, shared text and mode. Draft missions wait for approval. Scoped YOLO can start permitted work as soon as it is queued.', '.pr-tag, [data-pr-form] aside'],
-    ['Use the replies', 'Refresh after missions run. Crew replies collects structured fields. Earlier messages and plain answers stay in each workflow.', '[data-pr-replies], [data-pr-refresh]']
+    ['Use the replies', 'Track each specialist below. When a mission finishes, open the editor to try its proposals. Pause updates stops the display only. Pause handoffs keeps later teams from starting.', '[data-pr-replies], [data-pr-refresh]']
   ]);
   if (find('[data-rc-form]')) add(find('[data-rc-sheet]')?'Pass on a sheet edit':'Combine crew replies', [
     ['Choose a few details', 'Search by name or a word inside a field. Choose up to six. Read each one for quoted text before sharing it with everyone on the next assignment.', '[data-rc-search]'],

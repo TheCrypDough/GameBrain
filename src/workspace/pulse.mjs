@@ -1,0 +1,58 @@
+import {editionFor} from './workbench.mjs';
+import {pendingTransfers} from './transfers.mjs';
+import {fingerprint} from '../subscriptions/host.mjs';
+
+// Only link editors that can actually read this workflow. A systems
+// simulation, for example, needs the saved workflow ID to show proposals.
+export function workDestination(project,key,id){
+  const edition=editionFor(project,{plan:{key}});
+  if(edition)return {label:edition.title+' editor',path:'/workspace/'+id+'/make'};
+  if(['animate','model','portrait','wardrobe','@animator','@character-modeler','@rigging-specialist',
+    '@fashion-and-costume-designer'].includes(key))return {label:'Performance Studio',path:'/actors?from='+id};
+  if(key==='systems')return {label:'Systems lab',path:'/systems?from='+id};
+  if(key==='combat')return {label:'Encounter Studio',path:'/encounters?from='+id};
+  if(key==='cel')return {label:'Cel Studio',path:'/cels?from='+id};
+  return {label:'Production sheet',path:'/workspace/'+id+'/sheet'};
+}
+
+export function producerUpdates(db,project,workflows,missions){
+  const header=db.prepare('SELECT state,scope_id FROM mission WHERE id=? AND project_id=?');
+  const people=db.prepare(`SELECT t.id,t.specialist AS name,r.state FROM mission_task t
+    LEFT JOIN mission_run r ON t.id=r.task_id WHERE t.mission_id=? ORDER BY t.position`);
+  const received=db.prepare(`SELECT t.upstream,t.outputs,source.mission FROM lineup_mission target
+    JOIN lineup_transfer t ON target.call_id=t.call_id AND target.position=t.position
+    JOIN lineup_mission source ON source.call_id=t.call_id AND source.position=t.upstream
+    JOIN lineup_call c ON c.id=t.call_id
+    WHERE c.project_id=? AND t.lineup=? AND t.state='prepared' AND target.workflow=? AND target.mission=?`);
+  const choices=outputs=>outputs.map(({author,label})=>({author,label}));
+  return function updates(p,id){
+    const source=project(p),scope=missions.scope(p);
+    const {rows}=workflows.lineups.open(p,id);
+    const {batches,waiting}=pendingTransfers(db,p,id);
+    const idle=[],steps=[];
+    for(const {position,key,work} of rows){
+      const transfer=waiting.get(position);
+      if(transfer){
+        const {state,upstream,mission,outputs,reason}=transfer;
+        const fields=choices(outputs);
+        steps.push({position,transfer:{state,upstream,mission,fields,reason}});
+        continue;
+      }
+      const mission=work?.mission;
+      if(!mission){
+        idle.push([position,work?.id,work?.decision]);
+        continue;
+      }
+      const {state,scope_id}=header.get(mission,p);
+      const retired=state!=='draft'&&scope_id!==scope?.id;
+      const tasks=people.all(mission);
+      const origin=received.get(p,id,work.id,mission);
+      steps.push({position,mission,workflow:work.id,state,retired,tasks,
+        ...(origin&&{incoming:{position:origin.upstream,mission:origin.mission,fields:choices(JSON.parse(origin.outputs))}}),
+        editor:workDestination(source,key,work.id)});
+    }
+    // A new unsubmitted step or a new version needs a fresh review. Do
+    // not send the brief, prompts, replies, model choices or decision text.
+    return {id,idle:fingerprint([scope?.id,idle]),batches,steps};
+  };
+}
