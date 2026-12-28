@@ -145,5 +145,47 @@ test('the landscape editor keeps an orbit and a weather beat from phone through 
     await weather.selectOption('mist');
     await finish();
     assert.equal(await weather.inputValue(),'mist');
+    await el('title').fill('My first horizon');
+    const attempts=[];
+    await page.route('**/landscape/save',async route=>{
+      const res=await route.fetch();
+      const receipt=await res.json();
+      attempts.push(receipt.id);
+      const fake=[{}, {...receipt,id:randomUUID()}, {...receipt,version:0}][attempts.length-1];
+      await route.fulfill({response:res,json:fake??receipt});
+    });
+    for(let attempt=1;attempt<=3;attempt++){
+      await el('pin').tap();
+      await page.waitForSelector('[data-landscape]:not([inert])');
+      assert.match(await el('feedback').innerText(),/Could not confirm/);
+      assert.equal(await el('title').inputValue(),'My first horizon');
+      assert.equal(attempts.length,attempt);
+    }
+    assert.equal(new Set(attempts).size,1);
+    await page.unroute('**/landscape/save');
+    await el('pin').tap();
+    await page.waitForURL(/\/landscape\/[\da-f-]+$/u);
+    await page.waitForSelector('[data-landscape]:not([inert])');
+    const original=page.url();
+    const first=store.landscapes.open(p,original.split('/').at(-1));
+    assert.equal(first.version,1);
+    assert.equal(first.data.land.weather,'mist');
+    assert.deepEqual(JSON.parse(await download('save')),first.data);
+    await el('scrub').fill('7.13');
+    await el('pin').tap();
+    await page.waitForURL(url=>url.href!==original);
+    await page.waitForSelector('[data-landscape]:not([inert])');
+    assert.equal(await el('scrub').inputValue(),'7.13');
+    assert.equal(await el('pin').innerText(),'Save v3');
+    await page.goto(original);
+    await page.waitForSelector('[data-landscape]:not([inert])');
+    assert.equal(await el('pin').isDisabled(),true);
+    await el('copy').tap();
+    await page.waitForURL(url=>url.href!==original);
+    await page.waitForSelector('[data-landscape]:not([inert])');
+    await page.locator('.ls-versions summary').tap();
+    assert.equal(await el('list').locator('li').count(),3);
+    assert.equal(await el('pin').innerText(),'Save v2');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
   });

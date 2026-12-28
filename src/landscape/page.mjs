@@ -26,7 +26,39 @@ function brief(base,e){
   </details>`;
 }
 
-export function landscapeContent({project,crew},e){
+function versions(saved,history,apply,base,e){
+  const path=base+'/landscape/';
+  const latest=saved&&saved.id!==saved.latest;
+  const link=(id,title)=>`<a href="${path}${e(id)}" target="_blank" rel="noopener">${title} ↗</a>`;
+  const total=history.rows.length+(history.before?'+':'');
+  return `<div class="ls-project">
+    <div class="ls-title">
+      <label>Landscape title<input data-ls-title maxlength="84" required value="${e(saved?.title??'')}" placeholder="Name this landscape"></label>
+      <button type="button" class="action" data-ls-pin${latest?' disabled':''}>${saved?'Save v'+(saved.version+1):'Save to project'}</button>
+      ${saved?'<button type="button" class="quiet" data-ls-copy>Save a copy</button>':''}
+    </div>
+    <p data-ls-feedback role="status" hidden></p>
+    ${saved?`<p class="ls-meta">
+      <strong>v${saved.version}</strong>
+      ${saved.credits.length?`<span>${saved.credits.length} credited ${saved.credits.length===1?'setting':'settings'}</span>`:''}
+      ${saved.previous?link(saved.previous,'Previous'):saved.copied?link(saved.copied,'Copied from'):''}
+      ${latest?'Earlier version. Save a copy to branch. '+link(saved.latest,'Latest'):''}
+      ${apply&&apply!==saved.workflow?link(saved.id,'Original crew'):''}
+    </p>`:''}
+    ${history.rows.length?`<details class="ls-versions">
+      <summary>Project versions · ${total}</summary>
+      <p>Open a version in a new tab. Your edits stay here.</p>
+      <ul data-ls-list>${history.rows.map(row=>`<li>
+        ${link(row.id,e(row.title)+' · v'+row.version+' · '+e(row.created_at.slice(0,16).replace('T',' '))+' UTC')}
+        ${apply?link(row.id+'?from='+apply,'Try with this crew'):''}
+      </li>`).join('')}</ul>
+      ${history.before?`<button type="button" class="quiet" data-ls-older="${e(history.before)}">Earlier versions</button>`:''}
+    </details>`:''}
+  </div>`
+}
+
+export function landscapeContent({project,crew,saved,history,apply},e){
+  const source={id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[]};
   const base='/studio/projects/'+e(project.id);
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(person=>person.settings))??[];
   const field=key=>{
@@ -37,14 +69,14 @@ export function landscapeContent({project,crew},e){
       :`<span class="ls-seed"><input type="number" inputmode="numeric" min="0" max="2147483647" step="1" value="${originalLand.seed}" data-land-key="seed" required>
           <button type="button" class="quiet" data-ls-vary>Shuffle</button></span>`}</label>`;
   };
-  return `<section class="ls" inert data-landscape="${e(JSON.stringify(offers))}" data-project="${base}">
+  return `<section class="ls" inert data-ls-source="${e(JSON.stringify(source))}" data-landscape="${e(JSON.stringify(offers))}" data-project="${base}">
     <div class="ls-head">
       <div><a class="back" href="${base}/content">← Content Studio</a>
         <h1>Landscape</h1></div>
       <div class="ls-actions">
         <input hidden type="file" accept=".json,application/json" data-ls-file>
         <button type="button" class="quiet" data-ls-open>Open recipe</button>
-        <button type="button" class="action" data-ls-save>Save recipe</button>
+        <button type="button" class="quiet" data-ls-save>Save recipe</button>
       </div>
     </div>
     <div class="ls-grid">
@@ -66,14 +98,16 @@ export function landscapeContent({project,crew},e){
           <button type="button" class="quiet" data-ls-view="survey" aria-pressed="false">Above</button>
           <button type="button" class="quiet" data-ls-still>Save frame</button>
         </div>
+        ${versions(saved,history,apply,base,e)}
         <p class="muted" id="ls-help">Drag or use arrow keys to orbit. Pinch or press + / − to zoom. Above shows the export boundary.</p>
       </div>
       <div class="ls-desk">
         ${crew?`<div class="ac ls-crew">
-          ${crewPanel(crew,null,base,e,{object:'landscape',back:'See landscape'})||
+          ${crewPanel(crew,saved,base,e,{object:'landscape',back:'See landscape'})||
             `<p>Waiting for landscape directions. <a href="${base}/workspace/${crew.id}">Review this workflow →</a></p>`}
           ${offers.length?'<p class="ac-hint">Recipe files contain settings and a camera position. Credits stay here.</p>':''}
-        </div>`:brief(base,e)}
+        </div>`:''}
+        ${brief(base,e)}
         <div class="ls-tabs" role="group" aria-label="Edit landscape">
           ${landGroups.map(([name],i)=>`<button class="quiet" type="button" data-ls-tab="${name}" aria-controls="ls-${name}" aria-pressed="${i===0}">${name}</button>`).join('')}
         </div>
@@ -81,7 +115,7 @@ export function landscapeContent({project,crew},e){
         <p class="ls-tip" data-ls-tip></p>
       </div>
     </div>
-    <p data-ls-notice role="status">Your edits stay in this tab. Save a recipe to keep this world, camera and time.</p>
+    <p data-ls-notice role="status">Save to this project to keep team credits. A recipe shares only the landscape, camera and time.</p>
     <details class="ls-exports"><summary>Use the terrain and weather in another scene</summary>
       <p data-ls-dim></p>
       <div class="ls-actions">

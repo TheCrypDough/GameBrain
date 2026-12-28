@@ -2372,6 +2372,24 @@ test('the landscape crew sends selected proposals to an editable world and respe
     assert.equal(await setting('landform').inputValue(),'mountains');
     assert.equal(await ac('chosen').locator('a').count(),10);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator('[data-ls-title]').fill('Stone & pine');
+    await page.locator('[data-ls-pin]').tap();
+    await page.waitForURL(/\/landscape\/[\da-f-]+$/u);
+    await page.waitForSelector('[data-landscape]:not([inert])');
+    const id=page.url().split('/').at(-1);
+    const take=s.landscapes.open(p,id);
+    assert.equal(take.credits.length,10);
+    assert.equal(take.workflow,saved.id);
+    assert.equal(take.data.land.landform,'mountains');
+    assert.equal(take.title,'Stone & pine');
+    await team.tap();
+    assert.equal(await ac('chosen').locator('a').count(),10);
+    assert.match(await ac('chosen').innerText(),/You via Foliage Physics Specialist/);
+    const sources=take.credits.map(c=>c.token);
+    const input={id:randomUUID(),previous:id,copied:null,title:take.title,workflow:saved.id,sources,data:take.data};
+    assert.throws(()=>s.landscapes.save(p,{...input,sources:['invented']}),{status:409});
+    const land={...take.data.land,trees:'open'};
+    assert.throws(()=>s.landscapes.save(p,{...input,data:{...take.data,land}}),{status:409});
     assert.deepEqual(errors,[]);
   });
 
