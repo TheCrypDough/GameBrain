@@ -1,6 +1,18 @@
-import { createHash } from 'node:crypto';
+import {framesForAtlas,looks,planAtlas} from '../figure/atlas.mjs';
+import {readFigure} from '../figure/recipe.mjs';
+import { createHash,randomUUID } from 'node:crypto';
 import { StudioError,choice,required } from '../studio-fields.mjs';
 import { compileSheet,decisions } from './spec.mjs';
+
+export const actorAtlasSchema=`
+  CREATE TABLE IF NOT EXISTS figure_atlas(
+    take TEXT NOT NULL REFERENCES figure_take(id),
+    settings TEXT NOT NULL CHECK(json_valid(settings)),
+    sheet TEXT UNIQUE NOT NULL REFERENCES frame_sheet(id),
+    PRIMARY KEY(take,settings)
+  ) STRICT;
+  PRAGMA user_version=189;
+`;
 
 export const frameSchema=`
   CREATE TABLE IF NOT EXISTS frame_sheet (
@@ -122,8 +134,63 @@ export function frameSheets(db,write,project,saveVersion,pinVersion){
     requireState(saved.stamp===stamp&&saved.file.pinned,'Reopen this exact sheet with its original source pinned.');
     return saved;
   }
+  function insert(projectId,input){
+    project(projectId);
+    const id=identify(input?.id),parent=input.parent?identify(input.parent):null;
+    const {plan,media}=compile(input,input.media);
+    const original=file(projectId,plan.source);
+    requireState(original.pinned&&original.kind===media.kind,'Choose a source pinned in this project.');
+    const settings=JSON.stringify({plan,media}),stamp=stampOf(settings,original);
+    const exists=db.prepare('SELECT stamp,parent,project_id FROM frame_sheet WHERE id=?').get(id);
+    if(exists){
+      requireState(exists.stamp===stamp&&exists.parent===parent&&exists.project_id===projectId,'Reopen the current sheet before revising it.');
+      return open(projectId,id);
+    }
+    const previous=parent&&open(projectId,parent);
+    if(previous){
+      requireState(previous.source_id===plan.source&&previous.mode===plan.mode,'Start another sheet for a different source or type.');
+      requireState(!db.prepare('SELECT 1 FROM frame_sheet WHERE parent=?').get(parent),'A newer version exists. Open it to edit.');
+    }
+    db.prepare('INSERT INTO frame_sheet VALUES(?,?,?,?,?,?,?,?,?)').run(id,projectId,original.id,
+      previous?.family??id,parent,(previous?.version??0)+1,settings,stamp,new Date().toISOString());
+    return open(projectId,id);
+  }
+  function spriteSource(projectId,take,options){
+    const row=db.prepare(`SELECT a.sheet FROM figure_atlas a JOIN figure_take t ON t.id=a.take
+      JOIN frame_sheet f ON f.id=a.sheet WHERE t.project_id=? AND f.project_id=t.project_id AND a.take=? AND a.settings=?`)
+      .get(projectId,take,JSON.stringify(options));
+    return row?open(projectId,row.sheet):null;
+  }
+  function keepSprites(projectId,take,settings,snapshot){
+    return write(()=>{
+      const actor=db.prepare('SELECT settings FROM figure_take WHERE id=? AND project_id=?').get(take,projectId);
+      requireState(actor,'Choose a saved performance from this project.');
+      const atlas=planAtlas(readFigure(JSON.parse(actor.settings)),settings);
+      requireState(!spriteSource(projectId,take,atlas.options),'Already saved. Reopen the sheet from this performance.');
+      const {width,height,rows,columns,title,pivotX,pivotY,options}=atlas;
+      requireState(snapshot.kind==='image'&&snapshot.preview==='image/png'&&snapshot.filename==='player.png',
+        'Check the rendered sprite sheet.');
+      const pin=saveVersion(null,{title:'Sprites · '+title,label:looks[options.look]+' · '+options.size+' px',
+        tool:'GameBrain · Performance Studio',credit:'Studio creator',rights:'Generated from a private actor. Review sources before release.'},snapshot);
+      pinVersion(projectId,pin.versionId);
+      const states=framesForAtlas(atlas);
+      const saved=insert(projectId,{id:randomUUID(),source:pin.versionId,media:{kind:'image',width,height},mode:'sprites',
+        title,rows,columns,pivotX,pivotY,states,expected:states.map(state=>state.name)});
+      db.prepare('INSERT INTO figure_atlas VALUES(?,?,?)').run(take,JSON.stringify(options),saved.id);
+      return {...pin,sheet:saved.id};
+    });
+  }
   return {
-    open,pins,ready,
+    open,pins,ready,spriteSource,keepSprites,
+    actorForSheet(projectId,family){
+      return db.prepare(`SELECT a.take FROM figure_atlas a JOIN figure_take t ON t.id=a.take
+        WHERE t.project_id=? AND a.sheet=?`).get(projectId,family)?.take??null;
+    },
+    spriteSheets(projectId,take){
+      return db.prepare(`SELECT a.sheet,a.settings FROM figure_atlas a JOIN frame_sheet s ON s.id=a.sheet
+        JOIN figure_take t ON t.id=a.take WHERE t.project_id=? AND s.project_id=t.project_id AND a.take=?
+        ORDER BY a.rowid DESC LIMIT 12`).all(projectId,take).map(({sheet,settings})=>({sheet,options:JSON.parse(settings)}));
+    },
     linkedCut(projectId,saved){
       return db.prepare(`SELECT c.cut_id FROM frame_cut c JOIN content_cut t ON t.id=c.cut_id
         WHERE t.project_id=? AND c.sheet_id=? AND c.selection=?`).get(projectId,saved.id,cutKey(saved))?.cut_id;
@@ -173,29 +240,7 @@ export function frameSheets(db,write,project,saveVersion,pinVersion){
       const files=['music','effect'].map(kind=>({...pinned.get(projectId,row[kind]),cue:kind}));
       return files.every(f=>f.id)?files:[];
     },
-    save(projectId,input){
-      return write(()=>{
-        project(projectId);
-        const id=identify(input?.id),parent=input.parent?identify(input.parent):null;
-        const {plan,media}=compile(input,input.media);
-        const original=file(projectId,plan.source);
-        requireState(original.pinned&&original.kind===media.kind,'Choose a source pinned in this project.');
-        const settings=JSON.stringify({plan,media}),stamp=stampOf(settings,original);
-        const exists=db.prepare('SELECT stamp,parent,project_id FROM frame_sheet WHERE id=?').get(id);
-        if(exists){
-          requireState(exists.stamp===stamp&&exists.parent===parent&&exists.project_id===projectId,'Reopen the current sheet before revising it.');
-          return open(projectId,id);
-        }
-        const previous=parent&&open(projectId,parent);
-        if(previous){
-          requireState(previous.source_id===plan.source&&previous.mode===plan.mode,'Start another sheet for a different source or type.');
-          requireState(!db.prepare('SELECT 1 FROM frame_sheet WHERE parent=?').get(parent),'A newer version exists. Open it to edit.');
-        }
-        db.prepare('INSERT INTO frame_sheet VALUES(?,?,?,?,?,?,?,?,?)').run(id,projectId,original.id,
-          previous?.family??id,parent,(previous?.version??0)+1,settings,stamp,new Date().toISOString());
-        return open(projectId,id);
-      });
-    },
+    save(projectId,input){return write(()=>insert(projectId,input));},
     finish(projectId,id,stamp,snapshots,report){
       return write(()=>{
         const saved=ready(projectId,id,stamp);

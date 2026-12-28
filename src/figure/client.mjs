@@ -29,6 +29,7 @@ function changed(){
   status(dirty?'Unsaved changes':previous?'Saved version':'Private draft');
   if(previous)$('film').textContent=dirty?'Film saved take →':'Film this take →';
   if(previous)$('game').textContent=dirty?'Play saved take →':'Play this actor →';
+  if(previous)$('sprites').textContent=dirty?'Saved take sprites →':'Make sprites →';
   if(previous)$('model').textContent=(dirty?'Saved GLB':'GLB')+' · v'+$('model').dataset.acModel+' ↓';
   if(previous)$('export').textContent=dirty?'The GLB is still the saved version. Save your changes before exporting a new GLB.':
     'The GLB uses the saved actor and motion. Camera, guides and lighting are preview tools.';

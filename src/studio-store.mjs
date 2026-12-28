@@ -65,7 +65,7 @@ import { streetKitSchema } from './street/library.mjs';
 import { streetSchema,streetSets } from './street/store.mjs';
 import { harborSchema,harborWorlds } from './harbor/store.mjs';
 import { productions, productionSchema } from './production/store.mjs';
-import { frameSchema } from './frames/store.mjs';
+import { frameSchema,actorAtlasSchema } from './frames/store.mjs';
 import { creativeReviewSchema } from './creative-review.mjs';
 import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema, decisionReviewSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
@@ -354,7 +354,7 @@ import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
 import {figureSchema,actorCreditSchema,actorStudio} from './figure/store.mjs';
 import {actorFilmSchema,actorShots} from './figure/shot-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
-export const studioSchemaVersion = 188;
+export const studioSchemaVersion = 189;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -585,6 +585,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 185) db.exec(actorCreditSchema);
       if (version <= 186) db.exec(actorFilmSchema);
       if (version <= 187) db.exec(encounterSchema);
+      if (version <= 188) db.exec(actorAtlasSchema);
     });
   } catch (error) {
     db.close();

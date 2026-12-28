@@ -128,6 +128,12 @@
     ['Find a fair window', 'Reset, then try Step +1 to move one frame at a time. Look at the last moves. Give a newcomer enough time to read the first cue.', '[data-ec-step]'],
     ['Bring in the team', 'Open Combat team for five specialist proposals. Try one setting or a whole group here. Save to keep the encounter with the choices you accepted.', '[data-ac-team] summary, [data-ec-setting="creature"]']
   ]);
+  if (find('[data-atlas]')) add('Turn a performer into sprites', [
+    ['Choose a sheet', 'For a side-scroller, start with All six moves facing right. For an overhead game, choose Eight directions, a raised camera and one action.', '[data-atlas-field="view"]'],
+    ['Check the feet', 'Select a row and play it. The cross marks the floor under the actor. Check for a jump in height when the cycle repeats.', '[data-atlas-row]'],
+    ['Pick the finish', 'Compare outlines, cel shading and the 64-pixel style. Try a light backdrop to see the silhouette. The PNG keeps a transparent background.', '[data-atlas-field="look"]'],
+    ['Use the sheet', 'Download the image and timing data or keep a private copy to adjust the states and review the animation for export.', '[data-atlas-keep], [data-atlas-png], [data-atlas-state]']
+  ]);
   if (find('[data-actor-game]')) add('Play your character', [
     ['Choose a view', 'Try Side view for a platformer. Switch to Overhead to see more of the course. Each view starts a fresh run.', '[data-game-modes]'],
     ['Feel the stride', 'Hold a direction. Turn on Run and check how long it takes to reach the gold marker. To slow down without shortening a step, edit Tempo on the take.', '[data-game-pad]'],
