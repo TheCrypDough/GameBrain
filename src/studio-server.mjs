@@ -389,7 +389,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'levels/tile-grid.mjs','range/track.mjs','range/physics.mjs','range/art.mjs','range/palette.mjs',
-  'range/guide.mjs','range/play.mjs','range/input.mjs','range/scene.mjs',
+  'range/architecture.mjs','range/guide.mjs','range/play.mjs','range/input.mjs','range/scene.mjs',
   'patrol/crossing.mjs','patrol/play.mjs','patrol/art.mjs','patrol/track.mjs','patrol/physics.mjs',
   'levels/play-loop.mjs','levels/crossing.mjs','levels/client.mjs','levels/play.mjs','levels/physics.mjs','levels/track.mjs','levels/art.mjs',
   'encounter/clip.mjs','encounter/clip-sound.mjs','encounter/clip-frame.mjs','encounter/clip-client.mjs',
@@ -541,7 +541,7 @@ const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(cat
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
-const levelRoute = new RegExp(`^/studio/projects/(${uuid})/levels(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
+const levelRoute = new RegExp(`^/studio/projects/(${uuid})/levels(?:/(${uuid})(?:/(build|play\\.html|scenery\\.glb|set))?|/history/([1-9][0-9]{0,15}))?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
 const actorGameRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/game(?:/(moves\\.(?:glb|zip)))?$`);
@@ -2303,7 +2303,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const level=path.match(levelRoute);
         if(level){
           back='/studio/projects/'+level[1]+'/levels';
-          return await serveLevel(level,{request,response,store,webBuilds,query:url.searchParams,page,formData,reply:canvasReply,
+          return await serveLevel(level,{request,response,store,webBuilds,libraryFiles,query:url.searchParams,page,formData,reply:canvasReply,
             render:levelPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

@@ -83,6 +83,19 @@ function editor(base,{crew,saved},e,stealth,shooter){
   </aside>`;
 }
 
+function setTools({saved,canPin,model},path,base){
+  if(!saved)return '';
+  const ready=canPin&&model?.pinned;
+  return `<section data-lv-set class="lv-deliver" aria-label="Use this level as a film set">
+    <div class="lv-row">
+      ${canPin||!model?`<a href="${path}/${saved.id}/scenery.glb" data-lv-glb download>3D set · GLB ↓</a>`:''}
+      ${canPin&&!ready?`<button data-lv-pin>${model?'Pin set again':'Keep set in Library'}</button>`:''}
+      <a data-lv-stage href="${base}/film-stage?level=${saved.id}"${ready?'':' hidden'}>Open on Film stage →</a>
+    </div>
+    <p class="ac-hint" data-lv-set-status>${canPin||!model?'The model keeps the scenery and markers at their starting positions. Gameplay stays in the game.':'Enable your private Library to open the saved set.'}</p>
+  </section>`;
+}
+
 function delivery(view,path,base,e){
   const {saved,built,canBuild}=view;
   if(!saved)return '';
@@ -164,6 +177,7 @@ export function levelContent({project,view,portable=false},e){
           <p id="lv-help" class="ac-hint">${shooter?rangeHelp:stealth?patrolHelp:`Draw on the level. Tap the map to move the view. On the canvas use arrows and Enter to paint or Delete to erase. Hold Shift to inspect without painting.`}</p>
           <p data-lv-issue role="status"></p>
         </div>
+        ${setTools(view,path,base)}
         ${delivery(view,path,base,e)}`}
       </div>
       ${portable?'':editor(base,view,e,stealth,shooter)}

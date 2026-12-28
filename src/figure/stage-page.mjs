@@ -154,7 +154,7 @@ export function stageContent({project,lead,record,plan,team=null,panel='camera',
             <p>These controls change the finish and pose timing. The model, performance and camera cuts stay yours.</p>
             <a href="${base}/look" target="_blank" rel="noopener">Create a custom look ↗</a>
           </div>
-          ${piecePanel(models,plan,e)}
+          ${piecePanel(models,plan,e,base)}
           <div data-fs-panel="set" hidden>
             <h2>Scene settings</h2>
             ${select('plan','format','Screen',formats)}
