@@ -6,7 +6,7 @@ export function capture({root,get,game,hooks,request,url}){
   const counter=get('length');
   let draft=null,submitting=false,sealed=false,available=true;
   const frozen=[root.querySelector('.ec-inspector'),root.querySelector('.ac-save'),
-    root.querySelector('.ec-deliver'),get('reset')].filter(Boolean);
+    root.querySelector('.ec-deliver'),root.querySelector('.ec-alternate'),get('reset')].filter(Boolean);
 
   function controls(){
     launch.hidden=!!draft||!available;

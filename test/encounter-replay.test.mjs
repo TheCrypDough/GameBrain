@@ -11,6 +11,9 @@ import {openStudio} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {initial} from '../src/encounter/rules.mjs';
 import {replay,record,teams,briefAt,coaching,guardTrial,guardProof} from '../src/encounter/replay.mjs';
+import {guardSweep,evaluateTrial} from '../src/encounter/qa.mjs';
+import {trialForms,trialSeats} from '../src/encounter/qa-roles.mjs';
+import {expectedShape} from '../src/workspace/deliverable.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
 
 const data={...initial,title:'Private name',warning:36,pattern:'Follow',recovery:54};
@@ -53,6 +56,38 @@ test('input order, ignored actions, guard boundaries, final tick and replay limi
     {actions:[[0,'text']]},{actions:Array(361).fill([1,'guard'])}]){
     assert.throws(()=>record({...log,...bad}));
   }
+});
+
+test('crew experiments run the controls independently of predictions, with no invented inputs or cross-role actions',()=>{
+  const run=replay(data,log);
+  assert.equal(guardSweep(data,run,26),null);
+  assert.equal(guardSweep(data,run,142).help,30);
+  const wide={...data,guard:30};
+  assert.equal(guardSweep(wide,replay(wide,log),142).help,null);
+  const opening=replay(data,{rules:1,last:0,actions:[[0,'guard']]});
+  assert.equal(guardSweep(data,opening,0).help,null);
+  const absent=replay(data,{rules:1,last:0,actions:[]});
+  const subject='debugging-specialist';
+  for(const [role,[shape,job]] of Object.entries(trialSeats)){
+    assert.equal(expectedShape('debug',role,job),shape);
+    assert.equal(expectedShape('debug',role,job+'!'),'piece');
+    const fields=Object.fromEntries(trialForms[shape].map(([id,,,,options])=>[id,options[0]]));
+    assert.equal(evaluateTrial(data,run,142,role,{shape,fields:{...fields,window:'1 second'}}),null);
+    assert.equal(evaluateTrial(data,run,142,'director',{shape,fields}),null);
+    const match=evaluateTrial(data,run,142,role,{shape,fields});
+    const opposite=evaluateTrial(data,run,142,role,{shape,fields:{...fields,prediction:'Hit'}});
+    assert.deepEqual(match.trial,opposite.trial);
+    assert.notEqual(match.matched,opposite.matched);
+  }
+  const proposal={shape:'guardTrace',fields:Object.fromEntries(trialForms.guardTrace.map(([k,,,,opts])=>[k,opts[0]]))};
+  proposal.fields.press='Recorded attempt';
+  proposal.fields.check='One tick earlier';
+  assert.equal(evaluateTrial(data,absent,0,subject,proposal).missing,true);
+  assert.equal(evaluateTrial(data,opening,0,subject,proposal).other.early,true);
+  proposal.fields.press='Final valid tick';
+  proposal.fields.check='One tick later';
+  assert.equal(evaluateTrial(data,run,142,subject,proposal).other.late,true);
+  assert.deepEqual(run,replay(data,log));
 });
 
 test('version 189 upgrades, private logs bind to their original actor and briefs resume on a relocated host',async t=>{

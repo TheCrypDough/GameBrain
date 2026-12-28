@@ -8,6 +8,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {promised} from './deliverable.mjs';
 import {workShape} from './contribution.mjs';
 import {craftId} from './crafts/index.mjs';
+import {trialSeats} from '../encounter/qa-roles.mjs';
 import {earlierEncounter} from '../encounter/roles.mjs';
 import {earlierJobs} from '../figure/roles.mjs';
 import {originalJobs} from '../systems/recipes.mjs';
@@ -88,6 +89,7 @@ export function suggest(value,media,key){
   const standard=Object.fromEntries(source.jobs.map(([id,job])=>[id,{
     job,fields:promised(workShape(primary,id,true)),...(primary==='systems'&&{prior:originalJobs[id]}),
     ...(primary==='combat'&&{prior:earlierEncounter[id]}),
+    ...(primary==='debug'&&trialSeats[id]&&{trial:{job:trialSeats[id][1],fields:promised(trialSeats[id][0])}}),
     ...(primary==='animate'&&{prior:earlierJobs[id]})}]));
   return {key:primary,lead,jobs:order,requested,omitted,reviews,alternatives,standard,
     fallback:!key&&!ranked.length,tool:source.tool};

@@ -226,6 +226,12 @@ Use **Test a different guard time** to repeat contact with one guard at another 
 
 Pick a moment in the list or scrub at 60 ticks per second. An ignored input reached the game but did not qualify. Copy **Link to tick** for someone who already has private Studio access. **Frame PNG** exports the paused picture. Pick Playability for a confusing cue, Debugging & QA for suspected faults, Combat design for alternate timing, or Editorial or Sound to plan a clip. Read the short brief and choose **Prepare workflow**. Repeating this choice returns the same workflow, with a link back to this moment. Start a mission separately when ready.
 
+For **Debugging & QA** on new recorded moments, the four specialists choose guard experiments. Debugging isolates the press. Workarounds and Fixes can change the window. The Test Engineer tries a boundary. The independent reviewer compares against no guard. Keep the replay assignments intact for executable choices. Editing an assignment switches it to a written proposal. Earlier QA workflows remain available. Fixed choices and connected handoffs keep the recorded tick. A new brief or a rewritten job starts a separate review.
+
+If a guard was attempted by the selected tick, the Studio repeats the press across every available guard window. When the saved timing leads to a hit, look for the shortest option that blocks it. This is a local comparison of one contact. No changes are saved automatically.
+
+Compare each prediction with **Game** and the control. These are separate outcomes. A match on one round does not prove a fix. Press times refer to the original window even when the duration changes. **Try … ticks in play** opens the source. Press **Try** to audition the window and **Save as new** to keep a copy. The audition is a manual change, so the original credit for that setting stays on the source.
+
 ### Make sprites
 
 From a saved performance choose **Make sprites**. Use **All six moves** facing right or left for a side-scroller. Use **Eight directions** for a single action seen from eight angles. Try a raised camera for an overhead view. Each row samples eight poses, with a shared floor pivot. Playback uses a rounded rate. The timing JSON records both that rate and the source duration. Pixel art renders at 64 pixels before nearest-neighbor enlargement.

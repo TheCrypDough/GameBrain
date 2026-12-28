@@ -7,7 +7,7 @@ export const inputLimit=360;
 export const ruleVersion=1;
 export const teams={
   teach:['Playability','Which cue should a new player see before this moment?'],
-  debug:['Debugging & QA','Reproduce this moment. Separate observed behavior from suspected bugs.'],
+  debug:['Debugging & QA','Choose a guard experiment and predict contact. The game runs it.'],
   combat:['Combat design','Suggest one timing change to test on this exact run.'],
   cut:['Editorial','Choose a cut around this moment with a reason for both handles.'],
   sound:['Sound','Plan one audible cue and its start tick relative to this event.']
@@ -83,7 +83,7 @@ export function guardTrial(config,run,tick,press){
   const {opening,turn}=run.frames[tick];
   const contact=opening+config.warning+(turn===1?30:0);
   const first=contact-config.guard,end=contact+config.impact;
-  if(!Number.isInteger(press)||press<opening||press>=contact)throw new Error('Choose a warning tick.');
+  if(press!==null&&(!Number.isInteger(press)||press<opening||press>=contact))throw new Error('Choose a warning tick.');
   const start=run.frames[opening];
   const state={...start,events:[],shield:-1};
   // The first frame already includes its non-guard actions. Guard counts

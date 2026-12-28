@@ -38,6 +38,16 @@ function editor(){
     data[key]=typeof options[key][1][0]==='number'?Number(input.value):input.value;
     team.changed();changes();game.reset();
   };
+  for(const key of ['alternate','revert']){
+    const button=get(key);
+    if(!button)continue;
+    button.onclick=()=>{
+      const control=get('setting="guard"');
+      control.value=button.getAttribute('data-ec-'+key);
+      control.dispatchEvent(new Event('input'));
+      get('start').focus();
+    };
+  }
   get('actor').oninput=()=>{changes();game.reset();};
   get('title').oninput=()=>{data.title=get('title').value;team.changed();changes();};
   async function request(url,body){

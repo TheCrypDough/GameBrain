@@ -1,5 +1,6 @@
 import {craftId,craftFields} from './crafts/index.mjs';
 import {recipeForms,makerShapes} from '../systems/recipes.mjs';
+import {trialForms,trialSeats} from '../encounter/qa-roles.mjs';
 import {encounterShapes,encounterForms} from '../encounter/roles.mjs';
 import {actorShapes,actorForms} from '../figure/roles.mjs';
 import {poseAssignment} from '../cels/assignment.mjs';
@@ -16,6 +17,7 @@ const templates={
   ...recipeForms,
   ...actorForms,
   ...encounterForms,
+  ...trialForms,
   piece:[
     ['draft','Draft',640,'Write the actual piece, spec or concrete worked example requested by the creator.'],
     ['reason','Why it works',175,'Explain one creative or technical tradeoff in beginner language.']
@@ -128,6 +130,7 @@ export function workShape(workflow,id,original){
 
 export function fieldList(shape){
   if(!Object.hasOwn(templates,shape))throw new Error('Unknown contribution format.');
+  if(Object.hasOwn(trialForms,shape))return [...trialForms[shape]];
   return [...templates[shape],check,pass];
 }
 
@@ -161,6 +164,7 @@ export function readContribution(row){
     const saved=JSON.parse(row.result)?.contribution;
     if(saved?.edition!==1||saved.shape!==row.shape)return null;
     if(typeof saved.shape==='string'&&saved.shape.startsWith('craft-')&&saved.shape!==craftId(row.role))return null;
+    if(Object.hasOwn(trialForms,saved.shape)&&trialSeats[row.role]?.[0]!==saved.shape)return null;
     if(Object.hasOwn(encounterForms,saved.shape)&&encounterShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(actorForms,saved.shape)&&actorShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(recipeForms,saved.shape)&&makerShapes[row.role]!==saved.shape)return null;
@@ -182,6 +186,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(!skill||!ask||!shared||approved.role!==role.id||work.crew)throw invalid();
   const {revision}=approved;
   if(typeof shape==='string'&&shape.startsWith('craft-')&&shape!==craftId(role.id))throw invalid();
+  const trial=Object.hasOwn(trialForms,shape);
+  if(trial&&trialSeats[role.id]?.[0]!==shape)throw invalid();
   const battle=Object.hasOwn(encounterForms,shape);
   if(battle&&encounterShapes[role.id]!==shape)throw invalid();
   const acting=Object.hasOwn(actorForms,shape);
@@ -195,7 +201,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     if(key!==revision.field)preserved[key]=value;
   }
   const fields=fieldList(shape).filter(([key])=>!Object.hasOwn(preserved,key)).map(row=>
-    !revision||row===check||row===pass?row:[row[0],row[1],row[2],
+    trial||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
       'The old field is being replaced. Write the exact proposed correction by itself when it fits. Do not append another instruction. No new rules, counts or timings.']);
   if(revision?.field&&!fields.some(([key])=>key===revision.field))throw invalid();
   function contract(slots){
@@ -216,6 +222,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     fields:Object.fromEntries(fields.map(([key,,limit,description])=>[key,choicesFor(shape,key)?description:description+' Aim for '+Math.min(36,Math.floor(limit/10))+' words.']))
   };
   if(numeric)packet.rules='A turn may gather material, refine material into one part for XP, recycle one part or finish an item. XP is earned only by refining and is never spent. If any cost, unlock or capacity check fails, nothing changes. Nothing is discarded automatically. For quantities return one of the allowed decimal strings, without units. Counts may match. Write names without punctuation.';
+  if(trial)packet.stage='Choose a concrete timing experiment. The selected press is always relative to the original guard window, including when changing its duration. A press inside the final window blocks the hit. Outside the window, a clear lane dodges and a marked lane is hit. Predict the main trial only. The Studio independently runs it and the control. Use the exact options in the format.';
   if(battle)packet.stage='Propose an original fantasy encounter in a three-lane game. Wait for the warning, dodge or guard, then counter after contact. Use exact listed labels. Frame counts are decimal strings without units. Keep explanatory text distinct.';
   if(acting)packet.stage='Propose a stylized performance the creator can preview. Use exact listed labels, including case and spacing. Use decimal strings without units for percentages. Keep free text distinct. Preserve the creator’s look and do not infer identity or complexion.';
   if(poses)packet.fields.timing=poses.instructions;

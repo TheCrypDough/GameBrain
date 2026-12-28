@@ -327,6 +327,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./workspace/jump.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./encounter/qa.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/replay.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/encounter.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/atlas.css',import.meta.url),'utf8') + '\n' +
