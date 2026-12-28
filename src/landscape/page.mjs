@@ -220,8 +220,9 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
           </select>
         </label>
         <button type="button" class="action" data-ls-model>Download 3D scene · GLB</button>
+        <button type="button" class="quiet" data-ls-godot>Playable Godot project · ZIP</button>
       </div>
-      <p data-ls-model-status role="status">Uses your current settings. Add lighting, collision and motion in the destination editor.</p>
+      <p data-ls-model-status role="status">GLB gives you the editable scene. Godot adds a player, collisions, weather, waves and three places to reach. Both use your current settings.</p>
       <p data-ls-dim></p>
       <div class="ls-actions">
         <button type="button" class="quiet" data-ls-height>16-bit heightmap</button>
