@@ -1,6 +1,7 @@
 import {options,brushes,columns,visible,height,mark,layout,blank,readLevel,pack,unpack,problem} from './track.mjs';
 import {arc,clamp} from './physics.mjs';
 import {mapStrip,paint} from './art.mjs';
+import {crossing} from './crossing.mjs';
 import {playtest} from './play.mjs';
 import {directTeam} from '../figure/crew-client.mjs';
 
@@ -27,6 +28,7 @@ function draw(){
   el('scroll').value=camera;
 }
 function sync(){
+  if(checked!==current)cancelSearch();
   dirty=current!==saved;
   status.textContent=dirty?'Unsaved edits':idle;
   if(el('save'))el('save').disabled=!!previous&&!dirty;
@@ -37,7 +39,7 @@ function sync(){
   el('distance').textContent=arc(data).distance.toFixed(1)+' tiles at full speed on level ground · '+data.apex*2+' frames in the air';
   el('guide').textContent=el('arc').checked?'Hide jump guide':'Show jump guide';
   issue.textContent=problem(world);
-  el('start').disabled=!!issue.textContent;
+  el('test').disabled=el('start').disabled=!!issue.textContent;
   draw();
 }
 function change(manual=true,clear=false){
@@ -126,6 +128,7 @@ screen.onpointerdown=event=>{
   cursor=position(event);
   if(event.shiftKey){draw();return;}
   screen.setPointerCapture(event.pointerId);
+  cancelSearch();
   stroke={id:event.pointerId,brush:event.button===2?'.':brush};
   paintTo(cursor);
 };
@@ -156,7 +159,58 @@ root.addEventListener('keydown',event=>{
     if(event.shiftKey||event.code==='KeyY')recover(redo,undo);else recover(undo,redo);
   }
 });
+let active,checked,result;
+function cancelSearch(){
+  if(active)cancelAnimationFrame(active.raf);
+  active=result=checked=null;
+  el('test').textContent='Find a route';
+  el('finding').hidden=true;
+}
+el('test').onclick=()=>{
+  if(active){cancelSearch();return;}
+  endStroke();
+  if(problem(world))return;
+  el('test').textContent='Cancel search';
+  el('finding').hidden=false;
+  el('show').hidden=el('locate').hidden=true;
+  const info=el('progress');
+  info.textContent='Checking jumps and landings…';
+  checked=current;
+  result=null;
+  const search=active={moves:crossing(structuredClone(data))};
+  function advance(){
+    if(active!==search)return;
+    const start=performance.now();
+    let next;
+    do{next=search.moves.next();}while(!next.done&&performance.now()-start<7);
+    if(!next.done){
+      search.raf=requestAnimationFrame(advance);
+      return;
+    }
+    active=null;result=next.value;
+    const {controls,ok,stars,jumps,x}=result;
+    el('test').textContent='Find a route';
+    info.textContent=ok?'Gate reached · '+(controls.length/60).toFixed(2)+' s · '+jumps+' jumps · '+stars+' of '+world.total+' sparks':
+      'No crossing found in this search. Try from column '+(Math.floor(x)+1)+' or change the route.';
+    el('show').hidden=!controls.length;
+    el('show').textContent=ok?'Watch route':'Watch attempt';
+    el('locate').hidden=ok;
+  }
+  search.raf=requestAnimationFrame(advance);
+};
+el('locate').onclick=()=>{
+  if(!result||checked!==current)return;
+  cursor={x:Math.floor(result.x),y:clamp(Math.floor(result.y-.1),0,height-1)};
+  scrollToTile(cursor.x-visible/2);
+  screen.focus();
+};
+el('show').onclick=()=>{
+  if(!result||!result.controls.length||checked!==current)return;
+  if(game.start(result.controls))mode(true);
+};
 function mode(play){
+  if(active)cancelSearch();
+  el('finding').hidden=play||!result;
   root.classList.toggle('lv-testing',play);
   for(const key of ['navigate','toolbar','design'])el(key).hidden=play;
   screen.setAttribute('aria-describedby',play?'lv-keys':'lv-help');
@@ -245,6 +299,7 @@ el('file').onchange=async()=>{
   }catch{fail('Choose a valid GameBrain level JSON up to 16 KiB. Your draft is unchanged.');}
   finally{busy=false;root.inert=false;}
 };
+window.addEventListener('pagehide',()=>{if(active)cancelSearch();});
 window.addEventListener('beforeunload',event=>{
   if(dirty||stroke){event.preventDefault();event.returnValue=true;}
 });

@@ -7,7 +7,13 @@ function transport(portable){
       <strong data-lv-signal role="status"></strong>
       <span data-lv-stats></span>
     </div>
-    <div class="lv-pad" aria-label="Touch controls">
+    ${portable?'':`<div class="lv-trial" data-lv-trial hidden>
+      <label><span data-lv-tick></span>
+        <input data-lv-seek type="range" min="0" value="0" step="1" aria-label="Route at simulation tick">
+      </label>
+      <button data-lv-take class="ac-main">Take over</button>
+    </div>`}
+    <div class="lv-pad" data-lv-padbar aria-label="Touch controls">
       <button data-lv-pad="left" aria-label="Move left">←</button>
       <button data-lv-pad="right" aria-label="Move right">→</button>
       <button data-lv-pad="jump" class="ac-main">Jump</button>
@@ -122,8 +128,16 @@ export function levelContent({project,view,portable=false},e){
       <div class="lv-scene">
         ${portable?'':`<div class="lv-row lv-between" data-lv-toolbar>
           <div class="lv-row"><button data-lv-start class="ac-main">Play level ▶</button>
+            <button data-lv-test>Find a route</button>
             <button data-lv-undo disabled>Undo</button><button data-lv-redo disabled>Redo</button></div>
           <span class="ac-hint" data-lv-position></span>
+        </div>`}
+        ${portable?'':`<div data-lv-finding class="lv-row lv-between" hidden>
+          <p role="status" data-lv-progress></p>
+          <div class="lv-row">
+            <button data-lv-show>Watch route</button>
+            <button data-lv-locate>See last landing</button>
+          </div>
         </div>`}
         <canvas width="960" height="560" tabindex="0" data-lv-screen data-ac-canvas aria-label="Side-scrolling level"
           aria-describedby="${portable?'lv-keys':'lv-help'}"></canvas>
