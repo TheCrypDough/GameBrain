@@ -1,7 +1,7 @@
 import {advance,fresh,span,begin,ended,labels,input,tickRate,lanes} from './rules.mjs';
 import {encounterPicture} from './paint.mjs';
 
-export function play(root,data,player){
+export function play(root,data,player,hooks={}){
   const get=key=>root.querySelector('[data-ec-'+key+']');
   const canvas=root.querySelector('[data-ac-canvas]');
   const buttons=[...root.querySelectorAll('[data-ec-play]')];
@@ -42,6 +42,7 @@ export function play(root,data,player){
       b.toggleAttribute('data-ready',b.dataset.ecPlay==='counter'&&phase==='recovery'&&!state.hit&&!state.countered);
     }
     get('step').disabled=running||done;
+    hooks.frame?.(state,running);
     if(logHead!==events[0]){
       logHead=events[0];
       get('log').replaceChildren(...events.map(item=>{
@@ -59,26 +60,30 @@ export function play(root,data,player){
     lag+=last==null?0:Math.min(100,now-last)*tickRate*(slow ? .5 : 1)/1000;
     last=now;
     if(lag>=1){
-      while(lag>=1){advance(state,data);lag--;}
-      if(ended(state))return stop();
+      while(lag>=1){
+        advance(state,data);lag--;
+        if(ended(state)||hooks.limit?.(state))return stop();
+      }
       paint();
     }
     frame=requestAnimationFrame(loop);
   }
   function toggle(){
     if(running)return stop();
+    if(hooks.limit?.(state))return;
     if(ended(state))state=fresh();
     if(state.phase==='ready')begin(state,data);
     running=true;paint();frame=requestAnimationFrame(loop);
   }
   function reset(){state=fresh();stop();}
   function attempt(key){
-    if(state.phase==='ready'||ended(state))return;
-    input(state,data,key);if(ended(state))stop();else paint();
+    if(state.phase==='ready'||ended(state)||hooks.limit?.(state))return;
+    hooks.input?.(state,key);
+    input(state,data,key);if(ended(state)||hooks.limit?.(state))stop();else paint();
   }
   play.onclick=toggle;
   get('step').onclick=()=>{
-    if(running||ended(state))return;
+    if(running||ended(state)||hooks.limit?.(state))return;
     if(state.phase==='ready')begin(state,data);
     else advance(state,data);
     paint();
@@ -101,5 +106,5 @@ export function play(root,data,player){
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
   paint();
   import('./player.mjs').then(({actorLayer})=>{layer=actorLayer();paint();}).catch(fallback);
-  return {reset,stop};
+  return {reset,stop,toggle};
 }

@@ -15,6 +15,7 @@ export async function serveEncounter([,p,id,action,before],tools){
       "; script-src 'self'; connect-src 'self'");
     view.built=id?store.encounters.built(p,id):null;
     view.canBuild=!!tools.webBuilds;
+    if(id)view.runs=store.replays.history(p,id);
     return page(response,render({project,view}));
   }
   if(request.method!=='POST'||id||before)throw new StudioError('Save a draft in Encounter Studio.',405);

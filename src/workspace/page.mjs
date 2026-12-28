@@ -244,10 +244,16 @@ function detail(view,base,e){
   const url=base+'/workspace?from='+id;
   return `<div class="ws-top">
     <a href="${base}/workspace">← Workspace</a>
+    ${view.replay?`<a href="${base}/encounters/${view.replay.take}/runs/${view.replay.run}?tick=${view.replay.tick}">Review run ${view.replay.number} · tick ${view.replay.tick} →</a>`:''}
     ${entry.parent?`<a href="${base}/workspace/${entry.parent}">Previous step</a>`:''}
     <span class="ws-kicker">Workflow ${pad(version)} · ${status[latest?.state]??'Planned'}</span>
     <h1>${e(title)}</h1>
-    ${brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}
+    ${view.replay?`<div class="ws-next"><strong>Game clock · tick ${view.replay.tick}</strong>
+      <p>${e(view.replay.proof)}</p>
+      <p class="ws-caption">The game ran these trials. Treat team replies as suggestions. Check a timing change in the replay before editing the encounter.</p>
+      <a href="${base}/encounters/${view.replay.take}/runs/${view.replay.run}?tick=${view.replay.tick}#guard-trial">Try another tick →</a></div>`:''}
+    ${view.replay?`<details><summary>Full team brief</summary><p class="ws-pre" dir="auto">${e(brief)}</p></details>`:
+      brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}
     ${showParts(plan,base,e)}
     ${plan.locks?`<p class="ws-caption"><a href="#creator-fields">${plan.locks.length} fixed by you</a> · Shared with every recipient</p>`:''}
     ${plan.timing?`<p>${e(targetLine(plan.timing))}</p>`:''}

@@ -2,6 +2,24 @@ import {crewPanel} from '../figure/crew-page.mjs';
 import {defaultFigure} from '../figure/recipe.mjs';
 import {options} from './rules.mjs';
 
+function recorder(runs,path,e){
+  const {rows,before}=runs;
+  return `<section class="ec-record" id="playtest-recorder" aria-label="Recorded playtests">
+    <div class="ac-links">
+      <button data-ec-record>Record a new run</button>
+      <output hidden data-ec-length></output>
+      <button hidden class="ac-main" data-ec-keep-run>Keep replay →</button>
+      <button hidden data-ec-discard>Discard</button>
+      <span data-ec-notice role="status"></span>
+    </div>
+    <p data-ec-opt-in class="ac-hint">Restart and capture up to 30 seconds or 360 game inputs. Only moves and game time are kept when you save. No screen or microphone.</p>
+    ${rows.length?`<details><summary>Saved runs · latest #${rows[0].number}</summary>
+      <ol data-ec-runs>${rows.map(item=>`<li><a href="${path}/${item.id}">Run ${item.number} · ${e(item.result)}</a></li>`).join('')}</ol>
+      ${before?`<button data-ec-older-runs data-older="${before}">Earlier runs</button>`:''}
+    </details>`:''}
+  </section>`;
+}
+
 function inspector({data,cast,actor,crew,saved,history},base,e){
   const control=key=>{
     const [label,choices]=options[key];
@@ -73,6 +91,7 @@ export function encounterContent({project,view,portable=false},e){
       <span data-ec-error role="alert"></span>
     </div>`}
     ${saved?`<div class="ec-deliver">
+      <a href="#playtest-recorder">Record &amp; replays${view.runs.rows.length?' · '+view.runs.rows[0].number:''} ↓</a>
       <a data-ec-download href="${path}/${saved.id}/play.html" download>Play offline ↓</a>
       ${canBuild&&!built?`<details data-ec-prepare>
         <summary>Build for Canvas</summary>
@@ -110,6 +129,7 @@ export function encounterContent({project,view,portable=false},e){
         </div>
         <p class="ac-hint" id="ec-keys">A / D or arrows to move. J to guard once per warning. K to counter after a dodge or guard. A hit costs one heart and the next counter. You have three hearts.</p>
         <span class="ac-hint" data-ec-fallback hidden>Showing a stand-in. Your actor preview needs WebGL 2.</span>
+        ${saved?recorder(view.runs,path+'/'+saved.id+'/runs',e):''}
         <details class="ec-log"><summary>Review the last moves</summary><ol data-ec-log></ol></details>
       </div>
       ${portable?'':inspector(view,base,e)}

@@ -122,11 +122,17 @@
     ['Look for a trap', 'Even when one route works, a different purchase might strand the player. Check both and try the proposed turns.', '[data-sy="check"]'],
     ['Keep a version', 'Save the rules and this run together. New & files can export an editable copy for another project.', '[data-sy="save"]']
   ]);
+  if (find('[data-replay]')) add('Review a playtest', [
+    ['Jump to a decision', 'The moment list includes missed inputs. Step through the warning and the first contact. Each tick lasts one sixtieth of a second.', '[data-er-cues]'],
+    ['Stay on the evidence', 'Choose the closest moment. The brief shows the lanes, timing, last inputs and result at this tick. Pause to keep it still.', '[data-er-time]'],
+    ['Invite the right crew', 'Pick a team and read exactly what they will receive. Prepare a workflow, then decide whether to start a mission.', '[data-er-team]']
+  ]);
   if (find('[data-encounter]')) add('Teach an encounter', [
     ['Start slowly', 'Choose Half speed and press Play. Moving arrows show which lanes are about to be hit. The first warning gives you 30 extra frames.', '[data-ec-speed]'],
     ['Dodge or guard', 'Change lanes before the signal reaches you, or guard during the last part of the warning. A lit counter button means you can answer the attack.', '[data-ec-buttons]'],
     ['Find a fair window', 'Reset, then try Step +1 to move one frame at a time. Look at the last moves. Give a newcomer enough time to read the first cue.', '[data-ec-step]'],
-    ['Bring in the team', 'Open Combat team for five specialist proposals. Try one setting or a whole group here. Save to keep the encounter with the choices you accepted.', '[data-ac-team] summary, [data-ec-setting="creature"]']
+    ['Bring in the team', 'Open Combat team for five specialist proposals. Try one setting or a whole group here. Save to keep the encounter with the choices you accepted.', '[data-ac-team] summary, [data-ec-setting="creature"]'],
+    ['Keep the evidence', 'On a saved version, record a new run. Keep the replay and pause on the moment you want the team to review.', '[data-ec-record], [data-ec-keep-run], [data-ec-save]']
   ]);
   if (find('[data-atlas]')) add('Turn a performer into sprites', [
     ['Choose a sheet', 'For a side-scroller, start with All six moves facing right. For an overhead game, choose Eight directions, a raised camera and one action.', '[data-atlas-field="view"]'],
