@@ -10,6 +10,9 @@ import {join,dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import yauzl from 'yauzl';
 import {createStudioServer} from '../src/studio-server.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {createWebBuilds} from '../src/web-build.mjs';
+import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
 import {dialogueGraph} from '../src/workspace/dialogue.mjs';
@@ -177,6 +180,100 @@ test('the character clears memory and stops following on the chosen boundary onl
     action(({interrupt:'resume',offline:'reconnect',once:'return'})[forget]);
     assert.equal(status().line,fields.greeting);
   }
+});
+
+test('save private visits, review the exact game on Canvas and recover after a move',
+  {skip:!chromiumPath,timeout:60000},async t=>{
+  const tmp=await mkdtemp(join(tmpdir(),'gb-meet-'));
+  const dir=join(tmp,'home'),archive=join(tmp,'archive'),to=join(tmp,'restore');
+  const dbPath=join(dir,'studio.sqlite'),storageDirectory=join(dir,'web-builds');
+  await mkdir(dir);
+  let s,server,browser;
+  const close=async()=>{
+    if(browser){await browser.close();browser=null;}
+    if(server){server.closeAllConnections();server.close();server=null;}
+    if(s){s.close();s=null;}
+  };
+  t.after(async()=>{try{await close();}finally{await rm(tmp,{recursive:true,force:true,maxRetries:4});}});
+  openStudio(dbPath).close();
+  const prior=new DatabaseSync(dbPath);
+  prior.exec('DROP TABLE character_visit; PRAGMA user_version=201;');
+  prior.close();
+  const webBuilds=createWebBuilds({storageDirectory}),key=randomUUID();
+  s=openStudio(dbPath);
+  const {p,path}=make(s),q=make(s);
+  const [workflow,,output]=path.split('/workspace/')[1].split('/');
+  const actor=s.actors.save(p,{id:randomUUID(),data:{...defaultFigure,name:'Private costume',fabric:'#efcd98'},
+    design:null,previous:null,workflow:null});
+  server=createStudioServer({store:s,accessKey:key,webBuilds,missionDispatch:false}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
+  const cookie=login.headers.get('set-cookie').split(';')[0];
+  const [name,value]=cookie.split('=');
+  const {chromium}=await import('playwright-core');
+  browser=await chromium.launch({executablePath:chromiumPath,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(12000);
+  await page.context().addCookies([{name,value,url:origin}]);
+  const url=origin+path+'/meet';
+  await page.goto(url);
+  await page.selectOption('[name=guest]',actor.id);await page.selectOption('[name=task]','one');
+  await page.locator('[data-visit-save]').tap();
+  await page.waitForURL(u=>u.searchParams.has('version'));
+  const first=page.url(),id=new URL(first).searchParams.get('version');
+  const saved=s.visits.open(p,id);
+  assert.equal(saved.spec.figure.fabric,actor.data.fabric);
+  assert.equal(saved.spec.task,'one');
+  assert.equal(s.visits.save(p,workflow,output,saved.selection),id);
+  assert.throws(()=>s.visits.open(q.p,id),{status:404});
+  assert.throws(()=>s.visits.save(p,workflow,output,{...saved.selection,task:'custom'}),{status:400});
+  const get=path=>fetch(path,{headers:{cookie}});
+  assert.equal((await get(first+'&task=two')).status,400);
+  assert.equal((await get(first.replace(path,q.path))).status,404);
+  await page.selectOption('[name=task]','two');
+  await page.locator('[data-visit-save]').tap();
+  await page.waitForURL(u=>u.href!==first&&u.searchParams.has('version'));
+  assert.equal(s.visits.page(p,output).rows.length,2);
+  await page.locator('.ag-versions summary').tap();
+  await page.locator('[data-visit-version]').last().tap();
+  await page.waitForURL(first);
+  assert.equal(await page.locator('[name=task]').inputValue(),'one');
+  await page.locator('[data-visit-build] button').tap();
+  await page.locator('[data-visit-canvas]').waitFor();
+  assert.equal(await page.getByRole('link',{name:'Add a film scene'}).count(),0);
+  const rid=s.visits.built(p,id);
+  const {build}=s.revisionWebBuild(p,rid);
+  const retry=(path,label)=>fetch(path+'/meet-build?version='+id,{method:'POST',redirect:'manual',
+    headers:{cookie,origin},body:new URLSearchParams({label})});
+  assert.equal((await retry(origin+path,'Character visit · v1')).status,303);
+  assert.equal((await retry(origin+path,'Wrong')).status,409);
+  assert.equal((await retry(origin+q.path,'Wrong')).status,404);
+  const html=await readFile(join(storageDirectory,build.id,'index.html'),'utf8');
+  assert.equal(await (await get(url+'.html?version='+id)).text(),html);
+  assert.ok(!html.includes('Private costume')&&!html.includes(fields.persona)&&!html.includes(id));
+  assert.throws(()=>s.publish(p,rid),/acceptance/);
+  const back=await page.locator('[data-visit-revision]').getAttribute('href');
+  await page.locator('[data-visit-canvas]').click();
+  const player=page.frameLocator('iframe.web-player');
+  await player.locator('[data-visit-action=talk]').tap();
+  await player.locator('[data-visit-action=choose]').tap();
+  await player.locator('[data-visit-action=leave]').tap();
+  await player.locator('[data-visit-action=beacon]').tap();
+  await player.locator('[data-visit-action=return]').tap();
+  await player.locator('[data-visit-action=wait]').waitFor();
+  assert.equal(await player.locator('[data-visit-line]').textContent(),multiline.return);
+  await page.goto(origin+back);
+  await page.getByRole('link',{name:'Open the saved character visit'}).click();
+  assert.equal(page.url(),first);
+  await close();
+  await backupStudio(dir,archive);
+  await restoreStudioBackup(archive,to);
+  s=openStudio(join(to,'studio.sqlite'));
+  assert.deepEqual(s.visits.open(p,id),{...saved,revision:rid});
+  const moved=s.revisionWebBuild(p,rid).build;
+  assert.deepEqual(moved,build);
+  await createWebBuilds({storageDirectory:join(to,'web-builds')}).verify(moved);
 });
 
 test('walk up to a saved character in Studio and on a phone offline',

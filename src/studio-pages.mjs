@@ -3133,6 +3133,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
         `<p>${revision.browserBuild.node ? `Node ${e(revision.browserBuild.node)} · ` : ''}${e(revision.browserBuild.sourceFiles)} source files</p>`}
       <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p>
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
+    ${revision.visit_source ? `<p><a href="${path}/workspace/${e(revision.visit_source)}">Open the saved character visit</a></p>` : ''}
     ${revision.level_version ? `<p><a href="${path}/levels/${e(revision.level_version)}">Open the source in Level Studio</a></p>` : ''}
     ${revision.encounter_version ? `<p><a href="${path}/encounters/${e(revision.encounter_version)}">Open the source in Encounter Studio</a></p>` : ''}
     ${revision.system_version ? `<p><a href="${path}/systems/${e(revision.system_version)}">Open the source rules in Systems lab</a></p>` : ''}

@@ -23,7 +23,7 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
-  if(kit==='meet'||kit==='meet.html')return serveVisitor(project,section,outputId,kit,tools);
+  if(kit==='meet'||kit==='meet-build'||kit==='meet.html')return serveVisitor(project,section,outputId,kit,tools);
   if(section&&section!=='lineups'&&query.has('directions')){
     const turn=query.get('directions');
     if(query.size!==1||action||request.method!=='GET'||!turn||turn.length!==36)invalid();
