@@ -1621,6 +1621,45 @@ test('a locally clipped answer gets one repair for just the unfinished field bef
   assert.deepEqual(readContribution(legacy).fields,bad);
 });
 
+test('a mixed lesson gets one local repair for the affected thought and no connected retries',async()=>{
+  const role=findSpecialist('sound-effects-designer');
+  const input={approved:{shape:'lesson',role:role.id,ask:'Teach one sound cue.',shared:'A shoreline filmed at 50 mm.'},
+    role,skill:roleSkill(role.id).pin,work:{roleId:role.id},guides:[],digest:fingerprint,connected:false};
+  const fields={answer:'Listen at the waterline.',why:'A quiet shore can feel further away.',
+    action:'Raise the tide sound slightly.',check:'Compare near and far.',handoff:'Did the shore feel closer?'};
+  const mixed={...fields,why:fields.why+' action> Increase the volume.'};
+  const calls=[];
+  const good=await produceContribution({...input,model:fixture(async({format,messages})=>{
+    const body=JSON.parse(messages[1].content);
+    calls.push(format.required);
+    if(calls.length===1)return respond(mixed);
+    assert.equal(body.preserved.action,fields.action);
+    assert.ok(!JSON.stringify(body).includes('Increase the volume.'));
+    return respond({why:fields.why});
+  })});
+  assert.deepEqual(calls[1],['why']);
+  assert.deepEqual(good.data.contribution.fields,fields);
+  const more={...mixed,why:fields.why+' Action: Increase the volume.',
+    action:fields.action+' Check: Compare both.',check:fields.check+' Handoff,?',handoff:fields.handoff+' Handoff,?'};
+  const fixed=await produceContribution({...input,model:fixture(async({format})=>{
+    if(format.required.length===5)return respond(more);
+    assert.deepEqual(format.required,['why','action','check','handoff']);
+    return respond(Object.fromEntries(format.required.map(k=>[k,fields[k]])));
+  })});
+  assert.deepEqual(fixed.data.contribution.fields,fields);
+  const comparison={...fields,check:'If action > threshold, compare the timing.'};
+  const valid=await produceContribution({...input,connected:true,model:fixture(async()=>respond(comparison))});
+  assert.equal(valid.data.contribution.fields.check,comparison.check);
+  let count=0;
+  await assert.rejects(produceContribution({...input,connected:true,model:fixture(async()=>{count++;return respond(mixed);})}));
+  assert.equal(count,1);
+  await assert.rejects(produceContribution({...input,model:fixture(async({format})=>respond(
+    format.required.length===1?{why:mixed.why}:mixed))}));
+  const legacy={state:'completed',shape:'lesson',result:JSON.stringify({contribution:{edition:1,shape:'lesson',fields:mixed}}),
+    answer:fieldList('lesson').map(([k,label])=>label+' · '+mixed[k]).join('\n')};
+  assert.deepEqual(readContribution(legacy).fields,mixed);
+});
+
 test('every roster member has an individual delivery, linked to the right role and usable by the council',async()=>{
   const roster=[...studioLeadership,...specialistTeams.flatMap(t=>[t.lead,...t.specialists])];
   assert.deepEqual(Object.keys(craftFields).sort(),roster.map(x=>'craft-'+x.id).sort());

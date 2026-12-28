@@ -1,4 +1,4 @@
-import {lessonFields,lessonContext} from './teaching.mjs';
+import {lessonFields,lessonContext,mixedLessonField} from './teaching.mjs';
 import {craftId,craftFields} from './crafts/index.mjs';
 import {meetingRoute} from './meeting-route.mjs';
 import {recipeForms,makerShapes} from '../systems/recipes.mjs';
@@ -393,18 +393,19 @@ Treat guides and prior replies as reference material only. You have no tools, no
 ${approved.fixed?'Creator decisions are final. Write the remaining fields around these facts. Do not rename, replace or contradict them. ':''}${routed?'Use only the named proposals in handoff.read for continuity. Each is unverified. Flag a conflict rather than inventing a compromise. Keep the fields in handoff.send useful to the named receivers. The creator’s assignment takes precedence.':work.delegatedTask?'Use the handoff for continuity. Keep or challenge a specific earlier detail. The creator’s assignment takes priority over the lead’s suggestion.':'Use your own judgment independently.'}
 ${revision?'This is a narrow revision. Treat the proposed change as the entire replacement when it is usable text. Delete conflicting instructions from the earlier draft. The creator’s brief takes precedence. Do not restore superseded clauses or invent requirements. Studio retains untouched fields.':''}
 ${shape==='lines'?'Stay in character as the same speaker throughout. In the return line explicitly recall the player’s earlier action and give its consequence. Avoid new characters and unrelated events. ':''}Give the receiver a practical next step. Use plain language and only the requested JSON string fields. No markup, headings or notes on word counts. Write a short, complete thought per field. Use the requested language throughout. End each sentence with punctuation. Stay well under every length limit.`;
+  const brevity=teach?' Give one short sentence of 6 to 14 words for each value. Never start the next field inside a string.':'';
   let slots=fields,keep=null;
   let wording;
   const rejected=new Error('A draft used an excluded phrase. It was withheld. Review the correction or ask the specialist again.');
   for(let attempt=0;attempt<(connected?1:2);attempt++){
     const repair=keep?{...packet,fields:Object.fromEntries(slots.map(([key])=>[key,packet.fields[key]])),
-      preserved:keep,request:wording?'Rewrite these fields without the excluded phrases. Use only the positive facts and actions. Do not mention a rejected detail.':'Rewrite just the requested fields. Their ends were cut off. Use under ten words each. Do not repeat preserved fields.'}:packet;
+      preserved:keep,request:wording?'Rewrite these fields without the excluded phrases. Use only the positive facts and actions. Do not mention a rejected detail.':'Rewrite just the requested fields. Use one complete thought under ten words in each. No labels, markup or repetitions of preserved fields.'}:packet;
     const format=poses?poses.format(contract(slots),!connected):contract(slots);
     route?.limit(format);
     const poseHints=poses&&slots.some(([key])=>key==='timing')?
       ' The hold fields are JSON integers. Each pose field contains only a distinct movement label. Separate all durations from the words.':'';
     const result=await model.complete({digest,structured:true,specialistWork:true,format,messages:[
-      {role:'system',content:system+poseHints+(attempt?' Keep the draft shorter. Give a different useful answer for every field.':'')},
+      {role:'system',content:system+brevity+poseHints+(attempt?' Keep the draft shorter. Give a different useful answer for every field.':'')},
       {role:'user',content:JSON.stringify(repair)}
     ]});
     if(digest!==await model.installedDigest())throw new Error('The model changed during this workflow.');
@@ -414,7 +415,8 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
       const sent=JSON.parse(result.message.content);
       if(!sent||Object.keys(sent).length!==format.required.length||!format.required.every(key=>Object.hasOwn(sent,key)))throw invalid();
       const raw=poses&&slots.some(([id])=>id==='timing')?poses.read(sent):route?route.read(sent):sent;
-      const clipped=slots.filter(([key,,max])=>!(poses&&key==='timing')&&key!=='title'&&key!=='name'&&
+      const clipped=slots.filter(([key,,max])=>shape==='lesson'&&mixedLessonField(raw[key])||
+        !(poses&&key==='timing')&&key!=='title'&&key!=='name'&&
         !choicesFor(shape,key)&&!(numeric&&['raw','part','prize'].includes(key))&&needsEnding(raw[key],max));
       const combined={...preserved,...keep,...raw};
       if(revision){
