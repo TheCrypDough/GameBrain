@@ -4,6 +4,9 @@
 .ac.film-stage canvas, .ac.film-stage canvas:active {
   position:static; height:auto; max-height:54dvh; width:100%; object-fit:contain; cursor:auto; touch-action:auto;
 }
+.film-stage .fs-desk-link { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin:12px 0; padding-block:12px; border-block:1px solid var(--line) }
+.film-stage .fs-desk-link p { margin:4px 0 0; color:var(--quiet); font-size:.92rem }
+.film-stage .fs-desk-link a { display:inline-block; padding:10px; border-radius:6px }
 .film-stage .fs-screen p { padding:40px 18px; text-align:center; color:var(--quiet) }
 .film-stage .fs-transport { display:grid; grid-template-columns:73px 42px 1fr 42px; gap:10px; margin-block:12px 6px }
 .film-stage .fs-transport input { width:100% }

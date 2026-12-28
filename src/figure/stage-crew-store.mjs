@@ -110,12 +110,17 @@ export function stageDirection(db,write,stage,workflows,project){
       WHERE t.project_id=? AND s.take=? AND s.id=?`).get(p,take,id);
     return result?{...result,credits:JSON.parse(result.credits)}:null;
   }
+  function destination(p,workflow){
+    const {id,plan}=workflows.open(p,workflow);
+    check(['coverage','staging'].includes(plan.key),'Choose a camera or scene design team.',404);
+    return {id,team:plan.key,title:plan.title,link:anchor(p,workflow)};
+  }
   function desk(p,workflow){
     const link=anchor(p,workflow);
     const retained=db.prepare(`SELECT s.take,c.scene,s.number,c.shot FROM stage_choice c
       JOIN performance_scene s ON s.id=c.scene JOIN figure_take t ON t.id=s.take
       WHERE t.project_id=? AND c.workflow=? ORDER BY c.rowid DESC LIMIT 8`).all(p,workflow);
-    const candidates=link?[]:db.prepare(`SELECT s.id AS scene,s.number,s.take,t.name,t.version
+    const candidates=link?[]:db.prepare(`SELECT s.id AS scene,s.number,s.take,t.name,t.version,json_extract(s.settings,'$.title') AS title
       FROM performance_scene s JOIN figure_take t ON t.id=s.take
       WHERE t.project_id=? ORDER BY s.rowid DESC LIMIT 12`).all(p);
     return {link,retained,candidates};
@@ -158,5 +163,5 @@ export function stageDirection(db,write,stage,workflows,project){
       return id;
     });
   }
-  return {prepare,recent,chosen,desk,open,apply};
+  return {prepare,recent,chosen,desk,destination,open,apply};
 }

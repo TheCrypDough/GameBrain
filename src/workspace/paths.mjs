@@ -21,7 +21,7 @@ export const lineups={
   book:        `${opening} lore @character-development-specialist fiction @continuity-editor @prose-writer @publishing-coordinator launch`,
   other:       `${opening} ${first} @overall-design-specialist @independent-evidence-reviewer launch`,
   animation:   `${opening} direction wardrobe board draw cel sound cut ${close}`,
-  feature:     `${opening} direction wardrobe board model creature camera animate coverage sound cut ${close}`,
+  feature:     `${opening} direction wardrobe board model creature camera animate staging coverage sound cut ${close}`,
   adaptation:  `${opening} lore fiction adaptation narrative board play @narrative-continuity-specialist @playability-specialist launch`,
   custom:      ''
 };

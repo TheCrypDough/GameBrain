@@ -34,8 +34,8 @@ export function stageDesk(desk,base,workflow,e){
       <p>After the team replies, compare its choices on the original performance and keep the version you prefer.</p>`:
     `<details><summary>Try replies on a saved scene</summary>
       <p>This request has no assigned shot. Choose a scene, then select a shot in the review.</p>
-      ${candidates.map(c=>`<p><a data-ws-stage href="${review(c)}">${e(c.name)} v${c.version} · Scene ${c.number} →</a></p>`).join('')}
-      <p><a href="${base}/film-stage">Start on Film stage →</a></p>
+      ${candidates.map(c=>`<p><a data-ws-stage href="${review(c)}">${c.title?e(c.title)+' · ':''}${e(c.name)} v${c.version} · Scene ${c.number} →</a></p>`).join('')}
+      <p><a href="${base}/film-stage?crew=${workflow}">Try replies on another scene →</a></p>
     </details>`}
     ${retained.map(c=>`<p><a href="${base}/actors/${c.take}/stage/${c.scene}">Open saved scene ${c.number} · Shot ${c.shot+1} →</a></p>`).join('')}
   </div>`;
@@ -79,6 +79,12 @@ export function crewCameraContent({project,current,link,workflow,team,brief,runs
         ${link?'':`<label>${design?'Start comparison at':'Target shot'}<select data-sc-target>
           ${current.plan.shots.map((shot,i)=>`<option value="${i}">Shot ${i+1} · ${e(views[shot.view])}</option>`).join('')}
         </select></label>`}
+        ${design?`<div class="sc-cues" data-sc-cues>
+          <span>Jump to a cue</span>
+          <button data-sc-cue="a">A</button>
+          ${current.cast.length===2?'<button data-sc-cue="b">B</button>':''}
+          <button data-sc-start>Reference shot</button>
+        </div>`:''}
         <div class="sc-change" data-sc-change hidden>
           <strong>Stage timing</strong>
           <output data-sc-delta></output>

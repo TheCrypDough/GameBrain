@@ -26,8 +26,15 @@ export async function serveFilmStage([,p,take,id],tools){
       }
     }
     const plan=record?.plan??coverage(false,lead.data.light);
-    let panel='camera';
-    if(!take&&query.size===1&&(query.has('character')||query.has('piece'))){
+    let panel='camera',team=null;
+    if(!take&&query.size===1&&query.has('crew')){
+      team=store.stageDirection.destination(p,query.get('crew'));
+      if(team.link){
+        const {take:source,scene}=team.link;
+        response.writeHead(303,{Location:'/studio/projects/'+p+'/actors/'+source+'/stage/'+scene+'/crew/'+team.id});
+        return response.end();
+      }
+    }else if(!take&&query.size===1&&(query.has('character')||query.has('piece'))){
       const asset=shots.model(p,query.get('character')??query.get('piece'));
       if(query.has('piece')){plan.piece=pieceFor(asset.id);panel='model';}
       else{plan.a.avatar=avatarFor(asset.id);panel='cast';}
@@ -38,7 +45,7 @@ export async function serveFilmStage([,p,take,id],tools){
     }else if(query.size)throw new StudioError('Open a scene from the original performance.');
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self' blob:; img-src blob:; media-src 'self'");
-    return page(response,render({project,lead,record,plan,panel,
+    return page(response,render({project,lead,record,plan,panel,team,
       models:libraryFiles?shots.models(p):[],
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],
       look:store.looks.current(p),roles:store.actors.page(p),history:shots.history(p,take),
