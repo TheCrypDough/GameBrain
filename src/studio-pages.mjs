@@ -8667,7 +8667,9 @@ export function specialistConversationPage(project, role, history, scope, guides
   const musicRole = ['score-composer', 'music-specialist', 'audio-performance-lead'].includes(role.id);
   return layout(role.name, `
     <div class="hero"><a class="back" href="${base}/team">← Studio team</a><h1>${e(role.name)}</h1>
-      <p>${e(role.team)} · ${e(project.title)}</p><p>${e(role.focus)}</p><div class="row"><a class="quiet" href="${base}#conversation">Project conversation</a>
+      <p>${e(role.team)} · ${e(project.title)}</p><p>${e(role.focus)}</p><div class="row">
+      <a class="quiet" href="${base}/workspace?person=${e(role.id)}">Workflows with this person</a>
+      <a class="quiet" href="${base}#conversation">Project conversation</a>
       ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}
       ${[toolResearchRoleId, 'open-source-scout'].includes(role.id) ? `<a class="quiet" href="${base}/tools">Project tools</a>` : ''}
       ${shotRoles.includes(role.id) ? `<a class="quiet" href="${base}/content/shots">Direct a Blender shot</a>` : ''}

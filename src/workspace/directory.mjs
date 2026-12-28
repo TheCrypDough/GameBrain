@@ -15,6 +15,7 @@ const tools={
     ['workbench','Workbench','check build debug engines steam mobile iOS Android platforms'],
     ['team','Studio team','agents roles roster contacts department heads organization'],
     ['missions','Missions','work tasks dispatch approve pause stop permissions yolo'],
+    ['#revisions','Revision review','council of judges improvement council reviewers compare approvals QA tests'],
     ['responsibilities','Crew responsibilities','workload status ownership blockers due assignments'],
     ['providers','Providers & models','models switch sign in chatgpt codex claude code google gemini antigravity local ollama OpenBot']
   ],

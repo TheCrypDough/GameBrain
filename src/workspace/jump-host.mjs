@@ -1,0 +1,42 @@
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {directory} from './directory.mjs';
+import {workflows} from './workflows.mjs';
+
+// Ship only public vocabulary. Project IDs and enabled tools are supplied
+// by an authenticated, project-scoped HTML response and stay off this URL.
+const data=directory();
+data.jobs=Array.from(workflows.values(),job=>[job.key,job.title,job.group,job.terms,[job.lead,...job.jobs.map(j=>j[0])]]);
+const source=await readFile(new URL('./jump.js',import.meta.url),'utf8');
+export const jumpScript=Buffer.from('('+source+')('+JSON.stringify(data)+');');
+const integrity='sha256-'+createHash('sha256').update(jumpScript).digest('base64');
+const pages=new WeakMap();
+const mark='<nav aria-label="Main navigation">';
+
+export function scopeJump(response,project,library){
+  pages.set(response,{project,library});
+}
+
+export function withJump(response,body,guideHash){
+  const context=pages.get(response);
+  if(!context||!body.includes(mark))return body;
+  const {library}=context;
+  const {id,media}=context.project();
+  const link=`<a class="gb-jump" href="/studio/projects/${id}/workspace" data-jump-media="${media}" data-jump-library="${library?'yes':'no'}" aria-label="Find a tool, workflow or person">
+    <svg width="17" height="17" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg>
+    Find in project <kbd>Ctrl K</kbd></a>`;
+  const policy=response.getHeader('Content-Security-Policy');
+  // Existing shell pages either allow local scripts or pin individual
+  // digests. Add only this exact script on a pinned page. Other policies
+  // get a plain workspace link.
+  const scripts=policy.match(/(?:^|;)\s*script-src\s+([^;]+)/u)?.[1]?.split(/\s+/u)??[];
+  const guide="'"+guideHash+"'";
+  let script='';
+  if(scripts.includes(guide)||scripts.includes("'self'")){
+    if(scripts.includes(guide)){
+      response.setHeader('Content-Security-Policy',policy.replace(guide,guide+" '"+integrity+"'"));
+    }
+    script=`<script defer src="/studio/jump.js" integrity="${integrity}"></script>`;
+  }
+  return body.replace(mark,link+mark)+script;
+}

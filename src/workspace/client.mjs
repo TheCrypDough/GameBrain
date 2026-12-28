@@ -106,11 +106,18 @@ async function compose(){
   window.addEventListener('beforeunload',event=>{
     if(dirty){event.preventDefault();event.returnValue=true;}
   });
-  const labels=workflows.map(w=>[w,clean([w.title,w.terms,...w.roles].join(' '))]);
+  let withPerson=$('with')?.dataset.wsWith;
+  const labels=workflows.map(w=>[w,clean([w.title,w.terms,...w.roles,...w.ids.map(id=>person.get(id).aliases)].join(' '))]);
+  if(withPerson)$('clear-person').onclick=()=>{
+    withPerson=null;
+    $('with').hidden=true;
+    show();query.focus();
+  };
   for(const name of [...new Set(workflows.map(w=>w.group))].sort())group.add(new Option(name,name));
   function show(){
     const test=filter(query.value);
-    const results=labels.filter(([w,terms])=>(!group.value||w.group===group.value)&&test(terms));
+    const results=labels.filter(([w,terms])=>(!withPerson||w.ids.includes(withPerson))&&
+      (!group.value||w.group===group.value)&&test(terms));
     matches.replaceChildren(...results.map(([w])=>{
       const b=button('',()=>{picker.close();void choose(w.key);});
       b.dataset.wsPick=w.key;
@@ -119,7 +126,7 @@ async function compose(){
     }));
     matches.scrollTop=0;
     text($('results'),results.length?results.length+' of '+labels.length+' workflows':'No workflow found. Try a shorter phrase or look in Team.');
-    $('council').hidden=!!query.value&&!test('council of judges improvement council revision review');
+    $('council').hidden=!!withPerson||!!query.value&&!test('council of judges improvement council revision review');
   }
   query.oninput=show;
   group.onchange=show;
@@ -300,10 +307,27 @@ async function compose(){
       issue($('failure'),error);
     }
   };
+  if($('excerpt'))$('excerpt').onclick=()=>{
+    const src=$('source');
+    const excerpt=src.value.slice(src.selectionStart,src.selectionEnd).trim();
+    if(!excerpt||excerpt.length>field.maxLength){
+      text($('help'),'Highlight 1 to '+field.maxLength+' characters first.');
+      return;
+    }
+    const next=[field.value.trimEnd(),excerpt].filter(Boolean).join('\n');
+    if(next.length>field.maxLength){
+      text($('help'),'That would exceed the request limit. Shorten it or choose a smaller passage.');
+      return;
+    }
+    text($('help'),'Copied your selection to the request below.');
+    field.value=next;
+    field.focus();changed();
+  };
   if(root.dataset.wsCopy){
     const copy=JSON.parse(root.dataset.wsCopy);
     await choose(copy.key,copy,false);
-  }else if(location.hash==='#next')open();
+  }else if(location.hash==='#next'||withPerson)open();
+  else if(field.dataset.wsIdea==='yes')await choose(null,undefined,false);
   else if(root.dataset.wsJob)await choose(root.dataset.wsJob,undefined,false);
 }
 

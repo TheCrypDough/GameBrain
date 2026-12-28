@@ -420,6 +420,7 @@ export function ideaRoom(project, idea, options) {
       ${guestForm(base,idea,e)}${invite(base,idea,options)}</div>`}
     <nav aria-label="Team tools">
       ${current ? `<a href="${base}?team=${idea.direction || 'leads'}#project-team">Project conversation</a>` : ''}
+      <a href="${base}/workspace?idea=1">Find a crew for this idea</a>
       <a href="${base}/team">Team</a><a href="${base}/providers">Providers &amp; models</a>
     </nav></section>`;
   const desk=base+'/story-lab/moment'+(idea.secondary?'?view='+idea.direction:'');

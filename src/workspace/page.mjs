@@ -92,18 +92,26 @@ function editor(){
 function composer(view,base,e){
   const {previous}=view;
   const presets=[['design','Design a game'],['board','Direct a film'],['fiction','Write a book'],['narrative','Make a playable movie']];
-  const initial=previous&&!view.key?previous.plan.brief:'';
+  const longIdea=view.idea&&view.idea.length>briefLimit;
+  const initial=previous&&!view.key?previous.plan.brief:longIdea?'':view.idea??'';
+  const excerpt=view.idea?`<div class="ws-idea">
+    <a href="${base}/idea">← Idea and team</a>
+    ${longIdea?`<label>Private idea · highlight up to ${briefLimit} characters to use in the request
+      <textarea readonly rows="5" data-ws-source dir="auto">${e(view.idea)}</textarea></label>
+      <button data-ws-excerpt>Use highlighted text</button><span role="status" data-ws-help></span>`:
+      '<p>Your saved idea is in the request below. Edit it before sharing. The original stays unchanged.</p>'}
+  </div>`:'';
   const parent=previous?`<div class="ws-source" data-ws-parent="${previous.id}">
     <a href="${base}/workspace/${previous.id}">From ${pad(previous.version)} · ${e(previous.plan.title)}</a>
     ${previous.latest?`<details><summary>Previous creator note · stays private</summary><p dir="auto" class="ws-pre">${e(previous.latest.result)}</p></details>`:''}
     <a href="${base}/workspace">Start separately</a>
   </div>`:'';
-  return `${parent}<section class="ws-open">
+  return `${parent}${excerpt}<section class="ws-open">
     <div class="ws-brief">
       <h1>What do you want to make?</h1>
       <form method="post" data-ws-request>
         <label for="ws-intent" class="sr-only">What should your team do?</label>
-        <textarea id="ws-intent" rows="3" maxlength="${briefLimit}" dir="auto"
+        <textarea id="ws-intent" rows="3" data-ws-idea="${view.idea&&!longIdea?'yes':'no'}" maxlength="${briefLimit}" dir="auto"
           placeholder="Describe a scene, a mechanic or a whole production. Name any people or tools you want.">${e(initial)}</textarea>
         <div class="ws-buttons">
           <button class="ws-main" data-ws-suggest>Find my crew <span aria-hidden="true">→</span></button>
@@ -119,6 +127,8 @@ function composer(view,base,e){
   ${editor()}
   <dialog class="ws-picker" data-ws-dialog aria-labelledby="ws-dialog-title">
     <header class="ws-line ws-between"><h2 id="ws-dialog-title">Choose a workflow</h2><button data-ws-close>Close</button></header>
+    ${view.member?`<div class="ws-line" data-ws-with="${e(view.member)}">With ${e(findSpecialist(view.member).name)}
+      <button data-ws-clear-person>Show everyone</button></div>`:''}
     <div class="ws-controls"><label>Search by job or specialist<input type="search" data-ws-filter autofocus autocomplete="off" placeholder="NPCs, anime, Blender, Steam…"></label>
       <label>Area<select data-ws-group><option value="">All areas</option></select></label></div>
     <p class="ws-caption" role="status" data-ws-results></p><div class="ws-matches" data-ws-match></div>

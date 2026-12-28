@@ -48,6 +48,9 @@
 .ws-header nav a { color:var(--ink) }
 .ws-header a:hover,.ws-starts button:hover { color:var(--accent); text-decoration:underline }
 .ws-source { margin:20px 0 4px }
+.ws-idea {padding:18px 0; border-bottom:1px solid var(--rule); display:grid; gap:12px}
+.ws .ws-idea p {color:var(--muted)}
+.ws-idea button {justify-self:start}
 .ws-source details { flex:1; min-width:min(100%,250px) }
 .ws-open {
   position:relative; display:grid; grid-template-columns:minmax(0,1.38fr) minmax(248px,1fr);
