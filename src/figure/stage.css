@@ -17,6 +17,11 @@
 .film-stage .fs-strip span { display:block; color:#c4cfc7; font-size:.8rem; font-weight:450 }
 .film-stage .fs-edit { gap:7px }
 .film-stage .fs-edit button,.film-stage .fs-actions button { font-size:.84rem; padding:7px 10px }
+.film-stage .fs-art {margin-block:16px 12px;border-top:1px solid var(--edge);padding-top:8px}
+.film-stage .fs-art :is(p,a) {font-size:.91rem;line-height:1.5;margin:10px 0}
+.film-stage .fs-art :is(label,.fs-pair,select) {min-width:0;max-width:100%}
+.film-stage .fs-art [hidden],.film-stage .fs-screen [hidden] {display:none!important}
+.film-stage .fs-art a {display:inline-block}
 .film-stage .fs-swatches {display:flex;overflow:hidden;border-radius:6px;margin:14px 0}
 .film-stage .fs-swatches span {flex:1 1 0;height:23px}
 .film-stage [data-fs-compare] {margin-top:12px}

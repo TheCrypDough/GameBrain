@@ -1,9 +1,9 @@
 import {stageProfile,stageStyles,surfaceModes,intervals} from './stage-style.mjs';
-import {formats,sets,lights,marks,finishes,views,sizes,moves,heights,lenses,focusModes} from './stage.mjs';
+import {formats,sets,plateModes,lights,marks,finishes,views,sizes,moves,heights,lenses,focusModes} from './stage.mjs';
 import {stageAssignment} from './stage-crew-page.mjs';
 import {moves as motions} from './recipe.mjs';
 
-export function stageContent({project,lead,record,plan,history,roles,printing,film,look,assignments,chosen},e){
+export function stageContent({project,lead,record,plan,history,roles,printing,film,look,plates=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=actor+'/stage';
   const partner=record?.cast[1]??null;
   const projectStyle=look&&stageProfile('project',look);
@@ -11,6 +11,8 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
   const config={base,url,id:record?.id??null,lead,partner,plan,printing,film,projectStyle};
   const options=index=>Object.entries(index).map(([value,label])=>
     `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
+  const slider=(key,label,min,max)=>`<label>${label} <output data-fs-read="${key}"></output>
+    <input type="range" data-fs-adjust="${key}" min="${min}" max="${max}" step="1"></label>`;
   const select=(type,key,label,index)=>`<label>${label}<select data-fs-${type}="${key}">${options(index)}</select></label>`;
   const performance=side=>`<div class="fs-pair">
     <label>Start delay · frames<input type="number" data-fs-delay="${side}" min="0" max="575" step="1" inputmode="numeric"></label>
@@ -36,6 +38,7 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
       <section class="ac-preview" aria-label="Scene monitor">
         <div class="fs-screen">
           <canvas data-fs-view width="1280" height="720" aria-label="Stage preview"></canvas>
+          <p data-fs-missing hidden role="status"></p>
           <p data-fs-off hidden>WebGL 2 is unavailable. Set the shots here and render on a compatible Studio host.</p>
         </div>
         <div class="fs-transport">
@@ -145,7 +148,30 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
             ${select('plan','format','Screen',formats)}
             ${select('plan','set','Set',sets)}
             ${select('plan','light','Lighting',lights)}
-            <p>Green screen removes the set and keeps the actors in deep focus for compositing.</p>
+            <div class="fs-art">
+              <label>Project background
+                <select data-fs-image>
+                  <option value="">Use the built-in set</option>
+                  ${plan.plate&&!plates.some(v=>v.id===plan.plate.version)?`<option value="${plan.plate.version}" disabled>Missing image · pin the original</option>`:''}
+                  ${plates.map(v=>`<option value="${v.id}">${e(v.title)} · ${e(v.label)}</option>`).join('')}
+                </select>
+              </label>
+              <div data-fs-art hidden>
+                <label>Projection<select data-fs-projection>${options(plateModes)}</select></label>
+                <div data-fs-flat>
+                  ${slider('zoom','Zoom',100,300)}
+                  <div class="fs-pair">${slider('x','Crop left / right',-100,100)}${slider('y','Crop down / up',-100,100)}</div>
+                </div>
+                <div data-fs-sphere>
+                  <div class="fs-pair">${slider('heading','Heading',-180,180)}${slider('tilt','Tilt',-45,45)}</div>
+                </div>
+                ${slider('shadow','Contact shadow',0,90)}
+                <p data-fs-notes></p>
+              </div>
+              <p data-fs-setup>Pin a still PNG or JPEG up to 4 MiB in the project. Check that you can use it in the finished work.</p>
+              <a href="/studio/library?kind=image" target="_blank" rel="noopener">Open the Library ↗</a>
+            </div>
+            <p data-fs-green>Green screen removes the set and keeps the actors in deep focus for compositing.</p>
           </div>
         </fieldset>
         <div class="ac-save fs-actions"><button data-fs-undo>Undo</button><button data-fs-redo>Redo</button><button data-fs-reset>Reset scene</button></div>

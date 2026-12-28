@@ -1,5 +1,5 @@
 import {stageProfile,exposure} from './stage-style.mjs';
-import {stageTime,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration} from './stage.mjs';
+import {plateFor,stageTime,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration} from './stage.mjs';
 import {moves as motions,timing} from './recipe.mjs';
 
 const root=document.querySelector('[data-film-stage]');
@@ -16,6 +16,72 @@ const button=(name,flag)=>{el(name).disabled=!!busy||flag;};
 const settings=()=>({plan,partner:partner?.id??null});
 const original=JSON.stringify(settings());
 
+let loaded=null,loading=null,broken=null,imageRequest=0;
+const waitingForImage=()=>!!plan.plate&&(draw?plan.plate.version!==loaded:
+  ![...el('image').options].some(o=>o.value===plan.plate.version&&!o.disabled));
+function needImage(){
+  const version=plan.plate?.version??null;
+  if(!draw)return;
+  if(version&&(loading===version||broken===version))return;
+  if(version===loaded&&!loading&&!broken)return;
+  const generation=++imageRequest;
+  loading=version;loaded=broken=null;
+  const path=version?base+'/content/launch-clips/images/'+version:null;
+  draw.loadImage(path).then(()=>{
+    if(generation!==imageRequest)return;
+    loading=null;loaded=version;
+    paint(true);
+  }).catch(()=>{
+    if(generation!==imageRequest)return;
+    loading=null;broken=version;
+    paint(true);
+  });
+}
+function showImageState(){
+  needImage();
+  const wait=waitingForImage();
+  const text=el('missing');
+  text.hidden=!wait;
+  text.textContent=!wait?'':loading?'Opening the background…':
+    'Background unavailable. Pin the original image and reopen, or choose a different set.';
+  canvas.hidden=wait||!draw;
+  el('off').hidden=wait||!!draw;
+  if(wait)stop();
+  return !wait;
+}
+function imageControls(){
+  const info=plan.plate;
+  el('plan="set"').querySelector('[value="photo"]').disabled=!info;
+  el('image').value=info?.version??'';
+  el('art').hidden=!info;
+  el('setup').hidden=!!info;
+  if(!info)return;
+  const sphere=info.mode==='sphere';
+  el('projection').value=info.mode;
+  el('flat').hidden=sphere;
+  el('sphere').hidden=!sphere;
+  el('notes').textContent=sphere?'Use a 2:1 equirectangular image. The view turns with the camera. Walking forward will not reveal new geometry.':
+    'This image stays framed behind the cast. Zoom in to leave room for cropping. Try deep focus to keep details sharp.';
+  for(const node of all('adjust')){
+    const key=node.dataset.fsAdjust;
+    node.value=info[key];
+    el('read="'+key+'"').textContent=info[key]+(['tilt','heading'].includes(key)?'°':'%');
+  }
+}
+el('image').onchange=()=>change(n=>{
+  const version=el('image').value;
+  if(version){
+    n.plan.plate=plateFor(version);n.plan.set='photo';
+  }else if(n.plan.plate){
+    delete n.plan.plate;n.plan.set='studio';
+  }
+});
+el('projection').onchange=()=>change(n=>{n.plan.plate.mode=el('projection').value;});
+for(const node of all('adjust')){
+  node.oninput=()=>change(n=>{n.plan.plate[node.dataset.fsAdjust]=node.valueAsNumber;},node);
+  node.onchange=node.onblur=()=>{drag=null;};
+}
+
 function availability(){
   const s=selectedShot(),local=frame-clock.shots[selected].start;
   const full=plan.shots.length>=maxShots,remaining=maxDuration-clock.frames;
@@ -29,19 +95,20 @@ function availability(){
   button('left',!selected);button('right',selected===plan.shots.length-1);
   button('less',s.frames===3);button('plus',s.frames===240||!remaining);
   for(const node of all('span'))node.disabled=!!busy||+node.dataset.fsSpan>s.frames+remaining;
-  button('save',!!id&&!dirty);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
-  button('play',!draw);button('still',!draw);button('back',!frame);button('next',frame===clock.frames-1);
+  button('save',waitingForImage()||!!id&&!dirty);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
+  button('play',!draw||waitingForImage());button('still',!draw||waitingForImage());button('back',!frame);button('next',frame===clock.frames-1);
   button('list',false);button('earlier',false);button('older',false);
   time.disabled=el('input').disabled=!!busy;
   if(id){
     el('team').hidden=dirty;
     if(el('credits'))el('credits').hidden=dirty;
-    button('prepare',false);el('note').disabled=!!busy;
+    button('prepare',waitingForImage());el('note').disabled=!!busy;
     el('ask').textContent='Direct shot '+(selected+1)+' with the crew';
   }
   el('export').hidden=!id||dirty;
   const show=!!film?.pinned&&!!id&&!dirty;
   for(const k of ['render','cut','pin'])button(k,false);
+  button('render',waitingForImage());
   el('render').hidden=!!film||!printing;
   el('pin').hidden=!film||show;
   el('cut').hidden=!show||!!film.cut;
@@ -90,7 +157,8 @@ function styleControls(){
 }
 
 function controls(){
-  styleControls();
+  styleControls();imageControls();
+  el('green').hidden=plan.set!=='key';
   const s=selectedShot();
   el('title').textContent='Shot '+(selected+1)+' of '+plan.shots.length;
   for(const node of all('shot')){
@@ -156,7 +224,7 @@ function paint(force=false){
   el('clock').textContent=`Frame ${frame+1} / ${clock.frames} · Shot ${selected+1} +${local}`;
   const cue=(who,data,key)=>key+' '+(frame<who.delay?'waiting':(poseFrame(data,who,exposure(frame,who,plan.style?.step))+1)+'f');
   el('pose').textContent=cue(plan.a,lead.data,'A')+(partner?' · '+cue(plan.b,partner.data,'B'):'');
-  if(draw){
+  if(showImageState()&&draw){
     try{draw(frame,plan,undefined,compare);}
     catch{disableMonitor();}
   }
@@ -255,6 +323,7 @@ for(const node of [...all('plan'),...all('shot')]){
   node.oninput=()=>change((n,s)=>{
     const k=node.dataset.fsShot||node.dataset.fsPlan;
     const value=node.tagName==='INPUT'||k==='lens'?Number(node.value):node.value;
+    if(k==='set'&&value!=='photo')delete n.plan.plate;
     if(k==='frames')length(n,s,value);
     else (node.dataset.fsPlan?n.plan:s)[k]=value;
   },node.type==='range'?node:null);
@@ -374,7 +443,7 @@ function download(blob,name){
 el('list').onclick=()=>download(new Blob([JSON.stringify(shotList(plan,!!partner),null,2)],{type:'application/json'}),'scene-shots.json');
 el('still').onclick=()=>{
   stop();availability();
-  if(!draw)return;
+  if(!draw||waitingForImage())return;
   const name='scene-frame-'+(frame+1)+'.png';
   try{
     draw(frame,plan,1).toBlob(blob=>download(blob,name),'image/png');

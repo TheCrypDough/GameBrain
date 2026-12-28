@@ -14,7 +14,8 @@ import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {stageProfile,stageStyles,exposure} from '../src/figure/stage-style.mjs';
 import {startingLook} from '../src/look/profiles.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
-import {coverage,frameAt,poseFrame,readStage,shot,shotList,stageTime} from '../src/figure/stage.mjs';
+import {encodePng} from '../src/png.mjs';
+import {coverage,frameAt,plateFor,poseFrame,readStage,shot,shotList,stageTime} from '../src/figure/stage.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
 
 test('a look changes color and pose holds without changing the scene clock or leaking project notes',()=>{
@@ -64,6 +65,19 @@ test('a continuous performance clock survives each camera change and cumulative 
     {shots:[{...shot(),frames:2}]},{shots:[{...shot(),lens:0}]},{shots:[{...shot(),focus:'toString'}]},
     {format:'toString'},{gap:1},{marks:'__proto__'},{set:'other'},{light:[]},{a:{delay:-1,finish:'hold'}},{camera:'remote'}]){
     assert.throws(()=>readStage({...plan,...d},true));
+  }
+});
+
+test('background framing and shadow survive shot exchange without a private version, path or URL',()=>{
+  const plan=coverage(false),plate=plateFor(randomUUID());
+  assert.throws(()=>readStage({...plan,plate},false));
+  assert.throws(()=>readStage({...plan,set:'photo'},false));
+  const set={...plan,set:'photo',plate};
+  assert.deepEqual(readStage(set,false),set);
+  assert.deepEqual(shotList(set,false).background,{mode:'flat',zoom:110,x:0,y:0,heading:0,tilt:0,shadow:40});
+  for(const patch of [{version:'https://example.org'},{version:[plate.version]},{mode:'__proto__'},{zoom:99},{x:-101},
+    {heading:180.1},{tilt:-46},{y:'10'},{shadow:91},{uri:'private.jpg'}]){
+    assert.throws(()=>readStage({...set,plate:{...plate,...patch}},false));
   }
 });
 
@@ -121,9 +135,17 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   assert.equal((await post(url,form({...body,partner:null}))).status,400);
   assert.equal((await post(url,form(body),'https://example.org')).status,403);
   assert.throws(()=>s.filmStage.save(p,a.id,{...body,plan:{...plan,b:{finish:'enter',delay:0}}}),/walk/);
+  const bytes=encodePng(4,2,Buffer.from([0,250,30,5,150,170,20,20,160,216,8,50,153,0,2,252,35,198,5,60,232,21,7,140,129,22]));
+  const [pin]=await libraryFiles.retainGeneratedSet([{filename:'private.png',bytes}],
+    ([file])=>[s.library.save(null,{title:'Private panorama',label:'Original',rights:'Test artwork'},file)]);
+  s.library.pin(q,pin.assetId,pin.versionId);
+  plan.set='photo';plan.plate={...plateFor(pin.versionId),mode:'sphere',heading:45,shadow:55};
+  assert.equal((await post(url,form(body))).status,409);
+  assert.throws(()=>s.filmStage.save(p,a.id,body),/Pin/);
+  s.library.pin(p,pin.assetId,pin.versionId);
   assert.equal(s.filmStage.save(p,a.id,body),body.id);
   assert.equal(s.filmStage.save(p,a.id,body),body.id);
-  assert.throws(()=>s.filmStage.save(p,a.id,{...body,plan:{...plan,set:'key'}}),/another scene/);
+  assert.throws(()=>s.filmStage.save(p,a.id,{...body,plan:{...plan,gap:189}}),/another scene/);
   const {chromium}=await import('playwright-core');
   app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
   const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
@@ -174,6 +196,21 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await at('b').waitFor();
   await at('tab="set"').tap();
   for(const v of ['arcade','key','studio','terrace'])await at('plan="set"').selectOption(v);
+  await at('image').selectOption(pin.versionId);
+  await at('missing').waitFor({state:'hidden'});
+  await at('adjust="zoom"').fill('150');
+  const flat=await frame();
+  await at('projection').selectOption('sphere');
+  const panorama=await frame();
+  assert.ok(flat!==panorama);
+  await at('adjust="heading"').fill('150');
+  assert.ok(panorama!==await frame());
+  await at('plan="set"').selectOption('studio');
+  assert.equal(await at('image').inputValue(),'');
+  await at('undo').tap();
+  await at('missing').waitFor({state:'hidden'});
+  assert.equal(await at('adjust="heading"').inputValue(),'150');
+  assert.equal(await at('off').isVisible(),false);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await at('tab="camera"').tap();
   await choose('focus','deep');
@@ -181,8 +218,16 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await at('render').waitFor();
   assert.equal(s.filmStage.history(p,a.id).rows.length,2);
   applyLook(p,'Current project setting',choice.base);
+  s.library.unpin(p,pin.versionId);
+  assert.equal((await post(url+'/'+body.id,{action:'print'})).status,409);
+  await page.goto(url+'/'+body.id);
+  await page.waitForFunction(()=>document.querySelector('[data-fs-missing]')?.textContent.includes('unavailable'));
+  assert.ok(await at('render').isDisabled()&&await at('still').isDisabled());
+  assert.ok(await at('view').isHidden());
+  s.library.pin(p,pin.assetId,pin.versionId);
   await page.goto(url+'/'+body.id);
   await at('render').waitFor();
+  await at('missing').waitFor({state:'hidden'});
   await at('tab="look"').tap();
   assert.equal(await at('style').inputValue(),'pinned');
   assert.equal(await at('rate').inputValue(),'2');
@@ -192,7 +237,7 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   const [fileDownload]=await Promise.all([page.waitForEvent('download'),at('list').tap()]);
   const json=await readFile(await fileDownload.path(),'utf8');
   assert.deepEqual(JSON.parse(json),shotList(plan,true));
-  assert.ok(!json.includes(a.id)&&!json.includes(choice.active.id)&&!json.includes('Private'));
+  assert.ok(!json.includes(pin.versionId)&&!json.includes(a.id)&&!json.includes(choice.active.id)&&!json.includes('Private'));
   const [still]=await Promise.all([page.waitForEvent('download'),at('still').tap()]);
   const image=await readFile(await still.path());
   assert.deepEqual([image.readUInt32BE(16),image.readUInt32BE(20)],[720,1280]);
@@ -236,6 +281,8 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
     assert.equal(copy.content.details(p,cut).scene.id,body.id);
     assert.equal(saved.cast[1].data.name,'Private response');
     assert.deepEqual(saved.plan,plan);
-    await createLibraryFiles({storageDirectory:join(to,'library')}).verify(kept);
+    const restored=createLibraryFiles({storageDirectory:join(to,'library')});
+    await restored.verify(kept);
+    assert.deepEqual(await restored.readImage(copy.motion.images(p).find(r=>r.id===pin.versionId)),bytes);
   }finally{copy.close();}
 });

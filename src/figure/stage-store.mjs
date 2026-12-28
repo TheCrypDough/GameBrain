@@ -22,7 +22,12 @@ const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}
 function requireValue(ok,message='Check the scene and its performers.',status=400){
   if(!ok)throw new StudioError(message,status);
 }
-export function filmStage(db,write,actors,library,looks){
+export function filmStage(db,write,actors,library,looks,images){
+  function plate(p,id){
+    const row=images(p).find(r=>r.id===id);
+    requireValue(row,'Pin the same PNG or JPEG to this project again, or choose another background.',409);
+    return row;
+  }
   function history(p,take,before=Number.MAX_SAFE_INTEGER){
     requireValue(Number.isSafeInteger(before)&&before>0);
     const rows=db.prepare(`SELECT s.id,s.number,s.partner IS NOT NULL AS pair,
@@ -57,6 +62,7 @@ export function filmStage(db,write,actors,library,looks){
     }
     const settings=JSON.stringify(plan);
     return lineupWriter(db,write,token)(()=>{
+      if(plan.plate)plate(p,plan.plate.version);
       for(const [key,who] of [['a',take],['b',partner]]){
         if(!who)continue;
         const {data}=performer(p,who);
@@ -88,6 +94,7 @@ export function filmStage(db,write,actors,library,looks){
         file.preview==='video/mp4'&&file.filename==='scene.mp4'&&file.kind==='video'&&file.size===report.bytes&&
         Number.isSafeInteger(file.size)&&file.size>0,'Check the rendered scene against the saved cameras.',409);
       requireValue(!find(p,take,id),'This scene has already been rendered.',409);
+      if(record.plan.plate)plate(p,record.plan.plate.version);
       const pin=library.saveStageMovie(p,record,file);
       db.prepare('UPDATE performance_scene SET version_id=?,report=? WHERE id=?').run(pin.versionId,JSON.stringify(report),id);
       return pin;

@@ -162,7 +162,7 @@
   if (find('[data-film-stage]')) add('Direct a scene', [
     ['Choose your cast', 'Open Cast to bring in another saved performance. Delay the second actor by 24 frames for a one-second pause.', '[data-fs-tab="cast"]'],
     ['Plan the reaction', 'Play the scene and pause before the reaction. Choose Cut here, then follow the actor who reacts. Both performances keep their timing.', '[data-fs-split]'],
-    ['Direct the light', 'Try the same camera on different sets. Shallow focus softens a distracting background. Deep focus shows the space around the actor.', '[data-fs-tab="set"]'],
+    ['Direct the light', 'Try a set or choose a pinned background. Turn a panorama with the lens, or reframe a still. Match the shadow under the feet to the direction of the light.', '[data-fs-tab="set"]'],
     ['Compare two finishes', 'Open Look and try Anime. Compare colors keeps the same pose on each side. On twos, the actors hold each pose for two frames while the camera keeps moving.', '[data-fs-tab="look"]'],
     ['Keep an editable cut', 'Save the scene and render its MP4. Start rough cut gives each camera shot its own clip for editing, sound and captions.', '[data-fs-save]']
   ]);

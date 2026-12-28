@@ -918,7 +918,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   // Each stage direction refers to the exact saved scene that prompted the brief.
   const actors=actorStudio(db,write,project,workflows);
   const looks=projectLooks(db,write,project);
-  const scenes=filmStage(db,write,actors,library,looks);
+  const scenes=filmStage(db,write,actors,library,looks,motion.images);
   const encounters=encounterStudio(db,write,project,workflows,actors,insertRevision);
   const replays=playtestReplays(db,write,project,encounters,workflows);
   const cels=projectCels(db,write,project,workflows);
