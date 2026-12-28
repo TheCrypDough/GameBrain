@@ -21,6 +21,8 @@ const plans={
     'Carry one rule of the world into a later scene. Look for the earliest moment someone can learn it.'),
   quest:via('game-writer','moment','quest-writer','first second','progression-designer',
     'Reward each route through the quest and test what happens when the objectives arrive out of order.'),
+  companion:via('npc-writer','motive','npc-behavior-engineer','after gap','playability-specialist',
+    'Play one return with the promise kept and one with it forgotten. What tells you the difference?'),
   characters:via('npc-writer','motive','dialogue-specialist','choice return','test-engineer',
     'Compare the return line after choosing each reply. The character should only remember what they witnessed.'),
   systems:via('gameplay-designer','beat','game-economy-designer','trade','playability-specialist',

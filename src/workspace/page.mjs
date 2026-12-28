@@ -3,6 +3,7 @@ import {teamLink} from '../figure/inside-crew-page.mjs';
 import {intercutPanel} from '../levels/intercut-page.mjs';
 import {meetingEditor,meetingPanel} from './meeting-page.mjs';
 import {conversation} from './conversation.mjs';
+import {visitDesk} from '../figure/visit-team-page.mjs';
 import {stageDesk} from '../figure/stage-crew-page.mjs';
 import {sheetShelf} from './sheet-page.mjs';
 import {lineupsContent,lineupEditor,stageBar} from './lineup-page.mjs';
@@ -316,6 +317,7 @@ function detail(view,base,e){
     ${teamLink(details,base)}
     ${intercutPanel(base,view.intercut,e)}
     ${meetingPanel(details,base,e)}
+    ${visitDesk(view.visitTeam,base,id,e)}
     ${stageDesk(view.stageDesk,base,id,e)}
     ${trialPanel(view.replay,base,e)}
     ${view.replay?`<details><summary>Full team brief</summary><p class="ws-pre" dir="auto">${e(brief)}</p></details>`:

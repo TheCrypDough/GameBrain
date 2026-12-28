@@ -1460,7 +1460,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     workflows,
     producer:producerDesk(db,write,project,workflows,missions),
     workflowOutputs:outputs,
-    visits:characterVisits(db,write,{outputs,actors,stage:scenes,insertRevision}),
+    visits:characterVisits(db,write,{outputs,actors,stage:scenes,workflows,insertRevision}),
     coverTrials:coverTrials(db,write,artDirection),
     frameNotes:frameNotebook(db,write,library,roomMovies),
     angles:angleBook(db,write,library.places.rooms),

@@ -78,6 +78,18 @@ job('quest','Play','levels','role playing roleplaying rpg quest mission npc bran
     ['progression-designer','Set each reward and the exit requirement. Check a repeat visit.']
   ]);
 
+job('companion','Cast','characters','companion follow return npc promise behavior meeting errand character visit',
+  'Direct a playable NPC','narrative-worlds-lead',
+  'Turn a choice into a visible response and a rule the player can learn.',
+  'Try a refusal, interruption and second visit. Can you tell what changed?',
+  [
+    ['gameplay-designer','Decide what the player must do to keep a promise.'],
+    ['npc-behavior-engineer','Choose the visible response on return and room to walk together.'],
+    ['live-ai-character-engineer','Choose when to forget a promise. Do not retain personal information.'],
+    ['animator','Give the greeting and the refusal a physical contrast.'],
+    ['controls-designer','Decide who starts talking and how a companion catches up.']
+  ]);
+
 job('characters','Cast','characters','npc npcs live ai character dialogue conversation behavior behaviour memory companion',
   'Give an NPC a voice and memory','narrative-worlds-lead',
   'Create a character who can react to the player and stay inside the rules of the world.',
