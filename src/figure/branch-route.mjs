@@ -1,6 +1,6 @@
 import {required,StudioError} from '../studio-fields.mjs';
 import {playRecord,sceneMaterials,branchMovie,scenePins,packScene} from './inside-save.mjs';
-import {connectScenes,revisionId} from './branch-rules.mjs';
+import {connectScenes,revisionId,sceneMemory} from './branch-rules.mjs';
 
 function check(ok,message='Open a saved branching film or a playable scene from this project.',status=404){
   if(!ok)throw new StudioError(message,status);
@@ -9,8 +9,8 @@ function inspect(store,p,id){
   check(revisionId(id));
   const {build,label}=store.revisionWebBuild(p,id);
   if(!build.branchFilm||build.provenance?.source!=='branching-film')throw new StudioError('Choose a branching film.',404);
-  const {rows,title}=build.branchFilm;
-  return {id,rows,title,label};
+  const {rows,title,memories=[]}=build.branchFilm;
+  return {id,rows,title,label,memories};
 }
 
 function playable(store,p,id){
@@ -50,13 +50,15 @@ export async function serveBranchFilm(p,tools){
   }
   check(request.method==='POST'&&!query.size);
   check(webBuilds,'Enable browser builds on this Studio host.',409);
-  const {data}=await formData(request,16384,['data']);
-  let body,graph;
+  const {data}=await formData(request,65536,['data']);
+  let body,graph,memory;
   try{
     body=JSON.parse(data);
     graph=connectScenes(body?.rows);
+    memory=sceneMemory(graph,body.memories===undefined?[]:body.memories);
   }catch(error){throw new StudioError(error instanceof SyntaxError?'Choose saved scenes for this film.':error.message);}
   const {rows,targets,count}=graph;
+  const {memories,compiled}=memory;
   check(revisionId(body.request)&&[body.title,body.label].every(v=>typeof v==='string'&&v.isWellFormed()&&!/\p{Cc}/u.test(v)),
     'Name this film and its private revision.',400);
   const title=required(body.title,'Film title',80),label=required(body.label,'Revision label',80);
@@ -68,7 +70,8 @@ export async function serveBranchFilm(p,tools){
   const prior=store.filmStage.filmRequest(p,body.request);
   if(prior){
     const saved=inspect(store,p,prior);
-    check(saved.title===title&&saved.label===label&&JSON.stringify(saved.rows)===JSON.stringify(rows),
+    check(saved.title===title&&saved.label===label&&JSON.stringify(saved.rows)===JSON.stringify(rows)&&
+      JSON.stringify(saved.memories)===JSON.stringify(memories),
       'That request already saved a different film.',409);
     await webBuilds.verify(store.revisionWebBuild(p,prior).build);
     active();return reply(response,{id:prior});
@@ -77,14 +80,14 @@ export async function serveBranchFilm(p,tools){
     const scenes=rows.map(({id})=>playable(store,p,id));
     check(body.include===true||!scenes.some(({record})=>sceneMaterials(record).length),
       'Review every scene and confirm the media to include.',400);
-    const content=await branchMovie(store,p,scenes,title,targets,libraryFiles,active);
+    const content=await branchMovie(store,p,scenes,title,targets,libraryFiles,active,compiled);
     active();
     const id=await webBuilds.assemble([{path:'index.html',content}],build=>{
       active();
       for(const {record} of scenes)scenePins(store,p,record);
       return store.addRevision(p,{label,destination:'browser',
         notes:`Branching film with ${rows.length} scenes and ${count} possible routes. Check both watch and skip at each decision.`},
-        null,null,{...build,branchFilm:{request:body.request,title,rows},
+        null,null,{...build,branchFilm:{request:body.request,title,rows,memories},
           provenance:{source:'branching-film',engine:'three',version:1,offlineHtml:true}});
     });
     return reply(response,{id},201);

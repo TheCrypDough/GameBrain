@@ -12,7 +12,7 @@ import {createWebBuilds} from '../src/web-build.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {renderGlb} from '../src/cast/glb-worker.mjs';
 import {encodePng} from '../src/png.mjs';
-import {connectScenes} from '../src/figure/branch-rules.mjs';
+import {connectScenes,alternatives,sceneMemory,recall} from '../src/figure/branch-rules.mjs';
 import {audibleFrames} from '../src/figure/inside-save.mjs';
 import {firstPlay} from '../src/figure/inside-rules.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
@@ -141,6 +141,28 @@ test('branch links count paths including a reunion and reject loops, duplicates 
   assert.throws(()=>connectScenes([{...rows[0],data:'unreviewed'},...rows.slice(1)]),/revision/);
 });
 
+test('an earlier choice can change the same later scene only when a second playable approach exists',()=>{
+  const [a,b,c]=[randomUUID(),randomUUID(),randomUUID()];
+  const graph=connectScenes([{id:a,left:b,right:c},{id:b,left:c,right:null},{id:c,left:null,right:null}]);
+  const draft={target:c,from:a,side:'left',question:'You promised. Will you wait?',left:'The bus leaves.',right:''};
+  assert.deepEqual(alternatives(graph,1),[]);
+  const {compiled}=sceneMemory(graph,[draft]);
+  const original=firstPlay(coverage(false));
+  const past=[{scene:0,choice:'left'},{scene:1,choice:'left'}];
+  const changed=recall(original,compiled[2],past);
+  assert.equal(changed.question,draft.question);
+  assert.equal(changed.left.reply,draft.left);
+  assert.equal(changed.right.reply,original.right.reply);
+  assert.notEqual(changed.left,original.left);
+  assert.equal(recall(original,compiled[2],[{scene:0,choice:'right'}]),original);
+  assert.throws(()=>sceneMemory(graph,[{...draft,target:b}]),/without/);
+  assert.throws(()=>sceneMemory(graph,[{...draft,from:c}]),/without/);
+  assert.throws(()=>sceneMemory(graph,[draft,draft]),/without/);
+  assert.throws(()=>sceneMemory(graph,[{...draft,question:'',left:'  '}]),/question/);
+  assert.throws(()=>sceneMemory(graph,[{...draft,left:'a\nb'}]),/single line/);
+  assert.throws(()=>sceneMemory(graph,[{...draft,private:true}]),/lines/);
+});
+
 test('a branching film pins private revisions and can change an earlier choice offline on a phone',
   {skip:!chrome,timeout:120000},async t=>{
   const {s,p,other,tmp,base,send,launch}=await stageHost(t);
@@ -168,6 +190,15 @@ test('a branching film pins private revisions and can change an earlier choice o
   assert.equal((await (await send(url,body)).json()).id,id);
   assert.equal((await send(url,{...body,title:'Other film'})).status,409);
   assert.equal((await send(url+'?revision='+id)).status,200);
+  const memories=[{target:finish,from:start,side:'left',question:'Where is the first key?',left:'Lost',right:''}];
+  assert.equal((await send(url,{...body,request:randomUUID(),memories})).status,400);
+  const linked={...body,request:randomUUID(),label:'Alternate cut',memories,rows:[{...rows[0],right:finish},rows[1]]};
+  const alternative=await send(url,linked);
+  const alternativeText=await alternative.text();
+  assert.equal(alternative.status,201,alternativeText.slice(0,200));
+  const otherId=JSON.parse(alternativeText).id;
+  assert.equal((await send(url,{...linked,memories:[]})).status,409);
+  assert.deepEqual(s.revisionWebBuild(p,otherId).build.branchFilm.memories,memories);
   assert.equal((await send(url+'?source='+id)).status,404);
   assert.deepEqual(s.revisionWebBuild(p,id).build.branchFilm.rows,rows);
   const file=join(tmp,'joined.html');

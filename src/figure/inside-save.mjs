@@ -77,7 +77,7 @@ async function movie(store,p,record,settings,files,check){
   return packageMovie(spec,settings.name,media);
 }
 
-export async function branchMovie(store,p,rows,title,targets,files,check){
+export async function branchMovie(store,p,rows,title,targets,files,check,compiled){
   const scenes=[],collection=[];
   let room=packMedia().remaining();
   for(const {record,settings} of rows){
@@ -89,7 +89,7 @@ export async function branchMovie(store,p,rows,title,targets,files,check){
     collection.push(pack);
     check();
   }
-  return packageMovie({scenes,targets},title,{
+  return packageMovie({scenes,targets,compiled},title,{
     *parts(){for(const [index,media] of collection.entries())yield* media.parts(index);}
   });
 }
