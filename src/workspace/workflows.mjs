@@ -337,6 +337,19 @@ job('model','Visuals','content/models','blender builds 3d model mesh sculpt uv t
     ['asset-import-and-performance-specialist','Check import scale and cost in the destination.']
   ]);
 
+job('staging','Film','film-stage','scene design staging actor blocking spacing facing cues timing animation cadence pose rate film look lighting color treatment texture compositor',
+  'Design the whole scene','art-assets-lead',
+  'Unify staging, light, motion and color without losing the action.',
+  'Replay the design through every cut. Check silhouettes, response timing and screen direction.',
+  [
+    ['blender-camera-and-shots-specialist','Set the angle between the actors and the distance between their marks.'],
+    ['animation-layout-artist','Time each start against the visible cause and reaction.'],
+    ['lighting-artist','Choose one lighting setup that holds through the scene.'],
+    ['colorist','Choose a color treatment and strength that preserve material detail.'],
+    ['compositor','Keep the focal point readable through surface effects.'],
+    ['animator','Set pose timing while the camera runs at 24 fps.']
+  ]);
+
 job('coverage','Film','actors','film stage camera setup two actors close up lens reaction eyeline',
   'Direct one shot with the film crew','cinematics-editorial-lead',
   'Stage a readable action and cut on the performance.',

@@ -157,6 +157,35 @@ test('a first scene keeps its stand-ins with the scene or leaves no saved takes'
   }finally{studio.close();}
 });
 
+test('version 195 camera assignments survive the addition of scene design',async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'gb-scene-crew-'));
+  t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
+  const file=join(dir,'studio.sqlite'),studio=openStudio(file);
+  const p=studio.createProject({media:'film',title:'Film',description:'Review',creator:'Studio'});
+  const {take,id}=studio.filmStage.firstScene(p,null,{id:randomUUID(),plan:coverage(),partner:null});
+  const ask={index:0,note:'Hold the look.'};
+  const camera=studio.stageDirection.prepare(p,take,id,ask);
+  studio.close();
+  const raw=new DatabaseSync(file);
+  raw.exec(`ALTER TABLE stage_assignment RENAME TO archive;
+    CREATE TABLE stage_assignment(
+      workflow TEXT PRIMARY KEY REFERENCES crew_workflow(id),scene TEXT NOT NULL REFERENCES performance_scene(id),
+      shot INTEGER NOT NULL,note TEXT NOT NULL, UNIQUE(scene,shot,note)
+    ) STRICT;
+    INSERT INTO stage_assignment SELECT workflow,scene,shot,note FROM archive;
+    DROP TABLE archive;
+    PRAGMA user_version=195;`);
+  raw.close();
+  const restored=openStudio(file);
+  try{
+    assert.equal(restored.stageDirection.prepare(p,take,id,ask),camera);
+    const design=restored.stageDirection.prepare(p,take,id,{...ask,team:'staging'});
+    assert.notEqual(camera,design);
+    assert.equal(restored.stageDirection.open(p,take,id,camera).team,'coverage');
+    assert.equal(restored.stageDirection.open(p,take,id,design).team,'staging');
+  }finally{restored.close();}
+});
+
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
 test('a phone director can cast two takes, cut between cameras and retain a private, editable 24 fps master',
   {skip:!browser,timeout:127000},async t=>{

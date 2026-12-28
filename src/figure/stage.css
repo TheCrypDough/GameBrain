@@ -35,6 +35,7 @@
 .film-stage .fs-title,.film-stage .fs-timing { display:flex; gap:5px; align-items:center; justify-content:space-between }
 .film-stage .fs-title button { width:40px }
 .film-stage .fs-timing button { flex:1; padding-inline:2px; font-size:.88rem }
+.film-stage [data-fs-department] { display:block; width:100%; max-width:100%; margin-top:6px; font-size:1rem }
 .film-stage .fs-controls { padding:0; margin:12px 0; border:0; min-inline-size:0 }
 .film-stage h2 { font-size:1.04rem; margin-block:12px 6px }
 .film-stage .fs-title h2 { margin:0 }

@@ -1,8 +1,9 @@
+import {designSettings,sceneControl} from './stage-design.mjs';
 import {labelFor,limitReason,proposal,timingChange} from './stage-options.mjs';
 import {stageTime,frameAt,sceneModels} from './stage.mjs';
 
 const root=document.querySelector('[data-camera-review]');
-const {current,link,runs,url,stage}=JSON.parse(root.dataset.cameraReview);
+const {current,design,link,runs,url,stage}=JSON.parse(root.dataset.cameraReview);
 const el=name=>root.querySelector('[data-sc-'+name+']');
 const original=current.plan,clock=stageTime(original),selected=new Map();
 const time=el('time'),play=el('play'),error=el('error');
@@ -11,7 +12,7 @@ let frame=clock.shots[index].start,raf,draw,playing=false,busy=false,pending,lea
 const display=()=>preview?alternate:original;
 const currentRound=()=>runs[round]?.people??[];
 const valid=()=>currentRound().flatMap(p=>p.settings).filter(v=>!limitReason(current,index,v));
-const existing=k=>k==='light'?original.light:original.shots[index][k];
+const existing=k=>sceneControl(k)?designSettings(original)[k]:original.shots[index][k];
 
 function show(){
   const plan=display(),{frames}=stageTime(plan);
@@ -52,7 +53,7 @@ play.onclick=()=>{
   if(playing)stop();
   else animate(frame>=stageTime(display()).frames-1?0:frame);
 };
-el('replay').onclick=()=>animate(Math.max(0,clock.shots[index].start-12));
+el('replay').onclick=()=>animate(design?0:Math.max(0,clock.shots[index].start-12));
 el('prev').onclick=()=>seek(frame-1);el('next').onclick=()=>seek(frame+1);
 time.oninput=()=>seek(time.valueAsNumber-1);
 
@@ -81,6 +82,12 @@ function refresh(){
     selected.size+' selected · '+[...names].join(', '):'Choose a suggestion to compare');
   let note=selected.has('light')&&alternate.light!==original.light?'The lighting changes throughout the scene. ':'';
   if(change)note+='The actors keep their timing. ';
+  if(design){
+    note='Choices affect the whole scene. Every cut stays in place. ';
+    if(!original.style&&!selected.has('finish')&&(selected.has('mix')||selected.has('texture')))
+      note+='The preview uses Feature animation as its base color. ';
+    if(alternate.style?.mix===0&&(selected.has('finish')||selected.has('texture')))note+='Choose a strength to see the color. ';
+  }
   el('note').textContent=note+'Switch views on the same frame. Saving keeps both versions.';
   for(const {btn,choice} of switches)btn.setAttribute('aria-pressed',String(selected.get(choice.control)?.token===choice.token));
   show();

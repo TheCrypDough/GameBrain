@@ -393,7 +393,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'encounter/client.mjs','encounter/play.mjs','encounter/player.mjs','encounter/rules.mjs','encounter/paint.mjs','encounter/rival.mjs',
   'figure/atlas-client.mjs','figure/atlas-frame.mjs','figure/atlas.mjs',
   'figure/game-client.mjs','figure/game-motion.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
-  'figure/stage-review.mjs','figure/stage-options.mjs',
+  'figure/stage-review.mjs','figure/stage-options.mjs','figure/stage-design.mjs',
   'figure/stage.mjs','figure/stage-client.mjs','figure/stage-frame.mjs','figure/stage-set.mjs','figure/stage-style.mjs','figure/stage-material.mjs','figure/stage-photo.mjs','figure/stage-model.mjs','figure/stage-model-client.mjs',
   'figure/shot-client.mjs','figure/shot-frame.mjs','figure/shot.mjs',
   'figure/crew-client.mjs','figure/recipe.mjs','figure/mesh.mjs','figure/action.mjs','figure/viewer.mjs','figure/client.mjs',
