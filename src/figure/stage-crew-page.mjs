@@ -7,6 +7,7 @@ export function stageAssignment({base,url,record,assignments,chosen},e){
     <label>Department
       <select data-fs-department>
         <option value="coverage">Camera crew · this shot</option>
+        <option value="soundscape">Sound effects · this shot</option>
         <option value="staging">Scene design · all shots</option>
         ${record.plan.sound?'<option value="dubbing">Voice and lip sync · all lines</option>':''}
       </select>
@@ -17,7 +18,7 @@ export function stageAssignment({base,url,record,assignments,chosen},e){
       <input type="text" maxlength="132" data-fs-note placeholder="Optional direction">
     </label>
     <button data-fs-prepare>Prepare crew brief</button>
-    ${assignments.length?`<ol>${assignments.map(a=>`<li><a href="${url}/${record.id}/crew/${a.workflow}">${a.team==='dubbing'?'Voice direction':a.team==='staging'?'Scene design':'Review shot '+(a.shot+1)} · ${e(a.note||(a.team==='dubbing'?'All lines':a.team==='staging'?'All shots':'Camera and timing'))}</a></li>`).join('')}</ol>`:''}
+    ${assignments.length?`<ol>${assignments.map(a=>`<li><a href="${url}/${record.id}/crew/${a.workflow}">${a.team==='soundscape'?'Sound cue · Shot '+(a.shot+1):a.team==='dubbing'?'Voice direction':a.team==='staging'?'Scene design':'Review shot '+(a.shot+1)} · ${e(a.note||(a.team==='soundscape'?'New effect':a.team==='dubbing'?'All lines':a.team==='staging'?'All shots':'Camera and timing'))}</a></li>`).join('')}</ol>`:''}
   </details>
   ${chosen?`<details class="sc-credits" data-fs-credits>
     <summary>Shot ${chosen.shot+1} · ${chosen.credits.length} credited choices</summary>
@@ -28,13 +29,13 @@ export function stageAssignment({base,url,record,assignments,chosen},e){
 
 export function stageDesk(desk,base,workflow,e){
   if(!desk)return '';
-  const {link,retained,candidates,dubbing}=desk;
+  const {link,retained,candidates,dubbing,effects}=desk;
   const review=c=>base+'/actors/'+c.take+'/stage/'+c.scene+'/crew/'+workflow;
   return `<div class="ws-next">
-    ${link?`<a class="ws-run" data-ws-stage href="${review(link)}">Review scene ${link.number} · ${dubbing?'Voice direction':link.team==='staging'?'Scene design':'Shot '+(link.shot+1)} →</a>
+    ${link?`<a class="ws-run" data-ws-stage href="${review(link)}">Review scene ${link.number} · ${effects?'Sound cue · Shot '+(link.shot+1):dubbing?'Voice direction':link.team==='staging'?'Scene design':'Shot '+(link.shot+1)} →</a>
       <p>After the team replies, compare its choices on the original performance and keep the version you prefer.</p>`:
     `<details><summary>Try replies on a saved scene</summary>
-      <p>${dubbing?'Choose a scene with dialogue, or record a line on Film stage to hear the suggestions.':'This request has no assigned shot. Choose a scene, then select a shot in the review.'}</p>
+      <p>${effects?'Choose a saved scene with room for another cue. Select the shot and compare the new sound in place.':dubbing?'Choose a scene with dialogue, or record a line on Film stage to hear the suggestions.':'This request has no assigned shot. Choose a scene, then select a shot in the review.'}</p>
       ${candidates.map(c=>`<p><a data-ws-stage href="${review(c)}">${c.title?e(c.title)+' · ':''}${e(c.name)} v${c.version} · Scene ${c.number} →</a></p>`).join('')}
       <p><a href="${base}/film-stage?crew=${workflow}">Try replies on another scene →</a></p>
     </details>`}
@@ -43,15 +44,15 @@ export function stageDesk(desk,base,workflow,e){
 }
 
 export function crewCameraContent({project,current,link,workflow,team,brief,runs},e){
-  const design=team==='staging',dubbing=team==='dubbing';
+  const design=team==='staging',dubbing=team==='dubbing',effects=team==='soundscape';
   const base='/studio/projects/'+project.id,stage=base+'/actors/'+current.take+'/stage',original=stage+'/'+current.id;
   const desk=base+'/workspace/'+workflow;
-  const config={current,design,dubbing,link,runs,url:original+'/crew/'+workflow,stage};
+  const config={current,design,dubbing,effects,link,runs,url:original+'/crew/'+workflow,stage};
   return `<section class="ac film-stage sc-review" data-camera-review="${e(JSON.stringify(config))}" inert>
     <header class="ac-head">
       <div><div class="ac-links"><a href="${desk}">← Crew discussion</a>
         <a href="${original}">Scene ${current.number} · Original</a></div>
-        <h1>${dubbing?'Direct the voices':design?'Design the scene':link?'Direct shot '+(link.shot+1):'Direct a shot'}</h1>
+        <h1>${effects?'Place a sound cue':dubbing?'Direct the voices':design?'Design the scene':link?'Direct shot '+(link.shot+1):'Direct a shot'}</h1>
       </div>
       <div class="ac-save">
         <button data-sc-all>Try crew choices</button>
@@ -60,7 +61,7 @@ export function crewCameraContent({project,current,link,workflow,team,brief,runs
     </header>
     <div class="ac-status"><span data-sc-status role="status"></span><span data-sc-error role="alert"></span></div>
     <div class="ac-desk">
-      <section class="ac-preview" aria-label="${dubbing?'Compare dialogue':design?'Compare scene design':'Compare cameras'}">
+      <section class="ac-preview" aria-label="${effects?'Compare sound cues':dubbing?'Compare dialogue':design?'Compare scene design':'Compare cameras'}">
         <div class="fs-screen">
           <canvas data-sc-monitor width="1280" height="720" aria-label="Camera review"></canvas>
           <p data-sc-off hidden>Preview needs WebGL 2. You can review the settings and open the scene on a compatible host.</p>
@@ -75,9 +76,17 @@ export function crewCameraContent({project,current,link,workflow,team,brief,runs
         <div class="ac-save sc-switch">
           <button data-sc-original aria-pressed="true">Original</button>
           <button data-sc-compare aria-pressed="false">With choices</button>
-          <button data-sc-replay>${dubbing?'Play dialogue':design?'Replay scene':'Replay cut'}</button>
+          <button data-sc-replay>${effects?'Replay cue':dubbing?'Play dialogue':design?'Replay scene':'Replay cut'}</button>
         </div>
-        ${dubbing?`<div class="ac-save sc-switch">
+        ${effects?`<p data-sc-effect></p>
+          <div class="sc-cues" data-sc-events>
+            <span>Scene timing · Tap a marker to check the picture. Specialist comments are proposals.</span>
+            <button data-sc-cut-frame></button>
+            <button data-sc-onset hidden></button>
+            ${Object.entries(current.plan.sound??{}).map(([id,line])=>`<button data-sc-voice-frame="${line.at}"
+              ${line.at>=current.frames?'disabled':''}>${id.toUpperCase()} · f${line.at+1}${line.at>=current.frames?' outside scene':''}</button>`).join('')}
+          </div>`:''}
+        ${dubbing||effects?`<div class="ac-save sc-switch">
           <button data-sc-hear-original>Hear original</button>
           <button data-sc-hear-mix>Hear choices</button>
         </div>`:''}

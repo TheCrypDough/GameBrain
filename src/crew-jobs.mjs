@@ -13,7 +13,10 @@ export async function jobPicker(members,name,apply){
     const bytes=Uint8Array.from(atob(panel.dataset.jobs),c=>c.charCodeAt(0));
     const decoded=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     const items=await new Response(decoded).json();
-    jobs=items.map(([key,title,group,terms,lead,goal,test,tasks])=>{
+    const roster=[...members.keys()].sort();
+    const role=id=>Number.isInteger(id)?roster[id]:id;
+    jobs=items.map(([key,title,group,terms,manager,goal,test,assignments])=>{
+      const lead=role(manager),tasks=assignments.map(([id,job])=>[role(id),job]);
       const ids=[lead,...tasks.map(([id])=>id)];
       const words=[title,key,terms,group,goal,...ids.map(id=>members.get(id).dataset.terms)].join(' ');
       return {key,title,group,lead,goal,test,tasks,ids,words};

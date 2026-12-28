@@ -62,6 +62,7 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     }else if(!take&&query.size===1&&query.has('crew')){
       team=store.stageDirection.destination(p,query.get('crew'));
       if(team.team==='dubbing')panel='voices';
+      if(team.team==='soundscape')panel='cues';
       if(team.link){
         const {take:source,scene}=team.link;
         response.writeHead(303,{Location:'/studio/projects/'+p+'/actors/'+source+'/stage/'+scene+'/crew/'+team.id});

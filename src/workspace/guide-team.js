@@ -23,6 +23,8 @@ function guideTeam({people,jobs,checks},base,study){
   }
   function context(){
     const at=selector=>!!main.querySelector(selector);
+    if(at('[data-fs-panel="cues"]:not([hidden]),[data-sc-effect]'))
+      return ['@sound-effects-designer','@audio-mixer','soundscape'];
     if(at('[data-fs-panel="voices"]:not([hidden]),[data-sc-hear-mix]'))
       return ['@lip-sync-timing-specialist','@voice-specialist','dubbing'];
     if(at('[data-fs-panel="look"]:not([hidden])'))return ['@colorist','@compositor','staging'];

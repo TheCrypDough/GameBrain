@@ -1,10 +1,19 @@
 import {gzipSync} from 'node:zlib';
+import {specialistTeams,studioLeadership} from './specialist-roster.mjs';
 import {workflows} from './workspace/workflows.mjs';
 
 // Only published role IDs and stock job descriptions belong in the
 // stand-alone planner. Keep the live project and roster searches local.
+// Every role is already present in this same document. Encode indexes
+// into the sorted set of stable IDs, independent of the page's locale.
+const roles=[...studioLeadership,...specialistTeams.flatMap(t=>[t.lead,...t.specialists])].map(p=>p.id).sort();
+function role(id){
+  const index=roles.indexOf(id);
+  if(index<0)throw Error('Unknown workflow role '+id);
+  return index;
+}
 const rows=[...workflows.values()].map(({key,title,group,terms,lead,goal,test,jobs})=>
-  [key,title,group,terms,lead,goal,test,jobs]);
+  [key,title,group,terms,role(lead),goal,test,jobs.map(([id,text])=>[role(id),text])]);
 const data=gzipSync(JSON.stringify(rows),{level:9}).toString('base64');
 
 export function crewMenu(base){
