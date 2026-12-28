@@ -352,13 +352,14 @@ import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 import {lineupSchema} from './workspace/lineup-store.mjs';
 import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
 import {figureSchema,actorCreditSchema,actorStudio} from './figure/store.mjs';
+import {transferSchema} from './workspace/transfers.mjs';
 import {stageCrewSchema,stageDirection} from './figure/stage-crew-store.mjs';
 import {stageSchema,filmStage} from './figure/stage-store.mjs';
 import {actorFilmSchema,actorShots} from './figure/shot-store.mjs';
 import {highlightSchema,highlights} from './encounter/clip-store.mjs';
 import {replaySchema,playtestReplays} from './encounter/replay-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
-export const studioSchemaVersion = 193;
+export const studioSchemaVersion = 194;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -594,6 +595,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 190) db.exec(highlightSchema);
       if (version <= 191) db.exec(stageSchema);
       if (version <= 192) db.exec(stageCrewSchema);
+      if (version <= 193) db.exec(transferSchema);
     });
   } catch (error) {
     db.close();

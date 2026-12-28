@@ -29,7 +29,51 @@ function status({done,total,state,held,retired}){
   return 'In queue';
 }
 
+function pipeline(batch,e){
+  const {paused,held,waiting,positions}=batch;
+  return `<div class="pr-batch" data-pr-batch="${batch.batch}" data-pr-version="${e(batch.stamp)}">
+    <strong>Pending steps · ${positions.join(', ')}</strong>
+    <p>${held?'Check the held step. Stop the pending handoffs to choose a new route.':
+      paused?'Handoffs paused. Current missions keep their own controls.':
+      'Each step waits for all tasks in its source mission. Refresh to see new work.'}</p>
+    <div class="ws-line">
+      ${waiting?'<button type="button" data-pr-action="pause">Pause handoffs</button>':''}
+      ${paused?'<button type="button" data-pr-action="resume">Resume handoffs</button>':''}
+      <button type="button" data-pr-action="stop">Stop pending steps</button>
+    </div>
+    <p class="ws-caption">Only the remaining steps in this group change. Existing missions keep their state.</p>
+  </div>`;
+}
+
+function waitingStep(row,base,e){
+  const {transfer}=row;
+  const state={waiting:'Waiting for',held:'On hold after',paused:'Paused after'}[transfer.state];
+  return `<li class="pr-item pr-waiting" data-pr-stage="${row.position}" data-pr-transfer="${transfer.state}">
+    <div><span class="ws-counter">${String(row.position).padStart(2,'0')}</span><h3>${e(row.title)}</h3></div>
+    <p>${state} step ${transfer.upstream}</p>
+    <div class="pr-expected">${transfer.outputs.map(item=>`<p>${e(item.author)} → ${e(item.label)}</p>`).join('')}</div>
+    ${transfer.reason?`<p role="alert">${e(transfer.reason)}</p>`:''}
+    ${transfer.mission?`<a href="${base}/missions/${transfer.mission}">Open source mission →</a>`:''}
+  </li>`;
+}
+
+function passOptions(row,e){
+  return `<div data-pr-exports="${e(JSON.stringify(row.options.map(({role,field,author,label})=>({role,field,author,label}))))}" hidden></div>
+    ${row.work||row.position===1?'':`<div class="pr-after" data-pr-connect hidden>
+      <label>Start step ${row.position}
+        <select data-pr-after><option value="">Independently</option></select>
+      </label>
+      <div data-pr-pass hidden>
+        <p>Send only these answers to everyone in this step. Choose up to three. They stay proposals unless already fixed by you.</p>
+        <div data-pr-fields></div>
+        <p data-pr-problem role="alert"></p>
+      </div>
+    </div>`}`;
+}
+
+
 function team(row,desk,base,e){
+  if(row.transfer)return waitingStep(row,base,e);
   const {lead,crew,title,position,work,plan,stamp,progress,issue,finished}=row;
   const link=base+'/workspace'+(work?'/'+work.id:'?stage='+desk.lineup.id+'.'+position);
   const tag=String(position).padStart(2,'0');
@@ -59,13 +103,14 @@ function team(row,desk,base,e){
       ${detail}
     </div>
     ${people(row,base,e)}
+    ${passOptions(row,e)}
     ${blocked?`<a href="${base}/providers">Check missing models →</a>`:''}
     <details><summary>Read the request and sharing details</summary>
       <p class="ws-pre" dir="auto">${e(row.message.question)}</p>
       ${lead?`<p data-pr-ordered>${plan.sequence?'The lead sees all assignments. Each person gets the shared brief and the connected fields you chose. A reply can repeat an earlier detail.':
         'The lead sees all assignments. Each specialist can build on the previous reply.'}</p>`:''}
       <p data-pr-separate>Each person gets the shared instructions and their assignment. The other replies stay separate.</p>
-      <p class="ws-caption">${work?'Uses saved workflow '+work.version+'.':'Creates a private workflow using only the lineup request and standard assignments.'}
+      <p class="ws-caption">${work?'Uses saved workflow '+work.version+'.':'Creates a private workflow with your lineup request, standard assignments and any answers you select above.'}
         Your decision notes stay private.</p>
     </details>
   </li>`;
@@ -87,13 +132,16 @@ export function producerContent(desk,base,e){
     <p class="ws-pre" dir="auto">${e(lineup.brief)}</p>
     <form method="post" data-pr-form="${lineup.id}" class="pr-room">
       <aside>
-        <p class="ws-kicker">${active.length} with missions · ${left} to prepare</p>
-        ${!left?`<h2>Check the results</h2><p>Read replies in each workflow. Record your decision or prepare another version from the lineup.</p>`:
+        <p data-pr-alert role="alert"></p>
+        ${desk.batches.map(batch=>pipeline(batch,e)).join('')}
+        <p class="ws-kicker">${active.length} ${active.length===1?'mission':'missions'} · ${left} to prepare</p>
+        ${!left&&desk.batches.length?'<h2>Follow the handoffs</h2><p>Follow the source mission to read replies and review new draft missions as they appear.</p>':
+        !left?`<h2>Check the results</h2><p>Read replies in each workflow. Record your decision or prepare another version from the lineup.</p>`:
         !allowed?`<h2>Set permissions</h2><p>Enable Plan for Local specialist conversations to start missions.</p>
           <a href="${base}/missions?agents=1#scope">Review crew permissions →</a>`:
         !configured?`<h2>Connect a text model</h2><a href="${base}/providers">Check your providers →</a>`:
         `<h2>Who should start?</h2>
-          <p>Each selection gets its own mission. Teams work independently. Choose a later step after a reply if it needs a handoff.</p>
+          <p>Choose two or more steps to connect teams. Start each step independently or wait for answers from an earlier one.</p>
           <div class="pr-action">
             <p class="pr-tag">${review?'Mission approval':'Scoped YOLO'}</p>
             <p>${review?'Review and approve each mission before the team runs.':
@@ -102,6 +150,7 @@ export function producerContent(desk,base,e){
             <strong data-pr-count role="status">No steps selected</strong>
             <div data-pr-picks class="pr-picks"></div>
             <p data-pr-dest></p>
+            <div data-pr-linked aria-live="polite"></div>
             <button class="ws-main" disabled data-pr-send>${review?'Create draft missions':'Queue selected missions'} →</button>
             <p role="alert" data-pr-error></p>
           </div>`}

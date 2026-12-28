@@ -1,0 +1,176 @@
+import {randomUUID} from 'node:crypto';
+import {StudioError} from '../studio-fields.mjs';
+import {specialistMessageLimit} from '../specialist-conversations.mjs';
+import {findSpecialist} from '../specialist-roster.mjs';
+import {fingerprint} from '../subscriptions/host.mjs';
+import {expectedShape} from './deliverable.mjs';
+import {fieldList} from './contribution.mjs';
+import {sourceKey,sourceParts} from './handoff.mjs';
+import {inLineup} from './lineup-transaction.mjs';
+import {prepared,workflowMessage} from './store.mjs';
+
+export const transferSchema=`
+  CREATE TABLE IF NOT EXISTS lineup_transfer(
+    call_id TEXT NOT NULL REFERENCES lineup_call(id),
+    position INTEGER NOT NULL,
+    lineup TEXT NOT NULL REFERENCES crew_lineup(id),
+    upstream INTEGER NOT NULL CHECK(upstream>0 AND upstream<position),
+    outputs TEXT NOT NULL CHECK(json_valid(outputs)),
+    stamp TEXT NOT NULL, method TEXT NOT NULL CHECK(method IN ('separate','ordered')),
+    state TEXT NOT NULL CHECK(state IN ('waiting','paused','prepared','held','stopped')),
+    reason TEXT, generation INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(call_id,position)
+  ) STRICT;
+  CREATE UNIQUE INDEX IF NOT EXISTS active_transfer ON lineup_transfer(lineup,position)
+    WHERE state IN ('waiting','paused','held');
+  CREATE INDEX IF NOT EXISTS pending_transfers ON lineup_transfer(state,call_id);
+  PRAGMA user_version=194;
+`;
+
+function requireThat(ok,message='Choose an earlier selected team and a field to pass.',status=400){
+  if(!ok)throw new StudioError(message,status);
+}
+
+export function exportable(plan){
+  return plan.jobs.flatMap(([role,task])=>{
+    const author=findSpecialist(role).name;
+    const shape=expectedShape(plan.key,role,task);
+    return fieldList(shape).map(([field,label,max])=>({role,field,author,label,max}));
+  });
+}
+
+export function readTransfer(after,position,selected){
+  requireThat(after&&typeof after==='object'&&Object.keys(after).length===2&&
+    Number.isSafeInteger(after.position)&&after.position<position&&selected.has(after.position)&&
+    Array.isArray(after.fields)&&after.fields.length>0&&after.fields.length<=3);
+  const seen=new Set();
+  const fields=after.fields.map(item=>{
+    requireThat(item&&Object.keys(item).length===2&&typeof item.role==='string'&&typeof item.field==='string'&&
+      item.role.length<=100&&item.field.length<=100);
+    const identity=JSON.stringify([item.role,item.field]);
+    requireThat(!seen.has(identity),'Pick each handoff field only once.');
+    seen.add(identity);
+    return {role:item.role,field:item.field};
+  });
+  return {position:after.position,fields};
+}
+
+function offered(source,fields){
+  const options=exportable(source.plan);
+  return fields.map(({role,field})=>{
+    const match=options.find(r=>r.role===role&&r.field===field);
+    requireThat(match,'Choose a field from the selected assignment.');
+    return match;
+  });
+}
+
+export function reserveTransfer(db,call,lineup,row,team,rows){
+  requireThat(!row.work,'Use an unstarted step to receive the handoff.');
+  const {position,fields}=team.after;
+  const inputs=offered(rows[position-1],fields);
+  // Check the longest permitted value including the longer creator label.
+  const worst=inputs.map(item=>({...item,fixed:true,value:'x'.repeat(item.max)}));
+  requireThat(workflowMessage({...row.plan,inputs:worst}).question.length<=specialistMessageLimit,
+    'Fewer fields will fit in this request. Remove a field or shorten the brief.');
+  db.prepare(`INSERT INTO lineup_transfer(call_id,position,lineup,upstream,outputs,stamp,method,state)
+    VALUES(?,?,?,?,?,?,?,'waiting')`).run(call,row.position,lineup,position,JSON.stringify(inputs),row.stamp,team.method);
+}
+
+function signature(batch){
+  return fingerprint(batch.map(({position,state,generation})=>[position,state,generation]));
+}
+
+export function pendingTransfers(db,p,id){
+  const rows=db.prepare(`SELECT t.call_id AS batch,t.position,t.upstream,t.state,t.reason,t.generation,t.outputs,
+    lm.mission FROM lineup_transfer t JOIN lineup_call c ON c.id=t.call_id
+    LEFT JOIN lineup_mission lm ON lm.call_id=t.call_id AND lm.position=t.upstream
+    WHERE t.lineup=? AND c.project_id=? AND t.state IN ('waiting','paused','held')
+    ORDER BY t.position`).all(id,p);
+  const groups=Map.groupBy(rows,r=>r.batch);
+  const batches=[...groups].map(([batch,group])=>({batch,stamp:signature(group),
+    positions:group.map(r=>r.position),paused:group.some(r=>r.state==='paused'),
+    held:group.some(r=>r.state==='held'),waiting:group.some(r=>r.state==='waiting')}));
+  return {batches,waiting:new Map(rows.map(r=>[r.position,{...r,outputs:JSON.parse(r.outputs)}]))};
+}
+
+export function controlTransfers(db,write,p,body){
+  const {batch,action,stamp}=body??{};
+  requireThat(body&&Object.keys(body).length===3&&typeof batch==='string'&&typeof stamp==='string'&&
+    ['pause','resume','stop'].includes(action),'Choose a handoff action.');
+  return write(()=>{
+    const call=db.prepare('SELECT lineup FROM lineup_call WHERE project_id=? AND id=?').get(p,batch);
+    requireThat(call,'Open a Producer room in this project.',404);
+    const pending=pendingTransfers(db,p,call.lineup).batches.find(b=>b.batch===batch);
+    requireThat(pending&&pending.stamp===stamp,'The handoffs changed. Refresh before continuing.',409);
+    const next=action==='stop'?'stopped':action==='pause'?'paused':'waiting';
+    const changes=db.prepare(`UPDATE lineup_transfer SET state=?,generation=generation+1
+      WHERE call_id=? AND (state=? OR (?='stopped' AND state IN ('waiting','paused','held')))`)
+      .run(next,batch,next==='waiting'?'paused':'waiting',next).changes;
+    requireThat(changes,'Reopen the current handoff controls.',409);
+    return {changes};
+  });
+}
+
+
+function settled(db){
+  // Look for one completed parent without opening all projects every tick.
+  return db.prepare(`SELECT t.*,c.project_id AS project,c.mode,lm.mission,lm.workflow,m.scope_id
+    FROM lineup_transfer t JOIN lineup_call c ON c.id=t.call_id AND c.lineup=t.lineup
+    JOIN lineup_mission lm ON lm.call_id=t.call_id AND lm.position=t.upstream
+    JOIN mission m ON m.id=lm.mission AND m.project_id=c.project_id
+    WHERE t.state='waiting' AND m.state='ready'
+      AND EXISTS(SELECT 1 FROM mission_task a WHERE a.mission_id=m.id)
+      AND NOT EXISTS(SELECT 1 FROM mission_task a LEFT JOIN mission_run r ON r.task_id=a.id
+        WHERE a.mission_id=m.id AND (a.action!='plan' OR r.state IS NULL OR r.state!='completed'))
+    ORDER BY t.rowid LIMIT 1`).get();
+}
+
+function pickInputs(details,mission,promises){
+  const thread=details.threads.find(r=>r.mission===mission);
+  requireThat(thread,'The original replies are no longer in the recent discussion.',409);
+  const parts=sourceParts({entry:{plan:{}},threads:[thread]});
+  return promises.map(({role,field,label,author})=>{
+    const task=thread.tasks.find(t=>t.role===role);
+    const result=task&&parts.find(part=>part.task===task.id&&part.mission===mission&&part.field===field&&
+      part.label===label&&part.author===author);
+    requireThat(result,'A chosen field is missing from the original replies. Check the previous team.',409);
+    return result;
+  });
+}
+
+export function advanceTransfer(db,write,workflows,room,dispatch,runner){
+  const waiting=settled(db);
+  if(!waiting)return false;
+  try{
+    return inLineup(db,write,token=>{
+      const pick=settled(db);
+      // A pause, cancel or another worker can win the write lock.
+      if(pick?.call_id!==waiting.call_id||pick.position!==waiting.position||pick.generation!==waiting.generation)return false;
+      const {project:p,call_id:call,position,lineup,workflow,mission}=pick;
+      const current=room(p,lineup,runner,call);
+      const source=current.rows[pick.upstream-1],row=current.rows[position-1];
+      requireThat(current.scopeId===pick.scope_id&&current.mode===pick.mode&&current.allowed&&current.configured,
+        'Planning permissions or host settings changed. Check the project.',409);
+      requireThat(source?.work?.id===workflow&&source.work.mission===mission&&source.work.decision!=='changes',
+        'The upstream step changed. Check the previous team.',409);
+      requireThat(row?.stamp===pick.stamp&&!row.work,
+        'The next assignment, provider or model changed. Review the next step.',409);
+      const parts=pickInputs(workflows.details(p,workflow),mission,JSON.parse(pick.outputs));
+      const plan={...prepared(row.plan),take:parts.map(sourceKey)};
+      const next=workflows.save(p,{plan,parent:workflow,request:randomUUID(),
+        stage:{id:lineup,position,base:null}},token);
+      const message=workflowMessage(next.plan);
+      dispatch(p,call,position,pick.method,runner,{...row,work:next,plan:next.plan,message},current,token);
+      db.prepare("UPDATE lineup_transfer SET state='prepared',generation=generation+1 WHERE call_id=? AND position=?")
+        .run(call,position);
+      return true;
+    });
+  }catch(error){
+    // The attempted workflow and mission were rolled back together. Don't
+    // keep retrying a missing field or a replaced provider in the background.
+    const reason=error instanceof StudioError?error.message:'Check the next assignment and provider before continuing.';
+    return write(()=>!!db.prepare(`UPDATE lineup_transfer SET state='held',reason=?,generation=generation+1
+      WHERE call_id=? AND position=? AND state='waiting' AND generation=?`)
+      .run(reason,waiting.call_id,waiting.position,waiting.generation).changes);
+  }
+}

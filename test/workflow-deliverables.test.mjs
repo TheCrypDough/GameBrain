@@ -43,7 +43,7 @@ const textFor=id=>({
   check:'Ask again after leaving the counter.',handoff:'Give the receiver a different reply for a broken promise.'
 })[id]??'Proposal for '+id+'.';
 
-async function exercise(t,{makeSource,key='characters',ordered=false,live=false,replace=false,brief,limit=2,timing,passes,stopAfter,locks}={}){
+async function localCrewHost(t,key,live,mode){
   const root=await mkdtemp(join(tmpdir(),'gb-workflow-'));
   const s=openStudio(':memory:');
   const p=s.createProject({media:key==='board'?'film':'game',title:'Private title',creator:'Studio',description:'Hidden context'});
@@ -65,9 +65,112 @@ async function exercise(t,{makeSource,key='characters',ordered=false,live=false,
     executable:process.env.GAMEBRAIN_TEST_CODEX_EXECUTABLE}):configured;
   const runner=createProductionRunner({openBot:{async listAgents(){return [];}},
     localText:createLocalTextRunner({jobs:s.ollamaJobs,backend})});
-  const worker=createMissionWorker({missions:s.missions,runner,interval:0});
+  const worker=createMissionWorker({missions:s.missions,runner,interval:0,advanceLineup:()=>s.producer.advance(runner)});
   t.after(async()=>{await worker.stop();await runner.stop();s.close();await rm(root,{recursive:true,force:true,maxRetries:3});});
-  const scopeId=s.missions.saveScope(p,{workspace:root,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id,councilSpecialist.id]});
+  const scopeId=s.missions.saveScope(p,{workspace:root,mode,actions:['plan'],agentIds:[specialistConsultant.id,councilSpecialist.id]});
+  return {s,p,packets,runner,worker,scopeId};
+}
+
+async function producer(t,mode='yolo',live=false){
+  const {s,p,packets,runner,worker,scopeId}=await localCrewHost(t,'board',live,mode);
+  const lineup=s.workflows.lineups.save(p,{kind:'film',piece:null,request:randomUUID(),
+    title:'Three connected assignments',brief:'A crossing guard spots a missing signal in a snowstorm.',
+    steps:['@dreamer','board','@editor']});
+  const room=()=>s.producer.room(p,lineup,runner);
+  const initial=room();
+  const teams=initial.rows.map(({position,stamp,lead})=>({position,stamp,method:lead?'ordered':'separate'}));
+  for(const [n,part] of [[1,initial.rows[0].options[0]],[2,initial.rows[1].options.find(r=>r.label==='Opening shot')]]){
+    const {role,field}=part;
+    teams[n].after={position:n,fields:[{role,field}]};
+  }
+  const request={request:randomUUID(),lineup,teams};
+  const submit=()=>s.producer.submit(p,request,runner);
+  const control=action=>{
+    const {batch,stamp}=room().batches[0];
+    return s.producer.control(p,{action,batch,stamp});
+  };
+  const run=async()=>{
+    for(let turns=0;turns<36;turns++){
+      if(!await worker.tick())return;
+      await runner.stop();
+    }
+    assert.fail('Producer did not settle.');
+  };
+  return {s,p,scopeId,packets,worker,room,run,submit,control,request};
+}
+
+test('an approved chain passes just the credited answer and resumes once from a paused batch',async t=>{
+  const {s,p,room,packets,run,submit,control,request}=await producer(t);
+  const receipt=submit();
+  assert.equal(receipt.created.length,1);
+  const {batch,stamp}=room().batches[0];
+  assert.deepEqual(control('pause'),{changes:2});
+  assert.throws(()=>s.producer.control(p,{action:'resume',stamp,batch}),{status:409});
+  assert.deepEqual(submit(),receipt);
+  assert.throws(()=>s.producer.submit(p,{...request,teams:request.teams.slice(0,2)},{}),{status:409});
+  await run();
+  assert.equal(packets.length,1);
+  assert.equal(room().rows[1].transfer.state,'paused');
+  const first=room().rows[0].work;
+  s.workflows.decide(p,first.id,{base:null,state:'continue',result:'Private reason',revisionId:null});
+  assert.deepEqual(control('resume'),{changes:2});
+  await run();
+  const {rows,batches}=room();
+  assert.deepEqual(batches,[]);
+  assert.deepEqual(rows.map(row=>row.progress?.done),[1,6,1]);
+  assert.deepEqual(submit(),receipt);
+  assert.equal(s.missions.list(p,10).length,3);
+  for(const index of [1,2]){
+    const {parent,plan}=s.workflows.open(p,rows[index].work.id);
+    assert.equal(parent,rows[index-1].work.id);
+    assert.equal(plan.inputs.length,1);
+    const input=plan.inputs[0];
+    assert.equal(input.mission,rows[index-1].progress.id);
+    assert.equal(input.field,index===1?'premise':'setup');
+    assert.equal(input.author,index===1?'Dreamer':'Storyboard Artist');
+    assert.equal(input.value,textFor(input.field));
+  }
+  assert.match(packets.at(-1).brief,/Proposal from Storyboard Artist · Opening shot/);
+  assert.doesNotMatch(packets.at(-1).brief,/Unexpected premise|Closing shot|Proposal for payoff/);
+  assert.doesNotMatch(JSON.stringify(packets),/Private reason|Private title|Hidden context/);
+});
+
+test('each connected mission waits for approval and stopping the rest releases its slots',async t=>{
+  const {s,p,submit,room,control,packets,run}=await producer(t,'mission');
+  const first=submit().created[0].mission;
+  await run();
+  assert.equal(packets.length,0);
+  s.missions.authorize(p,first,'mission',s.missions.details(p,first).reviewKey);
+  await run();
+  const next=room().rows[1].progress;
+  assert.equal(next.state,'draft');
+  assert.equal(packets.length,1);
+  assert.deepEqual(control('stop'),{changes:1});
+  assert.ok(room().rows[2].stamp);
+  s.missions.authorize(p,next.id,'mission',s.missions.details(p,next.id).reviewKey);
+  await run();
+  assert.equal(packets.length,7);
+  assert.equal(s.missions.list(p,10).length,2);
+});
+
+test('a model switch after selection holds a handoff before any second team is dispatched',async t=>{
+  const {s,p,submit,room,control,packets,run}=await producer(t);
+  submit();
+  control('pause');
+  await run();
+  s.missions.consultations.changeModel(p,'screenwriter',{provider:'claude',id:'sub-'+'a'.repeat(24),digest:'a'.repeat(64),model:'test'});
+  control('resume');
+  await run();
+  assert.equal(room().rows[1].transfer.state,'held');
+  assert.match(room().rows[1].transfer.reason,/provider or model/);
+  assert.equal(packets.length,1);
+  assert.equal(s.missions.list(p,10).length,1);
+  assert.equal(s.workflows.history(p).items.length,1);
+  assert.deepEqual(control('stop'),{changes:2});
+});
+
+async function exercise(t,{makeSource,key='characters',ordered=false,live=false,replace=false,brief,limit=2,timing,passes,stopAfter,locks}={}){
+  const {s,p,packets,runner,worker,scopeId}=await localCrewHost(t,key,live,'mission');
   const {lead,goal,test,jobs}=workflows.get(key);
   const plan={key,lead,goal,test,...(timing&&{timing}),brief:brief??'A station clerk promised to hold a parcel until midnight. A stranger wants it.',
     jobs:structuredClone(jobs.slice(0,limit))};

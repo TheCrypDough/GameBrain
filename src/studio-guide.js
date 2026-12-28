@@ -88,8 +88,8 @@
     ['Bring results together', 'Use Crew replies to share exact fields, or edit the result in a Production sheet first. Recording a decision in the workflow updates progress.', 'a[href*="?replies="], [data-ln-completed]']
   ]);
   if (find('[data-pr-form]')) add('Direct the Producer room', [
-    ['Choose parallel work', 'Each selected step gets its own mission. If the storyboard needs the costume design first, leave the storyboard for later. A crew without an available model needs setup.', '[data-pr-pick], [data-pr-form] aside a, [data-pr-heading]'],
-    ['Choose who sees what', 'Within one team, separate requests keep replies independent. In an ordered handoff, check which details go to the next specialist.', '[data-pr-method], [data-pr-stage]'],
+    ['Connect steps', 'Pick two steps. On the second step choose an earlier team and up to three answers. For example, send a costume silhouette to the storyboard artist. Leave other steps independent.', '[data-pr-pick], [data-pr-form] aside a, [data-pr-heading]'],
+    ['Choose who sees what', 'Everyone on a receiving team sees the fields you choose. Inside that team, keep replies separate or let the lead coordinate an ordered handoff.', '[data-pr-method], [data-pr-stage]'],
     ['Check the mode', 'Read the model names, shared text and mode. Draft missions wait for approval. Scoped YOLO can start permitted work as soon as it is queued.', '.pr-tag, [data-pr-form] aside'],
     ['Use the replies', 'Refresh after missions run. Crew replies collects structured fields. Earlier messages and plain answers stay in each workflow.', '[data-pr-replies], [data-pr-refresh]']
   ]);
