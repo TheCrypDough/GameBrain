@@ -376,7 +376,7 @@ job('cut','Film','content','editor edit editing movie film footage timeline vfx 
 const passes={
   schedule:['Start','production','producer coordinator dependencies schedule handoff production planning'],
   adaptation:['Write','story-lab','adapt chapter book novel playable movie interactive film game'],
-  cel:['Visuals','content/frames','cel hand drawn anime cartoon animation keyframes exposures'],
+  cel:['Visuals','cels','cel hand drawn anime cartoon animation keyframes exposures'],
   portrait:['Visuals','casting','portrait face digital actor skin character modeler expressions'],
   spatial:['Play','workbench','ar vr xr augmented virtual reality spatial interaction'],
   ongoing:['Play','harbor','live operations mmo event seasonal persistent world'],

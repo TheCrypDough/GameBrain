@@ -84,8 +84,8 @@ const templates={
     ['image','Closing image',225,'End with a sensory, consequential image within the point of view.']
   ],
   animation:[
-    ['keys','Key poses',250,'Define key poses and the frame numbering convention. Preserve supplied contacts.'],
-    ['timing','Exposure sheet',240,'List frame ranges, holds and breakdowns at the chosen frame rate.'],
+    ['keys','Key poses',250,'Describe each pose in order, including the contact. Use only the requested number of poses. Put all frame numbers in the exposure sheet.'],
+    ['timing','Exposure sheet',240,'One entry for each requested pose, in order. Begin with the rate (1–60 fps). Give the length of each hold (1–240 frames) and a short label. Use exactly this format with your own timing and poses: 24 fps | 4: Reach | 2: Contact | 6: Settle.'],
     ['cleanup','Cleanup',135,'A registration or silhouette detail that must stay stable.']
   ],
   promotion:[

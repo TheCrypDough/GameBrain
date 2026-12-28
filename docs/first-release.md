@@ -1301,6 +1301,14 @@ From a startup finding, **Draft candidate rebuild and retest** uses the original
 
 On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, and downloaded the rendered *No Light on Channel Five* footage from the Library. A game project and a film project pinned the original copy. Importing a smaller teaser as a second version preserved both original pins. Anonymous playback returned HTTP 401. The Windows and Ubuntu WSL tests also cover restart persistence, altered-byte rejection, private release metadata, and one-project unpinning. Live provider-generated assets and tool and skill catalogs remain open.
 
+### Cel Studio
+
+Open **Cel Studio** from Content Studio, Look Studio or the project switcher. For a crew first, open **Plan hand-drawn animation** in Workspace. After the Cel Animator responds, open Cel Studio from that workflow and check **Crew notes**. Edit the proposed timing or enter your own, such as `24 fps | 4: Wait | 2: Lift | 6: Land.` Add blank poses to turn those holds into an exposure sheet. Nothing is drawn or approved by opening a reply.
+
+Draw on Ink and Color. Use Backdrop for shared scenery. Duplicate a pose, move one layer on the copy, select the earlier pose and add in-betweens. Space plays when the drawing area has focus. A tracing image stays on the device. The stage shows paper behind transparent drawings. Visibility switches, onion skin and guides are for inspection. Export includes every drawn layer, even when hidden.
+
+Save versions privately or make another action from an earlier version. Keep an editable JSON copy for another Studio, including notes. For an engine, download the sheet PNG and its timing JSON together at the same size. Sprite coordinates start at the upper left and frame counts start at zero in the file, one on the desk. A sheet contains one image per pose and the timing file gives the hold. Schema 176 adds project-owned versions and an optional crew link. [Cel Studio checks](../test/cels.test.mjs)
+
 ### Look Studio
 
 Open **Look Studio** from any game or film project or from **Art Direction**. Try a technique under the same light, then change the world design. For example, pair anime with futurism or a stop motion approach with a historical setting. Mix in a second technique at up to half strength before fine tuning the five palette stops and **Color** controls. Choose **Custom** for a clean starting point.

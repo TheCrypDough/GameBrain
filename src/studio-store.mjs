@@ -342,7 +342,9 @@ import {workSchema,workflowOutputs} from './workspace/output-store.mjs';
 
 import {critiqueSchema} from './workspace/critique-store.mjs';
 
-export const studioSchemaVersion = 175;
+import {celSchema,projectCels} from './cels/store.mjs';
+
+export const studioSchemaVersion = 176;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -562,6 +564,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 172) db.exec(workspaceSchema);
       if (version <= 173) db.exec(workSchema);
       if (version <= 174) db.exec(critiqueSchema);
+      if (version <= 175) db.exec(celSchema);
     });
   } catch (error) {
     db.close();
@@ -1391,6 +1394,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     blocks:blockStore(db,write,library),
     roomMovies,
     looks:projectLooks(db,write,project),
+    cels:projectCels(db,write,project,workflows),
     workflows,
     workflowOutputs:workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign}),
     coverTrials:coverTrials(db,write,artDirection),

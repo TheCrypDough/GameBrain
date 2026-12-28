@@ -76,6 +76,13 @@
     ['Check the handoff', 'Open a mission to see task status and replies. A draft waits for approval. Scoped YOLO can start permitted work when you send. A role on the roster still needs a working model.', '.ws-replies'],
     ['Keep the decision yours', 'Record what you actually observed and link the revision if there is one. Link a follow-up to keep the sequence. Private notes do not become the next request.', '[data-ws-decision]']
   ]);
+  if (find('[data-cels]')) add('Animate a drawing', [
+    ['Block one pose', 'Place your subject with a brush or a simple shape. Ink sits on top of Color. The backdrop stays put for the whole action.', '[data-cel="pad"]'],
+    ['Find a second pose', 'Duplicate this drawing and choose Move layer. Drag the copy across the frame. Pink shows where you started.', '[data-cel="copy"]'],
+    ['Give it weight', 'Hold the first pose a little longer, then play. A long hold before a quick movement builds anticipation.', '[data-cel="hold"]'],
+    ['Smooth the change', 'Choose the first of the two poses. Insert in-between drawings if the motion feels too sudden. Compare it with even spacing.', '.ce-tween summary'],
+    ['Keep a version', 'Save the drawings here. Export an editable file for another Studio or a sheet and its timing for a game.', '[data-cel="save"]']
+  ]);
   if (find('[data-look-studio]')) add('Set the visual direction', [
     ['Choose a technique', 'Start with shape and movement. Mix in a second style at a smaller weight. A future city can use ink, physical miniatures or realistic materials.', '[data-primary]'],
     ['Check a real frame', 'Open an image or clip on this device. Move the comparison line across the face or player target. Look for details that vanish in the shadows.', '[data-wipe]'],

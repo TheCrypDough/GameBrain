@@ -28,6 +28,7 @@ import { moveEditor, shelfLinks } from './moves/page.mjs';
 import { referencePage } from './references/page.mjs';
 import { shotContent } from './shot-review/page.mjs';
 import {coverFeedbackContent} from './covers/feedback-page.mjs';
+import {celContent} from './cels/page.mjs';
 import {lookContent,artworkDirection} from './look/page.mjs';
 import {missionCritique} from './workspace/critique-page.mjs';
 import {workspaceContent} from './workspace/page.mjs';
@@ -1251,6 +1252,10 @@ export function coverFeedbackPage(view){
 }
 export function workspacePage(view){
   return layout('Project workspace',workspaceContent(view,e),'studio');
+}
+
+export function celPage(view){
+  return layout('Cel Studio',celContent(view,e),'studio');
 }
 
 export function lookPage(view){
@@ -4974,6 +4979,7 @@ export function projectPage({ project, idea, productionOrigin, creatorProfileId,
       <a href="${path}/content/moves">Camera moves</a>
       <a href="${path}/content/references">Shot references</a>
       <a href="${path}/content/recordings">Edit recordings</a>
+      <a href="${path}/cels">Cel Studio</a>
       <a href="${path}/content/frames">Panels and sprites</a>
       <a href="${path}/content/tripo">Generate a 3D model</a>
     </section>
@@ -5100,6 +5106,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/content/recordings">Edit recordings</a>
         <a class="quiet" href="${path}/content/frame-notes">Frame notes</a>
         <a class="quiet" href="${path}/content/covers">Compare covers</a>
+        <a class="quiet" href="${path}/cels">Cel Studio</a>
         <a class="quiet" href="${path}/content/frames">Panels and sprites</a>
         <a class="quiet" href="${path}/content/materials">Poly Haven materials</a>
         <a class="quiet" href="${path}/art-direction/icons">Icon workshop</a>

@@ -7,7 +7,7 @@ export function lookContent({project,images,view},e){
   const swatches=stops.map((s,i)=>`<label><input type="color" data-swatch="${i}">${s}</label>`).join('');
   return `<div class="look" data-look-studio="${e(JSON.stringify(view))}" data-root="${path}/look">
     <div class="lk-heading">
-      <div><a class="lk-back" href="${path}">← ${e(project.title)}</a><h1>Look Studio</h1></div>
+      <div><a class="lk-back" href="${path}">← ${e(project.title)}</a> · <a class="lk-back" href="${path}/cels">Cel Studio</a><h1>Look Studio</h1></div>
       <div class="lk-switch">
         <button data-current title="Return to the project look"></button>
         <label>Versions<select data-versions aria-label="Saved looks"></select></label>

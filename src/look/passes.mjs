@@ -30,7 +30,7 @@ export const productions={
     [
       ['animation-layout-artist','Mark the horizon, acting space and extreme framing on two background planes.'],
       ['2d-artist','Set model landmarks and a cleanup rule for line weight.'],
-      ['cel-animator','Number key drawings, breakdowns and holds. Specify the total frames and contact drawing.'],
+      ['cel-animator','Match the requested number of drawings, show the contact and choose a hold length for each pose.'],
       ['compositor','Separate the character, foreground and background. Test edge quality during parallax.'],
       ['editor','Test the hold through the next cut and name the first frame that could go.']
     ]),
