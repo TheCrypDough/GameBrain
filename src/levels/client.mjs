@@ -1,12 +1,18 @@
-import {options,brushes,columns,visible,height,mark,layout,blank,readLevel,pack,unpack,problem} from './track.mjs';
+import * as scroll from './track.mjs';
+import * as patrol from '../patrol/track.mjs';
 import {arc,clamp} from './physics.mjs';
-import {mapStrip,paint} from './art.mjs';
+import {mapStrip,paint as paintLevel} from './art.mjs';
 import {crossing} from './crossing.mjs';
-import {playtest} from './play.mjs';
+import {playtest as runLevel} from './play.mjs';
+import {paint as paintPatrol} from '../patrol/art.mjs';
+import {playtest as runPatrol} from '../patrol/play.mjs';
 import {directTeam} from '../figure/crew-client.mjs';
 
 const root=document.querySelector('[data-lv-game]'),path=root.dataset.project+'/levels';
 const setup=JSON.parse(root.dataset.lvGame),data=structuredClone(setup.data);
+const stealth=data.genre==='stealth';
+const {options,brushes,columns,visible,height,mark,layout,blank,readLevel,pack,unpack,problem}=stealth?patrol:scroll;
+const paint=stealth?paintPatrol:paintLevel,playtest=stealth?runPatrol:runLevel;
 const el=key=>root.querySelector('[data-lv-'+key+']');
 const nodes=key=>root.querySelectorAll('[data-lv-'+key+']');
 const screen=el('screen'),strip=el('map'),issue=el('issue'),status=el('status'),error=el('error');
@@ -23,9 +29,9 @@ function fail(message){error.textContent=message;error.scrollIntoView({block:'ne
 function draw(){
   if(game.active())return;
   paint(screen,data,world,camera,{cursor,grid:el('grid').checked,arcOn:el('arc').checked});
-  mapStrip(strip,data,world,camera);
+  if(strip)mapStrip(strip,data,world,camera);
   el('position').textContent='Column '+(cursor.x+1)+' · Row '+(cursor.y+1);
-  el('scroll').value=camera;
+  if(strip)el('scroll').value=camera;
 }
 function sync(){
   if(checked!==current)cancelSearch();
@@ -36,8 +42,13 @@ function sync(){
   el('undo').disabled=!undo.length;el('redo').disabled=!redo.length;
   el('name').value=data.title;
   for(const node of fields)node.value=data[node.dataset.lvSetting];
-  el('distance').textContent=arc(data).distance.toFixed(1)+' tiles at full speed on level ground · '+data.apex*2+' frames in the air';
-  el('guide').textContent=el('arc').checked?'Hide jump guide':'Show jump guide';
+  if(stealth){
+    el('distance').textContent=world.total+' keys · '+world.paths.map((path,i)=>(i?'C–D':'A–B')+' '+(Math.max(0,path.length-1)*2/data.pace).toFixed(1)+' s').join(' · ')+' per round trip';
+    el('guide').textContent=el('arc').checked?'Hide sight lines':'Show sight lines';
+  }else{
+    el('distance').textContent=arc(data).distance.toFixed(1)+' tiles at full speed on level ground · '+data.apex*2+' frames in the air';
+    el('guide').textContent=el('arc').checked?'Hide jump guide':'Show jump guide';
+  }
   issue.textContent=problem(world);
   el('test').disabled=el('start').disabled=!!issue.textContent;
   draw();
@@ -99,8 +110,8 @@ function scrollToTile(x){
   cursor.x=clamp(cursor.x,camera,camera+visible-1);
   draw();
 }
-el('scroll').oninput=()=>scrollToTile(el('scroll').valueAsNumber);
-strip.onpointerdown=event=>{
+if(strip)el('scroll').oninput=()=>scrollToTile(el('scroll').valueAsNumber);
+if(strip)strip.onpointerdown=event=>{
   if(game.active()||event.button!==0)return;
   const bounds=strip.getBoundingClientRect();
   scrollToTile((event.clientX-bounds.left)/bounds.width*columns-visible/2);
@@ -114,6 +125,7 @@ function paintTo(point){
   const {x,y}=cursor;
   const count=Math.max(1,Math.abs(point.x-x),Math.abs(point.y-y));
   for(let i=1;i<=count;i++){
+    if(stealth&&'@GABCD'.includes(stroke.brush)&&i!==count)continue;
     mark(data,Math.round(x+(point.x-x)*i/count),Math.round(y+(point.y-y)*i/count),stroke.brush);
   }
   cursor=point;world=layout(data);draw();
@@ -163,13 +175,17 @@ let active,checked,result;
 function cancelSearch(){
   if(active)cancelAnimationFrame(active.raf);
   active=result=checked=null;
-  el('test').textContent='Find a route';
+  el('test').textContent=stealth?'Watch patrol':'Find a route';
   el('finding').hidden=true;
 }
 el('test').onclick=()=>{
   if(active){cancelSearch();return;}
   endStroke();
   if(problem(world))return;
+  if(stealth){
+    if(game.start(Array(24*60).fill({})))mode(true);
+    return;
+  }
   el('test').textContent='Cancel search';
   el('finding').hidden=false;
   el('show').hidden=el('locate').hidden=true;
@@ -270,7 +286,7 @@ if(more)more.onclick=async()=>{
     const result=await request(path+'/history/'+more.dataset.lvMore);
     for(const item of result.rows){
       const a=document.createElement('a'),li=document.createElement('li');
-      a.textContent=item.title+' · v'+item.version;a.href=path+'/'+item.id;
+      a.textContent=item.title+' · v'+item.version+' · '+(item.genre==='stealth'?'Stealth':'Platformer');a.href=path+'/'+item.id;
       li.append(a);el('history').append(li);
     }
     if(result.before)more.dataset.lvMore=result.before;
@@ -281,7 +297,7 @@ if(more)more.onclick=async()=>{
 el('export').onclick=()=>{
   try{
     const url=URL.createObjectURL(new Blob([JSON.stringify(pack(data),null,2)],{type:'application/json'}));
-    const link=document.createElement('a');link.href=url;link.download='GameBrain-level.json';link.click();
+    const link=document.createElement('a');link.href=url;link.download=stealth?'GameBrain-patrol.json':'GameBrain-level.json';link.click();
     setTimeout(()=>URL.revokeObjectURL(url),10000);
   }catch(e){fail(e.message);}
 };
@@ -296,7 +312,7 @@ el('file').onchange=async()=>{
     Object.assign(data,unpack(raw,data.title));
     change(true,true);
     scrollToTile(0);
-  }catch{fail('Choose a valid GameBrain level JSON up to 16 KiB. Your draft is unchanged.');}
+  }catch{fail('Choose a valid GameBrain '+(stealth?'patrol':'platformer')+' JSON up to 16 KiB. Your draft is unchanged.');}
   finally{busy=false;root.inert=false;}
 };
 window.addEventListener('pagehide',()=>{if(active)cancelSearch();});

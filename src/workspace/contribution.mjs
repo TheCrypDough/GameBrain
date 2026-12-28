@@ -2,6 +2,7 @@ import {craftId,craftFields} from './crafts/index.mjs';
 import {recipeForms,makerShapes} from '../systems/recipes.mjs';
 import {trialForms,trialSeats} from '../encounter/qa-roles.mjs';
 import {platformShapes,platformForms} from '../levels/roles.mjs';
+import {patrolShapes,patrolForms} from '../patrol/roles.mjs';
 import {encounterShapes,encounterForms} from '../encounter/roles.mjs';
 import {designForms,designShapes} from '../figure/stage-design.mjs';
 import {cameraShapes,cameraForms} from '../figure/stage-roles.mjs';
@@ -22,6 +23,7 @@ const templates={
   ...designForms,
   ...actorForms,
   ...platformForms,
+  ...patrolForms,
   ...encounterForms,
   ...trialForms,
   piece:[
@@ -118,6 +120,7 @@ const forms={
   staging:designShapes,
   animate:actorShapes,
   scroll:platformShapes,
+  stealth:patrolShapes,
   combat:encounterShapes,
   characters:{'npc-writer':'character','dialogue-specialist':'lines','npc-behavior-engineer':'behavior',
     'live-ai-character-engineer':'memory','test-engineer':'test'},
@@ -174,6 +177,7 @@ export function readContribution(row){
     if(saved?.edition!==1||saved.shape!==row.shape)return null;
     if(typeof saved.shape==='string'&&saved.shape.startsWith('craft-')&&saved.shape!==craftId(row.role))return null;
     if(Object.hasOwn(trialForms,saved.shape)&&trialSeats[row.role]?.[0]!==saved.shape)return null;
+    if(Object.hasOwn(patrolForms,saved.shape)&&patrolShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(platformForms,saved.shape)&&platformShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(encounterForms,saved.shape)&&encounterShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(designForms,saved.shape)&&designShapes[row.role]!==saved.shape)return null;
@@ -200,6 +204,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(typeof shape==='string'&&shape.startsWith('craft-')&&shape!==craftId(role.id))throw invalid();
   const trial=Object.hasOwn(trialForms,shape);
   if(trial&&trialSeats[role.id]?.[0]!==shape)throw invalid();
+  const patrol=Object.hasOwn(patrolForms,shape);
+  if(patrol&&patrolShapes[role.id]!==shape)throw invalid();
   const platform=Object.hasOwn(platformForms,shape);
   if(platform&&platformShapes[role.id]!==shape)throw invalid();
   const battle=Object.hasOwn(encounterForms,shape);
@@ -241,6 +247,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   };
   if(numeric)packet.rules='A turn may gather material, refine material into one part for XP, recycle one part or finish an item. XP is earned only by refining and is never spent. If any cost, unlock or capacity check fails, nothing changes. Nothing is discarded automatically. For quantities return one of the allowed decimal strings, without units. Counts may match. Write names without punctuation.';
   if(trial)packet.stage='Choose a concrete timing experiment. The selected press is always relative to the original guard window, including when changing its duration. A press inside the final window blocks the hit. Outside the window, a clear lane dodges and a marked lane is hit. Predict the main trial only. The Studio independently runs it and the control. Use the exact options in the format.';
+  if(patrol)packet.stage='A top-down infiltration on a 24 by 14 map at 60 Hz. Collect every key then leave. Walls block sight. Stop or sneak in reeds to hide. Silent steps travel 2.35 tiles/s, running 4.6. A decoy reaches up to six tiles and can be heard eight tiles away. Contact causes a retry. Use exact options as strings without units. Never claim a playtest.';
   if(platform)packet.stage='Plan a playable 64 by 14 tile platform level at 60 Hz. Choose exact labels and decimal strings without units. The full jump covers run speed times twice time to peak divided by 60 on flat ground. Releasing early gives a shorter jump. Terrain and collision checks happen in the editor. Do not claim a playtest.';
   if(battle)packet.stage='Propose an original fantasy encounter in a three-lane game. Wait for the warning, dodge or guard, then counter after contact. Use exact listed labels. Frame counts are decimal strings without units. Keep explanatory text distinct.';
   if(designing)packet.stage='Design the whole 24 fps scene. A and B are performer marks. Use exact labels and decimal strings without units. Cues start at zero and must be earlier than the total frame count. For solo work B, facing and spacing choices are ignored. Respond to the described action without claiming to have seen the footage.';

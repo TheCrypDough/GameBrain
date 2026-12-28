@@ -23,13 +23,13 @@ function compile(game){
 
 // Only known Studio surfaces can provide this template and player.
 export async function standalone(game,content){
-  if(!['movement','encounter','levels'].includes(game))throw new Error('Choose a game.');
+  if(!['movement','encounter','levels','stealth'].includes(game))throw new Error('Choose a game.');
   const encounter=game==='encounter';
   if(!players.has(game)){
     players.set(game,compile(game).catch(error=>{players.delete(game);throw error;}));
   }
   const [script,base,css]=await Promise.all([players.get(game),source('style.css'),
-    source(game==='levels'?'../levels/style.css':encounter?'../encounter/encounter.css':'game.css')]);
+    source(game==='levels'||game==='stealth'?'../levels/style.css':encounter?'../encounter/encounter.css':'game.css')]);
   const style=base+css+`
     :root{color-scheme:dark;--ink:#f0f3ef;--accent:#ffbd61}
     body{font:16px system-ui;background:#111411;color:var(--ink);margin:0 14px}
@@ -45,6 +45,6 @@ export async function standalone(game,content){
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${game==='levels'?'Crossing':encounter?'Encounter':'Movement range'}</title><style>${style}</style></head>
+<title>${game==='stealth'?'Night watch':game==='levels'?'Crossing':encounter?'Encounter':'Movement range'}</title><style>${style}</style></head>
 <body>${body}<script type="module">${script}</script></body></html>`;
 }

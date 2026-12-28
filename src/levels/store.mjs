@@ -1,7 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {proposals,validSelection,verifyChoices} from '../figure/proposals.mjs';
-import {platformForms,platformShapes,platformSetting} from './roles.mjs';
-import {readLevel,initial,layout,problem} from './track.mjs';
+import {levelKind,genreOf} from './kinds.mjs';
 
 export const levelSchema=`
   CREATE TABLE IF NOT EXISTS level_take(
@@ -25,8 +24,7 @@ const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f
 function check(ok,message='Check the level and save again.',status=400){
   if(!ok)throw new StudioError(message,status);
 }
-const brief="id,version,workflow,settings->>'$.title' AS title,created_at";
-const contract={forms:platformForms,shapes:platformShapes,setting:platformSetting};
+const brief="id,version,workflow,genre,settings->>'$.title' AS title,created_at";
 
 export function levelStudio(db,write,project,workflows,insertRevision){
   function recent(p,workflow){
@@ -46,14 +44,17 @@ export function levelStudio(db,write,project,workflows,insertRevision){
     const {settings,credits,...record}=row;
     const {id:latest}=db.prepare('SELECT id FROM level_take WHERE project_id=? AND series=? ORDER BY version DESC LIMIT 1')
       .get(p,row.series);
-    return {...record,latest,credits:JSON.parse(credits),data:readLevel(JSON.parse(settings))};
+    const data=JSON.parse(settings);
+    check(row.genre===genreOf(data),'This version does not match its level format.',409);
+    return {...record,latest,credits:JSON.parse(credits),data:levelKind(row.genre).readLevel(data)};
   }
   function source(p,workflow){
     if(workflow===null)return null;
     check(uuid(workflow));
     const {plan}=workflows.open(p,workflow);
-    check(plan.key==='scroll','Choose a side-scrolling level workflow.');
-    return {id:workflow,title:plan.title,runs:proposals(workflows.details(p,workflow).threads,contract)};
+    const kind=levelKind(plan.key);
+    check(kind,'Choose a platformer or stealth workflow.');
+    return {id:workflow,genre:plan.key,title:plan.title,runs:proposals(workflows.details(p,workflow).threads,kind.contract)};
   }
   function save(p,payload){
     check(payload&&typeof payload==='object'&&!Array.isArray(payload)&&Object.keys(payload).length===6);
@@ -61,8 +62,9 @@ export function levelStudio(db,write,project,workflows,insertRevision){
     check(uuid(id)&&(previous===null||uuid(previous))&&(copied===null||previous===null&&uuid(copied))&&
       (workflow===null||uuid(workflow)));
     validSelection(sources);
+    const genre=genreOf(data);
     let settings;
-    try{settings=JSON.stringify(readLevel(data));}catch(error){throw new StudioError(error.message);}
+    try{settings=JSON.stringify(levelKind(genre).readLevel(data));}catch(error){throw new StudioError(error.message);}
     return write(()=>{
       project(p);
       const same=db.prepare('SELECT * FROM level_take WHERE id=?').get(id);
@@ -73,19 +75,23 @@ export function levelStudio(db,write,project,workflows,insertRevision){
         return open(p,id);
       }
       const parent=previous||copied?open(p,previous||copied):null;
-      if(parent)check(parent.workflow===workflow);
+      if(parent)check(parent.workflow===workflow&&parent.genre===genre);
       if(previous)check(parent.latest===previous,'A newer version exists. Choose Save as new to keep both.',409);
       const crew=source(p,workflow);
+      if(crew)check(crew.genre===genre,'Use settings for the same type of level.');
       const chosen=verifyChoices(crew?.runs??[],parent?.credits??[],sources,data);
       db.prepare('INSERT INTO level_take VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-        .run(id,p,previous?parent.series:id,previous?parent.version+1:1,previous,copied,workflow,'scroll',
+        .run(id,p,previous?parent.series:id,previous?parent.version+1:1,previous,copied,workflow,genre,
           settings,JSON.stringify(chosen),new Date().toISOString());
       return open(p,id);
     });
   }
-  function view(p,id,workflow){
+  function view(p,id,workflow,genre='scroll'){
     const saved=id?open(p,id):null;
-    return {saved,crew:source(p,saved?saved.workflow:workflow),data:saved?.data??initial,history:page(p)};
+    const crew=source(p,saved?saved.workflow:workflow);
+    const kind=levelKind(saved?.genre??crew?.genre??genre);
+    check(kind);
+    return {saved,crew,data:saved?.data??kind.initial,history:page(p)};
   }
   function built(p,id){
     return db.prepare(`SELECT b.revision_id FROM level_build b JOIN level_take t ON t.id=b.take
@@ -96,9 +102,10 @@ export function levelStudio(db,write,project,workflows,insertRevision){
     return write(()=>{
       const saved=open(p,id);
       check(!built(p,id),'This version has a build. Reopen it from the level.',409);
+      const {problem,layout,tryIt}=levelKind(saved.genre);
       const issue=problem(layout(saved.data));
       check(!issue,issue);
-      const notes=`Level Studio · v${saved.version}. Try the jumps, the last checkpoint and the gate.`;
+      const notes=`Level Studio · v${saved.version}. ${tryIt}`;
       const revision=insertRevision(p,{label,destination:'browser',notes},null,null,files);
       db.prepare('INSERT INTO level_build VALUES(?,?)').run(id,revision);
       return revision;

@@ -38,6 +38,22 @@
 .lv .lv-trial span {font-size:.9rem;font-variant-numeric:tabular-nums}
 .lv .lv-pad {display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:10px}
 .lv .lv-pad button {touch-action:none;user-select:none;min-height:56px;font-size:1.22rem}
+.lv .lv-steer {
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 1.45fr 1.65fr;
+  grid-template-areas:". up . quiet decoy" "left down right quiet decoy";
+  max-width:530px;width:100%;justify-self:center;gap:5px
+}
+.lv .lv-steer [data-lv-pad] {font-size:1rem;padding:4px 2px;min-height:46px;min-width:0}
+.lv .lv-steer [data-lv-pad="up"] {grid-area:up}
+.lv .lv-steer [data-lv-pad="left"] {grid-area:left}
+.lv .lv-steer [data-lv-pad="down"] {grid-area:down}
+.lv .lv-steer [data-lv-pad="right"] {grid-area:right}
+.lv .lv-steer [data-lv-pad="quiet"] {grid-area:quiet}
+.lv .lv-steer [data-lv-pad="decoy"] {grid-area:decoy}
+@media(orientation:landscape) and (max-height:540px) and (min-width:620px){
+  .lv .lv-steer {grid-template-columns:repeat(3,1fr);grid-template-areas:"quiet up decoy" "left down right"}
+  .lv .lv-steer [data-lv-pad] {font-size:.89rem}
+}
 .lv .lv-pad button:active {background:#6c887e;color:#101e19}
 .lv [data-lv-stats] {font-variant-numeric:tabular-nums;color:var(--quiet)}
 .lv [data-lv-signal] {color:var(--accent)}
