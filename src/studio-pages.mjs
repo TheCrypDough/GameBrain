@@ -29,6 +29,7 @@ import { referencePage } from './references/page.mjs';
 import { shotContent } from './shot-review/page.mjs';
 import {coverFeedbackContent} from './covers/feedback-page.mjs';
 import {specialty} from './workspace/crafts/index.mjs';
+import {reelContent as systemReelContent} from './systems/reel-page.mjs';
 import {systemsContent} from './systems/page.mjs';
 import {celContent} from './cels/page.mjs';
 import {lookContent,artworkDirection} from './look/page.mjs';
@@ -1254,6 +1255,10 @@ export function coverFeedbackPage(view){
 }
 export function workspacePage(view){
   return layout('Project workspace',workspaceContent(view,e),'studio');
+}
+
+export function reelPage(view){
+  return layout('Film this run',systemReelContent(view,e),'studio');
 }
 
 export function systemsPage(view){

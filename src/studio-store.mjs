@@ -342,12 +342,13 @@ import {workSchema,workflowOutputs} from './workspace/output-store.mjs';
 
 import {critiqueSchema} from './workspace/critique-store.mjs';
 
+import {reelSchema as systemReelSchema,systemReels} from './systems/reel-store.mjs';
 import {systemSchema,projectSystems} from './systems/store.mjs';
 import {celSchema,projectCels} from './cels/store.mjs';
 
 import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 
-export const studioSchemaVersion = 180;
+export const studioSchemaVersion = 181;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -570,6 +571,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 175) db.exec(celSchema);
       if (version <= 176) db.exec(celMovieSchema);
       if (version <= 179) db.exec(systemSchema);
+      if (version <= 180) db.exec(systemReelSchema);
     });
   } catch (error) {
     db.close();
@@ -890,6 +892,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const npcCards = createNpcStore(db, write, project);
   const workflows=projectWorkflows(db,write,project,revision);
   const cels=projectCels(db,write,project,workflows);
+  const systems=projectSystems(db,write,project,workflows,insertRevision);
   const firstReaders=createFirstReaders(db,write,storyPaths,webBuild,npcCards,storyLab);
   const designs = characterDesigns(db, write, { library, npcCards, content });
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
@@ -1401,7 +1404,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     roomMovies,
     looks:projectLooks(db,write,project),
     cels,celMovies:celMovies(db,write,cels,library),
-    systems:projectSystems(db,write,project,workflows,insertRevision),
+    systems,systemReels:systemReels(db,write,systems),
     workflows,
     workflowOutputs:workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign}),
     coverTrials:coverTrials(db,write,artDirection),

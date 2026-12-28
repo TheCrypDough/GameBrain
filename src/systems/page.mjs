@@ -12,7 +12,8 @@ export function systemsContent({project,saved,crew,history,requestId,follow,canB
       <div class="sy-line"><a href="${base}/workspace">← Workspace</a><h1>Systems lab</h1></div>
       <nav class="sy-line" aria-label="Systems lab">
         ${teamPanel(base,crew,e)}
-        <button data-sy="versions">Versions</button><button data-sy="build">Build game</button><button data-sy="files">New &amp; files</button>
+        <button data-sy="versions">Versions</button><button data-sy="film">Film this run</button>
+        <button data-sy="build">Build game</button><button data-sy="files">New &amp; files</button>
       </nav>
     </header>
     <section id="sy-name" tabindex="-1" class="sy-line sy-name">
@@ -75,6 +76,12 @@ export function systemsContent({project,saved,crew,history,requestId,follow,canB
         </div>
       </section>
     </div>
+    <dialog data-sy="film-start" aria-labelledby="sy-film-title">
+      <div class="sy-line sy-spread"><h2 id="sy-film-title">Film this run</h2><button data-close>Close</button></div>
+      <p>Make an animated clip from the exact choices in a saved playtest. Set the pace, palette and framing before editing.</p>
+      <p data-sy="film-note"></p>
+      <a data-sy="film-open" target="_blank" rel="noopener" hidden>Open saved playthrough ↗</a>
+    </dialog>
     <dialog data-sy="build-game" aria-labelledby="sy-build-heading">
       <div class="sy-line sy-spread"><h2 id="sy-build-heading">Build game</h2><button data-close>Close</button></div>
       <p data-sy="build-info"></p>

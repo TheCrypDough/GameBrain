@@ -69,6 +69,15 @@ async function save(fork){
 }
 $('save').onclick=()=>save(false);$('fork').onclick=()=>save(true);
 
+$('film').onclick=()=>{
+  const can=previous===saved?.id&&saved?.steps.length;
+  $('film-open').hidden=!can;
+  if(can)$('film-open').href=url+'/'+previous+'/film';
+  const turns=can?saved.steps.length+' recorded turn'+(saved.steps.length===1?'':'s')+' in version '+saved.version+'. ':'';
+  $('film-note').textContent=turns+(can?dirty||editor.changed()?'Save a new version to include your changes.':'The film will open in a new tab.':
+    'Play at least one turn and save the version to begin.');
+  $('film-start').showModal();
+};
 const builds=$('build-game');
 const projectPath=url.slice(0,-'/systems'.length);
 function revision(id){

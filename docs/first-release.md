@@ -1333,6 +1333,12 @@ On a host with browser builds enabled, **Build game → Create private revision*
 
 Schema 179 stores the private source proposal alongside the rules and recorded turns introduced in schema 178 with the Studio database. [Systems lab checks](../test/systems.test.mjs) cover transfers, stranded choices, the search bound, private version history and recovery.
 
+### Film a playthrough
+
+Save a run in Systems lab and choose **Film this run → Open saved playthrough**. This makes an animated graphic from the actual recorded choices. Pick 1–12 consecutive turns. Earlier actions determine the starting inventory. Each shot highlights a gain, cost or XP change. A two-second opening and ending surround the shots. Set the hold, framing, material and five colors, scrub at 24 fps or choose a shot to inspect it. Look Studio's current palette is available. A film version keeps its colors as saved even if the project look changes later.
+
+Save an immutable film version, export the current frame as a PNG or take timed SRT captions into another editor. Schema 181 links each saved edit to its original private playtest. No project brief or AI history is included in the frames.
+
 ### Cel Studio
 
 Open **Cel Studio** from Content Studio, Look Studio or the project switcher. For a crew first, open **Plan hand-drawn animation** in Workspace. For a fixed shot, select **Set the drawing count and rate** before saving the workflow. Choose 2–12 poses, 1–60 fps and optionally the total frame count and length of the final hold. Studio fits the proposed rhythm into that total after reserving the final hold. Keep the Cel Animator’s standard assignment and the saved Canvas message. Each pose has its own slot, and Studio supplies the fixed numbers. For an open request, leave the box clear and check the proposed count against your brief.
