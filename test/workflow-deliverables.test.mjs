@@ -140,6 +140,87 @@ test('the exact edited workflow runs between two specialists and retains its ear
   assert.doesNotMatch(packets.at(-1).brief,/Closing shot/);
 });
 
+test('live progress keeps keyboard controls on their own handoff batch',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const {s,p,runner}=await localCrewHost(t,'board',false,'mission');
+  const id=s.workflows.lineups.save(p,{kind:'film',piece:null,request:randomUUID(),title:'Independent units',
+    brief:'Try two ways to reveal a clue.',steps:['@dreamer','@editor','@dreamer','@editor']});
+  const desk=()=>s.producer.room(p,id,runner);
+  for(const i of [0,2]){
+    const [a,b]=desk().rows.slice(i);
+    const {role,field}=a.options[0];
+    s.producer.submit(p,{request:randomUUID(),lineup:id,teams:[
+      {position:a.position,stamp:a.stamp,method:'separate'},
+      {position:b.position,stamp:b.stamp,method:'separate',after:{position:a.position,fields:[{role,field}]}}
+    ]},runner);
+  }
+  const {page,errors}=await visit(t,s,p,'lineups?room='+id);
+  const [left,right]=desk().batches;
+  const stop=page.locator('[data-pr-batch="'+right.batch+'"] [data-pr-action=stop]');
+  await stop.focus();
+  s.producer.control(p,{action:'pause',batch:left.batch,stamp:left.stamp});
+  await page.locator('[data-pr-action=resume]').waitFor({timeout:11000});
+  assert.ok(await stop.evaluate(b=>b===document.activeElement));
+  await page.keyboard.press('Enter');
+  await page.locator('[data-pr-batch="'+right.batch+'"]').waitFor({state:'detached'});
+  assert.deepEqual(desk().batches.map(b=>[b.batch,b.paused]),[[left.batch,true]]);
+  assert.deepEqual(errors,[]);
+});
+
+test('the live Producer room follows approved work into the right editor without authorizing the next mission',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+  const {s,p,room,submit,run,packets,request}=await producer(t,'mission');
+  const first=submit().created[0].mission;
+  const {page,errors}=await visit(t,s,p,'lineups?room='+request.lineup,true);
+  const at=k=>page.locator('[data-pr-'+k+']');
+  page.setDefaultTimeout(11000);
+  const stage=i=>at('stage="'+i+'"');
+  const url=page.url().replace('?room=','?watch=');
+  const snapshot=async()=>{
+    const response=await page.request.get(url);
+    assert.equal(response.status(),200);
+    const data=await response.json();
+    assert.doesNotMatch(JSON.stringify(data),/crossing guard|Proposal for|Private title|Hidden context|specialistWork|digest/iu);
+    return data;
+  };
+  const begin=await snapshot();
+  assert.deepEqual(begin.steps.map(r=>r.state||r.transfer.state),['draft','waiting','waiting']);
+  assert.equal((await page.request.get(url+'&room='+request.lineup)).status(),400);
+  assert.equal((await page.request.get(url.replace(p,s.createProject({media:'game',title:'Elsewhere',
+    description:'Private',creator:'Studio'})))).status(),404);
+  await at('approve').waitFor();
+  const authorize=id=>s.missions.authorize(p,id,'mission',s.missions.details(p,id).reviewKey);
+  await at('follow').tap();
+  await stage(1).locator('summary').tap();
+  authorize(first);await run();
+  assert.equal(packets.length,1);
+  assert.equal((await snapshot()).steps[1].state,'draft');
+  assert.equal(await stage(2).getAttribute('data-pr-transfer'),'waiting');
+  await at('follow').tap();
+  await stage(2).locator('[data-pr-approve]').waitFor();
+  assert.ok(await stage(1).locator('details').evaluate(d=>d.open));
+  const middle=room().rows[1];
+  assert.equal(middle.progress.state,'draft');
+  assert.match(await stage(2).textContent(),/From step 1/);
+  assert.equal(await at('editor').count(),1);
+  assert.match(await at('batch').locator('strong').innerText(),/steps · 3$/);
+  await stage(2).locator('summary').tap();
+  authorize(middle.progress.id);
+  await run();
+  await stage(3).locator('[data-pr-approve]').waitFor();
+  const state=await snapshot();
+  assert.equal(state.steps[2].incoming.mission,middle.progress.id);
+  assert.deepEqual(state.steps[2].incoming.fields,[{author:'Storyboard Artist',label:'Opening shot'}]);
+  assert.equal(await at('batch').count(),0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  assert.ok(await stage(2).locator('details').evaluate(d=>d.open));
+  assert.equal(room().rows[2].progress.state,'draft');
+  await stage(2).locator('[data-pr-editor]').tap();
+  await page.waitForURL(url.split('lineups?')[0]+middle.work.id+'/make');
+  assert.equal(packets.length,7);
+  assert.deepEqual(errors,[]);
+});
+
 test('an approved chain passes just the credited answer and resumes once from a paused batch',async t=>{
   const {s,p,room,packets,run,submit,control,request}=await producer(t);
   const receipt=submit();
@@ -1154,6 +1235,8 @@ test('a creator can pass one field to a specialist or a crew without copying an 
   await page.getByRole('link',{name:'Edit a copy'}).click();
   await page.locator('[data-ws-solo]').waitFor();
   assert.ok(await route.isChecked());
+  // The checked fields are in the HTML. The module assembles the preview.
+  await page.waitForLoadState('domcontentloaded');
   assert.equal(await page.locator('[data-ws-preview]').textContent(),sent);
   await page.locator('[data-ws-clear-parts]').click();
   assert.equal(await route.isChecked(),false);

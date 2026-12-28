@@ -20,43 +20,6 @@ function people(row,base,e){
   </div>`;
 }
 
-function status({done,total,state,held,retired}){
-  if(done===total)return 'Replies ready';
-  if(held)return 'Needs attention';
-  if(state==='draft')return 'Awaiting approval';
-  if(state==='paused')return 'Paused';
-  if(retired)return 'Review changed permissions';
-  return 'In queue';
-}
-
-function pipeline(batch,e){
-  const {paused,held,waiting,positions}=batch;
-  return `<div class="pr-batch" data-pr-batch="${batch.batch}" data-pr-version="${e(batch.stamp)}">
-    <strong>Pending steps · ${positions.join(', ')}</strong>
-    <p>${held?'Check the held step. Stop the pending handoffs to choose a new route.':
-      paused?'Handoffs paused. Current missions keep their own controls.':
-      'Each step waits for all tasks in its source mission. Refresh to see new work.'}</p>
-    <div class="ws-line">
-      ${waiting?'<button type="button" data-pr-action="pause">Pause handoffs</button>':''}
-      ${paused?'<button type="button" data-pr-action="resume">Resume handoffs</button>':''}
-      <button type="button" data-pr-action="stop">Stop pending steps</button>
-    </div>
-    <p class="ws-caption">Only the remaining steps in this group change. Existing missions keep their state.</p>
-  </div>`;
-}
-
-function waitingStep(row,base,e){
-  const {transfer}=row;
-  const state={waiting:'Waiting for',held:'On hold after',paused:'Paused after'}[transfer.state];
-  return `<li class="pr-item pr-waiting" data-pr-stage="${row.position}" data-pr-transfer="${transfer.state}">
-    <div><span class="ws-counter">${String(row.position).padStart(2,'0')}</span><h3>${e(row.title)}</h3></div>
-    <p>${state} step ${transfer.upstream}</p>
-    <div class="pr-expected">${transfer.outputs.map(item=>`<p>${e(item.author)} → ${e(item.label)}</p>`).join('')}</div>
-    ${transfer.reason?`<p role="alert">${e(transfer.reason)}</p>`:''}
-    ${transfer.mission?`<a href="${base}/missions/${transfer.mission}">Open source mission →</a>`:''}
-  </li>`;
-}
-
 function passOptions(row,e){
   return `<div data-pr-exports="${e(JSON.stringify(row.options.map(({role,field,author,label})=>({role,field,author,label}))))}" hidden></div>
     ${!row.receive||row.position===1?'':`<div class="pr-after" data-pr-connect hidden>
@@ -87,18 +50,19 @@ function recommendation(desk,e){
 }
 
 function team(row,desk,base,e){
-  if(row.transfer)return waitingStep(row,base,e);
   const {lead,crew,title,position,work,plan,stamp,progress,issue,finished}=row;
   const link=base+'/workspace'+(work?'/'+work.id:'?stage='+desk.lineup.id+'.'+position);
   const tag=String(position).padStart(2,'0');
   const detail=`<a href="${link}">${work?'Open saved workflow':'Customize this step'}</a>`;
   const heading=`<div><span class="ws-counter">${tag}</span><h3>${e(title)}</h3></div>`;
-  if(progress||finished||issue)return `<li class="pr-item" data-pr-stage="${position}">
-    ${heading}
-    <p>${issue?e(issue):finished?'Completed':`${status(progress)} · ${progress.done} of ${progress.total} tasks finished`}</p>
-    <div class="ws-line">${progress?`<a class="ws-run" href="${base}/missions/${progress.id}">${progress.state==='draft'?'Review and approve':'View mission'} →</a>`:''}
+  if(progress||row.transfer)return `<li class="pr-item" data-pr-stage="${position}">
+    ${heading}<div data-pr-activity>
+      ${progress?`<a href="${base}/missions/${progress.id}">View mission →</a>`:'<p>Pending handoff</p>'}
       ${detail}
-      ${progress?.done?`<a href="${link}#team-work">Read replies</a>`:''}</div>
+    </div>
+  </li>`;
+  if(finished||issue)return `<li class="pr-item" data-pr-stage="${position}">
+    ${heading}<p>${issue?e(issue):'Completed'}</p>${detail}
   </li>`;
   const separate=!lead||lead.missing&&!plan.sequence;
   const blocked=crew.some(m=>m.missing)||lead?.missing&&plan.sequence;
@@ -131,7 +95,7 @@ function team(row,desk,base,e){
 }
 
 export function producerContent(desk,base,e){
-  const {lineup,rows,allowed,configured,mode,dispatch}=desk;
+  const {lineup,rows,allowed,configured,mode,dispatch,pulse}=desk;
   const left=rows.filter(entry=>entry.stamp).length;
   const active=rows.filter(entry=>entry.progress);
   const review=mode==='mission';
@@ -147,11 +111,21 @@ export function producerContent(desk,base,e){
     <form method="post" data-pr-form="${lineup.id}" class="pr-room">
       <aside>
         <p data-pr-alert role="alert"></p>
-        ${desk.batches.map(batch=>pipeline(batch,e)).join('')}
+        ${pulse.steps.length?`<section data-pr-watch="${e(JSON.stringify(pulse))}" ${dispatch?'data-pr-worker':''} aria-label="Mission progress">
+          <h2 data-pr-now role="status"></h2>
+          <p class="ws-caption" data-pr-connection></p>
+          <div class="ws-line">
+            <button type="button" data-pr-follow>Pause updates</button>
+            <button type="button" data-pr-update>Check now</button>
+          </div>
+        </section>`:''}
+        <div data-pr-groups></div>
         ${recommendation(desk,e)}
-        <p class="ws-kicker">${active.length} ${active.length===1?'mission':'missions'} · ${left} to prepare</p>
-        ${!left&&desk.batches.length?'<h2>Follow the handoffs</h2><p>Follow the source mission to read replies and review new draft missions as they appear.</p>':
-        !left?`<h2>Check the results</h2><p>Read replies in each workflow. Record your decision or prepare another version from the lineup.</p>`:
+        <p class="ws-kicker"><span data-pr-missions>${active.length} ${active.length===1?'mission':'missions'}</span> · ${left} to prepare</p>
+        ${!left?`<div data-pr-waiting${desk.batches.length?'':' hidden'}>
+          <h2>Follow the handoffs</h2><p>Each team gets only the answers you chose from the earlier mission. Check for new drafts below.</p></div>
+          <div data-pr-results${desk.batches.length?' hidden':''}>
+          <h2>Check the work</h2><p>Open a finished step in its editor. Check the proposals before saving.</p></div>`:
         !allowed?`<h2>Set permissions</h2><p>Enable Plan for Local specialist conversations to start missions.</p>
           <a href="${base}/missions?agents=1#scope">Review crew permissions →</a>`:
         !configured?`<h2>Connect a text model</h2><a href="${base}/providers">Check your providers →</a>`:

@@ -23,8 +23,10 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(action&&['catalog','suggest','save','lineups','production','produce','transfers','combine','sheets'].includes(section)||outputId&&request.method!=='GET')invalid();
   if(request.method==='GET'){
     if(section==='lineups'){
-      if((query.has('room')||query.has('replies'))&&query.size!==1)invalid();
-      const lineups=query.has('replies')?{collected:book.replies(p,query.get('replies'))}:query.has('room')?{desk:{...store.producer.room(p,query.get('room'),tools.runner),dispatch:tools.dispatch}}:
+      if((query.has('room')||query.has('replies')||query.has('watch'))&&query.size!==1)invalid();
+      if(query.has('watch'))return reply(response,store.producer.updates(p,query.get('watch')));
+      const lineups=query.has('replies')?{collected:book.replies(p,query.get('replies'))}:query.has('room')?{desk:{...store.producer.room(p,query.get('room'),tools.runner),
+        pulse:store.producer.updates(p,query.get('room')),dispatch:tools.dispatch}}:
         lineupView(store,project,query);
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
         "; script-src 'self'; connect-src 'self'");

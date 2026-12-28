@@ -1,3 +1,5 @@
+import {watchProducer} from './pulse-client.mjs';
+
 export function producerRoom(root,path,request,issue){
   const form=root.querySelector('[data-pr-form]');
   if(!form)return;
@@ -61,7 +63,10 @@ export function producerRoom(root,path,request,issue){
     el('problem',row).textContent=problem;
     return problem;
   }
-  for(const button of form.querySelectorAll('[data-pr-action]'))button.onclick=async()=>{
+  watchProducer(form,path);
+  form.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-pr-action]');
+    if(!button)return;
     const group=button.closest('[data-pr-batch]');
     if(form.inert)return;
     form.inert=true;
@@ -74,7 +79,7 @@ export function producerRoom(root,path,request,issue){
     }catch(error){
       form.inert=false;issue(el('alert'),error);el('alert').scrollIntoView({block:'nearest'});
     }
-  };
+  });
 
   const recommend=el('recommend'),clear=el('clear');
   function selectRoute(){

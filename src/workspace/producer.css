@@ -57,3 +57,17 @@
   .ws .pr-room aside {position:static;max-height:none;overflow:visible;padding:0}
   .ws .pr-room [data-pr-on] .pr-mobile,.ws .pr-room [data-pr-jump],.ws .pr-room [data-pr-return] {display:inline-flex}
 }
+.ws [data-pr-watch],.ws [data-pr-activity],.ws [data-pr-groups]:not(:empty) {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:11px;overflow-wrap:anywhere
+}
+.ws [data-pr-groups]:empty {display:none}
+.ws [data-pr-watch] {border-bottom:1px solid var(--edge);padding-bottom:14px}
+.ws [data-pr-watch] h2 {font-size:1.06rem;line-height:1.45;color:var(--ink)}
+.ws [data-pr-watch] button,.ws .pr-batch button {min-height:44px}
+.ws [data-pr-activity] progress {width:100%;height:7px;accent-color:var(--aqua)}
+.ws [data-pr-activity] .ws-main {color:#262010}
+.ws [data-pr-activity] :is(summary,a) {overflow-wrap:anywhere}
+.ws [data-pr-activity] summary {cursor:pointer;padding-block:9px}
+.ws .pr-done {color:var(--aqua)}
+.ws .pr-warn {color:#ffb59f}
+.ws .pr-received {font-size:.92rem;color:#c7cfca;border-left:2px solid var(--edge);padding-left:10px}

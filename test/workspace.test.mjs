@@ -664,6 +664,10 @@ test('a producer reviews exact requests on a phone, saves separate missions and 
   assert.equal(await el('count').textContent(),'2 steps · '+(draft.plan.jobs.length+1)+' assignments');
   await el('send').tap();
   await ui.getByText('Awaiting approval',{exact:false}).first().waitFor();
+  await el('pick').first().check();
+  await el('update').tap();
+  assert.ok(await el('pick').first().isChecked());
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),375);
   assert.equal((await el('pick').count()),1);
   const list=s.workflows.lineups.open(p,id).rows;
   assert.equal(list[0].work.id,work.id);

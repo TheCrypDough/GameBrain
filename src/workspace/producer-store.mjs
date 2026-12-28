@@ -1,3 +1,4 @@
+import {producerUpdates} from './pulse.mjs';
 import {productionRoute,routeSteps,roomRoute} from './production-route.mjs';
 import {suggestedLinks,canReceive,readTransfer,reserveTransfer,pendingTransfers,controlTransfers,advanceTransfer,exportable} from './transfers.mjs';
 import {randomUUID} from 'node:crypto';
@@ -160,7 +161,7 @@ export function producerDesk(db,write,project,workflows,missions){
       return {mode:current.mode,created:receipt.all(call)};
     });
   }
-  return {room:(p,id,runner)=>room(p,id,runner),submit,prepare,
+  return {room:(p,id,runner)=>room(p,id,runner),updates:producerUpdates(db,project,workflows,missions),submit,prepare,
     control:(p,body)=>controlTransfers(db,write,p,body),
     advance:runner=>advanceTransfer(db,write,workflows,room,dispatch,runner)};
 }
