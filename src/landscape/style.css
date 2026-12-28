@@ -77,6 +77,9 @@
 .ls .ls-film .ls-actions {gap:1.2rem;line-height:1.6}
 .ls .ls-exports select {display:block;max-width:100%;min-height:44px;margin:.3rem 0}
 .ls .ls-exports label {min-width:0}
+.ls .ls-intro {display:flex;align-items:center;gap:.65rem;margin:.6rem 0;min-height:44px;cursor:pointer}
+.ls .ls-intro input {width:22px;height:22px;min-height:0;flex:none;margin:0;accent-color:var(--accent)}
+.ls .ls-intro input:disabled+span {color:var(--muted)}
 .ls .ls-exports summary {font-weight:700;cursor:pointer}
 .ls [data-ls-notice] {color:#f8d69b}
 .ls .ls-crew {margin:0 0 1rem}

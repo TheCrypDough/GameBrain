@@ -165,7 +165,7 @@ async function exportWorld(playable){
   // Copy settings before any module or template loads. The grid and plants
   // are immutable snapshots replaced as units when controls change.
   const source={plan,grid,plants,surface,view:{...camera.current()},mode:el('layout').value,
-    land:{...data},clock:second};
+    land:{...data},clock:second,...(playable&&el('opening').checked&&shots.length&&{opening:readShots({shots})})};
   message.textContent=playable?'Building your Godot project…':'Preparing geometry for this view…';
   try{
     const {sceneFile}=await import('./model.mjs');
@@ -195,8 +195,12 @@ el('height').onclick=async()=>{
 let shots;
 function take(list){
   shots=list;
+  el('opening').checked=false;
+  el('opening').disabled=!list.length;
+  el('opening-label').textContent=list.length?'Open the Godot game with '+list.length+' shot'+(list.length===1?'':'s')+' · '+totalFrames(list)+' frames':
+    'Record a camera shot to make a playable opening.';
   el('shots').textContent=list.length?
-    `${list.length} camera shot${list.length===1?'':'s'} · ${totalFrames(list)/fps} s. Step inside to edit or preview. Playable downloads leave out these shots.`:
+    `${list.length} camera shot${list.length===1?'':'s'} · ${totalFrames(list)/fps} s. Step inside to edit or preview. Choose whether to include them under Export. The browser walk leaves them out.`:
     'Step inside to frame a camera move or cut between views.';
 }
 take(readShots(ref.data??{}));

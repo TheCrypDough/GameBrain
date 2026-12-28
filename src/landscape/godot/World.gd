@@ -1,7 +1,11 @@
 extends Node3D
 
+const Opening = preload("res://Opening.gd")
 const Explorer = preload("res://Explorer.gd")
 const Conditions = preload("res://Conditions.gd")
+var opening := Opening.new()
+var overlay := CanvasLayer.new()
+var skip := Button.new()
 var player := Explorer.new()
 var weather := Conditions.new()
 var data: Dictionary
@@ -28,9 +32,11 @@ func _ready() -> void:
 	add_child(player)
 	player.setup(weather)
 	player.restart(data)
+	add_child(opening)
+	opening.setup(data,weather)
 	make_marker()
 	make_hud()
-	refresh()
+	begin(true)
 
 func add_trunks() -> void:
 	var trees := StaticBody3D.new()
@@ -67,10 +73,9 @@ func button(row: BoxContainer,title: String,fn: Callable) -> Button:
 	return node
 
 func make_hud() -> void:
-	var canvas := CanvasLayer.new()
-	add_child(canvas)
+	add_child(overlay)
 	var panel := PanelContainer.new()
-	canvas.add_child(panel)
+	overlay.add_child(panel)
 	panel.position = Vector2(20,20)
 	var group := VBoxContainer.new()
 	panel.add_child(group)
@@ -83,6 +88,37 @@ func make_hud() -> void:
 	flight = button(row,"Fly · F",toggle_flight)
 	view = button(row,"View · V",toggle_view)
 	button(row,"Restart · R",restart)
+	if not opening.frames.is_empty():
+		button(row,"Replay · P",begin.bind(false))
+	var movie := CanvasLayer.new()
+	add_child(movie)
+	movie.add_child(skip)
+	skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	skip.offset_left = -238
+	skip.offset_right = -22
+	skip.offset_top = -78
+	skip.offset_bottom = -22
+	skip.pressed.connect(finish_opening)
+
+func begin(first_run: bool) -> void:
+	switch_flight = false
+	player.clear_touch()
+	opening.play(first_run)
+	if opening.running:
+		overlay.hide()
+		marker.hide()
+		skip.show()
+		skip.text = "Skip · Space"
+	else:
+		skip.hide()
+		refresh()
+
+func finish_opening() -> void:
+	opening.finish(orbit if observing else player.camera)
+	player.clear_touch()
+	skip.hide()
+	overlay.show()
+	refresh()
 
 func point() -> Vector3:
 	var p: Array = data.stops[goal].point
@@ -118,14 +154,22 @@ func restart() -> void:
 	goal = 0
 	weather.update(data.clock-weather.clock,Vector3.ZERO)
 	player.restart(data)
-	refresh()
+	begin(true)
 
 # A release over a HUD control must still end a drag started in the world.
 func _input(event: InputEvent) -> void:
+	if opening.running and event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_SPACE or event.physical_keycode == KEY_P:
+			finish_opening()
+			get_viewport().set_input_as_handled()
 	if event is InputEventScreenTouch and not event.pressed:
 		player.input(event)
 
 func _unhandled_input(event: InputEvent) -> void:
+	if opening.running:
+		if event is InputEventKey and event.physical_keycode == KEY_ESCAPE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -133,6 +177,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_V: toggle_view()
 			KEY_G: face()
 			KEY_R: restart()
+			KEY_P:
+				if not opening.frames.is_empty():
+					begin(false)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.device != InputEvent.DEVICE_ID_EMULATION:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -145,6 +192,12 @@ func _notification(what: int) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _physics_process(delta: float) -> void:
+	if opening.running:
+		if opening.advance(delta):
+			finish_opening()
+		else:
+			skip.text = "Shot %d   ·   Skip (Space)" % int(opening.frames[opening.index].shot)
+		return
 	var camera := orbit if observing else player.camera
 	weather.update(delta,camera.global_position)
 	if not observing:

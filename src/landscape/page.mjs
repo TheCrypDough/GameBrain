@@ -211,6 +211,7 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
     ${release(saved,built,canBuild,base,e)}
     <details class="ls-exports"><summary>Export a 3D scene, heightmap or weather</summary>
       <p>Open the 512 m square in Blender or a game engine with glTF support. The GLB keeps the current camera, ground colors and a separate sheet of water. Each metre is one unit.</p>
+      <label class="ls-intro"><input type="checkbox" disabled data-ls-opening><span data-ls-opening-label>Record a camera shot to make a playable opening.</span></label>
       <div class="ls-actions">
         <label>Vegetation
           <select data-ls-layout>
