@@ -15,6 +15,8 @@ import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
 import {reviewPart} from '../src/review-questions.mjs';
 import {findSpecialist,specialistTeams,studioLeadership,specialistConsultant} from '../src/specialist-roster.mjs';
+import {suggestConnections,suggestedPasses} from '../src/workspace/connections/suggest.mjs';
+import {sequencePlan} from '../src/workspace/sequence.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
 import {suggest,workflowCatalog} from '../src/workspace/suggest.mjs';
 import {rankDirectory,pitchDestination} from '../src/workspace/entrance.mjs';
@@ -54,6 +56,49 @@ test('every individual in all departments has an ordered job in a workflow that 
   assert.deepEqual([...covered].sort(),all.map(r=>r.id).sort());
   const groups=group=>catalog.workflows.filter(w=>w.group===group).length;
   assert.ok(groups('Engines')>=22&&groups('Platforms')>=12);
+});
+
+test('handoff recommendations supply every stock recipient with valid work and an explanation',()=>{
+  const people=new Set();
+  for(const [key,plan] of workflows){
+    const advice=suggestConnections(plan);
+    assert.equal(advice.length,plan.jobs.length-1,key);
+    assert.ok(advice.every(r=>r.why.length>20&&r.read.length>0));
+    const edges=suggestedPasses(advice);
+    const linked=sequencePlan(plan,edges);
+    assert.equal(plan.sequence,undefined);
+    people.add(plan.lead);
+    for(const [from,,to] of edges){people.add(from);people.add(to);}
+    for(const [i,row] of linked.sequence.entries()){
+      if(!i)assert.equal(row.read.length,0);
+      else assert.ok(row.read.length>=1&&row.read.length<=3,key);
+    }
+  }
+  const expected=[...studioLeadership,...specialistTeams.flatMap(team=>[team.lead,...team.specialists])];
+  assert.deepEqual([...people].sort(),expected.map(r=>r.id).sort());
+  const engine=suggestConnections(workflows.get('godot-specialist'));
+  assert.deepEqual(engine[0].read.map(f=>[f.from,f.key]),[['godot-specialist','version'],['godot-specialist','runtime']]);
+  const water=suggestConnections(workflows.get('world')).at(-1);
+  assert.deepEqual(water.read.map(f=>f.key),['detail','field','forces']);
+});
+
+test('handoff recommendations follow the assignment and actual order without replacing saved choices',()=>{
+  const source=payload('characters').plan;
+  const prior=sequencePlan(source,[['npc-writer','name','dialogue-specialist']]);
+  const original=structuredClone(prior);
+  const advice=suggestConnections(prior);
+  assert.deepEqual(advice[0].read.map(f=>f.key),['persona','canon']);
+  assert.deepEqual(prior,original);
+  source.jobs[1][1]='Write a last line instead.';
+  assert.deepEqual(suggestConnections(source).map(r=>r.id),['test-engineer']);
+  const changed=payload('characters').plan;
+  const first=changed.jobs.shift();
+  changed.jobs.splice(2,0,first);
+  const order=suggestConnections(changed);
+  assert.deepEqual(order.map(r=>r.id),['npc-behavior-engineer','live-ai-character-engineer','test-engineer']);
+  sequencePlan(changed,suggestedPasses(order));
+  changed.jobs.splice(2,1);
+  assert.deepEqual(suggestConnections(changed).map(r=>r.id),['npc-behavior-engineer','test-engineer']);
 });
 
 test('suggestions use the brief and respect named departments, literal products and exclusions',()=>{

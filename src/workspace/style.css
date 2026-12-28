@@ -89,6 +89,10 @@
 .ws-route [data-ws-receivers] li::before {content:counter(receiver,decimal-leading-zero); position:absolute;inset-inline-start:0; top:7px; width:31px; height:31px; display:grid; place-items:center; font:600 .8rem monospace; color:var(--aqua); border:1px solid #567b73; border-radius:50%}
 .ws-route [data-ws-receivers] li:not(:last-child)::after {content:"";position:absolute;left:16px;top:40px;bottom:-7px;width:1px;background:#567b73}
 .ws-route {border-bottom:1px solid var(--edge);margin-bottom:24px;padding-bottom:18px}
+.ws .ws-route.ws-connections:not([hidden]) {grid-template-columns:minmax(0,1fr);scroll-margin-top:72px}
+.ws-connections small {font-size:.92rem;line-height:1.45;color:var(--aqua)}
+.ws-connections small:not([hidden]) {display:block;margin-block:5px}
+.ws-connections form,.ws-connections details {min-width:0}
 .ws-route form {display:grid;gap:6px;margin-top:12px}
 .ws-route form details {border-top:1px solid var(--edge);padding-block:8px}
 .ws-route form summary {padding-block:6px}
