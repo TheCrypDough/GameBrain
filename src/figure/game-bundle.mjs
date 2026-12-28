@@ -1,0 +1,35 @@
+// No project data, user code or network. Build once from installed modules
+// in a worker so that Studio can keep handling other requests.
+import {parentPort} from 'node:worker_threads';
+import {readFile} from 'node:fs/promises';
+import {posix} from 'node:path';
+import {rollup} from '@rollup/wasm-node';
+
+const three=new URL(import.meta.resolve('three'));
+const modules=new Map([
+  ...['game-client','game-scene','game-motion','game-garden','viewer','recipe','mesh','action']
+    .map(name=>['figure/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
+  ...['look','model'].map(name=>['cast/'+name+'.mjs',new URL('../cast/'+name+'.mjs',import.meta.url)]),
+  ...['three.module.js','three.core.js'].map(file=>['cast/'+file,new URL(file,three)])
+]);
+const job=await rollup({
+  input:'figure/game-client.mjs',
+  plugins:[{
+    name:'movement-player',
+    resolveId(id,parent){
+      const file=parent?posix.join(posix.dirname(parent),id):id;
+      if(!modules.has(file))throw new Error('Unknown player dependency.');
+      return file;
+    },
+    async load(id){return (await readFile(modules.get(id),'utf8')).replace(/\r\n?/gu,'\n');}
+  }]
+});
+try{
+  const {output}=await job.generate({format:'es',inlineDynamicImports:true,compact:true});
+  if(output.length!==1||output[0].type!=='chunk'||output[0].imports.length||output[0].dynamicImports.length){
+    throw new Error('The game controller requires other files.');
+  }
+  const license=await readFile(new URL('../LICENSE',three),'utf8');
+  const code=('/* Three.js\n'+license+' */\n'+output[0].code).replace(/\r\n?/gu,'\n').replace(/<\/script/giu,'<\\/script');
+  parentPort.postMessage(code);
+}finally{await job.close();}
