@@ -85,7 +85,7 @@ test('upgrading from 187 preserves the chosen actor, encounter, retry identity, 
   const actor=old.actors.save(p,{id:randomUUID(),data:defaultFigure,design:null,workflow:null,previous:null}).id;
   old.close();
   const former=new DatabaseSync(db);
-  former.exec('DROP TABLE encounter_build; DROP TABLE encounter_take; PRAGMA user_version=187;');
+  former.exec('DROP TABLE figure_atlas; DROP TABLE encounter_build; DROP TABLE encounter_take; PRAGMA user_version=187;');
   former.close();
   const s=openStudio(db);
   const body={id:randomUUID(),previous:null,copied:null,workflow:null,actor,data:initial,sources:[]};

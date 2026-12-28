@@ -218,6 +218,12 @@ For help, choose **Design a readable combat encounter** in Workspace. Keep or ed
 
 **Play offline** downloads the saved encounter as a single browser game. It uses the creature name as its title. **Build for Canvas** makes a private playable revision for review on hosts with browser builds enabled. It includes the rules and the selected performer. Review the revision name before release. The private encounter name, take name, crew replies and rehearsal log stay behind. Open the source from Canvas to continue working. Save a new version for a different build.
 
+### Make sprites
+
+From a saved performance choose **Make sprites**. Use **All six moves** facing right or left for a side-scroller. Use **Eight directions** for a single action seen from eight angles. Try a raised camera for an overhead view. Each row samples eight poses, with a shared floor pivot. Playback uses a rounded rate. The timing JSON records both that rate and the source duration. Pixel art renders at 64 pixels before nearest-neighbor enlargement.
+
+Click a cell or use **Preview row** and the slider to inspect a loop. **Sheet PNG** downloads a transparent atlas from the local WebGL 2 preview. The grid, pivot and backdrop are preview guides. **Keep in Panels and sprites** uses the configured [Studio browser renderer](#render-the-film) to draw the selected setup again on your host, pin the image and save editable rows. The browser and host may shade edges slightly differently. Repeating a setup returns to the original sheet. Use its version history to open later edits, then [review and export](#panels-and-sprites).
+
 ### Play this actor
 
 From any saved take choose **Play this actor**. Move with WASD, arrow keys or a held direction button. The gold markers appear in the world and on the small map. Turn on **Run** or hold Shift. Space jumps, E waves and Q takes a guard stance. Hold a direction during a jump to travel while airborne. Pause to stop the action. Pick **Side view** for left and right movement or **Overhead** to see more of the course. Each view starts a new run.

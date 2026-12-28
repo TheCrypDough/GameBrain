@@ -10,6 +10,7 @@ import {printOpening} from './opening.mjs';
 import {printEnding} from './ending.mjs';
 import {printLabels,printMotion} from '../motion/printer.mjs';
 import {printPlaythrough} from '../systems/reel-print.mjs';
+import {printSprites} from '../figure/atlas-print.mjs';
 import {printActor} from '../figure/print.mjs';
 import {printCels} from '../cels/print.mjs';
 import {printReel} from '../manuscript/reel-print.mjs';
@@ -153,6 +154,13 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       try{
         return await printPlaythrough(job,{progress:current,scratchRoot,browser,executable,probe,pageFor,env:checkBrowserEnvironment()});
       }finally{current=null}
+    },
+    async sprites(job){
+      if(!ready)throw new StudioError('Enable the local browser renderer on the Studio host.',409);
+      if(current)throw new StudioError('The local renderer is busy. Try again when it finishes.',409);
+      current={key:job.key,done:0,total:1};
+      try{return await printSprites(job,{browser,pageFor,env:checkBrowserEnvironment()});}
+      finally{current=null;}
     },
     async actor(job){
       if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);

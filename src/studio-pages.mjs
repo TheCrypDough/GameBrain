@@ -31,6 +31,7 @@ import {coverFeedbackContent} from './covers/feedback-page.mjs';
 import {specialty} from './workspace/crafts/index.mjs';
 import {reelContent as systemReelContent} from './systems/reel-page.mjs';
 import {systemsContent} from './systems/page.mjs';
+import {atlasContent} from './figure/atlas-page.mjs';
 import {encounterContent} from './encounter/page.mjs';
 import {actorGameContent} from './figure/game-page.mjs';
 import {actorShotContent} from './figure/shot-page.mjs';
@@ -1267,6 +1268,10 @@ export function reelPage(view){
 
 export function systemsPage(view){
   return layout('Systems lab',systemsContent(view,e),'studio');
+}
+
+export function actorAtlasPage(view){
+  return layout('Make sprites',atlasContent(view,e),'studio');
 }
 
 export function encounterPage(view){

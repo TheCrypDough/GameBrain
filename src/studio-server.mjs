@@ -119,10 +119,11 @@ import { sourceShotPage } from './studio-pages.mjs';
 import {serveLook} from './look/route.mjs';
 import {serveSystems} from './systems/route.mjs';
 import {serveShot} from './figure/shot-route.mjs';
+import {serveAtlas} from './figure/atlas-route.mjs';
 import {serveEncounter} from './encounter/route.mjs';
 import {serveFigure,serveGame} from './figure/route.mjs';
 import {serveCels} from './cels/route.mjs';
-import {systemsPage,reelPage,celPage,actorPage,actorShotPage,actorGamePage,encounterPage,lookPage,workspacePage} from './studio-pages.mjs';
+import {systemsPage,reelPage,celPage,actorPage,actorShotPage,actorGamePage,actorAtlasPage,encounterPage,lookPage,workspacePage} from './studio-pages.mjs';
 import {serveWorkspace} from './workspace/route.mjs';
 import {scopeJump,withJump,jumpScript} from './workspace/jump-host.mjs';
 import {serveCoverTrials} from './covers/route.mjs';
@@ -326,6 +327,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./workspace/jump.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/encounter.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./figure/atlas.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/game.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/shot.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/style.css',import.meta.url),'utf8') + '\n' +
@@ -374,6 +376,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'encounter/client.mjs','encounter/play.mjs','encounter/player.mjs','encounter/rules.mjs','encounter/paint.mjs','encounter/rival.mjs',
+  'figure/atlas-client.mjs','figure/atlas-frame.mjs','figure/atlas.mjs',
   'figure/game-client.mjs','figure/game-motion.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
   'figure/shot-client.mjs','figure/shot-frame.mjs','figure/shot.mjs',
   'figure/crew-client.mjs','figure/recipe.mjs','figure/mesh.mjs','figure/action.mjs','figure/viewer.mjs','figure/client.mjs',
@@ -515,6 +518,7 @@ const openProjectRoute = new RegExp(`^/studio/projects/(${uuid})(?:/|$)`);
 const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|produce|combine|sheets|${uuid})(?:/(decide|make|sheet|review|output/(${uuid})(?:/(kit|md|json|brief))?))?)?$`);
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
+const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
 const actorGameRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/game(?:/(moves\\.(?:glb|zip)))?$`);
 const actorShotRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/film(?:/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const actorRoute = new RegExp(`^/studio/projects/(${uuid})/actors(?:/(${uuid})(?:/(model))?|/history/([1-9][0-9]{0,15}))?$`);
@@ -2258,6 +2262,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+battle[1]+'/encounters';
           return await serveEncounter(battle,{request,response,store,webBuilds,query:url.searchParams,page,formData,reply:canvasReply,
             render:encounterPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const actorAtlas=path.match(actorAtlasRoute);
+        if(actorAtlas){
+          back='/studio/projects/'+actorAtlas[1]+'/actors/'+actorAtlas[2];
+          return await serveAtlas(actorAtlas,{request,response,store,query:url.searchParams,page,filmPrinter,libraryFiles,
+            formData,render:actorAtlasPage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

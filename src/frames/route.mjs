@@ -28,7 +28,7 @@ export async function serveFrameSheet([,projectId,utility,id,action],tools){
       const history=id?sheets.history(projectId,id):[],latest=sheets.list(projectId);
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
         "; script-src 'self'; media-src 'self'; connect-src 'self'; img-src 'self'");
-      return page(response,render({project,pins,saved,history,source,base,latest,example:examplePlan(),sampleId,
+      return page(response,render({project,pins,saved,actor:saved&&sheets.actorForSheet(projectId,saved.family),history,source,base,latest,example:examplePlan(),sampleId,
         cut:saved&&sheets.linkedCut(projectId,saved),stems:saved&&sheets.soundtrack(projectId,saved),
         canBuild:sheetWorker?.canRender,canSample:!!sheetWorker,selection:saved&&selection(saved),next:randomUUID()}));
     }

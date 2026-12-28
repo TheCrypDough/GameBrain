@@ -57,6 +57,10 @@ export function viewer(canvas){
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(25,1,.02,30);
+  // Fixed scale across all rows and takes. The floor moves only with
+  // camera pitch so the nearest foot has space in an overhead run.
+  const spanY=2.96;
+  const spriteCamera=new T.OrthographicCamera(-spanY/2,spanY/2,spanY,0,.01,30);
   const environment=new T.HemisphereLight();
   const key=new T.DirectionalLight(),rim=new T.DirectionalLight();
   key.position.set(-2.7,4.5,3.2);
@@ -96,7 +100,7 @@ export function viewer(canvas){
     span=top+(data.motion==='jump' ? .45 : data.motion==='run' ? .17 : .09);
     target=span*.463;
   }
-  function draw(data,{time,yaw,pitch,zoom,guides,ink,shift=0,rise=0},size,transparent=false){
+  function draw(data,{time,yaw,pitch,zoom,guides,ink,shift=0,rise=0,sprite=false},size,transparent=false){
     const w=size?.w??Math.max(1,Math.round(canvas.clientWidth*Math.min(2,devicePixelRatio)));
     const h=size?.h??Math.max(1,Math.round(canvas.clientHeight*Math.min(2,devicePixelRatio)));
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
@@ -118,13 +122,20 @@ export function viewer(canvas){
     if(shift||rise)camera.setViewOffset(w,h,-w*shift,-h*rise,w,h);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
+    if(sprite){
+      spriteCamera.top=spanY*sprite.pivotY/100;
+      spriteCamera.bottom=spriteCamera.top-spanY;
+      spriteCamera.updateProjectionMatrix();
+      spriteCamera.position.set(6*Math.sin(theta)*Math.cos(angle),6*Math.sin(angle),6*Math.cos(theta)*Math.cos(angle));
+      spriteCamera.lookAt(0,0,0);
+    }
     const swapped=[];
     if(ink)rig.base.traverse(node=>{
       if(!node.isMesh)return;
       swapped.push([node,node.material]);
       node.material=black;
     });
-    try{renderer.render(scene,camera);}
+    try{renderer.render(scene,sprite?spriteCamera:camera);}
     finally{for(const [node,material] of swapped)node.material=material;}
   }
   return {build,retime,draw,close(){clear();black.dispose();dispose(floor);key.shadow.dispose();renderer.dispose();}};
