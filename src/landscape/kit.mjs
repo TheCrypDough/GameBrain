@@ -1,9 +1,10 @@
 import {zipSync,strToU8} from '../cast/fflate.module.js';
 import {arrival,survey} from './traversal.mjs';
+import {cameraFrames,fps,readShots} from './shots.mjs';
 import {landKind,readLand,readView} from './plan.mjs';
 import {readSurface} from './surfaces.mjs';
 
-function kitData({plan,land,view,clock,surface,grid,plants,mode}){
+function kitData({plan,land,view,clock,surface,grid,plants,mode,opening}){
   const roots=mode==='bare'?[]:plants;
   const site=survey(grid,plan,roots);
   const player=arrival(site);
@@ -19,6 +20,11 @@ function kitData({plan,land,view,clock,surface,grid,plants,mode}){
   if(mode==='bare')recipe.land.trees='open';
   const {position}=readView({frame:{...view,clock}});
   recipe.frame={...position,clock};
+  if(opening?.length){
+    recipe.shots=readShots({shots:opening});
+    const frames=cameraFrames(recipe,site).map(({index,second,view})=>({shot:index+1,time:second,...view}));
+    runtime.opening={fps,frames};
+  }
   return {recipe,runtime};
 }
 export async function godotKit(source,model,project){
@@ -28,7 +34,7 @@ export async function godotKit(source,model,project){
   const {runtime,recipe}=kitData(source);
   const files={'Landscape.glb':new Uint8Array(model),'world.json':strToU8(JSON.stringify(runtime)+'\n'),
     'recipe.json':strToU8(JSON.stringify(recipe,null,2)+'\n')};
-  for(const name of ['project.godot','World.tscn','World.gd','Explorer.gd','Conditions.gd','README.md',
+  for(const name of ['project.godot','World.tscn','World.gd','Explorer.gd','Conditions.gd','Opening.gd','README.md',
       'export_presets.cfg','sampler.gd','water.gdshader','water-surface.gdshaderinc']){
     if(typeof scripts[name]!=='string'||!scripts[name].trim())throw new Error('Incomplete player source.');
     files[name]=strToU8(scripts[name]);
