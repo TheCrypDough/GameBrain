@@ -1,0 +1,41 @@
+import {randomUUID} from 'node:crypto';
+import {StudioError} from '../studio-fields.mjs';
+import {workflows} from './workflows.mjs';
+import {suggest,workflowCatalog} from './suggest.mjs';
+
+let catalog;
+function invalid(){
+  throw new StudioError('Open a workflow from this project.');
+}
+
+export async function serveWorkspace([,p,section,action],tools){
+  const {request,response,store,capabilities,query,page,render,reply,check,formData}=tools;
+  const project=store.project(p),book=store.workflows;
+  const key=query.get('job'),parent=query.get('from'),before=query.get('before');
+  if(request.method==='GET'){
+    if(section&&query.size||action)invalid();
+    if(section==='catalog')return reply(response,catalog??=workflowCatalog());
+    if(section==='suggest'||section==='save')invalid();
+    if(query.size!==[key,parent,before].filter(k=>k!==null).length||
+      key!==null&&!workflows.has(key)||before!==null&&(!/^[1-9]\d{0,15}$/u.test(before)||key||parent))invalid();
+    const details=section?book.details(p,section):null;
+    const previous=parent!==null?book.open(p,parent):null;
+    const room=store.floor(null,p).rooms.find(r=>r.id===p);
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'");
+    const view={project,room,capabilities,key,details,previous,requestId:randomUUID(),
+      look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
+    return page(response,render(view));
+  }
+  if(query.size||request.method!=='POST'||!action&&!['suggest','save'].includes(section)){
+    throw new StudioError('Use the workflow controls in your project.',405);
+  }
+  const {data}=await formData(request,32768,['data']);
+  let body;
+  try{body=JSON.parse(data);}catch{invalid();}
+  check();
+  if(action==='decide')return reply(response,book.decide(p,section,body));
+  if(section==='save')return reply(response,{id:book.save(p,body).id},201);
+  if(!body||typeof body!=='object'||Object.keys(body).length!==2)invalid();
+  return reply(response,suggest(body.brief,project.media,body.key));
+}

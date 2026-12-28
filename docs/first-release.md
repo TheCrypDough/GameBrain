@@ -176,6 +176,20 @@ On December 5, 2026, `npm run check:omarchy` verified an active temporary user s
 
 The private relay check connects to the same HTTPS origin a phone will use. In the Linux regression, a local TLS reverse proxy forwarded to a running Studio. The check passed with the trusted test certificate and original headers and failed when certificate verification was unavailable or the proxy rewrote Host or Origin. The Omarchy package and systemd checks used fixtures in that run. Physical phone sign-in and the private network's access rules remain on the host acceptance checklist. [Relay check](../README.md#connect-a-phone-or-laptop) · [Host and HTTPS regression](../test/studio-service.test.mjs)
 
+### Project workspace
+
+Open **Workspace** beside your project. Describe the next result and choose **Find my crew**, or browse **All 90 workflows**. You can start without a saved look, media, model or sample project. Suggestions use local role names and craft terms. Check the match, especially if a word has several meanings.
+
+Try “Give an NPC a memory that changes the second conversation.” The NPC Writer defines what the character knows, the Dialogue Specialist changes the lines, two engineers handle behavior and live memory, and the Test Engineer challenges the fallback. For film, try a storyboard, an animated performance or a sound cue. You can edit the lead, two to six people, their order, their assignments, the goal and how to check the result. When swapping people the job stays put. Open the skill under a name to see a check or replace the job with that role’s usual brief.
+
+1. **Save workflow** keeps your current text and assignments privately. It creates no agent requests. **Edit a copy** preserves the original.
+2. **Prepare ordered handoff** opens the Canvas crew picker with a lead. **Ask separately** starts independent drafts for contributors. With the original message, each assigned contributor gets shared facts and their own question. Editing, adding other recipients or switching to an ordered exchange can share the whole message. Check the names, models and scope in Canvas. With team chat off, you can draft a direction note.
+3. **Send** uses the project’s existing mission permissions. In approval mode inspect and approve the draft to start. Scoped YOLO can start permitted work as soon as you send. A brief can leave the computer when a selected model runs. These planning requests do not grant permission to edit engine files, spend money or publish.
+4. Open the corresponding creative tool. Return to the saved workflow for recent linked missions and notes. Open a task for its status and reply. **Save decision** records your observation and an optional revision, independently of review or release approval. Choose a follow-up to link the next workflow. A private result stays out of the next request.
+5. For independent review open the councils on a particular revision. Use the original version for comparisons. Creator decisions remain separate from agent suggestions.
+
+Studio schema 173 adds the saved crew plans and creator decisions. Preserve a stopped backup before upgrading. Restoring older software requires the matching older database. [Workspace checks](../test/workspace.test.mjs) exercise upgrade, recovery, handoff order, independent questions, privacy and revision links.
+
 ### Studio work overview
 
 Studio groups work that needs creator attention and recorded active deliveries across the project library. It links directly to the relevant mission, task or revision. Search and format filters apply to the project library and both work lists. The focused checks drive an OpenBot contract fixture from queued delivery to a specialist request and completion, then verify that saving and reviewing a revision updates the overview. A phone-width browser test exercises filtering and paging. [Mission verification](../test/missions.test.mjs) · [Studio verification](../test/studio.test.mjs)

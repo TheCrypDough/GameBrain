@@ -1,0 +1,237 @@
+import {panorama} from './panorama.mjs';
+import {workflows} from './workflows.mjs';
+import {destinations} from './directory.mjs';
+import {findSpecialist} from '../specialist-roster.mjs';
+import {roleSkill} from '../role-skills.mjs';
+import {briefLimit} from './suggest.mjs';
+
+const status={complete:'Completed',changes:'Needs changes',continue:'In progress'};
+const kinds={game:'Game',film:'Film',content:'Content'};
+const pad=v=>String(v).padStart(2,'0');
+const heading=({project},base,e)=>`<header class="ws-header">
+  <div><a href="${base}">← ${e(project.title)}</a><span> / ${kinds[project.media]} workspace</span></div>
+  <nav aria-label="Project workspace">
+    <a href="${base}/canvas">Canvas</a><a href="${base}/team">Team</a>
+    <a href="${base}/missions">Missions</a><a href="${base}/providers">Models</a>
+  </nav></header>`;
+
+function savedHistory(view,base,e){
+  const {history,before}=view;
+  if(!history.items.length)return '';
+  return `<section class="ws-history" id="saved-work"><h2>Saved workflows</h2>
+    <ol>${history.items.map(i=>`<li><a href="${base}/workspace/${i.id}">
+      <span class="ws-counter">${pad(i.version)}</span>
+      <span>${e(i.title)}${i.brief?`<small dir="auto">${e(i.brief)}</small>`:''}</span>
+      <span class="ws-state">${status[i.state]??'Planned'}</span></a></li>`).join('')}</ol>
+    <div class="ws-line">
+      ${before?`<a href="${base}/workspace#saved-work">Latest workflows</a>`:''}
+      ${history.before?`<a href="${base}/workspace?before=${history.before}#saved-work">Earlier workflows →</a>`:''}
+    </div></section>`;
+}
+
+function progress({room,look,capabilities},base,e){
+  const {revision,watch,play,tasks}=room;
+  const pieces=room.recent.slice(0,3).map(r=>`<a href="${base}${e(r.path)}">${e(r.label)}</a>`);
+  if(look)pieces.unshift(`<a href="${base}/look/${look.id}">${e(look.look.name)} · Look ${look.version}</a>`);
+  if(revision)pieces.unshift(`<a href="${base}#revision-${e(revision.id)}">${e(revision.label)} · Latest revision</a>`);
+  if(capabilities.video&&watch)pieces.push(`<a href="${base}/revisions/${e(watch.id)}/preview">Watch ${e(watch.label)}</a>`);
+  if(capabilities.web&&play)pieces.push(`<a href="${base}/revisions/${e(play.id)}/play">Play ${e(play.label)}</a>`);
+  const next=tasks.slice(0,3).map(t=>`<a href="${base}/missions/${e(t.mission)}#task-${e(t.id)}">${e(t.specialist)} · ${e(t.status)}${t.paused?' · mission paused':''}</a>`);
+  if(!pieces.length&&!next.length)return '';
+  return `<section class="ws-resume"><h2>Pick up where you left off</h2>
+    <div class="ws-line">${pieces.join('')}${next.join('')}</div></section>`;
+}
+
+function council({room},base,e){
+  const revision=room.revision;
+  return `<div class="ws-review">
+    <h3>Independent review</h3>
+    <p>Two judges review the same revision. The Improvement Council compares their findings and proposes a retest. You decide what to keep.</p>
+    ${revision?`<a href="${base}/revisions/${e(revision.id)}/council">Review ${e(revision.label)} →</a>`:
+      `<a href="${base}">Add a revision for the councils →</a>`}</div>`;
+}
+
+function editor(){
+  return `<section class="ws-editor" data-ws-editor hidden>
+    <div class="ws-line ws-between">
+      <div><span class="ws-kicker" data-ws-label></span><h2 data-ws-title tabindex="-1"></h2></div>
+      <button type="button" data-ws-browse>Change workflow</button>
+    </div>
+    <div data-ws-alert></div>
+    <p class="ws-caption" data-ws-why></p>
+    <form method="post" data-ws-plan>
+      <div class="ws-preview">
+        <section class="ws-people">
+          <div class="ws-line ws-between"><h3>Handoff order</h3><span data-ws-count></span></div>
+          <div class="ws-captain">
+            <label>Team lead<select data-ws-lead></select></label>
+            <a data-ws-lead-link target="_blank" rel="noopener">Meet lead ↗</a>
+          </div>
+          <ol data-ws-jobs></ol>
+          <div class="ws-line">
+            <button type="button" data-ws-add>+ Add a person</button>
+            <span data-ws-queue></span>
+          </div>
+        </section>
+        <section class="ws-exit">
+          <h3>What the team will deliver</h3>
+          <label>Goal<textarea rows="3" data-ws-goal required maxlength="240"></textarea></label>
+          <label>How to check it<textarea rows="4" data-ws-test required maxlength="240"></textarea></label>
+          <details><summary>Preview the Canvas message</summary><p class="ws-pre" dir="auto" data-ws-question></p></details>
+          <p class="ws-caption" data-ws-length></p>
+          <button class="ws-main" data-ws-save>Save workflow</button>
+          <p class="ws-caption">Saving keeps a private copy. Review the recipients, order and models in Canvas before sending.</p>
+          <p role="alert" data-ws-failure></p>
+        </section>
+      </div>
+    </form>
+    <div class="ws-others" data-ws-other></div>
+  </section>`;
+}
+
+function composer(view,base,e){
+  const {previous}=view;
+  const presets=[['design','Design a game'],['board','Direct a film'],['fiction','Write a book'],['narrative','Make a playable movie']];
+  const initial=previous&&!view.key?previous.plan.brief:'';
+  const parent=previous?`<div class="ws-source" data-ws-parent="${previous.id}">
+    <a href="${base}/workspace/${previous.id}">From ${pad(previous.version)} · ${e(previous.plan.title)}</a>
+    ${previous.latest?`<details><summary>Previous creator note · stays private</summary><p dir="auto" class="ws-pre">${e(previous.latest.result)}</p></details>`:''}
+    <a href="${base}/workspace">Start separately</a>
+  </div>`:'';
+  return `${parent}<section class="ws-open">
+    <div class="ws-brief">
+      <h1>What do you want to make?</h1>
+      <form method="post" data-ws-request>
+        <label for="ws-intent" class="sr-only">What should your team do?</label>
+        <textarea id="ws-intent" rows="3" maxlength="${briefLimit}" dir="auto"
+          placeholder="Describe a scene, a mechanic or a whole production. Name any people or tools you want.">${e(initial)}</textarea>
+        <div class="ws-buttons">
+          <button class="ws-main" data-ws-suggest>Find my crew <span aria-hidden="true">→</span></button>
+          <button type="button" data-ws-browse>All ${workflows.size} workflows</button>
+        </div>
+      </form>
+      <p data-ws-status role="status">Suggestions use the local roster. Nothing goes to a model here.</p>
+      <div class="ws-starts">${presets.map(([k,title])=>`<button data-ws-key="${k}">${title}</button>`).join('')}</div>
+    </div>
+    ${panorama()}
+  </section>
+  <noscript>Use JavaScript to edit a workflow. The project tools, team directory and saved work are available below.</noscript>
+  ${editor()}
+  <dialog class="ws-picker" data-ws-dialog aria-labelledby="ws-dialog-title">
+    <header class="ws-line ws-between"><h2 id="ws-dialog-title">Choose a workflow</h2><button data-ws-close>Close</button></header>
+    <div class="ws-controls"><label>Search by job or specialist<input type="search" data-ws-filter autofocus autocomplete="off" placeholder="NPCs, anime, Blender, Steam…"></label>
+      <label>Area<select data-ws-group><option value="">All areas</option></select></label></div>
+    <p class="ws-caption" role="status" data-ws-results></p><div class="ws-matches" data-ws-match></div>
+    <div class="ws-floor" data-ws-council>${council(view,base,e)}</div>
+  </dialog>`;
+}
+
+function directory({project,capabilities},base,e){
+  const list=destinations(project.media,capabilities.library);
+  const groups=Map.groupBy(list,t=>t.group);
+  return `<section class="ws-desks" id="project-tools">
+    <div class="ws-line ws-between"><h2>Project tools</h2>
+      <label><span class="sr-only">Find a project tool</span><input type="search" data-ws-tools placeholder="Search ${list.length} tools" autocomplete="off"></label></div>
+    <div class="ws-folds">${[...groups].map(([group,tools])=>`<details><summary>${e(group)} <span>${tools.length}</span></summary>
+      ${tools.map(item=>`<a href="${base}${item.path&&!item.path.startsWith('#')?'/':''}${e(item.path)}" data-ws-terms="${e(item.terms)}">${e(item.name)}</a>`).join('')}
+    </details>`).join('')}</div><p role="status" data-ws-tool-count></p>
+  </section>`;
+}
+
+function discussions({threads},base,e){
+  return `<section class="ws-replies">
+    <div class="ws-line ws-between"><h2>Work in Canvas</h2><a href="">Refresh</a></div>
+    ${threads.length?`<p>Up to 12 recent notes and missions linked to this workflow</p>
+      ${threads.map(t=>t.mission?`<details open>
+        <summary>${e(t.title)} · ${e(t.state==='ready'?'Approved':t.state)}</summary>
+        <a href="${base}/missions/${t.mission}">Open mission →</a>
+        <ol>${t.tasks.map(j=>`<li><a href="${base}/missions/${t.mission}#task-${j.id}">${e(j.specialist)} <span>${e(j.state??'Not started')}</span></a></li>`).join('')}</ol>
+      </details>`:`<a href="${base}/canvas?note=${t.brief}#lc-chat">Open direction note →</a>`).join('')}`:
+      '<p>No Canvas note or mission is linked yet. Start a draft above when you’re ready.</p>'}
+  </section>`;
+}
+
+function records(details,base,e){
+  const {entry,decisions,revisions}=details;
+  const last=entry.latest;
+  return `<section class="ws-record" id="creator-decision"><h2>Your decision</h2>
+    <p>Save what worked or what needs to change. This note stays private. It cannot approve a mission or release.</p>
+    ${last?`<blockquote><strong>${status[last.state]}</strong><p dir="auto" class="ws-pre">${e(last.result)}</p>
+      ${last.revision?`<a href="${base}/revisions/${e(last.revision)}/council">Review ${e(last.label)} with the councils →</a>`:''}</blockquote>`:''}
+    <form method="post" data-ws-decision="${last?.id??''}">
+      <label>Progress<select name="state"><option value="continue">In progress</option><option value="changes">Needs changes</option><option value="complete">Completed</option></select></label>
+      <label>Result or next step<textarea name="result" rows="3" required maxlength="1200" dir="auto"></textarea></label>
+      ${revisions.length?`<label>Link a recent revision (optional)<select name="revisionId"><option value="">No revision</option>
+        ${revisions.map(r=>`<option value="${r.id}">${e(r.label)}</option>`).join('')}</select></label>`:''}
+      <button data-ws-decide>Save decision</button><p role="alert"></p>
+    </form>
+    ${decisions.length>1?`<details><summary>Recent decisions (${decisions.length})</summary>
+      ${decisions.map(d=>`<p><strong>${status[d.state]}</strong> · ${e(d.created_at.slice(0,16).replace('T',' '))} UTC</p>
+        <p class="ws-pre" dir="auto">${e(d.result)}</p>
+        ${d.revision?`<a href="${base}/revisions/${d.revision}/council">Review ${e(d.label)}</a>`:''}`).join('')}</details>`:''}
+  </section>`;
+}
+
+function detail(view,base,e){
+  const {details,project,capabilities}=view;
+  const {entry,children}=details;
+  const {plan,id,latest,version}=entry;
+  const {lead,key,jobs,brief,title,goal,test}=plan;
+  const tool=destinations(project.media,capabilities.library).find(item=>item.path===workflows.get(key)?.tool);
+  const url=base+'/workspace?from='+id;
+  return `<div class="ws-top">
+    <a href="${base}/workspace">← Workspace</a>
+    ${entry.parent?`<a href="${base}/workspace/${entry.parent}">Previous step</a>`:''}
+    <span class="ws-kicker">Workflow ${pad(version)} · ${status[latest?.state]??'Planned'}</span>
+    <h1>${e(title)}</h1>
+    ${brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}
+    <div class="ws-line">
+      <a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#handoff">${capabilities.chat?'Prepare ordered handoff':'Draft a direction note'} →</a>
+      ${capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
+        `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
+      ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}">Open ${e(tool.name)}</a>`:''}
+      <a href="${url}">Edit a copy</a><a href="#creator-decision">Record a result</a>
+    </div>
+    <p class="ws-caption">${capabilities.chat?'In order, a lead guides the group through the full brief. Separately, each contributor gets the shared facts and their own assignment if the message is unchanged. Review before sending in Canvas.':
+      'Team chat is off. Enable Plan for Local specialist conversations and check Models before asking the team. You can still write a note in Canvas.'}</p>
+  </div>
+  <div class="ws-preview">
+    <div class="ws-list">
+      <h2>Team handoff</h2>
+      <p>${e(goal)}</p>
+      <p>Led by <a href="${base}/team/${lead}">${e(findSpecialist(lead).name)}</a></p>
+      <ol>${jobs.map(([role,ask],i)=>{
+        const skill=roleSkill(role);
+        return `<li><span class="ws-counter">${pad(i+1)}</span><div>
+          <a href="${base}/team/${e(role)}">${e(findSpecialist(role).name)} ↗</a>
+          <p class="ws-pre" dir="auto">${e(ask)}</p>
+          <details><summary>${e(skill.title)}</summary><p>${e(skill.check)}</p></details>
+        </div></li>`;
+      }).join('')}</ol>
+      <h3>Check the result</h3><p>${e(test)}</p>
+      ${discussions(details,base,e)}
+    </div>
+    <div>
+      ${records(details,base,e)}
+      <section class="ws-next">
+        <h2>Next step</h2>
+        <p>Link another workflow to this one. Your decision stays here unless you choose to share it yourself.</p>
+        <a class="ws-run" href="${url}&amp;job=spark#next">Choose a follow-up →</a>
+        ${children.length?`<h3>Recent follow-ups</h3>${children.map(c=>`<p><a href="${base}/workspace/${c.id}">${pad(c.version)} · ${e(c.title)}</a></p>`).join('')}`:''}
+      </section>
+      ${council(view,base,e)}
+    </div>
+  </div>`;
+}
+
+export function workspaceContent(view,e){
+  const {project,details,key,previous,requestId}=view;
+  const base='/studio/projects/'+project.id;
+  return `<div class="ws" data-workspace="${base}" data-ws-id="${requestId}" data-ws-job="${e(key??'')}"
+    ${previous&&!key?`data-ws-copy="${e(JSON.stringify(previous.plan))}"`:''}>
+    ${heading(view,base,e)}
+    ${details?detail(view,base,e):composer(view,base,e)+
+      savedHistory(view,base,e)+progress(view,base,e)+directory(view,base,e)+council(view,base,e)}
+    <script type="module" src="/workspace/client.mjs"></script>
+  </div>`;
+}

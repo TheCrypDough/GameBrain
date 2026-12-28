@@ -117,7 +117,8 @@ import { referenceRoute } from './references/route.mjs';
 import { serveShotReview,shotRoute as sourceShotRoute } from './shot-review/route.mjs';
 import { sourceShotPage } from './studio-pages.mjs';
 import {serveLook} from './look/route.mjs';
-import {lookPage} from './studio-pages.mjs';
+import {lookPage,workspacePage} from './studio-pages.mjs';
+import {serveWorkspace} from './workspace/route.mjs';
 import {serveCoverTrials} from './covers/route.mjs';
 import { serveFrameNotes } from './frame-notes/route.mjs';
 import { serveRecordingEdit } from './edits/route.mjs';
@@ -317,6 +318,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./motion/launch.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./workspace/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./look/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./covers/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./frame-notes/style.css',import.meta.url),'utf8') + '\n' +
@@ -352,6 +354,7 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
+  'workspace/client.mjs',
   'look/client.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/study.mjs','look/artwork.mjs','look/passes.mjs','look/direct.mjs',
   'covers/client.mjs','covers/model.mjs','covers/picture.mjs','covers/feedback.mjs','covers/feedback-client.mjs','covers/compose-feedback.mjs',
   'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs','frame-notes/cover-still.mjs','frame-notes/match.mjs',
@@ -480,6 +483,7 @@ const castingRoute = new RegExp(`^/studio/projects/(${uuid})/casting(?:/(${uuid}
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
+const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|${uuid})(?:/(decide))?)?$`);
 const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/version/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
 const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/generate(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -2180,6 +2184,17 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+sourceShots[1]+'/content/recordings/'+sourceShots[2];
           return await serveShotReview(sourceShots,{store,libraryFiles,request,response,query:url.searchParams,formData,redirect,page,
             recordingEditor,render:sourceShotPage,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const projectWorkspace=path.match(workspaceRoute);
+        if(projectWorkspace){
+          back='/studio/projects/'+projectWorkspace[1]+'/workspace';
+          return await serveWorkspace(projectWorkspace,{request,response,store,query:url.searchParams,formData,page,
+            capabilities:{library:Boolean(libraryFiles),web:Boolean(webBuilds),video:Boolean(reviewMedia),
+              chat:canConsultSpecialists(store.missions.scope(projectWorkspace[1]))&&
+                (runner.specialistTextConfigured??runner.localTextConfigured)!==false&&typeof runner.validateTask==='function'},
+            render:workspacePage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

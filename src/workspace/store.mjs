@@ -1,0 +1,157 @@
+import {randomUUID} from 'node:crypto';
+import {StudioError,required} from '../studio-fields.mjs';
+import {guidedCrewLimit} from '../creative-guide.mjs';
+import {findSpecialist} from '../specialist-roster.mjs';
+import {specialistMessageLimit} from '../specialist-conversations.mjs';
+import {reviewQuestions} from '../review-questions.mjs';
+import {briefLimit,leads} from './suggest.mjs';
+import {workflows} from './workflows.mjs';
+
+export const workspaceSchema=`
+  CREATE TABLE IF NOT EXISTS crew_workflow (
+    id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES project(id),
+    version INTEGER NOT NULL, request TEXT NOT NULL,
+    parent TEXT REFERENCES crew_workflow(id), definition TEXT NOT NULL CHECK(json_valid(definition)),
+    created_at TEXT NOT NULL,
+    UNIQUE(project_id,version), UNIQUE(project_id,request)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS workflow_decision (
+    id TEXT PRIMARY KEY, workflow TEXT NOT NULL REFERENCES crew_workflow(id),
+    state TEXT NOT NULL CHECK(state IN ('continue','changes','complete')),
+    result TEXT NOT NULL, revision TEXT REFERENCES revision(id), created_at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS workflow_choices ON workflow_decision(workflow);
+  CREATE INDEX IF NOT EXISTS workflow_children ON crew_workflow(parent);
+  CREATE INDEX IF NOT EXISTS workflow_replies ON creative_discussion(project_id,subject);
+  PRAGMA user_version = 173;
+`;
+
+function check(ok,message='Check the workflow fields.',status=400){
+  if(!ok)throw new StudioError(message,status);
+}
+function fields(value,...names){
+  check(value&&typeof value==='object'&&!Array.isArray(value)&&names.length===Object.keys(value).length
+    &&names.every(n=>Object.hasOwn(value,n)));
+}
+const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value);
+function clean(raw,label,limit){
+  const value=required(raw,label,limit);
+  check(value.isWellFormed()&&!/[\p{Cc}]/u.test(value.replace(/[\t\n\r]/gu,'')),'Use plain text.');
+  return value.replace(/\r\n?/gu,'\n');
+}
+
+function draft(plan){
+  const {goal,brief,test,jobs}=plan;
+  return reviewQuestions([brief,goal,test].filter(Boolean),
+    Object.fromEntries(jobs.map(([id,work])=>[id,findSpecialist(id).name+' · '+work])));
+}
+
+function definition(data){
+  fields(data,'key','lead','brief','goal','test','jobs');
+  const {key,lead,jobs}=data;
+  check(workflows.has(key)&&leads.has(lead),'Select a workflow and lead.');
+  check(Array.isArray(jobs)&&jobs.length>=2&&jobs.length<=guidedCrewLimit,'Assign two to six people plus a lead.');
+  const people=new Set([lead]);
+  const tasks=jobs.map(job=>{
+    check(Array.isArray(job)&&job.length===2&&typeof job[0]==='string'&&findSpecialist(job[0])&&!people.has(job[0]),
+      'Choose each person once, including the lead.');
+    people.add(job[0]);
+    return [job[0],clean(job[1],'Assignment',240)];
+  });
+  const plan={key,title:workflows.get(key).title,lead,jobs:tasks,
+    brief:data.brief===''?'':clean(data.brief,'Request',briefLimit),
+    goal:clean(data.goal,'Goal',240),test:clean(data.test,'Check',240)};
+  check(draft(plan).question.length<=specialistMessageLimit,
+    'Shorten the request or assignments to fit one Canvas message.');
+  return plan;
+}
+
+export function projectWorkflows(db,write,project,revision){
+  const recent=db.prepare(`SELECT d.id,d.state,d.result,d.revision,d.created_at,r.label
+    FROM workflow_decision d LEFT JOIN revision r ON r.id=d.revision
+    WHERE d.workflow=? ORDER BY d.rowid DESC LIMIT 1`);
+  const openRow=db.prepare('SELECT * FROM crew_workflow WHERE project_id=? AND id=?');
+  function open(p,id){
+    check(uuid(id));
+    const row=openRow.get(p,id);
+    check(row,'Choose a workflow from this project.',404);
+    return {id,version:row.version,parent:row.parent,plan:JSON.parse(row.definition),created:row.created_at,
+      latest:recent.get(id)??null};
+  }
+  function save(p,body){
+    return write(()=>{
+      project(p);
+      fields(body,'request','parent','plan');
+      const {request,parent}=body;
+      check(uuid(request));
+      if(parent!==null)open(p,parent);
+      const payload=JSON.stringify(definition(body.plan));
+      const prior=db.prepare('SELECT * FROM crew_workflow WHERE project_id=? AND request=?').get(p,request);
+      if(prior){
+        check(prior.parent===parent&&prior.definition===payload,'This save was already used. Reopen your saved workflow.',409);
+        return open(p,prior.id);
+      }
+      const version=db.prepare('SELECT coalesce(max(version),0)+1 AS n FROM crew_workflow WHERE project_id=?').get(p).n;
+      const id=randomUUID();
+      db.prepare('INSERT INTO crew_workflow VALUES (?,?,?,?,?,?,?)')
+        .run(id,p,version,request,parent,payload,new Date().toISOString());
+      return open(p,id);
+    });
+  }
+  function decide(p,id,body){
+    return write(()=>{
+      fields(body,'base','state','result','revisionId');
+      const {base,state,result,revisionId}=body;
+      const item=open(p,id);
+      check((item.latest?.id??null)===base,'This result has changed. Reopen the workflow before adding a decision.',409);
+      check(['continue','changes','complete'].includes(state));
+      if(revisionId!==null){
+        check(uuid(revisionId));
+        revision(p,revisionId);
+      }
+      db.prepare('INSERT INTO workflow_decision VALUES (?,?,?,?,?,?)')
+        .run(randomUUID(),id,state,clean(result,'Result',1200),revisionId,new Date().toISOString());
+      return open(p,id).latest;
+    });
+  }
+  function history(p,before=null){
+    check(before===null||Number.isSafeInteger(before)&&before>0);
+    const items=db.prepare(`SELECT id,version,definition->>'$.title' AS title,definition->>'$.brief' AS brief,
+      (SELECT d.state FROM workflow_decision d WHERE d.workflow=w.id ORDER BY d.rowid DESC LIMIT 1) AS state
+      FROM crew_workflow w WHERE project_id=? AND version<? ORDER BY version DESC LIMIT 15`)
+      .all(p,before??Number.MAX_SAFE_INTEGER);
+    const last=items.at(-1)?.version;
+    return {items,before:last>1?last:null};
+  }
+  function details(p,id){
+    const entry=open(p,id);
+    const subject='workflow.'+id;
+    const threads=db.prepare(`SELECT d.mission_id AS mission,d.brief_id AS brief,m.title,m.state
+      FROM creative_discussion d LEFT JOIN mission m ON m.project_id=d.project_id AND m.id=d.mission_id
+      WHERE d.project_id=? AND d.subject=? ORDER BY d.rowid DESC LIMIT 12`).all(p,subject);
+    const tasks=db.prepare(`SELECT t.id,t.specialist,r.state FROM mission_task t
+      LEFT JOIN mission_run r ON r.task_id=t.id WHERE t.mission_id=? ORDER BY t.position`);
+    for(const row of threads)row.tasks=row.mission?tasks.all(row.mission):[];
+    const decisions=db.prepare(`SELECT d.state,d.result,d.created_at,d.revision,r.label FROM workflow_decision d
+      LEFT JOIN revision r ON r.id=d.revision WHERE d.workflow=? ORDER BY d.rowid DESC LIMIT 20`).all(id);
+    const children=db.prepare(`SELECT id,version,definition->>'$.title' AS title FROM crew_workflow
+      WHERE project_id=? AND parent=? ORDER BY version DESC LIMIT 12`).all(p,id);
+    const revisions=db.prepare('SELECT id,label FROM revision WHERE project_id=? ORDER BY rowid DESC LIMIT 40').all(p);
+    return {entry,threads,decisions,children,revisions};
+  }
+  return {save,open,history,decide,details};
+}
+
+export const workflowReview={
+  label:'Crew workflow',
+  reference:'SELECT version FROM crew_workflow WHERE project_id=? AND id=?',
+  view(store,p,id){
+    const {plan,version}=store.workflows.open(p,id);
+    const {title,lead,goal,test}=plan;
+    const review=draft(plan);
+    return {title,version,lead,...review,
+      link:'/workspace/'+id,reopen:'Return to this workflow',
+      assembly:[goal,[lead,...review.crew].map(r=>findSpecialist(r).name).join(' → '),test],
+      disclosure:'Check the request and assignments before sending. Ordered handoffs share the whole message. Private results, linked revisions and earlier workflows stay here.'};
+  }
+};

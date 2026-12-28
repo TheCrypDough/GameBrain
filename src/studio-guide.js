@@ -66,6 +66,16 @@
   const settings = ['Find a working client', 'Open Providers & models from the project team. Check ChatGPT through Codex, Claude through Claude Code or Google through Antigravity. Refresh after signing in on the host. A listed model still needs a successful reply.', '.provider-strip, a[href$="/providers"], a[href$="/team"]'];
   const scope = ['Choose one owner', 'Give one person the decision and a second person the test. Name the revision, what must stay the same and when to stop. Check whether dispatch is held.', '#scope, #organization, a[href$="/team"], a[href$="/missions"]'];
 
+  if (find('[data-ws-request]')) add('Choose a crew', [
+    ['Describe the outcome', 'Try “Give an NPC a memory that changes the next conversation” or “Turn a chapter into an animated scene.” Name a tool or target if it matters. Find my crew uses a local suggestion.', '#ws-intent'],
+    ['Explore the jobs', 'Open the workflow list to search by role, activity or department. Try “cel”, “Unreal” or “Steam”. Pick the outcome that sounds closest.', '[data-ws-browse]'],
+    ['Assign the work', 'Keep one lead. Give each contributor a specific result the next person can use. Set a check you can perform yourself, then save. Nothing is sent while you edit.', '[data-ws-plan], [data-ws-suggest]']
+  ]);
+  if (find('[data-ws-decision]')) add('Put the team to work', [
+    ['Choose how people hear from you', 'Use an ordered handoff when the next person needs the earlier work. For a second opinion ask separately. Read the message and model choices in Canvas before sending.', '[data-ws-canvas]'],
+    ['Check the handoff', 'Open a mission to see task status and replies. A draft waits for approval. Scoped YOLO can start permitted work when you send. A role on the roster still needs a working model.', '.ws-replies'],
+    ['Keep the decision yours', 'Record what you actually observed and link the revision if there is one. Link a follow-up to keep the sequence. Private notes do not become the next request.', '[data-ws-decision]']
+  ]);
   if (find('[data-look-studio]')) add('Set the visual direction', [
     ['Choose a technique', 'Start with shape and movement. Mix in a second style at a smaller weight. A future city can use ink, physical miniatures or realistic materials.', '[data-primary]'],
     ['Check a real frame', 'Open an image or clip on this device. Move the comparison line across the face or player target. Look for details that vanish in the shadows.', '[data-wipe]'],
