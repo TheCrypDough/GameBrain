@@ -70,6 +70,20 @@
 .ws .ws-starts button { padding:6px 0; border:0; background:none; color:var(--aqua); min-height:36px; font-size:.88rem }
 .ws-land { width:100%; height:auto; display:block }
 .ws-composing .ws-land { width:82%; justify-self:end }
+.ws-send-one {margin-block:18px; display:grid; gap:10px; grid-template-columns:minmax(0,1fr)}
+.ws-send-one button {justify-self:start}
+.ws-send-one select {margin-top:7px; width:100%}
+.ws-parts,.ws-shared {margin:16px 0; padding:14px 0; border-block:1px solid var(--edge)}
+.ws .ws-parts summary,.ws .ws-shared summary {font-weight:600}
+.ws-parts>details>details {margin:8px 0; padding:8px 12px; background:#222621; border-radius:6px}
+.ws .ws-parts label {display:flex; gap:12px; align-items:start; padding-block:10px; border-top:1px solid var(--edge)}
+.ws .ws-parts label:has(:checked) {color:var(--aqua)}
+.ws-parts strong {display:block}
+.ws-parts [data-ws-line] {flex:none; width:20px; height:20px; margin:2px 0}
+.ws-parts ul {padding-left:18px; line-height:1.5}
+.ws .ws-parts .ws-line {margin-top:4px}
+.ws-parts .ws-pre,.ws-shared .ws-pre,.ws-summary .ws-pre {overflow-wrap:anywhere; font-weight:400}
+.ws .ws-summary {margin:6px 8px}
 .ws-solo {align-items:start}
 .ws-solo h1 {margin-bottom:14px}
 .ws .ws-solo .ws-kicker {margin-top:24px}

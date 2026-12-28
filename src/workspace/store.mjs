@@ -1,3 +1,4 @@
+import {passage,sourceParts,selectedParts} from './handoff.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError,required} from '../studio-fields.mjs';
 import {guidedCrewLimit} from '../creative-guide.mjs';
@@ -47,7 +48,7 @@ function clean(raw,label,limit){
 
 function draft(plan){
   const {goal,brief,test,jobs}=plan;
-  return reviewQuestions([brief,targetLine(plan.timing),goal,test].filter(Boolean),
+  return reviewQuestions([brief,targetLine(plan.timing),...(plan.inputs??[]).map(passage),goal,test].filter(Boolean),
     Object.fromEntries(jobs.map(([id,work])=>[id,findSpecialist(id).name+' · '+work])));
 }
 
@@ -113,8 +114,19 @@ export function projectWorkflows(db,write,project,revision){
       const {request,parent}=body;
       check(uuid(request));
       if(parent!==null)open(p,parent);
-      const payload=JSON.stringify(definition(body.plan));
       const prior=db.prepare('SELECT * FROM crew_workflow WHERE project_id=? AND request=?').get(p,request);
+      const hasInputs=body.plan&&Object.hasOwn(body.plan,'take');
+      const {take,...rest}=hasInputs?body.plan:{};
+      const plan=definition(hasInputs?rest:body.plan);
+      if(hasInputs){
+        check(parent!==null,'Choose a previous workflow.');
+        // Retried saves must work even when a newer mission has pushed
+        // this task out of the live list. The request and parent still bind.
+        const choices=prior?JSON.parse(prior.definition).inputs??[]:sourceParts(details(p,parent));
+        plan.inputs=selectedParts(choices,take);
+        check(draft(plan).question.length<=specialistMessageLimit,'Remove a field or shorten the request to fit one Canvas message.');
+      }
+      const payload=JSON.stringify(plan);
       if(prior){
         check(prior.parent===parent&&prior.definition===payload,'This save was already used. Reopen your saved workflow.',409);
         return open(p,prior.id);
@@ -213,7 +225,8 @@ export const workflowReview={
     return {title,version,lead,...review,shapes,...(plan.timing&&{timing:plan.timing}),
       link:'/workspace/'+id,reopen:'Return to this workflow',
       assembly:[goal,[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),test],
-      disclosure:!lead?'This draft includes the request, shared instructions and one assignment. Earlier replies and private decisions stay in the workflow. Check the recipient and model before sending.':
+      disclosure:plan.inputs?'The selected proposal fields are shared with every recipient. Check the message before sending. Unselected replies and private decisions stay here.':
+        !lead?'This draft includes the request, shared instructions and one assignment. Earlier replies and private decisions stay in the workflow. Check the recipient and model before sending.':
         'Check the request and assignments before sending. Ordered handoffs share the whole message. Private results, linked revisions and earlier workflows stay here.'};
   }
 };

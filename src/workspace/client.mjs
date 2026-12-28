@@ -37,23 +37,70 @@ async function request(url,data){
   return result;
 }
 
+const parts=$('parts');
+const selectedParts=()=>[...root.querySelectorAll('[data-ws-line]:checked')];
+const earlier=()=>selectedParts().map(input=>input.dataset.wsLine);
+function handoff(){
+  const take=selectedParts().map(input=>input.value);
+  return take.length?{take}:{};
+}
+function watchParts(change){
+  if(!parts)return;
+  const inputs=[...parts.querySelectorAll('[data-ws-line]')];
+  function render(){
+    const selected=selectedParts();
+    for(const item of inputs)item.disabled=!item.checked&&selected.length>=6;
+    for(const label of parts.querySelectorAll('[data-ws-using]')){
+      const count=label.closest('details').querySelectorAll('[data-ws-line]:checked').length;
+      text(label,count?' · '+count+' selected':'');
+    }
+    text($('selection'),selected.length?selected.length+' of 6 fields included for every recipient':'No earlier fields included.');
+    $('clear-parts').hidden=!selected.length;
+    $('included').replaceChildren(...earlier().map(line=>element('li',line,'ws-pre')));
+  }
+  parts.onchange=()=>{render();change();};
+  $('clear-parts').onclick=()=>{
+    for(const item of inputs)item.checked=false;
+    render();change();
+    parts.querySelector('summary').focus();
+  };
+  render();
+}
+function lockParts(lock){
+  if(parts)parts.inert=lock;
+}
+
 function assignOne(form){
   const text=form.querySelector('textarea');
+  const max=Number(form.dataset.wsMax);
+  function refresh(){
+    const msg=[text.value.trim(),...earlier(),form.dataset.wsFixed].filter(Boolean).join('\n');
+    $('preview').textContent=msg;
+    $('size').textContent=msg.length+' / '+max;
+    for(const b of form.querySelectorAll('button'))b.disabled=msg.length>max;
+    form.querySelector('[role=alert]').textContent=msg.length>max?'Remove a field or shorten the request by '+(msg.length-max)+' characters.':'';
+    return msg.length<=max;
+  }
+  watchParts(refresh);
+  text.oninput=refresh;
+  refresh();
   const controls=[text,...form.querySelectorAll('button')];
   let saved=false;
   window.addEventListener('beforeunload',event=>{
-    if(!saved&&text.value!==text.defaultValue){event.preventDefault();event.returnValue=true;}
+    if(!saved&&(text.value!==text.defaultValue||[...root.querySelectorAll('[data-ws-line]')].some(el=>el.checked!==el.defaultChecked))){event.preventDefault();event.returnValue=true;}
   });
   window.addEventListener('pageshow',event=>{
     if(!event.persisted)return;
     if(saved){location.reload();return;}
+    lockParts(false);
     for(const node of controls)node.disabled=false;
   });
   form.addEventListener('submit',async event=>{
     event.preventDefault();
-    if(text.disabled)return;
+    if(text.disabled||!refresh())return;
     const draft=event.submitter?.value==='draft';
-    const plan={key:'solo',role:form.dataset.wsSolo,brief:text.value};
+    const plan={key:'solo',role:form.dataset.wsSolo,brief:text.value,...handoff()};
+    lockParts(true);
     for(const node of controls)node.disabled=true;
     try{
       const {id}=await request(path+'/save',{request:root.dataset.wsId,parent:form.dataset.wsParent||null,plan});
@@ -61,6 +108,7 @@ function assignOne(form){
       location.assign(draft?base+'/canvas?studioWork=workflow.'+id+'#independent':path+'/'+id);
     }catch(error){
       issue(form.querySelector('[role=alert]'),error);
+      lockParts(false);
       for(const node of controls)node.disabled=false;
     }
   });
@@ -191,11 +239,11 @@ async function compose(){
     return '';
   }
   function values(){
-    return {...drawingPlan(),key:current.key,lead:lead.value,brief:field.value.trim(),goal:$('goal').value.trim(),test:$('test').value.trim(),
+    return {...drawingPlan(),...handoff(),key:current.key,lead:lead.value,brief:field.value.trim(),goal:$('goal').value.trim(),test:$('test').value.trim(),
       jobs:[...list.children].map(row=>[row.querySelector('select').value,row.querySelector('textarea').value.trim()])};
   }
   function message(p){
-    return [p.brief,targetLine(p.timing),p.goal,p.test,...p.jobs.map(([id,ask])=>person.get(id).name+' · '+ask)].filter(Boolean).join('\n');
+    return [p.brief,targetLine(p.timing),...earlier(),p.goal,p.test,...p.jobs.map(([id,ask])=>person.get(id).name+' · '+ask)].filter(Boolean).join('\n');
   }
   function refresh(){
     if(!current)return;
@@ -237,6 +285,7 @@ async function compose(){
     return !problem;
   }
   function changed(){dirty=true;refresh();}
+  watchParts(changed);
   field.oninput=changed;
   plan.oninput=changed;
   lead.onchange=changed;
@@ -358,6 +407,7 @@ async function compose(){
     const data={parent,request:root.dataset.wsId,plan:values()};
     const controls=[...root.querySelectorAll('button,textarea,select,input')].filter(item=>!item.disabled);
     for(const el of controls)el.disabled=true;
+    lockParts(true);
     text($('save'),'Saving…');
     try{
       const result=await request(path+'/save',data);
@@ -365,6 +415,7 @@ async function compose(){
       location.assign(path+'/'+result.id);
     }catch(error){
       for(const el of controls)el.disabled=false;
+      lockParts(false);
       text($('save'),'Save workflow');
       issue($('failure'),error);
     }
