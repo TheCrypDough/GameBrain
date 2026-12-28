@@ -1,14 +1,17 @@
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {roleSkill} from '../role-skills.mjs';
 import {directory} from './directory.mjs';
 import {workflows} from './workflows.mjs';
 
 // Ship only public vocabulary. Project IDs and enabled tools are supplied
 // by an authenticated, project-scoped HTML response and stay off this URL.
 const data=directory();
-data.jobs=Array.from(workflows.values(),job=>[job.key,job.title,job.group,job.terms,[job.lead,...job.jobs.map(j=>j[0])]]);
+data.checks=data.people.map(([id])=>roleSkill(id).check);
+data.jobs=Array.from(workflows.values(),job=>[job.key,job.title,job.group,job.terms,[job.lead,...job.jobs.map(j=>j[0])],job.test]);
 const source=await readFile(new URL('./jump.js',import.meta.url),'utf8');
-export const jumpScript=Buffer.from('('+source+')('+JSON.stringify(data)+');');
+const guideTeam=await readFile(new URL('./guide-team.js',import.meta.url),'utf8');
+export const jumpScript=Buffer.from('('+source+')('+JSON.stringify(data)+',('+guideTeam+'));');
 const integrity='sha256-'+createHash('sha256').update(jumpScript).digest('base64');
 const pages=new WeakMap();
 const mark='<nav aria-label="Main navigation">';

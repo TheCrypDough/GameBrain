@@ -84,6 +84,16 @@ body > .gb-coach[data-dock=off] { display: flex; margin: 0 auto 16px; }
 .gb-tutor .gb-tip { text-wrap: pretty; }
 .gb-tutor .gb-actions button { color: var(--accent); border-color: #75603c; }
 .gb-tutor .gb-draft { margin-top: 18px; }
+.gb-tutor .gb-specialist { border-block:1px solid #475450; margin-top:14px }
+.gb-tutor .gb-specialist summary { min-height:44px; padding-block:11px; font-size:.96rem; color:var(--accent); cursor:pointer }
+.gb-tutor .gb-specialist form { padding-bottom:16px }
+.gb-tutor .gb-specialist label { margin-block:10px }
+.gb-tutor .gb-specialist :is(button,select,textarea) { max-width:100%; font-size:1rem; white-space:normal }
+.gb-tutor .gb-specialist textarea { min-height:92px }
+.gb-tutor .gb-specialist .gb-team-check { font-size:.94rem; margin:10px 0 14px }
+.gb-tutor .gb-specialist small { margin-top:9px; line-height:1.45 }
+.gb-tutor .gb-specialist .gb-matches { font-size:.78rem; border-top:1px solid #475450; padding-top:10px }
+.gb-tutor .gb-specialist [type=submit] { color:#13231f; background:#a7e6c9; font-weight:680 }
 .gb-tutor small { display: block; font-size: .82rem; color: var(--muted); }
 .gb-draft button { margin: 8px 4px 0 0; }
 .gb-tutor [hidden] { display: none; }

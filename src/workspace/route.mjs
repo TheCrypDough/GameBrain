@@ -7,7 +7,7 @@ import {downloadKit} from './dialogue-export.mjs';
 import {workflows} from './workflows.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {describeRoute} from './production-route.mjs';
-import {suggest,workflowCatalog} from './suggest.mjs';
+import {briefLimit,suggest,workflowCatalog} from './suggest.mjs';
 
 let catalog;
 function invalid(){
@@ -17,11 +17,22 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
+  let coaching=null;
+  if(!section&&!query.size&&request.method==='POST'){
+    const {recipient,question}=await formData(request,6144,['recipient','question']);
+    const brief=question.replace(/\r\n?/gu,'\n').trim();
+    const one=recipient.startsWith('@');
+    const id=one?recipient.slice(1):recipient;
+    if(!brief||brief.length>briefLimit||/[\x00-\x08\x0b-\x1f\x7f-\x9f]/u.test(brief)||
+       !brief.isWellFormed()||!(one?findSpecialist(id):workflows.has(id)))invalid();
+    check();
+    coaching={brief,solo:one?id:null,job:one?null:id};
+  }
   const step=!section&&query.has('stage')?draftStep(book,p,query):null;
-  const key=step?.key??query.get('job'),parent=query.get('from'),before=query.get('before');
+  const key=coaching?.job??step?.key??query.get('job'),parent=query.get('from'),before=query.get('before');
   const production=store.workflowOutputs;
   if(action&&['catalog','suggest','save','lineups','production','produce','transfers','combine','sheets'].includes(section)||outputId&&request.method!=='GET')invalid();
-  if(request.method==='GET'){
+  if(request.method==='GET'||coaching){
     if(section==='lineups'){
       if((query.has('room')||query.has('replies')||query.has('watch'))&&query.size!==1)invalid();
       if(query.has('watch'))return reply(response,store.producer.updates(p,query.get('watch')));
@@ -49,12 +60,12 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       const output=production.open(p,section,outputId);
       return kit==='kit'?downloadKit(response,output,check):sendSheet(response,output,kit,check);
     }
-    const pitch=query.get('idea'),member=query.get('person'),person=step?.solo??query.get('solo');
+    const pitch=query.get('idea'),member=query.get('person'),person=coaching?.solo??step?.solo??query.get('solo');
     if((pitch!==null&&query.size!==1+Number(key!==null))||(member!==null&&query.size!==1))invalid();
     if(person!==null&&(key!==null||before!==null))invalid();
     const idea=pitch==='1'?store.studioIdea(p)?.body:null;
     if(pitch!==null&&!idea||member!==null&&!findSpecialist(member)||person!==null&&!findSpecialist(person))invalid();
-    if(query.size!==[key,parent,before,pitch,member,person].filter(k=>k!==null).length||
+    if(!coaching&&query.size!==[key,parent,before,pitch,member,person].filter(k=>k!==null).length||
       key!==null&&!workflows.has(key)||before!==null&&!section&&(!/^[1-9]\d{0,15}$/u.test(before)||key||parent))invalid();
     const details=section?book.details(p,section):null;
     const origin=parent!==null?book.details(p,parent):null;
@@ -77,7 +88,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const systems=details?.entry.plan.key==='systems'&&!action?store.systems.recent(p,section):[];
     const lineup=step??(details?book.lineups.locate(p,section):null);
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
-    const view={project,...lineup,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
+    const view={project,...lineup,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }

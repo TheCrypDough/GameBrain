@@ -186,7 +186,12 @@
     ['Use it in a game', 'The GLB includes all six actions in place. Your controller supplies the travel so it can respond to walls and turns.', '[data-game-model]'],
     ['Take the controls with you', 'Download the kit and unzip it. Open index.html offline to share the playtest, or import project.godot in Godot 4 to edit the controller.', '[data-game-kit]']
   ]);
-  if (find('[data-camera-review]')) add('Review a camera proposal', [
+  if (find('[data-sc-hear-mix]')) add('Hear the sound crew’s choices', [
+    ['Play the same beat twice', 'Select a setting or try the crew choices. Hear original and Hear choices start at the same point. Listen for enough space before the reply.', '[data-sc-hear-original]'],
+    ['Listen to a cue', 'Tap a specialist’s listening point to hear one second. An entrance, peak or end is an estimate from signal levels. Silence or a missing line makes that point unavailable.', '[data-sc-point]'],
+    ['Keep the changes you prefer', 'Turn off a suggestion to retain that part of the original performance. Save the remaining choices in a new scene. The source stays available.', '[data-sc-save]']
+  ]);
+  else if (find('[data-camera-review]')) add('Review a camera proposal', [
     ['Look at the original', 'Start with the timing and camera that prompted the brief. Each specialist can suggest one or more changes.', '[data-sc-original]'],
     ['Try the handoff', 'Use the crew choices or select individual settings. A suggestion that needs another actor or more time stays unavailable.', '[data-sc-all]'],
     ['Compare the timing', 'Switch on the same frame. Replay cut starts just before this shot. Watch what happens to the next shot if the duration changes.', '[data-sc-replay]'],
@@ -198,6 +203,12 @@
     ['Direct the light', 'Try a set or choose a pinned background. Turn a panorama with the lens, or reframe a still. Match the shadow under the feet to the direction of the light.', '[data-fs-tab="set"]'],
     ['Compare two finishes', 'Open Look and try Anime. Compare colors keeps the same pose on each side. On twos, the actors hold each pose for two frames while the camera keeps moving.', '[data-fs-tab="look"]'],
     ['Keep an editable cut', 'Save the scene and render its MP4. Start rough cut gives each camera shot its own clip for editing, sound and captions.', '[data-fs-save]']
+  ]);
+  if (find('[data-film-stage]')) add('Record dialogue and time the mouth', [
+    ['Place a line', 'Open Voices, select A or B and seek to the entrance. Choose a pinned voice or record against the silent picture. The microphone waits for you to start.', '[data-fs-tab="voices"]'],
+    ['Hear the pause', 'Play the line. Drag the waveform to the last sound. Check the first silent frame. Does the listener react too soon?', '[data-fs-listen]'],
+    ['Correct the mouth', 'For a Studio actor, press Closed, Round or Open to set a shape. Hear one second to check it. Auto returns this frame to the loudness estimate.', '[data-fs-window]'],
+    ['Ask for direction', 'Save the scene. Choose Ask the sound crew for timing and mix suggestions. The brief uses measurements and your note. Compare choices before saving a new version.', '[data-fs-ask-sound]']
   ]);
   if (find('[data-actor-shot]')) add('Film a performance', [
     ['Frame the action', 'Use a wide view for a running start or vertical for a close gesture. Choose a backdrop that separates the outline from the scene.', '[data-shot-option="frame"]'],
@@ -881,6 +892,7 @@
         ? 'Review recipients and permissions on Canvas. Nothing is sent here.'
         : 'This fills the Canvas note. Team questions need team chat enabled.';
     }
+    main.dispatchEvent(new CustomEvent('gamebrain:lesson', {detail: {panel, title, topic: lesson.label}}));
     get('.gb-lessons').scrollTop = 0;
   }
   draft.oninput = () => notes.set(lesson, draft.value);
@@ -924,8 +936,23 @@
       untimed.dispatchEvent(new Event('change'));
     }
   });
+  let lastPanel;
   launch.onclick = () => {
     document.body.append(panel);
+    const tool = find('[data-film-stage] [data-fs-panel]:not([hidden])')?.dataset.fsPanel;
+    // Follow a change of workbench once, then let the creator browse freely.
+    if (tool && lastPanel !== tool) {
+      const voice = tool === 'voices';
+      const label = voice ? 'Record dialogue and time the mouth' : 'Direct a scene';
+      const i = lessons.findIndex(entry => entry.label === label);
+      if (i >= 0) {
+        lastPanel = tool;
+        select.value = String(i);
+        lesson = lessons[i];
+        step = voice ? (find('[data-fs-line-settings]:not([hidden])') ? 2 : 0)
+          : ({cast: 0, camera: 1, set: 2, look: 3})[tool] ?? 0;
+      }
+    }
     render();
     panel.showModal();
     main.dispatchEvent(new Event('gamebrain:guide'));
