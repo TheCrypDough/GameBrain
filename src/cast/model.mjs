@@ -5,7 +5,7 @@ const { sin, cos, exp, abs, sqrt, max, min } = Math;
 
 // The stage, export and Blender import all use this single geometric design.
 // Y up. The head can turn independently of the shoulders and jacket.
-export function makeCharacter(T, fields) {
+export function makeCharacter(T, fields, headOnly = false) {
   const look = readLook(fields);
   const color = key => looks[key][look[key]][1];
   const dye = color('dye'), skin = color('skin'), hair = color('hair'), trim = color('accent');
@@ -298,6 +298,9 @@ export function makeCharacter(T, fields) {
     ribbon('Mic', rubber, [[.913,.106,.06],[.841,-.037,.451],[.639,-.188,.754],[.438,-.226,.806]],.024);
     oval('Microphone', '#2d2c35',.428,-.221,.806,.124,.068,.08).rotation.z = -.044;
   }
+  if (look.face === 'long') head.scale.set(.955,1.039,1);
+  if (look.face === 'wide') head.scale.set(1.05,.978,1);
+  if (headOnly) return { head, lids, opening, lower, lipFrame };
   parent = body;
   loft('Neck', skin, [[.843,.348,.343],[1.08,.302,.286],[1.546,.285,.282],[1.735,.323,.303]]);
   const slicker = look.wardrobe === 'slicker';
@@ -359,8 +362,6 @@ export function makeCharacter(T, fields) {
   for(const y of [-.031,-.064]) {
     ribbon('Wave',cream,[[-.066,y,.029],[-.027,y+.011,.031],[.022,y-.007,.031],[.066,y,.029]],.007,12,5);
   }
-  if (look.face === 'long') head.scale.set(.955,1.039,1);
-  if (look.face === 'wide') head.scale.set(1.05,.978,1);
   return { base, head, body, lids, opening, lower, lipFrame };
 }
 // One four-second listening gesture. All stage motion is exported as node

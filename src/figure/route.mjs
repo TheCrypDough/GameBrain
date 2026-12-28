@@ -1,0 +1,42 @@
+import {StudioError} from '../studio-fields.mjs';
+import {renderGlb} from '../cast/glb-worker.mjs';
+
+// Serialize the relatively expensive binary export on a personal Studio
+// host. Viewing, saving, and retrieving settings never need the worker.
+let exporting=false;
+async function download(response,data,check){
+  if(exporting)throw new StudioError('Another actor is exporting. Try again shortly.',409);
+  exporting=true;
+  try{
+    const bytes=await renderGlb({figure:data});
+    check();
+    response.setHeader('Content-Type','model/gltf-binary');
+    response.setHeader('Content-Disposition','attachment; filename="gamebrain-'+data.motion+'.glb"');
+    response.setHeader('Content-Length',bytes.length);
+    return response.end(bytes);
+  }finally{exporting=false;}
+}
+
+export async function serveFigure([,p,id,model,before],tools){
+  const {request,response,store,query,page,render,reply,formData,check}=tools;
+  const project=store.project(p);
+  const design=query.get('design'),workflow=query.get('from');
+  if(query.size&&(request.method!=='GET'||id||before||query.size!==Number(design!==null)+Number(workflow!==null))){
+    throw new StudioError('Open a performance from your project.');
+  }
+  if(request.method==='GET'){
+    if(before)return reply(response,store.actors.page(p,Number(before)));
+    if(model)return download(response,store.actors.open(p,id).data,check);
+    const view=store.actors.view(p,id,design,workflow);
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self'; img-src 'self' blob:");
+    return page(response,render({project,view}));
+  }
+  if(request.method!=='POST'||id||before)throw new StudioError('Use Performance Studio to save a take.',405);
+  const {data}=await formData(request,24576,['data']);
+  let body;
+  try{body=JSON.parse(data);}catch{throw new StudioError('Check the performance settings.');}
+  check();
+  const saved=store.actors.save(p,body);
+  return reply(response,{id:saved.id,version:saved.version},201);
+}

@@ -193,6 +193,17 @@ Try “Give an NPC a memory that changes the second conversation.” The NPC Wri
 
 From a signed-in project page, use **Find in project** or Ctrl K (Command K on a Mac). Start the search with `@` for a person, `>` for a workflow or `#` for a tool. Open results in a fresh tab to preserve the page you are editing. From a profile choose **Give an individual assignment** for a saved, structured draft or **Workflows with this person** to assemble a team. You can assign a lead individually too. On an existing workflow, **Ask just this person** prepares that contributor’s assignment with the shared instructions. Only that person is selected. The reply stays with the original workflow for comparison and council review. Check what you share if you change the recipients or text in Canvas. From an original pitch use **Find a crew for this idea** and choose a passage when the idea exceeds 420 characters.
 
+### Direct a full-body performance
+
+Use **Find in project** and search for **Performance Studio**, or open **Animate saved look** from a saved character design. This carries the face and colors forward. The source portrait, dialogue and voice stay unchanged. You can also open the stage from an animation, character, portrait, wardrobe or modeling workflow.
+
+1. Choose **Motion**. Try a walk from the side. Drag the playhead until the front heel lands, then step through the contact. **Silhouette** helps you read the pose without surface details. Drag to orbit or use the arrow keys on the stage.
+2. Under **Actor**, choose proportions and facial features. **Wardrobe** changes clothing and colors. **Camera** controls the preview angle, zoom and light. **PNG frame** exports a transparent still from the current view.
+3. Choose in-place motion for a game that moves the character itself. Use the displayed speed in meters per second. **Travel forward in the GLB** includes the displacement for walk and run. The preview camera always follows the actor.
+4. Name and **Save take**, then download the animated GLB. Open **Takes** to compare versions or make a separate take. Always save again after editing if you want the GLB to include those changes.
+
+The export uses a hierarchy of rigid parts and one baked clip. The editor runs at 24 frames per second. Walks and runs include intermediate keys to reduce foot slide at other playback rates. The end key closes the cycle. Import it with animation enabled to inspect joint tracks in Blender or a compatible engine. The model is stylized, including the natural proportions option. Camera, stage, lighting, private text and voice are excluded from the GLB. No online generation is required.
+
 ### Coordinate departments
 
 1. Open **Team lineups** in the project workspace. Choose a format or arrange your own mix of teams and individual specialists. **Try a three-step start** previews a smaller group and a question you can test. Apply it to replace the order, or undo to return to the longer version. Your request stays intact. Open the floating **Guide** for a walkthrough on each page.

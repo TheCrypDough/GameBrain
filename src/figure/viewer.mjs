@@ -1,0 +1,129 @@
+import * as T from '../cast/three.module.js';
+import {buildActor} from './mesh.mjs';
+import {action} from './action.mjs';
+
+const lighting={
+  atelier:[0xfff6e6,0xb9c4d5,1.66,0xffe4c7,2.38,0xfff3db,3.4],
+  amber:[0xffce9a,0x957095,1.49,0xffc691,2.74,0xff9a5a,4.4],
+  frost:[0xacd9ff,0x8f79c7,1.51,0xcce2ff,1.97,0x7ffde6,4.6],
+  graphic:[0xffffff,0xc0d2df,2.26,0xfffaee,2.34,0xffffff,1.8]
+};
+
+function dispose(root){
+  const materials=new Set(),geometry=new Set();
+  root.traverse(node=>{
+    if(node.material)materials.add(node.material);
+    if(node.geometry)geometry.add(node.geometry);
+  });
+  for(const geo of geometry)geo.dispose();
+  for(const mat of materials)mat.dispose();
+}
+
+function plinth(){
+  const floor=new T.Group();
+  const shadow=new T.Mesh(new T.PlaneGeometry(20,20),new T.ShadowMaterial({opacity:.22,depthWrite:false}));
+  shadow.rotation.x=-Math.PI/2;
+  shadow.receiveShadow=true;
+  floor.add(shadow);
+  const marks=new T.Group();
+  floor.add(marks);
+  const material=new T.MeshBasicMaterial({color:'#ffffff',opacity:.34,transparent:true,depthWrite:false});
+  for(const radius of [.66,.7]){
+    const ring=new T.Mesh(new T.RingGeometry(radius,radius+.002,100),material);
+    ring.rotation.x=-Math.PI/2;
+    marks.add(ring);
+  }
+  for(let i=0;i<32;i++){
+    const a=i*Math.PI/16;
+    const tick=new T.Mesh(new T.PlaneGeometry(.004,i%4 ? .023 : .066),material);
+    tick.position.set(.68*Math.sin(a),0,.68*Math.cos(a));
+    tick.rotation.set(-Math.PI/2,a,0,'YXZ');
+    marks.add(tick);
+  }
+  const contact=new T.Mesh(new T.PlaneGeometry(1.36,1.37),new T.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'varying vec2 v;void main(){vec2 p=v-.5;gl_FragColor=vec4(.055,.06,.08,.42*exp(-26.*dot(p,p)));}'
+  }));
+  contact.rotation.x=-Math.PI/2;
+  floor.add(contact);
+  return {floor,marks};
+}
+
+export function viewer(canvas){
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,preserveDrawingBuffer:true});
+  renderer.toneMapping=T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.19;
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=T.PCFShadowMap;
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(25,1,.02,30);
+  const environment=new T.HemisphereLight();
+  const key=new T.DirectionalLight(),rim=new T.DirectionalLight();
+  key.position.set(-2.7,4.5,3.2);
+  key.castShadow=true;
+  key.shadow.mapSize.set(1024,1024);
+  key.shadow.normalBias=.004;key.shadow.bias=-.00016;
+  Object.assign(key.shadow.camera,{left:-1.6,right:1.6,top:2.55,bottom:-.88,near:.1,far:14});
+  key.shadow.camera.updateProjectionMatrix();
+  rim.position.set(2.4,3.1,-4.3);
+  const {floor,marks}=plinth();
+  const black=new T.MeshBasicMaterial({color:'#142029'});
+  const carrier=new T.Group();
+  scene.add(environment,key,rim,floor,carrier);
+  let rig,mixer,clip,span,target,focus=0;
+  function clear(){
+    if(!rig)return;
+    mixer.stopAllAction();
+    mixer.uncacheRoot(rig.base);
+    carrier.remove(rig.base);
+    dispose(rig.base);
+    rig=null;
+  }
+  function build(data){
+    clear();
+    rig=buildActor(T,data);
+    rig.base.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}});
+    carrier.add(rig.base);
+    mixer=new T.AnimationMixer(rig.base);
+    retime(data);
+  }
+  function retime(data){
+    mixer.stopAllAction();
+    mixer.uncacheRoot(rig.base);
+    clip=action(T,rig,data);
+    mixer.clipAction(clip).setLoop(T.LoopOnce,1).play().clampWhenFinished=true;
+    const top=new T.Box3().setFromObject(rig.base,true).max.y;
+    span=top+(data.motion==='jump' ? .45 : data.motion==='run' ? .17 : .09);
+    target=span*.463;
+  }
+  function draw(data,{time,yaw,pitch,zoom,guides,ink},size,transparent=false){
+    const w=size?.w??Math.max(1,Math.round(canvas.clientWidth*Math.min(2,devicePixelRatio)));
+    const h=size?.h??Math.max(1,Math.round(canvas.clientHeight*Math.min(2,devicePixelRatio)));
+    if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
+    const [sky,earth,ambient,main,intensity,rimColor,rimLevel]=lighting[data.light];
+    environment.color.setHex(sky);environment.groundColor.setHex(earth);environment.intensity=ambient;
+    key.color.setHex(main);key.intensity=intensity;rim.color.setHex(rimColor);rim.intensity=rimLevel;
+    mixer.setTime(Math.min(time,clip.duration-.000001));
+    carrier.position.z=-rig.frame.position.z;
+    floor.visible=!transparent;
+    marks.visible=guides;
+    camera.aspect=w/h;
+    const close=zoom>1?(zoom-1)/2:0;
+    rig.head.getWorldPosition(camera.position);
+    focus=target+(camera.position.y-target)*Math.min(.97,close*1.29);
+    const r=(span+.42)*.5/(zoom*Math.tan(camera.fov*Math.PI/360))*Math.max(1,.71/camera.aspect);
+    const theta=yaw*Math.PI/180,angle=pitch*Math.PI/180;
+    camera.position.set(r*Math.sin(theta)*Math.cos(angle),focus+r*Math.sin(angle),r*Math.cos(theta)*Math.cos(angle));
+    camera.lookAt(0,focus,0);
+    camera.updateProjectionMatrix();
+    const swapped=[];
+    if(ink)rig.base.traverse(node=>{
+      if(!node.isMesh)return;
+      swapped.push([node,node.material]);
+      node.material=black;
+    });
+    try{renderer.render(scene,camera);}
+    finally{for(const [node,material] of swapped)node.material=material;}
+  }
+  return {build,retime,draw,close(){clear();black.dispose();dispose(floor);key.shadow.dispose();renderer.dispose();}};
+}

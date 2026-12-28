@@ -161,6 +161,11 @@ test('a 107 card survives upgrade, relocated recovery and rollback with its own 
   const copy = openStudio(join(other, 'studio.sqlite'));
   try {
     const design = copy.designs.get(project, character.id, saved.id);
+    const motion=copy.actors.view(project,null,design.id,null);
+    assert.equal(motion.portrait.id,design.id);
+    assert.equal(motion.initial.name,character.name);
+    assert.deepEqual(motion.initial.look,defaultLook);
+    assert.ok(!JSON.stringify(motion).includes(character.greeting));
     assert.equal(design.model_id, saved.versionId);
     assert.equal(design.hasModel, 1);
     assert.deepEqual(await readFile(join(other, 'library', design.model_id)), glb);

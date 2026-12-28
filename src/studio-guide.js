@@ -122,6 +122,12 @@
     ['Look for a trap', 'Even when one route works, a different purchase might strand the player. Check both and try the proposed turns.', '[data-sy="check"]'],
     ['Keep a version', 'Save the rules and this run together. New & files can export an editable copy for another project.', '[data-sy="save"]']
   ]);
+  if (find('[data-performance]')) add('Direct a full-body performance', [
+    ['Start with the gesture', 'Watch the walk from the side. Scrub until the heel lands. Test the weight shift in silhouette before adding detail.', '[data-ac-side]'],
+    ['Dress the actor', 'Under Actor choose proportions and a face. Wardrobe changes the outfit and fabric colors. Look for hands or pockets disappearing during the motion.', '[data-ac-tab="body"]'],
+    ['Check the contact', 'In Motion try a walk or run. Choose Travel forward to include forward movement in the GLB. Otherwise move the character in your game at the speed shown.', '[data-ac-tab="motion"]'],
+    ['Use the take', 'Save a version and download the GLB to edit in Blender or import in a game. PNG captures only the current pose. The preview lighting and camera stay in Studio.', '[data-ac-save], [data-ac-fork]']
+  ]);
   if (find('[data-cels]')) add('Animate a drawing', [
     ['Block one pose', 'Place your subject with a brush or a simple shape. Ink sits on top of Color. The backdrop stays put for the whole action.', '[data-cel="pad"]'],
     ['Find a second pose', 'Duplicate this drawing and choose Move layer. Drag the copy across the frame. Pink shows where you started.', '[data-cel="copy"]'],

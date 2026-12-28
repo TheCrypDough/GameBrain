@@ -194,6 +194,7 @@ export function characterStudio({ projectId, card, history, saved, voices, runne
           `${!showScene && !stale ? `<a href="${path}?write=1${saved ? '&amp;take=' + e(saved.id) : ''}">Write my own replies</a>` : ''}
           <a href="${base}/casting?card=${e(card.id)}${saved && !stale ? '&amp;take=' + e(saved.id) : ''}">Direct a conversation</a>
           <a href="${base}/content/voice/auditions?cardId=${e(card.id)}&amp;cardVersion=${card.version}&amp;cardLine=greeting">Audition greeting</a>`}
+        ${!casting?`<a href="${base}/actors${saved?'?design='+e(saved.id):''}">${saved?'Animate saved look':'Open Performance Studio'}</a>`:''}
         ${history.length ? `<a href="#looks">Saved designs (${history.length})</a>` : ''}</div>
     </div>
     <div class="cast-work">

@@ -1,0 +1,119 @@
+import {looks} from '../cast/look.mjs';
+import {bodies,suits,faces,moves,lights,labels} from './recipe.mjs';
+
+const icon=path=>`<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"
+  fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+function control(key,title,values,current,e){
+  return `<label>${title}<select data-actor="${key}">${Object.entries(values).map(([id,item])=>
+    `<option value="${id}"${current===id?' selected':''}>${e(Array.isArray(item)?item[0]:item)}</option>`).join('')}</select></label>`;
+}
+const range=(id,label,from,to,value,suffix='')=>`<label class="ac-range"><span>${label}
+  <output data-read="${id}">${value}${suffix}</output></span><input type="range" min="${from}" max="${to}"
+  value="${value}" data-actor="${id}" data-unit="${suffix}"></label>`;
+
+export function actorContent({project,view},e){
+  const {initial:d,saved,crew,portrait,history}=view;
+  const base='/studio/projects/'+project.id,studio=base+'/actors';
+  const setup=JSON.stringify({data:d,design:portrait?.id??null,workflow:crew?.id??null,previous:saved?.id??null});
+  const select=(key,label,options)=>control(key,label,options,d[key],e);
+  const historic=saved&&saved.latest!==saved.id;
+  const nav=[['motion','Motion'],['body','Actor'],['wardrobe','Wardrobe'],['view','Camera'],['history','Takes']];
+  return `<section class="ac" data-performance="${e(setup)}" data-studio="${studio}">
+    <header class="ac-head">
+      <div>
+        <div class="ac-links"><a href="${base}/workspace">← Workspace</a>
+          ${portrait?`<a href="${base}/characters/${e(portrait.card)}/studio?take=${portrait.id}">Source portrait · card v${portrait.version}</a>`:''}
+          ${crew?`<a href="${base}/workspace/${crew.id}">${e(crew.title)}</a>`:`<a href="${base}/workspace?job=animate">Animation team</a>`}
+        </div>
+        <h1>Performance Studio</h1>
+      </div>
+      <div class="ac-save">
+        <label class="ac-name"><span class="sr-only">Take name</span><input data-actor="name" maxlength="80" required value="${e(d.name)}" dir="auto"></label>
+        <button class="ac-main" data-ac-save${historic?' hidden':''}>${saved?'Save v'+(saved.version+1):'Save take'}</button>
+        ${saved?`<button data-ac-fork>Save as new</button>`:''}
+      </div>
+    </header>
+    <div class="ac-status">
+      <span data-ac-status role="status">${saved?'Private take · v'+saved.version+(historic?' · Older version':''):'Private draft · Local preview'}</span>
+      ${historic?`<a href="${studio}/${saved.latest}">Open latest</a>`:''}
+      ${saved?.previous?`<a href="${studio}/${saved.previous}">Previous version</a>`:''}
+      <span data-ac-error role="alert"></span>
+    </div>
+    <div class="ac-desk">
+      <section class="ac-preview" aria-label="3D preview">
+        <div class="ac-window" data-ac-stage="${d.light}">
+          <canvas data-ac-canvas aria-label="Full body character. Drag to orbit, or use the camera controls." tabindex="0"></canvas>
+          <span class="ac-mark" data-ac-mark></span>
+          <div class="ac-views">
+            <button data-ac-home title="Front view">Front</button><button data-ac-side>Side</button>
+            <button data-ac-focus aria-pressed="false">Close-up</button>
+          </div>
+          <p data-ac-fallback role="status">Preparing the stage…</p>
+        </div>
+        <div class="ac-transport">
+          <button data-ac-play class="ac-main">Play</button>
+          <button data-ac-sub aria-label="Previous frame">${icon('M6 6v12M18 5l-9 7 9 7z')}</button>
+          <input aria-label="Frame" data-ac-time type="range" min="1" max="1" value="1">
+          <button data-ac-add aria-label="Next frame">${icon('M18 6v12M6 5l9 7-9 7z')}</button>
+          <output data-ac-code></output>
+        </div>
+        <div class="ac-under">
+          <span data-ac-duration></span>
+          <button data-ac-ink aria-pressed="false">Silhouette</button>
+          <button data-ac-still>PNG frame ↓</button>
+          ${saved?`<a href="${studio}/${saved.id}/model" data-ac-model="${saved.version}" download>GLB · v${saved.version} ↓</a>`:''}
+        </div>
+        <p class="ac-hint" data-ac-export>${saved?'The GLB uses the saved actor and motion. Camera, guides and lighting are preview tools.':'Save a take to download an animated GLB for Blender and game engines.'}</p>
+      </section>
+      <section class="ac-inspector" aria-label="Direct the performance">
+        <nav aria-label="Performance tools">${nav.map(([id,name],i)=>`<button data-ac-tab="${id}"
+          aria-pressed="${!i}" aria-controls="ac-${id}">${name}</button>`).join('')}</nav>
+        <div id="ac-motion" data-ac-panel>
+          <h2>Movement</h2>
+          <div class="ac-moves">${Object.entries(moves).map(([id,[name]])=>
+            `<button data-ac-move="${id}" aria-pressed="${id===d.motion}">${e(name)}</button>`).join('')}</div>
+          <p class="ac-note" data-ac-tip>${e(moves[d.motion][2])}</p>
+          ${select('face','Head movement',faces)}
+          ${range('tempo','Speed',50,150,d.tempo,'%')}
+          ${range('power','Intensity',50,125,d.power,'%')}
+          <label class="ac-toggle" data-ac-travel><input type="checkbox" data-actor="travel"${d.travel?' checked':''}>Travel forward in the GLB</label>
+          <p class="ac-hint" data-ac-distance></p>
+          <p class="ac-hint">The camera follows the actor. Drag to orbit. Use the arrow keys on the stage to turn or tilt.</p>
+        </div>
+        <div id="ac-body" data-ac-panel hidden>
+          <h2>Proportions &amp; face</h2>
+          ${select('body','Silhouette',bodies)}
+          <div class="ac-fields">${Object.entries(labels).map(([k,v])=>control('look.'+k,v,looks[k],d.look[k],e)).join('')}</div>
+          <p class="ac-hint">The face is stylized in all four builds. Start with a saved portrait from <a href="${base}/characters">Live characters</a> to carry over its features.</p>
+        </div>
+        <div id="ac-wardrobe" data-ac-panel hidden>
+          <h2>Clothing</h2>
+          ${select('suit','Outfit',suits)}
+          <div class="ac-colors">${[['fabric','Fabric'],['trim','Accent'],['pants','Trousers']].map(([id,label])=>
+            `<label>${label}<input type="color" data-actor="${id}" value="${d[id]}"></label>`).join('')}</div>
+          <button data-ac-reset>Restore opening colors</button>
+          <p class="ac-hint">Rotate to inspect the back. Try Guard or Jump before deciding whether the silhouette works.</p>
+          <a href="${base}/workspace?job=wardrobe">Work with the wardrobe team →</a>
+        </div>
+        <div id="ac-view" data-ac-panel hidden>
+          <h2>Framing &amp; light</h2>
+          ${select('light','Light',lights)}
+          ${range('yaw','Orbit',-180,180,24,'°')}
+          ${range('pitch','Tilt',-18,34,6,'°')}
+          ${range('zoom','Zoom',65,300,100,'%')}
+          <label class="ac-toggle"><input type="checkbox" data-actor="guides" checked>Show turntable marks</label>
+          <button data-ac-reset-view>Reset camera</button>
+          <p class="ac-hint">PNG uses this framing and a transparent background. Light is saved for preview. Framing resets each time the take opens.</p>
+        </div>
+        <div id="ac-history" data-ac-panel hidden>
+          <h2>Saved takes</h2>
+          <a href="${studio}">Start a new actor</a>
+          <ol data-ac-list>${history.rows.map(row=>`<li><a href="${studio}/${row.id}"${row.id===saved?.id?' aria-current="page"':''}>
+            <span dir="auto">${e(row.name)}</span><small>v${row.version}</small></a></li>`).join('')}</ol>
+          ${history.rows.length?'':'<p class="ac-hint">Save your first take to compare versions here.</p>'}
+          ${history.before?`<button data-ac-more="${history.before}">Earlier takes</button>`:''}
+        </div>
+      </section>
+    </div>
+  </section><script type="module" src="/figure/client.mjs"></script>`;
+}

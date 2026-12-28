@@ -34,6 +34,7 @@ const tools={
     ['art-direction','Art Direction','review image pin approve replace concepts'],
     ['art-direction/generate','Generate artwork','prompt concept image google nano banana sorceress'],
     ['art-direction/icons','Icon workshop','transparent png hud ui logo'],
+    ['actors','Performance Studio','3d animation character full body acting rig rigging actor lighting pose walk run wardrobe GLB Blender'],
     ['cels','Cel Studio','hand drawn cartoon anime animation drawing 2d brush ink timeline exposure onion skin sprites'],
     ['content/frames','Panels and sprites','atlas sheet frame grid tiles 2d animation game assets'],
     ['content/models','Blender models','3d build objects mesh'],
