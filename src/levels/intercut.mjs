@@ -9,7 +9,8 @@ function requireCut(test,message='Open the saved cut discussion for this game.',
 }
 
 export function canCompareMoments({store,p,revisionId,source}){
-  return source.kind==='level'&&source.events.size>1&&store.levels.original(p,revisionId);
+  return source.kind==='level'&&source.events.size>1&&
+    (store.levels.original(p,revisionId)||store.visits.original(p,revisionId));
 }
 
 // No asset labels, IDs, file paths or metadata in the message. Both menus

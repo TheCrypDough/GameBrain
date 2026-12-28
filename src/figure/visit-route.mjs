@@ -13,7 +13,8 @@ function cursor(query,name){
 }
 
 export async function visitorHtml(take,spec){
-  const html=await standalone('movement',e=>actorGameContent({take,visitor:{spec},portable:true},e));
+  const variant=!spec.graph.nodes.some(n=>n.memory)?'visit':spec.task==='none'?'promise':'errand';
+  const html=await standalone('movement',e=>actorGameContent({take,visitor:{spec},portable:true},e),variant);
   return html.replace('<title>Movement range</title>','<title>Meet the character</title>');
 }
 

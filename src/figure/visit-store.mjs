@@ -91,5 +91,9 @@ export function characterVisits(db,write,{outputs,actors,stage,insertRevision}){
       return revision;
     });
   }
-  return {scene,open,save,page,built,build};
+  function original(p,revision){
+    return !!db.prepare(`SELECT 1 FROM character_visit v JOIN revision r ON r.id=v.revision_id
+      WHERE v.project_id=? AND r.project_id=v.project_id AND v.revision_id=?`).get(p,revision);
+  }
+  return {scene,open,save,page,built,build,original};
 }

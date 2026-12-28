@@ -1,7 +1,15 @@
 // Public vocabulary only. No map contents, input coordinates, character
 // names or Studio identifiers are sent to the movie player.
 const clear=['won','Exit reached'];
+const meeting=[
+  ['meet','First greeting'],['refuse','Decline a request for a secret'],
+  ['interrupt','Conversation interrupted'],['offline','Switch to the offline reply']
+];
+const promise=[...meeting,['promise','Make the promise'],['return','Hear the changed reply'],['forget','Clear the promise']];
 export const levelEvents={
+  visit:meeting,
+  promise,
+  errand:[...promise,['kept','Reach the last required beacon']],
   scroll:[
     ['star','Collect the first star'],['checkpoint','Reach a new checkpoint'],
     ['retry','Return after a fall'],clear

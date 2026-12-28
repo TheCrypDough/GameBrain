@@ -72,7 +72,7 @@ function beacon(home,guest){
 
 // Only the saved dialogue graph owns choices. A return can trigger a
 // movement response, but a character line is never interpreted as a command.
-export function visitState(spec,player){
+export function visitState(spec,player,emit=()=>{}){
   const {graph,after}=spec;
   const nodes=new Map(graph.nodes.map(n=>[n.id,n]));
   const guest={...start(),x:-1.5,z:-.38,yaw:1.15};
@@ -90,7 +90,8 @@ export function visitState(spec,player){
   const mission=()=>gone()&&remembered()&&reached<needed;
   function set(id){
     notice='';
-    if(remembered()){
+    const before=remembered();
+    if(before){
       if(spec.forget==='interrupt'&&id==='pause-kept'){
         notice='Interruption cleared the promise.';id='pause';
       }else if(spec.forget==='offline'&&id==='offline-kept'){
@@ -107,7 +108,14 @@ export function visitState(spec,player){
       returned=false;
     }
     if(!remembered()||gone())following=false;
-    if(row.id.startsWith('refusal'))react(spec.refusal??'guard');
+    if(before&&!remembered())emit('forget');
+    if(row.id.startsWith('refusal')){
+      react(spec.refusal??'guard');
+      emit('refuse');
+    }
+    if(row.id==='choice')emit('promise');
+    if(row.id.startsWith('pause'))emit('interrupt');
+    if(row.id.startsWith('offline'))emit('offline');
     player.visitTarget=mission()?beacon(player,guest):null;
   }
   function react(motion){
@@ -119,6 +127,8 @@ export function visitState(spec,player){
     returned=!!kept;
     following=kept&&after==='follow';
     react(kept?(following?'greet':after):(spec.hello??'greet'));
+    if(!seen)emit('meet');
+    if(kept)emit('return');
     seen=true;
   }
   function enter(id){
@@ -201,7 +211,7 @@ export function visitState(spec,player){
       if(route?.collect)route=null;
       reached++;
       player.visitTarget=mission()?beacon(player,guest):null;
-      if(!mission())notice='Promise kept.';
+      if(!mission()){notice='Promise kept.';emit('kept');}
     }
     const moving=following&&distance()>space;
     const aim=moving&&waypoint(guest,player);

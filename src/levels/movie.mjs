@@ -5,16 +5,16 @@ import {webBuildFingerprint} from '../web-build.mjs';
 
 const player='gb-cinematics/player.js';
 const loader='<script src="gb-cinematics/player.js"></script>';
-const invalid=()=>new StudioError('This revision needs the ZIP. Use a Level Studio build with its saved clips, up to 96 MiB in total.',409);
+const invalid=()=>new StudioError('This revision needs the ZIP. Use a level or character visit with its saved clips, up to 96 MiB in total.',409);
 
-// The HTML marker is a menu hint for any game. Only a saved Level Studio
+// The HTML marker is a menu hint for any game. Only a saved level or visit
 // revision from the same project can supply the script and style policy.
 export function canCarryLevel(store,project,build){
   const cut=build?.cinematic;
   return Boolean(cut?.kind==='level'&&cut.cues?.length&&
     build.files.every(f=>Number.isSafeInteger(f.bytes)&&f.bytes>0)&&
     build.files.reduce((sum,f)=>sum+f.bytes,0)<=portableMediaLimit&&
-    store.levels.original(project,cut.revisionId));
+    (store.levels.original(project,cut.revisionId)||store.visits.original(project,cut.revisionId)));
 }
 
 function mediaFiles(build){
