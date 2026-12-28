@@ -1,4 +1,5 @@
 import {roleSkill} from '../role-skills.mjs';
+import {earlierJobs} from '../figure/roles.mjs';
 import {originalJobs} from '../systems/recipes.mjs';
 import {earlierCelJob} from '../cels/target.mjs';
 import {workflows} from './workflows.mjs';
@@ -9,6 +10,7 @@ export function expectedShape(key,id,job){
   // Earlier untouched assignments keep their original editor formats.
   const stock=workflows.get(key)?.jobs.find(([role])=>role===id)?.[1];
   const old=key==='cel'&&id==='cel-animator'&&job===earlierCelJob;
+  if(key==='animate'&&Object.hasOwn(earlierJobs,id)&&job===earlierJobs[id])return craftId(id)??'piece';
   if(key==='systems'&&Object.hasOwn(originalJobs,id)&&job===originalJobs[id])return craftId(id)??'piece';
   if(old||job===stock)return workShape(key,id,true);
   if(job===roleSkill(id).purpose)return craftId(id)??'piece';

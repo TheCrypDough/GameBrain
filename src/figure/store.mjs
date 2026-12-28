@@ -1,5 +1,15 @@
+import {proposals,validSelection,verifyChoices} from './proposals.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {defaultFigure,fromPortrait,readFigure} from './recipe.mjs';
+
+export const actorCreditSchema=`
+  CREATE TABLE IF NOT EXISTS figure_direction(
+    take TEXT PRIMARY KEY REFERENCES figure_take(id),
+    copied TEXT REFERENCES figure_take(id),
+    credits TEXT NOT NULL CHECK(json_valid(credits))
+  ) STRICT;
+  PRAGMA user_version=186;
+`;
 
 export const figureSchema=`
   CREATE TABLE IF NOT EXISTS figure_take(
@@ -27,6 +37,17 @@ export function actorStudio(db,write,project,workflows){
       WHERE project_id=? AND rowid<? ORDER BY rowid DESC LIMIT 21`).all(p,before??Number.MAX_SAFE_INTEGER);
     return {rows:rows.slice(0,20),before:rows.length>20?rows[19].seq:null};
   }
+  function source(id){
+    const row=db.prepare('SELECT copied,credits FROM figure_direction WHERE take=?').get(id);
+    return {copyOf:row?.copied??null,credits:row?JSON.parse(row.credits):[]};
+  }
+  function recent(p,workflow){
+    return db.prepare(`SELECT ${head} FROM figure_take WHERE project_id=? AND workflow=? ORDER BY rowid DESC LIMIT 6`)
+      .all(p,workflow);
+  }
+  function choices(p,workflow){
+    return workflow?proposals(workflows.details(p,workflow).threads):[];
+  }
   function open(p,id){
     check(uuid(id));
     const row=db.prepare(`SELECT ${head},settings FROM figure_take WHERE project_id=? AND id=?`).get(p,id);
@@ -34,7 +55,7 @@ export function actorStudio(db,write,project,workflows){
     const {settings,...info}=row;
     const latest=db.prepare(`SELECT id FROM figure_take WHERE project_id=? AND performance=?
       ORDER BY version DESC LIMIT 1`).get(p,row.performance);
-    return {...info,data:readFigure(JSON.parse(settings)),latest:latest.id};
+    return {...info,...source(id),data:readFigure(JSON.parse(settings)),latest:latest.id};
   }
   function origin(p,design,workflow){
     let portrait=null,crew=null;
@@ -54,9 +75,11 @@ export function actorStudio(db,write,project,workflows){
     return {portrait,crew};
   }
   function save(p,body){
-    check(body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).length===5&&
+    check(body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).length===5+Number(Object.hasOwn(body,'sources'))+Number(Object.hasOwn(body,'copyOf'))&&
       uuid(body.id)&&(body.previous===null||uuid(body.previous)));
-    const {id,previous,design,workflow}=body;
+    const {id,previous,design,workflow,sources=[],copyOf=null}=body;
+    check(copyOf===null||previous===null&&uuid(copyOf));
+    validSelection(sources);
     let data;
     try{data=readFigure(body.data);}catch(error){throw new StudioError(error.message);}
     const settings=JSON.stringify(data);
@@ -66,7 +89,8 @@ export function actorStudio(db,write,project,workflows){
       const existing=db.prepare('SELECT * FROM figure_take WHERE id=?').get(id);
       if(existing){
         check(existing.project_id===p&&existing.previous===previous&&existing.workflow===workflow&&
-          existing.design===design&&existing.settings===settings,'This save was already used. Make a separate take.',409);
+          existing.design===design&&existing.settings===settings&&
+          source(id).copyOf===copyOf&&JSON.stringify(source(id).credits.map(c=>c.token))===JSON.stringify(sources),'This save was already used. Make a separate take.',409);
         return open(p,id);
       }
       const prior=previous===null?null:open(p,previous);
@@ -74,15 +98,20 @@ export function actorStudio(db,write,project,workflows){
         check(prior.design===design&&prior.workflow===workflow);
         check(prior.latest===previous,'Someone saved a newer version. Save a separate take to keep both.',409);
       }
+      const parent=copyOf?open(p,copyOf):prior;
+      if(copyOf)check(parent.workflow===workflow&&parent.design===design);
+      const chosen=sources.length?verifyChoices(choices(p,workflow),parent?.credits??[],sources,data):[];
       db.prepare('INSERT INTO figure_take VALUES (?,?,?,?,?,?,?,?,?,?)')
         .run(id,p,prior?.performance??id,(prior?.version??0)+1,previous,design,workflow,data.name,settings,new Date().toISOString());
+      if(chosen.length||copyOf)db.prepare('INSERT INTO figure_direction VALUES (?,?,?)').run(id,copyOf,JSON.stringify(chosen));
       return open(p,id);
     });
   }
   function view(p,id,design,workflow){
     const saved=id?open(p,id):null;
     const {portrait,crew}=origin(p,saved?saved.design:design,saved?saved.workflow:workflow);
+    if(crew)crew.runs=choices(p,crew.id);
     return {saved,portrait,crew,history:page(p),initial:saved?.data??portrait?.data??defaultFigure};
   }
-  return {page,save,open,view};
+  return {page,save,open,view,recent};
 }

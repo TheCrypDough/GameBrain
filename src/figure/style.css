@@ -57,6 +57,15 @@
 .ac .ac-under button { min-height:36px; padding:6px 10px }
 .ac .ac-under a { font-weight:600 }
 .ac .ac-hint { color:var(--quiet); font-size:.87rem; line-height:1.55; margin-block:4px }
+.ac .ac-crew { border-bottom:1px solid var(--line); padding-block:5px 10px; margin-bottom:7px }
+.ac .ac-crew summary { cursor:pointer; padding:7px 0; color:var(--mint); font-size:.93rem }
+.ac .ac-crew article { margin:8px 0; padding:12px 0 6px; border-top:1px solid var(--line) }
+.ac .ac-crew h3 { font-size:1rem; margin:0 }
+.ac .ac-crew article p { margin:6px 0 10px; font-size:.91rem }
+.ac .ac-crew [data-ac-chosen] a { display:block; font-size:.84rem }
+.ac .ac-crew .ac-links { gap:5px; margin:10px 0 }
+.ac .ac-crew .ac-links button { font-size:.85rem; padding-inline:9px }
+.ac .ac-crew [aria-pressed=true]::before { content:'✓'; margin-right:5px }
 .ac .ac-inspector nav { display:flex; border-bottom:1px solid var(--line); flex-wrap:wrap; gap:2px; justify-content:space-between }
 .ac .ac-inspector nav button { font-size:.9rem; border:0; padding:9px 2px; background:transparent; border-radius:0; border-bottom:2px solid transparent; color:var(--quiet) }
 .ac .ac-inspector nav button[aria-pressed=true] { color:var(--accent); border-color:var(--accent) }

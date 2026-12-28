@@ -125,7 +125,7 @@ function protect(form){
   const save=form.querySelector('[type=submit]');
   const alert=form.querySelector('[role=alert]');
   const clean=el=>el.value.trim().replace(/\s+/gu,' ');
-  const changed=()=>fields.some(el=>el.value!==el.defaultValue);
+  const changed=()=>fields.some(el=>el.value!==(el.dataset.initial??el.defaultValue));
   let saved=false;
   function preview(){
     const used=fields.filter(el=>clean(el));

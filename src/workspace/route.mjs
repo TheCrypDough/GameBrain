@@ -66,10 +66,11 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const output=outputId?production.open(p,section,outputId):null;
     const outputs=details&&!action?production.history(p,section,before):null;
     const reviews=details&&!action?store.missions.critiques.recent(p,section):null;
+    const takes=details&&!action?store.actors.recent(p,section):[];
     const systems=details?.entry.plan.key==='systems'&&!action?store.systems.recent(p,section):[];
     const lineup=step??(details?book.lineups.locate(p,section):null);
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
-    const view={project,...lineup,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,
+    const view={project,...lineup,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }

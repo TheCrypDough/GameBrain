@@ -50,7 +50,7 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
     packets.push(packet);
     if(packet.sources)return answers(format,packet);
     const data=Object.fromEntries(format.required.map((id,i)=>[id,packet.crew?
-      ['Propose one motive for the clerk.','Write a response grounded in that motive.','Use the code word at the gate.','Remember which counter was visited first.'][i]:format.properties[id]?.enum?.[0]??textFor(id)]));
+      ['Propose one motive for the clerk.','Write a response grounded in that motive.','Use the code word at the gate.','Remember which counter was visited first.','Keep the hand visible against the sky.'][i]:format.properties[id]?.enum?.[0]??textFor(id)]));
     if(Object.hasOwn(data,'pose1')){
       Object.assign(data,{pose1:'Ready',hold1:2,pose2:'Reach',hold2:1,pose3:'Contact',hold3:3,pose4:'Lift'});
       assert.ok(!Object.hasOwn(format.properties,'hold4'));
@@ -876,6 +876,90 @@ test('a creator can pass one field to a specialist or a crew without copying an 
   assert.ok(!preview.includes(saved.plan.brief));
   assert.equal(s.workflows.open(p,follow.id).parent,saved.id);
   assert.equal(s.workflows.details(p,follow.id).threads.length,0);
+  assert.deepEqual(errors,[]);
+});
+
+test('five separate specialties can propose one actor without silently editing any takes',async t=>{
+  const ctx=await exercise(t,{key:'animate',ordered:true,limit:5,brief:'A performer waves before a long journey.',
+    locks:[['animator','motion','Wave'],['character-modeler','suit','Rally jacket']]});
+  const {s,p,saved,mission,results}=ctx;
+  assert.equal(results.length,6);
+  assert.equal(s.actors.page(p).rows.length,0);
+  const {crew,initial}=s.actors.view(p,null,null,saved.id);
+  const run=crew.runs[0];
+  assert.equal(run.mission,mission);
+  assert.equal(run.people.length,5);
+  const options=run.people.flatMap(person=>person.settings);
+  assert.equal(options.length,9);
+  const data=structuredClone(initial);
+  for(const row of options){
+    if(row.control==='look.expression')data.look.expression=row.value;
+    else data[row.control]=row.value;
+  }
+  assert.equal(data.motion,'greet');
+  const request={id:randomUUID(),previous:null,workflow:saved.id,design:null,data,sources:options.map(o=>o.token)};
+  const wrong=value=>s.actors.save(p,{...request,...value});
+  assert.throws(()=>wrong({workflow:null}),{status:409});
+  assert.throws(()=>wrong({data:{...data,motion:'walk'}}),{status:409});
+  assert.throws(()=>wrong({sources:[options[0].token,options[0].token]}));
+  assert.throws(()=>wrong({sources:['guessed']}),{status:409});
+  assert.equal(s.actors.page(p).rows.length,0);
+  const take=wrong();
+  assert.deepEqual(take.credits,options);
+  assert.equal(take.credits.filter(item=>item.held).length,2);
+  assert.deepEqual(wrong(),take);
+  assert.throws(()=>wrong({sources:[]}),{status:409});
+  assert.deepEqual(s.actors.open(p,take.id).credits,take.credits);
+  assert.equal(s.actors.recent(p,saved.id)[0].id,take.id);
+  // Let the original proposals fall out of the recent discussion list.
+  const source=s.workflows.details(p,saved.id);
+  t.mock.method(s.workflows,'details',()=>({...source,threads:[]}));
+  assert.throws(()=>s.actors.save(p,{...request,id:randomUUID()}),{status:409});
+  const fork={...request,id:randomUUID(),copyOf:take.id};
+  const copy=s.actors.save(p,fork);
+  assert.equal(copy.version,1);
+  assert.equal(copy.previous,null);
+  assert.equal(copy.copyOf,take.id);
+  assert.deepEqual(copy.credits,options);
+  assert.equal(s.actors.save(p,fork).id,copy.id);
+  assert.throws(()=>s.actors.save(p,{...fork,copyOf:null}),{status:409});
+  assert.throws(()=>s.actors.save(p,{...fork,id:randomUUID(),previous:take.id}));
+});
+
+test('a creator auditions a team, undoes a pass and keeps exact credits after a manual edit',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:40000},async t=>{
+  const {s,p,saved}=await exercise(t,{key:'animate',limit:5,locks:[['animator','motion','Wave']]});
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  const open=()=>page.locator('a[href$="/actors?from='+saved.id+'"]').tap();
+  const ac=key=>page.locator('[data-ac-'+key+']');
+  const setting=key=>page.locator('[data-actor="'+key+'"]');
+  assert.equal(await page.locator('select[data-lock=motion]').inputValue(),'Wave');
+  await open();
+  await ac('team').locator('summary').first().tap();
+  const group=ac('try').first();
+  await group.tap();
+  assert.equal(await ac('move=greet').getAttribute('aria-pressed'),'true');
+  assert.equal(await ac('chosen').locator('a').count(),9);
+  await ac('undo').tap();
+  assert.equal(await ac('chosen').locator('a').count(),0);
+  assert.equal(await ac('move=walk').getAttribute('aria-pressed'),'true');
+  await group.tap();
+  await ac('return').tap();
+  await ac('tab=wardrobe').tap();
+  await setting('suit').selectOption('knit');
+  assert.equal(await ac('chosen').locator('a').count(),8);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await ac('save').tap();
+  await ac('model').waitFor();
+  const record=s.actors.open(p,s.actors.page(p).rows[0].id);
+  assert.equal(record.data.suit,'knit');
+  assert.equal(record.credits.length,8);
+  assert.equal(record.credits.filter(v=>v.held).length,1);
+  await ac('team').locator('summary').first().tap();
+  assert.match(await ac('chosen').textContent(),/Wave · You via/);
+  await ac('clear').tap();
+  assert.equal(await ac('chosen').locator('a').count(),0);
+  assert.equal(await setting('suit').inputValue(),'knit');
   assert.deepEqual(errors,[]);
 });
 

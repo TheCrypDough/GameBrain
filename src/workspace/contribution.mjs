@@ -1,5 +1,6 @@
 import {craftId,craftFields} from './crafts/index.mjs';
-import {recipeForms,makerShapes,choicesFor} from '../systems/recipes.mjs';
+import {recipeForms,makerShapes} from '../systems/recipes.mjs';
+import {actorShapes,actorForms} from '../figure/roles.mjs';
 import {poseAssignment} from '../cels/assignment.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {checkProposalVoice} from '../creative-guide.mjs';
@@ -12,6 +13,7 @@ const pass=['handoff','Handoff',165,'The next decision or risk for the receiver.
 const templates={
   ...craftFields,
   ...recipeForms,
+  ...actorForms,
   piece:[
     ['draft','Draft',640,'Write the actual piece, spec or concrete worked example requested by the creator.'],
     ['reason','Why it works',175,'Explain one creative or technical tradeoff in beginner language.']
@@ -102,6 +104,7 @@ const templates={
 
 const forms={
   systems:makerShapes,
+  animate:actorShapes,
   characters:{'npc-writer':'character','dialogue-specialist':'lines','npc-behavior-engineer':'behavior',
     'live-ai-character-engineer':'memory','test-engineer':'test'},
   board:{screenwriter:'scene','film-director':'staging','storyboard-artist':'boards',editor:'edit'},
@@ -125,6 +128,9 @@ export function fieldList(shape){
   return [...templates[shape],check,pass];
 }
 
+function choicesFor(shape,key){
+  return templates[shape].find(row=>row[0]===key)?.[4];
+}
 const invalid=()=>new Error('The specialist needs to return a complete, distinct draft, check and handoff.');
 function answer(shape,raw,fixed){
   const fields=fieldList(shape);
@@ -152,6 +158,7 @@ export function readContribution(row){
     const saved=JSON.parse(row.result)?.contribution;
     if(saved?.edition!==1||saved.shape!==row.shape)return null;
     if(typeof saved.shape==='string'&&saved.shape.startsWith('craft-')&&saved.shape!==craftId(row.role))return null;
+    if(Object.hasOwn(actorForms,saved.shape)&&actorShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(recipeForms,saved.shape)&&makerShapes[row.role]!==saved.shape)return null;
     const locked=row.fixed?JSON.parse(row.fixed):undefined;
     const check=answer(saved.shape,saved.fields,locked);
@@ -171,6 +178,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(!skill||!ask||!shared||approved.role!==role.id||work.crew)throw invalid();
   const {revision}=approved;
   if(typeof shape==='string'&&shape.startsWith('craft-')&&shape!==craftId(role.id))throw invalid();
+  const acting=Object.hasOwn(actorForms,shape);
+  if(acting&&actorShapes[role.id]!==shape)throw invalid();
   const numeric=Object.hasOwn(recipeForms,shape);
   if(numeric&&makerShapes[role.id]!==shape)throw invalid();
   const poses=poseAssignment(approved);
@@ -201,6 +210,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     fields:Object.fromEntries(fields.map(([key,,limit,description])=>[key,choicesFor(shape,key)?description:description+' Aim for '+Math.min(36,Math.floor(limit/10))+' words.']))
   };
   if(numeric)packet.rules='A turn may gather material, refine material into one part for XP, recycle one part or finish an item. XP is earned only by refining and is never spent. If any cost, unlock or capacity check fails, nothing changes. Nothing is discarded automatically. For quantities return one of the allowed decimal strings, without units. Counts may match. Write names without punctuation.';
+  if(acting)packet.stage='Propose a stylized performance the creator can preview. Use exact listed labels, including case and spacing. Use decimal strings without units for percentages. Keep free text distinct. Preserve the creator’s look and do not infer identity or complexion.';
   if(poses)packet.fields.timing=poses.instructions;
   const method=skillAdvice(skill,role.id,false,false,ask);
   const system=`You are the ${role.name} in GameBrain. ${role.guidance}${method}
@@ -226,7 +236,7 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
       if(!sent||Object.keys(sent).length!==format.required.length||!format.required.every(key=>Object.hasOwn(sent,key)))throw invalid();
       const raw=poses&&slots.some(([id])=>id==='timing')?poses.read(sent):sent;
       const clipped=slots.filter(([key,,max])=>!(poses&&key==='timing')&&key!=='title'&&key!=='name'&&
-        !(numeric&&(choicesFor(shape,key)||['raw','part','prize'].includes(key)))&&needsEnding(raw[key],max));
+        !choicesFor(shape,key)&&!(numeric&&['raw','part','prize'].includes(key))&&needsEnding(raw[key],max));
       const combined={...preserved,...keep,...raw};
       if(revision){
         const values=new Set((shared+' '+ask).match(/\p{N}+(?:[.,]\p{N}+)*/gu));

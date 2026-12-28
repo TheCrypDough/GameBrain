@@ -1,3 +1,4 @@
+import {crewPanel} from './crew-page.mjs';
 import {looks} from '../cast/look.mjs';
 import {bodies,suits,faces,moves,lights,labels} from './recipe.mjs';
 
@@ -14,7 +15,8 @@ const range=(id,label,from,to,value,suffix='')=>`<label class="ac-range"><span>$
 export function actorContent({project,view},e){
   const {initial:d,saved,crew,portrait,history}=view;
   const base='/studio/projects/'+project.id,studio=base+'/actors';
-  const setup=JSON.stringify({data:d,design:portrait?.id??null,workflow:crew?.id??null,previous:saved?.id??null});
+  const offers=crew?.runs.flatMap(run=>run.people.flatMap(p=>p.settings))??[];
+  const setup=JSON.stringify({data:d,credits:saved?.credits??[],offers,design:portrait?.id??null,workflow:crew?.id??null,previous:saved?.id??null});
   const select=(key,label,options)=>control(key,label,options,d[key],e);
   const historic=saved&&saved.latest!==saved.id;
   const nav=[['motion','Motion'],['body','Actor'],['wardrobe','Wardrobe'],['view','Camera'],['history','Takes']];
@@ -36,6 +38,7 @@ export function actorContent({project,view},e){
     <div class="ac-status">
       <span data-ac-status role="status">${saved?'Private take · v'+saved.version+(historic?' · Older version':''):'Private draft · Local preview'}</span>
       ${historic?`<a href="${studio}/${saved.latest}">Open latest</a>`:''}
+      ${saved?.copyOf?`<a href="${studio}/${saved.copyOf}">Copied from</a>`:''}
       ${saved?.previous?`<a href="${studio}/${saved.previous}">Previous version</a>`:''}
       <span data-ac-error role="alert"></span>
     </div>
@@ -66,6 +69,7 @@ export function actorContent({project,view},e){
         <p class="ac-hint" data-ac-export>${saved?'The GLB uses the saved actor and motion. Camera, guides and lighting are preview tools.':'Save a take to download an animated GLB for Blender and game engines.'}</p>
       </section>
       <section class="ac-inspector" aria-label="Direct the performance">
+        ${crewPanel(crew,saved,base,e)}
         <nav aria-label="Performance tools">${nav.map(([id,name],i)=>`<button data-ac-tab="${id}"
           aria-pressed="${!i}" aria-controls="ac-${id}">${name}</button>`).join('')}</nav>
         <div id="ac-motion" data-ac-panel>
