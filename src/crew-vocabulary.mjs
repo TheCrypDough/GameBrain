@@ -242,13 +242,16 @@ export function matchBrief(brief) {
     offset += words.length + 1;
     boundaries.add(offset);
   }
-  const skip=at=>!boundaries.has(at) && /\b(?:no|without|avoid|skip|exclude|instead of|not|don t use|don t ask|do not include)$/u.test(text.slice(0,at));
+  const ends=[...boundaries];
+  const sentenceStart=at=>ends.findLast(end=>end<=at)??0;
+  const skip=at=>/\b(?:no|without|avoid|skip|exclude|instead of|not|(?:don t|do not) (?:use|ask|include|invite))(?: (?:the|a|an|any|our))?$/u
+    .test(text.slice(sentenceStart(at),at));
   spans.sort((a,b)=>a.at-b.at || b.end-a.end);
   let end=-1, excluded=false;
   for(const span of spans){
     if(span.end<=end) continue;
-    const linked = span.at === end-1 || /^(?:or|and|nor)$/u.test(text.slice(end,span.at));
-    excluded = skip(span.at) || (excluded && linked && !boundaries.has(end-1));
+    const linked = span.at === end-1 || /^(?:or|and|nor)(?: (?:the|a|an|any|our))?$/u.test(text.slice(end,span.at));
+    excluded = skip(span.at) || (excluded && linked && sentenceStart(span.at)<end-1);
     end=span.end;
     if(!excluded) hits.push(span.id);
     else if(span.blender) {

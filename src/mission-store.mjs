@@ -4230,6 +4230,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
             if(part&&Object.hasOwn(reviewDraft.shapes,role.id)){
               input.canvasQuestion.contribution={role:role.id,shape:reviewDraft.shapes[role.id],shared:part.shared,ask:part.ask,
                 ...(reviewDraft.locked?.[role.id]&&{fixed:reviewDraft.locked[role.id]}),
+                ...(role.id==='main-studio-agent'&&reviewDraft.nextJobs&&{nextJobs:reviewDraft.nextJobs}),
                 ...(studioWork.startsWith('workflow.')&&role.id==='cel-animator'&&reviewDraft.timing&&{timing:reviewDraft.timing}),
                 ...(studioWork.startsWith('redraft.')&&{revision:reviewDraft.revision})};
             }

@@ -23,6 +23,10 @@
 .mt-room fieldset summary { min-height:44px;padding-block:10px; }
 .ws .mt-review ol { padding-left:32px; }
 .ws .ws-claim { display:block;color:var(--accent);font-size:.86rem;margin:4px 0 6px;line-height:1.42; }
+.mt-destination { max-width:62ch;margin-block:18px; }
+.mt-destination select { display:block;width:100%;max-width:100%;min-height:44px;margin-block:7px; }
+.mt-destination p { color:var(--muted);margin-block:5px; }
+.mt-after dd { margin:3px 0 14px;color:var(--muted); }
 .ws .mt-after:has(form) { max-width:none; }
 .ws .mt-after ol { display:grid;gap:0 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,410px),1fr)); }
 .ws .mt-after li { border-top:1px solid var(--rule);padding:8px 0; }

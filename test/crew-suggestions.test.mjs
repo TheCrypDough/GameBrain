@@ -10,6 +10,15 @@ const direction={lead:'engineering-lead',rationale:'Trace the jump from the cont
   check:'Does the camera still jump while you leave the lift?'};
 const task=i=>({order:i,why:'Compare a separate part of the turn in take '+i+'.'});
 
+test('an exclusion with an article still names a role, and ends with the sentence',()=>{
+  const jobs=matchBrief('Skip the Storyboard Artist and the Film Director. The Editor joins.');
+  assert.deepEqual(jobs.omitted,['storyboard-artist','film-director']);
+  assert.deepEqual(jobs.matches,['editor']);
+  assert.deepEqual(matchBrief('Work without a screenwriter or an animator.').omitted,['screenwriter','animator']);
+  assert.ok(matchBrief('Do not invite the Engineering Lead.').omitted.includes('engineering-lead'));
+  assert.deepEqual(matchBrief('Here is what to skip. The Animator can help.').omitted,[]);
+});
+
 test('all engine specialists and research desks are addressable without matching fragments',()=>{
   for(const role of specialistTeams.flatMap(team=>team.specialists)){
     assert.deepEqual(matchBrief(role.name).matches,[role.id],role.name);
