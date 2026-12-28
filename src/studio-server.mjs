@@ -335,6 +335,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./encounter/qa.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/clip.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/replay.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./voxel/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./life/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./levels/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./range/style.css',import.meta.url),'utf8') + '\n' +
@@ -389,6 +390,8 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
+  'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
+  'voxel/track.mjs','voxel/walk.mjs','voxel/scene.mjs','voxel/map.mjs','voxel/play.mjs','voxel/client.mjs',
   'life/track.mjs','life/rules.mjs','life/home.mjs','life/scene.mjs','life/play.mjs','life/client.mjs','levels/files.mjs',
   'levels/tile-grid.mjs','range/track.mjs','range/physics.mjs','range/art.mjs','range/palette.mjs',
   'range/architecture.mjs','range/guide.mjs','range/play.mjs','range/input.mjs','range/scene.mjs',

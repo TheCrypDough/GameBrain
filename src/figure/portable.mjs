@@ -23,14 +23,14 @@ function compile(game){
 
 // Only known Studio surfaces can provide this template and player.
 export async function standalone(game,content){
-  if(!['movement','encounter','levels','stealth','shooter','life'].includes(game))throw new Error('Choose a game.');
+  if(!['movement','encounter','levels','stealth','shooter','life','voxel'].includes(game))throw new Error('Choose a game.');
   const encounter=game==='encounter';
   if(!players.has(game)){
     players.set(game,compile(game).catch(error=>{players.delete(game);throw error;}));
   }
   const [script,base,css,extra]=await Promise.all([players.get(game),source('style.css'),
-    source(['levels','stealth','shooter','life'].includes(game)?'../levels/style.css':encounter?'../encounter/encounter.css':'game.css'),
-    game==='life'?source('../life/style.css'):game==='shooter'?source('../range/style.css'):'']);
+    source(['levels','stealth','shooter','life','voxel'].includes(game)?'../levels/style.css':encounter?'../encounter/encounter.css':'game.css'),
+    game==='voxel'?source('../voxel/style.css'):game==='life'?source('../life/style.css'):game==='shooter'?source('../range/style.css'):'']);
   const style=base+css+extra+`
     :root{color-scheme:dark;--ink:#f0f3ef;--accent:#ffbd61}
     body{font:16px system-ui;background:#111411;color:var(--ink);margin:0 14px}

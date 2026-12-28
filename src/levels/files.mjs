@@ -3,7 +3,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
   const path=root.dataset.project+'/levels';
   const el=key=>root.querySelector('[data-lv-'+key+']');
   const status=el('status'),error=el('error');
-  const life=data.genre==='life',shooter=data.genre==='shooter',stealth=data.genre==='stealth';
+  const island=data.genre==='voxel',life=data.genre==='life',shooter=data.genre==='shooter',stealth=data.genre==='stealth';
   let busy=false,pending,leaving=false;
   async function request(url,body){
     const res=await fetch(url,{redirect:'error',headers:{accept:'application/json'},
@@ -63,7 +63,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
       const result=await request(path+'/history/'+more.dataset.lvMore);
       for(const item of result.rows){
         const a=document.createElement('a'),li=document.createElement('li');
-        a.textContent=item.title+' · v'+item.version+' · '+(item.genre==='life'?'Household':item.genre==='shooter'?'First person':item.genre==='stealth'?'Stealth':'Platformer');a.href=path+'/'+item.id;
+        a.textContent=item.title+' · v'+item.version+' · '+(item.genre==='voxel'?'Voxel island':item.genre==='life'?'Household':item.genre==='shooter'?'First person':item.genre==='stealth'?'Stealth':'Platformer');a.href=path+'/'+item.id;
         li.append(a);el('history').append(li);
       }
       if(result.before)more.dataset.lvMore=result.before;
@@ -74,7 +74,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
   el('export').onclick=()=>{
     try{
       const url=URL.createObjectURL(new Blob([JSON.stringify(pack(data),null,2)],{type:'application/json'}));
-      const link=document.createElement('a');link.href=url;link.download=life?'GameBrain-household.json':shooter?'GameBrain-beacons.json':stealth?'GameBrain-patrol.json':'GameBrain-level.json';link.click();
+      const link=document.createElement('a');link.href=url;link.download=island?'GameBrain-island.json':life?'GameBrain-household.json':shooter?'GameBrain-beacons.json':stealth?'GameBrain-patrol.json':'GameBrain-level.json';link.click();
       setTimeout(()=>URL.revokeObjectURL(url),10000);
     }catch(e){fail(e.message);}
   };
@@ -88,7 +88,7 @@ export function connectLevel(root,{data,team,previous,workflow,readLevel,pack,un
       const raw=JSON.parse(await file.text());
       Object.assign(data,unpack(raw,data.title));
       imported();
-    }catch{fail('Choose a valid GameBrain '+(life?'household':shooter?'first-person':stealth?'patrol':'platformer')+' JSON up to 16 KiB. Your draft is unchanged.');}
+    }catch{fail('Choose a valid GameBrain '+(island?'island':life?'household':shooter?'first-person':stealth?'patrol':'platformer')+' JSON up to 16 KiB. Your draft is unchanged.');}
     finally{busy=false;root.inert=false;}
   };
   window.addEventListener('beforeunload',event=>{

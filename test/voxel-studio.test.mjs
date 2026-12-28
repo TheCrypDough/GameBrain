@@ -1,0 +1,214 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {randomUUID} from 'node:crypto';
+import {once} from 'node:events';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {openStudio} from '../src/studio-store.mjs';
+import {createWebBuilds} from '../src/web-build.mjs';
+import {index,side,layout,change,pack,unpack,readLevel,initial,options,water,maxEdits} from '../src/voxel/track.mjs';
+import {stand,move,start,walk,path,route,location} from '../src/voxel/walk.mjs';
+import {earlierVoxel,voxelShapes,voxelSetting} from '../src/voxel/roles.mjs';
+import {surface} from '../src/blocks/surface.mjs';
+import {ink} from '../src/blocks/palette.mjs';
+import {scenery} from '../src/levels/scenery.mjs';
+import {stageModel} from '../src/figure/stage-glb.mjs';
+import {coverage,pieceFor,readStage} from '../src/figure/stage.mjs';
+import {levelStart} from '../src/levels/pitch.mjs';
+import {workflows} from '../src/workspace/workflows.mjs';
+import {expectedShape} from '../src/workspace/deliverable.mjs';
+
+test('island saves bind a v1 seed and unique absolute edits without title, free text or crew',()=>{
+  const at=index(16,14,16);
+  const d={...initial,title:'Private evening',edits:[[at,ink.lamp]]};
+  const wire=pack(d);
+  assert.deepEqual(unpack(wire,d.title),d);
+  assert.equal(JSON.stringify(wire).includes(d.title),false);
+  for(const bad of [{extra:1},{seed:'17'},{rise:22},{title:'\n'},{horizon:'Unknown'},{edits:[[-1,1]]},
+    {edits:[[at,2],[at,3]]},{edits:[[at,2],[at-1,3]]},{edits:[[at,water]]},{edits:[[at+.1,2]]},
+    {edits:[[index(24,8,39),0]]},{edits:[[at,29]]},{edits:[[0,0]]},{edits:Array(maxEdits+1).fill([at,1])}])
+    assert.throws(()=>readLevel({...d,...bad}));
+  assert.throws(()=>unpack({...wire,version:2}));
+  for(const [role,job] of Object.entries(earlierVoxel)){
+    assert.match(expectedShape('voxel',role,job),/^craft-/);
+    const current=workflows.get('voxel').jobs.find(([key])=>key===role)[1];
+    assert.equal(expectedShape('voxel',role,current),voxelShapes[role]);
+  }
+  assert.deepEqual(voxelSetting('voxelLand','seed','47'),{control:'seed',value:47});
+  assert.equal(voxelSetting('voxelLeap','seed','47'),null);
+  const idea=levelStart({body:'Build a voxel game in a snowy forest with high peaks. No volcano.'},'game');
+  assert.deepEqual([idea.genre,idea.data.biome,idea.data.canopy,idea.data.relief],['voxel','Snow','Dense','High peaks']);
+});
+
+test('a corner edit refreshes all neighbors. Reload, regeneration and restoration preserve the intended block',async()=>{
+  const w=layout(initial),v=w.volume,at=index(16,15,16);
+  v.takeDirty();
+  change(w,at,ink.brass);
+  assert.deepEqual(v.takeDirty().sort((a,b)=>a-b),[0,1,8,9,64,65,72,73]);
+  const edited=surface(v,65);
+  const reload=layout(unpack(pack(w.rules)));
+  assert.deepEqual(surface(reload.volume,65),edited);
+  assert.equal(reload.volume.data[at],ink.brass);
+  const next=layout({...w.rules,seed:89});
+  assert.equal(next.volume.data[at],ink.brass);
+  assert.deepEqual(change(next,at,null),[]);
+  assert.deepEqual(next.volume.data,layout({...initial,seed:89}).volume.data);
+  const source={...w.rules,title:'Secret caption'};
+  const {bytes,placement}=scenery({genre:'voxel',data:source});
+  assert.ok(!bytes.includes(source.title));
+  assert.ok(!bytes.equals(scenery({genre:'voxel',data:initial}).bytes));
+  const model=await stageModel(bytes);
+  assert.equal(model.count,0);
+  const stage=coverage(false);stage.piece={...pieceFor(randomUUID()),...placement};
+  assert.deepEqual(readStage(stage,false).piece,stage.piece);
+});
+
+test('island credits include all ten settings and retain per-control checks',async()=>{
+  const {validSelection,verifyChoices}=await import('../src/figure/proposals.mjs');
+  const controls=Object.keys(options),records=controls.map(key=>({token:key,value:initial[key],control:key}));
+  assert.equal(controls.length,10);
+  validSelection(controls,10);
+  assert.throws(()=>validSelection(controls));
+  assert.throws(()=>validSelection([...controls,'fake'],10));
+  assert.throws(()=>validSelection(['seed','seed'],10));
+  assert.deepEqual(verifyChoices([],records,controls,initial),records);
+  assert.throws(()=>verifyChoices([],records,controls,{...initial,seed:31}));
+});
+
+test('a walker needs support, headroom along a jump and a safe descent even when a chunk unloads',()=>{
+  const w=layout(initial),v=w.volume;
+  const at=index(15,14,15),via=at+1,to=at+2;
+  for(let x=15;x<=17;x++)for(let y=0;y<24;y++)v.set(x,y,15,y===14?ink.lime:0);
+  assert.equal(move(w,at,1),via);
+  assert.equal(move(w,at,5),to);
+  change(w,via,0);
+  assert.equal(move(w,at,1),-1);
+  assert.equal(move(w,at,5),to);
+  const obstacle=via+3*side;
+  change(w,obstacle,ink.iron);
+  assert.equal(move(w,at,5),-1);
+  change(w,obstacle,0);change(w,to,0);change(w,to-2*side,ink.brick);
+  assert.equal(move(w,at,5),to-2*side);
+  w.rules.drop=1;
+  assert.equal(move(w,at,5),-1);
+  assert.equal(move(w,index(0,1,0),0),-1);
+});
+
+test('every seed with dense high terrain and the shortest jumps reaches all three lights and the gate by actual moves',()=>{
+  for(const seed of options.seed[1])for(const biome of options.biome[1]){
+    const w=layout({...initial,seed,biome,canopy:'Dense',relief:'High peaks',rise:1,drop:1});
+    const {actions,issue}=route(w);
+    assert.equal(issue,'');
+    const state=start(w);
+    for(const a of actions)assert.ok(walk(w,state,a));
+    assert.equal(state.next,5);
+    assert.ok(state.steps>state.jumps*2);
+    assert.ok(state.crossings>=4);
+    assert.equal(state.at,stand(w.points.at(-1)));
+    assert.equal(location(state.at).z,w.points.at(-1).z);
+    assert.deepEqual(path(w,state.at,state.at),[]);
+    assert.equal(walk(w,state,0),false);
+  }
+});
+
+const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('an island creator edits a seam, reopens the exact blocks, plays offline and reviews on Canvas',
+  {skip:!browser,timeout:70000},async t=>{
+  const tmp=await mkdtemp(join(tmpdir(),'gb-island-'));
+  t.after(()=>rm(tmp,{recursive:true,force:true,maxRetries:3}));
+  const storageDirectory=join(tmp,'web-builds'),webBuilds=createWebBuilds({storageDirectory});
+  const s=openStudio(':memory:'),key=randomUUID();
+  const server=createStudioServer({store:s,accessKey:key,webBuilds,missionDispatch:false}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  t.after(()=>{server.closeAllConnections();server.close();s.close();});
+  const create=()=>s.createProject({title:'Private game',creator:'Studio',description:'Internal request',media:'game'});
+  const p=create();
+  const path=origin+'/studio/projects/'+p+'/levels';
+  const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
+  const [name,value]=login.headers.get('set-cookie').split(';')[0].split('=');
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>app.close());
+  const page=await app.newPage({acceptDownloads:true,hasTouch:true,viewport:{width:375,height:812}});
+  page.setDefaultTimeout(17000);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.context().addCookies([{name,value,url:origin}]);
+  const at=k=>page.locator('[data-lv-'+k+']');
+  const field=k=>page.locator('[data-vx-'+k+']');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto(path);
+  await page.getByRole('link',{name:'New voxel island'}).tap();
+  await page.getByRole('button',{name:'Open Studio guide'}).tap();
+  await page.locator('dialog[open] .gb-tip').filter({hasText:'four neighboring chunks'}).waitFor();
+  await page.keyboard.press('Escape');
+  await field('option="biome"').selectOption('Orchard');
+  await field('seam').tap();await field('paint').selectOption('brass');
+  await field('add').tap();
+  assert.match(await field('position').innerText(),/^16, \d+, 16 · brass/);
+  await field('undo').tap();
+  assert.equal(await field('count').innerText(),'0 changed');
+  await field('redo').tap();
+  assert.equal(await field('count').innerText(),'1 changed');
+  await at('name').fill('Secret personal title');
+  assert.ok(await field('picture').isVisible());
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await field('right').tap();
+  await field('map').press('ArrowUp');
+  assert.match(await field('position').innerText(),/^16, \d+, 15 · /);
+  await field('files').locator('summary').tap();
+  const [vox]=await Promise.all([page.waitForEvent('download'),field('vox').tap()]);
+  assert.equal((await readFile(await vox.path())).toString('ascii',0,4),'VOX ');
+  await at('save').tap();await at('html').waitFor();
+  const saved=page.url(),take=s.levels.open(p,saved.split('/').at(-1));
+  assert.equal(take.data.edits.length,1);
+  assert.equal(take.data.edits[0][1],ink.brass);
+  await page.reload();
+  await field('seam').tap();
+  assert.match(await field('position').innerText(),/^16, \d+, 16 · brass/);
+  await field('run').tap();
+  await field('run').filter({hasText:'Take over'}).waitFor();
+  await page.getByRole('button',{name:'Open Studio guide'}).tap();
+  await field('run').filter({hasText:'Walk to gate'}).waitFor();
+  const paused=await field('stats').innerText();
+  await page.keyboard.press('Escape');
+  await field('right').tap();
+  await field('hint').tap();
+  assert.match(await field('note').innerText(),/map (North|East|South|West)/);
+  assert.equal(await field('stats').innerText(),paused);
+  await field('run').tap();await field('run').filter({hasText:'Take over'}).tap();
+  await field('hint').tap();
+  assert.match(await field('note').innerText(),/Next move/);
+  await field('back').tap();
+  const [download]=await Promise.all([page.waitForEvent('download'),at('html').tap()]);
+  const file=join(tmp,'island.html');
+  await download.saveAs(file);
+  const source=await readFile(file,'utf8');
+  for(const text of [take.id,p,key,take.data.title,'/studio/projects/'])assert.ok(!source.includes(text));
+  await page.goto(pathToFileURL(file).href);
+  await page.context().setOffline(true);
+  await page.reload();
+  await field('view').selectOption('Map');
+  await field('map').press('ArrowLeft');
+  assert.match(await field('stats').innerText(),/^1 move/);
+  await field('reset').tap();await field('view').selectOption('Map');
+  await field('run').tap();
+  await field('note').filter({hasText:'Gate reached'}).waitFor({timeout:30000});
+  await page.context().setOffline(false);
+  await page.goto(saved);
+  await at('build').locator('button').tap();await at('canvas').waitFor();
+  const rid=s.levels.built(p,take.id);
+  const {build}=s.revisionWebBuild(p,rid);
+  assert.equal(await readFile(join(storageDirectory,build.id,'index.html'),'utf8'),source);
+  assert.throws(()=>s.publish(p,rid),/acceptance/);
+  await at('canvas').tap();
+  const player=page.frameLocator('iframe.web-player');
+  await player.locator('[data-vx-hint]').click();
+  assert.match(await player.locator('[data-vx-note]').textContent(),/Next move/);
+  await page.close();
+  assert.deepEqual(errors,[]);
+});

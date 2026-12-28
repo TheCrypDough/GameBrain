@@ -1,3 +1,5 @@
+import {islandPage} from '../voxel/page.mjs';
+import * as voxel from '../voxel/track.mjs';
 import {householdPage} from '../life/page.mjs';
 import * as life from '../life/track.mjs';
 import {crewPanel} from '../figure/crew-page.mjs';
@@ -104,7 +106,7 @@ function delivery(view,path,base,e){
   return `<section data-lv-deliver class="lv-deliver" aria-label="Export the saved level">
     <div class="lv-row">
       <a data-lv-html href="${path}/${saved.id}/play.html" download>Offline game ↓</a>
-      ${saved.genre==='life'?'':`<a data-lv-kit href="${path}/${saved.id}/course.zip" download>Web + Godot project ↓</a>`}
+      ${['life','voxel'].includes(saved.genre)?'':`<a data-lv-kit href="${path}/${saved.id}/course.zip" download>Web + Godot project ↓</a>`}
       <div class="lv-row" data-lv-review${built?'':' hidden'}>
         <a data-lv-canvas href="${base}/canvas?revision=${built??''}">Review on Canvas →</a>
         <a data-lv-revision href="${base}#revision-${built??''}">Revision and release</a>
@@ -121,25 +123,26 @@ function delivery(view,path,base,e){
 export function levelContent({project,view,portable=false},e){
   const base=portable?'':'/studio/projects/'+project.id,path=base+'/levels';
   const {saved,data,crew,history}=view;
-  const home=data.genre==='life',stealth=data.genre==='stealth',shooter=data.genre==='shooter';
-  const {pack}=home?life:shooter?range:stealth?patrol:scroll;
+  const island=data.genre==='voxel',home=data.genre==='life',stealth=data.genre==='stealth',shooter=data.genre==='shooter';
+  const {pack}=island?voxel:home?life:shooter?range:stealth?patrol:scroll;
   const current=!saved||saved.latest===saved.id;
   const config=portable?pack(data):{data,previous:saved?.id??null,workflow:crew?.id??null,credits:saved?.credits??[],
     offers:crew?.runs.flatMap(row=>row.people.flatMap(person=>person.settings))??[]};
   return `<section class="ac lv${portable?' lv-portable':''}" inert data-lv-game="${e(JSON.stringify(config))}" data-project="${base}">
-    ${portable?(home?'<h1>Household</h1>':shooter?'<h1>Beacon run</h1>':stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
+    ${portable?(island?'<h1>Island trail</h1>':home?'<h1>Household</h1>':shooter?'<h1>Beacon run</h1>':stealth?'<h1>Night watch</h1>':'<h1>Crossing</h1>'):`<header class="ac-head">
       <div>
         <div class="ac-links">
           ${view.hints?`<a href="${base}/idea">← My idea</a>`:''}
           <a href="${base}/workspace">← Workspace</a>
-          <a href="${base}/workspace${crew?'/'+crew.id:home?'?job=life':shooter?'?job=shooter':stealth?'?job=stealth':'?job=scroll'}">${crew?'Crew replies':home?'Household team':shooter?'First-person team':stealth?'Stealth team':'Platformer team'}</a>
-          ${home||stealth||shooter?`<a href="${path}">New platformer</a>`:''}
+          <a href="${base}/workspace${crew?'/'+crew.id:island?'?job=voxel':home?'?job=life':shooter?'?job=shooter':stealth?'?job=stealth':'?job=scroll'}">${crew?'Crew replies':island?'Island team':home?'Household team':shooter?'First-person team':stealth?'Stealth team':'Platformer team'}</a>
+          ${island||home||stealth||shooter?`<a href="${path}">New platformer</a>`:''}
           ${stealth?'':`<a href="${path}?genre=stealth">New stealth level</a>`}
           ${shooter?'':`<a href="${path}?genre=shooter">New first-person level</a>`}
+          ${island?'':`<a href="${path}?genre=voxel">New voxel island</a>`}
           ${home?'':`<a href="${path}?genre=life">New household</a>`}
           <a href="#level-versions" data-lv-versions>Versions</a>
         </div>
-        <h1>Level Studio${home?' · Household':shooter?' · First person':stealth?' · Stealth':''}</h1>
+        <h1>Level Studio${island?' · Voxel island':home?' · Household':shooter?' · First person':stealth?' · Stealth':''}</h1>
       </div>
       <div class="ac-save">
         <label><span class="sr-only">Level name</span><input data-lv-name maxlength="80" dir="auto" value="${e(data.title)}"></label>
@@ -155,7 +158,7 @@ export function levelContent({project,view,portable=false},e){
       <span role="alert" data-lv-error></span>
       ${view.hints?`<span data-lv-hints>${view.hints.length?'Suggested starting settings · '+e(view.hints.join(' / ')):'Starter layout · change any setting'}</span>`:''}
     </div>`}
-    ${home?householdPage(view,base,e,portable,portable?'':setTools(view,path,base)+delivery(view,path,base,e)):`<div class="lv-body">
+    ${island||home?(island?islandPage:householdPage)(view,base,e,portable,portable?'':setTools(view,path,base)+delivery(view,path,base,e)):`<div class="lv-body">
       <div class="lv-scene">
         ${portable?'':`<div class="lv-row lv-between" data-lv-toolbar>
           <div class="lv-row"><button data-lv-start class="ac-main">Play level ▶</button>
@@ -196,8 +199,8 @@ export function levelContent({project,view,portable=false},e){
     </div>`}
     ${portable?'':`<details id="level-versions">
       <summary>Saved levels</summary>
-      <ol data-lv-history>${history.rows.map(item=>`<li><a href="${path}/${item.id}">${e(item.title)} · v${item.version} · ${item.genre==='life'?'Household':item.genre==='shooter'?'First person':item.genre==='stealth'?'Stealth':'Platformer'}</a></li>`).join('')}</ol>
+      <ol data-lv-history>${history.rows.map(item=>`<li><a href="${path}/${item.id}">${e(item.title)} · v${item.version} · ${item.genre==='voxel'?'Voxel island':item.genre==='life'?'Household':item.genre==='shooter'?'First person':item.genre==='stealth'?'Stealth':'Platformer'}</a></li>`).join('')}</ol>
       ${history.before?`<button data-lv-more="${history.before}">Older levels</button>`:''}
     </details>`}
-  </section>${portable?'':home?'<script type="module" src="/life/client.mjs"></script>':'<script type="module" src="/levels/client.mjs"></script>'}`;
+  </section>${portable?'':island?'<script type="module" src="/voxel/client.mjs"></script>':home?'<script type="module" src="/life/client.mjs"></script>':'<script type="module" src="/levels/client.mjs"></script>'}`;
 }

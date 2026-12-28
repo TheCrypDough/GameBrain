@@ -133,6 +133,12 @@
     ['Stay on the evidence', 'Choose the closest moment. The brief shows the lanes, timing, last inputs and result at this tick. Pause to keep it still.', '[data-er-time]'],
     ['Invite the right crew', 'Pick a team and read exactly what they will receive. Prepare a workflow, then decide whether to start a mission.', '[data-er-team]']
   ]);
+  if (find('[data-vx]')) add('Build a voxel island', [
+    ['Edit a boundary', 'Choose Find seam to focus on four neighboring chunks. Add a block above the selected one. Turn the view to check the corners. Restore returns to the generated terrain.', '[data-vx-seam], [data-vx-add]'],
+    ['Shape the island', 'Try another landscape or season. Each block you placed stays at the same coordinates. The map shows the full route from camp to the gate.', '[data-vx-option="seed"], [data-vx-option="biome"]'],
+    ['Join the walk', 'Choose Watch route. Take over at a light, then pick Jump before a direction. If you get stuck, return to the last light or ask for the next step.', '[data-vx-run], [data-vx-hint]'],
+    ['Direct the team', 'Ask for terrain, materials, streaming distance and movement. Keep your own settings or try the team together. Save a version to take the set into a film or build the game for review.', 'a[href$="?job=voxel"], [data-ac-team] summary, .ac-head a[href*="/workspace/"]']
+  ]);
   if (find('[data-life-hour]')) add('Direct a household', [
     ['Watch their intentions', 'Auto shows what each person wants and why. Choose Next hour to see the result. Direct just one resident and leave the other on Auto to see how they adapt.', '[data-life-action], [data-life-step]'],
     ['Share the workbench', 'Ask both to Make in the same hour. Check the daybook to see who got the room and what the other person did. Undo the hour, change Room priority and try again.', '[data-life-key="priority"], [data-life-log]'],

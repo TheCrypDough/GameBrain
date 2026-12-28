@@ -29,8 +29,8 @@ export function proposals(threads,{forms=actorForms,shapes=actorShapes,setting=a
   return runs;
 }
 
-export function validSelection(keys){
-  if(!Array.isArray(keys)||keys.length>9||new Set(keys).size!==keys.length||
+export function validSelection(keys,limit=9){
+  if(!Array.isArray(keys)||keys.length>limit||new Set(keys).size!==keys.length||
     keys.some(key=>typeof key!=='string'||key.length>120))throw new StudioError('Check the selected stage directions.');
 }
 export function verifyChoices(runs,prior,keys,data){

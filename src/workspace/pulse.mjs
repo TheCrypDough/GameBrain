@@ -10,6 +10,7 @@ export function workDestination(project,key,id){
   if(['animate','model','portrait','wardrobe','@animator','@character-modeler','@rigging-specialist',
     '@fashion-and-costume-designer'].includes(key))return {label:'Performance Studio',path:'/actors?from='+id};
   if(key==='coverage'||key==='staging')return {label:'Review on Film stage',path:'/film-stage?crew='+id};
+  if(key==='voxel')return {label:'Open voxel island',path:'/levels?from='+id};
   if(key==='life')return {label:'Direct a household',path:'/levels?from='+id};
   if(key==='shooter')return {label:'First-person level',path:'/levels?from='+id};
   if(key==='stealth')return {label:'Stealth level',path:'/levels?from='+id};
