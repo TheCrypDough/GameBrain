@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {stageStyles,surfaceModes} from '../figure/stage-style.mjs';
 import {totalFrames} from './shots.mjs';
 import {tripPanel} from './trip-page.mjs';
 import {landMenus,cameraMenus} from './crew.mjs';
@@ -115,8 +116,36 @@ function cameraDirections(moves,saved,base,e){
   </section>`;
 }
 
-export function landscapeContent({project,crew,moves,saved,history,apply,built,canBuild,printing,film},e){
-  const source={id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[],
+function landFinish(base,e){
+  return `<section class="ls-grade" aria-label="Landscape look">
+    <div class="ls-graderow">
+      <label class="ls-gradekey">Look
+        <select data-ls-style>
+          <option value="">Natural light</option>
+          <option value="pinned" hidden></option>
+          <option value="project" hidden></option>
+          <option value="palette" hidden>Recipe palette</option>
+          ${Object.entries(stageStyles).map(([key,name])=>`<option value="${key}">${e(name)}</option>`).join('')}
+        </select>
+      </label>
+      <canvas class="ls-palette" data-ls-palette width="125" height="18" hidden aria-hidden="true"></canvas>
+      <button type="button" class="quiet" data-ls-compare aria-pressed="false" hidden>Split view</button>
+      <a href="${base}/look" target="_blank" rel="noopener">Look Studio ↗</a>
+    </div>
+    <div data-ls-finish hidden>
+      <div class="ls-graderow ls-finish-row">
+        <label>Finish
+          <select data-ls-texture>${Object.entries(surfaceModes).map(([key,name])=>`<option value="${key}">${e(name)}</option>`).join('')}</select>
+        </label>
+        <label>Mix <input type="range" min="0" max="100" data-ls-mix><output data-ls-percent>100%</output></label>
+      </div>
+      <p class="muted" data-ls-treatment role="status"></p>
+    </div>
+  </section>`;
+}
+
+export function landscapeContent({project,crew,moves,saved,history,apply,built,canBuild,printing,film,projectStyle},e){
+  const source={projectStyle,id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[],
     ...(moves&&{moves:{workflow:moves.id,choices:saved?.camera?.choices,credits:saved?.camera?.credits??[]}})};
   const base='/studio/projects/'+e(project.id);
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(person=>person.settings))??[];
@@ -150,6 +179,7 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
           <input type="range" aria-label="Weather time in seconds" min="0" max="${duration}" step=".01" value="0" data-ls-scrub>
           <span class="ls-time" data-ls-time>0.0 / ${duration} s</span>
         </div>
+        ${landFinish(base,e)}
         <p class="ls-readout" data-ls-report></p>
         <div class="ls-actions" role="group" aria-label="Camera position">
           <button type="button" class="quiet" data-ls-view="vista" aria-pressed="true">Vista</button>

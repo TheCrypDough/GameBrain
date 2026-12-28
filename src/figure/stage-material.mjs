@@ -97,3 +97,63 @@ export const materialPass=`
     return mix(base,clamp(result,0.,1.),finish.z);
   }
 `;
+
+// Depth comes from the same lens and geometry as the subject. Keep
+// the focal plane sharp as the camera moves and soften distant scenery.
+export function lensPass(renderer,displayRGB=false){
+  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,10);
+  camera.position.z=1;
+  let target;
+  const grade=lookPass();
+  const uniforms={...grade.uniforms,picture:{value:null},depth:{value:null},plane:{value:1},aperture:{value:0},range:{value:new T.Vector2()}};
+  const mat=new T.ShaderMaterial({
+    defines:displayRGB?{GB_DISPLAY_RGB:1}:{},
+    uniforms,depthTest:false,depthWrite:false,
+    vertexShader:'varying vec2 p; void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader:`varying vec2 p;
+      uniform sampler2D picture,depth;
+      uniform vec2 range;
+      uniform float plane,aperture;
+      ${materialPass}
+      void main(){
+        bool applyLook=finish.z>0.&&p.x>=compareAt;
+        float block=applyLook&&finish.y>1.?max(1.,round(mix(1.,finish.y,finish.z)*min(frameSize.x,frameSize.y)/720.)):1.;
+        vec2 q=block>1.?(floor(p*frameSize/block)+.5)*block/frameSize:p;
+        float metres=eyeDepth(q);
+        float falloff=smoothstep(.34,4.5,abs(metres-plane));
+        float radius=1.+falloff*aperture;
+        float lod=log2(radius);
+        vec3 rgb=textureLod(picture,q,lod).rgb;
+        gl_FragColor=vec4(rgb,1.);
+        #ifndef GB_DISPLAY_RGB
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        #endif
+        if(applyLook)gl_FragColor.rgb=finishLight(gl_FragColor.rgb,q,lod,metres,falloff*min(1.,aperture));
+        if(compareAt>0.&&abs(p.x-compareAt)<1./frameSize.x)gl_FragColor.rgb=vec3(1.);
+      }`
+  });
+  const quad=new T.PlaneGeometry(2,2);
+  scene.add(new T.Mesh(quad,mat));
+  return {
+    render(world,lens,w,h,distance,strength,style,compare){
+      if(!strength&&!style?.mix){renderer.render(world,lens);return;}
+      grade.setup(style,w,h,compare&&style?.mix);
+      if(!target||target.width!==w||target.height!==h){
+        target?.dispose();
+        target=new T.WebGLRenderTarget(w,h,{samples:4,depthTexture:new T.DepthTexture(w,h),
+          minFilter:displayRGB?T.LinearFilter:T.LinearMipmapLinearFilter,generateMipmaps:!displayRGB});
+        uniforms.picture.value=target.texture;
+        uniforms.depth.value=target.depthTexture;
+      }
+      renderer.setRenderTarget(target);
+      renderer.render(world,lens);
+      renderer.setRenderTarget(null);
+      uniforms.plane.value=distance;
+      uniforms.aperture.value=strength*Math.min(w,h)/720;
+      uniforms.range.value.set(lens.near,lens.far);
+      renderer.render(scene,camera);
+    },
+    dispose(){target?.dispose();quad.dispose();mat.dispose();}
+  };
+}

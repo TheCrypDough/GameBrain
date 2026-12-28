@@ -122,6 +122,25 @@ test('the landscape editor keeps an orbit and a weather beat from phone through 
     assert.equal(still.readUInt32BE(20),648);
     assert.ok(still.length>20000);
     assert.ok(still.equals(storm),'returning from Above restores the same shoreline and reflection');
+    await el('style').selectOption('comic');
+    await el('mix').fill('76');
+    await el('texture').selectOption('hatch');
+    const styled=await download('still');
+    assert.ok(!styled.equals(storm));
+    await el('compare').tap();
+    assert.equal(await el('compare').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    assert.ok((await download('still')).equals(styled),'comparison stays out of saved PNGs');
+    const recipe=await download('save');
+    const grade=JSON.parse(recipe).style;
+    assert.deepEqual([grade.source,grade.mix,grade.texture],['comic',76,'hatch']);
+    await el('style').selectOption('');
+    await load(recipe);
+    await page.waitForFunction(()=>document.querySelector('[data-ls-style]').value==='comic');
+    assert.ok((await download('still')).equals(styled));
+    await el('style').selectOption('');
+    assert.ok((await download('still')).equals(storm));
+    assert.deepEqual(JSON.parse(await download('save')),file);
     await page.evaluate(()=>{
       const read=File.prototype.text;
       File.prototype.text=function(){

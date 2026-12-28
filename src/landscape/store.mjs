@@ -2,6 +2,8 @@ import {StudioError,required} from '../studio-fields.mjs';
 import {validSelection,verifyChoices} from '../figure/proposals.mjs';
 import {landKind,readLand,readView} from './plan.mjs';
 import {readMove} from './move-design.mjs';
+import {landDirection} from './direction.mjs';
+import {stageProfile,sameGrade} from '../figure/stage-style.mjs';
 import {shotData} from './shots.mjs';
 import {landscapeCrew} from './crew.mjs';
 
@@ -37,12 +39,12 @@ function frameOf(data){
     const land=readLand(data);
     const {clock,position}=readView(data);
     if(!position)throw new Error('Choose a camera position.');
-    return {kind:landKind,land,frame:{...position,clock},...shotData(data)};
+    return {kind:landKind,land,frame:{...position,clock},...shotData(data),...landDirection(data)};
   }catch(error){throw new StudioError(error.message);}
 }
 const labels='id,series,title,version,created_at';
 
-export function landscapeStudio(db,write,project,workflows,insertRevision){
+export function landscapeStudio(db,write,project,workflows,insertRevision,looks){
   function history(p,before=null){
     project(p);
     let cursor=Number.MAX_SAFE_INTEGER;
@@ -85,6 +87,10 @@ export function landscapeStudio(db,write,project,workflows,insertRevision){
     const camera=cameraSetup(input);
     return write(()=>{
       project(p);
+      if(state.style?.source==='project'){
+        const look=looks.open(p,state.style.look);
+        check(sameGrade(state.style,stageProfile('project',look)),'Reopen the saved look before applying it to this landscape.');
+      }
       const same=db.prepare('SELECT * FROM landscape_take WHERE id=?').get(id);
       if(same){
         const stored=JSON.parse(same.settings);
@@ -125,7 +131,8 @@ export function landscapeStudio(db,write,project,workflows,insertRevision){
     const proposed=query.size?landscapeCrew(workflows,p,query):null;
     const crew=proposed?.key==='habitat'?proposed:saved?.workflow?source(p,saved.workflow):null;
     const moves=proposed?.key==='flyover'?proposed:saved?.camera?source(p,saved.camera.workflow,'flyover'):null;
-    return {saved,crew,moves,history:history(p),apply:query.get('from')};
+    const projectStyle=stageProfile('project',looks.current(p));
+    return {saved,crew,moves,history:history(p),apply:query.get('from'),projectStyle};
   }
   function original(p,revision){
     return Boolean(db.prepare(`SELECT 1 FROM landscape_build b JOIN landscape_take t ON t.id=b.take

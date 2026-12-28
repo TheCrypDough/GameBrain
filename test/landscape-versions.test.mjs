@@ -8,6 +8,52 @@ import {join} from 'node:path';
 import {openStudio} from '../src/studio-store.mjs';
 import {landKind,originalLand} from '../src/landscape/plan.mjs';
 
+import {startingLook} from '../src/look/profiles.mjs';
+import {stageProfile,stageStyles} from '../src/figure/stage-style.mjs';
+import {landDirection,portableDirection,preset} from '../src/landscape/direction.mjs';
+import {walkHTML} from '../src/landscape/portable.mjs';
+
+test('a saved landscape pins an exact project look and shares only its portable surface',async t=>{
+  const studio=openStudio(':memory:');
+  t.after(()=>studio.close());
+  const project=title=>studio.createProject({title,description:'Two shores.',media:'game',creator:'Studio'});
+  const p=project('Home'),other=project('Elsewhere');
+  const select=(key,base=null)=>studio.looks.save(p,{action:'adopt',base,source:null,look:{
+    ...startingLook(key),name:'Private title',direction:'Keep this direction private.'}});
+  const {active,base}=select('anime');
+  const style={...stageProfile('project',active),step:1,texture:'hatch',mix:64};
+  const save=(where,style)=>studio.landscapes.save(where,{id:randomUUID(),previous:null,copied:null,workflow:null,
+    sources:[],title:'A shore',data:{kind:landKind,land:originalLand,frame:{turn:36,tilt:12,distance:394,clock:1},style}});
+  const saved=save(p,style);
+  assert.deepEqual(saved.data.style,style);
+  select('cartoon',base);
+  const view=studio.landscapes.view(p,saved.id,new URLSearchParams());
+  assert.notEqual(view.projectStyle.look,active.id);
+  assert.deepEqual(view.saved.data.style,style);
+  assert.throws(()=>save(other,style),{status:404});
+  assert.throws(()=>save(p,{...style,version:2}),{status:400});
+  assert.throws(()=>save(p,{...style,palette:Array(5).fill('#000000')}),{status:400});
+  assert.throws(()=>save(p,{...style,mix:101}),{status:400});
+  assert.throws(()=>save(p,{...style,step:3}),{status:400});
+  assert.throws(()=>save(p,{...style,source:'palette'}),{status:400});
+  const recipe=portableDirection(style);
+  assert.equal(recipe.style.source,'palette');
+  assert.ok(!JSON.stringify(recipe).includes(active.id));
+  assert.deepEqual(landDirection(recipe,true),recipe);
+  assert.throws(()=>landDirection({style},true));
+  assert.deepEqual(save(other,recipe.style).data.style,recipe.style);
+  assert.deepEqual(landDirection({}),{});
+  for(const key of Object.keys(stageStyles)){
+    const finish=preset(key);
+    assert.deepEqual(landDirection(portableDirection(finish),true).style,finish);
+    assert.throws(()=>landDirection({style:{...finish,palette:Array(5).fill('#abcdef')}}));
+  }
+  const walk=await walkHTML(saved.data);
+  const html=walk.toString();
+  assert.ok(!html.includes(active.id)&&!html.includes('Keep this direction private.'));
+  assert.ok(html.includes(style.palette[0]));
+});
+
 test('landscape versions migrate, preserve the camera, prevent stale edits and support isolated copies',async t=>{
   const home=await mkdtemp(join(tmpdir(),'gb-world-'));
   const path=join(home,'studio.sqlite');

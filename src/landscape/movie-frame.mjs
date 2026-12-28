@@ -19,7 +19,7 @@ export function setup({recipe,width,height}){
   return index=>{
     if(!valid)throw new Error('The landscape renderer stopped.');
     const {view,second}=frames[index];
-    scene.render({data,plan,grid,state:sampleEnvironment(plan.profile,second),view});
+    scene.render({data,plan,grid,style:recipe.style,state:sampleEnvironment(plan.profile,second),view});
     return canvas;
   };
 }

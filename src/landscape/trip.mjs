@@ -93,7 +93,7 @@ export function fieldTrip(root,recording){
   const shots=recording?.({
     freeze:()=>{pause();draw();},
     pose:()=>({...player,lens:angles[lens]}),
-    paint:({view,second})=>scene.render({data,plan,grid,state:sampleEnvironment(plan.profile,second),view}),
+    paint:({view,second})=>scene.render({data,plan,grid,style:manifest.style,state:sampleEnvironment(plan.profile,second),view}),
     restore:()=>draw()
   });
   const controls=tripControls(root,screen,{live:()=>opened&&!screening&&!shots?.active(),play,turn,flight,toggle,nudge});
@@ -111,7 +111,7 @@ export function fieldTrip(root,recording){
   }
   function draw(){
     const weather=sampleEnvironment(plan.profile,time);
-    scene.render({data,plan,grid,state:weather,view:{...player,lens:angles[lens]}});
+    scene.render({data,plan,grid,style:manifest.style,state:weather,view:{...player,lens:angles[lens]}});
     state();
   }
   function update(now){
