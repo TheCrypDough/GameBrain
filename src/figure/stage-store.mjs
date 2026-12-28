@@ -1,3 +1,4 @@
+import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {readStage,stageTime} from './stage.mjs';
 import {timing} from './recipe.mjs';
@@ -41,7 +42,7 @@ export function filmStage(db,write,actors,library){
     const plan=readStage(JSON.parse(row.settings),!!row.partner);
     return {id,take,number:row.number,cast,plan,...stageTime(plan)};
   }
-  function save(p,take,body){
+  function save(p,take,body,token){
     requireValue(body&&Object.keys(body).length===3&&uuid(body.id)&&(body.partner===null||uuid(body.partner)));
     const {id,partner}=body;
     requireValue(take!==partner,'Choose another take for B.');
@@ -49,7 +50,7 @@ export function filmStage(db,write,actors,library){
     try{plan=readStage(body.plan,!!partner);}
     catch(error){throw new StudioError(error.message);}
     const settings=JSON.stringify(plan);
-    return write(()=>{
+    return lineupWriter(db,write,token)(()=>{
       for(const [key,who] of [['a',take],['b',partner]]){
         if(!who)continue;
         const {data}=performer(p,who);

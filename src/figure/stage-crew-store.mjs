@@ -1,0 +1,139 @@
+import {randomUUID} from 'node:crypto';
+import {StudioError} from '../studio-fields.mjs';
+import {inLineup} from '../workspace/lineup-transaction.mjs';
+import {prepared,standard} from '../workspace/store.mjs';
+import {validSelection,proposals,verifyChoices} from './proposals.mjs';
+import {cameraShapes,cameraForms,cameraSetting} from './stage-roles.mjs';
+import {limitFor,proposal,labelFor} from './stage-options.mjs';
+import {moves} from './recipe.mjs';
+import {sets,marks} from './stage.mjs';
+
+export const stageCrewSchema=`
+  CREATE TABLE IF NOT EXISTS stage_assignment(
+    workflow TEXT PRIMARY KEY REFERENCES crew_workflow(id),scene TEXT NOT NULL REFERENCES performance_scene(id),
+    shot INTEGER NOT NULL,note TEXT NOT NULL, UNIQUE(scene,shot,note)
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS stage_choice(
+    scene TEXT PRIMARY KEY REFERENCES performance_scene(id),previous TEXT NOT NULL REFERENCES performance_scene(id),
+    workflow TEXT NOT NULL REFERENCES crew_workflow(id), shot INTEGER NOT NULL, credits TEXT NOT NULL CHECK(json_valid(credits))
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS stage_choice_workflow ON stage_choice(workflow);
+  PRAGMA user_version=193;
+`;
+const contract={forms:cameraForms,shapes:cameraShapes,setting:cameraSetting};
+
+function check(ok,why='Check this scene, shot and team.',status=400){
+  if(!ok)throw new StudioError(why,status);
+}
+function target(record,index){
+  check(Number.isSafeInteger(index)&&index>=0&&index<record.shots.length,'Choose a shot from this scene.');
+}
+export function cameraBrief(record,index,note){
+  const {plan,shots,cast}=record;
+  const s=plan.shots[index];
+  const describe=(r,i)=>{
+    const key=i?'b':'a';
+    return key.toUpperCase()+' '+moves[r.data.motion][0]+' +'+plan[key].delay+'f '+plan[key].finish;
+  };
+  const start=shots[index].start;
+  return [
+    `24 fps. Shot ${index+1}/${shots.length}, starts at frame ${start} from zero. Max ${limitFor(plan,index)}f.`,
+    cast.map(describe).join(', ')+(cast.length===1?'. Solo, no B.':'. '+marks[plan.marks]+'.'),
+    sets[plan.set]+', '+labelFor('light',plan.light)+' light.',
+    ['view','size','height','yaw','lens','move','focus','frames'].map(k=>labelFor(k,s[k])).join(', ')+'.',
+    note
+  ].filter(Boolean).join(' ');
+}
+
+export function stageDirection(db,write,stage,workflows,project){
+  function prepare(p,take,id,body){
+    const {index,note}=body??{};
+    check(Object.keys(body??{}).length===2&&typeof note==='string'&&note.isWellFormed()&&note.length<=132&&
+      !/\p{Cc}/u.test(note),'Describe the shot in up to 132 characters.');
+    return inLineup(db,write,token=>{
+      const record=stage.open(p,take,id);
+      target(record,index);
+      const text=note.trim();
+      const prior=db.prepare('SELECT workflow FROM stage_assignment WHERE scene=? AND shot=? AND note=?').get(id,index,text);
+      if(prior)return workflows.open(p,prior.workflow).id;
+      const brief=cameraBrief(record,index,text);
+      const plan=prepared(standard('coverage',brief,project(p).media));
+      const workflow=workflows.save(p,{plan,parent:null,request:randomUUID()},token);
+      db.prepare('INSERT INTO stage_assignment VALUES(?,?,?,?)').run(workflow.id,id,index,text);
+      return workflow.id;
+    });
+  }
+  // A creator can lock choices or route a field to another seat without
+  // changing the film attached to the discussion. A new brief is separate.
+  function anchor(p,workflow){
+    return db.prepare(`WITH RECURSIVE lineage(id,parent,version,source) AS (
+      SELECT id,parent,version,json_remove(definition,'$.locks','$.sequence')
+        FROM crew_workflow WHERE project_id=? AND id=?
+      UNION ALL
+      SELECT w.id,w.parent,w.version,d.source FROM lineage d JOIN crew_workflow w ON w.id=d.parent
+        WHERE w.project_id=? AND w.version<d.version AND json_remove(w.definition,'$.locks','$.sequence')=d.source
+    )
+    SELECT a.scene,a.shot,s.take,s.number FROM lineage d JOIN stage_assignment a ON a.workflow=d.id
+      JOIN performance_scene s ON s.id=a.scene JOIN figure_take t ON t.id=s.take
+      WHERE t.project_id=? ORDER BY d.version DESC LIMIT 1`).get(p,workflow,p,p);
+  }
+  function recent(p,take,id){
+    return db.prepare(`SELECT a.workflow,a.shot,a.note FROM stage_assignment a JOIN crew_workflow w ON w.id=a.workflow
+      JOIN performance_scene s ON s.id=a.scene JOIN figure_take t ON t.id=s.take
+      WHERE w.project_id=? AND t.project_id=? AND s.take=? AND s.id=? ORDER BY a.rowid DESC LIMIT 12`).all(p,p,take,id);
+  }
+  function chosen(p,take,id){
+    const result=db.prepare(`SELECT c.previous,c.workflow,c.shot,c.credits FROM stage_choice c
+      JOIN performance_scene s ON s.id=c.scene JOIN figure_take t ON t.id=s.take
+      WHERE t.project_id=? AND s.take=? AND s.id=?`).get(p,take,id);
+    return result?{...result,credits:JSON.parse(result.credits)}:null;
+  }
+  function desk(p,workflow){
+    const link=anchor(p,workflow);
+    const retained=db.prepare(`SELECT s.take,c.scene,s.number,c.shot FROM stage_choice c
+      JOIN performance_scene s ON s.id=c.scene JOIN figure_take t ON t.id=s.take
+      WHERE t.project_id=? AND c.workflow=? ORDER BY c.rowid DESC LIMIT 8`).all(p,workflow);
+    const candidates=link?[]:db.prepare(`SELECT s.id AS scene,s.number,s.take,t.name,t.version
+      FROM performance_scene s JOIN figure_take t ON t.id=s.take
+      WHERE t.project_id=? ORDER BY s.rowid DESC LIMIT 12`).all(p);
+    return {link,retained,candidates};
+  }
+  function open(p,take,id,workflow){
+    const current=stage.open(p,take,id);
+    const details=workflows.details(p,workflow);
+    check(details.entry.plan.key==='coverage','Choose the film crew that directed a shot here.',404);
+    const link=anchor(p,workflow);
+    check(!link||link.scene===id&&link.take===take,'This crew was asked about a different saved scene.',409);
+    const runs=proposals(details.threads,contract);
+    return {current,workflow,link,brief:details.entry.plan.brief,runs};
+  }
+  function apply(p,take,scene,workflow,body){
+    const {id,index,sources}=body??{};
+    check(typeof id==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id)&&Object.keys(body).length===3);
+    validSelection(sources);
+    check(sources.length,'Choose a proposal before saving a scene.');
+    return inLineup(db,write,token=>{
+      const original=chosen(p,take,id);
+      if(original){
+        check(original.previous===scene&&original.workflow===workflow&&original.shot===index&&
+          JSON.stringify(original.credits.map(c=>c.token))===JSON.stringify(sources),
+          'Already used. Open the earlier scene or make a new save.',409);
+        return id;
+      }
+      const {current,link,runs}=open(p,take,scene,workflow);
+      target(current,index);
+      check(!link||link.shot===index,'Return to the original shot for these proposals.',409);
+      const available=new Map(runs.flatMap(r=>r.people.flatMap(person=>person.settings)).map(o=>[o.token,o]));
+      const choices=sources.map(source=>available.get(source));
+      check(choices.every(Boolean),'A reply is no longer available. Reopen the team.',409);
+      let plan;
+      try{plan=proposal(current,index,choices);}catch(error){throw new StudioError(error.message);}
+      const credits=verifyChoices(runs,[],sources,{...plan.shots[index],light:plan.light});
+      check(!db.prepare('SELECT 1 FROM performance_scene WHERE id=?').get(id),'Save as a new scene.',409);
+      stage.save(p,take,{id,plan,partner:current.cast[1]?.id??null},token);
+      db.prepare('INSERT INTO stage_choice VALUES(?,?,?,?,?)').run(id,scene,workflow,index,JSON.stringify(credits));
+      return id;
+    });
+  }
+  return {prepare,recent,chosen,desk,open,apply};
+}

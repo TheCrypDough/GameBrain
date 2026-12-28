@@ -18,6 +18,7 @@ export async function serveFilmStage([,p,take,id],tools){
       "; script-src 'self'; connect-src 'self'; media-src 'self'");
     return page(response,render({project,lead,record,plan:record?.plan??coverage(false,lead.data.light),
       roles:store.actors.page(p),history:shots.history(p,take),
+      assignments:id?store.stageDirection.recent(p,take,id):[],chosen:id?store.stageDirection.chosen(p,take,id):null,
       printing:!!(filmPrinter?.ready&&filmPrinter.stage&&libraryFiles),
       film:id&&libraryFiles?shots.find(p,take,id):null}));
   }

@@ -337,6 +337,18 @@ job('model','Visuals','content/models','blender builds 3d model mesh sculpt uv t
     ['asset-import-and-performance-specialist','Check import scale and cost in the destination.']
   ]);
 
+job('coverage','Film','actors','film stage camera setup two actors close up lens reaction eyeline',
+  'Direct one shot with the film crew','cinematics-editorial-lead',
+  'Stage a readable action and cut on the performance.',
+  'Compare the saved camera and the proposal through the next cut.',
+  [
+    ['film-director','Choose the subject, framing and decisive beat.'],
+    ['animation-layout-artist','Choose camera height and offset for the eyeline.'],
+    ['cinematographer','Motivate one lens and camera movement.'],
+    ['lighting-artist','Set the scene light and shot focus. Check separation.'],
+    ['editor','Set the length in frames. Check the outgoing cut.']
+  ]);
+
 job('animate','Film','content/motion','animation animations character performance expressive feature stylized 3d acting body movement',
   'Direct an animated performance','cinematics-editorial-lead',
   'Convey a change of mind through expression, timing and weight before adding speech.',

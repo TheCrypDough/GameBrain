@@ -1,3 +1,6 @@
+import {defaultFigure} from '../src/figure/recipe.mjs';
+import {coverage,shot} from '../src/figure/stage.mjs';
+import {limitReason,proposal} from '../src/figure/stage-options.mjs';
 import {sourceKey} from '../src/workspace/handoff.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -105,6 +108,104 @@ async function exercise(t,{makeSource,key='characters',ordered=false,live=false,
   assert.doesNotMatch(JSON.stringify(packets),/Private evidence|Private title|Hidden context/);
   return {s,p,plan,mission,saved,packets,results,draft,runner,worker,scopeId};
 }
+
+test('film crew directions follow their exact source and only chosen settings reach a fresh scene',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:55000},async t=>{
+  let lead,other,scene,original;
+  const plan=coverage(true);
+  function makeSource(s,p){
+    const cast=(name,motion)=>s.actors.save(p,{id:randomUUID(),data:{...defaultFigure,name,motion},design:null,previous:null,workflow:null}).id;
+    lead=cast('Hidden actor','greet');other=cast('Hidden partner','guard');
+    scene=s.filmStage.save(p,lead,{id:randomUUID(),partner:other,plan});
+    const start=()=>s.stageDirection.prepare(p,lead,scene,{index:1,note:'Show the hesitation first.'});
+    original=start();
+    assert.equal(start(),original);
+    return s.workflows.open(p,original);
+  }
+  const {s,p,saved,packets,results,mission}=await exercise(t,{key:'coverage',ordered:true,makeSource,
+    passes:[['film-director','intent','cinematographer'],['cinematographer','path','editor']],
+    locks:[['film-director','view','Follow B']]});
+  const crew=s.stageDirection,open=()=>crew.open(p,lead,scene,saved.id);
+  assert.equal(results.length,6);
+  assert.doesNotMatch(JSON.stringify(packets),/Hidden actor|Hidden partner/);
+  assert.ok(saved.plan.brief.includes('Shot 2/3'));
+  assert.equal(crew.desk(p,saved.id).link.shot,1);
+  assert.equal(crew.desk(p,saved.parent).link.scene,scene);
+  assert.equal(open().runs[0].mission,mission);
+  const choices=open().runs[0].people.flatMap(person=>person.settings);
+  assert.equal(choices.length,9);
+  const tokens=choices.map(v=>v.token);
+  const id=randomUUID();
+  const apply=d=>crew.apply(p,lead,scene,saved.id,{id,index:1,sources:tokens,...d});
+  const copy=s.filmStage.save(p,lead,{id:randomUUID(),partner:null,plan:coverage()});
+  assert.throws(()=>crew.open(p,lead,copy,saved.id),{status:409});
+  assert.throws(()=>apply({sources:[tokens[0],tokens[0]]}));
+  assert.throws(()=>apply({sources:['stale']}),{status:409});
+  assert.throws(()=>apply({index:0}),{status:409});
+  assert.throws(()=>apply({id:scene}),{status:409});
+  assert.throws(()=>apply({overrides:true}));
+  assert.equal(crew.chosen(p,lead,scene),null);
+  const {key,goal,lead:head,jobs,test}=saved.plan;
+  const independent=s.workflows.save(p,{request:randomUUID(),parent:saved.id,
+    plan:{key,lead:head,goal,jobs,test,brief:'An unrelated camera setup.'}});
+  assert.equal(crew.desk(p,independent.id).link,undefined);
+  assert.equal(crew.desk(p,independent.id).candidates.length,2);
+  assert.equal(limitReason({plan,cast:[{}]},1,{control:'view',value:'b'}),'Requires a B performance.');
+  const long={...plan,shots:[shot('stage',240),shot('a',240),shot('b',88)]};
+  assert.throws(()=>proposal({plan:long,cast:[{},{}]},2,[{control:'frames',value:120}]),/Longer/);
+
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('[data-ws-stage]').tap();
+  await page.locator('[data-camera-review]:not([inert])').waitFor();
+  const at=k=>page.locator('[data-sc-'+k+']');
+  assert.equal(await at('time').inputValue(),'37');
+  await at('all').tap();
+  assert.equal(await at('people').locator('button[aria-pressed=true]').count(),9);
+  assert.match(await at('delta').textContent(),/frame 39 instead of 84 · 45 frames earlier/);
+  await at('difference').tap();
+  assert.match(await at('frame').textContent(),/Frame 40 .*Shot 3/);
+  await at('original').tap();
+  assert.match(await at('frame').textContent(),/Frame 40 .*Shot 2/);
+  await at('compare').tap();
+  await at('time').fill('38');
+  await at('original').tap();
+  assert.equal(await at('time').inputValue(),'38');
+  await at('compare').tap();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await at('clear').tap();
+  assert.equal(await at('save').isDisabled(),true);
+  await at('people').getByRole('button',{name:/Subject · Creator/}).tap();
+  await at('save').tap();
+  const credits=page.locator('[data-fs-credits]');
+  await credits.locator('summary').tap();
+  assert.ok((await credits.innerText()).includes('Creator'));
+  const edited=page.url().split('/').at(-1),copyOf=s.filmStage.open(p,lead,edited);
+  const kept=crew.chosen(p,lead,edited);
+  assert.equal(kept.credits.length,1);
+  assert.equal(kept.credits[0].held,true);
+  assert.equal(kept.previous,scene);
+  assert.equal(copyOf.cast[1].id,other);
+  assert.deepEqual(copyOf.plan.shots[1],{...plan.shots[1],view:'b'});
+  assert.deepEqual(s.filmStage.open(p,lead,scene).plan,plan);
+  assert.equal(crew.desk(p,saved.id).retained[0].scene,edited);
+  await page.locator('[data-fs-jump="2"]').tap();
+  await page.locator('[data-fs-ask]').tap();
+  await page.locator('[data-fs-note]').fill('Shift the reaction later.');
+  await page.locator('[data-fs-prepare]').tap();
+  await page.waitForURL('**/workspace/*');
+  const next=page.url().split('/').at(-1);
+  assert.equal(crew.desk(p,next).link.shot,2);
+  assert.match(s.workflows.open(p,next).plan.brief,/Shift the reaction later/);
+  assert.equal(s.workflows.details(p,next).threads.length,0);
+  assert.deepEqual(errors,[]);
+  assert.equal(apply(),id);
+  assert.deepEqual(crew.chosen(p,lead,id).credits,choices);
+  assert.throws(()=>apply({sources:[tokens[0]]}),{status:409});
+  const prior=s.workflows.details(p,saved.id);
+  t.mock.method(s.workflows,'details',()=>({...prior,threads:[]}));
+  assert.equal(apply(),id);
+  assert.throws(()=>apply({id:randomUUID()}),{status:409});
+});
 
 test('recorded QA separates predictions and contact and previews a window only on request',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:42000},async t=>{

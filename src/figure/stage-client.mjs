@@ -32,6 +32,12 @@ function availability(){
   button('play',!draw);button('still',!draw);button('back',!frame);button('next',frame===clock.frames-1);
   button('list',false);button('earlier',false);button('older',false);
   time.disabled=el('input').disabled=!!busy;
+  if(id){
+    el('team').hidden=dirty;
+    if(el('credits'))el('credits').hidden=dirty;
+    button('prepare',false);el('note').disabled=!!busy;
+    el('ask').textContent='Direct shot '+(selected+1)+' with the crew';
+  }
   el('export').hidden=!id||dirty;
   const show=!!film?.pinned&&!!id&&!dirty;
   for(const k of ['render','cut','pin'])button(k,false);
@@ -332,6 +338,21 @@ el('still').onclick=()=>{
   }catch{fail('The full size frame could not be captured.');}
   finally{paint();}
 };
+if(id){
+  el('team').addEventListener('toggle',()=>{if(el('team').open){stop();availability();}});
+  el('note').onfocus=()=>{stop();availability();};
+  el('prepare').onclick=async()=>{
+    if(dirty||busy)return;
+    stop();video.pause();busy='Preparing crew brief…';availability();
+    error.textContent='';
+    try{
+      const result=await request(url+'/'+id+'/crew',{data:JSON.stringify({index:selected,note:el('note').value})});
+      leaving=true;
+      location.assign(base+'/workspace/'+result.id);
+    }catch(e){busy='';availability();fail(e.message);}
+  };
+}
+
 el('save').onclick=async()=>{
   if(busy)return;
   stop();video.pause();
@@ -368,9 +389,9 @@ async function finish(action){
 }
 for(const [k,v] of [['render','print'],['cut','cut'],['pin','pin']])el(k).onclick=()=>finish(v);
 window.addEventListener('beforeunload',event=>{
-  if(!leaving&&(dirty||busy)){event.preventDefault();event.returnValue=true;}
+  if(!leaving&&(dirty||busy||el('note')?.value.trim())){event.preventDefault();event.returnValue=true;}
 });
-window.addEventListener('pageshow',event=>{if(event.persisted&&busy)location.reload();});
+window.addEventListener('pageshow',event=>{if(event.persisted&&(busy||leaving))location.reload();});
 window.addEventListener('pagehide',event=>{stop();if(!event.persisted)draw?.close();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();availability();}});
 try{
