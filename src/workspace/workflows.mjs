@@ -85,13 +85,13 @@ job('characters','Cast','characters','npc npcs live ai character dialogue conver
 
 job('systems','Play','systems','crafting gathering recipes loot crafting progression resources crafting economy inventory',
   'Balance crafting and progression','game-systems-lead',
-  'Make the next upgrade a choice while preserving a path out of a bad purchase.',
-  'Spend every resource the wrong way. Verify recovery and check for infinite resale.',
+  'Make a playable upgrade loop with a reason to choose between recycling and finishing.',
+  'Check storage, recovery after recycling and the XP earned along the shortest route.',
   [
-    ['crafting-designer','List ingredients, recipe yields and an alternative use for a scarce input.'],
-    ['game-economy-designer','Trace costs and income for three turns, including sale of leftovers.'],
-    ['progression-designer','Compare time to unlock on a direct route and one with a detour.'],
-    ['gameplay-systems-engineer','Specify atomic inventory changes and the result of a duplicate input.']
+    ['crafting-designer','Name the material, part and final item. Choose the cost of refining and finishing each one.'],
+    ['game-economy-designer','Set starting material, gathering yield, capacity and the return for recycling a part.'],
+    ['progression-designer','Award XP for refining a part. Choose when finishing unlocks and how many finished items win.'],
+    ['gameplay-systems-engineer','Name this playtest. Choose starting parts and storage. Specify an inventory edge case.']
   ]);
 
 job('combat','Play','game-design','monsters enemies enemy attacks weaponry weapons action combat melee boss encounter',

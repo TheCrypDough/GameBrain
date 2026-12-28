@@ -1,3 +1,5 @@
+import {proposals} from './proposals.mjs';
+
 function teamPanel(base,crew,e){
   if(!crew)return `<a href="${base}/workspace?job=systems" target="_blank" rel="noopener">Plan with a crew ↗</a>`;
   return `<a href="${base}/workspace/${crew.id}">Crew workflow</a>`;
@@ -19,6 +21,7 @@ export function systemsContent({project,saved,crew,history,requestId},e){
         <button class="sy-main" data-sy="save">Save version</button></div>
     </section>
     <p role="status" data-sy="note"></p>
+    ${proposals(base,crew,saved,e)}
     ${crew?`<details class="sy-crew" data-sy="crew">
       <summary>Team proposals · ${crew.proposals.length}</summary>
       <p>${e(crew.brief||'Use the specialist assignments as a starting point.')}</p>

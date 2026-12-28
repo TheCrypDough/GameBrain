@@ -9,6 +9,7 @@ const $=name=>root.querySelector('[data-sy="'+name+'"]');
 const url=root.dataset.systems;
 const {saved,history,workflow,requestId}=JSON.parse(root.dataset.init);
 let previous=saved?.id??null,model=readRules(saved?.rules??starter('craft')),dirty=false,busy=false,leaving=false;
+let stamp=saved?.origin?.stamp??null;
 const announce=msg=>{$('note').textContent=msg;};
 const player=play(root,()=>{dirty=true;announce('Turn history changed. Save to keep this run.');},announce);
 const editor=design(root,model,next=>{
@@ -54,7 +55,7 @@ async function save(fork){
   root.inert=true;
   announce('Saving…');
   try{
-    const {id}=await ask(url,{id:requestId,previous:fork?null:previous,workflow,rules:model,steps:player.trail()});
+    const {id}=await ask(url,{id:requestId,previous:fork?null:previous,workflow,stamp,rules:model,steps:player.trail()});
     leaving=true;
     location.assign(url+'/'+id);
   }catch(error){
@@ -68,9 +69,36 @@ const dialog=$('transfer');
 const issue=(node,message)=>{node.querySelector('[role=alert]').textContent=message;};
 for(const close of root.querySelectorAll('[data-close]'))close.onclick=()=>close.closest('dialog').close();
 $('files').onclick=()=>{issue(dialog,editor.changed()?'Apply your rule changes before exporting.':'');dialog.showModal();};
-function replace(rules,steps=[]){
+function credit(value){
+  stamp=value;
+  if($('detach'))$('detach').hidden=!stamp;
+  for(const card of root.querySelectorAll('[data-sy-proposal]')){
+    const active=card.dataset.syProposal===stamp;
+    card.toggleAttribute('data-sy-active',active);
+    card.querySelector('[data-sy-credit]').textContent=active?'Starting proposal':'Team proposal';
+  }
+}
+credit(stamp);
+if($('detach'))$('detach').onclick=()=>{
+  if(!confirm('Keep the current playtest as a separate copy without the original proposal credit?'))return;
+  credit(null);previous=null;dirty=true;
+  $('fork').hidden=true;
+  $('version').textContent='New system';
+  announce('Original proposal detached. The workflow link remains. Save to keep this copy.');
+};
+for(const button of root.querySelectorAll('[data-sy-try]')){
+  button.onclick=()=>replace(readRules(JSON.parse(button.dataset.syTry)),[],button.closest('[data-sy-proposal]').dataset.syProposal);
+}
+function replace(rules,steps=[],source=null){
   if((dirty||editor.changed())&&!confirm('Discard unsaved edits and turns and open a new system?'))return;
+  credit(source);
   open(rules,steps,true);dialog.close();
+  if(source){
+    announce('Playing the crew proposal. Find a route or adjust the rules before saving.');
+    document.getElementById('sy-play').focus();
+    document.getElementById('sy-play').scrollIntoView({block:'start'});
+    return;
+  }
   announce('New copy. Save a version to keep your rules and turns.');
 }
 for(const button of dialog.querySelectorAll('[data-start]')){

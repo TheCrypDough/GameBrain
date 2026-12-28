@@ -88,6 +88,15 @@
 .sy-resource .sy-line{margin-bottom:8px}
 .sy-apply{padding-top:15px;margin-top:18px;border-top:1px solid var(--sy-rule)}
 .sy-crew{margin-block:12px}
+.sy-proposals,.sy-proposal,.sy-authors,.sy-authors section{display:grid;gap:10px}
+.sy-proposal{border-inline-start:3px solid #637976;padding:14px 18px;background:var(--sy-panel);min-width:0}
+.sy-proposal[data-sy-active]{border-color:var(--sy-teal)}
+.sy-proposal .sy-warning{color:#ffd395}
+.sy-proposal h3{margin-top:4px}
+.sy-authors{grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));margin-top:12px}
+.sy-authors section{align-content:start;gap:5px}
+.sy-authors p{color:var(--sy-mute)}
+.sy-authors strong{color:#fff}
 .sy-crew p{white-space:pre-line;line-height:1.7}
 .sy dialog{max-height:86vh;overflow:auto;width:min(590px,94vw);padding:23px;background:#1c201e;color:inherit;border:1px solid #69756e;border-radius:12px}
 .sy dialog::backdrop{background:#050907b8}

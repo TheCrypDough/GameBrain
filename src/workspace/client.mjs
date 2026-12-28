@@ -129,7 +129,9 @@ function protect(form){
       text($('held',row),count?' · '+count+' fixed':'');
     }
     const left=Number(form.dataset.room)-used.reduce((n,el)=>n+el.dataset.prefix.length+clean(el).length+1,0);
-    const issues=used.length>max?'Limit the fixed fields to '+max+'.':
+    const outside=used.find(el=>el.dataset.choices&&!el.dataset.choices.split(',').includes(el.value));
+    const issues=outside?'Choose '+outside.dataset.choices.split(',').join(', ')+' for '+outside.closest('label').querySelector('strong').textContent+'.':
+      used.length>max?'Limit the fixed fields to '+max+'.':
       left<0?'Shorten the decisions by '+(-left)+' characters.':
       used.some(el=>el.value!==clean(el))?'Use a single line, with one space between words and none at the ends.':'';
     text($('space'),used.length+' of '+max+' fields · '+Math.max(0,left)+' characters remaining in the brief');
@@ -370,7 +372,7 @@ async function compose(){
       const job=data.jobs[i][1];
       const usual=current.standard[role.id];
       const earlier=data.key==='cel'&&role.id==='cel-animator'&&job===earlierCelJob;
-      const fields=usual&&(earlier||job===usual.job)?usual.fields:job===role.purpose?role.fields:'Open draft · Why it works';
+      const fields=usual&&(earlier||job===usual.job)?usual.fields:job===role.purpose||job===usual?.prior?role.fields:'Open draft · Why it works';
       text($('return',row),fields);
       text($('counter',row),String(i+1).padStart(2,'0'));
       $('up',row).disabled=i===0;
