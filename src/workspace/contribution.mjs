@@ -1,4 +1,5 @@
 import {craftId,craftFields} from './crafts/index.mjs';
+import {recipeForms,makerShapes,choicesFor} from '../systems/recipes.mjs';
 import {poseAssignment} from '../cels/assignment.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {checkProposalVoice} from '../creative-guide.mjs';
@@ -10,6 +11,7 @@ const check=['check','Try this',185,'A repeatable check and what the creator sho
 const pass=['handoff','Handoff',165,'The next decision or risk for the receiver. Respect the approved assignment.'];
 const templates={
   ...craftFields,
+  ...recipeForms,
   piece:[
     ['draft','Draft',640,'Write the actual piece, spec or concrete worked example requested by the creator.'],
     ['reason','Why it works',175,'Explain one creative or technical tradeoff in beginner language.']
@@ -99,6 +101,7 @@ const templates={
 };
 
 const forms={
+  systems:makerShapes,
   characters:{'npc-writer':'character','dialogue-specialist':'lines','npc-behavior-engineer':'behavior',
     'live-ai-character-engineer':'memory','test-engineer':'test'},
   board:{screenwriter:'scene','film-director':'staging','storyboard-artist':'boards',editor:'edit'},
@@ -130,11 +133,12 @@ function answer(shape,raw,fixed){
   for(const [key,,limit] of fields){
     if(!Object.hasOwn(raw,key)||typeof raw[key]!=='string'||!raw[key].isWellFormed())throw invalid();
     const value=raw[key].trim().replace(/\s+/gu,' ');
-    if(!value||value.length>limit||/\p{Cc}/u.test(value)||seen.has(value.toLowerCase())||
+    const choices=choicesFor(shape,key);
+    if(!value||value.length>limit||/\p{Cc}/u.test(value)||(choices?!choices.includes(value):seen.has(value.toLowerCase()))||
       /^\s*(?:```|\{\s*")/u.test(value))throw invalid();
     if(key==='check'||key==='handoff'||key==='reason')checkProposalVoice(value);
     data[key]=value;
-    seen.add(value.toLowerCase());
+    if(!choices)seen.add(value.toLowerCase());
   }
   const held=fixed&&Object.keys(fixed);
   if(held&&held.some(key=>!Object.hasOwn(data,key)||fixed[key]!==data[key]))throw invalid();
@@ -148,6 +152,7 @@ export function readContribution(row){
     const saved=JSON.parse(row.result)?.contribution;
     if(saved?.edition!==1||saved.shape!==row.shape)return null;
     if(typeof saved.shape==='string'&&saved.shape.startsWith('craft-')&&saved.shape!==craftId(row.role))return null;
+    if(Object.hasOwn(recipeForms,saved.shape)&&makerShapes[row.role]!==saved.shape)return null;
     const locked=row.fixed?JSON.parse(row.fixed):undefined;
     const check=answer(saved.shape,saved.fields,locked);
     if(check.answer!==row.answer)return null;
@@ -166,6 +171,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(!skill||!ask||!shared||approved.role!==role.id||work.crew)throw invalid();
   const {revision}=approved;
   if(typeof shape==='string'&&shape.startsWith('craft-')&&shape!==craftId(role.id))throw invalid();
+  const numeric=Object.hasOwn(recipeForms,shape);
+  if(numeric&&makerShapes[role.id]!==shape)throw invalid();
   const poses=poseAssignment(approved);
   const preserved={...approved.fixed};
   if(revision?.field&&Object.hasOwn(preserved,revision.field))throw invalid();
@@ -178,8 +185,10 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(revision?.field&&!fields.some(([key])=>key===revision.field))throw invalid();
   function contract(slots){
     return {type:'object',additionalProperties:false,required:slots.map(([key])=>key),
-      properties:Object.fromEntries(slots.map(([key,,maxLength,description])=>
-        [key,{type:'string',minLength:1,maxLength,description}]))};
+      properties:Object.fromEntries(slots.map(([key,,maxLength,description])=>{
+        const choices=choicesFor(shape,key);
+        return [key,{type:'string',minLength:1,maxLength,description,...(choices&&{enum:choices})}];
+      }))};
   }
   const next=work.creatorHandoff?.next;
   const routed=work.delegatedTask?.send;
@@ -189,8 +198,9 @@ export async function produceContribution({approved,role,skill,work,guides,model
     ...(approved.fixed&&{creatorDecisions:approved.fixed}),
     ...(work.delegatedTask&&{handoff:work.delegatedTask}),
     receiver:receiver||'Creator',brief:shared,assignment:ask,
-    fields:Object.fromEntries(fields.map(([key,,limit,description])=>[key,description+' Aim for '+Math.min(36,Math.floor(limit/10))+' words.']))
+    fields:Object.fromEntries(fields.map(([key,,limit,description])=>[key,choicesFor(shape,key)?description:description+' Aim for '+Math.min(36,Math.floor(limit/10))+' words.']))
   };
+  if(numeric)packet.rules='A turn may gather material, refine material into one part for XP, recycle one part or finish an item. XP is earned only by refining and is never spent. If any cost, unlock or capacity check fails, nothing changes. Nothing is discarded automatically. For quantities return one of the allowed decimal strings, without units. Counts may match. Write names without punctuation.';
   if(poses)packet.fields.timing=poses.instructions;
   const method=skillAdvice(skill,role.id,false,false,ask);
   const system=`You are the ${role.name} in GameBrain. ${role.guidance}${method}
@@ -215,7 +225,8 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
       const sent=JSON.parse(result.message.content);
       if(!sent||Object.keys(sent).length!==format.required.length||!format.required.every(key=>Object.hasOwn(sent,key)))throw invalid();
       const raw=poses&&slots.some(([id])=>id==='timing')?poses.read(sent):sent;
-      const clipped=slots.filter(([key,,max])=>!(poses&&key==='timing')&&key!=='title'&&key!=='name'&&needsEnding(raw[key],max));
+      const clipped=slots.filter(([key,,max])=>!(poses&&key==='timing')&&key!=='title'&&key!=='name'&&
+        !(numeric&&(choicesFor(shape,key)||['raw','part','prize'].includes(key)))&&needsEnding(raw[key],max));
       const combined={...preserved,...keep,...raw};
       if(revision){
         const values=new Set((shared+' '+ask).match(/\p{N}+(?:[.,]\p{N}+)*/gu));

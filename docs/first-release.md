@@ -1312,12 +1312,16 @@ On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, 
 
 Use **Find in project** and search for **Systems lab**, or save **Balance crafting and progression** in Workspace and follow **Open Systems lab**. Linked proposals stay beside the rules for reference. You can work without a model.
 
+To build a playable proposal, keep the four standard assignments together in one Canvas mission. Choose separate replies or a guided handoff and approve the mission. Crafting names the items and costs. Economy sets gathering and recycling. Progression sets XP, unlocks and the target. Gameplay Systems sets inventory limits and starting parts. You can fix names and amounts in the workflow before you send it.
+
+Use **Open Systems lab → Review the four assignments → Try crew rules**. A complete run creates a separate editable playtest. Nothing runs as code from an agent. Check its shortest route, costs and any recycle warning. Incomplete, custom and older contributions stay available as text. The lab reads the twelve most recent workflow discussions. A saved version keeps its original proposal, even after the rules change. **Start a copy without credit** drops this attribution on a new copy while keeping the workflow link.
+
 1. **Playtest** shows starting amounts, costs, rewards and locked actions. A turn first checks XP and every cost, then the resulting inventory limits. XP is a threshold, never spent. Unavailable moves leave the state unchanged.
 2. In **Rules**, edit Inventory, Actions and Goal. A rule set has up to 10 resources, 16 actions, 999 units per resource and 9,999 XP. All numbers are whole. **Apply & restart** replaces the current playtest with your edits. **Discard edits** keeps the active rules and run.
 3. **Find a route** checks up to 16,000 states through 100 turns. It treats XP above the final threshold as equivalent. A complete search can identify an unreachable goal or a legal move from which the player can never recover. A limited search reports uncertainty. Try the Market under **New & files**, spend the coins on the keepsake and compare the sale price with the cost of the pass.
 4. **Save version** keeps the active rules and up to 500 turns. **Versions** reopens a recorded inventory or an earlier draft. Use **Save separately** for a branch. Export rules alone or include the recorded choices for replay. Imported files start a separate editable copy. Server-side saves recompute the playthrough. No engine files are changed.
 
-Schema 178 stores rules and recorded turns with the Studio database. [Systems lab checks](../test/systems.test.mjs) cover transfers, stranded choices, the search bound, private version history and recovery.
+Schema 179 stores the private source proposal alongside the rules and recorded turns introduced in schema 178 with the Studio database. [Systems lab checks](../test/systems.test.mjs) cover transfers, stranded choices, the search bound, private version history and recovery.
 
 ### Cel Studio
 

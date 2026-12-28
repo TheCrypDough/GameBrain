@@ -25,6 +25,8 @@ import {revisionTargets} from '../src/workspace/redraft.mjs';
 import {draftStamp} from '../src/workspace/critique-store.mjs';
 import {councilSpecialist} from '../src/review-council.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
+import {originalJobs} from '../src/systems/recipes.mjs';
+import {explore} from '../src/systems/search.mjs';
 import {produceContribution,fieldList,readContribution,workShape} from '../src/workspace/contribution.mjs';
 
 const fingerprint='b'.repeat(64);
@@ -47,7 +49,7 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
     packets.push(packet);
     if(packet.sources)return answers(format,packet);
     const data=Object.fromEntries(format.required.map((id,i)=>[id,packet.crew?
-      ['Propose one motive for the clerk.','Write a response grounded in that motive.','Use the code word at the gate.','Remember which counter was visited first.'][i]:textFor(id)]));
+      ['Propose one motive for the clerk.','Write a response grounded in that motive.','Use the code word at the gate.','Remember which counter was visited first.'][i]:format.properties[id]?.enum?.[0]??textFor(id)]));
     if(Object.hasOwn(data,'pose1')){
       Object.assign(data,{pose1:'Ready',hold1:2,pose2:'Reach',hold2:1,pose3:'Contact',hold3:3,pose4:'Lift'});
       assert.ok(!Object.hasOwn(format.properties,'hold4'));
@@ -102,6 +104,79 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
   assert.doesNotMatch(JSON.stringify(packets),/Private evidence|Private title|Hidden context/);
   return {s,p,plan,mission,saved,packets,results,draft,runner,worker,scopeId};
 }
+
+test('a complete crew makes one versionable ruleset with fixed values, costs, credits and a goal',async t=>{
+  const locks=[['crafting-designer','raw','Scrap'],['crafting-designer','cost','2'],['crafting-designer','needed','2']];
+  const {s,p,saved,results,mission,packets}=await exercise(t,{key:'systems',ordered:true,limit:4,locks});
+  assert.equal(packets.some(packet=>packet.fields?.cost),false);
+  assert.deepEqual(results.slice(1).map(r=>r.contribution.shape),['recipe','supply','advancement','inventory']);
+  const {crew}=s.systems.view(p,null,saved.id);
+  assert.equal(crew.playable.length,1);
+  const [proposal]=crew.playable;
+  assert.equal(proposal.mission,mission);
+  assert.equal(proposal.credits[0].items.filter(row=>row.creator).length,3);
+  const {rules,stamp}=proposal;
+  assert.equal(rules.stock[0].name,'Scrap');
+  assert.deepEqual(rules.moves[1].pay,[2,0,0]);
+  const steps=explore(rules).route;
+  assert.equal(steps.length,7);
+  assert.equal(steps.at(-1),2);
+  const data={id:randomUUID(),previous:null,workflow:saved.id,stamp,rules,steps};
+  assert.throws(()=>s.systems.save(p,{...data,stamp:'e'.repeat(64)}),{status:409});
+  assert.throws(()=>s.systems.save(p,{...data,workflow:null}));
+  assert.throws(()=>s.systems.save(p,{...data,origin:proposal}));
+  const one=s.systems.save(p,data);
+  assert.equal(one.reached,1);
+  assert.deepEqual(one.origin,proposal);
+  assert.deepEqual(s.systems.save(p,data),one);
+  assert.throws(()=>s.systems.save(p,{...data,stamp:null}),{status:409});
+  const next={...data,id:randomUUID(),previous:one.id,rules:{...rules,title:'Variant'}};
+  assert.throws(()=>s.systems.save(p,{...next,stamp:null}));
+  const two=s.systems.save(p,next);
+  assert.deepEqual(two.origin,proposal);
+  assert.notEqual(two.origin.rules.title,two.title);
+  const values=[['crafting-designer','cost','0']];
+  assert.throws(()=>s.workflows.save(p,{plan:{key:'decisions',values},request:randomUUID(),parent:saved.id}),/Choose/);
+  for(const [role,job] of Object.entries(originalJobs)){
+    assert.equal(expectedShape('systems',role,job),craftId(role));
+    assert.equal(expectedShape('systems',role,job+' Extra.'),'piece');
+  }
+});
+
+test('a partial or custom crew cannot supply the missing decisions by inference',async t=>{
+  for(const options of [{limit:3},{limit:4,replace:true}]){
+    const {s,p,saved}=await exercise(t,{key:'systems',...options});
+    const {crew}=s.systems.view(p,null,saved.id);
+    assert.equal(crew.proposals.length,options.limit);
+    assert.deepEqual(crew.playable,[]);
+  }
+});
+
+test('a phone creator can inspect a crew proposal, play it and reopen the exact source',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {s,p,saved,mission}=await exercise(t,{key:'systems',limit:4});
+  const {page,errors}=await visit(t,s,p,saved.id);
+  await page.getByRole('link',{name:'Open Systems lab'}).click();
+  await page.getByText('Review the four assignments').click();
+  assert.equal(await page.locator('.sy-authors section').count(),4);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const at=key=>page.locator('[data-sy="'+key+'"]');
+  await page.getByText('Try crew rules').click();
+  assert.match(await at('title').textContent(),/Proposal for title/);
+  await at('check').click();
+  await at('report').getByText('Try this route').click();
+  for(let i=0;i<3;i++)await at('step').click();
+  await at('save').click();
+  await page.getByText('Version 1',{exact:true}).waitFor();
+  const kept=s.systems.open(p,page.url().split('/').at(-1));
+  assert.equal(kept.reached,1);
+  assert.equal(kept.origin.mission,mission);
+  await page.getByText('Starting proposal',{exact:true}).waitFor();
+  await at('files').click();
+  const [file]=await Promise.all([page.waitForEvent('download'),at('run').click()]);
+  assert.doesNotMatch(await readFile(await file.path(),'utf8'),/mission|stamp|credits|Proposal for trade/);
+  assert.deepEqual(errors,[]);
+});
 
 test('independent specialists receive only shared facts and their assigned question, with a separate usable draft',async t=>{
   const {packets,results,plan}=await exercise(t);

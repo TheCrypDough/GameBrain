@@ -14,12 +14,12 @@ export function decisionsPanel({entry,room},e){
       <form data-ws-protect="${id}" data-room="${room}" data-limit="${lockLimit}" method="post">
         ${choices.map(seat=>`<details>
           <summary>${e(seat.name)} <span data-ws-held></span></summary>
-          ${seat.fields.map(([key,label,size,guide])=>{
+          ${seat.fields.map(([key,label,size,guide,choices])=>{
             const value=plan.locks?.find(f=>f.role===seat.id&&f.key===key)?.value;
             const prefix=instruction({label,author:seat.name,value:''});
             return `<label><strong>${e(label)}</strong><span>${e(guide)}</span>
               <textarea rows="${size<100?1:2}" data-owner="${e(seat.id)}" data-lock="${e(key)}"
-                data-prefix="${e(prefix)}" maxlength="${size}" dir="auto">${e(value??'')}</textarea>
+                data-prefix="${e(prefix)}"${choices?` data-choices="${e(choices.join(','))}" inputmode="numeric"`:''} maxlength="${size}" dir="auto">${e(value??'')}</textarea>
             </label>`;
           }).join('')}
         </details>`).join('')}

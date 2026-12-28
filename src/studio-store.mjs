@@ -347,7 +347,7 @@ import {celSchema,projectCels} from './cels/store.mjs';
 
 import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 
-export const studioSchemaVersion = 178;
+export const studioSchemaVersion = 179;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -569,7 +569,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 174) db.exec(critiqueSchema);
       if (version <= 175) db.exec(celSchema);
       if (version <= 176) db.exec(celMovieSchema);
-      if (version <= 177) db.exec(systemSchema);
+      if (version <= 178) db.exec(systemSchema);
     });
   } catch (error) {
     db.close();
