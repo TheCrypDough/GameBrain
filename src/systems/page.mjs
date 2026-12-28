@@ -4,9 +4,9 @@ function teamPanel(base,crew,e){
   if(!crew)return `<a href="${base}/workspace?job=systems" target="_blank" rel="noopener">Plan with a crew ↗</a>`;
   return `<a href="${base}/workspace/${crew.id}">Crew workflow</a>`;
 }
-export function systemsContent({project,saved,crew,history,requestId},e){
+export function systemsContent({project,saved,crew,history,requestId,follow},e){
   const base='/studio/projects/'+project.id;
-  const init={saved,history,workflow:crew?.id??null,requestId};
+  const init={saved,history,workflow:crew?.id??null,requestId,follow};
   return `<div class="sy" data-systems="${base}/systems" data-init="${e(JSON.stringify(init))}">
     <header class="sy-toolbar">
       <div class="sy-line"><a href="${base}/workspace">← Workspace</a><h1>Systems lab</h1></div>
@@ -75,6 +75,18 @@ export function systemsContent({project,saved,crew,history,requestId},e){
         </div>
       </section>
     </div>
+    <dialog data-sy="team" aria-labelledby="sy-team-title">
+      <div class="sy-line sy-spread"><h2 id="sy-team-title">Rebalance with a crew</h2><button data-close>Close</button></div>
+      <p>The four standard assignments cover crafting, economy, progression and inventory. Keep just the facts you want the team to see.</p>
+      <label for="sy-brief">Request for the team</label>
+      <textarea rows="6" id="sy-brief" dir="auto" data-sy="team-brief" maxlength="420"></textarea>
+      <p class="sy-caption">This starts a private workflow. Previous decisions and fixed fields stay with the original. Set any limits again before you send it. No agent runs when you save.</p>
+      <p role="status" data-sy="team-note"></p>
+      <div class="sy-line">
+        <button data-sy="team-save" class="sy-main">Save crew request</button>
+        <a data-sy="team-link" hidden target="_blank" rel="noopener">Review assignments in Workspace ↗</a>
+      </div>
+    </dialog>
     <dialog data-sy="library" aria-labelledby="sy-library-title"><div class="sy-line sy-spread">
       <h2 id="sy-library-title">Saved versions</h2><button data-close>Close</button></div>
       <ol data-sy="history"></ol><button data-sy="older">Earlier versions</button><p role="alert"></p></dialog>

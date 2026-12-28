@@ -12,6 +12,8 @@ import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
 import {act,readRules,met,start,replay,resize} from '../src/systems/rules.mjs';
 import {starter} from '../src/systems/starters.mjs';
+import {chargeTrade} from '../src/systems/loops.mjs';
+import {balanceBrief} from '../src/systems/rebalance.mjs';
 import {explore} from '../src/systems/search.mjs';
 
 const create=(s,media='game')=>s.createProject({title:'Play lab',creator:'Studio',media,description:'Private'});
@@ -63,6 +65,38 @@ test('route search distinguishes a shortest path, a losing purchase, a loop, imp
   const first=starter('blank');
   first.stock[0].initial=1;
   assert.deepEqual(explore(first).route,[]);
+});
+
+test('XP gains need a legal inventory and the proposed return change is data only',()=>{
+  const craft=starter('craft');
+  assert.equal(explore(craft).loop,null);
+  craft.moves[3].gain[0]=2;
+  assert.equal(explore(craft,{depth:1}).loop,null);
+  const report=explore(craft);
+  const {entry,steps,gain,xp}=report.loop;
+  assert.deepEqual({entry,steps,gain,xp},{entry:[],steps:[1,3],gain:[0,0,0],xp:5});
+  assert.match(balanceBrief(craft,report),/5 XP without losing any items/);
+  const fix=chargeTrade(craft,report.loop);
+  assert.deepEqual(fix,{index:3,resource:0,value:1});
+  assert.equal(craft.moves[3].gain[0],2);
+  craft.stock[0].initial=0;
+  craft.moves[3].gain[0]=4;
+  const earned=explore(craft).loop;
+  assert.deepEqual(earned.entry,[0]);
+  assert.deepEqual(earned.gain,[2,0,0]);
+  assert.deepEqual(chargeTrade(craft,earned),fix);
+  craft.moves[1].gate=88;
+  assert.equal(explore(craft).loop,null);
+  craft.moves[0].xp=1;
+  craft.moves[0].gain[0]=0;
+  const first=explore(craft).loop;
+  assert.deepEqual(first.steps,[0]);
+  assert.equal(chargeTrade(craft,first),null);
+  const market=starter('trade');
+  assert.match(balanceBrief(market,explore(market)),/blocks the goal/);
+  const known=balanceBrief(craft,{route:Array(100).fill(0),trap:null,partial:true});
+  assert.ok(known.length<=420);
+  assert.match(known,/Known path/);
 });
 
 test('invalid rule files cannot change resource identity, bypass stock limits or evaluate code',()=>{
@@ -138,6 +172,49 @@ async function visit(t,s,p,id){
   return {page,errors};
 }
 
+
+test('a creator replays an XP exchange, saves a private follow-up and stages one reversible change',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:22000},async t=>{
+  const s=openStudio(':memory:'),p=create(s),workflow=crew(s,p);
+  t.after(()=>s.close());
+  const rules=starter('craft');
+  rules.moves[3].gain[0]=2;
+  const item=s.systems.save(p,{id:randomUUID(),rules,steps:[],workflow,previous:null});
+  const {page,errors}=await visit(t,s,p,workflow);
+  await page.getByRole('link',{name:/Workshop · v1/}).click();
+  const at=name=>page.locator('[data-sy="'+name+'"]');
+  const click=name=>page.getByRole('button',{name,exact:true}).click();
+  await at('check').click();
+  await click('Try this exchange');
+  await at('step').click();await at('step').click();
+  assert.match(await at('last').textContent(),/Earned 5 XP/);
+  await click('Rebalance with a crew');
+  const brief=await at('team-brief').inputValue();
+  assert.match(brief,/Refine → Recycle/);
+  assert.doesNotMatch(brief,/private request/i);
+  await at('team-brief').fill(brief+' Keep the current goal.');
+  await click('Save crew request');
+  await at('team-link').waitFor();
+  const id=(await at('team-link').getAttribute('href')).split('/').at(-1);
+  const copy=s.workflows.details(p,id);
+  assert.equal(copy.entry.parent,workflow);
+  assert.match(copy.entry.plan.brief,/Keep the current goal/);
+  assert.equal(copy.entry.plan.jobs.length,4);
+  assert.deepEqual(copy.threads,[]);
+  await at('team').getByText('Close').click();
+  await click('Preview lower return');
+  const change=page.getByLabel('Receive · Ore');
+  assert.equal(await change.inputValue(),'1');
+  assert.equal(await at('apply').isEnabled(),true);
+  await at('discard').click();
+  assert.equal(await change.inputValue(),'2');
+  await click('Preview lower return');
+  await at('apply').click();await at('check').click();
+  await at('report').getByText(/Shortest route/).waitFor();
+  assert.equal(await page.getByText('Try this exchange').count(),0);
+  assert.deepEqual(s.systems.open(p,item.id).rules,rules);
+  assert.deepEqual(errors,[]);
+});
 
 test('a creator edits a linked system on a phone, plays, checks recovery and exports a clean copy',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:28000},async t=>{

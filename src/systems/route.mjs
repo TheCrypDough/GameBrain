@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {workflows} from '../workspace/workflows.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
 export async function serveSystems([,p,id,before],tools){
@@ -12,7 +13,10 @@ export async function serveSystems([,p,id,before],tools){
     const view=store.systems.view(p,id,from);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; worker-src 'self'");
-    return page(response,render({project,...view,requestId:randomUUID()}));
+    const {lead,jobs,goal,test}=workflows.get('systems');
+    const follow={path:'/studio/projects/'+p+'/workspace',parent:view.crew?.id??null,request:randomUUID(),
+      plan:{key:'systems',lead,jobs,goal,test}};
+    return page(response,render({project,...view,follow,requestId:randomUUID()}));
   }
   if(request.method!=='POST'||id||before)throw new StudioError('Save a version from the Systems lab.',405);
   const {data}=await formData(request,128*1024,['data']);

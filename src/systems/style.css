@@ -87,6 +87,10 @@
 .sy-resource{padding-bottom:15px;border-bottom:1px solid var(--sy-rule)}
 .sy-resource .sy-line{margin-bottom:8px}
 .sy-apply{padding-top:15px;margin-top:18px;border-top:1px solid var(--sy-rule)}
+.sy [data-sy=team-brief]{display:block;color:inherit;background:#151a17;font:inherit;width:100%;border:1px solid #66756f;
+  border-radius:6px;padding:10px;resize:vertical;min-height:100px}
+.sy [data-sy=team-brief]:focus{outline:2px solid var(--sy-teal);outline-offset:3px}
+.sy [data-sy=team-note]{color:var(--sy-mute);min-height:1.6em}
 .sy-crew{margin-block:12px}
 .sy-proposals,.sy-proposal,.sy-authors,.sy-authors section{display:grid;gap:10px}
 .sy-proposal{border-inline-start:3px solid #637976;padding:14px 18px;background:var(--sy-panel);min-width:0}

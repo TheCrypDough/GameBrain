@@ -1321,6 +1321,10 @@ Use **Open Systems lab → Review the four assignments → Try crew rules**. A c
 3. **Find a route** checks up to 16,000 states through 100 turns. It treats XP above the final threshold as equivalent. A complete search can identify an unreachable goal or a legal move from which the player can never recover. A limited search reports uncertainty. Try the Market under **New & files**, spend the coins on the keepsake and compare the sale price with the cost of the pass.
 4. **Save version** keeps the active rules and up to 500 turns. **Versions** reopens a recorded inventory or an earlier draft. Use **Save separately** for a branch. Export rules alone or include the recorded choices for replay. Imported files start a separate editable copy. Server-side saves recompute the playthrough. No engine files are changed.
 
+**Find a route** also looks for legal XP gains with unchanged inventory in one action, or no net resource loss across two exchange actions. **Try this exchange** replays the lead-in and the gain. Some games intentionally reward practice. If you want a trade to cost at least one item, **Preview lower return** stages one quantity in the editor where possible. Apply it and run the check again. Longer combinations are outside this check.
+
+**Rebalance with a crew** turns a finding into an editable request. **Save crew request** creates a private workflow. Only your reviewed text and standard assignments go in the draft. Set fixed decisions again before sending. You can keep working in the lab meanwhile.
+
 Schema 179 stores the private source proposal alongside the rules and recorded turns introduced in schema 178 with the Studio database. [Systems lab checks](../test/systems.test.mjs) cover transfers, stranded choices, the search bound, private version history and recovery.
 
 ### Cel Studio
