@@ -1,3 +1,4 @@
+import {crewCounts,roleAssignments} from './workspace/role-work.mjs';
 import { incidentReview } from './skill-incident.mjs';
 import { motifPlayback } from './skill-motif.mjs';
 import { scoreComposerId } from './score-sketch.mjs';
@@ -132,6 +133,10 @@ export function createSpecialistConversations(db, write, { project, scope, creat
         .get(projectId, offer.author, message);
       return { offer, settings, decisions, page: Math.floor(newer / pageSize) + 1 };
     },
+    assignments(projectId,role,before=null){
+      project(projectId);
+      return roleAssignments(db,projectId,role,before);
+    },
     directoryHistory(projectId) {
       project(projectId);
       const activity = new Map(db.prepare(`SELECT role_id, COUNT(*) questions
@@ -140,6 +145,9 @@ export function createSpecialistConversations(db, write, { project, scope, creat
       for (const {role_id,guides} of db.prepare(`SELECT role_id, COUNT(*) guides
           FROM specialist_guide WHERE project_id=? GROUP BY role_id`).all(projectId)) {
         activity.set(role_id,{...activity.get(role_id),guides});
+      }
+      for(const {role,assignments,completed,recent} of crewCounts(db,projectId)){
+        activity.set(role,{...activity.get(role),assignments,completed,recent});
       }
       // Reuse identities and order only. Look at a bounded set of recent
       // missions. Earlier instructions, inputs and answers stay on the job.

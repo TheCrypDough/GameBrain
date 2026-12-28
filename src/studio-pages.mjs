@@ -126,6 +126,7 @@ import { crewReviewView } from './crew-review/page.mjs';
 import { leadMission,leadView } from './responsibilities/lead-page.mjs';
 import { responsibilityView } from './responsibilities/page.mjs';
 import { floorView } from './floor/page.mjs';
+import {assignmentHistory} from './workspace/role-work-page.mjs';
 import { studioTeam } from './team-directory.mjs';
 import {pitchPicker,entranceDirectory} from './workspace/entrance.mjs';
 import { guestPicker } from './idea-specialist-page.mjs';
@@ -8753,7 +8754,7 @@ function listenToMotif(path,message) {
   </div><p class="muted">The two takes use the same notes. Speak over the gap. The WAV keeps the Studio sound. Edit the MIDI in a music app to try a different instrument or extend the rest.</p>`;
 }
 
-export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice, performance, trackers, crew, roundDraft) {
+export function specialistConversationPage(project, role, history, scope, guides, modelSelection, voice, performance, trackers, crew, roundDraft, assignments) {
   const base = projectPath(project.id);
   const path = `${base}/team/${e(role.id)}`;
   const voiceRole = ['voice-specialist', 'narrator', 'dialogue-performance-director', 'audio-performance-lead'].includes(role.id);
@@ -8782,6 +8783,7 @@ export function specialistConversationPage(project, role, history, scope, guides
       ${['sound-effects-designer', 'audio-performance-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/sounds">Sound effects</a>` : ''}
       ${musicRole ? `<a class="quiet" href="${base}/content/score">Compose a score sketch</a><a class="quiet" href="${base}/content/music">Generate music</a>` : ''}
       ${['3d-modeler', 'art-assets-lead'].includes(role.id) ? `<a class="quiet" href="${base}/content/tripo">Generate a 3D model</a>` : ''}</div></div>
+    ${assignmentHistory(assignments,base,path,e)}
     ${researchPanel(base, role, scope, performance, trackers, crew)}
     ${specialty(role.id)?`<details class="panel" data-specialty>
       <summary>What this person can deliver</summary>
