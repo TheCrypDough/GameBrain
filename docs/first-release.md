@@ -208,6 +208,12 @@ The export uses a hierarchy of rigid parts and one baked clip. The editor runs a
 
 Once the team replies, open **Performance Studio → Team directions** from the workflow. Try one setting, a group, or a mix. Undo restores the last audition until you start making manual changes. Save a take to keep exact credits and the links back to the mission. Editing a control removes its credit. **Clear credits** preserves the settings. Recent takes appear on the original workflow.
 
+### Film this take
+
+Open a saved performance and choose **Film this take**. Choose a wide or vertical composition, a backdrop and one to three cycles of the action. Set the opening camera, select **End camera** and adjust the orbit, tilt, zoom, horizontal framing and headroom. Play through the move. For a still camera, pause on the composition you like and choose **Hold this angle**. The camera follows the performer as they move. Green screen removes the floor shadow for compositing.
+
+**Save shot** keeps the exact performance and camera together. Choose **Save another shot** to try a second setup without changing the first. With [local rendering](#render-the-film) and WebGL 2 available, choose **Render MP4**. Studio pins a silent 24 fps movie at 1280 × 720 or 720 × 1280 in the private Library. Download the clip or choose **Start rough cut** and **Open rough cut** to edit, add sound and combine shots. Returning to this shot reopens the same cut. Save changed camera settings before rendering a new movie.
+
 ### Coordinate departments
 
 1. Open **Team lineups** in the project workspace. Choose a format or arrange your own mix of teams and individual specialists. **Try a three-step start** previews a smaller group and a question you can test. Apply it to replace the order, or undo to return to the longer version. Your request stays intact. Open the floating **Guide** for a walkthrough on each page.

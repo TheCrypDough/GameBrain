@@ -6,6 +6,10 @@ import {once} from 'node:events';
 import {mkdtemp,mkdir,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {createFilmPrinter} from '../src/film-print/printer.mjs';
+import {createLibraryFiles} from '../src/library-files.mjs';
+import {inspectMedia} from '../src/inspect-media.mjs';
+import {firstShot,shotTime,framing} from '../src/figure/shot.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
@@ -80,12 +84,26 @@ test('a project upgraded from 184 keeps exact previous takes, role links and iso
   const workflow=savePlan(old,p,'animate'),other=savePlan(old,q,'model');
   old.close();
   const prior=new DatabaseSync(db);
-  prior.exec('DROP TABLE figure_direction; DROP TABLE figure_take; PRAGMA user_version=184;');
+  prior.exec('DROP TABLE figure_shot; DROP TABLE figure_direction; DROP TABLE figure_take; PRAGMA user_version=184;');
   prior.close();
   const s=openStudio(db);
   const first=payload(defaultFigure,null,workflow);
   const one=s.actors.save(p,first),two=s.actors.save(p,payload({...defaultFigure,motion:'jump'},one.id,workflow));
   assert.equal(two.version,2);
+  const key={id:randomUUID(),shot:firstShot};
+  const shot=s.actorShots.save(p,two.id,key);
+  assert.deepEqual(shot.figure,two.data);
+  assert.deepEqual(s.actorShots.save(p,two.id,key),shot);
+  assert.throws(()=>s.actorShots.save(p,two.id,{...key,shot:{...firstShot,frame:'tall'}}),{status:409});
+  assert.throws(()=>s.actorShots.open(p,one.id,key.id),{status:404});
+  assert.throws(()=>s.actorShots.open(q,two.id,key.id),{status:404});
+  for(const bad of [{repeats:0},{background:'constructor'},{frame:'any'},{start:{...firstShot.start,zoom:0}}]){
+    assert.throws(()=>s.actorShots.save(p,two.id,{id:randomUUID(),shot:{...firstShot,...bad}}),{status:400});
+  }
+  const clock=shotTime(two.data,{...firstShot,repeats:2});
+  assert.equal(framing(firstShot,0,clock).yaw,firstShot.start.yaw);
+  assert.equal(framing(firstShot,clock.loop,clock).time,0);
+  assert.equal(framing(firstShot,clock.frames-1,clock).yaw,firstShot.end.yaw);
   assert.equal(s.actors.save(p,first).id,one.id);
   assert.throws(()=>s.actors.save(p,{...first,data:two.data}),{status:409});
   assert.throws(()=>s.actors.save(p,payload(defaultFigure,one.id,workflow)),{status:409});
@@ -104,6 +122,7 @@ test('a project upgraded from 184 keeps exact previous takes, role links and iso
   const copy=openStudio(join(to,'studio.sqlite'));
   try{
     assert.deepEqual(copy.actors.open(p,two.id),two);
+    assert.deepEqual(copy.actorShots.open(p,two.id,key.id),shot);
     assert.deepEqual(copy.actors.open(p,two.previous).data,first.data);
     assert.equal(copy.actors.view(p,two.id,null,null).crew.id,workflow);
   }finally{copy.close();}
@@ -138,6 +157,71 @@ test('private GLB export plays actual rig tracks, without card names, production
   mixer.setTime(.16);
   assert.ok(handStart.distanceTo(point(hand))>.04);
   assert.ok(footStart.distanceTo(point(foot))<1e-4);
+});
+
+test('film a saved action from a phone, render its camera, then open the same private cut',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:90000},async t=>{
+  const temp=await mkdtemp(join(tmpdir(),'gb-actor-print-'));
+  t.after(()=>rm(temp,{recursive:true,force:true,maxRetries:3}));
+  const storageDirectory=join(temp,'library'),browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+  const libraryFiles=createLibraryFiles({storageDirectory});
+  const filmPrinter=createFilmPrinter({browser,scratchRoot:join(temp,'work'),enabled:true});
+  const {s,p,q,cookie,origin,path,send}=await host(t,{libraryFiles,filmPrinter});
+  const take=s.actors.save(p,payload({...defaultFigure,motion:'run',tempo:150}));
+  const url=path+'/'+take.id;
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,reducedMotion:'reduce'});
+  page.setDefaultTimeout(14000);
+  const [name,value]=cookie.split('='),errors=[];
+  await page.context().addCookies([{url:origin,name,value}]);
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+url);
+  await page.locator('[data-ac-film]').tap();
+  const el=k=>page.locator('[data-shot-'+k+']');
+  await el('option="frame"').selectOption('tall');
+  await el('option="background"').selectOption('night');
+  await el('point="end"').tap();
+  await el('angle="rise"').press('ArrowLeft');
+  await el('angle="pitch"').press('ArrowRight');
+  await el('save').tap();
+  await el('render').waitFor();
+  const [row]=s.actorShots.history(p,take.id);
+  const shot=s.actorShots.open(p,take.id,row.id);
+  assert.equal(shot.shot.end.pitch,firstShot.end.pitch+1);
+  assert.equal(shot.shot.end.rise,firstShot.end.rise-1);
+  assert.equal(shot.shot.frame,'tall');
+  assert.equal(shot.shot.background,'night');
+  const endpoint=url+'/film/'+row.id,run=action=>send(endpoint,{action});
+  assert.equal((await send(endpoint.replace(p,q),{action:'print'})).status,404);
+  assert.equal((await send(endpoint,{action:'print'},'https://example.org')).status,403);
+  assert.equal((await run('cut')).status,409);
+  await el('render').tap();
+  try{await el('file').waitFor({timeout:46000});}catch(err){t.diagnostic(await el('error').innerText());throw err;}
+  const movie=s.actorShots.find(p,take.id,row.id);
+  await libraryFiles.verify(movie);
+  assert.equal(movie.pinned,1);
+  const {streams:[video]}=await inspectMedia(join(storageDirectory,movie.id),{formatWhitelist:'mov'});
+  assert.deepEqual([video.width,video.height,video.frameCount,video.frameRate],[720,1280,shot.frames,'24/1']);
+  assert.equal((await (await run('print')).json()).id,movie.id);
+  await el('cut').tap();
+  await el('editor').waitFor();
+  const cut=s.actorShots.find(p,take.id,row.id).cut;
+  assert.equal((await (await run('cut')).json()).cut,cut);
+  const detail=s.content.details(p,cut);
+  assert.equal(detail.sourceFrameRate,24);
+  assert.equal(detail.clips[0].version_id,movie.id);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await el('hold').tap();
+  assert.equal(await el('editor').isVisible(),false);
+  await el('save').tap();
+  await el('render').waitFor();
+  assert.equal(s.actorShots.history(p,take.id).length,2);
+  await page.goto(origin+endpoint);
+  await el('editor').tap();
+  await page.waitForURL(origin+path.replace('/actors','/content/cuts/'+cut));
+  assert.deepEqual(errors,[]);
 });
 
 test('a creator frames an actor, exports PNG, saves a take and revisits it at phone width',

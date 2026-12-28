@@ -96,7 +96,7 @@ export function viewer(canvas){
     span=top+(data.motion==='jump' ? .45 : data.motion==='run' ? .17 : .09);
     target=span*.463;
   }
-  function draw(data,{time,yaw,pitch,zoom,guides,ink},size,transparent=false){
+  function draw(data,{time,yaw,pitch,zoom,guides,ink,shift=0,rise=0},size,transparent=false){
     const w=size?.w??Math.max(1,Math.round(canvas.clientWidth*Math.min(2,devicePixelRatio)));
     const h=size?.h??Math.max(1,Math.round(canvas.clientHeight*Math.min(2,devicePixelRatio)));
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
@@ -115,6 +115,8 @@ export function viewer(canvas){
     const theta=yaw*Math.PI/180,angle=pitch*Math.PI/180;
     camera.position.set(r*Math.sin(theta)*Math.cos(angle),focus+r*Math.sin(angle),r*Math.cos(theta)*Math.cos(angle));
     camera.lookAt(0,focus,0);
+    if(shift||rise)camera.setViewOffset(w,h,-w*shift,-h*rise,w,h);
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     const swapped=[];
     if(ink)rig.base.traverse(node=>{

@@ -352,7 +352,8 @@ import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 import {lineupSchema} from './workspace/lineup-store.mjs';
 import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
 import {figureSchema,actorCreditSchema,actorStudio} from './figure/store.mjs';
-export const studioSchemaVersion = 186;
+import {actorFilmSchema,actorShots} from './figure/shot-store.mjs';
+export const studioSchemaVersion = 187;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -581,6 +582,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 183) db.exec(producerSchema);
       if (version <= 184) db.exec(figureSchema);
       if (version <= 185) db.exec(actorCreditSchema);
+      if (version <= 186) db.exec(actorFilmSchema);
     });
   } catch (error) {
     db.close();
@@ -900,6 +902,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const npcCards = createNpcStore(db, write, project);
   const workflows=projectWorkflows(db,write,project,revision);
+  const actors=actorStudio(db,write,project,workflows);
   const cels=projectCels(db,write,project,workflows);
   const systems=projectSystems(db,write,project,workflows,insertRevision);
   const systemFilms=systemReels(db,write,systems);
@@ -1414,7 +1417,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     roomMovies,
     looks:projectLooks(db,write,project),
     cels,celMovies:celMovies(db,write,cels,library),
-    actors:actorStudio(db,write,project,workflows),
+    actors,actorShots:actorShots(db,write,actors,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,
     producer:producerDesk(db,write,project,workflows,missions),

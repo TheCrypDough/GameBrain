@@ -10,6 +10,7 @@ import {printOpening} from './opening.mjs';
 import {printEnding} from './ending.mjs';
 import {printLabels,printMotion} from '../motion/printer.mjs';
 import {printPlaythrough} from '../systems/reel-print.mjs';
+import {printActor} from '../figure/print.mjs';
 import {printCels} from '../cels/print.mjs';
 import {printReel} from '../manuscript/reel-print.mjs';
 import {importTake} from '../manuscript/reel-intake.mjs';
@@ -151,6 +152,14 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       current={key:job.key,done:0,total:job.record.plan.frames};
       try{
         return await printPlaythrough(job,{progress:current,scratchRoot,browser,executable,probe,pageFor,env:checkBrowserEnvironment()});
+      }finally{current=null}
+    },
+    async actor(job){
+      if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
+      if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
+      current={key:job.key,done:0,total:job.record.frames};
+      try{
+        return await printActor(job,{progress:current,scratchRoot,browser,executable,probe,pageFor,env:checkBrowserEnvironment()});
       }finally{current=null}
     },
     async cels(job){

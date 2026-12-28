@@ -225,13 +225,14 @@ export function createContentStore(db, write, project, storyboards, library, can
     // Fresh cuts can inherit a rate from pinned Studio renders. Leave
     // mixed or unmeasured sources at the standard preview setting.
     const rates = db.prepare(`SELECT DISTINCT COALESCE(j.result ->> '$.frameRate', j.result ->> '$.blender.fps',
-        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps', s.settings ->> '$.plan.fps', m.report ->> '$.fps', g.report ->> '$.fps') AS rate
+        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps', s.settings ->> '$.plan.fps', m.report ->> '$.fps', g.report ->> '$.fps', a.report ->> '$.fps') AS rate
       FROM content_clip c LEFT JOIN library_render r ON r.version_id = c.version_id
       LEFT JOIN recording_print p ON p.version_id = c.version_id
       LEFT JOIN frame_output o ON o.version_id = c.version_id
       LEFT JOIN frame_sheet s ON s.id = o.sheet_id
       LEFT JOIN cel_movie m ON m.version_id = c.version_id
       LEFT JOIN system_movie g ON g.version_id = c.version_id
+      LEFT JOIN figure_shot a ON a.version_id = c.version_id
       LEFT JOIN local_job j ON j.id = r.render_id AND j.status = 'completed'
       WHERE c.cut_id = ?`).all(id);
     if (rates.length === 1 && [24, 30].includes(rates[0].rate)) return rates[0].rate;
@@ -597,6 +598,21 @@ export function createContentStore(db, write, project, storyboards, library, can
         const id = create(projectId, { title: movie.title, format: movie.format });
         for (let i = 1; i < ms.length; i++) insertClip(id, movie.version_id, i, ms[i-1], ms[i]);
         db.prepare('UPDATE system_movie SET cut_id=? WHERE film=?').run(id, film);
+        return id;
+      });
+    },
+    fromActor(projectId, shot) {
+      return write(() => {
+        const movie=db.prepare(`SELECT f.version_id,f.cut_id,t.name,f.report->>'$.frames' AS frames,
+          f.report->>'$.fps' AS fps,f.settings->>'$.frame' AS frame
+          FROM figure_shot f JOIN figure_take t ON t.id=f.take
+          JOIN project_library_version p ON p.version_id=f.version_id AND p.project_id=t.project_id
+          WHERE t.project_id=? AND f.id=?`).get(projectId,shot);
+        if(!movie)throw new StudioError('Pin the saved performance movie first.',409);
+        if(movie.cut_id)return movie.cut_id;
+        const id=create(projectId,{title:movie.name,format:movie.frame==='tall'?'portrait':'landscape'});
+        insertClip(id,movie.version_id,1,0,Math.round(movie.frames*1000/movie.fps));
+        db.prepare('UPDATE figure_shot SET cut_id=? WHERE id=?').run(id,shot);
         return id;
       });
     },

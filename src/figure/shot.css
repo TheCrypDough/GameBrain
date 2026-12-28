@@ -1,0 +1,26 @@
+.af .af-screen { background:#0a0e0c; border:1px solid var(--line); position:relative; border-radius:8px; overflow:hidden }
+.af .af-screen canvas { position:static; display:block; width:100%; height:auto; max-height:58dvh; cursor:default;
+  object-fit:contain; touch-action:pan-y; margin:0 auto }
+.af .af-screen[data-shot-screen=tall] canvas { aspect-ratio:9/16; width:auto; height:58dvh; max-width:100% }
+.af .ac-inspector [data-ac-panel] { padding-top:0; gap:12px }
+.af .ac-inspector .ac-links { gap:6px }
+.af .ac-inspector .ac-links button { flex:1 }
+.af #ac-shots { margin-top:28px }
+.af .ac-preview:has([data-shot-finished]:not([hidden])) { position:relative; top:0 }
+.af [data-shot-finished] { margin-top:24px }
+.af [data-shot-movie] { width:100%; max-height:55dvh; background:#111; margin-top:10px }
+.af .ac-head .ac-save { flex:1 1 320px; justify-content:flex-end }
+@media(max-width:850px) {
+  .af .ac-head .ac-save { justify-content:flex-start }
+  .af .af-screen canvas { max-height:37svh }
+  .af .af-screen[data-shot-screen=tall] canvas { height:37svh }
+  .af .ac-preview { display:contents }
+  .af .ac-desk { gap:6px }
+  .af .af-screen { position:sticky; top:0; z-index:2 }
+  .af [data-shot-finished] { order:5 }
+  .af .ac-inspector { padding:10px 0 }
+  .af .ac-transport { margin-top:2px }
+  .af .ac-under span { display:block }
+  .af .ac-desk :is(button,input,select,a) { scroll-margin-top:calc(37svh + 20px) }
+}
+@media(max-height:600px){ .af .af-screen { position:relative } }

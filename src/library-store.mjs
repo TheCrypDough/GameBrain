@@ -515,6 +515,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveActorMovie(projectId,record,file){
+      if(!db.isTransaction)throw new Error('Keep the movie with the saved shot.');
+      const label=`Take v${record.version} · Shot ${record.number} · ${record.frames} frames · 24 fps`;
+      const pin=saveVersion(null,{title:record.figure.name,label,tool:'GameBrain · Performance Studio',
+        credit:'Performance Studio · Character animation',rights:'Private performance. Check character and costume rights before sharing.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveCelMovie(projectId,record,file){
       if(!db.isTransaction)throw new Error('Keep the movie with its drawing version.');
       const label=`Action v${record.version} · ${record.frames} frames · ${record.fps} fps`;
