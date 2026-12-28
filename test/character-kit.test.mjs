@@ -15,6 +15,9 @@ import {workflows} from '../src/workspace/workflows.mjs';
 import {dialogueGraph} from '../src/workspace/dialogue.mjs';
 import {kitDocuments} from '../src/workspace/dialogue-export.mjs';
 
+import {visitState,waypoint} from '../src/figure/game-visit.mjs';
+import {defaultFigure} from '../src/figure/recipe.mjs';
+import {start,movement,radius,islands} from '../src/figure/game-motion.mjs';
 const run=promisify(execFile);
 const fields={
   name:'Rae <b>& "Tide"</b>',persona:'Unpublished motive',canon:'Private secret',
@@ -76,6 +79,129 @@ test('a choice requires its own changed line and the kit carries just the playab
 });
 
 const chromiumPath=process.env.GAMEBRAIN_TEST_CHROMIUM;
+
+test('a remembered choice brings a companion back, following until asked to wait',()=>{
+  const player=start(),clips=movement(defaultFigure);
+  const meeting=visitState({graph,after:'follow',figure:defaultFigure},player);
+  const {action,status,guest,distance}=meeting;
+  const walk=(dx=0,dz=0,frames=180)=>{
+    for(let i=0;i<frames;i++){
+      meeting.update(dx,dz,false,1/60,clips);
+      assert.ok(distance()>=.82);
+      for(const actor of [player,guest])for(const [x,z] of islands)
+        assert.ok(Math.hypot(actor.x-x,actor.z-z)>=radius-.000001);
+    }
+  };
+  action('talk');
+  assert.equal(status().line,fields.greeting);
+  action('ask');assert.equal(status().line,fields.fallback);
+  action('choose');assert.ok(status().remembered);
+  action('leave');walk();
+  assert.equal(status().text,'Away');assert.ok(distance()>2.5);
+  action('return');walk();
+  assert.equal(status().line,fields.return);
+  assert.ok(status().following);
+  const x=guest.x;
+  walk(1,0,120);walk();
+  assert.ok(guest.x>x+.1&&distance()<1.95);
+  action('wait');
+  const stop=guest.x;
+  walk(-1,-1,240);
+  assert.equal(guest.x,stop);
+  assert.equal(status().text,'Away');
+  action('forget');walk(0,0,800);
+  assert.equal(status().line,fields.greeting);
+  assert.ok(!status().remembered&&!status().following);
+  assert.equal(player.marked,0);
+  assert.notDeepEqual(waypoint({x:1,z:1.6},{x:6,z:1.6}),{x:6,z:1.6});
+});
+
+test('visit gestures and offline interruptions use the saved graph without inventing replies',()=>{
+  for(const after of ['jump','guard','greet']){
+    const player=start(),clips=movement(defaultFigure);
+    const {action,status,update,guest}=visitState({graph,after,figure:defaultFigure},player);
+    action('talk');action('interrupt');action('resume');action('choose');
+    action('leave');action('cancel');action('offline');
+    assert.equal(status().line,fields.fallback);assert.ok(status().remembered);
+    action('reconnect');assert.equal(guest.motion,after);assert.equal(status().line,fields.return);
+    for(let i=0;i<180;i++)update(1,0,true,1/60,clips);
+    assert.equal(status().text,'Away');
+  }
+  const simple=dialogueGraph({...card,fields:{...fields,choice:'',return:''}});
+  const visit=visitState({graph:simple,after:'follow',figure:defaultFigure},start());
+  visit.action('talk');visit.action('choose');
+  assert.equal(visit.status().line,fields.greeting);
+  assert.ok(!visit.status().remembered);
+});
+
+test('walk up to a saved character in Studio and on a phone offline',
+  {skip:!chromiumPath,timeout:50000},async t=>{
+  const root=await folder(t);
+  const {chromium}=await import('playwright-core');
+  const s=openStudio(':memory:'),key=randomUUID();
+  const {p,path}=make(s),q=make(s).p;
+  const cast=(p,name)=>s.actors.save(p,{id:randomUUID(),data:{...defaultFigure,name,fabric:'#441188'},
+    design:null,previous:null,workflow:null}).id;
+  const me=cast(p,'Private player take'),npc=cast(p,'Private cast title'),other=cast(q,'Unrelated take');
+  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false}).listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>{server.closeAllConnections();server.close();s.close()});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const url=origin+path+'/meet';
+  assert.notEqual((await fetch(url,{redirect:'manual'})).status,200);
+  const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
+  const cookie=login.headers.get('set-cookie').split(';')[0];
+  const [name,value]=cookie.split('=');
+  const read=href=>fetch(href,{headers:{cookie}});
+  assert.equal((await read(url.replace(p,q))).status,404);
+  assert.equal((await read(url+'.html?guest='+other)).status,404);
+  for(const query of ['?guest='+npc+'&guest='+me,'?name=who','?after=__proto__','?before=-1'])
+    assert.equal((await read(url+query)).status,400);
+  const browser=await chromium.launch({executablePath:chromiumPath,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812},hasTouch:true});
+  page.setDefaultTimeout(8500);
+  await page.context().addCookies([{name,value,url:origin}]);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  const play=action=>page.locator('[data-visit-action='+action+']').tap();
+  await page.goto(origin+path);
+  await page.locator('[data-visit-game]').click();
+  await page.locator('[data-visit-action=talk]').waitFor();
+  assert.equal(await page.url(),url);
+  await page.selectOption('[name=player]',me);await page.selectOption('[name=guest]',npc);
+  await page.selectOption('[name=after]','jump');
+  await page.locator('.ag-cast [type=submit]').first().click();
+  await page.waitForURL('**/*after=jump');
+  await page.locator('[data-visit-action=talk]').waitFor();
+  assert.equal(await page.evaluate(()=>JSON.parse(document.querySelector('[data-visitor]').dataset.visitor).figure.fabric),'#441188');
+  assert.equal(await page.locator('.ag-speech bdi').textContent(),fields.name);
+  await page.keyboard.press('f');await play('choose');
+  await page.locator('[data-game-view=above]').tap();
+  await page.locator('[data-visit-action=undo]').waitFor();
+  assert.ok(await page.locator('[data-visit-memory]').isVisible());
+  await play('leave');await play('return');
+  await page.waitForFunction(line=>document.querySelector('[data-visit-line]').textContent===line,multiline.return);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const [download]=await Promise.all([page.waitForEvent('download'),page.locator('[data-visit-download]').click()]);
+  const filename=join(root,'meet.html');
+  await download.saveAs(filename);
+  const html=await readFile(filename,'utf8');
+  for(const value of [p,npc,me,'Private player take','Private cast title',fields.canon,fields.persona,
+    fields.remember,fields.trigger,'/studio/projects/'])assert.ok(!html.includes(value),value);
+  await page.goto('about:blank');
+  const requests=[];
+  page.on('request',request=>requests.push(request.url()));
+  await page.context().setOffline(true);
+  const file=pathToFileURL(filename).href;
+  await page.goto(file);
+  await play('talk');await play('choose');await play('leave');await play('forget');
+  await page.waitForFunction(line=>document.querySelector('[data-visit-line]').textContent===line,fields.greeting);
+  await play('choose');await page.locator('[data-game-reset]').tap();
+  await page.locator('[data-visit-action=talk]').waitFor();
+  assert.ok(!await page.locator('[data-visit-memory]').isVisible());
+  assert.deepEqual(requests,[file]);assert.deepEqual(errors,[]);
+});
 test('private character, mobile scene, offline replay and timed dialogue all use the saved copy',
   {skip:!chromiumPath,timeout:30000},async t=>{
   const root=await folder(t);

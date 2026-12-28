@@ -31,7 +31,7 @@ export function gesture(state,move){
 const bound=(x,limit)=>Math.max(-limit,Math.min(limit,x));
 const turn=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
-function move(state,dx,dz){
+function move(state,dx,dz,other){
   const {view}=state;
   let x=bound(state.x+dx,edges.x),z=bound(state.z+dz,edges.z);
   if(view!=='lane')for(const [cx,cz] of islands){
@@ -41,9 +41,13 @@ function move(state,dx,dz){
       z=cz+(z-cz)*radius/gap;
     }
   }
+  if(other&&Math.hypot(x-other.x,z-other.z)<.82){
+    state.blocked=true;
+    return 0;
+  }
   const distance=Math.hypot(x-state.x,z-state.z);
   state.x=x;state.z=z;state.distance+=distance;
-  const goal=markers(view)[state.marked];
+  const goal=!state.visiting&&markers(view)[state.marked];
   if(goal&&Math.hypot(x-goal[0],z-goal[1])<.47)state.marked++;
   state.blocked=distance<Math.hypot(dx,dz)*.07;
   return distance;
@@ -51,7 +55,7 @@ function move(state,dx,dz){
 
 // Bound each collision step even on the fastest, longest running stride.
 // Advance locomotion from actual displacement to avoid running into walls.
-export function advance(state,clips,dx,dz,run,dt){
+export function advance(state,clips,dx,dz,run,dt,other){
   if(state.view==='lane')dz=0;
   const length=Math.hypot(dx,dz);
   if(length){dx/=length;dz/=length;}
@@ -76,12 +80,12 @@ export function advance(state,clips,dx,dz,run,dt){
         // Match the airborne keys in action.mjs. Keep both feet planted
         // before launch and through recovery.
         const flight=Math.max(0,Math.min(.655,state.phase)-Math.max(.325,old));
-        if(flight>0)move(state,dx*pace.speed*flight*clip.seconds,dz*pace.speed*flight*clip.seconds);
+        if(flight>0)move(state,dx*pace.speed*flight*clip.seconds,dz*pace.speed*flight*clip.seconds,other);
       }
       if(state.phase>=1-1e-8){state.motion='still';state.phase=0;state.blocked=false;}
       continue;
     }
-    const distance=length?move(state,dx*pace.speed*step,dz*pace.speed*step):0;
+    const distance=length?move(state,dx*pace.speed*step,dz*pace.speed*step,other):0;
     if(!length)state.blocked=false;
     const motion=distance>1e-7?gait:'still';
     if(motion!==name&&(motion==='still'||name==='still'))state.phase=0;

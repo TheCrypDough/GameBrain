@@ -103,7 +103,7 @@ export function garden(world){
   beacon.add(gem,halo,base);world.add(beacon);
   function update(state,moment){
     near.visible=state.view!=='lane';
-    const point=markers(state.view)[state.marked];
+    const point=!state.visiting&&markers(state.view)[state.marked];
     beacon.visible=!!point;
     if(point){
       beacon.position.set(point[0],0,point[1]);

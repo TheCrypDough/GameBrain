@@ -1,8 +1,10 @@
+import {visitState} from './game-visit.mjs';
 import {moves} from './recipe.mjs';
 import {advance,start,markers,gesture,movement,islands,radius} from './game-motion.mjs';
 
 const root=document.querySelector('[data-actor-game]');
 const figure=JSON.parse(root.dataset.actorGame);
+const spec=root.dataset.visitor&&JSON.parse(root.dataset.visitor);
 const get=key=>root.querySelector('[data-game-'+key+']');
 const all=key=>[...root.querySelectorAll('[data-game-'+key+']')];
 const clips=movement(figure);
@@ -16,6 +18,36 @@ const codes={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowRight:'rig
   KeyD:'right',ArrowLeft:'left',KeyA:'left',ShiftLeft:'run',ShiftRight:'run'};
 const actions={KeyE:'greet',Space:'jump',KeyQ:'guard'};
 
+let visit=spec&&visitState(spec,state),shown='';
+const panel=root.querySelector('[data-visit-panel]');
+function speak(id){
+  if(!visit||failed)return;
+  clear();
+  visit.action(id);
+  resume();redraw();
+}
+function conversation(){
+  const {text,line,hint,options,remembered}=visit.status();
+  const signature=JSON.stringify({line,hint,options,remembered});
+  if(signature!==shown){
+    shown=signature;
+    const replies=panel.querySelector('[data-visit-replies]');
+    const old=replies.contains(document.activeElement)?document.activeElement.dataset.visitAction:null;
+    panel.querySelector('[data-visit-line]').textContent=line||hint;
+    panel.querySelector('[data-visit-memory]').hidden=!remembered;
+    const buttons=options.map(({id,label})=>{
+      const button=document.createElement('button');
+      button.dataset.visitAction=id;
+      button.dir='auto';button.textContent=label;
+      button.onclick=()=>speak(id);
+      return button;
+    });
+    replies.replaceChildren(...buttons);
+    if(old)(buttons.find(b=>b.dataset.visitAction===old)||buttons[0])?.focus({preventScroll:true});
+  }
+  return text;
+}
+
 function radar(){
   map.setTransform(1,0,0,1,0,0);
   map.clearRect(0,0,288,198);
@@ -27,7 +59,8 @@ function radar(){
   if(state.view==='lane'){
     map.fillStyle='#819189';map.fillRect(-7,-.04,14,.08);
   }else for(const [x,z] of islands)dot(x,z,radius,'#62886d');
-  const goal=markers(state.view)[state.marked];
+  if(visit)dot(visit.guest.x,visit.guest.z,.6,'#ffcd63');
+  const goal=!visit&&markers(state.view)[state.marked];
   if(goal)dot(goal[0],goal[1],.56,'#ffca49');
   map.translate(state.x,state.z);map.rotate(-state.yaw);
   map.beginPath();map.moveTo(0,.86);map.lineTo(-.5,-.5);map.lineTo(.5,-.5);map.closePath();
@@ -35,7 +68,8 @@ function radar(){
 }
 function readout(){
   const complete=state.marked===markers(state.view).length;
-  const label=paused?'Paused':complete?'Course complete':`Gold markers · ${state.marked} / 5`;
+  const status=visit&&conversation();
+  const label=paused?'Paused':status?status:complete?'Course complete':`Gold markers · ${state.marked} / 5`;
   if(count.textContent!==label)count.textContent=label;
   const action=moves[state.motion][0]+(state.blocked?' · Blocked':'');
   if(info.textContent!==action){
@@ -61,23 +95,27 @@ function clear(){
 }
 function problem(){
   failed=true;cancelAnimationFrame(frame);clear();
-  get('problem').textContent='The playable preview needs WebGL 2. Reopen in a compatible browser or download the six moves above.';
+  get('problem').textContent=spec?'Meeting this character needs WebGL 2. Try another browser or download the offline game.':'The playable preview needs WebGL 2. Reopen in a compatible browser or download the six moves above.';
   get('problem').hidden=false;count.textContent='Preview unavailable';
-  for(const el of root.querySelectorAll('button'))el.disabled=true;
+  for(const el of root.querySelectorAll('button:not([type=submit])'))el.disabled=true;
 }
 function draw(now){
   frame=null;
   if(document.hidden||failed||!stage)return;
   const dt=last?Math.min(.08,(now-last)/1000):0;
   last=now;
-  if(!paused)advance(state,clips,Number(held('right'))-Number(held('left')),
-    Number(held('down'))-Number(held('up')),sprint||held('run'),dt);
+  if(!paused){
+    const dx=Number(held('right'))-Number(held('left')),dz=Number(held('down'))-Number(held('up'));
+    const run=sprint||held('run');
+    if(visit)visit.update(dx,dz,run,dt,clips);
+    else advance(state,clips,dx,dz,run,dt);
+  }
   if(tapRemaining>0){
     tapRemaining-=dt;
     if(tapRemaining<=0)pad();
   }
   if(!paused||dirty){
-    try{stage.draw(state,paused?0:dt);readout();dirty=false;}
+    try{stage.draw(state,paused?0:dt,visit?.guest);readout();dirty=false;}
     catch{problem();return;}
   }
   if(!paused)frame=requestAnimationFrame(draw);
@@ -91,7 +129,8 @@ function resume(){
   pad();
 }
 function reset(view){
-  state=start(view);clear();last=null;
+  state=start(view);
+  visit=spec&&visitState(spec,state);clear();last=null;
   for(const b of all('dir'))b.disabled=view==='lane'&&['up','down'].includes(b.dataset.gameDir);
   redraw();
 }
@@ -102,7 +141,10 @@ get('pause').onclick=()=>{
 get('reset').onclick=()=>reset(state.view);
 get('run').onclick=()=>{sprint=!sprint;pad();};
 for(const button of all('act'))button.onclick=()=>{gesture(state,button.dataset.gameAct);resume();};
-for(const button of all('view'))button.onclick=()=>reset(button.dataset.gameView);
+for(const button of all('view'))button.onclick=()=>{
+  if(!visit)return reset(button.dataset.gameView);
+  state.view=button.dataset.gameView;clear();redraw();
+};
 for(const button of all('dir')){
   const key=button.dataset.gameDir;
   button.oncontextmenu=e=>e.preventDefault();
@@ -124,6 +166,16 @@ function input(event){
     event.target.closest('dialog,input,textarea,select,[contenteditable=true]')||
     (!root.contains(event.target)&&event.target!==document.body))return;
   if(event.code==='Space'&&event.target.closest('button,a,summary'))return;
+  if(visit&&(event.code==='KeyF'||event.code==='Escape')){
+    const options=visit.status().options;
+    const allowed=event.code==='KeyF'?['talk','return','resume']:['cancel','leave'];
+    const option=options.find(c=>allowed.includes(c.id));
+    if(option){
+      event.preventDefault();
+      if(!event.repeat)speak(option.id);
+    }
+    return;
+  }
   if(!Object.hasOwn(codes,event.code)&&!Object.hasOwn(actions,event.code))return;
   if(state.view==='lane'&&['up','down'].includes(codes[event.code]))return;
   event.preventDefault();
@@ -150,5 +202,5 @@ screen.addEventListener('webglcontextlost',problem);
 pad();
 try{
   const {playStage}=await import('./game-scene.mjs');
-  stage=playStage(screen,figure);redraw();
+  stage=playStage(screen,figure,spec);redraw();
 }catch{problem();}
