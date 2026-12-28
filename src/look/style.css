@@ -39,6 +39,15 @@
 .lk-more details[open] { flex-basis:100% }
 .look summary { font-size:.92rem; padding:8px 0; color:var(--ink); min-height:42px }
 .lk-edit { background:var(--panel); padding:0 clamp(14px,1.5vw,22px) 15px; border:1px solid var(--rule); border-radius:9px }
+.look .lk-ask>summary {color:var(--lk-light);font-weight:660}
+.look .lk-ask summary {cursor:pointer}
+.look .lk-ask form {margin:.5rem 0 1rem}
+.look .lk-ask p {margin:.6rem 0;font-size:.85rem}
+.look .lk-ask [data-hints] button {text-align:left;display:block;margin-bottom:.45rem}
+.look :is([data-lk-request],.lk-ask) {overflow-wrap:anywhere}
+.look [data-lk-request]:empty {display:none}
+.look :is([data-lk-review],.lk-ask) a {display:inline-flex;min-height:44px;align-items:center;color:var(--lk-light);margin-right:.5rem}
+.look [data-lk-review] {margin-bottom:.4rem}
 .lk-next {display:flex;gap:0 1rem;flex-wrap:wrap;align-items:center;border-bottom:1px solid var(--lk-line)}
 .lk-next a {display:inline-flex;align-items:center;min-height:44px;font-size:.9rem;color:var(--lk-light)}
 .lk-next a:first-child {margin-right:auto}
