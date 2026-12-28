@@ -1,3 +1,4 @@
+import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {proposals,validSelection,verifyChoices} from './proposals.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {defaultFigure,fromPortrait,readFigure} from './recipe.mjs';
@@ -74,7 +75,7 @@ export function actorStudio(db,write,project,workflows){
     }
     return {portrait,crew};
   }
-  function save(p,body){
+  function save(p,body,token){
     check(body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).length===5+Number(Object.hasOwn(body,'sources'))+Number(Object.hasOwn(body,'copyOf'))&&
       uuid(body.id)&&(body.previous===null||uuid(body.previous)));
     const {id,previous,design,workflow,sources=[],copyOf=null}=body;
@@ -83,7 +84,7 @@ export function actorStudio(db,write,project,workflows){
     let data;
     try{data=readFigure(body.data);}catch(error){throw new StudioError(error.message);}
     const settings=JSON.stringify(data);
-    return write(()=>{
+    return lineupWriter(db,write,token)(()=>{
       project(p);
       origin(p,design,workflow);
       const existing=db.prepare('SELECT * FROM figure_take WHERE id=?').get(id);

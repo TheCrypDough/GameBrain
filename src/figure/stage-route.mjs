@@ -2,13 +2,13 @@ import {loadStageModel,stageSources} from './stage-glb.mjs';
 import {artwork} from '../motion/artwork.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {finishCameraMovie} from './shot-route.mjs';
-import {coverage} from './stage.mjs';
+import {avatarFor,pieceFor,plateFor,coverage} from './stage.mjs';
 
 export async function serveFilmStage([,p,take,id],tools){
   const {request,response,store,query,formData,page,render,reply,filmPrinter,libraryFiles,check}=tools;
   const project=store.project(p),shots=store.filmStage;
   const record=id?shots.open(p,take,id):null;
-  const lead=record?.cast[0]??shots.performer(p,take);
+  const lead=record?.cast[0]??(take?shots.performer(p,take):shots.standIn('a'));
   if(request.method==='GET'){
     if(query.size===1&&!id){
       if(query.has('model')){
@@ -20,12 +20,25 @@ export async function serveFilmStage([,p,take,id],tools){
       }
       if(query.has('history'))return reply(response,shots.history(p,take,Number(query.get('history'))));
       if(query.has('cast'))return reply(response,store.actors.page(p,Number(query.get('cast'))));
-      if(query.has('performer'))return reply(response,shots.performer(p,query.get('performer')));
+      if(query.has('performer')){
+        const who=query.get('performer');
+        return reply(response,who==='stand-in'?shots.standIn('b'):shots.performer(p,who));
+      }
     }
-    if(query.size)throw new StudioError('Open a scene from the original performance.');
+    const plan=record?.plan??coverage(false,lead.data.light);
+    let panel='camera';
+    if(!take&&query.size===1&&(query.has('character')||query.has('piece'))){
+      const asset=shots.model(p,query.get('character')??query.get('piece'));
+      if(query.has('piece')){plan.piece=pieceFor(asset.id);panel='model';}
+      else{plan.a.avatar=avatarFor(asset.id);panel='cast';}
+    }else if(!take&&query.size===1&&query.has('background')){
+      const image=store.motion.images(p).find(v=>v.id===query.get('background'));
+      if(!image)throw new StudioError('Pin the background image in this project first.',409);
+      plan.set='photo';plan.plate=plateFor(image.id);panel='set';
+    }else if(query.size)throw new StudioError('Open a scene from the original performance.');
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self' blob:; img-src blob:; media-src 'self'");
-    return page(response,render({project,lead,record,plan:record?.plan??coverage(false,lead.data.light),
+    return page(response,render({project,lead,record,plan,panel,
       models:libraryFiles?shots.models(p):[],
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],
       look:store.looks.current(p),roles:store.actors.page(p),history:shots.history(p,take),
@@ -45,6 +58,7 @@ export async function serveFilmStage([,p,take,id],tools){
     await stageSources(shots,p,libraryFiles,body?.plan);
     if(body?.plan?.plate)await artwork(store.motion,p,libraryFiles,body.plan.plate.version);
     current();
+    if(!take||body?.partner==='stand-in')return reply(response,shots.firstScene(p,take,body),201);
     return reply(response,{id:shots.save(p,take,body)},201);
   }
   return finishCameraMovie(tools,{p,take,id,current,shots,record,stage:true});

@@ -518,7 +518,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     saveStageMovie(projectId,record,file){
       if(!db.isTransaction)throw new Error('Keep the movie with the saved scene.');
       const label=`Scene ${record.number} · ${record.shots.length} shots · ${record.frames} frames · 24 fps`;
-      const pin=saveVersion(null,{title:record.cast[0].data.name,label,tool:'GameBrain · Film stage',
+      const pin=saveVersion(null,{title:record.plan.title??record.cast[0].data.name,label,tool:'GameBrain · Film stage',
         credit:'Film stage · Character animation',rights:'Private scene. Review both character and costume rights before sharing.'},file);
       pinVersion(projectId,pin.versionId);
       return pin;
@@ -1225,7 +1225,7 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
     },
     projectAssets(projectId) {
       return db.prepare(`
-        SELECT a.id, a.title, a.kind, v.id AS version_id, v.label, v.filename FROM project_library_version p
+        SELECT a.id, a.title, a.kind, v.id AS version_id, v.label, v.filename, v.size FROM project_library_version p
         JOIN library_version v ON v.id = p.version_id JOIN library_asset a ON a.id = v.asset_id WHERE p.project_id = ?
         ORDER BY p.created_at DESC, p.rowid DESC
       `).all(projectId);

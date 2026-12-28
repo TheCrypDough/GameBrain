@@ -36,6 +36,7 @@ const tools={
     ['art-direction/icons','Icon workshop','transparent png hud ui logo'],
     ['levels','Level Studio','map paint jump arcade platformer tile grid gameplay scroll sidescroller side scrolling terrain physics controls movement game playtest'],
     ['encounters','Encounter Studio','game encounter combat enemy counter guard action attack dodge enemy creature rival frames lanes fight playtest'],
+    ['film-stage','Film stage','3d film scene camera shot set lights motion GLB model cast animation video movie staging scene background cinematography directing cut action'],
     ['actors','Performance Studio','3d animation character full body acting rig rigging actor lighting pose walk run wardrobe GLB Blender'],
     ['cels','Cel Studio','hand drawn cartoon anime animation drawing 2d brush ink timeline exposure onion skin sprites'],
     ['content/frames','Panels and sprites','atlas sheet frame grid tiles 2d animation game assets'],

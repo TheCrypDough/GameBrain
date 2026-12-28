@@ -88,7 +88,10 @@ export function coverage(pair=false,light='amber'){
 }
 export function readStage(plan,pair){
   const styled=plan&&Object.hasOwn(plan,'style');
-  if(!keys(plan,['format','set','light','marks','gap','a','b','shots',...(styled?['style']:[]),...(plan&&Object.hasOwn(plan,'piece')?['piece']:[]),...(plan?.set==='photo'?['plate']:[])])||
+  const named=plan&&Object.hasOwn(plan,'title');
+  if(named&&(typeof plan.title!=='string'||!plan.title.trim()||plan.title.length>80||
+    !plan.title.isWellFormed()||/\p{Cc}/u.test(plan.title)))throw new Error('Name this scene in up to 80 characters.');
+  if(!keys(plan,['format','set','light','marks','gap','a','b','shots',...(named?['title']:[]),...(styled?['style']:[]),...(plan&&Object.hasOwn(plan,'piece')?['piece']:[]),...(plan?.set==='photo'?['plate']:[])])||
       !valid(formats,plan.format)||!valid(sets,plan.set)||!valid(lights,plan.light)||!valid(marks,plan.marks)||
       !integer(plan.gap,110,300))throw new Error('Check the set, lighting and marks.');
   function player(d){
@@ -112,7 +115,7 @@ export function readStage(plan,pair){
   });
   const {format,set,light,gap}=plan;
   if(shots.reduce((n,s)=>n+s.frames,0)>maxDuration)throw new Error('Shorten the scene to 24 seconds or less.');
-  return {format,set,light,marks:plan.marks,gap,a:player(plan.a),b:player(plan.b),shots,...(styled&&{style:readStyle(plan.style)}),
+  return {format,set,light,...(named&&{title:plan.title.trim()}),marks:plan.marks,gap,a:player(plan.a),b:player(plan.b),shots,...(styled&&{style:readStyle(plan.style)}),
     ...(set==='photo'&&{plate:readPlate(plan.plate)}),...(Object.hasOwn(plan,'piece')&&{piece:readPiece(plan.piece)})};
 }
 

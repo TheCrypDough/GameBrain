@@ -542,7 +542,7 @@ const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
 const actorGameRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/game(?:/(moves\\.(?:glb|zip)))?$`);
 const stageCrewRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/stage/(${uuid})/crew(?:/(${uuid}))?$`);
-const filmStageRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/stage(?:/(${uuid}))?$`);
+const filmStageRoute = new RegExp(`^/studio/projects/(${uuid})/(?:film-stage|actors/(${uuid})/stage(?:/(${uuid}))?)$`);
 const actorShotRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/film(?:/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const actorRoute = new RegExp(`^/studio/projects/(${uuid})/actors(?:/(${uuid})(?:/(model))?|/history/([1-9][0-9]{0,15}))?$`);
 const celRoute = new RegExp(`^/studio/projects/(${uuid})/cels(?:/(${uuid})(?:/(movie))?|/history/([1-9][0-9]{0,15}))?$`);
@@ -2338,7 +2338,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const filmStage=path.match(filmStageRoute);
         if(filmStage){
-          back='/studio/projects/'+filmStage[1]+'/actors/'+filmStage[2];
+          back='/studio/projects/'+filmStage[1]+(filmStage[2]?'/actors/'+filmStage[2]:'/content');
           return await serveFilmStage(filmStage,{request,response,store,query:url.searchParams,formData,page,filmPrinter,libraryFiles,
             render:filmStagePage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);

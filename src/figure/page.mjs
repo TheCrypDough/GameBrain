@@ -31,6 +31,7 @@ export function actorContent({project,view},e){
       </div>
       <div class="ac-save">
         <label class="ac-name"><span class="sr-only">Take name</span><input data-actor="name" maxlength="80" required value="${e(d.name)}" dir="auto"></label>
+        ${saved?'':`<a href="${base}/film-stage">Start a scene →</a>`}
         <button class="ac-main" data-ac-save${historic?' hidden':''}>${saved?'Save v'+(saved.version+1):'Save take'}</button>
         ${saved?`<a href="${studio}/${saved.id}/film" data-ac-film>Film this take →</a>
         <a href="${studio}/${saved.id}/stage" data-ac-stage-link>Film stage →</a>
