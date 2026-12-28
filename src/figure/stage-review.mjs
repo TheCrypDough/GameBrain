@@ -1,3 +1,4 @@
+import {listener} from './stage-listen.mjs';
 import {designSettings,sceneControl} from './stage-design.mjs';
 import {labelFor,limitReason,proposal,timingChange} from './stage-options.mjs';
 import {stageTime,frameAt,sceneModels} from './stage.mjs';
@@ -9,6 +10,7 @@ const original=current.plan,clock=stageTime(original),selected=new Map();
 const time=el('time'),play=el('play'),error=el('error');
 let index=link?.shot??0,round=0,alternate=original,preview=false;
 let frame=clock.shots[index].start,raf,draw,playing=false,busy=false,pending,leaving=false;
+const lines=listener(stage,show);
 const display=()=>preview?alternate:original;
 const currentRound=()=>runs[round]?.people??[];
 const valid=()=>currentRound().flatMap(p=>p.settings).filter(v=>!limitReason(current,index,v));
@@ -23,7 +25,12 @@ function show(){
   el('next').disabled=frame===frames-1;
   time.max=frames;time.value=frame+1;
   if(draw){
-    try{draw(frame,plan);}catch{draw.close();draw=null;unavailable();}
+    const mixed=lines.needed(plan.sound,frames);
+    play.disabled=el('replay').disabled=!!lines.message();
+    if(lines.message())error.textContent=lines.message();
+    else if(error.dataset.line)error.textContent='';
+    error.dataset.line=lines.message();
+    try{draw(frame,plan,undefined,false,mixed?.mouths);}catch{draw.close();draw=null;unavailable();}
   }
 }
 function unavailable(){
@@ -31,18 +38,23 @@ function unavailable(){
   el('off').hidden=false;el('monitor').hidden=true;
 }
 function stop(){
-  playing=false;cancelAnimationFrame(raf);play.textContent='Play';
+  playing=false;lines.stop();cancelAnimationFrame(raf);play.textContent='Play';
 }
 function seek(n){
   stop();frame=n;show();
 }
 function animate(n){
   stop();
-  const start=performance.now()-n*1000/24,end=stageTime(display()).frames;
+  const end=stageTime(display()).frames;
+  if(lines.message())return;
+  let tick;
+  try{tick=lines.clock(n,end);}
+  catch{error.textContent='Enable sound in this browser to hear the line.';return;}
   playing=true;play.textContent='Pause';
-  function step(now){
+  function step(){
     if(!playing)return;
-    const f=Math.max(0,Math.floor((now-start)*24/1000));
+    const f=Math.floor(tick());
+    if(!Number.isFinite(f)){stop();error.textContent='Enable sound and press Play again.';return;}
     if(f>=end){seek(end-1);return;}
     if(frame!==f){frame=f;show();}
     raf=requestAnimationFrame(step);
@@ -186,7 +198,7 @@ window.addEventListener('beforeunload',e=>{
   if(!leaving&&(selected.size||busy)){e.preventDefault();e.returnValue=true;}
 });
 window.addEventListener('pageshow',e=>{if(e.persisted&&busy)location.reload();});
-window.addEventListener('pagehide',e=>{stop();if(!e.persisted)draw?.close();});
+window.addEventListener('pagehide',e=>{stop();if(!e.persisted){lines.close();draw?.close();}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 try{
   const {setup}=await import('./stage-frame.mjs');

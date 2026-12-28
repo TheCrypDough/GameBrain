@@ -24,7 +24,7 @@ export function buildActor(T,data){
   const spine=joint(hips,'Spine',0,.086);
   const chest=joint(spine,'Chest',0,.168);
   const neck=joint(chest,'Neck',0,.27);
-  const {head,lids}=makeCharacter(T,data.look,true);
+  const {head,lids,opening,lower,lipFrame}=makeCharacter(T,data.look,true);
   const headScale=size/height;
   const socket=joint(neck,'HeadSocket',0,.535*headScale+.031,.009);
   socket.scale.setScalar(headScale);
@@ -182,5 +182,5 @@ export function buildActor(T,data){
     }
     sides.push({s,arm,elbow,hand,thigh,shin,foot});
   }
-  return {base,frame,spine,hips,chest,neck,head,lids,sides};
+  return {base,frame,spine,hips,chest,neck,head,lids,sides,opening,lower,lipFrame};
 }

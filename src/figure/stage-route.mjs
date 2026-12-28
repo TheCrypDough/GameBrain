@@ -1,3 +1,4 @@
+import {loadVoice,stageAudio} from './stage-audio.mjs';
 import {stageStart} from './pitch.mjs';
 import {loadStageModel,stageSources} from './stage-glb.mjs';
 import {artwork} from '../motion/artwork.mjs';
@@ -12,6 +13,14 @@ export async function serveFilmStage([,p,take,id],tools){
   let lead=record?.cast[0]??(take?shots.performer(p,take):shots.standIn('a'));
   if(request.method==='GET'){
     if(query.size===1&&!id){
+      if(query.has('voice')){
+        const bytes=await loadVoice(shots,p,libraryFiles,query.get('voice'));
+        check();
+        response.setHeader('Content-Type','application/octet-stream');
+        response.setHeader('Cache-Control','private, no-store');
+        response.setHeader('Content-Disposition','attachment; filename="line.pcm"');
+        return response.end(bytes);
+      }
       if(query.has('model')){
         const item=await loadStageModel(shots,p,libraryFiles,query.get('model'));
         check();
@@ -63,6 +72,7 @@ export async function serveFilmStage([,p,take,id],tools){
     const levels=new Map(store.library.levelSets.pinned(p).map(level=>[level.version,level]));
     const models=libraryFiles?shots.models(p).map(item=>({...item,level:levels.get(item.id)})):[];
     return page(response,render({project,lead,record,plan,panel,team,models,start,standby,
+      voices:libraryFiles?shots.voices(p):[],
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],
       look:store.looks.current(p),roles:store.actors.page(p),history:shots.history(p,take),
       assignments:id?store.stageDirection.recent(p,take,id):[],chosen:id?store.stageDirection.chosen(p,take,id):null,
@@ -75,10 +85,11 @@ export async function serveFilmStage([,p,take,id],tools){
     if(response.destroyed)throw new StudioError('The stage has disconnected.',409);
   }
   if(!id){
-    const {data}=await formData(request,12288,['data']);
+    const {data}=await formData(request,16384,['data']);
     let body;
     try{body=JSON.parse(data);}catch{throw new StudioError('Check the scene and its shots.');}
     await stageSources(shots,p,libraryFiles,body?.plan);
+    if(body?.plan?.sound)await stageAudio(shots,p,libraryFiles,body.plan.sound);
     if(body?.plan?.plate)await artwork(store.motion,p,libraryFiles,body.plan.plate.version);
     current();
     if(!take||body?.partner==='stand-in')return reply(response,shots.firstScene(p,take,body),201);
