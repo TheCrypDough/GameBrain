@@ -350,9 +350,24 @@ function detail(view,base,e){
   </div>`;
 }
 
+function lessonHistory(base,{items,before},e){
+  return `<section class="ws">
+    <a href="${base}/workspace">← Workspace</a>
+    <h1>My lessons</h1>
+    <p>Here are your latest lesson replies. Open Guide in an editor to try a step beside your work.</p>
+    ${items.length?items.map(item=>`<article class="ws-entry">
+      <h2><a href="${base}/workspace/${item.id}">${e(item.name)} · ${item.version} →</a></h2>
+      <p dir="auto">${e(item.brief)}</p>
+      ${item.steps?`<ol>${item.steps.map(([label,value])=>`<li><strong>${e(label)}</strong><p dir="auto">${e(value)}</p></li>`).join('')}</ol>`:'<p>No lesson reply yet. Open the assignment to check its status.</p>'}
+    </article>`).join(''):'<p>Ask one specialist a question and choose Teach me.</p>'}
+    ${before?`<a href="${base}/workspace?lessons=1&amp;before=${before}">Earlier lessons →</a>`:''}
+  </section>`;
+}
+
 export function workspaceContent(view,e){
   const {project,details,key,previous,requestId}=view;
   const base='/studio/projects/'+project.id;
+  if(view.lessons)return lessonHistory(base,view.lessons,e);
   return `<div class="ws" data-workspace="${base}" data-ws-id="${requestId}" data-ws-job="${e(key??'')}"
     ${previous&&!key&&!view.solo?`data-ws-copy="${e(JSON.stringify(previous.plan))}"`:''}>
     ${heading(view,base,e)}
