@@ -67,11 +67,13 @@ export async function serveFilmStage([,p,take,id],tools){
       if(!image)throw new StudioError('Pin the background image in this project first.',409);
       plan.set='photo';plan.plate=plateFor(image.id);panel='set';
     }else if(query.size)throw new StudioError('Open a scene from the original performance.');
+    if(libraryFiles?.retainRecording)response.setHeader('Permissions-Policy','microphone=(self), camera=(), display-capture=()');
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-      "; script-src 'self'; connect-src 'self' blob:; img-src blob:; media-src 'self'");
+      "; script-src 'self'; worker-src 'self'; connect-src 'self' blob:; img-src blob:; media-src 'self'");
     const levels=new Map(store.library.levelSets.pinned(p).map(level=>[level.version,level]));
     const models=libraryFiles?shots.models(p).map(item=>({...item,level:levels.get(item.id)})):[];
     return page(response,render({project,lead,record,plan,panel,team,models,start,standby,
+      recordable:!!libraryFiles?.retainRecording,
       voices:libraryFiles?shots.voices(p):[],
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],
       look:store.looks.current(p),roles:store.actors.page(p),history:shots.history(p,take),

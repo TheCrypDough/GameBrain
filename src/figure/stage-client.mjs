@@ -29,7 +29,8 @@ function settings({plan,lead,partner}=current()){
 }
 const original=JSON.stringify(settings());
 
-const lines=voiceDesk({url,el,all,state:()=>({plan,lead,partner,clock,frame,busy}),seek,tab,change,
+const lines=voiceDesk({url,base,el,all,state:()=>({plan,lead,partner,clock,frame,busy,draw}),seek,tab,change,
+  pause:()=>{stop();video.pause();availability();},
   refresh:()=>paint(true),hear,release:()=>{drag=null;}});
 const incomplete=()=>!!lines.message()||waitingForImage();
 let loaded=null,loading=null,broken=null,imageRequest=0;
@@ -561,7 +562,7 @@ async function finish(action){
 }
 for(const [k,v] of [['render','print'],['cut','cut'],['pin','pin']])el(k).onclick=()=>finish(v);
 window.addEventListener('beforeunload',event=>{
-  if(!leaving&&(dirty||busy||el('note')?.value.trim())){event.preventDefault();event.returnValue=true;}
+  if(!leaving&&(dirty||busy||lines.pending()||el('note')?.value.trim())){event.preventDefault();event.returnValue=true;}
 });
 window.addEventListener('pageshow',event=>{if(event.persisted&&(busy||leaving))location.reload();});
 window.addEventListener('pagehide',event=>{stop();if(!event.persisted){lines.close();draw?.close();}});
