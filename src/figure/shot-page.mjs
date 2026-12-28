@@ -12,7 +12,8 @@ export function actorShotContent({project,actor,record,shot,history,printing,fil
   return `<div class="ac af" inert data-actor-shot="${e(JSON.stringify(config))}">
     <header class="ac-head">
       <div><div class="ac-links"><a href="${back}">← ${e(actor.name)} · Take v${actor.version}</a>
-        <a href="#ac-shots">Saved shots</a></div>
+        <a href="${back}/stage">Film stage · Direct a scene →</a>
+          <a href="#ac-shots">Saved shots</a></div>
         <h1>${record?'Shot '+record.number:'Film this take'}</h1></div>
       <div class="ac-save">
         <button data-shot-save class="ac-main">${record?'Save another shot':'Save shot'}</button>

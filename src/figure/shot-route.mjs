@@ -25,21 +25,29 @@ export async function serveShot([,p,take,id,cursor],tools){
     current();
     return reply(response,{id:shots.save(p,take,body).id},201);
   }
+  return finishCameraMovie(tools,{p,take,id,current,shots,record});
+}
+
+export async function finishCameraMovie(tools,{p,take,id,current,shots,record,stage=false}){
+  const {request,response,store,formData,reply,filmPrinter,libraryFiles}=tools;
   const {action}=await formData(request,64,['action']);
   current();
   if(!libraryFiles)throw new StudioError('Enable the local Library on the Studio host.',409);
   if(!['print','progress','pin','cut'].includes(action))throw new StudioError('Choose a movie action.');
-  const key='actor-'+id;
+  const key=(stage?'film-stage-':'actor-')+id;
   if(action==='progress')return reply(response,filmPrinter?.progress(key)??{});
   const saved=shots.find(p,take,id);
   if(saved){
     await libraryFiles.verify(saved);
     current();
     if(action==='pin')store.library.pin(p,saved.asset,saved.id);
-    if(action==='cut')store.content.fromActor(p,id);
+    if(action==='cut'){
+      if(stage)store.content.fromStage(p,id);
+      else store.content.fromActor(p,id);
+    }
   }else{
-    if(action!=='print'||!filmPrinter?.ready)throw new StudioError('Enable local movie rendering and render the shot first.',409);
-    await filmPrinter.actor({key,record,check:current,
+    if(action!=='print'||!filmPrinter?.ready||stage&&!filmPrinter.stage)throw new StudioError('Enable local movie rendering and render the shot first.',409);
+    await filmPrinter[stage?'stage':'actor']({key,record,check:current,
       save:(file,report)=>libraryFiles.retainGeneratedFiles([file],([copy])=>{
         current();
         return [shots.keep(p,take,id,copy,report)];

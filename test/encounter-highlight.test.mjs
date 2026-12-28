@@ -73,7 +73,7 @@ test('from a saved run to a vertical highlight, rough cut, exact source link and
   await mkdir(dir);
   openStudio(file).close();
   const prior=new DatabaseSync(file);
-  prior.exec('DROP TABLE encounter_clip; PRAGMA user_version=190;');
+  prior.exec('DROP TABLE performance_scene; DROP TABLE encounter_clip; PRAGMA user_version=190;');
   prior.close();
   const storageDirectory=join(dir,'library'),libraryFiles=createLibraryFiles({storageDirectory});
   const filmPrinter=createFilmPrinter({browser,scratchRoot:join(tmp,'print'),enabled:true});

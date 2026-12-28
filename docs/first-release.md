@@ -260,6 +260,14 @@ Open a saved performance and choose **Film this take**. Choose a wide or vertica
 
 **Save shot** keeps the exact performance and camera together. Choose **Save another shot** to try a second setup without changing the first. With [local rendering](#render-the-film) and WebGL 2 available, choose **Render MP4**. Studio pins a silent 24 fps movie at 1280 × 720 or 720 × 1280 in the private Library. Download the clip or choose **Start rough cut** and **Open rough cut** to edit, add sound and combine shots. Returning to this shot reopens the same cut. Save changed camera settings before rendering a new movie.
 
+### Film stage
+
+Save a take in **Performance Studio** and open **Film stage**. Direct a solo or cast a second saved performance. Set the start of each action in frames. Walk and run takes can enter from one stride behind their mark. Change the blocking, spacing, set and light. Cut between a wide view and closer angles with lens, focus, height and motion controls. Undo and redo work across the camera and cast. A cut changes the camera and leaves both performances on the same clock.
+
+A scene holds 1–12 shots at 24 fps, 3–240 frames each, up to 24 seconds total. Download the current frame as a PNG or export camera timing as a JSON shot list. The stage uses original stylized figures and procedural 3D sets. Green screen supplies a flat background for later keying.
+
+On a host with movie rendering enabled, render a private silent MP4. **Start rough cut** creates one editable clip per camera shot using cumulative boundaries. Add audio and captions there. **Source scene** returns to the saved cameras and both exact takes. Save another version to keep the earlier edit. A recording or interactive project is optional.
+
 ### Coordinate departments
 
 1. Open **Team lineups** in the project workspace. Choose a format or arrange your own mix of teams and individual specialists. **Try a three-step start** previews a smaller group and a question you can test. Apply it to replace the order, or undo to return to the longer version. Your request stays intact. Open the floating **Guide** for a walkthrough on each page.

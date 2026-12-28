@@ -1,0 +1,131 @@
+import {formats,sets,lights,marks,finishes,views,sizes,moves,heights,lenses,focusModes} from './stage.mjs';
+import {moves as motions} from './recipe.mjs';
+
+export function stageContent({project,lead,record,plan,history,roles,printing,film},e){
+  const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=actor+'/stage';
+  const partner=record?.cast[1]??null;
+  const config={base,url,id:record?.id??null,lead,partner,plan,printing,film};
+  const options=index=>Object.entries(index).map(([value,label])=>
+    `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
+  const select=(type,key,label,index)=>`<label>${label}<select data-fs-${type}="${key}">${options(index)}</select></label>`;
+  const performance=side=>`<div class="fs-pair">
+    <label>Start delay · frames<input type="number" data-fs-delay="${side}" min="0" max="575" step="1" inputmode="numeric"></label>
+    <label>Motion<select data-fs-finish="${side}">${options(finishes)}</select></label>
+  </div>`;
+  const cast=roles.rows.filter(r=>r.id!==lead.id);
+  if(partner&&!cast.some(r=>r.id===partner.id))cast.unshift({id:partner.id,name:partner.data.name,version:partner.version});
+  const title=record?'Scene '+record.number:'Film stage';
+  return `<section class="ac film-stage" inert data-film-stage="${e(JSON.stringify(config))}">
+    <header class="ac-head">
+      <div>
+        <div class="ac-links"><a href="${actor}">← ${e(lead.data.name)} · v${lead.version}</a>
+          <a href="#saved-scenes">Saved scenes</a><a href="${base}/content">Video studio</a></div>
+        <h1>${title}</h1>
+      </div>
+      <div class="ac-save">
+        <button data-fs-still>Frame PNG ↓</button><button data-fs-list>Shot list ↓</button>
+        <button data-fs-save class="ac-main">${record?'Save as new':'Save scene'}</button>
+      </div>
+    </header>
+    <div class="ac-status"><span data-fs-status role="status">Preparing the stage…</span><span data-fs-error role="alert"></span></div>
+    <div class="ac-desk">
+      <section class="ac-preview" aria-label="Scene monitor">
+        <div class="fs-screen">
+          <canvas data-fs-view width="1280" height="720" aria-label="Stage preview"></canvas>
+          <p data-fs-off hidden>WebGL 2 is unavailable. Set the shots here and render on a compatible Studio host.</p>
+        </div>
+        <div class="fs-transport">
+          <button data-fs-play>Play</button>
+          <button data-fs-back aria-label="Previous frame">−1</button>
+          <input type="range" min="1" step="1" value="1" data-fs-time aria-label="Frame in scene">
+          <button data-fs-next aria-label="Next frame">+1</button>
+        </div>
+        <div class="ac-under"><output data-fs-clock></output><span data-fs-pose></span></div>
+        <div class="fs-strip" data-fs-strip role="group" aria-label="Cut to shot"></div>
+        <div class="ac-save fs-edit">
+          <button data-fs-split>Cut here</button><button data-fs-add>+ Shot</button>
+          <button data-fs-cast>Cast a partner</button><button data-fs-copy>Duplicate</button><button data-fs-remove>Remove shot</button>
+        </div>
+        <div class="fs-export" data-fs-export hidden>
+          <div class="ac-save">
+            <button data-fs-render class="ac-main">Render MP4</button><button data-fs-pin>Pin movie</button>
+            <button data-fs-cut class="ac-main">Start rough cut</button>
+            <a data-fs-edit>Open rough cut →</a><a data-fs-download download="scene.mp4">MP4 ↓</a>
+          </div>
+          <p data-fs-message></p>
+          <video data-fs-video controls playsinline preload="metadata" aria-label="Saved scene"></video>
+        </div>
+      </section>
+      <section aria-label="Direct the scene">
+        <div class="fs-tabs" role="group" aria-label="Stage controls">
+          <button data-fs-tab="camera" aria-pressed="true">Camera</button>
+          <button data-fs-tab="cast" aria-pressed="false">Cast</button>
+          <button data-fs-tab="set" aria-pressed="false">Set &amp; light</button>
+        </div>
+        <fieldset class="fs-controls" data-fs-input>
+          <div data-fs-panel="camera">
+            <div class="fs-title"><h2 data-fs-title>Shot</h2><div>
+              <button data-fs-left aria-label="Move shot earlier">←</button>
+              <button data-fs-right aria-label="Move shot later">→</button></div></div>
+            <div class="fs-pair">
+              ${select('shot','view','Subject',views)}
+              ${select('shot','size','Frame',sizes)}
+              ${select('shot','move','Movement',moves)}
+              ${select('shot','height','Camera height',heights)}
+              ${select('shot','lens','Lens',lenses)}
+              ${select('shot','focus','Focus',focusModes)}
+            </div>
+            <label>Camera angle <output data-fs-value="yaw"></output>
+              <input type="range" min="-32" max="32" step="1" data-fs-shot="yaw">
+            </label>
+            <label>Shot length <output data-fs-value="frames"></output>
+              <input type="range" min="3" max="240" step="1" data-fs-shot="frames">
+            </label>
+            <div class="fs-timing">
+              <button data-fs-less aria-label="Shorten shot one frame">−1</button>
+              <button data-fs-span="12">½ s</button><button data-fs-span="24">1 s</button>
+              <button data-fs-span="48">2 s</button>
+              <button data-fs-plus aria-label="Lengthen shot one frame">+1</button>
+            </div>
+            <p data-fs-hint></p>
+          </div>
+          <div data-fs-panel="cast" hidden>
+            <h2>A · ${e(lead.data.name)}</h2>
+            <p>${e(motions[lead.data.motion][0])} · Take v${lead.version}</p>${performance('a')}
+            <h2>Cast a second actor</h2>
+            <label>B · Saved performance
+              <select data-fs-partner><option value="">Solo</option>
+                ${cast.map(t=>`<option value="${t.id}">${e(t.name)} · v${t.version}</option>`).join('')}
+              </select>
+            </label>
+            <button data-fs-earlier="${roles.before??''}"${roles.before?'':' hidden'}>Load earlier takes</button>
+            <div data-fs-b hidden>
+              <a data-fs-source></a>${performance('b')}
+              ${select('plan','marks','Facing',marks)}
+              <label>Distance apart <output data-fs-value="gap"></output>
+                <input data-fs-plan="gap" type="range" min="110" max="300" step="1">
+              </label>
+              <button data-fs-reverse>Cut to B at this frame</button>
+            </div>
+            <p>A delayed entrance holds the first pose until its cue. Switching to Solo changes B shots to A. Undo brings them back.</p>
+            <a href="${base}/actors">Direct another performance →</a>
+          </div>
+          <div data-fs-panel="set" hidden>
+            <h2>Scene settings</h2>
+            ${select('plan','format','Screen',formats)}
+            ${select('plan','set','Set',sets)}
+            ${select('plan','light','Lighting',lights)}
+            <p>Green screen removes the set and keeps the actors in deep focus for compositing.</p>
+          </div>
+        </fieldset>
+        <div class="ac-save fs-actions"><button data-fs-undo>Undo</button><button data-fs-redo>Redo</button><button data-fs-reset>Reset scene</button></div>
+        <details id="saved-scenes">
+          <summary>Saved scenes with this lead</summary>
+          <ol data-fs-history>${history.rows.map(row=>`<li><a href="${url}/${row.id}">Scene ${row.number} · ${row.shots} shot${row.shots===1?'':'s'} · ${row.printed?'Movie ready':'Saved'}</a></li>`).join('')}</ol>
+          ${!history.rows.length?'<p>Save a scene to keep its cast, set and camera timing.</p>':''}
+          <button data-fs-older="${history.before??''}"${history.before?'':' hidden'}>Earlier scenes</button>
+        </details>
+      </section>
+    </div>
+  </section><script type="module" src="/figure/stage-client.mjs"></script>`;
+}

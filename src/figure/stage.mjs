@@ -1,0 +1,88 @@
+import {timing,lights} from './recipe.mjs';
+import {formats} from './shot.mjs';
+
+export {formats,lights};
+export const sets={terrace:'Rooftop',arcade:'Sun court',studio:'Soundstage',key:'Green screen'};
+export const marks={inward:'Face each other',open:'Open to camera',forward:'Face forward',away:'Back to back'};
+export const finishes={hold:'Play once, then hold',loop:'Repeat motion',enter:'Enter on foot, then hold'};
+export const views={stage:'Full stage',a:'Follow A',b:'Follow B'};
+export const sizes={full:'Full body',medium:'Waist up',close:'Close-up'};
+export const focusModes={deep:'Deep focus',soft:'Soft background',shallow:'Shallow focus'};
+export const moves={fixed:'Locked',in:'Push in',out:'Pull back',left:'Arc left',right:'Arc right'};
+export const heights={eye:'Eye level',low:'Low angle',high:'High angle'};
+export const lenses={28:'28 mm',40:'40 mm',65:'65 mm',85:'85 mm'};
+export const maxShots=12,maxDuration=576,fps=24;
+const valid=(index,v)=>typeof v==='string'&&Object.hasOwn(index,v);
+const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+function keys(object,expected){
+  return object&&typeof object==='object'&&!Array.isArray(object)&&Object.keys(object).length===expected.length&&
+    expected.every(k=>Object.hasOwn(object,k));
+}
+
+export function shot(view='stage',frames=48){
+  return {view,frames,focus:view==='stage'?'soft':'shallow',size:view==='stage'?'full':'medium',move:'fixed',height:'eye',lens:view==='stage'?40:65,yaw:0};
+}
+export function coverage(pair=false,light='amber'){
+  const shots=[{...shot('stage',36),move:'in'},shot('a',48),
+    {...shot(pair?'b':'a',36),size:'close',move:'left'}];
+  return {format:'wide',set:'terrace',light,marks:'inward',gap:165,
+    a:{delay:0,finish:'loop'},b:{delay:36,finish:'loop'},shots};
+}
+export function readStage(plan,pair){
+  if(!keys(plan,['format','set','light','marks','gap','a','b','shots'])||
+      !valid(formats,plan.format)||!valid(sets,plan.set)||!valid(lights,plan.light)||!valid(marks,plan.marks)||
+      !integer(plan.gap,110,300))throw new Error('Check the set, lighting and marks.');
+  function player(d){
+    if(!keys(d,['delay','finish'])||!integer(d.delay,0,maxDuration-1)||!valid(finishes,d.finish)){
+      throw new Error('Check when each actor starts and finishes.');
+    }
+    return {delay:d.delay,finish:d.finish};
+  }
+  if(!Array.isArray(plan.shots)||!integer(plan.shots.length,1,maxShots))throw new Error('Use 1 to 12 shots.');
+  const shots=plan.shots.map(s=>{
+    if(!keys(s,['view','frames','focus','size','move','height','lens','yaw'])||!valid(views,s.view)||!valid(focusModes,s.focus)||
+      !valid(sizes,s.size)||!valid(moves,s.move)||!valid(heights,s.height)||!integer(s.frames,3,240)||
+      !integer(s.yaw,-32,32)||!Number.isSafeInteger(s.lens)||!Object.hasOwn(lenses,s.lens)){
+      throw new Error('Use a camera setting from this stage and 3 to 240 frames per shot.');
+    }
+    if(s.view==='b'&&!pair)throw new Error('Add a second take or change the camera to A.');
+    const {view,frames,focus,size,move,height,lens,yaw}=s;
+    return {view,frames,focus,size,move,height,lens,yaw};
+  });
+  const {format,set,light,gap}=plan;
+  if(shots.reduce((n,s)=>n+s.frames,0)>maxDuration)throw new Error('Shorten the scene to 24 seconds or less.');
+  return {format,set,light,marks:plan.marks,gap,a:player(plan.a),b:player(plan.b),shots};
+}
+
+// Positions in the stage are zero-based. Keep the source performances on one
+// continuous clock. Only the camera restarts at a cut. Round cumulative
+// boundaries once, so short shots still join without gaps in the editor.
+export function stageTime(plan){
+  let frames=0;
+  const shots=plan.shots.map((s,index)=>{
+    const start=frames;
+    frames+=s.frames;
+    return {index,start,end:frames,inMs:Math.round(start*1000/fps),outMs:Math.round(frames*1000/fps)};
+  });
+  const [,width,height]=formats[plan.format];
+  return {fps,frames,width,height,shots};
+}
+export function poseFrame(actor,player,n){
+  const {frames}=timing(actor);
+  const elapsed=Math.max(0,n-player.delay);
+  return player.finish==='loop'?elapsed%frames:Math.min(frames-1,elapsed);
+}
+export function frameAt(plan,n){
+  const clock=stageTime(plan);
+  const frame=Math.max(0,Math.min(n,clock.frames-1));
+  const interval=clock.shots.find(s=>s.end>frame);
+  return {frame,interval,shot:plan.shots[interval.index],local:frame-interval.start};
+}
+export function shotList(plan,pair){
+  const {fps,frames,width,height,shots}=stageTime(plan);
+  return {version:1,fps,frames,width,height,cast:pair?2:1,set:sets[plan.set],light:lights[plan.light],
+    marks:marks[plan.marks],spacingCm:plan.gap,A:plan.a,...(pair&&{B:plan.b}),
+    shots:shots.map(({index,start,end,inMs,outMs})=>({
+      number:index+1,firstFrame:start,endExclusive:end,inMs,outMs,...plan.shots[index]
+    }))};
+}
