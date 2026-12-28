@@ -42,7 +42,7 @@ export function showParts(plan,base,e){
   if(!plan.inputs)return '';
   return `<details class="ws-shared" data-ws-shared>
     <summary>Shared proposals · ${plan.inputs.length}</summary>
-    ${plan.inputs.map(part=>`<p class="ws-pre" dir="auto"><a href="${base}/missions/${part.mission}#task-${part.task}">${e(part.author)} · ${e(part.label)}${part.fixed?' · Creator wording':''}</a>
+    ${plan.inputs.map(part=>`<p class="ws-pre" dir="auto">${part.source?`<a href="${base}/workspace/${part.source.workflow}">Step ${part.source.position}</a> · `:''}<a href="${base}/missions/${part.mission}#task-${part.task}">${e(part.author)} · ${e(part.label)}${part.fixed?' · Creator wording':''}</a>
 ${e(part.value)}</p>`).join('')}
   </details>`;
 }

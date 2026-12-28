@@ -1,3 +1,4 @@
+import {combineReplies} from './collect-client.mjs';
 import {producerRoom} from './producer-client.mjs';
 import {setupLineup} from './lineup-client.mjs';
 import {earlierCelJob,targetLine,validTarget} from '../cels/target.mjs';
@@ -552,6 +553,7 @@ async function compose(){
   else if(root.dataset.wsJob)await choose(root.dataset.wsJob,undefined,false);
 }
 
+combineReplies({root,path,element,button,filter,clean,request,issue});
 producerRoom(root,path,request,issue);
 writeCopy(root,request);
 if($('protect'))protect($('protect'));

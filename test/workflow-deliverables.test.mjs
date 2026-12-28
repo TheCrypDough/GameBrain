@@ -1,3 +1,4 @@
+import {sourceKey} from '../src/workspace/handoff.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -736,6 +737,90 @@ test('a handoff pins only selected proposals from its own parent, including on a
   assert.deepEqual(grandson.plan.inputs,child.plan.inputs);
 });
 
+async function twoReplies(t){
+  const {s,p,runner,worker,packets}=await exercise(t,{key:'layout'});
+  const lineup=s.workflows.lineups.save(p,{request:randomUUID(),piece:null,title:'A playable moment',
+    kind:'interactive',brief:'Never repeat this request.',steps:['@fashion-and-costume-designer','@controls-designer','board']});
+  const teams=s.producer.room(p,lineup,runner).rows.slice(0,2).map(({position,stamp})=>({position,stamp,method:'separate'}));
+  const {created}=s.producer.submit(p,{request:randomUUID(),lineup,teams},runner);
+  async function run(mission){
+    const current=s.missions.details(p,mission);
+    s.missions.authorize(p,mission,'mission',current.reviewKey);
+    for(const task of current.tasks){
+      for(let i=0;i<2;i++){assert.equal(await worker.tick(),true);await runner.stop();}
+      assert.equal(s.missions.details(p,mission).tasks.find(item=>item.id===task.id).run_state,'completed');
+    }
+  }
+  for(const {mission,workflow} of created){
+    s.workflows.decide(p,workflow,{base:null,state:'continue',result:'Private production notes',revisionId:null});
+    await run(mission);
+  }
+  const {groups}=s.workflows.replies(p,lineup);
+  assert.equal(groups.length,2);
+  const take=groups.map(g=>sourceKey(g.parts[0]));
+  return {s,p,runner,created,packets,groups,lineup,take,run};
+}
+
+test('a cross-team handoff pins only the chosen fields and original attribution',async t=>{
+  const {s,p,runner,created,packets,groups,lineup,take,run}=await twoReplies(t);
+  const other=s.createProject({media:'content',title:'Elsewhere',creator:'Studio',description:'Separate project.'});
+  const input={request:randomUUID(),lineup,to:'stage-3',brief:'Use these for a close shot.',take};
+  assert.throws(()=>s.workflows.combine(other,input),{status:404});
+  const save=data=>s.workflows.combine(p,{...input,...data});
+  for(const bad of [{take:[]},{take:[take[0],take[0]]},{take:[take[0]+'0']},{to:'@unknown'},{to:'stage-1'},
+    {to:'stage-4'},{owner:'director'}])assert.throws(()=>save(bad));
+  const saved=save();
+  assert.deepEqual(save(),saved);
+  assert.deepEqual(saved.plan.inputs.map(part=>part.source.workflow),created.map(m=>m.workflow));
+  assert.equal(saved.parent,created[0].workflow);
+  assert.equal(s.workflows.lineups.open(p,lineup).rows[2].work.id,saved.id);
+  assert.throws(()=>save({take:take.slice(0,1)}),{status:409});
+  assert.throws(()=>save({request:randomUUID()}),{status:409});
+  const solo=save({request:randomUUID(),to:'@cinematographer'});
+  const message=studioWorkReview(s,p,'workflow.'+solo.id);
+  const mission=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId:s.missions.scope(p).id,requestId:randomUUID(),
+    roleIds:message.crew,studioWork:message.subject,reviewDraft:message,question:message.question},()=>{});
+  await run(mission);
+  const packet=JSON.stringify(packets.at(-1));
+  assert.match(packet,/Proposal for costume/);
+  assert.match(packet,/Proposal for binding/);
+  assert.doesNotMatch(packet,/Proposal for motion|Proposal for remap|Private production notes|Never repeat this request/);
+  assert.ok(groups.every(g=>!packet.includes(g.workflow)&&!packet.includes(g.parts[0].task)));
+  const old=created[0];
+  s.workflows.save(p,{parent:null,request:randomUUID(),stage:{id:lineup,position:1,base:old.workflow},
+    plan:{key:'solo',role:'fashion-and-costume-designer',brief:'A new version.'}});
+  assert.throws(()=>save({to:'board',request:randomUUID()}),{status:409});
+  assert.deepEqual(save(),saved);
+  assert.ok(s.producer.room(p,lineup,runner).rows[2].message.question.includes('Proposal for costume'));
+});
+
+test('a phone creator searches across two teams and saves an unsent next step',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const {s,p,lineup}=await twoReplies(t);
+  const {page,errors}=await visit(t,s,p,'lineups?room='+lineup,true);
+  const before=s.missions.list(p,12).length;
+  await page.locator('[data-pr-replies]').click();
+  const el=k=>page.locator('[data-rc-'+k+']');
+  await el('search').fill('Proposal for costume');
+  assert.equal(await el('draft').first().isVisible(),true);
+  await el('check').first().check();
+  await el('search').fill('Proposal for binding');
+  await page.locator('[data-rc-check="2"]').first().check();
+  assert.equal(await el('chosen').locator('li').count(),2);
+  assert.equal(await el('brief').inputValue(),'');
+  await el('brief').fill('Show how to hide the object.');
+  await el('to').selectOption('stage-3');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await el('save').tap();
+  const handoff=page.locator('[data-ws-shared]');
+  await handoff.waitFor();
+  assert.match(await handoff.textContent(),/Proposal for costume/);
+  assert.match(await handoff.textContent(),/Proposal for binding/);
+  assert.equal(await handoff.locator('a').count(),4);
+  assert.equal(s.missions.list(p,12).length,before);
+  assert.deepEqual(errors,[]);
+});
+
 test('a creator can pass one field to a specialist or a crew without copying an earlier brief',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
   const {s,p,saved,results}=await exercise(t,{key:'layout'});
@@ -803,7 +888,7 @@ test('every handoff can use a bounded contribution form',()=>{
     }
   }
 });
-async function visit(t,s,p,id){
+async function visit(t,s,p,id,hasTouch=false){
   const {chromium}=await import('playwright-core');
   const key=randomUUID();
   const server=createStudioServer({store:s,accessKey:key,missionDispatch:false,
@@ -815,7 +900,7 @@ async function visit(t,s,p,id){
   const [name,value]=login.headers.get('set-cookie').split(';')[0].split('=');
   const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
   t.after(()=>browser.close());
-  const page=await browser.newPage({viewport:{width:375,height:812},acceptDownloads:true});
+  const page=await browser.newPage({viewport:{width:375,height:812},acceptDownloads:true,hasTouch});
   page.setDefaultTimeout(5000);
   await page.context().addCookies([{name,value,url:origin}]);
   const errors=[];

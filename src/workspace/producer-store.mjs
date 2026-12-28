@@ -6,9 +6,8 @@ import {clientAssignments} from '../subscriptions/routing.mjs';
 import {fingerprint,isSubscription} from '../subscriptions/host.mjs';
 import {studioWorkReview} from '../creative-review.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
-import {individualPlan,workflowMessage} from './store.mjs';
+import {standard,prepared,workflowMessage} from './store.mjs';
 import {workflows as templates} from './workflows.mjs';
-import {suggest} from './suggest.mjs';
 import {stepLimit} from './paths.mjs';
 import {inLineup} from './lineup-transaction.mjs';
 
@@ -36,18 +35,6 @@ function exact(value,...keys){
     Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key)));
 }
 const stale=ok=>requireThat(ok,'A request, model or permission changed. Reopen the Producer room to check the current assignments.',409);
-
-function standard(key,brief,media){
-  if(key.startsWith('@'))return individualPlan(key.slice(1),brief);
-  const {title,goal,test}=templates.get(key);
-  const {lead,jobs}=suggest(brief,media,key);
-  return {key,title,lead,jobs,brief,goal,test};
-}
-function prepared(plan){
-  if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief};
-  const {title,...fields}=plan;
-  return fields;
-}
 
 export function producerDesk(db,write,project,workflows,missions){
   const receipt=db.prepare('SELECT position,workflow,mission FROM lineup_mission WHERE call_id=? ORDER BY position');

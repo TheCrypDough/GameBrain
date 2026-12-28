@@ -50,7 +50,7 @@ function team(row,desk,base,e){
       <input type="checkbox" data-pr-pick ${available?'':'disabled'}>
       <span class="ws-counter">${tag}</span><strong>${e(title)}</strong>
     </label>
-    <p>${e(plan.goal)}</p>
+    <p>${e(lead?plan.goal:plan.jobs[0][1])}</p>
     <div class="ws-line ws-between">
       ${lead&&!plan.sequence?`<select aria-label="How to ask team ${position}" data-pr-method>
         <option value="ordered"${lead.missing?' disabled':''}>Lead the team in order</option>
@@ -81,6 +81,7 @@ export function producerContent(desk,base,e){
     <div class="ws-line ws-between">
       <h1>Producer room</h1>
       <div class="ws-line"><a href="${base}/providers">Models</a>
+        ${active.length?`<a class="ws-main" data-pr-replies href="?replies=${lineup.id}">Crew replies →</a>`:''}
         <a href="${base}/missions">Missions</a><a data-pr-refresh href="?room=${lineup.id}">Refresh</a></div>
     </div>
     <p class="ws-pre" dir="auto">${e(lineup.brief)}</p>
