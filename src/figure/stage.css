@@ -31,7 +31,21 @@
 .film-stage [data-fs-compare][aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
 .film-stage [data-fs-styled][hidden],.film-stage [data-fs-preview][hidden] {display:none}
 .film-stage [data-fs-panel=look] p {margin-block:10px}
-.film-stage .fs-tabs { display:flex; flex-wrap:wrap; gap:4px }
+.film-stage .fs-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px }
+.film-stage .fs-voices .fs-pair button { text-overflow:ellipsis; white-space:nowrap; overflow:hidden }
+.film-stage .fs-voices button[aria-pressed=true] { color:#a7f8da; border-color:#81dfbf; background:#24463d }
+.film-stage .fs-voices .fs-pair { margin-block:10px }
+.film-stage .fs-voices :is(input,select,label) { min-width:0; max-width:100% }
+.film-stage :is(.fs-voices,.fs-lines) [hidden],.film-stage .fs-lines[hidden] { display:none!important }
+.film-stage .fs-lines { padding-block:6px 2px; margin-block:4px; border-top:1px solid var(--line) }
+.film-stage [data-fs-line-status] { color:var(--quiet); font-size:.88rem; white-space:pre-wrap }
+.film-stage .fs-lines [data-fs-wave] { position:relative; margin-block:4px 9px }
+.ac.film-stage .fs-lines canvas { display:block; object-fit:fill; height:54px }
+.ac.film-stage .fs-lines input[type=range] { width:100%; position:absolute; inset:0; opacity:1; height:100%; margin:0; padding:0; background:transparent; border:0; cursor:pointer; appearance:none }
+.ac.film-stage .fs-lines input[type=range]::-webkit-slider-thumb { appearance:none; width:3px; height:54px; background:white; box-shadow:0 0 3px black }
+.ac.film-stage .fs-lines input[type=range]::-moz-range-thumb { width:3px; height:54px; border:none; background:white }
+.film-stage .fs-voices p { margin-block:10px }
+.film-stage .fs-voices .fs-actions { margin-block:8px; gap:5px }
 .film-stage .fs-model { min-width:0 }
 .film-stage .fs-model .fs-reading { margin-inline-start:.25em }
 .film-stage .fs-tabs button { flex:1 1 auto; font-size:.9rem; padding-inline:6px }

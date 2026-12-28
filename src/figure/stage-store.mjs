@@ -36,6 +36,17 @@ export function filmStage(db,write,actors,library,looks,images){
     requireValue(item,'Pin the original GLB to this project or choose another model.',409);
     return item;
   }
+  const spoken=`FROM project_library_version b JOIN library_version v ON v.id=b.version_id
+    JOIN library_asset a ON a.id=v.asset_id WHERE b.project_id=? AND a.kind='audio'
+    AND (lower(v.filename) LIKE '%.mp3' OR lower(v.filename) LIKE '%.wav') AND v.size BETWEEN 1 AND 16777216`;
+  function voices(p){
+    return db.prepare(`SELECT v.id,a.title,v.label ${spoken} ORDER BY a.title,v.label,v.id`).all(p);
+  }
+  function voice(p,id){
+    const item=uuid(id)&&db.prepare(`SELECT v.id AS version_id,v.size,v.sha256,v.filename ${spoken} AND v.id=?`).get(p,id);
+    requireValue(item,'Pin the original MP3 or WAV in this project or replace the line.',409);
+    return item;
+  }
   function plate(p,id){
     const row=images(p).find(r=>r.id===id);
     requireValue(row,'Pin the same PNG or JPEG to this project again, or choose another background.',409);
@@ -115,6 +126,7 @@ export function filmStage(db,write,actors,library,looks,images){
     const settings=JSON.stringify(plan);
     return lineupWriter(db,write,token)(()=>{
       if(plan.plate)plate(p,plan.plate.version);
+      for(const v of Object.values(plan.sound??{}))voice(p,v.version);
       for(const [,item] of sceneModels(plan))model(p,item.version);
       for(const [key,who] of [['a',take],['b',partner]]){
         if(!who)continue;
@@ -148,11 +160,12 @@ export function filmStage(db,write,actors,library,looks,images){
         Number.isSafeInteger(file.size)&&file.size>0,'Check the rendered scene against the saved cameras.',409);
       requireValue(!find(p,take,id),'This scene has already been rendered.',409);
       if(record.plan.plate)plate(p,record.plan.plate.version);
+      for(const v of Object.values(record.plan.sound??{}))voice(p,v.version);
       for(const [,item] of sceneModels(record.plan))model(p,item.version);
       const pin=library.saveStageMovie(p,record,file);
       db.prepare('UPDATE performance_scene SET version_id=?,report=? WHERE id=?').run(pin.versionId,JSON.stringify(report),id);
       return pin;
     });
   }
-  return {open,history,performer,models,model,standIn,firstScene,save,find,keep};
+  return {open,history,performer,models,model,voices,voice,standIn,firstScene,save,find,keep};
 }

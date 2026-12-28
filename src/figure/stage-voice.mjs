@@ -1,0 +1,95 @@
+// Both playback and printing use the scene clock. A camera cut never
+// restarts a line. The first sample of frame n is exactly n * 2000.
+export const sampleRate=48000,perFrame=2000,sourceFrames=1440,markLimit=48;
+const slots=['a','b'];
+const valid=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+const shape=(obj,fields)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&
+  fields.length===Object.keys(obj).length&&fields.every(f=>Object.hasOwn(obj,f));
+
+export function voiceFor(version,at=0){
+  return {version,at,trim:0,length:0,volume:90,advance:0,amount:85,keys:[]};
+}
+export function readVoices(sound,pair){
+  const used=slots.filter(slot=>sound&&Object.hasOwn(sound,slot));
+  if(!used.length||!shape(sound,used)||sound.b&&!pair)throw Error('Add the performer first or remove their line.');
+  const result={};
+  for(const slot of used){
+    const v=sound[slot];
+    if(!shape(v,Object.keys(voiceFor('')))||typeof v.version!=='string'||
+       !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(v.version)||
+       !valid(v.at,0,575)||!valid(v.trim,0,sourceFrames-1)||!valid(v.length,0,576)||
+       !valid(v.volume,0,150)||!valid(v.advance,-12,12)||!valid(v.amount,0,150)||
+       !Array.isArray(v.keys)||v.keys.length>markLimit)throw Error('Check the voice, timing and mouth settings.');
+    let previous=-1;
+    for(const k of v.keys){
+      if(!Array.isArray(k)||k.length!==3||!valid(k[0],previous+1,sourceFrames-1)||
+        !valid(k[1],0,100)||!valid(k[2],60,115))throw Error('Use one mouth shape per frame of the recording.');
+      previous=k[0];
+    }
+    result[slot]=structuredClone(v);
+  }
+  return result;
+}
+export function detach(plan,slot){
+  if(!plan.sound)return;
+  delete plan.sound[slot];
+  if(!Object.keys(plan.sound).length)delete plan.sound;
+}
+
+// Estimate openness from energy, with short attack and release. It is
+// independent of the mix level. Editors can replace any single shape.
+export function analyze(pcm){
+  const count=Math.ceil(pcm.length/perFrame),levels=[],peaks=[];
+  for(let n=0;n<count;n++){
+    let sum=0,peak=0;
+    const until=Math.min(pcm.length,(n+1)*perFrame);
+    for(let i=n*perFrame;i<until;i++){
+      const v=pcm[i]/32768;
+      sum+=v*v;
+      peak=Math.max(peak,Math.abs(v));
+    }
+    levels.push(Math.sqrt(sum/perFrame));
+    peaks.push(peak);
+  }
+  const ranked=levels.slice().sort((a,b)=>b-a);
+  const scale=Math.max(.01,(ranked[0]||0)*.38,ranked[Math.floor(count*.05)]||0);
+  const raw=levels.map(r=>Math.min(1,Math.max(0,(r-.001)/scale-.034)**.66));
+  const open=raw.map((v,i)=>Math.round(100*Math.max(v,(raw[i+1]||0)*.42,(raw[i-1]||0)*.34)));
+  return {count,open,peaks,pcm};
+}
+export function lengthOf(v,take){
+  return Math.max(0,Math.min(576,v.length||576,take.count-v.trim));
+}
+export function sourceFrame(v,take,n){
+  const local=n-v.at+v.advance;
+  return local<0||local>=lengthOf(v,take)?-1:v.trim+local;
+}
+export function shapeAt(v,take,n){
+  const i=sourceFrame(v,take,n);
+  if(i===-1)return [0,100];
+  const k=v.keys.find(([at])=>at===i);
+  return k?k.slice(1):[Math.min(100,Math.round(take.open[i]*v.amount/100)),100];
+}
+export function placeKey(v,at,open,width){
+  v.keys=v.keys.filter(([i])=>i!==at);
+  if(open!==null)v.keys.push([at,open,width]);
+  v.keys.sort((x,y)=>x[0]-y[0]);
+}
+export function voiceMix(sound,sources,frames){
+  const mix=new Float32Array(frames*perFrame),mouths={};
+  for(const [slot,v] of Object.entries(sound)){
+    const t=sources.get(v.version);
+    if(!t||!lengthOf(v,t))throw Error('Choose a start inside the recording.');
+    mouths[slot]=Array.from({length:frames},(_,n)=>shapeAt(v,t,n));
+    const start=v.at*perFrame,trim=v.trim*perFrame;
+    const count=Math.min(lengthOf(v,t)*perFrame,mix.length-start,t.pcm.length-trim);
+    for(let i=0;i<count;i++){
+      const ramp=Math.min(1,i/160,(count-i-1)/160);
+      mix[start+i]+=t.pcm[trim+i]*v.volume/100*ramp;
+    }
+  }
+  let peak=0;
+  for(const s of mix)peak=Math.max(peak,Math.abs(s));
+  const gain=Math.min(1,32112/(peak||1));
+  return {mouths,pcm:Int16Array.from(mix,v=>Math.round(v*gain)),gain};
+}

@@ -1,3 +1,4 @@
+import {readVoices} from './stage-voice.mjs';
 import {readStyle,publicStyle} from './stage-style.mjs';
 import {timing,lights} from './recipe.mjs';
 import {formats} from './shot.mjs';
@@ -91,7 +92,7 @@ export function readStage(plan,pair){
   const named=plan&&Object.hasOwn(plan,'title');
   if(named&&(typeof plan.title!=='string'||!plan.title.trim()||plan.title.length>80||
     !plan.title.isWellFormed()||/\p{Cc}/u.test(plan.title)))throw new Error('Name this scene in up to 80 characters.');
-  if(!keys(plan,['format','set','light','marks','gap','a','b','shots',...(named?['title']:[]),...(styled?['style']:[]),...(plan&&Object.hasOwn(plan,'piece')?['piece']:[]),...(plan?.set==='photo'?['plate']:[])])||
+  if(!keys(plan,['format','set','light','marks','gap','a','b','shots',...(named?['title']:[]),...(plan&&Object.hasOwn(plan,'sound')?['sound']:[]),...(styled?['style']:[]),...(plan&&Object.hasOwn(plan,'piece')?['piece']:[]),...(plan?.set==='photo'?['plate']:[])])||
       !valid(formats,plan.format)||!valid(sets,plan.set)||!valid(lights,plan.light)||!valid(marks,plan.marks)||
       !integer(plan.gap,110,300))throw new Error('Check the set, lighting and marks.');
   function player(d){
@@ -116,6 +117,7 @@ export function readStage(plan,pair){
   const {format,set,light,gap}=plan;
   if(shots.reduce((n,s)=>n+s.frames,0)>maxDuration)throw new Error('Shorten the scene to 24 seconds or less.');
   return {format,set,light,...(named&&{title:plan.title.trim()}),marks:plan.marks,gap,a:player(plan.a),b:player(plan.b),shots,...(styled&&{style:readStyle(plan.style)}),
+    ...(Object.hasOwn(plan,'sound')&&{sound:readVoices(plan.sound,pair)}),
     ...(set==='photo'&&{plate:readPlate(plan.plate)}),...(Object.hasOwn(plan,'piece')&&{piece:readPiece(plan.piece)})};
 }
 
@@ -147,6 +149,7 @@ export function shotList(plan,pair){
   const {fps,frames,width,height,shots}=stageTime(plan);
   return {version:1,fps,frames,width,height,cast:pair?2:1,set:sets[plan.set],light:lights[plan.light],
     ...(plan.style&&{style:publicStyle(plan.style)}),
+    ...(plan.sound&&{lines:Object.entries(plan.sound).map(([slot,{version,...timing}])=>({slot,...timing}))}),
     ...(plan.plate&&{background:plateSettings(plan.plate)}),
     ...(plan.piece&&{model:pieceSettings(plan.piece)}),
     marks:marks[plan.marks],spacingCm:plan.gap,A:actorSettings(plan.a),...(pair&&{B:actorSettings(plan.b)}),

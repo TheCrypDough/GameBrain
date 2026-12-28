@@ -521,7 +521,9 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       if(!db.isTransaction)throw new Error('Keep the movie with the saved scene.');
       const label=`Scene ${record.number} · ${record.shots.length} shots · ${record.frames} frames · 24 fps`;
       const pin=saveVersion(null,{title:record.plan.title??record.cast[0].data.name,label,tool:'GameBrain · Film stage',
-        credit:'Film stage · Character animation',rights:'Private scene. Review both character and costume rights before sharing.'},file);
+        credit:'Film stage · Character animation',rights:record.plan.sound?
+          'Private scene. Check permission for voices, characters and costumes before sharing.':
+          'Private scene. Review both character and costume rights before sharing.'},file);
       pinVersion(projectId,pin.versionId);
       return pin;
     },

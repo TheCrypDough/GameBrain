@@ -1,3 +1,5 @@
+import {voiceDesk} from './stage-voice-client.mjs';
+import {detach} from './stage-voice.mjs';
 import {stageModels} from './stage-model-client.mjs';
 import {stageProfile,exposure} from './stage-style.mjs';
 import {plateFor,stageTime,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration} from './stage.mjs';
@@ -27,6 +29,9 @@ function settings({plan,lead,partner}=current()){
 }
 const original=JSON.stringify(settings());
 
+const lines=voiceDesk({url,el,all,state:()=>({plan,lead,partner,clock,frame,busy}),seek,tab,change,
+  refresh:()=>paint(true),hear,release:()=>{drag=null;}});
+const incomplete=()=>!!lines.message()||waitingForImage();
 let loaded=null,loading=null,broken=null,imageRequest=0;
 const model=stageModels({el,all,url,change,state:()=>({plan,draw}),refresh:()=>paint(true),release:()=>{drag=null;}});
 const waitingForImage=()=>!!model.message()||!!plan.plate&&(draw?plan.plate.version!==loaded:
@@ -108,14 +113,14 @@ function availability(){
   button('left',!selected);button('right',selected===plan.shots.length-1);
   button('less',s.frames===3);button('plus',s.frames===240||!remaining);
   for(const node of all('span'))node.disabled=!!busy||+node.dataset.fsSpan>s.frames+remaining;
-  button('save',waitingForImage()||!!id&&!dirty);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
-  button('play',!draw||waitingForImage());button('still',!draw||waitingForImage());button('back',!frame);button('next',frame===clock.frames-1);
+  button('save',incomplete()||!!id&&!dirty);button('reset',!dirty);button('undo',!undo.length);button('redo',!redo.length);
+  button('play',!draw||incomplete());button('still',!draw||incomplete());button('back',!frame);button('next',frame===clock.frames-1);
   button('list',false);button('earlier',false);button('older',false);
   time.disabled=el('input').disabled=el('name').disabled=!!busy;
   if(id){
     el('team').hidden=dirty;
     if(el('credits'))el('credits').hidden=dirty;
-    button('prepare',waitingForImage());el('note').disabled=el('department').disabled=!!busy;
+    button('prepare',incomplete());el('note').disabled=el('department').disabled=!!busy;
     const design=el('department').value==='staging';
     el('ask').textContent=design?'Design the whole scene':'Direct shot '+(selected+1)+' with the crew';
     el('description').textContent=design?
@@ -125,7 +130,7 @@ function availability(){
   el('export').hidden=!id||dirty;
   const show=!!film?.pinned&&!!id&&!dirty;
   for(const k of ['render','cut','pin'])button(k,false);
-  button('render',waitingForImage());
+  button('render',incomplete());
   el('render').hidden=!!film||!printing;
   el('pin').hidden=!film||show;
   el('cut').hidden=!show||!!film.cut;
@@ -137,8 +142,9 @@ function availability(){
     if(video.getAttribute('src')!==asset+'/preview')video.src=asset+'/preview';
     if(film.cut)el('edit').href=base+'/content/cuts/'+film.cut;
   }
-  el('message').textContent=show?'The rough cut opens each camera shot separately. Add sound and captions in the editor.':
-    film?'Pin the saved movie to use it again.':printing?'Render a silent picture master and keep it in the project Library.':
+  el('message').textContent=show?'The rough cut opens each camera shot separately. Edit the mix and captions in the editor.':
+    film?'Pin the saved movie to use it again.':printing?(plan.sound?
+      'Render with dialogue. Review voice permissions before sharing.':'Render a silent picture master and keep it in the project Library.'):
     'Enable the Library and local movie rendering on the Studio host to finish the MP4.';
 }
 
@@ -252,8 +258,9 @@ function paint(force=false){
     return key+' '+(poseFrame(data,who,exposure(frame,who,plan.style?.step))+1)+'f';
   };
   el('pose').textContent=cue(plan.a,lead.data,'A')+(partner?' · '+cue(plan.b,partner.data,'B'):'');
+  lines.sync();
   if(showImageState()&&draw){
-    try{draw(frame,plan,undefined,compare);}
+    try{draw(frame,plan,undefined,compare,lines.mix()?.mouths);}
     catch{disableMonitor();}
   }
   if(changed||force||!playing)availability();
@@ -268,7 +275,7 @@ function disableMonitor(){
   stop();
 }
 function stop(){
-  playing=false;cancelAnimationFrame(raf);play.textContent='Play';
+  playing=false;lines.stop();cancelAnimationFrame(raf);play.textContent='Play';
 }
 function seek(n){
   stop();video.pause();frame=Math.max(0,Math.min(clock.frames-1,n));paint();
@@ -284,20 +291,26 @@ el('cast').onclick=()=>{tab('cast');el('partner').focus();};
 for(const b of all('tab'))b.onclick=()=>tab(b.dataset.fsTab);
 el('input').addEventListener('pointerdown',()=>{if(playing){stop();availability();}});
 video.onplay=()=>{stop();availability();};
-play.onclick=()=>{
-  if(playing){stop();availability();return;}
-  if(frame===clock.frames-1)seek(0);
-  video.pause();
-  const start=performance.now()-frame*1000/24;
+function hear(start,end){
+  if(busy||incomplete()||start>=end)return;
+  seek(start);
+  let tick;
+  try{tick=lines.clock(start,end);}
+  catch{stop();fail('Enable sound in this browser to hear the line.');return;}
   playing=true;play.textContent='Pause';
-  function step(now){
+  function step(){
     if(!playing)return;
-    const n=Math.max(0,Math.floor((now-start)*24/1000));
-    if(n>=clock.frames){seek(clock.frames-1);return;}
+    const n=Math.floor(tick());
+    if(!Number.isFinite(n)){stop();fail('Enable sound in this browser, then press Play again.');return;}
+    if(n>=end){seek(end-1);return;}
     if(n!==frame){frame=n;paint();}
     raf=requestAnimationFrame(step);
   }
   raf=requestAnimationFrame(step);
+}
+play.onclick=()=>{
+  if(playing){stop();availability();return;}
+  hear(frame===clock.frames-1?0:frame,clock.frames);
 };
 time.oninput=()=>seek(time.valueAsNumber-1);
 el('back').onclick=()=>seek(frame-1);
@@ -440,6 +453,7 @@ el('partner').onchange=async()=>{
     change(n=>{
       n.partner=next;
       delete n.plan.b.avatar;
+      if(!next)detach(n.plan,'b');
       if(!next)for(const s of n.plan.shots)if(s.view==='b')s.view='a';
       if(n.plan.b.finish==='enter'&&(!next||!timing(next.data).stride))n.plan.b.finish='hold';
     });
@@ -488,10 +502,10 @@ function download(blob,name){
 el('list').onclick=()=>download(new Blob([JSON.stringify(shotList(plan,!!partner),null,2)],{type:'application/json'}),'scene-shots.json');
 el('still').onclick=()=>{
   stop();availability();
-  if(!draw||waitingForImage())return;
+  if(!draw||incomplete())return;
   const name='scene-frame-'+(frame+1)+'.png';
   try{
-    draw(frame,plan,1).toBlob(blob=>download(blob,name),'image/png');
+    draw(frame,plan,1,false,lines.mix()?.mouths).toBlob(blob=>download(blob,name),'image/png');
   }catch{fail('The full size frame could not be captured.');}
   finally{paint();}
 };
@@ -550,7 +564,7 @@ window.addEventListener('beforeunload',event=>{
   if(!leaving&&(dirty||busy||el('note')?.value.trim())){event.preventDefault();event.returnValue=true;}
 });
 window.addEventListener('pageshow',event=>{if(event.persisted&&(busy||leaving))location.reload();});
-window.addEventListener('pagehide',event=>{stop();if(!event.persisted)draw?.close();});
+window.addEventListener('pagehide',event=>{stop();if(!event.persisted){lines.close();draw?.close();}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();availability();}});
 try{
   const {setup:preview}=await import('./stage-frame.mjs');

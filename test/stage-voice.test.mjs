@@ -1,0 +1,152 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {analyze,voiceFor,voiceMix,perFrame,shapeAt,placeKey} from '../src/figure/stage-voice.mjs';
+import {coverage,readStage,shot,shotList} from '../src/figure/stage.mjs';
+import {createFilmPrinter} from '../src/film-print/printer.mjs';
+import {createLibraryFiles} from '../src/library-files.mjs';
+import {createStudioServer} from '../src/studio-server.mjs';
+import {openStudio} from '../src/studio-store.mjs';
+import {waveBlob} from '../src/voice-wave.js';
+
+test('a voice uses project pins, one shape per source frame and the continuous 24 fps clock',()=>{
+  const v=voiceFor(randomUUID(),4),plan=coverage();
+  plan.sound={a:v};
+  assert.deepEqual(readStage(plan,false),plan);
+  for(const bad of [null,{},[],{b:v},{a:{...v,volume:Infinity}},{c:v},{a:{...v,advance:13}},
+    {a:{...v,version:'../line.wav'}},{a:{...v,keys:[[1,80,90],[1,70,90]]}},
+    {a:{...v,keys:[[0,50,116]]}},{a:{...v,notes:'Private'}}]){
+    assert.throws(()=>readStage({...plan,sound:bad},false));
+  }
+  v.trim=2;v.length=12;v.advance=1;
+  placeKey(v,4,80,65);placeKey(v,3,0,100);placeKey(v,4,52,65);
+  assert.deepEqual(v.keys,[[3,0,100],[4,52,65]]);
+  assert.ok(!JSON.stringify(shotList(plan,false)).includes(v.version));
+  const take=analyze(new Int16Array(perFrame*18).fill(30100));
+  const sources=new Map([[v.version,take]]);
+  assert.deepEqual(shapeAt(v,take,5),[52,65]);
+  assert.deepEqual(shapeAt(v,take,4),[0,100]);
+  const both=voiceMix({a:v,b:{...v,at:6}},sources,20);
+  assert.equal(both.pcm.length,20*2000);
+  assert.equal(both.pcm[7999],0);
+  assert.ok(both.pcm[8200]>14000);
+  assert.equal(both.pcm[13000],32112);
+  assert.equal(both.pcm[37000],0);
+  assert.deepEqual(both.mouths.b[7],[52,65]);
+  assert.ok(both.gain<1);
+  v.volume=0;
+  const silent=voiceMix(plan.sound,sources,20);
+  assert.ok(silent.pcm.every(s=>s===0));
+  assert.deepEqual(silent.mouths.a,both.mouths.a);
+  placeKey(v,4,null);
+  assert.deepEqual(shapeAt(v,take,5),[Math.round(take.open[4]*.85),100]);
+  assert.deepEqual(shapeAt(v,take,15),[0,100]);
+});
+
+const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('direct two private lines across a cut, correct lips, reopen and hear both lines in the MP4',
+  {skip:!browser,timeout:110000},async t=>{
+  const tmp=await mkdtemp(join(tmpdir(),'gb-stage-lines-'));
+  const s=openStudio(':memory:'),key=randomUUID(),storageDirectory=join(tmp,'library');
+  const libraryFiles=createLibraryFiles({storageDirectory});
+  const filmPrinter=createFilmPrinter({browser,scratchRoot:join(tmp,'print'),enabled:true});
+  const server=createStudioServer({store:s,accessKey:key,libraryFiles,filmPrinter,missionDispatch:false}).listen(0,'127.0.0.1');
+  let app;
+  t.after(async()=>{
+    try{await app?.close();}finally{
+      server.closeAllConnections();server.close();s.close();
+      await rm(tmp,{recursive:true,force:true,maxRetries:3});
+    }
+  });
+  await once(server,'listening');
+  const p=s.createProject({title:'Reading',creator:'Studio',description:'One beat',media:'film'});
+  const {id:a}=s.actors.save(p,{id:randomUUID(),data:s.filmStage.standIn('a').data,design:null,previous:null,workflow:null});
+  const {id:b}=s.actors.save(p,{id:randomUUID(),data:s.filmStage.standIn('b').data,design:null,previous:null,workflow:null});
+  const plan=coverage(true);
+  plan.shots=['a','b'].map(k=>({...shot(k,12),size:'close',focus:'deep'}));
+  plan.marks='forward';
+  const scene=randomUUID();
+  s.filmStage.save(p,a,{id:scene,plan,partner:b});
+  const bytes=Buffer.from(await waveBlob(Int16Array.from({length:20000},(_,i)=>Math.round(Math.sin(i*.039)*8000)),48000).arrayBuffer());
+  const [pin]=await libraryFiles.retainGeneratedSet([{filename:'test.wav',bytes}],
+    ([file])=>[s.library.save(null,{title:'Private voice',label:'Read one',rights:'Synthetic test'},file)]);
+  const origin='http://127.0.0.1:'+server.address().port;
+  const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
+  const cookie=login.headers.get('set-cookie').split(';')[0],[name,value]=cookie.split('=');
+  const url=origin+'/studio/projects/'+p+'/actors/'+a+'/stage',line=url+'?voice='+pin.versionId;
+  const headers={cookie};
+  assert.equal((await fetch(line,{headers})).status,409);
+  s.library.pin(p,pin.assetId,pin.versionId);
+  const res=await fetch(line,{headers});
+  assert.equal(res.status,200);
+  assert.equal(res.headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()),bytes.subarray(44));
+  const {chromium}=await import('playwright-core');
+  app=await chromium.launch({executablePath:browser,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.context().addCookies([{url:origin,name,value}]);
+  page.setDefaultTimeout(12000);
+  const at=k=>page.locator('[data-fs-'+k+']');
+  await page.goto(url+'/'+scene);
+  await at('tab="voices"').tap();
+  await at('time').fill('4');
+  await at('line').selectOption(pin.versionId);
+  await at('wave').waitFor();
+  await at('line-unit="length"').fill('6');
+  await at('line-unit="trim"').fill('1');
+  await at('lip="0,100"').tap();
+  const still=()=>at('view').evaluate(c=>c.toDataURL());
+  const closed=await still();
+  await at('lip="55,62"').tap();
+  assert.ok(await still()!==closed);
+  await at('undo').tap();
+  assert.ok(await still()===closed);
+  await at('speaker="b"').tap();
+  await at('listen').fill('16');
+  await at('line').selectOption(pin.versionId);
+  await at('hear').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-fs-time]').value==='24');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await at('save').tap();
+  await page.waitForURL(u=>u.href.startsWith(url+'/')&&u.href!==url+'/'+scene);
+  const id=page.url().split('/').at(-1);
+  const saved=s.filmStage.open(p,a,id);
+  assert.deepEqual(saved.plan.sound.a,{...voiceFor(pin.versionId,3),trim:1,length:6,keys:[[1,0,100]]});
+  assert.deepEqual(saved.plan.sound.b,voiceFor(pin.versionId,15));
+  await at('wave').waitFor();
+  const bad={...saved.plan,sound:{a:{...saved.plan.sound.a,trim:10}}};
+  const response=await fetch(url,{method:'POST',headers:{cookie,origin,accept:'application/json'},
+    body:new URLSearchParams({data:JSON.stringify({id:randomUUID(),plan:bad,partner:b})})});
+  assert.equal(response.status,400);
+  s.library.unpin(p,pin.versionId);
+  await page.reload();
+  await at('retry-line').waitFor();
+  assert.ok(await at('render').isDisabled());
+  assert.throws(()=>s.filmStage.save(p,a,{id:randomUUID(),partner:b,plan:saved.plan}),/original MP3/);
+  s.library.pin(p,pin.assetId,pin.versionId);
+  await at('retry-line').tap();
+  await at('wave').waitFor();
+  await at('render').tap();
+  await page.locator('[data-fs-download]:not([hidden]),[data-fs-error]:not(:empty)').waitFor({timeout:70000});
+  assert.equal(await at('error').textContent(),'');
+  const movie=s.filmStage.find(p,a,id);
+  const raw=execFileSync(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-v','error','-i',join(storageDirectory,movie.id),
+    '-map','0:a','-f','s16le','-'],{windowsHide:true});
+  const rms=n=>{
+    let sum=0;
+    for(let i=0;i<2000;i++)sum+=raw.readInt16LE((n*2000+i)*2)**2;
+    return Math.sqrt(sum/2000);
+  };
+  assert.ok(rms(0)<50&&rms(6)>2500&&rms(12)<50&&rms(19)>2500);
+  await at('cut').tap();await at('edit').waitFor();
+  const cut=s.content.details(p,s.filmStage.find(p,a,id).cut);
+  assert.deepEqual(cut.clips.map(c=>[c.start_ms,c.end_ms]),[[0,500],[500,1000]]);
+  assert.deepEqual(errors,[]);
+});

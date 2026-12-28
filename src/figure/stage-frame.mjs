@@ -3,6 +3,7 @@ import {decodePlate,photoSet} from './stage-photo.mjs';
 import {exposure} from './stage-style.mjs';
 import {lookPass,materialPass} from './stage-material.mjs';
 import * as T from '../cast/three.module.js';
+import {mouth} from '../cast/model.mjs';
 import {buildActor} from './mesh.mjs';
 import {action} from './action.mjs';
 import {lighting} from './viewer.mjs';
@@ -28,7 +29,7 @@ function performer(scene,data){
   const face=new T.Vector3();
   const {stride}=timing(data);
   rig.base.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}});
-  function place(plan,n,pair,side){
+  function place(plan,n,pair,side,[open,width]=[0,100]){
     const player=side===1?plan.a:plan.b;
     mixer.setTime(poseFrame(data,player,exposure(n,player,plan.style?.step))/fps);
     const {x,yaw}=mark(plan,pair,side);
@@ -37,6 +38,10 @@ function performer(scene,data){
     // A travel take can enter from one full stride behind its mark.
     // Otherwise keep the action in place, as in Performance Studio.
     rig.base.position.z=player.finish==='enter'?-stride:-rig.frame.position.z;
+    rig.opening.scale.set(...mouth.opening(open/100));
+    rig.lower.position.set(...mouth.position(open/100));
+    rig.lower.scale.set(...mouth.lower(open/100));
+    rig.lipFrame.scale.set(...mouth.frame(width/100));
     rig.head.getWorldPosition(face);
   }
   return {top,face,headRadius,place,show(visible){group.visible=visible;},dispose(){
@@ -157,7 +162,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
   const lens=lensPass(renderer);
   let set,environment;
   const actors=figures.map(data=>performer(scene,data));
-  function picture(n,plan=initial,factor=scale,compare=false){
+  function picture(n,plan=initial,factor=scale,compare=false,mouths=initial.mouths){
     const {width,height}=stageTime(plan);
     const w=Math.round(width*factor),h=Math.round(height*factor);
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
@@ -177,7 +182,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
       actor.show(!avatar);
       if(!avatar){
         models[slot].place(n,null,step);
-        actor.place(plan,n,pair,side);
+        actor.place(plan,n,pair,side,mouths?.[slot]?.[n]);
         return actor;
       }
       const {x,yaw}=mark(plan,pair,side);

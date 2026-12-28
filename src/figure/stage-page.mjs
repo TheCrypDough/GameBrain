@@ -1,10 +1,11 @@
+import {voicePanel,dialogueStrip} from './stage-voice-panel.mjs';
 import {piecePanel,avatarPanel} from './stage-model-panel.mjs';
 import {stageProfile,stageStyles,surfaceModes,intervals} from './stage-style.mjs';
 import {formats,sets,plateModes,lights,marks,finishes,views,sizes,moves,heights,lenses,focusModes} from './stage.mjs';
 import {stageAssignment} from './stage-crew-page.mjs';
 import {bodies,suits,faces,moves as motions} from './recipe.mjs';
 
-export function stageContent({project,lead,record,plan,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,plates=[],models=[],assignments,chosen},e){
+export function stageContent({project,lead,record,plan,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -67,6 +68,7 @@ export function stageContent({project,lead,record,plan,start=null,standby=null,t
           <button data-fs-next aria-label="Next frame">+1</button>
         </div>
         <div class="ac-under"><output data-fs-clock></output><span data-fs-pose></span></div>
+        ${dialogueStrip}
         <div class="fs-strip" data-fs-strip role="group" aria-label="Cut to shot"></div>
         <div class="ac-save fs-edit">
           <button data-fs-split>Cut here</button><button data-fs-add>+ Shot</button>
@@ -86,6 +88,7 @@ export function stageContent({project,lead,record,plan,start=null,standby=null,t
         <div class="fs-tabs" role="group" aria-label="Stage controls">
           <button data-fs-tab="camera" aria-pressed="true">Camera</button>
           <button data-fs-tab="cast" aria-pressed="false">Cast</button>
+          <button data-fs-tab="voices" aria-pressed="false">Voices</button>
           <button data-fs-tab="set" aria-pressed="false">Set &amp; light</button>
           <button data-fs-tab="model" aria-pressed="false" aria-label="3D set piece">3D</button>
           <button data-fs-tab="look" aria-pressed="false">Look</button>
@@ -137,9 +140,10 @@ export function stageContent({project,lead,record,plan,start=null,standby=null,t
               </label>
               <button data-fs-reverse>Cut to B at this frame</button>
             </div>
-            <p>A delayed entrance holds the first pose until its cue. Switching to Solo changes B shots to A. Undo brings them back.</p>
+            <p>A delayed entrance holds the first pose until its cue. Switching to Solo removes B’s voice and changes B shots to A. Undo brings them back.</p>
             <a href="${base}/actors">Direct another performance →</a>
           </div>
+          ${voicePanel(voices,plan,e)}
           <div data-fs-panel="look" hidden>
             <h2>Scene look</h2>
             <label>Color and finish
