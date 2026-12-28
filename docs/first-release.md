@@ -214,7 +214,7 @@ Once the team replies, open **Performance Studio → Team directions** from the 
 
 ### Level Studio
 
-Open **#Level Studio** in project search. Start with a side-scroller, a stealth route, a first-person training range, a household, a voxel island or a branching RPG quest. Use the corresponding team in Workspace to get proposed settings. You can keep individual choices, play them, change them or import your own rules. The version history preserves the earlier level. Save a version to download the independent browser game. The platformer, stealth, first-person, household and voxel editors also export editable Godot 4.8 projects.
+Open **#Level Studio** in project search. Start with a side-scroller, a stealth route, a first-person training range, a household, a voxel island or a branching RPG quest. Use the corresponding team in Workspace to get proposed settings. You can keep individual choices, play them, change them or import your own rules. The version history preserves the earlier level. Save a version to download the independent browser game and an editable Godot 4.8 project.
 
 - On a stealth map, edit patrols, sight lines and decoys. Watch the planned route to learn when to move or wait. Take over at any point.
 - In the first-person range, set the layout and movement, then rehearse beacon aiming with keyboard and mouse, touch or a gamepad.
@@ -228,6 +228,8 @@ Open **New RPG quest** or ask **Write a branching RPG quest** in Workspace. The 
 Rename the places, change the story and connect each of the seven markers with roads. Choose **Check both endings** and **Rehearse routes**. The four paths exercise both classes, a refusal, an early visit and each ending. **Play from decision** takes over before the choice. Try to collect twice or earn more XP on the unused route. **Revisit choice** rolls back the later turns.
 
 Quest files and playable builds include every player-facing name, choice, line and rule. Check the alternate ending before sharing. A play save also includes the turns. It can resume from the matching quest. A private version keeps the level and crew credits.
+
+Choose **Web + Godot project** to switch from the illustrated map to the 3D tabletop. Open the included Godot project. Try **Save progress** in the browser, then **Load progress** in Godot. After choosing an ending, save in Godot and reopen the JSON under **Journal & play saves** in the browser. Both games replay the turns from the same quest.
 
 To film the level, keep a GLB set in the project Library and open it on **Film stage**. The set preserves geometry for camera work. Play the game separately to see its rules in action.
 

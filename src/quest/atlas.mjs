@@ -7,6 +7,7 @@ export const palettes={
   Neon:['#16324b','#197896','#525388','#42376b','#21193b','#593892','#a344b7','#8bf9de','#292c55','#ea458e']
 };
 export const width=1200,height=720,tile=60;
+export const riverY=x=>579-x*.28+52*Math.sin(x/133)+16*Math.sin(x/39);
 function paint(g){
   function shape(pts,color,stroke=false,w=1){
     g.beginPath();g.moveTo(...pts[0]);
@@ -42,7 +43,7 @@ function terrain(g,p,data){
   }
   // Headwaters, floodplain and a broad bank of shallow water.
   const river=Array.from({length:243},(_,i)=>{
-    const x=i*5;return [x,579-x*.28+52*Math.sin(x/133)+16*Math.sin(x/39)];
+    const x=i*5;return [x,riverY(x)];
   });
   for(const [w,c] of [[65,deep+'18'],[49,sand],[36,foam],[21,sea]])shape(river,null,c,w);
   shape(shore,sea,sand,39);shape(shore,sea,foam,21);shape(shore,sea);

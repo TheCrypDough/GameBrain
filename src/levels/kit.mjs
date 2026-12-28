@@ -2,6 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {streamLibraryZip} from '../library-zip.mjs';
 import {levelKind} from './kinds.mjs';
 import {boardFiles} from './board-kit.mjs';
+import {questFiles} from '../quest/kit.mjs';
 import {householdFiles} from '../life/kit.mjs';
 import {islandFiles} from '../voxel/kit.mjs';
 import {courseFiles} from '../range/kit.mjs';
@@ -13,7 +14,7 @@ export async function downloadCourse(response,take,html,recheck){
   const {pack,layout}=levelKind(genre);
   const portable=pack(data);
   const documents={'index.html':html,'level.json':json(portable)};
-  const plan=genre==='life'?householdFiles:genre==='voxel'?islandFiles:genre==='shooter'?courseFiles:boardFiles;
+  const plan=genre==='quest'?questFiles:genre==='life'?householdFiles:genre==='voxel'?islandFiles:genre==='shooter'?courseFiles:boardFiles;
   const {path,profile,files,assets}=await plan(take,layout(data),portable.level);
   documents['godot/course.json']=json(profile);
   for(const file of files){
