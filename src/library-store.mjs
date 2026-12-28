@@ -515,6 +515,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveHighlight(projectId,record,file){
+      if(!db.isTransaction)throw new Error('Keep the highlight with the original replay.');
+      const label=`Run ${record.no} · Clip ${record.number} · ${record.frames} frames · ${record.fps} fps`;
+      const pin=saveVersion(null,{title:'Highlight · '+record.config.creature,label,tool:'GameBrain · Encounter Studio',
+        credit:'Encounter Studio · Playtest',rights:'Private playtest. Check the performance and footage before release.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveActorMovie(projectId,record,file){
       if(!db.isTransaction)throw new Error('Keep the movie with the saved shot.');
       const label=`Take v${record.version} · Shot ${record.number} · ${record.frames} frames · 24 fps`;

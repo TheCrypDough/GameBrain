@@ -101,7 +101,7 @@ test('version 189 upgrades, private logs bind to their original actor and briefs
   const game=setup(older,p,actor);
   older.close();studio=null;
   const prior=new DatabaseSync(path);
-  prior.exec('DROP TABLE encounter_focus; DROP TABLE encounter_replay; PRAGMA user_version=189;');
+  prior.exec('DROP TABLE encounter_clip; DROP TABLE encounter_focus; DROP TABLE encounter_replay; PRAGMA user_version=189;');
   prior.close();
   const s=studio=openStudio(path),id=randomUUID(),body={id,data:log};
   const save=(p,take,body)=>s.replays.save(p,take,body);

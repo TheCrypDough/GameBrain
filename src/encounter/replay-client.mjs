@@ -79,6 +79,7 @@ function present(value){
   if(!playing){
     if(trial.open)experiments();
     el('brief').textContent=briefAt(config,run,current,team.value);
+    el('highlight').href=url+'/clips?tick='+current;
     el('link').href=url+'?tick='+current;
     el('link').textContent='Link to tick '+current;
     pausedImage();
@@ -87,12 +88,12 @@ function present(value){
 function seek(next){
   playing=false;cancelAnimationFrame(animation);
   prepare.disabled=false;
-  el('link').hidden=false;
+  el('link').hidden=el('highlight').hidden=false;
   present(next);
 }
 function start(){
   if(!run.last)return;
-  trial.open=false;clear();playing=true;prepare.disabled=true;el('link').hidden=true;
+  trial.open=false;clear();playing=true;prepare.disabled=true;el('link').hidden=el('highlight').hidden=true;
   el('brief').textContent='Pause to prepare a brief at the selected tick.';
   const first=current===run.last?0:current,began=performance.now(),speed=Number(rate.value);
   present(first);

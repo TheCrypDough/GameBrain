@@ -120,11 +120,12 @@ import {serveLook} from './look/route.mjs';
 import {serveSystems} from './systems/route.mjs';
 import {serveShot} from './figure/shot-route.mjs';
 import {serveAtlas} from './figure/atlas-route.mjs';
+import {serveHighlight} from './encounter/clip-route.mjs';
 import {serveReplay} from './encounter/replay-route.mjs';
 import {serveEncounter} from './encounter/route.mjs';
 import {serveFigure,serveGame} from './figure/route.mjs';
 import {serveCels} from './cels/route.mjs';
-import {systemsPage,reelPage,celPage,actorPage,actorShotPage,actorGamePage,actorAtlasPage,encounterPage,replayPage,lookPage,workspacePage} from './studio-pages.mjs';
+import {systemsPage,reelPage,celPage,actorPage,actorShotPage,actorGamePage,actorAtlasPage,encounterPage,replayPage,highlightPage,lookPage,workspacePage} from './studio-pages.mjs';
 import {serveWorkspace} from './workspace/route.mjs';
 import {scopeJump,withJump,jumpScript} from './workspace/jump-host.mjs';
 import {serveCoverTrials} from './covers/route.mjs';
@@ -328,6 +329,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./workspace/jump.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/qa.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./encounter/clip.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/replay.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/encounter.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/atlas.css',import.meta.url),'utf8') + '\n' +
@@ -378,6 +380,7 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
+  'encounter/clip.mjs','encounter/clip-sound.mjs','encounter/clip-frame.mjs','encounter/clip-client.mjs',
   'encounter/capture.mjs','encounter/replay.mjs','encounter/replay-client.mjs',
   'encounter/client.mjs','encounter/play.mjs','encounter/player.mjs','encounter/rules.mjs','encounter/paint.mjs','encounter/rival.mjs',
   'figure/atlas-client.mjs','figure/atlas-frame.mjs','figure/atlas.mjs',
@@ -521,6 +524,7 @@ const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:
 const openProjectRoute = new RegExp(`^/studio/projects/(${uuid})(?:/|$)`);
 const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|produce|combine|sheets|${uuid})(?:/(decide|make|sheet|review|output/(${uuid})(?:/(kit|md|json|brief))?))?)?$`);
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
+const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
@@ -2259,6 +2263,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+systems[1]+'/systems';
           return await serveSystems(systems,{request,response,store,webBuilds,filmPrinter,libraryFiles,query:url.searchParams,formData,page,
             render:systemsPage,renderReel:reelPage,reply:canvasReply,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const highlight=path.match(highlightRoute);
+        if(highlight){
+          back='/studio/projects/'+highlight[1]+'/encounters/'+highlight[2]+'/runs/'+highlight[3];
+          return await serveHighlight(highlight,{request,response,store,query:url.searchParams,page,formData,
+            filmPrinter,libraryFiles,reply:canvasReply,render:highlightPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

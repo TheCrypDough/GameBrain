@@ -18,7 +18,7 @@ export function outputOptions(path,audioStream,videoStream='0:v:0'){
     '-c:a','aac','-b:a','160k','-movflags','+faststart','-fs',String(byteLimit),'-n',path];
 }
 
-export async function encode({work,executable,probe,frames,fps,pcm,stream,timeout,width=1280,height=720,silentDrawing=false}){
+export async function encode({work,executable,probe,frames,fps,pcm,stream,timeout,width=1280,height=720,silentDrawing=false,png=silentDrawing}){
   if(!silentDrawing&&pcm.length!==frames*48000/fps)throw Error('Score length');
   const track=join(work,'audio.pcm'),path=join(work,'film.mp4');
   if(silentDrawing){
@@ -28,7 +28,7 @@ export async function encode({work,executable,probe,frames,fps,pcm,stream,timeou
     await truncate(track,Math.round(frames*48000/fps)*2);
   }else await writeFile(track,Buffer.from(pcm.buffer,pcm.byteOffset,pcm.byteLength),{mode:0o600,flag:'wx'});
   const args=['-v','error','-nostdin','-protocol_whitelist','pipe','-f','image2pipe',
-    '-framerate',String(fps),'-c:v',silentDrawing?'png':'mjpeg','-threads','2','-i','pipe:0',
+    '-framerate',String(fps),'-c:v',png?'png':'mjpeg','-threads','2','-i','pipe:0',
     '-protocol_whitelist','file','-f','s16le','-ar','48000','-ac','1','-i',track,
     ...outputOptions(path,'1:a:0')];
   const job=spawn(executable,args,{windowsHide:true,stdio:['pipe','ignore','ignore'],timeout});

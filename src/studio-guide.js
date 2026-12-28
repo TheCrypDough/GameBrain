@@ -122,6 +122,12 @@
     ['Look for a trap', 'Even when one route works, a different purchase might strand the player. Check both and try the proposed turns.', '[data-sy="check"]'],
     ['Keep a version', 'Save the rules and this run together. New & files can export an editable copy for another project.', '[data-sy="save"]']
   ]);
+  if (find('[data-highlight]')) add('Make a highlight', [
+    ['Pick the beat', 'Pause on the action. Highlight here keeps this game tick in the movie, even between frames. Add a hold to give it more time.', '[data-hl-mark="beat"]'],
+    ['Choose a camera', 'Try a wide view to see the lanes. Vertical split keeps the opponent and player in the frame on a phone.', '[data-hl-opt="format"]'],
+    ['Listen to the action', 'The sound cues follow movement and contact. Jump to one, then press Play. Download the effects track separately.', '[data-hl-count]'],
+    ['Continue editing', 'Save the clip. On a render-enabled Studio host make an MP4, then start a rough cut with that version in your Library.', '[data-hl-save]']
+  ]);
   if (find('[data-replay]')) add('Review a playtest', [
     ['Jump to a decision', 'The moment list includes missed inputs. Step through the warning and the first contact. Each tick lasts one sixtieth of a second.', '[data-er-cues]'],
     ['Stay on the evidence', 'Choose the closest moment. The brief shows the lanes, timing, last inputs and result at this tick. Pause to keep it still.', '[data-er-time]'],

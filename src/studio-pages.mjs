@@ -32,6 +32,7 @@ import {specialty} from './workspace/crafts/index.mjs';
 import {reelContent as systemReelContent} from './systems/reel-page.mjs';
 import {systemsContent} from './systems/page.mjs';
 import {atlasContent} from './figure/atlas-page.mjs';
+import {highlightContent} from './encounter/clip-page.mjs';
 import {replayContent} from './encounter/replay-page.mjs';
 import {encounterContent} from './encounter/page.mjs';
 import {actorGameContent} from './figure/game-page.mjs';
@@ -1273,6 +1274,10 @@ export function systemsPage(view){
 
 export function actorAtlasPage(view){
   return layout('Make sprites',atlasContent(view,e),'studio');
+}
+
+export function highlightPage(view){
+  return layout('Make a highlight',highlightContent(view,e),'studio');
 }
 
 export function replayPage(view){
@@ -7296,7 +7301,7 @@ function listenToCut(path, render, trials, scopeId, automatic, canCompare) {
   </section>`;
 }
 
-export function cutPage(project, { cut, feedback, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
+export function cutPage(project, { cut, feedback, highlight, experiment, cueReview, storyboard, clips, sources, audioSources, narration, audioCues, captions, sourceFrameRate,
   cueTrials = [], canCompare, changedTiming }, renders,
   { voices = [], references = [], briefs = [], scopeId, canPinTrailer, edits = [], sourceHash, automatic, canInspectShots, renderAccess,
     transcripts = [], canTranscribe, canRecord, canUseInGame } = {}) {
@@ -7330,7 +7335,9 @@ export function cutPage(project, { cut, feedback, experiment, cueReview, storybo
   const music = audioCues.filter(c => c.kind === 'music');
   return layout(cut.title, `
     <div class="${experiment ? 'experiment-heading' : 'hero'}"><a class="back" href="${base}/content">← Content Studio</a><h1>${e(cut.title)}</h1>
-      <p>${e(cutFormats[cut.format])}</p>${storyboard ? `<a href="${storyboardPath(project.id, storyboard.id, storyboard.version)}">Source storyboard · Version ${storyboard.version}</a>` : ''}</div>
+      <p>${e(cutFormats[cut.format])}</p>
+      ${highlight ? `<a href="${base}/encounters/${e(highlight.take)}/runs/${e(highlight.run)}/clips/${e(highlight.id)}">Source highlight · Clip ${highlight.number}</a>` : ''}
+      ${storyboard ? `<a href="${storyboardPath(project.id, storyboard.id, storyboard.version)}">Source storyboard · Version ${storyboard.version}</a>` : ''}</div>
     ${experiment ? `<section class="panel film-direction" id="screening-copy">
       ${experimentSummary(base, experiment, true)}
       <div><h2>${experiment.path ? 'Edit the outcome' : 'Edit a copy of the screening'}</h2>

@@ -79,9 +79,11 @@ function standIn(g){
   oval(g,0,-162,34,34,'#fff2cd');oval(g,0,-175,37,26,'#210f27');
   g.fillStyle='#f4a350';g.fillRect(-35,-137,70,15);
 }
+export const playerCenter=state=>center(position(state),.82);
+
 export function encounterPicture(canvas){
   const g=canvas.getContext('2d',{alpha:false}),background=backdrop();
-  return function draw(state,config,player){
+  return function draw(state,config,player,hud=true,subject='both'){
     const t=state.total/60,impact=state.phase==='impact',warn=state.phase==='warning';
     const rest=state.phase==='recovery',signal=pigments[config.glow];
     const charge=warn?state.frame/span(state,config):0;
@@ -89,8 +91,9 @@ export function encounterPicture(canvas){
     const recover=rest?1-state.frame/config.recovery:0;
     g.drawImage(background,0,0);
     lanes(g,state,signal);
-    rival(g,config.creature,config.pose,signal,t,charge,hit,recover,state.countered);
-    const x=center(position(state),.82);
+    if(subject!=='player')rival(g,config.creature,config.pose,signal,t,charge,hit,recover,state.countered);
+    if(subject==='rival')return;
+    const x=playerCenter(state);
     const y=496-(state.travel?Math.sin(state.travel*Math.PI/9)*12:0);
     const block=warn&&state.shield>=0&&state.frame-state.shield<config.guard||impact&&state.result==='Guarded';
     g.save();g.translate(x,y);
@@ -110,6 +113,7 @@ export function encounterPicture(canvas){
       }
       g.restore();
     }
+    if(!hud)return;
     if(impact&&state.hit){
       g.strokeStyle='#fd866e';g.lineWidth=16;g.strokeRect(0,0,960,600);
     }
