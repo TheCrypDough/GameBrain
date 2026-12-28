@@ -1,16 +1,23 @@
+import {forEditor} from './movie-route.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
-export async function serveCels([,p,id,before],tools){
+export async function serveCels([,p,id,movie,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p);
+  if(movie){
+    if(request.method!=='POST'||query.size)throw new StudioError('Choose a saved action to print.',405);
+    return forEditor(p,id,tools);
+  }
   const from=query.get('from');
   if(query.size&&(!from||query.size!==1||before||request.method!=='GET'))throw new StudioError('Choose an action from this project.');
   if(request.method==='GET'){
     if(before)return reply(response,store.cels.page(p,Number(before)));
     const view=store.cels.view(p,id,from);
+    view.printing=Boolean(tools.libraryFiles&&tools.filmPrinter?.ready);
+    view.film=id&&tools.libraryFiles?store.celMovies.find(p,id):null;
     const look=store.looks.current(p)?.look;
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
-      "; script-src 'self'; connect-src 'self'; img-src 'self' blob:");
+      "; script-src 'self'; connect-src 'self'; img-src 'self' blob:; media-src 'self'");
     return page(response,render({project,view,palette:look?.palette??[]}));
   }
   if(id||before||request.method!=='POST')throw new StudioError('Save from the drawing desk.',405);

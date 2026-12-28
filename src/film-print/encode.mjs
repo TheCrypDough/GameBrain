@@ -2,7 +2,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {pipeline} from 'node:stream/promises';
 import {join} from 'node:path';
-import {stat,writeFile} from 'node:fs/promises';
+import {stat,truncate,writeFile} from 'node:fs/promises';
 import {inspectMedia} from '../inspect-media.mjs';
 
 const byteLimit=256*1024*1024;
@@ -18,12 +18,17 @@ export function outputOptions(path,audioStream,videoStream='0:v:0'){
     '-c:a','aac','-b:a','160k','-movflags','+faststart','-fs',String(byteLimit),'-n',path];
 }
 
-export async function encode({work,executable,probe,frames,fps,pcm,stream,timeout,width=1280,height=720}){
-  if(pcm.length!==frames*48000/fps)throw Error('Score length');
+export async function encode({work,executable,probe,frames,fps,pcm,stream,timeout,width=1280,height=720,silentDrawing=false}){
+  if(!silentDrawing&&pcm.length!==frames*48000/fps)throw Error('Score length');
   const track=join(work,'audio.pcm'),path=join(work,'film.mp4');
-  await writeFile(track,Buffer.from(pcm.buffer,pcm.byteOffset,pcm.byteLength),{mode:0o600,flag:'wx'});
+  if(silentDrawing){
+    // A sparse silent mono track works at every integer drawing rate,
+    // including rates where one video frame spans a fractional sample.
+    await writeFile(track,'',{mode:0o600,flag:'wx'});
+    await truncate(track,Math.round(frames*48000/fps)*2);
+  }else await writeFile(track,Buffer.from(pcm.buffer,pcm.byteOffset,pcm.byteLength),{mode:0o600,flag:'wx'});
   const args=['-v','error','-nostdin','-protocol_whitelist','pipe','-f','image2pipe',
-    '-framerate',String(fps),'-c:v','mjpeg','-threads','2','-i','pipe:0',
+    '-framerate',String(fps),'-c:v',silentDrawing?'png':'mjpeg','-threads','2','-i','pipe:0',
     '-protocol_whitelist','file','-f','s16le','-ar','48000','-ac','1','-i',track,
     ...outputOptions(path,'1:a:0')];
   const job=spawn(executable,args,{windowsHide:true,stdio:['pipe','ignore','ignore'],timeout});

@@ -1309,7 +1309,9 @@ After the Cel Animator responds, open Cel Studio from that workflow and check **
 
 Draw on Ink and Color. Use Backdrop for shared scenery. Duplicate a pose, move one layer on the copy, select the earlier pose and add in-betweens. Space plays when the drawing area has focus. A tracing image stays on the device. The stage shows paper behind transparent drawings. Visibility switches, onion skin and guides are for inspection. Export includes every drawn layer, even when hidden.
 
-Save versions privately or make another action from an earlier version. Keep an editable JSON copy for another Studio, including notes. For an engine, download the sheet PNG and its timing JSON together at the same size. Sprite coordinates start at the upper left and frame counts start at zero in the file, one on the desk. A sheet contains one image per pose and the timing file gives the hold. Schema 176 adds project-owned versions and an optional crew link. [Cel Studio checks](../test/cels.test.mjs)
+Save versions privately or make another action from an earlier version. Keep an editable JSON copy for another Studio, including notes. For an engine, download the sheet PNG and its timing JSON together at the same size. Sprite coordinates start at the upper left and frame counts start at zero in the file, one on the desk. A sheet contains one image per pose and the timing file gives the hold. For film, open **Export** and choose **Render and pin MP4** with a saved version. The Studio host uses its local Chromium and FFmpeg. The silent movie uses the drawing size, duration and paper color with every drawn layer visible. The MP4 stays in the private Library. **Start a film cut** links a separate editing timeline for clips from 0.1 seconds to 20 minutes. Portrait uses the vertical timeline. All other dimensions start landscape. Earlier movies and edits stay linked to their own versions.
+
+Schema 177 records one movie per drawing version and its cut link. Schema 176 adds project-owned versions and an optional crew link. [Cel Studio checks](../test/cels.test.mjs)
 
 ### Look Studio
 

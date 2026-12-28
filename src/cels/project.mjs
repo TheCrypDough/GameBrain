@@ -1,3 +1,4 @@
+import {filmPanel} from './movie.mjs';
 import {targetLine,matched} from './target.mjs';
 import {layout,deliver,readFile} from './export.mjs';
 import {readClip,addTiming,timingPlan,exposures} from './model.mjs';
@@ -25,6 +26,7 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
   let selected=info.saved,historyPage=info.history,busy=false,reading=0;
   let last=selected?.clip??state().clip,request=null;
   const dirty=()=>last!==state().clip;
+  const cinema=filmPanel({root,get,info,state,selection:()=>selected,dirty,stop});
   function pending(){
     return ['name','note','fps','hold'].some(k=>get(k).value!==get(k).defaultValue);
   }
@@ -36,6 +38,7 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
     get('version').textContent=(selected?'v'+selected.version:'New')+(dirty()?' · Edited':'');
     const latest=selected?.latest===selected?.id;
     get('save').textContent=!latest?'Save a copy':selected?'Save version':'Save action';
+    cinema.update();
     const atlas=layout(clip,Number(get('resolution').value));
     get('format').textContent=`${atlas.frameWidth} × ${atlas.frameHeight} each · ${atlas.width} × ${atlas.height} sheet`;
   }

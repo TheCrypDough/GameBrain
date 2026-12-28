@@ -161,7 +161,19 @@ function files(){
     </details>
   </div>
   <details class="ce-block" id="export">
-    <summary>Export and import</summary>
+    <summary>Movie, export and import</summary>
+    <div class="ce-movie" data-cel="film" hidden>
+      <b>Film editor</b>
+      <p data-cel="film-status" role="status"></p>
+      <small data-cel="film-format"></small>
+      <button class="ce-primary" data-cel="print">Render and pin MP4</button>
+      <button data-cel="repin" hidden>Pin this movie again</button>
+      <video aria-label="Saved animation" controls playsinline preload="metadata" data-cel="screen" hidden></video>
+      <a data-cel="mp4" hidden>Download MP4</a>
+      <button data-cel="film-cut" hidden>Start a film cut</button>
+      <a data-cel="cut-link" hidden>Open film editor →</a>
+    </div>
+    <small data-cel="host" hidden>Enable local Chromium, FFmpeg, ffprobe and Library on the Studio host to print movies.</small>
     <div class="ce-row"><button data-file="still">Pose PNG</button><button data-file="editable">Editable file</button></div>
     <label>Sprite width<select data-cel="resolution"><option value="128">128 px</option>
       <option value="256" selected>256 px</option><option value="512">512 px</option><option value="1920">Full size if it fits</option></select></label>
