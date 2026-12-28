@@ -2644,6 +2644,72 @@ test('independent local judges get selected fields only and the council compares
   assert.throws(()=>studioWorkReview(s,p,'redraft.'+second),{status:404});
 });
 
+test('Main chooses a next maker from the saved jobs and cannot replace a creator choice',async()=>{
+  const role=findSpecialist('main-studio-agent'),skill=roleSkill(role.id).pin;
+  const approved={shape:'craft-main-studio-agent',role:role.id,ask:'Recommend a next step.',shared:'A moving bridge.',
+    nextJobs:[['gameplay-designer','Set an action.'],['editor','Cut the result.']]};
+  const answer=(maker,fixed)=>produceContribution({approved:{...approved,fixed},role,skill,work:{roleId:role.id},
+    guides:[],digest:fingerprint,connected:true,model:fixture(async({format,messages})=>{
+      const packet=JSON.parse(messages[1].content);
+      if(fixed){
+        assert.ok(!packet.nextTeam);
+        assert.ok(!format.properties.maker);
+      }else{
+        assert.deepEqual(Object.keys(packet.nextTeam),['Gameplay Designer','Editor']);
+        assert.deepEqual(format.properties.maker.enum,Object.keys(packet.nextTeam));
+      }
+      return respond(Object.fromEntries(format.required.map(id=>[id,id==='maker'?maker:textFor(id)])));
+    })});
+  await assert.rejects(answer('Release & Distribution Lead'));
+  const yes=await answer('Gameplay Designer');
+  assert.match(yes.data.contribution.fields.route,/^Gameplay Designer · /u);
+  const fixed={route:'I am keeping my own assignment.'};
+  assert.equal((await answer(null,fixed)).data.contribution.fields.route,fixed.route);
+});
+
+test('the creator can take one meeting proposal to an eligible specialist without sending the other replies',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const {s,p,scopeId,runner,worker,packets}=await localCrewHost(t,'board',false,'mission',data=>{
+    if(Object.hasOwn(data,'maker'))Object.assign(data,{maker:'Storyboard Artist',route:'Sketch a pause next to the hatch.'});
+  });
+  const plan={key:'department-call',target:'board',brief:'Reveal the passenger without the Editor.',
+    departments:['cinematics-editorial-lead']};
+  const saved=s.workflows.save(p,{parent:null,plan,request:randomUUID()});
+  const subject='workflow.'+saved.id,draft=studioWorkReview(s,p,subject);
+  assert.ok(!draft.nextJobs.some(([id])=>id==='editor'));
+  const mission=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:draft.crew,handoffLead:draft.lead,studioWork:subject,reviewDraft:draft,question:draft.question},()=>{});
+  s.missions.authorize(p,mission,'mission',s.missions.details(p,mission).reviewKey);
+  for(let i=0;i<16&&await worker.tick();i++)await runner.stop();
+  assert.equal(packets.filter(packet=>packet.nextTeam).length,1);
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  const carry=page.locator('[data-mt-carry]'),picker=carry.locator('[data-mt-recipient]');
+  assert.equal(await picker.inputValue(),'');
+  assert.equal(await picker.locator('option[value=editor]').count(),0);
+  assert.match(await picker.locator('option[value=storyboard-artist]').innerText(),/suggestion/);
+  await picker.selectOption('storyboard-artist');
+  await carry.locator('li').last().locator('[type=checkbox]').first().check();
+  const action=await carry.evaluate(f=>f.action);
+  const forged=await page.request.post(action.replace('solo=storyboard-artist','solo=editor'),{
+    headers:{origin:new URL(action).origin},form:{turn:mission,selection:await carry.locator('[name=selection]').inputValue()}
+  });
+  assert.equal(forged.status(),400);
+  await carry.locator('button').tap();
+  await page.locator('[data-mt-review]').waitFor();
+  const question=await page.locator('#ws-brief').inputValue();
+  assert.ok(question.includes(plan.brief));
+  assert.ok(question.includes(new Map(draft.nextJobs).get('storyboard-artist')));
+  assert.equal(await page.locator('[data-ws-line]:checked').count(),1);
+  await page.locator('form[data-ws-solo] button[value=save]').tap();
+  await page.waitForURL(/\/workspace\/[a-f0-9-]{36}$/u);
+  const child=s.workflows.open(p,page.url().split('/').at(-1));
+  assert.equal(child.parent,saved.id);
+  assert.deepEqual(child.plan.jobs.map(([id])=>id),['storyboard-artist']);
+  assert.deepEqual(child.plan.inputs.map(input=>input.value),['Storyboard Artist · Sketch a pause next to the hatch.']);
+  assert.equal(s.missions.list(p,5).length,1);
+  assert.deepEqual(errors,[]);
+});
+
 test('proposal language never grants approval and only selected meeting fields reach the next crew',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
   const {s,p,scopeId,runner,worker}=await localCrewHost(t,'board',false,'mission',data=>{

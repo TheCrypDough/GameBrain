@@ -5,7 +5,17 @@ export function carryMeeting(form){
   const fields=[...form.querySelectorAll('input[type=checkbox]')];
   const button=form.querySelector('button'),notice=form.querySelector('[role=status]');
   const selection=form.elements.namedItem('selection');
+  const original=new URL(form.action),recipient=form.querySelector('[data-mt-recipient]');
+  const hint=form.querySelector('[data-mt-job]'),defaultHint=hint?.textContent;
   function changed(){
+    if(recipient){
+      const role=recipient.value;
+      const dest=new URL(original);
+      if(role){dest.searchParams.delete('job');dest.searchParams.set('solo',role);}
+      form.action=dest.href;
+      hint.textContent=role?recipient.selectedOptions[0].dataset.task:defaultHint;
+      button.textContent=role?'Prepare individual request →':'Prepare the next crew →';
+    }
     const chosen=fields.filter(field=>field.checked);
     for(const item of fields)item.disabled=!item.checked&&chosen.length>=6;
     for(const label of form.querySelectorAll('[data-mt-count]')){
@@ -42,6 +52,7 @@ export function invite(form,path,request,requestId){
     save.disabled=true;
     options.hidden=true;
     pick('turns').replaceChildren();
+    pick('makers').hidden=true;
     pick('agenda').querySelector('summary').hidden=true;
     pick('name').textContent='Choose a team for this question';
     pick('heading').textContent='Suggest departments to review the next step.';
@@ -56,6 +67,8 @@ export function invite(form,path,request,requestId){
   function show(view){
     selected=[...view.selected];
     pick('name').textContent=view.targetName;
+    pick('makers').textContent='Main can recommend one of these people for the first assignment. '+view.makers.join(' · ');
+    pick('makers').hidden=false;
     const agenda=pick('agenda');
     agenda.open=!view.all;
     agenda.querySelector('summary').hidden=!view.all;
@@ -95,6 +108,7 @@ export function invite(form,path,request,requestId){
     }
     if(!auto&&selected.length===0){
       pick('turns').replaceChildren();
+      pick('makers').hidden=true;
       pick('invited').textContent='No departments selected.';
       status.textContent='Choose at least one department.';
       return;
@@ -106,6 +120,7 @@ export function invite(form,path,request,requestId){
       pick('name').textContent='Checking the roster…';
       pick('heading').textContent='';
     }
+    pick('makers').hidden=true;
     status.textContent='Checking the roster…';
     try{
       const reply=await request(path+'/suggest',{key:'department-call',brief:topic.value,

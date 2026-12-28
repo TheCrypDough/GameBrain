@@ -357,9 +357,12 @@ export const workflowReview={
     const shapes=Object.fromEntries(plan.jobs.map(([role,job])=>[role,
       source.locks?.find(f=>f.role===role)?.shape??source.sequence?.find(s=>s.id===role)?.shape??expectedShape(plan.key,role,job)]));
     const steps=sequence?sequence.slice(1).map(row=>findSpecialist(row.id).name+' receives · '+incoming(row)):[];
-    return {title,version,lead,...review,shapes,...(sequence&&plan.meeting?.all&&{fullStudio:true}),...(plan.locks&&{locked:lockedValues(plan.locks)}),...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),
+    const nextJobs=plan.meeting?.jobs;
+    const routes=nextJobs?.length&&review.crew.includes('main-studio-agent')&&!plan.locks?.some(f=>f.role==='main-studio-agent'&&f.key==='route');
+    return {title,version,lead,...review,shapes,...(routes&&{nextJobs}),...(sequence&&plan.meeting?.all&&{fullStudio:true}),...(plan.locks&&{locked:lockedValues(plan.locks)}),...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),
       link:'/workspace/'+id,reopen:'Return to this workflow',
-      assembly:[goal,...(plan.locks??[]).map(instruction),[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],
+      assembly:[goal,...(routes?['Main can recommend one of these makers for the next step.',
+        ...nextJobs.map(([id,task])=>findSpecialist(id).name+' · '+task)]:[]),...(plan.locks??[]).map(instruction),[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],
       disclosure:(plan.locks?'All recipients see the creator’s fixed fields. Keep this message to preserve them. ':'')+(sequence?'The lead sees the complete request. In order, the team shares only the listed draft fields alongside the brief and lead assignments. A reply can repeat earlier details. Separate replies omit these connections. Review every recipient and model.':
         plan.inputs?'The selected proposal fields are shared with every recipient. Check the message before sending. Unselected replies and private decisions stay here.':
         !lead?'This draft includes the request, shared instructions and one assignment. Earlier replies and private decisions stay in the workflow. Check the recipient and model before sending.':

@@ -53,7 +53,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const step=!section&&query.has('stage')?draftStep(book,p,query):null;
   const key=coaching?.job??step?.key??query.get('job'),parent=query.get('from'),before=query.get('before');
   const production=store.workflowOutputs;
-  const carry=!section&&query.size===2&&parent!==null&&key!==null&&request.method==='POST';
+  const carry=!section&&query.size===2&&parent!==null&&(key!==null||query.has('solo'))&&request.method==='POST';
   if(action&&['catalog','suggest','save','lineups','production','produce','transfers','combine','sheets'].includes(section)||outputId&&request.method!=='GET')invalid();
   if(request.method==='GET'||coaching||carry){
     if(section==='lineups'){
@@ -102,7 +102,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const parts=origin?sourceParts(origin):[];
     let picked=null;
     if(carry){
-      if(!previous?.plan.meeting||previous.plan.meeting.target!==key)invalid();
+      const invite=previous?.plan.meeting;
+      if(!invite||(person?!(invite.jobs??[]).some(([id])=>id===person):invite.target!==key))invalid();
       const {turn,selection}=await formData(request,3072,['turn','selection']);
       check();
       let refs;

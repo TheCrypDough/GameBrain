@@ -161,7 +161,10 @@ function ideaExcerpt(view,base,e){
 function soloBrief(view,base,e){
   const {solo,previous,capabilities,copy}=view;
   const idea=view.idea&&view.idea.length<=briefLimit?view.idea:'';
-  const source=individualPlan(solo,view.coaching?.brief??view.lineup?.brief??(copy?previous.plan.brief:idea));
+  const assigned=view.picked&&previous.plan.meeting?.jobs?.find(([role])=>role===solo)?.[1];
+  const request=copy||view.picked?previous.plan.brief:idea;
+  const includeJob=assigned&&assigned.length+request.length+1<=briefLimit;
+  const source=individualPlan(solo,view.coaching?.brief??view.lineup?.brief??(includeJob?request+'\n'+assigned:request));
   const {title,jobs,test,brief,goal}=source;
   const lesson=individualPlan(solo,brief,true);
   const teaching=!view.lineup&&!!(view.coaching||copy&&previous.plan.teach);
@@ -175,6 +178,8 @@ function soloBrief(view,base,e){
       <a href="${base}/${previous?'workspace/'+previous.id:'team/'+e(solo)}">← ${previous?copy?'Original assignment':'Previous workflow':'Profile'}</a>
       <p class="ws-kicker">Individual assignment</p>
       <h1>${e(title)}</h1>
+      ${assigned&&!includeJob?`<p data-mt-task>Planned job · ${e(assigned)}</p>
+        <p class="ws-caption">Your question is long. To include the job, shorten the request and add the part you want to share.</p>`:''}
       <p data-ws-summary-work${teaching?' hidden':''}>${e(jobs[0][1])}</p>
       <p data-ws-summary-teach${teaching?'':' hidden'}>${e(lesson.jobs[0][1])}</p>
       ${chooseParts(view,base,e)}

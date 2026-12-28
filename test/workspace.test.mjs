@@ -396,6 +396,11 @@ test('a full studio meeting connects every department, keeps large handoffs scop
   const plan={key:'department-call',brief:'Choose a direction. '+'A'.repeat(400),target:'takeover',departments:'all'};
   const preview=await (await send(path+'/suggest',plan)).json();
   assert.deepEqual([...preview.selected].sort(),specialistTeams.map(team=>team.lead.id).sort());
+  const nobody={...plan,target:'board',brief:'Skip the Screenwriter. Skip the Film Director. Skip the Storyboard Artist. Skip the Cutaway and Sequence Planner. Skip the Editor.'};
+  for(const departments of ['all',['art-assets-lead']]){
+    assert.equal((await send(path+'/suggest',{...nobody,departments})).status,400);
+    assert.throws(()=>s.workflows.save(p,{request:randomUUID(),parent:null,plan:{...nobody,departments}}),/No maker remains/u);
+  }
   for(const brief of ['skip marketing','no engineering lead']){
     assert.equal((await send(path+'/suggest',{...plan,brief})).status,400);
     assert.throws(()=>s.workflows.save(p,{request:randomUUID(),parent:null,plan:{...plan,brief}}),{status:400});

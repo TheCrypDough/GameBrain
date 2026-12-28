@@ -1,4 +1,5 @@
 import {findSpecialist} from '../specialist-roster.mjs';
+import {firstMaker,jobOptions} from './meeting-route.mjs';
 import {sourceKey,sourceParts} from './handoff.mjs';
 import {approvalNotice,approvalWording} from './claims.mjs';
 import {departmentJobs,chair,director,producer,main} from './meeting-roles.mjs';
@@ -45,6 +46,7 @@ export function meetingEditor({prior},base,e){
         <p class="ws-kicker">Meeting order</p>
         <h2 data-mt-name>One brief, different perspectives</h2>
         <p data-mt-heading>The project lead chairs the discussion. You choose what moves into production.</p>
+        <p data-mt-makers hidden></p>
         <details data-mt-agenda open>
           <summary hidden>See all assignments and connections</summary>
           <ol data-mt-turns></ol>
@@ -82,12 +84,35 @@ function speaker(row,parts,base,e){
   </li>`;
 }
 
-function handoff(thread,choice,next,base,e){
+function destination(team,leadChoice,e){
+  if(!team.length)return '';
+  const first=leadChoice?.match;
+  const named=leadChoice&&!first?
+    `<p class="ws-claim">The reply names ${e(leadChoice.name)}. That role is outside the planned crew. Check the assignment before continuing.</p>`:'';
+  return `<div class="mt-destination">
+    ${named}
+    <label>Who should work on this next?
+      <select data-mt-recipient>
+        <option value="">The whole crew</option>
+        ${team.map(({id,name,task})=>`<option value="${e(id)}" data-task="${e(task)}">${e(name)}${id===first?.id?' · Main’s suggestion':''}</option>`).join('')}
+      </select>
+    </label>
+    <p data-mt-job role="note">${first?`The first role named is ${e(first.name)}. ${e(first.task)}`:'Select a person to review their assignment.'}</p>
+  </div>`;
+}
+
+function handoff(thread,choice,next,base,e,meeting){
   const members=thread.tasks.filter(t=>t.contribution);
+  const choices=jobOptions(meeting.jobs??[]);
+  const owner=members.find(t=>t.role===main);
+  const answer=owner?.contribution.fields.route;
+  const leadChoice=answer?firstMaker(answer,choices):null;
+  if(meeting.all)members.sort((a,b)=>Number(b===owner)-Number(a===owner));
   return `<form data-mt-carry method="post" action="${next}">
     <input type="hidden" name="turn" value="${e(thread.mission)}">
     <input type="hidden" name="selection" value="[]">
     <p>Pick up to six fields. Your question and the selected words open as an editable crew brief. The next team will see the fields you keep.</p>
+    ${destination(choices,leadChoice,e)}
     <ol>${members.map(t=>speaker(t,choice,base,e)).join('')}</ol>
     <div class="mt-save"><span role="status">No fields selected</span>
       <button class="ws-main" disabled>Prepare the next crew →</button></div>
@@ -104,10 +129,13 @@ export function meetingPanel(details,base,e){
   const ready=threads.filter(t=>t.mission&&t.tasks.some(task=>task.contribution));
   const active=ready[0];
   return `<section class="mt-after" data-mt-after>
+    ${!active&&plan.meeting.jobs?.length?`<details><summary>Who can Main recommend for ${e(job.title)}?</summary>
+      <dl>${jobOptions(plan.meeting.jobs).map(({name,task})=>`<dt>${e(name)}</dt><dd>${e(task)}</dd>`).join('')}</dl>
+    </details>`:''}
     <h2>${active?'What should the next crew use?':'After the discussion'}</h2>
     ${active?`<p>Only you can approve a direction. These are proposals from <a href="${base}/missions/${active.mission}">${e(active.title)} ↗</a>.</p>
       <h3>Next · ${e(job.title)}</h3>
-      ${handoff(active,contributions.filter(part=>part.mission===active.mission),next,base,e)}`:
+      ${handoff(active,contributions.filter(part=>part.mission===active.mission),next,base,e,plan.meeting)}`:
       '<p>Open the next step with your question. No replies are sent automatically.</p>'}
     <a href="${next}" data-mt-handoff>${active?'Choose from all replies or start with the question':e(job.title)} →</a>
     <a href="${base}/workspace?meeting=${id}">Ask another question</a>

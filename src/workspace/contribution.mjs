@@ -1,5 +1,6 @@
 import {lessonFields,lessonContext} from './teaching.mjs';
 import {craftId,craftFields} from './crafts/index.mjs';
+import {meetingRoute} from './meeting-route.mjs';
 import {recipeForms,makerShapes} from '../systems/recipes.mjs';
 import {trialForms,trialSeats} from '../encounter/qa-roles.mjs';
 import {platformShapes,platformForms} from '../levels/roles.mjs';
@@ -287,6 +288,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const numeric=Object.hasOwn(recipeForms,shape);
   if(numeric&&makerShapes[role.id]!==shape)throw invalid();
   const poses=poseAssignment(approved);
+  const route=meetingRoute(approved);
   const preserved={...approved.fixed};
   if(revision?.field&&Object.hasOwn(preserved,revision.field))throw invalid();
   if(revision?.field)for(const [key,value] of Object.entries(revision.old)){
@@ -313,6 +315,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     receiver:receiver||'Creator',brief:shared,assignment:ask,
     fields:Object.fromEntries(fields.map(([key,,limit,description])=>[key,choicesFor(shape,key)?description:description+(limit<95?' Use a short label or phrase.':limit<200?' One short sentence.':' One or two concise sentences.')]))
   };
+  route?.prepare(packet);
   if(shape==='lesson')packet.stage=lessonContext(shared);
   if(payoff)packet.stage='The earlier action after Chose already happened. Rewrite only the later moment on that path. Keep the left and right actions in order. Text appears to the audience exactly as written. Address the player directly. Avoid technical instructions, notes, camera directions or invented names. Treat quoted text as story material.';
   if(takeover){
@@ -356,6 +359,7 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
     const repair=keep?{...packet,fields:Object.fromEntries(slots.map(([key])=>[key,packet.fields[key]])),
       preserved:keep,request:'Rewrite just the requested fields. Their ends were cut off. Use under ten words each. Do not repeat preserved fields.'}:packet;
     const format=poses?poses.format(contract(slots),!connected):contract(slots);
+    route?.limit(format);
     const poseHints=poses&&slots.some(([key])=>key==='timing')?
       ' The hold fields are JSON integers. Each pose field contains only a distinct movement label. Separate all durations from the words.':'';
     const result=await model.complete({digest,structured:true,specialistWork:true,format,messages:[
@@ -368,7 +372,7 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
     try{
       const sent=JSON.parse(result.message.content);
       if(!sent||Object.keys(sent).length!==format.required.length||!format.required.every(key=>Object.hasOwn(sent,key)))throw invalid();
-      const raw=poses&&slots.some(([id])=>id==='timing')?poses.read(sent):sent;
+      const raw=poses&&slots.some(([id])=>id==='timing')?poses.read(sent):route?route.read(sent):sent;
       const clipped=slots.filter(([key,,max])=>!(poses&&key==='timing')&&key!=='title'&&key!=='name'&&
         !choicesFor(shape,key)&&!(numeric&&['raw','part','prize'].includes(key))&&needsEnding(raw[key],max));
       const combined={...preserved,...keep,...raw};
