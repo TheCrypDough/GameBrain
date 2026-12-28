@@ -1,3 +1,4 @@
+import {draftStamp} from './critique-store.mjs';
 import {inviteDepartments} from './meeting.mjs';
 import {matchBrief} from '../crew-vocabulary.mjs';
 import {confirmedOrder} from './conversation.mjs';
@@ -88,9 +89,12 @@ function changed(db,p,plan){
   }
 }
 
+export const correctionLimit=280;
+const prefix='Creator correction · ';
 function draft(plan){
   const {goal,brief,test,jobs}=plan;
-  return reviewQuestions([brief,targetLine(plan.timing),...(plan.directions??[]).map(sharedLine),...(plan.inputs??[]).map(passage),...(plan.locks??[]).map(instruction),goal,test].filter(Boolean),
+  return reviewQuestions([brief,targetLine(plan.timing),...(plan.directions??[]).map(sharedLine),...(plan.inputs??[]).map(passage),...(plan.locks??[]).map(instruction),
+    plan.correction&&prefix+plan.correction.text,goal,test].filter(Boolean),
     Object.fromEntries(jobs.map(([id,work])=>[id,findSpecialist(id).name+' · '+work])));
 }
 
@@ -235,6 +239,35 @@ export function projectWorkflows(db,write,project,revision){
     check(excess<=0,'Shorten the question or remove at least '+excess+' characters from the selected replies or decisions.');
     return plan;
   }
+  function correct(p,parent,input,prior){
+    fields(input,'key','text','task','stamp');
+    check(parent!==null,'Choose the workflow you want to correct.');
+    const source=open(p,parent);
+    const {task,stamp}=input;
+    const text=clean(input.text,'Correction',correctionLimit);
+    check(!/[\r\n\t]/u.test(text),'Put the correction on one line.');
+    const correction={text};
+    if(task!==null||stamp!==null){
+      check(uuid(task)&&typeof stamp==='string'&&/^[a-f0-9]{64}$/u.test(stamp),'Choose a reply from this workflow.');
+      const existing=prior?.parent===parent&&JSON.parse(prior.definition).correction;
+      const inherited=source.plan.correction;
+      if(existing?.task===task&&existing.stamp===stamp)Object.assign(correction,existing,{text});
+      else if(inherited?.task===task&&inherited.stamp===stamp)Object.assign(correction,inherited,{text});
+      else{
+        const threads=details(p,parent).threads;
+        const thread=threads.find(row=>row.tasks.some(t=>t.id===task));
+        const item=thread?.tasks.find(t=>t.id===task);
+        check(item?.contribution&&draftStamp(item)===stamp,'This reply changed. Reopen the workflow or remove the link.',409);
+        Object.assign(correction,{task,stamp,mission:thread.mission,role:item.role});
+      }
+    }
+    check(!source.revised||prior,changeMessage,409);
+    // Private attribution stays on the new version. The draft only discloses
+    // the correction plus the shared material already assigned in the parent.
+    const plan={...source.plan,correction};
+    check(draft(plan).question.length<=specialistMessageLimit,'Shorten the correction to fit the shared message.');
+    return plan;
+  }
   function writePlan(p,body,transaction,cinema){
     return lineupWriter(db,write,transaction)(()=>{
       project(p);
@@ -246,7 +279,10 @@ export function projectWorkflows(db,write,project,revision){
       const hasInputs=body.plan&&Object.hasOwn(body.plan,'take');
       const {take,...rest}=hasInputs?body.plan:{};
       let plan;
-      if(body.plan?.key==='follow-meeting'){
+      if(body.plan?.key==='correct'){
+        check(!Object.hasOwn(body,'stage')&&!cinema,'Save the correction separately from the lineup.');
+        plan=correct(p,parent,body.plan,prior);
+      }else if(body.plan?.key==='follow-meeting'){
         check(!Object.hasOwn(body,'stage'),'Save a follow-up outside the production lineup.');
         plan=followMeeting(p,parent,body.plan,prior);
       }else if(body.plan?.key==='department-call'){
@@ -427,7 +463,9 @@ export function projectWorkflows(db,write,project,revision){
     const followups=only&&entry.plan.meeting?db.prepare(`SELECT id,version,definition->>'$.title' AS title,
       definition->>'$.brief' AS brief FROM crew_workflow WHERE project_id=? AND parent=?
       AND definition->>'$.discussion.turn'=? ORDER BY version DESC LIMIT 6`).all(p,id,only):null;
-    return {entry,threads,decisions,children,revisions,...(followups&&{followups}),room:specialistMessageLimit-draft({...entry.plan,locks:[]}).question.length};
+    const basis=draft({...entry.plan,correction:null});
+    const space=Math.max(0,Math.min(correctionLimit,specialistMessageLimit-basis.question.length-prefix.length-1));
+    return {entry,threads,decisions,children,revisions,correctable:{space,shared:basis.parts.shared},...(followups&&{followups}),room:specialistMessageLimit-draft({...entry.plan,locks:[]}).question.length};
   }
   function lessons(p,before=null){
     check(before===null||Number.isSafeInteger(before)&&before>0);
@@ -493,7 +531,7 @@ export const workflowReview={
       link:'/workspace/'+id,reopen:'Return to this workflow',
       assembly:[goal,...(routes?['Main can recommend one of these makers for the next step.',
         ...nextJobs.map(([id,task])=>findSpecialist(id).name+' · '+task)]:[]),...(plan.locks??[]).map(instruction),[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],
-      disclosure:(plan.directions?'All recipients see the chosen project decisions and outcomes. Reasons stay private. ':'')+(plan.locks?'All recipients see the creator’s fixed fields. Keep this message to preserve them. ':'')+(sequence?'The lead sees the complete request. In order, the team shares only the listed draft fields alongside the brief and lead assignments. A reply can repeat earlier details. Separate replies omit these connections. Review every recipient and model.':
+      disclosure:(plan.correction?'All recipients see your correction. The linked reply stays private. ':'')+(plan.directions?'All recipients see the chosen project decisions and outcomes. Reasons stay private. ':'')+(plan.locks?'All recipients see the creator’s fixed fields. Keep this message to preserve them. ':'')+(sequence?'The lead sees the complete request. In order, the team shares only the listed draft fields alongside the brief and lead assignments. A reply can repeat earlier details. Separate replies omit these connections. Review every recipient and model.':
         plan.inputs?'The selected proposal fields are shared with every recipient. Check the message before sending. Unselected replies and private decisions stay here.':
         !lead?'This draft includes the request, shared instructions and one assignment. Earlier replies and private decisions stay in the workflow. Check the recipient and model before sending.':
         'Check the request and assignments before sending. Ordered handoffs share the whole message. Private results, linked revisions and earlier workflows stay here.')};

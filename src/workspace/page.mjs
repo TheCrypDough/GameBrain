@@ -1,3 +1,4 @@
+import {correctionForm,correctionNote} from './correction-page.mjs';
 import {payoffLink} from '../figure/payoff-crew.mjs';
 import {teamLink} from '../figure/inside-crew-page.mjs';
 import {intercutPanel} from '../levels/intercut-page.mjs';
@@ -326,9 +327,10 @@ function detail(view,base,e){
       <p>${e(view.replay.proof)}</p>
       <p class="ws-caption">The game ran these trials. Treat team replies as suggestions. Check a timing change in the replay before editing the encounter.</p>
       <a href="${base}/encounters/${view.replay.take}/runs/${view.replay.run}?tick=${view.replay.tick}#guard-trial">Try another tick →</a></div>`:''}
+    ${correctionNote(entry,base,capabilities.chat,e)}
     ${payoffLink(details,base)}
     ${teamLink(details,base)}
-    ${intercutPanel(base,view.intercut,e)}
+    ${intercutPanel(base,view.intercut,e,!entry.revised&&details.correctable?.space>0)}
     ${meetingPanel(details,base,e)}
     ${visitDesk(view.visitTeam,base,id,e)}
     ${stageDesk(view.stageDesk,base,id,e)}
@@ -360,6 +362,7 @@ function detail(view,base,e){
       ${!plan.meeting?.all&&canRepeat(plan)?`<a href="${url}&amp;keep=1" data-ws-repeat>Edit a copy with fixed choices${plan.sequence?' and no connections':''}</a>`:''}
       ${plan.meeting?.all?`<a href="${base}/workspace?meeting=${id}">Edit the meeting question</a>`:
         `<a href="${url}">${plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>`}
+      ${!entry.revised&&details.correctable?.space?'<a href="#correct-brief">Correct an assumption</a>':''}
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
       ${view.reviews?.length?'<a href="#draft-reviews">Draft reviews</a>':''}
       ${!plan.meeting?`<a href="${base}/workspace?meeting=${id}">Discuss with department heads</a>`:''}
@@ -387,6 +390,7 @@ function detail(view,base,e){
         </div></li>`;
       }).join('')}</ol>
       <h3>Check the result</h3><p>${e(test)}</p>
+      ${correctionForm(details,e)}
       ${discussions(details,base,e)}
       ${critiqueForm(details,base,view.council,e)}
       ${critiqueShelf(view.reviews,base,e)}

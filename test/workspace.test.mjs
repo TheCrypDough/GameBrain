@@ -28,6 +28,46 @@ function payload(key,brief=''){
   return {request:randomUUID(),parent:null,plan:{key,lead,brief,goal,test,jobs:structuredClone(jobs)}};
 }
 
+test('creator corrections reach each team and individual through the review step only',t=>{
+  const s=openStudio(':memory:');
+  t.after(()=>s.close());
+  const p=create(s,'game'),q=create(s,'film'),w=s.workflows;
+  const jobs=[...workflows.keys()].map(key=>payload(key,'Only a flash from the ridge.'));
+  for(const role of workflowCatalog().people)jobs.push({request:randomUUID(),parent:null,
+    plan:{key:'solo',role:role.id,brief:'Only a flash from the ridge.'}});
+  for(const data of jobs){
+    const old=w.save(p,data);
+    const correction={request:randomUUID(),parent:old.id,plan:{key:'correct',text:'No entrance. Keep the light.',task:null,stamp:null}};
+    const copy=w.save(p,correction);
+    const newReview=studioWorkReview(s,p,'workflow.'+copy.id);
+    assert.equal(copy.parent,old.id);
+    assert.equal(copy.latest,null);
+    assert.equal(w.save(p,correction).id,copy.id);
+    assert.equal(w.open(p,old.id).plan.correction,undefined);
+    assert.match(newReview.parts.shared,/Creator correction · No entrance/);
+    assert.equal(newReview.crew.length,old.plan.jobs.length);
+    assert.ok(newReview.question.length<=1600);
+    assert.doesNotMatch(newReview.question,/Private/);
+    assert.deepEqual(newReview.crew,old.plan.jobs.map(([id])=>id));
+    assert.deepEqual(w.details(p,copy.id).threads,[]);
+    if(!copy.plan.lead)continue;
+    const single=studioWorkReview(s,p,'workflow.'+copy.id+'.J1');
+    assert.match(single.parts.shared,/Creator correction/);
+  }
+  const old=w.save(p,payload('intercut','Only a flash.'));
+  const data={request:randomUUID(),parent:old.id,plan:{key:'correct',text:'Just the light.',task:null,stamp:null}};
+  assert.throws(()=>w.save(q,data),{status:404});
+  for(const bad of [{task:randomUUID(),stamp:'b'.repeat(64)},{text:'One\nTwo'},{text:'a'.repeat(281)},{goal:'changed'}])
+    assert.throws(()=>w.save(p,{...data,plan:{...data.plan,...bad}}),StudioError);
+  const first=w.save(p,data);
+  const change={...data,plan:{...data.plan,text:'Two lights.'}};
+  assert.throws(()=>w.save(p,change),{status:409});
+  const second=w.save(p,{...change,parent:first.id,request:randomUUID()});
+  const msg=studioWorkReview(s,p,'workflow.'+second.id).question;
+  assert.match(msg,/Two lights/);
+  assert.doesNotMatch(msg,/Just the light/);
+});
+
 test('every individual in all departments has an ordered job in a workflow that fits Canvas',t=>{
   const s=openStudio(':memory:');
   t.after(()=>s.close());
