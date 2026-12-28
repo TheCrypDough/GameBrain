@@ -1,3 +1,4 @@
+import {lessonJob} from './teaching.mjs';
 import {roleSkill} from '../role-skills.mjs';
 import {trialShape} from '../encounter/qa-roles.mjs';
 import {earlierPlatform} from '../levels/roles.mjs';
@@ -14,6 +15,7 @@ import {fieldList,workShape} from './contribution.mjs';
 import {craftId} from './crafts/index.mjs';
 
 export function expectedShape(key,id,job){
+  if(key==='solo'&&job===lessonJob)return 'lesson';
   // Earlier untouched assignments keep their original editor formats.
   const stock=workflows.get(key)?.jobs.find(([role])=>role===id)?.[1];
   if(key==='debug'&&trialShape(id,job))return trialShape(id,job);

@@ -78,8 +78,15 @@ function lockParts(lock){
 function assignOne(form){
   const text=form.querySelector('textarea');
   const max=Number(form.dataset.wsMax);
+  const purpose=form.querySelector('[data-ws-purpose]');
+  const teaching=()=>purpose?.value==='teach';
   function refresh(){
-    const msg=[text.value.trim(),...earlier(),form.dataset.wsFixed].filter(Boolean).join('\n');
+    const teach=teaching();
+    for(const name of ['summary','lesson']){
+      $(name+'-work').hidden=teach;
+      $(name+'-teach').hidden=!teach;
+    }
+    const msg=[text.value.trim(),...earlier(),teach?purpose.dataset.teaching:form.dataset.wsFixed].filter(Boolean).join('\n');
     $('preview').textContent=msg;
     $('size').textContent=msg.length+' / '+max;
     for(const b of form.querySelectorAll('button'))b.disabled=msg.length>max;
@@ -88,11 +95,12 @@ function assignOne(form){
   }
   watchParts(refresh);
   text.oninput=refresh;
+  if(purpose)purpose.onchange=refresh;
   refresh();
-  const controls=[text,...form.querySelectorAll('button')];
+  const controls=[text,...form.querySelectorAll('button,select')];
   let saved=false;
   window.addEventListener('beforeunload',event=>{
-    if(!saved&&(text.value!==text.defaultValue||[...root.querySelectorAll('[data-ws-line]')].some(el=>el.checked!==el.defaultChecked))){event.preventDefault();event.returnValue=true;}
+    if(!saved&&(text.value!==text.defaultValue||purpose&&!purpose.selectedOptions[0].defaultSelected||[...root.querySelectorAll('[data-ws-line]')].some(el=>el.checked!==el.defaultChecked))){event.preventDefault();event.returnValue=true;}
   });
   window.addEventListener('pageshow',event=>{
     if(!event.persisted)return;
@@ -104,7 +112,7 @@ function assignOne(form){
     event.preventDefault();
     if(text.disabled||!refresh())return;
     const draft=event.submitter?.value==='draft';
-    const plan={key:'solo',role:form.dataset.wsSolo,brief:text.value,...handoff()};
+    const plan={key:'solo',role:form.dataset.wsSolo,brief:text.value,...(teaching()&&{teach:true}),...handoff()};
     lockParts(true);
     for(const node of controls)node.disabled=true;
     try{

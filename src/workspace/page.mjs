@@ -6,6 +6,7 @@ import {sequencePanel} from './sequence-page.mjs';
 import {choosePerson,chooseParts,showParts} from './handoff-page.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {specialty} from './crafts/index.mjs';
+import {lessonFields} from './teaching.mjs';
 import {individualPlan} from './store.mjs';
 import {expectedShape,promised} from './deliverable.mjs';
 import {targetLine} from '../cels/target.mjs';
@@ -130,15 +131,27 @@ function editor(e){
 function soloBrief(view,base,e){
   const {solo,previous,capabilities,copy}=view;
   const {title,jobs,test,brief,goal}=individualPlan(solo,view.coaching?.brief??view.lineup?.brief??(copy?previous.plan.brief:''));
-  const fixed=[goal,test,title+' · '+jobs[0][1]].join('\n');
+  const lesson=individualPlan(solo,brief,true);
+  const teaching=!view.lineup&&!!(view.coaching||copy&&previous.plan.teach);
+  const notes=plan=>[plan.goal,plan.test,title+' · '+plan.jobs[0][1]].join('\n');
+  const fixed=notes({goal,test,jobs});
+  const choices=(rows,check)=>`<ol>${rows.map(([,label,,guide],i)=>`<li><span class="ws-counter">${pad(i+1)}</span>
+    <div><strong>${e(label)}</strong><p>${e(guide)}</p></div></li>`).join('')}</ol>
+    <h3>Check the result</h3><p>${e(check)}</p>`;
   return `<section class="ws-open ws-solo">
     <div class="ws-brief">
       <a href="${base}/${previous?'workspace/'+previous.id:'team/'+e(solo)}">← ${previous?copy?'Original assignment':'Previous workflow':'Profile'}</a>
       <p class="ws-kicker">Individual assignment</p>
       <h1>${e(title)}</h1>
-      <p>${e(jobs[0][1])}</p>
+      <p data-ws-summary-work${teaching?' hidden':''}>${e(jobs[0][1])}</p>
+      <p data-ws-summary-teach${teaching?'':' hidden'}>${e(lesson.jobs[0][1])}</p>
       ${chooseParts(view,base,e)}
       <form method="post" data-ws-solo="${e(solo)}" data-ws-parent="${previous?.id??''}" data-ws-max="${specialistMessageLimit}" data-ws-fixed="${e(fixed)}">
+        ${view.lineup?'':`<label class="ws-purpose">How can I help?
+          <select data-ws-purpose data-teaching="${e(notes(lesson))}">
+            <option value="work"${teaching?'':' selected'}>Make a proposal</option>
+            <option value="teach"${teaching?' selected':''}>Teach me</option>
+          </select></label>`}
         <label for="ws-brief">What would you like back?</label>
         <textarea id="ws-brief" required rows="4" maxlength="${briefLimit}" dir="auto" placeholder="Name the result, the context and one thing to keep fixed.">${e(brief)}</textarea>
         <div class="ws-buttons">
@@ -152,9 +165,8 @@ function soloBrief(view,base,e){
       <p class="ws-caption">Saving is private. Nothing goes to a model until you send from Canvas.${capabilities.chat?'':' Team chat is off.'}</p>
     </div>
     <div class="ws-list"><h2>What to expect</h2>
-      <ol>${specialty(solo).map(([,label,,guide],i)=>`<li><span class="ws-counter">${pad(i+1)}</span>
-        <div><strong>${e(label)}</strong><p>${e(guide)}</p></div></li>`).join('')}</ol>
-      <h3>Check the result</h3><p>${e(test)}</p>
+      <div data-ws-lesson-work${teaching?' hidden':''}>${choices(specialty(solo),test)}</div>
+      <div data-ws-lesson-teach${teaching?'':' hidden'}>${choices(lessonFields.slice(0,3),lesson.test)}</div>
       <a href="${base}/workspace?person=${e(solo)}">See team workflows with this person →</a>
     </div>
   </section>`;
@@ -269,16 +281,17 @@ function detail(view,base,e){
     ${trialPanel(view.replay,base,e)}
     ${view.replay?`<details><summary>Full team brief</summary><p class="ws-pre" dir="auto">${e(brief)}</p></details>`:
       brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}
+    ${plan.teach?'<p class="ws-caption">Save a copy before trying the lesson. Change one thing at a time. To undo the experiment, use your original settings or reopen the copy.</p>':''}
     ${showParts(plan,base,e)}
     ${plan.locks?`<p class="ws-caption"><a href="#creator-fields">${plan.locks.length} fixed by you</a> · Shared with every recipient</p>`:''}
     ${plan.timing?`<p>${e(targetLine(plan.timing))}</p>`:''}
     <div class="ws-line">
-      <a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#${single?'independent':'handoff'}">${!capabilities.chat?'Draft a direction note':single?'Prepare assignment':plan.sequence?'Prepare connected handoff':'Prepare ordered handoff'} →</a>
+      <a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#${single?'independent':'handoff'}">${!capabilities.chat?'Draft a direction note':plan.teach?'Prepare lesson':single?'Prepare assignment':plan.sequence?'Prepare connected handoff':'Prepare ordered handoff'} →</a>
       ${single&&capabilities.chat?'':capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
       ${makeLink(view,base)}
       ${key==='combat'?`<a class="ws-run" href="${base}/encounters?from=${id}">Encounter Studio →</a>`:''}
-      ${['animate','wardrobe','characters','model','portrait'].includes(key)||single&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0])?
+      ${['animate','wardrobe','characters','model','portrait'].includes(key)||single&&!plan.teach&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0])?
         `<a class="ws-run" href="${base}/actors?from=${id}">Performance Studio →</a>`:''}
       <a class="ws-run" data-sheet-link href="${base}/workspace/${id}/sheet">Production sheet →</a>
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${['cel','systems','scroll','stealth','shooter','life','voxel'].includes(key)?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
@@ -294,7 +307,7 @@ function detail(view,base,e){
     <div class="ws-list">
       ${decisionsPanel(details,e)}
       ${!single?sequencePanel(entry,e):''}
-      <h2>${single?'Individual assignment':'Team handoff'}</h2>
+      <h2>${plan.teach?'Personal lesson':single?'Individual assignment':'Team handoff'}</h2>
       <p>${e(goal)}</p>
       ${lead?`<p>Led by <a href="${base}/team/${lead}">${e(findSpecialist(lead).name)}</a></p>`:''}
       <ol>${jobs.map(([role,ask],i)=>{

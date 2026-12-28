@@ -82,6 +82,15 @@ test('the floating guide moves a private question into a separate role or crew d
   const solo=await send();
   assert.equal(await solo.locator('[data-ws-solo]').getAttribute('data-ws-solo'),'editor');
   assert.equal(await solo.locator('#ws-brief').inputValue(),prompt);
+  const purpose=solo.locator('[data-ws-purpose]');
+  assert.equal(await purpose.inputValue(),'teach');
+  assert.match(await solo.locator('[data-ws-preview]').textContent(),/Teach one technique/);
+  assert.equal(await solo.locator('[data-ws-lesson-teach]').isVisible(),true);
+  await purpose.selectOption('work');
+  assert.equal(await solo.locator('[data-ws-lesson-work]').isVisible(),true);
+  assert.doesNotMatch(await solo.locator('[data-ws-preview]').textContent(),/Teach one technique/);
+  await purpose.selectOption('teach');
+  assert.equal(await solo.locator('#ws-brief').inputValue(),prompt);
   assert.equal(sent.length,1);
   assert.ok(!sent[0][1].includes('editor+title'));
   await solo.close();
