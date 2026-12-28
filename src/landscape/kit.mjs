@@ -1,0 +1,37 @@
+import {zipSync,strToU8} from '../cast/fflate.module.js';
+import {arrival,survey} from './traversal.mjs';
+import {landKind,readLand,readView} from './plan.mjs';
+import {readSurface} from './surfaces.mjs';
+
+function kitData({plan,land,view,clock,surface,grid,plants,mode}){
+  const roots=mode==='bare'?[]:plants;
+  const site=survey(grid,plan,roots);
+  const player=arrival(site);
+  const point=p=>[p.east,p.z,-p.north];
+  const level=plan.water;
+  const runtime={
+    start:point(site.start),heading:player.heading,pitch:player.pitch,
+    stops:site.route.map(p=>({name:p.name,point:point(p)})),
+    trunks:site.trees.map(([,east,north,up,height])=>[east,up,-north,height]),
+    conditions:{...plan.profile,waterLevel:level},light:land.light,clock
+  };
+  const recipe={kind:landKind,land:readLand({kind:landKind,land}),surface:readSurface({surface})};
+  if(mode==='bare')recipe.land.trees='open';
+  const {position}=readView({frame:{...view,clock}});
+  recipe.frame={...position,clock};
+  return {recipe,runtime};
+}
+export async function godotKit(source,model,project){
+  const response=await fetch(project+'/landscape/godot',{headers:{accept:'application/json'}});
+  if(response.redirected||!response.ok)throw new Error('Reopen the editor to export this project.');
+  const scripts=await response.json();
+  const {runtime,recipe}=kitData(source);
+  const files={'Landscape.glb':new Uint8Array(model),'world.json':strToU8(JSON.stringify(runtime)+'\n'),
+    'recipe.json':strToU8(JSON.stringify(recipe,null,2)+'\n')};
+  for(const name of ['project.godot','World.tscn','World.gd','Explorer.gd','Conditions.gd','README.md',
+      'export_presets.cfg','sampler.gd','water.gdshader','water-surface.gdshaderinc']){
+    if(typeof scripts[name]!=='string'||!scripts[name].trim())throw new Error('Incomplete player source.');
+    files[name]=strToU8(scripts[name]);
+  }
+  return zipSync(files,{level:1});
+}

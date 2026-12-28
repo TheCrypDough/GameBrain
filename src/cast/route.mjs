@@ -20,6 +20,7 @@ const modules = new Map([
   ['/cast/cues.mjs', new URL('./cues.mjs', import.meta.url)],
   ['/cast/model.mjs', new URL('./model.mjs', import.meta.url)],
   ['/cast/look.mjs', new URL('./look.mjs', import.meta.url)],
+  ['/cast/fflate.module.js', new URL(import.meta.resolve('three/addons/libs/fflate.module.js'))],
   ['/cast/three.module.js', new URL('./three.module.js', import.meta.resolve('three'))],
   ['/cast/three.core.js', new URL('./three.core.js', import.meta.resolve('three'))]
 ]);
