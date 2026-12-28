@@ -392,7 +392,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'references/editor.js','references/plan.mjs',
   'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
   'voxel/track.mjs','voxel/walk.mjs','voxel/scene.mjs','voxel/map.mjs','voxel/play.mjs','voxel/client.mjs',
-  'life/track.mjs','life/rules.mjs','life/home.mjs','life/scene.mjs','life/play.mjs','life/client.mjs','levels/files.mjs',
+  'life/track.mjs','life/rules.mjs','life/residents.mjs','life/home.mjs','life/scene.mjs','life/play.mjs','life/client.mjs','levels/files.mjs',
   'levels/tile-grid.mjs','range/track.mjs','range/physics.mjs','range/art.mjs','range/palette.mjs',
   'range/architecture.mjs','range/guide.mjs','range/play.mjs','range/input.mjs','range/scene.mjs',
   'patrol/crossing.mjs','patrol/play.mjs','patrol/art.mjs','patrol/track.mjs','patrol/physics.mjs',

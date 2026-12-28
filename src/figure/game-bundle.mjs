@@ -11,7 +11,7 @@ const modules=new Map([
     ['voxel/'+name+'.mjs',new URL('../voxel/'+name+'.mjs',import.meta.url)]),
   ...['volume','palette','surface'].map(name=>
     ['blocks/'+name+'.mjs',new URL('../blocks/'+name+'.mjs',import.meta.url)]),
-  ...['offline','track','rules','home','scene','play'].map(name=>
+  ...['offline','track','rules','home','scene','play','residents'].map(name=>
     ['life/'+name+'.mjs',new URL('../life/'+name+'.mjs',import.meta.url)]),
   ...['offline','track','physics','art','palette','play','scene','input','architecture','guide'].map(name=>
     ['range/'+name+'.mjs',new URL('../range/'+name+'.mjs',import.meta.url)]),

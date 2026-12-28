@@ -1,5 +1,5 @@
 import * as T from '../cast/three.module.js';
-import {defaultFigure} from '../figure/recipe.mjs';
+import {residentFigure} from './residents.mjs';
 import {buildActor} from '../figure/mesh.mjs';
 import {action} from '../figure/action.mjs';
 import {household,mark} from './home.mjs';
@@ -40,9 +40,7 @@ function setPieces(d){
 }
 
 function person(i){
-  const figure=i?{...defaultFigure,body:'line',suit:'knit',fabric:'#26b8b1',trim:'#b9fbd8',pants:'#233968',
-    look:{...defaultFigure.look,skin:'walnut',hair:'ink',cut:'braid',face:'heart',detail:'brass'}}:
-    {...defaultFigure,suit:'rally',fabric:'#ec4d25',trim:'#ffd480',look:{...defaultFigure.look,hair:'copper'}};
+  const figure=residentFigure(i);
   const rig=buildActor(T,figure),group=new T.Group();
   group.add(rig.base);
   group.traverse(mesh=>{if(mesh.isMesh)mesh.castShadow=mesh.receiveShadow=true;});
