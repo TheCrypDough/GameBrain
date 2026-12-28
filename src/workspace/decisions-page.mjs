@@ -17,6 +17,12 @@ export function decisionsPanel({entry,room},e){
           ${seat.fields.map(([key,label,size,guide,choices])=>{
             const value=plan.locks?.find(f=>f.role===seat.id&&f.key===key)?.value;
             const prefix=instruction({label,author:seat.name,value:''});
+            if(choices?.some(c=>/\D/u.test(c)))return `<label><strong>${e(label)}</strong><span>${e(guide)}</span>
+              <select data-owner="${e(seat.id)}" data-lock="${e(key)}" data-initial="${e(value??'')}" data-prefix="${e(prefix)}">
+                <option value="">Let the specialist choose</option>
+                ${choices.map(choice=>`<option${value===choice?' selected':''}>${e(choice)}</option>`).join('')}
+              </select>
+            </label>`;
             return `<label><strong>${e(label)}</strong><span>${e(guide)}</span>
               <textarea rows="${size<100?1:2}" data-owner="${e(seat.id)}" data-lock="${e(key)}"
                 data-prefix="${e(prefix)}"${choices?` data-choices="${e(choices.join(','))}" inputmode="numeric"`:''} maxlength="${size}" dir="auto">${e(value??'')}</textarea>

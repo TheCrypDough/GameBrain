@@ -204,6 +204,10 @@ Use **Find in project** and search for **Performance Studio**, or open **Animate
 
 The export uses a hierarchy of rigid parts and one baked clip. The editor runs at 24 frames per second. Walks and runs include intermediate keys to reduce foot slide at other playback rates. The end key closes the cycle. Import it with animation enabled to inspect joint tracks in Blender or a compatible engine. The model is stylized, including the natural proportions option. Camera, stage, lighting, private text and voice are excluded from the GLB. No online generation is required.
 
+**Direct with a crew.** In **Workspace**, choose **Direct an animated performance**. A standard assignment gives the Film Director the head gesture and expression, the Character Modeler the proportions and outfit, the Rigging Specialist intensity and travel, the Animator the action and speed, and the Lighting Artist the preview light. You can fix individual fields in the workflow first. Earlier assignments and custom wording keep their original response formats.
+
+Once the team replies, open **Performance Studio → Team directions** from the workflow. Try one setting, a group, or a mix. Undo restores the last audition until you start making manual changes. Save a take to keep exact credits and the links back to the mission. Editing a control removes its credit. **Clear credits** preserves the settings. Recent takes appear on the original workflow.
+
 ### Coordinate departments
 
 1. Open **Team lineups** in the project workspace. Choose a format or arrange your own mix of teams and individual specialists. **Try a three-step start** previews a smaller group and a question you can test. Apply it to replace the order, or undo to return to the longer version. Your request stays intact. Open the floating **Guide** for a walkthrough on each page.

@@ -351,8 +351,8 @@ import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 
 import {lineupSchema} from './workspace/lineup-store.mjs';
 import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
-import {figureSchema,actorStudio} from './figure/store.mjs';
-export const studioSchemaVersion = 185;
+import {figureSchema,actorCreditSchema,actorStudio} from './figure/store.mjs';
+export const studioSchemaVersion = 186;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -580,6 +580,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 182) db.exec(lineupSchema);
       if (version <= 183) db.exec(producerSchema);
       if (version <= 184) db.exec(figureSchema);
+      if (version <= 185) db.exec(actorCreditSchema);
     });
   } catch (error) {
     db.close();

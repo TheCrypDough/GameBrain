@@ -43,6 +43,3 @@ export const recipeForms={
     ['testCase','Boundary case',165,'Describe a specific full inventory or repeated input and the expected state.']
   ]
 };
-export function choicesFor(shape,key){
-  return Object.hasOwn(recipeForms,shape)?recipeForms[shape].find(f=>f[0]===key)?.[4]:undefined;
-}

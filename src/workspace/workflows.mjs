@@ -342,11 +342,11 @@ job('animate','Film','content/motion','animation animations character performanc
   'Convey a change of mind through expression, timing and weight before adding speech.',
   'Watch in silhouette, then in close-up. Check if the change reads at the same instant.',
   [
-    ['film-director','Choose the moment of realization and the response the audience should anticipate.'],
-    ['character-modeler','Preserve the identifying features through the most extreme expression.'],
-    ['rigging-specialist','Identify face and body controls, deformation risks and contact constraints.'],
-    ['animator','Time the glance, weight shift, held pose and settle at a stated frame rate.'],
-    ['lighting-artist','Separate the face and hands from the set throughout the motion.']
+    ['film-director','Choose the moment of realization, held expression and head gesture.'],
+    ['character-modeler','Protect an identifying silhouette with a body proportion and a practical costume.'],
+    ['rigging-specialist','Choose movement intensity and a travel mode. Flag one contact risk.'],
+    ['animator','Choose a full-body gesture and its speed. Time the main pose and settle at 24 fps.'],
+    ['lighting-artist','Choose a stage light. Separate the face and hands from the set throughout the motion.']
   ]);
 
 job('grade','Visuals','look','color gradients palette grading look art direction styling grade contrast saturation tones colorist',

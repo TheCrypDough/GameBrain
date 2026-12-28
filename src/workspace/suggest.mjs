@@ -8,6 +8,7 @@ import {StudioError} from '../studio-fields.mjs';
 import {promised} from './deliverable.mjs';
 import {workShape} from './contribution.mjs';
 import {craftId} from './crafts/index.mjs';
+import {earlierJobs} from '../figure/roles.mjs';
 import {originalJobs} from '../systems/recipes.mjs';
 import {workflows} from './workflows.mjs';
 
@@ -84,7 +85,8 @@ export function suggest(value,media,key){
     (planned.has(a)?source.jobs.findIndex(j=>j[0]===a):99)-(planned.has(b)?source.jobs.findIndex(j=>j[0]===b):99));
   const alternatives=[...new Set([...ranked.map(x=>x.key),'spark','board','design','launch'])].filter(k=>k!==primary).slice(0,3);
   const standard=Object.fromEntries(source.jobs.map(([id,job])=>[id,{
-    job,fields:promised(workShape(primary,id,true)),...(primary==='systems'&&{prior:originalJobs[id]})}]));
+    job,fields:promised(workShape(primary,id,true)),...(primary==='systems'&&{prior:originalJobs[id]}),
+    ...(primary==='animate'&&{prior:earlierJobs[id]})}]));
   return {key:primary,lead,jobs:order,requested,omitted,reviews,alternatives,standard,
     fallback:!key&&!ranked.length,tool:source.tool};
 }

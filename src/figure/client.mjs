@@ -1,9 +1,10 @@
+import {directTeam} from './crew-client.mjs';
 import {readFigure,timing,moves} from './recipe.mjs';
 
 const root=document.querySelector('[data-performance]');
 const $=key=>root.querySelector('[data-ac-'+key+']');
 const control=key=>root.querySelector('[data-actor="'+key+'"]');
-const {data,design,workflow,previous}=JSON.parse(root.dataset.performance);
+const {data,design,workflow,previous,credits,offers}=JSON.parse(root.dataset.performance);
 const {studio}=root.dataset;
 const original=structuredClone(data);
 const camera={yaw:24,pitch:6,zoom:1,guides:true,ink:false};
@@ -12,8 +13,19 @@ let clock=timing(data),index=0,stage,playing=false,frame,drag,dirty=false,saving
 const travel=()=>!!clock.stride;
 const status=text=>{$('status').textContent=text;};
 const issue=error=>{$('error').textContent=error?.message||'';};
+const team=directTeam({root,data,saved:credits,offers,refresh(){
+  for(const field of root.querySelectorAll('[data-actor]')){
+    const key=field.dataset.actor;
+    if(Object.hasOwn(camera,key))continue;
+    const value=key.startsWith('look.')?data.look[key.slice(5)]:data[key];
+    if(field.type==='checkbox')field.checked=value;
+    else field.value=value;
+    readout(field);
+  }
+  update('crew');
+}});
 function changed(){
-  dirty=JSON.stringify(data)!==JSON.stringify(original);
+  dirty=team.dirty()||JSON.stringify(data)!==JSON.stringify(original);
   status(dirty?'Unsaved changes':previous?'Saved version':'Private draft');
   if(previous)$('model').textContent=(dirty?'Saved GLB':'GLB')+' · v'+$('model').dataset.acModel+' ↓';
   if(previous)$('export').textContent=dirty?'The GLB is still the saved version. Save your changes before exporting a new GLB.':
@@ -92,6 +104,7 @@ for(const tab of root.querySelectorAll('[data-ac-tab]'))tab.onclick=()=>{
 };
 for(const node of root.querySelectorAll('[data-ac-move]'))node.onclick=()=>{
   data.motion=node.dataset.acMove;
+  team.changed();
   update('motion',true);
   if(!playing&&!matchMedia('(prefers-reduced-motion: reduce)').matches)play();
 };
@@ -103,13 +116,14 @@ for(const input of root.querySelectorAll('[data-actor]')){
     if(Object.hasOwn(camera,key)){view({[key]:key==='zoom'?v/100:v});return;}
     if(key.startsWith('look.'))data.look[key.slice(5)]=v;
     else data[key]=v;
+    team.changed();
     if(key==='name')changed();
     else update(key);
   });
 }
 $('reset').onclick=()=>{
   for(const key of ['fabric','trim','pants'])control(key).value=data[key]=original[key];
-  update();
+  team.changed();update();
 };
 $('reset-view').onclick=()=>view({yaw:24,pitch:6,zoom:1});
 $('home').onclick=()=>view({yaw:0,pitch:4,zoom:1});
@@ -168,7 +182,7 @@ async function save(fork){
   root.inert=true;
   stop();issue(null);
   try{
-    const payload={data:readFigure(data),previous:fork?null:previous,workflow,design};
+    const payload={data:readFigure(data),previous:fork?null:previous,copyOf:fork?previous:null,workflow,design,sources:team.selected()};
     const key=JSON.stringify(payload);
     if(pending?.key!==key)pending={id:crypto.randomUUID(),key};
     const result=await request(studio,{id:pending.id,...payload});

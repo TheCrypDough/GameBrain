@@ -292,6 +292,8 @@ function detail(view,base,e){
       ${critiqueShelf(view.reviews,base,e)}
     </div>
     <div>
+      ${view.takes?.length?`<section class="ws-next"><h2>Recent performances</h2>
+        ${view.takes.map(row=>`<p><a href="${base}/actors/${row.id}">${e(row.name)} · v${row.version}</a></p>`).join('')}</section>`:''}
       ${view.systems?.length?`<section class="ws-next"><h2>Recent systems</h2>
         ${view.systems.map(row=>`<p><a href="${base}/systems/${row.id}">${e(row.title)} · v${row.version}</a>
           ${row.reached?' · Goal reached':''}</p>`).join('')}</section>`:''}
