@@ -1,0 +1,158 @@
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {StudioError,required} from '../studio-fields.mjs';
+import {artwork} from '../motion/artwork.mjs';
+import {stageSources} from './stage-glb.mjs';
+import {stageAudio} from './stage-audio.mjs';
+import {actorSettings,plateSettings,pieceSettings,sceneModels} from './stage.mjs';
+import {publicStyle} from './stage-style.mjs';
+import {perFrame} from './stage-voice.mjs';
+import {readPlay,clockFor,sides} from './inside-rules.mjs';
+import {portableModel,pictureBytes,packMedia} from './inside-media.mjs';
+import {front} from './inside-markup.mjs';
+import {playerScript} from './portable.mjs';
+
+const digest=body=>"'sha256-"+createHash('sha256').update(body).digest('base64')+"'";
+const text=raw=>raw.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const source=async path=>(await readFile(new URL(path,import.meta.url),'utf8')).replace(/\r\n?/gu,'\n');
+
+export function sceneMaterials({plan}){
+  const media=[];
+  if(plan.plate)media.push('background image');
+  if(plan.sound)media.push('mixed dialogue heard on either path');
+  if(sceneModels(plan).length)media.push('full 3D models with embedded textures and animation');
+  return media;
+}
+
+function publicPicture(record,settings){
+  const {plan,cast}=record;
+  const {format,set,light,marks,gap,shots,plate,style,piece}=plan;
+  const picture={format,set,light,marks,gap,shots,a:actorSettings(plan.a),b:actorSettings(plan.b),
+    ...(plate&&{plate:plateSettings(plate)}),...(piece&&{piece:pieceSettings(piece)}),...(style&&{style:publicStyle(style)})};
+  return {settings,figures:cast.map(({data})=>({...data,name:''})),plan:picture};
+}
+
+export function audibleFrames(record,play){
+  const keep=new Uint8Array(record.frames);
+  keep.fill(1,0,play.at+1);
+  for(const side of sides){
+    const part=clockFor(play[side],record);
+    if(part)keep.fill(1,part.start,part.end);
+  }
+  return keep;
+}
+
+async function mediaFor(store,p,record,spec,files,check){
+  const {plan,frames}=record;
+  const media=packMedia();
+  if(plan.sound){
+    const {mouths,pcm}=await stageAudio(store.filmStage,p,files,plan.sound,frames,plan.balance);
+    const keep=audibleFrames(record,spec.settings);
+    for(let i=0;i<frames;i++){
+      if(keep[i])continue;
+      pcm.fill(0,i*perFrame,(i+1)*perFrame);
+      for(const poses of Object.values(mouths))poses[i]=[0,100];
+    }
+    spec.mouths=mouths;
+    media.put(['audio'],'audio/pcm',Buffer.from(pcm.buffer,pcm.byteOffset,pcm.byteLength));
+    check();
+  }
+  if(plan.plate){
+    const image=await artwork(store.motion,p,files,plan.plate.version);
+    media.put(['plate'],'image/png',await pictureBytes(image.bytes,image.type));
+    check();
+  }
+  const models=await stageSources(store.filmStage,p,files,plan);
+  for(const [model,slots] of Map.groupBy([...models.keys()],key=>models.get(key))){
+    check();
+    media.put(slots,'model/gltf-binary',await portableModel(model.bytes,media.remaining()));
+  }
+  return media;
+}
+
+async function movie(store,p,record,settings,files,check){
+  const spec=publicPicture(record,settings);
+  const media=await mediaFor(store,p,record,spec,files,check);
+  const [code,css]=await Promise.all([playerScript('inside'),source('inside.css')]);
+  const style=css+`
+    html{color-scheme:dark;background:#080c0c}
+    body{margin:0 auto;max-width:1280px}
+    .ip-front{border:none;border-radius:0}
+    .ip-title{padding:14px 14px 0}
+    .ip-title h1{margin:0;font-size:clamp(1.14rem,2vw,1.5rem);letter-spacing:-.03em}
+    .ip canvas{max-height:70svh}
+    [data-ip-mode=move] canvas{max-height:52svh}
+    @media(max-height:560px) and (min-width:670px){
+      [data-ip-mode=move] .ip-front{display:grid;grid-template-columns:minmax(0,1fr) minmax(268px,34%);gap:8px}
+      [data-ip-mode=move] .ip-meta,[data-ip-mode=move] .ip-screen,[data-ip-mode=move] .ip-bar{grid-column:1}
+      [data-ip-mode=move] .ip-screen{margin:0}
+      [data-ip-mode=move] .ip-turn{grid-area:1 / 2 / 4 / 3;border:none}
+    }`;
+  const policy=`default-src 'none'; script-src ${digest(code)}; style-src ${digest(style)}; img-src blob:; connect-src blob:; base-uri 'none'; form-action 'none'`;
+  const data=JSON.stringify(spec).replaceAll('<','\\u003c');
+  const page=`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${policy}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${text(settings.name)}</title><style>${style}</style></head>
+<body><main class="ip" data-ip><header class="ip-title"><h1>${text(settings.name)}</h1></header>${front()}</main>
+<script type="application/json" id="picture">${data}</script>`;
+  return Buffer.concat([Buffer.from(page),...media.parts(),Buffer.from(`<script type="module">${code}</script></body></html>`)]);
+}
+
+export function playRecord(store,p,record,id){
+  const {build,label}=store.revisionWebBuild(p,id);
+  const item=build.inside;
+  if(!item||item.take!==record.take||item.scene!==record.id||build.provenance?.source!=='interactive-scene')
+    throw new StudioError('Open this revision from its saved scene.',404);
+  return {id,label,settings:readPlay(item.settings,record.plan,record.cast.length===2)};
+}
+
+let packing=false;
+export async function buildInside(tools,p,record){
+  const {store,libraryFiles,webBuilds,formData,request,response,reply}=tools;
+  if(!webBuilds)throw new StudioError('Enable browser builds on this Studio host.',409);
+  const {data}=await formData(request,8192,['data']);
+  let body,settings;
+  try{
+    body=JSON.parse(data);
+    settings=readPlay(body.settings,record.plan,record.cast.length===2);
+  }catch(err){throw new StudioError(err instanceof SyntaxError?'Check this direction file.':err.message);}
+  if(typeof body.label!=='string'||!body.label.isWellFormed()||/\p{Cc}/u.test(body.label)||
+    typeof body.request!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u.test(body.request))
+    throw new StudioError('Name this playable revision and try again.');
+  const label=required(body.label,'Revision label',80);
+  if(sceneMaterials(record).length&&body.include!==true)throw new StudioError('Confirm the media to include in this copy.');
+  const check=()=>{
+    tools.check();
+    if(response.destroyed)throw new StudioError('The stage disconnected.',409);
+  };
+  check();
+  const {id:scene,take}=record;
+  const prior=store.filmStage.built(p,body.request);
+  if(prior){
+    const saved=playRecord(store,p,record,prior);
+    if(saved.label!==label||JSON.stringify(saved.settings)!==JSON.stringify(settings))
+      throw new StudioError('This request already saved a different direction.',409);
+    await webBuilds.verify(store.revisionWebBuild(p,prior).build);check();
+    return reply(response,{id:prior});
+  }
+  if(packing)throw new StudioError('A scene is being packaged. Try again when it has finished.',409);
+  packing=true;
+  try{
+    const content=await movie(store,p,record,settings,libraryFiles,check);
+    check();
+    const id=await webBuilds.assemble([{path:'index.html',content}],build=>{
+      check();
+      // Recheck each pin after media conversion and before the SQLite write.
+      for(const [,model] of sceneModels(record.plan))store.filmStage.model(p,model.version);
+      for(const voice of Object.values(record.plan.sound??{}))store.filmStage.voice(p,voice.version);
+      if(record.plan.plate&&!store.motion.images(p).some(item=>item.id===record.plan.plate.version))
+        throw new StudioError('Reattach the original background first.',409);
+      return store.addRevision(p,{label,destination:'browser',
+        notes:`Playable scene ${record.number}. Take control at frame ${settings.at} and try both paths. Check each reaction and ending.`},
+        null,null,{...build,inside:{scene,take,settings,request:body.request},
+          provenance:{source:'interactive-scene',engine:'three',version:1,offlineHtml:true}});
+    });
+    return reply(response,{id},201);
+  }finally{packing=false;}
+}

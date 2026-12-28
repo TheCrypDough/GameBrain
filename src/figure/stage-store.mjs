@@ -167,5 +167,14 @@ export function filmStage(db,write,actors,library,looks,images){
       return pin;
     });
   }
-  return {open,history,performer,models,model,voices,voice,standIn,firstScene,save,find,keep};
+  function built(p,request){
+    return db.prepare(`SELECT r.id FROM revision_web_build b JOIN revision r ON b.revision_id=r.id
+      WHERE r.project_id=? AND b.build->>'$.inside.request'=?`).get(p,request)?.id;
+  }
+  function interactive(p,take,scene){
+    return db.prepare(`SELECT r.id,r.label FROM revision_web_build b JOIN revision r ON b.revision_id=r.id
+      WHERE r.project_id=? AND b.build->>'$.inside.scene'=? AND b.build->>'$.inside.take'=?
+      ORDER BY r.rowid DESC LIMIT 12`).all(p,scene,take);
+  }
+  return {built,interactive,open,history,performer,models,model,voices,voice,standIn,firstScene,save,find,keep};
 }

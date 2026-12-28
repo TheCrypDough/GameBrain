@@ -32,14 +32,18 @@ function compile(game){
   });
 }
 
+export function playerScript(game){
+  if(!players.has(game)){
+    players.set(game,compile(game).catch(error=>{players.delete(game);throw error;}));
+  }
+  return players.get(game);
+}
+
 // Only known Studio surfaces can provide this template and player.
 export async function standalone(game,content,level=null){
   if(!['movement','encounter','quest','levels','stealth','shooter','life','voxel'].includes(game))throw new Error('Choose a game.');
   const encounter=game==='encounter';
-  if(!players.has(game)){
-    players.set(game,compile(game).catch(error=>{players.delete(game);throw error;}));
-  }
-  const [script,base,css,extra]=await Promise.all([players.get(game),source('style.css'),
+  const [script,base,css,extra]=await Promise.all([playerScript(game),source('style.css'),
     source(['quest','levels','stealth','shooter','life','voxel'].includes(game)?'../levels/style.css':encounter?'../encounter/encounter.css':'game.css'),
     game==='quest'?source('../quest/style.css'):game==='voxel'?source('../voxel/style.css'):game==='life'?source('../life/style.css'):game==='shooter'?source('../range/style.css'):'']);
   const style=base+css+extra+`

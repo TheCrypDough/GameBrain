@@ -43,7 +43,31 @@ export function front(){
   </div>`;
 }
 
-export function insideContent({base,url,record,settings},e){
+function packagePanel(base,url,scene,pack,e){
+  if(!pack)return '';
+  const {previous,media,recent}=pack;
+  const build=previous&&base+'/revisions/'+e(previous.id)+'/play';
+  return `<details class="ip-package" data-ip-package${previous?' open':''}>
+    <summary>Playable builds${recent.length?' · '+recent.length:''}</summary>
+    ${previous?`<section class="ip-saved"><strong>${e(previous.label)}</strong>
+      <div class="ip-files"><a href="${build}/export?format=html" data-ip-download download>Download offline HTML ↓</a>
+      <a href="${base}/canvas?revision=${e(previous.id)}">Play on Canvas →</a></div>
+      <p>These links open the saved copy. Build again to include edits.</p></section>`:''}
+    <form data-ip-build>
+      <label>Private revision name<input name="label" required maxlength="80" placeholder="First playable cut" autocomplete="off"></label>
+      <p>The single HTML file includes both outcomes, the cast and all shot settings. Anyone with a copy can extract the contents.</p>
+      ${media.length?`<label class="ip-consent"><input type="checkbox" name="include" required>
+        <span>Include the ${e(new Intl.ListFormat('en').format(media))}. I have permission to use this material.</span></label>`:''}
+      <button class="ip-main">Build private revision</button>
+      <p role="status" data-ip-progress></p>
+    </form>
+    ${recent.length?`<details><summary>Open earlier directions</summary><ul>
+      ${recent.map(({id,label})=>`<li><a href="${url}/${scene}/inside?revision=${e(id)}">${e(label)}</a></li>`).join('')}
+    </ul></details>`:''}
+  </details>`;
+}
+
+export function insideContent({base,url,record,settings,pack},e){
   const {id,cast,plan}=record;
   const clock=stageTime(plan);
   const spec={source:url,base,figures:cast.map(r=>r.data),plan,settings};
@@ -55,6 +79,7 @@ export function insideContent({base,url,record,settings},e){
         <button data-ip-open>Open choices</button>
         <input type="file" accept=".json,application/json" data-ip-file hidden>
         <button data-ip-save>Save choices ↓</button>
+        ${pack?'<button class="ip-main" data-ip-prepare>Build and download</button>':''}
       </div>
     </header>
     <div class="ip-desk">
@@ -70,6 +95,7 @@ export function insideContent({base,url,record,settings},e){
         </details>
       </div>
       <div class="ip-fields">
+        ${packagePanel(base,url,id,pack,e)}
         <label>Title<input data-edit="name" required maxlength="72" value="${e(settings.name)}"></label>
         <fieldset><legend>Hand over control</legend>
           <label>Playable actor<select data-edit="slot">

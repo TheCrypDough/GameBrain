@@ -51,7 +51,12 @@ function beacon(root,i){
     color:paint.color,transparent:true,opacity:.22,depthWrite:false}));
   core.rotation.x=-Math.PI/2;
   const marker=new T.Mesh(new T.OctahedronGeometry(.125),paint);
-  group.add(ring,marker,core);
+  const edge=new T.MeshBasicMaterial({color:'#0c1218',side:T.DoubleSide});
+  const border=new T.Mesh(new T.RingGeometry(.345,.485,56),edge);
+  border.rotation.x=-Math.PI/2;border.position.y=-.012;
+  const line=new T.Mesh(marker.geometry,new T.MeshBasicMaterial({color:'#11151c',side:T.BackSide}));
+  line.scale.setScalar(1.24);marker.add(line);
+  group.add(border,ring,marker,core);
   return (state,still)=>{
     const focus=state.side===sides[i];
     marker.visible=!focus;
@@ -59,7 +64,7 @@ function beacon(root,i){
     marker.rotation.y=still ? .5 :state.time*1.6;
     marker.scale.y=1.38;
     core.material.opacity=focus ? .58 :.17;
-    ring.scale.setScalar(focus?1.19:1);
+    ring.scale.setScalar(focus?1.19:1);border.scale.copy(ring.scale);
   };
 }
 
