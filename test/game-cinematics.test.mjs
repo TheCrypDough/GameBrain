@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {levelKind} from '../src/levels/kinds.mjs';
+import {workflows} from '../src/workspace/workflows.mjs';
 import {levelEvents} from '../src/levels/events.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -358,6 +359,99 @@ test('Godot Web plays story cinematics and reports the first move back to the cr
     assert.equal(note.observation, 'I followed the bell.');
     await guest.close();
   });
+
+test('a saved visit cuts to film on the promise, errand, return and memory boundary, online and offline',
+  {...live,timeout:90000},async t=>{
+    const {root,store,project,base,send,route,get,post,clip0,open,other}=await studio(t,true);
+    const {lead,jobs,goal,test}=workflows.get('characters');
+    const plan={key:'characters',lead,jobs,goal,test,brief:'Private brief'};
+    const source=store.workflows.save(project,{plan,request:randomUUID(),parent:null});
+    const fields={
+      name:'Bell keeper',persona:'Private motive',canon:'Private secret',greeting:'Ready?',
+      fallback:'Not today.',choice:'Repair the bell',return:'Now I can hear the signal.',
+      trigger:'',reaction:'',interrupt:'',remember:'',forget:'',offline:''
+    };
+    async function game(task,choice=true){
+      const output=store.workflowOutputs.save(project,source.id,{fields:choice?fields:{...fields,choice:'',return:''},
+        request:randomUUID(),previous:0,sources:{}});
+      const visit=store.visits.save(project,source.id,output,{task,forget:'interrupt'});
+      await post(base+'/workspace/'+source.id+'/output/'+output+'/meet-build?version='+visit,{label:visit.slice(0,8)});
+      return store.visits.built(project,visit);
+    }
+    const simple=await game('none',false),promise=await game('none'),id=await game('one');
+    for(const [version,key] of [[simple,'visit'],[promise,'promise'],[id,'errand']]){
+      const menu=await (await send(route(version))).text();
+      assert.ok(menu.includes('data-cut-plan'));
+      for(const [event] of levelEvents.errand)assert.equal(menu.includes('value="'+event+'"'),
+        levelEvents[key].some(([e])=>e===event),key+' '+event);
+    }
+    const link=await post(route(id),{intent:'intercut',requestId:randomUUID(),snapshot:webBuildFingerprint(get(id)),
+      video:clip0,a:'promise',b:'return',description:'Show the difference the choice made.'});
+    assert.equal(store.workflows.open(project,link.split('/').at(-1)).plan.sequence.length,6);
+    const cut=(await post(route(id),{label:'Keep a promise',when0:'promise',clip0,when1:'kept',clip1:clip0,
+      when2:'return',clip2:clip0,when3:'forget',clip3:clip0,when4:'interrupt',clip4:clip0,
+      fingerprint:webBuildFingerprint(get(id))})).split('=').at(-1);
+    assert.ok(canCarryLevel(store,project,get(cut)));
+    assert.ok(!canCarryLevel(store,other,get(cut)));
+    const {page,frame}=await open(cut,true,['--enable-unsafe-swiftshader']);
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    const act=(host,id)=>host.locator('[data-visit-action='+id+']').tap();
+    async function play(host,when,skip=true){
+      const scene=host.locator('#gb-cinematic[data-gb-event="'+when+'"]');
+      await scene.waitFor();
+      if(skip)await scene.locator('#gb-skip').tap();
+      else await scene.locator('video').evaluate(el=>el.play());
+      await scene.waitFor({state:'detached'});
+    }
+    async function watch(event){
+      await page.locator('iframe.web-player').evaluate((el,event)=>{
+        if(!window.moveReports){
+          window.moveReports=[];
+          window.addEventListener('message',({data})=>{
+            if(data?.type==='gamebrain:first-move')window.moveReports.push([data.event,data.action]);
+          });
+        }
+        el.contentWindow.postMessage({type:'gamebrain:compare-cue',event},'*');
+      },event);
+    }
+    for(const host of [frame,page]){
+      if(host===page){
+        const path=base+'/revisions/'+cut+'/play/export?format=html';
+        const file=join(root,'meeting.html');
+        const html=await (await send(path)).text();
+        for(const hidden of [fields.persona,fields.canon,'Private brief',project,clip0,source.id])assert.ok(!html.includes(hidden));
+        await writeFile(file,html);
+        await page.goto('about:blank');await page.context().setOffline(true);
+        page.on('request',r=>{if(/^https?:/u.test(r.url()))errors.push(r.url());});
+        await page.goto(pathToFileURL(file).href);
+      }
+      await act(host,'talk');
+      if(host===frame)await watch('promise');
+      await act(host,'choose');
+      await play(host,'promise',host!==page);
+      if(host===frame){
+        await host.locator('[data-game-act=greet]').tap();
+        await page.waitForFunction(()=>window.moveReports.length===1);
+        await watch('return');
+      }
+      await act(host,'leave');await act(host,'beacon');
+      await play(host,'kept');
+      await act(host,'return');await play(host,'return',host===page);
+      const line=host.locator('[data-visit-line]');
+      assert.equal(await line.textContent(),fields.return);
+      if(host===frame){
+        await host.locator('[data-game-dir=left]').press('Enter');
+        await page.waitForFunction(()=>window.moveReports.length===2);
+        assert.deepEqual(await page.evaluate(()=>window.moveReports),[['promise','Wave'],['return','Walk']]);
+        await act(host,'talk');
+      }
+      await act(host,'interrupt');await play(host,'forget');await play(host,'interrupt');
+      await act(host,'resume');await host.locator('[data-visit-action=choose]').waitFor();
+      assert.equal(await line.textContent(),fields.greeting);
+    }
+    assert.deepEqual(errors,[]);
+});
 
 async function levelMovie(t,playable){
   const c=await studio(t,playable);

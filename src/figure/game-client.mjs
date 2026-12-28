@@ -1,3 +1,4 @@
+import {playEvents,move,screening} from '../levels/film.mjs';
 import {visitState} from './game-visit.mjs';
 import {moves} from './recipe.mjs';
 import {advance,start,markers,gesture,movement,islands,radius} from './game-motion.mjs';
@@ -18,12 +19,18 @@ const codes={ArrowUp:'up',KeyW:'up',ArrowDown:'down',KeyS:'down',ArrowRight:'rig
   KeyD:'right',ArrowLeft:'left',KeyA:'left',ShiftLeft:'run',ShiftRight:'run'};
 const actions={KeyE:'greet',Space:'jump',KeyQ:'guard'};
 
-let visit=spec&&visitState(spec,state),shown='';
+const events=[];
+function startVisit(){
+  events.length=0;
+  return spec&&visitState(spec,state,id=>events.push(id));
+}
+let visit=startVisit(),shown='';
 const panel=root.querySelector('[data-visit-panel]');
 function speak(id){
-  if(!visit||failed)return;
+  if(!visit||failed||screening()||events.length)return;
   clear();
   visit.action(id);
+  move(id,visit.status().text);
   resume();redraw();
 }
 function conversation(){
@@ -109,14 +116,17 @@ function problem(){
 }
 function draw(now){
   frame=null;
-  if(document.hidden||failed||!stage)return;
+  if(document.hidden||failed||!stage||screening())return;
   const dt=last?Math.min(.08,(now-last)/1000):0;
   last=now;
   if(!paused){
     const dx=Number(held('right'))-Number(held('left')),dz=Number(held('down'))-Number(held('up'));
     const run=sprint||held('run');
-    if(visit)visit.update(dx,dz,run,dt,clips);
-    else advance(state,clips,dx,dz,run,dt);
+    if(visit){
+      const prior=state.distance;
+      visit.update(dx,dz,run,dt,clips);
+      if((dx||dz)&&state.distance>prior)move(run?'Run':'Walk',visit.status().text);
+    }else advance(state,clips,dx,dz,run,dt);
   }
   if(tapRemaining>0){
     tapRemaining-=dt;
@@ -125,6 +135,12 @@ function draw(now){
   if(!paused||dirty){
     try{stage.draw(state,paused?0:dt,visit?.guest);readout();dirty=false;}
     catch{problem();return;}
+  }
+  // The scene sees the committed state. Suspend steering and the clock
+  // until the whole queue has finished, including skipped and failed clips.
+  if(events.length&&playEvents(events.splice(0),()=>{last=null;redraw();})){
+    clear();
+    return;
   }
   if(!paused)frame=requestAnimationFrame(draw);
 }
@@ -138,7 +154,7 @@ function resume(){
 }
 function reset(view){
   state=start(view);
-  visit=spec&&visitState(spec,state);clear();last=null;
+  visit=startVisit();clear();last=null;
   for(const b of all('dir'))b.disabled=view==='lane'&&['up','down'].includes(b.dataset.gameDir);
   redraw();
 }
@@ -146,9 +162,15 @@ get('pause').onclick=()=>{
   if(paused)resume();
   else{paused=true;clear();redraw();}
 };
-get('reset').onclick=()=>reset(state.view);
+function perform(verb){
+  if(gesture(state,verb)&&visit)move(moves[verb][0],visit.status().text);
+}
+get('reset').onclick=()=>{
+  reset(state.view);
+  if(visit)move('Restart',visit.status().text);
+};
 get('run').onclick=()=>{sprint=!sprint;pad();};
-for(const button of all('act'))button.onclick=()=>{gesture(state,button.dataset.gameAct);resume();};
+for(const button of all('act'))button.onclick=()=>{perform(button.dataset.gameAct);resume();};
 for(const button of all('view'))button.onclick=()=>{
   if(!visit)return reset(button.dataset.gameView);
   state.view=button.dataset.gameView;clear();redraw();
@@ -170,7 +192,7 @@ for(const button of all('dir')){
   button.onlostpointercapture=button.onpointercancel=button.onpointerup=release;
 }
 function input(event){
-  if(failed||event.defaultPrevented||event.isComposing||event.altKey||event.metaKey||event.ctrlKey||
+  if(failed||screening()||event.defaultPrevented||event.isComposing||event.altKey||event.metaKey||event.ctrlKey||
     event.target.closest('dialog,input,textarea,select,[contenteditable=true]')||
     (!root.contains(event.target)&&event.target!==document.body))return;
   if(event.code==='Space'&&event.target.closest('button,a,summary'))return;
@@ -188,7 +210,7 @@ function input(event){
   if(state.view==='lane'&&['up','down'].includes(codes[event.code]))return;
   event.preventDefault();
   if(event.repeat)return;
-  if(actions[event.code])gesture(state,actions[event.code]);
+  if(actions[event.code])perform(actions[event.code]);
   else keys.add(event.code);
   resume();
 }
