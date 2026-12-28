@@ -16,7 +16,8 @@ export async function printStage(job,host){
   const exposures=Array.from({length:frames},(_,index)=>({index,start:index,end:index+1}));
   const photo=plan.plate?await job.photo():undefined;
   const model=job.model?await job.model():undefined;
-  const picture={...plan,a:actorSettings(plan.a),b:actorSettings(plan.b),
+  const {title,...settings}=plan;
+  const picture={...settings,a:actorSettings(plan.a),b:actorSettings(plan.b),
     ...(plan.piece&&{piece:pieceSettings(plan.piece)}),...(plan.style&&{style:publicStyle(plan.style)}),...(photo&&{plate:plateSettings(plan.plate)})};
   return printDrawings(job,host,{modules,photo,model,plan:{figures,plan:picture},width,height,frames,fps,exposures,
     filename:'scene.mp4',webgl:true});

@@ -1,9 +1,10 @@
 import {maxStageModel} from './stage-glb.mjs';
 import {sameGrade,stageProfile} from './stage-style.mjs';
-import {lineupWriter} from '../workspace/lineup-transaction.mjs';
+import {randomUUID} from 'node:crypto';
+import {inLineup,lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {readStage,stageTime,sceneModels} from './stage.mjs';
-import {timing} from './recipe.mjs';
+import {timing,readFigure,defaultFigure} from './recipe.mjs';
 
 export const stageSchema=`
   CREATE TABLE IF NOT EXISTS performance_scene(
@@ -42,11 +43,40 @@ export function filmStage(db,write,actors,library,looks,images){
   }
   function history(p,take,before=Number.MAX_SAFE_INTEGER){
     requireValue(Number.isSafeInteger(before)&&before>0);
-    const rows=db.prepare(`SELECT s.id,s.number,s.partner IS NOT NULL AS pair,
+    const order=take?'s.number':'s.rowid';
+    const rows=db.prepare(`SELECT s.id,s.take,s.number,s.partner IS NOT NULL AS pair,
+      t.name AS lead, json_extract(s.settings,'$.title') AS title, ${order} AS cursor,
       json_array_length(s.settings,'$.shots') AS shots,s.version_id IS NOT NULL AS printed
       FROM performance_scene s JOIN figure_take t ON s.take=t.id
-      WHERE s.take=? AND t.project_id=? AND s.number<? ORDER BY s.number DESC LIMIT 13`).all(take,p,before);
-    return {rows:rows.slice(0,12),before:rows.length>12?rows[11].number:null};
+      WHERE t.project_id=? ${take?'AND s.take=?':''} AND ${order}<? ORDER BY ${order} DESC LIMIT 13`)
+      .all(p,...(take?[take]:[]),before);
+    return {rows:rows.slice(0,12),before:rows.length>12?rows[11].cursor:null};
+  }
+  function standIn(mark){
+    const cast=mark==='a'?{name:'Studio lead',motion:'greet'}:
+      {name:'Studio partner',motion:'guard',body:'compact',suit:'orbit',fabric:'#15717a',trim:'#ffd79e'};
+    const data=readFigure({...defaultFigure,...cast,light:'amber'});
+    return {id:mark==='a'?null:'stand-in',version:0,data};
+  }
+  function firstScene(p,take,body){
+    requireValue(body&&typeof body==='object'&&Object.keys(body).length===3&&Object.hasOwn(body,'partner')&&
+      Object.hasOwn(body,'plan')&&uuid(body.id)&&(body.partner===null||body.partner==='stand-in'||uuid(body.partner)));
+    // The first save creates only the stock takes that this scene needs.
+    // Roll them back with it and reuse the untouched takes on the next save.
+    return inLineup(db,write,token=>{
+      const getMark=(mark,other)=>{
+        const {data}=standIn(mark);
+        const found=db.prepare(`SELECT id FROM figure_take WHERE project_id=? AND name=? AND settings=?
+          AND previous IS NULL AND workflow IS NULL AND design IS NULL AND id<>?
+          ORDER BY rowid LIMIT 1`).get(p,data.name,JSON.stringify(data),other??'');
+        if(found)return found.id;
+        return actors.save(p,{id:randomUUID(),previous:null,design:null,workflow:null,data},token).id;
+      };
+      const lead=take??getMark('a',body.partner);
+      const partner=body.partner==='stand-in'?getMark('b',lead):body.partner;
+      const id=save(p,lead,{id:body.id,partner,plan:body.plan},token);
+      return {take:lead,id};
+    });
   }
   function performer(p,id){
     const row=actors.open(p,id);
@@ -114,5 +144,5 @@ export function filmStage(db,write,actors,library,looks,images){
       return pin;
     });
   }
-  return {open,history,performer,models,model,save,find,keep};
+  return {open,history,performer,models,model,standIn,firstScene,save,find,keep};
 }

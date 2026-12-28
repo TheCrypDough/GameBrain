@@ -28,7 +28,7 @@ export function stageDesk(desk,base,workflow,e){
     `<details><summary>Try replies on a saved scene</summary>
       <p>This request has no assigned shot. Choose a scene, then select a shot in the review.</p>
       ${candidates.map(c=>`<p><a data-ws-stage href="${review(c)}">${e(c.name)} v${c.version} · Scene ${c.number} →</a></p>`).join('')}
-      <p><a href="${base}/actors">Save a take in Performance Studio and open Film stage →</a></p>
+      <p><a href="${base}/film-stage">Start on Film stage →</a></p>
     </details>`}
     ${retained.map(c=>`<p><a href="${base}/actors/${c.take}/stage/${c.scene}">Open saved scene ${c.number} · Shot ${c.shot+1} →</a></p>`).join('')}
   </div>`;
