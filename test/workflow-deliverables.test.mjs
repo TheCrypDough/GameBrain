@@ -2509,6 +2509,64 @@ test('a specialist can trace the exact inputs and outputs of their own project a
     assert.equal(older.items[1].task,job.task);
   });
 
+test('a specialist can invite anyone to work from selected fields of an archived reply',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
+    const passes=suggestedPasses(suggestConnections(workflows.get('flyover')));
+    const {s,p,saved,results,scopeId}=await exercise(t,{key:'flyover',ordered:true,limit:5,passes,
+      locks:[['cinematographer','lens','50 mm']],brief:'Keep the starting request private.'});
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    const base=new URL('/studio/projects/'+p,page.url()).href;
+    const original=results[3];
+    await page.goto(base+'/team/cinematographer#crew-work');
+    const job=page.locator('[data-crew-job="'+original.id+'"]');
+    await job.locator('.cw-relay summary').tap();
+    const choose=job.locator('[name=solo]');
+    const options=await choose.locator('option[value]:not([value=""])').evaluateAll(el=>el.map(o=>o.value));
+    assert.equal(new Set(options).size,options.length);
+    assert.ok(options.length>=184);
+    assert.equal(options[0],results[4].role);
+    assert.ok(options.includes('cinematographer'));
+    assert.ok(options.includes('creative-director'));
+    await choose.selectOption('sound-effects-designer');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    const request='workflow.'+saved.id+'.J3';
+    const draft=studioWorkReview(s,p,request);
+    for(let i=0;i<13;i++)s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+      roleIds:draft.crew,studioWork:request,reviewDraft:draft,question:draft.question},()=>{});
+    assert.ok(!s.workflows.details(p,saved.id).threads.some(row=>row.tasks.some(t=>t.id===original.id)));
+    await job.locator('.cw-relay button').tap();
+    const form=page.locator('[data-ws-solo=sound-effects-designer]');
+    await form.waitFor();
+    const url=new URL(page.url()),token=url.searchParams.get('reply');
+    assert.ok(!url.href.includes('private'));
+    assert.equal((await page.request.get(url.href.replace(token,token.slice(0,-1)+(token.endsWith('1')?'0':'1')))).status(),409);
+    assert.equal((await page.request.get(url.href+'&solo=cinematographer')).status(),400);
+    assert.equal(await form.locator('textarea').inputValue(),'');
+    assert.equal(await page.locator('[data-ws-line]:checked').count(),0);
+    assert.ok((await page.locator('[data-ws-line]').evaluateAll(el=>el.map(o=>o.value))).every(k=>k.startsWith(original.id+'.')));
+    const field=page.locator('[data-ws-line][value*=".lens."]');
+    assert.ok(await field.isVisible());
+    await field.check();
+    await form.locator('[data-ws-purpose]').selectOption('teach');
+    await form.locator('textarea').fill('Teach me how to match the quiet sound of the shore to this lens.');
+    const preview=await form.locator('[data-ws-preview]').textContent();
+    assert.match(preview,/Creator wording via Cinematographer · Start lens · 50 mm/);
+    assert.doesNotMatch(preview,/starting request private|Private evidence/);
+    await form.locator('[value=save]').tap();
+    await page.locator('[data-ws-canvas]').waitFor();
+    const latest=s.workflows.history(p).items[0].id;
+    const {parent,plan}=s.workflows.open(p,latest);
+    assert.equal(parent,saved.id);
+    assert.equal(plan.teach,true);
+    assert.equal(plan.jobs[0][0],'sound-effects-designer');
+    assert.equal(plan.inputs.length,1);
+    assert.equal(plan.inputs[0].task,original.id);
+    assert.equal(plan.inputs[0].fixed,true);
+    assert.equal(s.workflows.details(p,latest).threads.length,0);
+    assert.equal((await page.request.get(url.href.replace(saved.id,latest))).status(),409);
+    assert.deepEqual(errors,[]);
+  });
+
 test('a camera crew can propose a move on a saved landscape without rewriting existing shots',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
     const passes=suggestedPasses(suggestConnections(workflows.get('flyover')));

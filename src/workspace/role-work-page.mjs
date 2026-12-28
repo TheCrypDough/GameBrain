@@ -1,3 +1,4 @@
+import {recipientOptions} from './handoff-page.mjs';
 import {fieldList} from './contribution.mjs';
 import {approvalNotice} from './claims.mjs';
 
@@ -19,6 +20,23 @@ function proposal(item,e){
   return `<details class="cw-fields"><summary>Inspect proposal</summary>
     <dl>${fieldList(item.shape).map(([key,name])=>`<dt>${e(name)}${item.held?.includes(key)?' · Fixed by you':''}</dt>
       <dd dir="auto">${e(item.fields[key])}${item.held?.includes(key)?'':approvalNotice(item.fields[key])}</dd>`).join('')}</dl>
+  </details>`;
+}
+
+function relay(row,base,e){
+  if(!row.stamp)return '';
+  const priority=[...row.outgoing,...row.incoming].map(item=>item.role).concat(row.role);
+  return `<details class="cw-relay">
+    <summary>Work from this reply</summary>
+    <form method="get" action="${base}/workspace">
+      <input type="hidden" name="from" value="${e(row.workflow)}">
+      <input type="hidden" name="reply" value="${e([row.mission,row.task,row.stamp].join('.'))}">
+      <label>Who should take the next step?
+        <select name="solo" required><option value="">Choose a specialist or lead</option>${recipientOptions(e,priority)}</select>
+      </label>
+      <p>Choose what to share on the next screen. Ask for a proposal or a lesson.</p>
+      <button>Choose fields →</button>
+    </form>
   </details>`;
 }
 
@@ -44,6 +62,7 @@ export function assignmentHistory(work,base,path,e){
         <a href="${base}/missions/${e(row.mission)}#task-${e(row.task)}">Open assignment ↗</a>
       </div>
       ${proposal(row.draft,e)}
+      ${relay(row,base,e)}
       ${edges('Inputs',row.incoming,base,row.mission,e)}
       ${edges('Passed on',row.outgoing,base,row.mission,e)}
     </li>`).join('')}</ol>

@@ -24,6 +24,9 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
+  const relay=query.get('reply');
+  if(relay!==null&&(section||request.method!=='GET'||query.size!==3||!query.has('from')||!query.has('solo')||
+    !/^(?:[a-f0-9-]{36}\.){2}[a-f0-9]{64}$/u.test(relay)))invalid();
   if(kit==='meet'||kit==='meet-team'||kit==='meet-build'||kit==='meet.html')return serveVisitor(project,section,outputId,kit,tools);
   if(section&&section!=='lineups'&&query.has('directions')){
     const turn=query.get('directions');
@@ -114,7 +117,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     if(pitch!==null&&!idea||member!==null&&!findSpecialist(member)||person!==null&&!findSpecialist(person))invalid();
     const keep=query.get('keep');
     if(keep!==null&&(keep!=='1'||!parent||query.size!==2||section))invalid();
-    if(!coaching&&query.size!==[key,parent,before,pitch,member,person,keep].filter(k=>k!==null).length||
+    if(!coaching&&query.size!==[key,parent,before,pitch,member,person,keep,relay].filter(k=>k!==null).length||
       key!==null&&!workflows.has(key)||before!==null&&!section&&(!/^[1-9]\d{0,15}$/u.test(before)||key||parent))invalid();
     const details=section?book.details(p,section):null;
     const payload=carry?await formData(request,3072,['turn','selection']):null;
@@ -122,13 +125,20 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       check();
       if(payload.turn.length!==36)invalid();
     }
-    const origin=parent!==null?book.details(p,parent,payload?.turn??null):null;
+    const [mission,taskId,stamp]=relay?.split('.')??[];
+    const origin=parent!==null?book.details(p,parent,mission??payload?.turn??null):null;
     const previous=origin?.entry;
     const copy=!!previous&&!key&&!person;
     if(copy&&previous.plan.meeting?.all)invalid();
     if(keep&&(!copy||!canRepeat(previous.plan)))invalid();
     const confirmed=keep?triples(previous.plan.locks):undefined;
-    const parts=origin?sourceParts(origin):[];
+    let parts=origin?sourceParts(origin):[];
+    if(relay){
+      const source=origin.threads.find(t=>t.mission===mission);
+      parts=parts.filter(part=>part.mission===mission&&part.task===taskId&&part.stamp===stamp&&!part.sheet&&
+        source?.tasks.some(t=>t.id===taskId&&t.contribution));
+      if(!parts.length)throw new StudioError('Reopen this assignment and choose a current proposal.',409);
+    }
     let picked=null;
     if(carry){
       const invite=previous?.plan.meeting;
@@ -163,7 +173,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
     const intercut=details&&!action?cutChoices(details):null;
     const visitTeam=details?.entry.plan.key==='companion'&&!action?store.visits.desk(p,section):null;
-    const view={project,visitTeam,intercut,...lineup,picked,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
+    const view={project,visitTeam,intercut,...lineup,picked,relay:!!relay,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }

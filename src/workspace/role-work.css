@@ -5,6 +5,10 @@
 #team-work a:focus-visible {outline-offset:-2px}
 #team-work li span {color:var(--muted);font-size:.9rem}
 .cw {overflow-wrap:anywhere;scroll-margin-top:1rem}
+.cw-relay form {max-width:32rem;margin:.5rem 0 1rem}
+.cw-relay label,.cw-relay select {display:block;width:100%;min-width:0;max-width:100%}
+.cw-relay select {margin-top:.4rem;min-height:44px;font:inherit;text-overflow:ellipsis}
+.cw-relay form button {min-height:44px}
 .cw header,.cw-title,.cw-meta {display:flex;gap:.35rem .8rem;align-items:baseline;flex-wrap:wrap}
 .cw header,.cw-title {justify-content:space-between}
 .cw header h2 {margin:0}

@@ -414,18 +414,23 @@ export function projectWorkflows(db,write,project,revision){
   function availableParts(p,id,take){
     const current=details(p,id);
     const choices=sourceParts(current);
-    if(!current.entry.plan.meeting||!Array.isArray(take)||take.length>6)return choices;
+    // The Team profile can reach older jobs. A task lookup only locates its
+    // mission. Re-open that mission inside this project and workflow and
+    // recheck the exact contribution stamp in selectedParts before saving.
+    if(!Array.isArray(take)||take.length>6)return choices;
     const seen=new Set(current.threads.map(row=>row.mission));
     const lookup=db.prepare(`SELECT d.mission_id AS turn FROM creative_discussion d
       JOIN mission_task t ON d.mission_id=t.mission_id
-      WHERE d.project_id=? AND d.subject=? AND t.id=?`);
+      WHERE d.project_id=? AND t.id=?`);
     for(const ref of take){
       if(typeof ref!=='string'||ref[36]!=='.')continue;
-      const {turn}=lookup.get(p,'workflow.'+id,ref.slice(0,36))??{};
+      const {turn}=lookup.get(p,ref.slice(0,36))??{};
       if(!turn||seen.has(turn))continue;
       seen.add(turn);
       const previous=details(p,id,turn);
-      if(previous.threads[0]?.connected)choices.push(...sourceParts(previous).filter(part=>part.mission===turn&&!part.sheet));
+      const thread=previous.threads.find(t=>t.mission===turn);
+      if(thread)choices.push(...sourceParts(previous).filter(part=>part.mission===turn&&!part.sheet&&
+        thread.tasks.some(t=>t.id===part.task&&t.contribution)));
     }
     return choices;
   }
