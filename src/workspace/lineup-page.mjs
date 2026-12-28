@@ -1,3 +1,4 @@
+import {producerContent} from './producer-page.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {roleSkill} from '../role-skills.mjs';
 import {workflows} from './workflows.mjs';
@@ -107,6 +108,7 @@ function current(entry,base,e){
       <p class="ws-kicker">${e(labels[entry.kind])} · ${count} people</p>
       <h1 dir="auto">${e(entry.title)}</h1><p class="ws-pre" dir="auto">${e(entry.brief)}</p>
       <div class="ws-line">
+        <a class="ws-main" data-ln-producer href="${base}/workspace/lineups?room=${id}">Producer room →</a>
         <span data-ln-completed>${complete} of ${rows.length} completed</span>
         ${active?`<a href="#team-step-${active.position}">Next up · ${e(assignment(active).title)}</a>`:'<span>All results recorded</span>'}
         <a href="${base}/workspace/lineups?copy=${id}">Make a fresh copy</a>
@@ -118,6 +120,7 @@ function current(entry,base,e){
 }
 
 export function lineupsContent(view,base,e){
+  if(view.desk)return producerContent(view.desk,base,e);
   const {entry,history,piece,before}=view;
   if(entry)return current(entry,base,e);
   const home=base+'/workspace/lineups',filter=piece?'?piece='+piece:'';

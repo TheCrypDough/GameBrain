@@ -376,6 +376,93 @@ test('a phone lines up a film crew and an individual, then follows an approved r
   assert.deepEqual(errors,[]);
 });
 
+const startLineup=(s,p)=>s.workflows.lineups.save(p,{request:randomUUID(),kind:'interactive',
+  title:'First scene',brief:'Begin with a faded sign.',piece:null,steps:['board','@dreamer','play']});
+const roomRequest=({lineup,rows})=>({lineup:lineup.id,request:randomUUID(),
+  teams:rows.slice(0,2).map(({position,lead,stamp})=>({position,stamp,method:lead?'ordered':'separate'}))});
+
+test('the Producer binds each model and saves the complete selection or nothing',async t=>{
+  const {p,q,s,state}=await host(t),id=startLineup(s,p),calls=[];
+  const runner={localTextConfigured:true,validateTask(task,input){calls.push(input.specialistWork.roleId);}};
+  const desk=()=>s.producer.room(p,id,runner);
+  const send=body=>s.producer.submit(p,body,runner);
+  const proposal=roomRequest(desk());
+  assert.throws(()=>s.producer.submit(q,proposal,runner),{status:404});
+  assert.throws(()=>send({...proposal,teams:[...proposal.teams,proposal.teams[0]]}),{status:400});
+  assert.throws(()=>send({...proposal,question:'Edited'}),{status:400});
+  assert.throws(()=>s.producer.submit(p,proposal,{...runner,validateTask(t,input){
+    if(input.specialistWork.roleId==='dreamer')throw new StudioError('Recheck the last member.');
+  }}),/last member/);
+  assert.deepEqual(s.workflows.history(p).items,[]);
+  assert.equal(s.missions.list(p,10).length,0);
+  const model={provider:'claude',id:'sub-'+'a'.repeat(24),digest:'a'.repeat(64),model:'test'};
+  s.missions.consultations.changeModel(p,'dreamer',model);
+  assert.equal(desk().rows[1].crew[0].online,true);
+  assert.throws(()=>send(proposal),{status:409});
+  assert.equal(s.missions.list(p,10).length,0);
+  const switched=roomRequest(desk());
+  s.missions.consultations.changeModel(p,'dreamer',null);
+  assert.throws(()=>send(switched),{status:409});
+  s.missions.saveScope(p,{workspace:state,mode:'yolo',actions:['plan'],agentIds:[specialistConsultant.id]});
+  assert.throws(()=>send(proposal),{status:409});
+  const approved=roomRequest(desk());
+  calls.length=0;
+  const saved=send(approved);
+  assert.equal(saved.mode,'yolo');
+  assert.equal(saved.created.length,2);
+  assert.deepEqual(calls,[workflows.get('board').lead,...workflows.get('board').jobs.map(j=>j[0]),'dreamer']);
+  assert.equal(desk().rows[0].progress.state,'ready');
+  assert.equal(desk().rows[1].progress.total,1);
+  assert.equal(desk().rows[2].work,undefined);
+  assert.deepEqual(send(approved),saved);
+  assert.equal(s.missions.list(p,10).length,2);
+  assert.throws(()=>send({...approved,request:randomUUID()}),{status:409});
+  assert.throws(()=>send({...approved,teams:approved.teams.slice(0,1)}),{status:409});
+});
+
+test('a producer reviews exact requests on a phone, saves separate missions and still needs approval',
+  {skip:!browser,timeout:35000},async t=>{
+  const {p,q,s,origin,cookie,path,send}=await host(t),id=startLineup(s,p);
+  const draft=payload('board','A revised camera request.');
+  const work=s.workflows.save(p,{...draft,stage:{id,position:1,base:null}});
+  s.workflows.decide(p,work.id,{base:null,state:'continue',result:'Do not share this reason',revisionId:null});
+  const url=path+'/lineups?room='+id;
+  assert.equal((await send(url.replace(p,q))).status,404);
+  assert.equal((await send(url+'&kind=game')).status,400);
+  assert.equal((await send(path+'/produce',{},'https://example.org')).status,403);
+  assert.equal((await send(path+'/produce',{})).status,400);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const [name,value]=cookie.split('='),errors=[];
+  await ui.context().addCookies([{name,value,url:origin}]);
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.setDefaultTimeout(5000);
+  const el=k=>ui.locator('[data-pr-'+k+']');
+  await ui.goto(origin+path+'/lineups?open='+id);
+  await ui.locator('[data-ln-producer]').tap();
+  await el('send').waitFor();
+  assert.ok(await el('send').isDisabled());
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),375);
+  assert.match(await el('form').textContent(),/A revised camera request/);
+  assert.doesNotMatch(await el('form').textContent(),/Do not share this reason/);
+  await el('pick').first().check();
+  await el('method').first().selectOption('separate');
+  assert.ok(!await el('lead').first().isVisible());
+  await el('pick').nth(1).check();
+  await el('check').first().tap();
+  assert.equal(await el('count').textContent(),'2 steps · '+(draft.plan.jobs.length+1)+' assignments');
+  await el('send').tap();
+  await ui.getByText('Awaiting approval',{exact:false}).first().waitFor();
+  assert.equal((await el('pick').count()),1);
+  const list=s.workflows.lineups.open(p,id).rows;
+  assert.equal(list[0].work.id,work.id);
+  assert.equal(s.missions.details(p,list[0].work.mission).tasks.length,draft.plan.jobs.length);
+  assert.ok(s.missions.list(p,10).every(m=>m.state==='draft'));
+  assert.equal(s.missions.list(p,10).length,2);
+  assert.deepEqual(errors,[]);
+});
+
 test('a phone creator changes a crew, drafts ordered and separate missions and links a second step',
   {skip:!browser,timeout:40000},async t=>{
   const {s,p,cookie,origin,path}=await host(t);

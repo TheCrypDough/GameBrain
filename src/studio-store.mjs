@@ -350,7 +350,8 @@ import {celSchema,projectCels} from './cels/store.mjs';
 import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
 
 import {lineupSchema} from './workspace/lineup-store.mjs';
-export const studioSchemaVersion = 183;
+import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
+export const studioSchemaVersion = 184;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -576,6 +577,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 180) db.exec(systemReelSchema);
       if (version <= 181) db.exec(playthroughSchema);
       if (version <= 182) db.exec(lineupSchema);
+      if (version <= 183) db.exec(producerSchema);
     });
   } catch (error) {
     db.close();
@@ -1411,6 +1413,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     cels,celMovies:celMovies(db,write,cels,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,
+    producer:producerDesk(db,write,project,workflows,missions),
     workflowOutputs:workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign}),
     coverTrials:coverTrials(db,write,artDirection),
     frameNotes:frameNotebook(db,write,library,roomMovies),
