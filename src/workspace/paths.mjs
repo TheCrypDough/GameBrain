@@ -122,6 +122,7 @@ const focus={
 const topics=[
   [/\b(?:platformers?|side[- ]?scrollers?)\b/iu,take('Land a jump','@animator scroll @playability-specialist','Try the first gap on a keyboard and a touchscreen. Is the landing visible before the jump?')],
   [/\b(?:life sim\w*|household sim\w*|simulated lives)\b/iu,take('Test a shared routine','@character-development-specialist life @database-engineer','Can both characters recover from a missed appointment without losing their other goals?')],
+  [/\b(?:rpg|role[- ]?playing|branching quest)\b/iu,take('Return after a decision','@game-writer quest @playability-specialist','Can the player refuse the offer, take either route and come back without getting paid twice?')],
   [/\b(?:npcs?|dialogue)\b/iu,take('Try a second conversation','@npc-writer characters @test-engineer','Choose a reply and come back. Does the character remember only what they heard?')],
   [/\b(?:craft\w*|recipes?|economy|progression)\b/iu,take('Play a recipe','@crafting-designer systems @game-economy-designer','Can you craft the item and still finish? Repeat the trade to check for free rewards.')],
   [/\b(?:stealth|infiltration)\b/iu,take('Cross one sightline','@level-designer stealth @playability-specialist','Can you predict when the guard will spot you and recover after a mistake?')],

@@ -59,16 +59,16 @@ job('lore','Write','bible','worldbuilding lore history story bible cultures worl
     ['narrative-continuity-specialist','Track what each character can know. Separate proposals from decisions.']
   ]);
 
-job('quest','Play','story-lab','role playing roleplaying rpg quest mission npc branching choices companions party',
+job('quest','Play','levels','role playing roleplaying rpg quest mission npc branching choices companions party',
   'Write a branching RPG quest','narrative-worlds-lead',
   'Connect a character’s demand to a decision with a delayed cost.',
   'Try refusal, early completion and a return visit. Check the reward and the next line.',
   [
-    ['rpg-specialist','Give two builds different routes to the same objective.'],
-    ['quest-writer','Sketch the offer, requirements, refusal, completion and a way back.'],
-    ['npc-writer','Write one line before the decision and a different line for each outcome.'],
-    ['narrative-systems-designer','Record the state that survives re-entry and prevents a second reward.'],
-    ['progression-designer','Check each route against the next objective and its requirements.']
+    ['rpg-specialist','Set the tool price and ally cost. Compare the two classes.'],
+    ['quest-writer','Write the keeper’s offer, response to refusal and two playable choices.'],
+    ['npc-writer','Write the keeper’s response on return from each outcome.'],
+    ['narrative-systems-designer','Choose the visible change. Show the later effect of each outcome at the exit.'],
+    ['progression-designer','Set each reward and the exit requirement. Check a repeat visit.']
   ]);
 
 job('characters','Cast','characters','npc npcs live ai character dialogue conversation behavior behaviour memory companion',

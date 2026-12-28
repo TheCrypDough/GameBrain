@@ -5,6 +5,14 @@ import {StudioError} from '../studio-fields.mjs';
 // The editor receives only named controls. Never copy free text into a
 // playable release, a character name or a team request.
 const hints={
+  quest:[
+    [/\b(?:winter|snow\w*|frozen|icy)\b/iu,{theme:'Snow'}],
+    [/\b(?:autumn|fall|harvest)\b/iu,{theme:'Harvest'}],
+    [/\b(?:future|futur\w*|neon|cyberpunk)\b/iu,{theme:'Neon',memory:'Beacon'}],
+    [/\b(?:garden|flower\w*|bloom)\b/iu,{memory:'Bloom'}],
+    [/\b(?:cozy|eas\w*|gentle)\b/iu,{gateXP:3,favor:1,cost:2}],
+    [/\b(?:hard|difficult|demanding)\b/iu,{gateXP:7,favor:3,cost:4,yield:1}]
+  ],
   voxel:[
     [/\b(?:winter|snow\w*|frozen|icy)\b/iu,{biome:'Snow',masonry:'Ice'}],
     [/\b(?:volcan\w*|basalt|lava)\b/iu,{biome:'Volcanic',paving:'Slate'}],

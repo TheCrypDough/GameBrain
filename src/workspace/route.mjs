@@ -90,7 +90,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const outputs=details&&!action?production.history(p,section,before):null;
     const reviews=details&&!action?store.missions.critiques.recent(p,section):null;
     const replay=details&&!action?store.replays.focus(p,section,details):null;
-    const levels=['scroll','stealth','shooter','life','voxel'].includes(details?.entry.plan.key)&&!action?store.levels.recent(p,section):[];
+    const levels=['scroll','stealth','shooter','life','voxel','quest'].includes(details?.entry.plan.key)&&!action?store.levels.recent(p,section):[];
     const encounters=details?.entry.plan.key==='combat'&&!action?store.encounters.recent(p,section):[];
     const stageDesk=['coverage','staging','dubbing'].includes(details?.entry.plan.key)&&!action?store.stageDirection.desk(p,section):null;
     const takes=details&&!action?store.actors.recent(p,section):[];

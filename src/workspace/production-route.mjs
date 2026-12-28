@@ -1,3 +1,4 @@
+import {earlierQuest} from '../quest/roles.mjs';
 import {workflows} from './workflows.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 
@@ -16,7 +17,7 @@ const plans={
     'Check whether a change of mind makes sense from what the character already knows.'),
   lore:via('storyline-specialist','seed','worldbuilding-specialist','law evidence','narrative-continuity-specialist',
     'Carry one rule of the world into a later scene. Look for the earliest moment someone can learn it.'),
-  quest:via('game-writer','moment','quest-writer','paths completion','progression-designer',
+  quest:via('game-writer','moment','quest-writer','first second','progression-designer',
     'Reward each route through the quest and test what happens when the objectives arrive out of order.'),
   characters:via('npc-writer','motive','dialogue-specialist','choice return','test-engineer',
     'Compare the return line after choosing each reply. The character should only remember what they witnessed.'),
@@ -130,6 +131,8 @@ const plans={
 
 // Alternate lineups suggested by the three-step starts for these formats.
 const variants=[
+  ['quest',via('game-writer','moment','quest-writer','first second','playability-specialist',
+    'Ask a player to predict what each choice does before they leave town.')],
   ['board',via('narrative-systems-designer','decision','storyboard-artist','turn payoff','gameplay-designer',
     'Give the film’s turning point to the Gameplay Designer so the player can reach the consequence independently.')],
   ['systems',via('crafting-designer','recipe','crafting-designer','prize cost needed','game-economy-designer',
@@ -164,5 +167,8 @@ export function roomRoute(rows){
   if(rows.length!==3)return;
   const key=rows[1].key;
   const candidates=[productionRoute(key),...variants.filter(([k])=>key===k).map(([,r])=>r)];
-  return candidates.find(plan=>plan&&routeSteps(key,plan).every((step,i)=>step===rows[i].key));
+  const chosen=candidates.find(plan=>plan&&routeSteps(key,plan).every((step,i)=>step===rows[i].key));
+  if(key==='quest'&&chosen&&rows[1].plan?.jobs.some(([role,job])=>role==='quest-writer'&&job===earlierQuest[role]))
+    return {...chosen,answers:['paths','completion']};
+  return chosen;
 }

@@ -1,0 +1,123 @@
+import {questGame} from './play.mjs';
+import {readLevel,pack,unpack,places,initial,road,problem} from './track.mjs';
+import {rehearse} from './rehearse.mjs';
+import {directTeam} from '../figure/crew-client.mjs';
+import {connectLevel} from '../levels/files.mjs';
+
+const root=document.querySelector('[data-lv-game]');
+const {data,previous,credits,offers,workflow}=JSON.parse(root.dataset.lvGame);
+const fields=[...root.querySelectorAll('[data-q-field]')];
+const game=questGame(root,data);
+const el=key=>root.querySelector('[data-lv-'+key+']');
+const q=k=>root.querySelector('[data-q-'+k+']');
+const status=el('status'),idle=status.textContent;
+const team=directTeam({root,data,saved:credits,offers,refresh:sync});
+const original=JSON.stringify(data);
+const dirty=()=>original!==JSON.stringify(data)||team.dirty();
+
+function fail(issue){
+  el('error').textContent=issue;
+  if(issue)el('error').scrollIntoView({block:'nearest'});
+}
+function state(){
+  const pending=dirty();
+  status.textContent=pending?'Unsaved quest':idle;
+  if(el('save'))el('save').disabled=!!previous&&!pending;
+  if(el('deliver'))el('deliver').hidden=pending;
+  if(el('set'))el('set').hidden=pending;
+  q('results').replaceChildren();
+}
+function sync(){
+  for(const field of fields)field.value=data[field.dataset.qField];
+  fail('');state();game.revise();mapControls();
+}
+function changed(){
+  team.changed();state();game.revise();
+  el('error').textContent=problem(data);
+}
+for(const field of fields){
+  const key=field.dataset.qField;
+  field.oninput=()=>{
+    data[key]=typeof initial[key]==='number'?Number(field.value):field.value;
+    changed();
+    if(places.includes(key))mapControls();
+  };
+}
+el('name').oninput=()=>{data.title=el('name').value;state();};
+const marker=()=>Number(q('marker').value);
+let moving=false;
+function setMove(value){
+  moving=value;q('position').setAttribute('aria-pressed',String(moving));
+  q('position').textContent=moving?'Stop moving':'Move marker';
+  game.position(marker(),moving?point=>{
+    data.points[marker()]=point;changed();setMove(false);mapControls();
+  }:null);
+}
+function mapControls(){
+  const i=marker();
+  for(const box of root.querySelectorAll('[data-q-name]'))box.hidden=Number(box.dataset.qName)!==i;
+  [q('x').value,q('y').value]=data.points[i];
+  const links=q('roads');links.replaceChildren();
+  for(const [j,key] of places.entries()){
+    if(j===i)continue;
+    const label=document.createElement('label'),input=document.createElement('input');
+    const id=road(i,j);
+    input.type='checkbox';input.checked=data.roads.includes(id);
+    input.onchange=()=>{
+      data.roads=input.checked?[...data.roads,id].sort():data.roads.filter(s=>s!==id);
+      changed();
+    };
+    label.append(input,document.createTextNode(data[key]));links.append(label);
+  }
+  if(moving)setMove(true);
+}
+q('position').onclick=()=>setMove(!moving);
+q('map').ontoggle=()=>{if(!q('map').open)setMove(false);};
+q('marker').onchange=mapControls;
+for(const [axis,key] of ['x','y'].entries())q(key).oninput=()=>{
+  data.points[marker()][axis]=Number(q(key).value);changed();
+};
+q('reset-map').onclick=()=>{
+  data.points=structuredClone(initial.points);data.roads=[...initial.roads];changed();mapControls();
+};
+q('test').onclick=()=>{
+  const results=q('results');
+  results.replaceChildren();
+  try{
+    const level=readLevel(data);
+    for(const hero of ['maker','envoy'])for(const end of ['first','second']){
+      const sequence=rehearse(level,hero,end,hero==='maker'?'decline':'skip');
+      const box=document.createElement('details'),header=document.createElement('summary'),body=document.createElement('p');
+      header.textContent=data[hero]+' · '+data[end]+' · '+sequence.at(-1).after.xp+' XP';
+      body.textContent=sequence.map(row=>row.label).join(' → ');
+      const point=document.createElement('button');
+      point.textContent='Play from decision';
+      point.onclick=()=>{
+        game.resume(sequence.slice(0,sequence.findIndex(r=>r.key===end)).map(r=>r.key));
+        q('map-view').focus({preventScroll:true});q('map-view').scrollIntoView({block:'center'});
+      };
+      box.append(header,body,point);results.append(box);
+    }
+  }catch(e){results.textContent=e.message;}
+};
+const keyFor=id=>'gamebrain.quest.turns.'+id;
+function carry(id){
+  const moves=game.moves();
+  if(!moves.length)return;
+  try{sessionStorage.setItem(keyFor(id),JSON.stringify({moves,until:Date.now()+120000}));}catch{}
+}
+connectLevel(root,{data,team,carry,previous,workflow,readLevel,pack,unpack,sync,fail,dirty,pause:game.pause,
+  imported(){team.changed([],true);sync();}
+});
+sync();
+if(previous){
+  try{
+    const raw=sessionStorage.getItem(keyFor(previous));
+    if(raw){
+      sessionStorage.removeItem(keyFor(previous));
+      const {until,moves}=JSON.parse(raw);
+      if(Number.isFinite(until)&&until>=Date.now())game.resume(moves);
+    }
+  }catch{ /* Expired or unavailable session storage starts a fresh run. */ }
+}
+root.inert=false;

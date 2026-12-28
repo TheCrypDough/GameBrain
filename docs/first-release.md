@@ -178,6 +178,8 @@ The private relay check connects to the same HTTPS origin a phone will use. In t
 
 ### Project workspace
 
+Choose **Guide → Ask a specialist or crew** from a project editor. Review a private draft in a separate tab. A single person can **Teach me** with a short answer and an exercise, or **Make a proposal** in their regular format. Saving that draft keeps it private. Check the recipient and model in Canvas before sending. After the reply, choose **Guide → My lessons** in the original tab. **Try beside editor** displays a movable step while the editor stays active. Some pages open the list separately. The specialist receives the question you send. Describe what you saw or heard without assuming they can see your screen.
+
 Open **Workspace** beside your project. Describe the next result and choose **Find my crew**, or browse **All 93 workflows**. You can start without a saved look, media, model or sample project. Suggestions use local role names and craft terms. Check the match, especially if a word has several meanings.
 
 **Save and review three steps** keeps the exact workflow you edited, including its lead, tasks and timing, in a private lineup. Every standard workflow has a suggested opening specialist, a receiving specialist and a practical check. For a film storyboard the Screenwriter offers a scene, the storyboard team plans the reveal and the Cinematographer gets the opening and turning shots. Inspect the selected fields and models in **Producer room**. Change them or clear the selections before sending. If you change a role or write a custom assignment, you may need to choose different answers. No model runs on save.
@@ -212,12 +214,20 @@ Once the team replies, open **Performance Studio → Team directions** from the 
 
 ### Level Studio
 
-Open **#Level Studio** in project search. Start with a side-scroller, a stealth route, a first-person training range, a household or a voxel island. Use the corresponding team in Workspace to get proposed settings. You can keep individual choices, play them, change them or import your own rules. The version history preserves the earlier level. Save a version to download an editable Godot 4.8 project alongside the independent browser game.
+Open **#Level Studio** in project search. Start with a side-scroller, a stealth route, a first-person training range, a household, a voxel island or a branching RPG quest. Use the corresponding team in Workspace to get proposed settings. You can keep individual choices, play them, change them or import your own rules. The version history preserves the earlier level. Save a version to download the independent browser game. The platformer, stealth, first-person, household and voxel editors also export editable Godot 4.8 projects.
 
 - On a stealth map, edit patrols, sight lines and decoys. Watch the planned route to learn when to move or wait. Take over at any point.
 - In the first-person range, set the layout and movement, then rehearse beacon aiming with keyboard and mouse, touch or a gamepad.
 - In a household, give two residents routines, needs, shared resources and an appointment. Direct the next hour or let the simulation run. Take a day save from the browser to Godot and bring it back to the matching game.
 - On a voxel island, choose terrain and season, edit blocks and cross chunk boundaries. Try walking the route or take control. Download VOX for a voxel editor. Each island has 48 × 24 × 48 cells.
+
+### Build a branching RPG quest
+
+Open **New RPG quest** or ask **Write a branching RPG quest** in Workspace. The Game Writer supplies a playable moment. The Narrative & Worlds Lead coordinates five people. The RPG Specialist sets the costs. The Quest Writer drafts the offer, refusal and two buttons. The NPC Writer gives each choice a return line. The Narrative Systems Designer shows a visible consequence and a later echo. The Progression Designer sets the rewards and exit requirement. Review their suggestions together or one at a time. Your manual changes stay protected during group previews.
+
+Rename the places, change the story and connect each of the seven markers with roads. Choose **Check both endings** and **Rehearse routes**. The four paths exercise both classes, a refusal, an early visit and each ending. **Play from decision** takes over before the choice. Try to collect twice or earn more XP on the unused route. **Revisit choice** rolls back the later turns.
+
+Quest files and playable builds include every player-facing name, choice, line and rule. Check the alternate ending before sharing. A play save also includes the turns. It can resume from the matching quest. A private version keeps the level and crew credits.
 
 To film the level, keep a GLB set in the project Library and open it on **Film stage**. The set preserves geometry for camera work. Play the game separately to see its rules in action.
 

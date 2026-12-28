@@ -62,7 +62,7 @@ export function levelStudio(db,write,project,workflows,insertRevision){
     check(uuid(id)&&(previous===null||uuid(previous))&&(copied===null||previous===null&&uuid(copied))&&
       (workflow===null||uuid(workflow)));
     const genre=genreOf(data);
-    validSelection(sources,genre==='voxel'?10:9);
+    validSelection(sources,genre==='quest'?14:genre==='voxel'?10:9);
     let settings;
     try{settings=JSON.stringify(levelKind(genre).readLevel(data));}catch(error){throw new StudioError(error.message);}
     return write(()=>{
@@ -79,7 +79,7 @@ export function levelStudio(db,write,project,workflows,insertRevision){
       if(previous)check(parent.latest===previous,'A newer version exists. Choose Save as new to keep both.',409);
       const crew=source(p,workflow);
       if(crew)check(crew.genre===genre,'Use settings for the same type of level.');
-      const chosen=verifyChoices(crew?.runs??[],parent?.credits??[],sources,data);
+      const chosen=verifyChoices(crew?.runs??[],parent?.credits??[],sources,genre==='quest'?JSON.parse(settings):data);
       db.prepare('INSERT INTO level_take VALUES (?,?,?,?,?,?,?,?,?,?,?)')
         .run(id,p,previous?parent.series:id,previous?parent.version+1:1,previous,copied,workflow,genre,
           settings,JSON.stringify(chosen),new Date().toISOString());

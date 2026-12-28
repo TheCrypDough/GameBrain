@@ -133,6 +133,13 @@
     ['Stay on the evidence', 'Choose the closest moment. The brief shows the lanes, timing, last inputs and result at this tick. Pause to keep it still.', '[data-er-time]'],
     ['Invite the right crew', 'Pick a team and read exactly what they will receive. Prepare a workflow, then decide whether to start a mission.', '[data-er-team]']
   ]);
+  if (find('[data-q-map-view]')) add('Build a branching RPG quest', [
+    ['Try a refusal', 'Choose a class and decline the offer. You can still gather material, make a tool or recruit an ally, and return to the keeper.', '[data-q-actions]'],
+    ['Make a choice matter', 'Write two actions. Change what the keeper says on return and what happens at the exit. The two choices can award different XP.', '[data-q-field="first"]'],
+    ['Plan travel', 'Open Places & roads. Choose a marker, move it on the map and check the roads to its neighbors. Every place needs a route from home.', '[data-q-marker]'],
+    ['Try every ending', 'Open Check both endings and rehearse routes. Use Play from decision to take over before an outcome. The play save is separate from the quest file.', '[data-q-test]'],
+    ['Bring in a team', 'Open Quest team. You can try their lines and rules in Level Studio. Save a version to keep what you like. Read every line before sharing a build.', '[data-lv-save]']
+  ]);
   if (find('[data-vx]')) add('Build a voxel island', [
     ['Edit a boundary', 'Choose Find seam to focus on four neighboring chunks. Add a block above the selected one. Turn the view to check the corners. Restore returns to the generated terrain.', '[data-vx-seam], [data-vx-add]'],
     ['Shape the island', 'Try another landscape or season. Each block you placed stays at the same coordinates. The map shows the full route from camp to the gate.', '[data-vx-option="seed"], [data-vx-option="biome"]'],

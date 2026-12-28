@@ -1,0 +1,107 @@
+import {places,purposes,readLevel} from './track.mjs';
+import {actions,begin,turn,moment,objective,replay,saveRun,readRun} from './rules.mjs';
+import {atlas,width,height,tile} from './atlas.mjs';
+
+export function questGame(root,data){
+  const el=k=>root.querySelector('[data-q-'+k+']');
+  const canvas=el('map-view'),draw=atlas(canvas);
+  let moves=[],m=begin(),placing=null,busy=false;
+  const label=(key,value)=>{el(key).textContent=value;};
+  const fail=msg=>label('error',msg);
+  function paint(){
+    draw(data,m,placing?.i??-1);
+    const {speaker,text}=moment(data,m);
+    label('here',data[places[m.here]]+' · '+purposes[m.here]);
+    label('xp',m.xp+' XP · Pass needs '+data.gateXP);
+    label('speaker',speaker);
+    label('line',text);
+    label('count',m.finished?'Complete':'Turn '+m.steps);
+    label('bag',[m.hero?data[m.hero]:'No class',data.supply+' × '+m.stock,m.key&&data.tool,
+      m.friend&&data.ally,m.route&&!m.end&&data.item,m.paid&&'Reward collected'].filter(Boolean).join('  /  '));
+    label('log',['Offer '+m.pledge,m.route?'Opened with '+(m.route==='unlock'?data.tool:data.ally):'Relic unrecovered',
+      m.end?'Decision · '+data[m.end]:'Decision open',m.paid?'Reward paid once':'Reward unclaimed',
+      'Home visits · '+m.visits[0]].join(' · '));
+    label('goal',placing?'Select a position for '+data[places[placing.i]]:objective(data,m));
+    const current=document.activeElement;
+    const refocus=el('actions').contains(current)||el('exits').contains(current);
+    el('actions').replaceChildren();el('exits').replaceChildren();
+    for(const {key,label,blocked} of actions(data,m)){
+      const b=document.createElement('button'),travel=key.startsWith('go');
+      b.dataset.qAction=key;b.type='button';
+      b.textContent=label+(blocked?' · '+blocked:'');
+      b.dir='auto';b.disabled=!!blocked;
+      if(!travel&&!blocked)b.className='ac-main';
+      b.onclick=()=>press(key);
+      el(travel?'exits':'actions').append(b);
+    }
+    el('actions').hidden=!el('actions').childElementCount;
+    el('to').hidden=!el('exits').childElementCount;
+    el('restart').disabled=el('back').disabled=!moves.length;
+    el('branch').disabled=!m.end;
+    if(refocus)(el('actions').querySelector(':enabled')??el('exits').firstElementChild??el('branch')).focus({preventScroll:true});
+  }
+  function press(key){
+    if(busy)return;
+    if(moves.length>=2048){fail('This playthrough has reached 2,048 turns. Undo a turn or restart.');return;}
+    m=turn(data,m,key);moves.push(key);fail('');label('message','');paint();
+  }
+  function resume(next){
+    m=replay(data,next);moves=[...next];fail('');label('message','');paint();
+  }
+  function revise(){
+    let i=0,prior=begin();
+    for(const key of moves){
+      if(!actions(data,prior).some(a=>a.key===key&&!a.blocked))break;
+      prior=turn(data,prior,key);i++;
+    }
+    if(i!==moves.length){
+      moves=moves.slice(0,i);
+      label('message','The rules changed. Resumed after the last legal turn · '+i+'.');
+    }
+    m=prior;paint();
+  }
+  function position(i,onPlace){
+    placing=onPlace?{i,onPlace}:null;
+    canvas.toggleAttribute('data-placing',!!placing);paint();
+  }
+  canvas.onclick=e=>{
+    if(busy)return;
+    const box=canvas.getBoundingClientRect(),x=(e.clientX-box.left)*width/box.width/tile,y=(e.clientY-box.top)*height/box.height/tile;
+    if(placing){
+      placing.onPlace([Math.max(2,Math.min(18,Math.round(x))),Math.max(2,Math.min(10,Math.round(y)))]);
+      return;
+    }
+    const near=data.points.findIndex(([u,v])=>Math.hypot(u-x,v-y)<1.37);
+    if(near<0||near===m.here)return;
+    const key='go'+near;
+    if(actions(data,m).some(row=>row.key===key))press(key);
+    else label('message',!m.hero?'Choose your class first.':m.finished?'Your journey is complete.':'Follow the light rings or use the travel buttons.');
+  };
+  el('back').onclick=()=>resume(moves.slice(0,-1));
+  el('branch').onclick=()=>{if(m.end)resume(moves.slice(0,moves.indexOf(m.end)));};
+  el('restart').onclick=()=>resume([]);
+  el('save').onclick=()=>{
+    try{
+      const save=saveRun(readLevel(data),moves);
+      const a=document.createElement('a');
+      const url=URL.createObjectURL(new Blob([JSON.stringify(save)],{type:'application/json'}));
+      a.href=url;a.download='GameBrain-journey.json';a.click();
+      setTimeout(()=>URL.revokeObjectURL(url),10000);
+      fail('');
+    }catch(e){fail(e.message);}
+  };
+  el('restore').onclick=()=>el('upload').click();
+  el('upload').onchange=async()=>{
+    const file=el('upload').files[0];el('upload').value='';
+    if(!file||busy||root.inert)return;
+    busy=true;root.inert=true;
+    try{
+      if(file.size>65536)throw new Error();
+      resume(readRun(data,JSON.parse(await file.text())));
+      label('message','Restored turn '+moves.length+'.');
+    }catch{fail('Choose a valid progress save from this quest version. Current progress is unchanged.');}
+    finally{busy=false;root.inert=false;}
+  };
+  paint();
+  return {revise,resume,position,moves:()=>[...moves],pause(){}};
+}

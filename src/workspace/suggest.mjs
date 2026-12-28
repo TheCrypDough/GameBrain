@@ -11,6 +11,7 @@ import {craftId} from './crafts/index.mjs';
 import {trialSeats} from '../encounter/qa-roles.mjs';
 import {earlierPlatform} from '../levels/roles.mjs';
 import {earlierPatrol} from '../patrol/roles.mjs';
+import {earlierQuest} from '../quest/roles.mjs';
 import {earlierVoxel} from '../voxel/roles.mjs';
 import {earlierLife} from '../life/roles.mjs';
 import {earlierRange} from '../range/roles.mjs';
@@ -101,6 +102,7 @@ export function pitchSuggestion(value,media,key){
   const standard=Object.fromEntries(source.jobs.map(([id,job])=>[id,{
     job,fields:promised(workShape(primary,id,true)),...(primary==='systems'&&{prior:originalJobs[id]}),
     ...(primary==='scroll'&&{prior:earlierPlatform[id]}),
+    ...(primary==='quest'&&{prior:earlierQuest[id]}),
     ...(primary==='voxel'&&{prior:earlierVoxel[id]}),
     ...(primary==='life'&&{prior:earlierLife[id]}),
     ...(primary==='shooter'&&{prior:earlierRange[id]}),
