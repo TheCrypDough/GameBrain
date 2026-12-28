@@ -1,0 +1,121 @@
+import {readRules,replay} from './rules.mjs';
+import {starter} from './starters.mjs';
+import {tag} from './pieces.mjs';
+import {play} from './play.mjs';
+import {design} from './design.mjs';
+
+const root=document.querySelector('[data-systems]');
+const $=name=>root.querySelector('[data-sy="'+name+'"]');
+const url=root.dataset.systems;
+const {saved,history,workflow,requestId}=JSON.parse(root.dataset.init);
+let previous=saved?.id??null,model=readRules(saved?.rules??starter('craft')),dirty=false,busy=false,leaving=false;
+const announce=msg=>{$('note').textContent=msg;};
+const player=play(root,()=>{dirty=true;announce('Turn history changed. Save to keep this run.');},announce);
+const editor=design(root,model,next=>{
+  open(next,[],false);
+  announce('New rules applied. Playtest restarted.');
+},announce);
+function open(rules,steps,fresh){
+  model=rules;dirty=true;
+  if(fresh){
+    previous=null;
+    $('fork').hidden=true;
+    $('version').textContent='New system';
+  }
+  $('title').textContent=rules.title;
+  editor.reset(model);player.reset(model,steps);
+}
+$('version').textContent=saved?'Version '+saved.version+(saved.latest===saved.id?'':' · Earlier version'):'Starting point';
+$('title').textContent=model.title;
+$('fork').hidden=!saved;
+player.reset(model,saved?.steps??[]);
+if(!saved)announce('Try the starter rules, edit them or choose New & files to begin from scratch.');
+else if(saved.latest!==saved.id){
+  announce('Earlier version. Save a separate copy to keep your changes. ');
+  const a=tag('a','','Open latest');a.href=url+'/'+saved.latest;$('note').append(a);
+}else announce('Saved version · '+saved.steps.length+' turns recorded.');
+window.addEventListener('beforeunload',event=>{
+  if(!leaving&&(dirty||busy||editor.changed())){event.preventDefault();event.returnValue=true;}
+});
+window.addEventListener('pageshow',event=>{
+  if(event.persisted&&leaving)location.reload();
+});
+async function ask(endpoint,payload){
+  const response=await fetch(endpoint,{cache:'no-store',redirect:'error',headers:{accept:'application/json'},
+    ...(payload&&{method:'POST',body:new URLSearchParams({data:JSON.stringify(payload)})})});
+  if(!response.headers.get('content-type')?.includes('application/json'))throw new Error('Check the Studio connection and sign-in.');
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Check the selected version.');
+  return data;
+}
+async function save(fork){
+  if(busy||editor.changed())return;
+  busy=true;
+  root.inert=true;
+  announce('Saving…');
+  try{
+    const {id}=await ask(url,{id:requestId,previous:fork?null:previous,workflow,rules:model,steps:player.trail()});
+    leaving=true;
+    location.assign(url+'/'+id);
+  }catch(error){
+    busy=false;root.inert=false;
+    announce(error.message||'Save failed. Your edits are still here.');
+  }
+}
+$('save').onclick=()=>save(false);$('fork').onclick=()=>save(true);
+
+const dialog=$('transfer');
+const issue=(node,message)=>{node.querySelector('[role=alert]').textContent=message;};
+for(const close of root.querySelectorAll('[data-close]'))close.onclick=()=>close.closest('dialog').close();
+$('files').onclick=()=>{issue(dialog,editor.changed()?'Apply your rule changes before exporting.':'');dialog.showModal();};
+function replace(rules,steps=[]){
+  if((dirty||editor.changed())&&!confirm('Discard unsaved edits and turns and open a new system?'))return;
+  open(rules,steps,true);dialog.close();
+  announce('New copy. Save a version to keep your rules and turns.');
+}
+for(const button of dialog.querySelectorAll('[data-start]')){
+  button.onclick=()=>replace(starter(button.dataset.start));
+}
+function download(withSteps){
+  if(editor.changed())return;
+  const data=withSteps?{format:'gamebrain-playtest',edition:1,rules:model,steps:player.trail()}:model;
+  const link=tag('a');
+  const href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'}));
+  link.href=href;link.download=withSteps?'GameBrain-playtest.json':'GameBrain-systems.json';
+  link.click();setTimeout(()=>URL.revokeObjectURL(href),15000);
+}
+$('rules').onclick=()=>download(false);$('run').onclick=()=>download(true);
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async event=>{
+  const file=event.target.files[0];event.target.value='';
+  if(!file)return;
+  try{
+    if(file.size>128*1024)throw new Error('Choose a rules or playtest file under 128 KB.');
+    const body=JSON.parse(await file.text());
+    const playtest=body?.format==='gamebrain-playtest'&&body.edition===1&&Object.keys(body).length===4;
+    const rules=readRules(playtest?body.rules:body);
+    const steps=playtest?body.steps:[];
+    replay(rules,steps);
+    if(dialog.open)replace(rules,steps);
+  }catch(error){issue(dialog,error instanceof SyntaxError?'Choose a valid JSON document.':error.message);}
+};
+const library=$('library');
+function list(data){
+  for(const row of data.rows){
+    const item=tag('li'),a=tag('a','',row.title);
+    a.href=url+'/'+row.id;
+    if(row.id===saved?.id)a.setAttribute('aria-current','page');
+    item.append(a,tag('span','sy-caption','v'+row.version+' · '+row.turns+' turns · '+(row.reached?'Goal reached':'In progress')));
+    $('history').append(item);
+  }
+  if(!$('history').children.length)$('history').append(tag('li','','Save a version to keep rules and turns here.'));
+  $('older').hidden=data.before===null;
+  $('older').onclick=async()=>{
+    $('older').disabled=true;
+    try{list(await ask(url+'/history/'+data.before));}
+    catch(err){issue(library,err.message);}
+    finally{$('older').disabled=false;}
+  };
+}
+list(history);
+$('versions').onclick=()=>{issue(library,'');library.showModal();};

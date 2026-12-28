@@ -54,6 +54,7 @@ const tools={
     ['story-lab','Story lab','game playable movie branch interactive choices scene edit gameplay build test'],
     ['content/playable-film','Playable film','movie decisions branching interactive editor'],
     ['content/project-genie','Project Genie','google world ai playthrough'],
+    ['systems','Systems lab','gameplay crafting resources progression economy inventory recipes unlocks xp costs rules mechanics playtest'],
     ['game-design','Game design document','gdd mechanics bmad design guide','game'],
     ['workbench/browser-qa','Browser QA','web test controls playtest game debugging'],
     ['workbench/editor-checks','Editor checks','regression test qa import engines'],

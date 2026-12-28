@@ -1308,6 +1308,17 @@ From a startup finding, **Draft candidate rebuild and retest** uses the original
 
 On 2026-12-05, Windows Chrome at a 390-pixel viewport imported, sought, played, and downloaded the rendered *No Light on Channel Five* footage from the Library. A game project and a film project pinned the original copy. Importing a smaller teaser as a second version preserved both original pins. Anonymous playback returned HTTP 401. The Windows and Ubuntu WSL tests also cover restart persistence, altered-byte rejection, private release metadata, and one-project unpinning. Live provider-generated assets and tool and skill catalogs remain open.
 
+### Systems lab
+
+Use **Find in project** and search for **Systems lab**, or save **Balance crafting and progression** in Workspace and follow **Open Systems lab**. Linked proposals stay beside the rules for reference. You can work without a model.
+
+1. **Playtest** shows starting amounts, costs, rewards and locked actions. A turn first checks XP and every cost, then the resulting inventory limits. XP is a threshold, never spent. Unavailable moves leave the state unchanged.
+2. In **Rules**, edit Inventory, Actions and Goal. A rule set has up to 10 resources, 16 actions, 999 units per resource and 9,999 XP. All numbers are whole. **Apply & restart** replaces the current playtest with your edits. **Discard edits** keeps the active rules and run.
+3. **Find a route** checks up to 16,000 states through 100 turns. It treats XP above the final threshold as equivalent. A complete search can identify an unreachable goal or a legal move from which the player can never recover. A limited search reports uncertainty. Try the Market under **New & files**, spend the coins on the keepsake and compare the sale price with the cost of the pass.
+4. **Save version** keeps the active rules and up to 500 turns. **Versions** reopens a recorded inventory or an earlier draft. Use **Save separately** for a branch. Export rules alone or include the recorded choices for replay. Imported files start a separate editable copy. Server-side saves recompute the playthrough. No engine files are changed.
+
+Schema 178 stores rules and recorded turns with the Studio database. [Systems lab checks](../test/systems.test.mjs) cover transfers, stranded choices, the search bound, private version history and recovery.
+
 ### Cel Studio
 
 Open **Cel Studio** from Content Studio, Look Studio or the project switcher. For a crew first, open **Plan hand-drawn animation** in Workspace. For a fixed shot, select **Set the drawing count and rate** before saving the workflow. Choose 2–12 poses, 1–60 fps and optionally the total frame count and length of the final hold. Studio fits the proposed rhythm into that total after reserving the final hold. Keep the Cel Animator’s standard assignment and the saved Canvas message. Each pose has its own slot, and Studio supplies the fixed numbers. For an open request, leave the box clear and check the proposed count against your brief.

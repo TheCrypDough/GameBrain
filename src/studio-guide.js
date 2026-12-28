@@ -76,6 +76,13 @@
     ['Check the handoff', 'Open a mission to see task status and replies. A draft waits for approval. Scoped YOLO can start permitted work when you send. A role on the roster still needs a working model.', '.ws-replies'],
     ['Keep the decision yours', 'Record what you actually observed and link the revision if there is one. Link a follow-up to keep the sequence. Private notes do not become the next request.', '[data-ws-decision]']
   ]);
+  if (find('[data-systems]')) add('Balance a game system', [
+    ['Set the goal', 'What should the player have at the end? Choose Goal in Rules to set the inventory and XP targets.', '[data-panel="goal"]'],
+    ['Try an action', 'The left side shows the cost. The right side shows the reward. If a move is unavailable, the reason appears on the action.', '[data-sy="actions"]'],
+    ['Tune a recipe', 'Choose Actions in Rules. Check costs, rewards and the experience needed to unlock it. Apply restarts the playtest.', '[data-sy="apply"]'],
+    ['Look for a trap', 'Even when one route works, a different purchase might strand the player. Check both and try the proposed turns.', '[data-sy="check"]'],
+    ['Keep a version', 'Save the rules and this run together. New & files can export an editable copy for another project.', '[data-sy="save"]']
+  ]);
   if (find('[data-cels]')) add('Animate a drawing', [
     ['Block one pose', 'Place your subject with a brush or a simple shape. Ink sits on top of Color. The backdrop stays put for the whole action.', '[data-cel="pad"]'],
     ['Find a second pose', 'Duplicate this drawing and choose Move layer. Drag the copy across the frame. Pink shows where you started.', '[data-cel="copy"]'],

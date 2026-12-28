@@ -29,6 +29,7 @@ import { referencePage } from './references/page.mjs';
 import { shotContent } from './shot-review/page.mjs';
 import {coverFeedbackContent} from './covers/feedback-page.mjs';
 import {specialty} from './workspace/crafts/index.mjs';
+import {systemsContent} from './systems/page.mjs';
 import {celContent} from './cels/page.mjs';
 import {lookContent,artworkDirection} from './look/page.mjs';
 import {missionCritique} from './workspace/critique-page.mjs';
@@ -1253,6 +1254,10 @@ export function coverFeedbackPage(view){
 }
 export function workspacePage(view){
   return layout('Project workspace',workspaceContent(view,e),'studio');
+}
+
+export function systemsPage(view){
+  return layout('Systems lab',systemsContent(view,e),'studio');
 }
 
 export function celPage(view){
@@ -8681,6 +8686,8 @@ export function specialistConversationPage(project, role, history, scope, guides
       <a class="quiet" href="${base}/workspace?person=${e(role.id)}">Workflows with this person</a>
       <a class="quiet" href="${base}#conversation">Project conversation</a>
       ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}
+      ${['game-systems-lead','crafting-designer','game-economy-designer','progression-designer','gameplay-systems-engineer',
+        'mechanics-designer','playability-specialist'].includes(role.id)?`<a class="quiet" href="${base}/systems">Systems lab</a>`:''}
       ${[toolResearchRoleId, 'open-source-scout'].includes(role.id) ? `<a class="quiet" href="${base}/tools">Project tools</a>` : ''}
       ${shotRoles.includes(role.id) ? `<a class="quiet" href="${base}/content/shots">Direct a Blender shot</a>` : ''}
       ${castCrew.some(seat => seat.member.id === role.id) ? `<a class="quiet" href="${base}/casting">Casting room</a>` : ''}

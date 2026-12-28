@@ -247,7 +247,7 @@ function detail(view,base,e){
       ${single&&capabilities.chat?'':capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
       ${makeLink(view,base)}
-      ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='cel'?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
+      ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='cel'||key==='systems'?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
       <a href="${url}">${plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
       ${view.reviews?.length?'<a href="#draft-reviews">Draft reviews</a>':''}
@@ -280,6 +280,9 @@ function detail(view,base,e){
       ${critiqueShelf(view.reviews,base,e)}
     </div>
     <div>
+      ${view.systems?.length?`<section class="ws-next"><h2>Recent systems</h2>
+        ${view.systems.map(row=>`<p><a href="${base}/systems/${row.id}">${e(row.title)} · v${row.version}</a>
+          ${row.reached?' · Goal reached':''}</p>`).join('')}</section>`:''}
       ${outputHistory(view,base,e)}
       ${records(details,base,e)}
       <section class="ws-next">
