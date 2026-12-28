@@ -14,6 +14,7 @@ export function uniforms(){
   const values=Object.fromEntries(vectors.map(k=>[k,{value:new T.Vector3()}]));
   for(const k of ['energy','rain','visibility','time','level','seed','overhead'])values[k]={value:0};
   values.bands={value:[new T.Vector4(),new T.Vector4(),new T.Vector4()]};
+  values.reflected={value:0};
   return values;
 }
 
@@ -40,7 +41,7 @@ export function light(u,land,plan,state){
 }
 const air=`
   uniform vec3 skyColor,horizon,sunColor,sun,wind,breeze,drift,offset;
-  uniform float energy,rain,visibility,time,level,seed,overhead;
+  uniform float reflected,energy,rain,visibility,time,level,seed,overhead;
   uniform vec4 bands[3];
   float hash(vec2 p){
     vec3 a=fract(p.xyx*vec3(.1031,.11369,.13787));
@@ -131,14 +132,17 @@ export function groundShader(u){
     fragmentShader:air+`
       varying vec3 groundPoint,ink;
       void main(){
+        if(reflected>.5&&groundPoint.y<level)discard;
         if(overhead>.5&&max(abs(groundPoint.x),abs(groundPoint.z))>256.)discard;
         float fleck=noise2d(groundPoint.xz*1.67);
         gl_FragColor=vec4(ink*(.95+fleck*.10),1.);
       }`});
 }
 
-export function seaShader(u){
-  return new T.ShaderMaterial({uniforms:u,side:T.DoubleSide,
+// The simulator keeps all three wave bands. Resolve only the swell on
+// the two-metre terrain grid and shade shorter ripples per pixel.
+export function seaShader(u,mirror,projector){
+  return new T.ShaderMaterial({uniforms:{...u,shore:{value:mirror},projector:{value:projector}},side:T.DoubleSide,
     vertexShader:air+`
       varying vec3 point;
       varying float depth;
@@ -146,38 +150,79 @@ export function seaShader(u){
         depth=level-position.y;
         point=vec3(position.x,level,position.z);
         vec2 q=point.xz-drift.xz;
-        float total=bands[0].w+bands[1].w+bands[2].w;
-        float wave=0.;
-        for(int k=0;k<3;k++)wave+=bands[k].w*sin(dot(q,bands[k].xy)+bands[k].z);
-        point.y+=wave*clamp(depth*.39/max(.001,total),0.,1.);
+        vec4 swell=bands[0];
+        float edge=max(abs(point.x),abs(point.z));
+        float fade=(1.-smoothstep(240.,310.,edge))*clamp(depth*.39/max(.001,swell.w),0.,1.);
+        vec2 advect=q-offset.xz*.058;
+        vec2 along=normalize(swell.xy);
+        float arc=noise2d(advect*.054+seed)*4.+noise2d(advect*.108)*1.2;
+        float wave=sin(dot(q,swell.xy)+swell.z+arc);
+        float rolling=sin(dot(q.xy,along)*.203+swell.z*.54+arc*.8);
+        point.y+=swell.w*(.23*wave+.31*rolling)*fade;
         gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
       }`,
     fragmentShader:air+`
+      uniform sampler2D shore;
+      uniform mat4 projector;
       varying vec3 point;
       varying float depth;
       void main(){
-        if(depth<=0.||(overhead>.5&&max(abs(point.x),abs(point.z))>256.))discard;
         vec2 q=point.xz-drift.xz;
+        float texel=max(length(dFdx(q)),length(dFdy(q)));
+        if(depth<=0.||(overhead>.5&&max(abs(point.x),abs(point.z))>256.))discard;
+        vec2 windDir=wind.xz/max(length(wind.xz),1.);
+        vec2 blown=q-offset.xz*.058;
+        vec2 ripples=vec2(dot(blown,vec2(-windDir.y,windDir.x)),dot(blown,windDir));
+        float gust=noise2d(.054*blown+seed)+.3*noise2d(.108*blown);
+        float arc=gust*4.;
+        float pattern=noise2d(blown*.23+arc*.24+seed);
+        float pulse=noise2d(q*.092-blown.yx*.037+time*.11);
+        float rough=clamp(bands[0].w+.13*length(wind.xz),0.,1.);
+        float breakup=noise2d(.58*blown+time*.17+gust*2.);
+        float detail=noise2d(vec2(1.2,3.6)*ripples+breakup+time*.23);
+        float skin=1.-smoothstep(.13,1.2,texel);
+        vec2 side=vec2(noise2d(blown*.74+time*.13),breakup)-.5;
         vec2 slope=vec2(0.);
+        float crest=0.;
+        float height=0.;
         for(int k=0;k<3;k++){
           vec4 b=bands[k];
-          slope+=b.w*b.xy*cos(dot(q,b.xy)+b.z);
+          float phase=dot(q,b.xy)+b.z+arc*(1.+float(k)*1.3)
+            +(pattern-.5)*3.4+breakup*(.61+float(k)*1.3);
+          float weight=1.-smoothstep(1.3,5.9,texel*length(b.xy));
+          slope+=b.w*b.xy*cos(phase)*weight;
+          crest+=b.w*sin(phase)*weight;
+          height+=b.w;
         }
-        float breakup=noise2d(.53*q-time*.12);
-        vec3 n=normalize(vec3(-slope.x,2.3+breakup,-slope.y));
+        slope*=(.068+.26*pulse)/(1.+height*.33);
+        vec2 flow=normalize(bands[0].xy);
+        float swell=dot(q,flow)*.203+bands[0].z*.54+arc*.8;
+        slope+=flow*(.072*height*cos(swell));
+        slope+=side*(.043+rough*.298)*(.38+.62*skin);
+        slope+=windDir*(detail-.5)*(.06+rough*.38)*skin;
+        slope*=smoothstep(.0,.58,depth);
+        vec3 n=normalize(vec3(-slope.x,1.,-slope.y));
         vec3 eye=normalize(cameraPosition-point);
         vec3 ray=reflect(-eye,n);
-        float fresnel=pow(1.-max(0.,dot(n,eye)),3.);
-        float glint=pow(max(dot(sun,ray),0.),96.);
-        vec3 shallow=vec3(.14,.79,.70),deep=vec3(.026,.26,.39);
-        vec3 sea=mix(shallow,deep,smoothstep(0.,17.,depth+breakup*2.5))*energy;
+        float fresnel=.04+.86*pow(1.-clamp(dot(n,eye),0.,1.),4.);
+        float glint=pow(max(dot(sun,ray),0.),218.);
+        float change=smoothstep(.0,17.,depth+breakup*2.5);
+        vec3 deep=mix(vec3(.018,.25,.32),vec3(.015,.105,.205),.67+.14*gust);
+        vec3 sea=mix(vec3(.1,.78,.66),deep,change)*energy;
+        vec4 xy=projector*vec4(point.x,level,point.z,1.);
+        vec2 uv=.5+.5*xy.xy/max(.01,xy.w);
+        uv+=vec2(slope.x-slope.y,slope.x+slope.y)*vec2(.057,.15);
+        float border=1.-smoothstep(.445,.495,max(abs(uv.x-.5),abs(uv.y-.5)));
         vec3 reflection=mix(horizon,skyColor,smoothstep(.0,.45,ray.y));
-        vec3 water=mix(sea,reflection,.08+.61*fresnel);
-        water+=sunColor*glint*(1.-rain)*1.05;
-        float wash=depth+breakup*1.6+sin(depth*4.-time*1.7)*.26;
-        float foam=(1.-smoothstep(.55,2.65,wash))*.78;
-        foam+=.45*smoothstep(.56,1.,point.y-level+breakup-.57);
-        water=mix(water,vec3(.93,1.,.98)*energy,min(.88,foam));
+        reflection=mix(clouded(reflection),texture2D(shore,uv).rgb,border*(1.-overhead));
+        vec3 water=mix(sea,reflection,.11+.81*fresnel);
+        water+=sunColor*glint*(1.-rain)*energy;
+        float wash=depth+breakup*1.3+sin(depth*3.9-time*1.7+gust*3.)*.42;
+        float foam=(1.-smoothstep(.4,2.3,wash))*(.62+.36*detail);
+        float spray=breakup*.6+detail*.24+.41*pattern;
+        float whitecap=smoothstep(.54,.98,crest/max(.001,height)*.78+spray+pulse*.63-.96);
+        foam+=whitecap*smoothstep(.24,1.45,height)*(.39+.37*detail);
+        water=mix(water,vec3(.93,1.,.98)*energy,clamp(foam,0.,.9));
         gl_FragColor=vec4(haze(point,water),1.);
       }`});
 }

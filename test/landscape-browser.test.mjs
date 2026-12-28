@@ -101,7 +101,9 @@ test('the landscape editor keeps an orbit and a weather beat from phone through 
     assert.equal(clock,16);
     assert.equal(position.turn,-10);
     assert.equal(readLand(file).weather,'storm');
+    const storm=await download('still');
     await el('view=survey').tap();
+    assert.equal((await download('still')).equals(storm),false);
     await el('scrub').fill('0');
     const load=buffer=>el('file').setInputFiles({name:'land.json',mimeType:'application/json',buffer});
     await load(Buffer.from(JSON.stringify({...file,frame:{...file.frame,tilt:95}})));
@@ -118,6 +120,7 @@ test('the landscape editor keeps an orbit and a weather beat from phone through 
     assert.equal(still.readUInt32BE(16),1152);
     assert.equal(still.readUInt32BE(20),648);
     assert.ok(still.length>20000);
+    assert.ok(still.equals(storm),'returning from Above restores the same shoreline and reflection');
     await page.evaluate(()=>{
       const read=File.prototype.text;
       File.prototype.text=function(){
