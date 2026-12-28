@@ -17,7 +17,7 @@ export async function serveFilmStage([,p,take,id],tools){
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; media-src 'self'");
     return page(response,render({project,lead,record,plan:record?.plan??coverage(false,lead.data.light),
-      roles:store.actors.page(p),history:shots.history(p,take),
+      look:store.looks.current(p),roles:store.actors.page(p),history:shots.history(p,take),
       assignments:id?store.stageDirection.recent(p,take,id):[],chosen:id?store.stageDirection.chosen(p,take,id):null,
       printing:!!(filmPrinter?.ready&&filmPrinter.stage&&libraryFiles),
       film:id&&libraryFiles?shots.find(p,take,id):null}));
@@ -28,7 +28,7 @@ export async function serveFilmStage([,p,take,id],tools){
     if(response.destroyed)throw new StudioError('The stage has disconnected.',409);
   }
   if(!id){
-    const {data}=await formData(request,8192,['data']);
+    const {data}=await formData(request,12288,['data']);
     let body;
     try{body=JSON.parse(data);}catch{throw new StudioError('Check the scene and its shots.');}
     current();

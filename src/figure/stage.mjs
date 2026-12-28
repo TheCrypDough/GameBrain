@@ -1,3 +1,4 @@
+import {readStyle,publicStyle} from './stage-style.mjs';
 import {timing,lights} from './recipe.mjs';
 import {formats} from './shot.mjs';
 
@@ -29,7 +30,8 @@ export function coverage(pair=false,light='amber'){
     a:{delay:0,finish:'loop'},b:{delay:36,finish:'loop'},shots};
 }
 export function readStage(plan,pair){
-  if(!keys(plan,['format','set','light','marks','gap','a','b','shots'])||
+  const styled=plan&&Object.hasOwn(plan,'style');
+  if(!keys(plan,['format','set','light','marks','gap','a','b','shots',...(styled?['style']:[])])||
       !valid(formats,plan.format)||!valid(sets,plan.set)||!valid(lights,plan.light)||!valid(marks,plan.marks)||
       !integer(plan.gap,110,300))throw new Error('Check the set, lighting and marks.');
   function player(d){
@@ -51,7 +53,7 @@ export function readStage(plan,pair){
   });
   const {format,set,light,gap}=plan;
   if(shots.reduce((n,s)=>n+s.frames,0)>maxDuration)throw new Error('Shorten the scene to 24 seconds or less.');
-  return {format,set,light,marks:plan.marks,gap,a:player(plan.a),b:player(plan.b),shots};
+  return {format,set,light,marks:plan.marks,gap,a:player(plan.a),b:player(plan.b),shots,...(styled&&{style:readStyle(plan.style)})};
 }
 
 // Positions in the stage are zero-based. Keep the source performances on one
@@ -81,6 +83,7 @@ export function frameAt(plan,n){
 export function shotList(plan,pair){
   const {fps,frames,width,height,shots}=stageTime(plan);
   return {version:1,fps,frames,width,height,cast:pair?2:1,set:sets[plan.set],light:lights[plan.light],
+    ...(plan.style&&{style:publicStyle(plan.style)}),
     marks:marks[plan.marks],spacingCm:plan.gap,A:plan.a,...(pair&&{B:plan.b}),
     shots:shots.map(({index,start,end,inMs,outMs})=>({
       number:index+1,firstFrame:start,endExclusive:end,inMs,outMs,...plan.shots[index]

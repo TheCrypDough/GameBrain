@@ -917,7 +917,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const workflows=projectWorkflows(db,write,project,revision);
   // Each stage direction refers to the exact saved scene that prompted the brief.
   const actors=actorStudio(db,write,project,workflows);
-  const scenes=filmStage(db,write,actors,library);
+  const looks=projectLooks(db,write,project);
+  const scenes=filmStage(db,write,actors,library,looks);
   const encounters=encounterStudio(db,write,project,workflows,actors,insertRevision);
   const replays=playtestReplays(db,write,project,encounters,workflows);
   const cels=projectCels(db,write,project,workflows);
@@ -1432,7 +1433,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     scoutFilms:scoutFilms(db,write,locations,library),
     blocks:blockStore(db,write,library),
     roomMovies,
-    looks:projectLooks(db,write,project),
+    looks,
     cels,celMovies:celMovies(db,write,cels,library),
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
     stageDirection:stageDirection(db,write,scenes,workflows,project),

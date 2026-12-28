@@ -11,9 +11,37 @@ import {createLibraryFiles} from '../src/library-files.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
+import {stageProfile,stageStyles,exposure} from '../src/figure/stage-style.mjs';
+import {startingLook} from '../src/look/profiles.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
 import {coverage,frameAt,poseFrame,readStage,shot,shotList,stageTime} from '../src/figure/stage.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
+
+test('a look changes color and pose holds without changing the scene clock or leaking project notes',()=>{
+  const plan=coverage(true);
+  const {b}=plan;
+  b.delay=5;
+  for(const key of Object.keys(stageStyles)){
+    const style=stageProfile(key);
+    assert.deepEqual(readStage({...plan,style},true).style,style);
+    assert.deepEqual(stageTime({...plan,style}),stageTime(plan));
+  }
+  assert.deepEqual([3,4,5,6,7,8,9,10,11].map(n=>exposure(n,b,3)),[3,4,5,5,5,8,8,8,11]);
+  const tone=stageProfile('anime');
+  for(const patch of [{source:'toString'},{texture:'__proto__'},{mix:.5},{step:0},{step:5},{palette:[]},
+    {grade:{...tone.grade,grid:0}},{notes:'Private'}]){
+    assert.throws(()=>readStage({...plan,style:{...tone,...patch}},true));
+  }
+  const record={version:3,id:randomUUID(),look:{...startingLook('anime'),name:'Private',direction:'Secret'}};
+  const applied=stageProfile('project',record);
+  const portable=shotList({...plan,style:applied},true).style;
+  assert.deepEqual(portable.grade,record.look.grade);
+  assert.deepEqual(portable.palette,record.look.palette);
+  assert.equal(portable.look,undefined);
+  assert.doesNotMatch(JSON.stringify(applied),/Secret|Private/);
+  const profile=stageProfile('comic');
+  assert.throws(()=>readStage({...plan,style:{...profile,source:['comic']}},true));
+});
 
 test('a continuous performance clock survives each camera change and cumulative trims have no gaps',()=>{
   const plan=coverage(true);
@@ -78,7 +106,16 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   const plan=coverage(true),body={id:randomUUID(),partner:b.id,plan};
   plan.shots=[shot('stage',10),shot('a',10),shot('b',12)];
   plan.format='tall';
+  const applyLook=(id,name,base=null)=>s.looks.save(id,{action:'adopt',base,source:null,
+    look:{...startingLook('anime'),name,direction:'Project instructions',avoid:'Studio only'}});
+  const choice=applyLook(p,'Private colors'),other=applyLook(q,'Another look');
+  plan.style=stageProfile('project',choice.active);
   const form=d=>({data:JSON.stringify(d)});
+  const withStyle=style=>post(url,form({...body,plan:{...plan,style}}));
+  assert.equal((await withStyle(stageProfile('project',other.active))).status,404);
+  assert.equal((await withStyle({...plan.style,version:6})).status,409);
+  assert.equal((await withStyle({...plan.style,grade:{...plan.style.grade,ink:21}})).status,409);
+  assert.equal((await withStyle({...stageProfile('ink'),palette:plan.style.palette})).status,409);
   assert.equal((await post(url,form({...body,partner:outside.id}))).status,404);
   assert.equal((await post(url.replace(p,q),form(body))).status,404);
   assert.equal((await post(url,form({...body,partner:null}))).status,400);
@@ -100,6 +137,22 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await page.locator('[data-ac-stage-link]').tap();
   await page.locator('[data-film-stage]:not([inert])').waitFor();
   assert.equal(await at('off').isVisible(),false);
+  await at('tab="look"').tap();
+  const frame=()=>at('view').evaluate(canvas=>canvas.toDataURL());
+  const originalLight=await frame();
+  await at('style').selectOption('project');
+  const projectLight=await frame();
+  assert.ok(originalLight!==projectLight);
+  await at('compare').tap();
+  assert.ok(projectLight!==await frame());
+  await at('compare').tap();
+  assert.ok(projectLight===await frame());
+  await at('style').selectOption('comic');
+  await at('rate').selectOption('3');
+  await at('surface').selectOption('hatch');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await at('reset').tap();
+  assert.equal(await at('style').inputValue(),'');
   await at('cast').tap();
   await at('partner').selectOption(b.id);
   await at('source').waitFor();
@@ -127,13 +180,19 @@ test('a phone director can cast two takes, cut between cameras and retain a priv
   await at('save').tap();
   await at('render').waitFor();
   assert.equal(s.filmStage.history(p,a.id).rows.length,2);
+  applyLook(p,'Current project setting',choice.base);
   await page.goto(url+'/'+body.id);
   await at('render').waitFor();
+  await at('tab="look"').tap();
+  assert.equal(await at('style').inputValue(),'pinned');
+  assert.equal(await at('rate').inputValue(),'2');
+  assert.doesNotMatch(await page.locator('[data-film-stage]').getAttribute('data-film-stage'),/Project instructions|Studio only|Private colors/);
+  await at('tab="camera"').tap();
   await at('time').fill('20');
   const [fileDownload]=await Promise.all([page.waitForEvent('download'),at('list').tap()]);
   const json=await readFile(await fileDownload.path(),'utf8');
   assert.deepEqual(JSON.parse(json),shotList(plan,true));
-  assert.ok(!json.includes(a.id)&&!json.includes('Private'));
+  assert.ok(!json.includes(a.id)&&!json.includes(choice.active.id)&&!json.includes('Private'));
   const [still]=await Promise.all([page.waitForEvent('download'),at('still').tap()]);
   const image=await readFile(await still.path());
   assert.deepEqual([image.readUInt32BE(16),image.readUInt32BE(20)],[720,1280]);
