@@ -12,6 +12,7 @@ export function tripControls(root,canvas,{live,play,turn,flight,toggle,nudge}){
     const {code}=event;
     if(Object.hasOwn(keys,code)){
       event.preventDefault();
+      if(event.repeat&&!held.has(keys[code]))return;
       held.add(keys[code]);
       play();
     }else if(Object.hasOwn(shortcuts,code)){

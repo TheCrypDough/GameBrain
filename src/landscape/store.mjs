@@ -18,6 +18,14 @@ export const landscapeSchema=`
   PRAGMA user_version=203;
 `;
 
+export const landscapeBuildSchema=`
+  CREATE TABLE IF NOT EXISTS landscape_build(
+    take TEXT PRIMARY KEY REFERENCES landscape_take(id),
+    revision_id TEXT UNIQUE NOT NULL REFERENCES revision(id)
+  ) STRICT;
+  PRAGMA user_version=204;
+`;
+
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value);
 function check(ok,message='Review the landscape settings.',status=400){
   if(!ok)throw new StudioError(message,status);
@@ -32,7 +40,7 @@ function frameOf(data){
 }
 const labels='id,series,title,version,created_at';
 
-export function landscapeStudio(db,write,project,workflows){
+export function landscapeStudio(db,write,project,workflows,insertRevision){
   function history(p,before=null){
     project(p);
     let cursor=Number.MAX_SAFE_INTEGER;
@@ -90,5 +98,25 @@ export function landscapeStudio(db,write,project,workflows){
     const crew=query.size?landscapeCrew(workflows,p,query):saved?.workflow?source(p,saved.workflow):null;
     return {saved,crew,history:history(p),apply:query.get('from')};
   }
-  return {open,save,history,view};
+  function original(p,revision){
+    return Boolean(db.prepare(`SELECT 1 FROM landscape_build b JOIN landscape_take t ON t.id=b.take
+      JOIN revision r ON r.id=b.revision_id WHERE t.project_id=? AND r.project_id=t.project_id AND b.revision_id=?`)
+      .get(p,revision));
+  }
+  function built(p,id){
+    return db.prepare(`SELECT b.revision_id FROM landscape_build b JOIN landscape_take t ON t.id=b.take
+      JOIN revision r ON r.id=b.revision_id WHERE t.project_id=? AND r.project_id=t.project_id AND t.id=?`)
+      .get(p,id)?.revision_id??null;
+  }
+  function build(p,id,label,files){
+    return write(()=>{
+      const saved=open(p,id);
+      check(!built(p,id),'This landscape version has a build. Reopen the saved version.',409);
+      const notes=`Landscape · v${saved.version}. Walk, swim or fly to three stops. Change lenses to frame a shot.`;
+      const revision=insertRevision(p,{label,destination:'browser',notes},null,null,files);
+      db.prepare('INSERT INTO landscape_build VALUES(?,?)').run(id,revision);
+      return revision;
+    });
+  }
+  return {open,save,history,view,original,built,build};
 }

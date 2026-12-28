@@ -41,6 +41,39 @@ export function projectVersions(root,ref,snapshot,hold){
       say(error instanceof TypeError?'Could not reach the Studio. Retry to keep this version.':error.message);
     }
   }
+  const form=find('release');
+  if(form)form.onsubmit=async event=>{
+    event.preventDefault();
+    if(working||!ref.id)return;
+    const status=find('build-status');
+    hold();
+    if(JSON.stringify(snapshot().data)!==JSON.stringify(ref.data)){
+      status.textContent='The scene changed. Save a version before building or reopen this one.';
+      return;
+    }
+    working=true;
+    root.inert=true;
+    root.setAttribute('aria-busy','true');
+    status.textContent='Building a private revision…';
+    try{
+      const {id}=await call(path+'/'+ref.id+'/build',{label:form.elements.namedItem('label').value});
+      if(typeof id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(id))
+        throw new Error('Could not confirm the revision. Reopen this version to check.');
+      const base=root.dataset.project;
+      find('film').href=base+'/revisions/'+id+'/cinematics';
+      find('canvas').href=base+'/canvas?revision='+id;
+      find('revision').href=base+'#revision-'+id;
+      find('review').hidden=false;
+      form.remove();
+      status.textContent='Private revision ready. Choose a scene or play it on Canvas.';
+    }catch(error){status.textContent=error.message;}
+    finally{
+      working=false;
+      root.inert=false;
+      root.removeAttribute('aria-busy');
+      if(!find('review').hidden)find('film').focus();
+    }
+  };
   find('pin').onclick=()=>save(false);
   if(find('copy'))find('copy').onclick=()=>save(true);
   const older=find('older');

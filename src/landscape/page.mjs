@@ -59,7 +59,27 @@ function versions(saved,history,apply,base,e){
   </div>`
 }
 
-export function landscapeContent({project,crew,saved,history,apply},e){
+function release(saved,built,canBuild,base,e){
+  if(!saved||(!canBuild&&!built))return '';
+  const id=e(built??'');
+  return `<details class="ls-exports ls-film"${built?' open':''}>
+    <summary>Make v${saved.version} a playable film</summary>
+    <p>Use the saved version. Cut to a Library scene on takeoff, landing, a lens change or a route stop. Ask the team to compare two moments.</p>
+    ${built?'':`<form data-ls-release method="post" class="ls-title">
+      <label>Private revision name<input required maxlength="80" name="label" value="Field trip · v${saved.version}"></label>
+      <button type="submit" class="action">Build for review</button>
+    </form>
+    <p class="muted">This saves a private browser game. The playable file leaves out your title, discussion and team credits. Scene choices come next.</p>`}
+    <div class="ls-actions" data-ls-review${built?'':' hidden'}>
+      <a data-ls-film href="${base}/revisions/${id}/cinematics">Add a film scene →</a>
+      <a data-ls-canvas href="${base}/canvas?revision=${id}">Review on Canvas →</a>
+      <a data-ls-revision href="${base}#revision-${id}">Revision and release →</a>
+    </div>
+    <p data-ls-build-status role="status"></p>
+  </details>`;
+}
+
+export function landscapeContent({project,crew,saved,history,apply,built,canBuild},e){
   const source={id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[]};
   const base='/studio/projects/'+e(project.id);
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(person=>person.settings))??[];
@@ -120,6 +140,7 @@ export function landscapeContent({project,crew,saved,history,apply},e){
     </div>
     ${tripPanel(e)}
     <p data-ls-notice role="status">Save to this project to keep team credits. A recipe shares only the landscape, camera and time.</p>
+    ${release(saved,built,canBuild,base,e)}
     <details class="ls-exports"><summary>Use the terrain and weather in another scene</summary>
       <p data-ls-dim></p>
       <div class="ls-actions">

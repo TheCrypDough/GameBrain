@@ -7,6 +7,10 @@ const meeting=[
 ];
 const promise=[...meeting,['promise','Make the promise'],['return','Hear the changed reply'],['forget','Clear the promise']];
 export const levelEvents={
+  landscape:[
+    ['takeoff','First takeoff'],['landing','First landing'],['lens','First lens change'],
+    ['stop-1','Reach the first stop'],['stop-2','Reach the second stop'],['stop-3','Complete the route']
+  ],
   visit:meeting,
   promise,
   errand:[...promise,['kept','Reach the last required beacon']],

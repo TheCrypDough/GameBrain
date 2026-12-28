@@ -18,7 +18,7 @@ test('landscape versions migrate, preserve the camera, prevent stale edits and s
   store.close();
   store=null;
   const raw=new DatabaseSync(path);
-  try{raw.exec('DROP TABLE landscape_take; PRAGMA user_version=202;');}finally{raw.close();}
+  try{raw.exec('DROP TABLE landscape_build; DROP TABLE landscape_take; PRAGMA user_version=202;');}finally{raw.close();}
   store=openStudio(path);
   const w=store.landscapes;
   const data={kind:landKind,land:originalLand,frame:{turn:-83,tilt:23,distance:251,clock:5.125}};
