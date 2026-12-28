@@ -1,3 +1,30 @@
+
+// Only opaque, stamped field references cross the request boundary.
+// Studio resolves them against a single meeting in the current project.
+export function carryMeeting(form){
+  const fields=[...form.querySelectorAll('input[type=checkbox]')];
+  const button=form.querySelector('button'),notice=form.querySelector('[role=status]');
+  const selection=form.elements.namedItem('selection');
+  function changed(){
+    const chosen=fields.filter(field=>field.checked);
+    for(const item of fields)item.disabled=!item.checked&&chosen.length>=6;
+    for(const label of form.querySelectorAll('[data-mt-count]')){
+      const count=label.closest('details').querySelectorAll('input:checked').length;
+      label.textContent=count?' · '+count+' selected':'';
+    }
+    button.disabled=!chosen.length||chosen.length>6;
+    notice.textContent=chosen.length?chosen.length+' of 6 fields · Review before sending':'No fields selected';
+    selection.value=JSON.stringify(chosen.map(field=>field.value));
+  }
+  form.addEventListener('change',changed);
+  window.addEventListener('pageshow',changed);
+  form.addEventListener('submit',event=>{
+    changed();
+    if(button.disabled)event.preventDefault();
+  });
+  changed();
+}
+
 export function invite(form,path,request,requestId){
   const pick=name=>form.querySelector('[data-mt-'+name+']');
   const topic=pick('topic'),target=pick('target'),options=pick('choices'),status=pick('status'),save=pick('save');

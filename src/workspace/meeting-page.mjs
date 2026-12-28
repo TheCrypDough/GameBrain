@@ -1,4 +1,6 @@
 import {findSpecialist} from '../specialist-roster.mjs';
+import {sourceKey,sourceParts} from './handoff.mjs';
+import {approvalNotice,approvalWording} from './claims.mjs';
 import {departmentJobs,chair,director,producer,main} from './meeting-roles.mjs';
 import {workflows} from './workflows.mjs';
 
@@ -50,17 +52,58 @@ export function meetingEditor({prior},base,e){
   </section>`;
 }
 
-export function meetingPanel({entry,threads},base,e){
+const openingField={'main-studio-agent':'route','producer-coordinator':'scope','creative-director':'north'};
+
+function proposition(part,e){
+  return `<label class="mt-line">
+    <input type="checkbox" value="${e(sourceKey(part))}">
+    <span><strong>${e(part.label)}${part.fixed?' · Fixed by creator':''}</strong>
+      <span dir="auto">${e(part.value)}</span>${part.fixed?'':approvalNotice(part.value)}</span>
+  </label>`;
+}
+
+function speaker(row,parts,base,e){
+  const lines=parts.filter(part=>part.task===row.id);
+  if(!lines.length)return '';
+  const first=lines.find(part=>part.field===openingField[row.role])??lines[0];
+  const rest=lines.filter(line=>line!==first);
+  const flag=lines.some(line=>!line.fixed&&approvalWording(line.value));
+  return `<li><a href="${base}/missions/${first.mission}#task-${row.id}">${e(row.specialist)} ↗</a>
+    ${flag?'<small class="ws-claim">Check approval wording in this draft.</small>':''}
+    ${proposition(first,e)}
+    ${rest.length?`<details><summary>More from ${e(row.specialist)} <span data-mt-count></span></summary>
+      ${rest.map(part=>proposition(part,e)).join('')}</details>`:''}
+  </li>`;
+}
+
+function handoff(thread,choice,next,base,e){
+  const members=thread.tasks.filter(t=>t.contribution);
+  return `<form data-mt-carry method="post" action="${next}">
+    <input type="hidden" name="turn" value="${e(thread.mission)}">
+    <input type="hidden" name="selection" value="[]">
+    <p>Pick up to six fields. Your question and the selected words open as an editable crew brief. The next team will see the fields you keep.</p>
+    <ol>${members.map(t=>speaker(t,choice,base,e)).join('')}</ol>
+    <div class="mt-save"><span role="status">No fields selected</span>
+      <button class="ws-main" disabled>Prepare the next crew →</button></div>
+  </form>`;
+}
+
+export function meetingPanel(details,base,e){
+  const {entry,threads}=details;
   const {plan,id}=entry;
   if(!plan.meeting)return '';
   const job=workflows.get(plan.meeting.target);
   const next=`${base}/workspace?from=${id}&amp;job=${job.key}`;
-  const finished=threads.some(t=>t.tasks.some(task=>task.contribution));
+  const contributions=sourceParts(details).filter(part=>!part.sheet);
+  const ready=threads.filter(t=>t.mission&&t.tasks.some(task=>task.contribution));
+  const active=ready[0];
   return `<section class="mt-after" data-mt-after>
-    <h2>After the discussion</h2>
-    <p>Replies are proposals. Only you can approve a direction.</p>
-    <p>${finished?'The next crew starts with your question. Choose any additional fields to pass on.':'Open the next step with your question. No replies are sent automatically.'}</p>
-    <a href="${next}" data-mt-handoff>${e(job.title)} →</a>
+    <h2>${active?'What should the next crew use?':'After the discussion'}</h2>
+    ${active?`<p>Only you can approve a direction. These are proposals from <a href="${base}/missions/${active.mission}">${e(active.title)} ↗</a>.</p>
+      <h3>Next · ${e(job.title)}</h3>
+      ${handoff(active,contributions.filter(part=>part.mission===active.mission),next,base,e)}`:
+      '<p>Open the next step with your question. No replies are sent automatically.</p>'}
+    <a href="${next}" data-mt-handoff>${active?'Choose from all replies or start with the question':e(job.title)} →</a>
     <a href="${base}/workspace?meeting=${id}">Ask another question</a>
   </section>`;
 }

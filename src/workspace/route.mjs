@@ -3,7 +3,7 @@ import {sendSheet} from './sheet.mjs';
 import {draftStep,lineupView} from './lineup-route.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
-import {sourceParts} from './handoff.mjs';
+import {sourceParts,selectedParts,sourceKey} from './handoff.mjs';
 import {downloadKit} from './dialogue-export.mjs';
 import {handoffSpace} from './transfers.mjs';
 import {choiceFields,lockLimit,canRepeat,triples} from './decisions.mjs';
@@ -52,8 +52,9 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const step=!section&&query.has('stage')?draftStep(book,p,query):null;
   const key=coaching?.job??step?.key??query.get('job'),parent=query.get('from'),before=query.get('before');
   const production=store.workflowOutputs;
+  const carry=!section&&query.size===2&&parent!==null&&key!==null&&request.method==='POST';
   if(action&&['catalog','suggest','save','lineups','production','produce','transfers','combine','sheets'].includes(section)||outputId&&request.method!=='GET')invalid();
-  if(request.method==='GET'||coaching){
+  if(request.method==='GET'||coaching||carry){
     if(section==='lineups'){
       if((query.has('room')||query.has('replies')||query.has('watch'))&&query.size!==1)invalid();
       if(query.has('watch'))return reply(response,store.producer.updates(p,query.get('watch')));
@@ -97,6 +98,18 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     if(keep&&(!copy||!canRepeat(previous.plan)))invalid();
     const confirmed=keep?triples(previous.plan.locks):undefined;
     const parts=origin?sourceParts(origin):[];
+    let picked=null;
+    if(carry){
+      if(!previous?.plan.meeting||previous.plan.meeting.target!==key)invalid();
+      const {turn,selection}=await formData(request,3072,['turn','selection']);
+      check();
+      let refs;
+      try{refs=JSON.parse(selection);}catch{invalid();}
+      const thread=origin.threads.find(t=>t.mission===turn);
+      if(!thread)invalid();
+      picked=selectedParts(parts.filter(part=>!part.sheet&&part.mission===turn&&
+        thread.tasks.some(task=>task.id===part.task&&task.contribution)),refs).map(sourceKey);
+    }
     const solo=person??(copy&&previous.plan.key==='solo'?previous.plan.jobs[0][0]:null);
     const room=store.floor(null,p).rooms.find(r=>r.id===p);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
@@ -113,7 +126,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const systems=details?.entry.plan.key==='systems'&&!action?store.systems.recent(p,section):[];
     const lineup=step??(details?book.lineups.locate(p,section):null);
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
-    const view={project,...lineup,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
+    const view={project,...lineup,picked,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }
