@@ -2,11 +2,11 @@ import {piecePanel,avatarPanel} from './stage-model-panel.mjs';
 import {stageProfile,stageStyles,surfaceModes,intervals} from './stage-style.mjs';
 import {formats,sets,plateModes,lights,marks,finishes,views,sizes,moves,heights,lenses,focusModes} from './stage.mjs';
 import {stageAssignment} from './stage-crew-page.mjs';
-import {moves as motions} from './recipe.mjs';
+import {bodies,suits,faces,moves as motions} from './recipe.mjs';
 
-export function stageContent({project,lead,record,plan,team=null,panel='camera',history,roles,printing,film,look,plates=[],models=[],assignments,chosen},e){
+export function stageContent({project,lead,record,plan,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,plates=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
-  const partner=record?.cast[1]??null;
+  const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
   const pinned=plan.style?.source==='project'&&plan.style.look!==look?.id?plan.style:null;
   const review=team?'/crew/'+team.id:'';
@@ -21,7 +21,11 @@ export function stageContent({project,lead,record,plan,team=null,panel='camera',
     <label>Motion<select data-fs-finish="${side}">${options(finishes)}</select></label>
   </div>`;
   const cast=roles.rows.filter(r=>r.id!==lead.id);
-  if(partner&&!cast.some(r=>r.id===partner.id))cast.unshift({id:partner.id,name:partner.data.name,version:partner.version});
+  const direct=side=>`<div class="fs-pair" data-fs-preview="${side}">
+    ${Object.entries({motion:['Action',motions],body:['Build',bodies],face:['Gaze',faces],suit:['Outfit',suits]}).map(([key,[label,list]])=>
+      `<label>${label}<select data-fs-performer="${side}" data-fs-trait="${key}">${options(list)}</select></label>`).join('')}
+  </div>`;
+  if(partner?.version&&!cast.some(r=>r.id===partner.id))cast.unshift({id:partner.id,name:partner.data.name,version:partner.version});
   const title=record?'Scene '+record.number:'Film stage';
   return `<section class="ac film-stage" inert data-film-stage="${e(JSON.stringify(config))}">
     <header class="ac-head">
@@ -37,6 +41,12 @@ export function stageContent({project,lead,record,plan,team=null,panel='camera',
         <button data-fs-save class="ac-main">${record?'Save as new':team?'Save and compare':'Save scene'}</button>
       </div>
     </header>
+    ${start?`<div data-fs-pitch class="fs-desk-link">
+      <div><strong>${e(start.labels.join(' · '))}</strong>
+        <p>Starting choices from your idea. Press Play, then try a different performance in Cast.</p></div>
+      <div class="ac-links"><a href="${base}/idea">My idea</a>
+        <a href="${base}/${e(start.review)}">${e(start.reviewLabel)} →</a></div>
+    </div>`:''}
     ${team?`<section class="fs-desk-link" data-fs-work>
       <div><strong>${e(team.title)}</strong>
         <p>Choose a saved scene or save this one to compare the team’s choices. You decide what to keep.</p></div>
@@ -110,16 +120,17 @@ export function stageContent({project,lead,record,plan,team=null,panel='camera',
           <div data-fs-panel="cast" hidden>
             <p>To cast your own character, pin a GLB with its animations in the <a href="/studio/library?kind=model" target="_blank" rel="noopener">project Library ↗</a>. Each mark can use its own model.</p>
             <h2>A · ${e(lead.data.name)}</h2>
-            <p>${e(motions[lead.data.motion][0])} · ${lead.id?'Take v'+lead.version:'Preview take · saved with this scene'}</p>${avatarPanel(models,plan,'a',e)}${performance('a')}
+            ${lead.id?`<p>${e(motions[lead.data.motion][0])} · Take v${lead.version}</p>`:
+              `<p>Preview take · saved with this scene</p>${direct('a')}`}${avatarPanel(models,plan,'a',e)}${performance('a')}
             <h2>Cast a second actor</h2>
-            <label>B · Saved performance
+            <label>B · Performance
               <select data-fs-partner><option value="">Solo</option><option value="stand-in">Studio partner · preview take</option>
                 ${cast.map(t=>`<option value="${t.id}">${e(t.name)} · v${t.version}</option>`).join('')}
               </select>
             </label>
             <button data-fs-earlier="${roles.before??''}"${roles.before?'':' hidden'}>Load earlier takes</button>
             <div data-fs-b hidden>
-              <a data-fs-source></a>${avatarPanel(models,plan,'b',e)}${performance('b')}
+              <a data-fs-source></a>${direct('b')}${avatarPanel(models,plan,'b',e)}${performance('b')}
               ${select('plan','marks','Facing',marks)}
               <label>Distance apart <span class="fs-reading" aria-hidden="true" data-fs-value="gap"></span>
                 <input data-fs-plan="gap" type="range" min="110" max="300" step="1">

@@ -1,0 +1,87 @@
+import {holdFor} from '../workspace/screen.mjs';
+import {StudioError} from '../studio-fields.mjs';
+import {openingCrew,positivePitch} from '../workspace/opening-crew.mjs';
+import {coverage,readStage,sets,lights,shot} from './stage.mjs';
+import {stageStyles,stageProfile} from './stage-style.mjs';
+import {moves} from './recipe.mjs';
+
+const finishes=[
+  [/\b(?:anime|manga)\b/iu,'anime'],
+  [/\b(?:stop[- ]?motion|clay\w*)\b/iu,'clay'],
+  [/\b(?:cut[- ]?out|paper\w*)\b/iu,'cutout'],
+  [/\b(?:comic\w*|halftone)\b/iu,'comic'],
+  [/\b(?:ink|etching|noir)\b/iu,'ink'],
+  [/\b(?:paint\w*|gouache|watercolou?r)\b/iu,'gouache'],
+  [/\b(?:low[- ]?poly)\b/iu,'lowpoly'],
+  [/\bpixel\w*\b/iu,'pixel'],
+  [/\b(?:cartoons?|cel[- ]?shad\w*)\b/iu,'cartoon'],
+  [/\b(?:(?:photo|hyper)?[- ]?realis\w*|lifelike|naturalistic)\b/iu,'realism'],
+  [/\b(?:live[- ]?action|documentar\w*)\b/iu,'cinema'],
+  [/\b(?:neon|futuris\w*|cyberpunk|sci[- ]?fi)\b/iu,'neon'],
+  [/\b(?:3d|feature animat\w*|animated feature|pixar)\b/iu,'feature']
+];
+const action=[
+  [/\b(?:jump\w*|leap\w*)\b/iu,'jump'],
+  [/\b(?:run|runs|running|racing|sprint\w*|chase\w*|chasing)\b/iu,'run'],
+  [/\b(?:walk\w*|stroll\w*|enter\w*)\b/iu,'walk'],
+  [/\b(?:guard\w*|fight\w*|duel\w*)\b/iu,'guard'],
+  [/\b(?:stand\w*|still|listening|quiet|silence)\b/iu,'still']
+];
+const match=(text,cues)=>cues.find(([rule])=>rule.test(text))?.[1];
+
+// Frame the first pass with stock performers. The exact script, names,
+// instructions and editor assignments remain outside the scene.
+export function stageStart(idea,media){
+  const crew=openingCrew(idea?.body,media);
+  if(!crew?.stage)throw new StudioError('Choose a film scene from this project’s idea.');
+  const text=positivePitch(idea.body);
+  const pair=!/\b(?:solo|single actor|alone|monologue)\b/iu.test(text)&&
+    /\b(?:(?:two|2) (?:people|actors?|performers?|characters?|figures?|friends?|siblings?|brothers?|sisters?|rivals?|strangers?)|couple|duo|pair|dialogue|duet|conversation|two[- ]shot|each other|face[- ]off|duel)\b/iu.test(text);
+  const plan=coverage(pair);
+  if(/\b(?:portrait|vertical|9:16)\b/iu.test(text))plan.format='tall';
+  if(/\b(?:green[- ]?screen|chroma key)\b/iu.test(text))plan.set='key';
+  else if(/\b(?:courtyard|sun court|plaza|arcade)\b/iu.test(text))plan.set='arcade';
+  else if(/\b(?:soundstage|studio|indoors?|stage floor)\b/iu.test(text))plan.set='studio';
+  const night=/\b(?:night\w*|neon|moon\w*|dusk|blue hour|twilight)\b/iu.test(text);
+  const style=match(text,finishes);
+  const hold=holdFor(text);
+  if(style||hold){
+    plan.style=stageProfile(style??'feature');
+    if(!style)plan.style.mix=0;
+    if(hold)plan.style.step=hold;
+    if(/\b(?:rim light\w*|neon|luminous edges)\b/iu.test(text))plan.style.texture='rim';
+    if(/\b(?:hatch\w*|crosshatch\w*)\b/iu.test(text))plan.style.texture='hatch';
+  }
+  plan.light=night?'frost':/\b(?:sun\w*|warm|golden hour)\b/iu.test(text)?'amber':
+    ['comic','anime','cartoon','ink'].includes(style)?'graphic':plan.set==='studio'?'atelier':'amber';
+  if(/\bback to back\b/iu.test(text))plan.marks='away';
+  if(/\b(?:side by side|face forward)\b/iu.test(text))plan.marks='forward';
+  const motion=match(text,action)??'greet';
+  const body=['realism','cinema'].includes(style)?'study':style==='anime'?'line':style==='cartoon'?'compact':'story';
+  const a={body,motion,suit:style==='neon'?'orbit':'rally',face:motion==='still'?'scan':'listen'};
+  const b=pair?{body,motion:motion==='greet'?'still':motion==='guard'?'guard':'greet',suit:'tailor',face:'nod'}:null;
+  const single=/\b(?:one|1|single|continuous)[- ](?:shot|take)\b/iu.test(text);
+  const two=/\b(?:two|2) shots\b/iu.test(text);
+  const close=/\b(?:close[- ]?up|tight shot)\b/iu.test(text);
+  const moving=['walk','run','jump'].includes(motion);
+  if(single)plan.shots=[shot(pair&&!close?'stage':'a',96)];
+  else if(two)plan.shots=[plan.shots[0],plan.shots[2]];
+  if(moving)for(const s of plan.shots){s.size='full';s.lens=40;}
+  if(close)Object.assign(plan.shots.at(-1),{view:pair&&!single?'b':'a',size:'close',lens:85,focus:'shallow'});
+  if(/\b(?:locked|fixed camera|static shot|tripod)\b/iu.test(text))for(const s of plan.shots)s.move='fixed';
+  else if(/\b(?:push[- ]?in|dolly in)\b/iu.test(text))plan.shots[0].move='in';
+  else if(/\b(?:pull back|dolly out)\b/iu.test(text))plan.shots[0].move='out';
+  if(/\b(?:low angle|worm.s eye)\b/iu.test(text))plan.shots[0].height='low';
+  if(/\b(?:high angle|bird.s eye)\b/iu.test(text))plan.shots[0].height='high';
+  const seconds=Number(text.match(/(?:^|[^\d.])(\d{1,2})[- ]?(?:s|sec|seconds?)\b/iu)?.[1]);
+  const count=plan.shots.length;
+  if(seconds>0&&seconds<=Math.min(24,count*10)){
+    for(const s of plan.shots)s.frames=24*seconds/count;
+  }
+  plan.b.delay=pair&&count>1?plan.shots[0].frames:0;
+  return {plan:readStage(plan,pair),a,b,
+    labels:[pair?'Two stand-ins':'Solo stand-in',moves[motion][0],sets[plan.set],lights[plan.light],
+      ...(style&&plan.set!=='key'?[stageStyles[style]]:[]),...(plan.style?[24/plan.style.step+' poses/s']:[])],
+    review:'workspace?idea=1'+(crew.excerpt||crew.keepTeam?'':'&job='+crew.key),
+    reviewLabel:crew.excerpt?'Choose pitch excerpt':'Review this crew'};
+}

@@ -1,3 +1,4 @@
+import {formatHints} from './screen.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {workflows} from './workflows.mjs';
@@ -42,31 +43,40 @@ export function openingCrew(brief,media){
     // Explicit exclusions are poor hints about the experience to build.
     // Drop those clauses for ranking only. The request stays verbatim.
     const positive=positivePitch(brief);
-    const format=startingFormat(positive,'other');
-    const outputs=suggestOutputs(positive,media).map(v=>v.kind);
+    const formats=formatHints(positive);
+    const format=startingFormat(formats,'other');
+    const outputs=suggestOutputs(formats,media).map(v=>v.kind);
     const pair=outputs.includes('film')&&outputs.some(k=>['game','mmo','ar','vr'].includes(k));
-    const genre=play.find(([match])=>match.test(positive))?.[1];
+    const genre=format==='film'?null:play.find(([match])=>match.test(formats))?.[1];
+    const animated=/\b(?:3d (?:cartoon|anime|animat\w*)|animated feature|feature animation)\b/iu.test(positive)?'staging':
+      /\b(?:2d animat\w*|hand.drawn|cel animat\w*)\b/iu.test(positive)?'cel':null;
+    const screen=['other','series','short','film','feature','animation'].includes(format);
     const explicitTask=/\b(?:deploy|export|package|publish|release|submit|port|debug|fix|troubleshoot|optimi[sz]e|test|compile)\b/iu;
     const subject=positive.split(/[.!?\n]/u)[0];
     const intent=explicitTask.test(subject)&&!/\b(?:make|create|design|prototype|build)\b/iu.test(subject)?
       null:pair?'adaptation':['interactive','adaptation','ad','trailer','book'].includes(format)?projectTypes[format]:
-      genre??projectTypes[format]??(/^\s*(?:a |an |my )?(?:story|tale|novel)\b/iu.test(positive)?'fiction':null);
-    const key=intent??(positive!==brief?pitchSuggestion(positive,media,null).key:null);
+      genre??(screen?animated:null)??projectTypes[format]??(/^\s*(?:a |an |my )?(?:story|tale|novel)\b/iu.test(positive)?'fiction':null);
+    const ranked=formats!==brief?pitchSuggestion(formats,media,null):inferred;
+    const preferred=intent??ranked.key;
+    const gameTeam=play.some(([,key])=>key===preferred)||['quest','systems','design'].includes(preferred);
+    const key=format==='film'&&gameTeam?'board':preferred;
     const chosen=key&&key!==inferred.key?pitchSuggestion(brief,media,key):inferred;
     const primary=chosen.jobs.length?chosen:inferred;
     const work=workflows.get(primary.key);
     if(!work||!primary.jobs.length)return null;
-    const linked=primary.key!==inferred.key&&positive===brief?[inferred.key]:[];
-    const extras=[...new Set([...linked,...inferred.requested])].filter(key=>key!==primary.key&&
+    const linked=primary.key!==ranked.key?[ranked.key]:[];
+    const extras=[...new Set([...linked,...ranked.requested])].filter(key=>key!==primary.key&&
       workflows.has(key)&&!primary.omitted.includes(key)).slice(0,3);
     const tool=destinations(media,false).find(v=>v.path===work.tool);
     const [open,path]=Object.hasOwn(starts,primary.key)?starts[primary.key]:
       tool?['Open '+tool.name,tool.path]:['Open workspace','workspace'];
     const level=levels.has(primary.key);
+    const stage=path==='film-stage'||(!level&&(format==='film'||(screen&&['board','cel','animate','miniature','realism','draw'].includes(primary.key))||primary.key==='campaign'));
     return {
       key:primary.key,title:work.title,lead:findSpecialist(primary.lead).name,
       members:primary.jobs.map(([id,job])=>({name:findSpecialist(id).name,job})),extras,
-      check:level?path:work.test,open,path:level?'levels?idea=1':path,level,
+      check:level?path:work.test,open,path:level?'levels?idea=1':path==='film-stage'?'film-stage?idea=1':path,
+      level,stage,
       keepTeam:primary===inferred,excerpt:brief.length>briefLimit
     };
   }catch(error){
@@ -92,6 +102,7 @@ export function crewPreview(brief,media,base,e){
     <div class="idea-first-actions">
       <a class="action" data-idea-crew href="${link(crew.key)}">${crew.excerpt?'Choose a pitch excerpt':'Review this crew'} →</a>
       <a data-idea-editor href="${base}/${e(crew.path)}">${e(crew.open)}</a>
+      ${crew.stage&&crew.path!=='film-stage?idea=1'?`<a data-idea-stage href="${base}/film-stage?idea=1">Block a scene in 3D</a>`:''}
       <small>${crew.excerpt?'Select what to share first.':'Nothing has been sent.'}</small>
     </div>
     ${crew.extras.length&&!crew.excerpt?`<nav aria-label="Other crews"><span>Also in your pitch</span>

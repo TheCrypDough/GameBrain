@@ -5,7 +5,8 @@ import {moves as motions,timing} from './recipe.mjs';
 
 const root=document.querySelector('[data-film-stage]');
 const setup=JSON.parse(root.dataset.filmStage);
-const {id,base,url,lead,printing}=setup;
+const {id,base,url,printing}=setup;
+let lead=setup.lead;
 const el=k=>root.querySelector('[data-fs-'+k+']');
 const all=k=>root.querySelectorAll('[data-fs-'+k+']');
 const canvas=el('view'),time=el('time'),play=el('play'),error=el('error'),video=el('video');
@@ -14,7 +15,16 @@ let plan=structuredClone(setup.plan),partner=setup.partner,clock=stageTime(plan)
 let frame=0,selected=-1,draw,playing=false,raf,dirty=false,busy='',leaving=false,pending;
 const selectedShot=()=>plan.shots[selected];
 const button=(name,flag)=>{el(name).disabled=!!busy||flag;};
-const settings=()=>({plan,partner:partner?.id??null});
+const current=()=>({plan,lead,partner,frame});
+function settings({plan,lead,partner}=current()){
+  const preview={};
+  for(const [slot,who] of [['a',lead],['b',partner]]){
+    if(!who||who.version)continue;
+    const {motion,body,face,suit}=who.data;
+    preview[slot]={motion,body,face,suit};
+  }
+  return {plan,partner:partner?.id??null,...(Object.keys(preview).length?{preview}:{})};
+}
 const original=JSON.stringify(settings());
 
 let loaded=null,loading=null,broken=null,imageRequest=0;
@@ -89,6 +99,7 @@ function availability(){
   const full=plan.shots.length>=maxShots,remaining=maxDuration-clock.frames;
   dirty=JSON.stringify(settings())!==original;
   el('status').textContent=busy||`${dirty?'Unsaved · ':''}${clock.width} × ${clock.height} · 24 fps · ${(clock.frames/24).toFixed(2)} s · ${partner?'Two performances':'Solo'}`;
+  for(const node of all('performer'))node.disabled=!!busy;
   for(const node of all('jump'))node.disabled=!!busy;
   const split=full||local<3||s.frames-local<3;
   button('split',split);button('reverse',!partner||split);
@@ -180,6 +191,11 @@ function controls(){
     const key=node.dataset.fsFinish,actor=key==='a'?lead:partner;
     node.querySelector('[value="enter"]').disabled=!!plan[key].avatar||!actor||!timing(actor.data).stride;
     node.value=plan[key].finish;
+  }
+  for(const group of all('preview')){
+    const side=group.dataset.fsPreview,who=side==='a'?lead:partner;
+    group.hidden=!who||!!who.version||!!plan[side].avatar;
+    if(!group.hidden)for(const field of group.querySelectorAll('select'))field.value=who.data[field.dataset.fsTrait];
   }
   el('partner').value=partner?.id??'';
   el('b').hidden=!partner;el('cast').hidden=!!partner;
@@ -287,10 +303,13 @@ time.oninput=()=>seek(time.valueAsNumber-1);
 el('back').onclick=()=>seek(frame-1);
 el('next').onclick=()=>seek(frame+1);
 
-const current=()=>({plan,partner,frame});
 function apply(next){
   stop();video.pause();
-  if(partner?.id!==next.partner?.id){
+  if(lead!==next.lead){
+    lead=next.lead;
+    try{draw?.lead(lead.data);}catch{disableMonitor();}
+  }
+  if(partner!==next.partner){
     try{draw?.cast(next.partner?.data);}catch{disableMonitor();}
   }
   partner=next.partner;plan=next.plan;clock=stageTime(plan);
@@ -306,7 +325,7 @@ function change(mutate,source){
   mutate(next,next.plan.shots[selected]);
   try{next.plan=readStage(next.plan,!!next.partner);}
   catch(e){fail(e.message);controls();return;}
-  if(JSON.stringify({plan:next.plan,partner:next.partner?.id??null})===JSON.stringify(settings())){
+  if(JSON.stringify(settings(next))===JSON.stringify(settings())){
     if(next.frame!==frame)seek(next.frame);
     return;
   }
@@ -328,7 +347,14 @@ el('name').oninput=()=>{
   change(n=>{if(name)n.plan.title=name;else delete n.plan.title;},el('name'));
 };
 el('name').onblur=()=>{drag=null;el('name').value=plan.title??'';};
-el('reset').onclick=()=>change(n=>Object.assign(n,{plan:setup.plan,partner:setup.partner,frame:0}));
+el('reset').onclick=()=>change(n=>Object.assign(n,{plan:setup.plan,lead:setup.lead,partner:setup.partner,frame:0}));
+for(const field of all('performer'))field.onchange=()=>change(n=>{
+  const side=field.dataset.fsPerformer,key=side==='a'?'lead':'partner',who=n[key];
+  if(!who||who.version||n.plan[side].avatar)return;
+  const data={...who.data,[field.dataset.fsTrait]:field.value};
+  n[key]={...who,data};
+  if(n.plan[side].finish==='enter'&&!timing(data).stride)n.plan[side].finish='hold';
+});
 function length(next,s,n){
   s.frames=n;
   next.frame=Math.min(frame,clock.shots[selected].start+n-1);

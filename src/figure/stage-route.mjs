@@ -1,3 +1,4 @@
+import {stageStart} from './pitch.mjs';
 import {loadStageModel,stageSources} from './stage-glb.mjs';
 import {artwork} from '../motion/artwork.mjs';
 import {StudioError} from '../studio-fields.mjs';
@@ -8,7 +9,7 @@ export async function serveFilmStage([,p,take,id],tools){
   const {request,response,store,query,formData,page,render,reply,filmPrinter,libraryFiles,check}=tools;
   const project=store.project(p),shots=store.filmStage;
   const record=id?shots.open(p,take,id):null;
-  const lead=record?.cast[0]??(take?shots.performer(p,take):shots.standIn('a'));
+  let lead=record?.cast[0]??(take?shots.performer(p,take):shots.standIn('a'));
   if(request.method==='GET'){
     if(query.size===1&&!id){
       if(query.has('model')){
@@ -25,9 +26,14 @@ export async function serveFilmStage([,p,take,id],tools){
         return reply(response,who==='stand-in'?shots.standIn('b'):shots.performer(p,who));
       }
     }
-    const plan=record?.plan??coverage(false,lead.data.light);
-    let panel='camera',team=null;
-    if(!take&&query.size===1&&query.has('crew')){
+    let plan=record?.plan??coverage(false,lead.data.light);
+    let panel='camera',team=null,start=null,standby=null;
+    if(!take&&!id&&query.size===1&&query.get('idea')==='1'){
+      const {plan:initial,a,b,...hints}=stageStart(store.studioIdea(p),project.media);
+      plan=initial;start=hints;
+      lead=shots.standIn('a',a);
+      if(b)standby=shots.standIn('b',b);
+    }else if(!take&&query.size===1&&query.has('crew')){
       team=store.stageDirection.destination(p,query.get('crew'));
       if(team.link){
         const {take:source,scene}=team.link;
@@ -56,7 +62,7 @@ export async function serveFilmStage([,p,take,id],tools){
       "; script-src 'self'; connect-src 'self' blob:; img-src blob:; media-src 'self'");
     const levels=new Map(store.library.levelSets.pinned(p).map(level=>[level.version,level]));
     const models=libraryFiles?shots.models(p).map(item=>({...item,level:levels.get(item.id)})):[];
-    return page(response,render({project,lead,record,plan,panel,team,models,
+    return page(response,render({project,lead,record,plan,panel,team,models,start,standby,
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],
       look:store.looks.current(p),roles:store.actors.page(p),history:shots.history(p,take),
       assignments:id?store.stageDirection.recent(p,take,id):[],chosen:id?store.stageDirection.chosen(p,take,id):null,

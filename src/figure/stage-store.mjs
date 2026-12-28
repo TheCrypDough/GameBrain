@@ -52,20 +52,30 @@ export function filmStage(db,write,actors,library,looks,images){
       .all(p,...(take?[take]:[]),before);
     return {rows:rows.slice(0,12),before:rows.length>12?rows[11].cursor:null};
   }
-  function standIn(mark){
+  function standIn(mark,choices=undefined){
     const cast=mark==='a'?{name:'Studio lead',motion:'greet'}:
       {name:'Studio partner',motion:'guard',body:'compact',suit:'orbit',fabric:'#15717a',trim:'#ffd79e'};
-    const data=readFigure({...defaultFigure,...cast,light:'amber'});
+    if(choices!==undefined)requireValue(choices&&!Array.isArray(choices)&&typeof choices==='object'&&
+      Object.keys(choices).length===4&&['body','motion','suit','face'].every(k=>Object.hasOwn(choices,k)));
+    let data;
+    try{data=readFigure({...defaultFigure,...cast,...choices,light:'amber'});}
+    catch{throw new StudioError('Choose an available build, motion, outfit and expression.');}
     return {id:mark==='a'?null:'stand-in',version:0,data};
   }
   function firstScene(p,take,body){
-    requireValue(body&&typeof body==='object'&&Object.keys(body).length===3&&Object.hasOwn(body,'partner')&&
+    const preview=body&&Object.hasOwn(body,'preview');
+    requireValue(body&&typeof body==='object'&&Object.keys(body).length===3+Number(preview)&&Object.hasOwn(body,'partner')&&
       Object.hasOwn(body,'plan')&&uuid(body.id)&&(body.partner===null||body.partner==='stand-in'||uuid(body.partner)));
+    if(preview){
+      const slots=body.preview;
+      requireValue(slots&&typeof slots==='object'&&!Array.isArray(slots)&&Object.keys(slots).length>0&&
+        Object.keys(slots).every(mark=>mark==='a'?!take:mark==='b'&&body.partner==='stand-in'));
+    }
     // The first save creates only the stock takes that this scene needs.
     // Roll them back with it and reuse the untouched takes on the next save.
     return inLineup(db,write,token=>{
       const getMark=(mark,other)=>{
-        const {data}=standIn(mark);
+        const {data}=standIn(mark,body.preview?.[mark]);
         const found=db.prepare(`SELECT id FROM figure_take WHERE project_id=? AND name=? AND settings=?
           AND previous IS NULL AND workflow IS NULL AND design IS NULL AND id<>?
           ORDER BY rowid LIMIT 1`).get(p,data.name,JSON.stringify(data),other??'');
