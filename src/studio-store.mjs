@@ -353,7 +353,8 @@ import {lineupSchema} from './workspace/lineup-store.mjs';
 import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
 import {figureSchema,actorCreditSchema,actorStudio} from './figure/store.mjs';
 import {actorFilmSchema,actorShots} from './figure/shot-store.mjs';
-export const studioSchemaVersion = 187;
+import {encounterSchema,encounterStudio} from './encounter/store.mjs';
+export const studioSchemaVersion = 188;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -583,6 +584,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 184) db.exec(figureSchema);
       if (version <= 185) db.exec(actorCreditSchema);
       if (version <= 186) db.exec(actorFilmSchema);
+      if (version <= 187) db.exec(encounterSchema);
     });
   } catch (error) {
     db.close();
@@ -1418,6 +1420,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     looks:projectLooks(db,write,project),
     cels,celMovies:celMovies(db,write,cels,library),
     actors,actorShots:actorShots(db,write,actors,library),
+    encounters:encounterStudio(db,write,project,workflows,actors,insertRevision),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,
     producer:producerDesk(db,write,project,workflows,missions),
@@ -1790,6 +1793,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
              WHERE r.revision_id = v.id ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1) AS play_checked_at,
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             (SELECT json_extract(b.build, '$.modelTrial') FROM revision_web_build b WHERE b.revision_id = v.id) AS model_trial,
+            (SELECT take FROM encounter_build WHERE revision_id = v.id) AS encounter_version,
             (SELECT version_id FROM system_build WHERE revision_id = v.id) AS system_version,
             (SELECT json_extract(b.build, '$.playableFilm.screening.draftVersion') FROM revision_web_build b WHERE b.revision_id = v.id) AS screened_draft,
             (SELECT json_object('total', count(*), 'average', avg(a.score)) FROM release_rating a

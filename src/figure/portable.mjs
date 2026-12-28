@@ -1,0 +1,50 @@
+import {Worker} from 'node:worker_threads';
+import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+const source=async file=>(await readFile(new URL(file,import.meta.url),'utf8')).replace(/\r\n?/gu,'\n');
+const hash=body=>"'sha256-"+createHash('sha256').update(body).digest('base64')+"'";
+const escape=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+
+const players=new Map();
+function compile(game){
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker(new URL('./game-bundle.mjs',import.meta.url),{execArgv:[],workerData:{game}});
+    const timer=setTimeout(()=>void worker.terminate(),45000);
+    let code;
+    worker.once('message',value=>{code=value;});
+    worker.once('error',reject);
+    worker.once('exit',status=>{
+      clearTimeout(timer);
+      if(status||!code)reject(new Error('Could not create the local player.'));
+      else resolve(code);
+    });
+  });
+}
+
+// Only known Studio surfaces can provide this template and player.
+export async function standalone(game,content){
+  if(!['movement','encounter'].includes(game))throw new Error('Choose a game.');
+  const encounter=game==='encounter';
+  if(!players.has(game)){
+    players.set(game,compile(game).catch(error=>{players.delete(game);throw error;}));
+  }
+  const [script,base,css]=await Promise.all([players.get(game),source('style.css'),
+    source(encounter?'../encounter/encounter.css':'game.css')]);
+  const style=base+css+`
+    :root{color-scheme:dark;--ink:#f0f3ef;--accent:#ffbd61}
+    body{font:16px system-ui;background:#111411;color:var(--ink);margin:0 14px}
+    .ac h1{font-size:clamp(1.4rem,4vw,2rem);letter-spacing:-.025em}
+    .ac h2{font-size:1.15rem}
+    .ag .ag-body{margin-bottom:20px}
+    .ec {max-width:940px}
+    .ec .ec-body{display:block}
+    .ec .ec-playtest{position:static;margin-top:14px}
+  `;
+  const policy=`default-src 'none'; script-src ${hash(script)}; style-src ${hash(style)}; base-uri 'none'; form-action 'none'`;
+  const body=content(escape);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${policy}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${encounter?'Encounter':'Movement range'}</title><style>${style}</style></head>
+<body>${body}<script type="module">${script}</script></body></html>`;
+}

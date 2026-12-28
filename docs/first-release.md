@@ -208,6 +208,16 @@ The export uses a hierarchy of rigid parts and one baked clip. The editor runs a
 
 Once the team replies, open **Performance Studio → Team directions** from the workflow. Try one setting, a group, or a mix. Undo restores the last audition until you start making manual changes. Save a take to keep exact credits and the links back to the mission. Editing a control removes its credit. **Clear credits** preserves the settings. Recent takes appear on the original workflow.
 
+### Playtest a combat encounter
+
+Press Ctrl K or Command K and search for **#Encounter Studio**. From a saved actor you can also choose **Play this actor → Build an encounter**. Choose a player and an opponent, then **Play**. A or D moves one lane. During a warning, move to an unmarked lane or press J once near contact. Keep clear for the active frames. Press K during recovery after a successful defense. A hit costs one heart and the next counter. Land the required counters before you run out of hearts.
+
+Try **Half speed** or pause and use **Step +1**. At 60 frames per second, a 30-frame warning bonus gives a new player an extra half second in the first round. Review the last moves before shortening a response window. A new setting resets the current attempt.
+
+For help, choose **Design a readable combat encounter** in Workspace. Keep or edit the brief, review the jobs and start the team. Open **Encounter Studio** from that workflow. The creature, attack, combat, animation and encounter specialists can each suggest settings. Try one, mix across runs or compare the whole group. Manually changing a choice releases its credit. Save the settings and actor as a private version. Earlier versions remain available. Original text assignments and custom rewrites still produce written advice.
+
+**Play offline** downloads the saved encounter as a single browser game. It uses the creature name as its title. **Build for Canvas** makes a private playable revision for review on hosts with browser builds enabled. It includes the rules and the selected performer. Review the revision name before release. The private encounter name, take name, crew replies and rehearsal log stay behind. Open the source from Canvas to continue working. Save a new version for a different build.
+
 ### Play this actor
 
 From any saved take choose **Play this actor**. Move with WASD, arrow keys or a held direction button. The gold markers appear in the world and on the small map. Turn on **Run** or hold Shift. Space jumps, E waves and Q takes a guard stance. Hold a direction during a jump to travel while airborne. Pause to stop the action. Pick **Side view** for left and right movement or **Overhead** to see more of the course. Each view starts a new run.

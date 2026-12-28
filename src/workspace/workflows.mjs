@@ -99,11 +99,11 @@ job('combat','Play','game-design','monsters enemies enemy attacks weaponry weapo
   'Stage a fictional encounter that teaches its counterplay before it demands mastery.',
   'Play through one warning, dodge, hit and recovery. Can a newcomer explain the loss?',
   [
-    ['monsters-and-enemies-designer','Define a creature’s silhouette, motive and warning behavior.'],
-    ['fictional-attacks-and-weaponry-designer','Write fictional move data for wind-up, active and recovery frames.'],
-    ['action-combat-designer','Give the player a counter window and a fair cost for missing it.'],
-    ['animator','Block readable poses for warning, contact and recovery.'],
-    ['encounter-designer','Stage a safe introduction and a later variation. Keep the exit visible.']
+    ['monsters-and-enemies-designer','Choose a creature and signal color. Describe its warning behavior in the playable encounter.'],
+    ['fictional-attacks-and-weaponry-designer','Set the warning and active frames for a fictional lane attack at 60 frames per second.'],
+    ['action-combat-designer','Set a guard window and a counter recovery at 60 frames per second. Explain the cost of a miss.'],
+    ['animator','Choose an anticipation pose for the creature and direct the release at contact.'],
+    ['encounter-designer','Choose the lane pattern and counters to win. Teach a safe introduction before the variation.']
   ]);
 
 job('shooter','Play','game-design','fps first person shooter shooting aim camera recoil crosshair controller',

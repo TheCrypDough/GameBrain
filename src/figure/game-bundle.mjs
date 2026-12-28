@@ -1,19 +1,21 @@
 // No project data, user code or network. Build once from installed modules
 // in a worker so that Studio can keep handling other requests.
-import {parentPort} from 'node:worker_threads';
+import {parentPort,workerData} from 'node:worker_threads';
 import {readFile} from 'node:fs/promises';
 import {posix} from 'node:path';
 import {rollup} from '@rollup/wasm-node';
 
 const three=new URL(import.meta.resolve('three'));
 const modules=new Map([
+  ...['offline','play','paint','player','rival','rules'].map(name=>
+    ['encounter/'+name+'.mjs',new URL('../encounter/'+name+'.mjs',import.meta.url)]),
   ...['game-client','game-scene','game-motion','game-garden','viewer','recipe','mesh','action']
     .map(name=>['figure/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
   ...['look','model'].map(name=>['cast/'+name+'.mjs',new URL('../cast/'+name+'.mjs',import.meta.url)]),
   ...['three.module.js','three.core.js'].map(file=>['cast/'+file,new URL(file,three)])
 ]);
 const job=await rollup({
-  input:'figure/game-client.mjs',
+  input:workerData.game==='encounter'?'encounter/offline.mjs':'figure/game-client.mjs',
   plugins:[{
     name:'movement-player',
     resolveId(id,parent){

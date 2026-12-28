@@ -1,0 +1,53 @@
+.ec .ec-deliver { display:flex; flex-wrap:wrap; gap:6px 18px; margin:0 0 12px; align-items:baseline; font-size:.92rem }
+.ec .ec-deliver details { flex:1 1 176px; max-width:490px }
+.ec .ec-deliver form { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:8px 0; padding:0; border:0; background:none }
+.ec .ec-deliver label { display:grid; gap:6px }
+.ec .ec-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,32%); gap:25px; align-items:start }
+.ec .ec-playtest { position:sticky; top:8px }
+.ec .ec-scene { background:#0a1820; border:1px solid #3c5260; border-radius:10px; overflow:hidden }
+.ec .ec-scene canvas { display:block; position:static; width:100%; height:auto; aspect-ratio:8/5; max-height:52dvh;
+  object-fit:contain; touch-action:pan-y; cursor:default }
+.ec .ec-meter,.ec .ec-heading,.ec .ec-buttons { display:flex; align-items:center; gap:10px }
+.ec .ec-heading { justify-content:space-between }
+.ec .ec-heading span,.ec .ec-meter { font-size:.86rem; font-variant-numeric:tabular-nums }
+.ec .ec-meter { margin:10px 0 5px; color:var(--mint) }
+.ec .ec-meter progress { flex:1; min-width:10px; height:12px; accent-color:#a6f5da }
+.ec .ec-meter[data-phase=warning] { color:var(--accent) }
+.ec .ec-meter[data-phase=warning] progress { accent-color:var(--accent) }
+.ec .ec-meter[data-phase=impact] progress { accent-color:#ff7c61 }
+.ec [data-ec-call] { min-height:2.65em; font-size:.97rem; line-height:1.3; color:#fff4d4 }
+.ec .ec-buttons { gap:6px; margin:6px 0 }
+.ec .ec-buttons button { flex:1; gap:9px; min-height:45px; font-size:.94rem }
+.ec .ec-buttons kbd { color:#b9cfc6; font:inherit; font-size:.82em }
+.ec .ec-buttons [data-ec-play=counter][data-ready] { background:#a6efd6; color:#103328; font-weight:700 }
+.ec [data-ready] kbd { color:inherit }
+.ec .ec-transport button { min-height:39px; font-size:.87rem }
+.ec .ec-inspector { display:grid; gap:14px; min-width:0 }
+.ec .ec-inspector label { display:grid; gap:5px; font-size:.89rem }
+.ec .ec-inspector select { width:100% }
+.ec .ec-inspector .ac-links { justify-content:space-between }
+.ec .ec-inspector [data-ac-try] { text-align:left }
+.ec details { color:var(--quiet); font-size:.9rem }
+.ec details summary { padding:9px 0; cursor:pointer; color:var(--mint) }
+.ec .ec-inspector ol,.ec .ec-log ol { list-style:none }
+.ec .ec-inspector li,.ec .ec-log li { margin-bottom:6px }
+.ec .ec-log li { font-variant-numeric:tabular-nums }
+.ec [data-ec-error] { color:#ffbfa7 }
+.ec .ac-save label { flex:1 1 160px }
+.ec .ac-save { flex:1 1 460px; max-width:550px }
+@media(max-width:1040px){
+  .ec .ec-buttons kbd { display:none }
+  .ec .ec-buttons button { padding:6px 4px; font-size:.86rem }
+}
+@media(max-width:850px){
+  .ec .ec-body { grid-template-columns:minmax(0,1fr); gap:18px }
+  .ec .ec-playtest { position:static }
+  .ec .ec-scene canvas { max-height:42svh }
+  .ec .ec-buttons { gap:4px }
+  .ec .ec-transport button { font-size:.8rem }
+  .ec [data-ec-call] { font-size:.9rem }
+}
+@media(max-width:390px){
+  .ec .ec-buttons button { font-size:.8rem }
+  .ec .ec-transport button { font-size:.75rem }
+}

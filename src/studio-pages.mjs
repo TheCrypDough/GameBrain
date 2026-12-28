@@ -31,6 +31,7 @@ import {coverFeedbackContent} from './covers/feedback-page.mjs';
 import {specialty} from './workspace/crafts/index.mjs';
 import {reelContent as systemReelContent} from './systems/reel-page.mjs';
 import {systemsContent} from './systems/page.mjs';
+import {encounterContent} from './encounter/page.mjs';
 import {actorGameContent} from './figure/game-page.mjs';
 import {actorShotContent} from './figure/shot-page.mjs';
 import {actorContent} from './figure/page.mjs';
@@ -1266,6 +1267,10 @@ export function reelPage(view){
 
 export function systemsPage(view){
   return layout('Systems lab',systemsContent(view,e),'studio');
+}
+
+export function encounterPage(view){
+  return layout('Encounter Studio',encounterContent(view,e),'studio');
 }
 
 export function actorGamePage(view){
@@ -3071,6 +3076,7 @@ function revisionCard(revision, path, canRecordGameplay, desktopStartupPlatform,
         `<p>${revision.browserBuild.node ? `Node ${e(revision.browserBuild.node)} · ` : ''}${e(revision.browserBuild.sourceFiles)} source files</p>`}
       <p>Source SHA-256 <code class="preview-hash">${e(revision.browserBuild.sourceSha256)}</code></p>
       ${revision.browserBuild.libraryAssets?.length ? browserAssetEvidence(revision.browserBuild.libraryAssets) : ''}</details>` : ''}
+    ${revision.encounter_version ? `<p><a href="${path}/encounters/${e(revision.encounter_version)}">Open the source in Encounter Studio</a></p>` : ''}
     ${revision.system_version ? `<p><a href="${path}/systems/${e(revision.system_version)}">Open the source rules in Systems lab</a></p>` : ''}
     ${revision.modelTrial ? modelTrialEvidence(path, revision.modelTrial) : ''}
     ${revision.filmScreening ? `<p>Film draft ${e(revision.filmScreening.version)} ·

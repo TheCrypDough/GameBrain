@@ -122,6 +122,12 @@
     ['Look for a trap', 'Even when one route works, a different purchase might strand the player. Check both and try the proposed turns.', '[data-sy="check"]'],
     ['Keep a version', 'Save the rules and this run together. New & files can export an editable copy for another project.', '[data-sy="save"]']
   ]);
+  if (find('[data-encounter]')) add('Teach an encounter', [
+    ['Start slowly', 'Choose Half speed and press Play. Moving arrows show which lanes are about to be hit. The first warning gives you 30 extra frames.', '[data-ec-speed]'],
+    ['Dodge or guard', 'Change lanes before the signal reaches you, or guard during the last part of the warning. A lit counter button means you can answer the attack.', '[data-ec-buttons]'],
+    ['Find a fair window', 'Reset, then try Step +1 to move one frame at a time. Look at the last moves. Give a newcomer enough time to read the first cue.', '[data-ec-step]'],
+    ['Bring in the team', 'Open Combat team for five specialist proposals. Try one setting or a whole group here. Save to keep the encounter with the choices you accepted.', '[data-ac-team] summary, [data-ec-setting="creature"]']
+  ]);
   if (find('[data-actor-game]')) add('Play your character', [
     ['Choose a view', 'Try Side view for a platformer. Switch to Overhead to see more of the course. Each view starts a fresh run.', '[data-game-modes]'],
     ['Feel the stride', 'Hold a direction. Turn on Run and check how long it takes to reach the gold marker. To slow down without shortening a step, edit Tempo on the take.', '[data-game-pad]'],
