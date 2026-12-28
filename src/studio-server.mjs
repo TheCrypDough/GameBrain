@@ -177,6 +177,7 @@ import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
 import {downloadMovie} from './portable-film.mjs';
+import {canCarryLevel,downloadLevelMovie} from './levels/movie.mjs';
 import {downloadEnding,storyPrint} from './story-lab/ending-movie.mjs';
 import { createSheetWorker } from './frames/render.mjs';
 import { createTour } from './first-session.mjs';
@@ -2697,6 +2698,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const rehearsal = source.kind === 'custom' ? `; frame-src ${origin}/screen-assets/; connect-src 'self'` : '';
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'" + rehearsal);
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source, checkedEvent, eventReport, retryExit,
+              carry:canCarryLevel(store,projectId,current.build),
               exitCheck: check && { ...check.cinematicReturn, id: check.id },
               guest: url.searchParams.has('response') && store.returnFeedback.get(check, url.searchParams.get('response')),
               cuts: !incoming && reviewMedia && libraryFiles ? store.content.recentGameCuts(projectId) : [],
@@ -3630,7 +3632,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
               illustrated = isStoryBuild(build);
               cinema = !trial && project.media === 'game' && libraryFiles && !screening.characters &&
                 !build.playableFilm && { events: build.cinematic?.cues.map(cue => cue.event), pairId: build.cinematic?.pair?.id,
-                  recut: build.cinematic?.recut };
+                  recut: build.cinematic?.recut, carry:canCarryLevel(store,projectId,build) };
               if (cinema && build.cinematic?.kind === 'custom' && runner.browserQaConfigured && canRunBrowserQa(scope)) {
                 const routes = store.browserQaJobs.eventChecks(projectId, build.cinematic.revisionId)
                   .map(report => eventRoute(build, report)).filter(Boolean);
@@ -4122,11 +4124,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const flightProjects = hasFlightCourse(build) && Boolean(libraryFiles && environmentScratchRoot);
           const launchProject = hasSeaLaunch(build) && Boolean(libraryFiles && environmentScratchRoot);
           const format = url.searchParams.get('format');
-          if(operation==='export'&&format==='html'&&build.playableFilm){
-            return await downloadMovie(response,build,webBuilds,()=>{
+          if(operation==='export'&&format==='html'&&(build.playableFilm||build.cinematic?.kind==='level')){
+            const check=()=>{
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
                 throw new StudioError('Sign in again before downloading the movie.',401);
-            });
+            };
+            if(build.playableFilm)return await downloadMovie(response,build,webBuilds,check);
+            return await downloadLevelMovie(response,store,projectId,build,webBuilds,check);
           }
           if (operation === 'export' && ['story-json', 'godot-story'].includes(format)) {
             const project = await storyProject(webBuilds, build, format === 'godot-story');
