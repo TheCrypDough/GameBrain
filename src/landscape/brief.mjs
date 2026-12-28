@@ -1,6 +1,6 @@
 import {menuHints} from '../workspace/menu-hints.mjs';
 
-function newRequest(){
+export function newRequest(){
   const bytes=crypto.getRandomValues(new Uint8Array(16));
   bytes[6]=bytes[6]&15|64;
   bytes[8]=bytes[8]&63|128;

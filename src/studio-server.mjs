@@ -129,7 +129,7 @@ import {serveShot} from './figure/shot-route.mjs';
 import {serveAtlas} from './figure/atlas-route.mjs';
 import {serveHighlight} from './encounter/clip-route.mjs';
 import {serveReplay} from './encounter/replay-route.mjs';
-import {landscapeCrew,requestLand,requestKeys as landscapeKeys} from './landscape/crew.mjs';
+import {requestLand,requestKeys as landscapeKeys} from './landscape/crew.mjs';
 import {serveLevel} from './levels/route.mjs';
 import {serveEncounter} from './encounter/route.mjs';
 import {serveFigure,serveGame} from './figure/route.mjs';
@@ -409,7 +409,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'environment-plants.mjs','landscape/camera.mjs','landscape/grid.mjs','landscape/heightmap.mjs','landscape/plan.mjs',
-  'landscape/brief.mjs','landscape/mesh.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/client.mjs',
+  'landscape/versions.mjs','landscape/brief.mjs','landscape/mesh.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/client.mjs',
   'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
   'quest/track.mjs','quest/rules.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs',
   'quest/party-rules.mjs','quest/party-client.mjs',
@@ -578,7 +578,7 @@ const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(cat
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
-const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape$`);
+const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape(?:/(${uuid})|/(save)|/history/(${uuid}))?$`);
 const levelRoute = new RegExp(`^/studio/projects/(${uuid})/levels(?:/(${uuid})(?:/(build|play\\.html|scenery\\.glb|course\\.zip|set))?|/history/([1-9][0-9]{0,15}))?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
@@ -2355,18 +2355,27 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         }
         const landscape=path.match(landscapeRoute);
         if(landscape){
-          back='/studio/projects/'+landscape[1]+'/content';
-          if(method==='POST'&&!url.search){
-            const fields=await formData(request,8192,landscapeKeys);
+          const [,p,id,action,before]=landscape;
+          back='/studio/projects/'+p+'/landscape';
+          const project=store.project(p);
+          if(method==='POST'&&!id&&!before&&!url.search){
+            const saving=action==='save';
+            const fields=await formData(request,saving?32768:8192,saving?['data']:landscapeKeys);
             if(sessions.find(origin,request.headers.cookie)?.id!==session.id)
-              throw new StudioError('Sign in again before starting a landscape workflow.',401);
-            const id=requestLand(store.workflows,landscape[1],fields);
-            return redirect(response,'/studio/projects/'+landscape[1]+'/workspace/'+id);
+              throw new StudioError('Sign in again before saving your landscape.',401);
+            if(saving){
+              let input;
+              try{input=JSON.parse(fields.data);}catch{throw new StudioError('Check the landscape settings.');}
+              const take=store.landscapes.save(p,input);
+              return canvasReply(response,{id:take.id,version:take.version},201);
+            }
+            const job=requestLand(store.workflows,p,fields);
+            return redirect(response,'/studio/projects/'+p+'/workspace/'+job);
           }
-          if(method!=='GET')throw new StudioError('Open Landscape from Content Studio.',405);
-          response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
-          const project=store.project(landscape[1]);
-          return page(response,landscapePage({project,crew:landscapeCrew(store.workflows,project.id,url.searchParams)}));
+          if(method!=='GET'||action)throw new StudioError('Open Landscape from Content Studio.',405);
+          if(before)return canvasReply(response,store.landscapes.history(p,before));
+          response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'; connect-src 'self'");
+          return page(response,landscapePage({project,...store.landscapes.view(p,id,url.searchParams)}));
         }
         const level=path.match(levelRoute);
         if(level){

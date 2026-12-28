@@ -1,0 +1,85 @@
+import {newRequest} from './brief.mjs';
+
+export function projectVersions(root,ref,snapshot,hold){
+  const find=name=>root.querySelector('[data-ls-'+name+']');
+  const path=root.dataset.project+'/landscape';
+  const title=find('title'),status=find('feedback');
+  let working=false,retry;
+  function say(text){
+    status.hidden=false;
+    status.textContent=text;
+  }
+  async function call(url,body){
+    const response=await fetch(url,{headers:{accept:'application/json'},redirect:'error',
+      ...(body&&{method:'POST',body:new URLSearchParams({data:JSON.stringify(body)})})});
+    const result=await response.json();
+    if(!response.ok)throw new Error(result.error||'Reopen your project.');
+    return result;
+  }
+  async function save(copy){
+    if(working)return;
+    if(!title.reportValidity())return;
+    working=true;
+    hold();
+    const source=ref.id??null;
+    const payload={title:title.value,previous:copy?null:source,copied:copy?source:null,
+      workflow:ref.workflow??null,...snapshot()};
+    const key=JSON.stringify(payload);
+    if(retry?.key!==key)retry={key,id:newRequest()};
+    root.inert=true;
+    root.setAttribute('aria-busy','true');
+    say('Saving a private landscape…');
+    try{
+      const version=await call(path+'/save',{...payload,id:retry.id});
+      if(version?.id!==retry.id||!Number.isSafeInteger(version.version)||version.version<1)
+        throw new Error('Could not confirm this save. Retry to keep the same version.');
+      window.location.assign(path+'/'+version.id);
+    }catch(error){
+      root.inert=false;
+      root.removeAttribute('aria-busy');
+      working=false;
+      say(error instanceof TypeError?'Could not reach the Studio. Retry to keep this version.':error.message);
+    }
+  }
+  find('pin').onclick=()=>save(false);
+  if(find('copy'))find('copy').onclick=()=>save(true);
+  const older=find('older');
+  if(older)older.onclick=async()=>{
+    if(older.disabled)return;
+    older.disabled=true;
+    try{
+      const page=await call(path+'/history/'+older.dataset.lsOlder);
+      const list=find('list');
+      const first=list.children.length;
+      for(const row of page.rows){
+        const li=document.createElement('li'),link=document.createElement('a');
+        link.href=path+'/'+row.id;
+        link.textContent=row.title+' · v'+row.version+' · '+row.created_at.slice(0,16).replace('T',' ')+' UTC';
+        link.target='_blank';
+        link.rel='noopener';
+        li.append(link);
+        if(ref.apply){
+          const mix=document.createElement('a');
+          mix.href=link.href+'?from='+ref.apply;
+          mix.textContent='Try with this crew ↗';
+          mix.target='_blank';
+          mix.rel='noopener';
+          li.append(mix);
+        }
+        list.append(li);
+      }
+      older.hidden=!page.before;
+      older.dataset.lsOlder=page.before??'';
+      list.children[first]?.querySelector('a').focus();
+    }catch{say('Could not open earlier landscapes. Try again.');}
+    finally{older.disabled=false;}
+  };
+  // A restored browser page may predate a save that finished in this tab.
+  window.addEventListener('pageshow',event=>{
+    if(!event.persisted)return;
+    root.removeAttribute('aria-busy');
+    root.inert=false;
+    working=false;
+    say('An earlier tab view. Save a copy if this version has moved on.');
+  });
+}

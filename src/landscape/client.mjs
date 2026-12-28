@@ -1,3 +1,4 @@
+import {projectVersions} from './versions.mjs';
 import {briefCrew} from './brief.mjs';
 import {directTeam} from '../figure/crew-client.mjs';
 import {landKind,readView,readLand,originalLand,landFields,landSettings,duration} from './plan.mjs';
@@ -38,7 +39,8 @@ function unavailable(){
 try{scene=landscapeScene(canvas);}
 catch{unavailable();}
 canvas.addEventListener('webglcontextlost',unavailable);
-const data={...originalLand};
+const ref=JSON.parse(root.dataset.lsSource);
+const data={...(ref.data?.land??originalLand)};
 let plan,grid,plants,second=0,last,request=0;
 let generation=0;
 const edited=()=>{generation++;};
@@ -81,7 +83,7 @@ function refresh(){
   for(const field of fields)field.value=String(data[field.dataset.landKey]);
   queue();
 }
-const team=directTeam({root,data,saved:[],offers:JSON.parse(root.dataset.landscape),
+const team=directTeam({root,data,saved:ref.credits,offers:JSON.parse(root.dataset.landscape),
   describe:(key,value)=>landFields[key][1][value],refresh:()=>{
     edited();
     stop();
@@ -93,7 +95,7 @@ function changed(){
   stop();
   team.changed();
   refresh();
-  notice('Unsaved changes. Save a recipe to keep these settings.');
+  notice('Unsaved changes. Save a project version or download a recipe.');
 }
 for(const field of fields)field.onchange=()=>{
   if(!field.checkValidity()){
@@ -123,9 +125,10 @@ el('height').onclick=async()=>{
   try{download('height.png',await heightmap(grid));}
   catch{notice('The 16-bit map needs a browser with PNG compression support. Your landscape is still open.');}
 };
+const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second}});
 el('save').onclick=()=>{
   stop();
-  json('recipe',{kind:landKind,land:data,frame:{...camera.current(),clock:second}});
+  json('recipe',snapshot());
   notice('Recipe download requested. Reopen it here to edit the land, sky and shore.');
 };
 el('open').onclick=()=>el('file').click();
@@ -166,6 +169,12 @@ play.onclick=()=>{
 scrub.oninput=()=>{edited();stop();second=scrub.valueAsNumber;queue();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 window.addEventListener('pagehide',event=>{stop();if(!event.persisted)scene?.dispose();});
+if(ref.data){
+  const {clock,position}=readView(ref.data);
+  second=clock;
+  camera.restore(position);
+}
+projectVersions(root,ref,()=>({data:snapshot(),sources:team.selected()}),()=>{edited();stop();});
 briefCrew(el('brief'));
 refresh();
 root.inert=false;
