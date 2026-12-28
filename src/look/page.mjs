@@ -1,13 +1,34 @@
 import {controls,stops,techniques,worlds} from './profiles.mjs';
 import {crewPanel} from '../figure/crew-page.mjs';
 import {crewNotes} from './crew.mjs';
+import {artDirection} from './route.mjs';
+import {settingFields} from '../workspace/setting-fields.mjs';
+import {lockLimit} from '../workspace/decisions.mjs';
+
+function askArtists(path,e,id){
+  const {menus}=artDirection;
+  return `<details class="lk-ask" data-lk-ask>
+    <summary>Brief the art team</summary>
+    <form method="post" action="${path}/look?brief=1" data-lk-brief="${e(JSON.stringify(menus))}" data-limit="${lockLimit}">
+      ${settingFields(menus,e,{prefix:'lk-',placeholder:'A little red buoy stays readable in blue fog. Try Anime with Garden shade.',
+        steps:'Style → Palette → Shading → Light → Readability'})}
+      <p>Only your words and fixed settings go into this brief. You can review the team before anyone starts.</p>
+      <button type="submit" class="lk-use">Prepare art brief</button>
+      <a target="_blank" rel="noopener" href="${path}/workspace?job=lookdev">Edit assignments ↗</a>
+    </form>
+  </details>
+  <div data-lk-review${id?'':' hidden'}>
+    <a data-lk-open target="_blank" rel="noopener"${id?` href="${path}/workspace/${e(id)}"`:''}>Review and send ↗</a>
+    <button type="button" data-lk-return>Check for replies</button>
+  </div>
+  <p data-lk-request role="status"></p>`;
+}
 
 function artTeam(path,crew,from,e){
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(p=>p.settings))??[];
   const context={workflow:crew?.id,offers,from};
   return `<div class="lk-art" data-art="${e(JSON.stringify(context))}">
     <div class="lk-next">
-      <a href="${path}/workspace?job=lookdev" target="_blank" rel="noopener">Brief the art team ↗</a>
       <a href="${path}/landscape" target="_blank" rel="noopener">Landscape ↗</a>
       <a href="${path}/film-stage" target="_blank" rel="noopener">Film stage ↗</a>
     </div>
@@ -74,6 +95,7 @@ export function lookContent({project,images,view,crew,from},e){
         </div>
       </div>
       <div class="lk-edit">
+        ${askArtists(path,e,crew?.id)}
         ${artTeam(path,crew,from,e)}
         <div class="lk-tabs" role="group" aria-label="Look controls">
           <button data-pane="technique" aria-pressed="true">Style</button>

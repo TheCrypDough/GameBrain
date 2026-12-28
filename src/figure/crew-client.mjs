@@ -109,18 +109,21 @@ export function directTeam({root,scope=root,data,saved,offers,refresh,blockedRea
     el('canvas').scrollIntoView({block:'center'});
   };
   display();
-  function restore(credits){
+  function restore(credits,protectedKeys=[]){
     catalog.clear();
     for(const item of [...credits,...offers])catalog.set(item.token,item);
     chosen.clear();
     for(const item of credits)chosen.set(item.control,item);
     initial=JSON.stringify(selected());
     keep.clear();
+    for(const key of protectedKeys)keep.add(key);
     last.clear();
     history.length=0;
     display();
   }
-  return {selected,restore,changed(tokens,manual=tokens===undefined){
+  const snapshot=()=>({credits:[...chosen.values()],protectedKeys:[...keep]});
+  const protect=keys=>{for(const key of keys)keep.add(key);};
+  return {selected,restore,snapshot,protect,changed(tokens,manual=tokens===undefined){
     // A map undo can also restore credits from its local snapshot.
     if(tokens){
       chosen.clear();

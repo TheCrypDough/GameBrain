@@ -3,6 +3,7 @@ import {colorCube} from './grade.mjs';
 import {monitor} from './monitor.mjs';
 import {tryDirection} from './try.mjs';
 import {direct} from './direct.mjs';
+import {askArtists} from './ask.mjs';
 
 const root=document.querySelector('[data-look-studio]');
 const get=key=>root.querySelector('[data-'+key+']');
@@ -100,7 +101,7 @@ function mayLeave(){
   return !dirty||confirm('Discard your unsaved look changes?');
 }
 window.addEventListener('beforeunload',event=>{
-  if(dirty||waiting){event.preventDefault();event.returnValue=true;}
+  if(dirty||waiting||ask.pending()){event.preventDefault();event.returnValue=true;}
 });
 
 async function request(path,data){
@@ -223,5 +224,6 @@ const art=tryDirection(root,get,look,()=>{
   changed(false);populate();revise(null);
   message('Preview only. Save a version to keep the settings or use the look for this project.');
 });
+const ask=askArtists(root,get,art,attempt);
 get('save-crew').onclick=()=>save('save');
 show(selected);

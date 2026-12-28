@@ -1,11 +1,10 @@
-import {randomUUID} from 'node:crypto';
+import {settingFields} from '../workspace/setting-fields.mjs';
 import {surfaces} from './surfaces.mjs';
 import {stageStyles,surfaceModes} from '../figure/stage-style.mjs';
 import {totalFrames} from './shots.mjs';
 import {tripPanel} from './trip-page.mjs';
 import {landMenus,cameraMenus} from './crew.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
-import {briefLimit} from '../workspace/suggest.mjs';
 import {crewPanel} from '../figure/crew-page.mjs';
 import {landGroups,landFields,originalLand,span,duration} from './plan.mjs';
 
@@ -14,16 +13,9 @@ function brief(base,e,film=false){
   return `<details class="ls-ask">
     <summary>${film?'Direct a five-person camera crew':'Direct five specialists'}</summary>
     <form method="post" action="${base}/landscape${film?'/cameras':''}" target="_blank" rel="noopener" data-ls-${film?'camera-':''}brief="${e(JSON.stringify(menus))}" data-limit="${lockLimit}">
-      <input type="hidden" name="request" value="${randomUUID()}">
-      <label>What should we see?<textarea required rows="3" maxlength="${briefLimit}" name="brief"
-        placeholder="${film?'Glide low over the shoreline and hold the horizon as we turn.':'A storm clears over a pine forest. Catch breaking waves at sunrise.'}"></textarea></label>
-      <p>${film?'Direction → Storyboard → Lenses → Camera move → Editing':'Terrain → Weather → Wind → Water → Foliage'}</p>
-      <div class="ls-hints"></div>
-      <details><summary>Keep exact settings · <span data-ls-${film?'camera-':''}kept>0</span> of ${lockLimit}</summary>
-        ${menus.map(({key,label,options})=>`<label>${e(label)}
-          <select name="keep-${key}"><option value="">Let the team decide</option>
-            ${options.map(v=>`<option>${e(v)}</option>`).join('')}</select></label>`).join('')}
-      </details>
+      ${settingFields(menus,e,{prefix:film?'ls-camera-':'ls-',
+        placeholder:film?'Glide low over the shoreline and hold the horizon as we turn.':'A storm clears over a pine forest. Catch breaking waves at sunrise.',
+        steps:film?'Direction → Storyboard → Lenses → Camera move → Editing':'Terrain → Weather → Wind → Water → Foliage'})}
       <p>Everyone receives the brief and fixed settings. Review the proposed handoffs before sending. ${film?'No image or landscape data is sent. Open a saved version with this crew when the replies are ready.':'Your current view stays here.'}</p>
       <button type="submit" class="action">Save and review crew ↗</button>
       <a href="${base}/workspace?job=${film?'flyover':'habitat'}" target="_blank" rel="noopener">Customize assignments ↗</a>

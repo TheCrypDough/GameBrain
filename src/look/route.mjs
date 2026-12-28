@@ -1,8 +1,18 @@
 import {StudioError} from '../studio-fields.mjs';
 
+import {settingRequest} from '../workspace/setting-request.mjs';
+
+export const artDirection=settingRequest('lookdev','look');
+
 export async function serveLook([,p,version,entry,before],tools){
   const {request,response,store,libraryFiles,query,page,render,reply,check,formData}=tools;
   const project=store.project(p),book=store.looks;
+  if(query.size===1&&query.get('brief')==='1'&&request.method==='POST'&&!version&&!entry&&!before){
+    const fields=await formData(request,16*1024,artDirection.keys);
+    check();
+    const id=artDirection.save(store.workflows,p,fields);
+    return reply(response,{id},201);
+  }
   const from=query.get('from');
   if(query.size&&(!from||query.size!==1||entry||before||request.method!=='GET'))
     throw new StudioError('Open a look from the project.');

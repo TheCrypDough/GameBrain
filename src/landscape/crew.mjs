@@ -1,9 +1,8 @@
 import {StudioError} from '../studio-fields.mjs';
 import {proposals} from '../figure/proposals.mjs';
-import {choiceFields,lockLimit} from '../workspace/decisions.mjs';
+import {choiceFields} from '../workspace/decisions.mjs';
 import {menuHints} from '../workspace/menu-hints.mjs';
-import {workflows as templates} from '../workspace/workflows.mjs';
-import {suggestedPasses,suggestConnections} from '../workspace/connections/suggest.mjs';
+import {settingRequest} from '../workspace/setting-request.mjs';
 import {moveContract} from './move-roles.mjs';
 import {landContract} from './roles.mjs';
 
@@ -19,24 +18,10 @@ export function landscapeCrew(workflows,p,query,expected){
   return {id,runs,key:plan.key};
 }
 
-const menus=key=>choiceFields(templates.get(key)).filter(item=>item.options).map(({role,key,label,options})=>({role,key,label,options}));
-export const landMenus=menus('habitat'),cameraMenus=menus('flyover');
-const keys=items=>['request','brief',...items.map(item=>'keep-'+item.key)];
-export const requestKeys=keys(landMenus),cameraKeys=keys(cameraMenus);
+const terrain=settingRequest('habitat','landscape');
+const camera=settingRequest('flyover','camera move');
+export const landMenus=terrain.menus,cameraMenus=camera.menus;
+export const requestKeys=terrain.keys,cameraKeys=camera.keys;
 export function requestLand(workflows,p,fields,film=false){
-  const key=film?'flyover':'habitat';
-  const template=templates.get(key);
-  const {lead,goal,test,jobs}=template;
-  const keep=[];
-  for(const item of film?cameraMenus:landMenus){
-    const held=fields['keep-'+item.key];
-    if(held==='')continue;
-    if(!item.options.includes(held))throw new StudioError('Choose a landscape setting from its own menu.');
-    keep.push([item.role,item.key,held]);
-  }
-  if(keep.length>lockLimit)throw new StudioError('Keep up to '+lockLimit+' settings.');
-  if(typeof fields.brief!=='string'||!fields.brief.trim())throw new StudioError(film?'Describe the camera move first.':'Describe the landscape first.');
-  const plan={key,lead,goal,test,jobs,brief:fields.brief.trim(),
-    passes:suggestedPasses(suggestConnections(template)),...(keep.length&&{keep})};
-  return workflows.save(p,{request:fields.request,parent:null,plan}).id;
+  return (film?camera:terrain).save(workflows,p,fields);
 }

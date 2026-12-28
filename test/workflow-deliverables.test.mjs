@@ -2606,6 +2606,59 @@ test('a specialist can invite anyone to work from selected fields of an archived
     assert.deepEqual(errors,[]);
   });
 
+test('brief the artists from a phone and refresh replies around unsaved changes',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+    const {s,p,saved}=await exercise(t,{key:'lookdev',ordered:true,limit:5,
+      passes:suggestedPasses(suggestConnections(workflows.get('lookdev')))});
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    const base=new URL('/studio/projects/'+p,page.url()).href;
+    const el=k=>page.locator('[data-'+k+']');
+    await page.goto(base+'/look?from='+saved.id);
+    await el('ac-group').first().waitFor();
+    await el('swatch="0"').fill('#854178');
+    await el('name').fill('My private frame');
+    await el('lk-return').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-lk-request]').textContent.includes('Team replies loaded'));
+    await el('ac-group').tap();
+    assert.equal(await el('ac-chosen').locator('a').count(),12);
+    assert.equal(await el('swatch="0"').inputValue(),'#854178');
+    await el('lk-ask').locator('summary').first().tap();
+    const ask=el('lk-brief');
+    await ask.locator('textarea').fill('No pixel art. Try Anime with Garden shade.');
+    for(const option of ['Anime','Garden shade'])await ask.locator('[data-hints] button').filter({hasText:option}).tap();
+    assert.equal(await el('lk-kept').textContent(),'2');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const data=await ask.evaluate(form=>Object.fromEntries(new FormData(form)));
+    const post=form=>page.request.post(base+'/look?brief=1',{headers:{origin:new URL(base).origin},form});
+    assert.equal((await page.request.post(base+'/look?brief=1',{form:data})).status(),403);
+    assert.equal((await post({...data,'keep-primary':'wrong'})).status(),400);
+    assert.equal((await post({...data,extra:'wrong'})).status(),400);
+    assert.equal((await post({...data,brief:' '})).status(),400);
+    await page.route(url=>url.href===base+'/look?brief=1',route=>route.fulfill({status:201,json:{}}),{times:1});
+    await ask.locator('[type=submit]').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-lk-request]').textContent.includes('Retry'));
+    assert.equal(await el('lk-open').getAttribute('href'),'/studio/projects/'+p+'/workspace/'+saved.id);
+    assert.ok(await ask.isVisible());
+    assert.deepEqual(await ask.evaluate(form=>Object.fromEntries(new FormData(form))),data);
+    await ask.locator('[type=submit]').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-lk-request]').textContent.includes('Brief saved'));
+    const id=new URL(await el('lk-open').evaluate(a=>a.href)).pathname.split('/').at(-1);
+    const {plan}=s.workflows.open(p,id);
+    assert.equal(plan.key,'lookdev');
+    assert.equal(plan.sequence.length,5);
+    assert.equal(plan.brief,data.brief);
+    assert.deepEqual(plan.locks.map(row=>row.value),['Anime','Garden shade']);
+    assert.equal(s.workflows.details(p,id).threads.length,0);
+    assert.equal((await (await post(data)).json()).id,id);
+    await el('lk-return').tap();
+    await page.waitForFunction(()=>document.querySelector('[data-lk-request]').textContent.includes('No settings yet'));
+    assert.equal(await el('name').inputValue(),'My private frame');
+    assert.equal(await el('swatch="0"').inputValue(),'#854178');
+    assert.equal(await el('ac-chosen').locator('a').count(),12);
+    assert.equal(s.looks.current(p),null);
+    assert.deepEqual(errors,[]);
+  });
+
 test('a creator compares a look crew, keeps exact artist credits and takes the grade to a landscape',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:37000},async t=>{
     const passes=suggestedPasses(suggestConnections(workflows.get('lookdev')));
