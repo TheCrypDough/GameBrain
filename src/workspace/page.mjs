@@ -1,3 +1,4 @@
+import {sheetShelf} from './sheet-page.mjs';
 import {lineupsContent,lineupEditor,stageBar} from './lineup-page.mjs';
 import {decisionsPanel} from './decisions-page.mjs';
 import {sequencePanel} from './sequence-page.mjs';
@@ -23,7 +24,7 @@ const pad=v=>String(v).padStart(2,'0');
 const heading=({project},base,e)=>`<header class="ws-header">
   <div><a href="${base}">← ${e(project.title)}</a><span> / ${kinds[project.media]} workspace</span></div>
   <nav aria-label="Project workspace">
-    <a href="${base}/workspace/lineups">Team lineups</a><a href="${base}/canvas">Canvas</a><a href="${base}/team">Team</a>
+    <a href="${base}/workspace/lineups">Team lineups</a><a href="${base}/workspace/sheets">Sheets</a><a href="${base}/canvas">Canvas</a><a href="${base}/team">Team</a>
     <a href="${base}/missions">Missions</a><a href="${base}/providers">Models</a>
   </nav></header>`;
 
@@ -255,6 +256,7 @@ function detail(view,base,e){
       ${single&&capabilities.chat?'':capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
       ${makeLink(view,base)}
+      <a class="ws-run" data-sheet-link href="${base}/workspace/${id}/sheet">Production sheet →</a>
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='cel'||key==='systems'?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
       <a href="${url}">${plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
@@ -312,7 +314,7 @@ export function workspaceContent(view,e){
     ${previous&&!key&&!view.solo?`data-ws-copy="${e(JSON.stringify(previous.plan))}"`:''}>
     ${heading(view,base,e)}
     ${stageBar(view,base,e)}
-    ${view.lineups?lineupsContent(view.lineups,base,e):view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):view.solo?soloBrief(view,base,e):composer(view,base,e)+
+    ${view.sheets?sheetShelf(view,base,e):view.lineups?lineupsContent(view.lineups,base,e):view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):view.solo?soloBrief(view,base,e):composer(view,base,e)+
       savedHistory(view,base,e)+progress(view,base,e)+directory(view,base,e)+council(view,base,e)}
     <script type="module" src="/workspace/client.mjs"></script>
   </div>`;

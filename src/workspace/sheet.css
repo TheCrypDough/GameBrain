@@ -1,0 +1,13 @@
+.ws .sh-role,.ws .sh-compare {padding:3px 15px 13px;border:1px solid var(--edge);border-radius:7px}
+.ws .sh-role>summary,.ws .sh-compare>summary {font-size:1rem; font-weight:660}
+.ws .sh-role>summary small {font-weight:450;margin-left:12px;color:var(--muted)}
+.ws .sh-role .ws-write,.ws .sh-role .ws-caption {margin-bottom:14px}
+.ws .sh-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.ws .sh-pair>div {background:var(--low);border-radius:7px;padding:14px}
+.ws .sh-pair p {margin-top:6px}
+.ws .sh-compare h3 {font-size:1rem;margin:18px 0 10px}
+.ws .sh-section {margin-top:26px}
+.ws .sh-section h2 a {color:var(--ink);font-size:1.32rem;text-decoration:none}
+.ws .sh-section h2 a:hover {text-decoration:underline}
+.ws .sh-section dl {margin-top:12px}
+@media(max-width:640px){.ws .sh-pair {grid-template-columns:minmax(0,1fr);gap:10px}}

@@ -7,6 +7,8 @@ export function writeCopy(root,request){
   const detach=desk.querySelector('[data-detach]');
   const problem=form.querySelector('[data-write-error]');
   const picks=new Map(),backups=new Map();
+  const sheets=[...form.querySelectorAll('[data-sheet-role]')];
+  const prior=form.querySelector('[data-sheet-credits]');
   const next=root.querySelector('[data-next-missing]');
   const progress=root.querySelector('[data-progress]');
   const required=[...form.querySelectorAll('[required]')];
@@ -16,6 +18,10 @@ export function writeCopy(root,request){
     dirty||=changed;
     const count=missing().length;
     next.hidden=!count;
+    for(const panel of sheets){
+      const items=[...panel.querySelectorAll('textarea')];
+      panel.querySelector('[data-sheet-count]').textContent=items.filter(v=>v.value.trim()).length+' / '+items.length+' written';
+    }
     progress.textContent=(required.length-count)+' / '+required.length+' required fields filled';
   }
   next.addEventListener('click',()=>missing()[0]?.focus());
@@ -29,10 +35,21 @@ export function writeCopy(root,request){
   const area=key=>field(key).closest('[data-field]');
   const caption=key=>area(key).querySelector('[data-credit]');
   const undo=key=>area(key).querySelector('[data-revert]');
+  function reveal(key){
+    const target=field(key);
+    const panel=target.closest('[data-sheet-role]');
+    if(panel)panel.open=true;
+    target.focus();
+  }
+  if(prior){
+    for(const [key,source] of Object.entries(JSON.parse(prior.dataset.sheetCredits)))credit(key,{...source,value:field(key).value});
+    form.querySelector('[data-sheet-expand]').onclick=()=>{for(const panel of sheets)panel.open=true;};
+    form.querySelector('[data-sheet-fold]').onclick=()=>{for(const panel of sheets)panel.open=false;};
+  }
   function credit(key,role){
     if(role)picks.set(key,role);
     else picks.delete(key);
-    caption(key).textContent=role?'From '+role.dataset.specialist:'';
+    caption(key).textContent=role?'From '+role.name:'';
     detach.hidden=!picks.size;
   }
   function clear(key){
@@ -47,7 +64,8 @@ export function writeCopy(root,request){
     backups.set(key,{value:input.value,source:picks.get(key)});
     undo(key).hidden=false;
     input.value=btn.dataset.value;
-    credit(key,btn.closest('[data-proposal]'));
+    const role=btn.closest('[data-proposal]').dataset;
+    credit(key,{name:role.specialist,id:role.proposal,value:btn.dataset.value});
     update();
     return true;
   }
@@ -63,7 +81,7 @@ export function writeCopy(root,request){
       problem.textContent='Draft links removed. All fields kept.';
       form.querySelector('[type=submit]').focus();
     }else if(button.dataset.offer){
-      if(insert(button,false))field(button.dataset.offer).focus();
+      if(insert(button,false))reveal(button.dataset.offer);
     }else if(button.hasAttribute('data-revert')){
       const key=button.closest('[data-field]').dataset.field;
       const last=backups.get(key);
@@ -84,7 +102,7 @@ export function writeCopy(root,request){
         }
       }
       notice.textContent=count?'Filled '+count+' empty fields. Review your draft before saving.':'Your fields were left as written.';
-      if(first)field(first).focus();
+      if(first)reveal(first);
       else notice.scrollIntoView({block:'nearest'});
     }
   });
@@ -101,8 +119,7 @@ export function writeCopy(root,request){
     const data=new FormData(form);
     const fields=Object.fromEntries(data);
     for(const node of form.querySelectorAll('input[type=checkbox]'))fields[node.name]=data.getAll(node.name);
-    const sources=Object.fromEntries([...picks].filter(([key,role])=>fields[key]===
-      role.querySelector('[data-offer="'+key+'"]').dataset.value).map(([key,role])=>[key,role.dataset.proposal]));
+    const sources=Object.fromEntries([...picks].filter(([key,role])=>fields[key]===role.value).map(([key,role])=>[key,role.id]));
     form.setAttribute('aria-busy','true');
     const controls=[...desk.querySelectorAll('input,textarea,button,select')];
     for(const control of controls)control.disabled=true;
@@ -110,7 +127,7 @@ export function writeCopy(root,request){
     try{
       const result=await request(location.pathname,{request:root.dataset.wsId,previous:Number(form.dataset.write),fields,sources});
       dirty=false;
-      location.replace(location.pathname.slice(0,-4)+'output/'+result.id);
+      location.replace(location.pathname.slice(0,location.pathname.lastIndexOf('/')+1)+'output/'+result.id);
     }catch(error){
       form.removeAttribute('aria-busy');
       for(const control of controls)control.disabled=false;

@@ -1,5 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {sheetEdition,checkSheet,planSheet} from './sheet.mjs';
 import {editionFor,proposals,validateCopy,boardShots} from './workbench.mjs';
 
 export const workSchema=`
@@ -43,14 +44,40 @@ export function credits(edition,details,picks,fields){
 // Only the creator's submitted values reach production. Each destination
 // and the corresponding review copy commit in the same transaction.
 export function workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign}){
-  function context(p,workflow){
+  const latestSheet=db.prepare(`SELECT id,version,snapshot FROM workflow_output
+    WHERE workflow=? AND project_id=? AND kind='sheet' ORDER BY rowid DESC LIMIT 1`);
+  function shelf(p,before=null){
+    project(p);
+    let cursor=Number.MAX_SAFE_INTEGER;
+    if(before!==null){
+      check(uuid(before));
+      const row=db.prepare("SELECT rowid AS n FROM workflow_output WHERE project_id=? AND kind='sheet' AND id=?")
+        .get(p,before);
+      check(row);cursor=row.n;
+    }
+    const rows=db.prepare(`SELECT id,workflow,title,version,created_at FROM workflow_output o
+      WHERE project_id=? AND kind='sheet' AND rowid<? AND NOT EXISTS (
+        SELECT 1 FROM workflow_output other WHERE other.workflow=o.workflow AND other.kind='sheet' AND other.rowid>o.rowid
+      ) ORDER BY rowid DESC LIMIT 21`).all(p,cursor);
+    return {items:rows.slice(0,20),before:rows.length>20?rows[19].id:null};
+  }
+  function context(p,workflow,sheet=false){
     const entry=workflows.open(p,workflow);
+    if(sheet)return {kind:'sheet',edition:sheetEdition(entry)};
     const edition=editionFor(project(p),entry);
     if(!edition)throw new StudioError('Choose an available editor for this workflow.',404);
     return {kind:entry.plan.key,edition};
   }
-  function start(p,details){
-    const {kind,edition}=context(p,details.entry.id);
+  function start(p,details,sheet=false){
+    const {kind,edition}=context(p,details.entry.id,sheet);
+    if(sheet){
+      const prior=latestSheet.get(details.entry.id,p);
+      const {fields={},links={},sheet:record}=prior?JSON.parse(prior.snapshot):{};
+      if(record&&JSON.stringify(record.sections)!==JSON.stringify(planSheet(edition,fields).sections))
+        throw new StudioError('The form changed. Read the saved version and start a fresh workflow.',409);
+      return {kind,edition,source:proposals(edition,details.threads),previous:prior?.version??0,
+        prior:prior?.id,initial:fields,links};
+    }
     const previous=kind==='design'?gameDesign.latest(p):null;
     return {kind,edition,source:proposals(edition,details.threads),previous:previous?.version??0,
       initial:previous?.design??{}};
@@ -77,9 +104,9 @@ export function workflowOutputs(db,write,{project,workflows,storyboards,manuscri
     }else throw new StudioError('Choose a production editor.');
     return {entity:id,version:1,title:copy.title};
   }
-  function save(p,workflow,body){
+  function save(p,workflow,body,sheet=false){
     return write(()=>{
-      const {kind,edition}=context(p,workflow);
+      const {kind,edition}=context(p,workflow,sheet);
       check(object(body)&&Object.keys(body).length===4);
       const {fields,request,previous,sources}=body;
       check(uuid(request)&&Number.isSafeInteger(previous)&&previous>=0&&object(sources));
@@ -92,9 +119,27 @@ export function workflowOutputs(db,write,{project,workflows,storyboards,manuscri
         if(old.fingerprint!==digest)throw new StudioError('This form was already saved with different values. Start a new copy.',409);
         return old.id;
       }
-      const links=credits(edition,workflows.details(p,workflow),picks,copy);
-      const {entity,version,title}=insert(p,kind,copy,previous);
-      const id=randomUUID(),snapshot=JSON.stringify({fields:copy,links});
+      const details=workflows.details(p,workflow);
+      const carried={};
+      if(sheet){
+        checkSheet(edition,copy);
+        const prior=latestSheet.get(workflow,p);
+        if((prior?.version??0)!==previous)
+          throw new StudioError('This sheet changed. Keep your edits and reopen the latest version to compare.',409);
+        if(prior){
+          const saved=JSON.parse(prior.snapshot);
+          check(JSON.stringify(saved.sheet.sections)===JSON.stringify(planSheet(edition,copy).sections));
+          for(const [key,link] of Object.entries(saved.links)){
+            if(picks[key]===link.id&&copy[key]===saved.fields[key]){
+              carried[key]=link;
+              delete picks[key];
+            }
+          }
+        }
+      }
+      const links={...carried,...credits(edition,details,picks,copy)};
+      const {entity,version,title}=sheet?{entity:workflow,version:previous+1,title:copy.title}:insert(p,kind,copy,previous);
+      const id=randomUUID(),snapshot=JSON.stringify({fields:copy,links,...(sheet&&{sheet:planSheet(edition,copy)})});
       db.prepare('INSERT INTO workflow_output VALUES(?,?,?,?,?,?,?,?,?,?,?)')
         .run(id,p,workflow,request,digest,kind,entity,version,title,snapshot,new Date().toISOString());
       return id;
@@ -113,13 +158,18 @@ export function workflowOutputs(db,write,{project,workflows,storyboards,manuscri
     return {items:rows.slice(0,12),before:rows.length>12?rows[11].id:null};
   }
   function open(p,workflow,id){
-    const {edition}=context(p,workflow);
     check(uuid(id));
     const row=db.prepare(`SELECT ${columns},snapshot FROM workflow_output WHERE project_id=? AND workflow=? AND id=?`)
       .get(p,workflow,id);
     if(!row)throw new StudioError('Choose an output from this workflow.',404);
     const {snapshot,...record}=row;
-    return {...record,...JSON.parse(snapshot),edition};
+    if(record.kind==='sheet'){
+      const previous=record.version>1&&db.prepare(`SELECT id,snapshot FROM workflow_output WHERE workflow=? AND project_id=?
+        AND kind='sheet' AND version=?`).get(workflow,p,record.version-1);
+      return {...record,...JSON.parse(snapshot),latest:latestSheet.get(workflow,p).id,
+        previous:previous?{id:previous.id,...JSON.parse(previous.snapshot)}:null};
+    }
+    return {...record,...JSON.parse(snapshot),edition:context(p,workflow).edition};
   }
-  return {save,start,history,open};
+  return {save,start,history,open,shelf};
 }
