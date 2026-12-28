@@ -74,22 +74,27 @@ export function actorStudio(db,write,project,workflows){
       const {plan}=workflows.open(p,workflow);
       check(['animate','wardrobe','characters','model','portrait'].includes(plan.key)||
         plan.key==='solo'&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0]));
-      crew={id:workflow,title:plan.title};
+      crew={id:workflow,title:plan.title,canFit:['animate','wardrobe'].includes(plan.key)};
     }
     return {portrait,crew};
   }
   function save(p,body,token){
-    check(body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).length===5+Number(Object.hasOwn(body,'sources'))+Number(Object.hasOwn(body,'copyOf'))&&
+    check(body&&typeof body==='object'&&!Array.isArray(body)&&Object.keys(body).length===5+Number(Object.hasOwn(body,'sources'))+Number(Object.hasOwn(body,'copyOf'))+
+      Number(Object.hasOwn(body,'fittedFrom'))&&
       uuid(body.id)&&(body.previous===null||uuid(body.previous)));
-    const {id,previous,design,workflow,sources=[],copyOf=null}=body;
+    const {id,previous,design,workflow,sources=[],fittedFrom=null}=body;
+    const copyOf=fittedFrom??body.copyOf??null;
+    check(fittedFrom===null||uuid(fittedFrom)&&!Object.hasOwn(body,'copyOf'));
+    if(Object.hasOwn(body,'copyOf'))check(body.copyOf===null||uuid(body.copyOf));
     check(copyOf===null||previous===null&&uuid(copyOf));
-    validSelection(sources);
+    validSelection(sources,12);
     let data;
     try{data=readFigure(body.data);}catch(error){throw new StudioError(error.message);}
     const settings=JSON.stringify(data);
     return lineupWriter(db,write,token)(()=>{
       project(p);
-      origin(p,design,workflow);
+      const {crew}=origin(p,design,workflow);
+      if(fittedFrom)check(crew?.canFit,'Choose the wardrobe or animation team.');
       const existing=db.prepare('SELECT * FROM figure_take WHERE id=?').get(id);
       if(existing){
         check(existing.project_id===p&&existing.previous===previous&&existing.workflow===workflow&&
@@ -103,7 +108,7 @@ export function actorStudio(db,write,project,workflows){
         check(prior.latest===previous,'Someone saved a newer version. Save a separate take to keep both.',409);
       }
       const parent=copyOf?open(p,copyOf):prior;
-      if(copyOf)check(parent.workflow===workflow&&parent.design===design);
+      if(copyOf)check((fittedFrom!==null||parent.workflow===workflow)&&parent.design===design);
       const chosen=sources.length?verifyChoices(choices(p,workflow),parent?.credits??[],sources,data):[];
       db.prepare('INSERT INTO figure_take VALUES (?,?,?,?,?,?,?,?,?,?)')
         .run(id,p,prior?.performance??id,(prior?.version??0)+1,previous,design,workflow,data.name,settings,new Date().toISOString());
@@ -111,11 +116,17 @@ export function actorStudio(db,write,project,workflows){
       return open(p,id);
     });
   }
-  function view(p,id,design,workflow){
+  function view(p,id,design,workflow,fittedFrom=null){
     const saved=id?open(p,id):null;
-    const {portrait,crew}=origin(p,saved?saved.design:design,saved?saved.workflow:workflow);
+    check(fittedFrom===null||uuid(fittedFrom)&&!id&&design===null&&uuid(workflow));
+    const base=fittedFrom?open(p,fittedFrom):null;
+    const {portrait,crew}=origin(p,saved?saved.design:base?base.design:design,saved?saved.workflow:workflow);
+    if(base)check(crew?.canFit,'Choose the wardrobe or animation team.');
     if(crew)crew.runs=choices(p,crew.id);
-    return {saved,portrait,crew,history:page(p),initial:saved?.data??portrait?.data??defaultFigure};
+    const compare=saved?.previous||saved?.copyOf;
+    const reference=base??(compare?open(p,compare):null);
+    return {saved,portrait,crew,base,reference,history:page(p),
+      initial:saved?.data??base?.data??portrait?.data??defaultFigure};
   }
   return {page,save,open,view,recent};
 }

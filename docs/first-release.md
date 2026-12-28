@@ -203,6 +203,10 @@ Ask **Cast and dress the character** in Workspace. The Character Development Spe
 
 Open **Performance Studio → Team directions**. Try the group or mix individual choices. Manual changes stay protected from group previews. Hair, complexion, facial features and body shape remain your decisions. Use **Close-up** to inspect the makeup. Step to a moment where a hand crosses the clothing. **Wardrobe → Costume sheet** downloads a 2,400 × 1,500 PNG of this pose from the front, side and back, with a face view, silhouettes and color samples. Save the take to reuse the same actor on Film stage, in a playable scene, in a sprite sheet or as an animated GLB.
 
+To dress a saved character, open Performance Studio from the wardrobe or animation workflow. Choose **Use a saved actor** and **Try this actor with the team**. The saved version stays intact. New choices, manual changes and credits belong to a separate take. An unchanged setting can retain its earlier contributor. A manual change clears that setting’s credit.
+
+**Compare** shows both actors at the same point in their motion. Orbit the right side to turn both. **Same motion & light** lets you isolate clothing and makeup. Turn it off to see each version’s own gesture, tempo and lighting. A saved take compares with its preceding version or the original it came from. This view changes neither take.
+
 ### Direct a full-body performance
 
 Use **Find in project** and search for **Performance Studio**, or open **Animate saved look** from a saved character design. This carries the face and colors forward. The source portrait, dialogue and voice stay unchanged. You can also open the stage from an animation, character, portrait, wardrobe or modeling workflow.

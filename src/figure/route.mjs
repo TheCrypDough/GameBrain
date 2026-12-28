@@ -33,14 +33,14 @@ export async function serveGame([,p,id,model],{request,response,store,query,page
 export async function serveFigure([,p,id,model,before],tools){
   const {request,response,store,query,page,render,reply,formData,check}=tools;
   const project=store.project(p);
-  const design=query.get('design'),workflow=query.get('from');
-  if(query.size&&(request.method!=='GET'||id||before||query.size!==Number(design!==null)+Number(workflow!==null))){
+  const design=query.get('design'),workflow=query.get('from'),fittedFrom=query.get('fit');
+  if(query.size&&(request.method!=='GET'||id||before||query.size!==Number(design!==null)+Number(workflow!==null)+Number(fittedFrom!==null))){
     throw new StudioError('Open a performance from your project.');
   }
   if(request.method==='GET'){
     if(before)return reply(response,store.actors.page(p,Number(before)));
     if(model)return download(response,store.actors.open(p,id),check);
-    const view=store.actors.view(p,id,design,workflow);
+    const view=store.actors.view(p,id,design,workflow,fittedFrom);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'; img-src 'self' blob:");
     return page(response,render({project,view}));
