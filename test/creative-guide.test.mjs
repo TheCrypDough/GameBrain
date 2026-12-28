@@ -2433,6 +2433,8 @@ async function inviteFirstChoice({ screen, browser, store, project, revision, or
   const observation = 'I was reading the second option when the train pulled away.';
   const direction = 'Give the audience an extra beat to read. Keep the departure if they wait.';
   const reports = () => store.choiceResponses.list(project, revision);
+  // Settle the host scroll before the touch crosses out of the embedded player.
+  await link('First viewer').scrollIntoViewIfNeeded();
   await link('First viewer').tap();
   await screen.waitForURL(origin + desk);
   await button(screen, 'Create single-use link').tap();
@@ -5343,7 +5345,9 @@ async function compareInvitations({ store, project, send, post, approve, packets
   assert.equal((await send(route, { ...first, intent: 'save', channel: 'store' })).status, 409);
   assert.equal((await send(route, { intent: 'pair', version: '1' })).status, 409);
   const before = packets.length;
-  await tab.getByText('Draft copy review').tap();
+  const draftReview=tab.getByText('Draft copy review');
+  await draftReview.scrollIntoViewIfNeeded();
+  await draftReview.tap();
   await tab.waitForURL('**/missions/*');
   const review = new URL(tab.url()).pathname;
   await approve(review);
@@ -6618,7 +6622,8 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
   assert.ok(await screen.locator('#cut-b video').evaluate(v => v.paused));
   await screen.waitForFunction(() => !document.querySelector('#cut-a video').paused);
   assert.ok(await screen.locator('#cut-b video').evaluate(v => v.paused));
-  assert.equal(await screen.locator('input:checked').count(), 0);
+  // The project finder has a separate preference for opening another tab.
+  assert.equal(await screen.locator('#cut-a input:checked, #cut-b input:checked, #ask-team input:checked').count(), 0);
   for (const name of ['note_a', 'note_b']) await screen.locator('[name=' + name + ']').first().check();
   await screen.locator('[name=startingCut]').selectOption('b');
   const ask = { ...await fields('#ask-team'), intent: 'ask' };
@@ -6935,7 +6940,7 @@ for (const kind of ['film', 'game event', 'playable film']) test('teaser reactio
     assert.equal((await fields('#plan-copy form')).assetId, message.id);
     await screen.getByText('Release details', { exact: true }).tap();
     assert.ok((await screen.locator('#plan-copy').innerText()).includes(revisionId.slice(0, 8)));
-    assert.equal(await screen.locator('select, input[type=checkbox]').count(), 0);
+    assert.equal(await screen.locator('main select, main input[type=checkbox]').count(), 0);
     assert.equal(await screen.locator('video').getAttribute('src'), rehearsal + '/clip?kit=' + releasedId);
     assert.equal((await fetch(origin + placementPath, { redirect: 'manual' })).status, 303);
     assert.equal((await send(placementPath + '?copy=' + otherCopy)).status, 400);
