@@ -65,26 +65,28 @@ function checkBrowserEnvironment(){
   const names=/^(?:HOME|USERPROFILE|USER|LOGNAME|TMPDIR|TEMP|TMP|PATH|SystemDrive|SystemRoot|ComSpec|LOCALAPPDATA|APPDATA|ProgramFiles|ProgramData|WINDIR|XDG_RUNTIME_DIR|LANG|LC_ALL|DISPLAY|WAYLAND_DISPLAY)$/i;
   return Object.fromEntries(Object.entries(process.env).filter(([k])=>names.test(k)));
 }
-async function pageFor(browser,plan,modules,mime='image/jpeg',photo){
+async function pageFor(browser,plan,modules,mime='image/jpeg',photo,model){
   const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1,offline:true,serviceWorkers:'block'});
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url());
     if(url.origin!==origin||url.search)return route.abort();
+    if(model&&url.pathname==='/stage.glb')return route.fulfill({contentType:'model/gltf-binary',body:model.bytes});
     if(photo&&url.pathname==='/backdrop')return route.fulfill({contentType:photo.type,body:photo.bytes});
     if(url.pathname==='/')return route.fulfill({contentType:'text/html',
-      headers:{'Content-Security-Policy':"default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'"+(photo?"; connect-src 'self'":'')},
+      headers:{'Content-Security-Policy':"default-src 'none'; script-src 'self'; base-uri 'none'; form-action 'none'"+(model?"; connect-src 'self' blob:; img-src blob:":photo?"; connect-src 'self'":'')},
       body:'<!doctype html><meta charset="utf-8"><body></body>'});
     const file=modules.get(url.pathname);
     if(!file)return route.abort();
-    return route.fulfill({contentType:'text/javascript',body:await readFile(file)});
+    return route.fulfill({contentType:'text/javascript',body:Buffer.isBuffer(file)?file:await readFile(file)});
   });
   await page.goto(origin+'/',{timeout:10000});
-  await page.evaluate(async({plan,mime,background})=>{
+  await page.evaluate(async({plan,mime,background,hasModel})=>{
     const {setup}=await import('/frame.mjs');
     const picture=setup(plan);
+    if(hasModel)await picture.loadModel('/stage.glb');
     if(background)await picture.loadImage('/backdrop');
     window.studioFrame=n=>picture(n).toDataURL(mime,.94).split(',')[1];
-  },{plan,mime,background:!!photo});
+  },{plan,mime,background:!!photo,hasModel:!!model});
   return page;
 }
 

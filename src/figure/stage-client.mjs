@@ -1,3 +1,4 @@
+import {setupPiece} from './stage-model-client.mjs';
 import {stageProfile,exposure} from './stage-style.mjs';
 import {plateFor,stageTime,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration} from './stage.mjs';
 import {moves as motions,timing} from './recipe.mjs';
@@ -17,7 +18,8 @@ const settings=()=>({plan,partner:partner?.id??null});
 const original=JSON.stringify(settings());
 
 let loaded=null,loading=null,broken=null,imageRequest=0;
-const waitingForImage=()=>!!plan.plate&&(draw?plan.plate.version!==loaded:
+const model=setupPiece({el,all,url,change,state:()=>({plan,draw}),refresh:()=>paint(true),release:()=>{drag=null;}});
+const waitingForImage=()=>!!model.message()||!!plan.plate&&(draw?plan.plate.version!==loaded:
   ![...el('image').options].some(o=>o.value===plan.plate.version&&!o.disabled));
 function needImage(){
   const version=plan.plate?.version??null;
@@ -38,12 +40,12 @@ function needImage(){
   });
 }
 function showImageState(){
-  needImage();
+  needImage();model.load();
   const wait=waitingForImage();
   const text=el('missing');
   text.hidden=!wait;
-  text.textContent=!wait?'':loading?'Opening the background…':
-    'Background unavailable. Pin the original image and reopen, or choose a different set.';
+  text.textContent=model.message()||(!wait?'':loading?'Opening the background…':
+    'Background unavailable. Pin the original image and reopen, or choose a different set.');
   canvas.hidden=wait||!draw;
   el('off').hidden=wait||!!draw;
   if(wait)stop();
@@ -157,7 +159,7 @@ function styleControls(){
 }
 
 function controls(){
-  styleControls();imageControls();
+  styleControls();imageControls();model.controls();
   el('green').hidden=plan.set!=='key';
   const s=selectedShot();
   el('title').textContent='Shot '+(selected+1)+' of '+plan.shots.length;

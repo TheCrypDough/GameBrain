@@ -21,6 +21,23 @@ export function plateSettings({mode,zoom,x,y,heading,tilt,shadow}){
   return {mode,zoom,x,y,heading,tilt,shadow};
 }
 
+export function pieceFor(version){
+  return {version,height:155,x:85,y:0,z:-80,yaw:-25,motion:0,delay:0,speed:100,repeat:true,shadow:true};
+}
+export function pieceSettings({height,x,y,z,yaw,motion,delay,speed,repeat,shadow}){
+  return {height,x,y,z,yaw,motion,delay,speed,repeat,shadow};
+}
+export function readPiece(piece){
+  if(!keys(piece,Object.keys(pieceFor('')))||typeof piece.version!=='string'||
+    !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(piece.version)||
+    !integer(piece.height,5,3000)||!integer(piece.x,-1000,1000)||!integer(piece.y,-500,1000)||
+    !integer(piece.z,-1500,500)||!integer(piece.yaw,-180,180)||!integer(piece.motion,0,64)||
+    !integer(piece.delay,0,maxDuration-1)||!integer(piece.speed,10,300)||
+    typeof piece.repeat!=='boolean'||typeof piece.shadow!=='boolean')
+      throw new Error('Check the project model, dimensions and motion.');
+  return {version:piece.version,...pieceSettings(piece)};
+}
+
 export const marks={inward:'Face each other',open:'Open to camera',forward:'Face forward',away:'Back to back'};
 export const finishes={hold:'Play once, then hold',loop:'Repeat motion',enter:'Enter on foot, then hold'};
 export const views={stage:'Full stage',a:'Follow A',b:'Follow B'};
@@ -48,7 +65,7 @@ export function coverage(pair=false,light='amber'){
 }
 export function readStage(plan,pair){
   const styled=plan&&Object.hasOwn(plan,'style');
-  if(!keys(plan,['format','set','light','marks','gap','a','b','shots',...(styled?['style']:[]),...(plan?.set==='photo'?['plate']:[])])||
+  if(!keys(plan,['format','set','light','marks','gap','a','b','shots',...(styled?['style']:[]),...(plan&&Object.hasOwn(plan,'piece')?['piece']:[]),...(plan?.set==='photo'?['plate']:[])])||
       !valid(formats,plan.format)||!valid(sets,plan.set)||!valid(lights,plan.light)||!valid(marks,plan.marks)||
       !integer(plan.gap,110,300))throw new Error('Check the set, lighting and marks.');
   function player(d){
@@ -71,7 +88,7 @@ export function readStage(plan,pair){
   const {format,set,light,gap}=plan;
   if(shots.reduce((n,s)=>n+s.frames,0)>maxDuration)throw new Error('Shorten the scene to 24 seconds or less.');
   return {format,set,light,marks:plan.marks,gap,a:player(plan.a),b:player(plan.b),shots,...(styled&&{style:readStyle(plan.style)}),
-    ...(set==='photo'&&{plate:readPlate(plan.plate)})};
+    ...(set==='photo'&&{plate:readPlate(plan.plate)}),...(Object.hasOwn(plan,'piece')&&{piece:readPiece(plan.piece)})};
 }
 
 // Positions in the stage are zero-based. Keep the source performances on one
@@ -103,6 +120,7 @@ export function shotList(plan,pair){
   return {version:1,fps,frames,width,height,cast:pair?2:1,set:sets[plan.set],light:lights[plan.light],
     ...(plan.style&&{style:publicStyle(plan.style)}),
     ...(plan.plate&&{background:plateSettings(plan.plate)}),
+    ...(plan.piece&&{model:pieceSettings(plan.piece)}),
     marks:marks[plan.marks],spacingCm:plan.gap,A:plan.a,...(pair&&{B:plan.b}),
     shots:shots.map(({index,start,end,inMs,outMs})=>({
       number:index+1,firstFrame:start,endExclusive:end,inMs,outMs,...plan.shots[index]

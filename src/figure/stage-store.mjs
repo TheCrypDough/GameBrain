@@ -1,3 +1,4 @@
+import {maxStageModel} from './stage-glb.mjs';
 import {sameGrade,stageProfile} from './stage-style.mjs';
 import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {StudioError} from '../studio-fields.mjs';
@@ -23,6 +24,17 @@ function requireValue(ok,message='Check the scene and its performers.',status=40
   if(!ok)throw new StudioError(message,status);
 }
 export function filmStage(db,write,actors,library,looks,images){
+  const eligible=`FROM project_library_version b JOIN library_version v ON v.id=b.version_id
+    JOIN library_asset a ON a.id=v.asset_id WHERE b.project_id=? AND a.kind='model'
+    AND lower(v.filename) LIKE '%.glb' AND v.size BETWEEN 1 AND ?`;
+  function models(p){
+    return db.prepare(`SELECT v.id,a.title,v.label ${eligible} ORDER BY a.title,v.label,v.id`).all(p,maxStageModel);
+  }
+  function model(p,id){
+    const item=uuid(id)&&db.prepare(`SELECT v.id,v.size,v.sha256 ${eligible} AND v.id=?`).get(p,maxStageModel,id);
+    requireValue(item,'Pin the original GLB to this project or choose another model.',409);
+    return item;
+  }
   function plate(p,id){
     const row=images(p).find(r=>r.id===id);
     requireValue(row,'Pin the same PNG or JPEG to this project again, or choose another background.',409);
@@ -63,6 +75,7 @@ export function filmStage(db,write,actors,library,looks,images){
     const settings=JSON.stringify(plan);
     return lineupWriter(db,write,token)(()=>{
       if(plan.plate)plate(p,plan.plate.version);
+      if(plan.piece)model(p,plan.piece.version);
       for(const [key,who] of [['a',take],['b',partner]]){
         if(!who)continue;
         const {data}=performer(p,who);
@@ -95,10 +108,11 @@ export function filmStage(db,write,actors,library,looks,images){
         Number.isSafeInteger(file.size)&&file.size>0,'Check the rendered scene against the saved cameras.',409);
       requireValue(!find(p,take,id),'This scene has already been rendered.',409);
       if(record.plan.plate)plate(p,record.plan.plate.version);
+      if(record.plan.piece)model(p,record.plan.piece.version);
       const pin=library.saveStageMovie(p,record,file);
       db.prepare('UPDATE performance_scene SET version_id=?,report=? WHERE id=?').run(pin.versionId,JSON.stringify(report),id);
       return pin;
     });
   }
-  return {open,history,performer,save,find,keep};
+  return {open,history,performer,models,model,save,find,keep};
 }

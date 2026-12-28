@@ -1,9 +1,10 @@
+import {piecePanel} from './stage-model-panel.mjs';
 import {stageProfile,stageStyles,surfaceModes,intervals} from './stage-style.mjs';
 import {formats,sets,plateModes,lights,marks,finishes,views,sizes,moves,heights,lenses,focusModes} from './stage.mjs';
 import {stageAssignment} from './stage-crew-page.mjs';
 import {moves as motions} from './recipe.mjs';
 
-export function stageContent({project,lead,record,plan,history,roles,printing,film,look,plates=[],assignments,chosen},e){
+export function stageContent({project,lead,record,plan,history,roles,printing,film,look,plates=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=actor+'/stage';
   const partner=record?.cast[1]??null;
   const projectStyle=look&&stageProfile('project',look);
@@ -68,6 +69,7 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
           <button data-fs-tab="camera" aria-pressed="true">Camera</button>
           <button data-fs-tab="cast" aria-pressed="false">Cast</button>
           <button data-fs-tab="set" aria-pressed="false">Set &amp; light</button>
+          <button data-fs-tab="model" aria-pressed="false" aria-label="3D set piece">3D</button>
           <button data-fs-tab="look" aria-pressed="false">Look</button>
         </div>
         <fieldset class="fs-controls" data-fs-input>
@@ -143,6 +145,7 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
             <p>These controls change the finish and pose timing. The model, performance and camera cuts stay yours.</p>
             <a href="${base}/look" target="_blank" rel="noopener">Create a custom look ↗</a>
           </div>
+          ${piecePanel(models,plan,e)}
           <div data-fs-panel="set" hidden>
             <h2>Scene settings</h2>
             ${select('plan','format','Screen',formats)}

@@ -18,7 +18,7 @@ export async function printDrawings(job,host,sequence){
     const {chromium}=await import('playwright-core');
     engine=await chromium.launch({executablePath:browser,chromiumSandbox:true,timeout:15000,env});
     timer=setTimeout(()=>engine.close().catch(()=>{}),budget);
-    const page=await pageFor(engine,plan,modules,'image/png',sequence.photo);
+    const page=await pageFor(engine,plan,modules,'image/png',sequence.photo,sequence.model);
     // Draw each pose just once. Only one PNG and the encoder pipe are needed,
     // even for a long hold. There is no trace image, guide or onion skin here.
     async function* stream(){
