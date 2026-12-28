@@ -1,3 +1,5 @@
+import {lineupReplies,gather} from './collect.mjs';
+import {fingerprint} from '../subscriptions/host.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
 import {protectFields,instruction,lockedValues} from './decisions.mjs';
@@ -10,7 +12,7 @@ import {findSpecialist} from '../specialist-roster.mjs';
 import {roleSkill} from '../role-skills.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
-import {briefLimit,leads} from './suggest.mjs';
+import {briefLimit,leads,suggest} from './suggest.mjs';
 import {workflows} from './workflows.mjs';
 import {earlierCelJob,targetLine,validTarget} from '../cels/target.mjs';
 import {returnSource} from './redraft.mjs';
@@ -63,6 +65,18 @@ export function individualPlan(role,brief){
   const skill=roleSkill(role);
   return {key:'solo',title:member.name,lead:null,jobs:[[role,skill.purpose]],brief,
     goal:'Give me one usable proposal for this request.',test:skill.check};
+}
+
+export function standard(key,brief,media){
+  if(key.startsWith('@'))return individualPlan(key.slice(1),brief);
+  const {title,goal,test}=workflows.get(key);
+  const {lead,jobs}=suggest(brief,media,key);
+  return {key,title,lead,jobs,brief,goal,test};
+}
+export function prepared(plan){
+  if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief};
+  const {title,...fields}=plan;
+  return fields;
 }
 
 function definition(data){
@@ -142,20 +156,51 @@ export function projectWorkflows(db,write,project,revision){
         plan.inputs=selectedParts(choices,take);
         check(draft(plan).question.length<=specialistMessageLimit,'Remove a field or shorten the request to fit one Canvas message.');
       }
-      const payload=JSON.stringify(plan);
+      delete plan.collection;
       if(prior){
+        const payload=JSON.stringify(plan);
         check(prior.parent===parent&&prior.definition===payload,'This save was already used. Reopen your saved workflow.',409);
         const earlier=open(p,prior.id);
         link(p,body,earlier,true);
         return earlier;
       }
-      const version=db.prepare('SELECT coalesce(max(version),0)+1 AS n FROM crew_workflow WHERE project_id=?').get(p).n;
-      const id=randomUUID();
-      db.prepare('INSERT INTO crew_workflow VALUES (?,?,?,?,?,?,?)')
-        .run(id,p,version,request,parent,payload,new Date().toISOString());
-      const saved=open(p,id);
-      link(p,body,saved,false);
-      return saved;
+      return insert(p,request,parent,plan,body);
+    });
+  }
+  function insert(p,request,parent,plan,body){
+    const payload=JSON.stringify(plan);
+    const version=db.prepare('SELECT coalesce(max(version),0)+1 AS n FROM crew_workflow WHERE project_id=?').get(p).n;
+    const id=randomUUID();
+    db.prepare('INSERT INTO crew_workflow VALUES (?,?,?,?,?,?,?)')
+      .run(id,p,version,request,parent,payload,new Date().toISOString());
+    const saved=open(p,id);
+    link(p,body,saved,false);
+    return saved;
+  }
+
+  function replies(p,id){
+    return lineupReplies(lineups.open(p,id),work=>details(p,work));
+  }
+  function combine(p,body){
+    return write(()=>{
+      const {media}=project(p);
+      fields(body,'request','lineup','to','brief','take');
+      const {request,lineup,to,take}=body;
+      check(uuid(request)&&uuid(lineup)&&typeof to==='string'&&Array.isArray(take)&&take.every(k=>typeof k==='string'));
+      const brief=clean(body.brief,'New request',briefLimit);
+      const signature=fingerprint([lineup,to,brief,take]);
+      const prior=db.prepare('SELECT id,definition FROM crew_workflow WHERE project_id=? AND request=?').get(p,request);
+      if(prior){
+        check(JSON.parse(prior.definition).collection===signature,'This request was already saved. Reopen your workflow.',409);
+        return open(p,prior.id);
+      }
+      const {inputs,key,parent,stage}=gather(replies(p,lineup),to,take);
+      const plan=definition(prepared(standard(key,brief,media)));
+      plan.inputs=inputs;
+      plan.collection=signature;
+      check(draft(plan).question.length<=specialistMessageLimit,
+        'The full assignment is too long. Remove a field or shorten your request.');
+      return insert(p,request,parent,plan,{plan,stage});
     });
   }
   function decide(p,id,body){
@@ -217,7 +262,7 @@ export function projectWorkflows(db,write,project,revision){
     const revisions=db.prepare('SELECT id,label FROM revision WHERE project_id=? ORDER BY rowid DESC LIMIT 40').all(p);
     return {entry,threads,decisions,children,revisions,room:specialistMessageLimit-draft({...entry.plan,locks:[]}).question.length};
   }
-  return {save,open,history,decide,details,lineups};
+  return {save,open,history,decide,details,lineups,replies,combine};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

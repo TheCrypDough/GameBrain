@@ -1,0 +1,16 @@
+.ws .rc-room {grid-template-columns:minmax(268px, .84fr) minmax(0,1.16fr)}
+.ws .rc-room .rc-sources {display:grid;gap:12px;margin:0;padding:0;border:0}
+.ws .rc-sources details {margin-top:9px;padding:8px 14px;border-radius:8px;background:var(--low)}
+.ws .rc-sources summary {padding-block:10px;min-height:44px;cursor:pointer}
+.ws .rc-sources summary span,.ws .rc-summary {color:var(--accent)}
+.ws .rc-sources h3 {padding-top:13px}
+.ws .rc-sources .ws-line {margin:4px 0 14px}
+.ws .rc-room :is(aside,.rc-sources) label:not(:has(input[type=checkbox])) {display:grid;gap:6px}
+.ws .rc-room :is(input,button,select,textarea) {scroll-margin-block:84px 15px}
+.ws .rc-room aside ol li {padding:10px 0;border-top:1px solid var(--edge);font-size:.93rem}
+.ws .rc-room aside ol button {display:block;margin-top:8px}
+.ws .rc-room [data-rc-up],.ws .rc-room [data-rc-jump] {display:none}
+@media(max-width:745px){
+ .ws .rc-room {grid-template-columns:minmax(0,1fr)}
+ .ws .rc-room [data-rc-up],.ws .rc-room [data-rc-jump] {display:inline-flex}
+}

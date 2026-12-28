@@ -325,6 +325,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./workspace/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/lineup.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/producer.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./workspace/collect.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/reading.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./systems/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./systems/reel.css',import.meta.url),'utf8') + '\n' +
@@ -364,7 +365,7 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
-  'workspace/producer-client.mjs','workspace/paths.mjs','workspace/lineup-client.mjs',
+  'workspace/collect-client.mjs','workspace/producer-client.mjs','workspace/paths.mjs','workspace/lineup-client.mjs',
   'workspace/client.mjs','workspace/deliveries.mjs','workspace/write-copy.mjs','workspace/reading.js','workspace/critique-client.mjs',
   'systems/reel-client.mjs','systems/reel-finish.mjs','systems/reel.mjs','systems/reel-frame.mjs',
   'systems/client.mjs','systems/rules.mjs','systems/starters.mjs','systems/search.mjs','systems/loops.mjs','systems/rebalance.mjs','systems/check.mjs',
@@ -499,7 +500,7 @@ const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
 const openProjectRoute = new RegExp(`^/studio/projects/(${uuid})(?:/|$)`);
-const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|produce|${uuid})(?:/(decide|make|review|output/(${uuid})(?:/(kit))?))?)?$`);
+const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|produce|combine|${uuid})(?:/(decide|make|review|output/(${uuid})(?:/(kit))?))?)?$`);
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const celRoute = new RegExp(`^/studio/projects/(${uuid})/cels(?:/(${uuid})(?:/(movie))?|/history/([1-9][0-9]{0,15}))?$`);
 const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/version/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
