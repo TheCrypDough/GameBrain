@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { gunzipSync } from 'node:zlib';
+import { workflows } from '../src/workspace/workflows.mjs';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -61,6 +63,23 @@ test('portable lineups only carry active roster names in order, with one separat
     Buffer.from([0xc3,0x28]),Buffer.from('null'),Buffer.from('[1]')]) assert.throws(()=>read(buf));
 });
 
+test('stock crews cover every working role with valid independent orders and original assignments',async()=>{
+  const html=await crewPlanner();
+  const payload=html.match(/data-jobs="([a-zA-Z0-9+/=]+)"/u)[1];
+  const entries=JSON.parse(gunzipSync(Buffer.from(payload,'base64')));
+  const people=new Set();
+  assert.equal(entries.length,workflows.size);
+  for(const [key,title,group,terms,lead,goal,check,tasks] of entries){
+    const source=workflows.get(key);
+    assert.deepEqual([title,group,terms,lead,goal,check,tasks],
+      [source.title,source.group,source.terms,source.lead,source.goal,source.test,source.jobs]);
+    const members=tasks.map(([id])=>id);
+    assert.deepEqual(read(Buffer.from(lineupFile(lead,members))),{lead,members});
+    for(const id of [lead,...members])people.add(id);
+  }
+  assert.deepEqual(people,roster);
+});
+
 test('the offline planner includes a fixed directory, two protected inline resources and no project client',async()=>{
   const [html,second]=await Promise.all([crewPlanner(),crewPlanner()]);
   assert.ok(html===second);
@@ -74,7 +93,26 @@ test('the offline planner includes a fixed directory, two protected inline resou
   assert.equal(comparisons.length,2);
   const expansion=Buffer.byteLength(extra.join('')+comparisons.flat().join(''));
   assert.ok(expansion<9000);
-  assert.ok(Buffer.byteLength(html)-expansion<440000);
+  // The first release held 170 people plus the three council practices.
+  // Budget the additional 14 complete methods separately, just as we
+  // account for the related checks above. Keep the original directory
+  // and its script-free exercises under the previous 440 kB allowance.
+  const newPeople=['production-coordinator','prose-writer','narrative-systems-designer',
+    'game-economy-designer','animation-layout-artist','character-modeler','cel-animator',
+    'cinematographer','compositor','colorist','xr-interaction-designer','world-streaming-engineer',
+    'live-operations-engineer','localization-specialist'];
+  const bytes=s=>Buffer.byteLength(s);
+  const sections=newPeople.map(id=>html.match(new RegExp('<li data-person="'+id+'".*?</div>(?=<li data-person=|</ul>)','u'))[0]);
+  const additional=bytes(sections.join(''));
+  const index=bytes(html.match(/<details id="team-jobs"[^>]*>[\s\S]*?<\/details>/u)[0]);
+  const resources=bytes(html.match(/<style>([\s\S]*?)<\/style>/u)[1]+html.match(/<script>([\s\S]*?)<\/script>/u)[1]);
+  assert.ok(additional<26000);
+  assert.ok(index<26000);
+  // Before workflow support the two inline resources measured 47,363
+  // bytes. Limit their combined growth to less than 8 kB.
+  assert.ok(resources<55363);
+  assert.ok(bytes(html)-expansion-additional-index-resources+47363<440000);
+  assert.ok(bytes(html)<510000);
   assert.equal((html.match(/class="tr-method"/gu)??[]).length,people.length+3);
   assert.equal((html.match(/class="skill-practice"/gu)??[]).length,people.length+3);
   assert.ok(html.includes('Audition a cut against a sound cue'));
@@ -118,6 +156,31 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
   await at('compose').waitFor();
   await fit();
   assert.equal(await page.locator('[data-person]').count(),people.length);
+  await at('jobs').locator('summary').tap();
+  await at('job-query').fill('anime');
+  assert.ok((await at('job-list').locator('option').allTextContents()).some(label=>label.endsWith(workflows.get('cel').title)));
+  await at('job-query').fill('no such unmatched workflow');
+  assert.ok(await at('job-body').isHidden());
+  await at('job-query').fill('');await at('jobs').locator('summary').tap();
+  await at('query').fill('voxel');
+  await page.locator('[data-person="voxel-specialist"] button.tr-jobs-for').tap();
+  assert.equal(await at('job-person').inputValue(),'voxel-specialist');
+  await at('job-list').selectOption('voxel');
+  await fit();
+  const chosen=workflows.get('voxel');
+  assert.equal(await at('job-goal').innerText(),chosen.goal);
+  assert.equal(await at('job-test').innerText(),chosen.test);
+  assert.equal(await at('job-open').count(),0);
+  await at('job-use').tap();
+  assert.equal(await at('lead').inputValue(),chosen.lead);
+  assert.deepEqual(await order(),chosen.jobs.map(([id])=>id));
+  await at('next').tap();
+  assert.equal(await at('contribute').innerText(),chosen.jobs[0][1]);
+  await at('who').selectOption(chosen.jobs.at(-1)[0]);
+  assert.equal(await at('give').innerText(),chosen.test);
+  await fit();
+  await page.reload();
+  await at('compose').waitFor();
   const skill=page.locator('[data-person="editor"] .tr-method');
   await at('query').fill('audition a cut');
   await skill.locator('> summary').tap();

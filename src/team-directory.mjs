@@ -1,3 +1,4 @@
+import { crewMenu } from './team-jobs.mjs';
 import { randomUUID } from 'node:crypto';
 import { teamModelPanel } from './subscriptions/page.mjs';
 import { councilSkillIds, roleSkill } from './role-skills.mjs';
@@ -140,6 +141,7 @@ function renderTeam(project, query, { scope, enabled, latest, history, clients }
           <div class="tr-hints">${hints.map(label=>`<a href="${portable?path:path+'?q='+encodeURIComponent(label)}" data-filter="${e(label)}">${e(label)}</a>`).join('')}
           <a href="${path}" data-filter="" id="team-clear"${searching?'':' hidden'}>Clear</a></div>
         </form>
+        ${crewMenu(base)}
         <details id="team-compare" data-js hidden>
           <summary>Compare two roles</summary>
           <p>Compare any two roles. Your crew stays as it is.</p>

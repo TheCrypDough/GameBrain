@@ -695,6 +695,12 @@
   else if (/film|shot|video|screening|edit/u.test(path)) add('Review a scene', [cut, listen, review]);
   else if (/compare|comparison|outcomes|council/u.test(path)) add('Compare revisions', [review, team]);
   else if (/play|test|qa|gameplay/u.test(path)) add('Check a build', [firstRun, review]);
+  else if (find('#team-jobs')) add('Choose a working team', [
+    ['Start with the result', 'Open Find a workflow and try “anime”, “crafting” or “Steam”. Workflows next to a person shows each assignment for that specialist.', '#team-jobs summary'],
+    ['Follow the handoff', 'Choose Use this team to fill the lead and order. Follow a handoff lets you see each assignment and who gets the result. The brief and cues stay yours.', '#team-job-use, #team-tour, #team-jobs summary'],
+    ['Pick the kind of work', 'For a discussion, write a question in Your crew. For separate assignments and deliverables, open the workflow in a new tab and review the draft there.', '#team-job-open, #team-question'],
+    permissions
+  ]);
   else if (/mission|team/u.test(path)) add('Coordinate the crew', [scope, settings, team]);
   else if (/publish|release|listing|marketing/u.test(path)) add('Review before sharing', [audience,
     ['Check the destination', 'Confirm the revision, who can open it and where the link goes. Rehearse the first minute on the target device before you approve wider access.', 'a[href*="/play"], a[href*="/preview"]']]);

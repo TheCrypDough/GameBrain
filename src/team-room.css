@@ -168,3 +168,24 @@
 #team-compare .tr-task { font-weight:600; color:var(--ink); }
 #team-compare select { display:block; width:100%; max-width:100%; margin-block:6px 14px; min-height:44px; font-size:1rem; text-overflow:ellipsis; }
 .tr-pair label { color:var(--accent); }
+#team-jobs {border-block:1px solid var(--rule);margin-block:14px 4px;padding-block:4px;scroll-margin-top:72px}
+#team-jobs > summary {cursor:pointer;color:var(--mint);min-height:44px;font-weight:650;padding-block:11px}
+#team-job-count {font: .84rem var(--mono);color:var(--muted);margin-left:4px}
+#team-job-menu {display:grid;gap:12px;grid-template-columns:minmax(0,1fr);padding-bottom:10px}
+#team-job-menu label {display:grid;gap:5px;font-size:.91rem}
+#team-job-menu :is(input,select) {margin:0;width:100%;min-height:44px}
+#team-jobs .tr-pick {display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+#team-jobs .tr-pick label {flex:1 1 205px}
+#team-jobs p {margin:5px 0 13px;line-height:1.53}
+#team-job-title {font-size:1.17rem;color:var(--paper);margin:4px 0}
+#team-job-status,#team-jobs .tr-job-caption {color:var(--muted);font-size:.89rem}
+#team-job-order {border-inline-start:2px solid var(--rule);padding-inline-start:21px;margin:15px 0;list-style:none;counter-reset:job}
+#team-job-order li {position:relative;counter-increment:job;margin:12px 0 0 7px;line-height:1.46;font-size:.93rem;overflow-wrap:anywhere}
+#team-job-order li::before {position:absolute;inset-inline-end:calc(100% + 10px);content:counter(job);font-family:var(--mono);color:var(--muted)}
+#team-job-order b {display:block;color:var(--mint)}
+#team-job-order .tr-job-match b {color:var(--accent)}
+#team-job-menu #team-job-use {min-height:44px;color:#171913;background:var(--accent)}
+#team-job-open {padding-block:10px;text-decoration:underline}
+.tr-room .tr-select {flex-wrap:wrap;justify-content:end;max-width:142px}
+.tr-room .tr-select .tr-jobs-for {color:var(--mint);border-color:transparent;background:transparent}
+@media(max-width:680px){.tr-room .tr-select{max-width:100%;justify-content:start}}

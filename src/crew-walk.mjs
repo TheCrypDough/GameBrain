@@ -61,14 +61,16 @@ export function crewWalk(members, name) {
     const recipient = !last && name(who.options[at + 1].value);
     prev.disabled = first;
     next.disabled = last;
+    const job=topic?.tasks instanceof Map ? topic : null;
     const starter = topic === 'Engine problem' || topic === 'Platform or film delivery'
       ? investigate : handoffQuestions[topic];
     find('receive').textContent = first ? 'Reads your brief and assigns each person a different step.'
       : at === 1 ? 'Starts with the assignment from the ' + source + '.'
       : 'Builds on or challenges the suggestion from the ' + source + '.';
-    find('contribute').textContent = starter?.[id] || members.get(id).querySelector('p').textContent;
+    const assignment=job&&(first?job.goal:job.tasks.get(id));
+    find('contribute').textContent = assignment || starter?.[id] || members.get(id).querySelector('p').textContent;
     find('give').textContent = first ? 'First up · ' + recipient
-      : last ? 'Flags a risk and gives you a test to try.'
+      : last ? (job?.checks || 'Flags a risk and gives you a test to try.')
       : 'Flags a risk and hands one decision to the ' + recipient + '.';
   }
 
