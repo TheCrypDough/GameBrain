@@ -136,7 +136,16 @@ export function projectWorkflows(db,write,project,revision){
     return {id,version:row.version,parent:row.parent,plan:JSON.parse(row.definition),created:row.created_at,
       latest:recent.get(id)??null};
   }
+  // Only the game editor supplies a private clip binding. A custom
+  // Workspace plan can use the same roles but cannot claim that source.
   function save(p,body,transaction){
+    return writePlan(p,body,transaction);
+  }
+  function planCut(p,request,brief,cut,passes){
+    const {key,lead,goal,test,jobs}=workflows.get('intercut');
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{cut,passes});
+  }
+  function writePlan(p,body,transaction,cinema){
     return lineupWriter(db,write,transaction)(()=>{
       project(p);
       fields(body,'request','parent','plan',...(body&&Object.hasOwn(body,'stage')?['stage']:[]));
@@ -162,6 +171,7 @@ export function projectWorkflows(db,write,project,revision){
         check(parent!==null,'Open the workflow before choosing connections.');
         plan=sequencePlan(open(p,parent).plan,body.plan.passes);
       }else plan=definition(hasInputs?rest:body.plan);
+      if(cinema)plan=sequencePlan({...plan,cut:cinema.cut},cinema.passes);
       if(plan.teach)check(!Object.hasOwn(body,'stage'),'Save this lesson outside the production lineup.');
       if(hasInputs){
         check(parent!==null,'Choose a previous workflow.');
@@ -307,7 +317,7 @@ export function projectWorkflows(db,write,project,revision){
     });
     return {items,before:rows.length>8?items.at(-1).version:null};
   }
-  return {save,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
+  return {save,planCut,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

@@ -177,6 +177,7 @@ import { productionRoute, serveProduction } from './production/route.mjs';
 import { serveFrameSheet } from './frames/route.mjs';
 import { createFilmPrinter,filmBrowser } from './film-print/printer.mjs';
 import {downloadMovie} from './portable-film.mjs';
+import {canCompareMoments,planIntercut,tryIntercut,creditIntercut} from './levels/intercut.mjs';
 import {canCarryLevel,downloadLevelMovie} from './levels/movie.mjs';
 import {downloadEnding,storyPrint} from './story-lab/ending-movie.mjs';
 import { createSheetWorker } from './frames/render.mjs';
@@ -2676,8 +2677,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const { src } = prepareScreening(revisionId, build, origin, session, undefined, true);
             return canvasReply(response, { src });
           }
+          const discussion={store,p:projectId,revisionId,currentId,current,source,previous};
+          const trial=tryIntercut(discussion,url.searchParams);
           const incoming = url.searchParams.get('scene');
-          const scenes = cinematicScenes(store, projectId, previous, incoming, url.searchParams.get('track'));
+          const withScene=trial&&Object.hasOwn(trial.cut,'track');
+          const scenes = cinematicScenes(store, projectId, previous, withScene?trial.cut.video:incoming,
+            withScene?trial.cut.track:url.searchParams.get('track'));
           if (method === 'GET') {
             const eventReport = url.searchParams.get('eventReport');
             const checkedEvent = eventReport && checkedGameEvent(store.browserQaJobs.get(projectId, eventReport), currentId, source);
@@ -2698,7 +2703,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             const rehearsal = source.kind === 'custom' ? `; frame-src ${origin}/screen-assets/; connect-src 'self'` : '';
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'" + rehearsal);
             return page(response, cinematicPage(project, { revisionId, label, currentId, current, previous, source, checkedEvent, eventReport, retryExit,
-              carry:canCarryLevel(store,projectId,current.build),
+              carry:canCarryLevel(store,projectId,current.build),canCompare:canCompareMoments(discussion),trial,
               exitCheck: check && { ...check.cinematicReturn, id: check.id },
               guest: url.searchParams.has('response') && store.returnFeedback.get(check, url.searchParams.get('response')),
               cuts: !incoming && reviewMedia && libraryFiles ? store.content.recentGameCuts(projectId) : [],
@@ -2707,6 +2712,12 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method !== 'POST') throw new StudioError('Method not allowed.', 405);
           back = path;
           const fields = await formData(request);
+          if(fields.intent==='intercut'){
+            if(trial)throw new StudioError('Start a new discussion from the saved game.',409);
+            if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            const workflow=planIntercut(discussion,fields,scenes);
+            return redirect(response,base+'/workspace/'+workflow);
+          }
           if (fields.intent === 'team') {
             const cue = previous?.cues.find(item => item.event === fields.transition);
             if (!cue) throw new StudioError('Select an event from the saved game.', 409);
@@ -2717,6 +2728,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           const id = await assembleCinematics({ projectId, revisionId, build, source, fields, store, webBuilds, libraryFiles, previous, scenes },
             (name, candidate) => {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again before saving.', 401);
+              creditIntercut(trial,candidate.cinematic);
               const events = candidate.cinematic.cues.map(cue => cue.event).join(', ');
               const change = fields.clearCues !== 'yes' && revisedScene(previous, candidate.cinematic);
               if (retry && change?.event !== retry.event) {

@@ -1,0 +1,63 @@
+import {randomUUID} from 'node:crypto';
+import {webBuildFingerprint} from '../web-build.mjs';
+
+const choices=['A','B'];
+const target=(base,view,key)=>
+  `${base}/revisions/${view.revision}/cinematics?cutTeam=${view.id}&amp;moment=${key}`;
+
+export function intercutForm(settings,e,clipOptions,clipPreview){
+  const {source,current,clips,incoming,canCompare,trial,retryExit}=settings;
+  if(!canCompare||!clips.length||trial||retryExit)return '';
+  const event=(key,chosen)=>`<label>Moment ${key}<select name="${key.toLowerCase()}" required>
+    ${[...source.events].map(([id,name],i)=>`<option value="${e(id)}"${i===chosen?' selected':''}>${e(name)}</option>`).join('')}
+    </select></label>`;
+  return `<details class="panel" data-cut-plan><summary>Where should the scene play?</summary>
+    <p>Give the film and game teams two moments to compare. They can also recommend keeping control at both.</p>
+    <form method="post">
+      <input type="hidden" name="intent" value="intercut">
+      <input type="hidden" name="requestId" value="${randomUUID()}">
+      <input type="hidden" name="snapshot" value="${webBuildFingerprint(current.build)}">
+      <label>Pinned scene<select name="video" required>
+        <option value="">Choose a scene</option>
+        ${clipOptions(settings,incoming)}
+      </select></label>
+      ${clipPreview}
+      ${choices.map(event).join('')}
+      <label>What happens in the scene?<textarea rows="3" name="description" maxlength="200" required placeholder="The pilot sees an empty dock. The player should suspect a trap."></textarea></label>
+      <p class="meta">The crew gets your description and both event labels. The video stays here. Save other edits before you leave.</p>
+      <button class="quiet">Prepare a crew discussion →</button>
+    </form>
+  </details>`;
+}
+
+function responses(view,e){
+  if(!view.replies.length)return '';
+  return view.replies.map(({voices},index)=>`<details${index===0?' open':''}>
+    <summary>${index===0?'Latest recommendations':'Earlier recommendations'} · ${voices.length}</summary>
+    ${voices.map(v=>`<p><strong>${e(v.name)} · ${e(v.moment)}</strong><br>${e(v.reason)}</p>`).join('')}
+    </details>`).join('');
+}
+
+export function intercutPanel(base,view,e){
+  if(!view)return '';
+  return `<section class="ws-next" aria-label="Compare moments">
+    <strong>Where would you give up control?</strong>
+    <p>Try either moment in the editor or keep playing without a new scene. The choice is yours.</p>
+    <div class="ws-cut-choices">${choices.map(k=>`<a data-cut-try="${k}" href="${target(base,view,k)}"><strong>${k}</strong> ${e(view.options[k].label)} →</a>`).join('')}</div>
+    ${view.replies.length?'<p class="ws-caption">The crew worked from the description and event labels. Check their assumptions against the video.</p>':''}
+    ${responses(view,e)}
+    <p><a href="${base}/canvas?revision=${view.revision}">Play the saved version unchanged</a></p>
+  </section>`;
+}
+
+export function tryPanel(base,{trial,previous},e){
+  if(!trial)return previous?.placement?`<p><a href="${base}/workspace/${e(previous.placement.workflow)}">Reopen the discussion for moment ${e(previous.placement.moment)}</a></p>`:'';
+  const other=trial.moment==='A'?'B':'A';
+  return `<article data-cut-trial>
+    <p><strong>Trying ${trial.moment} · ${e(trial.options[trial.moment].label)}</strong><br>
+      ${trial.replacing?'This replaces the video at that event. ':''}Review the selection below. Save to play it as a new private revision.</p>
+    <p><a href="${target(base,trial,other)}">Try ${other} instead</a> ·
+      <a href="${base}/workspace/${trial.id}">Crew discussion ${trial.version}</a></p>
+    <p class="meta">Switching starts from the saved revision and drops unsaved changes.</p>
+  </article>`;
+}

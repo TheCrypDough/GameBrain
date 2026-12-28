@@ -1,3 +1,4 @@
+import {intercutJobs} from '../levels/intercut-roles.mjs';
 import {meeting} from './meeting-roles.mjs';
 import {productions} from '../look/passes.mjs';
 import {fittingJobs} from '../figure/wardrobe.mjs';
@@ -189,6 +190,11 @@ job('sourcing','Visuals','content/materials','assets free assets poly haven text
     ['asset-librarian','Specify a source record, version and a link to the working copy.'],
     ['asset-import-and-performance-specialist','Check scale, orientation, texture sizes and runtime cost on import.']
   ]);
+
+job('intercut','Film','levels','cutscene interactive cutaway trigger cutscenes scene interruption',
+  'Choose when to cut from play to film','cinematics-editorial-lead',
+  'Compare two events A and B for one scene. Give a reason to cut or keep playing.',
+  'Try the next action after watching and skipping. Can the same character still use it?',intercutJobs);
 
 job('board','Film','content/storyboards','movie short film storyboard storyboarding animatic video cutaways editing directing shot list film director',
   'Storyboard a short film','cinematics-editorial-lead',

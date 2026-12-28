@@ -61,6 +61,7 @@ const cues=[
   [/\b(?:rpg|role.playing|mmorpg)\b/iu,'quest'],
   [/\b(?:stealth|infiltration)\b/iu,'stealth'],
   [/\b(?:online|multiplayer|mmorpg|mmo)\b/iu,'online'],
+  [/\b(?:cut\s?scenes?|when to cut|game to film)\b/iu,'intercut'],
   [/\b(?:lip.?sync|dub\w*)\b/iu,'sync dubbing'],
   [/\b(?:dialogue|dialog|talking|branching lines)\b/iu,'characters'],
   [/\b(?:vfx|particle\w*|visual effects)\b/iu,'@vfx-artist'],

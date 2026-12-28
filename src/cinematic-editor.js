@@ -119,6 +119,42 @@ function eventFinder(dialog) {
   };
 }
 
+function showClip(row,clip){
+  const option = clip.selectedOptions[0];
+  const video = row.querySelector('video');
+  video.pause();
+  video.removeAttribute('src');
+  video.replaceChildren();
+  if (option?.dataset.src) video.src = option.dataset.src;
+  if (option?.dataset.track) {
+    const track = document.createElement('track');
+    track.kind = 'captions';
+    track.label = option.dataset.label;
+    track.srclang = option.dataset.language;
+    track.src = option.dataset.track;
+    track.default = true;
+    video.append(track);
+  }
+  video.load();
+  row.querySelector('[data-preview]').hidden = !option?.dataset.src;
+  row.querySelector('[data-credit-line]').textContent = option?.dataset.rights || '';
+}
+
+const cutPlan=document.querySelector('[data-cut-plan]');
+if(cutPlan){
+  const a=cutPlan.querySelector('[name=a]'),b=cutPlan.querySelector('[name=b]');
+  const clip=cutPlan.querySelector('[name=video]');
+  const different=()=>b.setCustomValidity(a.value===b.value?'Choose a different moment for B.':'');
+  a.addEventListener('change',different);
+  b.addEventListener('change',different);
+  different();
+  clip.addEventListener('change',()=>showClip(cutPlan,clip));
+  cutPlan.addEventListener('toggle',()=>{
+    if(!cutPlan.open)cutPlan.querySelector('video').pause();
+    else showClip(cutPlan,clip);
+  });
+}
+
 if (editor) {
   const dialog = document.querySelector('.event-finder');
   const findEvent = dialog && eventFinder(dialog);
@@ -146,26 +182,7 @@ if (editor) {
     function showMove() {
       if (move) move.disabled = move.parentElement.hidden = when.value !== 'move';
     }
-    function preview() {
-      const option = clip.selectedOptions[0];
-      const video = row.querySelector('video');
-      video.pause();
-      video.removeAttribute('src');
-      video.replaceChildren();
-      if (option?.dataset.src) video.src = option.dataset.src;
-      if (option?.dataset.track) {
-        const track = document.createElement('track');
-        track.kind = 'captions';
-        track.label = option.dataset.label;
-        track.srclang = option.dataset.language;
-        track.src = option.dataset.track;
-        track.default = true;
-        video.append(track);
-      }
-      video.load();
-      row.querySelector('[data-preview]').hidden = !option?.dataset.src;
-      row.querySelector('[data-credit-line]').textContent = option?.dataset.rights || '';
-    }
+    const preview=()=>showClip(row,clip);
     when.addEventListener('change', showMove);
     clip.addEventListener('change', () => {
       if (swap) {

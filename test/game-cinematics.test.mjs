@@ -4,6 +4,7 @@ import {levelEvents} from '../src/levels/events.mjs';
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {pathToFileURL} from 'node:url';
+import {workflowMessage} from '../src/workspace/store.mjs';
 import {canCarryLevel} from '../src/levels/movie.mjs';
 import { once } from 'node:events';
 import { request as httpRequest } from 'node:http';
@@ -369,6 +370,54 @@ async function levelMovie(t,playable){
   const cut=(await post(route(id),fields)).split('=').at(-1);
   return {...c,data,id,cut,path:base+'/revisions/'+cut+'/play/export?format=html'};
 }
+
+test('a cut discussion binds two events to one saved game and scene, with the player in control',async t=>{
+  const {store,project,other,send,route,get,id,cut,bad,clip0,post,pin,root}=await levelMovie(t,false);
+  const snapshot=webBuildFingerprint(get(cut));
+  const fields={intent:'intercut',requestId:randomUUID(),snapshot,video:bad,a:'maker',b:'accept',
+    description:'The camera finds a second set of footprints.'};
+  const before=get(cut);
+  const editor=await (await send(route(cut))).text();
+  assert.ok(editor.includes('data-cut-plan'));
+  const link=await post(route(cut),fields);
+  assert.equal(await post(route(cut),fields),link);
+  const workflow=link.split('/').at(-1);
+  const {plan}=store.workflows.open(project,workflow);
+  assert.equal(plan.sequence.length,6);
+  assert.equal(plan.sequence.at(-1).read.length,2);
+  assert.equal(plan.cut.revision,cut);
+  assert.ok(plan.brief.includes('A · Choose the crafting role'));
+  const brief=JSON.stringify(workflowMessage(plan));
+  for(const value of [project,cut,id,bad,clip0,'Hidden <name>','private-footage','Personal cut','bad.webm'])
+    assert.ok(!brief.includes(value),value);
+  const menu=await (await send(link)).text();
+  assert.ok(menu.includes('data-cut-try="A"'));
+  const a='?cutTeam='+workflow+'&moment=A';
+  const b='?cutTeam='+workflow+'&moment=B';
+  const aPage=await (await send(route(cut)+a)).text();
+  assert.ok(aPage.includes('This replaces the video'));
+  assert.ok(aPage.includes('data-cut-trial'));
+  const bPage=await (await send(route(cut)+b)).text();
+  assert.ok(!bPage.includes('This replaces the video'));
+  assert.ok(bPage.includes('name="clip2"'));
+  assert.equal((await send(route(id)+a)).status,409);
+  assert.equal((await send(route(cut)+a+'&moment=B')).status,409);
+  assert.equal((await send(route(cut)+a.replace('=A','=Neither'))).status,409);
+  assert.equal((await send(route(cut),{...fields,b:'maker'})).status,400);
+  assert.equal((await send(route(cut),{...fields,a:'teleport'})).status,400);
+  assert.equal((await send(route(cut),{...fields,snapshot:'changed'})).status,409);
+  assert.equal((await send(route(cut),{...fields,description:'Different'})).status,409);
+  await writeFile(join(root,'other.mp4'),'foreign');
+  assert.equal((await send(route(cut),{...fields,requestId:randomUUID(),video:await pin('other.mp4',other)})).status,409);
+  const picks={when0:'maker',clip0,when1:'envoy',clip1:clip0,when2:'accept',clip2:bad,label:'With a cut',
+    fingerprint:webBuildFingerprint(get(id))};
+  const save=async body=>get((await post(route(cut)+b,body)).split('=').at(-1)).cinematic;
+  const applied=await save(picks);
+  assert.deepEqual(applied.placement,{workflow,moment:'B',event:'accept'});
+  assert.deepEqual(applied.cues.map(row=>row.versionId),[clip0,clip0,bad]);
+  assert.equal((await save({...picks,when2:'leave',label:'Change the plan'})).placement,undefined);
+  assert.deepEqual(get(cut),before);
+});
 
 test('a Level Studio movie carries only the saved game and clips, never an imported player',async t=>{
   const {store,project,other,send,get,route,builds,id,cut,path,game}=await levelMovie(t,false);
