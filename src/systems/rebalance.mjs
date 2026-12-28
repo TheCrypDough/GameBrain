@@ -1,6 +1,6 @@
 import {describe} from './rules.mjs';
 
-export function balanceBrief(rules,{loop,route,trap,partial}){
+export function balanceBrief(rules,{loop,route,trap,partial},prefix=''){
   const goal=describe(rules,rules.goal.items,rules.goal.xp);
   const steps=loop?.steps??trap??route;
   const outcome=loop?'Check a trade worth '+loop.xp+' XP without losing any items. Decide a fair return.':
@@ -8,12 +8,12 @@ export function balanceBrief(rules,{loop,route,trap,partial}){
     route?'Tune the pacing and preserve a working route.':
     partial?'Look for a simpler path. No solution was found within the search limit.':
       'The goal is unreachable. Adjust storage, costs or XP so it can be completed.';
-  const parts=[outcome];
+  const parts=[prefix.trim()||outcome];
   const append=piece=>{if(parts.join(' ').length+piece.length<420)parts.push(piece);};
   const actions=steps?[...new Set(steps)]:rules.moves.map((m,i)=>i);
   const path=steps?.map(i=>rules.moves[i].name).join(' → ');
   if(path)append(path+'.');
-  if(route)append((partial?'Known path':'Shortest path')+' takes '+route.length+' turns.');
+  if(!prefix&&route)append((partial?'Known path':'Shortest path')+' takes '+route.length+' turns.');
   append('Target '+goal+'.');
   for(const i of actions){
     const {name,pay,gain,xp,gate}=rules.moves[i];
@@ -63,13 +63,13 @@ export function rebalance(root,follow,ask){
       save.disabled=false;
     }finally{busy=false;dialog.querySelector('[data-close]').disabled=false;}
   };
-  return (rules,result)=>{
+  return (rules,result,prefix)=>{
     if(!link.hidden){
       if(!confirm('The previous request is saved in Workspace. Prepare a new draft?'))return;
       follow.request=requestId();cached='';
       link.hidden=true;save.hidden=false;brief.readOnly=false;
     }
-    const generated=balanceBrief(rules,result);
+    const generated=balanceBrief(rules,result,prefix);
     if(!cached||cached!==generated&&(!brief.value||brief.value===cached||confirm('Replace your draft with the new balance finding?'))){
       brief.value=generated;cached=generated;
     }

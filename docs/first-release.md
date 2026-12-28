@@ -1323,6 +1323,8 @@ Use **Open Systems lab → Review the four assignments → Try crew rules**. A c
 
 **Find a route** also looks for legal XP gains with unchanged inventory in one action, or no net resource loss across two exchange actions. **Try this exchange** replays the lead-in and the gain. Some games intentionally reward practice. If you want a trade to cost at least one item, **Preview lower return** stages one quantity in the editor where possible. Apply it and run the check again. Longer combinations are outside this check.
 
+Use **Versions → Compare** to see how a saved design and the current rules differ. This includes edits you haven’t applied. Compare paths, dead ends, short XP trades and changed costs. The lab replays the saved choices by action name so a reordered action list stays usable. A missing or blocked action stops replay. Replace the current run only after confirming. Give the crew a target of 1–100 turns and preview the request before saving. A partial search cannot confirm the shortest route.
+
 **Rebalance with a crew** turns a finding into an editable request. **Save crew request** creates a private workflow. Only your reviewed text and standard assignments go in the draft. Set fixed decisions again before sending. You can keep working in the lab meanwhile.
 
 **Build game → Download game kit** packages a saved version. Open the self-contained index.html to play offline. Import the Godot project or copy the C# runtime and Unity preview component into your game. The included [kit instructions](../src/systems/kit/README.md) describe setup and the JSON contract. This exports a playable rules prototype. It creates no public page or store submission.

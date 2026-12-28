@@ -37,7 +37,11 @@ export async function serveSystems([,p,id,kit,before],tools){
     return reply(response,{id:revision},201);
   }
   if(request.method==='GET'){
-    if(kit)return downloadSystemsKit(response,store.systems.open(p,id),check);
+    if(kit==='compare'){
+      const {version,rules,steps}=store.systems.open(p,id);
+      return reply(response,{version,rules,steps});
+    }
+    if(kit==='kit')return downloadSystemsKit(response,store.systems.open(p,id),check);
     if(before)return reply(response,store.systems.history(p,Number(before)));
     const view=store.systems.view(p,id,from);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+

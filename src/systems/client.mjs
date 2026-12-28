@@ -2,6 +2,7 @@ import {readRules,replay} from './rules.mjs';
 import {starter} from './starters.mjs';
 import {tag} from './pieces.mjs';
 import {play} from './play.mjs';
+import {comparisons} from './compare.mjs';
 import {rebalance} from './rebalance.mjs';
 import {design} from './design.mjs';
 
@@ -166,6 +167,14 @@ $('file').onchange=async event=>{
     if(dialog.open)replace(rules,steps);
   }catch(error){issue(dialog,error instanceof SyntaxError?'Choose a valid JSON document.':error.message);}
 };
+const compare=comparisons(root,{ask,draft,
+  model:()=>({rules:editor.preview(),label:editor.changed()?'Edited rules':'In play',staged:editor.changed()}),
+  apply:steps=>{
+    open(model,steps,false);
+    announce('Replayed the earlier choices with your current rules. Save to keep the run.');
+    document.getElementById('sy-play').focus();
+  }
+});
 const library=$('library');
 function list(data){
   for(const row of data.rows){
@@ -173,6 +182,10 @@ function list(data){
     a.href=url+'/'+row.id;
     if(row.id===saved?.id)a.setAttribute('aria-current','page');
     item.append(a,tag('span','sy-caption','v'+row.version+' · '+row.turns+' turns · '+(row.reached?'Goal reached':'In progress')));
+    const action=tag('button','','Compare');
+    action.setAttribute('aria-label','Compare '+row.title+' v'+row.version);
+    action.onclick=()=>compare(row.id);
+    item.append(action);
     $('history').append(item);
   }
   if(!$('history').children.length)$('history').append(tag('li','','Save a version to keep rules and turns here.'));

@@ -108,8 +108,14 @@ export function systemsContent({project,saved,crew,history,requestId,follow,canB
         <a data-sy="team-link" hidden target="_blank" rel="noopener">Review assignments in Workspace ↗</a>
       </div>
     </dialog>
+    <dialog data-sy="compare" aria-labelledby="sy-compare-title">
+      <div class="sy-line sy-spread"><h2 id="sy-compare-title">Compare designs</h2><button data-close>Close</button></div>
+      <p role="status" data-sy="compare-note"></p>
+      <div data-sy="measure"></div>
+    </dialog>
     <dialog data-sy="library" aria-labelledby="sy-library-title"><div class="sy-line sy-spread">
       <h2 id="sy-library-title">Saved versions</h2><button data-close>Close</button></div>
+      <p class="sy-caption">Compare a saved game with your current rules, including edits you haven’t applied.</p>
       <ol data-sy="history"></ol><button data-sy="older">Earlier versions</button><p role="alert"></p></dialog>
     <dialog data-sy="transfer" aria-labelledby="sy-file-title"><div class="sy-line sy-spread">
       <h2 id="sy-file-title">New &amp; files</h2><button data-close>Close</button></div>

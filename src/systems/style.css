@@ -106,6 +106,17 @@
 .sy [data-sy=make-revision]:not([hidden]){display:flex;flex-wrap:wrap;align-items:end;gap:10px}
 .sy [data-sy=make-revision] label{display:grid;gap:5px;flex:1 1 220px}
 .sy [data-sy=build-ready] h3{margin-block:22px 4px}
+.sy [data-sy=history] li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 12px}
+.sy [data-sy=history] li button{grid-column:2;grid-row:1 / span 2}
+.sy dialog[data-sy=compare]{width:min(700px,96vw)}
+.sy [data-sy=measure] table{width:100%;table-layout:fixed;border-collapse:collapse;margin-block:10px 17px}
+.sy [data-sy=measure] :is(th,td,caption){padding:10px 8px;border-bottom:1px solid var(--sy-rule);text-align:start;vertical-align:top;font-size:.91rem}
+.sy [data-sy=measure] th{font-weight:620}
+.sy [data-sy=measure] caption{color:var(--sy-mute)}
+.sy [data-sy=measure] :is(th,td):last-child{background:#24352f}
+.sy [data-sy=measure] label{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.sy [data-sy=measure] input{width:115px}
+.sy [data-sy=measure] details{margin-block:17px}
 .sy dialog::backdrop{background:#050907b8}
 .sy dialog :is(h3,.sy-line,p,ol){margin-block:14px}
 .sy-starters{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
