@@ -1,6 +1,7 @@
 import {StudioError,required} from '../studio-fields.mjs';
 import {validSelection,verifyChoices} from '../figure/proposals.mjs';
 import {landKind,readLand,readView} from './plan.mjs';
+import {shotData} from './shots.mjs';
 import {landscapeCrew} from './crew.mjs';
 
 export const landscapeSchema=`
@@ -35,7 +36,7 @@ function frameOf(data){
     const land=readLand(data);
     const {clock,position}=readView(data);
     if(!position)throw new Error('Choose a camera position.');
-    return {kind:landKind,land,frame:{...position,clock}};
+    return {kind:landKind,land,frame:{...position,clock},...shotData(data)};
   }catch(error){throw new StudioError(error.message);}
 }
 const labels='id,series,title,version,created_at';

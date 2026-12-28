@@ -7,7 +7,7 @@ import {trailMap} from './compass.mjs';
 import {playEvents,move as reportMove} from '../levels/film.mjs';
 import {tripControls} from './trip-controls.mjs';
 
-export function fieldTrip(root){
+export function fieldTrip(root,recording){
   const el=key=>root.querySelector('[data-tr-'+key+']');
   const screen=el('screen'),map=el('map');
   const portable=!!root.dataset.tripData;
@@ -39,6 +39,7 @@ export function fieldTrip(root){
   }
   function pause(forCut=false){
     if(!forCut)resumeAfterCut=false;
+    shots?.pause();
     controls.reset();
     paused=true;
     el('time').textContent='Resume';
@@ -52,7 +53,7 @@ export function fieldTrip(root){
   }
   function toggle(){if(paused)play();else pause();}
   function turn(dx,dy){
-    player.heading=(player.heading+dx+360)%360;
+    player.heading=((player.heading+dx)%360+360)%360;
     player.pitch=clamp(player.pitch+dy,-77,77);
     if(portable&&(dx||dy))reportMove('Look','Changed camera');
     schedule();
@@ -89,7 +90,13 @@ export function fieldTrip(root){
     move({forward:step('forward','back'),right:step('right','left'),lift:step('up','down'),boost:fast},.083);
     schedule();
   }
-  const controls=tripControls(root,screen,{live:()=>opened&&!screening,play,turn,flight,toggle,nudge});
+  const shots=recording?.({
+    freeze:()=>{pause();draw();},
+    pose:()=>({...player,lens:angles[lens]}),
+    paint:({view,second})=>scene.render({data,plan,grid,state:sampleEnvironment(plan.profile,second),view}),
+    restore:()=>draw()
+  });
+  const controls=tripControls(root,screen,{live:()=>opened&&!screening&&!shots?.active(),play,turn,flight,toggle,nudge});
   function state(){
     const target=site.route[player.index];
     el('goal').textContent=target?`${player.index+1} / 3 · ${target.name}`:'3 / 3 · Route complete';
@@ -109,7 +116,7 @@ export function fieldTrip(root){
   }
   function update(now){
     request=0;
-    if(!opened)return;
+    if(!opened||shots?.active())return;
     if(!paused){
       const step=Math.max(0,Math.min(.2,(now-last)/1000));
       time+=step;
@@ -135,6 +142,7 @@ export function fieldTrip(root){
   function close(){
     pause();
     opened=false;
+    shots?.close();
     cancelAnimationFrame(request);
     request=0;
   }
@@ -146,6 +154,7 @@ export function fieldTrip(root){
     grid=createGrid(plan);
     const plants=landscapePlants(grid,plan);
     site=survey(grid,plan,plants);
+    shots?.reset(recipe,site);
     mapView=trailMap(map,site);
     scene??=landscapeScene(screen);
     scene.setGrid(grid);

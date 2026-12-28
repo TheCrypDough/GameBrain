@@ -121,6 +121,7 @@ export function landscapeContent({project,crew,saved,history,apply,built,canBuil
           <button type="button" class="action" data-ls-trip>Step inside</button>
           <button type="button" class="quiet" data-ls-still>Save frame</button>
         </div>
+        <p class="muted" data-ls-shots>Step inside to frame a camera move or cut between views.</p>
         ${versions(saved,history,apply,base,e)}
         <p class="muted" id="ls-help">Drag or use arrow keys to orbit. Pinch or press + / − to zoom. Above shows the export boundary.</p>
       </div>
@@ -128,7 +129,7 @@ export function landscapeContent({project,crew,saved,history,apply,built,canBuil
         ${crew?`<div class="ac ls-crew">
           ${crewPanel(crew,saved,base,e,{object:'landscape',back:'See landscape'})||
             `<p>Waiting for landscape directions. <a href="${base}/workspace/${crew.id}">Review this workflow →</a></p>`}
-          ${offers.length?'<p class="ac-hint">Recipe files contain settings and a camera position. Credits stay here.</p>':''}
+          ${offers.length?'<p class="ac-hint">Recipe files contain settings, a camera position and shots. Credits stay here.</p>':''}
         </div>`:''}
         ${brief(base,e)}
         <div class="ls-tabs" role="group" aria-label="Edit landscape">

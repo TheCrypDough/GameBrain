@@ -1,3 +1,5 @@
+import {mountShots} from './shot-desk.mjs';
+import {readShots,fps,totalFrames} from './shots.mjs';
 import {fieldTrip} from './trip.mjs';
 import {projectVersions} from './versions.mjs';
 import {briefCrew} from './brief.mjs';
@@ -127,8 +129,21 @@ el('height').onclick=async()=>{
   try{download('height.png',await heightmap(grid));}
   catch{notice('The 16-bit map needs a browser with PNG compression support. Your landscape is still open.');}
 };
-const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second}});
-const explore=fieldTrip(root.querySelector('[data-trip]'));
+let shots;
+function take(list){
+  shots=list;
+  el('shots').textContent=list.length?
+    `${list.length} camera shot${list.length===1?'':'s'} · ${totalFrames(list)/fps} s. Step inside to edit or preview. Playable downloads leave out these shots.`:
+    'Step inside to frame a camera move or cut between views.';
+}
+take(readShots(ref.data??{}));
+const snapshot=()=>({kind:landKind,land:data,frame:{...camera.current(),clock:second},...(shots.length&&{shots})});
+const trip=root.querySelector('[data-trip]');
+const explore=fieldTrip(trip,callbacks=>mountShots(trip,{...callbacks,changed:list=>{
+  take(list);
+  edited();
+  notice('Unsaved camera changes. Save a project version or recipe to keep them.');
+}}));
 el('trip').onclick=()=>{
   edited();
   stop();
@@ -152,12 +167,14 @@ el('file').onchange=async event=>{
     const recipe=JSON.parse(await file.text());
     if(token!==generation)return;
     const {clock,position}=readView(recipe);
+    const list=readShots(recipe);
     Object.assign(data,readLand(recipe));
+    take(list);
     second=clock;
     camera.restore(position);
     team.changed([],true);
     changed();
-    notice('Recipe opened. Your view and weather position are ready.');
+    notice('Recipe opened. Your view, weather and camera settings are ready.');
   }catch{if(token===generation)notice('Choose a GameBrain landscape recipe up to 4 KiB.');}
 };
 el('still').onclick=()=>{
