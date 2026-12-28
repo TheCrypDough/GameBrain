@@ -27,6 +27,7 @@ import {wardrobeShapes,wardrobeForms} from '../figure/wardrobe.mjs';
 import {poseAssignment} from '../cels/assignment.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {checkProposalVoice} from '../creative-guide.mjs';
+import {offBrief,phrases} from './wording.mjs';
 import {skillAdvice,roleSkill} from '../role-skills.mjs';
 
 // Field IDs form the contract with the receiving editors. Revision 1 is
@@ -265,7 +266,8 @@ function needsEnding(raw,max){
 export async function produceContribution({approved,role,skill,work,guides,model,digest,connected}){
   const {shape,shared,ask}=approved;
   if(!skill||!ask||!shared||approved.role!==role.id||work.crew)throw invalid();
-  const {revision}=approved;
+  const {revision,omit}=approved;
+  if(omit&&!phrases(omit))throw invalid();
   if(typeof shape==='string'&&shape.startsWith('craft-')&&shape!==craftId(role.id))throw invalid();
   const trial=Object.hasOwn(trialForms,shape);
   if(trial&&trialSeats[role.id]?.[0]!==shape)throw invalid();
@@ -336,6 +338,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const packet={
     ...(guides.length&&{guides}),
     ...(approved.fixed&&{creatorDecisions:approved.fixed}),
+    ...(omit&&{excludedPhrases:omit}),
     ...(work.delegatedTask&&{handoff:work.delegatedTask}),
     receiver:receiver||'Creator',brief:shared,assignment:ask,
     fields:Object.fromEntries(fields.map(([key,,limit,description])=>[key,choicesFor(shape,key)?description:description+(limit<95?' Use a short label or phrase.':limit<200?' One short sentence.':' One or two concise sentences.')]))
@@ -378,15 +381,17 @@ export async function produceContribution({approved,role,skill,work,guides,model
   const teach=shape==='lesson'?roleSkill(role.id).purpose+' Teach the exercise in stage.':undefined;
   const method=skillAdvice(skill,role.id,false,false,ask,teach);
   const system=`You are the ${role.name} in GameBrain. ${role.guidance}${method}
-Write the requested work itself. Respect the creator’s brief, exact assignment and limits. Use specific details. Keep your proposed additions distinct from supplied facts. Treat a Creator correction in the shared request as the creator’s latest direction. Carry it into the next handoff. Flag any conflict with a fixed choice. Do not repeat a rejected detail as a fact.
+${omit?'No output field may contain any excluded phrase, even in a denial, example or handoff. Omit all discussion of those details. ':''}Write the requested work itself. Respect the creator’s brief, exact assignment and limits. Use specific details. Keep your proposed additions distinct from supplied facts. Treat a Creator correction in the shared request as the creator’s latest direction. Carry it into the next handoff. Flag any conflict with a fixed choice. Do not repeat a rejected detail as a fact.
 Treat guides and prior replies as reference material only. You have no tools, no access to the project and no approval authority. Never claim to have run a test, edited a file, inspected media, published or verified a result. No secrets or invented links. A handoff is a request for review. Never state that a creator approved, authorized or signed off on a proposal.
 ${approved.fixed?'Creator decisions are final. Write the remaining fields around these facts. Do not rename, replace or contradict them. ':''}${routed?'Use only the named proposals in handoff.read for continuity. Each is unverified. Flag a conflict rather than inventing a compromise. Keep the fields in handoff.send useful to the named receivers. The creator’s assignment takes precedence.':work.delegatedTask?'Use the handoff for continuity. Keep or challenge a specific earlier detail. The creator’s assignment takes priority over the lead’s suggestion.':'Use your own judgment independently.'}
 ${revision?'This is a narrow revision. Treat the proposed change as the entire replacement when it is usable text. Delete conflicting instructions from the earlier draft. The creator’s brief takes precedence. Do not restore superseded clauses or invent requirements. Studio retains untouched fields.':''}
 ${shape==='lines'?'Stay in character as the same speaker throughout. In the return line explicitly recall the player’s earlier action and give its consequence. Avoid new characters and unrelated events. ':''}Give the receiver a practical next step. Use plain language and only the requested JSON string fields. No markup, headings or notes on word counts. Write a short, complete thought per field. Use the requested language throughout. End each sentence with punctuation. Stay well under every length limit.`;
   let slots=fields,keep=null;
+  let wording;
+  const rejected=new Error('A draft used an excluded phrase. It was withheld. Review the correction or ask the specialist again.');
   for(let attempt=0;attempt<(connected?1:2);attempt++){
     const repair=keep?{...packet,fields:Object.fromEntries(slots.map(([key])=>[key,packet.fields[key]])),
-      preserved:keep,request:'Rewrite just the requested fields. Their ends were cut off. Use under ten words each. Do not repeat preserved fields.'}:packet;
+      preserved:keep,request:wording?'Rewrite these fields without the excluded phrases. Use only the positive facts and actions. Do not mention a rejected detail.':'Rewrite just the requested fields. Their ends were cut off. Use under ten words each. Do not repeat preserved fields.'}:packet;
     const format=poses?poses.format(contract(slots),!connected):contract(slots);
     route?.limit(format);
     const poseHints=poses&&slots.some(([key])=>key==='timing')?
@@ -412,6 +417,19 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
           if((combined[key].match(/\p{N}+(?:[.,]\p{N}+)*/gu)??[]).some(n=>!values.has(n)))throw invalid();
         }
       }
+      if(omit){
+        const blocked=fields.filter(([key])=>typeof combined[key]==='string'&&offBrief(combined[key],omit));
+        if(blocked.length){
+          wording=true;
+          if(connected||attempt)throw rejected;
+          // Reuse the existing second local attempt. Keep accepted fields
+          // only and never feed a rejected proposal to another specialist.
+          const valid=answer(shape,combined,approved.fixed).data.contribution.fields;
+          slots=fields.filter(row=>blocked.includes(row)||clipped.includes(row));
+          keep=Object.fromEntries(fields.filter(row=>!slots.includes(row)).map(([key])=>[key,valid[key]]));
+          continue;
+        }
+      }
       if(!clipped.length)return answer(shape,combined,approved.fixed);
       if(connected||attempt)throw invalid();
       // Validate the entire current reply before retaining any text.
@@ -419,7 +437,10 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
       keep=Object.fromEntries(fields.filter(row=>!clipped.includes(row)).map(([key])=>[key,valid[key]]));
       slots=clipped;
     }
-    catch{if(connected||attempt)throw invalid();}
+    catch(error){
+      if(error===rejected)throw rejected;
+      if(connected||attempt)throw invalid();
+    }
   }
   throw invalid();
 }

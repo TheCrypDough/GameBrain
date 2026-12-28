@@ -60,6 +60,16 @@ test('creator corrections reach each team and individual through the review step
   for(const bad of [{task:randomUUID(),stamp:'b'.repeat(64)},{text:'One\nTwo'},{text:'a'.repeat(281)},{goal:'changed'}])
     assert.throws(()=>w.save(p,{...data,plan:{...data.plan,...bad}}),StudioError);
   const first=w.save(p,data);
+  const omit=['entrances','caves'];
+  const filtered=w.save(p,{...data,request:randomUUID(),plan:{...data.plan,omit}});
+  const request=studioWorkReview(s,p,'workflow.'+filtered.id);
+  assert.deepEqual(request.omit,omit);
+  assert.match(request.parts.shared,/Omit from new specialist drafts · entrances, caves/);
+  const item=payload('habitat','A bay.');
+  item.plan.keep=[['weather-systems-specialist','light','First light']];
+  const fixed=w.save(p,item);
+  assert.throws(()=>w.save(p,{...data,request:randomUUID(),parent:fixed.id,
+    plan:{...data.plan,omit:['light']}}),/fixed choice/);
   const change={...data,plan:{...data.plan,text:'Two lights.'}};
   assert.throws(()=>w.save(p,change),{status:409});
   const second=w.save(p,{...change,parent:first.id,request:randomUUID()});

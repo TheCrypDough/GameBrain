@@ -1,3 +1,5 @@
+import {phrases,omitLine,compareWords} from './wording.mjs';
+
 // A linked draft is a private reference. Send only the new text to the
 // shared question. The host verifies the reference in the source workflow.
 export function correctBrief(root,path,request){
@@ -5,20 +7,41 @@ export function correctBrief(root,path,request){
   if(!section)return;
   const el=name=>section.querySelector('[data-correct-'+name+']');
   const form=section.querySelector('[data-ws-correct]'),field=form.elements.correction;
+  const exclusions=form.elements.omit,quote=el('quote');
+  let excerpt='';
+  const read=()=>exclusions.value.trim()?phrases(exclusions.value.split(',').map(v=>v.trim())):[];
   const submit=form.querySelector('button[type=submit]');
   const original=form.dataset.reference??null;
   let task=original,stamp=form.dataset.sourceStamp??null,saved=false;
-  const changed=()=>task!==original||field.value.trim()!==field.defaultValue;
+  const changed=()=>task!==original||field.value.trim()!==field.defaultValue||exclusions.value!==exclusions.defaultValue;
+  function highlight(){
+    if(!excerpt)return;
+    const parts=compareWords(excerpt,form.dataset.sourceBrief,read()??[]);
+    quote.replaceChildren(...parts.map(({text,kind})=>{
+      if(!kind)return document.createTextNode(text);
+      const node=document.createElement(kind==='shared'?'mark':'s');
+      node.textContent=text;
+      return node;
+    }));
+  }
   function count(){
-    el('room').textContent=field.maxLength-field.value.length+' characters left';
-    submit.disabled=!field.value.trim()||!changed();
+    const omit=read();
+    const cost=omit?.length?omitLine(omit).length+1:0;
+    const room=Math.min(field.maxLength,Number(form.dataset.capacity)-cost)-field.value.trim().length;
+    el('room').textContent=!omit?'Use up to six different phrases, 48 characters each.':
+      room<0?'Shorten by '+(-room)+' characters.':room+' characters left';
+    submit.disabled=!field.value.trim()||!changed()||!omit||room<0;
   }
   function pick(button){
+    selected='';
     task=button?.dataset.correctTask??null;
     stamp=button?.dataset.correctStamp??null;
     el('private').hidden=!task;
     el('author').textContent=button?.dataset.correctAuthor??'';
-    el('quote').textContent=button?.dataset.correctQuote??'';
+    excerpt=button?.dataset.correctQuote??'';
+    el('matches').hidden=!excerpt;
+    quote.replaceChildren();
+    highlight();
     count();
     section.open=true;
     field.focus({preventScroll:true});
@@ -28,6 +51,27 @@ export function correctBrief(root,path,request){
   for(const button of root.querySelectorAll('[data-correct-task]'))button.onclick=()=>{if(!form.inert)pick(button);};
   el('clear').onclick=()=>pick(null);
   field.oninput=count;
+  exclusions.oninput=()=>{count();highlight();};
+  const use=el('use');
+  let selected='';
+  document.addEventListener('selectionchange',()=>{
+    const selection=getSelection();
+    if(!selection?.rangeCount||selection.isCollapsed)return;
+    const range=selection.getRangeAt(0);
+    selected=quote.contains(range.commonAncestorContainer)?selection.toString().trim().replace(/\s+/gu,' '):'';
+  });
+  use.onclick=()=>{
+    const previous=read();
+    if(!previous||!selected||!excerpt.includes(selected)||!phrases([...previous,selected])){
+      el('state').textContent='Select one new phrase of up to 48 characters in this reply first.';
+      return;
+    }
+    exclusions.value=[...previous,selected].join(', ');
+    selected='';
+    el('state').textContent='Check the exclusion before saving.';
+    count();
+    highlight();
+  };
   count();
   window.addEventListener('beforeunload',event=>{
     if(!saved&&changed()){
@@ -43,7 +87,7 @@ export function correctBrief(root,path,request){
     el('state').textContent='Saving a private version…';
     try{
       const result=await request(path+'/save',{request:root.dataset.wsId,parent:form.dataset.wsCorrect,
-        plan:{key:'correct',task,stamp,text:field.value}});
+        plan:{key:'correct',task,stamp,text:field.value,omit:read()}});
       if(typeof result?.id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(result.id))
         throw new Error('Could not confirm the new version. Try again.');
       saved=true;

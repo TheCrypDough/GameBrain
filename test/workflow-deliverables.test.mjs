@@ -1525,6 +1525,42 @@ test('rewriting a job leaves its form open to the creator’s actual request',as
   assert.deepEqual(results.map(r=>r.contribution.shape),['piece','lines']);
 });
 
+test('wording checks withhold excluded phrases and reuse only the available local repair',async()=>{
+  const {compareWords,offBrief,phrases}=await import('../src/workspace/wording.mjs');
+  assert.equal(phrases(['Blue door','blue-door']),null);
+  assert.ok(offBrief('A BLUE—door appears.',['blue door']));
+  assert.ok(offBrief('E\u0301QUIPE',['équipe']));
+  assert.ok(!offBrief('The forecourt glows.',['court']));
+  assert.ok(!offBrief('A C++ module.',['C#']));
+  const hits=compareWords('Flash by the door.','A flash.', ['door']);
+  assert.equal(hits.map(row=>row.text).join(''),'Flash by the door.');
+  assert.deepEqual(hits.filter(row=>row.kind).map(row=>row.kind),['shared','omit']);
+  const role=findSpecialist('npc-writer'),skill=roleSkill(role.id).pin;
+  const input={approved:{shape:'character',role:role.id,ask:'Write a character.',shared:'A station.',omit:['entrance','trap door']},
+    role,skill,work:{roleId:role.id},guides:[],digest:fingerprint};
+  const source=Object.fromEntries(fieldList('character').map(([id])=>[id,textFor(id)]));
+  const unwanted={...source,canon:'The entrance is sealed.',handoff:'Test the TRAP-DOOR.'};
+  for(const connected of [true,false]){
+    let calls=0;
+    const model=fixture(async({format})=>{
+      calls++;
+      return respond(Object.fromEntries(format.required.map(k=>[k,unwanted[k]])));
+    });
+    await assert.rejects(produceContribution({...input,connected,model}),/excluded phrase/);
+    assert.equal(calls,connected?1:2);
+  }
+  const model=fixture(async({format,messages})=>{
+    if(format.required.length>2)return respond(unwanted);
+    assert.deepEqual(format.required,['canon','handoff']);
+    const packet=JSON.parse(messages[1].content);
+    assert.equal(packet.preserved.name,source.name);
+    assert.ok(!JSON.stringify(packet.preserved).includes('entrance'));
+    return respond({canon:source.canon,handoff:source.handoff});
+  });
+  const fixed=await produceContribution({...input,connected:false,model});
+  assert.deepEqual(fixed.data.contribution.fields,source);
+});
+
 test('missing, partial, misattributed or tool-requesting replies cannot become contributions',async()=>{
   const role=findSpecialist('npc-writer'),skill=roleSkill(role.id).pin;
   const input={approved:{shape:'character',role:role.id,ask:'Write a character.',shared:'A station.'},
@@ -2346,7 +2382,26 @@ test('a creator challenges a reply without forwarding it or losing fixed fields 
     await flag.tap();
     assert.ok(await page.locator('[data-ws-correct] [data-correct-quote]').isVisible());
     const form=page.locator('[data-ws-correct]');
-    await form.locator('input').fill('Keep a single island and no structures.');
+    await form.locator('[name=correction]').fill('Keep a single island and no structures.');
+    await form.locator('[name=omit]').fill('boardwalk, causeway');
+    await form.locator('[data-correct-quote]').evaluate(node=>{
+      const sel=getSelection(),range=new Range();
+      const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+      let current;
+      while(current=walker.nextNode()){
+        const match=current.textContent.match(/[a-z]{3,}/iu);
+        if(!match)continue;
+        range.setStart(current,match.index);
+        range.setEnd(current,match.index+match[0].length);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.dispatchEvent(new Event('selectionchange'));
+        return;
+      }
+    });
+    await form.locator('[data-correct-use]').tap();
+    assert.ok(await form.locator('s').count()>1);
+    await form.locator('[name=omit]').fill('boardwalk, causeway');
     await form.locator('button[type=submit]').tap();
     await page.waitForURL(url=>!url.pathname.endsWith(saved.id));
     const id=page.url().split('/').at(-1);
@@ -2365,7 +2420,9 @@ test('a creator challenges a reply without forwarding it or losing fixed fields 
     assert.ok((await page.locator('[data-correct-one]').getAttribute('href')).endsWith(id+'.J1#independent'));
     const amend=page.locator('[data-correction-editor] > summary');
     await amend.tap();
-    await form.locator('input').fill('One uninhabited island. Keep the shore clear.');
+    assert.equal(await form.locator('[name=omit]').inputValue(),'boardwalk, causeway');
+    await form.locator('[name=correction]').fill('One uninhabited island. Keep the shore clear.');
+    await form.locator('[name=omit]').fill('');
     await form.locator('button[type=submit]').tap();
     await page.waitForURL(url=>!url.pathname.endsWith(id));
     const next=page.url().split('/').at(-1);
