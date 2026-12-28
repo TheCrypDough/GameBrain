@@ -163,6 +163,45 @@ test('an earlier choice can change the same later scene only when a second playa
   assert.throws(()=>sceneMemory(graph,[{...draft,private:true}]),/lines/);
 });
 
+test('only the selected direction reaches a film discussion and private notes can be reopened separately',
+  {timeout:60000},async t=>{
+  const {base,s,p,send}=await stageHost(t);
+  const ids=[];
+  for(const set of ['terrace','arcade','studio']){
+    const plan={...coverage(false),set,shots:[shot('a',15)]};
+    const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:null,plan});
+    const entry=base+'/actors/'+take+'/stage/'+id+'/inside';
+    const response=await send(entry,{request:randomUUID(),settings:firstPlay(plan),label:'Private '+set});
+    assert.equal(response.status,201,response.ok?'':await response.text());
+    ids.push((await response.json()).id);
+  }
+  const [a,b,c]=ids;
+  const rows=[{id:a,left:b,right:b},{id:b,left:c,right:c},{id:c,left:null,right:null}];
+  const choices=[{target:b,from:a,side:'left'},{target:c,from:b,side:'right'}];
+  const memories=choices.map(item=>({...item,question:'',left:'',right:''}));
+  const directions=choices.map((item,i)=>({...item,note:i?'Other private note':'Requested line'}));
+  const ask={request:randomUUID(),target:b,title:'Private title',label:'Unreleased cut',rows,memories,directions};
+  const url=base+'/branching-film';
+  const response=await send(url+'?crew=prepare',ask);
+  const text=await response.text();
+  assert.equal(response.status,201,text);
+  const {id}=JSON.parse(text);
+  const {plan}=s.workflows.open(p,id);
+  assert.deepEqual(plan.payoff.directions,directions);
+  assert.match(plan.brief,/Requested line/);
+  assert.doesNotMatch(plan.brief,/Other private note|Private title|Unreleased/);
+  assert.equal((await send(url+'?crew='+id)).status,200);
+  assert.equal((await send(url+'?crew=prepare',{...ask,directions:[directions[0],directions[0]]})).status,400);
+  assert.equal((await send(url,ask)).status,400);
+  const saved=await send(url,{...ask,request:randomUUID(),memories:memories.map(row=>({...row,left:'I remember.'}))});
+  assert.equal(saved.status,201,saved.ok?'':await saved.text());
+  const film=(await saved.json()).id;
+  assert.deepEqual(s.revisionWebBuild(p,film).build.branchFilm.directions,directions);
+  const offline=await (await send(base+'/revisions/'+film+'/play/export?format=html')).text();
+  assert.match(offline,/I remember\./);
+  assert.doesNotMatch(offline,/Requested line|Other private note|Unreleased cut/);
+});
+
 test('a branching film pins private revisions and can change an earlier choice offline on a phone',
   {skip:!chrome,timeout:120000},async t=>{
   const {s,p,other,tmp,base,send,launch}=await stageHost(t);

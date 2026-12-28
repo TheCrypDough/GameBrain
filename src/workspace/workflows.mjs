@@ -1,3 +1,4 @@
+import {payoffJobs} from '../figure/payoff-roles.mjs';
 import {insideJobs} from '../figure/inside-roles.mjs';
 import {intercutJobs} from '../levels/intercut-roles.mjs';
 import {meeting} from './meeting-roles.mjs';
@@ -192,6 +193,10 @@ job('sourcing','Visuals','content/materials','assets free assets poly haven text
     ['asset-import-and-performance-specialist','Check scale, orientation, texture sizes and runtime cost on import.']
   ]);
 
+job('payoff','Write','branching-film','branching film earlier decision payoff memory consequences narrative callback reunion returning paths motivation',
+  'Bring an earlier choice back','narrative-worlds-lead',
+  'Make an earlier action matter when two paths meet. Keep the question and results playable.',
+  'Watch and skip both openings. Can you tell which choice mattered from what the character experiences?',payoffJobs);
 job('takeover','Film','film-stage','playable film interactive cinema decision choice choose your own adventure acting handover control branching shot',
   'Direct a playable scene','cinematics-editorial-lead',
   'Give the audience two distinct actions and put the consequence of each on screen.',

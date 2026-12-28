@@ -70,7 +70,7 @@ export function alternatives(graph,target){
   return options;
 }
 const rewrites=[['question',100],['left',144],['right',144]];
-export function sceneMemory(graph,drafts){
+export function sceneMemory(graph,drafts,allowPending=false){
   const {rows}=graph;
   check(Array.isArray(drafts)&&drafts.length<rows.length,'Choose one earlier action per later scene.');
   const compiled=rows.map(()=>null);
@@ -89,7 +89,7 @@ export function sceneMemory(graph,drafts){
         'Write a single line for each change in scene '+(i+1)+'.');
       text[key]=line.trim();
     }
-    check(Object.values(text).some(Boolean),'Write a new question or result for scene '+(i+1)+'.');
+    check(allowPending||Object.values(text).some(Boolean),'Write a new question or result for scene '+(i+1)+'.');
     memories.push({target,from,side,...text});
     compiled[i]={from:j,side,...text};
   }

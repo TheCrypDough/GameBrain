@@ -1,3 +1,4 @@
+import {writers} from './payoff-client.mjs';
 import {callbacks} from './branch-memory.mjs';
 import {connectScenes,exits,maxScenes,sceneMemory,recall} from './branch-rules.mjs';
 
@@ -5,7 +6,7 @@ const root=document.querySelector('[data-bf]');
 const el=key=>root.querySelector('[data-bf-'+key+']');
 if(el('layout'))edit(JSON.parse(root.dataset.bf));
 
-function edit({base,sources,first,rows,memories}){
+function edit({base,sources,first,rows,memories,team,credits,directions}){
   const library=el('library'),add=el('add'),list=el('rowset');
   const trace=el('rehearse'),save=el('save'),status=el('status');
   const include=save.elements.namedItem('include');
@@ -14,8 +15,21 @@ function edit({base,sources,first,rows,memories}){
   const name=id=>file.get(id).settings.name;
   const position=id=>rows.findIndex(row=>row.id===id);
   let busy=false,dirty=false,signature,token,trail=[],compiled=[];
-  const history=callbacks({list,rows,file,memories,edited(){
+  function edited(){
     dirty=true;status.textContent='';inspect(true);
+  }
+  const entry=k=>save.elements.namedItem(k).value;
+  const source=()=>({title:entry('title'),label:entry('label'),rows,memories,directions:writing.notes()});
+  const writing=writers({base,file,memories,team,credits,save,source,edited,directions,
+    mark(){dirty=true;},
+    lock(value){
+      if(value&&busy)return false;
+      busy=value;el('layout').inert=value;return true;
+    },
+    leave(url){dirty=false;location.assign(url);}
+  });
+  const history=callbacks({list,rows,file,memories,writing,edited(){
+    writing.reset();edited();
   }});
   function lines(index){
     return recall(file.get(rows[index].id).settings,compiled[index],trail);
@@ -184,7 +198,8 @@ function edit({base,sources,first,rows,memories}){
       ready=true;
       message.textContent=rows.length+' scenes · '+graph.count+' possible paths';
     }catch(e){message.textContent=e.message;}
-    if(!keepLines)history.refresh(graph);
+    if(!keepLines){history.refresh(graph);writing.reset();}
+    if(team)el('jump').hidden=!document.getElementById('story-replies');
     save.querySelector('button').disabled=!ready;
     trace.hidden=!ready;if(!keepLines)trail=[];
     if(ready)rehearse();else{trace.replaceChildren();map(0);}
@@ -219,8 +234,7 @@ function edit({base,sources,first,rows,memories}){
   save.onsubmit=async event=>{
     event.preventDefault();
     if(busy)return;
-    const entry=k=>save.elements.namedItem(k).value;
-    const body={title:entry('title'),label:entry('label'),rows,memories,include:include.checked};
+    const body={...source(),include:include.checked,credits:writing.receipt()};
     const stamp=JSON.stringify(body);
     if(signature!==stamp){signature=stamp;token=crypto.randomUUID();}
     busy=true;el('layout').inert=true;

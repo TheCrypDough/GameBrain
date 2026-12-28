@@ -141,6 +141,10 @@ export function projectWorkflows(db,write,project,revision){
   function save(p,body,transaction){
     return writePlan(p,body,transaction);
   }
+  function planReturn(p,request,brief,payoff,passes){
+    const {key,lead,goal,test,jobs}=workflows.get('payoff');
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{payoff,passes});
+  }
   function planStage(p,request,brief,inside,passes){
     const {key,lead,goal,test,jobs}=workflows.get('takeover');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{inside,passes});
@@ -175,7 +179,10 @@ export function projectWorkflows(db,write,project,revision){
         check(parent!==null,'Open the workflow before choosing connections.');
         plan=sequencePlan(open(p,parent).plan,body.plan.passes);
       }else plan=definition(hasInputs?rest:body.plan);
-      if(cinema)plan=sequencePlan({...plan,...(cinema.cut?{cut:cinema.cut}:{inside:cinema.inside})},cinema.passes);
+      if(cinema){
+        const {passes,...binding}=cinema;
+        plan=sequencePlan({...plan,...binding},passes);
+      }
       if(plan.teach)check(!Object.hasOwn(body,'stage'),'Save this lesson outside the production lineup.');
       if(hasInputs){
         check(parent!==null,'Choose a previous workflow.');
@@ -270,14 +277,14 @@ export function projectWorkflows(db,write,project,revision){
     const last=items.at(-1)?.version;
     return {items,before:last>1?last:null};
   }
-  function details(p,id){
+  function details(p,id,only=null){
     const entry=open(p,id);
     const subject='workflow.'+id;
     const threads=db.prepare(`SELECT d.mission_id AS mission,d.brief_id AS brief,m.title,m.state,d.subject
       FROM creative_discussion d LEFT JOIN mission m ON m.project_id=d.project_id AND m.id=d.mission_id
-      WHERE d.project_id=? AND (d.subject=? OR d.subject GLOB ? OR (d.subject LIKE 'redraft.%' AND substr(d.subject,9,36) IN
+      WHERE d.project_id=? AND (? IS NULL OR d.mission_id=?) AND (d.subject=? OR d.subject GLOB ? OR (d.subject LIKE 'redraft.%' AND substr(d.subject,9,36) IN
         (SELECT mission FROM workflow_review WHERE project_id=? AND workflow=?)))
-      ORDER BY d.rowid DESC LIMIT 12`).all(p,subject,subject+'.J[1-6]',p,id);
+      ORDER BY d.rowid DESC LIMIT 12`).all(p,only,only,subject,subject+'.J[1-6]',p,id);
     const tasks=db.prepare(`SELECT t.id,t.specialist,r.state,r.answer,
       t.input->>'$.specialistWork.roleId' AS role,
       t.input->'$.canvasQuestion.contribution.fixed' AS fixed,
@@ -321,7 +328,7 @@ export function projectWorkflows(db,write,project,revision){
     });
     return {items,before:rows.length>8?items.at(-1).version:null};
   }
-  return {save,planCut,planStage,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
+  return {save,planCut,planStage,planReturn,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

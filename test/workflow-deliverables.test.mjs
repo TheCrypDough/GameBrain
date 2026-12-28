@@ -3,6 +3,8 @@ import {voiceFor} from '../src/figure/stage-voice.mjs';
 import {waveBlob} from '../src/voice-wave.js';
 import {defaultFigure} from '../src/figure/recipe.mjs';
 import {firstPlay} from '../src/figure/inside-rules.mjs';
+import {payoffBrief,payoffPasses} from '../src/figure/payoff-roles.mjs';
+import {payoffTeam,payoffCredits} from '../src/figure/payoff-crew.mjs';
 import {insideLinks} from '../src/figure/inside-roles.mjs';
 import {cameraOrder,sceneCrew,castCredits,buildTeam} from '../src/figure/inside-crew.mjs';
 import {coverage,shot} from '../src/figure/stage.mjs';
@@ -495,6 +497,38 @@ async function exercise(t,{makeSource,key='characters',ordered=false,live=false,
   assert.doesNotMatch(JSON.stringify(packets),/Private evidence|Private title|Hidden context/);
   return {s,p,plan,mission,saved,packets,results,draft,runner,worker,scopeId};
 }
+
+test('the writing team works from an earlier choice and credits only the matching later lines',async t=>{
+  const from=randomUUID(),target=randomUUID();
+  const decision={from,target,side:'right'};
+  const rows=[{id:from,left:target,right:target},{id:target,left:null,right:null}];
+  const before={question:'A'.repeat(100),right:{label:'B'.repeat(30)}};
+  const later={question:'C'.repeat(100),left:{label:'D'.repeat(30)},right:{label:'E'.repeat(30)}};
+  const note='F'.repeat(85);
+  assert.equal(payoffBrief(before,'right',later,note).length,420);
+  const privateDraft={rows,decision,title:'Private movie',label:'Private label',credits:[],
+    memories:[{...decision,question:'',left:'',right:'Private ending'}]};
+  function makeSource(s,p){
+    return s.workflows.planReturn(p,randomUUID(),'The player trusted a friend. Should they admit it now?',privateDraft,payoffPasses);
+  }
+  const {s,p,saved,mission,results,packets}=await exercise(t,{key:'payoff',makeSource,ordered:true});
+  const writer=payoffTeam(s,p,saved.id);
+  assert.equal(new Set(writer.groups[0].items.map(row=>row.role)).size,6);
+  assert.equal(writer.draft.memories[0].right,'Private ending');
+  assert.doesNotMatch(JSON.stringify(packets),/Private movie|Private ending|Private label/);
+  assert.deepEqual(packets.at(-1).handoff.read.map(row=>row.proposal),['question','left','right'].map(textFor));
+  const q=results.find(r=>r.role==='game-writer');
+  const receipt={id:saved.id,mission,task:q.id,key:'question'};
+  const memory={...decision,question:q.contribution.fields.question,left:'',right:''};
+  const records=payoffCredits(s,p,[memory],[receipt]);
+  assert.equal(records[0].word,memory.question);
+  assert.equal(records[0].role,q.role);
+  for(const change of [{target:from},{from:target},{side:'left'},{question:'New question?'}])
+    assert.throws(()=>payoffCredits(s,p,[{...memory,...change}],[receipt]),{status:409});
+  for(const change of [{key:'reason'},{key:'left'},{mission:randomUUID()},{task:randomUUID()}])
+    assert.throws(()=>payoffCredits(s,p,[memory],[{...receipt,...change}]),{status:409});
+  assert.throws(()=>payoffCredits(s,p,[memory],[receipt,receipt]),{status:409});
+});
 
 test('a playable decision uses private settings, six distinct handoffs and only matching crew credits',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:60000},async t=>{
