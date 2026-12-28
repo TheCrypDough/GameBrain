@@ -416,7 +416,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'references/editor.js','references/plan.mjs',
   'environment-plants.mjs','landscape/camera.mjs','landscape/grid.mjs','landscape/heightmap.mjs','landscape/plan.mjs',
   'landscape/trip.mjs','landscape/trip-controls.mjs','landscape/shots.mjs','landscape/shot-desk.mjs','landscape/move-design.mjs','landscape/camera-proposals.mjs','landscape/traversal.mjs','landscape/compass.mjs',
-  'landscape/versions.mjs','landscape/movie-client.mjs','landscape/brief.mjs','landscape/mesh.mjs','landscape/surfaces.mjs','landscape/canopy.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/direction.mjs','landscape/finish-client.mjs','landscape/client.mjs',
+  'landscape/versions.mjs','landscape/movie-client.mjs','landscape/brief.mjs','landscape/mesh.mjs','landscape/ground-color.mjs','landscape/model.mjs','landscape/surfaces.mjs','landscape/canopy.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/direction.mjs','landscape/finish-client.mjs','landscape/client.mjs',
   'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
   'quest/track.mjs','quest/rules.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs',
   'quest/party-rules.mjs','quest/party-client.mjs',

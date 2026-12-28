@@ -157,6 +157,23 @@ function download(name,blob){
 function json(name,value){
   download(name+'.json',new Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'}));
 }
+el('model').onclick=async()=>{
+  const button=el('model'),message=el('model-status');
+  if(button.disabled)return;
+  button.disabled=true;
+  stop();
+  const source={plan,grid,plants,surface,view:{...camera.current()},mode:el('layout').value};
+  message.textContent='Preparing geometry for this view…';
+  try{
+    const {sceneFile}=await import('./model.mjs');
+    const model=await sceneFile(source);
+    download('scene.glb',new Blob([model],{type:'model/gltf-binary'}));
+    const count=source.mode==='bare'?0:source.plants.length;
+    message.textContent='GLB download requested · '+count+' plants · '+(model.byteLength/1000000).toFixed(1)+' MB. In glTF, east is +X, up is +Y and north is −Z.';
+  }catch{
+    message.textContent='Could not export this view. Try leaving plants out, or use the 16-bit heightmap.';
+  }finally{button.disabled=false;}
+};
 el('weather').onclick=()=>json('weather',plan.profile);
 el('height').onclick=async()=>{
   try{download('height.png',await heightmap(grid));}

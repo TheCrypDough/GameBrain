@@ -14,7 +14,7 @@ export function angle(view){
   return {turn,tilt,distance};
 }
 
-function eye(view,grid,plan){
+export function eye(view,grid,plan){
   if(view.lens){
     const yaw=T.MathUtils.degToRad(view.heading),pitch=T.MathUtils.degToRad(view.pitch);
     const x=view.east,y=view.up,z=-view.north;

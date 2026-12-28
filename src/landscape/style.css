@@ -75,6 +75,8 @@
 .ls .ls-film .ls-actions[hidden] {display:none}
 .ls .ls-film [data-ls-build-status] {color:#f8d69b}
 .ls .ls-film .ls-actions {gap:1.2rem;line-height:1.6}
+.ls .ls-exports select {display:block;max-width:100%;min-height:44px;margin:.3rem 0}
+.ls .ls-exports label {min-width:0}
 .ls .ls-exports summary {font-weight:700;cursor:pointer}
 .ls [data-ls-notice] {color:#f8d69b}
 .ls .ls-crew {margin:0 0 1rem}

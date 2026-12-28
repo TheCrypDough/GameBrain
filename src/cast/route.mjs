@@ -25,6 +25,12 @@ const modules = new Map([
 ]);
 
 export function castModule(path) {
+  if(path==='/cast/GLTFExporter.js'){
+    // Resolve the single bare import against the same pinned Three build
+    // as the Studio viewport, without an inline import map or CDN.
+    const file=import.meta.resolve('three/addons/exporters/GLTFExporter.js');
+    return readFile(new URL(file),'utf8').then(source=>source.replace("} from 'three';","} from './three.module.js';"));
+  }
   const module = modules.get(path);
   return module && readFile(module);
 }
