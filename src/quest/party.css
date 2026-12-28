@@ -1,0 +1,71 @@
+.pq{margin-inline:auto;max-width:77rem;overflow-wrap:anywhere;color:#f6f4e4}
+.pq h1{font-size:clamp(1.6rem,3vw,2.8rem);margin:.36em 0 .6em;line-height:1.08}
+.pq h2,.pq h3{margin:0;letter-spacing:normal;line-height:1.23;color:#fff7e8;font-size:1.38rem}
+.pq h3{font-size:.94rem;color:#b9cfc9;margin:.55rem 0}
+.pq nav,.pq a{color:#9be6d5}
+.pq nav a:first-child,.pq-commands .pq-row strong{margin-right:auto}
+.pq-row{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem 1rem}
+.pq button,.pq fieldset label{background:#203738;color:#f6f5ed;border:1px solid #456563;font:inherit;
+  padding:.58rem .95rem;min-height:44px;border-radius:.56rem;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.pq button.pq-main,.pq label:has(input:checked){background:#fec265;color:#152627;border-color:transparent;font-weight:730}
+.pq button:disabled{opacity:.67;cursor:default}
+.pq button:enabled:hover{background:#c0ffe2;color:#0d2524}
+.pq button:focus-visible,.pq a:focus-visible{outline:3px solid #89dcff;outline-offset:3px}
+.pq-lobby,.pq-table{display:grid;grid-template-columns:minmax(0,1.54fr) minmax(20rem,1fr);gap:1.1rem;align-items:start}
+.pq-lobby section,.pq-commands,.pq-history,.pq-about{padding:1.18rem;background:#112424;border:1px solid #334843;border-radius:1rem;min-width:0}
+.pq .pq-lobby form{display:grid;justify-items:start;gap:.9rem;margin:1rem 0}
+.pq .pq-lobby fieldset{display:flex;flex-wrap:wrap;gap:.65rem;border:none;margin:0;padding:0}
+.pq fieldset legend{margin-bottom:.6rem}
+.pq fieldset label{display:flex;align-items:center;gap:.5rem;margin:0}
+.pq fieldset input[type=radio]{margin:0;width:1.05rem;height:1.05rem;accent-color:#173535}
+.pq-round{display:flex;justify-content:space-between;flex-wrap:wrap;gap:.38rem;margin:.6rem 0;padding:.7rem 0;border-bottom:1px solid #41504a}
+.pq-stage{background:#132b29;border-radius:1rem;overflow:hidden}
+.pq-table canvas{display:block;width:100%;height:auto}
+.pq-team{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.58rem;padding:.64rem}
+.pq-member{display:flex;flex-direction:column;gap:.15rem;line-height:1.32;padding:.64rem;
+  color:#d3e4db;font-size:.87rem;border-radius:.61rem;background:#0c2221}
+.pq-member strong{color:#ffd052;font-size:1rem}
+.pq-player-1 strong{color:#87edcf}
+.pq-player-2 strong{color:#f899b8}
+.pq-player-3 strong{color:#a8caff}
+.pq-you{box-shadow:inset 0 0 0 1px #f2ece4}
+.pq-commands{display:grid;gap:.7rem}
+.pq-commands p{margin:0;line-height:1.45}
+.pq-commands p:empty,.pq .pq-row:empty,.pq-commands div:empty{display:none}
+.pq-line{background:#203331;border-inline-start:.24rem solid #ffc569;padding:.75rem 1rem}
+.pq-line strong{color:#ffcb77}
+.pq [data-pq-enter]>button{flex:auto}
+.pq [data-pq-status],.pq [data-pq-step],.pq [data-pq-vote],.pq [data-pq-bag]{font-size:.9rem;color:#acddce}
+.pq-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr));gap:.5rem}
+.pq-about summary{cursor:pointer;font-weight:700}
+.pq-history ol{list-style:none;padding:0;margin-bottom:0;line-height:1.65}
+.pq-history h2{font-size:1.16rem}
+.pq-controls{display:flex;align-items:center;gap:.5rem;justify-content:space-between;flex-wrap:wrap}
+.pq-team{border-radius:.75rem;background:#142d29}
+.pq [data-pq-who]{margin-inline-end:.48rem}
+@media(min-width:801px){
+ .pq-commands{grid-column:2;grid-row:1/span 2}
+ .pq-team{grid-column:1;grid-row:2}
+ .pq-table{grid-template-rows:auto 1fr auto}
+ .pq-about{grid-column:1}
+}
+.pq-table[aria-busy] [data-pq-enter],.pq-table[aria-busy] [data-pq-choices]{opacity:.7}
+@media(max-width:800px){
+ .pq-table,.pq-lobby{grid-template-columns:minmax(0,1fr);gap:.7rem}
+ .pq-member{padding:.42rem;font-size:.8rem}
+ .pq-member strong{font-size:.88rem}
+ .pq-team{gap:.35rem;padding:.45rem}
+ .pq-commands{padding:.78rem;gap:.48rem}
+ .pq .pq-controls{line-height:1.12;font-size:.91rem}
+ .pq .pq-controls>div:first-child{flex:1 1 8rem}
+ .pq [data-pq-step]{display:block;margin-top:3px}
+ .pq nav.pq-row{font-size:.9rem;justify-content:space-between}
+ .pq .pq-commands h2{line-height:1.15}
+ .pq .pq-line{padding:.54rem .72rem}
+ .pq .pq-commands p{line-height:1.32}
+ .pq .pq-controls>div:last-child:has([data-pq-seat]){flex-basis:100%}
+ .pq h1{margin:.12em 0 .35em}
+ .pq h2{font-size:1.16rem}
+ .pq button{font-size:.94rem;padding:.54rem}
+ .pq .pq-row{gap:.46rem}
+}
