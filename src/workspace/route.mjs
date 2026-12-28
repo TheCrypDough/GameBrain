@@ -57,6 +57,15 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       "; script-src 'self'; connect-src 'self'");
     return page(response,render({project,meeting:{prior},requestId:randomUUID()}));
   }
+  if(query.has('proposals')){
+    const before=query.get('before'),inline=query.has('read');
+    if(section||request.method!=='GET'||query.get('proposals')!=='1'||inline&&query.get('read')!=='1'||
+       before!==null&&!/^[a-f0-9-]{36}$/u.test(before)||query.size!==1+Number(inline)+Number(before!==null))invalid();
+    check();
+    const proposals=book.proposals(p,before);
+    if(inline)return reply(response,proposals);
+    return page(response,render({project,proposals}));
+  }
   if(query.has('lessons')){
     const before=query.get('before'),inline=query.has('read');
     if(section||request.method!=='GET'||query.get('lessons')!=='1'||inline&&query.get('read')!=='1'||

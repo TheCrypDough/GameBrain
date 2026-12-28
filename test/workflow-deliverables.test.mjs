@@ -2548,6 +2548,65 @@ test('a specialist can trace the exact inputs and outputs of their own project a
     assert.equal(older.items[1].task,job.task);
   });
 
+test('a crew reply stays beside the editor and opens a handoff from the selected specialist only',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+    const passes=suggestedPasses(suggestConnections(workflows.get('flyover')));
+    const {s,p,saved,results}=await exercise(t,{key:'flyover',ordered:true,limit:5,passes,
+      locks:[['cinematographer','lens','50 mm']],brief:'Private request to the camera team.'});
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    const base=new URL('/studio/projects/'+p,page.url()).href;
+    const address=base+'/workspace?proposals=1';
+    const other=s.createProject({title:'Other project',creator:'Studio',media:'game',description:'No shared work.'});
+    const get=path=>page.request.get(path);
+    for(const tail of ['&read=0','&before=1','&before=','&lessons=1','&read=1&read=1'])
+      assert.equal((await get(address+tail)).status(),400);
+    const {items,before}=await (await get(address+'&read=1')).json();
+    const run=items[0];
+    assert.equal(run.id,saved.id);
+    assert.deepEqual(run.proposals.map(r=>r.task),results.slice(1).map(r=>r.id));
+    assert.equal(before,null);
+    assert.doesNotMatch(JSON.stringify(run),/Private request|Private evidence|mission_id|result"|delegatedTask/);
+    assert.equal((await get(address.replace(p,other)+'&before='+run.mission)).status(),404);
+    assert.deepEqual((await (await get(address.replace(p,other)+'&read=1')).json()).items,[]);
+    const lens=run.proposals.findIndex(row=>row.task===results[3].id);
+    assert.ok(lens>0);
+    assert.ok(run.proposals[lens].steps.some(([label,value])=>label.endsWith(' · Creator')&&value==='50 mm'));
+    await page.goto(address);
+    assert.ok((await page.locator('main').textContent()).includes('Start lens · Creator'));
+    assert.ok((await page.locator('main').textContent()).includes('50 mm'));
+    const posts=[];
+    page.context().on('request',req=>{if(req.method()==='POST'||req.url().includes('proposals='))posts.push(req.url());});
+    await page.goto(base+'/workspace?solo=editor');
+    await page.setViewportSize({width:320,height:680});
+    const title=page.locator('#ws-brief');
+    await title.fill('Keep the editor open.');
+    await page.locator('.gb-coach').tap();
+    assert.deepEqual(posts,[]);
+    const shelf=page.locator('.gb-study');
+    await shelf.getByRole('button',{name:'Team replies'}).tap();
+    await shelf.getByText('Open beside editor',{exact:true}).tap();
+    const card=page.locator('.gb-beside');
+    await card.getByLabel('Specialist reply').selectOption(String(lens));
+    assert.ok((await card.locator('a').getAttribute('href')).endsWith('#task-'+results[3].id));
+    assert.equal(await card.locator('p').innerText(),run.proposals[lens].steps[0][1]);
+    await card.getByText('Next',{exact:true}).tap();
+    await card.getByText('Fold',{exact:true}).tap();
+    assert.equal(await card.locator('p').isVisible(),false);
+    await card.getByText('Expand',{exact:true}).tap();
+    assert.equal(await card.locator('p').innerText(),run.proposals[lens].steps[1][1]);
+    await card.locator('summary').tap();
+    await card.locator('[name=solo]').selectOption('sound-effects-designer');
+    assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    const [draft]=await Promise.all([page.context().waitForEvent('page'),card.getByText('Review handoff ↗').tap()]);
+    await draft.locator('[data-ws-solo=sound-effects-designer]').waitFor();
+    assert.equal(await draft.locator('[data-ws-line]:checked').count(),0);
+    assert.ok(await draft.locator('[data-ws-line][value*=".lens."]').count());
+    assert.ok((await draft.locator('[data-ws-line]').evaluateAll(el=>el.map(o=>o.value))).every(k=>k.startsWith(results[3].id+'.')));
+    assert.equal(await title.inputValue(),'Keep the editor open.');
+    assert.deepEqual(posts,[address+'&read=1']);
+    assert.deepEqual(errors,[]);
+  });
+
 test('a specialist can invite anyone to work from selected fields of an archived reply',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:45000},async t=>{
     const passes=suggestedPasses(suggestConnections(workflows.get('flyover')));

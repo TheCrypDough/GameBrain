@@ -4,7 +4,7 @@ function projectSearch(catalog,guideTeam,study){
   const opener=document.querySelector('header.site-header a.gb-jump');
   if(!opener||window.top!==window||!window.HTMLDialogElement?.prototype.showModal)return;
   const base=new URL(opener.href).pathname.slice(0,-'/workspace'.length);
-  guideTeam(catalog,base,panel=>study(panel,base,opener.dataset.jumpRead==='yes'));
+  guideTeam(catalog,base,panel=>study(panel,base,opener.dataset.jumpRead==='yes',people));
   const clean=value=>value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   const word=value=>' '+clean(value)+' ';
   const types=['All','Tools','Workflows','People'];
