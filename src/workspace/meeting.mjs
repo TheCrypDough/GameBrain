@@ -1,6 +1,6 @@
 import {StudioError} from '../studio-fields.mjs';
 import {specialistTeams,findSpecialist} from '../specialist-roster.mjs';
-import {departmentJobs,chair,director,producer,main,meeting,meetingJobs} from './meeting-roles.mjs';
+import {departmentJobs,chair,director,producer,main,meeting,meetingJobs,studioTable} from './meeting-roles.mjs';
 import {briefLimit,suggest} from './suggest.mjs';
 import {workflows} from './workflows.mjs';
 import {seats,sequencePlan,incoming} from './sequence.mjs';
@@ -13,6 +13,21 @@ const person=id=>findSpecialist(id).name;
 function check(value,message){
   if(!value)throw new StudioError(message);
 }
+
+
+// Every lead has a path to the final recommendation. Only the named
+// field travels. No department receives a transcript or an entire reply.
+function allHands(brief,work){
+  const plan={key:'meeting',title:'Meet the whole studio',brief,lead:chair,
+    goal:'First step to consider · '+work.title+'.',test:'What should the audience notice?',
+    jobs:studioTable.map(([role,job])=>[role,job]),meeting:{target:work.key,all:true}};
+  const field=new Map(seats(plan).map(s=>[s.id,s.fields[0][0]]));
+  const passes=studioTable.slice(1).flatMap(([to,,sources=[director]])=>
+    sources.map(from=>[from,field.get(from),to]));
+  return sequencePlan(plan,passes);
+}
+
+const tableHeads=studioTable.map(([role])=>role).filter(id=>heads.includes(id));
 
 function pick(data,media){
   const {brief,target,departments}=data;
@@ -29,6 +44,11 @@ function pick(data,media){
   const team=[work.lead,...work.jobs.map(([id])=>id)];
   const requested=advice.requested.map(id=>departmentFor.get(id));
   const ranked=[...new Set([...requested,...team.map(id=>departmentFor.get(id))])].filter(id=>eligible.includes(id));
+  if(departments==='all'){
+    const omitted=heads.find(id=>!eligible.includes(id));
+    check(!omitted,omitted&&person(omitted)+' is excluded in your question. Choose a smaller meeting or remove the exclusion.');
+    return {work,selected:tableHeads,reasons:{},all:true};
+  }
   const selected=departments??(ranked.length?ranked.slice(0,3):eligible.slice(0,2));
   check(Array.isArray(selected)&&selected.length>=1&&selected.length<=3&&new Set(selected).size===selected.length&&
     Array.from(selected).every(id=>eligible.includes(id)),'Choose one to three different available departments.');
@@ -50,16 +70,17 @@ function assemble(brief,work,selected){
 }
 
 export function inviteDepartments(data,media){
-  const {work,selected}=pick(data,media);
+  const {work,selected,all}=pick(data,media);
   check(data.target!==null&&data.departments!==null&&data.brief.trim(),'Review the lineup and write one question first.');
-  return assemble(data.brief.trim().replace(/\r\n?/gu,'\n'),work,selected);
+  const brief=data.brief.trim().replace(/\r\n?/gu,'\n');
+  return all?allHands(brief,work):assemble(brief,work,selected);
 }
 
 export function meetingPreview(data,media){
   check(data&&Object.keys(data).sort().join(',')==='brief,departments,key,target','Review the participants.');
-  const {work,selected,reasons}=pick(data,media);
-  const plan=assemble(data.brief,work,selected);
-  return {target:work.key,targetName:work.title,selected,reasons,
+  const {work,selected,reasons,all}=pick(data,media);
+  const plan=all?allHands(data.brief,work):assemble(data.brief,work,selected);
+  return {target:work.key,targetName:work.title,selected,reasons,...(all&&{all}),
     turns:plan.sequence.map((seat,index)=>({id:seat.id,author:person(seat.id),job:plan.jobs[index][1],
       receives:seat.read.length?incoming(seat):null}))};
 }

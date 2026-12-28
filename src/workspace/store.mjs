@@ -282,9 +282,9 @@ export function projectWorkflows(db,write,project,revision){
     const subject='workflow.'+id;
     const threads=db.prepare(`SELECT d.mission_id AS mission,d.brief_id AS brief,m.title,m.state,d.subject
       FROM creative_discussion d LEFT JOIN mission m ON m.project_id=d.project_id AND m.id=d.mission_id
-      WHERE d.project_id=? AND (? IS NULL OR d.mission_id=?) AND (d.subject=? OR d.subject GLOB ? OR (d.subject LIKE 'redraft.%' AND substr(d.subject,9,36) IN
+      WHERE d.project_id=? AND (? IS NULL OR d.mission_id=?) AND (d.subject=? OR d.subject GLOB ? OR d.subject GLOB ? OR (d.subject LIKE 'redraft.%' AND substr(d.subject,9,36) IN
         (SELECT mission FROM workflow_review WHERE project_id=? AND workflow=?)))
-      ORDER BY d.rowid DESC LIMIT 12`).all(p,only,only,subject,subject+'.J[1-6]',p,id);
+      ORDER BY d.rowid DESC LIMIT 12`).all(p,only,only,subject,subject+'.J[1-9]',subject+'.J1[0-6]',p,id);
     const tasks=db.prepare(`SELECT t.id,t.specialist,r.state,r.answer,
       t.input->>'$.specialistWork.roleId' AS role,
       t.input->'$.canvasQuestion.contribution.fixed' AS fixed,
@@ -357,7 +357,7 @@ export const workflowReview={
     const shapes=Object.fromEntries(plan.jobs.map(([role,job])=>[role,
       source.locks?.find(f=>f.role===role)?.shape??source.sequence?.find(s=>s.id===role)?.shape??expectedShape(plan.key,role,job)]));
     const steps=sequence?sequence.slice(1).map(row=>findSpecialist(row.id).name+' receives · '+incoming(row)):[];
-    return {title,version,lead,...review,shapes,...(plan.locks&&{locked:lockedValues(plan.locks)}),...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),
+    return {title,version,lead,...review,shapes,...(sequence&&plan.meeting?.all&&{fullStudio:true}),...(plan.locks&&{locked:lockedValues(plan.locks)}),...(sequence&&{sequence}),...(plan.timing&&{timing:plan.timing}),
       link:'/workspace/'+id,reopen:'Return to this workflow',
       assembly:[goal,...(plan.locks??[]).map(instruction),[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],
       disclosure:(plan.locks?'All recipients see the creator’s fixed fields. Keep this message to preserve them. ':'')+(sequence?'The lead sees the complete request. In order, the team shares only the listed draft fields alongside the brief and lead assignments. A reply can repeat earlier details. Separate replies omit these connections. Review every recipient and model.':

@@ -401,6 +401,10 @@ function teamComposer(picker) {
   const list = order.querySelector('[data-order]');
   const maximum = Number(picker.dataset.crewLimit);
   let sequence = [];
+  const chain = picker.dataset.savedOrder ? JSON.parse(picker.dataset.savedOrder) : null;
+  const canArrange = choices => chain
+    ? choices.length === chain.people.length && chain.people.every(id=>choices.some(box=>box.dataset.member===id))
+    : choices.length >= 2 && choices.length <= maximum;
   let handoff;
   let suggesting = false;
   const models = teamModels(root, () => {
@@ -449,6 +453,10 @@ function teamComposer(picker) {
       craft.textContent = input.closest('section').querySelector('h3').textContent;
       role.append(heading,craft);
       item.append(number, role);
+      if (chain) {
+        craft.textContent = chain.reads[index] ? 'Receives ' + chain.reads[index] : 'Starts from your brief and the lead assignment';
+        return item;
+      }
       for (const step of [-1,1]) {
         const move = document.createElement('button');
         move.type = 'button';
@@ -471,7 +479,14 @@ function teamComposer(picker) {
   }
   function organize(preferred) {
     const choices = checked();
-    if (choices.length < 2 || choices.length > maximum) return;
+    if (!canArrange(choices)) return;
+    if (chain) {
+      preferred = chain.lead;
+      sequence = chain.people.map(id=>choices.find(box=>box.dataset.member===id));
+      lead.disabled = true;
+      split.checked = compare.checked = false;
+      cues.hidden = true;
+    }
     sequence = sequence.filter(role => role.checked);
     sequence.push(...choices.filter(role => !sequence.includes(role)));
     for (const option of lead.options) option.disabled = choices.some(input => input.dataset.member === option.value);
@@ -485,7 +500,7 @@ function teamComposer(picker) {
     picker.classList.add('is-ordering');
     count();
     order.scrollTop = 0;
-    lead.focus();
+    (chain ? order : lead).focus();
   }
   arrange.addEventListener('click', () => organize(lead.value));
   order.querySelector('[data-roster]').addEventListener('click', () => { showRoster(); search.focus(); });
@@ -549,10 +564,14 @@ function teamComposer(picker) {
   function count() {
     const n = checked().length;
     if (n < 2) compare.checked = false;
-    compare.disabled = n < 2;
+    compare.disabled = n < 2 || Boolean(chain && !order.hidden);
     const limit = Number(picker.dataset.limit) - Number(compare.checked);
     apply.disabled = n > limit;
-    arrange.hidden = n < 2 || n > maximum;
+    arrange.hidden = !canArrange(checked());
+    if (chain) {
+      arrange.textContent = 'Use saved connections →';
+      compare.parentElement.hidden = !order.hidden || !offered.compare;
+    }
     find('[data-count]').textContent = n > limit ? 'Choose up to ' + limit : n + (order.hidden ? ' selected' : ' + lead');
     apply.textContent = !order.hidden ? 'Use handoff' : n ? 'Use team' : 'Post only';
   }

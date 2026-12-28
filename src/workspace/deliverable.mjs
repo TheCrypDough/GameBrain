@@ -1,4 +1,4 @@
-import {meetingJobs} from './meeting-roles.mjs';
+import {meetingJobs,tableJobs} from './meeting-roles.mjs';
 import {lessonJob} from './teaching.mjs';
 import {roleSkill} from '../role-skills.mjs';
 import {trialShape} from '../encounter/qa-roles.mjs';
@@ -35,7 +35,7 @@ export function expectedShape(key,id,job){
   if(key==='combat'&&Object.hasOwn(earlierEncounter,id)&&job===earlierEncounter[id])return craftId(id)??'piece';
   if(key==='animate'&&Object.hasOwn(earlierJobs,id)&&job===earlierJobs[id])return craftId(id)??'piece';
   if(key==='systems'&&Object.hasOwn(originalJobs,id)&&job===originalJobs[id])return craftId(id)??'piece';
-  if(key==='meeting'&&Object.hasOwn(meetingJobs,id)&&job===meetingJobs[id])return workShape(key,id,true);
+  if(key==='meeting'&&Object.hasOwn(meetingJobs,id)&&(job===meetingJobs[id]||Object.hasOwn(tableJobs,id)&&job===tableJobs[id]))return workShape(key,id,true);
   if(old||job===stock)return workShape(key,id,true);
   if(job===roleSkill(id).purpose)return craftId(id)??'piece';
   return 'piece';
