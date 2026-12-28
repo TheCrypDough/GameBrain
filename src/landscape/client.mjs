@@ -1,0 +1,158 @@
+import {landKind,readView,readLand,originalLand,landFields,landSettings,duration} from './plan.mjs';
+import {createGrid,landscapePlants} from './grid.mjs';
+import {heightmap} from './heightmap.mjs';
+import {sampleEnvironment} from '../environment/sampler.mjs';
+import {landscapeScene} from './scene.mjs';
+import {cameraControl} from './camera.mjs';
+
+const root=document.querySelector('[data-landscape]');
+const el=name=>root.querySelector('[data-ls-'+name+']');
+const notice=text=>{el('notice').textContent=text;};
+const fields=[...root.querySelectorAll('[data-land-key]')];
+const tips={
+  Terrain:'Shuffle changes the layout. Keep the seed to try a new landform over the same hills and valleys.',
+  Sky:'Play the scene to see the wind push the canopy. Try Storm clearing and scrub back to the first second.',
+  Shore:'Use Above to see what floods. Steep slopes and wet ground leave gaps in the woodland.'
+};
+function tab(name){
+  for(const button of root.querySelectorAll('[data-ls-tab]')){
+    const selected=button.dataset.lsTab===name;
+    button.setAttribute('aria-pressed',String(selected));
+    root.querySelector('#ls-'+button.dataset.lsTab).hidden=!selected;
+  }
+  el('tip').textContent=tips[name];
+}
+for(const button of root.querySelectorAll('[data-ls-tab]'))button.onclick=()=>tab(button.dataset.lsTab);
+tab('Terrain');
+const canvas=el('screen'),play=el('play'),scrub=el('scrub');
+let scene,playing=false;
+function unavailable(){
+  stop();
+  el('fallback').hidden=false;
+  el('still').disabled=true;
+  scene?.dispose();
+  scene=null;
+}
+try{scene=landscapeScene(canvas);}
+catch{unavailable();}
+canvas.addEventListener('webglcontextlost',unavailable);
+const data={...originalLand};
+let plan,grid,plants,second=0,last,request=0;
+let generation=0;
+const edited=()=>{generation++;};
+const camera=cameraControl(root,()=>{edited();queue();});
+for(const field of fields)field.addEventListener('input',edited);
+function queue(){if(!request)request=requestAnimationFrame(draw);}
+function stop(){
+  playing=false;
+  play.textContent='Play';
+}
+function draw(now){
+  request=0;
+  if(playing){
+    second=Math.min(duration,second+Math.max(0,now-last)/1000);
+    last=now;
+    if(second===duration)stop();
+    else queue();
+  }
+  const state=sampleEnvironment(plan.profile,second);
+  scene?.render({data,plan,grid,state,view:camera.current()});
+  scrub.value=String(second);
+  el('time').textContent=second.toFixed(1)+' / '+duration+' s';
+  el('report').textContent=`${plants.length} plants  ·  Wind ${Math.hypot(state.windEast,state.windNorth).toFixed(1)} m/s  ·  Rain ${Math.round(state.rain)} mm/h  ·  Waves ${state.waveHeight.toFixed(2)} m`;
+}
+function refresh(){
+  const next=landSettings(data);
+  const sculpt=!grid||JSON.stringify(plan.generator)!==JSON.stringify(next.generator);
+  const replant=sculpt||next.woodland!==plan.woodland||next.water!==plan.water;
+  plan=next;
+  if(sculpt){
+    grid=createGrid(plan);
+    scene?.setGrid(grid);
+  }
+  if(replant){
+    plants=landscapePlants(grid,plan);
+    scene?.setPlants(plants);
+  }
+  el('label').textContent=landFields.landform[1][data.landform];
+  el('dim').textContent=`${plan.samples} × ${plan.samples} samples · north at top · ${grid.step} m spacing · black ${grid.min} m · white ${grid.max} m · water at ${Number(plan.water.toFixed(3))} m`;
+  for(const field of fields)field.value=String(data[field.dataset.landKey]);
+  queue();
+}
+function changed(){
+  edited();
+  stop();
+  refresh();
+  notice('Unsaved changes. Save a recipe to keep these settings.');
+}
+for(const field of fields)field.onchange=()=>{
+  if(!field.checkValidity()){
+    field.value=String(data[field.dataset.landKey]);
+    notice('Use a whole seed from 0 through 2147483647. The previous seed is still active.');
+    return;
+  }
+  data[field.dataset.landKey]=field.type==='number'?field.valueAsNumber:field.value;
+  changed();
+};
+el('vary').onclick=()=>{
+  data.seed=crypto.getRandomValues(new Uint32Array(1))[0]>>>1;
+  changed();
+};
+function download(name,blob){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='landscape-'+name;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+function json(name,value){
+  download(name+'.json',new Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'}));
+}
+el('weather').onclick=()=>json('weather',plan.profile);
+el('height').onclick=async()=>{
+  try{download('height.png',await heightmap(grid));}
+  catch{notice('The 16-bit map needs a browser with PNG compression support. Your landscape is still open.');}
+};
+el('save').onclick=()=>{
+  stop();
+  json('recipe',{kind:landKind,land:data,frame:{...camera.current(),clock:second}});
+  notice('Recipe download requested. Reopen it here to edit the land, sky and shore.');
+};
+el('open').onclick=()=>el('file').click();
+el('file').onchange=async event=>{
+  const file=event.target.files[0];
+  event.target.value='';
+  if(!file)return;
+  const token=++generation;
+  stop();
+  try{
+    if(file.size>4096)throw new Error('Size');
+    const recipe=JSON.parse(await file.text());
+    if(token!==generation)return;
+    const {clock,position}=readView(recipe);
+    Object.assign(data,readLand(recipe));
+    second=clock;
+    camera.restore(position);
+    changed();
+    notice('Recipe opened. Your view and weather position are ready.');
+  }catch{if(token===generation)notice('Choose a GameBrain landscape recipe up to 4 KiB.');}
+};
+el('still').onclick=()=>{
+  stop();
+  if(!scene)return;
+  scene.render({data,plan,grid,state:sampleEnvironment(plan.profile,second),view:camera.current()});
+  canvas.toBlob(blob=>blob?download('frame.png',blob):notice('Could not prepare this still.'));
+};
+play.onclick=()=>{
+  edited();
+  if(playing)return stop();
+  if(second>=duration)second=0;
+  last=performance.now();
+  playing=true;
+  play.textContent='Pause';
+  queue();
+};
+scrub.oninput=()=>{edited();stop();second=scrub.valueAsNumber;queue();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+window.addEventListener('pagehide',event=>{stop();if(!event.persisted)scene?.dispose();});
+refresh();

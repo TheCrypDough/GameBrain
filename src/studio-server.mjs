@@ -133,7 +133,7 @@ import {serveLevel} from './levels/route.mjs';
 import {serveEncounter} from './encounter/route.mjs';
 import {serveFigure,serveGame} from './figure/route.mjs';
 import {serveCels} from './cels/route.mjs';
-import {systemsPage,reelPage,celPage,actorPage,actorShotPage,filmStagePage,stageCrewPage,actorGamePage,actorAtlasPage,levelPage,encounterPage,replayPage,highlightPage,lookPage,workspacePage} from './studio-pages.mjs';
+import {landscapePage,systemsPage,reelPage,celPage,actorPage,actorShotPage,filmStagePage,stageCrewPage,actorGamePage,actorAtlasPage,levelPage,encounterPage,replayPage,highlightPage,lookPage,workspacePage} from './studio-pages.mjs';
 import {serveWorkspace} from './workspace/route.mjs';
 import {scopeJump,withJump,jumpScript} from './workspace/jump-host.mjs';
 import {serveCoverTrials} from './covers/route.mjs';
@@ -348,6 +348,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./quest/party.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./voxel/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./life/style.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./landscape/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./levels/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./range/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/encounter.css',import.meta.url),'utf8') + '\n' +
@@ -406,6 +407,8 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-jobs.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
+  'environment-plants.mjs','landscape/camera.mjs','landscape/grid.mjs','landscape/heightmap.mjs','landscape/plan.mjs',
+  'landscape/mesh.mjs','landscape/light.mjs','landscape/scene.mjs','landscape/client.mjs',
   'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
   'quest/track.mjs','quest/rules.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs',
   'quest/party-rules.mjs','quest/party-client.mjs',
@@ -574,6 +577,7 @@ const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(cat
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
+const landscapeRoute = new RegExp(`^/studio/projects/(${uuid})/landscape$`);
 const levelRoute = new RegExp(`^/studio/projects/(${uuid})/levels(?:/(${uuid})(?:/(build|play\\.html|scenery\\.glb|course\\.zip|set))?|/history/([1-9][0-9]{0,15}))?$`);
 const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${uuid})(?:/(build|play\\.html))?|/history/([1-9][0-9]{0,15}))?$`);
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
@@ -2347,6 +2351,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             render:replayPage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
+        }
+        const landscape=path.match(landscapeRoute);
+        if(landscape){
+          back='/studio/projects/'+landscape[1]+'/content';
+          if(method!=='GET')throw new StudioError('Open Landscape from Content Studio.',405);
+          response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+"; script-src 'self'");
+          return page(response,landscapePage({project:store.project(landscape[1])}));
         }
         const level=path.match(levelRoute);
         if(level){

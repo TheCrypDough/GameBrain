@@ -34,6 +34,7 @@ import {systemsContent} from './systems/page.mjs';
 import {atlasContent} from './figure/atlas-page.mjs';
 import {highlightContent} from './encounter/clip-page.mjs';
 import {replayContent} from './encounter/replay-page.mjs';
+import {landscapeContent} from './landscape/page.mjs';
 import {levelContent} from './levels/page.mjs';
 import {partyContent} from './quest/party-page.mjs';
 import {encounterContent} from './encounter/page.mjs';
@@ -1297,6 +1298,9 @@ export function replayPage(view){
 
 export function partyPage(view){
   return layout('Quest party',partyContent(view,e),'studio');
+}
+export function landscapePage(view){
+  return layout('Landscape',landscapeContent(view,e),'studio');
 }
 export function levelPage(view){
   return layout('Level Studio',levelContent(view,e),'studio');
@@ -5208,6 +5212,7 @@ export function contentPage(project, cuts, canRecord) {
         <a class="quiet" href="${path}/scout">Location scout</a>
         <a class="quiet" href="${path}/splats">Splat camera</a>
         <a class="quiet" href="${path}/content/deformation">Cloth and deformation</a>
+        <a class="quiet" href="${path}/landscape">Landscape</a>
         <a class="quiet" href="${path}/content/environment">Weather and water</a>
         <a class="quiet" href="${path}/content/project-genie">Project Genie playthroughs</a>
         <a class="quiet" href="${path}/content/playable-film">Playable film</a></div></div>
@@ -6348,7 +6353,7 @@ export function environmentPage(project, configured, drafts, draft, tiles, terra
     (b.hint?.grid.southMeters ?? -Infinity) - (a.hint?.grid.southMeters ?? -Infinity) ||
     (a.hint?.grid.westMeters ?? Infinity) - (b.hint?.grid.westMeters ?? Infinity) || a.title.localeCompare(b.title));
   return layout('Weather and water', `<div class="hero"><a class="back" href="${base}/content">← Content Studio</a>
-    <h1>Weather and water</h1><p>Set how wind, rain, visibility and water change over a scene.</p></div>
+    <h1>Weather and water</h1><p>Set how wind, rain, visibility and water change over a scene.</p><p><a href="${base}/landscape">Shape a landscape in 3D →</a></p></div>
     ${preview ? `<section class="panel"><h2>Weather pass · Unsaved</h2>
       <p class="prose">${e(preview.goal)}</p>
       <details><summary>Read the three handoffs</summary>

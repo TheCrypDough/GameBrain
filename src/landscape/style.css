@@ -1,0 +1,49 @@
+.ls {max-width:1220px;margin:1.4rem auto 3rem}
+.ls .ls-head,.ls .ls-actions,.ls .ls-transport {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ls .ls-head {justify-content:space-between;margin-bottom:1.1rem;align-items:flex-end}
+.ls .ls-head h1 {font-size:clamp(1.75rem,3.5vw,2.8rem);margin:5px 0;letter-spacing:-.04em}
+.ls .ls-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,29%);gap:clamp(16px,3vw,38px);align-items:start}
+.ls .ls-view {position:relative;background:#171c20;border-radius:10px;overflow:hidden;line-height:1.45}
+.ls .ls-view canvas {display:block;width:100%;height:auto;aspect-ratio:16/9;cursor:grab;touch-action:none}
+.ls .ls-view canvas:focus-visible {outline-offset:-4px;outline:3px solid #ffd083}
+.ls .ls-view canvas:active {cursor:grabbing}
+.ls .ls-view [data-ls-fallback] {position:absolute;inset:12% 8% auto}
+.ls .ls-bug {position:absolute;pointer-events:none;bottom:12px;left:14px;background:#111617cf;color:#fff;font-size:.8rem;letter-spacing:.03em;padding:.35em .75em;border-radius:5px}
+.ls .ls-transport {margin:.8rem 0 0;gap:14px;flex-wrap:nowrap}
+.ls .ls-transport input {flex:1 1 0;width:0;min-width:35px;margin:0;padding:0;accent-color:#fac06c;cursor:pointer}
+.ls .ls-time,.ls .ls-readout {font-variant-numeric:tabular-nums;font-size:.9rem}
+.ls .ls-time {white-space:nowrap;min-width:84px;text-align:right}
+.ls .ls-readout {line-height:1.65;margin:.45rem 0 .9rem;color:#a9dad3}
+.ls .ls-tabs {display:flex;gap:4px;border-bottom:1px solid #38413e;margin:0 0 .8rem}
+.ls .ls-tabs button {flex:1;margin:0;border:0;border-radius:4px 4px 0 0;padding:.7em .5em}
+.ls .quiet[aria-pressed=true] {background:#233632;color:#c8fff1;box-shadow:inset 0 -2px #9ce4d1}
+.ls .ls-inputs:not([hidden]) {display:grid;gap:.78rem}
+.ls .ls-inputs label {display:block;font-size:.86rem;margin:0}
+.ls .ls-inputs select,.ls .ls-inputs input {margin:.28rem 0 0;width:100%;min-width:0}
+.ls .ls-seed {display:flex;align-items:end;gap:.5rem}
+.ls .ls-tip,.ls #ls-help,.ls .ls-exports p,.ls [data-ls-notice] {font-size:.9rem;line-height:1.5}
+.ls #ls-help {margin:.5rem 0 0}
+.ls [data-ls-notice] {margin:1.15rem 0}
+.ls .ls-tip {border-left:2px solid #52887e;padding:0 .9rem;margin:1.1rem 0}
+.ls .ls-exports {border-top:1px solid #38413e;padding:1.1rem 0}
+.ls .ls-exports summary {font-weight:700;cursor:pointer}
+.ls [data-ls-notice] {color:#f8d69b}
+@media(max-width:810px){
+  .ls {margin-top:.8rem}
+  .ls .ls-grid {display:block}
+  .ls .ls-inputs:not([hidden]) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ls .ls-inputs label {min-width:0}
+  .ls .ls-seed {gap:.35rem}
+  .ls .ls-seed button {padding:.65em .42em;font-size:.8rem}
+  .ls .ls-inputs select,.ls .ls-inputs input {padding-inline:.45em;font-size:1rem;min-height:43px}
+  .ls .ls-actions button {padding:.7em .65em;min-height:42px}
+  .ls .ls-readout {font-size:.8rem;margin:.4rem 0}
+  .ls #ls-help {font-size:.8rem}
+  .ls .ls-tip {margin-top:.9rem}
+  .ls .ls-bug {bottom:7px;left:7px;font-size:.73rem}
+}
+@media(max-width:490px){
+  .ls .ls-inputs:not([hidden]) {grid-template-columns:minmax(0,1fr)}
+  .ls .ls-inputs label {display:grid;grid-template-columns:32% minmax(0,1fr);align-items:center;gap:.35rem}
+  .ls .ls-tabs,.ls .ls-head {margin-bottom:.55rem}
+}

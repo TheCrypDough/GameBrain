@@ -78,6 +78,7 @@ const tools={
     ['splats','Splat camera','gaussian splatting location 3d walk photos reconstruction'],
     ['content/earth-camera','Google Earth cameras','earth studio location import flight'],
     ['content/city','City districts','streets blocks buildings generation urban map'],
+    ['landscape','Landscape','terrain sculpt generator live weather forest plants coast mountains rain wind water daylight elevation heightmap 3d scenery landform'],
     ['content/terrain','Geographic terrain','landscape real world elevation mapping heights'],
     ['content/environment','Weather and water','wind foliage physics waves ocean rain trees environment simulation'],
     ['street','Street set','location walk building interior city street layout camera'],
