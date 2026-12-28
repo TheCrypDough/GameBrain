@@ -37,7 +37,7 @@ const textFor=id=>({
   check:'Ask again after leaving the counter.',handoff:'Give the receiver a different reply for a broken promise.'
 })[id]??'Proposal for '+id+'.';
 
-async function exercise(t,{key='characters',ordered=false,live=false,replace=false,brief,limit=2,timing}={}){
+async function exercise(t,{key='characters',ordered=false,live=false,replace=false,brief,limit=2,timing,passes,stopAfter}={}){
   const root=await mkdtemp(join(tmpdir(),'gb-workflow-'));
   const s=openStudio(':memory:');
   const p=s.createProject({media:key==='board'?'film':'game',title:'Private title',creator:'Studio',description:'Hidden context'});
@@ -47,7 +47,7 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
     packets.push(packet);
     if(packet.sources)return answers(format,packet);
     const data=Object.fromEntries(format.required.map((id,i)=>[id,packet.crew?
-      ['Propose one motive for the clerk.','Write a response grounded in that motive.'][i]:textFor(id)]));
+      ['Propose one motive for the clerk.','Write a response grounded in that motive.','Use the code word at the gate.','Remember which counter was visited first.'][i]:textFor(id)]));
     if(Object.hasOwn(data,'pose1')){
       Object.assign(data,{pose1:'Ready',hold1:2,pose2:'Reach',hold2:1,pose3:'Contact',hold3:3,pose4:'Lift'});
       assert.ok(!Object.hasOwn(format.properties,'hold4'));
@@ -66,7 +66,8 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
   const plan={key,lead,goal,test,...(timing&&{timing}),brief:brief??'A station clerk promised to hold a parcel until midnight. A stranger wants it.',
     jobs:structuredClone(jobs.slice(0,limit))};
   if(replace)plan.jobs[0][1]='Propose an alternate cost for this promise.';
-  const saved=s.workflows.save(p,{plan,request:randomUUID(),parent:null});
+  const original=s.workflows.save(p,{plan,request:randomUUID(),parent:null});
+  const saved=passes?s.workflows.save(p,{plan:{key:'sequence',passes},request:randomUUID(),parent:original.id}):original;
   const subject='workflow.'+saved.id;
   s.workflows.decide(p,saved.id,{base:null,state:'continue',result:'Private evidence',revisionId:null});
   const draft=studioWorkReview(s,p,subject);
@@ -79,6 +80,11 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
   assert.ok(m.tasks.every(j=>j.action==='plan'));
   s.missions.authorize(p,mission,'mission',m.reviewKey);
   for(const task of m.tasks){
+    if(stopAfter&&m.tasks.indexOf(task)===stopAfter){
+      s.missions.setPaused(p,mission,true);
+      assert.equal(await worker.tick(),false);
+      s.missions.setPaused(p,mission,false);
+    }
     assert.equal(await worker.tick(),true);
     await runner.stop();
     assert.equal(await worker.tick(),true);
@@ -189,6 +195,94 @@ test('an ordered mission preserves the saved assignment above lead advice and pa
   assert.match(packets[2].handoff.assignment,/response/);
   assert.equal(packets[2].handoff.previous.text,results[1].answer);
   assert.ok(packets[2].assignment.includes(plan.jobs[1][1]));
+});
+
+test('a paused connected mission resumes at its own exact fields, including two sources and an independent seat',async t=>{
+  const passes=[['npc-writer','persona','dialogue-specialist'],['npc-writer','name','live-ai-character-engineer'],
+    ['dialogue-specialist','return','live-ai-character-engineer']];
+  const {packets,results,draft,s,p,saved,scopeId}=await exercise(t,{ordered:true,limit:4,passes,stopAfter:3});
+  assert.equal(packets.length,5);
+  assert.equal(packets[1].receiver,'Dialogue Specialist, Live AI Character Engineer');
+  assert.deepEqual(packets[1].handoff.read,[]);
+  assert.deepEqual(packets[2].handoff.read,[{author:results[1].specialist,label:'Persona',proposal:textFor('persona')}]);
+  assert.deepEqual(packets[3].handoff.read,[]);
+  assert.deepEqual(packets[4].handoff.read,[
+    {author:results[1].specialist,label:'Character',proposal:textFor('name')},
+    {author:results[2].specialist,label:'Return visit',proposal:textFor('return')}
+  ]);
+  assert.equal(packets[4].receiver,'Creator');
+  assert.ok(packets.slice(1).every(q=>!q.handoff.previous));
+  assert.ok(!JSON.stringify(packets[4]).includes(textFor('persona')));
+  const input={kind:'direct',scopeId,requestId:randomUUID(),roleIds:draft.crew,handoffLead:draft.lead,
+    studioWork:draft.subject,reviewDraft:draft,question:draft.question};
+  const create=data=>s.missions.draftCanvasQuestion(p,{...input,...data},()=>{});
+  for(const change of [{question:draft.question+' More.'},{roleIds:draft.crew.toReversed()},
+    {handoffLead:'creative-director'},{teamPlan:true}]){
+    assert.throws(()=>create(change),/connections/);
+  }
+  assert.equal(s.workflows.details(p,saved.id).threads.length,1);
+  const parallel=create({handoffLead:undefined});
+  assert.ok(s.missions.details(p,parallel).tasks.every(row=>!JSON.parse(row.input).canvasQuestion.routing));
+  const scope=s.missions.scope(p);
+  const next=s.missions.saveScope(p,{workspace:scope.workspace,mode:'yolo',actions:['plan'],agentIds:[specialistConsultant.id]});
+  const start={requestId:randomUUID(),scopeId:next};
+  const auto=create(start);
+  assert.equal(create(start),auto);
+  assert.equal(s.missions.details(p,auto).state,'ready');
+});
+
+test('connections reject backward transfers, duplicates, forged fields and foreign sources',async t=>{
+  const {s,p,saved}=await exercise(t,{limit:3});
+  const save=passes=>s.workflows.save(p,{request:randomUUID(),parent:saved.id,plan:{key:'sequence',passes}});
+  const edge=['npc-writer','name','dialogue-specialist'];
+  for(const list of [[edge,edge],[['npc-writer','name','npc-writer']],[['npc-writer','input','dialogue-specialist']],
+    [['npc-writer','__proto__','dialogue-specialist']],[['other','name','npc-writer']],
+    [['dialogue-specialist','return','npc-writer']],[['npc-writer','persona','nobody']],null,[null],
+    ['name','persona','canon','check'].map(field=>['npc-writer',field,'dialogue-specialist'])]){
+    assert.throws(()=>save(list));
+  }
+  const other=s.createProject({media:'film',title:'Elsewhere',creator:'Test',description:'Private'});
+  assert.throws(()=>s.workflows.save(other,{request:randomUUID(),parent:saved.id,plan:{key:'sequence',passes:[edge]}}));
+  assert.equal(s.workflows.history(p).items.length,1);
+  assert.throws(()=>s.workflows.save(p,{request:randomUUID(),parent:saved.id,plan:{key:'sequence',passes:[edge],lead:'producer-coordinator'}}));
+});
+
+test('on a phone a connected crew shows who receives each field before the Canvas mission',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:24000},async t=>{
+  const {s,p,saved}=await exercise(t,{limit:3});
+  const {page,errors}=await visit(t,s,p,saved.id);
+  await page.locator('.ws-route>details>summary').click();
+  const form=page.locator('[data-ws-sequence]');
+  await form.locator('[data-ws-clear-sequence]').click();
+  const row=form.locator('[data-ws-recipient]').last();
+  await row.locator('summary').first().click();
+  await row.getByRole('checkbox',{name:'Persona'}).check();
+  await row.getByRole('checkbox',{name:'Return visit'}).check();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await form.locator('[type=submit]').click();
+  const recipients=page.locator('[data-ws-receivers] li');
+  await recipients.first().waitFor();
+  assert.match(await recipients.nth(1).innerText(),/No earlier draft/);
+  assert.match(await recipients.last().innerText(),/NPC Writer · Persona, Dialogue Specialist · Return visit/);
+  const id=s.workflows.history(p).items[0].id;
+  assert.equal(s.workflows.open(p,id).parent,saved.id);
+  assert.equal(s.workflows.open(p,saved.id).plan.sequence,undefined);
+  assert.equal(s.workflows.details(p,id).threads.length,0);
+  await page.locator('[data-ws-canvas]').click();
+  const team=page.getByRole('dialog',{name:'Ask the team'});
+  await team.waitFor();
+  assert.equal(s.workflows.details(p,id).threads.length,0);
+  await team.locator('[data-apply]').click();
+  const written=page.waitForResponse(r=>r.request().method()==='POST');
+  await page.locator('[data-send]').click();
+  assert.equal((await written).status(),201);
+  const thread=s.workflows.details(p,id).threads[0];
+  assert.equal(thread.state,'draft');
+  const report=s.missions.details(p,thread.mission);
+  assert.equal(report.tasks.length,4);
+  assert.deepEqual(JSON.parse(report.tasks[3].input).canvasQuestion.routing.take.map(t=>t.task),
+    report.tasks.slice(1,3).map(r=>r.id));
+  assert.deepEqual(errors,[]);
 });
 
 test('rewriting a job leaves its form open to the creator’s actual request',async t=>{
