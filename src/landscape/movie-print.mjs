@@ -1,0 +1,17 @@
+import {printDrawings} from '../film-print/drawings.mjs';
+
+const modules=new Map([
+  ['/frame.mjs',new URL('./movie-frame.mjs',import.meta.url)],
+  ...['plan','grid','traversal','shots','scene','mesh','light'].map(name=>
+    ['/landscape/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
+  ['/environment/sampler.mjs',new URL('../environment-sampler.mjs',import.meta.url)],
+  ['/environment-plants.mjs',new URL('../environment-plants.mjs',import.meta.url)],
+  ...['three.module.js','three.core.js'].map(name=>['/cast/'+name,new URL('./'+name,import.meta.resolve('three'))])
+]);
+
+export function printLandscape(job,host){
+  const {data,width,height,frames,fps}=job.record;
+  const exposures=Array.from({length:frames},(_,index)=>({index,start:index,end:index+1}));
+  return printDrawings(job,host,{modules,plan:{recipe:data,width,height},width,height,frames,fps,exposures,
+    filename:'landscape.mp4',webgl:true});
+}

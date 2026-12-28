@@ -360,12 +360,13 @@ import {actorFilmSchema,actorShots} from './figure/shot-store.mjs';
 import {highlightSchema,highlights} from './encounter/clip-store.mjs';
 import {replaySchema,playtestReplays} from './encounter/replay-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
+import {landscapeMovieSchema,landscapeMovies} from './landscape/movie-store.mjs';
 import {landscapeSchema,landscapeBuildSchema,landscapeStudio} from './landscape/store.mjs';
 import {visitSchema,characterVisits} from './figure/visit-store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 204;
+export const studioSchemaVersion = 205;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -612,6 +613,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 201) db.exec(visitSchema);
       if (version <= 202) db.exec(landscapeSchema);
       if (version <= 203) db.exec(landscapeBuildSchema);
+      if (version <= 204) db.exec(landscapeMovieSchema);
     });
   } catch (error) {
     db.close();
@@ -933,6 +935,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const npcCards = createNpcStore(db, write, project);
   const workflows=projectWorkflows(db,write,project,revision);
   const outputs=workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign});
+  const landscapes=landscapeStudio(db,write,project,workflows,insertRevision);
   const levels=levelStudio(db,write,project,workflows,insertRevision);
   // Each stage direction refers to the exact saved scene that prompted the brief.
   const actors=actorStudio(db,write,project,workflows);
@@ -1457,7 +1460,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     cels,celMovies:celMovies(db,write,cels,library),
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
     stageDirection:stageDirection(db,write,scenes,workflows,project),
-    landscapes:landscapeStudio(db,write,project,workflows,insertRevision),
+    landscapes,landscapeMovies:landscapeMovies(db,write,landscapes,library),
     levels,parties:questParties(db,write,levels,workflows),
     encounters,replays,highlights:highlights(db,write,replays,actors,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),

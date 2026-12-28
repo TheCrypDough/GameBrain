@@ -1,3 +1,4 @@
+import {finishMovie} from '../film-print/movie-route.mjs';
 import {stageAudio} from './stage-audio.mjs';
 import {sceneModels} from './stage.mjs';
 import {stageSources} from './stage-glb.mjs';
@@ -33,32 +34,16 @@ export async function serveShot([,p,take,id,cursor],tools){
 }
 
 export async function finishCameraMovie(tools,{p,take,id,current,shots,record,stage=false}){
-  const {request,response,store,formData,reply,filmPrinter,libraryFiles}=tools;
-  const {action}=await formData(request,64,['action']);
-  current();
-  if(!libraryFiles)throw new StudioError('Enable the local Library on the Studio host.',409);
-  if(!['print','progress','pin','cut'].includes(action))throw new StudioError('Choose a movie action.');
-  const key=(stage?'film-stage-':'actor-')+id;
-  if(action==='progress')return reply(response,filmPrinter?.progress(key)??{});
-  const saved=shots.find(p,take,id);
-  if(saved){
-    await libraryFiles.verify(saved);
-    current();
-    if(action==='pin')store.library.pin(p,saved.asset,saved.id);
-    if(action==='cut'){
-      if(stage)store.content.fromStage(p,id);
-      else store.content.fromActor(p,id);
-    }
-  }else{
-    if(action!=='print'||!filmPrinter?.ready||stage&&!filmPrinter.stage)throw new StudioError('Enable local movie rendering and render the shot first.',409);
-    const model=stage&&sceneModels(record.plan).length?()=>stageSources(shots,p,libraryFiles,record.plan):null;
-    const sound=stage&&(record.plan.sound||record.plan.cues)?()=>stageAudio(shots,p,libraryFiles,record.plan.sound,record.frames,record.plan.balance,record.plan.cues):null;
-    const photo=stage&&record.plan.plate?()=>artwork(store.motion,p,libraryFiles,record.plan.plate.version):null;
-    await filmPrinter[stage?'stage':'actor']({key,record,check:current,...(photo&&{photo}),...(model&&{model}),...(sound&&{sound}),
-      save:(file,report)=>libraryFiles.retainGeneratedFiles([file],([copy])=>{
-        current();
-        return [shots.keep(p,take,id,copy,report)];
-      })});
-  }
-  return reply(response,shots.find(p,take,id));
+  const {store,filmPrinter,libraryFiles}=tools;
+  const kind=stage?'stage':'actor';
+  return finishMovie(tools,{p,current,key:(stage?'film-stage-':'actor-')+id,
+    find:()=>shots.find(p,take,id),
+    keep:(copy,report)=>shots.keep(p,take,id,copy,report),
+    cut:()=>stage?store.content.fromStage(p,id):store.content.fromActor(p,id),
+    render:filmPrinter?.[kind]&&(job=>{
+      const model=stage&&sceneModels(record.plan).length?()=>stageSources(shots,p,libraryFiles,record.plan):null;
+      const sound=stage&&(record.plan.sound||record.plan.cues)?()=>stageAudio(shots,p,libraryFiles,record.plan.sound,record.frames,record.plan.balance,record.plan.cues):null;
+      const photo=stage&&record.plan.plate?()=>artwork(store.motion,p,libraryFiles,record.plan.plate.version):null;
+      return filmPrinter[kind]({...job,record,...(photo&&{photo}),...(model&&{model}),...(sound&&{sound})});
+    })});
 }

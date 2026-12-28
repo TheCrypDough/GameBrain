@@ -1,3 +1,4 @@
+import {movieControls} from './movie-client.mjs';
 import {mountShots} from './shot-desk.mjs';
 import {readShots,fps,totalFrames} from './shots.mjs';
 import {fieldTrip} from './trip.mjs';
@@ -200,7 +201,10 @@ if(ref.data){
   second=clock;
   camera.restore(position);
 }
-projectVersions(root,ref,()=>({data:snapshot(),sources:team.selected()}),()=>{edited();stop();});
+const currentTake=()=>({data:snapshot(),sources:team.selected()});
+const hold=()=>{edited();stop();};
+projectVersions(root,ref,currentTake,hold);
+movieControls(root,ref,currentTake,hold);
 briefCrew(el('brief'));
 refresh();
 root.inert=false;

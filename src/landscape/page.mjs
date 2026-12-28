@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {totalFrames} from './shots.mjs';
 import {tripPanel} from './trip-page.mjs';
 import {landMenus} from './crew.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
@@ -79,7 +80,27 @@ function release(saved,built,canBuild,base,e){
   </details>`;
 }
 
-export function landscapeContent({project,crew,saved,history,apply,built,canBuild},e){
+function moviePanel(saved,printing,film,e){
+  if(!saved?.data.shots)return '';
+  const frames=totalFrames(saved.data.shots);
+  return `<section class="ls-movie" data-ls-movie="${e(JSON.stringify(film??null))}" aria-label="Landscape movie">
+    <h2>Film · saved v${saved.version}</h2>
+    <p class="ls-meta">${frames} frames · 24 fps · 1280 × 720 · Silent MP4</p>
+    <p>Render these saved shots into your Library. Save any new changes as a version first.</p>
+    <video controls playsinline preload="metadata" data-movie-player aria-label="Rendered landscape movie" hidden></video>
+    <div class="ls-actions">
+      ${printing?'<button type="button" class="action" data-movie-print>Render MP4</button>':!film?
+        '<p>Enable the local Library and film renderer to make a movie.</p>':''}
+      <button type="button" class="action" data-movie-pin hidden>Pin this movie again</button>
+      <a data-movie-download download hidden>Download MP4</a>
+      <button type="button" class="quiet" data-movie-cut hidden>Start a cut from these shots</button>
+      <a data-movie-edit hidden>Open cut →</a>
+    </div>
+    <p role="status" data-movie-state></p>
+  </section>`;
+}
+
+export function landscapeContent({project,crew,saved,history,apply,built,canBuild,printing,film},e){
   const source={id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[]};
   const base='/studio/projects/'+e(project.id);
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(person=>person.settings))??[];
@@ -123,6 +144,7 @@ export function landscapeContent({project,crew,saved,history,apply,built,canBuil
         </div>
         <p class="muted" data-ls-shots>Step inside to frame a camera move or cut between views.</p>
         ${versions(saved,history,apply,base,e)}
+        ${moviePanel(saved,printing,film,e)}
         <p class="muted" id="ls-help">Drag or use arrow keys to orbit. Pinch or press + / − to zoom. Above shows the export boundary.</p>
       </div>
       <div class="ls-desk">

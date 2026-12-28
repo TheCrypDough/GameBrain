@@ -1,3 +1,4 @@
+import {readShots,fps as landscapeFps} from './landscape/shots.mjs';
 import {stageTime} from './figure/stage.mjs';
 import { randomUUID } from 'node:crypto';
 import { maxBlenderFrames } from './blender-runner.mjs';
@@ -226,7 +227,7 @@ export function createContentStore(db, write, project, storyboards, library, can
     // Fresh cuts can inherit a rate from pinned Studio renders. Leave
     // mixed or unmeasured sources at the standard preview setting.
     const rates = db.prepare(`SELECT DISTINCT COALESCE(j.result ->> '$.frameRate', j.result ->> '$.blender.fps',
-        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps', s.settings ->> '$.plan.fps', m.report ->> '$.fps', g.report ->> '$.fps', a.report ->> '$.fps', h.report ->> '$.fps', fs.report ->> '$.fps') AS rate
+        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps', s.settings ->> '$.plan.fps', m.report ->> '$.fps', g.report ->> '$.fps', a.report ->> '$.fps', h.report ->> '$.fps', fs.report ->> '$.fps', lm.report ->> '$.fps') AS rate
       FROM content_clip c LEFT JOIN library_render r ON r.version_id = c.version_id
       LEFT JOIN recording_print p ON p.version_id = c.version_id
       LEFT JOIN frame_output o ON o.version_id = c.version_id
@@ -235,6 +236,7 @@ export function createContentStore(db, write, project, storyboards, library, can
       LEFT JOIN system_movie g ON g.version_id = c.version_id
       LEFT JOIN figure_shot a ON a.version_id = c.version_id
       LEFT JOIN performance_scene fs ON fs.version_id = c.version_id
+      LEFT JOIN landscape_movie lm ON lm.version_id = c.version_id
       LEFT JOIN encounter_clip h ON h.version_id = c.version_id
       LEFT JOIN local_job j ON j.id = r.render_id AND j.status = 'completed'
       WHERE c.cut_id = ?`).all(id);
@@ -604,6 +606,26 @@ export function createContentStore(db, write, project, storyboards, library, can
         return id;
       });
     },
+    fromLandscape(projectId,take){
+      return write(()=>{
+        const row=db.prepare(`SELECT m.version_id,m.cut_id,t.title,t.settings
+          FROM landscape_movie m JOIN landscape_take t ON t.id=m.take
+          JOIN project_library_version p ON p.version_id=m.version_id AND p.project_id=t.project_id
+          WHERE t.project_id=? AND t.id=?`).get(projectId,take);
+        if(!row)throw new StudioError('Pin the landscape movie first.',409);
+        if(row.cut_id)return row.cut_id;
+        const id=create(projectId,{title:row.title,format:'landscape'});
+        let frame=0,start=0;
+        for(const [index,shot] of readShots(JSON.parse(row.settings)).entries()){
+          frame+=shot.frames;
+          const end=Math.round(frame*1000/landscapeFps);
+          insertClip(id,row.version_id,index+1,start,end);
+          start=end;
+        }
+        db.prepare('UPDATE landscape_movie SET cut_id=? WHERE take=?').run(id,take);
+        return id;
+      });
+    },
     fromStage(projectId, scene) {
       return write(() => {
         const movie=db.prepare(`SELECT s.version_id,s.cut_id,s.number,s.settings
@@ -970,12 +992,14 @@ export function createContentStore(db, write, project, storyboards, library, can
       const copy = db.prepare('SELECT brief_id FROM screening_copy WHERE cut_id = ?').get(id);
       const experiment = copy && releaseExperiment(db, projectId, copy.brief_id);
       const timeline = { clips: clips(id), narration: narration(id), captions: captions(id), audioCues: audioCues(id) };
+      const landscape = db.prepare(`SELECT l.id,l.version FROM landscape_movie m JOIN landscape_take l ON l.id=m.take
+        WHERE m.cut_id=? AND l.project_id=?`).get(id,projectId);
       const scene = db.prepare(`SELECT s.id,s.number,s.take FROM performance_scene s JOIN figure_take t ON t.id=s.take
         WHERE s.cut_id=? AND t.project_id=?`).get(id,projectId);
       const highlight = db.prepare(`SELECT h.id, h.number, r.id AS run, t.id AS take FROM encounter_clip h
         JOIN encounter_replay r ON r.id=h.replay JOIN encounter_take t ON t.id=r.take
         WHERE h.cut_id=? AND t.project_id=?`).get(id, projectId);
-      return { cut: selected, sourceFrameRate: sourceFrameRate(projectId, id), ...(scene && { scene }), ...(highlight && { highlight }), ...(feedback && { feedback }), ...(experiment && { experiment,
+      return { cut: selected, sourceFrameRate: sourceFrameRate(projectId, id), ...(landscape && { landscape }), ...(scene && { scene }), ...(highlight && { highlight }), ...(feedback && { feedback }), ...(experiment && { experiment,
         cueReview: cueReview(projectId, id, experiment, { format: selected.format, ...timeline }) }),
         storyboard: cutStoryboard(id), sources, ...timeline,
         audioSources: db.prepare(`${audioSources} ORDER BY a.title, v.created_at DESC`).all(projectId) };
