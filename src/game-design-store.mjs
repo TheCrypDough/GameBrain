@@ -69,7 +69,7 @@ export function createGameDesignStore(db, write, project) {
         if (mustEnter || fields[key]?.trim()) design[key] = required(fields[key], label, max);
       }
       const content = JSON.stringify(design);
-      return write(() => {
+      const commit = () => {
         game(projectId);
         const current = latest(projectId);
         if (current && JSON.stringify(current.design) === content) return current.version;
@@ -77,7 +77,8 @@ export function createGameDesignStore(db, write, project) {
         if (fields.previous !== String(version)) throw new StudioError('The game design changed. Reopen its latest version before saving.', 409);
         db.prepare('INSERT INTO game_design_version VALUES (?, ?, ?, ?)').run(projectId, version + 1, content, new Date().toISOString());
         return version + 1;
-      });
+      };
+      return db.isTransaction ? commit() : write(commit);
     }
   };
 }

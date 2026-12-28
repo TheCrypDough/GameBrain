@@ -198,3 +198,45 @@
   .ws .ws-buttons button {flex:1; padding-inline:8px; min-height:48px; font-size:.88rem}
   .ws .ws-exit,.ws .ws-record {padding:15px}
 }
+
+.ws-desk { display:grid; grid-template-columns:minmax(0,1.36fr) minmax(280px,1fr); gap:6%; padding-top:22px; border-top:1px solid var(--edge); align-items:start }
+.ws-desk #fields {grid-column:1;grid-row:1;display:grid;gap:12px}
+.ws-desk #options {grid-column:2;grid-row:1;display:grid;gap:15px;max-height:calc(100dvh - 88px);position:sticky;top:60px;overflow-y:auto;scrollbar-gutter:stable;padding:3px 12px 8px 3px}
+.ws-desk h3,.ws-finish,.ws-saved,.ws-output>div { padding-block:19px 5px;border-top:1px solid var(--edge) }
+.ws-desk [id],.ws-saved {scroll-margin-top:65px}
+.ws-desk input,.ws-desk textarea {scroll-margin-top:92px}
+.ws .ws-desk label {display:grid;gap:7px;color:var(--ink);font-weight:540}
+.ws-desk label small {margin-left:6px;color:var(--muted);font-weight:400}
+.ws .ws-write {display:grid;gap:5px}
+.ws .ws-write p,.ws-desk #options p,.ws-saved li span {font-size:.9rem;color:var(--muted);line-height:1.5}
+.ws-write [data-credit] {color:var(--aqua)}
+.ws-desk details {border-top:1px solid var(--edge);margin-top:8px}
+.ws-desk summary {padding-block:12px;cursor:pointer;line-height:1.45}
+.ws-desk [data-proposal]>summary {font-weight:640;color:var(--aqua)}
+.ws .ws-suggestion p,.ws .ws-desk #options .ws-suggestion p {color:var(--ink);font-size:.97rem;line-height:1.5}
+.ws-suggestion,.ws-finish {display:grid;gap:10px;justify-items:start;padding-bottom:18px}
+.ws .ws-desk [data-revert],.ws .ws-suggestion button {font-size:.86rem;min-height:38px;padding:8px 12px}
+.ws .ws-types label {display:flex;align-items:center;font-size:.91rem;gap:8px;min-height:40px}
+.ws-desk .ws-types input {width:19px;height:19px;min-height:0;accent-color:var(--aqua)}
+.ws-saved li {display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;justify-content:space-between;padding-block:10px}
+.ws-saved li a {color:var(--aqua)}
+.ws-output {max-width:740px;margin:0}
+.ws-output dt {font-size:.83rem;color:var(--muted);font-weight:550}
+.ws-output dd {line-height:1.6;margin:6px 0 14px}
+.ws-output dd a {font-size:.9rem;color:var(--aqua)}
+@media(max-width:790px){
+  .ws-desk {display:flex;flex-direction:column;gap:16px}
+  .ws-desk #fields,.ws-desk #options {width:100%;max-height:none;position:static;padding-inline:0;overflow:visible}
+  .ws-desk [data-desk-group] details[data-proposal] {padding-inline:2px}
+  .ws .ws-desk [data-revert],.ws .ws-suggestion button {min-height:44px}
+  .ws-saved li {gap:2px 12px}
+}
+.ws-top [data-progress] {margin-left:0;color:var(--aqua);font-size:.75rem}
+.ws-top button[data-next-missing] {border:0;background:none;text-decoration:underline;color:var(--aqua)}
+.ws .ws-write input,.ws .ws-write textarea,.ws .ws-write select {margin-block:0}
+.ws .ws-write label {margin-block:0}
+.ws-desk #options>[data-inserted]:empty,.ws-desk .ws-write .ws-line:has([data-credit]:empty+[hidden]) {display:none}
+@media(max-width:790px){
+  .ws .ws-desk.ws-manual #options {order:2}
+  .ws-top [data-progress] {display:block;width:100%}
+}

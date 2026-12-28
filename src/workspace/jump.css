@@ -30,12 +30,12 @@
 .gb-project-finder a:focus-visible {outline-offset:-2px}
 @media(max-width:760px) {
   body .site-header .header-inner:has(.gb-jump) {
-    display:grid; min-height:0; grid-template-columns:1fr auto; gap:0 8px; padding:8px 0 0;
+    display:grid; min-height:0; grid-template-columns:1fr auto; gap:0 8px; padding:4px 0 0;
   }
-  .site-header .header-inner .gb-jump {min-height:40px; padding:6px 9px;font-size:.87rem;gap:5px}
+  .site-header .header-inner .gb-jump {min-height:44px; padding:6px 9px;font-size:.87rem;gap:5px}
   .site-header .gb-jump kbd {display:none}
   body .site-header .header-inner:has(.gb-jump) nav {grid-column:1/-1; gap:0 20px; font-size:.91rem}
-  body .site-header .header-inner:has(.gb-jump) nav a {min-height:42px}
+  body .site-header .header-inner:has(.gb-jump) nav a {min-height:44px}
 }
 @media(max-width:520px) {
   .gb-project-finder {padding:14px; gap:9px; max-height:92dvh}

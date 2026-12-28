@@ -134,6 +134,42 @@ test('missing, partial, misattributed or tool-requesting replies cannot become c
   }
 });
 
+test('a complete name or title at the character limit needs no punctuation',async()=>{
+  for(const [shape,field,id] of [['character','name','npc-writer'],['scene','title','screenwriter']]){
+    const role=findSpecialist(id),skill=roleSkill(id).pin;
+    const fields=Object.fromEntries(fieldList(shape).map(([k,,max])=>[k,field===k?'A'.repeat(max):textFor(k)]));
+    const reply=await produceContribution({approved:{shape,role:id,ask:'Preserve the name.',shared:'A station.'},
+      role,skill,work:{roleId:id},guides:[],digest:fingerprint,connected:true,model:fixture(async()=>respond(fields))});
+    assert.equal(reply.data.contribution.fields[field],fields[field]);
+  }
+});
+
+test('a locally clipped answer gets one repair for just the unfinished field before it can travel',async()=>{
+  const role=findSpecialist('npc-writer'),skill=roleSkill(role.id).pin;
+  const values=Object.fromEntries(fieldList('character').map(([k])=>[k,textFor(k)]));
+  const bad={...values,persona:'a'.repeat(306)+' and'};
+  const calls=[];
+  const input={approved:{shape:'character',role:role.id,ask:'Character profile',shared:'A station.'},
+    role,skill,work:{roleId:role.id},guides:[],digest:fingerprint,connected:false};
+  const good=await produceContribution({...input,model:fixture(async({format,messages})=>{
+    calls.push(format.required);
+    if(calls.length===1)return respond(bad);
+    const repair=JSON.parse(messages[1].content);
+    assert.equal(repair.preserved.name,'Rook');
+    assert.equal(repair.preserved.persona,undefined);
+    return respond({persona:values.persona});
+  })});
+  assert.deepEqual(good.data.contribution.fields,values);
+  assert.deepEqual(calls[1],['persona']);
+  let n=0;
+  await assert.rejects(produceContribution({...input,connected:true,model:fixture(async()=>{n++;return respond(bad);})}));
+  assert.equal(n,1);
+  await assert.rejects(produceContribution({...input,model:fixture(async()=>respond(bad))}));
+  const legacy={state:'completed',shape:'character',result:JSON.stringify({contribution:{edition:1,shape:'character',fields:bad}}),
+    answer:fieldList('character').map(([k,label])=>label+' · '+bad[k]).join('\n')};
+  assert.deepEqual(readContribution(legacy).fields,bad);
+});
+
 test('every handoff can use a bounded contribution form',()=>{
   for(const w of workflows.values()){
     for(const [id] of w.jobs){
@@ -206,6 +242,117 @@ test('a creator keeps a draft decision through refresh and exports only the sele
     }
   }
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  assert.deepEqual(errors,[]);
+});
+
+function contributions(s,p,workflow){
+  const {edition,source,previous}=s.workflowOutputs.start(p,s.workflows.details(p,workflow));
+  const fields=Object.fromEntries(edition.fields.map(f=>[f.key,f.choices?[]:f.initial??'']));
+  const sources={};
+  for(const {id,values} of source[0].rows){
+    for(const [k,v] of Object.entries(values)){
+      if(!fields[k]){
+        fields[k]=v;
+        sources[k]=id;
+      }
+    }
+  }
+  return {request:randomUUID(),previous,fields,sources};
+}
+
+test('three images and cut notes open as an editable board with private, verified links',async t=>{
+  const {s,p,saved}=await exercise(t,{key:'board',limit:5});
+  const id=saved.id,desk=s.workflowOutputs;
+  const data=contributions(s,p,id);
+  const fake=structuredClone(data);
+  fake.fields.turn='A different action.';
+  assert.throws(()=>desk.save(p,id,fake),{status:409});
+  assert.throws(()=>desk.save(p,id,{...data,sources:{turn:randomUUID()}}),{status:409});
+  delete fake.sources.turn;
+  const output=desk.save(p,id,fake);
+  assert.equal(desk.save(p,id,fake),output);
+  assert.throws(()=>desk.save(p,id,data),{status:409});
+  assert.equal(desk.history(p,id).items.length,1);
+  const stored=desk.open(p,id,output);
+  assert.equal(stored.fields.turn,fake.fields.turn);
+  assert.equal(stored.links.turn,undefined);
+  assert.equal(stored.links.title.name,'Screenwriter');
+  assert.equal(stored.links.payoffCut.name,'Editor');
+  const board=s.storyboards.get(p,stored.entity,1);
+  assert.equal(board.shots.length,3);
+  assert.equal(new Set(board.shots.map(shot=>shot.id)).size,3);
+  assert.equal(board.shots[1].picture,fake.fields.turn);
+  assert.equal(board.shots[2].notes,data.fields.payoffCut);
+  const other=s.createProject({title:'Two',creator:'Studio',media:'game',description:'No shared data'});
+  assert.throws(()=>desk.open(other,id,output),{status:404});
+  assert.throws(()=>desk.save(other,id,fake),{status:404});
+  assert.equal(s.workflows.open(p,id).latest.result,'Private evidence');
+});
+
+test('existing design and game types survive transfer, and a stale form cannot replace another edit',async t=>{
+  const {s,p,saved}=await exercise(t,{key:'design',limit:5});
+  const id=saved.id,desk=s.workflowOutputs;
+  const data=contributions(s,p,id);
+  data.fields.lenses=['stealth','voxel'];
+  const output=desk.save(p,id,data);
+  assert.equal(desk.open(p,id,output).version,1);
+  assert.equal(s.gameDesign.latest(p).design.systems,textFor('systems')+'\n'+textFor('edge'));
+  const more=desk.start(p,s.workflows.details(p,id));
+  assert.equal(more.previous,1);
+  assert.deepEqual(more.initial.lenses,['stealth','voxel']);
+  assert.equal(more.initial.fantasy,data.fields.fantasy);
+  s.gameDesign.save(p,{...data.fields,loop:'Choose a direction.',previous:'1'});
+  assert.equal(desk.save(p,id,data),output);
+  assert.throws(()=>desk.save(p,id,{...data,request:randomUUID(),previous:1}),{status:409});
+  assert.equal(s.gameDesign.latest(p).design.loop,'Choose a direction.');
+});
+
+test('a novelist can keep the proposed passage as a first draft without approving it',async t=>{
+  const {s,p,saved}=await exercise(t,{key:'fiction',limit:4});
+  const id=saved.id,desk=s.workflowOutputs,data=contributions(s,p,id);
+  data.fields.title='A chapter';
+  const output=desk.open(p,id,desk.save(p,id,data));
+  const first=s.manuscript.open(p,output.entity);
+  assert.equal(first.body,['opening','turn','image'].map(textFor).join('\n\n'));
+  assert.equal(first.accepted,null);
+  assert.equal(first.version,1);
+});
+
+test('a phone creator fills an NPC from a crew, undoes an insert and edits before creating a private card',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {s,p,saved}=await exercise(t,{limit:5});
+  const {page,errors}=await visit(t,s,p,saved.id);
+  await page.locator('[data-make]').click();
+  await page.locator('[name=name]').fill('My character');
+  await page.locator('[data-fill]').click();
+  assert.equal(await page.locator('[name=name]').inputValue(),'My character');
+  assert.equal(await page.locator('[name=greeting]').inputValue(),textFor('greeting'));
+  assert.equal(await page.locator('[name=remember]').inputValue(),textFor('remember'));
+  await page.locator('[data-offer=name]').click();
+  assert.equal(await page.locator('[name=name]').inputValue(),'Rook');
+  await page.locator('[data-field=name] [data-revert]').click();
+  assert.equal(await page.locator('[name=name]').inputValue(),'My character');
+  await page.locator('[name=greeting]').fill('Still here?');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await page.locator('[data-write] [type=submit]').click();
+  const native=page.locator('[data-open-native]');
+  await native.waitFor();
+  const {entity,links,fields}=s.workflowOutputs.open(p,saved.id,page.url().split('/').at(-1));
+  assert.equal(links.name,undefined);
+  assert.equal(links.greeting,undefined);
+  assert.equal(links.fallback.name,'Dialogue Specialist');
+  assert.equal(fields.return,textFor('return'));
+  const card=s.npcCards.list(p)[0];
+  assert.equal(card.id,entity);
+  assert.equal(card.greeting,'Still here?');
+  assert.equal(card.name,'My character');
+  assert.equal(card.return,undefined);
+  s.npcCards.save(p,{...card,name:'Renamed'},entity);
+  await page.reload();
+  assert.equal(await page.locator('main h1').innerText(),'My character');
+  const result=await Promise.all([page.waitForNavigation(),native.click()]);
+  assert.equal(result[0].status(),200);
+  assert.match(page.url(),new RegExp('/characters/'+entity+'/studio$'));
   assert.deepEqual(errors,[]);
 });
 

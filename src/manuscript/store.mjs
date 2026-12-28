@@ -96,7 +96,7 @@ export function createManuscript(db,write,project,insertProject){
     return open(p,id);
   }
   function save(p,input){
-    return write(()=>writeDraft(p,input));
+    return db.isTransaction?writeDraft(p,input):write(()=>writeDraft(p,input));
   }
   function start(input){
     shape(input,['id','work','title','body']);
