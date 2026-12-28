@@ -7,11 +7,11 @@ import {rollup} from '@rollup/wasm-node';
 
 const three=new URL(import.meta.resolve('three'));
 const modules=new Map([
-  ...['offline','track','physics','art','palette','play','scene','input','architecture'].map(name=>
+  ...['offline','track','physics','art','palette','play','scene','input','architecture','guide'].map(name=>
     ['range/'+name+'.mjs',new URL('../range/'+name+'.mjs',import.meta.url)]),
-  ...['offline','play','art','track','physics'].map(name=>
+  ...['offline','play','art','track','physics','crossing'].map(name=>
     ['patrol/'+name+'.mjs',new URL('../patrol/'+name+'.mjs',import.meta.url)]),
-  ...['offline','play','play-loop','tile-grid','art','track','physics'].map(name=>
+  ...['offline','play','play-loop','watch','crossing','tile-grid','art','track','physics'].map(name=>
     ['levels/'+name+'.mjs',new URL('../levels/'+name+'.mjs',import.meta.url)]),
   ...['offline','play','paint','player','rival','rules'].map(name=>
     ['encounter/'+name+'.mjs',new URL('../encounter/'+name+'.mjs',import.meta.url)]),

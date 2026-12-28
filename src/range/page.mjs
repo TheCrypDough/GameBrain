@@ -14,12 +14,12 @@ export function transport(portable){
       <strong data-lv-signal role="status"></strong>
       <span data-lv-stats></span>
     </div>
-    ${portable?'':`<div class="lv-trial" data-lv-trial hidden>
+    <div class="lv-trial" data-lv-trial hidden>
       <label><span data-lv-tick></span>
         <input data-lv-seek type="range" min="0" value="0" step="1" aria-label="Practice run at simulation tick">
       </label>
       <button data-lv-take class="ac-main">Take over</button>
-    </div>`}
+    </div>
     <div class="rg-pads" data-lv-padbar aria-label="Touch controls">
       <button type="button" data-rg-stick="walk" aria-label="Movement stick">Move</button>
       <button type="button" data-rg-pulse class="ac-main">Pulse</button>

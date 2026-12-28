@@ -1,6 +1,7 @@
 import {playtest} from './play.mjs';
 import {unpack} from './track.mjs';
 const root=document.querySelector('[data-lv-game]');
-const game=playtest(root,unpack(JSON.parse(root.dataset.lvGame),'Night watch'));
-root.inert=false;
-game.start();
+import {crossing} from './crossing.mjs';
+import {watch} from '../levels/watch.mjs';
+const data=unpack(JSON.parse(root.dataset.lvGame),'Night watch');
+watch(root,playtest(root,data),()=>crossing(data));
