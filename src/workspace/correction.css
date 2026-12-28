@@ -3,6 +3,10 @@
 .ws .ws-correction p {margin:.65rem 0}
 .ws .ws-correction input {box-sizing:border-box;display:block;width:100%;min-width:0;font-size:1rem;margin:.5rem 0}
 .ws .ws-correction label {display:block;margin-top:.8rem}
+.ws .ws-correction [hidden] {display:none}
+.ws .ws-correction mark {background:#264638;color:#ccffe4}
+.ws .ws-correction s {color:#ffc690;text-decoration-thickness:2px}
+.ws .ws-correction [data-correct-matches] {margin-bottom:.65rem}
 .ws .ws-correction blockquote {margin:.5rem 0;border-left:1px solid #5c766b;padding-left:.8rem;max-height:12rem;overflow:auto}
 .ws .ws-correction .ws-line {margin-top:.7rem}
 .ws .ws-correction [data-correct-state]:empty {display:none}
