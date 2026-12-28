@@ -11,6 +11,7 @@ import {openStudio} from '../src/studio-store.mjs';
 import {createWebBuilds} from '../src/web-build.mjs';
 import {initial as platformer} from '../src/levels/track.mjs';
 import {initial,layout,pack,unpack,options,blank,cell,center,readLevel,mark,problem} from '../src/patrol/track.mjs';
+import {crossing,replay} from '../src/patrol/crossing.mjs';
 import {begin,sees,step} from '../src/patrol/physics.mjs';
 import {earlierPatrol,patrolShapes} from '../src/patrol/roles.mjs';
 import {expectedShape} from '../src/workspace/deliverable.mjs';
@@ -44,6 +45,29 @@ test('every patrol starts out of sight and can reach all mandatory locations',()
   mark(d,8,5,'.');assert.equal(problem(layout(d)),'');
   for(const bad of [{genre:'scroll'},{a:d.b},{pace:'1'},{signal:'No'},{extra:true},{paint:['#']},{title:'\n'}])
     assert.throws(()=>readLevel({...d,...bad}));
+});
+
+test('a quiet route is a replayable crossing, a partial attempt never proves impossibility',()=>{
+  const solve=(d,limit)=>{
+    const moves=crossing(d,limit);
+    let output;
+    do{output=moves.next();}while(!output.done);
+    return output.value;
+  };
+  for(const route of options.route[1]){
+    const data={...initial,route},result=solve(data);
+    assert.ok(result.ok);
+    const r=replay(data,result.controls);
+    assert.equal(r.tick,result.controls.length);
+    assert.equal(r.won,true);
+    assert.deepEqual([r.alerts,r.heard,r.exposed,r.retries],[0,0,0,0]);
+    assert.equal(result.route.filter(tile=>tile.picked).length,r.world.total);
+    assert.equal(result.route.at(-1).tick,r.tick);
+  }
+  const prefix=solve(initial,8);
+  assert.equal(prefix.ok,false);
+  assert.ok(prefix.controls.length);
+  assert.equal(replay(initial,prefix.controls).won,false);
 });
 
 test('sight, occlusion, cover, noise, full alert and return to patrol use the visible rules',()=>{
@@ -140,7 +164,20 @@ test('a touch creator edits a patrol, watches it, takes control and ships the sa
   assert.equal((await page.request.get(path+'?genre=stealth&from='+randomUUID())).status(),400);
   await page.goto(path);
   await page.getByRole('link',{name:'New stealth level'}).tap();
+  await at('noise').check();
+  await at('test').tap();
+  await at('show').waitFor();
+  assert.match(await at('progress').textContent(),/Unseen.*4 of 4 keys/);
+  await at('path').uncheck();
+  await at('show').tap();
+  await at('seek').fill(await at('seek').getAttribute('max'));
+  assert.equal(await at('signal').textContent(),'Escaped');
+  await at('seek').fill('240');
+  await at('take').tap();
+  await at('back').tap();
+  await at('noise').uncheck();
   await at('brush="~"').tap();await at('screen').tap({position:{x:89,y:64}});
+  assert.equal(await at('finding').isHidden(),true);
   await at('undo').tap();await at('redo').tap();
   await at('tab="route"').tap();
   await at('setting="theme"').selectOption('Orchid');
@@ -148,7 +185,7 @@ test('a touch creator edits a patrol, watches it, takes control and ships the sa
   await at('tab="motion"').tap();
   await at('setting="signal"').selectOption('Knock');
   await at('name').fill('Private level by the docks');
-  await at('test').tap();
+  await at('watch').tap();
   await at('seek').fill('84');
   assert.match(await at('tick').textContent(),/Tick 84 /);
   assert.equal(await at('signal').textContent(),'Paused · Unseen');

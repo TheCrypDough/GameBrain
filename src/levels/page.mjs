@@ -54,6 +54,7 @@ function editor(base,{crew,saved},e,stealth){
       <div class="lv-row">
         <label><input type="checkbox" checked data-lv-grid> Grid</label>
         <label><input type="checkbox" data-lv-arc${stealth?' checked':''}> ${stealth?'Sight lines':'Jump guide'}</label>
+        ${stealth?'<label><input type="checkbox" data-lv-noise> Footstep range</label>':''}
       </div>
     </div>
     <div data-lv-panel="motion" hidden>
@@ -135,7 +136,8 @@ export function levelContent({project,view,portable=false},e){
       <div class="lv-scene">
         ${portable?'':`<div class="lv-row lv-between" data-lv-toolbar>
           <div class="lv-row"><button data-lv-start class="ac-main">Play level ▶</button>
-            <button data-lv-test>${stealth?'Watch patrol':'Find a route'}</button>
+            ${stealth?'<button data-lv-watch>Watch patrol</button>':''}
+            <button data-lv-test>${stealth?'Find a quiet route':'Find a route'}</button>
             <button data-lv-undo disabled>Undo</button><button data-lv-redo disabled>Redo</button></div>
           <span class="ac-hint" data-lv-position></span>
         </div>`}
@@ -143,7 +145,8 @@ export function levelContent({project,view,portable=false},e){
           <p role="status" data-lv-progress></p>
           <div class="lv-row">
             <button data-lv-show>Watch route</button>
-            <button data-lv-locate>See last landing</button>
+            <button data-lv-locate>${stealth?'See last safe tile':'See last landing'}</button>
+            ${stealth?'<label data-lv-path-choice hidden><input type="checkbox" data-lv-path checked> Show route</label>':''}
           </div>
         </div>`}
         <canvas width="960" height="560" tabindex="0" data-lv-screen data-ac-canvas aria-label="${stealth?'Top-down stealth level':'Side-scrolling level'}"
