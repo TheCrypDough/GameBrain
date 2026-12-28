@@ -1,3 +1,4 @@
+import {drawnStart} from './pitch.mjs';
 import {forEditor} from './movie-route.mjs';
 import {StudioError} from '../studio-fields.mjs';
 
@@ -9,10 +10,12 @@ export async function serveCels([,p,id,movie,before],tools){
     return forEditor(p,id,tools);
   }
   const from=query.get('from');
-  if(query.size&&(!from||query.size!==1||before||request.method!=='GET'))throw new StudioError('Choose an action from this project.');
+  const pitch=!id&&!before&&query.size===1&&query.get('idea')==='1';
+  if(query.size&&(!from&&!pitch||query.size!==1||before||request.method!=='GET'))throw new StudioError('Choose an action from this project.');
   if(request.method==='GET'){
     if(before)return reply(response,store.cels.page(p,Number(before)));
     const view=store.cels.view(p,id,from);
+    if(pitch)view.study=drawnStart(store.studioIdea(p),project.media);
     view.printing=Boolean(tools.libraryFiles&&tools.filmPrinter?.ready);
     view.film=id&&tools.libraryFiles?store.celMovies.find(p,id):null;
     const look=store.looks.current(p)?.look;

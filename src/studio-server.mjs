@@ -408,7 +408,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'systems/reel-client.mjs','systems/reel-finish.mjs','systems/reel.mjs','systems/reel-frame.mjs',
   'systems/client.mjs','systems/rules.mjs','systems/starters.mjs','systems/search.mjs','systems/loops.mjs','systems/rebalance.mjs','systems/check.mjs',
   'systems/pieces.mjs','systems/design.mjs','systems/play.mjs','systems/compare.mjs','systems/changes.mjs',
-  'cels/client.mjs','cels/movie.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
+  'cels/client.mjs','cels/study.mjs','cels/movie.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
   'look/client.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/study.mjs','look/artwork.mjs','look/passes.mjs','look/direct.mjs',
   'covers/client.mjs','covers/model.mjs','covers/picture.mjs','covers/feedback.mjs','covers/feedback-client.mjs','covers/compose-feedback.mjs',
   'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs','frame-notes/cover-still.mjs','frame-notes/match.mjs',

@@ -1,3 +1,4 @@
+import {actions,palettes} from './study.mjs';
 import {formats} from './model.mjs';
 
 const icons={
@@ -21,6 +22,20 @@ function icon(key,fill=false){
 const action=(key,label,picture=key,text='')=>`<button data-cel="${key}" title="${label}" aria-label="${label}">${icon(picture)}${text}</button>`;
 const tools=[['pen','Brush (B)'],['eraser','Eraser (E)'],['move','Move layer (V)'],['line','Straight line (L)'],
   ['oval','Ellipse'],['fillOval','Solid ellipse'],['box','Rectangle'],['fillBox','Solid rectangle']];
+function moves(study,e){
+  const select=(key,title,values,active)=>`<label>${title}<select data-cel="${key}">${Object.entries(values).map(([id,label])=>
+    `<option value="${id}"${id===active?' selected':''}>${e(Array.isArray(label)?label[0]:label)}</option>`).join('')}</select></label>`;
+  return `<details class="ce-block" id="moves">
+    <summary>Draw a movement</summary>
+    <p>Choose a stand-in action. Each drawing has separate ink and color. Edit any line or add in-betweens.</p>
+    ${select('movement','Movement',actions,study?.kind)}
+    ${select('scheme','Colors',palettes,study?.theme)}
+    ${select('speed','Frames per drawing',{1:'One frame',2:'Two frames',3:'Three frames',4:'Four frames'},String(study?.step??2))}
+    <label class="ce-scenery"><input data-cel="scenery" type="checkbox"${study?.scenery?' checked':''}> Add a skyline to a blank action</label>
+    <button data-cel="study">Add drawings</button>
+    <small>New drawings follow your last pose. A blank first pose can be replaced. Existing backdrops stay in place.</small>
+  </details>`;
+}
 function direction(crew,base,e){
   const url=crew?base+'/workspace/'+crew.id:base+'/workspace?job=cel';
   const rows=crew?.suggestions??[];
@@ -33,8 +48,13 @@ function direction(crew,base,e){
     <p>One drawing per hold. Separate poses with a new line or a vertical bar. Change the numbers to try another rhythm.</p>
     <label>Frames per second and holds<textarea rows="5" data-cel="plan" maxlength="1600" placeholder="24 fps&#10;4: Ready&#10;2: Lift&#10;6: Settle"></textarea></label>
     <p data-cel="timing" aria-live="polite"></p>
-    <button data-cel="apply">Add blank poses</button>
-    <small>Appends to your drawings. Only an empty starter pose can be replaced.</small>
+    <small>Append drawings to the end, or replace an empty starter pose.</small>
+    <div class="ce-row"><button data-cel="apply">Add blank poses</button>
+      <button data-cel="draw-plan">Draw these holds</button></div>
+    <a href="#moves" data-cel="motion-label">Choose a movement</a>
+    <button data-cel="retime">Retime my drawings</button>
+    <small>Use one row per drawing to apply only the frame rate and holds. All art and pose notes stay in place.</small>
+
   </details>`;
 }
 
@@ -46,7 +66,7 @@ export function celContent({project,view,palette},e){
   return `<div class="cel" data-cels="${e(JSON.stringify({...info,crew}))}" data-root="${path}">
     <div class="ce-breadcrumb"><a href="${path}/workspace">← ${e(project.title)}</a>
       <span aria-hidden="true">/</span><h1>Cel Studio</h1>
-      <div class="ce-links"><a href="#exposure" data-cel="crew">${crew?'Crew notes':'Timing'}</a>
+      <div class="ce-links"><a href="#moves">Movement</a><a href="#exposure" data-cel="crew">${crew?'Crew notes':'Timing'}</a>
       <a href="#versions">Actions</a><a href="#export">Export</a>
         ${action('focus','Focus on the desk')}</div>
     </div>
@@ -56,6 +76,8 @@ export function celContent({project,view,palette},e){
       <div class="ce-row">${action('undo','Undo (Ctrl Z)')}${action('redo','Redo (Ctrl Shift Z)')}</div>
       <button class="ce-primary" data-cel="save">Save action</button>
     </div>
+    ${info.study?`<div class="ce-pitch ce-row"><a href="${path}/idea">← My idea</a>
+      <a href="${path}/${e(info.study.review)}">${info.study.excerpt?'Choose pitch excerpt':'Review animation crew'} →</a></div>`:''}
     <p role="status" class="ce-msg" data-cel="notice">Draw a pose, duplicate it, then move the copy. Play to check your timing.</p>
     <noscript>Enable JavaScript to draw and play animation.</noscript>
     <div class="ce-editor">
@@ -89,14 +111,14 @@ export function celContent({project,view,palette},e){
         </div>
         <div class="ce-paper">
           <label>Paper<input type="color" data-cel="paper"></label>
-          <label><input type="checkbox" data-cel="transparent"> Transparent export</label>
-          <small>Hidden layers still export.</small>
+          <label><input type="checkbox" data-cel="transparent"> Transparent paper</label>
+          <small>Hidden layers still export. Clear the backdrop for a cutout.</small>
         </div>
       </div>
       ${timeline()}
     </div>
     <div class="ce-bottom">
-      <div id="exposure">${direction(crew,path,e)}</div>
+      <div id="exposure">${direction(crew,path,e)}${moves(info.study,e)}</div>
       ${files()}
     </div>
   </div><script type="module" src="/cels/client.mjs"></script>`;

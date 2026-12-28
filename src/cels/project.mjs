@@ -1,3 +1,4 @@
+import {study,actions,palettes,retime} from './study.mjs';
 import {filmPanel} from './movie.mjs';
 import {targetLine,matched} from './target.mjs';
 import {layout,deliver,readFile} from './export.mjs';
@@ -150,6 +151,39 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
     };
     get('take').onchange();
   }
+  function movement(){
+    const kind=get('movement').value,theme=get('scheme').value;
+    get('motion-label').textContent=actions[kind]+' · '+palettes[theme][0]+' · Change movement';
+    return {kind,theme,step:Number(get('speed').value),scenery:get('scenery').checked};
+  }
+  get('movement').onchange=get('scheme').onchange=movement;
+  movement();
+  function drawPoses(plan){
+    if(busy||drawing())return;
+    stop();
+    try{
+      const sheet=plan?get('plan').value:'';
+      if(plan&&!sheet.trim())throw new Error('Enter a timing sheet or choose a proposal.');
+      const {clip,insert}=study(state().clip,movement(),sheet);
+      apply(clip,insert);
+      if(get('ghost').getAttribute('aria-pressed')==='true')get('ghost').click();
+      get('play').focus();
+      notice(plan?'Stand-in drawings added with the exact holds and labels. Play to check the timing.':
+        'Drawings added. Play to check the motion, then change any line or hold.');
+    }catch(err){notice(err.message);}
+  }
+  get('retime').onclick=()=>{
+    if(busy||drawing())return;
+    stop();
+    try{
+      const {clip,index}=state();
+      apply(retime(clip,get('plan').value),index);
+      get('play').focus();
+      notice('Timing applied. Your original drawings and notes remain. Use Undo to compare.');
+    }catch(err){notice(err.message);}
+  };
+  get('study').onclick=()=>drawPoses(false);
+  get('draw-plan').onclick=()=>drawPoses(true);
   get('apply').onclick=()=>{
     stop();
     try{

@@ -267,7 +267,10 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(designing)packet.stage='Design the whole 24 fps scene. A and B are performer marks. Use exact labels and decimal strings without units. Cues start at zero and must be earlier than the total frame count. For solo work B, facing and spacing choices are ignored. Respond to the described action without claiming to have seen the footage.';
   if(directing)packet.stage='Direct only the selected shot at 24 fps. The scene light affects all shots. Other choices affect one shot. A and B are performer marks. A solo has no B. Use the exact listed labels. Numeric choices are decimal strings without units. Give practical advice in other fields and preserve the requested action.';
   if(acting)packet.stage='Propose a stylized performance the creator can preview. Use exact listed labels, including case and spacing. Use decimal strings without units for percentages. Keep free text distinct. Preserve the creator’s look and do not infer identity or complexion.';
-  if(poses)packet.fields.timing=poses.instructions;
+  if(poses&&fields.some(([key])=>key==='timing')){
+    delete packet.fields.timing;
+    packet.poseLabels=poses.instructions;
+  }
   const method=skillAdvice(skill,role.id,false,false,ask);
   const system=`You are the ${role.name} in GameBrain. ${role.guidance}${method}
 Write the requested work itself. Respect the creator’s brief, exact assignment and limits. Use specific details. Keep your proposed additions distinct from supplied facts.
@@ -279,9 +282,11 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
   for(let attempt=0;attempt<(connected?1:2);attempt++){
     const repair=keep?{...packet,fields:Object.fromEntries(slots.map(([key])=>[key,packet.fields[key]])),
       preserved:keep,request:'Rewrite just the requested fields. Their ends were cut off. Use under ten words each. Do not repeat preserved fields.'}:packet;
-    const format=poses?poses.format(contract(slots)):contract(slots);
+    const format=poses?poses.format(contract(slots),!connected):contract(slots);
+    const poseHints=poses&&slots.some(([key])=>key==='timing')?
+      ' The hold fields are JSON integers. Each pose field contains only a distinct movement label. Separate all durations from the words.':'';
     const result=await model.complete({digest,structured:true,specialistWork:true,format,messages:[
-      {role:'system',content:system+(attempt?' Keep the draft shorter. Give a different useful answer for every field.':'')},
+      {role:'system',content:system+poseHints+(attempt?' Keep the draft shorter. Give a different useful answer for every field.':'')},
       {role:'user',content:JSON.stringify(repair)}
     ]});
     if(digest!==await model.installedDigest())throw new Error('The model changed during this workflow.');

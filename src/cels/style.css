@@ -28,7 +28,7 @@
 .ce-breadcrumb { margin:0 0 10px; gap:15px; line-height:1.25 }
 .ce-breadcrumb a { font-size:.9rem; display:inline-flex; min-height:40px; align-items:center }
 .ce-breadcrumb>a:first-child { max-width:36%; overflow:hidden; display:block; min-height:0; padding:10px 0; white-space:nowrap; text-overflow:ellipsis }
-.ce-links { display:flex; gap:16px; align-items:center }
+.ce-links { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:center }
 .ce-links button { padding:7px; width:42px }
 .ce-breadcrumb h1 { font-size:1.06rem; letter-spacing:-.01em; font-weight:600; margin:0 auto 0 0 }
 .ce-title input { font-size:clamp(1.35rem,2.65vw,2rem); font-weight:680; letter-spacing:-.035em; padding:3px 0; height:auto; border-color:transparent; background:none; flex:1 }
@@ -81,6 +81,9 @@
 .ce-block :is(a,small) { display:block }
 .ce-block>.ce-row { display:flex }
 .ce-block label { display:grid; gap:6px }
+.ce-block .ce-scenery { display:flex; align-items:center; gap:9px; min-height:42px }
+.ce-pitch { gap:8px 20px; margin-block:8px; font-size:.94rem }
+.ce-focus .ce-pitch { display:none }
 .ce-block textarea { resize:vertical }
 .ce-history { max-height:300px; overflow:auto }
 .ce-movie { display:grid; gap:10px; padding-bottom:15px; border-bottom:1px solid var(--edge) }
