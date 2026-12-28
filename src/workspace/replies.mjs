@@ -1,6 +1,31 @@
 import {draftStamp} from './critique-store.mjs';
 import {fieldList} from './contribution.mjs';
 
+function carryover(before,after){
+  const parts=text=>text.split(/(?<=[.!?。！？])\s+|\n/u).map(s=>s.trim()).filter(Boolean);
+  const earlier=parts(before);
+  const next=parts(after);
+  return earlier.filter(line=>line.length>=12&&next.includes(line));
+}
+
+function changed(task,base,e){
+  const {revision,contribution}=task;
+  if(!revision)return '';
+  const {shape,fields}=contribution;
+  const changes=fieldList(shape).filter(([k])=>Object.hasOwn(revision.old,k)&&revision.old[k]!==fields[k]);
+  return `<details class="ws-recompare">
+    <summary>Compare drafts · ${changes.length} field${changes.length===1?'':'s'} changed</summary>
+    <a href="${base}/missions/${revision.mission}#task-${revision.source}">Original contribution ↗</a>
+    <p dir="auto">Proposed change · ${e(revision.change)}</p>
+    ${changes.length?changes.map(([k,label])=>`<h4>${e(label)}</h4>
+      <div><p><b>Earlier</b></p><p class="ws-pre" dir="auto">${e(revision.old[k])}</p>
+        <p><b>Revision</b></p><p class="ws-pre" dir="auto">${e(fields[k])}</p>
+        ${carryover(revision.old[k],fields[k]).map(line=>
+          `<p class="ws-kicker">Still in this field · ${e(line)} Does it fit the proposed change?</p>`).join('')}</div>`).join(''):
+      '<p>The draft fields match the earlier version.</p>'}
+  </details>`;
+}
+
 function card(task,base,id,e){
   const path=base+'/missions/'+id+'#task-'+task.id;
   const open=`<a href="${path}">${e(task.specialist)} <span>${e(task.state??'Not started')}</span></a>`;
@@ -10,6 +35,7 @@ function card(task,base,id,e){
   }
   const {shape,fields}=task.contribution;
   return `<li data-task="${task.id}" data-delivery="${task.id}">${open}
+    ${changed(task,base,e)}
     <label class="ws-select"><input type="checkbox" data-piece="${e(JSON.stringify({role:task.specialist,shape,fields}))}" data-stamp="${draftStamp(task)}"> Select draft</label>
     <dl>${fieldList(shape).map(([key,name])=>`<div>
       <dt>${e(name)}</dt><dd dir="auto">${e(fields[key])}</dd>
@@ -40,6 +66,7 @@ export function discussions(details,base,e){
       ${threads.map(t=>t.mission?`<details data-thread="${t.mission}" open>
         <summary>${e(t.title)} · ${e(t.state==='ready'?'Approved':t.state)}</summary>
         <a href="${base}/missions/${t.mission}">Open mission →</a>
+        ${t.revision?`<a href="${base}/missions/${t.revision}">Earlier review →</a>`:''}
         <ol>${t.tasks.map(j=>card(j,base,t.mission,e)).join('')}</ol>
       </details>`:`<a href="${base}/canvas?note=${t.brief}#lc-chat">Open direction note →</a>`).join('')}`:
       '<p>No Canvas note or mission is linked yet. Start a draft above when you’re ready.</p>'}

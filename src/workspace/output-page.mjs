@@ -73,7 +73,7 @@ function proposals(editor,e){
       const sequence=mapped.slice().sort((a,b)=>order.indexOf(a.shape)-order.indexOf(b.shape)).map(row=>row.id);
       return `<div data-desk-group="${i}"${i?' hidden':''}>
         ${sequence.length?`<button type="button" data-fill="${sequence.join(',')}">Fill empty fields</button>`:''}
-        ${group.rows.map(({id,specialist,values,shape,fields})=>{
+        ${group.rows.map(({id,specialist,values,shape,fields,exact})=>{
           const has=Object.keys(values).length;
           return `<details data-proposal="${id}" data-specialist="${e(specialist)}"${has?' open':''}>
             <summary>${e(specialist)}</summary>
@@ -81,6 +81,12 @@ function proposals(editor,e){
               <p dir="auto" class="ws-pre">${e(v)}</p>
               <button type="button" data-offer="${k}" data-value="${e(v)}">Use for ${e(labels[k])}</button>
             </div>`).join('')}
+            ${exact?`<div class="ws-suggestion" data-proposal="${exact.id}" data-specialist="${e(exact.specialist)}">
+              <h4>Council wording</h4>
+              <p>Compare before inserting. The original proposal may need editing to fit.</p>
+              ${Object.entries(exact.values).map(([k,v])=>`<p dir="auto" class="ws-pre">${e(v)}</p>
+                <button type="button" data-exact data-offer="${k}" data-value="${e(v)}">Use council wording for ${e(labels[k])}</button>`).join('')}
+            </div>`:''}
             <details><summary>${has?'Original and checks':'Read draft'}</summary>
               ${fieldList(shape).map(([k,label])=>`<p class="ws-pre" dir="auto"><strong>${e(label)}</strong> · ${e(fields[k])}</p>`).join('')}
             </details>

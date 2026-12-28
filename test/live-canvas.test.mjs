@@ -4224,7 +4224,7 @@ test('mobile group chat selects every lead or individual roles and continues a l
     await picker.getByLabel(/compare replies/u).check();
     await picker.getByText('Use team').tap();
     assert.match(await selected.textContent(), /Studio leaders · Compare replies/u);
-    assert.match(await phone.locator('[data-recipients] p').textContent(), /Main studio agent, Project Lead, Producer .*Creative Director/u);
+    assert.equal(await phone.locator('[data-recipients] p').textContent(), 'Main studio agent, Project Lead, Producer, Creative Director');
     await team.tap();
     await picker.getByText('Clear', { exact: true }).tap();
     await picker.getByText('Cancel').tap();

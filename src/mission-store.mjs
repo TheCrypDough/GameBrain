@@ -4207,10 +4207,12 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
           // More specialized exercises, extra recipients and edited messages
           // keep their existing Canvas contracts.
           if(reviewOnly&&direct&&!postId&&!watchPlay&&!practice&&!clarification&&!suggestCrew&&
-             (!delegate||handoffLead&&index>0)&&reviewDraft?.subject===studioWork&&studioWork?.startsWith('workflow.')){
+             (!delegate||handoffLead&&index>0)&&reviewDraft?.subject===studioWork&&
+             (studioWork?.startsWith('workflow.')||studioWork?.startsWith('redraft.'))){
             const part=reviewPart(reviewDraft,goal,role.id);
             if(part&&Object.hasOwn(reviewDraft.shapes,role.id)){
-              input.canvasQuestion.contribution={role:role.id,shape:reviewDraft.shapes[role.id],shared:part.shared,ask:part.ask};
+              input.canvasQuestion.contribution={role:role.id,shape:reviewDraft.shapes[role.id],shared:part.shared,ask:part.ask,
+                ...(studioWork.startsWith('redraft.')&&{revision:reviewDraft.revision})};
             }
           }
           if (delegate && !index) {

@@ -79,7 +79,7 @@ export function writeCopy(root,request){
       const panel=button.closest('[data-desk-group]');
       for(const id of button.dataset.fill.split(',')){
         const row=panel.querySelector('[data-proposal="'+id+'"]');
-        for(const btn of row.querySelectorAll('[data-offer]')){
+        for(const btn of row.querySelectorAll('[data-offer]:not([data-exact])')){
           if(insert(btn,true)){count++;first??=btn.dataset.offer;}
         }
       }

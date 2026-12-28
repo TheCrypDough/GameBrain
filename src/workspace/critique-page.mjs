@@ -14,6 +14,11 @@ function reviewPanel(row,base,e){
   return `<details class="ws-critique" id="review-${row.id}">
     <summary>${e(row.created_at.slice(0,16).replace('T',' '))} UTC · ${complete}/3 readings</summary>
     <a href="${base}/missions/${row.id}">Open review · ${e(row.state==='ready'?'Approved':row.state)} →</a>
+    ${row.revise?.targets.length?`<p>Preview the message in Canvas. Sending it requests a new draft alongside the original.</p>
+      ${row.revise.targets.length>1?'<p>Choose the earlier version to revise in Review materials.</p>':''}
+      <div class="ws-line">${row.revise.targets.map(k=>`<a class="ws-run" data-revise
+        href="${base}/canvas?studioWork=redraft.${row.id}${row.revise.targets.length>1?'.'+e(k):''}#independent"
+        target="_blank" rel="noopener">Ask ${e(row.revise.owner)} to revise ${e(k)} ↗</a>`).join('')}</div>`:''}
     ${critiqueSource(packet,e)}
     ${readings.map(r=>`<div>
       <h4>${e(r.specialist)}</h4>

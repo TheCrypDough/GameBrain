@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {canConveneCouncil,councilSeats,councilSpecialist} from '../review-council.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {edition} from './critique.mjs';
+import {returnSource,revisionOptions} from './redraft.mjs';
 
 export const critiqueSchema=`
   CREATE TABLE IF NOT EXISTS workflow_review(
@@ -85,10 +86,11 @@ export function crewCritiques({db,write,scope,workflows,create,insertTask,startR
       WHERE w.project_id=? AND w.workflow=? ORDER BY w.rowid DESC LIMIT 8`).all(p,id);
     for(const row of items){
       row.packet=JSON.parse(row.packet);
+      row.revise=revisionOptions(db,p,row.id);
       row.readings=db.prepare(`SELECT t.id,t.specialist,r.state,r.answer FROM mission_task t
         LEFT JOIN mission_run r ON r.task_id=t.id WHERE t.mission_id=? ORDER BY t.position`).all(row.id);
     }
     return items;
   }
-  return {request,recent};
+  return {request,recent,returnSource:(p,id)=>returnSource(db,p,id)};
 }

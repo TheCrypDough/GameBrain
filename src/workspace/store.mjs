@@ -6,6 +6,7 @@ import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {briefLimit,leads} from './suggest.mjs';
 import {workflows} from './workflows.mjs';
+import {returnSource} from './redraft.mjs';
 import {readContribution,workShape} from './contribution.mjs';
 
 export const workspaceSchema=`
@@ -127,9 +128,11 @@ export function projectWorkflows(db,write,project,revision){
   function details(p,id){
     const entry=open(p,id);
     const subject='workflow.'+id;
-    const threads=db.prepare(`SELECT d.mission_id AS mission,d.brief_id AS brief,m.title,m.state
+    const threads=db.prepare(`SELECT d.mission_id AS mission,d.brief_id AS brief,m.title,m.state,d.subject
       FROM creative_discussion d LEFT JOIN mission m ON m.project_id=d.project_id AND m.id=d.mission_id
-      WHERE d.project_id=? AND d.subject=? ORDER BY d.rowid DESC LIMIT 12`).all(p,subject);
+      WHERE d.project_id=? AND (d.subject=? OR (d.subject LIKE 'redraft.%' AND substr(d.subject,9,36) IN
+        (SELECT mission FROM workflow_review WHERE project_id=? AND workflow=?)))
+      ORDER BY d.rowid DESC LIMIT 12`).all(p,subject,p,id);
     const tasks=db.prepare(`SELECT t.id,t.specialist,r.state,r.answer,
       t.input->>'$.specialistWork.roleId' AS role,
       t.input->>'$.canvasQuestion.contribution.shape' AS shape,j.result
@@ -138,9 +141,14 @@ export function projectWorkflows(db,write,project,revision){
         AND j.status='completed' AND j.answer=r.answer
       WHERE t.mission_id=? ORDER BY t.position`);
     for(const row of threads){
+      const revision=row.subject!==subject?returnSource(db,p,row.subject.slice('redraft.'.length)):null;
+      if(revision)row.revision=revision.review;
+      delete row.subject;
       row.tasks=row.mission?tasks.all(row.mission).map(task=>{
         const {result,shape,...item}=task;
-        return {...item,contribution:readContribution(task)};
+        const contribution=readContribution(task);
+        const compare=revision&&revision.role===task.role&&revision.shape===contribution?.shape;
+        return {...item,contribution,...(compare&&{revision})};
       }):[];
     }
     const decisions=db.prepare(`SELECT d.state,d.result,d.created_at,d.revision,r.label FROM workflow_decision d
