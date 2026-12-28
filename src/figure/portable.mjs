@@ -1,9 +1,20 @@
+import {installCinematics} from '../cinematic-player.mjs';
+import {levelFootage} from '../levels/events.mjs';
 import {Worker} from 'node:worker_threads';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 const source=async file=>(await readFile(new URL(file,import.meta.url),'utf8')).replace(/\r\n?/gu,'\n');
 const hash=body=>"'sha256-"+createHash('sha256').update(body).digest('base64')+"'";
 const escape=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+
+// Hash the same literal stylesheet the packaged cinematic player places
+// inside its dialog. A Level Studio export can play its own packaged
+// assets. The original download and reviewed build remain byte-identical.
+function controlsStyle(){
+  const block=/<style>([^<]+)<\/style>/u.exec(installCinematics.toString());
+  if(!block)throw new Error('Check the cinematic player stylesheet.');
+  return hash(block[1].replace(/\r\n?/gu,'\n'));
+}
 
 const players=new Map();
 function compile(game){
@@ -22,7 +33,7 @@ function compile(game){
 }
 
 // Only known Studio surfaces can provide this template and player.
-export async function standalone(game,content){
+export async function standalone(game,content,level=null){
   if(!['movement','encounter','quest','levels','stealth','shooter','life','voxel'].includes(game))throw new Error('Choose a game.');
   const encounter=game==='encounter';
   if(!players.has(game)){
@@ -41,10 +52,12 @@ export async function standalone(game,content){
     .ec .ec-body{display:block}
     .ec .ec-playtest{position:static;margin-top:14px}
   `;
-  const policy=`default-src 'none'; script-src ${hash(script)}; style-src ${hash(style)}; base-uri 'none'; form-action 'none'`;
+  const movies=levelFootage(level);
+  const policy=`default-src 'none'; script-src ${hash(script)}${movies?" 'self'":''}; style-src ${hash(style)}${movies?" "+controlsStyle()+"; media-src 'self'":''}; base-uri 'none'; form-action 'none'`;
+  const entry=movies?`<meta name="gamebrain-level-v1" content="${level}">`:'';
   const body=content(escape);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${policy}">
+<meta http-equiv="Content-Security-Policy" content="${policy}">${entry}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${game==='quest'?'Branching quest':game==='life'?'Household':game==='shooter'?'Beacon run':game==='stealth'?'Night watch':game==='levels'?'Crossing':encounter?'Encounter':'Movement range'}</title><style>${style}</style></head>
 <body>${body}<script type="module">${script}</script></body></html>`;

@@ -12,7 +12,7 @@ export async function platformHTML(settings){
   const data=readLevel(settings);
   const issue=problem(layout(data));
   if(issue)throw new StudioError(issue,409);
-  return standalone(player,escape=>levelContent({view:{data},portable:true},escape));
+  return standalone(player,escape=>levelContent({view:{data},portable:true},escape),genreOf(data));
 }
 
 export async function serveLevel([,p,id,action,before],tools){

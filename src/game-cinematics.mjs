@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { levelFootage } from './levels/events.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { installCinematics, isGameEvent, observeReturns, returnPlayer } from './cinematic-player.mjs';
@@ -268,6 +269,11 @@ export async function cinematicSource(webBuilds, build, previousKind) {
   const godotStory = headEnd > head.index && build.files.some(file => file.path === 'index.pck') &&
     build.files.some(file => file.path === 'index.wasm') &&
     html.slice(head.index, headEnd).match(/<meta name='gamebrain-story-v1' content='([3-6])'>/u);
+  // Like the Godot marker this is a vocabulary hint only. Never grant
+  // permissions, alter a game's content policy or claim an event was seen.
+  const registered=headEnd>head.index&&html.slice(head.index,headEnd)
+    .match(/<meta name="gamebrain-level-v1" content="([a-z]+)">/u);
+  const level=registered&&levelFootage(registered[1]);
   let kind = 'custom';
   if (isStoryBuild(build)) {
     kind = 'story';
@@ -278,6 +284,9 @@ export async function cinematicSource(webBuilds, build, previousKind) {
     kind = 'godot-story';
     for (let i = 1; i < Number(godotStory[1]); i++) events.set('advance-' + i, `Decision ${i} · Reach decision ${i + 1}`);
     events.set('setback', 'Lose a chance and try again');
+  } else if (level) {
+    kind = 'level';
+    for (const [event,label] of level) events.set(event,label);
   } else if (isThreeGame(build)) {
     kind = 'three';
   } else if (previousKind !== 'custom' && await isFlight(build, html)) {

@@ -406,7 +406,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'levels/tile-grid.mjs','range/track.mjs','range/physics.mjs','range/art.mjs','range/palette.mjs',
   'range/architecture.mjs','range/guide.mjs','range/play.mjs','range/input.mjs','range/scene.mjs',
   'patrol/crossing.mjs','patrol/play.mjs','patrol/art.mjs','patrol/track.mjs','patrol/physics.mjs',
-  'levels/play-loop.mjs','levels/crossing.mjs','levels/client.mjs','levels/play.mjs','levels/physics.mjs','levels/track.mjs','levels/art.mjs',
+  'levels/play-loop.mjs','levels/film.mjs','levels/crossing.mjs','levels/client.mjs','levels/play.mjs','levels/physics.mjs','levels/track.mjs','levels/art.mjs',
   'encounter/clip.mjs','encounter/clip-sound.mjs','encounter/clip-frame.mjs','encounter/clip-client.mjs',
   'encounter/capture.mjs','encounter/replay.mjs','encounter/replay-client.mjs',
   'encounter/client.mjs','encounter/play.mjs','encounter/player.mjs','encounter/rules.mjs','encounter/paint.mjs','encounter/rival.mjs',

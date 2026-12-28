@@ -1,3 +1,4 @@
+import {stepWithFilm,screening} from './film.mjs';
 export function playLoop(root,data,leave,{layout,problem,begin,step,hz,actionKey,actions,displayGame,explain,inputFor,aim}){
   const el=key=>root.querySelector('[data-lv-'+key+']');
   const screen=el('screen'),controls=el('input'),info=el('stats');
@@ -45,27 +46,42 @@ export function playLoop(root,data,leave,{layout,problem,begin,step,hz,actionKey
     const label=ended()?demo?'Watch again':'Play again':running?'Pause':'Resume';
     if(el('pause').textContent!==label)el('pause').textContent=label;
   }
+  let resumeAfterCut=false;
   function pause(){
+    resumeAfterCut=false;
     cancelAnimationFrame(raf);running=false;release();last=null;accumulator=0;
     if(run)display();
+  }
+  function backFromFilm(){
+    const allowed=resumeAfterCut;
+    resumeAfterCut=false;
+    if(allowed&&!document.hidden&&document.hasFocus())resume();
   }
   function advance(now){
     if(!run||!running)return;
     if(last!=null)accumulator+=Math.min(120,now-last);
     last=now;
     while(accumulator>=1000/hz&&!ended()){
-      if(demo){step(run,demo[run.tick]);accumulator-=1000/hz;continue;}
-      const held=refreshPads();
-      for(const [action,count] of taps)if(count>1)taps.set(action,count-1);else taps.delete(action);
-      step(run,inputFor(held,pressed,target));
-      target=undefined;
-      pressed=false;accumulator-=1000/hz;
+      let input;
+      if(demo)input=demo[run.tick];
+      else{
+        const held=refreshPads();
+        for(const [action,count] of taps)if(count>1)taps.set(action,count-1);else taps.delete(action);
+        input=inputFor(held,pressed,target);
+        target=undefined;
+        pressed=false;
+      }
+      accumulator-=1000/hz;
+      if(stepWithFilm(step,run,input,backFromFilm,demo)){
+        // Arm after the dialog takes focus. Later interruptions win.
+        pause();resumeAfterCut=true;return;
+      }
     }
     if(ended()){pause();return;}
     display();raf=requestAnimationFrame(advance);
   }
   function resume(){
-    if(!run||ended()||running)return;
+    if(!run||ended()||running||screening())return;
     screen.focus({preventScroll:true});
     running=true;last=null;display();raf=requestAnimationFrame(advance);
   }
@@ -140,7 +156,7 @@ export function playLoop(root,data,leave,{layout,problem,begin,step,hz,actionKey
   root.addEventListener('keydown',key);
   window.addEventListener('keyup',e=>keys.delete(e.code));
   window.addEventListener('blur',pause);
-  root.addEventListener('focusout',e=>{if(run&&e.relatedTarget&&!root.contains(e.relatedTarget))pause();});
+  root.addEventListener('focusout',e=>{if(running&&e.relatedTarget&&!root.contains(e.relatedTarget))pause();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
   window.addEventListener('pagehide',pause);
   return {start,pause,stop,active:()=>!!run};
