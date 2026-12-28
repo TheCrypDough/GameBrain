@@ -434,7 +434,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/crew-client.mjs','figure/recipe.mjs','figure/mesh.mjs','figure/drape.mjs','figure/action.mjs','figure/viewer.mjs','figure/client.mjs',
   'figure/fitting-sheet.mjs',
   'workspace/collect-client.mjs','workspace/producer-client.mjs','workspace/pulse-client.mjs','workspace/paths.mjs','workspace/screen.mjs','workspace/lineup-client.mjs',
-  'workspace/client.mjs','workspace/meeting-client.mjs','workspace/conversation-client.mjs','workspace/menu-hints.mjs','workspace/choice-client.mjs','workspace/deliveries.mjs','workspace/write-copy.mjs','workspace/card-preview.mjs','workspace/card-layout.mjs','workspace/reading.js','workspace/critique-client.mjs',
+  'workspace/client.mjs','workspace/meeting-client.mjs','workspace/conversation-client.mjs','workspace/menu-hints.mjs','workspace/choice-client.mjs','workspace/deliveries.mjs','workspace/write-copy.mjs','workspace/card-preview.mjs','workspace/try-trailer.mjs','workspace/card-layout.mjs','workspace/reading.js','workspace/critique-client.mjs',
   'systems/reel-client.mjs','systems/reel-finish.mjs','systems/reel.mjs','systems/reel-frame.mjs',
   'systems/client.mjs','systems/rules.mjs','systems/starters.mjs','systems/search.mjs','systems/loops.mjs','systems/rebalance.mjs','systems/check.mjs',
   'systems/pieces.mjs','systems/design.mjs','systems/play.mjs','systems/compare.mjs','systems/changes.mjs',
@@ -4641,7 +4641,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const playtestTrailer = path.match(trailerRoute);
         if (playtestTrailer) {
           back = '/studio/projects/' + playtestTrailer[1] + (playtestTrailer[2] ? '' : '/playtest-trailers/' + playtestTrailer[3]);
-          return await serveTrailer(playtestTrailer, { store, request, response, formData, redirect, page, serveCaptions,
+          return await serveTrailer(playtestTrailer, { store, request, response, cards:url.searchParams.get('cards'), formData, redirect, page, serveCaptions,
             libraryFiles, printer: trailerPrinter, render: playtestTrailerPage, check() {
               if (sessions.find(origin, request.headers.cookie)?.id !== session.id) throw new StudioError('Sign in again.', 401);
             } });
@@ -7309,6 +7309,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           if (method === 'GET') {
             response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; media-src 'self'; script-src 'self'");
             return page(response, promoPage({ project: store.project(projectId), cutId, render, scope, ready,
+              cards: ready ? store.workflowOutputs.trailerChoices(projectId,url.searchParams.get('cards')) : null,
               producer: canConsultSpecialists(scope) && await runner.localTextReady?.(),
               exports: store.content.promotions(projectId, cutId, renderId), canPin: Boolean(libraryFiles) }));
           }

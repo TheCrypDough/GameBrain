@@ -66,6 +66,16 @@ export function playtestTrailers(db, write, { project, content, library }) {
 
   return {
     input, open, review,
+    recentFootage(p) {
+      project(p);
+      return db.prepare(`SELECT g.version_id, a.title, g.duration FROM library_gameplay g
+        JOIN revision r ON r.id=g.revision_id
+        JOIN library_version v ON v.id=g.version_id
+        JOIN library_asset a ON a.id=v.asset_id
+        JOIN project_library_version pin ON pin.project_id=r.project_id AND pin.version_id=v.id
+        WHERE r.project_id=? AND v.preview IN ('video/mp4','video/webm')
+        ORDER BY v.rowid DESC LIMIT 6`).all(p);
+    },
     list(p, v) {
       project(p);
       return db.prepare(`SELECT id, created, output, json_extract(body, '$.plan.cards.hook') AS hook,

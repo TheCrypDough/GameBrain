@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { promoFormats } from './promo.mjs';
 import { captionTrack, e, layout, projectPath } from './studio-pages.mjs';
 
-export function promoPage({ project, cutId, render, scope, ready, producer, exports, canPin }) {
+import { trailerPicker } from './workspace/trailer-use.mjs';
+
+export function promoPage({ project, cards, cutId, render, scope, ready, producer, exports, canPin }) {
   const base = projectPath(project.id), cut = `${base}/content/cuts/${cutId}`;
   const path = `${cut}/trailers/${render.id}`;
   const media = id => `${base}/content/renders/${id}`;
@@ -51,6 +53,7 @@ export function promoPage({ project, cutId, render, scope, ready, producer, expo
           <p class="muted">The excerpt also gets a separate WebVTT if it includes captioned lines.</p>` :
           '<p class="muted">This render has no captions. Save a captioned cut to include timed text.</p>'}
         <h2>Title cards</h2>
+        ${trailerPicker(project,cards,e)}
         <label>Project title<input name="title" maxlength="48" value="${title}" required></label>
         <div class="promo-fields">
           <label>Creator credit<input name="brand" maxlength="40" value="${e(project.creator.slice(0, 40))}" required></label>

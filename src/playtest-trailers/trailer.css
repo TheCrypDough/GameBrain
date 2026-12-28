@@ -1,3 +1,19 @@
+.ws-use-cards {margin:0 0 20px; padding-block:14px; border-block:1px solid var(--edge)}
+.ws-use-cards ul {padding-inline-start:1.2rem}
+.ws-use-cards li {margin-block:9px}
+.pt-saved {min-width:0; margin:1rem 0; padding:1rem 0; border-block:1px solid var(--rule); overflow-wrap:anywhere}
+.pt-saved summary {cursor:pointer; color:var(--accent); font-weight:650}
+.pt-saved select {min-width:0; width:100%; max-width:100%; text-overflow:ellipsis}
+.pt-saved [hidden] {display:none !important}
+.pt-saved [data-try-cards] {margin-block:1rem;display:grid;gap:.75rem;grid-template-columns:minmax(0,1fr)}
+.pt-saved [data-try-cards] p,.pt-saved [data-try-cards] label {margin:0}
+.pt-saved .pt-line-choice {display:flex;align-items:center;gap:.65rem}
+.pt-saved [type="checkbox"] {width:1.15rem;height:1.15rem;flex:none}
+.pt-saved .pt-copy-options {display:grid;gap:7px}
+.pt-copy-options .quiet {white-space:normal;display:flex;align-items:baseline;gap:.75rem;text-align:left;line-height:1.4;min-height:44px}
+.pt-copy-options b {color:var(--accent);flex:none}
+.pt-saved small {color:var(--muted);line-height:1.5}
+.pt-saved [role=status]:empty {display:none}
 .pt-desk { margin-top: 1.25rem; overflow-wrap: anywhere; }
 .pt-desk h1 { font-size: clamp(2.1rem,5vw,3.6rem); margin: .7rem 0 1.6rem; }
 .pt-desk h2 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .4rem; }

@@ -113,6 +113,8 @@ const chrome = process.env.GAMEBRAIN_TEST_CHROMIUM;
 const ff = args => promisify(execFile)(process.env.GAMEBRAIN_FFMPEG ?? 'ffmpeg', ['-hide_banner', '-v', 'error', ...args],
   { encoding: 'buffer', windowsHide: true, timeout: 30000, maxBuffer: 4 * 1024 * 1024 }).then(r => r.stdout);
 
+import {savedCards} from './fixtures/trailer-cards.mjs';
+
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'gb-trailer-'));
   const scratchRoot = join(dir, 'work'), storageDirectory = join(dir, 'assets');
@@ -235,8 +237,35 @@ test('phone takes a gameplay recording to a private MP4 and a captioned announce
     await by('[data-play]').evaluate(v => { v.currentTime = 0.3; });
     await tap('Set start here');
     assert.equal(await field('start').inputValue(), '0.3');
+    const cards=savedCards(store,p,13);
+    const rows=store.workflowOutputs.trailerChoices(p,cards.first).rows;
+    assert.equal(rows.length,13);
+    assert.equal(rows[0].id,cards.first);
+    assert.doesNotMatch(JSON.stringify(rows),/Private viewer note|Private evidence note/);
+    await ui.goto(origin+cards.path);
+    await by('a[href$="/new/'+a.versionId+'?cards='+cards.first+'#saved-cards"]').tap();
+    await by('[data-try-cards]').waitFor();
+    assert.equal(await by('[data-card-package]').inputValue(),cards.first);
+    assert.doesNotMatch(await ui.content(),/Private viewer note|Private evidence note/);
+    await field('start').fill('0.3');
+    await field('hook').fill('Before');
+    await by('[data-take=hook]').tap();
+    assert.equal(await field('hook').inputValue(),cards.fields.hook);
+    assert.equal(await field('format').inputValue(),'portrait');
+    await field('title').fill('Mine');
+    await by('[data-untry]').tap();
+    assert.equal(await field('hook').inputValue(),'Before');
+    assert.equal(await field('title').inputValue(),'Mine');
+    assert.equal(await field('format').inputValue(),'landscape');
+    await by('[data-opening-only]').check();
+    await by('[data-take=other]').tap();
+    assert.equal(await by('[data-card] strong').innerText(),cards.fields.other);
+    assert.equal(await field('format').inputValue(),'landscape');
+    await by('[data-opening-only]').uncheck();
+    await by('[data-take=hook]').tap();
+    assert.equal(await field('start').inputValue(),'0.3');
+    await fits();
     await field('hook').fill('Follow the <lantern> & rescue 100%');
-    await field('format').selectOption('portrait');
     await by('[data-mode=open]').tap();
     assert.match(await by('[data-card] strong').innerText(), /<lantern>/);
     await by('[data-mode=play]').tap();
@@ -261,6 +290,12 @@ test('phone takes a gameplay recording to a private MP4 and a captioned announce
     await fits();
     const saved = ui.url();
     const id = saved.split('/').pop();
+    const approved=store.trailers.open(p,id).plan;
+    assert.equal(approved.cards.hook,'Follow the <lantern> & rescue 100%');
+    assert.equal(approved.cards.action,cards.fields.action);
+    assert.equal(approved.palette,'coral');
+    assert.equal(approved.focus,25);
+    assert.doesNotMatch(JSON.stringify(approved),/Private viewer note|Private evidence note/);
     assert.equal((await ui.request.get(saved + '/captions')).status(), 404);
     await ui.getByText('Ask the trailer team', { exact: true }).tap();
     await by('[data-reference-crew]').tap();

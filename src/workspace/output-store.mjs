@@ -1,6 +1,6 @@
 import {randomUUID,createHash} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
-import {checkTrailer} from './trailer-cards.mjs';
+import {checkTrailer,trailerCopy} from './trailer-cards.mjs';
 import {sheetEdition,checkSheet,planSheet} from './sheet.mjs';
 import {editionFor,proposals,validateCopy,boardShots} from './workbench.mjs';
 
@@ -174,5 +174,22 @@ export function workflowOutputs(db,write,{project,workflows,storyboards,manuscri
     }
     return {...record,...JSON.parse(snapshot),edition:context(p,workflow).edition};
   }
-  return {save,start,history,open,shelf};
+  // A direct link can pin an older version outside the recent list. Expose only
+  // the production fields to the video form. Working notes stay at the desk.
+  function trailerChoices(p,requested=null){
+    project(p);
+    const query=`SELECT id,workflow,version,created_at,snapshot FROM workflow_output
+      WHERE project_id=? AND kind='trailer'`;
+    const rows=db.prepare(query+' ORDER BY rowid DESC LIMIT 12').all(p);
+    if(requested!==null){
+      const item=uuid(requested)&&db.prepare(query+' AND id=?').get(p,requested);
+      if(!item)throw new StudioError('Choose saved trailer cards from this project.',404);
+      const i=rows.findIndex(row=>row.id===requested);
+      if(i>=0)rows.splice(i,1);
+      rows.unshift(item);
+    }
+    return {selected:requested!==null,rows:rows.map(({snapshot,...record})=>
+      ({...record,...trailerCopy(JSON.parse(snapshot).fields)}))};
+  }
+  return {save,start,history,open,shelf,trailerChoices};
 }

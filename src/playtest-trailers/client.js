@@ -1,3 +1,5 @@
+import { tryTrailer } from '../workspace/try-trailer.mjs';
+
 const form = document.querySelector('[data-trailer-edit]');
 if (form) {
   const get = name => form.querySelector('[data-' + name + ']');
@@ -63,6 +65,11 @@ if (form) {
     picker.addEventListener('change', load);
     load();
   }
+  tryTrailer(form, () => {
+    playingRange = false;
+    show('open');
+    get('format').scrollIntoView({ block: 'nearest' });
+  });
   get('strip').hidden = get('mark').hidden = false;
   form.addEventListener('input', update);
   form.addEventListener('invalid', event => {

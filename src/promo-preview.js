@@ -1,3 +1,4 @@
+import { tryTrailer } from './workspace/try-trailer.mjs';
 import { promoFrame } from './promo-frame.js';
 
 const form = document.querySelector('#promo-form');
@@ -56,9 +57,14 @@ document.querySelectorAll('[data-view]').forEach(button => {
     monitor.scrollIntoView({ block: 'nearest' });
   };
 });
+const resetCards = tryTrailer(form, () => {
+  show('open');
+  monitor.scrollIntoView({ block: 'nearest' });
+});
 document.querySelectorAll('[data-revise]').forEach(button => {
   button.hidden = false;
   button.onclick = () => {
+    resetCards?.();
     const settings = JSON.parse(button.dataset.revise);
     for (const [key, setting] of Object.entries(settings)) {
       if (key === 'burn') {

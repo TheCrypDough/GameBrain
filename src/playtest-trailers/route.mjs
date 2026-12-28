@@ -50,7 +50,8 @@ export async function serveTrailer([, p, fresh, id, op], tools) {
       }
     }
     response.setHeader('Content-Security-Policy', response.getHeader('Content-Security-Policy') + "; script-src 'self'; media-src 'self'");
-    return page(response, render({ project, base, take, edit, input, issue, canPrint, items: studio.list(p, source),
+    const cards = edit ? store.workflowOutputs.trailerChoices(p,tools.cards) : null;
+    return page(response, render({ project, base, take, edit, input, issue, canPrint, cards, items: studio.list(p, source),
       fields: values ?? defaults(project, input.source) }), issue ? 400 : 200);
   }
 }

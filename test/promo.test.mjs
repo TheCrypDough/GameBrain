@@ -38,6 +38,8 @@ test('a trailer uses a bounded excerpt from one specific render and keeps only i
   assert.equal(plan({ start: '3', end: '4', burn: '' }).captions, undefined);
 });
 
+import {savedCards} from './fixtures/trailer-cards.mjs';
+
 async function studio(t) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gamebrain-promo-')));
   const source = join(root, 'inbox');
@@ -194,10 +196,24 @@ test('a Producer writes once for both exports, Marketing pins one privately and 
   assert.equal(store.announcements.details(project).published.trailerId, trailerId);
   assert.equal(store.content.renders(project, id).length, 1);
   assert.deepEqual(await readdir(join(root, 'scratch')), []);
-  if (process.env.GAMEBRAIN_TEST_CHROMIUM) await checkEditor(origin, path, cookie);
+  if (process.env.GAMEBRAIN_TEST_CHROMIUM) {
+    const cards=savedCards(store,project,1);
+    const outside=savedCards(store,other);
+    assert.equal((await send(path+'?cards='+outside.first)).status,404);
+    const created=await checkEditor(origin, path, cookie, cards);
+    await finish(created,false);
+    const last=promos()[0];
+    assert.equal(last.width,720);
+    assert.equal(last.height,1280);
+    assert.equal(last.promo.cards.hook,cards.fields.other);
+    assert.equal(last.promo.cards.action,cards.fields.action);
+    assert.equal(seen.length,1);
+    assert.doesNotMatch(JSON.stringify(last),/Private viewer note|Private evidence note/);
+    assert.equal(store.announcements.details(project).published.trailerId,trailerId);
+  }
 });
 
-async function checkEditor(origin, path, cookie) {
+async function checkEditor(origin, path, cookie, cards) {
   const { chromium } = await import('playwright-core');
   const browser = await chromium.launch({ executablePath: process.env.GAMEBRAIN_TEST_CHROMIUM, chromiumSandbox: true });
   try {
@@ -250,6 +266,35 @@ async function checkEditor(origin, path, cookie) {
       await page.setViewportSize({ width, height: 830 });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), String(width));
     }
+    await page.goto(origin+cards.path);
+    await page.locator('a[href$="/trailers/'+path.split('/').at(-1)+'?cards='+cards.first+'#saved-cards"]').click();
+    await page.locator('[data-try-cards]').waitFor();
+    assert.doesNotMatch(await page.content(),/Private viewer note|Private evidence note/);
+    await page.locator('[data-card-package]').selectOption({index:1});
+    assert.equal(await page.locator('[data-take=other]').isVisible(),false);
+    await page.locator('[data-card-package]').selectOption(cards.first);
+    await input('brand').fill('My Studio');
+    await input('start').fill('0.25');
+    await page.setViewportSize({width:320,height:812});
+    await page.locator('[data-take=hook]').click();
+    assert.equal(await input('format').inputValue(),'portrait');
+    assert.equal(await monitor.locator('strong').textContent(),cards.fields.hook);
+    await page.locator('[data-take=other]').click();
+    assert.equal(await monitor.locator('strong').textContent(),cards.fields.other);
+    await page.locator('[data-untry]').click();
+    assert.equal(await input('hook').inputValue(),cards.fields.hook);
+    await revise.first().click();
+    assert.equal(await page.locator('[data-untry]').isVisible(),false);
+    await input('brand').fill('My Studio');
+    await input('start').fill('0.25');
+    await page.locator('[data-take=other]').click();
+    assert.equal(await input('brand').inputValue(),'My Studio');
+    assert.equal(await input('start').inputValue(),'0.25');
+    assert.equal(await input('copy').inputValue(),'manual');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+    await page.locator('#promo-form button.action').click();
+    await page.waitForURL('**/missions/*');
     assert.deepEqual(errors, []);
+    return new URL(page.url()).pathname;
   } finally { await browser.close(); }
 }
