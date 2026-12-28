@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="##policy##">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Play</title><style>##style##</style></head>
+<body>
+<main>
+  <header>
+    <div class="step"><span id="round">Turn 0</span><span id="earned">0 XP</span></div>
+    <div class="commands"><button id="back">Undo</button><button id="restart">Restart</button></div>
+  </header>
+  <section class="brief">
+    <h1 dir="auto"></h1>
+    <p><span id="objective">Goal</span> <strong id="target"></strong></p>
+  </section>
+  <section class="collection" aria-label="Inventory"></section>
+  <div class="readout" role="status" aria-live="polite" aria-atomic="true"></div>
+  <section class="options" aria-label="Choose an action"></section>
+  <button class="again" hidden>Play again</button>
+  <noscript>Enable JavaScript to play.</noscript>
+</main>
+<script type="application/json" id="model">##data##</script>
+<script>##script##</script></body></html>

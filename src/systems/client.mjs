@@ -68,6 +68,16 @@ async function save(fork){
 }
 $('save').onclick=()=>save(false);$('fork').onclick=()=>save(true);
 
+const builds=$('build-game');
+$('build').onclick=()=>{
+  const ready=previous&&JSON.stringify(model)===JSON.stringify(saved?.rules)&&!editor.changed();
+  $('build-ready').hidden=!ready;
+  $('build-info').textContent=ready?model.title+' · Version '+saved.version:
+    editor.changed()?'Apply or discard your rule edits before building.':'Save this version to build a game from your rules.';
+  if(ready)$('kit').href=url+'/'+previous+'/kit';
+  builds.showModal();
+};
+
 const dialog=$('transfer');
 const issue=(node,message)=>{node.querySelector('[role=alert]').textContent=message;};
 for(const close of root.querySelectorAll('[data-close]'))close.onclick=()=>close.closest('dialog').close();

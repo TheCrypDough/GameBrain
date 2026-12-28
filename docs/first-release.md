@@ -1325,6 +1325,8 @@ Use **Open Systems lab → Review the four assignments → Try crew rules**. A c
 
 **Rebalance with a crew** turns a finding into an editable request. **Save crew request** creates a private workflow. Only your reviewed text and standard assignments go in the draft. Set fixed decisions again before sending. You can keep working in the lab meanwhile.
 
+**Build game → Download game kit** packages a saved version. Open the self-contained index.html to play offline. Import the Godot project or copy the C# runtime and Unity preview component into your game. The included [kit instructions](../src/systems/kit/README.md) describe setup and the JSON contract. This exports a playable rules prototype. It creates no public page or store submission.
+
 Schema 179 stores the private source proposal alongside the rules and recorded turns introduced in schema 178 with the Studio database. [Systems lab checks](../test/systems.test.mjs) cover transfers, stranded choices, the search bound, private version history and recovery.
 
 ### Cel Studio

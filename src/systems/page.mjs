@@ -12,7 +12,7 @@ export function systemsContent({project,saved,crew,history,requestId,follow},e){
       <div class="sy-line"><a href="${base}/workspace">← Workspace</a><h1>Systems lab</h1></div>
       <nav class="sy-line" aria-label="Systems lab">
         ${teamPanel(base,crew,e)}
-        <button data-sy="versions">Versions</button><button data-sy="files">New &amp; files</button>
+        <button data-sy="versions">Versions</button><button data-sy="build">Build game</button><button data-sy="files">New &amp; files</button>
       </nav>
     </header>
     <section id="sy-name" tabindex="-1" class="sy-line sy-name">
@@ -75,6 +75,16 @@ export function systemsContent({project,saved,crew,history,requestId,follow},e){
         </div>
       </section>
     </div>
+    <dialog data-sy="build-game" aria-labelledby="sy-build-heading">
+      <div class="sy-line sy-spread"><h2 id="sy-build-heading">Build game</h2><button data-close>Close</button></div>
+      <p data-sy="build-info"></p>
+      <section data-sy="build-ready" hidden>
+        <h3>Play outside Studio</h3>
+        <p>Your ZIP includes a standalone browser game, Godot project, Unity preview component, C# rules and JSON.</p>
+        <p class="sy-caption">Open index.html to play offline. Players start at turn zero. The title and names are included. Crew replies and your recorded turns stay in Studio.</p>
+        <a data-sy="kit" download>Download game kit</a>
+      </section>
+    </dialog>
     <dialog data-sy="team" aria-labelledby="sy-team-title">
       <div class="sy-line sy-spread"><h2 id="sy-team-title">Rebalance with a crew</h2><button data-close>Close</button></div>
       <p>The four standard assignments cover crafting, economy, progression and inventory. Keep just the facts you want the team to see.</p>
