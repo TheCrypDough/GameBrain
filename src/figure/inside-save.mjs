@@ -9,6 +9,7 @@ import {publicStyle} from './stage-style.mjs';
 import {perFrame} from './stage-voice.mjs';
 import {readPlay,clockFor,sides} from './inside-rules.mjs';
 import {portableModel,pictureBytes,packMedia} from './inside-media.mjs';
+import {castCredits} from './inside-crew.mjs';
 import {front} from './inside-markup.mjs';
 import {playerScript} from './portable.mjs';
 
@@ -104,7 +105,12 @@ export function playRecord(store,p,record,id){
   const item=build.inside;
   if(!item||item.take!==record.take||item.scene!==record.id||build.provenance?.source!=='interactive-scene')
     throw new StudioError('Open this revision from its saved scene.',404);
-  return {id,label,settings:readPlay(item.settings,record.plan,record.cast.length===2)};
+  return {id,label,crew:item.crew,settings:readPlay(item.settings,record.plan,record.cast.length===2)};
+}
+
+function reference(crew){
+  if(!crew)return;
+  return {id:crew.id,mission:crew.mission,items:crew.items.map(({task,key})=>({task,key})),...(crew.basis&&{basis:crew.basis})};
 }
 
 let packing=false;
@@ -131,11 +137,16 @@ export async function buildInside(tools,p,record){
   const prior=store.filmStage.built(p,body.request);
   if(prior){
     const saved=playRecord(store,p,record,prior);
-    if(saved.label!==label||JSON.stringify(saved.settings)!==JSON.stringify(settings))
+    if(saved.label!==label||JSON.stringify(saved.settings)!==JSON.stringify(settings)||
+        JSON.stringify(reference(saved.crew))!==JSON.stringify(body.crew))
       throw new StudioError('This request already saved a different direction.',409);
     await webBuilds.verify(store.revisionWebBuild(p,prior).build);check();
     return reply(response,{id:prior});
   }
+  const basis=body.crew?.basis;
+  if(basis!==undefined&&(typeof basis!=='string'||!basis))throw new StudioError('Reopen the credited revision.');
+  const resolve=()=>castCredits(store,p,record,settings,body.crew,basis?playRecord(store,p,record,basis):null);
+  const crew=resolve();
   if(packing)throw new StudioError('A scene is being packaged. Try again when it has finished.',409);
   packing=true;
   try{
@@ -148,9 +159,11 @@ export async function buildInside(tools,p,record){
       for(const voice of Object.values(record.plan.sound??{}))store.filmStage.voice(p,voice.version);
       if(record.plan.plate&&!store.motion.images(p).some(item=>item.id===record.plan.plate.version))
         throw new StudioError('Reattach the original background first.',409);
+      if(crew&&JSON.stringify(crew)!==JSON.stringify(resolve()))
+        throw new StudioError('The crew changed. Review these replies again.',409);
       return store.addRevision(p,{label,destination:'browser',
         notes:`Playable scene ${record.number}. Take control at frame ${settings.at} and try both paths. Check each reaction and ending.`},
-        null,null,{...build,inside:{scene,take,settings,request:body.request},
+        null,null,{...build,inside:{scene,take,settings,request:body.request,...(crew&&{crew})},
           provenance:{source:'interactive-scene',engine:'three',version:1,offlineHtml:true}});
     });
     return reply(response,{id},201);

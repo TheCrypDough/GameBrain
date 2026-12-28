@@ -1,5 +1,6 @@
 import {frameAt,stageTime,sceneModels} from './stage.mjs';
-import {readPlay,sides,displayClock} from './inside-rules.mjs';
+import {insideTeam} from './inside-team.mjs';
+import {readPlay,sides,displayClock,reactions} from './inside-rules.mjs';
 import {analyze,voiceMix} from './stage-voice.mjs';
 import {loadPicture,playPicture} from './inside-player.mjs';
 
@@ -35,6 +36,41 @@ function read(){
   return readPlay(raw,plan,figures.length===2);
 }
 
+// Only suggest a literal action match. Irony and ambiguous choices can
+// be deliberate, so a note never changes a gesture without a click.
+function checkDirection(settings,custom){
+  const notes=el('notes');
+  notes.replaceChildren();
+  function hint(text,side,gesture){
+    const line=document.createElement('p');
+    line.textContent=text;
+    notes.append(line);
+    if(!side)return;
+    const accept=document.createElement('button');
+    accept.type='button';
+    accept.textContent='Try '+reactions[gesture]+' on the '+side;
+    accept.onclick=()=>{
+      const control=field(side,'gesture');
+      control.value=gesture;
+      control.dispatchEvent(new Event('input',{bubbles:true}));
+      control.focus();
+    };
+    notes.append(accept);
+  }
+  if(settings){
+    if(!custom)for(const side of sides){
+      const {label,gesture}=settings[side];
+      const verb=label.split(/\s/u,1)[0].toLowerCase();
+      const literal=Object.keys(reactions).find(key=>reactions[key].toLowerCase()===verb);
+      if(literal&&literal!==gesture)
+        hint('“'+label+'” currently plays '+reactions[gesture]+'. Is that contrast intentional?',side,literal);
+    }
+    if(settings.left.reply.toLowerCase()===settings.right.reply.toLowerCase())
+      hint('Both endings say the same thing. Could a different consequence make the choice clearer?');
+  }
+  notes.hidden=!notes.childElementCount;
+}
+
 function refresh(){
   const n=edit('at').valueAsNumber;
   const {interval}=frameAt(plan,n);
@@ -52,6 +88,7 @@ function refresh(){
   let next;
   try{next=read();el('info').textContent='';}
   catch(e){el('info').textContent=e.message;}
+  checkDirection(next,custom);
   valid=!!next;
   if(!valid)player?.pause();
   for(const k of ['play','skip','restart','back','save'])el(k).disabled=!valid||k!=='save'&&!player;
@@ -62,8 +99,9 @@ function refresh(){
 }
 
 root.querySelector('.ip-fields').addEventListener('input',event=>{
-  generation++;dirty=true;
   const input=event.target;
+  if(!input.matches('[data-field],[data-edit],[data-ip-shot]'))return;
+  generation++;dirty=true;
   if(input===el('shot')&&input.value!=='-1')edit('at').value=input.value;
   if(input.dataset.field==='first'||input.dataset.field==='last'){
     const key=input.closest('[data-ip-side]').dataset.ipSide;
@@ -72,6 +110,7 @@ root.querySelector('.ip-fields').addEventListener('input',event=>{
     if(input===b&&Number(a.value)>Number(b.value))a.value=b.value;
   }
   refresh();
+  credit('edited');
 });
 el('open').onclick=()=>el('file').click();
 el('file').onchange=async e=>{
@@ -86,7 +125,7 @@ el('file').onchange=async e=>{
     if(input?.format!=='gamebrain-choices-v1')throw Error();
     const next=readPlay(input.settings,plan,figures.length===2);
     if(dirty&&!confirm('Replace the changes you have not saved?'))return;
-    display(next);
+    display(next);credit('clear');
     dirty=false;
     el('info').textContent='Choices loaded. Check each shot against this scene.';
   }catch{if(opening===generation)el('info').textContent='Choose a GameBrain choices file with matching actors and shot numbers.';}
@@ -151,7 +190,7 @@ function packaging(){
     const message=el('progress');
     let settings;
     try{settings=read();}catch(e){message.textContent=e.message;return;}
-    const body={label:label.value,settings,include:!!include?.checked};
+    const body={label:label.value,settings,include:!!include?.checked,crew:credit('read')};
     const stamp=JSON.stringify(body);
     if(previous!==stamp){token=crypto.randomUUID();previous=stamp;}
     packing=true;
@@ -175,6 +214,11 @@ function packaging(){
     }
   };
 }
+const credit=insideTeam(root,spec,{
+  read,display,busy:()=>packing,
+  changed(){generation++;dirty=true;},
+  leave(url){dirty=false;location.assign(url);}
+});
 packaging();
 
 async function start(){
