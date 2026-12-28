@@ -36,8 +36,9 @@ function screen(film,root,e){
     <p>Board v1 · ${label}</p>
     ${timingPlayer(false,movie)}
     <div class="ms-line">
-      ${miniature?`<a href="${file}" download="One place at the pier.mp4">Save example film</a>`:''}
-      ${film.editSet?`<form method="post" action="${board}/1/reel/set" data-miniature-set>
+      ${miniature?`<a href="${file}" data-example-film="${miniature}" download="${e(title)}.mp4">Save example film</a>`:''}
+      ${film.editSet?`<form method="post" action="${board}/1/reel/set" data-miniature-set="${e(film.editSet.zip)}"
+        data-project-file="${e(film.editSet.title)}.blend" data-try-frame="${film.editSet.frame}">
         <button type="submit" class="quiet">${print?'Get example Blender set':'Get Blender set'}</button>
         <span role="status"></span>
       </form>`:''}

@@ -62,7 +62,7 @@ function downloadSet(form,movie,clock){
     button.disabled=true;
     movie.pause();
     clock.stop();
-    report.textContent='Building three editable sets on the Studio host…';
+    report.textContent='Building the editable set on the Studio host…';
     try{
       const reply=await fetch(form.action,{method:'POST',body:new URLSearchParams(),headers:{Accept:'application/json'}});
       if(reply.status!==200||reply.headers.get('Content-Type')!=='application/zip'){
@@ -71,11 +71,11 @@ function downloadSet(form,movie,clock){
         return;
       }
       const link=document.createElement('a');
-      link.download='One-place-at-the-pier.zip';
+      link.download=form.dataset.miniatureSet;
       link.href=URL.createObjectURL(await reply.blob());
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),30000);
-      report.textContent='Open the ZIP and choose One place at the pier.blend. Try frame 127.';
+      report.textContent='Open the ZIP and choose '+form.dataset.projectFile+'. Try frame '+form.dataset.tryFrame+'.';
     }catch{
       report.textContent='Could not fetch the set. Check the Studio connection and retry.';
     }finally{button.disabled=false}

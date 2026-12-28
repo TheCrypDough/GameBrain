@@ -45,7 +45,8 @@ export function continuousTake(form,controls,refresh,example){
     replace(shots,shots.map((shot,i)=>{
       const from=String(first);
       first+=shot.length;
-      return {key,from,sound:i<2,muted:i===2};
+      const sound=example.dataset.sound[i]==='1';
+      return {key,from,sound,muted:!sound};
     }));
     undo=null;
     exampleUndo={before,after:fingerprint()};

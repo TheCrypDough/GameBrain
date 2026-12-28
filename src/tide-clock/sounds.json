@@ -1,0 +1,13 @@
+{
+  "sounds": [
+    {"name": "longcase", "sound": "clock/ticktock", "seed": 8},
+    {"name": "escapement", "sound": "clock/mechanical", "seed": 24},
+    {"name": "watch", "sound": "clock/tick", "seed": 37},
+    {"name": "spring", "sound": "ratchet/wrench", "seed": 14},
+    {"name": "window", "sound": "wind/window", "seed": 13, "dur": 10},
+    {"name": "water", "sound": "waves/rocks", "seed": 22, "dur": 10},
+    {"name": "bell", "sound": "bell/desk", "seed": 51},
+    {"name": "jersey", "sound": "swipe/velvet", "seed": 9},
+    {"name": "key", "sound": "key/table", "seed": 7}
+  ]
+}

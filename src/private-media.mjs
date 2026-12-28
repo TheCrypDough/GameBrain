@@ -76,9 +76,11 @@ export function createPrivateStreamer() {
     }
   }
 
-  async function stream(request, response, { path, size, digest, type, disposition }) {
+  async function stream(request, response, { path, size, digest, type, disposition }, recheck) {
     const { handle } = await openVerified({ path, size, digest });
     try {
+      // An approval can be withdrawn while the first request checks the file.
+      recheck?.();
       const range = request.method === 'GET' && !request.headers['if-range'] ? byteRange(request.headers.range, size) : null;
       response.setHeader('Accept-Ranges', 'bytes');
       response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');

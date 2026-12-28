@@ -137,7 +137,9 @@
   ]);
   else if (find('[data-passage-compare]')) add('One passage in different forms', [
     ['Pick a detail', 'Look for a detail in the passage that changes what the reader knows. Can you find it in the adaptation?', '[data-view=read]'],
-    ...(find('[data-view=watch]')?[['Watch for a change', find('[data-print-screen] video[src$="/miniature"]')?
+    ...(find('[data-view=watch]')?[['Watch for a change', find('[data-example-film="clock"]')?
+      'In Watch, jump to shot 3. Compare frames 183, 199 and 204. Who moves first, Mara or the key? Show directions here lets you check the script.':
+      find('[data-example-film="pier"]')?
       'In Watch, jump to shot 3. Move seven frames forward. Look at the shoes when the engine stops. What do you know now?':
       find('[data-try-cut]')?
       'Try Take control here just before the clue appears. Use Back to film and try again just after. When does the choice make sense?':
@@ -563,8 +565,12 @@
     ['Try both timings', 'Open Review playable cut and replay both timings. Play each choice after watching and after Skip. Save a private cut when the moment works.', '[data-review-choice], [data-recheck]']]);
   if (find('[data-reel-example]')) add('Try the miniature film', [
     ['Borrow three shots', 'Choose “Use all three shots” to pin the tour footage once in this project. You can undo the draft before changing any picture, start frame or sound.', '[data-reel-example] [type=submit]:not([hidden]), [data-undo-example]'],
-    ['Listen for the cut', 'Try Play range on the school boat, then on the shoes. The silence at frame 120 gives you time to notice what is disappearing.', '[data-picture]:nth-child(2) [data-clip-trim]:not([hidden]) [data-play-range], [data-undo-example]'],
-    ['Save your rehearsal', 'Make rehearsal MP4 saves a private movie. Go back to your held frame and choose Check again to try this movie with both endings.', '[data-print-film] button[type=submit]']]);
+    find('[data-reel-example="clock"]')?
+      ['Listen for the key', 'Try Play range on shot 3. Listen for the key moving before her hand closes. Try it without clip sound. Does the surprise still work?', '[data-picture]:last-of-type [data-clip-trim]:not([hidden]) [data-play-range], [data-undo-example]']:
+      ['Listen for the cut', 'Try Play range on the school boat, then on the shoes. The silence at frame 120 gives you time to notice what is disappearing.', '[data-picture]:nth-child(2) [data-clip-trim]:not([hidden]) [data-play-range], [data-undo-example]'],
+    ['Save your rehearsal', find('[data-reel-example="clock"]')?
+      'Make rehearsal MP4 saves your cut privately. Open Compare this rehearsal and see if you can spot who turns the key with the sound off.':
+      'Make rehearsal MP4 saves a private movie. Go back to your held frame and choose Check again to try this movie with both endings.', '[data-print-film] button[type=submit]']]);
   if (find('[data-reel-camera]')) add('Film a game scene', [
     ['Check the camera', 'Pick the approved take and the shot it should fill. Compare the staged picture with the written direction. Anything missing from the set needs to be staged or filmed separately.', '[data-reel-camera] select[name=take]'],
     ['Choose the start', 'Scrub the first game frame. The two counters show where this moment lives in the game and in your cut. Check First and Last before filming.', '[data-find-frame]'],

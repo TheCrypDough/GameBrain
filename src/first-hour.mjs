@@ -1,3 +1,7 @@
+import {isDeepStrictEqual} from 'node:util';
+import {filmScript} from './manuscript/film.mjs';
+import {clockFilm} from './tide-clock/miniature.mjs';
+import {pierFilm} from './pier/miniature.mjs';
 import {book} from './manuscript/short-story.mjs';
 import {borrowedHour,tideMarks} from './story-lab/borrowed-hour.mjs';
 
@@ -21,21 +25,42 @@ const pier={
   name3:'The waterline',frames3:'36',picture3:'Dark water shows through their shoes.',notes3:'Cut the engine sound.'
 };
 
-// Only the original crossing in the isolated tour has a finished example.
-// Its title, shot lengths or a shared project name alone are never enough.
-export function isPierBoard(id,source){
-  return id===pier.id&&source?.decision===crossing&&source.revision===book[1].id&&!source.changed&&
-    source.frames?.length===3&&source.frames.every((f,i)=>f===Number(pier['frames'+(i+1)]));
-}
-
-function source(store,p,draft,decision,from,through){
-  const latest=store.manuscript.open(p,draft.id);
-  if(!latest.lastDecision&&latest.latest===draft.id){
-    store.manuscript.decide(p,{id:decision,revision:draft.id,prior:null,action:'approve'});
-  }else if(latest.accepted?.id!==decision)return null;
+function selection(draft,decision,from,through){
   const start=draft.body.indexOf(from);
   const end=through?draft.body.indexOf(through,start)+through.length:draft.body.length;
   return {decision,start,end};
+}
+
+const firstLines=selection(book[0],opening,'Behind her, the clocks');
+const secondLines=selection(book[1],crossing,'“Dad,','There was room for one boat at the pier.');
+const examples=new Map([
+  [camera.id,{fields:camera,draft:book[0],lines:firstLines,film:clockFilm}],
+  [pier.id,{fields:pier,draft:book[1],lines:secondLines,film:pierFilm}]
+]);
+
+// Match version one, even when there are later drafts. A similar title,
+// borrowed IDs or matching durations alone cannot attach a film.
+export function tourMiniature(store,p,id){
+  const original=examples.get(id);
+  if(!original)return null;
+  const {fields,draft,lines,film}=original;
+  const source=store.chapterFilms.origin(p,id,1);
+  if(source?.changed!==false||source.decision!==lines.decision||source.revision!==draft.id||
+    source.start!==lines.start||source.end!==lines.end)return null;
+  const chapter=store.manuscript.open(p,draft.id);
+  if(chapter.body!==draft.body||chapter.title!==draft.title)return null;
+  const expected=filmScript(fields);
+  const {title,format,intent,shots}=store.storyboards.get(p,id,1);
+  const board={title,format,intent,shots:shots.map(({title,picture,notes})=>({title,picture,notes}))};
+  return isDeepStrictEqual(source.frames,expected.frames)&&isDeepStrictEqual(board,expected.board)?film:null;
+}
+
+function source(store,p,draft,lines){
+  const latest=store.manuscript.open(p,draft.id);
+  if(!latest.lastDecision&&latest.latest===draft.id){
+    store.manuscript.decide(p,{id:lines.decision,revision:draft.id,prior:null,action:'approve'});
+  }else if(latest.accepted?.id!==lines.decision)return null;
+  return lines;
 }
 
 // Called only by an explicit POST in the isolated first visit. No worker,
@@ -62,8 +87,8 @@ export function openHour(store,mode){
   // Retrying after a partial first visit reuses the original three records.
   // These exact saves cannot replace a later draft or an author decision.
   for(const chapter of book)store.manuscript.save(p,{...chapter,parent:null});
-  const one=source(store,p,first,opening,'Behind her, the clocks');
-  const two=source(store,p,second,crossing,'“Dad,','There was room for one boat at the pier.');
+  const one=source(store,p,first,firstLines);
+  const two=source(store,p,second,secondLines);
   if(one&&!started)store.chapterFilms.save(p,first.id,one,camera);
   if(two&&!scene)store.storyLab.save(p,{id:game,parent:null,fact:null,passage:two,scene:borrowedHour},tideMarks);
   if(mode==='opening')return started||one?cameraPath:root+first.id;

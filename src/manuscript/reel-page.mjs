@@ -371,8 +371,8 @@ function pictures(view,e){
     <h2>${selected?'Try another cut':'Choose three pictures'}</h2>
     ${view.example?`<details class="ms-import ms-device" hidden${selected?'':' open'}>
       <summary>Try the miniature film</summary>
-      <form method="post" action="${base}/example" data-reel-example>
-        <p>Pin the tour movie here and replace all three draft shots. Hear the crown and the boat, then cut to silence at the shoes.</p>
+      <form method="post" action="${base}/example" data-reel-example="${view.example.kind}" data-sound="${view.example.sound}">
+        <p>Pin the tour movie here and replace all three draft shots. ${e(view.example.lesson)}</p>
         <fieldset class="ms-line">
           <legend class="ms-visually-hidden">Use the tour footage</legend>
           <button type="submit" class="quiet">Use all three shots</button>

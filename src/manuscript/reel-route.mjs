@@ -7,8 +7,7 @@ import {downloadListeningCopy} from './listening-copy.mjs';
 import {filmClock} from '../director/clock.mjs';
 import {filmCaptions} from '../story-lab/film.mjs';
 import {readChoices,clipFields} from './reel-clip.mjs';
-import {isPierBoard} from '../first-hour.mjs';
-import {showMiniature,miniatureSource} from '../pier/miniature.mjs';
+import {tourMiniature} from '../first-hour.mjs';
 
 const token='[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const reelRoute=new RegExp(`^/studio/projects/(${token})/content/storyboards/(${token})/1/reel(?:/(render|progress|place|listen|cues|take|camera|view|miniature|sounds|set|workshop|example|choices))?$`);
@@ -42,22 +41,24 @@ export async function serveReel([,p,id,op],tools){
     const review=reviewMix(reels,p,mark);
     listening={...mark,check:review.check,links,subject,post:reels.discussion(p,subject,query.get('discussion'))};
   }else if(query.size&&!(get&&!op&&query.size===1&&query.has('print')))throw new StudioError('Open one rehearsal.');
+  const miniature=tools.tour&&tourMiniature(store,p,id);
+  function checkExample(){
+    check();
+    if(response.destroyed)throw new StudioError('The download closed.',409);
+    if(!miniature||tourMiniature(store,p,id)!==miniature)throw new StudioError('Open the original tour storyboard.',404);
+  }
   if(op==='set'){
-    const recheck=()=>{
-      check();
-      if(response.destroyed)throw new StudioError('The download closed.',409);
-      if(!tools.tour||!isPierBoard(id,films.origin(p,id,1)))throw new StudioError('Open the original tour storyboard.',404);
-    };
     if(request.method!=='POST')throw new StudioError('Method not allowed.',405);
     await formData(request,32,[]);
-    recheck();
-    if(!tools.layoutExporter?.pier)throw new StudioError('Start the tour with Blender enabled.',409);
-    return tools.layoutExporter.pier({p,key:id,response,recheck});
+    checkExample();
+    const download=tools.layoutExporter?.[miniature.kind];
+    if(!download)throw new StudioError('Start the tour with Blender enabled.',409);
+    return download({p,key:id,response,recheck:checkExample});
   }
   if(op==='miniature'||op==='sounds'){
-    if(!tools.tour||!isPierBoard(id,source))throw new StudioError('Open the original tour storyboard.',404);
+    checkExample();
     if(!get)throw new StudioError('Method not allowed.',405);
-    return showMiniature(request,response,op==='sounds');
+    return miniature.show(request,response,op==='sounds',checkExample);
   }
   if(get&&!op){
     const history=reels.history(p,id);
@@ -70,9 +71,8 @@ export async function serveReel([,p,id,op],tools){
     const clips=camera.clips(p);
     const scenes=available&&filmPrinter.print?camera.choices(p,source):[];
     const videos=store.library.videoSources(p).map(({version_id:id,asset_id:assetId,title,label})=>({id,assetId,title,label,camera:clips.has(id)}));
-    const example=tools.tour&&isPierBoard(id,source);
     const moon=tools.tour&&matchingMoon({store,p,id,source,history,selected});
-    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,scenes,example,moon,listening,
+    return page(response,render({root,boardPath,base,board,source,timing,history,selected,latest,available,scenes,example:miniature,moon,listening,
       workshop:!!(tools.tour&&tools.layoutExporter?.moon&&libraryFiles&&moonSet(store,p,id,selected?.versionId)),canCopy:!!libraryFiles,
       intake:!!filmPrinter?.take,images:motion.images(p),videos,effects:reels.effects(p)}));
   }
@@ -129,11 +129,12 @@ export async function serveReel([,p,id,op],tools){
     const example=op==='example';
     if(example){
       await formData(request,32,[]);
-      if(!tools.tour||!isPierBoard(id,source))throw new StudioError('Open the original tour storyboard.',404);
+      checkExample();
     }
     current();
     if(!available||!example&&!filmPrinter.take)throw new StudioError('Enable local film rendering on this host.',409);
     async function save(file,name){
+      if(example)checkExample();
       current();
       const [row]=await libraryFiles.retainGeneratedFiles([file],async ([copy])=>{
         current();
@@ -146,7 +147,7 @@ export async function serveReel([,p,id,op],tools){
       return {assetId,id:version,title,label,reused,kind:file.filename==='camera.png'?'image':'video',
         frames:file.frames,audio:file.audio};
     }
-    const data=example?await save(await miniatureSource(),'One place at the pier'):
+    const data=example?await save(await miniature.source(),miniature.title):
       await filmPrinter.take({request,key:'take-'+id,check:current,save});
     current();
     response.setHeader('Content-Type','application/json');
