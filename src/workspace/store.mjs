@@ -57,9 +57,40 @@ function clean(raw,label,limit){
 }
 
 export {draft as workflowMessage};
+const changeMessage='A project decision changed. Return to the conversation and choose current decisions for a new follow-up.';
+
+function sharedLine(d){
+  return (d.outcome==='accepted'?'Creator accepted':'Creator rejected')+' · '+d.title+' — '+d.direction;
+}
+
+// Decisions are immutable. A revision adds a new ID, leaving the original
+// wording in the private record of each earlier, already approved assignment.
+function currentDirections(db,p,ids,prior){
+  check(Array.isArray(ids)&&ids.length>=1&&ids.length<=3&&ids.every(uuid)&&new Set(ids).size===ids.length,
+    'Choose up to three different decisions.');
+  const get=db.prepare(`SELECT d.id,d.title,d.outcome,d.direction FROM project_decision d
+    WHERE d.project_id=? AND d.id=? AND NOT EXISTS (SELECT 1 FROM project_decision n WHERE n.supersedes=d.id)`);
+  return ids.map(id=>{
+    const found=prior?prior.find(d=>d.id===id):get.get(p,id);
+    check(found,changeMessage,409);
+    return {...found};
+  });
+}
+
+function changed(db,p,plan){
+  if(!plan.directions)return false;
+  try{
+    const rows=currentDirections(db,p,plan.directions.map(d=>d.id));
+    return rows.some((row,i)=>sharedLine(row)!==sharedLine(plan.directions[i]));
+  }catch(error){
+    if(error instanceof StudioError&&error.status===409)return true;
+    throw error;
+  }
+}
+
 function draft(plan){
   const {goal,brief,test,jobs}=plan;
-  return reviewQuestions([brief,targetLine(plan.timing),...(plan.inputs??[]).map(passage),...(plan.locks??[]).map(instruction),goal,test].filter(Boolean),
+  return reviewQuestions([brief,targetLine(plan.timing),...(plan.directions??[]).map(sharedLine),...(plan.inputs??[]).map(passage),...(plan.locks??[]).map(instruction),goal,test].filter(Boolean),
     Object.fromEntries(jobs.map(([id,work])=>[id,findSpecialist(id).name+' · '+work])));
 }
 
@@ -135,7 +166,8 @@ export function projectWorkflows(db,write,project,revision){
     check(uuid(id));
     const row=openRow.get(p,id);
     check(row,'Choose a workflow from this project.',404);
-    return {id,version:row.version,parent:row.parent,plan:JSON.parse(row.definition),created:row.created_at,
+    const plan=JSON.parse(row.definition);
+    return {id,version:row.version,parent:row.parent,plan,created:row.created_at,...(changed(db,p,plan)&&{revised:true}),
       latest:recent.get(id)??null};
   }
   // Only the game editor supplies a private clip binding. A custom
@@ -155,8 +187,9 @@ export function projectWorkflows(db,write,project,revision){
     const {key,lead,goal,test,jobs}=workflows.get('intercut');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{cut,passes});
   }
-  function followMeeting(p,parent,data){
-    fields(data,'key','turn','who','brief','selected','teach');
+  function followMeeting(p,parent,data,prior){
+    const include=Object.hasOwn(data,'directions');
+    fields(data,'key','turn','who','brief','selected','teach',...(include?['directions']:[]));
     const {turn,who,selected,teach}=data;
     check(uuid(parent)&&uuid(turn)&&typeof teach==='boolean'&&Array.isArray(selected)&&
       (who===null?!teach:typeof who==='string'),'Choose this meeting or one of its speakers.');
@@ -190,9 +223,10 @@ export function projectWorkflows(db,write,project,revision){
         thread.tasks.some(task=>task.id===part.task&&task.contribution));
       plan.inputs=selectedParts(pool,selected);
     }
+    if(include)plan.directions=currentDirections(db,p,data.directions,prior?JSON.parse(prior.definition).directions??[]:null);
     plan.discussion={workflow:parent,turn};
     const excess=draft(plan).question.length-specialistMessageLimit;
-    check(excess<=0,'Shorten the question or remove at least '+excess+' characters of selected replies.');
+    check(excess<=0,'Shorten the question or remove at least '+excess+' characters from the selected replies or decisions.');
     return plan;
   }
   function writePlan(p,body,transaction,cinema){
@@ -208,7 +242,7 @@ export function projectWorkflows(db,write,project,revision){
       let plan;
       if(body.plan?.key==='follow-meeting'){
         check(!Object.hasOwn(body,'stage'),'Save a follow-up outside the production lineup.');
-        plan=followMeeting(p,parent,body.plan);
+        plan=followMeeting(p,parent,body.plan,prior);
       }else if(body.plan?.key==='department-call'){
         fields(body.plan,'key','brief','departments','target');
         check(!Object.hasOwn(body,'stage'),'Open a separate meeting before the next step.');
@@ -402,7 +436,14 @@ export function projectWorkflows(db,write,project,revision){
     });
     return {items,before:rows.length>8?items.at(-1).version:null};
   }
-  return {save,planCut,planStage,planReturn,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
+  function checkDecisions(p,mission){
+    const row=db.prepare(`SELECT w.definition FROM creative_discussion d
+      JOIN crew_workflow w ON d.project_id=w.project_id AND substr(d.subject,10,36)=w.id
+      WHERE d.project_id=? AND d.mission_id=? AND d.subject GLOB 'workflow.*'
+      AND w.definition->'$.directions' IS NOT NULL`).get(p,mission);
+    if(row)check(!changed(db,p,JSON.parse(row.definition)),changeMessage,409);
+  }
+  return {checkDecisions,save,planCut,planStage,planReturn,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.
@@ -418,12 +459,17 @@ export const workflowReview={
   reference(db,p,ref){
     const [id,position]=ref.split('.');
     const row=db.prepare('SELECT version,definition FROM crew_workflow WHERE project_id=? AND id=?').get(p,id);
-    if(row&&position)assignment(JSON.parse(row.definition),position);
+    if(row){
+      const plan=JSON.parse(row.definition);
+      if(position)assignment(plan,position);
+      check(!changed(db,p,plan),changeMessage,409);
+    }
     return row;
   },
   view(store,p,ref){
     const [id,position]=ref.split('.');
-    const {plan:source,version}=store.workflows.open(p,id);
+    const {plan:source,version,revised}=store.workflows.open(p,id);
+    check(!revised,changeMessage,409);
     const plan=assignment(source,position);
     const {title,lead,goal,test}=plan;
     const review=draft(plan);
@@ -437,7 +483,7 @@ export const workflowReview={
       link:'/workspace/'+id,reopen:'Return to this workflow',
       assembly:[goal,...(routes?['Main can recommend one of these makers for the next step.',
         ...nextJobs.map(([id,task])=>findSpecialist(id).name+' · '+task)]:[]),...(plan.locks??[]).map(instruction),[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),...steps,test],
-      disclosure:(plan.locks?'All recipients see the creator’s fixed fields. Keep this message to preserve them. ':'')+(sequence?'The lead sees the complete request. In order, the team shares only the listed draft fields alongside the brief and lead assignments. A reply can repeat earlier details. Separate replies omit these connections. Review every recipient and model.':
+      disclosure:(plan.directions?'All recipients see the chosen project decisions and outcomes. Reasons stay private. ':'')+(plan.locks?'All recipients see the creator’s fixed fields. Keep this message to preserve them. ':'')+(sequence?'The lead sees the complete request. In order, the team shares only the listed draft fields alongside the brief and lead assignments. A reply can repeat earlier details. Separate replies omit these connections. Review every recipient and model.':
         plan.inputs?'The selected proposal fields are shared with every recipient. Check the message before sending. Unselected replies and private decisions stay here.':
         !lead?'This draft includes the request, shared instructions and one assignment. Earlier replies and private decisions stay in the workflow. Check the recipient and model before sending.':
         'Check the request and assignments before sending. Ordered handoffs share the whole message. Private results, linked revisions and earlier workflows stay here.')};

@@ -22,6 +22,14 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
+  if(section&&section!=='lineups'&&query.has('directions')){
+    const turn=query.get('directions');
+    if(query.size!==1||action||request.method!=='GET'||!turn||turn.length!==36)invalid();
+    check();
+    meetingLog(book.details(p,section,turn),turn,false);
+    response.setHeader('Cache-Control','private, no-store');
+    return reply(response,store.projectDecisions.context(p).map(({id,title,outcome,direction})=>({id,title,outcome,direction})));
+  }
   if(section&&section!=='lineups'&&(query.has('room')||query.has('updates'))){
     const focus=query.get('room')??query.get('updates');
     if(query.size!==1||action||request.method!=='GET'||!focus||focus.length!==36)invalid();

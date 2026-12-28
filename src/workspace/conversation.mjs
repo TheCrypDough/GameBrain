@@ -128,7 +128,15 @@ export function conversation(view,base,e){
           <div class="tk-count"><small data-tk-length></small>
             <button type="button" class="tk-direct" data-tk-quote>Use earlier question</button>
           </div>
-          <p>Only your new question, selected lines and assignments go into the request. Mention any earlier details you want the team to remember.</p>
+          <details data-tk-decisions>
+            <summary>Project decisions <span data-tk-included>· optional</span></summary>
+            <p>Choose up to three. Everyone answering sees the selected text and outcome. Reasons stay private.</p>
+            <div class="tk-options" data-tk-options></div>
+            <small data-tk-result aria-live="polite"></small>
+            <button type="button" class="tk-direct" data-tk-read>Refresh decisions</button>
+            <a href="${base}/decisions" target="_blank" rel="noopener">Project history ↗</a>
+          </details>
+          <p>Only your question, selected lines, chosen decisions and assignments go into the request.</p>
         </div>
         <div class="tk-picked"><strong role="status">No fields selected</strong><ul data-tk-selection></ul></div>
         <button class="ws-main" data-mt-submit disabled>Prepare the next crew →</button>
