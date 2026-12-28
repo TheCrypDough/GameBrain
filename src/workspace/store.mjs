@@ -183,6 +183,10 @@ export function projectWorkflows(db,write,project,revision){
     const {key,lead,goal,test,jobs}=workflows.get('takeover');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{inside,passes});
   }
+  function planVisit(p,request,brief,visit,passes,choices){
+    const {key,lead,goal,test,jobs}=workflows.get('companion');
+    return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{visit,passes,visitChoices:choices});
+  }
   function planCut(p,request,brief,cut,passes){
     const {key,lead,goal,test,jobs}=workflows.get('intercut');
     return writePlan(p,{request,parent:null,plan:{key,lead,goal,test,jobs,brief}},undefined,{cut,passes});
@@ -259,8 +263,12 @@ export function projectWorkflows(db,write,project,revision){
         plan=sequencePlan(open(p,parent).plan,body.plan.passes);
       }else plan=definition(hasInputs?rest:body.plan);
       if(cinema){
-        const {passes,...binding}=cinema;
+        const {passes,visitChoices,...binding}=cinema;
         plan=sequencePlan({...plan,...binding},passes);
+        if(visitChoices?.length){
+          plan=protectFields(plan,visitChoices);
+          check(draft(plan).question.length<=specialistMessageLimit,'Shorten the direction to fit the team message.');
+        }
       }
       if(plan.teach)check(!Object.hasOwn(body,'stage'),'Save this lesson outside the production lineup.');
       if(hasInputs){
@@ -443,7 +451,7 @@ export function projectWorkflows(db,write,project,revision){
       AND w.definition->'$.directions' IS NOT NULL`).get(p,mission);
     if(row)check(!changed(db,p,JSON.parse(row.definition)),changeMessage,409);
   }
-  return {checkDecisions,save,planCut,planStage,planReturn,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
+  return {checkDecisions,save,planVisit,planCut,planStage,planReturn,open,history,decide,details,lineups,replies,sheetBrief,combine,lessons};
 }
 
 // A J suffix refers to the original position in this immutable workflow.

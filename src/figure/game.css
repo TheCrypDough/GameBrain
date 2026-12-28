@@ -72,6 +72,24 @@
 .ag .ag-versions details span { display:block; color:var(--quiet); font-size:.83rem }
 .ag .ag-build { margin:0; padding:0; color:var(--quiet) }
 .ag .ag-build input { width:100%; min-width:0 }
+.ag .ag-ask { border-block:1px solid var(--line); padding-block:4px }
+.ag .ag-ask summary,.ag .ag-suggestions summary { font-weight:600 }
+.ag .ag-ask form,.ag .ag-ask label,.ag .ag-suggestions,.ag .ag-team,.ag .ag-suggestion { display:grid; gap:8px; margin:6px 0 10px; padding:0 }
+.ag .ag-ask input,.ag .ag-ask select { width:100% }
+.ag [data-vt-locks] label { margin-top:12px }
+@media(min-width:960px) and (min-height:780px){
+  .ag[data-visitor] .ag-main { align-self:start; position:sticky; top:8px }
+  .ag[data-visitor] .ag-field [data-game-screen] { max-height:48dvh }
+}
+.ag .ag-suggestions { margin-top:0; padding-bottom:6px; border-bottom:1px solid var(--line) }
+.ag .ag-suggestions .ac-links { gap:4px 12px }
+.ag .ag-suggestion { padding-top:10px; border-top:1px solid var(--line); margin-bottom:0 }
+.ag .ag-suggestion b { color:var(--ink) }
+.ag .ag-suggestion button { display:grid; justify-content:stretch; gap:3px; text-align:left; line-height:1.4 }
+.ag .ag-suggestion button small { color:var(--quiet) }
+.ag .ag-suggestion button[aria-pressed=true] span::before { content:'✓ '; color:var(--mint) }
+.ag [data-vt-count] { color:var(--mint); font-size:.9rem }
+.ag [data-vt-credit] { border-top:1px solid var(--line); padding:7px 0 }
 .ag .ag-cast a { text-align:center }
 .ag .ag-behavior { padding:2px 0; border-block:1px solid var(--line) }
 .ag .ag-behavior label { margin:6px 0 14px }

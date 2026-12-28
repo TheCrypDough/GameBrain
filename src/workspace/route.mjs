@@ -23,7 +23,7 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
-  if(kit==='meet'||kit==='meet-build'||kit==='meet.html')return serveVisitor(project,section,outputId,kit,tools);
+  if(kit==='meet'||kit==='meet-team'||kit==='meet-build'||kit==='meet.html')return serveVisitor(project,section,outputId,kit,tools);
   if(section&&section!=='lineups'&&query.has('directions')){
     const turn=query.get('directions');
     if(query.size!==1||action||request.method!=='GET'||!turn||turn.length!==36)invalid();
@@ -157,7 +157,8 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const lineup=step??(details?book.lineups.locate(p,section):null);
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
     const intercut=details&&!action?cutChoices(details):null;
-    const view={project,intercut,...lineup,picked,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
+    const visitTeam=details?.entry.plan.key==='companion'&&!action?store.visits.desk(p,section):null;
+    const view={project,visitTeam,intercut,...lineup,picked,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }

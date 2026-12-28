@@ -456,6 +456,134 @@ test('a model switch after selection holds a handoff before any second team is d
   assert.deepEqual(control('stop'),{changes:2});
 });
 
+function meetingForTeam(s,p,choices={}){
+  const {lead,jobs,goal,test}=workflows.get('characters');
+  const plan={key:'characters',brief:'Unpublished motivation',lead,jobs,goal,test};
+  const story=s.workflows.save(p,{plan,request:randomUUID(),parent:null}).id;
+  const fields={name:'Private character',persona:'Secret intent',canon:'Unpublished lore',greeting:'Welcome back',
+    fallback:'Not today',choice:'Repair the hidden bell',return:'The bell rings again',
+    trigger:'',reaction:'',interrupt:'',remember:'',forget:'',offline:''};
+  const output=s.workflowOutputs.save(p,story,{request:randomUUID(),previous:0,sources:{},fields});
+  const base=s.visits.save(p,story,output,{task:'two',after:'guard'});
+  const request=randomUUID();
+  const assign=()=>s.visits.assign(p,story,output,base,request,'Make the return feel earned.',choices);
+  const work=assign();
+  assert.equal(assign(),work);
+  return {story,output,base,work};
+}
+
+test('fixed visit settings stay with the individual NPC contributors and downstream game controls',async t=>{
+  const locked={task:'one',after:'follow',gap:'normal',pace:'walk',approach:'manual',
+    hello:'guard',refusal:'greet',forget:'interrupt'};
+  let item;
+  const makeSource=(s,p)=>{
+    item=meetingForTeam(s,p,locked);
+    return s.workflows.open(p,item.work);
+  };
+  const {s,p,saved,results}=await exercise(t,{key:'companion',ordered:true,makeSource});
+  assert.equal(saved.plan.locks.length,8);
+  assert.equal(results.slice(1).flatMap(t=>t.contribution.held).length,8);
+  const {story,output,base,work}=item;
+  const {selection}=s.visits.open(p,base);
+  const source={base,work,keys:[]};
+  const runs=s.visits.advice(p,story,output,selection,source).runs;
+  const choices=runs.flatMap(r=>r.people.flatMap(person=>person.settings));
+  assert.equal(choices.length,8);
+  assert.ok(choices.every(c=>c.held&&locked[c.control]===c.value));
+  assert.throws(()=>s.visits.assign(p,story,output,base,randomUUID(),'Try',{gap:'too long'}),{status:400});
+  assert.throws(()=>s.visits.assign(p,story,output,base,randomUUID(),'Try',{player:'nobody'}),{status:400});
+});
+
+test('the NPC team passes actual visit choices and only confirms matching offers on the exact meeting',async t=>{
+  let item;
+  const makeSource=(s,p)=>{
+    item=meetingForTeam(s,p);
+    return s.workflows.open(p,item.work);
+  };
+  const {s,p,results,packets,draft}=await exercise(t,{key:'companion',ordered:true,makeSource});
+  const {story,output,base,work}=item;
+  assert.deepEqual(results.slice(1).map(t=>t.contribution.shape),
+    ['visitGoal','visitResponse','visitMemory','visitGesture','visitControls']);
+  for(const text of ['Hidden context','Secret intent','Unpublished lore','Repair the hidden bell','The bell rings again',base,output])
+    assert.ok(!JSON.stringify([draft.question,packets]).includes(text));
+  const original=s.visits.open(p,base),ticket={base,work,keys:[]};
+  const {runs}=s.visits.advice(p,story,output,original.selection,ticket);
+  const settings=runs[0].people.flatMap(person=>person.settings);
+  assert.equal(settings.length,8);
+  ticket.keys=settings.map(row=>row.token);
+  const changed={...original.selection,...Object.fromEntries(settings.map(row=>[row.control,row.value]))};
+  const approve=()=>s.visits.save(p,story,output,changed,ticket);
+  const id=approve();
+  assert.equal(approve(),id);
+  const take=s.visits.open(p,id);
+  assert.equal(take.credits.length,8);
+  assert.equal(s.visits.open(p,base).credits.length,0);
+  assert.throws(()=>s.visits.save(p,story,output,{...changed,task:'two'},ticket),{status:409});
+  assert.throws(()=>s.visits.save(p,story,output,changed,{...ticket,base:id}),{status:404});
+  assert.throws(()=>s.visits.save(p,story,output,changed,{...ticket,keys:['fake']}),{status:409});
+  assert.throws(()=>s.visits.save(p,story,output,changed,{...ticket,work:story}),{status:404});
+  assert.deepEqual(s.visits.desk(p,work).rows.map(r=>r.id),[base]);
+  const q=s.createProject({media:'game',title:'Elsewhere',creator:'Studio',description:'Another project'});
+  assert.throws(()=>s.visits.desk(q,work),{status:404});
+  assert.throws(()=>s.visits.assign(q,story,output,base,randomUUID(),'Reuse'),{status:404});
+  const prior={base:id,work:null,keys:ticket.keys.filter(k=>!k.endsWith('.task'))};
+  const edit=s.visits.save(p,story,output,{...changed,task:'two'},prior);
+  assert.equal(s.visits.open(p,edit).credits.length,7);
+  assert.equal(s.visits.open(p,id).credits.length,8);
+});
+
+test('a phone creator tries the NPC team, changes one choice and saves a credited visit',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:50000},async t=>{
+    const makeSource=(s,p)=>s.workflows.open(p,meetingForTeam(s,p).work);
+    const {s,p,saved}=await exercise(t,{key:'companion',ordered:true,makeSource});
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    page.setDefaultTimeout(10000);
+    await page.locator('[data-visit-review]').tap();
+    const task=page.locator('.ag-cast [name=task]');
+    const proposal=page.locator('[data-vt-choice][data-control=task]');
+    await task.selectOption('one');
+    await proposal.tap();
+    assert.equal(await task.inputValue(),'none');
+    await proposal.tap();
+    assert.equal(await task.inputValue(),'one');
+    await page.locator('[data-vt-all]').tap();
+    await page.locator('[data-vt-try]').tap();
+    await page.waitForURL(u=>u.searchParams.has('advice'));
+    assert.equal(await page.locator('[data-vt-person]').count(),5);
+    assert.equal(await page.locator('[data-vt-count]').innerText(),'8 settings credited');
+    assert.equal(await page.locator('[name=task]').inputValue(),'none');
+    await page.locator('.ag-cast [name=task]').selectOption('one');
+    assert.equal(await page.locator('[data-vt-count]').innerText(),'7 settings credited');
+    await page.locator('[data-visit-save]').tap();
+    await page.waitForURL(u=>u.searchParams.has('version')&&!u.searchParams.has('crew'));
+    const id=new URL(page.url()).searchParams.get('version');
+    const take=s.visits.open(p,id);
+    assert.equal(take.credits.length,7);
+    assert.equal(take.spec.task,'one');
+    assert.ok(take.credits.every(row=>row.control!=='task'));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.locator('[data-visit-ask] > summary').tap();
+    await page.locator('[name=note]').fill('Let the player decide.');
+    await page.locator('[data-vt-locks] summary').tap();
+    await page.locator('[data-vt-locks] [name=keep-after]').selectOption('guard');
+    const before=page.url();
+    const warning=page.waitForEvent('dialog').then(async dialog=>{
+      assert.equal(dialog.type(),'beforeunload');await dialog.dismiss();
+    });
+    await page.locator('.ag-save button[type=submit]').last().tap();
+    await warning;
+    assert.equal(page.url(),before);
+    assert.equal(await page.locator('[name=note]').inputValue(),'Let the player decide.');
+    assert.equal(await page.locator('[name=keep-after]').inputValue(),'guard');
+    await page.locator('[data-visit-ask] button').tap();
+    await page.locator('[data-visit-review]').waitFor();
+    const after=new URL(page.url()).pathname.split('/').at(-1);
+    assert.equal(s.workflows.open(p,after).plan.visit,id);
+    assert.equal(s.workflows.open(p,after).plan.locks[0].value,'Raise guard');
+    assert.equal(s.workflows.details(p,after).threads.length,0);
+    assert.deepEqual(errors,[]);
+  });
+
 async function exercise(t,{makeSource,key='characters',ordered=false,live=false,replace=false,brief,limit=2,timing,passes,stopAfter,locks}={}){
   const {s,p,packets,runner,worker,scopeId}=await localCrewHost(t,key,live,'mission');
   const {lead,goal,test,jobs}=workflows.get(key);

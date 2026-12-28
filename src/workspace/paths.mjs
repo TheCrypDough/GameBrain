@@ -53,6 +53,7 @@ const cues=[
   [/\b(?:cities|city|street view|google earth)\b/iu,'city'],
   [/\b(?:weather|water|foliage|terrain)\b/iu,'world'],
   [/\bvoxel\w*\b/iu,'voxel'],
+  [/\b(?:npc behavio[u]?r|companion|playable npc|npc visit|keep a promise)\b/iu,'companion'],
   [/\b(?:npc|npcs)\b/iu,'characters'],
   [/\b(?:crafting|recipe\w*|material economy|progression)\b/iu,'systems'],
   [/\b(?:fps|first.person shooter|shooter)\b/iu,'shooter combat'],

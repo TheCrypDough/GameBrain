@@ -1,3 +1,4 @@
+import {askVisitor,visitSuggestions} from './visit-team-page.mjs';
 import {visitOptions} from './visit-rules.mjs';
 
 export function visitHeader({visitor:{spec,path,selection,saved},portable},e){
@@ -66,7 +67,9 @@ export function visitControls({visitor,portable,project},e){
   const rule=key=>select(key,visitOptions[key][0],Object.entries(visitOptions[key][1]));
   const actors=rows.map(row=>[row.id,row.name+' · v'+row.version]);
   return `${versionPanel({project,visitor},memory,e)}
+  ${askVisitor(visitor,e)}
   <form class="ag-cast" action="${path}/meet" method="get">
+    ${visitSuggestions({visitor,project},e)}
     ${select('player','You',[['','Studio lead'],...actors])}
     ${select('guest','Scene partner',[['','Studio partner'],...actors])}
     ${memory?rule('after')+rule('task')+rule('forget'):
@@ -85,5 +88,6 @@ export function visitControls({visitor,portable,project},e){
     <a href="/studio/projects/${project.id}/actors">Create a performance →</a>
   </form>
   <p class="ac-hint">Apply changes before downloading. Save a version to build and review it privately. The game includes the character’s name, lines, choices
-    and the two models. Draft notes and performance titles stay private. Reset or reload clears memory.</p>`;
+    and the two models. Draft notes and performance titles stay private. Reset or reload clears memory.</p>
+  <script type="module" src="/figure/visit-team-client.mjs"></script>`;
 }
