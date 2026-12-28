@@ -74,6 +74,17 @@ function editor(e){
     </div>
     <div data-ws-alert></div>
     <p class="ws-caption" data-ws-why></p>
+    <div class="ws-route" data-ws-route hidden>
+      <div>
+        <h3>Plan the steps before and after</h3>
+        <p data-ws-sequence-label></p>
+        <p class="ws-caption" data-ws-lesson></p>
+      </div>
+      <div>
+        <button type="button" data-ws-prepare>Save and review three steps →</button>
+        <p class="ws-caption">Keeps your edits below. Nobody receives the request until you choose to send.</p>
+      </div>
+    </div>
     <form method="post" data-ws-plan>
       <div class="ws-preview">
         <section class="ws-people">

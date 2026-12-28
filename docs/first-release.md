@@ -180,6 +180,8 @@ The private relay check connects to the same HTTPS origin a phone will use. In t
 
 Open **Workspace** beside your project. Describe the next result and choose **Find my crew**, or browse **All 91 workflows**. You can start without a saved look, media, model or sample project. Suggestions use local role names and craft terms. Check the match, especially if a word has several meanings.
 
+**Save and review three steps** keeps the exact workflow you edited, including its lead, tasks and timing, in a private lineup. Every standard workflow has a suggested opening specialist, a receiving specialist and a practical check. For a film storyboard the Screenwriter offers a scene, the storyboard team plans the reveal and the Cinematographer gets the opening and turning shots. Inspect the selected fields and models in **Producer room**. Change them or clear the selections before sending. If you change a role or write a custom assignment, you may need to choose different answers. No model runs on save.
+
 Try “Give an NPC a memory that changes the second conversation.” The NPC Writer defines what the character knows, the Dialogue Specialist changes the lines, two engineers handle behavior and live memory, and the Test Engineer challenges the fallback. For film, try a storyboard, an animated performance or a sound cue. You can edit the lead, two to six people, their order, their assignments, the goal and how to check the result. When swapping people the job stays put. Open the skill under a name to see a check or replace the job with that role’s usual brief.
 
 1. **Save workflow** keeps your current text and assignments privately. It creates no agent requests. **Edit a copy** preserves the original.

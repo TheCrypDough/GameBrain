@@ -64,13 +64,35 @@ function offered(source,fields){
   });
 }
 
+// A saved assignment can receive answers by making a new version. Never
+// detach fixed fields, a source, a decision or an ordered exchange.
+export function canReceive(row){
+  if(!row.work)return true;
+  return !row.work.decision&&!row.work.mission&&Object.keys(row.plan).every(key=>
+    ['key','brief','title','lead','goal','test','jobs','timing'].includes(key));
+}
+
+function fits(plan,inputs){
+  const worst=inputs.map(item=>({...item,fixed:true,value:'x'.repeat(item.max)}));
+  return workflowMessage({...plan,inputs:worst}).question.length<=specialistMessageLimit;
+}
+
+export function suggestedLinks(rows,recipe){
+  if(!recipe||!rows.every(row=>row.stamp)||!rows.slice(1).every(canReceive))return;
+  const {start,field,owner,answers}=recipe;
+  const first=rows[0].options.find(o=>o.role===start&&o.field===field);
+  const last=answers.map(name=>rows[1].options.find(o=>o.role===owner&&o.field===name));
+  if(!first||last.some(f=>!f)||!fits(rows[1].plan,[first])||!fits(rows[2].plan,last))return;
+  const justKeys=({role,field})=>({role,field});
+  return [{position:1,fields:[justKeys(first)]},{position:2,fields:last.map(justKeys)}];
+}
+
 export function reserveTransfer(db,call,lineup,row,team,rows){
-  requireThat(!row.work,'Use an unstarted step to receive the handoff.');
+  requireThat(canReceive(row),'Use a plain, undecided assignment to receive these answers.');
   const {position,fields}=team.after;
   const inputs=offered(rows[position-1],fields);
   // Check the longest permitted value including the longer creator label.
-  const worst=inputs.map(item=>({...item,fixed:true,value:'x'.repeat(item.max)}));
-  requireThat(workflowMessage({...row.plan,inputs:worst}).question.length<=specialistMessageLimit,
+  requireThat(fits(row.plan,inputs),
     'Fewer fields will fit in this request. Remove a field or shorten the brief.');
   db.prepare(`INSERT INTO lineup_transfer(call_id,position,lineup,upstream,outputs,stamp,method,state)
     VALUES(?,?,?,?,?,?,?,'waiting')`).run(call,row.position,lineup,position,JSON.stringify(inputs),row.stamp,team.method);
@@ -153,12 +175,12 @@ export function advanceTransfer(db,write,workflows,room,dispatch,runner){
         'Planning permissions or host settings changed. Check the project.',409);
       requireThat(source?.work?.id===workflow&&source.work.mission===mission&&source.work.decision!=='changes',
         'The upstream step changed. Check the previous team.',409);
-      requireThat(row?.stamp===pick.stamp&&!row.work,
+      requireThat(row?.stamp===pick.stamp&&canReceive(row),
         'The next assignment, provider or model changed. Review the next step.',409);
       const parts=pickInputs(workflows.details(p,workflow),mission,JSON.parse(pick.outputs));
       const plan={...prepared(row.plan),take:parts.map(sourceKey)};
       const next=workflows.save(p,{plan,parent:workflow,request:randomUUID(),
-        stage:{id:lineup,position,base:null}},token);
+        stage:{id:lineup,position,base:row.work?.id??null}},token);
       const message=workflowMessage(next.plan);
       dispatch(p,call,position,pick.method,runner,{...row,work:next,plan:next.plan,message},current,token);
       db.prepare("UPDATE lineup_transfer SET state='prepared',generation=generation+1 WHERE call_id=? AND position=?")

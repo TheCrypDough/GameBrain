@@ -373,6 +373,7 @@ async function compose(){
       'Each person can take one seat. Change the repeated name.':
       preview.length>characters?'Shorten the message by '+(preview.length-characters)+' characters.':planIssue(data);
     $('save').disabled=!!problem;
+    $('prepare').disabled=!!problem;
     text($('failure'),problem);
     for(const [i,row] of [...list.children].entries()){
       const role=person.get(data.jobs[i][0]);
@@ -460,6 +461,12 @@ async function compose(){
     const names=ids=>ids.map(id=>person.get(id).name).join(', ');
     text($('label'),source.group+' · Local suggestion');
     text($('title'),source.title);
+    const extra=choice.production;
+    $('route').hidden=!!parent||!!step||!extra;
+    if(!$('route').hidden){
+      text($('sequence-label'),extra.before+' → '+source.title+' → '+extra.after);
+      text($('lesson'),extra.why);
+    }
     text($('why'),[choice.fallback?'Start with two possible directions.':'',
       choice.requested.length?'Recognized in your request · '+names(choice.requested)+'.':'',
       choice.omitted.length?'Left out · '+names(choice.omitted)+'.':'',
@@ -511,25 +518,39 @@ async function compose(){
     }catch(error){if(n===serial)issue(status,error);}
   }
   $('request').onsubmit=event=>{event.preventDefault();void choose(step?root.dataset.wsJob:null);};
-  plan.onsubmit=async event=>{
-    event.preventDefault();
-    if(!refresh())return;
-    const data={parent,request:root.dataset.wsId,plan:values(),...attached};
+  let saving=false;
+  $('prepare').onclick=()=>{if(plan.reportValidity())void keep(true);};
+  plan.onsubmit=event=>{event.preventDefault();void keep(false);};
+  async function keep(linked){
+    if(saving||!refresh())return;
+    if(linked&&(step||parent||!current.production))return;
+    if(linked&&!field.value.trim()){
+      text(status,'Write one request for the three steps first.');
+      field.focus();
+      return;
+    }
+    saving=true;
+    // A response from an earlier search must not change the selected crew.
+    serial++;
+    const data={request:root.dataset.wsId,plan:values(),...(!linked&&{parent,...attached})};
     const controls=[...root.querySelectorAll('button,textarea,select,input')].filter(item=>!item.disabled);
     for(const el of controls)el.disabled=true;
     lockParts(true);
-    text($('save'),'Saving…');
+    const action=$(linked?'prepare':'save'),old=action.textContent;
+    text(action,'Saving…');
     try{
-      const result=await request(path+'/save',data);
+      const result=await request(path+(linked?'/production':'/save'),data);
       dirty=false;
-      location.assign(path+'/'+result.id);
+      location.assign(path+(linked?'/lineups?room='+result.id+'#linked':'/'+result.id));
     }catch(error){
+      saving=false;
       for(const el of controls)el.disabled=false;
       lockParts(false);
-      text($('save'),'Save workflow');
+      text(action,old);
       issue($('failure'),error);
+      $('failure').scrollIntoView({block:'nearest'});
     }
-  };
+  }
   if($('excerpt'))$('excerpt').onclick=()=>{
     const src=$('source');
     const excerpt=src.value.slice(src.selectionStart,src.selectionEnd).trim();

@@ -1,3 +1,4 @@
+import {lineupWriter} from './lineup-transaction.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError,required} from '../studio-fields.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
@@ -52,8 +53,8 @@ export function crewLineups(db,write,project){
     check(row,'Open a lineup from this project.',404);
     return row;
   }
-  function save(p,body){
-    return write(()=>{
+  function save(p,body,transaction){
+    return lineupWriter(db,write,transaction)(()=>{
       project(p);
       fields(body,'request','piece','title','brief','kind','steps');
       const {request,piece,kind,steps}=body;

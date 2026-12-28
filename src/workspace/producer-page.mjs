@@ -59,18 +59,32 @@ function waitingStep(row,base,e){
 
 function passOptions(row,e){
   return `<div data-pr-exports="${e(JSON.stringify(row.options.map(({role,field,author,label})=>({role,field,author,label}))))}" hidden></div>
-    ${row.work||row.position===1?'':`<div class="pr-after" data-pr-connect hidden>
+    ${!row.receive||row.position===1?'':`<div class="pr-after" data-pr-connect hidden>
       <label>Start step ${row.position}
         <select data-pr-after><option value="">Independently</option></select>
       </label>
       <div data-pr-pass hidden>
-        <p>Send only these answers to everyone in this step. Choose up to three. They stay proposals unless already fixed by you.</p>
+        <p>${row.work?'A new version will keep your assignments. ':''}Share these answers with everyone in this step. Choose up to three. They stay proposals unless already fixed by you.</p>
         <div data-pr-fields></div>
         <p data-pr-problem role="alert"></p>
       </div>
     </div>`}`;
 }
 
+
+function recommendation(desk,e){
+  const {advice,rows,allowed,configured}=desk;
+  if(!advice)return '';
+  const ready=allowed&&configured&&advice.links&&rows.every(r=>!r.crew.some(m=>m.missing)&&!(r.plan.sequence&&r.lead.missing));
+  const editable=rows.every(r=>r.stamp);
+  return `<section class="pr-advice">
+    <h2>${editable?'What to watch for':'Check the result'}</h2>
+    <p>${e(advice.why)}</p>
+    ${ready?`<button type="button" data-pr-recommend="${e(JSON.stringify(advice.links))}">Suggest handoffs</button>
+      <button type="button" data-pr-clear hidden>Clear selections</button>`:
+      editable&&!advice.links?'<p class="ws-caption">Your edited assignments need a custom choice. Check the space and available answers in each step.</p>':''}
+  </section>`;
+}
 
 function team(row,desk,base,e){
   if(row.transfer)return waitingStep(row,base,e);
@@ -110,7 +124,7 @@ function team(row,desk,base,e){
       ${lead?`<p data-pr-ordered>${plan.sequence?'The lead sees all assignments. Each person gets the shared brief and the connected fields you chose. A reply can repeat an earlier detail.':
         'The lead sees all assignments. Each specialist can build on the previous reply.'}</p>`:''}
       <p data-pr-separate>Each person gets the shared instructions and their assignment. The other replies stay separate.</p>
-      <p class="ws-caption">${work?'Uses saved workflow '+work.version+'.':'Creates a private workflow with your lineup request, standard assignments and any answers you select above.'}
+      <p class="ws-caption">${work?'Uses the assignments in workflow '+work.version+'. A linked step adds your selected answers.':'Creates a private workflow with your lineup request, standard assignments and any answers you select above.'}
         Your decision notes stay private.</p>
     </details>
   </li>`;
@@ -134,6 +148,7 @@ export function producerContent(desk,base,e){
       <aside>
         <p data-pr-alert role="alert"></p>
         ${desk.batches.map(batch=>pipeline(batch,e)).join('')}
+        ${recommendation(desk,e)}
         <p class="ws-kicker">${active.length} ${active.length===1?'mission':'missions'} · ${left} to prepare</p>
         ${!left&&desk.batches.length?'<h2>Follow the handoffs</h2><p>Follow the source mission to read replies and review new draft missions as they appear.</p>':
         !left?`<h2>Check the results</h2><p>Read replies in each workflow. Record your decision or prepare another version from the lineup.</p>`:
@@ -141,7 +156,7 @@ export function producerContent(desk,base,e){
           <a href="${base}/missions?agents=1#scope">Review crew permissions →</a>`:
         !configured?`<h2>Connect a text model</h2><a href="${base}/providers">Check your providers →</a>`:
         `<h2>Who should start?</h2>
-          <p>Choose two or more steps to connect teams. Start each step independently or wait for answers from an earlier one.</p>
+          <p>Run steps independently or wait for selected answers from an earlier step.</p>
           <div class="pr-action">
             <p class="pr-tag">${review?'Mission approval':'Scoped YOLO'}</p>
             <p>${review?'Review and approve each mission before the team runs.':

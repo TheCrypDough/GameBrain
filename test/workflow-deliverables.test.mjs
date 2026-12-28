@@ -99,6 +99,47 @@ async function producer(t,mode='yolo',live=false){
   return {s,p,scopeId,packets,worker,room,run,submit,control,request};
 }
 
+async function directProduction(t,key='animate',live=false){
+  const {s,p,runner,worker,packets}=await localCrewHost(t,key,live,'yolo');
+  const {lead,goal,test:check,jobs}=workflows.get(key);
+  const plan={key,lead,goal,test:check,jobs,brief:'A courier gives a silent signal for help. The camera must see the gesture, then the hesitation.'};
+  plan.goal+=' Show the change in posture.';
+  const prepared={request:randomUUID(),plan};
+  const {id,workflow}=s.producer.prepare(p,prepared);
+  const room=()=>s.producer.room(p,id,runner);
+  const {rows,advice}=room();
+  const teams=rows.map(({position,lead,stamp},i)=>({position,stamp,method:lead?'ordered':'separate',...(i&&{after:advice.links[i-1]})}));
+  const request={request:randomUUID(),lineup:id,teams};
+  const receipt=s.producer.submit(p,request,runner);
+  assert.equal(receipt.created.length,1);
+  for(let count=0;count<40;count++){
+    if(!await worker.tick())break;
+    await runner.stop();
+  }
+  assert.deepEqual(s.producer.prepare(p,prepared),{id,workflow});
+  assert.deepEqual(s.producer.submit(p,request,runner),receipt);
+  const result=room().rows;
+  assert.deepEqual(result.map(r=>r.progress?.done??r.transfer?.reason),[1,jobs.length+1,1]);
+  const saved=s.workflows.open(p,result[1].work.id);
+  assert.notEqual(saved.id,workflow);
+  assert.equal(saved.plan.goal,plan.goal);
+  assert.deepEqual(saved.plan.jobs,jobs);
+  assert.equal(saved.plan.inputs.length,1);
+  assert.equal(s.workflows.open(p,workflow).plan.inputs,undefined);
+  const reply=s.workflows.open(p,result[2].work.id);
+  assert.deepEqual(reply.plan.inputs.map(i=>i.field),advice.links[1].fields.map(i=>i.field));
+  assert.equal(reply.parent,saved.id);
+  return {s,p,rows:result,packets,saved,reply};
+}
+
+test('the exact edited workflow runs between two specialists and retains its earlier version',async t=>{
+  const {packets,reply}=await directProduction(t,'board');
+  assert.equal(packets.length,8);
+  assert.deepEqual(reply.plan.inputs.map(i=>i.label),['Opening shot','Turning shot']);
+  assert.match(packets.at(-1).brief,/Proposal from Storyboard Artist · Opening shot/);
+  assert.doesNotMatch(packets.at(-1).brief,/Closing shot/);
+});
+
 test('an approved chain passes just the credited answer and resumes once from a paused batch',async t=>{
   const {s,p,room,packets,run,submit,control,request}=await producer(t);
   const receipt=submit();

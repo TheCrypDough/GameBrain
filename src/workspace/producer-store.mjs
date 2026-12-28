@@ -1,4 +1,5 @@
-import {readTransfer,reserveTransfer,pendingTransfers,controlTransfers,advanceTransfer,exportable} from './transfers.mjs';
+import {productionRoute,routeSteps,roomRoute} from './production-route.mjs';
+import {suggestedLinks,canReceive,readTransfer,reserveTransfer,pendingTransfers,controlTransfers,advanceTransfer,exportable} from './transfers.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {findSpecialist,canConsultSpecialists} from '../specialist-roster.mjs';
@@ -85,9 +86,11 @@ export function producerDesk(db,write,project,workflows,missions){
       // Includes the exact text, standard assignments, skill and model
       // choice. A stale tab cannot reuse a different team's empty slot.
       const stamp=fingerprint([p,id,position,work?.id,work?.decision,scope?.id,scope?.mode,plan,message,lead,crew]);
-      return {...named,plan,message,lead,crew,stamp,options:exportable(plan)};
+      return {...named,plan,message,lead,crew,stamp,options:exportable(plan),receive:canReceive({work,plan})};
     });
-    return {lineup,rows,batches,configured,allowed,scopeId:scope?.id,mode:scope?.mode};
+    const recipe=roomRoute(rows);
+    const advice=recipe?{why:recipe.why,links:suggestedLinks(rows,recipe)}:null;
+    return {lineup,rows,batches,advice,configured,allowed,scopeId:scope?.id,mode:scope?.mode};
   }
 
   function dispatch(p,call,position,method,runner,row,current,token){
@@ -101,6 +104,23 @@ export function producerDesk(db,write,project,workflows,missions){
       roleIds:review.crew,...(ordered&&{handoffLead:row.lead.role}),teamReceipt:models,studioWork:subject,
       reviewDraft:review,question:review.question},(task,input)=>runner.validateTask(task,input),token);
     db.prepare('INSERT INTO lineup_mission VALUES (?,?,?,?)').run(workflow,call,position,mission);
+  }
+
+  function prepare(p,body){
+    exact(body,'request','plan');
+    const {request,plan}=body;
+    const route=productionRoute(plan?.key);
+    requireThat(route&&uuid(request)&&typeof plan.brief==='string'&&plan.brief.trim(),
+      'Add a short request so all three steps can use it.');
+    return inLineup(db,write,token=>{
+      const title=templates.get(plan.key).title;
+      const id=workflows.lineups.save(p,{request,piece:null,kind:'custom',
+        title,brief:plan.brief,steps:routeSteps(plan.key,route)},token);
+      // Save the exact edited middle team. The two individual assignments
+      // are only created if selected in Producer room.
+      const work=workflows.save(p,{request,parent:null,plan,stage:{id,position:2,base:null}},token);
+      return {id,workflow:work.id};
+    });
   }
 
   function submit(p,body,runner){
@@ -140,7 +160,7 @@ export function producerDesk(db,write,project,workflows,missions){
       return {mode:current.mode,created:receipt.all(call)};
     });
   }
-  return {room:(p,id,runner)=>room(p,id,runner),submit,
+  return {room:(p,id,runner)=>room(p,id,runner),submit,prepare,
     control:(p,body)=>controlTransfers(db,write,p,body),
     advance:runner=>advanceTransfer(db,write,workflows,room,dispatch,runner)};
 }
