@@ -34,6 +34,7 @@ export function stageContent({project,lead,record,plan,start=null,standby=null,t
       <div>
         <div class="ac-links">${lead.id?`<a href="${actor}">← ${e(lead.data.name)} · v${lead.version}</a>`:`<a href="${base}/actors">← Performance Studio</a>`}
           ${record?`<a href="${url}/${record.id}/inside" data-fs-inside>Make it playable →</a>`:''}
+          <a href="${base}/branching-film">Branching film</a>
           <a href="#saved-scenes">Saved scenes</a><a href="${base}/content">Video studio</a>
           ${team?`<a href="${base}/workspace/${team.id}">Team discussion</a>`:''}</div>
         <h1>${title}</h1>

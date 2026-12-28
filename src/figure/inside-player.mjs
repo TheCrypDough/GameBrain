@@ -4,7 +4,7 @@ import {playerLayer} from './inside-frame.mjs';
 import {startWalk,walkStep,confirmMark,clockFor,displayClock,sides} from './inside-rules.mjs';
 import {sampleRate} from './stage-voice.mjs';
 
-function soundtrack(sound){
+function soundtrack(sound,shared,quiet){
   let context,mix,source,output;
   function stop(){
     source?.stop();source?.disconnect();source=null;
@@ -13,8 +13,8 @@ function soundtrack(sound){
     enable(){
       if(!sound)return;
       if(!context){
-        context=new AudioContext();
-        output=context.createGain();output.connect(context.destination);
+        context=shared??new AudioContext();
+        output=context.createGain();output.gain.value=quiet?0:1;output.connect(context.destination);
         mix=context.createBuffer(1,sound.pcm.length,sampleRate);
         const samples=mix.getChannelData(0);
         for(let i=0;i<samples.length;i++)samples[i]=sound.pcm[i]/32768;
@@ -29,7 +29,7 @@ function soundtrack(sound){
       source.start(0,begin/fps,(end-begin)/fps);
     },
     stop,
-    close(){stop();if(context)void context.close();}
+    close(){stop();output?.disconnect();if(context&&!shared)void context.close();}
   };
 }
 
@@ -43,16 +43,16 @@ export async function loadPicture(spec,canvas,media){
   }catch(error){draw.close();throw error;}
 }
 
-export function playPicture(root,spec,draw,sound){
+export function playPicture(root,spec,draw,sound,session={}){
   const el=k=>root.querySelector('[data-ip-'+k+']');
   const {figures,plan}=spec;
   const canvas=el('stage');
   const film=stageTime(plan);
   const keys=new Set();
-  const voice=soundtrack(sound);
+  const voice=soundtrack(sound,session.context,session.quiet);
   const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
   let play=spec.settings,walk,control,choice,phase='ready',paused=false;
-  let start=0,end=0,frame=0,position=0,last=0,then=0,raf,muted=false,lastDraw,shownSide;
+  let start=0,end=0,frame=0,position=0,last=0,then=0,raf,muted=!!session.quiet,lastDraw,shownSide;
   function drawFrame(n,force=false){
     if(!force&&!control&&lastDraw===n)return;
     const {interval}=frameAt(plan,n);
@@ -85,6 +85,7 @@ export function playPicture(root,spec,draw,sound){
       el('answer').textContent=choice.label;
       el('outcome').textContent=choice.reply;
     }
+    session.decided?.(phase==='done'?walk.chosen:null);
     shownSide=undefined;
   }
   function prompt(){
@@ -124,7 +125,8 @@ export function playPicture(root,spec,draw,sound){
   }
   function finish(){
     stop();phase='done';paused=false;refresh();
-    el('back').focus({preventScroll:true});
+    const next=el('next');
+    (next&&!next.hidden?next:el('back')).focus({preventScroll:true});
   }
   function watch(a,b,part){
     position=a;end=b;phase=part;
@@ -181,9 +183,10 @@ export function playPicture(root,spec,draw,sound){
   listen(el('restart'),'click',()=>audition(play));
   if(sound){
     el('mute').hidden=false;
+    el('mute').textContent=muted?'Unmute':'Mute';
     listen(el('mute'),'click',()=>{
       voice.enable();
-      muted=!muted;voice.mute(muted);
+      muted=!muted;voice.mute(muted);session.changed?.(muted);
       el('mute').textContent=muted?'Unmute':'Mute';
     });
   }

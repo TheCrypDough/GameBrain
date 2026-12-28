@@ -120,6 +120,8 @@ import {serveLook} from './look/route.mjs';
 import {serveSystems} from './systems/route.mjs';
 import {serveStageCrew} from './figure/stage-crew-route.mjs';
 import {stageLibraries} from './figure/stage-libraries.mjs';
+import {serveBranchFilm} from './figure/branch-route.mjs';
+import {branchPage} from './studio-pages.mjs';
 import {insidePage} from './studio-pages.mjs';
 import {serveFilmStage} from './figure/stage-route.mjs';
 import {serveShot} from './figure/shot-route.mjs';
@@ -350,6 +352,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./figure/atlas.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/game.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/stage-review.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./figure/branch.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/inside.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/stage.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/shot.css',import.meta.url),'utf8') + '\n' +
@@ -415,6 +418,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'encounter/capture.mjs','encounter/replay.mjs','encounter/replay-client.mjs',
   'encounter/client.mjs','encounter/play.mjs','encounter/player.mjs','encounter/rules.mjs','encounter/paint.mjs','encounter/rival.mjs',
   'figure/atlas-client.mjs','figure/atlas-frame.mjs','figure/atlas.mjs',
+  'figure/branch-client.mjs','figure/branch-rules.mjs',
   'figure/inside-team.mjs','figure/inside-editor.mjs','figure/inside-player.mjs','figure/inside-frame.mjs','figure/inside-rules.mjs',
   'figure/game-client.mjs','figure/game-motion.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
   'figure/stage-review.mjs','figure/stage-options.mjs','figure/stage-dialogue.mjs','figure/stage-design.mjs',
@@ -569,6 +573,7 @@ const encounterRoute = new RegExp(`^/studio/projects/(${uuid})/encounters(?:/(${
 const actorAtlasRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/sprites$`);
 const actorGameRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/game(?:/(moves\\.(?:glb|zip)))?$`);
 const stageCrewRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/stage/(${uuid})/crew(?:/(${uuid}))?$`);
+const branchFilmRoute=new RegExp(`^/studio/projects/(${uuid})/branching-film$`);
 const filmStageRoute = new RegExp(`^/studio/projects/(${uuid})/(?:film-stage|actors/(${uuid})/stage(?:/(${uuid})(/inside)?)?)$`);
 const actorShotRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/film(?:/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const actorRoute = new RegExp(`^/studio/projects/(${uuid})/actors(?:/(${uuid})(?:/(model))?|/history/([1-9][0-9]{0,15}))?$`);
@@ -2373,6 +2378,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+stageCrew[1]+'/actors/'+stageCrew[2]+'/stage/'+stageCrew[3];
           return await serveStageCrew(stageCrew,{request,response,store,query:url.searchParams,formData,page,libraryFiles,
             render:stageCrewPage,reply:canvasReply,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const branchFilm=path.match(branchFilmRoute);
+        if(branchFilm){
+          back='/studio/projects/'+branchFilm[1]+'/film-stage';
+          return await serveBranchFilm(branchFilm[1],{request,response,store,query:url.searchParams,formData,page,libraryFiles,webBuilds,
+            render:branchPage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

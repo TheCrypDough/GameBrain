@@ -176,5 +176,22 @@ export function filmStage(db,write,actors,library,looks,images){
       WHERE r.project_id=? AND b.build->>'$.inside.scene'=? AND b.build->>'$.inside.take'=?
       ORDER BY r.rowid DESC LIMIT 12`).all(p,scene,take);
   }
-  return {built,interactive,open,history,performer,models,model,voices,voice,standIn,firstScene,save,find,keep};
+  function filmRequest(p,request){
+    return db.prepare(`SELECT r.id FROM revision_web_build b JOIN revision r ON b.revision_id=r.id
+      WHERE r.project_id=? AND b.build->>'$.branchFilm.request'=?`).get(p,request)?.id;
+  }
+  function films(p,pin=[]){
+    const history=db.prepare(`SELECT r.id,r.label FROM revision_web_build b JOIN revision r ON b.revision_id=r.id
+      WHERE r.project_id=? AND b.build->>'$.provenance.source'='branching-film'
+      ORDER BY r.rowid DESC LIMIT 12`).all(p);
+    const sources=db.prepare(`SELECT r.id,r.label,s.id scene,s.take,s.settings plan,
+        b.build->'$.inside.settings' settings
+      FROM revision r JOIN revision_web_build b ON b.revision_id=r.id
+      JOIN performance_scene s ON s.id=b.build->>'$.inside.scene' AND s.take=b.build->>'$.inside.take'
+      JOIN figure_take t ON t.id=s.take AND t.project_id=r.project_id
+      WHERE r.project_id=? AND b.build->>'$.provenance.source'='interactive-scene'
+      ORDER BY r.id IN(SELECT value FROM json_each(?)) DESC,r.rowid DESC LIMIT 72`).all(p,JSON.stringify(pin));
+    return {history,sources};
+  }
+  return {films,filmRequest,built,interactive,open,history,performer,models,model,voices,voice,standIn,firstScene,save,find,keep};
 }

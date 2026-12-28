@@ -39,6 +39,7 @@ import {partyContent} from './quest/party-page.mjs';
 import {encounterContent} from './encounter/page.mjs';
 import {actorGameContent} from './figure/game-page.mjs';
 import {crewCameraContent} from './figure/stage-crew-page.mjs';
+import {branchContent} from './figure/branch-page.mjs';
 import {insideContent} from './figure/inside-markup.mjs';
 import {stageContent} from './figure/stage-page.mjs';
 import {actorShotContent} from './figure/shot-page.mjs';
@@ -1306,6 +1307,10 @@ export function actorGamePage(view){
 
 export function stageCrewPage(view){
   return layout('Direct a shot',crewCameraContent(view,e),'studio');
+}
+
+export function branchPage(view){
+  return layout('Branching film',branchContent(view,e),'studio');
 }
 
 export function insidePage(view){
