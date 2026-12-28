@@ -39,13 +39,21 @@ export function poseAssignment(approved){
     if(i!==t.count||t.last===null)spec['hold'+i]={type:'integer',minimum:1,maximum:holdMax,
       description:'Length of drawing '+i+' in frames, not a frame number.'};
   }
-  const instructions=`Name each drawing (up to ${nameMax} characters). For each requested hold, give 1 to ${holdMax} frames. `+
+  const instructions=`Fill pose1 through pose${t.count} in order. Give each a different short movement label of one or two words (up to ${nameMax} characters). `+
+    'A pose value looks like "Lean" or "Glance left". No numbers, ranges, frame counts, colons, newlines or punctuation in these labels. '+
+    `Use hold fields for timing. Each is an integer from 1 to ${holdMax}. `+
     'Use the subjects and direction in the brief. Studio supplies the requested frame rate and any fixed final hold.'+
     (t.frames?' Studio fits your relative timing to the stated duration.':'');
-  function format(base){
+  function format(base,local=false){
     if(!base.required.includes('timing'))return base;
     const {timing,...rest}=base.properties;
     const properties={...rest,...spec};
+    // Keep durations in the numeric hold slots. Local constrained decoding
+    // otherwise tends to copy an entire frame range into the short label.
+    if(local)for(const i of stems){
+      const key='pose'+i;
+      properties[key]={...spec[key],pattern:`^[^"\\\\0-9:|\\r\\n,{}]{1,${nameMax}}$`};
+    }
     return {...base,properties,required:Object.keys(properties)};
   }
   function read(raw){
@@ -56,7 +64,7 @@ export function poseAssignment(approved){
       const word=result['pose'+i];
       const hold=i===t.count&&t.last!==null?t.last:result['hold'+i];
       delete result['pose'+i];delete result['hold'+i];
-      if(typeof word!=='string'||!word.trim()||word.length>nameMax||/[|\p{Cc}\p{Cs}]/u.test(word)||
+      if(typeof word!=='string'||!/\p{L}/u.test(word)||word.length>nameMax||/[|:\p{Cc}\p{Cs}]|\b\d+\s*[-–]\s*\d+\b/u.test(word)||
         labels.has(word.trim().toLowerCase())||!Number.isInteger(hold)||hold<1||hold>(spec['hold'+i]?.maximum??240))
         throw new Error('Check these drawings and holds.');
       labels.add(word.trim().toLowerCase());

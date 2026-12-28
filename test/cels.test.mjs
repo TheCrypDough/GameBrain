@@ -15,6 +15,8 @@ import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {newClip,readClip,freshPose,reframe,exposures,addTiming,moveMarks,between} from '../src/cels/model.mjs';
+import {actions,study,firstAction,retime} from '../src/cels/study.mjs';
+import {drawnStart} from '../src/cels/pitch.mjs';
 import {layout} from '../src/cels/export.mjs';
 import {workflowReview} from '../src/workspace/store.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
@@ -114,6 +116,40 @@ test('an upgraded and relocated project keeps drawings, version parents and the 
     assert.deepEqual(copy.cels.open(p,two.previous).clip,first.clip);
     assert.equal(copy.cels.view(p,two.id,null).crew.id,workflow);
   }finally{copy.close();}
+});
+
+test('a timing study makes editable drawings without replacing an action, its art or a pitch',()=>{
+  const start=drawnStart({body:'Create a vertical anime shot of a character running at 8 poses per second. Name Alex.'},'film');
+  assert.equal(start.step,3);
+  assert.equal(start.size,'portrait');
+  assert.equal(start.kind,'dash');
+  assert.ok(!JSON.stringify(start).includes('Alex'));
+  const clip=firstAction(start);
+  assert.equal(exposures(clip).frames,36);
+  assert.ok(clip.back.length&&clip.poses.every(p=>p.paint.length&&p.ink.length));
+  const holds='24 fps | 2: Rise | 5: Look | 4: Return';
+  for(const kind of Object.keys(actions)){
+    const segment=study(clip,{kind,theme:'ink'},holds);
+    assert.equal(segment.insert,12);
+    assert.equal(segment.clip.back,clip.back);
+    assert.equal(segment.clip.poses[4],clip.poses[4]);
+    assert.equal(segment.clip.poses[13].note,'Look');
+    assert.equal(segment.clip.poses[13].hold,5);
+    assert.ok(between(segment.clip.poses.at(-2),segment.clip.poses.at(-1),1,'smooth').length);
+  }
+  assert.throws(()=>retime(clip,holds),/one timing row/);
+  const moved=retime(clip,'12 fps | '+'3: Step | '.repeat(12));
+  assert.equal(moved.poses[0].note,clip.poses[0].note);
+  assert.equal(moved.poses[11].ink,clip.poses[11].ink);
+  assert.equal(moved.back,clip.back);
+  assert.equal(moved.fps,12);
+  assert.equal(clip.fps,24);
+  assert.throws(()=>study(clip,start,'12 fps|5: Slow'),/frame rate/);
+  const sprite=firstAction(drawnStart({body:'A cartoon wave as a transparent sprite.'},'content'));
+  assert.equal(sprite.size,'sprite');assert.equal(sprite.back.length,0);
+  const long=study(newClip(),start,'24 fps | '+'1: Gesture | '.repeat(48));
+  assert.equal(long.clip.poses.length,48);
+  assert.ok(long.clip.back.length);
 });
 
 async function host(t,options={}){
@@ -236,6 +272,66 @@ test('print the saved exposures to MP4, verify frame transitions and open the sa
   assert.notEqual(copy.id,movie.id);assert.equal(copy.cut,null);
   assert.equal(s.celMovies.find(p,saved.id).cut,cut);
   assert.deepEqual(await readdir(scratchRoot),[]);
+  assert.deepEqual(errors,[]);
+});
+
+test('a private animation idea can play, save and reopen before a crew adjusts the timing',
+  {skip:!browser,timeout:30000},async t=>{
+  const {s,cookie,origin,send}=await host(t);
+  const brief='An anime about a character jumping under the stars. These words are private.';
+  const p=s.exploreIdea({requestId:randomUUID(),brief});
+  const base='/studio/projects/'+p;
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  page.setDefaultTimeout(7500);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const el=k=>page.locator('[data-cel="'+k+'"]');
+  await page.goto(origin+base+'/idea');
+  await page.locator('[data-idea-editor]').tap();
+  await el('strip').locator('button').first().waitFor();
+  assert.equal(s.cels.page(p).rows.length,0);
+  assert.equal(await el('name').inputValue(),'Jump and land');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await el('play').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-cel="seek"]').valueAsNumber>1);
+  await el('play').tap();
+  await el('save').tap();
+  await page.waitForURL('**/cels/*');
+  const id=page.url().split('/').at(-1),saved=s.cels.open(p,id).clip;
+  assert.equal(saved.poses.length,16);
+  assert.ok(!JSON.stringify(saved).includes('These words'));
+  assert.equal((await send(base+'/cels/'+id+'?idea=1')).status,400);
+  assert.equal((await send(base+'/cels?idea=0')).status,400);
+  const from=savePlan(s,p,'cel');
+  await page.goto(origin+base+'/cels?from='+from);
+  await el('crew').tap();
+  await el('plan').fill('24 fps | 3: Wait | 6: Hello | 4: Return');
+  await page.locator('a[href="#moves"]').first().tap();
+  await el('movement').selectOption('wave');
+  await el('draw-plan').tap();
+  assert.equal(await el('name').inputValue(),'Wave hello');
+  assert.equal(await el('note').inputValue(),'Wait');
+  await el('plan').fill('12 fps | 5: A | 4: B | 3: C');
+  await el('retime').tap();
+  assert.equal(await el('hold').inputValue(),'5');
+  await el('undo').tap();
+  assert.equal(await el('hold').inputValue(),'3');
+  await el('redo').tap();
+  await el('save').tap();
+  await page.waitForURL('**/cels/*');
+  await page.reload();
+  await el('strip').locator('button').first().waitFor();
+  assert.equal(await el('note').inputValue(),'Wait');
+  const result=s.cels.open(p,page.url().split('/').at(-1));
+  assert.equal(result.fps,12);
+  assert.equal(result.frames,12);
+  assert.equal(result.workflow,from);
+  assert.equal(s.missions.list(p,5).length,0);
   assert.deepEqual(errors,[]);
 });
 

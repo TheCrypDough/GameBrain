@@ -75,7 +75,7 @@ export function openingCrew(brief,media){
     return {
       key:primary.key,title:work.title,lead:findSpecialist(primary.lead).name,
       members:primary.jobs.map(([id,job])=>({name:findSpecialist(id).name,job})),extras,
-      check:level?path:work.test,open,path:level?'levels?idea=1':path==='film-stage'?'film-stage?idea=1':path,
+      check:level?path:work.test,open,path:level?'levels?idea=1':path==='film-stage'||primary.key==='cel'?path+'?idea=1':path,
       level,stage,
       keepTeam:primary===inferred,excerpt:brief.length>briefLimit
     };

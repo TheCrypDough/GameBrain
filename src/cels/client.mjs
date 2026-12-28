@@ -1,4 +1,5 @@
 import {readClip,newClip,exposures,reframe} from './model.mjs';
+import {firstAction} from './study.mjs';
 import {renderer,setSize} from './paint.mjs';
 import {drawingPad,putMarks,marksAt} from './draw.mjs';
 import {projectPanel} from './project.mjs';
@@ -9,10 +10,11 @@ const info=JSON.parse(root.dataset.cels);
 const get=key=>root.querySelector(`[data-cel="${key}"]`);
 const pad=get('pad'),draw=renderer();
 const notice=text=>{get('notice').textContent=text;get('notice').toggleAttribute('data-alert',!/^Drawing [0-9]+ · /u.test(text));};
-let clip=info.saved?.clip??newClip(),clock=exposures(clip);
+let clip=info.saved?.clip??(info.study?firstAction(info.study):newClip()),clock=exposures(clip);
 let index=0,time=0,running=false,raf;
 let layer='ink',tool='pen';
-const view={paper:true,ghost:true,guides:false,hidden:new Set()};
+const view={paper:true,ghost:!info.study,guides:false,hidden:new Set()};
+get('ghost').setAttribute('aria-pressed',String(view.ghost));
 const undo=[],redo=[];
 const state=()=>({clip,clock,index,time,running});
 const onDesk=projectPanel({root,get,info,state,apply,importClip,notice,stop,drawing:()=>padInput.active()});
@@ -180,5 +182,6 @@ root.addEventListener('keydown',event=>{
   if(match)root.querySelector(`[data-tool="${match}"]`).click();
 });
 show(clip,index);
+if(info.study)notice('Editable stand-in · Play to check the motion. Select a drawing to change its lines or hold.');
 if(info.saved)notice(info.saved.latest!==info.saved.id?'Earlier version. Your next save makes a separate action.':'Saved action · draw to continue this version.');
 if(info.crew?.suggestions.length)notice('Cel Animator proposed timing. Open Crew notes to review the sheet before adding poses.');

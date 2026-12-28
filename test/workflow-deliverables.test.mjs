@@ -784,6 +784,28 @@ test('the animator receives one slot per pose with fixed timing and the other sp
     assert.throws(()=>save({timing:{...timing,...patch}}),/Cel Animator/);
 });
 
+test('a local animator separates the action from its frame range before offering an exposure sheet',async()=>{
+  const role=findSpecialist('cel-animator'),skill=roleSkill(role.id).pin;
+  const timing={count:2,fps:24,last:3},shared=targetLine(timing);
+  const approved={shape:'animation',role:role.id,ask:'Animate a small jump.',shared,timing};
+  let calls=0;
+  const response=await produceContribution({approved,role,skill,work:{roleId:role.id},guides:[],digest:fingerprint,connected:false,
+    model:fixture(async({format,messages})=>{
+      const packet=JSON.parse(messages[1].content);
+      assert.match(packet.poseLabels,/pose1 through pose2/u);
+      const label=new RegExp(format.properties.pose1.pattern,'u');
+      assert.ok(label.test('Push off'));
+      assert.ok(label.test('跳躍'));
+      for(const value of ['27','"bridge"','x\\y','a, b','x{y}','Hold\nStill'])assert.ok(!label.test(value));
+      assert.ok(!label.test('Push off: 1-5\\n'));
+      assert.equal(format.properties.hold1.type,'integer');
+      const raw=Object.fromEntries(format.required.map(id=>[id,textFor(id)]));
+      return respond({...raw,pose1:++calls===1?'Push off: 1-5':'Push off',hold1:5,pose2:'Float'});
+    })});
+  assert.equal(calls,2);
+  assert.equal(response.data.contribution.fields.timing,'24 fps | 5: Push off | 3: Float');
+});
+
 test('a bounded animation can fill its whole budget or fit a reserved ending without another request',async()=>{
   const role=findSpecialist('cel-animator'),skill=roleSkill(role.id).pin;
   async function propose(timing,length){
