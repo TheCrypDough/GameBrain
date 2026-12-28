@@ -1,11 +1,41 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {request as send} from 'node:http';
+import {requestKeys} from '../src/landscape/crew.mjs';
 import {randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {readFile} from 'node:fs/promises';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio} from '../src/studio-store.mjs';
 import {readLand,readView} from '../src/landscape/plan.mjs';
+
+test('a landscape workflow cannot be written after sign out during submission',{timeout:10000},async t=>{
+  const store=openStudio(':memory:'),accessKey=randomUUID();
+  const project=store.createProject({media:'game',title:'Dawn',description:'A valley',creator:'Studio'});
+  const server=createStudioServer({store,accessKey,missionDispatch:false,runner:{}}).listen(0,'127.0.0.1');
+  t.after(()=>{server.closeAllConnections();server.close();store.close();});
+  await once(server,'listening');
+  const origin='http://127.0.0.1:'+server.address().port;
+  const auth=await fetch(origin+'/studio/sign-in',{method:'POST',redirect:'manual',headers:{origin},body:new URLSearchParams({key:accessKey})});
+  const cookie=auth.headers.get('set-cookie').split(';')[0];
+  const fields=new URLSearchParams(requestKeys.map(k=>[k,'']));
+  fields.set('request',randomUUID());
+  fields.set('brief','A low tide.');
+  const path=origin+'/studio/projects/'+project+'/landscape';
+  const headers={origin,cookie,'content-type':'application/x-www-form-urlencoded'};
+  const started=once(server,'request');
+  const req=send(path,{headers,method:'POST'});
+  const done=once(req,'response');
+  req.write(fields.toString().slice(0,-1));
+  await started;
+  const logout=await fetch(origin+'/studio/sign-out',{headers,method:'POST',redirect:'manual'});
+  assert.equal(logout.status,303);
+  req.end(fields.toString().slice(-1));
+  const [result]=await done;
+  result.resume();
+  assert.equal(result.statusCode,401);
+  assert.equal(store.workflows.history(project).items.length,0);
+});
 
 test('the landscape editor keeps an orbit and a weather beat from phone through export and reopen',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:55000},async t=>{
@@ -37,9 +67,30 @@ test('the landscape editor keeps an orbit and a weather beat from phone through 
       await el(key).click();
       return readFile(await (await waiting).path());
     };
-    await page.waitForSelector('[data-ls-report]:not(:empty)');
+    await page.waitForSelector('[data-landscape]:not([inert]) [data-ls-report]:not(:empty)');
     assert.equal(await el('fallback').isVisible(),false);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const ask=page.locator('[data-ls-brief]');
+    await page.locator('.ls-ask summary').first().tap();
+    await ask.locator('textarea').fill('No pine forest. Breaking waves at daybreak.');
+    assert.ok(!(await ask.locator('.ls-hints').innerText()).includes('woodland'));
+    await ask.locator('textarea').fill('A pine forest. Breaking waves at daybreak.');
+    const confirm=text=>ask.locator('.ls-hints button').filter({hasText:text}).tap();
+    await confirm('Mixed woodland');
+    await confirm('First light');
+    assert.equal(await el('kept').textContent(),'2');
+    const opening=page.context().waitForEvent('page');
+    await ask.locator('[type=submit]').tap();
+    const review=await opening;
+    await review.waitForURL('**/workspace/*');
+    const id=new URL(review.url()).pathname.split('/').at(-1);
+    const {plan}=store.workflows.open(p,id);
+    assert.equal(plan.key,'habitat');
+    assert.equal(plan.sequence.length,5);
+    assert.deepEqual(plan.locks.map(item=>item.value),['First light','Mixed woodland']);
+    assert.equal(store.workflows.details(p,id).threads.length,0);
+    await review.close();
+    await page.locator('.ls-ask summary').first().tap();
     await el('tab=Sky').tap();
     await page.selectOption('[data-land-key=weather]','storm');
     await el('scrub').fill('16');

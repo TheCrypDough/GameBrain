@@ -1,3 +1,5 @@
+import {briefCrew} from './brief.mjs';
+import {directTeam} from '../figure/crew-client.mjs';
 import {landKind,readView,readLand,originalLand,landFields,landSettings,duration} from './plan.mjs';
 import {createGrid,landscapePlants} from './grid.mjs';
 import {heightmap} from './heightmap.mjs';
@@ -79,9 +81,17 @@ function refresh(){
   for(const field of fields)field.value=String(data[field.dataset.landKey]);
   queue();
 }
+const team=directTeam({root,data,saved:[],offers:JSON.parse(root.dataset.landscape),
+  describe:(key,value)=>landFields[key][1][value],refresh:()=>{
+    edited();
+    stop();
+    refresh();
+    notice('Review this take. Undo restores your previous direction until you edit a control.');
+  }});
 function changed(){
   edited();
   stop();
+  team.changed();
   refresh();
   notice('Unsaved changes. Save a recipe to keep these settings.');
 }
@@ -133,6 +143,7 @@ el('file').onchange=async event=>{
     Object.assign(data,readLand(recipe));
     second=clock;
     camera.restore(position);
+    team.changed([],true);
     changed();
     notice('Recipe opened. Your view and weather position are ready.');
   }catch{if(token===generation)notice('Choose a GameBrain landscape recipe up to 4 KiB.');}
@@ -155,4 +166,6 @@ play.onclick=()=>{
 scrub.oninput=()=>{edited();stop();second=scrub.valueAsNumber;queue();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 window.addEventListener('pagehide',event=>{stop();if(!event.persisted)scene?.dispose();});
+briefCrew(el('brief'));
 refresh();
+root.inert=false;

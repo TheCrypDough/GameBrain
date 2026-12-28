@@ -39,8 +39,8 @@ export function crewMenu(base){
           <button type="button" id="team-job-use">Use this team</button>
           ${base?`<a data-base="${base}/workspace?job=" id="team-job-open" target="_blank" rel="noopener">Open workflow ↗</a>`:''}
         </div>
-        <p class="tr-job-caption">Choosing a team replaces the lead and order. You can edit both.${base?' Open the workflow to draft tasks in a new tab. Nothing is sent.':' Save a lineup to bring these roles into Studio.'}</p>
+        <p class="tr-job-caption">Replaces the lead and order. Both stay editable.${base?' Open the workflow to draft tasks in a new tab. Nothing is sent.':' Save a lineup for Studio.'}</p>
       </article>
     </div>
-  </details>`;
+  </details>`.replace(/\n\s*/gu,'');
 }

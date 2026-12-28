@@ -18,14 +18,26 @@ function named(tokens,start,end,label){
     ['of','is','at','to'].includes(tokens[start-1])&&same(tokens,terms,start-terms.length-1);
 }
 
+// The compact landscape menus use shorter words than a typical direction.
+// Map concrete phrases only, with the same negation and ambiguity rules.
+const exterior={
+  'terrain-generation-specialist.landform':{'Mountain ridges':['mountain range','steep mountains'],'Rolling hills':['green hills'],'Coast':['coastline']},
+  'weather-systems-specialist.light':{'First light':['daybreak','dawn','sunrise'],'Sunset':['dusk'],'Moonlight':['moonlit']},
+  'weather-systems-specialist.weather':{'Storm clearing':['storm clears','storm lifts'],'Storm building':['storm rolls in']},
+  'foliage-physics-specialist.trees':{'Mixed woodland':['pine forest','forest of pines','pine woods','woodland'],'Open ground':['treeless','bare ground']},
+  'water-simulation-specialist.surf':{'Breakers':['breaking waves','crashing waves'],'Ripples':['small ripples']},
+  'water-simulation-specialist.tide':{'High':['high tide','flooded bank'],'Low':['low tide']},
+  'wind-systems-specialist.bearing':{'West':['toward the west','towards the west'],'East':['toward the east','towards the east']}
+};
 export function menuHints(brief,items){
   const clauses=phrases(brief);
   const found=[];
   for(const item of items){
     if(!item.options)continue;
     const matches=[];
-    for(const value of item.options){
-      const part=words(value);
+    const alternatives=exterior[item.role+'.'+item.key];
+    for(const value of item.options)for(const phrase of [value,...(alternatives&&Object.hasOwn(alternatives,value)?alternatives[value]:[])]){
+      const part=words(phrase);
       if(!part.length)continue;
       for(const [clause,tokens] of clauses.entries()){
         for(let i=0;i+part.length<=tokens.length;i++){

@@ -7,6 +7,7 @@ import {platformShapes,platformForms} from '../levels/roles.mjs';
 import {patrolShapes,patrolForms} from '../patrol/roles.mjs';
 import {questShapes,questForms} from '../quest/roles.mjs';
 import {partyShapes,partyForms} from '../quest/party-roles.mjs';
+import {landForms,landShapes} from '../landscape/roles.mjs';
 import {voxelShapes,voxelForms} from '../voxel/roles.mjs';
 import {lifeShapes,lifeForms} from '../life/roles.mjs';
 import {rangeShapes,rangeForms} from '../range/roles.mjs';
@@ -51,6 +52,7 @@ const templates={
   ...patrolForms,
   ...questForms,
   ...partyForms,
+  ...landForms,
   ...voxelForms,
   ...lifeForms,
   ...rangeForms,
@@ -148,6 +150,7 @@ const forms={
   systems:makerShapes,
   coverage:cameraShapes,
   staging:designShapes,
+  habitat:landShapes,
   trailer:trailerShapes,
   companion:visitShapes,
   soundscape:effectShapes,
@@ -231,6 +234,7 @@ export function readContribution(row){
     if(Object.hasOwn(patrolForms,saved.shape)&&patrolShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(platformForms,saved.shape)&&platformShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(encounterForms,saved.shape)&&encounterShapes[row.role]!==saved.shape)return null;
+    if(Object.hasOwn(landForms,saved.shape)&&landShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(trailerForms,saved.shape)&&trailerShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(visitForms,saved.shape)&&visitShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(effectForms,saved.shape)&&effectShapes[row.role]!==saved.shape)return null;
@@ -279,6 +283,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(platform&&platformShapes[role.id]!==shape)throw invalid();
   const battle=Object.hasOwn(encounterForms,shape);
   if(battle&&encounterShapes[role.id]!==shape)throw invalid();
+  const habitat=Object.hasOwn(landForms,shape);
+  if(habitat&&landShapes[role.id]!==shape)throw invalid();
   const trailer=Object.hasOwn(trailerForms,shape);
   if(trailer&&trailerShapes[role.id]!==shape)throw invalid();
   const visit=Object.hasOwn(visitForms,shape);
@@ -314,7 +320,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     if(key!==revision.field)preserved[key]=value;
   }
   const fields=fieldList(shape).filter(([key])=>!Object.hasOwn(preserved,key)).map(row=>
-    trial||dubbing||effects||visit||trailer||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
+    trial||dubbing||effects||visit||trailer||habitat||!revision||row===check||row===pass?row:[row[0],row[1],row[2],
       'The old field is being replaced. Write the exact proposed correction by itself when it fits. Do not append another instruction. No new rules, counts or timings.']);
   if(revision?.field&&!fields.some(([key])=>key===revision.field))throw invalid();
   function contract(slots){
@@ -356,6 +362,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(patrol)packet.stage='A top-down infiltration on a 24 by 14 map at 60 Hz. Collect every key then leave. Walls block sight. Stop or sneak in reeds to hide. Silent steps travel 2.35 tiles/s, running 4.6. A decoy reaches up to six tiles and can be heard eight tiles away. Contact causes a retry. Use exact options as strings without units. Never claim a playtest.';
   if(platform)packet.stage='Plan a playable 64 by 14 tile platform level at 60 Hz. Choose exact labels and decimal strings without units. The full jump covers run speed times twice time to peak divided by 60 on flat ground. Releasing early gives a shorter jump. Terrain and collision checks happen in the editor. Do not claim a playtest.';
   if(battle)packet.stage='Propose an original fantasy encounter in a three-lane game. Wait for the warning, dodge or guard, then counter after contact. Use exact listed labels. Frame counts are decimal strings without units. Keep explanatory text distinct.';
+  if(habitat)packet.stage='Landscape is a 512 metre square with a 16-second take. The three views are Vista, Low and Above. Wind blows toward the chosen compass point. The seed stays with the creator. Use exact menu labels. You have no rendered picture or measurements. Give a specific check to try, never a claim that a view is clear or a route is passable.';
   if(trailer)packet.stage='Two alternate openings for the same trailer or Short. The opening lasts 1.6 seconds and the invitation lasts 2.2. You only have the brief and selected handoffs. Do not claim to have watched the footage. No unverified facts, dates, availability, awards, links, numbers or testimonials. Keep card copy short and use exact menu labels.';
   if(visit)packet.stage='A private scripted 3D meeting. A player can choose a promise, leave and return. Choices can be forgotten. If an errand is chosen, a beacon must be reached before returning. Gap and catch-up apply only to walking together. Deliver menu choices, one observable check and a handoff. You have no private dialogue, locations or stored memories. Do not invent them or claim to have played.';
   if(effects)packet.stage='Place a single local effect at 24 fps. Use exact menu labels and numbers as strings without units. A timing offset of 0 means the first frame of the shot. No access to media. Do not claim to have heard or seen anything. Use no frame numbers or speaker IDs in prose. Describe what to check relative to the cut.';

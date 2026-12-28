@@ -2334,6 +2334,47 @@ test('a creator keeps their own makeup, prints the fitted costume and reopens th
   assert.deepEqual(errors,[]);
 });
 
+test('the landscape crew sends selected proposals to an editable world and respects creator decisions',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:50000},async t=>{
+    const passes=suggestedPasses(suggestConnections(workflows.get('habitat')));
+    const locks=[['foliage-physics-specialist','trees','Mixed woodland'],['weather-systems-specialist','light','First light']];
+    const {s,p,saved,packets,results}=await exercise(t,{key:'habitat',ordered:true,limit:5,passes,locks,
+      brief:'Pine forest at sunrise. A storm clears over breaking waves.'});
+    assert.equal(results.length,6);
+    assert.equal(results[5].contribution.fields.trees,'Mixed woodland');
+    assert.ok(!packets.at(-1).fields.trees);
+    assert.deepEqual(packets.at(-1).handoff.read.map(row=>row.proposal),[
+      results[1].contribution.fields.footing,results[3].contribution.fields.movement,
+      results[4].contribution.fields.tide]);
+    const {page,errors}=await visit(t,s,p,saved.id,true);
+    const link=page.locator('a[href$="/landscape?from='+saved.id+'"]').first();
+    await link.scrollIntoViewIfNeeded();
+    await link.tap();
+    await page.waitForSelector('[data-landscape]:not([inert])');
+    const ac=key=>page.locator('[data-ac-'+key+']');
+    const setting=key=>page.locator('[data-land-key='+key+']');
+    const team=ac('team').locator('summary').first();
+    await team.tap();
+    assert.ok((await page.locator('[data-check-brief]').allTextContents()).some(text=>text.includes('Breakers')));
+    await ac('group').first().tap();
+    assert.equal(await ac('chosen').locator('a').count(),11);
+    assert.equal(await setting('landform').inputValue(),'coast');
+    assert.equal(await setting('light').inputValue(),'dawn');
+    assert.match(await ac('chosen').innerText(),/You via Foliage Physics Specialist/);
+    await ac('undo').tap();
+    assert.equal(await setting('landform').inputValue(),'hills');
+    await ac('group').first().tap();
+    await ac('return').tap();
+    await setting('landform').selectOption('mountains');
+    await team.tap();
+    assert.equal(await ac('chosen').locator('a').count(),10);
+    await ac('group').first().tap();
+    assert.equal(await setting('landform').inputValue(),'mountains');
+    assert.equal(await ac('chosen').locator('a').count(),10);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    assert.deepEqual(errors,[]);
+  });
+
 test('a creator auditions a team, undoes a pass and keeps exact credits after a manual edit',
   {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:40000},async t=>{
   const {s,p,saved}=await exercise(t,{key:'animate',limit:5,locks:[['animator','motion','Wave']]});
