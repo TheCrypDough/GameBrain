@@ -1,6 +1,8 @@
 import {findSpecialist} from '../specialist-roster.mjs';
 
-export function correctionNote(entry,base,chat,e){
+import {correctionDiff} from './reply-comparison.mjs';
+
+export function correctionNote(entry,base,chat,e,comparison){
   const {plan,id,revised}=entry;
   const note=plan.correction;
   if(!note)return '';
@@ -12,6 +14,7 @@ export function correctionNote(entry,base,chat,e){
     <p dir="auto">${e(note.text)}</p>
     ${note.omit?`<p data-omitted>Keep out of new specialist drafts · <strong dir="auto">${e(note.omit.join(', '))}</strong></p>`:''}
     ${note.task?`<a href="${base}/missions/${note.mission}#task-${note.task}" target="_blank" rel="noopener">Earlier reply · ${e(role?.name??'Specialist')} ↗</a>`:''}
+    ${correctionDiff(comparison,base,note.omit,e)}
     <p class="ws-caption">This applies to this version. The earlier reply stays here. Editing a separate copy starts without the correction.</p>
     ${revised||!chat?'':`<div class="ws-line">
       ${i>=0&&role&&plan.key!=='solo'?`<a data-correct-one href="${review}.J${i+1}#independent">Ask only ${e(role.name)} →</a>`:''}

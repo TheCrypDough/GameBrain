@@ -4,12 +4,7 @@ import {choiceFields} from './decisions.mjs';
 import {menuHints} from './menu-hints.mjs';
 import {fieldList} from './contribution.mjs';
 
-function carryover(before,after){
-  const parts=text=>text.split(/(?<=[.!?。！？])\s+|\n/u).map(s=>s.trim()).filter(Boolean);
-  const earlier=parts(before);
-  const next=parts(after);
-  return earlier.filter(line=>line.length>=12&&next.includes(line));
-}
+import {carryover} from './reply-comparison.mjs';
 
 function changed(task,base,e){
   const {revision,contribution}=task;

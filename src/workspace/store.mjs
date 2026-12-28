@@ -446,17 +446,39 @@ export function projectWorkflows(db,write,project,revision){
       LEFT JOIN local_job j ON j.task_id=t.id AND j.id=r.delivery_id AND j.provider='ollama'
         AND j.status='completed' AND j.answer=r.answer
       WHERE t.mission_id=? ORDER BY t.position`);
+    // Only the private detail view compares replies. Never append earlier
+    // text to a task, a team handoff, the next question or a saved plan.
+    const note=!only&&entry.plan.correction;
+    let comparison,prior,expected;
+    if(note?.task){
+      const source=db.prepare('SELECT 1 FROM creative_discussion WHERE project_id=? AND mission_id=?').get(p,note.mission);
+      const raw=source&&tasks.all(note.mission).find(t=>t.id===note.task&&t.role===note.role);
+      const candidate=raw&&readContribution(raw);
+      if(candidate&&draftStamp({...raw,contribution:candidate})===note.stamp){
+        prior=candidate;
+        expected=new Map([[subject,draft(entry.plan).question]]);
+        const pos=entry.plan.jobs.findIndex(([role])=>role===note.role);
+        if(pos>=0&&entry.plan.key!=='solo'){
+          const slot='J'+(pos+1);
+          expected.set(subject+'.'+slot,draft(assignment(entry.plan,slot)).question);
+        }
+      }else comparison={unavailable:true};
+    }
     for(const row of threads){
       const revision=row.subject.startsWith('redraft.')?returnSource(db,p,row.subject.slice('redraft.'.length)):null;
       if(revision)row.revision=revision.review;
       const verify=entry.plan.meeting&&row.subject===subject&&row.mission&&
         row.submitted?.replaceAll('\r\n','\n')===draft(entry.plan).question;
+      const matches=prior&&!comparison&&expected.has(row.subject)&&
+        row.submitted?.replaceAll('\r\n','\n')===expected.get(row.subject);
       delete row.subject;
       delete row.submitted;
       const rows=row.mission?tasks.all(row.mission):[];
       row.tasks=rows.map(task=>{
         const {result,shape,fixed,connected,...item}=task;
         const contribution=readContribution(task);
+        if(matches&&task.role===note.role&&contribution?.shape===prior.shape)
+          comparison={prior,current:contribution,mission:row.mission,task:task.id};
         const compare=revision&&revision.role===task.role&&revision.shape===contribution?.shape;
         return {...item,contribution,...(compare&&{revision})};
       });
@@ -473,7 +495,7 @@ export function projectWorkflows(db,write,project,revision){
     const basis=draft({...entry.plan,correction:null});
     const capacity=Math.max(0,specialistMessageLimit-basis.question.length-prefix.length-1);
     const space=Math.min(correctionLimit,capacity);
-    return {entry,threads,decisions,children,revisions,correctable:{space,capacity,shared:basis.parts.shared},...(followups&&{followups}),room:specialistMessageLimit-draft({...entry.plan,locks:[]}).question.length};
+    return {entry,threads,decisions,children,revisions,...(comparison&&{comparison}),correctable:{space,capacity,shared:basis.parts.shared},...(followups&&{followups}),room:specialistMessageLimit-draft({...entry.plan,locks:[]}).question.length};
   }
   function lessons(p,before=null){
     check(before===null||Number.isSafeInteger(before)&&before>0);

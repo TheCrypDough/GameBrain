@@ -327,7 +327,7 @@ function detail(view,base,e){
       <p>${e(view.replay.proof)}</p>
       <p class="ws-caption">The game ran these trials. Treat team replies as suggestions. Check a timing change in the replay before editing the encounter.</p>
       <a href="${base}/encounters/${view.replay.take}/runs/${view.replay.run}?tick=${view.replay.tick}#guard-trial">Try another tick →</a></div>`:''}
-    ${correctionNote(entry,base,capabilities.chat,e)}
+    ${correctionNote(entry,base,capabilities.chat,e,details.comparison)}
     ${payoffLink(details,base)}
     ${teamLink(details,base)}
     ${intercutPanel(base,view.intercut,e,!entry.revised&&details.correctable?.space>0)}
