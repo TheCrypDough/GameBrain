@@ -71,7 +71,13 @@
 .ws .tk-compose [data-tk-problem] { color:#ffd090;margin-top:12px; }
 .ws .talk .tk-direct { font-size:.9rem;min-height:44px;background:none;color:var(--aqua);
   border:0;justify-content:flex-start;text-align:left;padding:5px 0; }
-.ws .talk .tk-direct[hidden] { display:none; }
+.ws .talk .tk-actions { display:flex;gap:0 18px;align-items:center;flex-wrap:wrap; }
+.ws .talk .tk-actions[hidden] { display:none; }
+.tk-actions a,.tk-recorded a { display:flex;align-items:center;min-height:44px;font-size:.9rem;
+  text-underline-offset:3px;overflow-wrap:anywhere; }
+.tk-recorded a { padding:6px 10px;background:#1b3029;color:#adf0ca;border-left:2px solid currentColor; }
+.tk-recorded a+a { margin-top:4px; }
+.tk-recorded a[data-outcome=rejected] { color:#ffd7a1;background:#362610; }
 .tk-count { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center; }
 .tk-forward { display:none; }
 @media(max-width:770px) {

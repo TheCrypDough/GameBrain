@@ -24,7 +24,7 @@ function line(field,author){
   label.append(box,text);
   return label;
 }
-function speaker(item,i,mission,ask){
+function speaker(item,i,mission,ask,base){
   const card=el('li');
   const initials=item.name.split(/\s+/u).filter(n=>n!=='&').slice(0,2).map(s=>s[0]).join('').toUpperCase();
   const badge=el('span',initials,'tk-badge '+colors[i%colors.length]);
@@ -44,14 +44,37 @@ function speaker(item,i,mission,ask){
   const respond=el('button','Reply to '+item.name,'tk-direct');
   respond.type='button';
   respond.onclick=()=>ask(item.role);
-  body.append(respond);
+  const actions=el('div','','tk-actions');
+  actions.append(respond);
+  function openDecision(label,suffix,title){
+    const link=el('a',label+' ↗');
+    link.href=base+'/decisions'+suffix;
+    link.target='_blank';
+    link.rel='noopener';
+    link.setAttribute('aria-label',title+' (new tab)');
+    return link;
+  }
+  if(i)actions.append(openDecision('Review decision','?reply='+item.id,'Review decision from '+item.name));
+  const saved=el('div','','tk-recorded');
+  body.append(actions,saved);
+  card.id='speaker-'+item.id;
   card.append(badge,body);
   card.tabIndex=-1;
-  let stamp;
+  let stamp,recorded;
   function draw(data){
     status.textContent=labels[data.state]??'Check mission';
     card.dataset.state=data.state;
-    respond.hidden=data.state!=='completed';
+    actions.hidden=data.state!=='completed';
+    const decisions=JSON.stringify(data.choices);
+    if(decisions!==recorded){
+      recorded=decisions;
+      saved.replaceChildren(...data.choices.map(d=>{
+        const label=(d.outcome==='accepted'?'Accepted':'Rejected')+' · '+d.title;
+        const link=openDecision(label,'?saved='+d.id+'#decision-'+d.id,label);
+        link.dataset.outcome=d.outcome;
+        return link;
+      }));
+    }
     const text=data.assigned?'Lead assignment · '+data.job:data.job;
     if(job.textContent!==text)job.textContent=text;
     const fields=data.fields;
@@ -192,7 +215,7 @@ export function followConversation(root){
   root.removeAttribute('data-room');
   const url=root.dataset.path+'/workspace/'+initial.id+'?updates='+initial.mission;
   const conversation=replies(root,read,form,initial);
-  const rows=initial.speakers.map((s,i)=>speaker(s,i,read('mission').href,conversation.address));
+  const rows=initial.speakers.map((s,i)=>speaker(s,i,read('mission').href,conversation.address,root.dataset.path));
   read('speakers').append(...rows.map(r=>r.card));
   const carry=carryMeeting(form);
   const pause=read('auto'),refresh=read('refresh');
@@ -316,13 +339,14 @@ export function followConversation(root){
   refresh.onclick=()=>void update();
   document.addEventListener('visibilitychange',()=>{
     if(document.hidden)cancel();
-    else if(!last.done&&!paused)void update();
+    else if(!paused)void update();
   });
   window.addEventListener('pagehide',()=>{disposed=true;cancel();});
   window.addEventListener('pageshow',event=>{
     if(event.persisted){disposed=false;if(!paused)void update();}
   });
   render(initial);
+  rows.find(row=>'#'+row.card.id===location.hash)?.card.focus();
   schedule();
 }
 followConversation(document.querySelector('.talk[data-room]'));

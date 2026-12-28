@@ -4538,10 +4538,14 @@ function sourceNotes(reply) {
     </div><script type="module" src="/reply-decision.js"></script>` : ''}`;
 }
 
+function relatedMeeting(base, source) {
+  return source.room ? `<a data-meeting-source href="${base}/workspace/${e(source.room)}?room=${e(source.missionId)}#speaker-${e(source.taskId)}">Studio conversation</a>` : '';
+}
+
 function replyDecision(project, reply) {
   const base = projectPath(project.id);
   const path = base + '/decisions';
-  return layout('Decision from a reply', `<div class="hero"><a class="back" href="${base}/canvas">← Live Canvas</a>
+  return layout('Decision from a reply', `<div class="hero">${relatedMeeting(base, reply) || `<a class="back" href="${base}/canvas">← Live Canvas</a>`}
     <h1>Decide what to carry forward</h1>
     <p>${e(project.title)} · <a href="${path}">Project decisions</a></p></div>
     <div class="detail-grid studio-grid reply-decision">
@@ -4615,7 +4619,7 @@ function decisionOrigin(base, origin) {
   if (origin.review) return origin.unavailable ? '<p class="muted">The original edit review changed or is unavailable.</p>'
     : `<p><a href="${base}/decisions?review=${e(origin.review)}">Original edit review · source frame ${origin.cue}</a></p>`;
   if (origin.unavailable) return '<p class="muted">The original reply changed or is unavailable.</p>';
-  return `<p><a href="${base}/missions/${e(origin.missionId)}#task-${e(origin.taskId)}">Original reply · ${e(origin.author)}${origin.label ? ' · ' + e(origin.label) : ''}</a></p>`;
+  return `<p><a href="${base}/missions/${e(origin.missionId)}#task-${e(origin.taskId)}">Original reply · ${e(origin.author)}${origin.label ? ' · ' + e(origin.label) : ''}</a>${origin.room ? ' · ' + relatedMeeting(base, origin) : ''}</p>`;
 }
 
 function decisionForm(path, decision, reply, reviewDigest) {

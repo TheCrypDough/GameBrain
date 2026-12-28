@@ -2794,6 +2794,73 @@ test('a conversation room follows only its connected mission and keeps a live se
   assert.deepEqual(errors,[]);
 });
 
+test('a conversation saves the creator verdict on its speaker and keeps a phone reply intact',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const {s,p,scopeId,runner,worker}=await localCrewHost(t,'board',false,'mission');
+  const plan={key:'department-call',target:'board',brief:'The original question excludes the Editor. Skip the Editor.',
+    departments:['cinematics-editorial-lead']};
+  const saved=s.workflows.save(p,{request:randomUUID(),parent:null,plan});
+  const draft=studioWorkReview(s,p,'workflow.'+saved.id);
+  function start(){
+    const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+      roleIds:draft.crew,handoffLead:draft.lead,studioWork:draft.subject,reviewDraft:draft,question:draft.question},()=>{});
+    s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+    return turn;
+  }
+  const turn=start();
+  for(let i=0;i<15&&await worker.tick();i++)await runner.stop();
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('[data-meeting-room]').tap();
+  const el=k=>page.locator('[data-tk-'+k+']');
+  const director=el('speakers').locator('li').nth(1);
+  await director.locator('.tk-answer input').first().check();
+  await director.locator('button.tk-direct').tap();
+  await el('text').fill('Can we keep one simple shape?');
+  const task=(await director.getAttribute('id')).slice('speaker-'.length);
+  const room=page.url();
+  assert.equal(await el('speakers').locator('li').first().locator('.tk-actions a').count(),0);
+  const open=page.context().waitForEvent('page');
+  await director.locator('.tk-actions a').tap();
+  const form=await open;
+  await form.waitForURL('**/decisions?reply='+task);
+  assert.equal(await form.locator('[data-meeting-source]').getAttribute('href'),new URL(room).pathname+'?room='+turn+'#speaker-'+task);
+  assert.equal(await form.locator('[name=outcome]').inputValue(),'');
+  assert.equal(s.projectDecisions.context(p).length,0);
+  const title='Avoid a flashing <reveal>';
+  await form.locator('[name=title]').fill(title);
+  await form.locator('[name=outcome]').selectOption('rejected');
+  await form.locator('[name=direction]').fill('A flashing window gives the door away.');
+  await form.locator('[name=rationale]').fill('A private reason for the decision.');
+  await form.getByRole('button',{name:'Record decision'}).tap();
+  await form.waitForURL(/#decision-/u);
+  const [first]=s.projectDecisions.context(p);
+  assert.equal(first.outcome,'rejected');
+  await form.locator('[data-meeting-source]').first().tap();
+  await form.locator('#speaker-'+task).waitFor();
+  assert.equal(await form.evaluate(()=>document.activeElement.id),'speaker-'+task);
+  await form.close();
+  await page.bringToFront();
+  await el('refresh').tap();
+  const choice=director.locator('.tk-recorded a');
+  await choice.waitFor();
+  assert.equal(await choice.innerText(),'Rejected · '+title+' ↗');
+  assert.equal(await page.locator('.tk-recorded a').count(),1);
+  assert.equal(await el('text').inputValue(),'Can we keep one simple shape?');
+  assert.ok(await director.locator('.tk-answer input').first().isChecked());
+  const next=s.projectDecisions.record(p,{id:randomUUID(),supersedes:first.id,title:'Still light',
+    outcome:'accepted',direction:'Light the edge of the door.',rationale:'A revised private reason.'});
+  const data=await (await page.request.get(room.split('?')[0]+'?updates='+turn)).json();
+  assert.deepEqual(data.speakers[1].choices,[{id:next,title:'Still light',outcome:'accepted'}]);
+  assert.doesNotMatch(JSON.stringify(data),/private reason|flashing <reveal>/u);
+  await el('refresh').tap();
+  await director.locator('[data-outcome=accepted]').waitFor();
+  assert.equal(await choice.count(),1);
+  assert.ok((await choice.getAttribute('href')).endsWith('?saved='+next+'#decision-'+next));
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+  assert.equal(s.missions.list(p,10).length,1);
+  assert.deepEqual(errors,[]);
+});
+
 test('a reply from a conversation quotes exact proposal fields and preserves an editable question on a phone',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
   const {s,p,scopeId,runner,worker}=await localCrewHost(t,'board',false,'mission');

@@ -52,7 +52,7 @@ const pageSize = 20;
 const lines = text => typeof text === 'string' ? text.replace(/\r\n?/gu, '\n') : text;
 const decisionId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
-export function createProjectDecisions(db, write, project, sharedReply, recordingReview) {
+export function createProjectDecisions(db, write, project, sharedReply, recordingReview, roomFor = () => undefined) {
   function reply(projectId, taskId) {
     if (!decisionId.test(taskId ?? '')) throw new StudioError('Choose a shared reply in this project.', 404);
     const post = sharedReply(projectId, taskId);
@@ -67,6 +67,19 @@ export function createProjectDecisions(db, write, project, sharedReply, recordin
       question: post.previousQuestion, body: post.body, revision: post.canvasReference?.revisionId,
       label: post.canvasReference?.label, cues };
     return { ...value, digest: createHash('sha256').update(JSON.stringify(value)).digest('hex') };
+  }
+
+  function roomLink(post) {
+    const room = roomFor(post.projectId, post.missionId);
+    return room ? { room } : {};
+  }
+
+  function activeFrom(source) {
+    return db.prepare(`SELECT d.id, d.title, d.outcome FROM project_decision_source s
+      JOIN project_decision d ON d.id = s.decision_id
+      WHERE s.task_id = ? AND d.project_id = ? AND s.digest = ? AND NOT EXISTS (
+        SELECT 1 FROM project_decision newer WHERE newer.supersedes = d.id)
+      ORDER BY d.rowid DESC LIMIT 5`).all(source.taskId, source.projectId, source.digest);
   }
 
   function sourceFor(id) {
@@ -100,7 +113,7 @@ export function createProjectDecisions(db, write, project, sharedReply, recordin
     }
     try {
       const post = reply(projectId, source.task_id);
-      if (post.digest === source.digest) return { author: post.author, taskId: post.taskId, missionId: post.missionId, label: post.label };
+      if (post.digest === source.digest) return { author: post.author, taskId: post.taskId, missionId: post.missionId, label: post.label, ...roomLink(post) };
     } catch (error) {
       if (!(error instanceof StudioError && error.status === 404)) throw error;
     }
@@ -118,12 +131,25 @@ export function createProjectDecisions(db, write, project, sharedReply, recordin
     },
     fromReply(projectId, taskId) {
       const source = reply(projectId, taskId);
-      const current = db.prepare(`SELECT d.id, d.title, d.outcome FROM project_decision_source s
+      return { ...source, ...roomLink(source), current: activeFrom(source) };
+    },
+    meetingChoices(projectId, missionId) {
+      // Only resolve speakers with saved decisions. The private room gets short
+      // links. No rationale or prior reply goes into a new crew assignment.
+      const tasks = db.prepare(`SELECT DISTINCT t.id FROM mission_task t
+        JOIN project_decision_source s ON s.task_id = t.id
         JOIN project_decision d ON d.id = s.decision_id
-        WHERE s.task_id = ? AND d.project_id = ? AND NOT EXISTS (
-          SELECT 1 FROM project_decision newer WHERE newer.supersedes = d.id)
-        ORDER BY d.rowid DESC LIMIT 5`).all(taskId, projectId);
-      return { ...source, current };
+        WHERE t.mission_id = ? AND d.project_id = ?`).all(missionId, projectId);
+      const links = new Map();
+      for (const task of tasks) {
+        try {
+          const source = reply(projectId, task.id);
+          if (source.missionId === missionId) links.set(task.id, activeFrom(source));
+        } catch (error) {
+          if (!(error instanceof StudioError && error.status === 404)) throw error;
+        }
+      }
+      return links;
     },
     record(projectId, fields) {
       const { id } = fields;

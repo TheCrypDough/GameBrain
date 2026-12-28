@@ -35,7 +35,7 @@ export function confirmedOrder(entry,thread,assignments){
 
 // A small, read-only snapshot. The meeting uses the validated work
 // products, never the mission log, provider transcript or project notes.
-export function meetingLog({entry,threads,followups},mission,dispatch){
+export function meetingLog({entry,threads,followups},mission,dispatch,choices=new Map()){
   const row=threads.find(row=>row.mission===mission&&row.connected);
   if(!row)throw new StudioError('Open a connected meeting in this project.',404);
   const {plan}=entry;
@@ -49,7 +49,7 @@ export function meetingLog({entry,threads,followups},mission,dispatch){
     }));
     const direction=i?row.connected.jobs?.[i-1]:null;
     return {id:task.id,role:id,name:findSpecialist(id).name,state:task.state??'waiting',
-      fields,job:direction??(i?plan.jobs[i-1][1]:'Assign one decision to each person.'),
+      choices:choices.get(task.id)??[],fields,job:direction??(i?plan.jobs[i-1][1]:'Assign one decision to each person.'),
       assigned:!!direction,receives:seat?.read.length?incoming(seat):null};
   });
   const completed=speakers.filter(s=>s.state==='completed').length;

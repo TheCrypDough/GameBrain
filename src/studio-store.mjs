@@ -67,6 +67,7 @@ import { harborSchema,harborWorlds } from './harbor/store.mjs';
 import { productions, productionSchema } from './production/store.mjs';
 import { frameSchema,actorAtlasSchema } from './frames/store.mjs';
 import { creativeReviewSchema } from './creative-review.mjs';
+import { roomForMission } from './workspace/conversation.mjs';
 import { createProjectDecisions, projectDecisionSchema, decisionSourceSchema, decisionReviewSchema } from './project-decisions.mjs';
 import { readStudioOverview } from './studio-overview.mjs';
 import { gameCopies,gameCopySchema } from './review-rounds/game-copies.mjs';
@@ -894,7 +895,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const storyboards = createStoryboardStore(db, write, project, projectBrief, rehearsalSaves);
   const library = createLibraryStore(db, write, project, revision, artDirection);
   const projectDecisions = createProjectDecisions(db, write, project,
-    (projectId, taskId) => missions.canvasQuestionSource(projectId, 'handoff', taskId), library.edits.review);
+    (projectId, taskId) => missions.canvasQuestionSource(projectId, 'handoff', taskId), library.edits.review,
+    (p, id) => roomForMission(db, p, id));
   const roomMovies=movieStore(db,write,library);
   const reviewRounds=rounds(db,write,{project,workbench,comparisons,library});
   const streets=streetSets(db,write,project,insertRevision);
