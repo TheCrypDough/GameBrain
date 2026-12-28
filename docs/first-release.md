@@ -208,6 +208,12 @@ The export uses a hierarchy of rigid parts and one baked clip. The editor runs a
 
 Once the team replies, open **Performance Studio → Team directions** from the workflow. Try one setting, a group, or a mix. Undo restores the last audition until you start making manual changes. Save a take to keep exact credits and the links back to the mission. Editing a control removes its credit. **Clear credits** preserves the settings. Recent takes appear on the original workflow.
 
+### Play this actor
+
+From any saved take choose **Play this actor**. Move with WASD, arrow keys or a held direction button. The gold markers appear in the world and on the small map. Turn on **Run** or hold Shift. Space jumps, E waves and Q takes a guard stance. Hold a direction during a jump to travel while airborne. Pause to stop the action. Pick **Side view** for left and right movement or **Overhead** to see more of the course. Each view starts a new run.
+
+Your take supplies the actor, expression, light, tempo and stride. To try another pace, open the performance and save a second version. **Six moves · GLB** keeps the exact appearance and generates stand, walk, run, jump, wave and guard clips on one rig. Their names are `still`, `walk`, `run`, `jump`, `greet` and `guard`. The game handles travel using the speeds beside the preview. This keeps the actor from walking twice as far when you move the player. The GLB contains no controller, course or camera. Use the original GLB in Performance Studio to export a single animation with its authored travel.
+
 ### Film this take
 
 Open a saved performance and choose **Film this take**. Choose a wide or vertical composition, a backdrop and one to three cycles of the action. Set the opening camera, select **End camera** and adjust the orbit, tilt, zoom, horizontal framing and headroom. Play through the move. For a still camera, pause on the composition you like and choose **Hold this angle**. The camera follows the performer as they move. Green screen removes the floor shadow for compositing.

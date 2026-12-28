@@ -122,6 +122,12 @@
     ['Look for a trap', 'Even when one route works, a different purchase might strand the player. Check both and try the proposed turns.', '[data-sy="check"]'],
     ['Keep a version', 'Save the rules and this run together. New & files can export an editable copy for another project.', '[data-sy="save"]']
   ]);
+  if (find('[data-actor-game]')) add('Play your character', [
+    ['Choose a view', 'Try Side view for a platformer. Switch to Overhead to see more of the course. Each view starts a fresh run.', '[data-game-modes]'],
+    ['Feel the stride', 'Hold a direction. Turn on Run and check how long it takes to reach the gold marker. To slow down without shortening a step, edit Tempo on the take.', '[data-game-pad]'],
+    ['Time a jump', 'Hold a direction, then jump. Watch the crouch, the movement in the air and the landing. The legs push off before you travel.', '[data-game-act="jump"]'],
+    ['Use it in a game', 'The GLB includes all six actions in place. Your controller supplies the travel so it can respond to walls and turns.', '[data-game-model]']
+  ]);
   if (find('[data-actor-shot]')) add('Film a performance', [
     ['Frame the action', 'Use a wide view for a running start or vertical for a close gesture. Choose a backdrop that separates the outline from the scene.', '[data-shot-option="frame"]'],
     ['Direct the camera', 'Set the first angle. Choose End camera and ease closer to a reaction. Play it once. To keep the composition still, stop on a favorite frame and choose Hold this angle.', '[data-shot-point="end"]'],

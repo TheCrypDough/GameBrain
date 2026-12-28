@@ -21,12 +21,17 @@ async function figure(){
   const {buildActor}=await import('../figure/mesh.mjs');
   const {action}=await import('../figure/action.mjs');
   const rig=buildActor(T,workerData.figure);
+  if(workerData.game){
+    const {moves}=await import('../figure/recipe.mjs');
+    const clips=Object.keys(moves).map(motion=>action(T,rig,{...workerData.figure,motion,travel:false}));
+    return {scene:rig.base,clips};
+  }
   return {scene:rig.base,clip:action(T,rig,workerData.figure)};
 }
-const { scene, clip } = workerData.figure ? await figure() : workerData.shots
+const { scene, clip, clips } = workerData.figure ? await figure() : workerData.shots
   ? (await import('./blocking-take.mjs')).blockingTake(workerData.shots)
   : portrait();
 const exported = await new GLTFExporter().parseAsync(scene, {
-  binary: true, animations: [clip], trs: true, onlyVisible: true
+  binary: true, animations: clips ?? [clip], trs: true, onlyVisible: true
 });
 parentPort.postMessage(exported, [exported]);
