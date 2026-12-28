@@ -1,4 +1,4 @@
-import {lessonFields,lessonContext} from './teaching.mjs';
+import {lessonFields,lessonContext,mixedLessonField} from './teaching.mjs';
 import {craftId,craftFields} from './crafts/index.mjs';
 import {meetingRoute} from './meeting-route.mjs';
 import {recipeForms,makerShapes} from '../systems/recipes.mjs';
@@ -398,7 +398,7 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
   const rejected=new Error('A draft used an excluded phrase. It was withheld. Review the correction or ask the specialist again.');
   for(let attempt=0;attempt<(connected?1:2);attempt++){
     const repair=keep?{...packet,fields:Object.fromEntries(slots.map(([key])=>[key,packet.fields[key]])),
-      preserved:keep,request:wording?'Rewrite these fields without the excluded phrases. Use only the positive facts and actions. Do not mention a rejected detail.':'Rewrite just the requested fields. Their ends were cut off. Use under ten words each. Do not repeat preserved fields.'}:packet;
+      preserved:keep,request:wording?'Rewrite these fields without the excluded phrases. Use only the positive facts and actions. Do not mention a rejected detail.':'Rewrite just the requested fields. Use one complete thought under ten words in each. No labels, markup or repetitions of preserved fields.'}:packet;
     const format=poses?poses.format(contract(slots),!connected):contract(slots);
     route?.limit(format);
     const poseHints=poses&&slots.some(([key])=>key==='timing')?
@@ -414,7 +414,8 @@ ${shape==='lines'?'Stay in character as the same speaker throughout. In the retu
       const sent=JSON.parse(result.message.content);
       if(!sent||Object.keys(sent).length!==format.required.length||!format.required.every(key=>Object.hasOwn(sent,key)))throw invalid();
       const raw=poses&&slots.some(([id])=>id==='timing')?poses.read(sent):route?route.read(sent):sent;
-      const clipped=slots.filter(([key,,max])=>!(poses&&key==='timing')&&key!=='title'&&key!=='name'&&
+      const clipped=slots.filter(([key,,max])=>shape==='lesson'&&mixedLessonField(raw[key])||
+        !(poses&&key==='timing')&&key!=='title'&&key!=='name'&&
         !choicesFor(shape,key)&&!(numeric&&['raw','part','prize'].includes(key))&&needsEnding(raw[key],max));
       const combined={...preserved,...keep,...raw};
       if(revision){
