@@ -1,3 +1,4 @@
+import {draftStep,lineupView} from './lineup-route.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {sourceParts} from './handoff.mjs';
@@ -14,15 +15,22 @@ function invalid(){
 export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData,council}=tools;
   const project=store.project(p),book=store.workflows;
-  const key=query.get('job'),parent=query.get('from'),before=query.get('before');
+  const step=!section&&query.has('stage')?draftStep(book,p,query):null;
+  const key=step?.key??query.get('job'),parent=query.get('from'),before=query.get('before');
   const production=store.workflowOutputs;
-  if(action&&['catalog','suggest','save'].includes(section)||outputId&&request.method!=='GET')invalid();
+  if(action&&['catalog','suggest','save','lineups'].includes(section)||outputId&&request.method!=='GET')invalid();
   if(request.method==='GET'){
+    if(section==='lineups'){
+      const lineups=lineupView(store,project,query);
+      response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+        "; script-src 'self'; connect-src 'self'");
+      return page(response,render({project,lineups,capabilities,requestId:randomUUID()}));
+    }
     if(section&&query.size&&(before===null||action||section==='catalog')||action==='decide'||action==='review')invalid();
     if(section==='catalog')return reply(response,catalog??=workflowCatalog());
     if(section==='suggest'||section==='save')invalid();
     if(kit)return downloadKit(response,production.open(p,section,outputId),check);
-    const pitch=query.get('idea'),member=query.get('person'),person=query.get('solo');
+    const pitch=query.get('idea'),member=query.get('person'),person=step?.solo??query.get('solo');
     if((pitch!==null||member!==null)&&query.size!==1)invalid();
     if(person!==null&&(key!==null||before!==null))invalid();
     const idea=pitch==='1'?store.studioIdea(p)?.body:null;
@@ -43,17 +51,20 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const outputs=details&&!action?production.history(p,section,before):null;
     const reviews=details&&!action?store.missions.critiques.recent(p,section):null;
     const systems=details?.entry.plan.key==='systems'&&!action?store.systems.recent(p,section):[];
-    const view={project,room,capabilities,key,details,previous,idea,member,solo,copy,parts,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,
+    const lineup=step??(details?book.lineups.locate(p,section):null);
+    const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
+    const view={project,...lineup,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }
-  if(query.size||request.method!=='POST'||!action&&!['suggest','save'].includes(section)){
+  if(query.size||request.method!=='POST'||!action&&!['suggest','save','lineups'].includes(section)){
     throw new StudioError('Use the workflow controls in your project.',405);
   }
   const {data}=await formData(request,action==='make'?600*1024:32768,['data']);
   let body;
   try{body=JSON.parse(data);}catch{invalid();}
   check();
+  if(section==='lineups')return reply(response,{id:book.lineups.save(p,body)},201);
   if(action==='review'){
     if(!council)throw new StudioError('Check local model and review council permissions.',409);
     const mission=store.missions.critiques.request(p,section,body);

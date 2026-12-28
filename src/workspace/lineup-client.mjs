@@ -1,0 +1,191 @@
+import {startingSteps,startingFormat,stepLimit,labels} from './paths.mjs';
+
+export async function setupLineup({getCatalog,root,path,element,button,filter,clean,request,issue}){
+  const el=name=>root.querySelector('[data-ln-'+name+']');
+  const form=el('form');
+  if(!form)return;
+  const dialog=el('dialog'),title=el('title'),kind=el('kind'),brief=el('brief');
+  const list=el('list'),save=el('save'),info=el('info'),alert=el('error');
+  const search=el('search'),choices=el('add'),add=el('insert'),undo=el('undo');
+  const preferences=JSON.parse(form.dataset.lnTargets);
+  const existing=JSON.parse(form.dataset.lnSteps);
+  const key=root.dataset.wsId;
+  const previous=[];
+  let originalKind=kind.value;
+  let pending=false,dirty=false,saved=false,ready=false,opened=false,steps=[];
+  const showName=()=>{if(!title.value||title.value===title.dataset.generated){
+    title.value=title.dataset.generated=labels[kind.value]+' · Team lineup';
+  }};
+  const warn=event=>{
+    if(dirty&&!saved){event.preventDefault();event.returnValue=true;}
+  };
+  window.addEventListener('beforeunload',warn);
+  window.addEventListener('pageshow',event=>{
+    if(event.persisted&&saved)location.reload();
+  });
+  form.oninput=event=>{
+    if(event.target!==search&&event.target!==choices)dirty=true;
+  };
+  form.onsubmit=event=>event.preventDefault();
+  const jump=node=>{node.focus({preventScroll:true});node.scrollIntoView({block:'start'});};
+  el('order').onclick=()=>jump(el('heading'));
+  el('top').onclick=()=>jump(brief);
+  if(dialog){
+    const open=el('open');
+    open.onclick=()=>{
+      if(!opened){
+        brief.value=root.querySelector('#ws-intent').value;
+        originalKind=kind.value=startingFormat(brief.value,kind.value);
+        showName();
+        if(ready)suggest(false);
+        opened=true;
+      }
+      dialog.showModal();
+      brief.focus();
+    };
+    dialog.addEventListener('cancel',event=>{if(pending)event.preventDefault();});
+    el('close').onclick=()=>{if(!pending)dialog.close();};
+  }
+  let catalog;
+  try{catalog=await getCatalog();}
+  catch(error){issue(info,error);return;}
+  const areas=new Map();
+  const entries=new Map();
+  function index(key,area,name,lead,goal,check,words,roles){
+    entries.set(key,{name,lead,goal,check,terms:clean([name,lead,area,key,words].join(' ')),roles});
+    if(!areas.has(area))areas.set(area,[]);
+    areas.get(area).push(key);
+  }
+  for(const w of catalog.workflows){
+    index(w.key,w.group,w.title,w.roles[0]+' · '+(w.roles.length-1)+' contributors',w.goal,w.test,
+      w.terms+' '+w.roles.join(' '),w.ids);
+  }
+  for(const p of catalog.people){
+    index('@'+p.id,'Individual · '+p.team,p.name,'Individual assignment',p.purpose,p.check,p.aliases,[p.id]);
+  }
+  function searchOptions(){
+    const matches=filter(search.value);
+    choices.replaceChildren();
+    for(const [area,keys] of areas){
+      const group=document.createElement('optgroup');
+      group.label=area;
+      for(const key of keys){
+        const item=entries.get(key);
+        if(matches(item.terms))group.append(new Option(item.name,key));
+      }
+      if(group.children.length)choices.append(group);
+    }
+    add.disabled=!choices.length||steps.length>=stepLimit;
+    el('count').textContent=choices.length?choices.length+' choices · workflows and individuals':'No match. Try a shorter name.';
+  }
+  function change(items,focus,move){
+    previous.push({steps,kind:originalKind});
+    originalKind=kind.value;
+    if(previous.length>40)previous.shift();
+    steps=items;
+    dirty=true;
+    draw(focus,move);
+  }
+  function draw(focus,move){
+    list.replaceChildren();
+    undo.disabled=!previous.length;
+    save.disabled=!steps.length;
+    el('order').textContent=steps.length?'View '+steps.length+' steps ↓':'Add steps ↓';
+    add.disabled=!choices.length||steps.length>=stepLimit;
+    const roster=new Set(steps.flatMap(key=>entries.get(key).roles));
+    el('total').textContent=steps.length+' steps · '+roster.size+' '+(roster.size===1?'person':'people');
+    info.textContent=steps.length?'Check the order and responsibilities. Open each step later to edit the assignment.':
+      'Add your first person or workflow below.';
+    steps.forEach((key,i)=>{
+      const row=element('li',undefined,'ln-item'),item=entries.get(key);
+      row.dataset.lnItem=key;
+      const role=element('div',undefined,'ln-description');
+      const more=element('details'),tools=element('div',undefined,'ws-line');
+      more.append(element('summary','Goal and check'),element('p',item.goal),element('p',item.check));
+      role.append(element('strong',item.name),element('p',item.lead,'ws-caption'),more);
+      function adjust(symbol,name,delta){
+        const b=button(symbol,()=>{
+          const next=steps.slice();
+          next.splice(i,1);
+          if(delta)next.splice(i+delta,0,key);
+          change(next,Math.min(i+delta,next.length-1),name);
+          info.textContent=item.name+(delta?' moved to step '+(i+delta+1)+'.':' removed. Undo to restore it.');
+        });
+        b.setAttribute('aria-label',name+' · '+(i+1)+' · '+item.name);
+        b.dataset.lnMove=name;
+        b.disabled=i+delta<0||i+delta>=steps.length;
+        tools.append(b);
+      }
+      adjust('↑','Earlier',-1);
+      adjust('↓','Later',1);
+      adjust('Remove','Remove',0);
+      row.append(element('span',String(i+1).padStart(2,'0'),'ws-counter'),role,tools);
+      list.append(row);
+    });
+    if(focus!==undefined){
+      const row=list.children[focus];
+      const target=row?.querySelector('[data-ln-move="'+move+'"]:not(:disabled)')??row?.querySelector('summary')??search;
+      target.focus();
+    }
+  }
+  function suggest(record){
+    const engines=catalog.workflows.filter(w=>['Engines','Platforms'].includes(w.group));
+    const normalized=' '+clean(brief.value)+' ';
+    const selected=engines.filter(w=>{
+      const product=w.key.replace(/(?:-release)?-specialist$/u,'').replaceAll('-',' ');
+      return normalized.includes(' '+product+' ')||
+        w.key==='linux-release-specialist'&&normalized.includes(' omarchy ')||
+        w.key==='unreal-specialist'&&/\bue\d/iu.test(brief.value)||
+        w.key==='three-js-specialist'&&/\b(?:3|three)\.?js\b/iu.test(brief.value);
+    }).map(w=>w.key);
+    const targets=[...new Set([...preferences,...selected])].filter(key=>entries.has(key));
+    const order=startingSteps(kind.value,brief.value,targets);
+    if(record)change(order);
+    else{steps=order;draw();}
+    if(record)info.textContent=order.length?'Suggested '+order.length+' steps from the format and request. Undo restores your last order.':'Start adding your own people below.';
+  }
+  showName();
+  kind.onchange=()=>{showName();suggest(true);};
+  el('suggest').onclick=()=>suggest(true);
+  undo.onclick=()=>{
+    if(!previous.length)return;
+    const back=previous.pop();
+    steps=back.steps;
+    originalKind=kind.value=back.kind;
+    showName();dirty=true;draw();
+    info.textContent='Restored the previous order.';
+  };
+  search.oninput=searchOptions;
+  search.onkeydown=event=>{
+    if(event.key==='Enter'&&!event.isComposing){event.preventDefault();if(!add.disabled)add.click();}
+  };
+  add.onclick=()=>{
+    const key=choices.value;
+    if(!entries.has(key)||steps.length>=stepLimit)return;
+    change([...steps,key]);
+    info.textContent='Added '+entries.get(key).name+' at step '+steps.length+'.';
+    el('count').textContent=info.textContent;
+  };
+  searchOptions();
+  ready=true;
+  if(existing){steps=existing;draw();}
+  else suggest(false);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(pending||save.disabled)return;
+    const input={request:key,kind:kind.value,title:title.value,brief:brief.value,steps,piece:form.dataset.lnPiece||null};
+    pending=true;
+    form.inert=true;
+    alert.textContent='';
+    try{
+      const {id}=await request(path+'/lineups',input);
+      saved=true;
+      location.assign(path+'/lineups?open='+id);
+    }catch(error){
+      form.inert=false;
+      pending=false;
+      issue(alert,error);
+      alert.scrollIntoView({block:'nearest'});
+    }
+  };
+}

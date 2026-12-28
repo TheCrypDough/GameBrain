@@ -78,7 +78,9 @@ function work({selected,active,base,latest},e){
   return `<section class="pp-block" data-build>
     <h3>Make the first version</h3>
     ${selected.project?`<p>Working in <a href="${root}">${e(active.title)}</a></p>`:''}
-    <nav class="pp-links" aria-label="Start creating">${linksFor(selected.kind,active.media).map(([path,label])=>`<a href="${root}${path}">${label}</a>`).join('')}</nav>
+    <nav class="pp-links" aria-label="Start creating">
+      <a href="${root}/workspace/lineups?${selected.project?'kind='+selected.kind:'piece='+selected.id}">Plan a team lineup</a>
+      ${linksFor(selected.kind,active.media).map(([path,label])=>`<a href="${root}${path}">${label}</a>`).join('')}</nav>
     ${!selected.project&&latest?`<details ${active.media===media?'':'open'}><summary>Give this piece its own ${projectLabel[media]} project</summary>
       <p>Create a linked, blank project for its own team, revisions and release. Your private brief and files stay here.</p>
       <form method="post" action="${here}/project"><button class="quiet" name="create" value="yes">Create linked ${projectLabel[media]} project</button></form></details>`:''}

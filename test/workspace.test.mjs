@@ -1,4 +1,7 @@
 import test from 'node:test';
+import {StudioError} from '../src/studio-fields.mjs';
+import {firstOutput} from '../src/production/plan.mjs';
+import {labels,startingSteps} from '../src/workspace/paths.mjs';
 import {once} from 'node:events';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdtemp,mkdir,rm} from 'node:fs/promises';
@@ -247,6 +250,132 @@ test('workspace links and actions require the right project and a signed-in same
 });
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('a lineup combines workflows and individuals without authorizing work or losing earlier decisions',async t=>{
+  const {s,p,q,origin,path,send}=await host(t);
+  const {lineups,history,save,decide}=s.workflows;
+  const data={request:randomUUID(),piece:null,title:'One sequence',kind:'animation',brief:'Silence, then rain.',
+    steps:['board','@cel-animator','cel','@cel-animator']};
+  for(const kind of Object.keys(labels)){
+    const keys=startingSteps(kind,'anime 3D animation photoreal futuristic city terrain voxel FPS side-scroller life sim RPG NPC stealth MMO lip sync');
+    if(kind==='custom')assert.deepEqual(keys,[]);
+    else assert.ok(keys.length&&keys.every(k=>k.startsWith('@')?findSpecialist(k.slice(1)):workflows.has(k)),kind);
+  }
+  const url=path+'/lineups';
+  assert.equal((await fetch(origin+url,{redirect:'manual'})).status,303);
+  assert.equal((await send(url,data,'https://example.org')).status,403);
+  const r=await send(url,data),{id}=await r.json();
+  assert.equal(r.status,201);
+  assert.equal(lineups.save(p,data),id);
+  assert.throws(()=>lineups.save(p,{...data,brief:'Different'}),{status:409});
+  assert.throws(()=>lineups.open(q,id),{status:404});
+  for(const extra of [{kind:'constructor'},{piece:randomUUID()},{steps:['@unknown']},{steps:[]},{steps:Array(33).fill('board')}]){
+    assert.throws(()=>lineups.save(p,{...data,request:randomUUID(),...extra}),StudioError);
+  }
+  assert.equal(history(p).items.length,0);
+  const stage={id,position:1,base:null},draft={...payload('board',data.brief),stage};
+  assert.throws(()=>save(p,{...payload('design'),stage}),{status:400});
+  assert.throws(()=>save(q,draft),{status:404});
+  assert.equal(history(p).items.length,0);
+  draft.plan.goal='Draw an arc with three frames.';
+  draft.plan.test='Count frames without referring to the script.';
+  const first=save(p,draft);
+  const summary=await (await send(url+'?open='+id)).text();
+  assert.ok(summary.includes(draft.plan.goal)&&summary.includes(draft.plan.test));
+  assert.equal(save(p,draft).id,first.id);
+  assert.throws(()=>save(p,payloadWithoutStage(draft)),{status:409});
+  function payloadWithoutStage({request,parent,plan}){return {request,parent,plan};}
+  assert.throws(()=>save(p,{...draft,request:randomUUID()}),{status:409});
+  decide(p,first.id,{base:null,state:'complete',result:'A private reason',revisionId:null});
+  const here=path+'?stage='+id;
+  assert.match(await (await send(here+'.2&from='+first.id)).text(),/Silence, then rain/);
+  for(const suffix of ['.0','.01','.5','.1&from='+first.id,'.2&job=board','.2&from='+randomUUID(),'.2&stage='+id+'.1']){
+    assert.equal((await send(here+suffix)).status,400,suffix);
+  }
+  const one={request:randomUUID(),parent:first.id,plan:{key:'solo',role:'cel-animator',brief:data.brief},
+    stage:{...stage,position:2}};
+  const solo=save(p,one);
+  assert.throws(()=>save(p,{...one,stage:{...stage,position:4}}),{status:409});
+  assert.doesNotMatch(studioWorkReview(s,p,'workflow.'+solo.id).question,/private reason/);
+  assert.equal(lineups.open(p,id).rows[0].work.decision,'complete');
+  const second=save(p,{...payload('board'),stage:{...stage,base:first.id}});
+  assert.equal(lineups.open(p,id).rows[0].work.id,second.id);
+  assert.equal(lineups.open(p,id).rows[0].work.decision,null);
+  assert.equal(s.workflows.open(p,first.id).latest.result,'A private reason');
+  assert.equal(lineups.locate(p,solo.id).position,2);
+  assert.equal(s.missions.list(p,5).length,0);
+});
+
+test('a phone lines up a film crew and an individual, then follows an approved result',
+  {skip:!browser,timeout:40000},async t=>{
+  const {s,p,q,origin,path,cookie,send}=await host(t);
+  const settings={...firstOutput('mmo'),name:'Night district',tool:'Unreal Engine',target:'Android',channel:'Steam'};
+  const plan=s.production.save(p,{id:randomUUID(),parent:null,vision:'Keep this private.',outputs:[settings]});
+  const piece=plan.outputs[0].id;
+  const setup=path+'/lineups?piece='+piece;
+  assert.equal((await send(setup.replace(p,q))).status,404);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:375,height:812},hasTouch:true});
+  const [name,value]=cookie.split('=');
+  await ui.context().addCookies([{name,value,url:origin}]);
+  const errors=[];
+  ui.on('pageerror',e=>errors.push(e.message));
+  ui.setDefaultTimeout(5000);
+  const el=k=>ui.locator('[data-ln-'+k+']');
+  const fit=async()=>assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),375);
+  await ui.goto(origin+setup);
+  await ui.locator('[data-ln-item=unreal-specialist]').waitFor();
+  await fit();
+  for(const platform of ['steam','android'])assert.equal(await ui.locator('[data-ln-item='+platform+'-release-specialist]').count(),1);
+  assert.equal(await el('brief').inputValue(),'');
+  assert.equal(await el('title').inputValue(),'Night district');
+  await ui.goto(origin+path);
+  await ui.locator('#ws-intent').fill('A hand-drawn film about a shy gull.');
+  await el('open').tap();
+  assert.equal(await el('brief').inputValue(),'A hand-drawn film about a shy gull.');
+  assert.equal(await el('kind').inputValue(),'animation');
+  await el('order').tap();
+  await el('kind').selectOption('mmo');
+  await el('undo').tap();
+  assert.equal(await el('kind').inputValue(),'animation');
+  await el('kind').selectOption('custom');
+  for(const key of ['@cel-animator','board','cut']){
+    await el('add').selectOption(key);
+    await el('insert').tap();
+  }
+  await ui.locator('[data-ln-item=board] [data-ln-move=Earlier]').tap();
+  await ui.locator('[data-ln-item=cut] [data-ln-move=Remove]').tap();
+  await el('title').fill('Gull');
+  await el('save').tap();
+  await el('start').first().waitFor();
+  await fit();
+  const link=ui.url();
+  const id=s.workflows.lineups.history(p).items[0].id;
+  assert.deepEqual(s.workflows.lineups.open(p,id).rows.map(r=>r.key),['board','@cel-animator']);
+  await el('start').first().tap();
+  const save=ui.locator('[data-ws-save]');
+  await save.waitFor();
+  assert.equal(await ui.locator('#ws-intent').inputValue(),'A hand-drawn film about a shy gull.');
+  assert.equal(await ui.locator('[data-ws-browse]:visible').count(),0);
+  await save.tap();
+  await el('next').waitFor();
+  await ui.locator('[data-ws-decision] [name=state]').selectOption('complete');
+  await ui.locator('[data-ws-decision] textarea').fill('Keep the last panel. Private.');
+  await Promise.all([ui.waitForEvent('load'),ui.locator('[data-ws-decide]').tap()]);
+  await el('next').tap();
+  const solo=ui.locator('[data-ws-solo]');
+  await solo.waitFor();
+  assert.equal(await solo.locator('textarea').inputValue(),'A hand-drawn film about a shy gull.');
+  await solo.locator('button[value=save]').tap();
+  await ui.locator('[data-ws-canvas]').waitFor();
+  await ui.goto(link);
+  await fit();
+  assert.equal(await el('completed').innerText(),'1 of 2 completed');
+  assert.equal(await ui.locator('[data-ln-state=complete]').count(),1);
+  assert.equal(s.missions.list(p,5).length,0);
+  assert.deepEqual(errors,[]);
+});
+
 test('a phone creator changes a crew, drafts ordered and separate missions and links a second step',
   {skip:!browser,timeout:40000},async t=>{
   const {s,p,cookie,origin,path}=await host(t);
