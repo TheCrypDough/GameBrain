@@ -65,6 +65,16 @@
 .ac .ac-crew [data-ac-chosen] a { display:block; font-size:.84rem }
 .ac .ac-crew .ac-links { gap:5px; margin:10px 0 }
 .ac .ac-crew .ac-links button { font-size:.85rem; padding-inline:9px }
+.ac .ac-crew [data-ac-compare] {border-left:2px solid var(--line);padding-left:10px}
+.ac .ac-crew [data-ac-compare] summary {color:var(--ink);line-height:1.5}
+.ac .ac-crew [data-ac-difference] {color:var(--quiet)}
+.ac .ac-crew .ac-diff {padding:8px 0;font-size:.91rem;overflow-wrap:anywhere}
+.ac .ac-crew .ac-diff strong {color:var(--mint)}
+.ac .ac-crew .ac-diff label {display:flex;gap:10px;align-items:start;line-height:1.45;cursor:pointer;padding:9px 0;border-bottom:1px solid var(--line)}
+.ac .ac-crew .ac-diff .ac-values {display:block;font-weight:400;color:var(--quiet)}
+.ac .ac-crew .ac-diff [data-ac-current] {color:var(--ink);font-weight:600}
+.ac .ac-crew [data-ac-compare] .ac-hint {margin-bottom:0}
+.ac .ac-crew .ac-diff input:checked+span b {color:var(--accent)}
 .ac .ac-crew [aria-pressed=true]::before { content:'✓'; margin-right:5px }
 .ac .ac-inspector nav { display:flex; border-bottom:1px solid var(--line); flex-wrap:wrap; gap:2px; justify-content:space-between }
 .ac .ac-inspector nav button { font-size:.9rem; border:0; padding:9px 2px; background:transparent; border-radius:0; border-bottom:2px solid transparent; color:var(--quiet) }
