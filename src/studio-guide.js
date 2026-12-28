@@ -1029,6 +1029,18 @@
         if (box.left >= pitch.right + 8 && box.bottom <= pitch.bottom + 1 && !obstructs()) return;
         launch.classList.remove('gb-pitch', 'gb-flip');
       }
+      // When both pitch actions share a line, the question has a free end margin.
+      // Only dock if the whole button fits beside the label and clears the controls.
+      const label = main.querySelector('.studio-entry label[for=idea-brief]')?.getBoundingClientRect();
+      if (label?.top >= 12 && label.bottom <= innerHeight - 12) {
+        launch.classList.add('gb-pitch');
+        launch.classList.toggle('gb-flip', dock === 'left');
+        const height = launch.getBoundingClientRect().height;
+        launch.style.setProperty('--gb-pitch-y', (label.top + (label.height - height) / 2) + 'px');
+        const box = launch.getBoundingClientRect();
+        if (box.left >= label.right + 8 && box.top >= label.top && box.bottom <= label.bottom && !obstructs()) return;
+        launch.classList.remove('gb-pitch', 'gb-flip');
+      }
       // If all corners cover controls, the launcher stays in the document
       // after the work. Moving it into the header while scrolling can reflow
       // the whole page between touch-down and click on a small screen.
