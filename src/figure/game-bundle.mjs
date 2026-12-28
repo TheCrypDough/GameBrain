@@ -7,7 +7,7 @@ import {rollup} from '@rollup/wasm-node';
 
 const three=new URL(import.meta.resolve('three'));
 const modules=new Map([
-  ...['offline','track','physics','art','palette','play','scene','input'].map(name=>
+  ...['offline','track','physics','art','palette','play','scene','input','architecture'].map(name=>
     ['range/'+name+'.mjs',new URL('../range/'+name+'.mjs',import.meta.url)]),
   ...['offline','play','art','track','physics'].map(name=>
     ['patrol/'+name+'.mjs',new URL('../patrol/'+name+'.mjs',import.meta.url)]),

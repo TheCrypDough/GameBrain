@@ -34,6 +34,15 @@ export async function serveFilmStage([,p,take,id],tools){
         response.writeHead(303,{Location:'/studio/projects/'+p+'/actors/'+source+'/stage/'+scene+'/crew/'+team.id});
         return response.end();
       }
+    }else if(!take&&query.size===1&&query.has('level')){
+      const level=store.levels.open(p,query.get('level'));
+      const source=store.library.levelSets.source(p,level.id);
+      if(!libraryFiles||!source?.pinned)throw new StudioError('Pin this level as a set before opening a scene.',409);
+      shots.model(p,source.version);
+      plan.piece={...pieceFor(source.version),...JSON.parse(source.placement),yaw:0,shadow:false};
+      plan.set='studio';
+      for(const shot of plan.shots){shot.focus='deep';shot.lens=28;shot.move='fixed';}
+      panel='model';
     }else if(!take&&query.size===1&&(query.has('character')||query.has('piece'))){
       const asset=shots.model(p,query.get('character')??query.get('piece'));
       if(query.has('piece')){plan.piece=pieceFor(asset.id);panel='model';}
@@ -45,8 +54,9 @@ export async function serveFilmStage([,p,take,id],tools){
     }else if(query.size)throw new StudioError('Open a scene from the original performance.');
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self' blob:; img-src blob:; media-src 'self'");
-    return page(response,render({project,lead,record,plan,panel,team,
-      models:libraryFiles?shots.models(p):[],
+    const levels=new Map(store.library.levelSets.pinned(p).map(level=>[level.version,level]));
+    const models=libraryFiles?shots.models(p).map(item=>({...item,level:levels.get(item.id)})):[];
+    return page(response,render({project,lead,record,plan,panel,team,models,
       plates:libraryFiles?store.motion.images(p).map(({id,title,label})=>({id,title,label})):[],
       look:store.looks.current(p),roles:store.actors.page(p),history:shots.history(p,take),
       assignments:id?store.stageDirection.recent(p,take,id):[],chosen:id?store.stageDirection.chosen(p,take,id):null,

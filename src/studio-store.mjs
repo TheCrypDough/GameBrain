@@ -360,7 +360,8 @@ import {highlightSchema,highlights} from './encounter/clip-store.mjs';
 import {replaySchema,playtestReplays} from './encounter/replay-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
-export const studioSchemaVersion = 196;
+import {scenerySchema} from './levels/scenery-store.mjs';
+export const studioSchemaVersion = 197;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -599,6 +600,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 193) db.exec(transferSchema);
       if (version <= 194) db.exec(levelSchema);
       if (version <= 195) migrateStageTeams(db);
+      if (version <= 196) db.exec(scenerySchema);
     });
   } catch (error) {
     db.close();

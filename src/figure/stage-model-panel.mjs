@@ -27,7 +27,7 @@ export function avatarPanel(models,plan,side,e){
   </div>`;
 }
 
-export function piecePanel(models,plan,e){
+export function piecePanel(models,plan,e,base){
   const missing=plan.piece&&!models.some(v=>v.id===plan.piece.version);
   const slide=(key,label,min,max)=>`<label>${label} <span class="fs-reading" aria-hidden="true" data-fs-unit="${key}"></span>
     <input type="range" min="${min}" max="${max}" step="1" data-fs-place="${key}"></label>`;
@@ -37,10 +37,11 @@ export function piecePanel(models,plan,e){
       <select data-fs-model>
         <option value="">No model</option>
         ${missing?`<option disabled value="${plan.piece.version}">Missing model · pin the original</option>`:''}
-        ${models.map(v=>`<option value="${v.id}">${e(v.title)} · ${e(v.label)}</option>`).join('')}
+        ${models.map(v=>`<option value="${v.id}"${v.level?` data-level="${base}/levels/${e(v.level.take)}" data-placement="${e(v.level.placement)}"`:''}>${e(v.title)} · ${e(v.label)}</option>`).join('')}
       </select>
     </label>
     <div data-fs-piece hidden>
+      <a data-fs-level hidden>Open original level →</a>
       <div class="fs-pair">
         ${slide('height','Height',5,3000)}${slide('yaw','Turn',-180,180)}
         ${slide('x','Left / right',-1000,1000)}${slide('z','Far / near',-1500,500)}

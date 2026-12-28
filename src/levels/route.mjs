@@ -1,6 +1,7 @@
 import {StudioError} from '../studio-fields.mjs';
 import {releaseGame} from '../figure/game-release.mjs';
 import {standalone} from '../figure/portable.mjs';
+import {levelModel} from './scenery-route.mjs';
 import {levelContent} from './page.mjs';
 import {levelKind,genreOf} from './kinds.mjs';
 
@@ -18,6 +19,7 @@ export async function serveLevel([,p,id,action,before],tools){
   const genre=query.get('genre');
   if(query.size&&(request.method!=='GET'||id||before||query.size!==1||workflow===null&&!['stealth','shooter'].includes(genre)))
     throw new StudioError('Start from a supported level, workflow or saved version.');
+  if(action==='scenery.glb'||action==='set')return levelModel(p,id,action,tools);
   if(action)return releaseGame(p,id,action,tools,{game:saved=>platformHTML(saved.data),book,filename:'GameBrain-level.html'});
   if(request.method==='GET'){
     if(before)return reply(response,book.page(p,Number(before)));
@@ -26,6 +28,8 @@ export async function serveLevel([,p,id,action,before],tools){
       "; script-src 'self'; connect-src 'self'");
     view.built=id?book.built(p,id):null;
     view.canBuild=!!tools.webBuilds;
+    view.canPin=!!tools.libraryFiles;
+    view.model=id?store.library.levelSets.source(p,id):null;
     return page(response,render({project,view}));
   }
   if(request.method!=='POST'||id||before)throw new StudioError('Save a draft in Level Studio.',405);

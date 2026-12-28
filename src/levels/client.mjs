@@ -45,6 +45,7 @@ function sync(){
   status.textContent=dirty?'Unsaved edits':idle;
   if(el('save'))el('save').disabled=!!previous&&!dirty;
   if(el('deliver'))el('deliver').hidden=dirty||!!problem(world);
+  if(el('set'))el('set').hidden=dirty;
   el('undo').disabled=!undo.length;el('redo').disabled=!redo.length;
   el('name').value=data.title;
   for(const node of fields)node.value=data[node.dataset.lvSetting];
@@ -293,6 +294,18 @@ async function save(fork){
 }
 if(el('save'))el('save').onclick=()=>save(false);
 if(el('fork'))el('fork').onclick=()=>save(true);
+if(el('pin'))el('pin').onclick=async()=>{
+  if(busy||dirty||!previous)return;
+  busy=true;root.inert=true;game.pause();
+  const note=el('set-status');
+  note.textContent='Keeping the 3D set in the private Library…';
+  try{
+    await request(path+'/'+previous+'/set',{level:previous});
+    el('pin').remove();el('stage').hidden=false;
+    note.textContent='Set pinned. Start a film with the saved geometry and a stand-in.';
+  }catch(error){note.textContent=error.message;}
+  finally{busy=false;root.inert=false;if(!el('stage').hidden)el('stage').focus();}
+};
 if(el('build'))el('build').onsubmit=async event=>{
   event.preventDefault();
   if(busy||dirty||!previous)return;

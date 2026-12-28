@@ -5,8 +5,12 @@ function setupPiece({el,all,url,change,state,refresh,release}){
   const units={height:' cm',x:' cm',y:' cm',z:' cm',yaw:'°',delay:' f',speed:'%'};
   const selected=()=>state().plan.piece;
   const bind=binding({slot:'piece',selected,menu,motion,url,state,refresh});
+  function placed(version){
+    const position=menu.selectedOptions[0]?.dataset.placement;
+    return {...pieceFor(version),...(position&&{...JSON.parse(position),yaw:0,shadow:false})};
+  }
   menu.onchange=()=>change(n=>{
-    if(menu.value)n.plan.piece=pieceFor(menu.value);
+    if(menu.value)n.plan.piece=placed(menu.value);
     else delete n.plan.piece;
   });
   motion.onchange=()=>change(n=>{n.plan.piece.motion=Number(motion.value);});
@@ -15,7 +19,7 @@ function setupPiece({el,all,url,change,state,refresh,release}){
   }
   el('home').onclick=()=>change(n=>{
     const old=n.plan.piece;
-    n.plan.piece={...pieceFor(old.version),motion:old.motion,speed:old.speed,delay:old.delay,repeat:old.repeat,shadow:old.shadow};
+    n.plan.piece={...placed(old.version),motion:old.motion,speed:old.speed,delay:old.delay,repeat:old.repeat,shadow:old.shadow};
   });
   for(const slider of all('place')){
     slider.oninput=()=>change(n=>{n.plan.piece[slider.dataset.fsPlace]=slider.valueAsNumber;},slider);
@@ -25,6 +29,9 @@ function setupPiece({el,all,url,change,state,refresh,release}){
     const piece=selected();
     menu.value=piece?.version??'';
     el('piece').hidden=!piece;
+    const origin=menu.selectedOptions[0]?.dataset.level;
+    el('level').hidden=!origin;
+    if(origin)el('level').href=origin;else el('level').removeAttribute('href');
     if(!piece)return;
     for(const node of all('place')){
       const key=node.dataset.fsPlace;
