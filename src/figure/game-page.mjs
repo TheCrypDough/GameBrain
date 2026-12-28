@@ -19,6 +19,7 @@ export function actorGameContent({project,take,portable=false},e){
       ${portable?'<h1>Movement range</h1>':`<div><div class="ac-links">
         <a href="${back}">← ${e(take.name)} · Take v${take.version}</a>
         <a href="${back}/film">Film this take</a>
+        <a data-game-encounter href="/studio/projects/${project.id}/encounters?actor=${take.id}">Build an encounter →</a>
       </div><h1>Play this actor</h1></div>
       <div class="ac-links">
         <a data-game-model href="${back}/game/moves.glb" download>Six moves · GLB ↓</a>

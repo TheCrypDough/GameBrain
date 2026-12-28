@@ -256,6 +256,7 @@ function detail(view,base,e){
       ${single&&capabilities.chat?'':capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
       ${makeLink(view,base)}
+      ${key==='combat'?`<a class="ws-run" href="${base}/encounters?from=${id}">Encounter Studio →</a>`:''}
       ${['animate','wardrobe','characters','model','portrait'].includes(key)||single&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0])?
         `<a class="ws-run" href="${base}/actors?from=${id}">Performance Studio →</a>`:''}
       <a class="ws-run" data-sheet-link href="${base}/workspace/${id}/sheet">Production sheet →</a>
@@ -294,6 +295,8 @@ function detail(view,base,e){
     <div>
       ${view.takes?.length?`<section class="ws-next"><h2>Recent performances</h2>
         ${view.takes.map(row=>`<p><a href="${base}/actors/${row.id}">${e(row.name)} · v${row.version}</a></p>`).join('')}</section>`:''}
+      ${view.encounters?.length?`<section class="ws-next"><h2>Recent encounters</h2>
+        ${view.encounters.map(row=>`<p><a href="${base}/encounters/${row.id}">${e(row.title)} · v${row.version}</a></p>`).join('')}</section>`:''}
       ${view.systems?.length?`<section class="ws-next"><h2>Recent systems</h2>
         ${view.systems.map(row=>`<p><a href="${base}/systems/${row.id}">${e(row.title)} · v${row.version}</a>
           ${row.reached?' · Goal reached':''}</p>`).join('')}</section>`:''}

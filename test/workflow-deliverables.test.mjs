@@ -879,6 +879,72 @@ test('a creator can pass one field to a specialist or a crew without copying an 
   assert.deepEqual(errors,[]);
 });
 
+test('a combat lead and five specialists can propose settings without applying them to an actor',async t=>{
+  const {s,p,saved,mission,results}=await exercise(t,{key:'combat',ordered:true,limit:5,
+    brief:'Introduce a creature to a new player. Keep the warning easy to read.',
+    passes:[['monsters-and-enemies-designer','creature','animator']],
+    locks:[['monsters-and-enemies-designer','creature','Sky ray']]});
+  assert.equal(results.length,6);
+  assert.deepEqual(s.encounters.page(p).rows,[]);
+  const {data:base,crew}=s.encounters.view(p,null,null,saved.id);
+  const [run]=crew.runs;
+  assert.equal(run.mission,mission);
+  assert.equal(run.people.length,5);
+  const options=run.people.flatMap(person=>person.settings);
+  assert.equal(options.length,9);
+  const data={...base,...Object.fromEntries(options.map(row=>[row.control,row.value]))};
+  assert.equal(data.creature,'Sky ray');
+  const body={id:randomUUID(),previous:null,copied:null,workflow:saved.id,actor:null,data,sources:options.map(v=>v.token)};
+  const record=s.encounters.save(p,body);
+  assert.equal(record.credits.find(row=>row.control==='creature').held,true);
+  const branch={...body,id:randomUUID(),copied:record.id};
+  assert.throws(()=>s.encounters.save(p,{...branch,sources:['bogus']}),{status:409});
+  assert.throws(()=>s.encounters.save(p,{...branch,data:{...data,creature:'Lantern moth'}}),{status:409});
+  const fork=s.encounters.save(p,branch);
+  assert.deepEqual(fork.credits,record.credits);
+  assert.equal(s.encounters.recent(p,saved.id).length,2);
+});
+
+test('at phone width accept an encounter team, keep an edit, then step to a playable counter',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:47000},async t=>{
+  const {s,p,saved}=await exercise(t,{key:'combat',limit:5,locks:[['animator','pose','Rise']]});
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('a[href$="/encounters?from='+saved.id+'"]').tap();
+  const ac=key=>page.locator('[data-ac-'+key+']');
+  const el=key=>page.locator('[data-ec-'+key+']');
+  await ac('team').locator('summary').first().tap();
+  await ac('try').first().tap();
+  assert.equal(await ac('chosen').locator('a').count(),9);
+  await ac('undo').tap();
+  assert.equal(await ac('chosen').locator('a').count(),0);
+  await ac('try').first().tap();
+  await ac('return').tap();
+  await el('setting="pattern"').selectOption('Split');
+  assert.equal(await ac('chosen').locator('a').count(),8);
+  await el('save').tap();
+  await el('fork').waitFor();
+  const draft=s.encounters.open(p,s.encounters.page(p).rows[0].id);
+  assert.equal(draft.data.pose,'Rise');
+  assert.equal(draft.data.pattern,'Split');
+  assert.equal(draft.credits.length,8);
+  assert.ok((await ac('canvas').boundingBox()).height>165);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await el('step').tap();
+  await el('play="left"').tap();
+  await page.evaluate(n=>{for(let i=0;i<n;i++)document.querySelector('[data-ec-step]').click();},
+    draft.data.warning+30+draft.data.impact);
+  assert.equal(await el('phase').textContent(),'Counter');
+  await el('play="counter"').tap();
+  assert.match(await el('call').innerText(),/Counter landed/u);
+  await el('reset').tap();
+  await el('speed').tap();
+  await el('start').tap();
+  await el('start').filter({hasText:'Pause'}).waitFor();
+  await el('start').tap();
+  assert.equal(await el('start').textContent(),'Resume');
+  assert.deepEqual(errors,[]);
+});
+
 test('five separate specialties can propose one actor without silently editing any takes',async t=>{
   const ctx=await exercise(t,{key:'animate',ordered:true,limit:5,brief:'A performer waves before a long journey.',
     locks:[['animator','motion','Wave'],['character-modeler','suit','Rally jacket']]});

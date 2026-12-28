@@ -14,7 +14,7 @@ export function directTeam({root,data,saved,offers,refresh}){
     summary.textContent=chosen.size?chosen.size+' credited':offers.length+' suggestions';
     list.replaceChildren(...[...chosen.values()].map(row=>{
       const link=document.createElement('a');
-      link.href=root.dataset.studio.slice(0,-'/actors'.length)+'/missions/'+row.mission+'#task-'+row.task;
+      link.href=(root.dataset.project??root.dataset.studio.slice(0,-'/actors'.length))+'/missions/'+row.mission+'#task-'+row.task;
       link.textContent=row.label+' · '+row.text+' · '+(row.held?'You via ':'')+row.name+' ↗';
       return link;
     }));

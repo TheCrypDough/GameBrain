@@ -1,5 +1,6 @@
 import {craftId,craftFields} from './crafts/index.mjs';
 import {recipeForms,makerShapes} from '../systems/recipes.mjs';
+import {encounterShapes,encounterForms} from '../encounter/roles.mjs';
 import {actorShapes,actorForms} from '../figure/roles.mjs';
 import {poseAssignment} from '../cels/assignment.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
@@ -14,6 +15,7 @@ const templates={
   ...craftFields,
   ...recipeForms,
   ...actorForms,
+  ...encounterForms,
   piece:[
     ['draft','Draft',640,'Write the actual piece, spec or concrete worked example requested by the creator.'],
     ['reason','Why it works',175,'Explain one creative or technical tradeoff in beginner language.']
@@ -105,6 +107,7 @@ const templates={
 const forms={
   systems:makerShapes,
   animate:actorShapes,
+  combat:encounterShapes,
   characters:{'npc-writer':'character','dialogue-specialist':'lines','npc-behavior-engineer':'behavior',
     'live-ai-character-engineer':'memory','test-engineer':'test'},
   board:{screenwriter:'scene','film-director':'staging','storyboard-artist':'boards',editor:'edit'},
@@ -158,6 +161,7 @@ export function readContribution(row){
     const saved=JSON.parse(row.result)?.contribution;
     if(saved?.edition!==1||saved.shape!==row.shape)return null;
     if(typeof saved.shape==='string'&&saved.shape.startsWith('craft-')&&saved.shape!==craftId(row.role))return null;
+    if(Object.hasOwn(encounterForms,saved.shape)&&encounterShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(actorForms,saved.shape)&&actorShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(recipeForms,saved.shape)&&makerShapes[row.role]!==saved.shape)return null;
     const locked=row.fixed?JSON.parse(row.fixed):undefined;
@@ -178,6 +182,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(!skill||!ask||!shared||approved.role!==role.id||work.crew)throw invalid();
   const {revision}=approved;
   if(typeof shape==='string'&&shape.startsWith('craft-')&&shape!==craftId(role.id))throw invalid();
+  const battle=Object.hasOwn(encounterForms,shape);
+  if(battle&&encounterShapes[role.id]!==shape)throw invalid();
   const acting=Object.hasOwn(actorForms,shape);
   if(acting&&actorShapes[role.id]!==shape)throw invalid();
   const numeric=Object.hasOwn(recipeForms,shape);
@@ -210,6 +216,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     fields:Object.fromEntries(fields.map(([key,,limit,description])=>[key,choicesFor(shape,key)?description:description+' Aim for '+Math.min(36,Math.floor(limit/10))+' words.']))
   };
   if(numeric)packet.rules='A turn may gather material, refine material into one part for XP, recycle one part or finish an item. XP is earned only by refining and is never spent. If any cost, unlock or capacity check fails, nothing changes. Nothing is discarded automatically. For quantities return one of the allowed decimal strings, without units. Counts may match. Write names without punctuation.';
+  if(battle)packet.stage='Propose an original fantasy encounter in a three-lane game. Wait for the warning, dodge or guard, then counter after contact. Use exact listed labels. Frame counts are decimal strings without units. Keep explanatory text distinct.';
   if(acting)packet.stage='Propose a stylized performance the creator can preview. Use exact listed labels, including case and spacing. Use decimal strings without units for percentages. Keep free text distinct. Preserve the creator’s look and do not infer identity or complexion.';
   if(poses)packet.fields.timing=poses.instructions;
   const method=skillAdvice(skill,role.id,false,false,ask);

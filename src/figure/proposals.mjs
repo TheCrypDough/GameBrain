@@ -4,20 +4,20 @@ import {actorForms,actorShapes,actorSetting} from './roles.mjs';
 
 // Every option and credit is rebuilt from a verified mission reply. A
 // suggested control never comes from an unbounded text field.
-export function proposals(threads){
+export function proposals(threads,{forms=actorForms,shapes=actorShapes,setting=actorSetting}={}){
   const runs=[];
   for(const thread of threads){
     const people=[];
     if(!thread.mission)continue;
     for(const task of thread.tasks){
       const {role,contribution:c}=task;
-      if(!c||!Object.hasOwn(actorShapes,role)||actorShapes[role]!==c.shape)continue;
-      const slots=actorForms[c.shape];
+      if(!c||!Object.hasOwn(shapes,role)||shapes[role]!==c.shape)continue;
+      const slots=forms[c.shape];
       const notes=[],settings=[];
       const stamp=draftStamp(task);
       for(const [field,label] of slots){
         const text=c.fields[field];
-        const option=actorSetting(c.shape,field,text);
+        const option=setting(c.shape,field,text);
         if(option)settings.push({...option,token:stamp+'.'+field,mission:thread.mission,task:task.id,
           name:task.specialist,label,text,held:!!c.held?.includes(field)});
         else notes.push({label,text});
