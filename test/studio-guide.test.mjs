@@ -23,6 +23,78 @@ async function instance(t) {
   return {origin: 'http://127.0.0.1:' + server.address().port, accessKey, projects};
 }
 
+test('the floating guide moves a private question into a separate role or crew draft on request',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:50000},async t=>{
+  const {origin,accessKey:key,projects:[project]}=await instance(t);
+  const path=origin+project+'/workspace';
+  const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
+  const cookie=login.headers.get('set-cookie').split(';')[0],[name,value]=cookie.split('=');
+  const post=(fields,from=origin)=>fetch(path,{method:'POST',headers:{cookie,origin:from},body:new URLSearchParams(fields)});
+  const request={recipient:'@editor',question:'A private question'};
+  assert.equal((await post({...request,recipient:'@nobody'})).status,400);
+  assert.equal((await post({...request,question:' '.repeat(40)})).status,400);
+  assert.equal((await post({...request,question:'x'.repeat(421)})).status,400);
+  assert.equal((await post({...request,edition:'4'})).status,400);
+  assert.equal((await post(request,'https://example.org')).status,403);
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true,
+    args:['--enable-unsafe-swiftshader']});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:375,height:812},hasTouch:true});
+  await context.addCookies([{url:origin,name,value}]);
+  const page=await context.newPage(),errors=[],sent=[];
+  context.setDefaultTimeout(10000);
+  page.on('pageerror',e=>errors.push(e.message));
+  context.on('request',r=>{if(r.method()==='POST'||r.url().includes('Unsent'))sent.push([r.url(),r.postData()]);});
+  await page.goto(origin+project+'/film-stage');
+  await page.locator('[data-fs-name]').fill('Unsent editor title');
+  await page.locator('[data-fs-tab="voices"]').tap();
+  await page.locator('.gb-coach').tap();
+  const guide=page.locator('.gb-tutor'),pro=guide.locator('.gb-specialist');
+  await pro.locator('summary').tap();
+  const pick=pro.locator('select'),question=pro.locator('textarea');
+  assert.equal(await pick.inputValue(),'@lip-sync-timing-specialist');
+  assert.match(await question.inputValue(),/Place a line/);
+  await question.fill('What do I change if the mouth moves before the voice?');
+  await pro.getByText('Find a match').tap();
+  assert.equal(await pick.inputValue(),'@lip-sync-timing-specialist');
+  assert.equal(await pick.locator('option').count(),184+93);
+  const prompt='Unsent </textarea>\nHow should I time this line?';
+  await question.fill(prompt);
+  await pick.selectOption('@editor');
+  await guide.locator('.gb-ask summary').tap();
+  await guide.getByRole('searchbox').fill('How can I use Claude?');
+  await guide.getByText('Find people for this question').tap();
+  assert.equal(await pro.getByText(/earlier question/).isVisible(),true);
+  assert.equal(await pick.inputValue(),'@editor');
+  assert.equal(await guide.evaluate(d=>d.scrollWidth<=d.clientWidth),true);
+  await page.keyboard.press('Escape');
+  await page.locator('.gb-coach').tap();
+  assert.equal(await question.inputValue(),prompt);
+  assert.deepEqual(sent,[]);
+  const send=async()=>{
+    const [draft]=await Promise.all([context.waitForEvent('page'),pro.locator('button[type=submit]').tap()]);
+    await draft.waitForLoadState('domcontentloaded');
+    assert.equal(draft.url(),path);
+    assert.equal(await draft.evaluate(()=>window.opener===null),true);
+    return draft;
+  };
+  const solo=await send();
+  assert.equal(await solo.locator('[data-ws-solo]').getAttribute('data-ws-solo'),'editor');
+  assert.equal(await solo.locator('#ws-brief').inputValue(),prompt);
+  assert.equal(sent.length,1);
+  assert.ok(!sent[0][1].includes('editor+title'));
+  await solo.close();
+  await pick.selectOption('dubbing');
+  const crew=await send();
+  assert.equal(await crew.locator('#ws-intent').inputValue(),prompt);
+  assert.equal(await crew.locator('[data-workspace]').getAttribute('data-ws-job'),'dubbing');
+  assert.ok(sent.every(([target])=>[path,path+'/suggest'].includes(target)));
+  await crew.close();
+  assert.equal(await page.locator('[data-fs-name]').inputValue(),'Unsent editor title');
+  assert.deepEqual(errors,[]);
+});
+
 test('the shared shell permits the exact guide script on otherwise script-free pages', async t => {
   const {origin} = await instance(t);
   const script = await fetch(origin + '/studio-guide.js');
@@ -98,12 +170,12 @@ test('local teaching respects drafts, keyboard focus, small screens and subscrip
         await act('Move left');
         assert.equal(await open.getAttribute('data-dock'), 'left');
       }
-      await panel.locator('summary').click();
+      await panel.locator('.gb-ask summary').click();
       const question = panel.getByRole('searchbox');
       await question.fill('How can I use Claude?');
       await act('Find a working client');
       assert.match(await panel.locator('.gb-tip').innerText(), /Antigravity/);
-      await panel.locator('summary').click();
+      await panel.locator('.gb-ask summary').click();
       const text = 'Can the editor explain the cut? <b>Just a question</b>';
       await question.fill(text);
       await act('Use my question as the team draft');

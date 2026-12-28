@@ -129,7 +129,7 @@ function editor(e){
 
 function soloBrief(view,base,e){
   const {solo,previous,capabilities,copy}=view;
-  const {title,jobs,test,brief,goal}=individualPlan(solo,view.lineup?.brief??(copy?previous.plan.brief:''));
+  const {title,jobs,test,brief,goal}=individualPlan(solo,view.coaching?.brief??view.lineup?.brief??(copy?previous.plan.brief:''));
   const fixed=[goal,test,title+' · '+jobs[0][1]].join('\n');
   return `<section class="ws-open ws-solo">
     <div class="ws-brief">
@@ -164,7 +164,7 @@ function composer(view,base,e){
   const {previous}=view;
   const presets=[['design','Design a game'],['board','Direct a film'],['fiction','Write a book'],['narrative','Make a playable movie']];
   const longIdea=view.idea&&view.idea.length>briefLimit;
-  const initial=view.lineup?.brief??(previous&&!view.key?previous.plan.brief:longIdea?'':view.idea??'');
+  const initial=view.coaching?.brief??view.lineup?.brief??(previous&&!view.key?previous.plan.brief:longIdea?'':view.idea??'');
   const excerpt=view.idea?`<div class="ws-idea">
     <a href="${base}/idea">← Idea and team</a>
     ${longIdea?`<label>Private idea · highlight up to ${briefLimit} characters to use in the request
@@ -343,6 +343,7 @@ export function workspaceContent(view,e){
   return `<div class="ws" data-workspace="${base}" data-ws-id="${requestId}" data-ws-job="${e(key??'')}"
     ${previous&&!key&&!view.solo?`data-ws-copy="${e(JSON.stringify(previous.plan))}"`:''}>
     ${heading(view,base,e)}
+    ${view.coaching?'<p class="ws-caption" role="status">Private draft from Guide · Edit your question here. Save when ready. No one has received it.</p>':''}
     ${stageBar(view,base,e)}
     ${view.sheets?sheetShelf(view,base,e):view.lineups?lineupsContent(view.lineups,base,e):view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):view.solo?soloBrief(view,base,e):composer(view,base,e)+
       savedHistory(view,base,e)+progress(view,base,e)+directory(view,base,e)+council(view,base,e)}
