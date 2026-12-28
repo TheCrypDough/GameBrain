@@ -135,6 +135,62 @@ test('an editable job is pinned, scoped, bounded and recoverable with the creato
   }finally{copy.close();}
 });
 
+test('a manual chapter survives upgrading a saved workflow, retry and a stopped restore in another folder',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'gb-work-output-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const from=join(root,'live'),to=join(root,'restored'),archive=join(root,'backup'),path=join(from,'studio.sqlite');
+  await mkdir(join(from,'library'),{recursive:true});
+  const before=openStudio(path),p=create(before,'content'),q=create(before,'game');
+  const {id}=before.workflows.save(p,payload('fiction'));
+  const other=before.workflows.save(p,payload('fiction')).id;
+  before.close();
+  const prior=new DatabaseSync(path);
+  prior.exec('DROP TABLE workflow_output; PRAGMA user_version=173;');
+  prior.close();
+  const s=openStudio(path),book=s.workflowOutputs;
+  const data={request:randomUUID(),fields:{title:'New draft',body:'  Opening\n\nAn ending.\n'},previous:0,sources:{}};
+  const saved=book.save(p,id,data);
+  assert.equal(book.save(p,id,data),saved);
+  assert.throws(()=>book.save(p,other,data),{status:409});
+  assert.throws(()=>book.open(p,other,saved),{status:404});
+  assert.throws(()=>book.open(q,id,saved),{status:404});
+  assert.throws(()=>book.save(p,id,{...data,fields:{...data.fields,extra:true}}),{status:400});
+  assert.throws(()=>book.save(p,id,{...data,request:randomUUID(),fields:{...data.fields,body:'x'.repeat(60001)}}),{status:400});
+  const made=book.open(p,id,saved);
+  s.manuscript.save(p,{id:randomUUID(),parent:made.entity,title:'Edit',body:'Another version.'});
+  const next=book.save(p,id,{...data,request:randomUUID()});
+  assert.equal(book.history(p,id,next).items[0].id,saved);
+  assert.equal(s.workflows.details(p,id).threads.length,0);
+  s.close();
+  assert.equal((await backupStudio(from,archive)).schema,studioSchemaVersion);
+  await restoreStudioBackup(archive,to);
+  const copy=openStudio(join(to,'studio.sqlite'));
+  try{
+    assert.equal(copy.workflowOutputs.save(p,id,data),saved);
+    assert.deepEqual(copy.workflowOutputs.open(p,id,saved).fields,data.fields);
+    assert.equal(copy.manuscript.open(p,made.entity).body,data.fields.body);
+    assert.notEqual(copy.manuscript.open(p,made.entity).latest,made.entity);
+  }finally{copy.close()}
+});
+
+test('creating and reopening work requires same-origin Studio access to the right workflow',async t=>{
+  const {path,origin,send,p,q,s}=await host(t);
+  const {id}=s.workflows.save(p,payload('fiction'));
+  const make=path+'/'+id+'/make';
+  const data={request:randomUUID(),previous:0,fields:{title:'A draft',body:'Chapter <b>one</b>'},sources:{}};
+  assert.notEqual((await fetch(origin+make,{redirect:'manual'})).status,200);
+  assert.equal((await send(make,data,'https://other.test')).status,403);
+  assert.equal((await send(make.replace(p,q),data)).status,404);
+  assert.equal(s.workflowOutputs.history(p,id).items.length,0);
+  const r=await send(make,data);
+  assert.equal(r.status,201);
+  const pin=path+'/'+id+'/output/'+(await r.json()).id;
+  assert.equal((await send(pin.replace(p,q))).status,404);
+  const copy=await (await send(pin)).text();
+  assert.match(copy,/Chapter &lt;b&gt;one&lt;\/b&gt;/);
+  assert.doesNotMatch(copy,/Chapter <b>one<\/b>/);
+});
+
 test('an invalid assignment cannot change a saved workflow or add a review seat',t=>{
   const s=openStudio(':memory:');t.after(()=>s.close());
   const p=create(s,'content'),seed=payload('characters'),j=seed.plan.jobs;

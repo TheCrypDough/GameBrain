@@ -1,3 +1,4 @@
+import {writeCopy} from './write-copy.mjs';
 import {reviewDeliveries} from './deliveries.mjs';
 
 const root=document.querySelector('[data-workspace]');
@@ -333,6 +334,7 @@ async function compose(){
   else if(root.dataset.wsJob)await choose(root.dataset.wsJob,undefined,false);
 }
 
+writeCopy(root,request);
 if($('decision')){
   record($('decision'));
   reviewDeliveries(root);

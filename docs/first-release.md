@@ -196,7 +196,9 @@ Send the saved request unchanged. A specialist with a matching assignment can re
 
 Open **Crew replies** in the saved workflow. Refresh to update tasks without replacing a decision you are writing. Select the drafts you want and choose **Save text** or **Save JSON**. These files label the entries as proposed. Check the actual words for sensitive details before sharing. **Use draft in my note** fills an editable result and does not save a decision. A returned plan is never evidence that an engine ran or a release succeeded.
 
-Studio schema 173 adds the saved crew plans and creator decisions. Preserve a stopped backup before upgrading. Restoring older software requires the matching older database. [Workspace checks](../test/workspace.test.mjs) exercise upgrade, recovery, handoff order, independent questions, privacy and revision links.
+**Use crew work in an editor** from a saved workflow. The storyboard, character, game design (game projects) and prose crews each have a button for their project editor. Start with your own words or pick a run and **Fill empty fields**. To replace one field, choose its individual suggestion. Undo it before typing. Editing the value removes its draft link. Your save makes a private project artifact, leaves the crew decision untouched and opens a copy with links to the unchanged contributions and the destination. Revisit it from **Created here**. Storyboards start as three unpinned shots. Chapters start as drafts. An NPC card is new, with the optional behavior and memory notes kept separately in the saved copy. The game design editor starts with the current document, including its genre selections, and checks its version again at save.
+
+Studio schema 174 adds the saved output and field links to the crew plans and creator decisions from schema 173. Preserve a stopped backup before upgrading. Restoring older software requires the matching older database. [Workspace checks](../test/workspace.test.mjs) exercise upgrade, recovery, handoff order, independent questions, privacy and revision links.
 
 ### Studio work overview
 

@@ -1,4 +1,5 @@
 import {panorama} from './panorama.mjs';
+import {makeLink,outputHistory,outputContent} from './output-page.mjs';
 import {discussions} from './replies.mjs';
 import {workflows} from './workflows.mjs';
 import {destinations} from './directory.mjs';
@@ -187,6 +188,7 @@ function detail(view,base,e){
       <a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#handoff">${capabilities.chat?'Prepare ordered handoff':'Draft a direction note'} →</a>
       ${capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
+      ${makeLink(view,base)}
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}">Open ${e(tool.name)}</a>`:''}
       <a href="${url}">Edit a copy</a>
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
@@ -212,6 +214,7 @@ function detail(view,base,e){
       ${discussions(details,base,e)}
     </div>
     <div>
+      ${outputHistory(view,base,e)}
       ${records(details,base,e)}
       <section class="ws-next">
         <h2>Next step</h2>
@@ -230,7 +233,7 @@ export function workspaceContent(view,e){
   return `<div class="ws" data-workspace="${base}" data-ws-id="${requestId}" data-ws-job="${e(key??'')}"
     ${previous&&!key?`data-ws-copy="${e(JSON.stringify(previous.plan))}"`:''}>
     ${heading(view,base,e)}
-    ${details?detail(view,base,e):composer(view,base,e)+
+    ${view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):composer(view,base,e)+
       savedHistory(view,base,e)+progress(view,base,e)+directory(view,base,e)+council(view,base,e)}
     <script type="module" src="/workspace/client.mjs"></script>
   </div>`;

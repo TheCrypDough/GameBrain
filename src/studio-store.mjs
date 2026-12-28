@@ -338,7 +338,9 @@ const now = () => new Date().toISOString();
 import {lookSchema,projectLooks} from './look/store.mjs';
 import {workspaceSchema,projectWorkflows} from './workspace/store.mjs';
 
-export const studioSchemaVersion = 173;
+import {workSchema,workflowOutputs} from './workspace/output-store.mjs';
+
+export const studioSchemaVersion = 174;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -556,6 +558,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       `);
       if (version <= 171) db.exec(lookSchema);
       if (version <= 172) db.exec(workspaceSchema);
+      if (version <= 173) db.exec(workSchema);
     });
   } catch (error) {
     db.close();
@@ -874,6 +877,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const choiceResponses = createChoiceResponses(db, write, webBuild);
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const npcCards = createNpcStore(db, write, project);
+  const workflows=projectWorkflows(db,write,project,revision);
   const firstReaders=createFirstReaders(db,write,storyPaths,webBuild,npcCards,storyLab);
   const designs = characterDesigns(db, write, { library, npcCards, content });
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
@@ -1384,7 +1388,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     blocks:blockStore(db,write,library),
     roomMovies,
     looks:projectLooks(db,write,project),
-    workflows:projectWorkflows(db,write,project,revision),
+    workflows,
+    workflowOutputs:workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign}),
     coverTrials:coverTrials(db,write,artDirection),
     frameNotes:frameNotebook(db,write,library,roomMovies),
     angles:angleBook(db,write,library.places.rooms),
