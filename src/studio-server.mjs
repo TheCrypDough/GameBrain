@@ -119,9 +119,9 @@ import { sourceShotPage } from './studio-pages.mjs';
 import {serveLook} from './look/route.mjs';
 import {serveSystems} from './systems/route.mjs';
 import {serveShot} from './figure/shot-route.mjs';
-import {serveFigure} from './figure/route.mjs';
+import {serveFigure,serveGame} from './figure/route.mjs';
 import {serveCels} from './cels/route.mjs';
-import {systemsPage,reelPage,celPage,actorPage,actorShotPage,lookPage,workspacePage} from './studio-pages.mjs';
+import {systemsPage,reelPage,celPage,actorPage,actorShotPage,actorGamePage,lookPage,workspacePage} from './studio-pages.mjs';
 import {serveWorkspace} from './workspace/route.mjs';
 import {scopeJump,withJump,jumpScript} from './workspace/jump-host.mjs';
 import {serveCoverTrials} from './covers/route.mjs';
@@ -324,6 +324,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./workspace/jump.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./figure/game.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/shot.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./figure/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/style.css',import.meta.url),'utf8') + '\n' +
@@ -370,6 +371,7 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
+  'figure/game-client.mjs','figure/game-motion.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
   'figure/shot-client.mjs','figure/shot-frame.mjs','figure/shot.mjs',
   'figure/crew-client.mjs','figure/recipe.mjs','figure/mesh.mjs','figure/action.mjs','figure/viewer.mjs','figure/client.mjs',
   'workspace/collect-client.mjs','workspace/producer-client.mjs','workspace/paths.mjs','workspace/lineup-client.mjs',
@@ -509,6 +511,7 @@ const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:
 const openProjectRoute = new RegExp(`^/studio/projects/(${uuid})(?:/|$)`);
 const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|produce|combine|sheets|${uuid})(?:/(decide|make|sheet|review|output/(${uuid})(?:/(kit|md|json|brief))?))?)?$`);
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
+const actorGameRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/game(?:/(moves\\.glb))?$`);
 const actorShotRoute = new RegExp(`^/studio/projects/(${uuid})/actors/(${uuid})/film(?:/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const actorRoute = new RegExp(`^/studio/projects/(${uuid})/actors(?:/(${uuid})(?:/(model))?|/history/([1-9][0-9]{0,15}))?$`);
 const celRoute = new RegExp(`^/studio/projects/(${uuid})/cels(?:/(${uuid})(?:/(movie))?|/history/([1-9][0-9]{0,15}))?$`);
@@ -2243,6 +2246,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+systems[1]+'/systems';
           return await serveSystems(systems,{request,response,store,webBuilds,filmPrinter,libraryFiles,query:url.searchParams,formData,page,
             render:systemsPage,renderReel:reelPage,reply:canvasReply,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const actorGame=path.match(actorGameRoute);
+        if(actorGame){
+          back='/studio/projects/'+actorGame[1]+'/actors/'+actorGame[2];
+          return await serveGame(actorGame,{request,response,store,query:url.searchParams,page,
+            render:actorGamePage,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

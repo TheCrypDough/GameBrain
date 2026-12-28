@@ -2,7 +2,7 @@ import * as T from '../cast/three.module.js';
 import {buildActor} from './mesh.mjs';
 import {action} from './action.mjs';
 
-const lighting={
+export const lighting={
   atelier:[0xfff6e6,0xb9c4d5,1.66,0xffe4c7,2.38,0xfff3db,3.4],
   amber:[0xffce9a,0x957095,1.49,0xffc691,2.74,0xff9a5a,4.4],
   frost:[0xacd9ff,0x8f79c7,1.51,0xcce2ff,1.97,0x7ffde6,4.6],

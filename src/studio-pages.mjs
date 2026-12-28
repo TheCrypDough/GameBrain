@@ -31,6 +31,7 @@ import {coverFeedbackContent} from './covers/feedback-page.mjs';
 import {specialty} from './workspace/crafts/index.mjs';
 import {reelContent as systemReelContent} from './systems/reel-page.mjs';
 import {systemsContent} from './systems/page.mjs';
+import {actorGameContent} from './figure/game-page.mjs';
 import {actorShotContent} from './figure/shot-page.mjs';
 import {actorContent} from './figure/page.mjs';
 import {celContent} from './cels/page.mjs';
@@ -1265,6 +1266,10 @@ export function reelPage(view){
 
 export function systemsPage(view){
   return layout('Systems lab',systemsContent(view,e),'studio');
+}
+
+export function actorGamePage(view){
+  return layout('Play this actor',actorGameContent(view,e),'studio');
 }
 
 export function actorShotPage(view){

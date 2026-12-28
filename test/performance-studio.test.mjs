@@ -9,6 +9,7 @@ import {join} from 'node:path';
 import {createFilmPrinter} from '../src/film-print/printer.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {inspectMedia} from '../src/inspect-media.mjs';
+import {movement,advance,gesture,start,markers,islands,radius,edges} from '../src/figure/game-motion.mjs';
 import {firstShot,shotTime,framing} from '../src/figure/shot.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
@@ -157,6 +158,97 @@ test('private GLB export plays actual rig tracks, without card names, production
   mixer.setTime(.16);
   assert.ok(handStart.distanceTo(point(hand))>.04);
   assert.ok(footStart.distanceTo(point(foot))<1e-4);
+  const game=path+'/'+entry.id+'/game';
+  const pack=game+'/moves.glb';
+  assert.equal((await send(pack.replace(p,q))).status,404);
+  assert.equal((await send(pack+'?name=test')).status,400);
+  assert.equal((await send(game,{data:'{}'})).status,405);
+  assert.equal((await fetch(origin+pack,{redirect:'manual'})).status,303);
+  const glb=await (await send(pack)).arrayBuffer();
+  const source=Buffer.from(glb);
+  const json=source.toString('utf8',20,20+source.readUInt32LE(12));
+  assert.doesNotMatch(json,/Unreleased performance|Time a lift|"uri"|\/studio\//u);
+  const bundle=await new GLTFLoader().parseAsync(glb,'');
+  assert.deepEqual(bundle.animations.map(clip=>clip.name),Object.keys(moves));
+  for(const clip of bundle.animations){
+    assert.equal(clip.tracks.length,28);
+    assert.ok(Math.abs(clip.duration-movement(data)[clip.name].seconds)<.00001);
+    assert.equal(clip.tracks.find(track=>track.name==='Frame.position').values.every(x=>x===0),true);
+  }
+});
+
+test('a shared game rig travels by stride, stops at collisions and moves during the jump flight',()=>{
+  const clips=movement({...defaultFigure,power:125,tempo:150});
+  const actor=start('lane');
+  advance(actor,clips,1,1,true,.1);
+  assert.ok(Math.abs(actor.x-clips.run.speed*.1)<1e-6);
+  assert.equal(actor.z,0);
+  for(let i=0;i<18;i++)advance(actor,clips,1,0,true,.1);
+  assert.equal(actor.x,edges.x);
+  assert.equal(actor.blocked,true);
+  assert.equal(actor.motion,'still');
+  for(const x of [-6,3,6,-1]){
+    for(let j=0;j<90&&Math.abs(actor.x-x)>.21;j++)advance(actor,clips,Math.sign(x-actor.x),0,true,.04);
+  }
+  assert.equal(actor.marked,markers('lane').length);
+  const jump=start();
+  assert.ok(gesture(jump,'jump'));
+  assert.equal(gesture(jump,'guard'),false);
+  for(let i=0;i<4;i++)advance(jump,clips,1,0,true,clips.jump.seconds*.075);
+  assert.equal(jump.x,0);
+  for(let i=0;i<14;i++)advance(jump,clips,1,0,true,clips.jump.seconds*.05);
+  assert.ok(Math.abs(jump.x-clips.run.speed*clips.jump.seconds*.33)<1e-6);
+  assert.equal(jump.motion,'still');
+  const [a,b]=islands[0],player=start();
+  for(let i=0;i<45;i++){
+    advance(player,clips,a-player.x,b-player.z,true,.04);
+    assert.ok(Math.hypot(player.x-a,player.z-b)>radius-1e-6);
+  }
+});
+
+test('move a saved actor, stop, play one-shot actions and switch to touch controls at phone width',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:50000},async t=>{
+  const {s,p,cookie,origin,path}=await host(t);
+  const take=s.actors.save(p,payload({...defaultFigure,motion:'greet',travel:true}));
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,
+    chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:1280,height:860},hasTouch:true,reducedMotion:'reduce'});
+  const [name,value]=cookie.split('='),errors=[];
+  page.setDefaultTimeout(9500);
+  await page.context().addCookies([{url:origin,name,value}]);
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+path+'/'+take.id);
+  await page.locator('[data-ac-game]').click();
+  const el=k=>page.locator('[data-game-'+k+']');
+  await el('count').filter({hasText:'Paused'}).waitFor();
+  assert.ok((await el('screen').boundingBox()).height>230);
+  await el('dir="right"').focus();
+  await page.keyboard.press('Enter');
+  await el('metres').filter({hasText:/0\.[1-9]/u}).waitFor();
+  await el('screen').focus();
+  await page.keyboard.down('Shift');
+  await page.keyboard.down('d');
+  await el('state').filter({hasText:'Run'}).waitFor();
+  await page.keyboard.up('d');await page.keyboard.up('Shift');
+  await el('state').filter({hasText:'Stand'}).waitFor();
+  await page.keyboard.press('Space');
+  await el('state').filter({hasText:'Jump'}).waitFor();
+  await page.setViewportSize({width:375,height:812});
+  await el('view="lane"').tap();
+  assert.ok(await el('dir="up"').isDisabled());
+  assert.ok((await el('screen').boundingBox()).height>200);
+  const right=await el('dir="right"').boundingBox();
+  await page.mouse.move(right.x+5,right.y+5);await page.mouse.down();
+  await el('state').filter({hasText:'Walk'}).waitFor();
+  await page.mouse.up();
+  await el('act="greet"').tap();
+  await el('state').filter({hasText:'Wave'}).waitFor();
+  await el('pause').tap();
+  await el('count').filter({hasText:'Paused'}).waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.deepEqual(errors,[]);
 });
 
 test('film a saved action from a phone, render its camera, then open the same private cut',

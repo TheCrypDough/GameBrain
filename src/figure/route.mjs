@@ -4,17 +4,27 @@ import {renderGlb} from '../cast/glb-worker.mjs';
 // Serialize the relatively expensive binary export on a personal Studio
 // host. Viewing, saving, and retrieving settings never need the worker.
 let exporting=false;
-async function download(response,data,check){
+async function download(response,data,check,game=false){
   if(exporting)throw new StudioError('Another actor is exporting. Try again shortly.',409);
   exporting=true;
   try{
-    const bytes=await renderGlb({figure:data});
+    const bytes=await renderGlb({figure:data,game});
     check();
     response.setHeader('Content-Type','model/gltf-binary');
-    response.setHeader('Content-Disposition','attachment; filename="gamebrain-'+data.motion+'.glb"');
+    response.setHeader('Content-Disposition','attachment; filename="gamebrain-'+(game?'moves':data.motion)+'.glb"');
     response.setHeader('Content-Length',bytes.length);
     return response.end(bytes);
   }finally{exporting=false;}
+}
+
+export async function serveGame([,p,id,model],{request,response,store,query,page,render,check}){
+  if(request.method!=='GET')throw new StudioError('Open a saved game performance.',405);
+  if(query.size)throw new StudioError('Choose a saved actor.');
+  const project=store.project(p),take=store.actors.open(p,id);
+  if(model)return download(response,take.data,check,true);
+  response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+    "; script-src 'self'; connect-src 'self'");
+  return page(response,render({project,take}));
 }
 
 export async function serveFigure([,p,id,model,before],tools){
