@@ -3,7 +3,24 @@ import {timing,lights} from './recipe.mjs';
 import {formats} from './shot.mjs';
 
 export {formats,lights};
-export const sets={terrace:'Rooftop',arcade:'Sun court',studio:'Soundstage',key:'Green screen'};
+export const sets={terrace:'Rooftop',arcade:'Sun court',studio:'Soundstage',key:'Green screen',photo:'Library background'};
+export const plateModes={flat:'Framed still',sphere:'360° panorama'};
+export function plateFor(version){
+  return {version,mode:'flat',zoom:110,x:0,y:0,heading:0,tilt:0,shadow:40};
+}
+export function readPlate(plate){
+  if(!keys(plate,['version','mode','zoom','x','y','heading','tilt','shadow'])||
+    typeof plate.version!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(plate.version)||
+    !valid(plateModes,plate.mode)||!integer(plate.zoom,100,300)||
+    !integer(plate.x,-100,100)||!integer(plate.y,-100,100)||!integer(plate.heading,-180,180)||
+    !integer(plate.tilt,-45,45)||!integer(plate.shadow,0,90))
+      throw new Error('Check the pinned image, framing and shadow.');
+  return {version:plate.version,...plateSettings(plate)};
+}
+export function plateSettings({mode,zoom,x,y,heading,tilt,shadow}){
+  return {mode,zoom,x,y,heading,tilt,shadow};
+}
+
 export const marks={inward:'Face each other',open:'Open to camera',forward:'Face forward',away:'Back to back'};
 export const finishes={hold:'Play once, then hold',loop:'Repeat motion',enter:'Enter on foot, then hold'};
 export const views={stage:'Full stage',a:'Follow A',b:'Follow B'};
@@ -31,7 +48,7 @@ export function coverage(pair=false,light='amber'){
 }
 export function readStage(plan,pair){
   const styled=plan&&Object.hasOwn(plan,'style');
-  if(!keys(plan,['format','set','light','marks','gap','a','b','shots',...(styled?['style']:[])])||
+  if(!keys(plan,['format','set','light','marks','gap','a','b','shots',...(styled?['style']:[]),...(plan?.set==='photo'?['plate']:[])])||
       !valid(formats,plan.format)||!valid(sets,plan.set)||!valid(lights,plan.light)||!valid(marks,plan.marks)||
       !integer(plan.gap,110,300))throw new Error('Check the set, lighting and marks.');
   function player(d){
@@ -53,7 +70,8 @@ export function readStage(plan,pair){
   });
   const {format,set,light,gap}=plan;
   if(shots.reduce((n,s)=>n+s.frames,0)>maxDuration)throw new Error('Shorten the scene to 24 seconds or less.');
-  return {format,set,light,marks:plan.marks,gap,a:player(plan.a),b:player(plan.b),shots,...(styled&&{style:readStyle(plan.style)})};
+  return {format,set,light,marks:plan.marks,gap,a:player(plan.a),b:player(plan.b),shots,...(styled&&{style:readStyle(plan.style)}),
+    ...(set==='photo'&&{plate:readPlate(plan.plate)})};
 }
 
 // Positions in the stage are zero-based. Keep the source performances on one
@@ -84,6 +102,7 @@ export function shotList(plan,pair){
   const {fps,frames,width,height,shots}=stageTime(plan);
   return {version:1,fps,frames,width,height,cast:pair?2:1,set:sets[plan.set],light:lights[plan.light],
     ...(plan.style&&{style:publicStyle(plan.style)}),
+    ...(plan.plate&&{background:plateSettings(plan.plate)}),
     marks:marks[plan.marks],spacingCm:plan.gap,A:plan.a,...(pair&&{B:plan.b}),
     shots:shots.map(({index,start,end,inMs,outMs})=>({
       number:index+1,firstFrame:start,endExclusive:end,inMs,outMs,...plan.shots[index]

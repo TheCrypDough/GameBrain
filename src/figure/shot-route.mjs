@@ -1,3 +1,4 @@
+import {artwork} from '../motion/artwork.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {firstShot} from './shot.mjs';
 
@@ -47,7 +48,8 @@ export async function finishCameraMovie(tools,{p,take,id,current,shots,record,st
     }
   }else{
     if(action!=='print'||!filmPrinter?.ready||stage&&!filmPrinter.stage)throw new StudioError('Enable local movie rendering and render the shot first.',409);
-    await filmPrinter[stage?'stage':'actor']({key,record,check:current,
+    const photo=stage&&record.plan.plate?()=>artwork(store.motion,p,libraryFiles,record.plan.plate.version):null;
+    await filmPrinter[stage?'stage':'actor']({key,record,check:current,...(photo&&{photo}),
       save:(file,report)=>libraryFiles.retainGeneratedFiles([file],([copy])=>{
         current();
         return [shots.keep(p,take,id,copy,report)];

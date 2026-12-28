@@ -173,5 +173,14 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
 try{
   const {setup}=await import('./stage-frame.mjs');
   draw=setup({figures:current.cast.map(r=>r.data),plan:original},el('monitor'),.75);
+  if(original.plate){
+    const project=stage.split('/actors/')[0];
+    try{await draw.loadImage(project+'/content/launch-clips/images/'+original.plate.version);}
+    catch{
+      draw.close();draw=null;
+      el('off').textContent='Pin the original background to this project again to compare the pictures.';
+      unavailable();
+    }
+  }
 }catch{unavailable();}
 people();refresh();root.inert=false;

@@ -1,3 +1,4 @@
+import {decodePlate,photoSet} from './stage-photo.mjs';
 import {exposure} from './stage-style.mjs';
 import {lookPass,materialPass} from './stage-material.mjs';
 import * as T from '../cast/three.module.js';
@@ -155,24 +156,39 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
     if(plan.set!==set){
       environment?.dispose();
-      environment=scenery(scene,plan.set);set=plan.set;
+      environment=plan.set==='photo'?photoSet(scene,image):scenery(scene,plan.set);set=plan.set;
     }
     const [above,below,ambient,main,power,edge,level]=lighting[plan.light];
     fill.color.setHex(above);fill.groundColor.setHex(below);fill.intensity=ambient;
     key.color.setHex(main);key.intensity=power;rim.color.setHex(edge);rim.intensity=level;
     actors.forEach((a,index)=>a.place(plan,n,actors.length===2,index?-1:1));
     const {distance,strength}=frameCamera(camera,actors,plan,n,w,h);
-    environment.update(n,camera);
+    environment.update(n,camera,plan.plate);
     const keyed=plan.set==='key';
     lens.render(scene,camera,w,h,distance,keyed?0:strength,keyed?null:plan.style,compare);
     return canvas;
   }
+  let image,pendingImage;
+  const abortPhoto=()=>{pendingImage?.abort();pendingImage=null;};
+  picture.loadImage=async url=>{
+    abortPhoto();
+    const controller=new AbortController();
+    pendingImage=controller;
+    const next=url?await decodePlate(url,controller.signal):null;
+    if(controller.signal.aborted){next?.dispose();return;}
+    if(set==='photo'){
+      environment.dispose();environment=null;set=null;
+    }
+    image?.dispose();image=next;
+    pendingImage=null;
+  };
   picture.cast=(data)=>{
     while(actors.length>1)actors.pop().dispose();
     if(data)actors.push(performer(scene,data));
   };
   picture.close=()=>{
     for(const a of actors)a.dispose();
+    abortPhoto();image?.dispose();
     lens.dispose();environment?.dispose();key.shadow.dispose();renderer.dispose();
   };
   return picture;
