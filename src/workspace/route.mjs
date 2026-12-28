@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {workflows} from './workflows.mjs';
+import {findSpecialist} from '../specialist-roster.mjs';
 import {suggest,workflowCatalog} from './suggest.mjs';
 
 let catalog;
@@ -16,14 +17,18 @@ export async function serveWorkspace([,p,section,action],tools){
     if(section&&query.size||action)invalid();
     if(section==='catalog')return reply(response,catalog??=workflowCatalog());
     if(section==='suggest'||section==='save')invalid();
-    if(query.size!==[key,parent,before].filter(k=>k!==null).length||
+    const pitch=query.get('idea'),member=query.get('person');
+    if((pitch!==null||member!==null)&&query.size!==1)invalid();
+    const idea=pitch==='1'?store.studioIdea(p)?.body:null;
+    if(pitch!==null&&!idea||member!==null&&!findSpecialist(member))invalid();
+    if(query.size!==[key,parent,before,pitch,member].filter(k=>k!==null).length||
       key!==null&&!workflows.has(key)||before!==null&&(!/^[1-9]\d{0,15}$/u.test(before)||key||parent))invalid();
     const details=section?book.details(p,section):null;
     const previous=parent!==null?book.open(p,parent):null;
     const room=store.floor(null,p).rooms.find(r=>r.id===p);
     response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
       "; script-src 'self'; connect-src 'self'");
-    const view={project,room,capabilities,key,details,previous,requestId:randomUUID(),
+    const view={project,room,capabilities,key,details,previous,idea,member,requestId:randomUUID(),
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }

@@ -1,0 +1,50 @@
+/* A project shortcut remains a real workspace link without JavaScript. */
+.site-header .gb-jump {
+  display:inline-flex; align-items:center; justify-content:center; gap:9px;
+  background:#1e211f; border:1px solid #474d45; color:var(--ink); border-radius:8px; text-decoration:none;
+  line-height:1.25; min-height:41px; padding:6px 12px; font-size:.9rem; white-space:nowrap;
+}
+.site-header .gb-jump kbd {color:var(--muted); font:.75rem var(--mono); border:1px solid #525951; border-radius:4px; padding:3px 5px; margin-inline-start:18px}
+.site-header .gb-jump:hover {border-color:var(--accent)}
+.gb-project-finder {width:min(620px,94vw); max-width:none; height:min(665px,91svh); max-height:92svh; background:#191c1a; border:1px solid #525a53; color:var(--ink); border-radius:13px; padding:20px; overflow:auto}
+.gb-project-finder[open] {display:flex; flex-direction:column; gap:10px}
+.gb-project-finder::backdrop {background:#060909c9}
+.gb-project-finder :is(button,input,label,a,p,h2) {margin:0; font:inherit; text-decoration:none; min-width:0}
+.gb-project-finder :is(button,input[type="search"]) {border-radius:7px; padding:8px 11px; min-height:42px; border:1px solid #51554f; background:#212521; color:var(--ink)}
+.gb-project-finder input[type="search"] {width:100%; font-size:1rem; padding:11px 13px; background:#101310}
+.gb-project-finder input[type="search"]::placeholder {color:#b6bdb5}
+.gb-project-finder .gb-find-head,.gb-project-finder .gb-find-menu {display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:5px}
+.gb-project-finder .gb-find-menu {justify-content:start}
+.gb-project-finder h2 {font-weight:640; font-size:1.37rem; line-height:1.25; letter-spacing:-.018em}
+.gb-project-finder button {font-weight:540; font-size:.9rem; width:auto}
+.gb-project-finder button[aria-pressed=true] {color:#201711; background:var(--accent); border-color:var(--accent)}
+.gb-project-finder button:hover {border-color:var(--accent)}
+.gb-project-finder p,.gb-project-finder label,.gb-project-finder a span {color:var(--muted); font-size:.87rem; line-height:1.4}
+.gb-project-finder label {min-height:38px; display:flex; gap:9px; align-items:center}
+.gb-project-finder label input {appearance:auto; padding:0; flex:none; margin:0; width:18px; height:18px; min-height:0; accent-color:var(--accent)}
+.gb-project-finder .gb-find-results {min-height:88px; flex:1; overflow:auto; overscroll-behavior:contain; padding:4px; margin:-4px}
+.gb-project-finder a {display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 8px; color:var(--ink); min-height:47px; border-top:1px solid var(--rule); overflow-wrap:anywhere}
+.gb-project-finder a strong {font-size:.98rem; font-weight:570}
+.gb-project-finder a span {text-align:right}
+.gb-project-finder a:hover,.gb-project-finder a:focus-visible {background:#2a3530; color:var(--aqua,#ade1d5)}
+.gb-project-finder a:focus-visible {outline-offset:-2px}
+@media(max-width:760px) {
+  body .site-header .header-inner:has(.gb-jump) {
+    display:grid; min-height:0; grid-template-columns:1fr auto; gap:0 8px; padding:8px 0 0;
+  }
+  .site-header .header-inner .gb-jump {min-height:40px; padding:6px 9px;font-size:.87rem;gap:5px}
+  .site-header .gb-jump kbd {display:none}
+  body .site-header .header-inner:has(.gb-jump) nav {grid-column:1/-1; gap:0 20px; font-size:.91rem}
+  body .site-header .header-inner:has(.gb-jump) nav a {min-height:42px}
+}
+@media(max-width:520px) {
+  .gb-project-finder {padding:14px; gap:9px; max-height:92dvh}
+  .gb-project-finder .gb-find-menu {gap:3px}
+  .gb-project-finder button {padding:7px; font-size:.85rem; min-height:44px}
+  .gb-project-finder a {flex-direction:column; align-items:start; gap:2px; padding:10px 7px}
+  .gb-project-finder a span {text-align:left}
+}
+@media(max-width:355px) {
+  .site-header .header-inner:has(.gb-jump) .mark {display:none}
+  .gb-project-finder .gb-find-hint {display:none}
+}

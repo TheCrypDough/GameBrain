@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
 import {reviewPart} from '../src/review-questions.mjs';
@@ -283,5 +283,114 @@ test('a phone creator changes a crew, drafts ordered and separate missions and l
   assert.equal(s.workflows.details(p,first.id).children.length,1);
   assert.equal(s.workflows.history(p).items.length,2);
   await width();
+  assert.deepEqual(errors,[]);
+});
+
+test('the project finder is pinned to private shells, with no project data in its index',async t=>{
+  const {s,p,path,send,origin}=await host(t);
+  const base='/studio/projects/'+p;
+  for(const where of ['/','/community','/studio/sign-in','/studio']){
+    assert.doesNotMatch(await (await send(where)).text(),/class="gb-jump"|src="\/studio\/jump.js"/);
+  }
+  assert.equal((await fetch(origin+'/studio/jump.js',{redirect:'manual'})).status,303);
+  const script=await send('/studio/jump.js');
+  const bytes=await script.bytes();
+  const hash='sha256-'+createHash('sha256').update(bytes).digest('base64');
+  assert.doesNotMatch(Buffer.from(bytes).toString(),/Private title|Private project description/);
+  assert.equal(script.headers.get('cross-origin-resource-policy'),'same-origin');
+  for(const where of [base,path,base+'/look',base+'/team/npc-writer',base+'/canvas']){
+    const page=await send(where),html=await page.text();
+    assert.equal(page.status,200,where);
+    assert.ok(html.includes('src="/studio/jump.js" integrity="'+hash+'"'),where);
+    assert.ok(html.includes('class="gb-jump" href="'+path+'"'));
+    const policy=page.headers.get('content-security-policy');
+    assert.ok(policy.includes("default-src 'none'")||policy.includes("frame-ancestors 'none'"));
+    assert.ok(policy.includes("'"+hash+"'")||policy.includes("script-src 'self'"),where);
+  }
+  const {people,workflows}=workflowCatalog();
+  for(const r of people)assert.ok(workflows.some(w=>w.ids.includes(r.id)),r.id);
+  for(const suffix of ['?person=constructor','?idea=1','?person=npc-writer&job=characters','?person=improvement-council']){
+    assert.equal((await send(path+suffix)).status,400);
+  }
+  const other=s.exploreIdea({requestId:randomUUID(),brief:'Private pitch'});
+  const url='/studio/projects/'+other;
+  assert.match(await (await send(url+'/idea')).text(),/workspace\?idea=1/);
+  assert.match(await (await send(url+'/workspace?idea=1')).text(),/Private pitch/);
+  assert.doesNotMatch(await (await send(url+'/workspace')).text(),/Private pitch/);
+});
+
+test('find jobs, people and tools across editors without losing a draft or transmitting a search',
+  {skip:!browser,timeout:30000},async t=>{
+  const {s,p,q,cookie,origin,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:1280,height:812}});
+  const [name,value]=cookie.split('=');
+  await ui.context().addCookies([{name,value,url:origin}]);
+  ui.setDefaultTimeout(5000);
+  const errors=[],requests=[];
+  ui.on('pageerror',e=>errors.push(e.message));
+  ui.on('request',r=>requests.push(r.url()));
+  const project=origin+'/studio/projects/'+p;
+  await ui.goto(origin+path);
+  const input=ui.locator('#ws-intent');
+  await input.fill('Untouched draft');
+  const trigger=ui.locator('header .gb-jump'),picker=ui.locator('.gb-project-finder');
+  const search=picker.getByRole('searchbox');
+  await input.press('Control+k');
+  await search.fill('@NPC');
+  const first=picker.locator('a').first();
+  assert.match(await first.getAttribute('href'),/\/team\/npc-/u);
+  await search.press('ArrowDown');
+  assert.ok(await first.evaluate(a=>a===document.activeElement));
+  await ui.keyboard.press('Escape');
+  assert.ok(await input.evaluate(a=>a===document.activeElement));
+  assert.equal(await input.inputValue(),'Untouched draft');
+  await trigger.click();
+  await search.fill('>cartoon');
+  assert.equal(await first.getAttribute('href'),path+'?job=cel');
+  assert.equal(await first.getAttribute('target'),'_blank');
+  await search.fill('#Council');
+  assert.equal(await first.getAttribute('href'),'/studio/projects/'+p+'#revisions');
+  await search.fill('private typing goes nowhere');
+  assert.equal(await picker.locator('a').count(),0);
+  await search.fill('#Look Studio');
+  const popup=ui.waitForEvent('popup');
+  await search.press('Enter');
+  const destination=await popup;
+  await destination.waitForLoadState();
+  assert.equal(destination.url(),project+'/look');
+  await destination.close();
+  assert.equal(await input.inputValue(),'Untouched draft');
+  assert.ok(requests.every(url=>!url.includes('private')&&!url.includes('NPC')&&!url.includes('cartoon')));
+  await input.fill('');
+  await ui.setViewportSize({width:360,height:800});
+  await ui.goto(project+'/team/npc-writer');
+  await ui.getByText('Workflows with this person',{exact:true}).click();
+  const jobs=ui.locator('[data-ws-dialog]');
+  await jobs.waitFor();
+  assert.deepEqual((await jobs.locator('[data-ws-pick]').evaluateAll(nodes=>nodes.map(n=>n.dataset.wsPick))).sort(),
+    workflowCatalog().workflows.filter(w=>w.ids.includes('npc-writer')).map(w=>w.key).sort());
+  await jobs.locator('[data-ws-pick=characters]').click();
+  await ui.locator('[data-ws-save]').waitFor();
+  await ui.goto(origin+'/studio/projects/'+q);
+  await trigger.click();
+  await search.fill('#Game design document');
+  assert.equal(await picker.locator('a').count(),0);
+  await search.fill('#Manuscript');
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),360);
+  await picker.getByRole('checkbox').uncheck();
+  await first.click();
+  await ui.waitForURL(origin+'/studio/projects/'+q+'/manuscript');
+  const idea=brief=>origin+'/studio/projects/'+s.exploreIdea({requestId:randomUUID(),brief})+'/workspace?idea=1';
+  await ui.goto(idea('A cartoon that works without dialogue.'));
+  await ui.locator('[data-ws-save]').waitFor();
+  assert.equal(await input.inputValue(),'A cartoon that works without dialogue.');
+  assert.equal(await s.missions.list(p,5).length,0);
+  await ui.goto(idea('Use these words '+'and keep the rest private. '.repeat(28)));
+  assert.equal(await input.inputValue(),'');
+  await ui.locator('[data-ws-source]').evaluate(src=>src.setSelectionRange(0,15));
+  await ui.locator('[data-ws-excerpt]').click();
+  assert.equal(await input.inputValue(),'Use these words');
   assert.deepEqual(errors,[]);
 });

@@ -119,6 +119,7 @@ import { sourceShotPage } from './studio-pages.mjs';
 import {serveLook} from './look/route.mjs';
 import {lookPage,workspacePage} from './studio-pages.mjs';
 import {serveWorkspace} from './workspace/route.mjs';
+import {scopeJump,withJump,jumpScript} from './workspace/jump-host.mjs';
 import {serveCoverTrials} from './covers/route.mjs';
 import { serveFrameNotes } from './frame-notes/route.mjs';
 import { serveRecordingEdit } from './edits/route.mjs';
@@ -318,6 +319,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./motion/launch.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./shot-review/shots.css', import.meta.url), 'utf8') + '\n' +
   await readFile(new URL('./edits/editor.css', import.meta.url), 'utf8') + '\n' +
+  await readFile(new URL('./workspace/jump.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./workspace/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./look/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./covers/style.css',import.meta.url),'utf8') + '\n' +
@@ -483,6 +485,7 @@ const castingRoute = new RegExp(`^/studio/projects/(${uuid})/casting(?:/(${uuid}
 const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([a-z][a-z0-9-]{0,31}))?$`);
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
+const openProjectRoute = new RegExp(`^/studio/projects/(${uuid})(?:/|$)`);
 const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|${uuid})(?:/(decide))?)?$`);
 const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/version/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
@@ -645,7 +648,9 @@ function page(response, body, status = 200) {
     if (!/\bscript-src\s/u.test(policy)) {
       response.setHeader('Content-Security-Policy', policy + "; script-src '" + guideHash + "'");
     }
-    body = body.slice(0, -guideEnd.length) +
+    body = body.slice(0, -guideEnd.length);
+    if(status===200)body=withJump(response,body,guideHash);
+    body = body +
       `<link rel="stylesheet" href="/studio-guide.css"><script defer src="/studio-guide.js" integrity="${guideHash}"></script></body></html>`;
   }
   response.statusCode = status;
@@ -2013,6 +2018,13 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           throw new StudioError('Sign in to access this Studio resource.', 401);
         }
         back = '/studio';
+        if(method==='GET'&&path==='/studio/jump.js'){
+          response.setHeader('Content-Type','text/javascript; charset=utf-8');
+          response.setHeader('Cross-Origin-Resource-Policy','same-origin');
+          return response.end(jumpScript);
+        }
+        const openProject=method==='GET'&&path.match(openProjectRoute);
+        if(openProject)scopeJump(response,()=>store.project(openProject[1]),Boolean(libraryFiles));
         const tourExample = firstVisit && firstVisit.match(path);
         if (tourExample) {
           if (method !== 'POST') throw new StudioError('Choose an example from Studio.', 405);
