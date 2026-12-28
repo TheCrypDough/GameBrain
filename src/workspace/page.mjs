@@ -1,3 +1,5 @@
+import {specialty} from './crafts/index.mjs';
+import {individualPlan} from './store.mjs';
 import {expectedShape,promised} from './deliverable.mjs';
 import {targetLine} from '../cels/target.mjs';
 import {panorama} from './panorama.mjs';
@@ -106,6 +108,34 @@ function editor(e){
   </section>`;
 }
 
+function soloBrief({solo,previous,capabilities},base,e){
+  const {title,jobs,test,brief}=individualPlan(solo,previous?.plan.brief??'');
+  return `<section class="ws-open ws-solo">
+    <div class="ws-brief">
+      <a href="${base}/${previous?'workspace/'+previous.id:'team/'+e(solo)}">← ${previous?'Original assignment':'Profile'}</a>
+      <p class="ws-kicker">Individual assignment</p>
+      <h1>${e(title)}</h1>
+      <p>${e(jobs[0][1])}</p>
+      <form method="post" data-ws-solo="${e(solo)}" data-ws-parent="${previous?.id??''}">
+        <label for="ws-brief">What would you like back?</label>
+        <textarea id="ws-brief" required rows="4" maxlength="${briefLimit}" dir="auto" placeholder="Name the result, the context and one thing to keep fixed.">${e(brief)}</textarea>
+        <div class="ws-buttons">
+          <button class="ws-main" value="draft">${capabilities.chat?'Save and preview in Canvas':'Save and draft a note'} →</button>
+          <button value="save">Save only</button>
+        </div>
+        <p role="alert"></p>
+      </form>
+      <p class="ws-caption">Saving is private. Nothing goes to a model until you send from Canvas.${capabilities.chat?'':' Team chat is off.'}</p>
+    </div>
+    <div class="ws-list"><h2>What to expect</h2>
+      <ol>${specialty(solo).map(([,label,,guide],i)=>`<li><span class="ws-counter">${pad(i+1)}</span>
+        <div><strong>${e(label)}</strong><p>${e(guide)}</p></div></li>`).join('')}</ol>
+      <h3>Check the result</h3><p>${e(test)}</p>
+      <a href="${base}/workspace?person=${e(solo)}">See team workflows with this person →</a>
+    </div>
+  </section>`;
+}
+
 function composer(view,base,e){
   const {previous}=view;
   const presets=[['design','Design a game'],['board','Direct a film'],['fiction','Write a book'],['narrative','Make a playable movie']];
@@ -191,6 +221,7 @@ function detail(view,base,e){
   const {entry,children}=details;
   const {plan,id,latest,version}=entry;
   const {lead,key,jobs,brief,title,goal,test}=plan;
+  const single=key==='solo';
   const tool=destinations(project.media,capabilities.library).find(item=>item.path===workflows.get(key)?.tool);
   const url=base+'/workspace?from='+id;
   return `<div class="ws-top">
@@ -201,8 +232,8 @@ function detail(view,base,e){
     ${brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}
     ${plan.timing?`<p>${e(targetLine(plan.timing))}</p>`:''}
     <div class="ws-line">
-      <a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#handoff">${capabilities.chat?'Prepare ordered handoff':'Draft a direction note'} →</a>
-      ${capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
+      <a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#${single?'independent':'handoff'}">${!capabilities.chat?'Draft a direction note':single?'Prepare assignment':'Prepare ordered handoff'} →</a>
+      ${single&&capabilities.chat?'':capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
       ${makeLink(view,base)}
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${key==='cel'?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
@@ -211,14 +242,14 @@ function detail(view,base,e){
       ${view.reviews?.length?'<a href="#draft-reviews">Draft reviews</a>':''}
       <a href="#creator-decision">Record a result</a>
     </div>
-    <p class="ws-caption">${capabilities.chat?'In order, a lead guides the group through the full brief. Separately, each contributor gets the shared facts and their own assignment if the message is unchanged. Review before sending in Canvas.':
+    <p class="ws-caption">${single&&capabilities.chat?'Canvas prepares this assignment for one person. Review the message and model before sending.':capabilities.chat?'In order, a lead guides the group through the full brief. Separately, each contributor gets the shared facts and their own assignment if the message is unchanged. Review before sending in Canvas.':
       'Team chat is off. Enable Plan for Local specialist conversations and check Models before asking the team. You can still write a note in Canvas.'}</p>
   </div>
   <div class="ws-preview">
     <div class="ws-list">
-      <h2>Team handoff</h2>
+      <h2>${single?'Individual assignment':'Team handoff'}</h2>
       <p>${e(goal)}</p>
-      <p>Led by <a href="${base}/team/${lead}">${e(findSpecialist(lead).name)}</a></p>
+      ${lead?`<p>Led by <a href="${base}/team/${lead}">${e(findSpecialist(lead).name)}</a></p>`:''}
       <ol>${jobs.map(([role,ask],i)=>{
         const skill=roleSkill(role);
         return `<li><span class="ws-counter">${pad(i+1)}</span><div>
@@ -226,6 +257,8 @@ function detail(view,base,e){
           <p class="ws-pre" dir="auto">${e(ask)}</p>
           <p class="ws-delivery" data-ws-return>${e(promised(expectedShape(key,role,ask)))}</p>
           <details><summary>${e(skill.title)}</summary><p>${e(skill.check)}</p></details>
+          ${!single&&capabilities.chat?`<a data-ws-one href="${base}/canvas?studioWork=workflow.${id}.J${i+1}#independent"
+            aria-label="Ask just this person · ${e(findSpecialist(role).name)}">Ask just this person →</a>`:''}
         </div></li>`;
       }).join('')}</ol>
       <h3>Check the result</h3><p>${e(test)}</p>
@@ -251,9 +284,9 @@ export function workspaceContent(view,e){
   const {project,details,key,previous,requestId}=view;
   const base='/studio/projects/'+project.id;
   return `<div class="ws" data-workspace="${base}" data-ws-id="${requestId}" data-ws-job="${e(key??'')}"
-    ${previous&&!key?`data-ws-copy="${e(JSON.stringify(previous.plan))}"`:''}>
+    ${previous&&!key&&!view.solo?`data-ws-copy="${e(JSON.stringify(previous.plan))}"`:''}>
     ${heading(view,base,e)}
-    ${view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):composer(view,base,e)+
+    ${view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):view.solo?soloBrief(view,base,e):composer(view,base,e)+
       savedHistory(view,base,e)+progress(view,base,e)+directory(view,base,e)+council(view,base,e)}
     <script type="module" src="/workspace/client.mjs"></script>
   </div>`;

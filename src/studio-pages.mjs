@@ -8677,6 +8677,7 @@ export function specialistConversationPage(project, role, history, scope, guides
   return layout(role.name, `
     <div class="hero"><a class="back" href="${base}/team">← Studio team</a><h1>${e(role.name)}</h1>
       <p>${e(role.team)} · ${e(project.title)}</p><p>${e(role.focus)}</p><div class="row">
+      <a class="primary" data-individual href="${base}/workspace?solo=${e(role.id)}">Give an individual assignment</a>
       <a class="quiet" href="${base}/workspace?person=${e(role.id)}">Workflows with this person</a>
       <a class="quiet" href="${base}#conversation">Project conversation</a>
       ${voiceRole ? `<a class="quiet" href="${base}/content/voice">Voice takes</a>` : ''}

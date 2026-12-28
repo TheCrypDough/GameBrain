@@ -37,6 +37,35 @@ async function request(url,data){
   return result;
 }
 
+function assignOne(form){
+  const text=form.querySelector('textarea');
+  const controls=[text,...form.querySelectorAll('button')];
+  let saved=false;
+  window.addEventListener('beforeunload',event=>{
+    if(!saved&&text.value!==text.defaultValue){event.preventDefault();event.returnValue=true;}
+  });
+  window.addEventListener('pageshow',event=>{
+    if(!event.persisted)return;
+    if(saved){location.reload();return;}
+    for(const node of controls)node.disabled=false;
+  });
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(text.disabled)return;
+    const draft=event.submitter?.value==='draft';
+    const plan={key:'solo',role:form.dataset.wsSolo,brief:text.value};
+    for(const node of controls)node.disabled=true;
+    try{
+      const {id}=await request(path+'/save',{request:root.dataset.wsId,parent:form.dataset.wsParent||null,plan});
+      saved=true;
+      location.assign(draft?base+'/canvas?studioWork=workflow.'+id+'#independent':path+'/'+id);
+    }catch(error){
+      issue(form.querySelector('[role=alert]'),error);
+      for(const node of controls)node.disabled=false;
+    }
+  });
+}
+
 function record(form){
   form.addEventListener('submit',async event=>{
     event.preventDefault();
@@ -371,4 +400,5 @@ if($('decision')){
   connectCritique(root,request);
 }
 if($('tools'))toolSearch($('tools'));
+if($('solo'))assignOne($('solo'));
 if($('request'))void compose();

@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {StudioError,required} from '../studio-fields.mjs';
 import {guidedCrewLimit} from '../creative-guide.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
+import {roleSkill} from '../role-skills.mjs';
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {briefLimit,leads} from './suggest.mjs';
@@ -50,7 +51,21 @@ function draft(plan){
     Object.fromEntries(jobs.map(([id,work])=>[id,findSpecialist(id).name+' · '+work])));
 }
 
+export function individualPlan(role,brief){
+  const member=findSpecialist(role);
+  check(member,'Choose someone from the Studio team.');
+  const skill=roleSkill(role);
+  return {key:'solo',title:member.name,lead:null,jobs:[[role,skill.purpose]],brief,
+    goal:'Give me one usable proposal for this request.',test:skill.check};
+}
+
 function definition(data){
+  if(data?.key==='solo'){
+    fields(data,'key','role','brief');
+    const plan=individualPlan(data.role,clean(data.brief,'Request',briefLimit));
+    check(draft(plan).question.length<=specialistMessageLimit,'Shorten the request to fit one Canvas message.');
+    return plan;
+  }
   const timed=data&&Object.hasOwn(data,'timing');
   fields(data,'key','lead','brief','goal','test','jobs',...(timed?['timing']:[]));
   const {key,lead,jobs}=data;
@@ -141,9 +156,9 @@ export function projectWorkflows(db,write,project,revision){
     const subject='workflow.'+id;
     const threads=db.prepare(`SELECT d.mission_id AS mission,d.brief_id AS brief,m.title,m.state,d.subject
       FROM creative_discussion d LEFT JOIN mission m ON m.project_id=d.project_id AND m.id=d.mission_id
-      WHERE d.project_id=? AND (d.subject=? OR (d.subject LIKE 'redraft.%' AND substr(d.subject,9,36) IN
+      WHERE d.project_id=? AND (d.subject=? OR d.subject GLOB ? OR (d.subject LIKE 'redraft.%' AND substr(d.subject,9,36) IN
         (SELECT mission FROM workflow_review WHERE project_id=? AND workflow=?)))
-      ORDER BY d.rowid DESC LIMIT 12`).all(p,subject,p,id);
+      ORDER BY d.rowid DESC LIMIT 12`).all(p,subject,subject+'.J[1-6]',p,id);
     const tasks=db.prepare(`SELECT t.id,t.specialist,r.state,r.answer,
       t.input->>'$.specialistWork.roleId' AS role,
       t.input->>'$.canvasQuestion.contribution.shape' AS shape,j.result
@@ -152,7 +167,7 @@ export function projectWorkflows(db,write,project,revision){
         AND j.status='completed' AND j.answer=r.answer
       WHERE t.mission_id=? ORDER BY t.position`);
     for(const row of threads){
-      const revision=row.subject!==subject?returnSource(db,p,row.subject.slice('redraft.'.length)):null;
+      const revision=row.subject.startsWith('redraft.')?returnSource(db,p,row.subject.slice('redraft.'.length)):null;
       if(revision)row.revision=revision.review;
       delete row.subject;
       row.tasks=row.mission?tasks.all(row.mission).map(task=>{
@@ -172,17 +187,33 @@ export function projectWorkflows(db,write,project,revision){
   return {save,open,history,decide,details};
 }
 
+// A J suffix refers to the original position in this immutable workflow.
+function assignment(plan,position){
+  if(position===undefined)return plan;
+  const job=plan.jobs[Number(position.slice(1))-1];
+  check(job&&plan.key!=='solo','Choose an assignment in this workflow.',404);
+  return {...plan,lead:null,title:findSpecialist(job[0]).name+' · '+plan.title,jobs:[job]};
+}
+
 export const workflowReview={
   label:'Crew workflow',
-  reference:'SELECT version FROM crew_workflow WHERE project_id=? AND id=?',
-  view(store,p,id){
-    const {plan,version}=store.workflows.open(p,id);
+  reference(db,p,ref){
+    const [id,position]=ref.split('.');
+    const row=db.prepare('SELECT version,definition FROM crew_workflow WHERE project_id=? AND id=?').get(p,id);
+    if(row&&position)assignment(JSON.parse(row.definition),position);
+    return row;
+  },
+  view(store,p,ref){
+    const [id,position]=ref.split('.');
+    const {plan:source,version}=store.workflows.open(p,id);
+    const plan=assignment(source,position);
     const {title,lead,goal,test}=plan;
     const review=draft(plan);
     const shapes=Object.fromEntries(plan.jobs.map(([role,job])=>[role,expectedShape(plan.key,role,job)]));
     return {title,version,lead,...review,shapes,...(plan.timing&&{timing:plan.timing}),
       link:'/workspace/'+id,reopen:'Return to this workflow',
-      assembly:[goal,[lead,...review.crew].map(r=>findSpecialist(r).name).join(' → '),test],
-      disclosure:'Check the request and assignments before sending. Ordered handoffs share the whole message. Private results, linked revisions and earlier workflows stay here.'};
+      assembly:[goal,[lead,...review.crew].filter(Boolean).map(r=>findSpecialist(r).name).join(' → '),test],
+      disclosure:!lead?'This draft includes the request, shared instructions and one assignment. Earlier replies and private decisions stay in the workflow. Check the recipient and model before sending.':
+        'Check the request and assignments before sending. Ordered handoffs share the whole message. Private results, linked revisions and earlier workflows stay here.'};
   }
 };

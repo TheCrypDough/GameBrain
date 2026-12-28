@@ -70,6 +70,13 @@
 .ws .ws-starts button { padding:6px 0; border:0; background:none; color:var(--aqua); min-height:36px; font-size:.88rem }
 .ws-land { width:100%; height:auto; display:block }
 .ws-composing .ws-land { width:82%; justify-self:end }
+.ws-solo {align-items:start}
+.ws-solo h1 {margin-bottom:14px}
+.ws .ws-solo .ws-kicker {margin-top:24px}
+.ws-solo .ws-brief>p {margin-top:12px}
+.ws-solo .ws-brief label {display:block; padding:8px 12px 0; font-weight:630}
+.ws-solo [role=alert]:empty {display:none}
+.ws .ws-list a[data-ws-one] {display:inline-flex; align-items:center; min-height:44px; font-size:.9rem}
 .ws-composing .ws-open { padding-block:24px 18px }
 .ws-composing .ws-brief h1 { font-size:1.5rem }
 .ws-composing .ws-brief form { margin-top:13px }

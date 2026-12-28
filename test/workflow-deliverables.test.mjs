@@ -314,6 +314,110 @@ test('independent roles have distinct questions, and the preview follows a chang
   assert.deepEqual(errors,[]);
 });
 
+test('individual assignments cover the entire roster and a crew seat cannot cross projects or include other jobs',t=>{
+  const s=openStudio(':memory:');
+  t.after(()=>s.close());
+  const p=s.createProject({media:'film',title:'Private',creator:'Studio',description:'Private'});
+  const other=s.createProject({media:'game',title:'Elsewhere',creator:'Studio',description:'Private'});
+  const plan={key:'solo',role:'creative-director',brief:'Give me two framing options.'};
+  const save=plan=>s.workflows.save(p,{request:randomUUID(),parent:null,plan});
+  for(const {id} of [...studioLeadership,...specialistTeams.flatMap(t=>[t.lead,...t.specialists])]){
+    const task=save({...plan,role:id});
+    const ref='workflow.'+task.id,review=studioWorkReview(s,p,ref);
+    assert.deepEqual(review.crew,[id]);
+    assert.equal(review.lead,null);
+    assert.deepEqual(review.shapes,{[id]:craftId(id)});
+    assert.ok(review.question.includes(plan.brief));
+    assert.throws(()=>studioWorkReview(s,other,ref));
+    assert.throws(()=>studioWorkReview(s,p,ref+'.J1'));
+  }
+  for(const change of [{role:'nobody'},{role:['producer-coordinator']},{brief:' '},{brief:'a'.repeat(421)},{jobs:[]},{lead:''}]){
+    assert.throws(()=>save({...plan,...change}));
+  }
+  const {key,jobs,lead,goal,test}=workflows.get('characters');
+  const ref='workflow.'+save({key,lead,goal,test,brief:'One scene.',jobs:jobs.slice(0,2)}).id;
+  for(const extra of ['.J0','.J3','.J10','.j1','.J1.J2','.J-1'])assert.throws(()=>studioWorkReview(s,p,ref+extra));
+  assert.throws(()=>studioWorkReview(s,other,ref+'.J1'));
+  const part=studioWorkReview(s,p,ref+'.J1');
+  assert.deepEqual(part.crew,[jobs[0][0]]);
+  assert.equal(part.lead,null);
+  assert.ok(part.question.includes(jobs[0][1]));
+  assert.ok(!part.question.includes(jobs[1][1]));
+});
+
+test('on a phone one crew assignment and one standalone lead each open just one unsent draft',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const {s,p,saved,worker,runner}=await exercise(t,{key:'layout',limit:4});
+  const {page,errors}=await visit(t,s,p,saved.id);
+  const url=page.url(),base=url.split('/workspace/')[0];
+  const send=async(id,person,ref,before)=>{
+    const team=page.getByRole('dialog',{name:'Ask the team'});
+    await team.waitFor();
+    const draft=studioWorkReview(s,p,ref);
+    assert.deepEqual(await team.locator('[data-member]:checked').evaluateAll(els=>els.map(x=>x.dataset.member)),[person]);
+    assert.equal(await page.locator('#lc-text').inputValue(),draft.question);
+    assert.equal(s.workflows.details(p,id).threads.length,before);
+    await team.locator('[data-apply]').click();
+    const written=page.waitForResponse(r=>r.request().method()==='POST');
+    await page.locator('[data-send]').click();
+    assert.equal((await written).status(),201);
+    const pending=s.workflows.details(p,id).threads[0];
+    assert.equal(pending.state,'draft');
+    assert.equal(pending.revision,undefined);
+    assert.equal(pending.tasks.length,1);
+    const todo=s.missions.details(p,pending.mission);
+    const message=JSON.parse(todo.tasks[0].input).canvasQuestion.contribution;
+    assert.equal(message.shape,draft.shapes[person]);
+    assert.equal(message.role,person);
+    assert.equal(await worker.tick(),false);
+    s.missions.authorize(p,pending.mission,'mission',todo.reviewKey);
+    for(let i=0;i<2;i++){
+      assert.equal(await worker.tick(),true);
+      await runner.stop();
+    }
+    assert.equal(s.workflows.details(p,id).threads[0].tasks[0].contribution?.shape,message.shape);
+  };
+  await page.locator('[data-ws-one]').nth(1).click();
+  await send(saved.id,'level-designer','workflow.'+saved.id+'.J2',1);
+  await page.goto(base+'/team/creative-director');
+  await page.locator('[data-individual]').click();
+  const form=page.locator('[data-ws-solo]');
+  await form.waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  const idea='Choose between a low angle and a distant silhouette.';
+  await form.locator('textarea').fill(idea);
+  const prevented=()=>page.evaluate(()=>{
+    const event=new Event('beforeunload',{cancelable:true});
+    return !window.dispatchEvent(event);
+  });
+  assert.equal(await prevented(),true);
+  await page.route('**/workspace/save',route=>route.fulfill({status:409,json:{error:'Try saving again.'}}),{times:1});
+  await form.locator('[value=draft]').click();
+  await form.getByText('Try saving again.').waitFor();
+  assert.equal(await prevented(),true);
+  assert.equal(await form.locator('textarea').inputValue(),idea);
+  assert.equal(s.workflows.history(p).items.length,1);
+  await form.locator('[value=draft]').click();
+  await page.getByRole('dialog',{name:'Ask the team'}).waitFor();
+  const id=s.workflows.history(p).items[0].id;
+  await send(id,'creative-director','workflow.'+id,0);
+  await page.goto(base+'/workspace/'+id);
+  assert.equal(await page.locator('[data-ws-parallel],[data-ws-one]').count(),0);
+  await page.getByRole('link',{name:'Edit a copy'}).click();
+  assert.equal(await form.locator('textarea').inputValue(),idea);
+  await form.locator('textarea').fill('Try the shadow in deep blue.');
+  await form.locator('[value=save]').click();
+  await page.locator('[data-ws-canvas]').waitFor();
+  const copy=s.workflows.history(p).items[0].id;
+  assert.equal(s.workflows.open(p,copy).parent,id);
+  assert.equal(s.workflows.details(p,copy).threads.length,0);
+  assert.equal(s.workflows.open(p,id).plan.brief,idea);
+  await page.getByRole('link',{name:/Choose a follow-up/}).click();
+  await page.locator('[data-ws-pick=board]').click();
+  await page.locator('[data-ws-ask]').first().waitFor();
+  assert.deepEqual(errors,[]);
+});
+
 test('every handoff can use a bounded contribution form',()=>{
   for(const w of workflows.values()){
     for(const [id] of w.jobs){
