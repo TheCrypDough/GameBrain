@@ -12,6 +12,7 @@ import {createWebBuilds} from '../src/web-build.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {renderGlb} from '../src/cast/glb-worker.mjs';
 import {encodePng} from '../src/png.mjs';
+import {connectScenes} from '../src/figure/branch-rules.mjs';
 import {audibleFrames} from '../src/figure/inside-save.mjs';
 import {firstPlay} from '../src/figure/inside-rules.mjs';
 import {defaultFigure} from '../src/figure/recipe.mjs';
@@ -27,8 +28,7 @@ test('dialogue outside the playable frame ranges is omitted',()=>{
 });
 
 const chrome=process.env.GAMEBRAIN_TEST_CHROMIUM;
-test('a Film stage revision keeps its choices and plays offline with a background and shared GLB',
-  {skip:!chrome||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:96000},async t=>{
+async function stageHost(t){
   const s=openStudio(':memory:'),key=randomUUID();
   const tmp=await mkdtemp(join(tmpdir(),'gb-inside-'));
   const builds=join(tmp,'builds'),webBuilds=createWebBuilds({storageDirectory:builds});
@@ -50,6 +50,17 @@ test('a Film stage revision keeps its choices and plays offline with a backgroun
   const base=origin+'/studio/projects/'+p;
   const send=(target,body)=>fetch(target,{method:body?'POST':'GET',redirect:'manual',headers:{origin,cookie,accept:'application/json'},
     ...(body&&{body:new URLSearchParams({data:JSON.stringify(body)})})});
+  const launch=async()=>{
+    const {chromium}=await import('playwright-core');
+    app=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+    return app;
+  };
+  return {s,p,other,tmp,libraryFiles,builds,base,send,launch};
+}
+
+test('a Film stage revision keeps its choices and plays offline with a background and shared GLB',
+  {skip:!chrome||!process.env.GAMEBRAIN_TEST_FFMPEG,timeout:96000},async t=>{
+  const {s,p,other,tmp,libraryFiles,builds,base,send,launch}=await stageHost(t);
   async function pin(filename,bytes){
     const [pin]=await libraryFiles.retainGeneratedSet([{filename,bytes}],([file])=>[
       s.library.save(null,{title:'Private library',label:'Raw take'},file)]);
@@ -97,8 +108,7 @@ test('a Film stage revision keeps its choices and plays offline with a backgroun
   assert.ok(image&&!Buffer.from(image[1],'base64').includes('PRIVATE_PIXELS_SUFFIX'));
   for(const value of [p,scene,a,b,photo,actor,id,body.request,body.label,plan.title,'Private name','Private library',
     'hidden.png','hidden.glb','A </script>','unsafe-inline'])assert.ok(!html.includes(value),value);
-  const {chromium}=await import('playwright-core');
-  app=await chromium.launch({executablePath:chrome,chromiumSandbox:true,args:['--enable-unsafe-swiftshader']});
+  const app=await launch();
   const page=await app.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
   page.setDefaultTimeout(26000);
   const issues=[];
@@ -116,5 +126,90 @@ test('a Film stage revision keeps its choices and plays offline with a backgroun
   await page.locator('[data-ip-choose]').tap();
   await page.locator('[data-ip-mode=done]').waitFor();
   assert.ok((await page.locator('[data-ip-clock]').innerText()).includes('Shot 2'));
+  assert.deepEqual(issues,[]);
+});
+
+test('branch links count paths including a reunion and reject loops, duplicates and orphans',()=>{
+  const [a,b,c]=[randomUUID(),randomUUID(),randomUUID()];
+  const rows=[{id:a,left:b,right:c},{id:b,left:null,right:c},{id:c,left:null,right:null}];
+  assert.equal(connectScenes(rows).count,5);
+  assert.deepEqual(connectScenes(rows).targets,[[1,2],[-1,2],[-1,-1]]);
+  assert.throws(()=>connectScenes([...rows,rows[1]]),/once/);
+  assert.throws(()=>connectScenes([{...rows[0],left:c},...rows.slice(1)]),/cannot be reached/);
+  assert.throws(()=>connectScenes([rows[0],{...rows[1],right:a},rows[2]]),/loops/);
+  assert.throws(()=>connectScenes([{...rows[0],right:randomUUID()},...rows.slice(1)]),/destination/);
+  assert.throws(()=>connectScenes([{...rows[0],data:'unreviewed'},...rows.slice(1)]),/revision/);
+});
+
+test('a branching film pins private revisions and can change an earlier choice offline on a phone',
+  {skip:!chrome,timeout:120000},async t=>{
+  const {s,p,other,tmp,base,send,launch}=await stageHost(t);
+  const url=base+'/branching-film';
+  const ids=[];
+  for(const [i,set] of ['arcade','terrace'].entries()){
+    const plan={...coverage(false),set,shots:[shot('stage',15),shot('a',16)]};
+    const {take,id}=s.filmStage.firstScene(p,null,{id:randomUUID(),partner:null,plan});
+    const settings=firstPlay(plan);
+    settings.name=i?'Upper level':'Ground floor';
+    const source=base+'/actors/'+take+'/stage/'+id+'/inside';
+    const response=await send(source,{request:randomUUID(),label:'Private source '+i,settings});
+    assert.equal(response.status,201,response.ok?'':await response.text());
+    ids.push((await response.json()).id);
+  }
+  const [start,finish]=ids;
+  const rows=[{id:start,left:finish,right:null},{id:finish,left:null,right:null}];
+  const body={request:randomUUID(),label:'Private film',title:'A </script> stair',rows};
+  assert.equal((await send(url.replace(p,other),body)).status,404);
+  assert.equal((await send(url,{...body,rows:[rows[0],{...rows[1],right:start}]})).status,400);
+  assert.equal((await send(url+'?source='+start)).status,200);
+  const result=await send(url,body);
+  assert.equal(result.status,201,result.ok?'':await result.text());
+  const {id}=await result.json();
+  assert.equal((await (await send(url,body)).json()).id,id);
+  assert.equal((await send(url,{...body,title:'Other film'})).status,409);
+  assert.equal((await send(url+'?revision='+id)).status,200);
+  assert.equal((await send(url+'?source='+id)).status,404);
+  assert.deepEqual(s.revisionWebBuild(p,id).build.branchFilm.rows,rows);
+  const file=join(tmp,'joined.html');
+  const asset=await send(base+'/revisions/'+id+'/play/export?format=html');
+  assert.equal(asset.status,200);
+  const bytes=Buffer.from(await asset.arrayBuffer());
+  for(const str of [p,start,finish,id,body.request,body.label,body.title,'Private source','unsafe-inline'])
+    assert.ok(!bytes.includes(str),str);
+  await writeFile(file,bytes);
+  const app=await launch();
+  const page=await app.newPage({viewport:{width:375,height:812},isMobile:true,hasTouch:true});
+  page.setDefaultTimeout(26000);
+  const issues=[];
+  page.on('request',r=>{if(/^https?:/u.test(r.url()))issues.push(r.url());});
+  page.on('pageerror',e=>issues.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')issues.push(m.text().slice(0,180));});
+  await page.context().setOffline(true);
+  await page.goto(pathToFileURL(file).href);
+  const ui=k=>page.locator('[data-ip-'+k+']');
+  const mode=k=>page.locator('[data-ip-mode='+k+']').waitFor();
+  const act=async key=>{
+    await mode('move');
+    await ui(key).tap();
+    await page.waitForFunction(()=>!document.querySelector('[data-ip-choose]').disabled);
+    await ui('choose').tap();await mode('done');
+  };
+  await mode('ready');
+  assert.equal(await page.title(),body.title);
+  await ui('skip').tap();
+  await act('left');
+  await ui('next').evaluate(button=>{
+    button.click();
+    window.dispatchEvent(new Event('blur'));
+  });
+  await mode('ready');
+  await ui('play').tap();
+  await mode('move');
+  assert.match(await ui('route').textContent(),/Upper level/);
+  await ui('previous').tap();
+  await page.waitForFunction(()=>document.querySelector('[data-ip-route]').textContent==='Ground floor');
+  await act('right');
+  assert.equal(await ui('end').isVisible(),true);
+  assert.equal(await ui('next').isVisible(),false);
   assert.deepEqual(issues,[]);
 });

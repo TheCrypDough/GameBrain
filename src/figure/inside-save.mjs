@@ -74,12 +74,47 @@ async function mediaFor(store,p,record,spec,files,check){
 async function movie(store,p,record,settings,files,check){
   const spec=publicPicture(record,settings);
   const media=await mediaFor(store,p,record,spec,files,check);
+  return packageMovie(spec,settings.name,media);
+}
+
+export async function branchMovie(store,p,rows,title,targets,files,check){
+  const scenes=[],collection=[];
+  let room=packMedia().remaining();
+  for(const {record,settings} of rows){
+    const spec=publicPicture(record,settings);
+    const pack=await mediaFor(store,p,record,spec,files,check);
+    room-=pack.size();
+    if(room<0)throw new StudioError('Keep the film under 48 MiB of media. Shorten the branch or use smaller models and pictures.',413);
+    scenes.push(spec);
+    collection.push(pack);
+    check();
+  }
+  return packageMovie({scenes,targets},title,{
+    *parts(){for(const [index,media] of collection.entries())yield* media.parts(index);}
+  });
+}
+
+async function packageMovie(spec,title,media){
+  const branches=Array.isArray(spec.scenes);
+  const top=branches?`<div class="ip-path">
+    <span data-ip-route aria-live="polite"></span>
+    <button data-ip-previous hidden>Previous choice</button>
+    <button data-ip-first hidden>From the start</button>
+  </div>`:'';
+  const next=branches?`<div class="ip-path">
+    <button data-ip-next class="ip-main" hidden>Continue →</button>
+    <span data-ip-end hidden role="status">End of this path</span>
+  </div>`:'';
   const [code,css]=await Promise.all([playerScript('inside'),source('inside.css')]);
   const style=css+`
     html{color-scheme:dark;background:#080c0c}
     body{margin:0 auto;max-width:1280px}
     .ip-front{border:none;border-radius:0}
     .ip-title{padding:14px 14px 0}
+    .ip-path{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+    .ip-path:has(> :not([hidden])){padding:0 14px}
+    .ip-path [data-ip-route]{font-size:.96rem;color:var(--dim);overflow-wrap:anywhere;flex:1 0 min(100%,230px)}
+    .ip-path [data-ip-end]{color:var(--sea)}
     .ip-title h1{margin:0;font-size:clamp(1.14rem,2vw,1.5rem);letter-spacing:-.03em}
     .ip canvas{max-height:70svh}
     [data-ip-mode=move] canvas{max-height:52svh}
@@ -94,8 +129,8 @@ async function movie(store,p,record,settings,files,check){
   const page=`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${text(settings.name)}</title><style>${style}</style></head>
-<body><main class="ip" data-ip><header class="ip-title"><h1>${text(settings.name)}</h1></header>${front()}</main>
+<title>${text(title)}</title><style>${style}</style></head>
+<body><main class="ip" data-ip><header class="ip-title"><h1>${text(title)}</h1></header>${top}${front()}${next}</main>
 <script type="application/json" id="picture">${data}</script>`;
   return Buffer.concat([Buffer.from(page),...media.parts(),Buffer.from(`<script type="module">${code}</script></body></html>`)]);
 }
@@ -147,18 +182,13 @@ export async function buildInside(tools,p,record){
   if(basis!==undefined&&(typeof basis!=='string'||!basis))throw new StudioError('Reopen the credited revision.');
   const resolve=()=>castCredits(store,p,record,settings,body.crew,basis?playRecord(store,p,record,basis):null);
   const crew=resolve();
-  if(packing)throw new StudioError('A scene is being packaged. Try again when it has finished.',409);
-  packing=true;
-  try{
+  return packScene(async()=>{
     const content=await movie(store,p,record,settings,libraryFiles,check);
     check();
     const id=await webBuilds.assemble([{path:'index.html',content}],build=>{
       check();
       // Recheck each pin after media conversion and before the SQLite write.
-      for(const [,model] of sceneModels(record.plan))store.filmStage.model(p,model.version);
-      for(const voice of Object.values(record.plan.sound??{}))store.filmStage.voice(p,voice.version);
-      if(record.plan.plate&&!store.motion.images(p).some(item=>item.id===record.plan.plate.version))
-        throw new StudioError('Reattach the original background first.',409);
+      scenePins(store,p,record);
       if(crew&&JSON.stringify(crew)!==JSON.stringify(resolve()))
         throw new StudioError('The crew changed. Review these replies again.',409);
       return store.addRevision(p,{label,destination:'browser',
@@ -167,5 +197,18 @@ export async function buildInside(tools,p,record){
           provenance:{source:'interactive-scene',engine:'three',version:1,offlineHtml:true}});
     });
     return reply(response,{id},201);
-  }finally{packing=false;}
+  });
+}
+
+export function scenePins(store,p,record){
+  for(const [,model] of sceneModels(record.plan))store.filmStage.model(p,model.version);
+  for(const voice of Object.values(record.plan.sound??{}))store.filmStage.voice(p,voice.version);
+  if(record.plan.plate&&!store.motion.images(p).some(item=>item.id===record.plan.plate.version))
+    throw new StudioError('Reattach the original background first.',409);
+}
+
+export async function packScene(run){
+  if(packing)throw new StudioError('A scene is being packaged. Try again when it has finished.',409);
+  packing=true;
+  try{return await run();}finally{packing=false;}
 }

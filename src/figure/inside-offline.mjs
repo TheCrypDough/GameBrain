@@ -10,16 +10,61 @@ function decode(node){
     const part=atob(source.slice(offset,offset+65536));
     for(let j=0;j<part.length;j++)out[count++]=part.charCodeAt(j);
   }
-  node.remove();
+  if(!film)node.remove();
   return out.subarray(0,count);
 }
-async function open(){
+const data=JSON.parse(document.getElementById('picture').textContent);
+const film=Array.isArray(data.scenes);
+const scenes=film?data.scenes:[data];
+const el=k=>root.querySelector('[data-ip-'+k+']');
+const trail=[];
+let current=0,side,next,player,loading=false,quiet=false;
+let unlocked;
+function readyAudio(index){
+  if(!scenes[index].mouths||!window.AudioContext)return;
+  if(!unlocked)unlocked=new AudioContext();
+  if(unlocked.state==='suspended')void unlocked.resume();
+}
+function decision(choice){
+  if(!film)return;
+  side=choice;
+  next=side?data.targets[current][side==='left'?0:1]:-1;
+  el('next').hidden=next<0;
+  el('end').hidden=!side||next>=0;
+  el('route').textContent=trail.map(({scene,choice})=>scenes[scene].settings[choice].label)
+    .concat(scenes[current].settings.name).join(' → ');
+}
+async function open(index,action){
+  if(loading)return;
+  loading=true;
   const urls=[];
+  const watching=new AbortController();
+  let interrupted=document.hidden;
+  const stop=()=>{interrupted=true;};
+  // There is no active player to hear a pause between the old scene
+  // closing and asynchronous picture, model and sound setup finishing.
+  for(const event of ['blur','pagehide'])window.addEventListener(event,stop,{signal:watching.signal});
+  document.addEventListener('visibilitychange',stop,{signal:watching.signal});
   try{
-    const spec=JSON.parse(document.getElementById('picture').textContent);
+    player?.close();player=null;
+    current=index;
+    const spec=scenes[index];
+    if(film){
+      if(action)readyAudio(index);
+      el('previous').hidden=el('first').hidden=!trail.length;
+      el('mute').hidden=true;
+      el('problem').textContent='';
+      root.dataset.ipMode='loading';
+      el('state').textContent='Opening scene…';
+      el('clock').textContent='';
+      el('turn').hidden=el('result').hidden=el('skip').hidden=el('back').hidden=true;
+      root.inert=true;
+      decision(null);
+    }
     const media={};
     let sound=null;
     for(const node of document.querySelectorAll('script[data-slot]')){
+      if(Number(node.dataset.reel??0)!==index)continue;
       const {slot,type}=node.dataset;
       const bytes=decode(node);
       if(slot==='audio'){
@@ -31,10 +76,37 @@ async function open(){
       }
     }
     const draw=await loadPicture(spec,canvas,media);
-    playPicture(root,spec,draw,sound);
-  }finally{for(const url of urls)URL.revokeObjectURL(url);}
+    player=playPicture(root,spec,draw,sound,film?{
+      decided:decision,quiet,changed:value=>quiet=value,context:unlocked
+    }:undefined);
+    if(film){
+      root.inert=false;
+      if(action&&!interrupted&&!document.hidden)el(action).click();
+      else if(index&&!interrupted)el('play').focus({preventScroll:true});
+    }
+  }catch{
+    el('state').textContent='Unable to open';
+    el('problem').textContent='Use a browser with WebGL 2 enabled and open the complete HTML file.';
+    for(const id of ['play','skip','back','restart'])el(id).disabled=true;
+    root.inert=false;
+  }finally{
+    watching.abort();loading=false;
+    for(const url of urls)URL.revokeObjectURL(url);
+  }
 }
-open().catch(()=>{
-  root.querySelector('[data-ip-state]').textContent='Unable to open';
-  root.querySelector('[data-ip-problem]').textContent='Use a browser with WebGL 2 enabled and open the complete HTML file.';
-});
+if(film){
+  el('next').onclick=()=>{
+    if(loading||next<0||!side)return;
+    trail.push({scene:current,choice:side});
+    open(next,'play');
+  };
+  el('previous').onclick=()=>{
+    if(!loading&&trail.length)open(trail.pop().scene,'skip');
+  };
+  el('first').onclick=()=>{
+    if(loading)return;
+    trail.length=0;
+    open(0,'play');
+  };
+}
+open(0);

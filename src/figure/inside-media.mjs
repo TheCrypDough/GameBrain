@@ -86,9 +86,9 @@ export function packMedia(){
       if(total>limit)throw error();
       entries.push({slots,type,bytes});
     },
-    *parts(){
+    *parts(index){
       for(const {slots,type,bytes} of entries){
-        yield Buffer.from(`<script type="application/octet-stream" data-slot="${slots.join(' ')}" data-type="${type}">`);
+        yield Buffer.from(`<script type="application/octet-stream"${index===undefined?'':' data-reel="'+index+'"'} data-slot="${slots.join(' ')}" data-type="${type}">`);
         for(let i=0;i<bytes.length;i+=3*32768)yield Buffer.from(bytes.subarray(i,i+3*32768).toString('base64'),'ascii');
         yield Buffer.from('</script>');
       }

@@ -53,6 +53,7 @@ function packagePanel(base,url,scene,pack,e){
     ${previous?`<section class="ip-saved"><strong>${e(previous.label)}</strong>
       <div class="ip-files"><a href="${build}/export?format=html" data-ip-download download>Download offline HTML ↓</a>
       <a href="${base}/canvas?revision=${e(previous.id)}">Play on Canvas →</a></div>
+      <a href="${base}/branching-film?source=${e(previous.id)}" data-ip-connect>Connect to another scene →</a>
       <p>These links open the saved copy. Build again to include edits.</p>
       ${privateCredits(base,previous.crew,e)}</section>`:''}
     <form data-ip-build method="post">
