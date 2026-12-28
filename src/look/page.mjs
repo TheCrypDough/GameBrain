@@ -1,4 +1,5 @@
 import {controls,stops,techniques,worlds} from './profiles.mjs';
+import {crewNotes} from './crew.mjs';
 
 export function lookContent({project,images,view},e){
   const path='/studio/projects/'+project.id;
@@ -58,7 +59,8 @@ export function lookContent({project,images,view},e){
         <div class="lk-tabs" role="group" aria-label="Look controls">
           <button data-pane="technique" aria-pressed="true">Style</button>
           <button data-pane="grade" aria-pressed="false">Color</button>
-          <button data-pane="brief" aria-pressed="false">Crew brief</button>
+          <button data-pane="brief" aria-pressed="false">Brief</button>
+          <button data-pane="crew" aria-pressed="false">Crew</button>
         </div>
         <section data-panel="technique">
           <label>Technique<select data-primary>${keys}</select></label>
@@ -89,6 +91,18 @@ export function lookContent({project,images,view},e){
             <button data-copy>Copy direction</button>
           </details>
           <p><a data-generate href="${path}/art-direction/generate">Generate artwork</a> · <a href="${path}/team">Meet the crew</a></p>
+        </section>
+        <section data-panel="crew" hidden data-crafts="${e(JSON.stringify(crewNotes()))}">
+          <label>What should we make?<select data-production><option value="">Suggested crew</option></select></label>
+          <h2 data-crew-title></h2>
+          <p data-crew-note></p>
+          <button data-save-crew>Save this version</button>
+          <a class="action" data-handoff hidden>Discuss in Canvas →</a>
+          <ol class="lk-people" data-crew-seats></ol>
+          <strong>Check together</strong>
+          <p data-test></p>
+          <button data-sheet>Download crew sheet</button>
+          <p>Includes your notes, the palette and proposed assignments. Opens offline for printing.</p>
         </section>
       </div>
     </div>

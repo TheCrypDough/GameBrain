@@ -352,7 +352,7 @@ const filmMomentScript = await readFile(new URL('./film-moment.js', import.meta.
 const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.mjs', 'crew-search.mjs', 'crew-destinations.mjs', 'skill-checks.mjs', 'skill-replay.mjs', 'skill-hear.mjs', 'skill-traces.mjs', 'skill-frame-strip.mjs', 'skill-sheet.mjs', 'skill-cut.mjs', 'screen-practice-player.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-situations.mjs', 'team-builder.mjs', 'team-room.js', 'score-player.js', 'stage-player.js', 'replay-render.js', 'crew-comparison.js', 'rehearsal-crew.js', 'plan-stage-player.js',
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
-  'look/client.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/study.mjs','look/artwork.mjs',
+  'look/client.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/study.mjs','look/artwork.mjs','look/passes.mjs','look/direct.mjs',
   'covers/client.mjs','covers/model.mjs','covers/picture.mjs','covers/feedback.mjs','covers/feedback-client.mjs','covers/compose-feedback.mjs',
   'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs','frame-notes/cover-still.mjs','frame-notes/match.mjs',
   'edits/editor.js','edits/timeline.mjs','edits/labels.mjs','edits/lettering.mjs','edits/label-editor.mjs','edits/monitor.js','edits/pauses.mjs',

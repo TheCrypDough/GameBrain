@@ -859,12 +859,12 @@ function preview(base, { selected, screening, view, track, note, feed, trial, ch
     <h3>${e(referenceFrame.title)} v${referenceFrame.version}</h3>
     <p>${referenceFrame.subject?e(referenceFrame.disclosure):referenceFrame.recording?'The draft includes timing and track choices. Recordings, edit notes and words stay here.':
       'The draft includes reference roles, order and timing. Files, titles and directions stay here.'}</p>
-    ${referenceFrame.direction?`<details data-share-piece><summary>Use my test direction</summary>
+    ${referenceFrame.direction?`<details data-share-piece><summary>${referenceFrame.lead?'Include my written direction':'Use my test direction'}</summary>
       <label>Review the text for this piece<textarea data-piece-text rows="6">${e(referenceFrame.direction)}</textarea></label>
       <label><input type="checkbox" data-use-piece> Use this text for the draft</label>
       <p data-piece-info role="status"></p>
     </details>`:''}
-    <button hidden type="button" class="quiet" data-reference-crew="${e(referenceFrame.crew.join(','))}" data-question="${e(referenceFrame.question)}">${feed.chat?'Draft and choose crew':'Draft a direction note'}</button>
+    <button hidden type="button" class="quiet" data-reference-crew="${e(referenceFrame.crew.join(','))}"${referenceFrame.lead?` data-review-lead="${e(referenceFrame.lead)}"`:''} data-question="${e(referenceFrame.question)}">${feed.chat?'Draft and choose crew':'Draft a direction note'}</button>
     ${feed.chat?reviewQuestions(referenceFrame):''}
     <p>${referenceFrame.subject?`<a href="${base}${e(referenceFrame.link)}">${e(referenceFrame.reopen)}</a>`:referenceFrame.recording?`<a href="${base}/content/recordings/${referenceFrame.id}#print">Reopen this edit</a>`:
       `<a href="${base}/content/references/${referenceFrame.id}#review">Reopen this set</a>`}</p>

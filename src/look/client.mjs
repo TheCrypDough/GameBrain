@@ -1,6 +1,7 @@
 import {techniques,startingLook,readLook,mixGrade,visualPlan,lookBrief} from './profiles.mjs';
 import {colorCube} from './grade.mjs';
 import {monitor} from './monitor.mjs';
+import {direct} from './direct.mjs';
 
 const root=document.querySelector('[data-look-studio]');
 const get=key=>root.querySelector('[data-'+key+']');
@@ -57,6 +58,7 @@ function status(){
   get('use').textContent=selected&&!dirty?'Use version':'Use for project';
   get('clear').disabled=!active;
   get('generate').textContent=active?'Generate with '+label(active):'Open artwork generation';
+  revise(dirty?null:selected);
 }
 function changed(){
   if(!dirty){dirty=true;status();message('Unsaved changes');}
@@ -69,7 +71,7 @@ function reset(){
   look.accent=get('accent').value;
   look.mix=look.primary===look.accent?0:Number(get('mix').value);
   Object.assign(look,mixGrade(look.primary,look.accent,look.mix));
-  changed();populate();
+  changed();populate();revise(null);
 }
 function versions(){
   const list=get('versions');
@@ -172,6 +174,7 @@ for(const node of buttons('preset')){
 }
 for(const k of ['name','direction','avoid','world'])get(k).oninput=()=>{
   look[k]=get(k).value;changed();displayText();
+  if(k==='world')revise(null);
 };
 for(const k of ['primary','accent','mix'])get(k).oninput=reset;
 get('reset').onclick=reset;
@@ -210,4 +213,6 @@ get('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(get('prompt').value);message('Direction copied.');}
   catch{get('prompt').select();message('Copy the selected text.');}
 };
+const revise=direct(root,get,look,download);
+get('save-crew').onclick=()=>save('save');
 show(selected);

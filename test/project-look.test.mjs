@@ -12,6 +12,11 @@ import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
 import {createLibraryFiles} from '../src/library-files.mjs';
 import {googleImageSpecialist} from '../src/google-image-runner.mjs';
 import {lookBrief,mixGrade,startingLook,techniques,worlds,readLook} from '../src/look/profiles.mjs';
+import {productions} from '../src/look/passes.mjs';
+import {studioWorkReview} from '../src/creative-review.mjs';
+import {specialistTeams,specialistConsultant} from '../src/specialist-roster.mjs';
+import {studioLead} from '../src/lead-review.mjs';
+import {reviewPart} from '../src/review-questions.mjs';
 import {colorCube,gradePixels} from '../src/look/grade.mjs';
 
 const project=(s,media)=>s.createProject({title:'Untitled',creator:'Team',description:'Compare lighting',media});
@@ -85,7 +90,7 @@ async function host(t){
   const libraryFiles=createLibraryFiles({storageDirectory:state});
   s.missions.saveScope(p,{workspace:state,mode:'mission',agentIds:[googleImageSpecialist.id],actions:['build']});
   const server=createStudioServer({store:s,accessKey:key,libraryFiles,missionDispatch:false,
-    runner:{validateTask(){},googleImageReady:()=>true}}).listen(0,'127.0.0.1');
+    runner:{validateTask(){},localTextConfigured:true,googleImageReady:()=>true}}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(async()=>{server.closeAllConnections();server.close();s.close();await rm(state,{recursive:true,force:true,maxRetries:3});});
   const origin='http://127.0.0.1:'+server.address().port;
@@ -93,7 +98,7 @@ async function host(t){
   const send=(path,body,from=origin)=>fetch(origin+path,{redirect:'manual',
     headers:{cookie,origin:from,accept:'application/json'},...(body?{method:'POST',body:new URLSearchParams(body)}:{})});
   cookie=(await send('/studio/sign-in',{key})).headers.get('set-cookie').split(';')[0];
-  return {s,p,q,cookie,origin,send,path:'/studio/projects/'+p+'/look'};
+  return {s,p,q,cookie,origin,send,state,path:'/studio/projects/'+p+'/look'};
 }
 test('only signed-in same-origin creators can choose a validated look on a project',async t=>{
   const {path,origin,send,q}=await host(t);
@@ -112,6 +117,34 @@ test('only signed-in same-origin creators can choose a validated look on a proje
   assert.equal((await send('/studio/projects/'+q+'/look/'+active.id)).status,404);
   assert.doesNotMatch(await (await send('/')).text(),/Paper lights/);
   assert.equal((await send(path,submit(first()))).status,409);
+});
+
+test('every department can start a bounded, version-specific handoff without disclosing private direction',async t=>{
+  const {s,p,q}=await host(t);
+  const leads=new Set();
+  const look={...proposal(),primary:'cinema',accent:'realism',mix:42,name:'Quiet staging',
+    world:'future',direction:'z'.repeat(480),avoid:'q'.repeat(240)};
+  const firstLook=s.looks.save(p,{...first(),look});
+  s.looks.save(p,{...first(),base:firstLook.base});
+  for(const [name,pass] of Object.entries(productions)){
+    const subject='look'+name+'.'+firstLook.active.id;
+    const review=studioWorkReview(s,p,subject);
+    assert.throws(()=>studioWorkReview(s,q,subject),{status:404});
+    assert.equal(review.version,1);
+    assert.equal(review.lead,pass.lead);
+    leads.add(pass.lead);
+    assert.ok(review.crew.length>=2&&review.crew.length<=6);
+    assert.equal(new Set([review.lead,...review.crew]).size,review.crew.length+1);
+    assert.ok(review.question.length<=1600&&review.direction.length<=1600,name+' '+review.question.length+' '+review.direction.length);
+    assert.match(review.question,/Live action/);
+    assert.doesNotMatch(review.question,/zzz|qqq|Quiet staging|Untitled|Paper lights/);
+    assert.ok(review.direction.includes(look.direction)&&review.direction.includes(look.avoid));
+    for(const id of review.crew){
+      assert.equal(reviewPart(review,review.question,id).ask,review.parts.asks[id]);
+      assert.ok(reviewPart(review,review.direction,id).shared.includes(look.direction));
+    }
+  }
+  for(const team of specialistTeams)assert.ok(leads.has(team.lead.id));
 });
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
@@ -178,5 +211,52 @@ test('adjust a private frame, save, export, reopen and explicitly add the brief 
   await page.getByRole('button',{name:'Add project look'}).click();
   assert.equal(await prompt.inputValue(),'The first landing.\n\n'+lookBrief(current.look));
   assert.equal(posts.length,1);
+  assert.deepEqual(errors,[]);
+});
+
+test('a phone creator chooses a look crew and drafts the ordered discussion on its own version',
+  {skip:!browser,timeout:35000},async t=>{
+  const {s,p,cookie,origin,path,state}=await host(t);
+  const firstLook=s.looks.save(p,{...first(),look:{...proposal(),direction:'<script>Private direction</script>'}});
+  s.missions.saveScope(p,{workspace:state,mode:'mission',actions:['plan'],agentIds:[studioLead.id,specialistConsultant.id]});
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true});
+  const [name,value]=cookie.split('=');
+  await ui.context().addCookies([{name,value,url:origin}]);
+  ui.setDefaultTimeout(6000);
+  const errors=[];
+  ui.on('pageerror',e=>errors.push(e.message));
+  const el=k=>ui.locator('[data-'+k+']');
+  await ui.goto(origin+path);
+  await ui.locator('[data-pane=crew]').tap();
+  assert.equal(await el('crew-title').innerText(),productions.draw.goal);
+  await el('production').selectOption('creature');
+  const subject='lookcreature.'+firstLook.active.id;
+  const draft=studioWorkReview(s,p,subject);
+  assert.ok((await el('handoff').getAttribute('href')).endsWith(subject));
+  assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),375);
+  const [print]=await Promise.all([ui.waitForEvent('download'),el('sheet').tap()]);
+  const text=await readFile(await print.path(),'utf8');
+  assert.match(text,/&lt;script&gt;Private direction/);
+  assert.doesNotMatch(text,/<script|\/studio\/projects|href=/);
+  await el('handoff').tap();
+  await el('reference-crew').tap();
+  const dialog=ui.getByRole('dialog');
+  assert.equal(await dialog.locator('select[data-lead]').inputValue(),draft.lead);
+  assert.equal(await ui.locator('#lc-text').inputValue(),draft.question);
+  await dialog.locator('[data-apply]').tap();
+  assert.equal(s.missions.list(p,5).length,0);
+  const written=ui.waitForResponse(r=>r.request().method()==='POST');
+  await el('send').tap();
+  assert.equal((await written).status(),201);
+  const [mission]=s.missions.list(p,5);
+  assert.equal(mission.state,'draft');
+  const tasks=s.missions.details(p,mission.id).tasks;
+  assert.deepEqual(tasks.map(task=>JSON.parse(task.input).specialistWork.roleId),[draft.lead,...draft.crew]);
+  for(const task of tasks){
+    assert.ok(JSON.parse(task.input).reviewOnly);
+    assert.doesNotMatch(task.input,/Private direction|Paper lights|Untitled|Compare lighting/);
+  }
   assert.deepEqual(errors,[]);
 });
