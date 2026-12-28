@@ -209,7 +209,19 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
     ${tripPanel(e)}
     <p data-ls-notice role="status">Save to this project to keep team credits. A recipe shares only the landscape, camera and time.</p>
     ${release(saved,built,canBuild,base,e)}
-    <details class="ls-exports"><summary>Use the terrain and weather in another scene</summary>
+    <details class="ls-exports"><summary>Export a 3D scene, heightmap or weather</summary>
+      <p>Open the 512 m square in Blender or a game engine with glTF support. The GLB keeps the current camera, ground colors and a separate sheet of water. Each metre is one unit.</p>
+      <div class="ls-actions">
+        <label>Vegetation
+          <select data-ls-layout>
+            <option value="groves">Group in 64 m patches</option>
+            <option value="individual">Move each plant separately</option>
+            <option value="bare">Leave plants out</option>
+          </select>
+        </label>
+        <button type="button" class="action" data-ls-model>Download 3D scene · GLB</button>
+      </div>
+      <p data-ls-model-status role="status">Uses your current settings. Add lighting, collision and motion in the destination editor.</p>
       <p data-ls-dim></p>
       <div class="ls-actions">
         <button type="button" class="quiet" data-ls-height>16-bit heightmap</button>
@@ -217,7 +229,7 @@ export function landscapeContent({project,crew,moves,saved,history,apply,built,c
         <a href="${base}/content/environment">Weather and water →</a>
         <a href="${base}/content/terrain?source=procedural">Geographic terrain →</a>
       </div>
-      <p class="muted">The PNG stores elevation. The timeline stores wind, current, waves, visibility and rain for Weather and water. The distant scenery, sky colors, camera and shading belong to this preview.</p>
+      <p class="muted">The PNG stores elevation. The timeline stores wind, current, waves, visibility and rain for Weather and water. Distant scenery, the sky, live lighting, effects and the project look stay in Studio.</p>
     </details>
   </section><script type="module" src="/landscape/client.mjs"></script>`;
 }

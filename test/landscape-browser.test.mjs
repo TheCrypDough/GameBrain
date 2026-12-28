@@ -8,7 +8,47 @@ import {readFile,unlink} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio} from '../src/studio-store.mjs';
-import {readLand,readView} from '../src/landscape/plan.mjs';
+import {readLand,readView,landSettings} from '../src/landscape/plan.mjs';
+import {createGrid,landscapePlants} from '../src/landscape/grid.mjs';
+
+function inspectScene(bytes,file,project){
+  assert.equal(bytes.toString('ascii',0,4),'glTF');
+  assert.equal(bytes.readUInt32LE(4),2);
+  assert.equal(bytes.readUInt32LE(8),bytes.length);
+  const end=20+bytes.readUInt32LE(12);
+  const doc=JSON.parse(bytes.toString('utf8',20,end));
+  assert.ok(!JSON.stringify(doc).includes(project));
+  assert.equal(doc.buffers.length,1);
+  assert.equal(doc.buffers[0].uri,undefined);
+  const find=name=>doc.nodes.find(node=>node.name===name);
+  const plan=landSettings(readLand(file)),grid=createGrid(plan);
+  const attrs=doc.meshes[find('Terrain').mesh].primitives[0].attributes;
+  const pos=doc.accessors[attrs.POSITION],view=doc.bufferViews[pos.bufferView];
+  assert.equal(pos.count,grid.heights.length);
+  assert.equal(doc.accessors[attrs.COLOR_0].count,pos.count);
+  const start=end+8+(view.byteOffset??0)+(pos.byteOffset??0);
+  for(let i=0;i<pos.count;i++){
+    const offset=start+i*(view.byteStride??12);
+    assert.equal(bytes.readFloatLE(offset),plan.west+i%grid.samples*grid.step);
+    assert.equal(bytes.readFloatLE(offset+4),Math.fround(grid.heights[i]));
+    assert.equal(bytes.readFloatLE(offset+8),Math.floor(i/grid.samples)*grid.step-grid.grid.northMeters);
+  }
+  assert.ok(find('Water'));
+  assert.equal(doc.cameras.length,1);
+  assert.equal(doc.cameras[0].perspective.aspectRatio,16/9);
+  const {turn,tilt,distance}=readView(file).position;
+  const angle=turn*Math.PI/180,r=distance*Math.cos(tilt*Math.PI/180);
+  const [x,,z]=find('Landscape camera').translation;
+  assert.ok(Math.abs(x-r*Math.sin(angle))<1e-6&&Math.abs(z-r*Math.cos(angle))<1e-6);
+  assert.equal(find('Water').translation?.[1]??0,plan.water);
+  const trees=landscapePlants(grid,plan);
+  const children=find('Vegetation').children;
+  assert.equal(children.length,trees.length);
+  for(const [i,[,east,north,y]] of trees.entries()){
+    const node=doc.nodes[children[i]];
+    assert.deepEqual(node.translation,[east,y,-north]);
+  }
+}
 
 test('a landscape workflow cannot be written after sign out during submission',{timeout:10000},async t=>{
   const store=openStudio(':memory:'),accessKey=randomUUID();
@@ -115,6 +155,9 @@ test('the landscape editor keeps an orbit and a weather beat from phone through 
     assert.equal(await el('scrub').inputValue(),'16');
     assert.deepEqual(JSON.parse(await download('save')),file);
     await page.locator('.ls-exports summary').tap();
+    await el('layout').selectOption('individual');
+    inspectScene(await download('model'),file,p);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.equal((await download('height'))[24],16);
     assert.equal(JSON.parse(await download('weather')).keyframes.at(-1).rain,78);
     const still=await download('still');
