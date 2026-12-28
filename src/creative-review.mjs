@@ -19,6 +19,7 @@ import { blockReview } from './blocks/review.mjs';
 import { steamReview } from './steam-review/crew.mjs';
 import { layoutReview,markupReview,departmentReview } from './rooms/review.mjs';
 import { sheetReview } from './frames/review.mjs';
+import {lookReviews} from './look/crew.mjs';
 
 // A private discussion keeps the source version that the creator actually
 // opened. Only the generated question is offered for use by the chosen crew.
@@ -35,6 +36,7 @@ export const creativeReviewSchema=`
 `;
 
 const types={
+  ...lookReviews,
   covers:coverReview,
   feedback:feedbackReview,
   notes:frameReview,

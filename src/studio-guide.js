@@ -69,8 +69,9 @@
   if (find('[data-look-studio]')) add('Set the visual direction', [
     ['Choose a technique', 'Start with shape and movement. Mix in a second style at a smaller weight. A future city can use ink, physical miniatures or realistic materials.', '[data-primary]'],
     ['Check a real frame', 'Open an image or clip on this device. Move the comparison line across the face or player target. Look for details that vanish in the shadows.', '[data-wipe]'],
-    ['Explain what matters', 'Open Crew brief. Describe one detail the audience should notice and one thing to avoid. Only the written direction describes changes to acting and shapes.', '[data-pane="brief"]'],
-    ['Keep an alternative', 'Save a version for comparison. Use for project chooses the direction for future work. Earlier versions remain available.', '[data-use]']
+    ['Explain what matters', 'Open Brief. Describe one detail the audience should notice and one thing to avoid. Only the written direction describes changes to acting and shapes.', '[data-pane="brief"]'],
+    ['Keep an alternative', 'Save a version for comparison. Use for project chooses the direction for future work. Earlier versions remain available.', '[data-use]'],
+    ['Choose a crew', 'Open Crew and pick the next job. Read each person’s task, then take the saved version into Canvas. Change the lead or the order before sending.', '[data-pane="crew"]']
   ]);
   if (find('[data-steam-review]')) add('Rehearse a Steam release', [
     ['Choose a promise', 'Write down one feeling and three connected actions. Compare your description to the first thing another player does.', '[data-step="idea"]'],

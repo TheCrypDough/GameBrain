@@ -64,6 +64,16 @@
 .lk-art { padding:16px 18px; margin-bottom:18px; border:1px solid var(--rule); overflow-wrap:anywhere }
 .lk-art span { margin:0 10px }
 .lk-art p { white-space:pre-wrap }
+.lk-edit h2 { margin:10px 0; font-size:1.18rem; line-height:1.32 }
+.lk-edit .lk-people { padding:0; margin:12px 0; list-style:none; border-top:1px solid var(--lk-line) }
+.lk-people li { padding:11px 0; border-bottom:1px solid var(--lk-line) }
+.lk-people li>span { font: .8rem var(--mono); color:var(--lk-light); margin-right:.7em }
+.lk-people a { font-weight:650 }
+.lk-people p { margin:4px 0 }
+.lk-people summary { color:var(--accent); font-size:.86rem; min-height:36px }
+.lk-people details[open] { background:#161915; padding:5px 10px; border-radius:4px }
+.lk-edit [data-handoff] { display:inline-flex; align-items:center; min-height:44px; font-size:.94rem }
+.lk-edit [data-handoff][hidden] { display:none }
 @media (max-height:740px) { .lk-monitor { position:static } }
 @media (max-width:940px) {
   .lk-grid { grid-template-columns:minmax(0,1fr) minmax(300px,.84fr); gap:14px }

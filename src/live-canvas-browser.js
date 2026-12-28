@@ -671,9 +671,9 @@ function teamComposer(picker) {
   });
   return {
     clear() { commit([]); },
-    forReview(people) {
+    forReview(people,coordinator) {
       if(selected.length||reply||plan) return false;
-      openPicker({people,parallel:true});
+      openPicker(coordinator?{people,lead:coordinator}:{people,parallel:true});
       return true;
     },
     reviewModels: models.review,
@@ -726,7 +726,7 @@ if(reviewDraft){
       return;
     }
     if(text.value||text.disabled||text.readOnly||draft.length>text.maxLength||compose.getAttribute('aria-busy')==='true'||
-      team&&!team.forReview((moveCrew||referenceCrew).split(','))){
+      team&&!team.forReview((moveCrew||referenceCrew).split(','),reviewDraft.dataset.reviewLead)){
       notice(result,'Finish your current draft or clear its recipients first. Nothing changed.');
       text.focus();return;
     }
