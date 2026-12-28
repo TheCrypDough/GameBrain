@@ -35,6 +35,7 @@ import {atlasContent} from './figure/atlas-page.mjs';
 import {highlightContent} from './encounter/clip-page.mjs';
 import {replayContent} from './encounter/replay-page.mjs';
 import {levelContent} from './levels/page.mjs';
+import {partyContent} from './quest/party-page.mjs';
 import {encounterContent} from './encounter/page.mjs';
 import {actorGameContent} from './figure/game-page.mjs';
 import {crewCameraContent} from './figure/stage-crew-page.mjs';
@@ -1287,6 +1288,9 @@ export function replayPage(view){
   return layout('Review a playtest',replayContent(view,e),'studio');
 }
 
+export function partyPage(view){
+  return layout('Quest party',partyContent(view,e),'studio');
+}
 export function levelPage(view){
   return layout('Level Studio',levelContent(view,e),'studio');
 }

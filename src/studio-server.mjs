@@ -169,6 +169,8 @@ import { streetRoute,serveStreet } from './street/route.mjs';
 import { streetModules } from './street/pack.mjs';
 import { harborRoute,serveHarbor } from './harbor/route.mjs';
 import { createHelms } from './harbor/helms.mjs';
+import { partyRoute,serveParty } from './quest/party-route.mjs';
+import { partyPage } from './studio-pages.mjs';
 import { playerModules } from './harbor/pack.mjs';
 import { harborPage,streetPage,scoutPage,splatPage,placePage,roomPage,roomComparisonPage,reconstructionPage,surveyPage,spanPage } from './studio-pages.mjs';
 import { productionRoute, serveProduction } from './production/route.mjs';
@@ -336,6 +338,7 @@ const stylesheet = await readFile(new URL('./gamebrain.css', import.meta.url), '
   await readFile(new URL('./encounter/clip.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./encounter/replay.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./quest/style.css',import.meta.url),'utf8') + '\n' +
+  await readFile(new URL('./quest/party.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./voxel/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./life/style.css',import.meta.url),'utf8') + '\n' +
   await readFile(new URL('./levels/style.css',import.meta.url),'utf8') + '\n' +
@@ -393,6 +396,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'references/editor.js','references/plan.mjs',
   'blocks/volume.mjs','blocks/palette.mjs','blocks/surface.mjs','blocks/vox.mjs',
   'quest/track.mjs','quest/rules.mjs','quest/rehearse.mjs','quest/atlas.mjs','quest/play.mjs','quest/client.mjs',
+  'quest/party-rules.mjs','quest/party-client.mjs',
   'voxel/track.mjs','voxel/walk.mjs','voxel/scene.mjs','voxel/map.mjs','voxel/play.mjs','voxel/client.mjs',
   'life/track.mjs','life/rules.mjs','life/residents.mjs','life/home.mjs','life/scene.mjs','life/play.mjs','life/client.mjs','levels/files.mjs',
   'levels/tile-grid.mjs','range/track.mjs','range/physics.mjs','range/art.mjs','range/palette.mjs',
@@ -1240,6 +1244,11 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
   }
   const sessions = createStudioSessions();
   const helms=createHelms();
+  const partySeats=createHelms(Date.now,{
+    occupied:'This seat is taken. Choose another or watch.',
+    limit:'Too many active seats. Release another seat first.',
+    expired:'This seat is no longer connected. Choose an available seat to resume.'
+  });
   const streamApk = createPrivateStreamer();
   const screenings = new Map();
   const firstPlays = createFirstPlays({ sessions, clock: screeningClock, comparisons: store.comparisons,
@@ -2236,6 +2245,14 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
           back='/studio/projects/'+streetMatch[1]+'/street';
           return await serveStreet(streetMatch,{store,request,response,formData,redirect,page,
             render:streetPage,webBuilds,streetExporter,filmPrinter,libraryFiles,check(){
+              if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
+            }});
+        }
+        const partyMatch=path.match(partyRoute);
+        if(partyMatch){
+          back='/studio/projects/'+partyMatch[1]+'/levels';
+          return await serveParty(partyMatch,{store,request,response,query:url.searchParams,formData,redirect,page,
+            render:partyPage,session:session.id,seats:partySeats,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

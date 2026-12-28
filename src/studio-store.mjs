@@ -360,8 +360,9 @@ import {highlightSchema,highlights} from './encounter/clip-store.mjs';
 import {replaySchema,playtestReplays} from './encounter/replay-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
+import {partySchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 198;
+export const studioSchemaVersion = 199;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -602,6 +603,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 195) migrateStageTeams(db);
       if (version <= 196) db.exec(scenerySchema);
       if (version <= 197) migrateVoiceTeam(db);
+      if (version <= 198) db.exec(partySchema);
     });
   } catch (error) {
     db.close();
@@ -921,6 +923,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const npcCards = createNpcStore(db, write, project);
   const workflows=projectWorkflows(db,write,project,revision);
+  const levels=levelStudio(db,write,project,workflows,insertRevision);
   // Each stage direction refers to the exact saved scene that prompted the brief.
   const actors=actorStudio(db,write,project,workflows);
   const looks=projectLooks(db,write,project);
@@ -1443,7 +1446,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     cels,celMovies:celMovies(db,write,cels,library),
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
     stageDirection:stageDirection(db,write,scenes,workflows,project),
-    levels:levelStudio(db,write,project,workflows,insertRevision),
+    levels,parties:questParties(db,write,levels),
     encounters,replays,highlights:highlights(db,write,replays,actors,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,

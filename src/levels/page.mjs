@@ -107,6 +107,7 @@ function delivery(view,path,base,e){
   if(!saved)return '';
   return `<section data-lv-deliver class="lv-deliver" aria-label="Export the saved level">
     <div class="lv-row">
+      ${saved.genre==='quest'?`<a href="${base}/parties/quest/${saved.id}">Play together · 2–4 seats →</a>`:''}
       <a data-lv-html href="${path}/${saved.id}/play.html" download>Offline game ↓</a>
       <a data-lv-kit href="${path}/${saved.id}/course.zip" download>Web + Godot project ↓</a>
       <div class="lv-row" data-lv-review${built?'':' hidden'}>

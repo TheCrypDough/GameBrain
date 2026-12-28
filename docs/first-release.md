@@ -233,6 +233,14 @@ Choose **Web + Godot project** to switch from the illustrated map to the 3D tabl
 
 To film the level, keep a GLB set in the project Library and open it on **Film stage**. The set preserves geometry for camera work. Play the game separately to see its rules in action.
 
+### Play a quest together
+
+Save an RPG quest and choose **Play together**. Set two, three or four seats. Each signed-in Studio window can control one seat at a time. Click **New window** to play in another tab, or **Switch seats** to rehearse alone. This is a private rehearsal. Keep Studio access private. Offline and published versions remain single-player.
+
+Gather and meet to give supplies to another player. Once anyone recovers the relic, bring everyone to the tower and vote. Every seat gets one vote and can change it until the last player votes. The finder breaks ties. Return for individual rewards and earn any missing XP before crossing the pass. The entire party must cross to finish.
+
+The Studio records up to 4,096 moves per room. A lost connection releases a seat after 18 seconds. Resume from the same saved quest version and choose that seat. Reconnecting does not replay a move if the server already saved it. If the party moved before your choice arrived, read the new position and choose again.
+
 ### Build a side-scrolling level
 
 Use Ctrl K or Command K in a project to open **#Level Studio**. Paint over a starting route or choose Empty and build across the gap. Select a brush and drag, or focus the canvas and use the arrow keys and Enter. Erase removes a tile. Restore uncovers the starting route at that square. Tap the overview to reach the far end of the map. Undo covers painting, movement changes and imported levels.
