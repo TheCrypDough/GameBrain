@@ -163,15 +163,15 @@ job('online','Play','workbench','mmorpg multiplayer online co op coop multiplaye
     ['test-engineer','Specify an observable check for duplicates and divergent state.']
   ]);
 
-job('voxel','Worlds','content/terrain','voxel blocks procedural terrain destructible chunks meshing',
+job('voxel','Worlds','levels','voxel blocks procedural terrain destructible chunks meshing island trail',
   'Make an editable voxel world','environment-simulation-lead',
   'Change a block on a boundary and preserve the edit across travel and reload.',
   'Edit the corner of four chunks, leave, then return. Check seams, collision and persistence.',
   [
-    ['voxel-specialist','Choose cell dimensions, chunk boundaries and the neighboring cells to refresh.'],
-    ['terrain-generation-specialist','Separate seeded generation from persistent edits.'],
-    ['world-streaming-engineer','Order mesh replacement and unloading while the player moves.'],
-    ['physics-engineer','Keep collision synchronized with the visible surface.']
+    ['voxel-specialist','Choose the trail and arch materials, then test a block edit at a chunk corner.'],
+    ['terrain-generation-specialist','Choose a seed, season, relief and tree density. Identify a sight line from the trail.'],
+    ['world-streaming-engineer','Choose a follow distance and mesh budget. Check loaded chunks when doubling back.'],
+    ['physics-engineer','Set jump height and maximum drop. Check both an open and a blocked landing.']
   ]);
 
 job('sourcing','Visuals','content/materials','assets free assets poly haven textures materials licensing stock rights library',

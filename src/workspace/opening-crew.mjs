@@ -20,6 +20,7 @@ const play=[
   [/\b(?:combat|action battle|boss fight)\b/iu,'combat']
 ];
 const starts={
+  voxel:['Open voxel island','Change a block where four chunks meet, then walk the island and save your edit.'],
   life:['Open household','Try a missed meeting. See who changes plans and why.'],
   shooter:['Open first-person course','Light one beacon, adjust the aim and play again.'],
   stealth:['Open stealth level','Walk across a patrol route, then try the same path quietly.'],
@@ -30,7 +31,7 @@ const starts={
   adaptation:['Open production plan','production'],staging:['Open Film stage','film-stage'],
   characters:['Open characters','characters'],direction:['Open Look Studio','look']
 };
-const levels=new Set(['life','shooter','scroll','stealth']);
+const levels=new Set(['voxel','life','shooter','scroll','stealth']);
 
 // A first experiment is local advice. Keep a requested platform or engine
 // accessible when a genre gives the creator a more useful place to begin.

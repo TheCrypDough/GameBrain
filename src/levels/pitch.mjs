@@ -5,6 +5,16 @@ import {StudioError} from '../studio-fields.mjs';
 // The editor receives only named controls. Never copy free text into a
 // playable release, a character name or a team request.
 const hints={
+  voxel:[
+    [/\b(?:winter|snow\w*|frozen|icy)\b/iu,{biome:'Snow',masonry:'Ice'}],
+    [/\b(?:volcan\w*|basalt|lava)\b/iu,{biome:'Volcanic',paving:'Slate'}],
+    [/\b(?:orchard|autumn|cherry|blossoms?)\b/iu,{biome:'Orchard'}],
+    [/\b(?:forest\w*|jungle|woods)\b/iu,{canopy:'Dense'}],
+    [/\b(?:desert|sparse|open field\w*)\b/iu,{canopy:'Sparse',masonry:'Sandstone'}],
+    [/\b(?:plateau\w*|mountain\w*|alpine|peak\w*)\b/iu,{relief:'High peaks'}],
+    [/\b(?:valley|low hills?|meadow\w*|flat)\b/iu,{relief:'Low hills'}],
+    [/\b(?:high jump\w*|higher jump\w*)\b/iu,{rise:3}]
+  ],
   life:[
     [/\b(?:garden|greenhouse|botanical)\b/iu,{home:'Garden'}],
     [/\b(?:rooftop|futur\w*|neon|skyscraper\w*)\b/iu,{home:'Skyline'}],

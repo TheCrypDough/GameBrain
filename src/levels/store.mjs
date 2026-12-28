@@ -61,8 +61,8 @@ export function levelStudio(db,write,project,workflows,insertRevision){
     const {id,previous,copied,workflow,data,sources}=payload;
     check(uuid(id)&&(previous===null||uuid(previous))&&(copied===null||previous===null&&uuid(copied))&&
       (workflow===null||uuid(workflow)));
-    validSelection(sources);
     const genre=genreOf(data);
+    validSelection(sources,genre==='voxel'?10:9);
     let settings;
     try{settings=JSON.stringify(levelKind(genre).readLevel(data));}catch(error){throw new StudioError(error.message);}
     return write(()=>{
