@@ -1306,7 +1306,7 @@ export function encounterPage(view){
 }
 
 export function actorGamePage(view){
-  return layout('Play this actor',actorGameContent(view,e),'studio');
+  return layout(view.visitor?'Meet the character':'Play this actor',actorGameContent(view,e),'studio');
 }
 
 export function stageCrewPage(view){

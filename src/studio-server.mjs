@@ -424,7 +424,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'figure/payoff-roles.mjs','figure/payoff-client.mjs',
   'figure/branch-client.mjs','figure/branch-rules.mjs','figure/branch-memory.mjs',
   'figure/inside-team.mjs','figure/inside-editor.mjs','figure/inside-player.mjs','figure/inside-frame.mjs','figure/inside-rules.mjs',
-  'figure/game-client.mjs','figure/game-motion.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
+  'figure/game-client.mjs','figure/game-motion.mjs','figure/game-visit.mjs','figure/game-scene.mjs','figure/game-garden.mjs',
   'figure/stage-review.mjs','figure/stage-options.mjs','figure/stage-effects.mjs','figure/stage-dialogue.mjs','figure/stage-design.mjs',
   'figure/stage-recorder.mjs','figure/stage-capture.mjs',
   'figure/stage-cues.mjs','figure/stage-cue-client.mjs',
@@ -570,7 +570,7 @@ const charactersRoute = new RegExp(`^/studio/projects/(${uuid})/characters(?:/([
 const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(versions)(?:/(${uuid})/(preview|download|pin))?)?$`);
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
 const openProjectRoute = new RegExp(`^/studio/projects/(${uuid})(?:/|$)`);
-const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|production|produce|transfers|combine|sheets|${uuid})(?:/(decide|make|sheet|review|output/(${uuid})(?:/(kit|md|json|brief))?))?)?$`);
+const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|lineups|production|produce|transfers|combine|sheets|${uuid})(?:/(decide|make|sheet|review|output/(${uuid})(?:/(kit|md|json|brief|meet|meet\\.html))?))?)?$`);
 const systemsRoute = new RegExp(`^/studio/projects/(${uuid})/systems(?:/(${uuid})(?:/(kit|build|compare|film))?|/history/([1-9][0-9]{0,15}))?$`);
 const highlightRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs/(${uuid})/clips(?:/(${uuid}))?$`);
 const replayRoute = new RegExp(`^/studio/projects/(${uuid})/encounters/(${uuid})/runs(?:/(${uuid})(?:/(brief))?)?$`);
@@ -2320,7 +2320,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
             capabilities:{library:Boolean(libraryFiles),web:Boolean(webBuilds),video:Boolean(reviewMedia),
               chat:canConsultSpecialists(active)&&
                 (runner.specialistTextConfigured??runner.localTextConfigured)!==false&&typeof runner.validateTask==='function'},
-            render:workspacePage,reply:canvasReply,check(){
+            render:workspacePage,renderGame:actorGamePage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});
         }

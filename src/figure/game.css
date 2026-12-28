@@ -49,3 +49,22 @@
   .ag .ag-pad button { padding:4px; min-width:40px }
   .ag .ag-bar button { font-size:.75rem }
 }
+
+.ag .ag-speech { display:grid; gap:10px; padding:14px 0; border-bottom:1px solid var(--line) }
+.ag .ag-speaker,.ag .ag-replies { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+.ag .ag-speaker { justify-content:space-between; color:var(--mint); font-weight:650 }
+.ag .ag-speaker span { font-size:.84rem; color:var(--accent) }
+.ag .ag-speech p { font-size:clamp(1rem,1.4vw,1.22rem); margin-top:5px; white-space:pre-wrap }
+.ag .ag-replies button { min-height:44px; text-align:start; padding:9px 14px; overflow-wrap:anywhere }
+.ag .ag-replies button:first-child { color:#132c25; background:#a7e1ce; border-color:#a7e1ce; font-weight:650 }
+.ag .ag-replies button:first-child:hover { background:#d2f8e8 }
+.ag .ag-cast { display:grid; gap:13px; margin:7px 0 16px; border-top:1px solid var(--line); padding-top:15px }
+.ag .ag-cast label { display:grid; gap:5px; color:var(--quiet) }
+.ag .ag-cast select { width:100% }
+.ag .ag-cast a { text-align:center }
+@media(max-width:570px){
+  .ag[data-visitor] .ag-field [data-game-screen] { aspect-ratio:1.58; max-height:38svh }
+  .ag[data-visitor] .ag-field .ag-chip { font-size:.76rem; left:7px; top:7px; max-width:calc(100% - 100px) }
+  .ag[data-visitor] .ag-field [data-game-map] { top:7px; right:7px; width:72px }
+  .ag .ag-replies button { flex:1 1 auto; padding:7px 10px; font-size:.88rem }
+}

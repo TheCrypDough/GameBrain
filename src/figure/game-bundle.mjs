@@ -27,7 +27,7 @@ const modules=new Map([
   ...['branch-rules','inside-offline','inside-player','inside-rules','inside-frame','stage-frame','stage','stage-set','stage-material','stage-style','stage-voice','stage-cues','stage-photo','stage-model','shot']
     .map(name=>['figure/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
   ['look/profiles.mjs',new URL('../look/profiles.mjs',import.meta.url)],
-  ...['game-client','game-scene','game-motion','game-garden','viewer','recipe','mesh','drape','action']
+  ...['game-client','game-scene','game-motion','game-visit','game-garden','viewer','recipe','mesh','drape','action']
     .map(name=>['figure/'+name+'.mjs',new URL('./'+name+'.mjs',import.meta.url)]),
   ...['look','model'].map(name=>['cast/'+name+'.mjs',new URL('../cast/'+name+'.mjs',import.meta.url)]),
   ...['three.module.js','three.core.js'].map(file=>['cast/'+file,new URL(file,three)])
