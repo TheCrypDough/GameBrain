@@ -1,4 +1,5 @@
 import {loadVoice,stageAudio} from './stage-audio.mjs';
+import {firstPlay} from './inside-rules.mjs';
 import {stageStart} from './pitch.mjs';
 import {loadStageModel,stageSources} from './stage-glb.mjs';
 import {artwork} from '../motion/artwork.mjs';
@@ -6,10 +7,17 @@ import {StudioError} from '../studio-fields.mjs';
 import {finishCameraMovie} from './shot-route.mjs';
 import {avatarFor,pieceFor,plateFor,coverage} from './stage.mjs';
 
-export async function serveFilmStage([,p,take,id],tools){
+export async function serveFilmStage([,p,take,id,inside],tools){
   const {request,response,store,query,formData,page,render,reply,filmPrinter,libraryFiles,check}=tools;
   const project=store.project(p),shots=store.filmStage;
   const record=id?shots.open(p,take,id):null;
+  if(inside){
+    if(request.method!=='GET'||!record||query.size)throw new StudioError('Open a saved Film stage scene.',404);
+    const base='/studio/projects/'+p,url=base+'/actors/'+take+'/stage';
+    response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+      "; script-src 'self'; connect-src 'self' blob:; img-src blob:; media-src 'self'");
+    return page(response,tools.insidePage({base,url,record,settings:firstPlay(record.plan)}));
+  }
   let lead=record?.cast[0]??(take?shots.performer(p,take):shots.standIn('a'));
   if(request.method==='GET'){
     if(query.size===1&&!id){

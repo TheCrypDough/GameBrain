@@ -162,7 +162,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
   const lens=lensPass(renderer);
   let set,environment;
   const actors=figures.map(data=>performer(scene,data));
-  function picture(n,plan=initial,factor=scale,compare=false,mouths=initial.mouths){
+  function picture(n,plan=initial,factor=scale,compare=false,mouths=initial.mouths,control){
     const {width,height}=stageTime(plan);
     const w=Math.round(width*factor),h=Math.round(height*factor);
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
@@ -179,17 +179,20 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     const subjects=actors.map((actor,index)=>{
       const slot=index?'b':'a',side=index?-1:1,pair=actors.length===2;
       const player=plan[slot],{avatar}=player;
-      actor.show(!avatar);
+      const playing=control?.slot===slot;
+      actor.show(!avatar&&!playing);
       if(!avatar){
         models[slot].place(n,null,step);
-        actor.place(plan,n,pair,side,mouths?.[slot]?.[n]);
+        if(!playing)actor.place(plan,n,pair,side,mouths?.[slot]?.[n]);
         return actor;
       }
       const {x,yaw}=mark(plan,pair,side);
-      models[slot].place(n,{...avatar,x,y:0,z:0,yaw:avatar.yaw+yaw,shadow:true,delay:player.delay,repeat:player.finish==='loop'},step);
+      const pose={...avatar,x,y:0,z:0,yaw:avatar.yaw+yaw,shadow:true,delay:player.delay,repeat:player.finish==='loop'};
+      const view=playing?control.avatar(n,pose):pose;
+      models[slot].place(view.time??n,view,step);
       return models[slot].subject(avatar);
     });
-    const {distance,strength}=frameCamera(camera,subjects,plan,n,w,h);
+    const {distance,strength}=control?control.frame(scene,camera,subjects,w,h):frameCamera(camera,subjects,plan,n,w,h);
     environment.update(n,camera,plan.plate);
     const keyed=plan.set==='key';
     lens.render(scene,camera,w,h,distance,keyed?0:strength,keyed?null:plan.style,compare);

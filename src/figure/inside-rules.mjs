@@ -1,0 +1,124 @@
+import {fps,stageTime} from './stage.mjs';
+import {timing} from './recipe.mjs';
+
+export const reactions={greet:'Wave',guard:'Guard',jump:'Jump'};
+export const sides=['left','right'];
+export const spots=[[-2.42,1.09],[2.42,1.09]];
+export const radius=.49;
+const angle=d=>Math.atan2(Math.sin(d),Math.cos(d));
+const clamp=(n,max)=>Math.max(-max,Math.min(max,n));
+
+export function firstPlay(plan){
+  const {shots}=stageTime(plan);
+  const lane=(label,gesture,reply,next)=>({label,gesture,reply,first:next,last:next});
+  return {name:'Two ways forward',question:'What will you do?',slot:'a',at:shots[0].end-1,
+    left:lane('Signal a friend','greet','A familiar face turns toward you.',shots.length>1?1:-1),
+    right:lane('Stand your ground','guard','You hold the line.',shots.length>2?2:-1)};
+}
+
+export function readPlay(value,plan,pair){
+  const {frames,shots}=stageTime(plan);
+  const check=(ok,why)=>{if(!ok)throw new Error(why);};
+  const exact=(row,keys)=>check(row&&typeof row==='object'&&!Array.isArray(row)&&Object.keys(row).length===keys.length&&
+    keys.every(k=>Object.hasOwn(row,k)),'Check this playable scene file.');
+  function text(raw,name,limit){
+    check(typeof raw==='string'&&raw.trim()&&raw.length<=limit&&raw.isWellFormed()&&!/\p{Cc}/u.test(raw),
+      'Use 1–'+limit+' characters on one line for '+name+'.');
+    return raw.trim();
+  }
+  exact(value,['name','question','slot','at',...sides]);
+  const {slot,at}=value;
+  check(slot==='a'||slot==='b'&&pair,'Choose an actor in this scene.');
+  check(Number.isInteger(at)&&at>=0&&at<frames,'Choose a frame in this scene.');
+  const result={name:text(value.name,'the title',72),question:text(value.question,'the choice',100),slot,at};
+  for(const side of sides){
+    const route=value[side];
+    exact(route,['label','reply','gesture','first','last']);
+    const {gesture,first,last}=route;
+    check(typeof gesture==='string'&&Object.hasOwn(reactions,gesture),'Choose a reaction for the '+side+' mark.');
+    check(Number.isInteger(first)&&Number.isInteger(last)&&
+      (first===-1&&last===-1||first>=0&&first<=last&&last<shots.length),'Choose an ordered range of shots for the '+side+' mark.');
+    result[side]={label:text(route.label,'the '+side+' action',30),reply:text(route.reply,'the '+side+' result',144),
+      gesture,first,last};
+  }
+  check(result.left.label.toLowerCase()!==result.right.label.toLowerCase(),'Give each choice a different name.');
+  return result;
+}
+
+export function clockFor(choice,clock){
+  return choice.first<0?null:{start:clock.shots[choice.first].start,end:clock.shots[choice.last].end};
+}
+
+export function startWalk(play,figures,plan){
+  const index=play.slot==='b'?1:0;
+  const figure=figures[index];
+  const x=figures.length>1?(index?1:-1)*plan.gap/200:0;
+  // Advance animation by distance, so a short performer takes more steps
+  // to cross the set. Keep turns and dynamics independent of display rate.
+  const walk=timing({...figure,motion:'walk'}),still=timing({...figure,motion:'still'});
+  return {x,z:0,partner:figures.length>1?-x:null,slot:play.slot,side:null,aim:null,chosen:null,
+    time:0,phase:0,yaw:0,motion:'still',elapsed:0,done:false,figure,pace:Math.max(1.12,Math.min(3.1,walk.stride/walk.seconds)),
+    stride:walk.stride,rest:still.seconds,avatar:!!plan[play.slot].avatar};
+}
+
+export function confirmMark(walk,play){
+  if(!walk.side||walk.chosen)return false;
+  walk.chosen=walk.side;
+  walk.aim=null;
+  walk.motion=play[walk.side].gesture;
+  walk.phase=0;
+  walk.duration=timing({...walk.figure,motion:walk.motion}).seconds;
+  return true;
+}
+
+// Tap a labeled mark for an assisted walk, or steer freely. The assisted
+// path steps downstage before crossing to avoid walking through a co-star.
+export function walkStep(walk,x,z,seconds){
+  let budget=Math.min(.12,seconds);
+  while(budget>0&&!walk.done){
+    const dt=Math.min(budget,1/90);
+    budget-=dt;walk.time+=dt;
+    if(walk.chosen){
+      walk.yaw=angle(walk.yaw+clamp(angle(-walk.yaw),dt*8));
+      walk.elapsed+=dt;
+      walk.phase=Math.min(1,walk.elapsed/walk.duration);
+      if(walk.phase>=1)walk.done=true;
+      continue;
+    }
+    let dx=x,dz=z;
+    if(dx||dz)walk.aim=null;
+    if(walk.aim){
+      const [gx,gz]=spots[sides.indexOf(walk.aim)];
+      dx=walk.z<.96?0:gx-walk.x;
+      dz=gz-walk.z;
+      if(Math.hypot(gx-walk.x,dz)<.035){walk.aim=null;dx=dz=0;}
+    }
+    const startX=walk.x,startZ=walk.z;
+    const length=Math.hypot(dx,dz);
+    if(length){
+      const step=walk.aim?Math.min(length,dt*walk.pace):dt*walk.pace*Math.min(1,length);
+      walk.x=clamp(walk.x+dx*step/length,2.78);
+      walk.z=clamp(walk.z+dz*step/length,1.66);
+      if(walk.partner!==null){
+        const gap=Math.hypot(walk.x-walk.partner,walk.z);
+        if(gap<.76&&gap>0){
+          walk.x=walk.partner+(walk.x-walk.partner)*.76/gap;
+          walk.z*=.76/gap;
+        }
+      }
+    }
+    const moved=Math.hypot(walk.x-startX,walk.z-startZ);
+    const motion=moved>1e-7?'walk':'still';
+    const yaw=motion==='walk'?Math.atan2(walk.x-startX,walk.z-startZ):0;
+    walk.yaw=angle(walk.yaw+clamp(angle(yaw-walk.yaw),dt*12));
+    if(walk.motion!==motion)walk.phase=0;
+    walk.motion=motion;
+    walk.phase=(walk.phase+(motion==='walk'?moved/walk.stride:dt/walk.rest))%1;
+    walk.side=sides.find((_,i)=>Math.hypot(walk.x-spots[i][0],walk.z-spots[i][1])<=radius)??null;
+  }
+  return walk;
+}
+
+export function displayClock(frame){
+  return Math.floor(frame/fps)+'s '+String(frame%fps).padStart(2,'0')+'f';
+}

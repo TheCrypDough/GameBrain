@@ -39,6 +39,7 @@ import {partyContent} from './quest/party-page.mjs';
 import {encounterContent} from './encounter/page.mjs';
 import {actorGameContent} from './figure/game-page.mjs';
 import {crewCameraContent} from './figure/stage-crew-page.mjs';
+import {insideContent} from './figure/inside-markup.mjs';
 import {stageContent} from './figure/stage-page.mjs';
 import {actorShotContent} from './figure/shot-page.mjs';
 import {actorContent} from './figure/page.mjs';
@@ -1305,6 +1306,10 @@ export function actorGamePage(view){
 
 export function stageCrewPage(view){
   return layout('Direct a shot',crewCameraContent(view,e),'studio');
+}
+
+export function insidePage(view){
+  return layout('Make it playable',insideContent(view,e),'studio');
 }
 
 export function filmStagePage(view){
