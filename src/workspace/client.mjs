@@ -1,3 +1,4 @@
+import {producerRoom} from './producer-client.mjs';
 import {setupLineup} from './lineup-client.mjs';
 import {earlierCelJob,targetLine,validTarget} from '../cels/target.mjs';
 import {connectCritique} from './critique-client.mjs';
@@ -551,6 +552,7 @@ async function compose(){
   else if(root.dataset.wsJob)await choose(root.dataset.wsJob,undefined,false);
 }
 
+producerRoom(root,path,request,issue);
 writeCopy(root,request);
 if($('protect'))protect($('protect'));
 if($('sequence'))connectCrew($('sequence'));

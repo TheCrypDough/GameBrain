@@ -1,3 +1,4 @@
+import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
 import {protectFields,instruction,lockedValues} from './decisions.mjs';
 import {sequencePlan,incoming} from './sequence.mjs';
@@ -49,6 +50,7 @@ function clean(raw,label,limit){
   return value.replace(/\r\n?/gu,'\n');
 }
 
+export {draft as workflowMessage};
 function draft(plan){
   const {goal,brief,test,jobs}=plan;
   return reviewQuestions([brief,targetLine(plan.timing),...(plan.inputs??[]).map(passage),...(plan.locks??[]).map(instruction),goal,test].filter(Boolean),
@@ -111,8 +113,8 @@ export function projectWorkflows(db,write,project,revision){
     return {id,version:row.version,parent:row.parent,plan:JSON.parse(row.definition),created:row.created_at,
       latest:recent.get(id)??null};
   }
-  function save(p,body){
-    return write(()=>{
+  function save(p,body,transaction){
+    return lineupWriter(db,write,transaction)(()=>{
       project(p);
       fields(body,'request','parent','plan',...(body&&Object.hasOwn(body,'stage')?['stage']:[]));
       const {request,parent}=body;

@@ -100,6 +100,7 @@ import { matchesResult } from './source-changes.mjs';
 import { checkCorrection, matchesSourcePlan, previewHashes, validateAssignments, validateSourceProposal } from './source-team.mjs';
 import { assignedReview, validateShortlist } from './source-coordinator.mjs';
 import { choice, required, StudioError } from './studio-fields.mjs';
+import {lineupWriter} from './workspace/lineup-transaction.mjs';
 import { verifyTeamModels } from './subscriptions/routing.mjs';
 import { isLocalVoice, voiceScriptLimit, voiceSpecialist } from './voice-runner.mjs';
 import { soundSpecialist } from './earshot-runner.mjs';
@@ -3817,7 +3818,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
     directQuestion(projectId, requestId) {
       return Boolean(questionRequest(projectId, requestId)?.direct);
     },
-    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamReceipt, suggestCrew, handoffLead, watchPlay, practice, clarification, continuity, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview, camera, referenceSet, recordingEdit, studioWork, reviewDraft }, validateTask) {
+    draftCanvasQuestion(projectId, { kind, postId, scopeId, requestId, question, roleIds, teamReceipt, suggestCrew, handoffLead, watchPlay, practice, clarification, continuity, teamPlan, focus, assignments, compareAction = '', view, checkAdvice, delegate, playableGuide, audienceGuide, productionGuide, outcomeReview, cueDelay, filmFindingId, screening, impressions, study, cueBrief, cueRequest, repeat, repeatAction, focusDetail, observation, comparison, transition, transitionClue, exitReportId, exitReplyId, returnComparisonId, firstPlayId, ideaMeeting, crewReview, camera, referenceSet, recordingEdit, studioWork, reviewDraft }, validateTask, lineupTransaction) {
       if (!batchIdPattern.test(requestId ?? '')) throw new StudioError('Reopen the Canvas question before sending.');
       const goal = required(question, 'Canvas question', specialistMessageLimit);
       const roles = [...new Set(roleIds)].map(findSpecialist);
@@ -3933,7 +3934,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       if (productionKind || comparison || transition || crewReview) {
         assignments = assignments?.filter(item => roleIds.includes(item.roleId) && item.actions.includes('plan'));
       }
-      return write(() => {
+      return lineupWriter(db, write, lineupTransaction)(() => {
         let current = scope(projectId);
         let idea;
         if (ideaMeeting) {

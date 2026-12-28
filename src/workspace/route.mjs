@@ -18,17 +18,19 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const step=!section&&query.has('stage')?draftStep(book,p,query):null;
   const key=step?.key??query.get('job'),parent=query.get('from'),before=query.get('before');
   const production=store.workflowOutputs;
-  if(action&&['catalog','suggest','save','lineups'].includes(section)||outputId&&request.method!=='GET')invalid();
+  if(action&&['catalog','suggest','save','lineups','produce'].includes(section)||outputId&&request.method!=='GET')invalid();
   if(request.method==='GET'){
     if(section==='lineups'){
-      const lineups=lineupView(store,project,query);
+      if(query.has('room')&&query.size!==1)invalid();
+      const lineups=query.has('room')?{desk:{...store.producer.room(p,query.get('room'),tools.runner),dispatch:tools.dispatch}}:
+        lineupView(store,project,query);
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
         "; script-src 'self'; connect-src 'self'");
       return page(response,render({project,lineups,capabilities,requestId:randomUUID()}));
     }
     if(section&&query.size&&(before===null||action||section==='catalog')||action==='decide'||action==='review')invalid();
     if(section==='catalog')return reply(response,catalog??=workflowCatalog());
-    if(section==='suggest'||section==='save')invalid();
+    if(section==='suggest'||section==='save'||section==='produce')invalid();
     if(kit)return downloadKit(response,production.open(p,section,outputId),check);
     const pitch=query.get('idea'),member=query.get('person'),person=step?.solo??query.get('solo');
     if((pitch!==null||member!==null)&&query.size!==1)invalid();
@@ -57,13 +59,14 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }
-  if(query.size||request.method!=='POST'||!action&&!['suggest','save','lineups'].includes(section)){
+  if(query.size||request.method!=='POST'||!action&&!['suggest','save','lineups','produce'].includes(section)){
     throw new StudioError('Use the workflow controls in your project.',405);
   }
   const {data}=await formData(request,action==='make'?600*1024:32768,['data']);
   let body;
   try{body=JSON.parse(data);}catch{invalid();}
   check();
+  if(section==='produce')return reply(response,store.producer.submit(p,body,tools.runner),201);
   if(section==='lineups')return reply(response,{id:book.lineups.save(p,body)},201);
   if(action==='review'){
     if(!council)throw new StudioError('Check local model and review council permissions.',409);
