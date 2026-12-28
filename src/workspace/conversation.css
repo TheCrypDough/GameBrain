@@ -79,6 +79,15 @@
 .tk-recorded a+a { margin-top:4px; }
 .tk-recorded a[data-outcome=rejected] { color:#ffd7a1;background:#362610; }
 .tk-count { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center; }
+.tk-options { display:grid;gap:8px; }
+.ws .tk-options button { white-space:normal;text-align:left;display:grid;justify-items:start;gap:6px;padding:10px;width:100%;
+  border:1px solid var(--rule);background:#171a18;color:inherit;overflow-wrap:anywhere; }
+.ws .tk-options button span { font-weight:400;white-space:pre-wrap; }
+.ws .tk-options button strong { color:#b1edd1; }
+.ws .tk-options button[data-outcome=rejected] strong { color:#fed09f; }
+.ws .tk-options button[aria-pressed=true] { background:#203a31;border-color:#8adcbf; }
+.tk-compose [data-tk-read] { margin-right:16px; }
+.tk-compose [data-tk-result] { display:block;margin-top:8px; }
 .tk-forward { display:none; }
 @media(max-width:770px) {
   .talk .tk-forward { display:flex;align-items:center;justify-content:center;min-height:44px;

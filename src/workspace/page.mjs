@@ -321,13 +321,20 @@ function detail(view,base,e){
     ${view.replay?`<details><summary>Full team brief</summary><p class="ws-pre" dir="auto">${e(brief)}</p></details>`:
       brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}
     ${plan.teach?'<p class="ws-caption">Save a copy before trying the lesson. Change one thing at a time. To undo the experiment, use your original settings or reopen the copy.</p>':''}
+    ${plan.directions?`<div data-shared-decisions>
+      <h3>Decisions for this request</h3>
+      <p class="ws-caption">Every recipient sees these choices. Your reasons stay private.</p>
+      ${plan.directions.map(d=>`<p class="ws-pre" dir="auto"><a target="_blank" rel="noopener" href="${base}/decisions?saved=${d.id}#decision-${d.id}">${d.outcome==='accepted'?'Creator accepted':'Creator rejected'} · ${e(d.title)} ↗</a> — ${e(d.direction)}</p>`).join('')}
+      ${entry.revised?`<p role="alert">A decision changed. <a href="${base}/workspace/${plan.discussion.workflow}?room=${plan.discussion.turn}">Choose current decisions in the conversation →</a></p>`:''}
+    </div>`:''}
     ${showParts(plan,base,e)}
     ${plan.locks?`<p class="ws-caption"><a href="#creator-fields">${plan.locks.length} fixed by you</a> · Shared with every recipient</p>`:''}
     ${plan.timing?`<p>${e(targetLine(plan.timing))}</p>`:''}
     <div class="ws-line">
-      <a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#${single?'independent':'handoff'}">${!capabilities.chat?'Draft a direction note':plan.teach?'Prepare lesson':single?'Prepare assignment':plan.sequence?'Prepare connected handoff':'Prepare ordered handoff'} →</a>
+      ${entry.revised?'':`<a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#${single?'independent':'handoff'}">${!capabilities.chat?'Draft a direction note':plan.teach?'Prepare lesson':single?'Prepare assignment':plan.sequence?'Prepare connected handoff':'Prepare ordered handoff'} →</a>
       ${single&&capabilities.chat?'':capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:
         `<a class="ws-run" href="${base}/missions?agents=1#scope">Set up crew permissions</a>`}
+      `}
       ${makeLink(view,base)}
       ${key==='combat'?`<a class="ws-run" href="${base}/encounters?from=${id}">Encounter Studio →</a>`:''}
       ${key==='online'?`<a class="ws-run" href="${base}/parties/work/${id}">Set up party play →</a>`:''}
@@ -360,7 +367,7 @@ function detail(view,base,e){
           <p class="ws-pre" dir="auto">${e(ask)}</p>
           <p class="ws-delivery" data-ws-return>${e(promised(plan.locks?.find(f=>f.role===role)?.shape??plan.sequence?.[i].shape??expectedShape(key,role,ask)))}</p>
           <details><summary>${e(skill.title)}</summary><p>${e(skill.check)}</p></details>
-          ${!single&&capabilities.chat?`<a data-ws-one href="${base}/canvas?studioWork=workflow.${id}.J${i+1}#independent"
+          ${!entry.revised&&!single&&capabilities.chat?`<a data-ws-one href="${base}/canvas?studioWork=workflow.${id}.J${i+1}#independent"
             aria-label="Ask just this person · ${e(findSpecialist(role).name)}">Ask just this person →</a>`:''}
         </div></li>`;
       }).join('')}</ol>

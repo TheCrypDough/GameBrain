@@ -7480,6 +7480,7 @@ export function createMissionStore(db, write, requireProject, projectBrief, work
       write(() => {
         checkDraft(projectId, missionId);
         pairedLeads.verify(projectId,missionId);
+        workflows.checkDecisions(projectId,missionId);
         const current = scope(projectId);
         if (!current) throw new StudioError('Set the project execution scope first.', 409);
         if (current.mode !== intent) throw new StudioError('The execution mode changed. Review the current scope before starting.', 409);

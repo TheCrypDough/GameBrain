@@ -103,17 +103,77 @@ function speaker(item,i,mission,ask,base){
 }
 
 
+// Open the decision list only at the creator's request. The proposal selector
+// belongs to both modes. These independent choices apply to a reply only.
+function chooseDirections(read,url,sync){
+  const box=read('decisions'),out=read('result'),list=read('options'),reload=read('read');
+  const picked=new Map();
+  let loading=false,loaded=false;
+  function count(){
+    read('included').textContent=picked.size?'· '+picked.size+' selected':'· optional';
+    for(const item of list.children){
+      const selected=picked.has(item.dataset.id);
+      item.setAttribute('aria-pressed',String(selected));
+      item.querySelector('small').textContent=selected?'✓ Include in reply':'Include in reply';
+      item.disabled=!selected&&picked.size>=3;
+    }
+    sync();
+  }
+  function option(d){
+    const item=el('button');
+    item.type='button';
+    item.dataset.outcome=d.outcome;
+    item.dataset.id=d.id;
+    const title=(d.outcome==='accepted'?'Creator accepted':'Creator rejected')+' · '+d.title;
+    const body=el('span',d.direction);
+    body.dir='auto';
+    item.append(el('strong',title),body,el('small'));
+    item.onclick=()=>{
+      if(picked.has(d.id))picked.delete(d.id);
+      else if(picked.size<3)picked.set(d.id,JSON.stringify(d));
+      count();
+    };
+    return item;
+  }
+  async function load(){
+    if(loading||box.inert)return;
+    loading=reload.disabled=list.inert=true;
+    sync();
+    out.textContent='Looking up decisions…';
+    try{
+      const response=await fetch(url,{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(12000)});
+      if(!response.ok)throw new Error();
+      const options=await response.json();
+      const removed=[...picked.keys()].filter(id=>!options.some(d=>d.id===id&&picked.get(id)===JSON.stringify(d)));
+      removed.forEach(id=>picked.delete(id));
+      list.replaceChildren(...options.map(option));
+      out.textContent=removed.length?'A previous choice is no longer listed and was cleared. Check the selection.':
+        options.length?'Recent decisions · '+options.length:'No decisions yet. Review a reply first.';
+      loaded=true;
+    }catch{
+      out.textContent='Could not refresh decisions. Check the connection and try again.';
+    }finally{
+      loading=reload.disabled=list.inert=false;
+      count();
+    }
+  }
+  box.ontoggle=()=>{if(box.open&&!loaded)void load();};
+  reload.onclick=()=>void load();
+  return {ids:()=>[...picked.keys()],loading:()=>loading};
+}
+
 function replies(root,read,form,session){
   const ask=root.querySelector('#tk-question');
   const continueTo=form.querySelector('[data-mt-submit]');
   const text=read('text'),who=read('who'),how=read('wish'),save=read('save');
   const history=read('history'),base=root.dataset.path+'/workspace';
   let writing=false,busy=false,saved=false,signature;
+  const directions=chooseDirections(read,base+'/'+session.id+'?directions='+session.mission,sync);
   function sync(){
     read('how').hidden=!who.value;
     read('length').textContent=text.value.length+' / 420';
     read('quote').disabled=busy||!!text.value.trim();
-    save.disabled=busy||!writing||!text.value.trim()||!!form.dataset.stale;
+    save.disabled=busy||directions.loading()||!writing||!text.value.trim()||!!form.dataset.stale;
   }
   function mode(reply){
     if(busy)return;
@@ -149,16 +209,18 @@ function replies(root,read,form,session){
   form.addEventListener('submit',event=>{if(writing)event.preventDefault();});
   ask.onsubmit=async event=>{
     event.preventDefault();
-    if(busy||!writing||saved||!text.value.trim()||form.dataset.stale)return;
+    if(busy||directions.loading()||!writing||saved||!text.value.trim()||form.dataset.stale)return;
     const plan={key:'follow-meeting',turn:session.mission,who:who.value||null,
       brief:text.value,teach:!!who.value&&how.value==='learn',
       selected:JSON.parse(form.elements.namedItem('selection').value)};
+    const ids=directions.ids();
+    if(ids.length)plan.directions=ids;
     const data={request:session.request,parent:session.id,plan};
     const trouble=read('problem');
     busy=true;
     trouble.hidden=true;
     text.disabled=who.disabled=how.disabled=save.disabled=true;
-    form.querySelector('.tk-chat').inert=true;
+    read('decisions').inert=form.querySelector('.tk-chat').inert=true;
     save.textContent='Saving for review…';
     try{
       const response=await fetch(base+'/save',{method:'POST',redirect:'error',
@@ -178,7 +240,7 @@ function replies(root,read,form,session){
       if(!saved){
         busy=false;
         text.disabled=who.disabled=how.disabled=false;
-        form.querySelector('.tk-chat').inert=false;
+        read('decisions').inert=form.querySelector('.tk-chat').inert=false;
         save.textContent='Save follow-up for review →';
         sync();
       }

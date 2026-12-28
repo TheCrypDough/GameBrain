@@ -2861,6 +2861,76 @@ test('a conversation saves the creator verdict on its speaker and keeps a phone 
   assert.deepEqual(errors,[]);
 });
 
+test('project decisions travel only by explicit choice and a revision stops a new meeting',
+ {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const {s,p,scopeId,runner,worker}=await localCrewHost(t,'board',false,'mission');
+  const plan={key:'department-call',target:'board',brief:'The original question excludes the Editor. Skip the Editor.',
+    departments:['cinematics-editorial-lead']};
+  const saved=s.workflows.save(p,{request:randomUUID(),parent:null,plan});
+  const draft=studioWorkReview(s,p,'workflow.'+saved.id);
+  function start(){
+    const turn=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+      roleIds:draft.crew,handoffLead:draft.lead,studioWork:draft.subject,reviewDraft:draft,question:draft.question},()=>{});
+    s.missions.authorize(p,turn,'mission',s.missions.details(p,turn).reviewKey);
+    return turn;
+  }
+  const turn=start();
+  for(let i=0;i<15&&await worker.tick();i++)await runner.stop();
+  const choose=(title,outcome,direction,supersedes)=>s.projectDecisions.record(p,{id:randomUUID(),title,direction,outcome,
+    rationale:'My private reasons stay here.',supersedes});
+  const one=choose('Light','accepted','Highlight the edge.');
+  const two=choose('Overlay','rejected','A flashing <icon>.');
+  choose('Do not send','rejected','Unselected private idea.');
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('[data-meeting-room]').tap();
+  const el=k=>page.locator('[data-tk-'+k+']');
+  const room=page.url().split('?')[0];
+  assert.doesNotMatch(await (await page.request.get(room+'?updates='+turn)).text(),/Unselected private|A flashing/u);
+  assert.equal((await page.request.get(room+'?directions='+randomUUID())).status(),404);
+  await el('answer').tap();
+  await el('text').fill('How do we keep the door easy to see?');
+  await el('decisions').locator('summary').tap();
+  const option=id=>el('options').locator('[data-id="'+id+'"]');
+  await option(two).tap();
+  await option(one).tap();
+  assert.equal(await el('options').locator('[aria-pressed=true]').count(),2);
+  await el('next').tap();
+  assert.equal(await page.locator('[name=selection]').inputValue(),'[]');
+  await el('answer').tap();
+  assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);
+  await el('save').tap();
+  await page.waitForURL(/\/workspace\/[a-f0-9-]{36}$/u);
+  const workflow=page.url().split('/').at(-1);
+  assert.match(await page.locator('[data-shared-decisions]').innerText(),/Creator rejected · Overlay/u);
+  const note=studioWorkReview(s,p,'workflow.'+workflow);
+  assert.match(note.question,/Creator rejected · Overlay — A flashing <icon>./u);
+  assert.match(note.question,/Creator accepted · Light — Highlight the edge./u);
+  assert.doesNotMatch(JSON.stringify(note),/My private|Unselected private/u);
+  const mission=s.missions.draftCanvasQuestion(p,{kind:'direct',scopeId,requestId:randomUUID(),
+    roleIds:note.crew,handoffLead:note.lead,studioWork:note.subject,reviewDraft:note,question:note.question},()=>{});
+  const request=randomUUID();
+  const custom=(directions,token=randomUUID())=>s.workflows.save(p,{request:token,parent:saved.id,
+    plan:{key:'follow-meeting',turn,who:'creative-director',brief:'Can you show me?',teach:true,selected:[],directions}});
+  assert.throws(()=>custom([one,one]),/different decisions/u);
+  assert.throws(()=>custom([{id:one,title:'Override'}]),/different decisions/u);
+  assert.throws(()=>custom([randomUUID()]),/decision changed/u);
+  const solo=custom([two],request);
+  assert.match(studioWorkReview(s,p,'workflow.'+solo.id).question,/Creator rejected/u);
+  choose('Different overlay','accepted','A plain key.',two);
+  assert.equal(custom([two],request).id,solo.id);
+  assert.throws(()=>custom([two]),/decision changed/u);
+  assert.throws(()=>studioWorkReview(s,p,note.subject),/decision changed/u);
+  assert.throws(()=>studioWorkReview(s,p,note.subject+'.J1'),/decision changed/u);
+  assert.throws(()=>s.missions.authorize(p,mission,'mission',s.missions.details(p,mission).reviewKey),/decision changed/u);
+  assert.equal(s.missions.details(p,mission).state,'draft');
+  await page.reload();
+  assert.equal(await page.locator('[data-ws-canvas],[data-ws-one]').count(),0);
+  await page.locator('[data-shared-decisions] [role=alert] a').tap();
+  await el('answer').waitFor();
+  assert.equal(page.url(),room+'?room='+turn);
+  assert.deepEqual(errors,[]);
+});
+
 test('a reply from a conversation quotes exact proposal fields and preserves an editable question on a phone',
  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
   const {s,p,scopeId,runner,worker}=await localCrewHost(t,'board',false,'mission');
