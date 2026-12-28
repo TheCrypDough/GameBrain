@@ -1,6 +1,7 @@
 import {frameAt,stageTime,sceneModels} from './stage.mjs';
 import {insideTeam} from './inside-team.mjs';
 import {readPlay,sides,displayClock,reactions} from './inside-rules.mjs';
+import {recordings} from './stage-cues.mjs';
 import {analyze,voiceMix} from './stage-voice.mjs';
 import {loadPicture,playPicture} from './inside-player.mjs';
 
@@ -140,15 +141,15 @@ el('save').onclick=()=>{
   setTimeout(()=>URL.revokeObjectURL(link.href),1000);
 };
 async function soundFor(){
-  if(!plan.sound)return null;
+  if(!plan.sound&&!plan.cues)return null;
   const sources=new Map();
-  for(const {version} of Object.values(plan.sound)){
+  for(const {version} of recordings(plan.sound,plan.cues)){
     if(sources.has(version))continue;
     const response=await fetch(source+'?voice='+version);
     if(!response.ok||response.headers.get('content-type')!=='application/octet-stream')throw Error();
     sources.set(version,analyze(new Int16Array(await response.arrayBuffer())));
   }
-  return voiceMix(plan.sound,sources,clock.frames,plan.balance);
+  return voiceMix(plan.sound,sources,clock.frames,plan.balance,plan.cues);
 }
 function shotStrip(draw,sound){
   const strip=el('strip');

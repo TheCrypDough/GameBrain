@@ -1,3 +1,4 @@
+import {recordings,readCues} from './stage-cues.mjs';
 import {execFile} from 'node:child_process';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -34,12 +35,15 @@ export async function loadVoice(shots,p,files,id){
     if(dir)await rm(dir,{recursive:true,force:true,maxRetries:3});
   }
 }
-export async function stageAudio(shots,p,files,sound,frames,balance){
+export async function stageAudio(shots,p,files,sound,frames,balance,cues){
   let voices;
-  try{voices=readVoices(sound,true);}
+  try{
+    voices=sound===undefined&&cues?{}:readVoices(sound,true);
+    if(cues!==undefined)cues=readCues(cues);
+  }
   catch(e){throw new StudioError(e.message);}
   const sources=new Map();
-  for(const v of Object.values(voices)){
+  for(const v of recordings(voices,cues)){
     if(!sources.has(v.version)){
       const bytes=await loadVoice(shots,p,files,v.version);
       const pcm=new Int16Array(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length));
@@ -47,7 +51,7 @@ export async function stageAudio(shots,p,files,sound,frames,balance){
     }
     if(v.trim>=sources.get(v.version).count)throw new StudioError('Choose a start inside the recording.');
   }
-  if(frames)return voiceMix(voices,sources,frames,balance);
+  if(frames)return voiceMix(voices,sources,frames,balance,cues);
   return Object.fromEntries(Object.entries(voices).map(([key,v])=>{
     const {count,peaks}=sources.get(v.version);
     const duration=Math.min(576,count-v.trim,v.length||576);

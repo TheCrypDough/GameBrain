@@ -110,6 +110,7 @@ export const dialogueStrip=`<div data-fs-lines class="fs-lines" hidden>
   </div>
   <div class="ac-save fs-actions">
     <button data-fs-edit-lines>Edit voices</button>
+    <button data-fs-mix-edit>Sound cues</button>
     <span data-fs-line-status role="status"></span>
     <button data-fs-retry-line hidden>Retry</button>
   </div>

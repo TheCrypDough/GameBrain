@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {cueFor,cueTypes} from '../src/figure/stage-cues.mjs';
 import {dubBrief} from '../src/figure/stage-dialogue.mjs';
 import {execFileSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -104,8 +105,40 @@ test('schema 197 discussions keep both departments in order through the sound cr
 });
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+test('sound cues are frame-accurate across cuts without voice-driven mouths or private pin IDs in the shot list',()=>{
+  const empty=new Map(),frames=48;
+  for(const kind of Object.keys(cueTypes).filter(k=>!['bed','clip'].includes(k))){
+    const at=10,cues=[cueFor(kind,at,frames)];
+    const first=voiceMix(undefined,empty,frames,null,cues);
+    assert.deepEqual(first.mouths,{});
+    assert.deepEqual(first,voiceMix(undefined,empty,frames,null,cues));
+    assert.ok(first.pcm.subarray(0,at*perFrame).every(v=>!v));
+    assert.ok(first.pcm.subarray((at+2)*perFrame,(at+3)*perFrame).some(v=>Math.abs(v)>20),kind);
+    assert.ok(first.pcm.subarray((at+cues[0].length)*perFrame).every(v=>!v));
+  }
+  const v=randomUUID(),c=cueFor('bed',0,48,v);
+  const plan=coverage(false);
+  plan.cues=[c];
+  assert.equal(readStage(plan,false).cues[0].version,v);
+  assert.ok(!JSON.stringify(shotList(plan,false)).includes(v));
+  for(const bad of [[],[...Array(9).fill(c)],[{...c,trim:-1}],[{...c,volume:Infinity}],[{...c,extra:'yes'}],
+    [{...c,kind:'rain'}],[c,{...c,version:randomUUID()},{...c,version:randomUUID()}]]){
+    assert.throws(()=>readStage({...plan,cues:bad},false));
+  }
+  const src=new Map([[v,analyze(new Int16Array(3*perFrame).fill(1200))]]);
+  const line={a:voiceFor(v,3)},base=voiceMix(line,src,frames);
+  const fx={...c,loop:true,fadeIn:0,fadeOut:0,volume:100};
+  const added=voiceMix(line,src,frames,null,[fx]);
+  assert.deepEqual(added.mouths,base.mouths);
+  assert.equal(added.pcm[2*perFrame+1000],1200);
+  assert.ok(added.pcm[4*perFrame+1000]-base.pcm[4*perFrame+1000]<420);
+  assert.equal(added.pcm[40*perFrame+1000],1200);
+  assert.deepEqual(voiceMix(line,src,frames,null,[{...fx,muted:true}]),base);
+  assert.throws(()=>voiceMix(line,src,frames,null,[{...fx,trim:3}]),/inside the Library/u);
+});
+
 test('direct two private lines across a cut, correct lips, reopen and hear both lines in the MP4',
-  {skip:!browser,timeout:110000},async t=>{
+  {skip:!browser,timeout:190000},async t=>{
   const tmp=await mkdtemp(join(tmpdir(),'gb-stage-lines-'));
   const s=openStudio(':memory:'),key=randomUUID(),storageDirectory=join(tmp,'library');
   const libraryFiles=createLibraryFiles({storageDirectory});
@@ -203,5 +236,42 @@ test('direct two private lines across a cut, correct lips, reopen and hear both 
   await at('cut').tap();await at('edit').waitFor();
   const cut=s.content.details(p,s.filmStage.find(p,a,id).cut);
   assert.deepEqual(cut.clips.map(c=>[c.start_ms,c.end_ms]),[[0,500],[500,1000]]);
+  await page.goto(url+'/'+scene);
+  await at('tab="cues"').tap();
+  await at('time').fill('11');
+  await at('fx-kind').selectOption('rain');
+  await at('fx-add').tap();
+  await at('cue-field="volume"').fill('64');
+  await at('cue-field="length"').focus();
+  await at('fx-kind').selectOption('clip');
+  await at('fx-version').selectOption(pin.versionId);
+  await at('fx-add').tap();
+  await at('fx-loop').check();
+  await at('fx-muted').check();
+  await at('fx-hear').waitFor();
+  assert.equal(await at('fx-list').locator('button').count(),2);
+  await at('fx-delete').tap();
+  await at('undo').tap();
+  assert.equal(await at('fx-list').locator('button').count(),2);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await at('save').tap();
+  await page.waitForURL(u=>u.href.startsWith(url+'/')&&u.href!==url+'/'+scene);
+  const weather=page.url().split('/').at(-1);
+  const fx=s.filmStage.open(p,a,weather);
+  assert.equal(fx.plan.sound,undefined);
+  assert.deepEqual(fx.plan.cues,[{...cueFor('rain',10,24),volume:64},
+    {...cueFor('clip',10,24,pin.versionId),loop:true,muted:true}]);
+  await at('tab="cues"').tap();
+  await at('fx-hear').tap();
+  await at('render').tap();
+  await page.locator('[data-fs-download]:not([hidden]),[data-fs-error]:not(:empty)').waitFor({timeout:70000});
+  assert.equal(await at('error').textContent(),'');
+  const rendered=s.filmStage.find(p,a,weather);
+  const rain=execFileSync(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',['-v','error','-i',join(storageDirectory,rendered.id),
+    '-map','0:a','-f','s16le','-'],{windowsHide:true});
+  assert.ok(!rain.subarray(0,24000).some(v=>v));
+  assert.ok(rain.subarray(56000,80000).some(v=>v));
+  s.library.unpin(p,pin.versionId);
+  assert.throws(()=>s.filmStage.save(p,a,{id:randomUUID(),partner:b,plan:fx.plan}),/original MP3/);
   assert.deepEqual(errors,[]);
 });

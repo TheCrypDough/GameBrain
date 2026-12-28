@@ -105,11 +105,11 @@ export async function serveFilmStage([,p,take,id,inside],tools){
     if(response.destroyed)throw new StudioError('The stage has disconnected.',409);
   }
   if(!id){
-    const {data}=await formData(request,16384,['data']);
+    const {data}=await formData(request,32768,['data']);
     let body;
     try{body=JSON.parse(data);}catch{throw new StudioError('Check the scene and its shots.');}
     await stageSources(shots,p,libraryFiles,body?.plan);
-    if(body?.plan?.sound)await stageAudio(shots,p,libraryFiles,body.plan.sound);
+    if(body?.plan?.sound||body?.plan?.cues)await stageAudio(shots,p,libraryFiles,body.plan.sound,null,null,body.plan.cues);
     if(body?.plan?.plate)await artwork(store.motion,p,libraryFiles,body.plan.plate.version);
     current();
     if(!take||body?.partner==='stand-in')return reply(response,shots.firstScene(p,take,body),201);

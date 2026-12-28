@@ -40,12 +40,12 @@ export function voiceDesk({url,base,el,all,state,seek,tab,change,refresh,hear,re
   function sync(){
     const {plan,partner,clock,frame,lead,busy}=state(),{sound}=plan;
     if(!partner)side='a';
-    const mixed=player.needed(sound,clock.frames,plan.balance);
+    const mixed=player.needed(sound,clock.frames,plan.balance,plan.cues);
     const v=sound?.[side],take=record();
     const problem=player.message();
-    el('lines').hidden=!sound;el('wave').hidden=!mixed;
+    el('lines').hidden=!sound&&!plan.cues;el('wave').hidden=!mixed||!sound;
     el('retry-line').hidden=!problem||problem.includes('Opening');
-    if(mixed){
+    if(mixed&&sound){
       if(previous!==mixed||previousSide!==side)waveform(el('peaks'),clock,sound,side,player.sources);
       previous=mixed;previousSide=side;
       el('listen').max=clock.frames;el('listen').value=frame+1;
@@ -53,6 +53,7 @@ export function voiceDesk({url,base,el,all,state,seek,tab,change,refresh,hear,re
     }else previous=null;
     const off=Object.keys(sound??{}).filter(k=>sound[k].at>=clock.frames).join(' + ').toUpperCase();
     el('line-status').textContent=problem||(off?off+' starts past the end. Move the line earlier.':
+      (plan.cues?plan.cues.length+(plan.cues.length===1?' cue':' cues')+(sound?' · ':''):'')+
       Object.keys(sound??{}).map(k=>k.toUpperCase()+' · f'+(sound[k].at+1)).join('    ')+
       (mixed?.gain<1?' · Overlap balanced':''));
     for(const b of all('speaker')){

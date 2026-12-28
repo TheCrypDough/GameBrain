@@ -1,3 +1,4 @@
+import {recordings} from './stage-cues.mjs';
 import {maxStageModel} from './stage-glb.mjs';
 import {sameGrade,stageProfile} from './stage-style.mjs';
 import {randomUUID} from 'node:crypto';
@@ -126,7 +127,7 @@ export function filmStage(db,write,actors,library,looks,images){
     const settings=JSON.stringify(plan);
     return lineupWriter(db,write,token)(()=>{
       if(plan.plate)plate(p,plan.plate.version);
-      for(const v of Object.values(plan.sound??{}))voice(p,v.version);
+      for(const v of recordings(plan.sound,plan.cues))voice(p,v.version);
       for(const [,item] of sceneModels(plan))model(p,item.version);
       for(const [key,who] of [['a',take],['b',partner]]){
         if(!who)continue;
@@ -160,7 +161,7 @@ export function filmStage(db,write,actors,library,looks,images){
         Number.isSafeInteger(file.size)&&file.size>0,'Check the rendered scene against the saved cameras.',409);
       requireValue(!find(p,take,id),'This scene has already been rendered.',409);
       if(record.plan.plate)plate(p,record.plan.plate.version);
-      for(const v of Object.values(record.plan.sound??{}))voice(p,v.version);
+      for(const v of recordings(record.plan.sound,record.plan.cues))voice(p,v.version);
       for(const [,item] of sceneModels(record.plan))model(p,item.version);
       const pin=library.saveStageMovie(p,record,file);
       db.prepare('UPDATE performance_scene SET version_id=?,report=? WHERE id=?').run(pin.versionId,JSON.stringify(report),id);

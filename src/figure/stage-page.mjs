@@ -1,3 +1,4 @@
+import {cuePanel} from './stage-cue-panel.mjs';
 import {voicePanel,dialogueStrip} from './stage-voice-panel.mjs';
 import {piecePanel,avatarPanel} from './stage-model-panel.mjs';
 import {stageProfile,stageStyles,surfaceModes,intervals} from './stage-style.mjs';
@@ -92,6 +93,7 @@ export function stageContent({project,lead,record,plan,start=null,standby=null,t
           <button data-fs-tab="camera" aria-pressed="true">Camera</button>
           <button data-fs-tab="cast" aria-pressed="false">Cast</button>
           <button data-fs-tab="voices" aria-pressed="false">Voices</button>
+          <button data-fs-tab="cues" aria-pressed="false">Sound</button>
           <button data-fs-tab="set" aria-pressed="false">Set &amp; light</button>
           <button data-fs-tab="model" aria-pressed="false" aria-label="3D set piece">3D</button>
           <button data-fs-tab="look" aria-pressed="false">Look</button>
@@ -147,6 +149,7 @@ export function stageContent({project,lead,record,plan,start=null,standby=null,t
             <a href="${base}/actors">Direct another performance →</a>
           </div>
           ${voicePanel(voices,plan,e,recordable?base:null,!!record?.plan.sound)}
+          ${cuePanel(voices,e)}
           <div data-fs-panel="look" hidden>
             <h2>Scene look</h2>
             <label>Color and finish
