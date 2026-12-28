@@ -117,7 +117,7 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
   await page.goto(url);
   await at('compose').waitFor();
   await fit();
-  assert.equal(await page.locator('[data-person]').count(),170);
+  assert.equal(await page.locator('[data-person]').count(),people.length);
   const skill=page.locator('[data-person="editor"] .tr-method');
   await at('query').fill('audition a cut');
   await skill.locator('> summary').tap();
@@ -140,7 +140,7 @@ test('an offline creator can find each craft, arrange handoffs and round-trip a 
   await compare.locator('> summary').tap();
   const first=compare.getByLabel('First role');
   const second=compare.getByLabel('Second role');
-  assert.equal(await first.locator('option').count(),173);
+  assert.equal(await first.locator('option').count(),people.length+Object.keys(councilSkillIds).length);
   assert.equal(await first.inputValue(),'audience-researcher');
   assert.equal(await second.inputValue(),'player-researcher');
   const problem=at('problem');

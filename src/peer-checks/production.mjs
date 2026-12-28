@@ -1,0 +1,114 @@
+export default [
+  ['production-coordinator', ['producer-coordinator', [
+    {theme:"receipt", question:"What turns a sent file into an accepted handoff for the following shift?",
+      attempt:"Have the receiver open the agreed version and repeat one required action. Keep the receipt pending if that action fails."},
+    {theme:"conflict", question:"Which two departments are waiting on different versions of the same dependency?",
+      attempt:"Compare the handoff sheet to the version each department can open. Put the mismatch and decision owner beside the first blocked task."},
+    {theme:"slip", question:"Which work can the next shift finish if a critical delivery misses its window?",
+      attempt:"Delay the dependency on paper and mark the tasks still valid. Give the producer the last useful decision time before a second team idles."}
+  ]]],
+  ['prose-writer', ['narrative-continuity-specialist', [
+    {theme:"viewpoint", question:"Does the paragraph reveal something its viewpoint character cannot yet know?",
+      attempt:"Mark the source of each sensory detail and inference. Read up to the discovery and remove any early fact that depends on a later scene."},
+    {theme:"rhythm", question:"Can a listener hear when the narrator’s understanding changes?",
+      attempt:"Read both versions aloud and mark the first stressed word after the realization. Compare that position with the intended turning point."},
+    {theme:"canon", question:"Which new details in the prose would change a later approved scene?",
+      attempt:"Underline the additions and trace each forward to the next locked beat. Return conflicts to the author as choices."}
+  ]]],
+  ['narrative-systems-designer', ['gameplay-systems-engineer', [
+    {theme:"skip", question:"Does skipping the film silently choose a branch for the player?",
+      attempt:"Step from the last controllable state through both transitions and compare the stored decision before the next input."},
+    {theme:"reentry", question:"Can reloading between commitment and payoff duplicate the consequence?",
+      attempt:"Insert saves on each side of the write, reload both and count the later reward or refusal for each path."},
+    {theme:"knowledge", question:"Can the later payoff depend on a fact the character has never learned?",
+      attempt:"Trace the character’s evidence through the optional scenes and propose a fallback reveal for any path missing the setup."}
+  ]]],
+  ['game-economy-designer', ['progression-designer', [
+    {theme:"flow", question:"Does either route turn the second upgrade into a compulsory grind?",
+      attempt:"Trace initial stock, gains and unavoidable expenses through both purchases. Compare the number of decisions before each upgrade."},
+    {theme:"conversion", question:"Can a player create resources by crafting and immediately salvaging?",
+      attempt:"Follow one unit through every return path, including rounding and bonuses. Repeat the best cycle without adding outside rewards."},
+    {theme:"variance", question:"What happens to the next meaningful purchase after a dry streak?",
+      attempt:"Compare typical drops to a low-yield run using the same costs and time. Check when an alternate guaranteed route becomes worthwhile."}
+  ]]],
+  ['animation-layout-artist', ['storyboard-artist', [
+    {theme:"axis", question:"Do the two layouts reverse the actor’s travel across the cut?",
+      attempt:"Overlay the ground line and screen direction at both cut frames. Try one clearer crossing cue before changing the camera axis."},
+    {theme:"coverage", question:"Which layer runs out of painted background at the end of the move?",
+      attempt:"Place the full frame at the extremes of each layer’s offset and mark the missing strip. Recheck the combined parallax move."},
+    {theme:"tangent", question:"Where does an architectural edge erase the silhouette at its key pose?",
+      attempt:"Reduce the shot to two values and inspect the moving boundary at the strongest gesture. Shift one plane and compare readability."}
+  ]]],
+  ['character-modeler', ['rigging-specialist', [
+    {theme:"silhouette", question:"Does the profile still read as the approved character at gameplay distance?",
+      attempt:"Compare a black silhouette against the turnaround in the nearest and farthest views. Mark the first lost identifying contour."},
+    {theme:"deform", question:"Which bend loses volume before the rig reaches its requested limit?",
+      attempt:"Rotate one joint at a time through the intended range. Compare a cross-section of the neutral and deformed mesh at the failure angle."},
+    {theme:"lids", question:"Do the eyelids and lips close cleanly when the head turns?",
+      attempt:"Cycle a blink and a closed-mouth pose under a grazing light. Inspect for gaps from front and profile before adding surface detail."}
+  ]]],
+  ['cel-animator', ['animation-layout-artist', [
+    {theme:"exposure", question:"Does each drawing hold for the intended number of playback frames?",
+      attempt:"Read the exposure sheet against frame numbers through the last image. Mark the first doubled or missing hold."},
+    {theme:"arc", question:"Does a missing breakdown make the moving eye jump across the face?",
+      attempt:"Trace the eye center on every drawing. Replace one breakdown without changing the contact frame."},
+    {theme:"cleanup", question:"Is the outline moving on a pose intended to remain still?",
+      attempt:"Stack held drawings at the same peg position. Separate deliberate secondary motion from cleanup drift."}
+  ]]],
+  ['cinematographer', ['lighting-artist', [
+    {theme:"perspective", question:"Which change in camera position alters the apparent distance to the background?",
+      attempt:"Hold subject size constant by adjusting the lens at two positions. Compare background scale against a fixed landmark."},
+    {theme:"focus", question:"Where might the viewer lose the subject during a rack focus?",
+      attempt:"Mark when the actor reaches each distance and when the focus plane crosses it. Compare at delivery size with the foreground isolated."},
+    {theme:"exposure", question:"Will facial detail survive the move into backlight?",
+      attempt:"Measure face and background patches at both extremes. Compare moving the fill with changing exposure through the shot."}
+  ]]],
+  ['compositor', ['vfx-artist', [
+    {theme:"alpha", question:"Is the edge fringe caused by the matte or by alpha association?",
+      attempt:"Compare the element over black, white and gray. Change only alpha interpretation and inspect translucent pixels at the same frame."},
+    {theme:"track", question:"Is the element sliding against the plate during camera acceleration?",
+      attempt:"Track a shared point at the start, peak movement and end. Compare separation before adjusting lens distortion."},
+    {theme:"occlusion", question:"Does the foreground pass in front of the correct layer at every crossing?",
+      attempt:"Scrub each crossing in both directions with the matte isolated. Mark frames where the foreground order flips unexpectedly."}
+  ]]],
+  ['colorist', ['film-delivery-specialist', [
+    {theme:"match", question:"Does the color jump follow the subject or the background at the cut?",
+      attempt:"Compare a protected subject patch on both sides of the edit and a separate neutral patch before changing global balance."},
+    {theme:"range", question:"Did the delivery encode move the black or white reference levels?",
+      attempt:"Decode a short range and compare patches to the graded source using the same viewing transform."},
+    {theme:"intent", question:"Is the palette transition visible without clipping the protected signal?",
+      attempt:"Review adjacent frames with the creative grade bypassed and restored. Check individual channels and keep a recoverable master."}
+  ]]],
+  ['xr-interaction-designer', ['accessibility-qa-specialist', [
+    {theme:"reach", question:"Can a seated player complete the placement without reaching beyond the intended zone?",
+      attempt:"Test the direct and remote controls against the same target from seated height. Record the first inaccessible adjustment."},
+    {theme:"anchor", question:"Does a recenter move a world object twice?",
+      attempt:"Mark one stable surface and record the pose before and after recentering. Compare the placement preview with the committed object."},
+    {theme:"loss", question:"Can a stale pinch complete a new action after tracking returns?",
+      attempt:"Interrupt a held gesture, reacquire and wait without another input. Require a fresh confirmation for the pending action."}
+  ]]],
+  ['world-streaming-engineer', ['performance-qa-specialist', [
+    {theme:"arrival", question:"Does collision become ready before a fast player can reach the new region?",
+      attempt:"Measure request, activation and first contact times at peak speed. Repeat with cached data cleared in a disposable build."},
+    {theme:"reversal", question:"Can a rapid return release the region the player is standing in?",
+      attempt:"Cross a seam twice while the first unload is pending. Trace retained references, visible detail and floor collision."},
+    {theme:"teleport", question:"What can the player do while a distant destination is still loading?",
+      attempt:"Jump to an uncached cell and record which actions are available before the destination is traversable. Check recovery on a delayed load."}
+  ]]],
+  ['live-operations-engineer', ['online-services-engineer', [
+    {theme:"window", question:"Which clock decides whether a delayed completion occurred inside the event window?",
+      attempt:"Simulate a clock difference and a delayed receipt against a synthetic event. Check eligibility at both boundaries."},
+    {theme:"grant", question:"Can a reconnect after reward persistence grant the same item twice?",
+      attempt:"Interrupt the response after a successful grant and retry against a disposable account. Count the final entitlement entries."},
+    {theme:"rollback", question:"Can an older client open the profile after the event display is rolled back?",
+      attempt:"Create a profile with an earned event item in a test environment. Revert the presentation flag and open it with the older client."}
+  ]]],
+  ['localization-specialist', ['accessibility-specialist', [
+    {theme:"token", question:"Does the translated prompt keep the active input binding and quantity correct?",
+      attempt:"Render zero, one and multiple items with two input layouts. Compare resolved placeholders and local plural rules."},
+    {theme:"revealtime", question:"Does a subtitle disclose the answer before the approved reveal frame?",
+      attempt:"Read the localized cue from its first displayed frame and compare the earliest possible discovery with the intended picture."},
+    {theme:"direction", question:"Can a right-to-left reader follow focus and mixed-direction numbers in the same panel?",
+      attempt:"Navigate an expanded test locale with a keyboard and inspect the order of names, numbers and action glyphs."}
+  ]]]
+];

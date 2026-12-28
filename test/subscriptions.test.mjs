@@ -559,12 +559,12 @@ test('Studio checks permissions and pins individual and team choices to the righ
     assert.ok(markup.includes(count+' roles will change'));
     return {...choice,receipt:markup.match(/name="receipt" value="([0-9a-f]{64})"/u)[1]};
   };
-  const before=await preview(all,170);
+  const before=await preview(all,allRoles.length);
   assert.equal(conversations.routing(one).selected.size,0);
   await choose(writer,'claude');
   assert.equal((await send(page+'/save',{...before,allow:'yes'})).status,409);
   all.stamp=stamp();
-  const after=await preview(all,169);
+  const after=await preview(all,allRoles.length-1);
   for (const attempt of [after,{...all,allow:'yes'},{...after,replace:'yes',allow:'yes'},
     {...after,modelId:get('codex').id,allow:'yes'},{...after,group:'leadership',allow:'yes'}]) {
     assert.equal((await send(page+'/save',attempt)).status,409);
@@ -582,7 +582,7 @@ test('Studio checks permissions and pins individual and team choices to the righ
     assignments:[{number:1,agentId:specialistConsultant.id,name:specialistConsultant.name,actions:['plan']}]});
   const selected=missions.details(one,review).tasks.map(task=>JSON.parse(task.input).specialistModel.provider);
   assert.deepEqual(selected,['claude','codex','codex']);
-  await save(page+'/save',await preview({group:'all',stamp:stamp(),modelId:'',replace:'yes'},170));
+  await save(page+'/save',await preview({group:'all',stamp:stamp(),modelId:'',replace:'yes'},allRoles.length));
   assert.equal(conversations.routing(one).selected.size,0);
   assert.deepEqual(missions.details(one,review).tasks.map(task=>JSON.parse(task.input).specialistModel.provider),selected);
   assert.equal(questions.length,0);

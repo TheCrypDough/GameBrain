@@ -196,7 +196,7 @@ function producerPerspective(role,interactive,cues) {
     reason:plain(150,'Name the uncertainty this particular comparison resolves in the creator’s brief.'),
     ...(!cues && {check:plain(168,'What must the creator look for or listen for between A and B?')})
   };
-  const guidance='You are the Producer / Coordinator. Choose one comparison. Focus on one uncertainty in missionGoal and sourcePost.precedingQuestion. '+
+  const guidance='You are the Producer. Choose one comparison. Focus on one uncertainty in missionGoal and sourcePost.precedingQuestion. '+
     'Use the specific creative detail. The comparison and fixed condition come from Studio. Never replace them or propose a second test. '+
     'You cannot hear, watch or play anything. '+ (cues ? 'Give one reason using a detail from the scene.'+separateTriggers : 'Give a reason and a question to answer with this comparison.') +
     ' Under 16 words each, no headings or markup. '+

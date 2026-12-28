@@ -1,4 +1,5 @@
 import art from './peer-checks/art.mjs';
+import production from './peer-checks/production.mjs';
 import audience from './peer-checks/audience.mjs';
 import audio from './peer-checks/audio.mjs';
 import direction from './peer-checks/direction.mjs';
@@ -17,6 +18,7 @@ import technicalArt from './peer-checks/technical-art.mjs';
 // One entry per originating skill. Both ends of the handoff must agree.
 const tests = new Map([
   ...art,
+  ...production,
   ...audience,
   ...audio,
   ...direction,

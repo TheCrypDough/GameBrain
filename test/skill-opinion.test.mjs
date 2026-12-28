@@ -163,9 +163,9 @@ test('bounded categories and word budgets preserve the separation between report
   }
 });
 
-test('each of the 170 callable specialists hands one proposal to a different named colleague', () => {
+test('each of the callable specialists hands one proposal to a different named colleague', () => {
   const all = [...studioLeadership, ...specialistTeams.flatMap(t => [t.lead, ...t.specialists])];
-  assert.equal(all.length, 170);
+  assert.equal(all.length, 184);
   const questions = new Set(), attempts = new Set();
   for (const { id } of all) {
     const source = { author: id, id: randomUUID(), question, answer, missionId: randomUUID() };
@@ -198,8 +198,8 @@ test('each of the 170 callable specialists hands one proposal to a different nam
     }
     assert.notEqual(opinionOffer({ ...args, settings: { specialistGuides: [{ id: 'updated' }] } }).stamp, offer.stamp);
   }
-  assert.equal(questions.size, 510);
-  assert.equal(attempts.size, 510);
+  assert.equal(questions.size, all.length*3);
+  assert.equal(attempts.size, all.length*3);
 });
 
 test('an editor preview preserves locks and a prefab activation follows receivers', () => {

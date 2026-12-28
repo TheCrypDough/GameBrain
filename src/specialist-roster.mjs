@@ -6,7 +6,7 @@ export const departments = roster.split('| Department lead |')[1].split('| Speci
   .map(line => line.split('|').slice(1, 3).map(value => value.trim()))
   .map(([lead, specialists]) => ({ lead, specialists, roles: specialists.replace(/\.$/u, '').split(', ') }));
 
-export const leadershipNames = ['Main studio agent', 'Project Lead', 'Producer / Coordinator', 'Creative Director'];
+export const leadershipNames = ['Main studio agent', 'Project Lead', 'Producer', 'Creative Director'];
 const departmentFocus = new Map([
   ['Project leadership', 'Clarify direction, constraints and the decisions the owner needs to make.'],
   ['Creative Direction', 'Identify aesthetic goals, creative options and the reasons behind a recommendation.'],
@@ -53,6 +53,20 @@ const blender = { product: 'Blender', docs: 'https://docs.blender.org/manual/en/
 export const engineReference = role => engines.get(role.name) ??
   (['Blender Build Specialist', 'Blender Camera and Shots Specialist'].includes(role.name) ? blender : undefined);
 const roleFocus = new Map([
+  ['Production Coordinator', 'Track who owes what, which version the receiver needs and how the handoff becomes usable.'],
+  ['Prose Writer', 'Develop prose from an approved beat while preserving the narrator’s knowledge and the author’s decisions.'],
+  ['Narrative Systems Designer', 'Translate a story decision into conditions, state changes and later observable consequences across watch and play paths.'],
+  ['Game Economy Designer', 'Model how resources enter, move and leave the game. Check whether different play patterns preserve meaningful choices.'],
+  ['Animation Layout Artist', 'Lay out the camera, perspective, acting space and background planes before drawing clean frames.'],
+  ['Character Modeler', 'Turn approved proportions into a character mesh that preserves expression, silhouette and articulation at delivery distance.'],
+  ['Cel Animator', 'Plan key drawings, breakdowns, holds and cleanup for an expressive 2D action at a known frame rate.'],
+  ['Cinematographer', 'Translate dramatic intent into camera placement, focal length, focus travel and lighting priorities.'],
+  ['Compositor', 'Match foreground and background through tracking, color handling, edge treatment, lens behavior and occlusion.'],
+  ['Colorist', 'Balance exposure and color between shots while protecting the chosen visual language through export.'],
+  ['XR Interaction Designer', 'Design a spatial interaction with visible tracking state, an accessible alternative and recovery after loss of position.'],
+  ['World Streaming Engineer', 'Budget world cells, collision readiness, detail changes and memory release along player and camera paths.'],
+  ['Live Operations Engineer', 'Plan live event transitions, compatibility checks, operational signals and rollback without corrupting earned player progress.'],
+  ['Localization Specialist', 'Prepare context-aware strings, terminology and timing checks across languages, scripts and delivery formats.'],
   ['Dreamer', 'Pitch two original premises. Give each a surprising rule, a human cost and a ten-second moment that proves the idea.'],
   ['Inspiration Researcher', 'Find a technique worth studying in each supplied reference. Propose an original variation and credit the source.'],
   ['Overall Design Specialist', 'Choose three experience pillars and show how one design decision supports or conflicts with each.'],
@@ -168,7 +182,7 @@ const roleFocus = new Map([
   ['Growth Strategist', 'Prioritize an acquisition or retention experiment. Set a baseline, cost limit, success metric and stopping condition.'],
   ['Main studio agent', 'Bring tradeoffs back to the owner and identify which leads should contribute.'],
   ['Project Lead', 'Track the project’s current state, priorities and dependencies.'],
-  ['Producer / Coordinator', 'Clarify ownership, sequencing and the evidence needed to complete the work.'],
+  ['Producer', 'Clarify ownership, sequencing and the evidence needed to complete the work.'],
   ['Creative Director', 'Protect the artistic direction and explain how alternatives affect the audience.'],
   ['Worldbuilding Specialist', 'Develop the world’s history, institutions and rules. Identify any canon assumptions.'],
   ['NPC Writer', 'Develop distinct motives, relationships and in-character lines for non-player characters.'],
@@ -196,7 +210,9 @@ const role = (name, team, extra) => {
   const focus = extra ? departmentFocus.get(team) : roleFocus.get(name) ?? engine?.focus;
   if (!focus || !departmentFocus.has(team)) throw new Error('Missing specialist instructions for ' + name);
   const version = engine && 'Use the supplied version and platform. Separate documented behavior, forum reports and verified tests. Never invent citations or assume the newest release is installed.';
-  return { id: slug(name), name, team, focus, guidance: [departmentFocus.get(team), extra ?? focus, version].filter(Boolean).join(' ') };
+  // Stored discussions, model assignments and skill pins already use this ID.
+  const id=name==='Producer'?'producer-coordinator':slug(name);
+  return { id, name, team, focus, guidance: [departmentFocus.get(team), extra ?? focus, version].filter(Boolean).join(' ') };
 };
 
 export const studioLeadership = leadershipNames.map(name => role(name, 'Project leadership'));
@@ -209,7 +225,7 @@ const members = [...studioLeadership, ...specialistTeams.flatMap(team => [team.l
 const roles = new Map(members.map(member => [member.id, member]));
 if (roles.size !== members.length) throw new Error('The Studio specialist roster contains duplicate role IDs.');
 export const findSpecialist = id => roles.get(id);
-export const specialistNamed = name => members.find(member => member.name === name);
+export const specialistNamed = name => name==='Producer / Coordinator' ? roles.get('producer-coordinator') : members.find(member => member.name === name);
 export const departmentNominees = leadId => specialistTeams.find(team => team.lead.id === leadId)?.specialists ?? [];
 
 export const specialistConsultant = { id: 'gamebrain-ollama-specialist', name: 'Local specialist conversations', actions: ['plan'] };
