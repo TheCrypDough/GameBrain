@@ -360,10 +360,11 @@ import {actorFilmSchema,actorShots} from './figure/shot-store.mjs';
 import {highlightSchema,highlights} from './encounter/clip-store.mjs';
 import {replaySchema,playtestReplays} from './encounter/replay-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
+import {visitSchema,characterVisits} from './figure/visit-store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
 import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 201;
+export const studioSchemaVersion = 202;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -607,6 +608,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 198) db.exec(partySchema);
       if (version <= 199) db.exec(partySetupSchema);
       if (version <= 200) migrateEffectsTeam(db);
+      if (version <= 201) db.exec(visitSchema);
     });
   } catch (error) {
     db.close();
@@ -927,6 +929,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const npcCards = createNpcStore(db, write, project);
   const workflows=projectWorkflows(db,write,project,revision);
+  const outputs=workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign});
   const levels=levelStudio(db,write,project,workflows,insertRevision);
   // Each stage direction refers to the exact saved scene that prompted the brief.
   const actors=actorStudio(db,write,project,workflows);
@@ -1456,7 +1459,8 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,
     producer:producerDesk(db,write,project,workflows,missions),
-    workflowOutputs:workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign}),
+    workflowOutputs:outputs,
+    visits:characterVisits(db,write,{outputs,actors,stage:scenes,insertRevision}),
     coverTrials:coverTrials(db,write,artDirection),
     frameNotes:frameNotebook(db,write,library,roomMovies),
     angles:angleBook(db,write,library.places.rooms),
@@ -1826,6 +1830,9 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
             (SELECT json_extract(b.build, '$.provenance') FROM revision_web_build b WHERE b.revision_id = v.id) AS browser_build,
             (SELECT json_extract(b.build, '$.modelTrial') FROM revision_web_build b WHERE b.revision_id = v.id) AS model_trial,
             (SELECT take FROM level_build WHERE revision_id = v.id) AS level_version,
+            (SELECT o.workflow||'/output/'||o.id||'/meet?version='||c.id FROM character_visit c
+             JOIN workflow_output o ON o.id=c.output AND o.project_id=c.project_id
+             WHERE c.revision_id=v.id AND c.project_id=v.project_id) AS visit_source,
             (SELECT take FROM encounter_build WHERE revision_id = v.id) AS encounter_version,
             (SELECT version_id FROM system_build WHERE revision_id = v.id) AS system_version,
             (SELECT json_extract(b.build, '$.playableFilm.screening.draftVersion') FROM revision_web_build b WHERE b.revision_id = v.id) AS screened_draft,

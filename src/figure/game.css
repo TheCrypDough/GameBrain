@@ -61,6 +61,17 @@
 .ag .ag-cast { display:grid; gap:13px; margin:7px 0 16px; border-top:1px solid var(--line); padding-top:15px }
 .ag .ag-cast label { display:grid; gap:5px; color:var(--quiet) }
 .ag .ag-cast select { width:100% }
+.ag .ag-save,.ag .ag-versions,.ag .ag-build,.ag .ag-build label { display:grid; gap:8px }
+.ag .ag-save { grid-template-columns:repeat(auto-fit,minmax(min(100%,118px),1fr)) }
+.ag .ag-save button { padding-inline:6px; font-size:.88rem }
+.ag .ag-versions { border-top:1px solid var(--line); padding:14px 0 0; margin:0 0 10px }
+.ag .ag-versions strong { color:var(--mint) }
+.ag .ag-versions .ac-links { gap:3px 13px }
+.ag .ag-versions details a { display:block; border-top:1px solid var(--line) }
+.ag .ag-versions details a[aria-current] { color:var(--accent) }
+.ag .ag-versions details span { display:block; color:var(--quiet); font-size:.83rem }
+.ag .ag-build { margin:0; padding:0; color:var(--quiet) }
+.ag .ag-build input { width:100%; min-width:0 }
 .ag .ag-cast a { text-align:center }
 .ag .ag-behavior { padding:2px 0; border-block:1px solid var(--line) }
 .ag .ag-behavior label { margin:6px 0 14px }
