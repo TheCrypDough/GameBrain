@@ -5,7 +5,7 @@ import {formats,sets,plateModes,lights,marks,finishes,views,sizes,moves,heights,
 import {stageAssignment} from './stage-crew-page.mjs';
 import {bodies,suits,faces,moves as motions} from './recipe.mjs';
 
-export function stageContent({project,lead,record,plan,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,plates=[],voices=[],models=[],assignments,chosen},e){
+export function stageContent({project,lead,record,plan,start=null,standby=null,team=null,panel='camera',history,roles,printing,film,look,recordable=false,plates=[],voices=[],models=[],assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=lead.id?actor+'/stage':base+'/film-stage';
   const partner=record?.cast[1]??standby;
   const projectStyle=look&&stageProfile('project',look);
@@ -143,7 +143,7 @@ export function stageContent({project,lead,record,plan,start=null,standby=null,t
             <p>A delayed entrance holds the first pose until its cue. Switching to Solo removes B’s voice and changes B shots to A. Undo brings them back.</p>
             <a href="${base}/actors">Direct another performance →</a>
           </div>
-          ${voicePanel(voices,plan,e)}
+          ${voicePanel(voices,plan,e,recordable?base:null)}
           <div data-fs-panel="look" hidden>
             <h2>Scene look</h2>
             <label>Color and finish

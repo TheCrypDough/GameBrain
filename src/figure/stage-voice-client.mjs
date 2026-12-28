@@ -1,3 +1,4 @@
+import {recordingBooth} from './stage-recorder.mjs';
 import {listener} from './stage-listen.mjs';
 import {voiceFor,detach,sourceFrame,lengthOf,shapeAt,markLimit,placeKey} from './stage-voice.mjs';
 
@@ -29,7 +30,7 @@ function waveform(canvas,clock,sound,slot,sources){
   for(const shot of clock.shots)c.fillRect(shot.start*w,0,2,92);
 }
 
-export function voiceDesk({url,el,all,state,seek,tab,change,refresh,hear,release}){
+export function voiceDesk({url,base,el,all,state,seek,tab,change,refresh,hear,release,pause}){
   const player=listener(url,refresh);
   let side='a',before,after,previous,previousSide;
   const here=()=>state().plan.sound?.[side];
@@ -137,5 +138,17 @@ export function voiceDesk({url,el,all,state,seek,tab,change,refresh,hear,release
     const n=here().at;
     hear(n,Math.min(n+lengthOf(here(),record()),state().clock.frames));
   };
-  return {...player,sync};
+  const booth=recordingBooth({el,base,pause,redraw:refresh,
+    state:()=>{
+      const info=state();
+      return {...info,side,actor:(side==='a'?info.lead:info.partner).data.name};
+    },
+    keep:(role,start,label,id)=>{
+      const select=el('line');
+      if(![...select.options].some(o=>o.value===id))select.add(new Option(label+' · Voice take',id));
+      change(({plan})=>{(plan.sound??={})[role]=voiceFor(id,start);});
+      const line=state().plan.sound?.[role];
+      return line?.version===id&&line.at===start;
+    }});
+  return {...player,sync,pending:booth.pending};
 }

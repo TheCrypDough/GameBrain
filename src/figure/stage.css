@@ -1,3 +1,16 @@
+.ac.film-stage .fs-mic { color:inherit; width:min(94vw,620px); max-width:none; margin:auto; max-height:94dvh; background:#141b19; border:1px solid #445852; padding:0; border-radius:12px }
+.ac.film-stage .fs-mic::backdrop { background:#020807db }
+.ac.film-stage .fs-mic-body { padding:clamp(14px,3vw,22px) }
+.ac.film-stage .fs-mic h2 { margin-top:0; overflow-wrap:anywhere }
+.ac.film-stage .fs-mic canvas { display:block; background:#080b0b; max-height:36dvh; margin:auto }
+.ac.film-stage .fs-mic .fs-mic-meter { display:flex; gap:10px; align-items:center; margin-block:8px; font-variant-numeric:tabular-nums }
+.ac.film-stage .fs-mic meter { flex:1; min-width:40px; height:14px }
+.ac.film-stage .fs-mic :is(p,button,a) { font-size:.94rem }
+.ac.film-stage .fs-mic [data-fs-mic-state] { color:#a7f8da; font-weight:600 }
+.ac.film-stage .fs-mic [data-fs-stop] { background:#bc4941; color:white }
+.ac.film-stage .fs-mic [data-fs-mic-tip] { color:#c8d7d2; font-size:.87rem; margin-bottom:0 }
+.ac.film-stage .fs-mic [data-fs-take-name] { display:block; width:100% }
+@media(max-height:540px){.ac.film-stage .fs-mic canvas {max-height:29dvh}}
 .ac.film-stage .fs-screen {
   display:grid; place-items:center; background:#080b0b; overflow:hidden; border-radius:9px;
 }

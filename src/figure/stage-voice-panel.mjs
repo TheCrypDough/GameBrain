@@ -4,7 +4,41 @@ function slider(name,label,low,high){
   </label>`;
 }
 
-export function voicePanel(voices,plan,e){
+function lineBooth(base){
+  return `<div class="ac-save fs-actions">
+    <button data-fs-booth>Record against picture</button>
+    <a href="${base}/content/voice/auditions" target="_blank" rel="noopener">Voice auditions ↗</a>
+  </div>
+  <dialog data-fs-mic class="fs-mic" aria-labelledby="fs-mic-role">
+    <div class="fs-mic-body">
+      <h2 id="fs-mic-role" data-fs-reader></h2>
+      <canvas data-fs-monitor width="640" height="360" aria-label="Cue picture"></canvas>
+      <div class="fs-mic-meter"><meter min="0" max="1" value="0" data-fs-meter aria-label="Microphone level"></meter>
+        <span data-fs-elapsed></span>
+      </div>
+      <p data-fs-mic-state role="status"></p>
+      <div class="ac-save fs-actions">
+        <button data-fs-begin class="ac-main" autofocus>Start recording</button>
+        <button data-fs-stop hidden>Stop</button>
+        <button data-fs-close>Cancel</button>
+      </div>
+      <div data-fs-audition hidden>
+        <div class="ac-save fs-actions">
+          <button data-fs-review-line>Play with picture</button>
+          <a download="line.wav" data-fs-wav>WAV ↓</a>
+        </div>
+        <label>Take name <input required data-fs-take-name maxlength="100"></label>
+        <div class="ac-save fs-actions">
+          <button data-fs-keep-line class="ac-main">Keep &amp; use line</button>
+          <button data-fs-clear-line>Discard take</button>
+        </div>
+      </div>
+      <p data-fs-mic-tip>Follow the silent picture. Speak after the count. Your microphone starts only when you ask. A take stays on this device until you keep it.</p>
+    </div>
+  </dialog>`;
+}
+
+export function voicePanel(voices,plan,e,base){
   const tracks=voices.map(({id,title,label})=>`<option value="${id}">${e(title)} · ${e(label)}</option>`);
   const missing=new Set(Object.values(plan.sound??{}).map(v=>v.version).filter(id=>!voices.some(r=>r.id===id)));
   for(const id of missing)tracks.push(`<option value="${id}" disabled>Original pin missing</option>`);
@@ -15,6 +49,7 @@ export function voicePanel(voices,plan,e){
       <button data-fs-speaker="b" aria-pressed="false">B</button>
     </div>
     <label>Voice take <select data-fs-line><option value="">No line</option>${tracks.join('')}</select></label>
+    ${base?lineBooth(base):''}
     <div data-fs-empty-line>
       <p>Use a recording you have permission to use. Pin a WAV or MP3 up to 16 MiB in the
         <a href="/studio/library?kind=audio" target="_blank" rel="noopener">project Library ↗</a>.
