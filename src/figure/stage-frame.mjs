@@ -1,3 +1,5 @@
+import {exposure} from './stage-style.mjs';
+import {lookPass,materialPass} from './stage-material.mjs';
 import * as T from '../cast/three.module.js';
 import {buildActor} from './mesh.mjs';
 import {action} from './action.mjs';
@@ -21,7 +23,7 @@ function performer(scene,data){
   rig.base.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}});
   function place(plan,n,pair,side){
     const player=side===1?plan.a:plan.b;
-    mixer.setTime(poseFrame(data,player,n)/fps);
+    mixer.setTime(poseFrame(data,player,exposure(n,player,plan.style?.step))/fps);
     const angles={inward:60,open:27,forward:0,away:-56};
     group.position.x=pair?-side*plan.gap/200:0;
     group.rotation.y=(pair?angles[plan.marks]*side:0)*Math.PI/180;
@@ -79,7 +81,8 @@ function lensPass(renderer){
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,10);
   camera.position.z=1;
   let target;
-  const uniforms={picture:{value:null},depth:{value:null},plane:{value:1},aperture:{value:0},range:{value:new T.Vector2()}};
+  const grade=lookPass();
+  const uniforms={...grade.uniforms,picture:{value:null},depth:{value:null},plane:{value:1},aperture:{value:0},range:{value:new T.Vector2()}};
   const mat=new T.ShaderMaterial({
     uniforms,depthTest:false,depthWrite:false,
     vertexShader:'varying vec2 p; void main(){p=uv;gl_Position=vec4(position.xy,0.,1.);}',
@@ -87,22 +90,28 @@ function lensPass(renderer){
       uniform sampler2D picture,depth;
       uniform vec2 range;
       uniform float plane,aperture;
+      ${materialPass}
       void main(){
-        float z=texture2D(depth,p).x;
-        float metres=range.x*range.y/(range.y+z*(range.x-range.y));
+        bool applyLook=finish.z>0.&&p.x>=compareAt;
+        float block=applyLook&&finish.y>1.?max(1.,round(mix(1.,finish.y,finish.z)*min(frameSize.x,frameSize.y)/720.)):1.;
+        vec2 q=block>1.?(floor(p*frameSize/block)+.5)*block/frameSize:p;
+        float metres=eyeDepth(q);
         float falloff=smoothstep(.34,4.5,abs(metres-plane));
         float radius=1.+falloff*aperture;
         float lod=log2(radius);
-        vec3 rgb=textureLod(picture,p,lod).rgb;
+        vec3 rgb=textureLod(picture,q,lod).rgb;
         gl_FragColor=vec4(rgb,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        if(applyLook)gl_FragColor.rgb=finishLight(gl_FragColor.rgb,q,lod,metres,falloff*min(1.,aperture));
+        if(compareAt>0.&&abs(p.x-compareAt)<1./frameSize.x)gl_FragColor.rgb=vec3(1.);
       }`
   });
   scene.add(new T.Mesh(new T.PlaneGeometry(2,2),mat));
   return {
-    render(world,lens,w,h,distance,strength){
-      if(!strength){renderer.render(world,lens);return;}
+    render(world,lens,w,h,distance,strength,style,compare){
+      if(!strength&&!style?.mix){renderer.render(world,lens);return;}
+      grade.setup(style,w,h,compare&&style?.mix);
       if(!target||target.width!==w||target.height!==h){
         target?.dispose();
         target=new T.WebGLRenderTarget(w,h,{samples:4,depthTexture:new T.DepthTexture(w,h),
@@ -140,7 +149,7 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
   const lens=lensPass(renderer);
   let set,environment;
   const actors=figures.map(data=>performer(scene,data));
-  function picture(n,plan=initial,factor=scale){
+  function picture(n,plan=initial,factor=scale,compare=false){
     const {width,height}=stageTime(plan);
     const w=Math.round(width*factor),h=Math.round(height*factor);
     if(canvas.width!==w||canvas.height!==h)renderer.setSize(w,h,false);
@@ -154,7 +163,8 @@ export function setup({figures,plan:initial},canvas=document.createElement('canv
     actors.forEach((a,index)=>a.place(plan,n,actors.length===2,index?-1:1));
     const {distance,strength}=frameCamera(camera,actors,plan,n,w,h);
     environment.update(n,camera);
-    lens.render(scene,camera,w,h,distance,plan.set==='key'?0:strength);
+    const keyed=plan.set==='key';
+    lens.render(scene,camera,w,h,distance,keyed?0:strength,keyed?null:plan.style,compare);
     return canvas;
   }
   picture.cast=(data)=>{

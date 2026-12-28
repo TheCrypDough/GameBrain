@@ -1,3 +1,4 @@
+import {stageProfile,exposure} from './stage-style.mjs';
 import {stageTime,frameAt,poseFrame,readStage,shotList,shot,views,sizes,maxShots,maxDuration} from './stage.mjs';
 import {moves as motions,timing} from './recipe.mjs';
 
@@ -57,7 +58,39 @@ function availability(){
     'Enable the Library and local movie rendering on the Studio host to finish the MP4.';
 }
 
+let compare=false;
+function styleControls(){
+  const {style}=plan,keyed=plan.set==='key';
+  const pinned=style?.source==='project'&&style.look!==setup.projectStyle?.look;
+  el('style').value=pinned?'pinned':style?.source??'';
+  el('styled').hidden=!style;
+  el('surface').disabled=el('amount').disabled=keyed;
+  el('compare').disabled=keyed||!style?.mix;
+  if(!style?.mix||keyed)compare=false;
+  if(style){
+    el('rate').value=style.step;
+    el('surface').value=style.texture;
+    el('amount').value=style.mix;
+    el('strength').textContent=style.mix+'%';
+    el('palette').replaceChildren(...style.palette.map(color=>{
+      const chip=document.createElement('span');
+      chip.style.backgroundColor=color;
+      chip.title=color;chip.setAttribute('aria-label',color);
+      return chip;
+    }));
+  }
+  el('compare').setAttribute('aria-pressed',String(compare));
+  el('compare').textContent=compare?'Show finished frame':'Compare colors';
+  el('instruction').textContent=keyed?'Green screen keeps the original colors for compositing. Actor timing still applies.':
+    !style?'Try Cartoon, Anime or Comic print on the same shot. Save a scene to keep its colors, even when the project look changes.':
+    compare?'Original colors on the left, treatment on the right. Frame PNG and MP4 always use the finished picture.':
+    !style.mix?'Color is off. The pose rate still applies.':
+    style.step===1?'Both the performance and the camera update at 24 frames per second.':
+      'Each pose lasts '+style.step+' frames. Watch the hand and eye line while the camera continues at 24 fps.';
+}
+
 function controls(){
+  styleControls();
   const s=selectedShot();
   el('title').textContent='Shot '+(selected+1)+' of '+plan.shots.length;
   for(const node of all('shot')){
@@ -121,10 +154,10 @@ function paint(force=false){
   if(force||changed)controls();
   time.max=clock.frames;time.value=frame+1;
   el('clock').textContent=`Frame ${frame+1} / ${clock.frames} · Shot ${selected+1} +${local}`;
-  const cue=(who,data,key)=>key+' '+(frame<who.delay?'waiting':(poseFrame(data,who,frame)+1)+'f');
+  const cue=(who,data,key)=>key+' '+(frame<who.delay?'waiting':(poseFrame(data,who,exposure(frame,who,plan.style?.step))+1)+'f');
   el('pose').textContent=cue(plan.a,lead.data,'A')+(partner?' · '+cue(plan.b,partner.data,'B'):'');
   if(draw){
-    try{draw(frame,plan);}
+    try{draw(frame,plan,undefined,compare);}
     catch{disableMonitor();}
   }
   if(changed||force||!playing)availability();
@@ -227,6 +260,16 @@ for(const node of [...all('plan'),...all('shot')]){
   },node.type==='range'?node:null);
   node.onchange=node.onblur=()=>{drag=null;};
 }
+el('style').onchange=()=>change(n=>{
+  const id=el('style').value;
+  if(!id)delete n.plan.style;
+  else n.plan.style=id==='pinned'?setup.plan.style:id==='project'?setup.projectStyle:stageProfile(id);
+});
+el('surface').onchange=()=>change(n=>{n.plan.style.texture=el('surface').value;});
+el('rate').onchange=()=>change(n=>{n.plan.style.step=Number(el('rate').value);});
+el('amount').oninput=()=>change(n=>{n.plan.style.mix=el('amount').valueAsNumber;},el('amount'));
+el('amount').onchange=el('amount').onblur=()=>{drag=null;};
+el('compare').onclick=()=>{compare=!compare;paint(true);};
 for(const node of all('delay'))node.onchange=()=>change(n=>{n.plan[node.dataset.fsDelay].delay=node.valueAsNumber;});
 for(const node of all('finish'))node.onchange=()=>change(n=>{n.plan[node.dataset.fsFinish].finish=node.value;});
 

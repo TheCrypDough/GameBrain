@@ -1,11 +1,14 @@
+import {stageProfile,stageStyles,surfaceModes,intervals} from './stage-style.mjs';
 import {formats,sets,lights,marks,finishes,views,sizes,moves,heights,lenses,focusModes} from './stage.mjs';
 import {stageAssignment} from './stage-crew-page.mjs';
 import {moves as motions} from './recipe.mjs';
 
-export function stageContent({project,lead,record,plan,history,roles,printing,film,assignments,chosen},e){
+export function stageContent({project,lead,record,plan,history,roles,printing,film,look,assignments,chosen},e){
   const base='/studio/projects/'+project.id,actor=base+'/actors/'+lead.id,url=actor+'/stage';
   const partner=record?.cast[1]??null;
-  const config={base,url,id:record?.id??null,lead,partner,plan,printing,film};
+  const projectStyle=look&&stageProfile('project',look);
+  const pinned=plan.style?.source==='project'&&plan.style.look!==look?.id?plan.style:null;
+  const config={base,url,id:record?.id??null,lead,partner,plan,printing,film,projectStyle};
   const options=index=>Object.entries(index).map(([value,label])=>
     `<option value="${value}">${e(Array.isArray(label)?label[0]:label)}</option>`).join('');
   const select=(type,key,label,index)=>`<label>${label}<select data-fs-${type}="${key}">${options(index)}</select></label>`;
@@ -62,6 +65,7 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
           <button data-fs-tab="camera" aria-pressed="true">Camera</button>
           <button data-fs-tab="cast" aria-pressed="false">Cast</button>
           <button data-fs-tab="set" aria-pressed="false">Set &amp; light</button>
+          <button data-fs-tab="look" aria-pressed="false">Look</button>
         </div>
         <fieldset class="fs-controls" data-fs-input>
           <div data-fs-panel="camera">
@@ -110,6 +114,31 @@ export function stageContent({project,lead,record,plan,history,roles,printing,fi
             </div>
             <p>A delayed entrance holds the first pose until its cue. Switching to Solo changes B shots to A. Undo brings them back.</p>
             <a href="${base}/actors">Direct another performance →</a>
+          </div>
+          <div data-fs-panel="look" hidden>
+            <h2>Scene look</h2>
+            <label>Color and finish
+              <select data-fs-style>
+                <option value="">Original light</option>
+                ${projectStyle?`<option value="project">Project look · v${projectStyle.version}</option>`:''}
+                ${pinned?`<option value="pinned">Saved look · v${pinned.version}</option>`:''}
+                ${options(stageStyles)}
+              </select>
+            </label>
+            <div data-fs-styled hidden>
+              <div class="fs-swatches" data-fs-palette aria-label="Scene palette"></div>
+              <div class="fs-pair">
+                <label>Surface<select data-fs-surface>${options(surfaceModes)}</select></label>
+                <label>Actor timing<select data-fs-rate>${options(intervals)}</select></label>
+              </div>
+              <label>Color strength <output data-fs-strength></output>
+                <input data-fs-amount type="range" min="0" max="100" step="1">
+              </label>
+              <button type="button" aria-pressed="false" data-fs-compare>Compare colors</button>
+            </div>
+            <p data-fs-instruction></p>
+            <p>These controls change the finish and pose timing. The model, performance and camera cuts stay yours.</p>
+            <a href="${base}/look" target="_blank" rel="noopener">Create a custom look ↗</a>
           </div>
           <div data-fs-panel="set" hidden>
             <h2>Scene settings</h2>

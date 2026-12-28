@@ -1,3 +1,4 @@
+import {sameGrade,stageProfile} from './stage-style.mjs';
 import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {readStage,stageTime} from './stage.mjs';
@@ -21,7 +22,7 @@ const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}
 function requireValue(ok,message='Check the scene and its performers.',status=400){
   if(!ok)throw new StudioError(message,status);
 }
-export function filmStage(db,write,actors,library){
+export function filmStage(db,write,actors,library,looks){
   function history(p,take,before=Number.MAX_SAFE_INTEGER){
     requireValue(Number.isSafeInteger(before)&&before>0);
     const rows=db.prepare(`SELECT s.id,s.number,s.partner IS NOT NULL AS pair,
@@ -49,6 +50,11 @@ export function filmStage(db,write,actors,library){
     let plan;
     try{plan=readStage(body.plan,!!partner);}
     catch(error){throw new StudioError(error.message);}
+    if(plan.style){
+      const record=plan.style.source==='project'?looks.open(p,plan.style.look):null;
+      requireValue(sameGrade(plan.style,stageProfile(plan.style.source,record)),
+        'The colors differ from the chosen look. Reopen that version.',409);
+    }
     const settings=JSON.stringify(plan);
     return lineupWriter(db,write,token)(()=>{
       for(const [key,who] of [['a',take],['b',partner]]){
