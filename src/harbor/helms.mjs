@@ -11,21 +11,21 @@ export function createHelms(clock=Date.now,labels={}){
     const now=clock();
     for(const [id,lease] of seats)if(lease.until<=now)seats.delete(id);
   }
-  function update(id,helm,session,token){
-    seats.set(key(id,helm),{session,token,until:clock()+18000});
+  function update(id,helm,session,token,hold){
+    seats.set(key(id,helm),{session,token,hold,until:clock()+hold});
     return token;
   }
   return {
-    take(id,helm,session){
+    take(id,helm,session,hold=18000){
       prune();
       if(seats.has(key(id,helm)))throw new StudioError(labels.occupied??'This boat already has a skipper. Choose the other one or watch.',409);
       if(seats.size>=80)throw new StudioError(labels.limit??'Too many active boats. Leave another helm first.',429);
-      return update(id,helm,session,randomUUID());
+      return update(id,helm,session,randomUUID(),hold);
     },
     check(id,helm,session,token){
       prune();
       if(!valid(seats.get(key(id,helm)),session,token))throw new StudioError(labels.expired??'Choose an available boat to resume.',409);
-      return update(id,helm,session,token);
+      return update(id,helm,session,token,seats.get(key(id,helm)).hold);
     },
     release(id,helm,session,token){
       const name=key(id,helm);

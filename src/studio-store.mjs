@@ -360,9 +360,9 @@ import {highlightSchema,highlights} from './encounter/clip-store.mjs';
 import {replaySchema,playtestReplays} from './encounter/replay-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
 import {levelSchema,levelStudio} from './levels/store.mjs';
-import {partySchema,questParties} from './quest/party-store.mjs';
+import {partySchema,partySetupSchema,questParties} from './quest/party-store.mjs';
 import {scenerySchema} from './levels/scenery-store.mjs';
-export const studioSchemaVersion = 199;
+export const studioSchemaVersion = 200;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -604,6 +604,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 196) db.exec(scenerySchema);
       if (version <= 197) migrateVoiceTeam(db);
       if (version <= 198) db.exec(partySchema);
+      if (version <= 199) db.exec(partySetupSchema);
     });
   } catch (error) {
     db.close();
@@ -1446,7 +1447,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     cels,celMovies:celMovies(db,write,cels,library),
     actors,actorShots:actorShots(db,write,actors,library),filmStage:scenes,
     stageDirection:stageDirection(db,write,scenes,workflows,project),
-    levels,parties:questParties(db,write,levels),
+    levels,parties:questParties(db,write,levels,workflows),
     encounters,replays,highlights:highlights(db,write,replays,actors,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,

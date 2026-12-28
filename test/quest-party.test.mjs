@@ -8,6 +8,10 @@ import {join} from 'node:path';
 import {openStudio} from '../src/studio-store.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {initial} from '../src/quest/track.mjs';
+import {earlierOnline,defaults,partyShapes,readRules} from '../src/quest/party-roles.mjs';
+import {workflows} from '../src/workspace/workflows.mjs';
+import {expectedShape} from '../src/workspace/deliverable.mjs';
+import {createHelms} from '../src/harbor/helms.mjs';
 import {assemble,opportunities,partyTurn,directions,verdict} from '../src/quest/party-rules.mjs';
 
 function create(s){
@@ -79,6 +83,30 @@ test('quest party checkpoints survive restart and retries cannot duplicate a mov
   assert.equal(room.feed.length,2);
   for(let i=0;i<12;i++)s.parties.create(p,take,randomUUID(),4);
   assert.equal(s.parties.history(p,take,s.parties.history(p,take).before).rows[0].id,id);
+});
+
+test('custom rules apply across hubs and stay separate from old missions and active seats',()=>{
+  for(const [id,job] of workflows.get('online').jobs){
+    assert.equal(expectedShape('online',id,job),partyShapes[id]);
+    assert.notEqual(expectedShape('online',id,earlierOnline[id]),partyShapes[id]);
+  }
+  const rules=readRules({...defaults(),share:'Anywhere',stock:2,tie:'P1',hold:45});
+  assert.throws(()=>readRules({...rules,hold:1440}));
+  let g=assemble(2,rules.stock);
+  const play=(seat,...moves)=>{for(const key of moves)g=partyTurn(initial,g,seat,key,rules);};
+  play(0,'maker','go3');
+  play(1,'envoy','give0');
+  assert.equal(g.heroes[0].stock,3);
+  play(1,'go3','recruit','go4','guide','go5','first');
+  play(0,'go5','second');
+  assert.equal(g.finder,1);
+  assert.equal(g.heroes[1].end,'second');
+  let ms=0;
+  const leases=createHelms(()=>ms);
+  const token=leases.take('room',1,'session',45000);
+  ms=21000;leases.check('room',1,'session',token);
+  ms=65000;assert.equal(leases.occupied('room')[1],true);
+  ms=66000;assert.equal(leases.occupied('room')[1],false);
 });
 
 async function studio(t){

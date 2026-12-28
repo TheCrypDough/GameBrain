@@ -1,8 +1,9 @@
+import {settings} from './party-roles.mjs';
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 
 const id='[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
-export const partyRoute=new RegExp(`^/studio/projects/(${id})/parties/(quest|play)/(${id})(?:/(live|[1-9][0-9]{0,15}))?$`);
+export const partyRoute=new RegExp(`^/studio/projects/(${id})/parties/(quest|play|work)/(${id})(?:/(live|[1-9][0-9]{0,15}))?$`);
 
 function snapshot(room,seats){
   const {id,group,step,feed}=room;
@@ -23,7 +24,7 @@ async function live(p,id,tools){
   let retained=false;
   try{
     if(op==='take'&&args==='op,seat'){
-      const lease=seats.take(id,seat,session);
+      const lease=seats.take(id,seat,session,room.rules.hold*1000);
       return send({...snapshot(room,seats),token:lease});
     }
     if(op==='release'&&args==='op,seat,token'){
@@ -50,30 +51,55 @@ async function live(p,id,tools){
 
 export async function serveParty([,p,mode,id,part],tools){
   const {store,request,response,formData,check,page,render,redirect,query,seats}=tools;
-  if(query.size)throw new StudioError('Choose one private party.');
+  const from=query.get('from');
+  if(query.size&&(mode!=='quest'||request.method!=='GET'||query.size!==1||!from))
+    throw new StudioError('Choose one private party.');
   const base='/studio/projects/'+p+'/parties';
   const parties=store.parties;
   if(request.method==='POST'){
     if(mode==='play'&&part==='live')return live(p,id,tools);
-    if(mode==='quest'&&!part){
-      const {key,size}=await formData(request,128,['key','size']);
+    if(mode==='work'&&!part){
+      const {key}=await formData(request,125,['key']);
       check();
-      if(!/^[234]$/u.test(size))throw new StudioError('Choose two, three or four seats.');
-      const room=parties.create(p,id,key,Number(size));
+      const level=parties.starter(p,id,key);
+      return redirect(response,base+'/quest/'+level.id+'?from='+id);
+    }
+    if(mode==='quest'&&!part){
+      const fields=await formData(request,3200,['key','size'],['workflow','sources','stock','share','tie','hold','feed','probe']);
+      check();
+      if(!/^[234]$/u.test(fields.size))throw new StudioError('Choose two, three or four seats.');
+      let proposal;
+      if(Object.keys(fields).length>2){
+        const data={};
+        for(const [key,[label,values]] of Object.entries(settings)){
+          data[key]=values.find(v=>String(v)===fields[key]);
+          if(data[key]===undefined)throw new StudioError('Choose '+label+'.');
+        }
+        let sources;
+        try{sources=JSON.parse(fields.sources);}catch{throw new StudioError('Check the party credits.');}
+        proposal={workflow:fields.workflow||null,sources,data};
+      }
+      const room=parties.create(p,id,fields.key,Number(fields.size),proposal);
       return redirect(response,base+'/play/'+room.id);
     }
   }
   if(request.method==='GET'){
     const project=store.project(p);
+    if(mode==='work'&&part!=='live'){
+      const menu=parties.menu(p,id,part?Number(part):undefined);
+      return page(response,render({project,base,menu,next:randomUUID()}));
+    }
     if(mode==='quest'&&part!=='live'){
+      response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
+        "; script-src 'self'; connect-src 'self'");
       const view=parties.history(p,id,part?Number(part):undefined);
-      return page(response,render({project,base,next:randomUUID(),...view}));
+      return page(response,render({project,base,next:randomUUID(),crew:parties.source(p,from),...view}));
     }
     if(mode==='play'&&!part){
       const room=parties.open(p,id);
       response.setHeader('Content-Security-Policy',response.getHeader('Content-Security-Policy')+
         "; script-src 'self'; connect-src 'self'; style-src-attr 'none'");
-      return page(response,render({project,base,saved:room.saved,live:snapshot(room,seats)}));
+      return page(response,render({project,base,saved:room.saved,room,live:snapshot(room,seats)}));
     }
   }
   throw new StudioError('Choose a private party.',405);

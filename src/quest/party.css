@@ -38,6 +38,32 @@
 .pq [data-pq-status],.pq [data-pq-step],.pq [data-pq-vote],.pq [data-pq-bag]{font-size:.9rem;color:#acddce}
 .pq-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr));gap:.5rem}
 .pq-about summary{cursor:pointer;font-weight:700}
+.pq-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:.72rem}
+.pq-fields label{margin:0;display:grid;gap:.28rem;color:#bcddd2}
+.pq-fields select{color:#fff7e9;border:1px solid #426562;background:#152f30;border-radius:.46rem;min-height:44px;
+  padding:.45rem .66rem;font:inherit;width:100%}
+.pq .pq-lobby form,.pq [data-pq-options]{width:100%;min-width:0}
+.pq .pq-lobby [data-pq-form]{grid-template-columns:minmax(0,1fr)}
+.pq .pq-read{font-size:.95rem;line-height:1.42;color:#bfddcf}
+.pq-details{display:grid;gap:.8rem}
+.pq-details dd{margin:0;text-align:right;color:#a7f5d2}
+.pq-details .pq-round{font-size:.94rem}
+.pq .pq-options .ac-crew{margin:0}
+.pq-setup aside{display:grid;align-content:start;gap:1rem;min-width:0}
+.pq .pq-options [data-ac-chosen]{display:grid;gap:.42rem;margin-block:.9rem;font-size:.94rem}
+.pq .pq-options [data-ac-chosen] a{display:block;line-height:1.4}
+.pq .pq-options .ac-links{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
+.pq .pq-options article{border-top:1px solid #465b59;margin-top:.8rem;padding-block:.8rem}
+.pq .pq-options .ac-run{border-top:1px solid #465b59;padding-block:.7rem}
+.pq .pq-options details summary{font-weight:650;cursor:pointer;line-height:1.42}
+.pq .pq-options details[open]>summary{margin-bottom:.68rem}
+.pq .pq-options button{height:auto;max-width:100%}
+@media(min-width:940px){.pq-lobby.pq-setup{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr)}}
+@media(max-width:939px){.pq-lobby.pq-setup{grid-template-columns:minmax(0,1fr)}}
+.pq .pq-options input[type=checkbox]{width:1.1rem;height:1.1rem}
+.pq .pq-options details{min-width:0}
+.pq .pq-options .ac-links button{padding:.5rem .74rem}
+.pq .pq-options .ac-links button[aria-pressed=true]{background:#b9ffdd;color:#142d2a}
 .pq-history ol{list-style:none;padding:0;margin-bottom:0;line-height:1.65}
 .pq-history h2{font-size:1.16rem}
 .pq-controls{display:flex;align-items:center;gap:.5rem;justify-content:space-between;flex-wrap:wrap}

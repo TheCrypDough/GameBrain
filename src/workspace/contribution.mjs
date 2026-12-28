@@ -5,6 +5,7 @@ import {trialForms,trialSeats} from '../encounter/qa-roles.mjs';
 import {platformShapes,platformForms} from '../levels/roles.mjs';
 import {patrolShapes,patrolForms} from '../patrol/roles.mjs';
 import {questShapes,questForms} from '../quest/roles.mjs';
+import {partyShapes,partyForms} from '../quest/party-roles.mjs';
 import {voxelShapes,voxelForms} from '../voxel/roles.mjs';
 import {lifeShapes,lifeForms} from '../life/roles.mjs';
 import {rangeShapes,rangeForms} from '../range/roles.mjs';
@@ -32,6 +33,7 @@ const templates={
   ...platformForms,
   ...patrolForms,
   ...questForms,
+  ...partyForms,
   ...voxelForms,
   ...lifeForms,
   ...rangeForms,
@@ -134,6 +136,7 @@ const forms={
   scroll:platformShapes,
   stealth:patrolShapes,
   quest:questShapes,
+  online:partyShapes,
   voxel:voxelShapes,
   life:lifeShapes,
   shooter:rangeShapes,

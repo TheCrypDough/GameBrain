@@ -156,11 +156,11 @@ job('online','Play','workbench','mmorpg multiplayer online co op coop multiplaye
   'Follow a party through a shared event and a disconnect without losing or duplicating progress.',
   'Replay the last action after reconnect. Compare both clients, the server and the stored reward.',
   [
-    ['mmorpg-specialist','Describe a shared event and what late arrivals should see.'],
-    ['multiplayer-engineer','Map authority, prediction and correction for the final interaction.'],
-    ['online-services-engineer','Handle joining, disconnecting and restoring a session.'],
-    ['database-engineer','Define a durable event identity, commit boundary and safe retry.'],
-    ['test-engineer','Specify an observable check for duplicates and divergent state.']
+    ['mmorpg-specialist','Choose how many people play, what each hero carries and what late arrivals see.'],
+    ['multiplayer-engineer','Set the trading distance and tie-break rule. Explain how to correct conflicting choices.'],
+    ['online-services-engineer','Choose how long to hold a disconnected seat and give a safe way back.'],
+    ['database-engineer','Set the visible journal length. Define a durable event identity, commit boundary and safe retry.'],
+    ['test-engineer','Choose a rehearsal and compare what two players see after it.']
   ]);
 
 job('voxel','Worlds','levels','voxel blocks procedural terrain destructible chunks meshing island trail',
