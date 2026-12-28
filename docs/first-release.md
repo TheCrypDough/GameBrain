@@ -1339,6 +1339,8 @@ Save a run in Systems lab and choose **Film this run → Open saved playthrough*
 
 Save an immutable film version, export the current frame as a PNG or take timed SRT captions into another editor. Schema 181 links each saved edit to its original private playtest. No project brief or AI history is included in the frames.
 
+On a host with local film rendering, save the film and choose **Render MP4**. GameBrain renders the saved version with the same frame drawing code, checks dimensions and timing, and pins the silent H.264 video in your Library. **Start a rough cut** makes a separate clip for the opening, each selected turn and the ending. Trim, reorder or add recorded audio there. Opening the same cut again preserves your edits. Save a new film version to try another treatment. Schema 182 records the exact Library version, timing boundaries and linked cut.
+
 ### Cel Studio
 
 Open **Cel Studio** from Content Studio, Look Studio or the project switcher. For a crew first, open **Plan hand-drawn animation** in Workspace. For a fixed shot, select **Set the drawing count and rate** before saving the workflow. Choose 2–12 poses, 1–60 fps and optionally the total frame count and length of the final hold. Studio fits the proposed rhythm into that total after reserving the final hold. Keep the Cel Animator’s standard assignment and the saved Canvas message. Each pose has its own slot, and Studio supplies the fixed numbers. For an open request, leave the box clear and check the proposed count against your brief.

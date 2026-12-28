@@ -146,7 +146,7 @@ test('a prior studio upgrades and restores exact game rules, crew, version histo
   const workflow=crew(original,p),other=crew(original,q),wrong=crew(original,p,'design');
   original.close();
   const db=new DatabaseSync(file);
-  db.exec('DROP TABLE system_reel; DROP TABLE system_build; DROP TABLE system_origin; DROP TABLE system_version; PRAGMA user_version=177;');db.close();
+  db.exec('DROP TABLE system_movie; DROP TABLE system_reel; DROP TABLE system_build; DROP TABLE system_origin; DROP TABLE system_version; PRAGMA user_version=177;');db.close();
   const s=openStudio(file),book=s.systems;
   const request={id:randomUUID(),previous:null,workflow,rules:starter('craft'),steps:[1,0]};
   const one=book.save(p,request);

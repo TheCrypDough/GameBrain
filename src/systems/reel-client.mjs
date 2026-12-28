@@ -1,3 +1,4 @@
+import {finishPanel} from './reel-finish.mjs';
 import {techniques} from '../look/profiles.mjs';
 import {reelPlan,captions,limit} from './reel.mjs';
 import {setup} from './reel-frame.mjs';
@@ -5,7 +6,8 @@ import {tag,button} from './pieces.mjs';
 
 const root=document.querySelector('[data-reel]');
 const $=key=>root.querySelector('[data-rl="'+key+'"]');
-const {requestId,source,settings,history:pages,look}=JSON.parse(root.dataset.init);
+const info=JSON.parse(root.dataset.init);
+const {requestId,source,settings,history:pages,look}=info;
 const library=$('library'),colors=Array.from(root.querySelectorAll('[data-color]'));
 const url=root.dataset.reel;
 let plan,frame=0,render,playing=0,shot=-1,dirty=false,busy=false,leaving=false;
@@ -39,6 +41,7 @@ function seek(value){
     shot=i;
   }
 }
+const finish=finishPanel({$,url,info,request,stop,dirty:()=>dirty});
 function draw(){
   stop();
   const data=read();
@@ -61,6 +64,7 @@ function draw(){
   $('issue').textContent=message;
   for(const key of ['save','play','captions','still','time'])$(key).disabled=!plan;
   $('save').disabled=!plan||!!settings&&!dirty;
+  finish?.update();
   $('note').textContent=dirty?'Unsaved changes. Save a new film to keep this version.':
     'Each shot shows an action and its main result. Save a film to keep these settings.';
 }
@@ -117,7 +121,7 @@ async function request(path,options){
   return result;
 }
 $('save').onclick=async()=>{
-  if(!plan||busy)return;
+  if(!plan||busy||finish?.busy())return;
   stop();root.inert=true;busy=true;
   try{
     const data=JSON.stringify({id:requestId,settings:read()});
@@ -143,7 +147,7 @@ function list(data){
 $('versions').onclick=()=>{stop();library.showModal();};
 $('close').onclick=()=>library.close();
 window.addEventListener('beforeunload',event=>{
-  if(!leaving&&(dirty||busy)){event.preventDefault();event.returnValue=true;}
+  if(!leaving&&(dirty||busy||finish?.busy())){event.preventDefault();event.returnValue=true;}
 });
 window.addEventListener('pageshow',event=>{if(event.persisted&&leaving)location.reload();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});

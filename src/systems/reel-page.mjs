@@ -1,16 +1,17 @@
 import {techniques} from '../look/profiles.mjs';
 import {formats,modes,tempos} from './reel.mjs';
 
-export function reelContent({source,project,selected,history,look,requestId},e){
+export function reelContent({source,project,selected,history,look,requestId,movie,printing},e){
   const base='/studio/projects/'+project.id+'/systems/'+source.id;
   const {rules,steps,version}=source;
-  const init={requestId,settings:selected?.settings,history,source:{rules,steps},look:look?.look.palette};
+  const init={requestId,film:selected?.id,movie,printing,base:'/studio/projects/'+project.id,settings:selected?.settings,history,source:{rules,steps},look:look?.look.palette};
   const opts=items=>items.map(([key,title])=>`<option value="${key}">${e(title)}</option>`).join('');
   return `<div class="sy sr-reel" data-reel="${base}/film" data-init="${e(JSON.stringify(init))}">
     <header class="sy-toolbar" id="reel-toolbar" tabindex="-1">
       <div class="sy-line"><a href="${base}">← Systems lab</a><h1>Film this run</h1></div>
       <div class="sy-line">
         <button data-rl="versions">Films</button>
+        ${selected?'<a href="#reel-output">MP4 &amp; cut ↓</a>':''}
         <button data-rl="save" class="sy-main">Save film</button>
       </div>
     </header>
@@ -31,6 +32,20 @@ export function reelContent({source,project,selected,history,look,requestId},e){
         <p class="sy-caption" data-rl="subtitle"></p>
         <div class="sy-line sy-spread"><h3>Shot order</h3><span class="sy-caption" data-rl="duration"></span></div>
         <div class="sr-track" data-rl="shots"></div>
+        ${selected?`<section id="reel-output" class="sr-out" tabindex="-1" aria-label="Create an MP4">
+          <h3>Movie · v${selected.version}</h3>
+          <p data-rl="render-status" role="status"></p>
+          <progress data-rl="progress" aria-label="Frames rendered" hidden></progress>
+          <div class="sy-line">
+            <button data-rl="print" class="sy-main" hidden>Render MP4</button>
+            <button data-rl="pin" hidden>Pin this movie again</button>
+            <button data-rl="cut" class="sy-main" hidden>Start a rough cut</button>
+            <a data-rl="edit" target="_blank" rel="noopener" hidden>Open rough cut ↗</a>
+            <a data-rl="download" download hidden>Download MP4</a>
+          </div>
+          <video data-rl="movie" aria-label="Rendered film" preload="metadata" controls playsinline hidden></video>
+          <p class="sy-caption">Each shot becomes an editable clip. Add sound, voice or footage in the rough cut. The saved playtest and movie stay intact.</p>
+        </section>`:'<p class="sy-caption">Save a film to render a silent MP4 and open a rough cut on a host with local film rendering.</p>'}
       </section>
       <section class="sr-settings">
         <h3>Direction</h3>
