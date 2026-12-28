@@ -1,0 +1,182 @@
+export const art={
+  sourcing:{
+    'free-asset-scout':['Find a reusable asset that fits the intended silhouette.',
+      ['concept-artist','frame','model']],
+    'asset-rights-specialist':['Separate a promising source from evidence of allowed use.',
+      ['free-asset-scout','search','rights']],
+    'asset-librarian':['Record the asset identity beside its permission evidence.',
+      ['free-asset-scout','fit'],['asset-rights-specialist','use','proof']],
+    'asset-import-and-performance-specialist':['Estimate the cost of the exact asset and a lower-cost substitute.',
+      ['asset-rights-specialist','fallback'],['asset-librarian','identity','inventory']]
+  },
+  model:{
+    '3d-modeler':['Translate the reference silhouette into buildable forms.',
+      ['concept-artist','frame','model']],
+    'blender-build-specialist':['Choose a reversible build and an export the next tool accepts.',
+      ['3d-modeler','build','delivery']],
+    'texture-and-materials-artist':['Fit textures to the geometry and modifier stack.',
+      ['3d-modeler','surface'],['blender-build-specialist','stack']],
+    'asset-import-and-performance-specialist':['Check the exported model and its maps in the target runtime.',
+      ['3d-modeler','delivery'],['blender-build-specialist','export'],['texture-and-materials-artist','mapping']]
+  },
+  staging:{
+    'animation-layout-artist':['Keep screen direction clear as the actors change poses.',
+      ['blender-camera-and-shots-specialist','marks','axis']],
+    'lighting-artist':['Separate the actors at the most important moment.',
+      ['blender-camera-and-shots-specialist','gap'],['animation-layout-artist','beat']],
+    'colorist':['Preserve the important detail under the chosen light.',
+      ['lighting-artist','light','detail']],
+    'compositor':['Control edges and texture without losing the chosen finish.',
+      ['lighting-artist','light'],['colorist','finish','mix']],
+    'animator':['Let the gesture read at the intended cadence.',
+      ['animation-layout-artist','beat'],['lighting-artist','detail'],['compositor','cue']]
+  },
+  coverage:{
+    'animation-layout-artist':['Place the camera to reveal the subject at the requested scale.',
+      ['film-director','view','size']],
+    'cinematographer':['Choose a lens and move that preserve the intended point of view.',
+      ['film-director','intent'],['animation-layout-artist','height','yaw']],
+    'lighting-artist':['Keep the intended subject visible throughout the move.',
+      ['film-director','intent'],['cinematographer','move','path']],
+    'editor':['Hold the shot until the viewer can register the change.',
+      ['film-director','intent'],['cinematographer','path'],['lighting-artist','focus']]
+  },
+  animate:{
+    'character-modeler':['Give the character a readable silhouette for this performance.',
+      ['film-director','expression','beat']],
+    'rigging-specialist':['Work within the proportions and costume when placing contacts.',
+      ['film-director','beat'],['character-modeler','body','suit']],
+    'animator':['Time the acting choice to the reach and weight of the rig.',
+      ['film-director','expression'],['rigging-specialist','power','travel']],
+    'lighting-artist':['Separate the figure from the set during the fastest movement.',
+      ['character-modeler','suit'],['animator','motion','tempo']]
+  },
+  drape:{
+    'cloth-and-deformation-specialist':['Match fabric weight and clearance to the attachment.',
+      ['fashion-and-costume-designer','cut','anchor']],
+    'wind-systems-specialist':['Choose an airflow that reveals the material’s response.',
+      ['fashion-and-costume-designer','cut'],['cloth-and-deformation-specialist','weight','bend']],
+    'rigging-specialist':['Allow space for the garment throughout the rig’s travel.',
+      ['fashion-and-costume-designer','anchor'],['cloth-and-deformation-specialist','clearance'],['wind-systems-specialist','wind']],
+    'animator':['Find a movement that shows weight and wind together.',
+      ['cloth-and-deformation-specialist','weight'],['wind-systems-specialist','wind'],['rigging-specialist','travel']]
+  },
+  grade:{
+    'color-direction-specialist':['Set a palette that respects the intended look and its limits.',
+      ['styling-specialist','language','avoid']],
+    'color-gradients-specialist':['Place gradient stops around the planned color change.',
+      ['color-direction-specialist','palette','shift']],
+    'colorist':['Match tones while keeping surface detail intact.',
+      ['styling-specialist','surface'],['color-direction-specialist','palette'],['color-gradients-specialist','mapping']],
+    'input-and-readability-specialist':['Check cues at their smallest size in the proposed grade.',
+      ['color-direction-specialist','read'],['color-gradients-specialist','risk'],['colorist','look']]
+  },
+  cel:{
+    '2d-artist':['Separate the moving layers inside the planned frame.',
+      ['animation-layout-artist','layout','limits']],
+    'cel-animator':['Draw keys that hold their volume across the layers.',
+      ['animation-layout-artist','depth'],['2d-artist','construction','layers']],
+    'compositor':['Check compositing edges on the intended exposures.',
+      ['2d-artist','layers'],['cel-animator','timing','cleanup']],
+    'editor':['Choose the exact frame where the pose has read long enough.',
+      ['animation-layout-artist','layout'],['cel-animator','timing'],['compositor','delivery']]
+  },
+  portrait:{
+    'rigging-specialist':['Set expression limits around the face’s actual shape.',
+      ['character-modeler','forms','deform']],
+    'cinematographer':['Frame the expression without asking for an impossible pose.',
+      ['character-modeler','forms'],['rigging-specialist','limits']],
+    'lighting-artist':['Keep the expression clear at both ends of the move.',
+      ['rigging-specialist','limits'],['cinematographer','composition','move']],
+    'colorist':['Match skin and material response through the change of angle.',
+      ['character-modeler','variant'],['cinematographer','match'],['lighting-artist','response']]
+  },
+  direction:{
+    'concept-artist':['Show two genuinely different readings of the idea.',
+      ['dreamer','premise','second']],
+    'color-direction-specialist':['Use value and hue to distinguish the alternatives.',
+      ['concept-artist','frame','variant']],
+    'overall-design-specialist':['Pick the principle a first art test must prove.',
+      ['dreamer','proof'],['concept-artist','variant'],['color-direction-specialist','read']]
+  },
+  draw:{
+    'animator':['Keep volume and layer order clear from pose to pose.',
+      ['2d-artist','construction','layers']],
+    'vfx-artist':['Fit the effect around the action instead of covering it.',
+      ['2d-artist','scale'],['animator','poses','spacing']],
+    'continuity-editor':['Compare the drawing before and after the effect.',
+      ['2d-artist','layers'],['animator','poses'],['vfx-artist','event']]
+  },
+  creature:{
+    'rigging-specialist':['Place joints that survive the intended export.',
+      ['3d-modeler','build','delivery']],
+    'animator':['Find a readable action inside the available joint limits.',
+      ['rigging-specialist','skeleton','limits']],
+    'cloth-and-deformation-specialist':['Check deformation where the surface folds at extreme poses.',
+      ['3d-modeler','surface'],['rigging-specialist','limits'],['animator','poses']],
+    'lighting-artist':['Expose the silhouette and the most difficult contact point.',
+      ['3d-modeler','surface'],['animator','poses'],['cloth-and-deformation-specialist','collision']]
+  },
+  miniature:{
+    'blender-build-specialist':['Build the small-scale surface cues into the model.',
+      ['styling-specialist','language','surface']],
+    'animator':['Choose deliberate pose spacing the build can support.',
+      ['styling-specialist','language'],['blender-build-specialist','stack']],
+    'blender-camera-and-shots-specialist':['Give the move enough clearance to show the handmade action.',
+      ['blender-build-specialist','build'],['animator','poses','spacing']]
+  },
+  pixel:{
+    'level-designer':['Fit routes and landmarks to the pixel grid.',
+      ['2d-artist','scale','construction']],
+    'gameplay-systems-engineer':['Tie the moving layers and checkpoints to game state.',
+      ['2d-artist','layers'],['level-designer','route','checkpoint']],
+    'input-and-readability-specialist':['Check at native size that each event has a distinct cue.',
+      ['2d-artist','scale'],['level-designer','read'],['gameplay-systems-engineer','events']]
+  },
+  realism:{
+    'texture-and-materials-artist':['Choose materials at the right scale for the visible area.',
+      ['world-model-and-backdrop-specialist','world','extent']],
+    'lighting-artist':['Show the intended time of day through surface response.',
+      ['world-model-and-backdrop-specialist','world'],['texture-and-materials-artist','stack']],
+    'blender-camera-and-shots-specialist':['Move far enough to reveal flat surfaces or sliding detail.',
+      ['world-model-and-backdrop-specialist','parallax'],['texture-and-materials-artist','mapping'],['lighting-artist','light']],
+    'rendering-and-shader-specialist':['Profile the demanding view before reducing detail.',
+      ['texture-and-materials-artist','variant'],['lighting-artist','budget'],['blender-camera-and-shots-specialist','keys']]
+  },
+  wardrobe:{
+    'casting-director':['Cast a performance that shows the motive before a line is spoken.',
+      ['character-development-specialist','drive','gesture','gaze']],
+    'fashion-and-costume-designer':['Design clothing that supports the gesture and speed of movement.',
+      ['character-development-specialist','gesture'],['casting-director','brief','pace']],
+    'makeup-designer':['Keep the face readable next to the wardrobe in the chosen light.',
+      ['casting-director','expression'],['fashion-and-costume-designer','fabric','trim']]
+  },
+  world:{
+    'weather-systems-specialist':['Choose a weather change visible across the terrain.',
+      ['terrain-generation-specialist','terrain','tiles']],
+    'wind-systems-specialist':['Give the weather a coherent direction and speed.',
+      ['terrain-generation-specialist','terrain'],['weather-systems-specialist','forecast']],
+    'water-simulation-specialist':['Match surface motion to the shore, rain and wind.',
+      ['terrain-generation-specialist','terrain'],['weather-systems-specialist','response'],['wind-systems-specialist','field']],
+    'foliage-physics-specialist':['Make vegetation respond to the same wind and water.',
+      ['terrain-generation-specialist','detail'],['wind-systems-specialist','field'],['water-simulation-specialist','forces']]
+  },
+  city:{
+    'city-generation-specialist':['Separate observed structures from inferred rooms and streets.',
+      ['geospatial-mapping-specialist','extent','sources','accuracy']],
+    'world-model-and-backdrop-specialist':['Distinguish distant scenery from rooms the player can enter.',
+      ['geospatial-mapping-specialist','accuracy'],['city-generation-specialist','block','interior']],
+    'physics-engineer':['Test contact at doors and boundaries as geometry loads.',
+      ['city-generation-specialist','interior','stream'],['world-model-and-backdrop-specialist','extent']],
+    'map-designer':['Plan a walk from a visible landmark through a usable entrance.',
+      ['city-generation-specialist','block'],['world-model-and-backdrop-specialist','world'],['physics-engineer','failure']]
+  },
+  engine:{
+    'texture-and-materials-artist':['Build a material stack that fits the rendering target.',
+      ['rendering-and-shader-specialist','shading','render']],
+    'asset-import-and-performance-specialist':['Plan the import with a measurable lower-cost alternative.',
+      ['rendering-and-shader-specialist','profile'],['texture-and-materials-artist','mapping','variant']],
+    'performance-qa-specialist':['Repeat the same camera path under both budgets.',
+      ['rendering-and-shader-specialist','profile'],['asset-import-and-performance-specialist','cost','fallback']]
+  }
+};

@@ -223,13 +223,24 @@ function connectCrew(form){
       const long=used>Number(form.dataset.budget);
       if(long)error='Choose shorter fields for the highlighted person.';
       row.classList.toggle('ws-over',long);
+      const reason=$('reason',row);
+      if(reason)reason.hidden=!!row.querySelector('input[data-suggested]:not(:checked),input:not([data-suggested]):checked');
       text($('receives',row),(checked.map(el=>el.dataset.via).join(', ')||'No earlier drafts')+(long?' · Too long':''));
     }
+    $('reset-sequence').hidden=inputs.every(el=>el.checked===el.defaultChecked);
     text(alert,error);
     save.disabled=!!error;
     return !error;
   }
   form.onchange=draw;
+  $('use-suggested')?.addEventListener('click',()=>{
+    for(const el of inputs)el.checked=el.hasAttribute('data-suggested');
+    draw();
+  });
+  $('reset-sequence').onclick=()=>{
+    for(const el of inputs)el.checked=el.defaultChecked;
+    draw();
+  };
   $('clear-sequence').onclick=()=>{
     for(const el of inputs)el.checked=false;
     draw();
