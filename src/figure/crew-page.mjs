@@ -1,5 +1,25 @@
 // Read-only proposal data. The stage edits a private draft and never
 // dispatches a reply, publishes a version or grants model permission.
+function comparison(people,e){
+  return `<details data-ac-compare>
+    <summary>Compare settings · <span data-ac-difference></span></summary>
+    <p>Group previews skip checked values and manual edits. You can still try single suggestions. Checks reset when you leave.</p>
+    <p class="ac-hint">Current → Team</p>
+    <div class="ac-links"><button type="button" data-ac-preserve>Keep all</button>
+      <button type="button" data-ac-allow>Allow all</button></div>
+    ${people.map(person=>`<div class="ac-diff">
+      <strong>${e(person.name)}</strong>
+      ${person.settings.map(item=>`<label>
+        <input type="checkbox" data-ac-keep="${item.token}">
+        <span><b>Keep ${e(item.label)}</b>
+          <span class="ac-values"><span data-ac-current></span> <span aria-hidden="true">→</span>
+            <span class="sr-only">to</span> ${e(item.text)}${item.held?' · Yours':''}</span>
+        </span>
+      </label>`).join('')}
+    </div>`).join('')}
+  </details>`;
+}
+
 export function crewPanel(crew,saved,base,e,{object='actor',back='See actor'}={}){
   if(!crew||!crew.runs.length&&!saved?.credits?.length)return '';
   return `<details class="ac-crew" data-ac-team>
@@ -11,7 +31,8 @@ export function crewPanel(crew,saved,base,e,{object='actor',back='See actor'}={}
     <div data-ac-chosen aria-live="polite"></div>
     ${crew.runs.map(({mission,people},i)=>`<details${i===0?' open':''} class="ac-run">
       <summary>${i===0?'Latest replies':'Earlier replies '+i} · ${people.length}</summary>
-      <div class="ac-links"><button type="button" data-ac-try="${people.flatMap(p=>p.settings.map(s=>s.token)).join(' ')}">Try this group</button>
+      ${comparison(people,e)}
+      <div class="ac-links"><button type="button" data-ac-group data-ac-try="${people.flatMap(p=>p.settings.map(s=>s.token)).join(' ')}">Try this group</button>
         <a href="${base}/missions/${mission}">Mission →</a></div>
       ${people.map(person=>`<article>
         <h3><a href="${base}/missions/${mission}#task-${person.task}">${e(person.name)} ↗</a></h3>

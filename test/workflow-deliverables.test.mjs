@@ -150,6 +150,57 @@ test('the stealth crew can offer nine controls and forward a warning and recover
   assert.throws(()=>s.levels.save(p,{...body,id:randomUUID(),sources:[],data:other}),{status:400});
 });
 
+test('keep a choice when comparing a group, edit another and save only the actual credits on a phone',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:30000},async t=>{
+  const {s,p,saved}=await directProduction(t,'stealth');
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('a[href$="/levels?from='+saved.id+'"]').first().tap();
+  const ac=key=>page.locator('[data-ac-'+key+']');
+  const lv=key=>page.locator('[data-lv-'+key+']');
+  await ac('team').locator('summary').first().tap();
+  await ac('compare').locator('summary').tap();
+  await ac('keep').first().check();
+  await ac('group').tap();
+  assert.equal(await ac('chosen').locator('a').count(),8);
+  await ac('undo').tap();
+  assert.equal(await ac('chosen').locator('a').count(),0);
+  await ac('preserve').tap();
+  assert.ok(await ac('group').isDisabled());
+  await ac('allow').tap();
+  await ac('group').tap();
+  assert.equal(await ac('chosen').locator('a').count(),9);
+  await lv('tab="route"').tap();
+  const guards=lv('setting="guards"');
+  const mine=await guards.inputValue()==='One'?'Two':'One';
+  await guards.selectOption(mine);
+  const keep=ac('compare').locator('label').filter({hasText:'Keep Patrols'});
+  assert.ok(await keep.locator('input').isChecked());
+  assert.equal(await keep.locator('[data-ac-current]').textContent(),mine);
+  await ac('group').tap();
+  assert.equal(await guards.inputValue(),mine);
+  assert.equal(await ac('chosen').locator('a').count(),8);
+  await page.setViewportSize({width:320,height:788});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+  await lv('save').tap();await lv('html').waitFor();
+  const record=s.levels.open(p,s.levels.page(p).rows[0].id);
+  assert.equal(record.data.guards,mine);assert.equal(record.credits.length,8);
+  assert.ok(!record.credits.some(row=>row.control==='guards'));
+  assert.equal(await ac('keep').first().isChecked(),false);
+  await ac('team').locator('summary').first().tap();
+  const {title,...level}=record.data;
+  level.pace=level.pace===1?2:1;
+  await lv('file').setInputFiles({
+    name:'import.json',mimeType:'application/json',
+    buffer:Buffer.from(JSON.stringify({format:'gamebrain.patrol',version:1,level}))
+  });
+  await ac('chosen').locator('a').first().waitFor({state:'detached'});
+  assert.ok(await ac('compare').locator('label').filter({hasText:'Keep Patrol speed'}).locator('input').isChecked());
+  await ac('group').tap();
+  assert.equal(await lv('setting="pace"').inputValue(),String(level.pace));
+  assert.equal(await ac('chosen').locator('a').count(),8);
+  assert.deepEqual(errors,[]);
+});
+
 test('a level crew proposes bounded settings without taking over painted tiles or creator edits',async t=>{
   const {s,p,saved,reply}=await directProduction(t,'scroll');
   const level=s.levels.view(p,null,saved.id);

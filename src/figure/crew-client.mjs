@@ -1,4 +1,4 @@
-export function directTeam({root,data,saved,offers,refresh}){
+export function directTeam({root,data,saved,offers,refresh,describe=(_,value)=>String(value)}){
   const el=name=>root.querySelector('[data-ac-'+name+']');
   const panel=el('team');
   if(!panel)return {selected:()=>[],changed(){},dirty:()=>false};
@@ -6,6 +6,53 @@ export function directTeam({root,data,saved,offers,refresh}){
   const chosen=new Map(saved.map(option=>[option.control,option]));
   const selected=()=>[...chosen.values()].map(row=>row.token);
   const initial=JSON.stringify(selected());
+  const current=key=>key==='look.expression'?data.look.expression:data[key];
+  // Guards apply across rounds, including the earlier replies folded below.
+  // They belong to this editing session. The Studio persists only real
+  // choices and verified credits, never these temporary checkboxes.
+  const keep=new Set(),last=new Map();
+  const groups=[...panel.querySelectorAll('[data-ac-compare]')].map(box=>{
+    const rows=[...box.querySelectorAll('[data-ac-keep]')].map(input=>{
+      const item=catalog.get(input.dataset.acKeep);
+      input.onchange=()=>{
+        if(input.checked)keep.add(item.control);else keep.delete(item.control);
+        compare();
+      };
+      return {input,item,mine:input.closest('label').querySelector('[data-ac-current]')};
+    });
+    const set=enabled=>{
+      for(const {item} of rows){
+        if(enabled)keep.add(item.control);else keep.delete(item.control);
+      }
+      compare();
+    };
+    box.querySelector('[data-ac-preserve]').onclick=()=>set(true);
+    box.querySelector('[data-ac-allow]').onclick=()=>set(false);
+    return {box,rows,button:box.closest('.ac-run').querySelector('[data-ac-group]')};
+  });
+  const applicable=button=>button.dataset.acTry.split(' ').map(key=>catalog.get(key))
+    .filter(item=>!button.hasAttribute('data-ac-group')||!keep.has(item.control));
+  function compare(){
+    for(const {box,rows,button} of groups){
+      let different=0,kept=0;
+      for(const {input,item,mine} of rows){
+        const value=current(item.control);
+        last.set(item.control,value);
+        input.checked=keep.has(item.control);
+        mine.textContent=describe(item.control,value);
+        if(input.checked)kept++;
+        else if(value!==item.value)different++;
+      }
+      box.querySelector('[data-ac-difference]').textContent=different+' would change'+(kept?' · '+kept+' kept':'');
+      button.disabled=kept===rows.length;
+      button.textContent=kept?'Try group · '+(rows.length-kept)+' of '+rows.length:'Try this group';
+    }
+    for(const btn of panel.querySelectorAll('[data-ac-try]')){
+      const rows=applicable(btn);
+      const active=rows.length>0&&rows.every(row=>chosen.get(row.control)?.token===row.token);
+      btn.setAttribute('aria-pressed',String(active));
+    }
+  }
   const history=[];
   const undo=el('undo'),clear=el('clear'),summary=el('summary'),list=el('chosen');
   function display(){
@@ -18,13 +65,7 @@ export function directTeam({root,data,saved,offers,refresh}){
       link.textContent=row.label+' · '+row.text+' · '+(row.held?'You via ':'')+row.name+' ↗';
       return link;
     }));
-    for(const btn of panel.querySelectorAll('[data-ac-try]')){
-      const active=btn.dataset.acTry.split(' ').every(token=>{
-        const slot=catalog.get(token);
-        return chosen.get(slot.control)?.token===token;
-      });
-      btn.setAttribute('aria-pressed',active);
-    }
+    compare();
   }
   function remember(){
     history.push({data:structuredClone(data),credits:[...chosen]});
@@ -33,9 +74,10 @@ export function directTeam({root,data,saved,offers,refresh}){
   panel.addEventListener('click',event=>{
     const button=event.target.closest('[data-ac-try]');
     if(!button||button.getAttribute('aria-pressed')==='true')return;
+    const rows=applicable(button);
+    if(!rows.length)return;
     remember();
-    for(const key of button.dataset.acTry.split(' ')){
-      const row=catalog.get(key);
+    for(const row of rows){
       if(row.control==='look.expression')data.look.expression=row.value;
       else data[row.control]=row.value;
       chosen.set(row.control,row);
@@ -59,7 +101,7 @@ export function directTeam({root,data,saved,offers,refresh}){
     el('canvas').scrollIntoView({block:'center'});
   };
   display();
-  return {selected,changed(tokens){
+  return {selected,changed(tokens,manual=tokens===undefined){
     // A map undo can also restore credits from its local snapshot.
     if(tokens){
       chosen.clear();
@@ -71,9 +113,9 @@ export function directTeam({root,data,saved,offers,refresh}){
     // An edit outside this panel must survive. Discard prior undo snapshots
     // instead of restoring an unrelated name, costume or facial change.
     history.length=0;
+    if(manual)for(const [key,value] of last)if(current(key)!==value)keep.add(key);
     for(const [key,option] of chosen){
-      const value=key==='look.expression'?data.look.expression:data[key];
-      if(value!==option.value)chosen.delete(key);
+      if(current(key)!==option.value)chosen.delete(key);
     }
     display();
   },dirty:()=>JSON.stringify(selected())!==initial};

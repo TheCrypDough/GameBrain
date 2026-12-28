@@ -54,7 +54,7 @@ function sync(){
   draw();
 }
 function change(manual=true,clear=false){
-  if(manual)team.changed(clear?[]:undefined);
+  if(manual)team.changed(clear?[]:undefined,true);
   const after=snapshot();
   if(current!==after){
     undo.push(current);if(undo.length>64)undo.shift();

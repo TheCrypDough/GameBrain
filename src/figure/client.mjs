@@ -13,7 +13,14 @@ let clock=timing(data),index=0,stage,playing=false,frame,drag,dirty=false,saving
 const travel=()=>!!clock.stride;
 const status=text=>{$('status').textContent=text;};
 const issue=error=>{$('error').textContent=error?.message||'';};
-const team=directTeam({root,data,saved:credits,offers,refresh(){
+function describe(key,value){
+  if(key==='travel')return value?'Forward':'In place';
+  if(key==='motion')return moves[value][0];
+  const field=control(key);
+  const option=field?.options&&[...field.options].find(node=>node.value===value);
+  return option?.textContent??String(value);
+}
+const team=directTeam({root,data,saved:credits,offers,describe,refresh(){
   for(const field of root.querySelectorAll('[data-actor]')){
     const key=field.dataset.actor;
     if(Object.hasOwn(camera,key))continue;
