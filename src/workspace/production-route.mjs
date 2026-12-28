@@ -63,6 +63,8 @@ const plans={
     'Repeat the same input before and after the proposed change. Keep both observations.'),
   automate:via('technical-art-lead','target','editor-automation-specialist','operation restore','test-engineer',
     'Try the editor operation on a disposable copy first and compare the restored scene.'),
+  trailer:via('cinematographer','composition','store-copywriter','hook','campaign-analyst',
+    'Hold the footage and invitation constant. Which opening sets up the right expectation?'),
   launch:via('audience-researcher','segment','launch-producer','calendar gate','campaign-analyst',
     'Tie the launch schedule to a measurable signal from the intended audience.'),
   input:via('xr-interaction-designer','gesture','controls-designer','binding remap','playability-specialist',

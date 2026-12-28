@@ -40,6 +40,7 @@ import {revisionTargets} from '../src/workspace/redraft.mjs';
 import {draftStamp} from '../src/workspace/critique-store.mjs';
 import {councilSpecialist} from '../src/review-council.mjs';
 import {lessonContext} from '../src/workspace/teaching.mjs';
+import {trailerPasses,trailerCopy} from '../src/workspace/trailer-cards.mjs';
 import {workflows} from '../src/workspace/workflows.mjs';
 import {originalJobs} from '../src/systems/recipes.mjs';
 import {explore} from '../src/systems/search.mjs';
@@ -2685,6 +2686,87 @@ test('a novelist can keep the proposed passage as a first draft without approvin
   assert.equal(first.body,['opening','turn','image'].map(textFor).join('\n\n'));
   assert.equal(first.accepted,null);
   assert.equal(first.version,1);
+});
+
+test('trailer cards keep two versions, reject stale edits and check every production credit',async t=>{
+  const {s,p,saved,packets,results}=await exercise(t,{key:'trailer',limit:6,ordered:true,passes:trailerPasses});
+  const service=s.workflowOutputs;
+  const editor=service.start(p,s.workflows.details(p,saved.id));
+  const picks=editor.source[0].rows;
+  const fields=Object.assign({title:'Final Crossing'},...picks.map(v=>v.values));
+  const sources=Object.fromEntries(picks.flatMap(r=>Object.keys(r.values).map(key=>[key,r.id])));
+  assert.equal(results.length,7);
+  assert.equal(picks.length,6);
+  assert.equal(Object.keys(sources).length,9);
+  assert.ok(JSON.stringify(packets.find(row=>row.fields?.other)?.handoff).includes(textFor('hook')));
+  assert.doesNotMatch(JSON.stringify(trailerCopy(fields)),/Proposal for (?:audience|proof)/u);
+  const save=body=>service.save(p,saved.id,body);
+  const body={previous:0,request:randomUUID(),sources,fields};
+  const first=save(body);
+  assert.equal(save(body),first);
+  const stored=service.open(p,saved.id,first);
+  assert.deepEqual(stored.fields,fields);
+  assert.equal(Object.keys(stored.links).length,9);
+  const changed={...body,request:randomUUID(),fields:{...fields,hook:'Wait for the bell.'}};
+  assert.throws(()=>save(changed),/changed/u);
+  changed.previous=1;
+  assert.throws(()=>save(changed),/proposal changed/u);
+  const {hook,...rest}=sources;
+  changed.sources=rest;
+  for(const [key,value] of [['title','two\u2028lines'],['other','x'.repeat(55)],['focus','51'],['framing','wide']])
+    assert.throws(()=>save({...changed,fields:{...changed.fields,[key]:value}}));
+  const second=save(changed);
+  assert.equal(service.open(p,saved.id,second).version,2);
+  assert.equal(service.open(p,saved.id,first).fields.hook,textFor('hook'));
+  assert.equal(service.start(p,s.workflows.details(p,saved.id)).prior,second);
+  const other=s.createProject({media:'film',title:'Different',creator:'Studio',description:'Separate'});
+  assert.throws(()=>service.open(other,saved.id,first));
+  assert.throws(()=>service.save(other,saved.id,body));
+});
+
+test('a phone creator tries two trailer openings, keeps a custom line and downloads a clean card',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM},async t=>{
+  const {s,p,saved}=await exercise(t,{key:'trailer',limit:6,ordered:true});
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  const connections=await page.locator('[data-ws-sequence] input:checked').evaluateAll(list=>list.map(el=>JSON.parse(el.value)));
+  assert.deepEqual(connections.sort(),[...trailerPasses].sort());
+  await page.locator('[data-make]').click();
+  await page.locator('[name=title]').fill('Midnight');
+  await page.locator('[name=hook]').fill('Do you trust a stranger?');
+  await page.locator('[data-fill]').click();
+  const deck=page.locator('[data-card-deck]');
+  const first=deck.locator('[data-card=hook] canvas');
+  assert.doesNotMatch(await deck.getAttribute('data-card-deck'),/audience|proof/u);
+  assert.match(await first.getAttribute('aria-label'),/trust/u);
+  await page.locator('[data-offer=hook]').click();
+  assert.doesNotMatch(await first.getAttribute('aria-label'),/trust/u);
+  await page.locator('[data-field=hook] [data-revert]').click();
+  assert.match(await first.getAttribute('aria-label'),/trust/u);
+  await page.selectOption('[name=format]','square');
+  await deck.locator('[data-card=hook] [data-card-try]').click();
+  const timer=deck.locator('dialog');
+  await timer.locator('canvas').waitFor({state:'hidden'});
+  await timer.locator('[data-hold-card]').click();
+  assert.equal(await timer.locator('canvas').isVisible(),true);
+  assert.match(await timer.locator('[data-large-copy]').innerText(),/trust/u);
+  await page.keyboard.press('Escape');
+  await timer.waitFor({state:'hidden'});
+  assert.equal(await first.getAttribute('width'),'1080');
+  await page.locator('form[data-write] button[type=submit]').click();
+  await page.waitForURL('**/output/*');
+  await deck.waitFor();
+  assert.equal(await deck.evaluate(n=>n.scrollWidth<=n.clientWidth+1),true);
+  assert.equal(await page.locator('.ws-output a').count(),7);
+  const download=page.waitForEvent('download');
+  await deck.locator('[data-card-save="trailer-other.png"]').click();
+  const bytes=await readFile(await (await download).path());
+  assert.equal(bytes.readUInt32BE(16),1080);
+  assert.equal(bytes.readUInt32BE(20),1080);
+  await page.locator('[data-open-native]').click();
+  await page.locator('[data-credit]:not(:empty)').first().waitFor();
+  assert.equal(await page.locator('[data-credit]:not(:empty)').count(),7);
+  assert.equal(await page.locator('[name=hook]').inputValue(),'Do you trust a stranger?');
+  assert.deepEqual(errors,[]);
 });
 
 test('a phone creator fills an NPC from a crew, undoes an insert and edits before creating a private card',

@@ -23,6 +23,7 @@ function guideTeam({people,jobs,checks},base,study){
   }
   function context(){
     const at=selector=>!!main.querySelector(selector);
+    if(at('[data-card-deck],#promo-form,[data-shared-trailer]'))return ['@store-copywriter','@trailer-and-shorts-producer','trailer'];
     if(at('[data-visit-panel]'))return ['@npc-behavior-engineer','@live-ai-character-engineer','companion'];
     if(at('[data-fs-panel="cues"]:not([hidden]),[data-sc-effect]'))
       return ['@sound-effects-designer','@audio-mixer','soundscape'];

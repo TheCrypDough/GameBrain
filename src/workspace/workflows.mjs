@@ -333,6 +333,19 @@ job('automate','Build','workbench/editor-checks','editor manipulation automation
     ['test-engineer','List fixtures for an empty selection, mixed selection and interrupted change.']
   ]);
 
+job('trailer','Release','marketing','trailer cards shorts teaser openings hooks call to action framing',
+  'Compare two trailer openings','marketing-audience-lead',
+  'Write two hooks for one shot and one honest invitation.',
+  'Read each opening once at phone size. Does the same shot prove both?',
+  [
+    ['audience-researcher','Describe one likely viewer and their question.'],
+    ['positioning-strategist','Find the moment that earns the promise.'],
+    ['store-copywriter','Write a concrete opening line.'],
+    ['social-media-specialist','Ask a different question about the same moment.'],
+    ['trailer-and-shorts-producer','Invite one action and choose the first screen.'],
+    ['editor','Choose the accent, framing and crop position.']
+  ]);
+
 job('launch','Release','marketing/launch','marketing campaign social media launch creators community audience growth sales sharing promotion',
   'Plan a launch and learn from it','marketing-audience-lead',
   'Show what the audience can do or feel, then learn which invitation works.',

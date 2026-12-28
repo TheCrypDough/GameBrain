@@ -1,4 +1,5 @@
 import {specialistMessageLimit} from '../specialist-conversations.mjs';
+import {trailerPasses,trailerShapes} from './trailer-cards.mjs';
 import {seats,incoming} from './sequence.mjs';
 
 // Suggest a useful first connection. All choices remain unsent until the
@@ -11,6 +12,7 @@ function startingPoint(shape,fields){
 export function sequencePanel({id,plan},e){
   const {sequence}=plan;
   const order=seats(plan);
+  const trailer=plan.key==='trailer'&&order.every(row=>trailerShapes[row.id]===row.shape);
   return `<section class="ws-route">
     ${sequence?`<h2>Who receives what</h2>
       <ol data-ws-receivers>${order.map((seat,i)=>`<li><strong>${e(seat.name)}</strong>
@@ -27,6 +29,7 @@ export function sequencePanel({id,plan},e){
             <legend>From ${e(source.name)}</legend>
             ${source.fields.map(([key,label,max])=>{
               const on=sequence?sequence[i+1].read.some(r=>r.from===source.id&&r.key===key):
+                trailer?trailerPasses.some(([from,k,to])=>source.id===from&&key===k&&row.id===to):
                 i===j&&key===startingPoint(source.shape,source.fields);
               return `<label class="ws-select"><input type="checkbox"
                 value="${e(JSON.stringify([source.id,key,row.id]))}" data-via="${e(source.name+' · '+label)}" data-size="${max}"${on?' checked':''}>

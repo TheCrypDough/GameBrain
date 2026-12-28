@@ -1,4 +1,7 @@
+import {cardPreview} from './card-preview.mjs';
+
 export function writeCopy(root,request){
+  const refresh=cardPreview(root);
   const desk=root.querySelector('[data-desk]');
   if(!desk)return;
   const form=desk.querySelector('form[data-write]');
@@ -26,6 +29,7 @@ export function writeCopy(root,request){
   let dirty=false;
   function update(changed=true){
     dirty||=changed;
+    refresh?.();
     const count=missing().length;
     next.hidden=!count;
     for(const panel of sheets){
@@ -49,8 +53,11 @@ export function writeCopy(root,request){
   function reveal(key){
     focusMissing(field(key));
   }
+  const saved=prior?.dataset.sheetCredits??form.querySelector('[data-card-links]')?.dataset.cardLinks;
+  if(saved){
+    for(const [key,source] of Object.entries(JSON.parse(saved)))credit(key,{...source,value:field(key).value});
+  }
   if(prior){
-    for(const [key,source] of Object.entries(JSON.parse(prior.dataset.sheetCredits)))credit(key,{...source,value:field(key).value});
     form.querySelector('[data-sheet-expand]').onclick=()=>{for(const panel of sheets)panel.open=true;};
     form.querySelector('[data-sheet-fold]').onclick=()=>{for(const panel of sheets)panel.open=false;};
   }
