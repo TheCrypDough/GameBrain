@@ -4,7 +4,7 @@ import {actorForms,actorShapes,actorSetting} from './roles.mjs';
 
 // Every option and credit is rebuilt from a verified mission reply. A
 // suggested control never comes from an unbounded text field.
-export function proposals(threads,{forms=actorForms,shapes=actorShapes,setting=actorSetting}={}){
+export function proposals(threads,{forms=actorForms,shapes=actorShapes,setting=actorSetting}={},hints=[]){
   const runs=[];
   for(const thread of threads){
     const people=[];
@@ -22,7 +22,9 @@ export function proposals(threads,{forms=actorForms,shapes=actorShapes,setting=a
           name:task.specialist,label,text,held:!!c.held?.includes(field)});
         else notes.push({label,text});
       }
-      if(settings.length)people.push({task:task.id,name:task.specialist,notes,settings,check:c.fields.check,handoff:c.fields.handoff});
+      const differences=hints.filter(h=>h.role===role&&!c.held?.includes(h.key)&&
+        Object.hasOwn(c.fields,h.key)&&h.value!==c.fields[h.key]).map(h=>({label:h.label,request:h.value,proposal:c.fields[h.key]}));
+      if(settings.length)people.push({task:task.id,name:task.specialist,notes,settings,differences,check:c.fields.check,handoff:c.fields.handoff});
     }
     if(people.length)runs.push({mission:thread.mission,people});
   }

@@ -1,4 +1,6 @@
 import {draftStamp} from './critique-store.mjs';
+import {choiceFields} from './decisions.mjs';
+import {menuHints} from './menu-hints.mjs';
 import {fieldList} from './contribution.mjs';
 
 function carryover(before,after){
@@ -26,7 +28,7 @@ function changed(task,base,e){
   </details>`;
 }
 
-function card(task,base,id,e){
+function card(task,base,id,e,hints){
   const path=base+'/missions/'+id+'#task-'+task.id;
   const open=`<a href="${path}">${e(task.specialist)} <span>${e(task.state??'Not started')}</span></a>`;
   if(!task.contribution){
@@ -34,8 +36,11 @@ function card(task,base,id,e){
       <summary>Read reply</summary><p dir="auto" class="ws-pre">${e(task.answer)}</p></details>`:''}</li>`;
   }
   const {shape,fields,held}=task.contribution;
+  const compare=hints.filter(row=>row.role===task.role&&Object.hasOwn(fields,row.key)&&
+    !held?.includes(row.key)&&fields[row.key]!==row.value);
   return `<li data-task="${task.id}" data-delivery="${task.id}">${open}
     ${changed(task,base,e)}
+    ${compare.map(row=>`<p class="ws-check-brief" data-check-brief><strong>Compare ${e(row.label)}</strong> · Request mentions ${e(row.value)} · Proposed ${e(fields[row.key])}</p>`).join('')}
     <label class="ws-select"><input type="checkbox" data-piece="${e(JSON.stringify({role:task.specialist,shape,fields,held}))}" data-stamp="${draftStamp(task)}"> Select draft</label>
     <dl>${fieldList(shape).map(([key,name])=>`<div>
       <dt>${e(name)}${held?.includes(key)?' · Fixed by creator':''}</dt><dd dir="auto">${e(fields[key])}</dd>
@@ -50,6 +55,7 @@ export function discussions(details,base,e){
   const {entry,threads}=details;
   const ready=threads.flatMap(t=>t.tasks).filter(t=>t.contribution);
   const title=entry.plan.title;
+  const hints=menuHints(entry.plan.brief,choiceFields(entry.plan));
   return `<section class="ws-replies" id="team-work" data-replies="${e(title)}" data-number="${entry.version}">
     <div class="ws-line ws-between"><h2>Work in Canvas</h2><a data-reload href="#team-work">Refresh</a></div>
     <p role="status" data-notice></p>
@@ -67,7 +73,7 @@ export function discussions(details,base,e){
         <summary>${e(t.title)} · ${e(t.state==='ready'?'Approved':t.state)}</summary>
         <a href="${base}/missions/${t.mission}">Open mission →</a>
         ${t.revision?`<a href="${base}/missions/${t.revision}">Earlier review →</a>`:''}
-        <ol>${t.tasks.map(j=>card(j,base,t.mission,e)).join('')}</ol>
+        <ol>${t.tasks.map(j=>card(j,base,t.mission,e,hints)).join('')}</ol>
       </details>`:`<a href="${base}/canvas?note=${t.brief}#lc-chat">Open direction note →</a>`).join('')}`:
       '<p>No Canvas note or mission is linked yet. Start a draft above when you’re ready.</p>'}
   </section>`;

@@ -1,6 +1,7 @@
 import {stageDesk} from '../figure/stage-crew-page.mjs';
 import {sheetShelf} from './sheet-page.mjs';
 import {lineupsContent,lineupEditor,stageBar} from './lineup-page.mjs';
+import {choiceFields,lockLimit,canRepeat} from './decisions.mjs';
 import {decisionsPanel} from './decisions-page.mjs';
 import {sequencePanel} from './sequence-page.mjs';
 import {choosePerson,chooseParts,showParts} from './handoff-page.mjs';
@@ -75,18 +76,20 @@ function editor(e){
     </div>
     <div data-ws-alert></div>
     <p class="ws-caption" data-ws-why></p>
+    <form method="post" data-ws-plan>
+      ${fixedPanel()}
     <div class="ws-route" data-ws-route hidden>
       <div>
         <h3>Plan the steps before and after</h3>
         <p data-ws-sequence-label></p>
         <p class="ws-caption" data-ws-lesson></p>
+        <p class="ws-check-brief" data-ws-space role="status" hidden></p>
       </div>
       <div>
         <button type="button" data-ws-prepare>Save and review three steps →</button>
         <p class="ws-caption">Keeps your edits below. Nobody receives the request until you choose to send.</p>
       </div>
     </div>
-    <form method="post" data-ws-plan>
       <div class="ws-preview">
         <section class="ws-people">
           <div class="ws-line ws-between"><h3>Handoff order</h3><span data-ws-count></span></div>
@@ -128,9 +131,22 @@ function editor(e){
   </section>`;
 }
 
+function fixedPanel(){
+  return `<section class="ws-keep" data-ws-keep hidden>
+        <div data-keep-hints></div>
+        <div class="ws-line" data-keep-selected aria-live="polite"></div>
+        <details>
+          <summary data-keep-summary>Set exact details before anyone starts</summary>
+          <p class="ws-caption">Choose up to eight settings or lines. Everyone on this step receives them. Leave the rest open to proposals. Changing a standard assignment can remove its available fields.</p>
+          <div data-keep-roles></div>
+        </details>
+      </section>`;
+}
+
 function soloBrief(view,base,e){
   const {solo,previous,capabilities,copy}=view;
-  const {title,jobs,test,brief,goal}=individualPlan(solo,view.coaching?.brief??view.lineup?.brief??(copy?previous.plan.brief:''));
+  const source=individualPlan(solo,view.coaching?.brief??view.lineup?.brief??(copy?previous.plan.brief:''));
+  const {title,jobs,test,brief,goal}=source;
   const lesson=individualPlan(solo,brief,true);
   const teaching=!view.lineup&&!!(view.coaching||copy&&previous.plan.teach);
   const notes=plan=>[plan.goal,plan.test,title+' · '+plan.jobs[0][1]].join('\n');
@@ -154,6 +170,8 @@ function soloBrief(view,base,e){
           </select></label>`}
         <label for="ws-brief">What would you like back?</label>
         <textarea id="ws-brief" required rows="4" maxlength="${briefLimit}" dir="auto" placeholder="Name the result, the context and one thing to keep fixed.">${e(brief)}</textarea>
+        <div data-ws-choices="${e(JSON.stringify({settings:choiceFields(source),limit:lockLimit,confirmed:view.confirmed}))}">${fixedPanel()}</div>
+        <p class="ws-caption" data-ws-leave hidden>Fixed proposal details stay out of lessons. Switch back to Make a proposal to use them.</p>
         <div class="ws-buttons">
           <button class="ws-main" value="draft">${capabilities.chat?'Save and preview in Canvas':'Save and draft a note'} →</button>
           <button value="save">Save only</button>
@@ -296,6 +314,7 @@ function detail(view,base,e){
         `<a class="ws-run" href="${base}/actors?from=${id}">Performance Studio →</a>`:''}
       <a class="ws-run" data-sheet-link href="${base}/workspace/${id}/sheet">Production sheet →</a>
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${['cel','systems','scroll','stealth','shooter','life','voxel','quest'].includes(key)?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}
+      ${canRepeat(plan)?`<a href="${url}&amp;keep=1" data-ws-repeat>Edit a copy with fixed choices${plan.sequence?' and no connections':''}</a>`:''}
       <a href="${url}">${plan.locks?plan.sequence?'Edit without connections or fixed fields':'Edit without fixed fields':plan.sequence?'Edit a copy without connections':'Edit a copy'}</a>
       ${details.threads.length?`<a href="#team-work">Crew replies (${details.threads.reduce((n,t)=>n+t.tasks.filter(r=>r.state==='completed').length,0)})</a>`:''}
       ${view.reviews?.length?'<a href="#draft-reviews">Draft reviews</a>':''}
@@ -370,9 +389,10 @@ export function workspaceContent(view,e){
   const base='/studio/projects/'+project.id;
   if(view.lessons)return lessonHistory(base,view.lessons,e);
   return `<div class="ws" data-workspace="${base}" data-ws-id="${requestId}" data-ws-job="${e(key??'')}"
-    ${previous&&!key&&!view.solo?`data-ws-copy="${e(JSON.stringify(previous.plan))}"`:''}>
+    ${previous&&!key&&!view.solo?`data-ws-copy="${e(JSON.stringify({...previous.plan,keep:view.confirmed}))}"`:''}>
     ${heading(view,base,e)}
     ${view.coaching?'<p class="ws-caption" role="status">Private draft from Guide · Edit your question here. Save when ready. No one has received it.</p>':''}
+    ${view.confirmed?`<p class="ws-caption">This copy keeps ${view.confirmed.length} fixed choices. Review the exact wording below. Earlier replies and connections are separate.</p>`:''}
     ${stageBar(view,base,e)}
     ${view.sheets?sheetShelf(view,base,e):view.lineups?lineupsContent(view.lineups,base,e):view.editor||view.output?outputContent(view,base,e):details?detail(view,base,e):view.solo?soloBrief(view,base,e):composer(view,base,e)+
       savedHistory(view,base,e)+progress(view,base,e)+directory(view,base,e)+council(view,base,e)}

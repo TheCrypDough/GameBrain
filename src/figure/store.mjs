@@ -3,6 +3,8 @@ import {proposals,validSelection,verifyChoices} from './proposals.mjs';
 import {StudioError} from '../studio-fields.mjs';
 import {drapeContract} from './garment-roles.mjs';
 import {defaultFigure,fromPortrait,readFigure,draped} from './recipe.mjs';
+import {choiceFields} from '../workspace/decisions.mjs';
+import {menuHints} from '../workspace/menu-hints.mjs';
 import {wardrobeContract} from './wardrobe.mjs';
 
 export const actorCreditSchema=`
@@ -51,7 +53,8 @@ export function actorStudio(db,write,project,workflows){
   function choices(p,workflow){
     if(!workflow)return [];
     const {entry,threads}=workflows.details(p,workflow);
-    return proposals(threads,entry.plan.key==='wardrobe'?wardrobeContract:entry.plan.key==='drape'?drapeContract:undefined);
+    return proposals(threads,entry.plan.key==='wardrobe'?wardrobeContract:entry.plan.key==='drape'?drapeContract:undefined,
+      menuHints(entry.plan.brief,choiceFields(entry.plan)));
   }
   function open(p,id){
     check(uuid(id));

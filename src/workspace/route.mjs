@@ -4,6 +4,8 @@ import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
 import {sourceParts} from './handoff.mjs';
 import {downloadKit} from './dialogue-export.mjs';
+import {handoffSpace} from './transfers.mjs';
+import {choiceFields,lockLimit,canRepeat,triples} from './decisions.mjs';
 import {workflows} from './workflows.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {describeRoute} from './production-route.mjs';
@@ -74,12 +76,16 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     if(person!==null&&(key!==null||before!==null))invalid();
     const idea=pitch==='1'?store.studioIdea(p)?.body:null;
     if(pitch!==null&&!idea||member!==null&&!findSpecialist(member)||person!==null&&!findSpecialist(person))invalid();
-    if(!coaching&&query.size!==[key,parent,before,pitch,member,person].filter(k=>k!==null).length||
+    const keep=query.get('keep');
+    if(keep!==null&&(keep!=='1'||!parent||query.size!==2||section))invalid();
+    if(!coaching&&query.size!==[key,parent,before,pitch,member,person,keep].filter(k=>k!==null).length||
       key!==null&&!workflows.has(key)||before!==null&&!section&&(!/^[1-9]\d{0,15}$/u.test(before)||key||parent))invalid();
     const details=section?book.details(p,section):null;
     const origin=parent!==null?book.details(p,parent):null;
     const previous=origin?.entry;
     const copy=!!previous&&!key&&!person;
+    if(keep&&(!copy||!canRepeat(previous.plan)))invalid();
+    const confirmed=keep?triples(previous.plan.locks):undefined;
     const parts=origin?sourceParts(origin):[];
     const solo=person??(copy&&previous.plan.key==='solo'?previous.plan.jobs[0][0]:null);
     const room=store.floor(null,p).rooms.find(r=>r.id===p);
@@ -97,7 +103,7 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
     const systems=details?.entry.plan.key==='systems'&&!action?store.systems.recent(p,section):[];
     const lineup=step??(details?book.lineups.locate(p,section):null);
     const recent=!details&&!step&&!solo?book.lineups.history(p).items[0]:null;
-    const view={project,...lineup,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
+    const view={project,...lineup,coaching,recent,room,capabilities,key,details,previous,idea,member,solo,copy,parts,confirmed,requestId:randomUUID(),editor,output,outputs,reviews,council,systems,takes,levels,encounters,replay,stageDesk,
       look:store.looks.current(p),history:details?null:book.history(p,before===null?null:Number(before)),before};
     return page(response,render(view));
   }
@@ -123,5 +129,6 @@ export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   if(section==='save')return reply(response,{id:book.save(p,body).id},201);
   if(!body||typeof body!=='object'||Object.keys(body).length!==2)invalid();
   const choice=suggest(body.brief,project.media,body.key);
-  return reply(response,{...choice,production:describeRoute(choice.key)});
+  return reply(response,{...choice,production:describeRoute(choice.key),
+    space:handoffSpace(choice.key,project.media),lockLimit,settings:choiceFields(workflows.get(choice.key))});
 }

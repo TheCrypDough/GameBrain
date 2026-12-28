@@ -1,4 +1,5 @@
 import {StudioError} from '../studio-fields.mjs';
+import {workflows} from './workflows.mjs';
 import {seats} from './sequence.mjs';
 
 export const lockLimit=8;
@@ -7,6 +8,29 @@ export function decisionFields(plan){
   return seats(plan).map(seat=>({...seat,fields:seat.fields.filter(([k])=>
     !['check','handoff','reason'].includes(k)&&!(seat.shape==='animation'&&k==='timing'))}));
 }
+// Only labels and limits are needed in the browser. Keep the authoritative
+// field format, role permissions and validation here on the host.
+export function choiceFields(plan){
+  return decisionFields(plan).flatMap(({id:role,name,fields},i)=>
+    fields.map(([key,label,limit,,options])=>({role,key,name,label,limit,options,job:plan.jobs[i][1]})));
+}
+export const triples=locks=>locks.map(({role,key,value})=>[role,key,value]);
+export function canCarry(plan){
+  if(!plan.locks)return true;
+  const {locks,...rest}=plan;
+  try{
+    const restored=protectFields(rest,triples(locks));
+    return JSON.stringify(restored.locks)===JSON.stringify(locks);
+  }catch{return false;}
+}
+
+export function canRepeat(plan){
+  if(!plan?.locks?.length||plan.teach||!canCarry(plan))return false;
+  if(plan.key==='solo')return true;
+  const stock=new Map(workflows.get(plan.key)?.jobs);
+  return plan.locks.every(f=>plan.jobs.some(([id,ask])=>id===f.role&&stock.get(id)===ask));
+}
+
 export function protectFields(source,values){
   if(!Array.isArray(values)||values.length>lockLimit)fail();
   const plan={...source},choices=decisionFields(plan);

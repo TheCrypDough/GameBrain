@@ -7,7 +7,9 @@ import {expectedShape} from './deliverable.mjs';
 import {fieldList} from './contribution.mjs';
 import {sourceKey,sourceParts} from './handoff.mjs';
 import {inLineup} from './lineup-transaction.mjs';
-import {prepared,workflowMessage} from './store.mjs';
+import {canCarry} from './decisions.mjs';
+import {productionRoute,routeSteps} from './production-route.mjs';
+import {standard,prepared,workflowMessage} from './store.mjs';
 
 export const transferSchema=`
   CREATE TABLE IF NOT EXISTS lineup_transfer(
@@ -68,13 +70,33 @@ function offered(source,fields){
 // detach fixed fields, a source, a decision or an ordered exchange.
 export function canReceive(row){
   if(!row.work)return true;
-  return !row.work.decision&&!row.work.mission&&Object.keys(row.plan).every(key=>
-    ['key','brief','title','lead','goal','test','jobs','timing'].includes(key));
+  return !row.work.decision&&!row.work.mission&&canCarry(row.plan)&&Object.keys(row.plan).every(key=>
+    ['key','brief','title','lead','goal','test','jobs','timing','locks'].includes(key));
 }
 
-function fits(plan,inputs){
+// Count the full upstream answer and its attribution, even when a
+// specialist might send something shorter. Do not trim received words.
+export function handoffSpace(key,media){
+  const recipe=productionRoute(key);
+  if(!recipe)return;
+  const [before,,after]=routeSteps(key,recipe);
+  const fixed=step=>standard(step,'',media);
+  const first=exportable(fixed(before)).find(o=>o.role===recipe.start&&o.field===recipe.field);
+  const crew=exportable(fixed(key));
+  const last=recipe.answers.map(name=>crew.find(o=>o.role===recipe.owner&&o.field===name));
+  if(!first||last.some(o=>!o))return;
+  const team=fixed(key);
+  const needed=total(team,[first])-workflowMessage(team).question.length;
+  return {team:specialistMessageLimit-needed,brief:specialistMessageLimit-total(fixed(after),last)-1,
+    role:recipe.owner,job:team.jobs.find(([role])=>role===recipe.owner)?.[1]};
+}
+
+function total(plan,inputs){
   const worst=inputs.map(item=>({...item,fixed:true,value:'x'.repeat(item.max)}));
-  return workflowMessage({...plan,inputs:worst}).question.length<=specialistMessageLimit;
+  return workflowMessage({...plan,inputs:worst}).question.length;
+}
+function fits(plan,inputs){
+  return total(plan,inputs)<=specialistMessageLimit;
 }
 
 export function suggestedLinks(rows,recipe){

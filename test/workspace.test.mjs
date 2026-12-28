@@ -539,6 +539,100 @@ test('a failed linked preparation rolls back, and fresh edits never redirect a q
   assert.equal(s.missions.list(p,10).length,0);
 });
 
+test('suggested menu items are unambiguous, local and separate from approved values',async()=>{
+  const {menuHints}=await import('../src/workspace/menu-hints.mjs');
+  const {choiceFields,canCarry}=await import('../src/workspace/decisions.mjs');
+  const {handoffSpace}=await import('../src/workspace/transfers.mjs');
+  const {workflows}=await import('../src/workspace/workflows.mjs');
+  const settings=choiceFields(workflows.get('drape'));
+  const hints=text=>menuHints(text,settings).map(f=>[f.key,f.value]);
+  assert.deepEqual(hints('Courier mantle. Heavy wool. Strong right crosswind. In-place. Run at 100% speed.'),
+    [['cut','Courier mantle'],['weight','Heavy wool'],['wind','Strong right'],['travel','In place'],['motion','Run'],['tempo','100']]);
+  assert.deepEqual(hints('No silk. Avoid the Courier mantle. Left crosswind or Right crosswind. Take 100.'),[]);
+  assert.deepEqual(hints('Not an Orbital suit. Saffron sleeves, 100 shots.'),[]);
+  assert.equal(canCarry({...workflows.get('drape'),locks:[{key:'missing',role:'animator',value:'None'}]}),false);
+  for(const [key,workflow] of workflows){
+    const space=handoffSpace(key,'film');
+    assert.ok(space.team>0&&space.brief>=420,key);
+    assert.ok(workflow.jobs.some(([id,job])=>id===space.role&&job===space.job),key);
+  }
+});
+
+test('a specialist can receive a copy with fixed details, omit them explicitly, or teach without carrying them into a lesson',
+  {skip:!browser,timeout:40000},async t=>{
+  const {p,s,origin,cookie,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:375,height:812}});
+  const [name,value]=cookie.split('=');
+  await ui.context().addCookies([{name,value,url:origin}]);
+  ui.setDefaultTimeout(6500);
+  const phrase='Leave the armature editable.';
+  const saved=s.workflows.save(p,{request:randomUUID(),parent:null,plan:{key:'solo',role:'blender-build-specialist',
+    brief:'Plan the coat.',keep:[['blender-build-specialist','stack',phrase]]}});
+  await ui.goto(origin+path+'?from='+saved.id);
+  const input=ui.locator('[data-keep-value="blender-build-specialist.stack"]');
+  assert.equal(await input.inputValue(),'');
+  await ui.goto(origin+path+'/'+saved.id);
+  await ui.locator('[data-ws-repeat]').click();
+  await ui.locator('[data-keep-summary]').waitFor();
+  assert.equal(await input.inputValue(),phrase);
+  const purpose=ui.locator('[data-ws-purpose]');
+  await purpose.selectOption('teach');
+  assert.ok(!(await ui.locator('[data-ws-preview]').textContent()).includes(phrase));
+  await purpose.selectOption('work');
+  assert.ok((await ui.locator('[data-ws-preview]').textContent()).includes(phrase));
+  await ui.locator('[data-ws-solo] button[value="save"]').click();
+  await ui.locator('[data-ws-protected]').waitFor();
+  const repeated=s.workflows.open(p,ui.url().split('/').at(-1));
+  assert.equal(repeated.parent,saved.id);
+  assert.deepEqual(repeated.plan.locks,saved.plan.locks);
+});
+
+test('confirm a setting at phone width, review a changed assignment and keep the final choices before dispatch',
+  {skip:!browser,timeout:40000},async t=>{
+  const {p,s,origin,cookie,path}=await host(t);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});
+  t.after(()=>app.close());
+  const ui=await app.newPage({viewport:{width:320,height:812},hasTouch:true});
+  const [name,value]=cookie.split('='),errors=[];
+  await ui.context().addCookies([{name,value,url:origin}]);
+  ui.on('pageerror',err=>errors.push(err.message));
+  ui.setDefaultTimeout(6000);
+  const ws=k=>ui.locator('[data-ws-'+k+']'),pick=k=>ui.locator('[data-keep-'+k+']');
+  await ui.goto(origin+path+'?job=drape');
+  await ws('keep').waitFor();
+  await ws('idea').fill('Courier mantle. Strong right crosswind. Run at 100% speed. In place.');
+  await pick('all').waitFor();
+  assert.equal(await pick('pick').count(),5);
+  assert.doesNotMatch(await ws('question').textContent(),/Keep ·/u);
+  await pick('all').tap();
+  assert.match(await ws('question').textContent(),/Keep · Wind Systems Specialist · Crosswind · Strong right/u);
+  assert.ok(await ui.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  const ask=ws('ask').first(),old=await ask.inputValue();
+  await ask.fill('A different task.');
+  assert.ok(await ws('prepare').isDisabled());
+  await ask.fill(old);
+  await pick('summary').tap();
+  const weight=pick('value="cloth-and-deformation-specialist.weight"');
+  await weight.locator('xpath=../..').locator('summary').tap();
+  await weight.selectOption('Heavy wool');
+  await ws('idea').fill('Fit for a storm. '.repeat(23));
+  assert.ok(await ws('space').isVisible());
+  await ws('idea').fill('Try a cape in a storm.');
+  assert.ok(await ws('space').isHidden());
+  assert.equal(await pick('selected').locator('button').count(),6);
+  await ws('prepare').tap();
+  await ui.waitForURL('**/lineups?room=**');
+  const room=s.producer.room(p,new URL(ui.url()).searchParams.get('room'),{});
+  assert.equal(room.rows[1].plan.locks.length,6);
+  assert.equal(room.rows[1].plan.locks.find(f=>f.key==='weight').value,'Heavy wool');
+  assert.ok(room.advice?.links);
+  assert.deepEqual(errors,[]);
+});
+
 test('a phone creator keeps their assignments while reviewing an editable suggested handoff',
   {skip:!browser,timeout:40000},async t=>{
   const {p,s,origin,cookie,path}=await host(t);

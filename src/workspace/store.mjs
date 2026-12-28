@@ -2,7 +2,7 @@ import {lineupReplies,gather,sheetReplies} from './collect.mjs';
 import {fingerprint} from '../subscriptions/host.mjs';
 import {lineupWriter} from './lineup-transaction.mjs';
 import {crewLineups} from './lineup-store.mjs';
-import {protectFields,instruction,lockedValues} from './decisions.mjs';
+import {protectFields,instruction,lockedValues,triples} from './decisions.mjs';
 import {sequencePlan,incoming} from './sequence.mjs';
 import {passage,sourceParts,selectedParts} from './handoff.mjs';
 import {randomUUID} from 'node:crypto';
@@ -77,20 +77,24 @@ export function standard(key,brief,media){
   return {key,title,lead,jobs,brief,goal,test};
 }
 export function prepared(plan){
-  if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief,...(plan.teach&&{teach:true})};
-  const {title,...fields}=plan;
-  return fields;
+  if(!plan.lead)return {key:'solo',role:plan.jobs[0][0],brief:plan.brief,...(plan.teach&&{teach:true}),
+    ...(plan.locks&&{keep:triples(plan.locks)})};
+  const {title,locks,...fields}=plan;
+  return locks?{...fields,keep:triples(locks)}:fields;
 }
 
 function definition(data){
   if(data?.key==='solo'){
-    fields(data,'key','role','brief',...(data.teach===true?['teach']:[]));
-    const plan=individualPlan(data.role,clean(data.brief,'Request',briefLimit),data.teach);
+    const keeping=Object.hasOwn(data,'keep');
+    fields(data,'key','role','brief',...(data.teach===true?['teach']:[]),...(keeping&&!data.teach?['keep']:[]));
+    const solo=individualPlan(data.role,clean(data.brief,'Request',briefLimit),data.teach);
+    const plan=keeping?protectFields(solo,data.keep):solo;
     check(draft(plan).question.length<=specialistMessageLimit,'Shorten the request to fit one Canvas message.');
     return plan;
   }
   const timed=data&&Object.hasOwn(data,'timing');
-  fields(data,'key','lead','brief','goal','test','jobs',...(timed?['timing']:[]));
+  const keeping=data&&Object.hasOwn(data,'keep');
+  fields(data,'key','lead','brief','goal','test','jobs',...(timed?['timing']:[]),...(keeping?['keep']:[]));
   const {key,lead,jobs}=data;
   check(workflows.has(key)&&leads.has(lead),'Select a workflow and lead.');
   check(Array.isArray(jobs)&&jobs.length>=2&&jobs.length<=guidedCrewLimit,'Assign two to six people plus a lead.');
@@ -112,9 +116,10 @@ function definition(data){
     const {count,fps,last}=data.timing;
     plan.timing={count,fps,last,...(data.timing.frames&&{frames:data.timing.frames})};
   }
-  check(draft(plan).question.length<=specialistMessageLimit,
+  const combined=keeping?protectFields(plan,data.keep):plan;
+  check(draft(combined).question.length<=specialistMessageLimit,
     'Shorten the request or assignments to fit one Canvas message.');
-  return plan;
+  return combined;
 }
 
 export function projectWorkflows(db,write,project,revision){
