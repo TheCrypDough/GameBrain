@@ -1,10 +1,11 @@
-import {connectScenes,exits,maxScenes} from './branch-rules.mjs';
+import {callbacks} from './branch-memory.mjs';
+import {connectScenes,exits,maxScenes,sceneMemory,recall} from './branch-rules.mjs';
 
 const root=document.querySelector('[data-bf]');
 const el=key=>root.querySelector('[data-bf-'+key+']');
 if(el('layout'))edit(JSON.parse(root.dataset.bf));
 
-function edit({base,sources,first,rows}){
+function edit({base,sources,first,rows,memories}){
   const library=el('library'),add=el('add'),list=el('rowset');
   const trace=el('rehearse'),save=el('save'),status=el('status');
   const include=save.elements.namedItem('include');
@@ -12,7 +13,13 @@ function edit({base,sources,first,rows}){
   const number=i=>String(i+1).padStart(2,'0');
   const name=id=>file.get(id).settings.name;
   const position=id=>rows.findIndex(row=>row.id===id);
-  let busy=false,dirty=false,signature,token,trail=[];
+  let busy=false,dirty=false,signature,token,trail=[],compiled=[];
+  const history=callbacks({list,rows,file,memories,edited(){
+    dirty=true;status.textContent='';inspect(true);
+  }});
+  function lines(index){
+    return recall(file.get(rows[index].id).settings,compiled[index],trail);
+  }
   const blank=id=>({id,left:null,right:null});
   if(!rows.length)rows.push(blank(first??sources[0].id));
   function node(tag,text,style){
@@ -67,6 +74,7 @@ function edit({base,sources,first,rows}){
     if(rows.length>1)tools.append(button('Remove',()=>{
       if(rows.some(item=>exits.some(side=>item[side]===id))&&
           !confirm('Remove this scene from the film and end the paths that led here? The saved scene will stay in your project.'))return;
+      if(!history.revise(id,null))return;
       for(const item of rows)for(const side of exits)if(item[side]===id)item[side]=null;
       rows.splice(i,1);changed();refresh(Math.max(0,i-1));
     }));
@@ -80,13 +88,16 @@ function edit({base,sources,first,rows}){
       const replace=button('Replace and keep links',()=>{
         const fresh=options.value;
         if(!file.has(fresh)||position(fresh)>=0)return;
+        if(!history.revise(id,fresh))return;
         rows[i].id=fresh;
         for(const row of rows)for(const side of exits)if(row[side]===id)row[side]=fresh;
         changed();refresh(i);
       });
       swap.append(options,replace);tools.prepend(swap);
     }
-    card.append(h,meta,question,actions,tools);
+    const memory=node('details');
+    memory.dataset.bfMemory='';
+    card.append(h,meta,question,actions,memory,tools);
     return card;
   }
   function map(current){
@@ -103,7 +114,7 @@ function edit({base,sources,first,rows}){
       const label=number(i)+' · '+name(row.id);
       const n=button(number(i),()=>list.children[i].focus());
       const summary=[];
-      const active=trail.find(step=>step.i===i)?.side;
+      const active=trail.find(step=>step.scene===i)?.choice;
       if(current===i)n.setAttribute('aria-current','step');
       if(active)n.className='bf-visited';
       for(const side of exits){
@@ -130,22 +141,26 @@ function edit({base,sources,first,rows}){
   }
   function rehearse(focus=false){
     trace.replaceChildren();
-    const labels=trail.map(({i,side})=>file.get(rows[i].id).settings[side].label);
+    const labels=trail.map(({scene,choice})=>file.get(rows[scene].id).settings[choice].label);
     const last=trail.at(-1);
-    const index=last?position(rows[last.i][last.side]):0;
+    const index=last?position(rows[last.scene][last.choice]):0;
     map(index);
     if(last){
       trace.append(node('p',labels.join(' → '),'bf-trail'));
-      trace.append(node('p',file.get(rows[last.i].id).settings[last.side].reply,'bf-reply'));
+      trace.append(node('p',lines(last.scene)[last.choice].reply,'bf-reply'));
     }
     const heading=node('h3',index<0?'End of this path':number(index)+' · '+name(rows[index].id));
     heading.tabIndex=-1;trace.append(heading);
     if(index>=0){
-      const {settings}=file.get(rows[index].id);
+      const settings=lines(index);
+      if(settings!==file.get(rows[index].id).settings){
+        const rule=compiled[index];
+        trace.append(node('small','Remembers “'+file.get(rows[rule.from].id).settings[rule.side].label+'”','bf-trail'));
+      }
       trace.append(node('p',settings.question));
       for(const side of exits){
         const choice=button(settings[side].label,()=>{
-          trail.push({i:index,side});
+          trail.push({scene:index,choice:side});
           rehearse(true);
         });
         choice.dataset.bfChoose=side;
@@ -160,16 +175,19 @@ function edit({base,sources,first,rows}){
     }
     if(focus)heading.focus({preventScroll:true});
   }
-  function inspect(){
-    let graph;
+  function inspect(keepLines=false){
+    let ready=false,graph;
     const message=el('check');
     try{
       graph=connectScenes(rows);
+      compiled=sceneMemory(graph,memories).compiled;
+      ready=true;
       message.textContent=rows.length+' scenes · '+graph.count+' possible paths';
     }catch(e){message.textContent=e.message;}
-    save.querySelector('button').disabled=!graph;
-    trace.hidden=!graph;trail=[];
-    if(graph)rehearse();else{trace.replaceChildren();map(0);}
+    if(!keepLines)history.refresh(graph);
+    save.querySelector('button').disabled=!ready;
+    trace.hidden=!ready;if(!keepLines)trail=[];
+    if(ready)rehearse();else{trace.replaceChildren();map(0);}
     el('summary').textContent=message.textContent;
     const materials=new Set(rows.flatMap(item=>file.get(item.id).media));
     el('permit').hidden=!materials.size;
@@ -202,7 +220,7 @@ function edit({base,sources,first,rows}){
     event.preventDefault();
     if(busy)return;
     const entry=k=>save.elements.namedItem(k).value;
-    const body={title:entry('title'),label:entry('label'),rows,include:include.checked};
+    const body={title:entry('title'),label:entry('label'),rows,memories,include:include.checked};
     const stamp=JSON.stringify(body);
     if(signature!==stamp){signature=stamp;token=crypto.randomUUID();}
     busy=true;el('layout').inert=true;

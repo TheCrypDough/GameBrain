@@ -1,7 +1,7 @@
 export function branchContent(view,e){
   const {base,first,sources,previous,history}=view;
   const url=base+'/branching-film';
-  const data={base,first,sources,rows:previous?.rows??[]};
+  const data={base,first,sources,rows:previous?.rows??[],memories:previous?.memories??[]};
   const title=previous?.title??'';
   const ready=previous?`<section class="bf-saved">
     <div><strong>${e(previous.title)}</strong><p>${e(previous.label)} · Saved film</p></div>
@@ -30,7 +30,7 @@ export function branchContent(view,e){
       <div>
         <div class="bf-open">
           <h2>Connect the scenes</h2>
-          <p>Each choice can end the film or lead to another decision. Two paths can meet again.</p>
+          <p>Each choice can end the film or lead to another decision. Two paths can meet again. Use <b>Remember a choice</b> where they meet to let an earlier action change a later line.</p>
           <div class="bf-add">
             <label>Playable revision<select data-bf-library></select></label>
             <button type="button" data-bf-add>Add scene</button>
@@ -54,7 +54,7 @@ export function branchContent(view,e){
           <h2>${previous?'Build a new version':'Build the film'}</h2>
           <label>Audience title<input name="title" maxlength="80" dir="auto" placeholder="Name your film" required value="${e(title)}"></label>
           <label>Private revision label<input name="label" maxlength="80" dir="auto" placeholder="First cut" required></label>
-          <p class="bf-fine">The full movie includes every path. Scene titles, actions and endings will be public to anyone with the file. Private labels and crew notes stay in Studio.</p>
+          <p class="bf-fine">The full movie includes every path. Scene titles, actions, conditional lines and endings will be public to anyone with the file. Private labels and crew notes stay in Studio.</p>
           <label data-bf-permit class="bf-permit" hidden>
             <input type="checkbox" name="include"><span data-bf-media></span>
           </label>

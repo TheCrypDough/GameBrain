@@ -1,3 +1,4 @@
+import {recall} from './branch-rules.mjs';
 import {loadPicture,playPicture} from './inside-player.mjs';
 
 const root=document.querySelector('[data-ip]');
@@ -48,7 +49,8 @@ async function open(index,action){
   try{
     player?.close();player=null;
     current=index;
-    const spec=scenes[index];
+    const original=scenes[index];
+    const spec={...original,settings:recall(original.settings,data.compiled?.[index],trail)};
     if(film){
       if(action)readyAudio(index);
       el('previous').hidden=el('first').hidden=!trail.length;

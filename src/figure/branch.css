@@ -47,6 +47,11 @@
 .bf .bf-permit input{width:20px;height:20px;min-height:0;flex:none;accent-color:var(--gold)}
 .bf .bf-empty{max-width:620px}
 .bf .bf-empty p{color:var(--dim);font-size:1.1rem}
+.bf [data-bf-memory]{padding:4px 0 0;min-width:0}
+.bf [data-bf-memory] summary{color:var(--sea);cursor:pointer;padding:8px 0}
+.bf [data-bf-memory] p{font-size:.93rem;color:var(--dim)}
+.bf [data-bf-memory]>label,.bf [data-bf-memory]>div{margin-top:12px}
+.bf [data-bf-memory]>div{display:grid;gap:12px}
 .bf #bf-history{margin:28px 0;border-top:1px solid var(--edge);padding:22px 0}
 .bf #bf-history li{padding:5px 0}
 @media(min-width:851px) and (min-height:810px){.bf .bf-check{position:sticky;top:12px;max-height:calc(100svh - 24px);overflow-y:auto;padding:4px 8px}}

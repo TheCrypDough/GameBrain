@@ -40,3 +40,66 @@ export function connectScenes(input){
   }
   return {rows,targets,count};
 }
+
+// At least one route to the later scene must take the selected choice,
+// and at least one must arrive without it. This admits reunions after
+// a detour and excludes choices that happen only after the scene.
+export function alternatives(graph,target){
+  const {targets}=graph;
+  if(target<=0||target>=targets.length)return [];
+  const options=[];
+  for(const [from,pair] of targets.entries()){
+    if(from===target)continue;
+    for(const [side,next] of pair.entries()){
+      if(next<0)continue;
+      const seen=new Set();
+      let yes=false,no=false;
+      function visit(i,took){
+        if(i<0||seen.has(i*2+Number(took)))return;
+        seen.add(i*2+Number(took));
+        if(i===target){
+          if(took)yes=true;else no=true;
+          return;
+        }
+        targets[i].forEach((n,k)=>visit(n,took||i===from&&k===side));
+      }
+      visit(0,false);
+      if(yes&&no)options.push({from,side:exits[side]});
+    }
+  }
+  return options;
+}
+const rewrites=[['question',100],['left',144],['right',144]];
+export function sceneMemory(graph,drafts){
+  const {rows}=graph;
+  check(Array.isArray(drafts)&&drafts.length<rows.length,'Choose one earlier action per later scene.');
+  const compiled=rows.map(()=>null);
+  const memories=[];
+  for(const draft of drafts){
+    check(draft&&typeof draft==='object'&&Object.keys(draft).length===6,'Check which lines to change.');
+    const {target,from,side}=draft;
+    const i=rows.findIndex(r=>r.id===target);
+    const j=rows.findIndex(r=>r.id===from);
+    check(i>=1&&j>=0&&!compiled[i]&&alternatives(graph,i).some(r=>r.from===j&&r.side===side),
+      'This choice needs a later scene that you can reach with and without it. Restore its links or remove the condition.');
+    const text={};
+    for(const [key,limit] of rewrites){
+      const line=draft[key];
+      check(typeof line==='string'&&line.length<=limit&&line.isWellFormed()&&!/\p{Cc}/u.test(line),
+        'Write a single line for each change in scene '+(i+1)+'.');
+      text[key]=line.trim();
+    }
+    check(Object.values(text).some(Boolean),'Write a new question or result for scene '+(i+1)+'.');
+    memories.push({target,from,side,...text});
+    compiled[i]={from:j,side,...text};
+  }
+  return {compiled,memories};
+}
+
+export function recall(original,rule,trail){
+  if(!rule||!trail.some(step=>step.scene===rule.from&&step.choice===rule.side))return original;
+  const result={...original};
+  if(rule.question)result.question=rule.question;
+  for(const side of exits)if(rule[side])result[side]={...original[side],reply:rule[side]};
+  return result;
+}
