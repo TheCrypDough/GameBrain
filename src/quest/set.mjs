@@ -1,15 +1,33 @@
-import {palettes} from './atlas.mjs';
+import {palettes,riverY,tile} from './atlas.mjs';
 import {sculpt} from '../levels/sculpt.mjs';
 
 // A miniature of the public terrain. Coordinates and roads follow the
 // editable graph. Object names never contain dialogue or creator labels.
 export function questSet(data){
-  const [sea,,ground,grass,deep,,leaf,sand,rock,roof]=palettes[data.theme];
+  const [sea,foam,ground,grass,deep,shadow,leaf,sand,rock,roof]=palettes[data.theme];
   const model=sculpt(.55,10,6),{add}=model;
   add('Table','block',rock,10,6,-.36,20.15,12.15,.4);
   add('Terrain','block',grass,10,6,-.1,20,12,.2);
-  for(let i=0;i<10;i++)add('Ridgeline','peak',rock,1+i*2,.64,.38,1.8,1.27,.8+i%2*.4);
-  add('Lake','drum',sea,1.3,10.6,.02,2.2,2.2,.04);
+  for(let i=0;i<20;i++){
+    const h=.7+Math.abs(Math.sin(i*17))*1.24;
+    const x=.62+i*.98,z=.66+Math.cos(i)*.14;
+    add('Ridgeline','peak',i%2?rock:deep,x,z,h/2,1.91,1.26,h);
+    add('Snowcaps','peak','#fff5dc',x,z,h*.84,.71,.48,h*.33);
+  }
+  // The same centerline runs through the painted map and the miniature.
+  // Keep every water layer below the roads and every site above the river.
+  const water=x=>riverY(x*tile)/tile;
+  for(let i=0;i<100;i++){
+    const x=.2*i+.1,z=water(x);
+    add('Bank','drum',foam,x,z,.004,.82,.92,.012);
+    add('River','drum',sea,x,z,.015,.64,.69,.012);
+    if(i%4===0)add('Ripples','block','#d2f4e6',x,z+.08*Math.sin(i),.024,.23,.048,.005);
+  }
+  for(let i=0;i<9;i++){
+    const x=1.5+Math.sin(i*3)*.58,z=8.85+i*.26;
+    add('Cove','drum',foam,x,z,.005,2.4,1.53,.018);
+    add('Cove','drum',sea,x,z,.017,2.2,1.42,.005);
+  }
   for(const edge of data.roads){
     const [x,z]=data.points[edge[0]],[a,b]=data.points[edge[1]],n=Math.ceil(Math.hypot(a-x,b-z)*4);
     for(let j=1;j<n;j++){
@@ -40,15 +58,20 @@ export function questSet(data){
       if(i===2)for(const [w,h] of [[.11,1.1],[1.1,.11]])add(group,'block',deep,x,z+.53,.85,w,.12,h);
     }
   }
-  for(let j=0;j<92;j++){
+  for(let j=0;j<240;j++){
     const x=1+(j*37%179)/10,z=1.3+(j*43%95)/10;
-    if(data.points.some(([a,b])=>Math.hypot(a-x,b-z)<1.4)||x<2.5&&z>9)continue;
+    if(data.points.some(([a,b])=>Math.hypot(a-x,b-z)<1.24)||x<3.2&&z>8||Math.abs(water(x)-z)<.71)continue;
     const blocked=data.roads.some(edge=>{
       const [a,b]=data.points[edge[0]],[u,v]=data.points[edge[1]];
       const fraction=Math.max(0,Math.min(1,((x-a)*(u-a)+(z-b)*(v-b))/((u-a)**2+(v-b)**2)));
       return Math.hypot(x-a-(u-a)*fraction,z-b-(v-b)*fraction)<.4;
     });
-    if(!blocked)add('Trees','peak',j%2?leaf:deep,x,z,.39,.6,.6,.8);
+    if(blocked)continue;
+    const h=.52+Math.sin(j*4)*.24;
+    add('Foliage','drum',shadow,x+.04,z+.06,.009,.5,.45,.01);
+    add('Trees','block',rock,x,z,.13,.08,.08,.25);
+    add('Trees','peak',j%2?shadow:deep,x,z,h*.51+.12,h*.95,h*.95,h);
+    add('Trees','peak',j%3?leaf:ground,x,z,h*.84+.13,h*.7,h*.7,h*.69);
   }
   const {bytes,height}=model.finish();
   return {bytes,placement:{x:0,y:0,z:-310,height:Math.max(20,Math.round(height*.58))}};
