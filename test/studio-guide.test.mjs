@@ -58,7 +58,7 @@ test('the floating guide moves a private question into a separate role or crew d
   await question.fill('What do I change if the mouth moves before the voice?');
   await pro.getByText('Find a match').tap();
   assert.equal(await pick.inputValue(),'@lip-sync-timing-specialist');
-  assert.equal(await pick.locator('option').count(),184+93);
+  assert.equal(await pick.locator('option').count(),184+94);
   const prompt='Unsent </textarea>\nHow should I time this line?';
   await question.fill(prompt);
   await pick.selectOption('@editor');

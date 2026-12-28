@@ -1871,6 +1871,60 @@ test('bring a saved performer to another crew, carry only matching credits and k
   assert.deepEqual(errors,[]);
 });
 
+test('a cloth crew proposes seven controls and passes only the specified checks on to Blender',async t=>{
+  const {s,p,saved,reply}=await directProduction(t,'drape');
+  const {initial,crew}=s.actors.view(p,null,null,saved.id);
+  const people=crew.runs[0].people;
+  assert.equal(people.length,5);
+  assert.equal(reply.plan.jobs[0][0],'blender-build-specialist');
+  assert.deepEqual(reply.plan.inputs.map(row=>row.field),['weight','bend','clearance']);
+  const choices=people.flatMap(person=>person.settings);
+  const entries=choices.map(({control,value})=>[control,value]);
+  assert.deepEqual(entries.map(([key])=>key).sort(),['breeze','motion','power','suit','tempo','travel','weave']);
+  const data={...initial,...Object.fromEntries(entries)};
+  const create=(settings,sources=choices)=>s.actors.save(p,{id:randomUUID(),design:null,previous:null,
+    workflow:saved.id,sources:sources.map(item=>item.token),data:settings});
+  const take=create(data);
+  assert.equal(take.credits.length,7);
+  assert.deepEqual(take.data.look,initial.look);
+  assert.equal(take.data.fabric,initial.fabric);
+  assert.throws(()=>create({...data,breeze:data.breeze===0?12:0}),/matching contributor/);
+  assert.throws(()=>create({...data,suit:'orbit'},choices.filter(c=>c.control!=='suit')),/moving garment/);
+});
+
+test('on a phone the crew respects a fitted garment, then withdraws wind and fabric credits on a rigid outfit',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:42000},async t=>{
+  const {s,p,saved}=await directProduction(t,'drape');
+  const {page,errors}=await visit(t,s,p,saved.id,true);
+  await page.locator('a[href$="/actors?from='+saved.id+'"]').tap();
+  const ac=key=>page.locator('[data-ac-'+key+']');
+  const suit=page.locator('[data-actor="suit"]');
+  const credits=ac('chosen').locator('a');
+  await ac('fallback').waitFor({state:'hidden'});
+  await ac('tab=wardrobe').tap();
+  await suit.selectOption('orbit');
+  await ac('team').locator('summary').first().tap();
+  await ac('group').first().tap();
+  assert.equal(await suit.inputValue(),'orbit');
+  assert.equal(await credits.count(),4);
+  await ac('compare').first().locator('summary').tap();
+  await ac('allow').first().tap();
+  await ac('group').first().tap();
+  assert.equal(await credits.count(),7);
+  await ac('return').tap();
+  assert.ok(await ac('weave').isVisible());
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await suit.selectOption('knit');
+  assert.ok(await ac('weave').isHidden());
+  assert.equal(await credits.count(),4);
+  await ac('save').tap();
+  await ac('model').waitFor();
+  const record=s.actors.open(p,s.actors.page(p).rows[0].id);
+  assert.equal(record.data.suit,'knit');
+  assert.equal(record.credits.length,4);
+  assert.deepEqual(errors,[]);
+});
+
 test('a fitting crew dresses the moving actor and hands two notes to cloth without inferring identity',async t=>{
   const {s,p,saved,reply}=await directProduction(t,'wardrobe');
   for(const [id,job] of workflows.get('wardrobe').jobs){

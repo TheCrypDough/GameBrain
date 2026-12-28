@@ -1,7 +1,8 @@
 import {lineupWriter} from '../workspace/lineup-transaction.mjs';
 import {proposals,validSelection,verifyChoices} from './proposals.mjs';
 import {StudioError} from '../studio-fields.mjs';
-import {defaultFigure,fromPortrait,readFigure} from './recipe.mjs';
+import {drapeContract} from './garment-roles.mjs';
+import {defaultFigure,fromPortrait,readFigure,draped} from './recipe.mjs';
 import {wardrobeContract} from './wardrobe.mjs';
 
 export const actorCreditSchema=`
@@ -50,7 +51,7 @@ export function actorStudio(db,write,project,workflows){
   function choices(p,workflow){
     if(!workflow)return [];
     const {entry,threads}=workflows.details(p,workflow);
-    return proposals(threads,entry.plan.key==='wardrobe'?wardrobeContract:undefined);
+    return proposals(threads,entry.plan.key==='wardrobe'?wardrobeContract:entry.plan.key==='drape'?drapeContract:undefined);
   }
   function open(p,id){
     check(uuid(id));
@@ -72,9 +73,9 @@ export function actorStudio(db,write,project,workflows){
     }
     if(workflow!==null){
       const {plan}=workflows.open(p,workflow);
-      check(['animate','wardrobe','characters','model','portrait'].includes(plan.key)||
+      check(['animate','wardrobe','drape','characters','model','portrait'].includes(plan.key)||
         plan.key==='solo'&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0]));
-      crew={id:workflow,title:plan.title,canFit:['animate','wardrobe'].includes(plan.key)};
+      crew={id:workflow,title:plan.title,drape:plan.key==='drape',canFit:['animate','wardrobe','drape'].includes(plan.key)};
     }
     return {portrait,crew};
   }
@@ -87,14 +88,14 @@ export function actorStudio(db,write,project,workflows){
     check(fittedFrom===null||uuid(fittedFrom)&&!Object.hasOwn(body,'copyOf'));
     if(Object.hasOwn(body,'copyOf'))check(body.copyOf===null||uuid(body.copyOf));
     check(copyOf===null||previous===null&&uuid(copyOf));
-    validSelection(sources,12);
+    validSelection(sources,14);
     let data;
     try{data=readFigure(body.data);}catch(error){throw new StudioError(error.message);}
     const settings=JSON.stringify(data);
     return lineupWriter(db,write,token)(()=>{
       project(p);
       const {crew}=origin(p,design,workflow);
-      if(fittedFrom)check(crew?.canFit,'Choose the wardrobe or animation team.');
+      if(fittedFrom)check(crew?.canFit,'Choose a wardrobe, fabric or animation team.');
       const existing=db.prepare('SELECT * FROM figure_take WHERE id=?').get(id);
       if(existing){
         check(existing.project_id===p&&existing.previous===previous&&existing.workflow===workflow&&
@@ -110,6 +111,8 @@ export function actorStudio(db,write,project,workflows){
       const parent=copyOf?open(p,copyOf):prior;
       if(copyOf)check((fittedFrom!==null||parent.workflow===workflow)&&parent.design===design);
       const chosen=sources.length?verifyChoices(choices(p,workflow),parent?.credits??[],sources,data):[];
+      check(draped(data.suit)||!chosen.some(c=>c.control==='weave'||c.control==='breeze'),
+        'Choose a moving garment to credit fabric weight and crosswind.');
       db.prepare('INSERT INTO figure_take VALUES (?,?,?,?,?,?,?,?,?,?)')
         .run(id,p,prior?.performance??id,(prior?.version??0)+1,previous,design,workflow,data.name,settings,new Date().toISOString());
       if(chosen.length||copyOf)db.prepare('INSERT INTO figure_direction VALUES (?,?,?)').run(id,copyOf,JSON.stringify(chosen));
@@ -121,7 +124,7 @@ export function actorStudio(db,write,project,workflows){
     check(fittedFrom===null||uuid(fittedFrom)&&!id&&design===null&&uuid(workflow));
     const base=fittedFrom?open(p,fittedFrom):null;
     const {portrait,crew}=origin(p,saved?saved.design:base?base.design:design,saved?saved.workflow:workflow);
-    if(base)check(crew?.canFit,'Choose the wardrobe or animation team.');
+    if(base)check(crew?.canFit,'Choose a wardrobe, fabric or animation team.');
     if(crew)crew.runs=choices(p,crew.id);
     const compare=saved?.previous||saved?.copyOf;
     const reference=base??(compare?open(p,compare):null);

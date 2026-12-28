@@ -1,4 +1,4 @@
-export function directTeam({root,data,saved,offers,refresh,describe=(_,value)=>String(value)}){
+export function directTeam({root,data,saved,offers,refresh,usable=()=>true,describe=(_,value)=>String(value)}){
   const el=name=>root.querySelector('[data-ac-'+name+']');
   const panel=el('team');
   if(!panel)return {selected:()=>[],changed(){},dirty:()=>false};
@@ -30,10 +30,14 @@ export function directTeam({root,data,saved,offers,refresh,describe=(_,value)=>S
     box.querySelector('[data-ac-allow]').onclick=()=>set(false);
     return {box,rows,button:box.closest('.ac-run').querySelector('[data-ac-group]')};
   });
-  const applicable=button=>button.dataset.acTry.split(' ').map(key=>catalog.get(key))
-    .filter(item=>!button.hasAttribute('data-ac-group')||!keep.has(item.control));
+  const applicable=button=>{
+    const candidates=button.dataset.acTry.split(' ').map(key=>catalog.get(key))
+      .filter(item=>!button.hasAttribute('data-ac-group')||!keep.has(item.control));
+    return candidates.filter(item=>usable(item,candidates));
+  };
   function compare(){
     for(const {box,rows,button} of groups){
+      const available=applicable(button);
       let different=0,kept=0;
       for(const {input,item,mine} of rows){
         const value=current(item.control);
@@ -41,14 +45,17 @@ export function directTeam({root,data,saved,offers,refresh,describe=(_,value)=>S
         input.checked=keep.has(item.control);
         mine.textContent=describe(item.control,value);
         if(input.checked)kept++;
-        else if(value!==item.value)different++;
+        else if(available.includes(item)&&value!==item.value)different++;
       }
       box.querySelector('[data-ac-difference]').textContent=different+' would change'+(kept?' · '+kept+' kept':'');
-      button.disabled=kept===rows.length;
-      button.textContent=kept?'Try group · '+(rows.length-kept)+' of '+rows.length:'Try this group';
+      const blocked=rows.length-available.length-kept;
+      if(blocked)box.querySelector('[data-ac-difference]').textContent+=' · '+blocked+' need moving fabric';
+      button.disabled=!available.length;
+      button.textContent=kept||blocked?'Try group · '+available.length+' of '+rows.length:'Try this group';
     }
     for(const btn of panel.querySelectorAll('[data-ac-try]')){
       const rows=applicable(btn);
+      btn.disabled=!rows.length;
       const active=rows.length>0&&rows.every(row=>chosen.get(row.control)?.token===row.token);
       btn.setAttribute('aria-pressed',String(active));
     }
@@ -56,6 +63,7 @@ export function directTeam({root,data,saved,offers,refresh,describe=(_,value)=>S
   const history=[];
   const undo=el('undo'),clear=el('clear'),summary=el('summary'),list=el('chosen');
   function display(){
+    for(const [key,item] of chosen)if(!usable(item,[]))chosen.delete(key);
     undo.disabled=!history.length;
     clear.disabled=!chosen.size;
     summary.textContent=chosen.size?chosen.size+' credited':offers.length+' suggestions';

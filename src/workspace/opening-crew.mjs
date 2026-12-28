@@ -28,7 +28,7 @@ const starts={
   stealth:['Open stealth level','Walk across a patrol route, then try the same path quietly.'],
   scroll:['Open platformer','Try the first gap. Adjust jump height and try it again.'],
   combat:['Open encounter','encounters'], board:['Open storyboards','content/storyboards'],
-  animate:['Open Performance Studio','actors'],coverage:['Open Film stage','film-stage'],
+  drape:['Open Performance Studio','actors'],animate:['Open Performance Studio','actors'],coverage:['Open Film stage','film-stage'],
   play:['Open playable film','content/playable-film'],cel:['Open Cel Studio','cels'],
   adaptation:['Open production plan','production'],staging:['Open Film stage','film-stage'],
   characters:['Open characters','characters'],direction:['Open Look Studio','look']

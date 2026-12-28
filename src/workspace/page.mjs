@@ -292,7 +292,7 @@ function detail(view,base,e){
       ${makeLink(view,base)}
       ${key==='combat'?`<a class="ws-run" href="${base}/encounters?from=${id}">Encounter Studio →</a>`:''}
       ${key==='online'?`<a class="ws-run" href="${base}/parties/work/${id}">Set up party play →</a>`:''}
-      ${['animate','wardrobe','characters','model','portrait'].includes(key)||single&&!plan.teach&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0])?
+      ${['animate','wardrobe','drape','characters','model','portrait'].includes(key)||single&&!plan.teach&&['animator','character-modeler','rigging-specialist','fashion-and-costume-designer'].includes(plan.jobs[0][0])?
         `<a class="ws-run" href="${base}/actors?from=${id}">Performance Studio →</a>`:''}
       <a class="ws-run" data-sheet-link href="${base}/workspace/${id}/sheet">Production sheet →</a>
       ${tool?`<a class="ws-run" href="${base}/${e(tool.path)}${['cel','systems','scroll','stealth','shooter','life','voxel','quest'].includes(key)?'?from='+id:''}">Open ${e(tool.name)}</a>`:''}

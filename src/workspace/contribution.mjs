@@ -14,6 +14,7 @@ import {dubForms,dubShapes,voiceAdvice} from '../figure/stage-dialogue.mjs';
 import {designForms,designShapes} from '../figure/stage-design.mjs';
 import {cameraShapes,cameraForms} from '../figure/stage-roles.mjs';
 import {actorShapes,actorForms} from '../figure/roles.mjs';
+import {drapeForms,drapeShapes} from '../figure/garment-roles.mjs';
 import {wardrobeShapes,wardrobeForms} from '../figure/wardrobe.mjs';
 import {poseAssignment} from '../cels/assignment.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
@@ -32,6 +33,7 @@ const templates={
   ...dubForms,
   ...actorForms,
   ...wardrobeForms,
+  ...drapeForms,
   ...platformForms,
   ...patrolForms,
   ...questForms,
@@ -136,6 +138,7 @@ const forms={
   dubbing:dubShapes,
   animate:actorShapes,
   wardrobe:wardrobeShapes,
+  drape:drapeShapes,
   scroll:platformShapes,
   stealth:patrolShapes,
   quest:questShapes,
@@ -211,6 +214,7 @@ export function readContribution(row){
     if(Object.hasOwn(dubForms,saved.shape)&&dubShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(designForms,saved.shape)&&designShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(cameraForms,saved.shape)&&cameraShapes[row.role]!==saved.shape)return null;
+    if(Object.hasOwn(drapeForms,saved.shape)&&drapeShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(wardrobeForms,saved.shape)&&wardrobeShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(partyForms,saved.shape)&&partyShapes[row.role]!==saved.shape)return null;
     if(Object.hasOwn(actorForms,saved.shape)&&actorShapes[row.role]!==saved.shape)return null;
@@ -255,6 +259,8 @@ export async function produceContribution({approved,role,skill,work,guides,model
   if(designing&&designShapes[role.id]!==shape)throw invalid();
   const directing=Object.hasOwn(cameraForms,shape);
   if(directing&&cameraShapes[role.id]!==shape)throw invalid();
+  const draping=Object.hasOwn(drapeForms,shape);
+  if(draping&&drapeShapes[role.id]!==shape)throw invalid();
   const fitting=Object.hasOwn(wardrobeForms,shape);
   const online=Object.hasOwn(partyForms,shape);
   if(fitting&&wardrobeShapes[role.id]!==shape||online&&partyShapes[role.id]!==shape)throw invalid();
@@ -290,6 +296,7 @@ export async function produceContribution({approved,role,skill,work,guides,model
     fields:Object.fromEntries(fields.map(([key,,limit,description])=>[key,choicesFor(shape,key)?description:description+(limit<95?' Use a short label or phrase.':limit<200?' One short sentence.':' One or two concise sentences.')]))
   };
   if(shape==='lesson')packet.stage=lessonContext(shared);
+  if(draping)packet.stage='One animated actor, front view, 24 fps. A mantle hangs from the shoulders, a scarf trails from the neck and a split coat is fixed at the waist. Wind turns with the actor. Suggest a visible check. The silhouette has no automatic collision response. Use exact labels and leave the actor’s identity alone.';
   if(fitting)packet.stage='Choose settings for the same stylized actor in a film and a game. Use the exact menu labels. Keep their face, complexion and hair unchanged. Do not infer physical identity. Focus on a visible choice the creator can check in the moving pose.';
   if(online)packet.stage='Direct a private co-op rehearsal. Every hero votes. One person finds the relic. Supply transfers move one unit. A repeated request cannot collect twice. Choose exact menu labels. Honor explicit seating, trading and tie-break instructions.';
   if(numeric)packet.rules='A turn may gather material, refine material into one part for XP, recycle one part or finish an item. XP is earned only by refining and is never spent. If any cost, unlock or capacity check fails, nothing changes. Nothing is discarded automatically. For quantities return one of the allowed decimal strings, without units. Counts may match. Write names without punctuation.';

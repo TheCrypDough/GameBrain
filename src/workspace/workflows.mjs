@@ -387,6 +387,18 @@ job('animate','Film','content/motion','animation animations character performanc
     ['lighting-artist','Choose a stage light. Separate the face and hands from the set throughout the motion.']
   ]);
 
+job('drape','Cast','actors','cloth drape wind physics garment hem fabric movement crosswind scarf cloak mantle coat cape twill silk wool deformation',
+  'Direct fabric in motion','technical-art-lead',
+  'Reveal the force and direction of an action in the trailing edge of a garment.',
+  'Compare still air and crosswind on the same pose. Check clearance in the silhouette and in profile.',
+  [
+    ['fashion-and-costume-designer','Choose a moving garment. Establish the anchor and free edge without changing the actor’s palette.'],
+    ['cloth-and-deformation-specialist','Choose fabric weight and identify the bend and clearance check for the moving edge.'],
+    ['wind-systems-specialist','Direct the crosswind relative to a front view. Separate it from movement caused by the actor.'],
+    ['rigging-specialist','Choose the movement intensity and travel mode. Identify a contact point to inspect.'],
+    ['animator','Choose the action and speed. Mark the pose where follow-through should be clearest at 24 fps.']
+  ]);
+
 job('grade','Visuals','look','color gradients palette grading look art direction styling grade contrast saturation tones colorist',
   'Design a color script','creative-direction-lead',
   'Let a shift in color signal a change of feeling while keeping the action easy to read.',
