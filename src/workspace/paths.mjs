@@ -72,3 +72,35 @@ export function startingSteps(kind,brief,recommended=[]){
   for(const key of recommended)insert(key,key.endsWith('-release-specialist')?['deliver','launch']:build);
   return list;
 }
+
+// A rehearsal ends with an observable check. It is an editable suggestion,
+// never an alternative way to dispatch agents or replace a project plan.
+const take=(title,keys,check)=>({title,steps:keys.split(' '),check});
+const focus={
+  game:take('Try one game loop','@gameplay-designer systems @playability-specialist','Can someone earn a reward, spend it and reach the goal from a fresh start?'),
+  mmo:take('Meet in one shared space','@multiplayer-engineer online @test-engineer','Have two players reach for the same item. After one reconnects, do both see the same owner?'),
+  ar:take('Place one object','@xr-interaction-designer spatial @accessibility-qa-specialist','Place an object, look away and return. Can a seated player still find and move it?'),
+  vr:take('Reach one destination','@xr-interaction-designer input @playability-specialist','Can a seated player turn, reach the goal and reset without leaning through a wall?'),
+  film:take('Stage a reveal','@screenwriter board @cinematographer','Watch the sequence muted. Can you tell exactly when the character notices the change?'),
+  short:take('Make one cut count','@film-director board @editor','Remove the middle shot. Does the last image still change the meaning of the first?'),
+  series:take('Carry a detail between episodes','@storyline-specialist lore @narrative-continuity-specialist','Can you trace who learned the secret and when they first acted on it?'),
+  interactive:take('Hand control to the player','@narrative-systems-designer play @playability-specialist','Watch, skip and retry. Can the player make the same choice without losing a clue?'),
+  ad:take('Show the promise','@audience-researcher board @store-copywriter','Pause before the last frame. Can someone explain the benefit without reading the headline?'),
+  trailer:take('Earn the final image','@editor campaign @asset-rights-specialist','Can you match every promise to a cleared shot that the audience can actually see in the work?'),
+  book:take('Change a character’s mind','@character-development-specialist fiction @continuity-editor','Point to the sentence that changes the decision. Does the character know enough at that moment?'),
+  animation:take('Animate one gesture','@animation-layout-artist cel @editor','Play the poses at speed. Can you read the intention before the movement starts?'),
+  feature:take('Stage a 3D performance','@rigging-specialist animate @cinematographer','Check the silhouette from the final camera. Do planted feet stay still as the weight shifts?'),
+  adaptation:take('Follow one beat across formats','@prose-writer board play','Can a reader, a viewer and a player each discover the same clue, even if the film is skipped?'),
+  other:take('Explore one idea','@dreamer spark @independent-evidence-reviewer','Which assumption could change your mind? Make the smallest thing that would settle it.')
+};
+const topics=[
+  [/\b(?:npcs?|dialogue)\b/iu,take('Try a second conversation','@npc-writer characters @test-engineer','Choose a reply and come back. Does the character remember only what they heard?')],
+  [/\b(?:craft\w*|recipes?|economy|progression)\b/iu,take('Play a recipe','@crafting-designer systems @game-economy-designer','Can you craft the item and still finish? Repeat the trade to check for free rewards.')],
+  [/\b(?:stealth|infiltration)\b/iu,take('Cross one sightline','@level-designer stealth @playability-specialist','Can you predict when the guard will spot you and recover after a mistake?')],
+  [/\b(?:combat|shooter|enemies|boss)\b/iu,take('Read an attack','@encounter-designer combat @playability-specialist','Mute the sound. Can a new player see the warning, respond in time and try again?')],
+  [/\b(?:voxel|voxels)\b/iu,take('Change one block','@level-designer voxel @test-engineer','Remove a block at a chunk boundary. Does the path stay open after a reload?')]
+];
+export function firstPass(kind,brief){
+  if(kind==='game')for(const [pattern,pass] of topics)if(pattern.test(brief))return pass;
+  return focus[kind];
+}

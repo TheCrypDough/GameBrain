@@ -1,4 +1,4 @@
-import {startingSteps,startingFormat,stepLimit,labels} from './paths.mjs';
+import {firstPass,startingSteps,startingFormat,stepLimit,labels} from './paths.mjs';
 
 export async function setupLineup({getCatalog,root,path,element,button,filter,clean,request,issue}){
   const el=name=>root.querySelector('[data-ln-'+name+']');
@@ -33,7 +33,7 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
   if(dialog){
     const open=el('open');
     open.onclick=()=>{
-      if(!opened){
+      if(!opened||!dirty&&!existing&&brief.value!==root.querySelector('#ws-intent').value){
         brief.value=root.querySelector('#ws-intent').value;
         originalKind=kind.value=startingFormat(brief.value,kind.value);
         showName();
@@ -86,7 +86,25 @@ export async function setupLineup({getCatalog,root,path,element,button,filter,cl
     dirty=true;
     draw(focus,move);
   }
+  function preview(){
+    const pass=firstPass(kind.value,brief.value);
+    el('short').hidden=!pass;
+    if(!pass)return;
+    el('project').textContent=pass.title;
+    el('options').replaceChildren(...pass.steps.map(key=>element('li',entries.get(key).name)));
+    el('check').textContent=pass.check;
+    el('use').disabled=steps.length===pass.steps.length&&steps.every((key,i)=>key===pass.steps[i]);
+  }
+  brief.addEventListener('input',preview);
+  el('use').onclick=()=>{
+    const pass=firstPass(kind.value,brief.value);
+    if(!pass)return;
+    change([...pass.steps]);
+    info.textContent='Three steps ready. View steps to adjust the order, or undo to bring the earlier lineup back.';
+    el('order').focus();
+  };
   function draw(focus,move){
+    preview();
     list.replaceChildren();
     undo.disabled=!previous.length;
     save.disabled=!steps.length;

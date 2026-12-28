@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {StudioError} from '../src/studio-fields.mjs';
 import {firstOutput} from '../src/production/plan.mjs';
-import {labels,startingSteps} from '../src/workspace/paths.mjs';
+import {firstPass,labels,startingSteps} from '../src/workspace/paths.mjs';
 import {once} from 'node:events';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdtemp,mkdir,rm} from 'node:fs/promises';
@@ -260,6 +260,17 @@ test('a lineup combines workflows and individuals without authorizing work or lo
     if(kind==='custom')assert.deepEqual(keys,[]);
     else assert.ok(keys.length&&keys.every(k=>k.startsWith('@')?findSpecialist(k.slice(1)):workflows.has(k)),kind);
   }
+  for(const kind of Object.keys(labels)){
+    const pass=firstPass(kind,'A quiet morning.');
+    if(kind==='custom'){assert.equal(pass,undefined);continue;}
+    assert.equal(new Set(pass.steps).size,3);
+    assert.ok(pass.check.length&&pass.steps.every(k=>k.startsWith('@')?findSpecialist(k.slice(1)):workflows.has(k)),kind);
+  }
+  for(const [word,key] of Object.entries({NPC:'characters',crafting:'systems',stealth:'stealth',shooter:'combat',voxels:'voxel'})){
+    const pass=firstPass('game',word);
+    assert.equal(pass.steps[1],key);
+    assert.ok(pass.steps.every(k=>k.startsWith('@')?findSpecialist(k.slice(1)):workflows.has(k)));
+  }
   const url=path+'/lineups';
   assert.equal((await fetch(origin+url,{redirect:'manual'})).status,303);
   assert.equal((await send(url,data,'https://example.org')).status,403);
@@ -325,6 +336,16 @@ test('a phone lines up a film crew and an individual, then follows an approved r
   const fit=async()=>assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),375);
   await ui.goto(origin+setup);
   await ui.locator('[data-ln-item=unreal-specialist]').waitFor();
+  await ui.locator('.gb-coach').tap();
+  const guide=ui.locator('.gb-tutor');
+  assert.equal(await guide.locator('h2').textContent(),'Pick a format');
+  await guide.locator('[data-next]').tap();
+  await guide.locator('.gb-actions button').tap();
+  assert.equal(await el('short').evaluate(node=>node.open),true);
+  await el('use').tap();
+  assert.equal(await el('item').count(),3);
+  await el('undo').tap();
+  await ui.locator('[data-ln-item=unreal-specialist]').waitFor();
   await fit();
   for(const platform of ['steam','android'])assert.equal(await ui.locator('[data-ln-item='+platform+'-release-specialist]').count(),1);
   assert.equal(await el('brief').inputValue(),'');
@@ -334,6 +355,12 @@ test('a phone lines up a film crew and an individual, then follows an approved r
   await el('open').tap();
   assert.equal(await el('brief').inputValue(),'A hand-drawn film about a shy gull.');
   assert.equal(await el('kind').inputValue(),'animation');
+  await el('short').locator('summary').tap();
+  await el('use').tap();
+  assert.deepEqual(await el('item').evaluateAll(items=>items.map(n=>n.dataset.lnItem)),['@animation-layout-artist','cel','@editor']);
+  assert.equal(await el('brief').inputValue(),'A hand-drawn film about a shy gull.');
+  await el('undo').tap();
+  assert.ok(await el('item').count()>3);
   await el('order').tap();
   await el('kind').selectOption('mmo');
   await el('undo').tap();
@@ -441,6 +468,9 @@ test('a producer reviews exact requests on a phone, saves separate missions and 
   const el=k=>ui.locator('[data-pr-'+k+']');
   await ui.goto(origin+path+'/lineups?open='+id);
   await ui.locator('[data-ln-producer]').tap();
+  await ui.locator('.gb-coach').tap();
+  assert.equal(await ui.locator('.gb-tutor h2').textContent(),'Choose parallel work');
+  await ui.locator('.gb-tutor [data-close]').tap();
   await el('send').waitFor();
   assert.ok(await el('send').isDisabled());
   assert.equal(await ui.evaluate(()=>document.documentElement.scrollWidth),375);

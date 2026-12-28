@@ -71,9 +71,48 @@
     ['Explore the jobs', 'Open the workflow list to search by role, activity or department. Try “cel”, “Unreal” or “Steam”. Pick the outcome that sounds closest.', '[data-ws-browse]'],
     ['Assign the work', 'Keep one lead. Give each contributor a specific result the next person can use. Set a check you can perform yourself, then save. Nothing is sent while you edit.', '[data-ws-plan], [data-ws-suggest]']
   ]);
+  if (find('[data-ln-open]')) add('Plan several teams', [
+    ['Describe one experience', 'Name what you want someone to see or do. For a game, try a character who remembers a choice. For film, try a silent reveal.', '#ws-intent'],
+    ['Invite more than one team', 'Open Plan several teams. Check the suggested format. Try a three-step start to preview a smaller group before replacing the order. You can undo that change.', '[data-ln-open]'],
+    ['Work in stages', 'Save the lineup to choose your first assignments. Later you can send selected details to a different team. No one runs while you plan.', 'a[href$="/workspace/lineups"]']
+  ]);
+  if (find('[data-ln-form]') && !find('[data-ln-dialog]')) add('Arrange the work', [
+    ['Pick a format', 'Changing the format suggests a new order. For a hand-drawn scene choose Drawn animation. Choose every step starts with an empty list.', '[data-ln-kind]'],
+    ['Try a short start', 'Preview three steps and a question you can test. Use the three steps to replace the order. Undo restores the last one. You can keep your request unchanged.', '[data-ln-short] summary, [data-ln-search]'],
+    ['Add a specialist', 'Search by a craft like lighting. Pick a whole workflow or an individual. Add puts the choice at the end. Move it earlier if someone else needs that work.', '[data-ln-search]'],
+    ['Keep the plan', 'Save the lineup to open each step, edit assignments or choose a few missions in the Producer room. Saving here starts no work.', '[data-ln-save]']
+  ]);
+  if (find('[data-ln-producer]')) add('Run your lineup', [
+    ['Choose the first decision', 'Open a step to tailor the assignment. Work in any order. Use the Producer room when several people can start independently.', '[data-ln-start]'],
+    ['Start independent work', 'In the Producer room check who will receive your request and which model they use. Leave any step that needs a reply unselected.', '[data-ln-producer]'],
+    ['Bring results together', 'Use Crew replies to share exact fields, or edit the result in a Production sheet first. Recording a decision in the workflow updates progress.', 'a[href*="?replies="], [data-ln-completed]']
+  ]);
+  if (find('[data-pr-form]')) add('Direct the Producer room', [
+    ['Choose parallel work', 'Each selected step gets its own mission. If the storyboard needs the costume design first, leave the storyboard for later. A crew without an available model needs setup.', '[data-pr-pick], [data-pr-form] aside a, [data-pr-heading]'],
+    ['Choose who sees what', 'Within one team, separate requests keep replies independent. In an ordered handoff, check which details go to the next specialist.', '[data-pr-method], [data-pr-stage]'],
+    ['Check the mode', 'Read the model names, shared text and mode. Draft missions wait for approval. Scoped YOLO can start permitted work as soon as it is queued.', '.pr-tag, [data-pr-form] aside'],
+    ['Use the replies', 'Refresh after missions run. Crew replies collects structured fields. Earlier messages and plain answers stay in each workflow.', '[data-pr-replies], [data-pr-refresh]']
+  ]);
+  if (find('[data-rc-form]')) add(find('[data-rc-sheet]')?'Pass on a sheet edit':'Combine crew replies', [
+    ['Choose a few details', 'Search by name or a word inside a field. Choose up to six. Read each one for quoted text before sharing it with everyone on the next assignment.', '[data-rc-search]'],
+    ...(find('[data-rc-sheet]')?[['Separate direction from reference', 'Use as my direction tells the team to follow that detail. Leave ideas as references. This keeps a link to the exact sheet version. Check the result yourself.', '[data-rc-direct], [data-rc-search]']]:[]),
+    ['Choose the next owner', 'Pick a later open step if available, a new workflow or one specialist. Tell them what to make and how you will judge the result.', '[data-rc-to]'],
+    ['Review before running', 'Save a private workflow. Open its shared details and check the exact message. You decide whether to send it.', '[data-rc-save], [data-rc-summary]']
+  ]);
+  if (find('[data-sheet-credits]')) add('Write a production sheet', [
+    ['Pick the useful parts', 'Insert a draft or type your own text. The title and at least one specialist detail are required. Next empty field takes you to a missing detail.', '[data-next-missing], [data-sheet-role] summary'],
+    ['Know who wrote it', 'An unchanged insert keeps its contributor credit. If you change a field it becomes your edit here. Earlier replies stay available.', '[data-sheet-expand]'],
+    ['Save a version', 'You can compare versions, export the wording or send selected fields into another private workflow. No assignment starts on save.', '[data-write] [type=submit]']
+  ]);
+  if (find('a[href$="/brief"]') && find('.sh-section')) add('Use this sheet', [
+    ['Choose the version', 'Check the version above the title. Older versions keep their own wording. Brief another team uses the one you are reading.', '.ws-top .ws-kicker'],
+    ['Share just one detail', 'Brief another team lets you choose a few fields and say which are directions. Sheet titles and overall direction stay here.', 'a[href$="/brief"]'],
+    ['Export for an editor', 'Markdown is readable text. JSON keeps the structure and credits for other software. Both include your full sheet, so check the contents before sharing.', 'a[href$="/md"]']
+  ]);
   if (find('[data-ws-decision]')) add('Put the team to work', [
     ['Choose how people hear from you', 'Use an ordered handoff when the next person needs the earlier work. For a second opinion ask separately. Read the message and model choices in Canvas before sending.', '[data-ws-canvas]'],
     ['Check the handoff', 'Open a mission to see task status and replies. A draft waits for approval. Scoped YOLO can start permitted work when you send. A role on the roster still needs a working model.', '.ws-replies'],
+    ['Write a production sheet', 'Choose which fields to keep, edit them or write your own. The saved sheet can brief another team with only your chosen details.', '[data-sheet-link]'],
     ['Keep the decision yours', 'Record what you actually observed and link the revision if there is one. Link a follow-up to keep the sequence. Private notes do not become the next request.', '[data-ws-decision]']
   ]);
   if (find('[data-systems]')) add('Balance a game system', [
