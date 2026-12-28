@@ -119,6 +119,8 @@ const plans={
     'Check the camera path against the action and choose a cut that preserves the subject’s direction.'),
   sound:via('narrator','copy','voice-specialist','line read','audio-mixer',
     'Check whether the key words remain clear over the loudest sound effect.'),
+  payoff:via('storyline-specialist','seed','screenwriter','left right','playability-specialist',
+    'Try the same later decision by both routes. Can you tell what you did earlier without an explanation?'),
   takeover:via('film-director','intent','gameplay-designer','left right','playability-specialist',
     'Watch and skip the opening. Does each choice reveal a different consequence and give the audience time to see it?'),
   intercut:via('film-director','intent','playable-film-assembly-specialist','moment rejoin','playability-specialist',

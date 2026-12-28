@@ -9,7 +9,7 @@ const key=rule=>rule.from+'/'+rule.side;
 
 // A card owns its current input while the editor keeps plain values in
 // the draft. Redrawing the graph never overwrites a line being typed.
-export function callbacks({list,rows,file,memories,edited}){
+export function callbacks({list,rows,file,memories,writing,edited}){
   const choices=(graph,i)=>graph?alternatives(graph,i).map(({from,side})=>({from:rows[from].id,side})):[];
   function setCondition(box,i,options){
     const target=rows[i].id;
@@ -55,6 +55,7 @@ export function callbacks({list,rows,file,memories,edited}){
         fields.append(control);
       }
       fields.append(line('p','Leave a line empty to keep its original wording. The actor, shots and destination stay the same.'));
+      writing.paint(fields,draft);
     };
     select.onchange=()=>{
       const option=options.find(r=>key(r)===select.value);
@@ -62,11 +63,17 @@ export function callbacks({list,rows,file,memories,edited}){
         if(!draft){
           draft={target,...option,question:'',left:'',right:''};
           memories.push(draft);
-        }else Object.assign(draft,option);
+        }else{
+          if(writing.notes().some(row=>row.target===draft.target)&&
+              !confirm('Keep your direction note with the new choice?')){select.value=key(draft);return;}
+          writing.moveNote(draft,{...draft,...option});
+          Object.assign(draft,option);
+        }
       }else if(draft){
-        if(select.value||!confirm('Remove these alternate lines from your draft?')){
+        if(select.value||!confirm('Remove these alternate lines and their direction note from your draft?')){
           select.value=key(draft);return;
         }
+        writing.moveNote(draft,null);
         memories.splice(memories.indexOf(draft),1);draft=null;
       }
       render();edited();
@@ -79,9 +86,10 @@ export function callbacks({list,rows,file,memories,edited}){
   function revise(id,other){
     const affected=memories.filter(item=>item.target===id||item.from===id);
     if(!affected.length)return true;
-    if(!confirm(other?'Move the alternate lines and conditions to the replacement? Check their meaning after the swap.':
-      'Remove the alternate lines that depend on this scene, too?'))return false;
+    if(!confirm(other?'Move the alternate lines, direction and conditions to the replacement? Check their meaning after the swap.':
+      'Remove alternate lines and direction notes that depend on this scene, too?'))return false;
     for(const item of affected){
+      writing.moveNote(item,other?{target:item.target===id?other:item.target,from:item.from===id?other:item.from,side:item.side}:null);
       if(!other)memories.splice(memories.indexOf(item),1);
       else for(const key of ['target','from'])if(item[key]===id)item[key]=other;
     }

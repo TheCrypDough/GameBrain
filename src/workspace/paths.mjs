@@ -23,7 +23,7 @@ export const lineups={
   other:       `${opening} ${first} @overall-design-specialist @independent-evidence-reviewer launch`,
   animation:   `${opening} direction wardrobe board draw cel sound cut ${close}`,
   feature:     `${opening} direction wardrobe board model creature camera animate staging coverage dubbing sound cut ${close}`,
-  filmgame:    `${opening} lore narrative design board @gameplay-designer input layout staging takeover @gameplay-systems-engineer sound cut @playability-specialist ${close}`,
+  filmgame:    `${opening} lore narrative design board @gameplay-designer input layout staging takeover payoff @gameplay-systems-engineer sound cut @playability-specialist ${close}`,
   adaptation:  `${opening} lore fiction adaptation narrative board play @narrative-continuity-specialist @playability-specialist launch`,
   custom:      ''
 };
@@ -61,6 +61,7 @@ const cues=[
   [/\b(?:rpg|role.playing|mmorpg)\b/iu,'quest'],
   [/\b(?:stealth|infiltration)\b/iu,'stealth'],
   [/\b(?:online|multiplayer|mmorpg|mmo)\b/iu,'online'],
+  [/\b(?:branching film|earlier (?:decision|choice)|paths? rejoin|story payoff)\b/iu,'payoff'],
   [/\b(?:playable scene|step into the film|control the actor)\b/iu,'takeover'],
   [/\b(?:cut\s?scenes?|when to cut|game to film)\b/iu,'intercut'],
   [/\b(?:lip.?sync|dub\w*)\b/iu,'sync dubbing'],

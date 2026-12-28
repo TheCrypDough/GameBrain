@@ -1,8 +1,10 @@
 export function branchContent(view,e){
-  const {base,first,sources,previous,history}=view;
+  const {base,first,sources,previous,history,team}=view;
+  const starting=team?.draft??previous;
   const url=base+'/branching-film';
-  const data={base,first,sources,rows:previous?.rows??[],memories:previous?.memories??[]};
-  const title=previous?.title??'';
+  const data={base,first,sources,rows:starting?.rows??[],memories:starting?.memories??[],credits:starting?.credits??[],directions:starting?.directions??[],
+    team:team?{id:team.id,version:team.version,decision:team.decision,groups:team.groups}:null};
+  const title=starting?.title??'';
   const ready=previous?`<section class="bf-saved">
     <div><strong>${e(previous.title)}</strong><p>${e(previous.label)} · Saved film</p></div>
     <div class="ip-files">
@@ -22,6 +24,8 @@ export function branchContent(view,e){
       </div>
     </header>
     ${ready}
+    ${team?`<p class="bf-saved"><span>Discussion ${team.version} · Private film draft</span>
+      <a href="#story-replies" data-bf-jump>Review story replies ↓</a></p>`:''}
     ${!sources.length?`<article class="bf-empty">
       <h2>Start with a decision</h2>
       <p>Save a scene on Film stage and choose <b>Make it playable</b>. Give the player an action on each side and build the scene. Then build a second scene so one decision can lead to the next.</p>
@@ -53,7 +57,8 @@ export function branchContent(view,e){
         <form data-bf-save method="post">
           <h2>${previous?'Build a new version':'Build the film'}</h2>
           <label>Audience title<input name="title" maxlength="80" dir="auto" placeholder="Name your film" required value="${e(title)}"></label>
-          <label>Private revision label<input name="label" maxlength="80" dir="auto" placeholder="First cut" required></label>
+          <label>Private revision label<input name="label" maxlength="80" dir="auto" placeholder="First cut" required value="${e(team?.draft.label??'')}"></label>
+          <div data-bf-credits></div>
           <p class="bf-fine">The full movie includes every path. Scene titles, actions, conditional lines and endings will be public to anyone with the file. Private labels and crew notes stay in Studio.</p>
           <label data-bf-permit class="bf-permit" hidden>
             <input type="checkbox" name="include"><span data-bf-media></span>
