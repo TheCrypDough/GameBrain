@@ -517,6 +517,14 @@ export function createLibraryStore(db, write, project, revision, artDirection) {
       pinVersion(projectId,pin.versionId);
       return pin;
     },
+    saveLandscapeMovie(projectId,record,file){
+      if(!db.isTransaction)throw new Error('Keep the movie with its saved landscape.');
+      const label=`Landscape v${record.version} · ${record.data.shots.length} shots · ${record.frames} frames · ${record.fps} fps`;
+      const pin=saveVersion(null,{title:record.title,label,tool:'GameBrain · Landscape',
+        credit:'Landscape · In-world camera',rights:'Private landscape movie. Review before sharing.'},file);
+      pinVersion(projectId,pin.versionId);
+      return pin;
+    },
     saveStageMovie(projectId,record,file){
       if(!db.isTransaction)throw new Error('Keep the movie with the saved scene.');
       const label=`Scene ${record.number} · ${record.shots.length} shots · ${record.frames} frames · 24 fps`;

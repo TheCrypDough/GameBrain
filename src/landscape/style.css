@@ -21,6 +21,11 @@
 
 .ls {max-width:1220px;margin:1.4rem auto 3rem}
 .ls .ls-head,.ls .ls-actions,.ls .ls-transport {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ls .ls-movie {margin:1rem 0;padding:1rem 0;border-top:1px solid #435551}
+.ls .ls-movie h2 {font-size:1.15rem;margin:.6rem 0}
+.ls .ls-movie p {line-height:1.5;margin:.5rem 0}
+.ls .ls-movie video {width:100%;aspect-ratio:16/9;border-radius:6px;background:#0e1618;margin:.6rem 0}
+.ls .ls-movie [hidden] {display:none}
 .ls .ls-head {justify-content:space-between;margin-bottom:1.1rem;align-items:flex-end}
 .ls .ls-head h1 {font-size:clamp(1.75rem,3.5vw,2.8rem);margin:5px 0;letter-spacing:-.04em}
 .ls .ls-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(255px,29%);gap:clamp(16px,3vw,38px);align-items:start}

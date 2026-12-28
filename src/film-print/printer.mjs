@@ -12,6 +12,7 @@ import {printLabels,printMotion} from '../motion/printer.mjs';
 import {printPlaythrough} from '../systems/reel-print.mjs';
 import {printSprites} from '../figure/atlas-print.mjs';
 import {printHighlight} from '../encounter/clip-print.mjs';
+import {printLandscape} from '../landscape/movie-print.mjs';
 import {printStage} from '../figure/stage-print.mjs';
 import {printActor} from '../figure/print.mjs';
 import {printCels} from '../cels/print.mjs';
@@ -169,6 +170,14 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       current={key:job.key,done:0,total:1};
       try{return await printSprites(job,{browser,pageFor,env:checkBrowserEnvironment()});}
       finally{current=null;}
+    },
+    async landscape(job){
+      if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
+      if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
+      current={key:job.key,done:0,total:job.record.frames};
+      try{
+        return await printLandscape(job,{progress:current,scratchRoot,browser,executable,probe,pageFor,env:checkBrowserEnvironment()});
+      }finally{current=null;}
     },
     async stage(job){
       if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
