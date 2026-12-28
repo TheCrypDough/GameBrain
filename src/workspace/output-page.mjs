@@ -1,3 +1,4 @@
+import {characterRoom} from './dialogue.mjs';
 import {fieldList} from './contribution.mjs';
 import {editionFor} from './workbench.mjs';
 
@@ -100,6 +101,7 @@ function saved({output},base,path,e){
     </div>
     <p>This copy stays as saved. ${kind==='characters'?'Character studio uses the latest card. ':''}Only unchanged inserts link back to crew drafts. Later edits happen in the project editor.</p>
   </section>
+  ${kind==='characters'?characterRoom(output,path,e):''}
   <dl class="ws-output">${edition.fields.map(({key,label,options,choices,heading})=>{
     const value=fields[key],link=links[key];
     const show=choices?value.map(id=>choices[id]).join(', '):options?options[value]:value;

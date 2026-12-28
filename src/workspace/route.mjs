@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {StudioError} from '../studio-fields.mjs';
+import {downloadKit} from './dialogue-export.mjs';
 import {workflows} from './workflows.mjs';
 import {findSpecialist} from '../specialist-roster.mjs';
 import {suggest,workflowCatalog} from './suggest.mjs';
@@ -9,7 +10,7 @@ function invalid(){
   throw new StudioError('Open a workflow from this project.');
 }
 
-export async function serveWorkspace([,p,section,action,outputId],tools){
+export async function serveWorkspace([,p,section,action,outputId,kit],tools){
   const {request,response,store,capabilities,query,page,render,reply,check,formData}=tools;
   const project=store.project(p),book=store.workflows;
   const key=query.get('job'),parent=query.get('from'),before=query.get('before');
@@ -19,6 +20,7 @@ export async function serveWorkspace([,p,section,action,outputId],tools){
     if(section&&query.size&&(before===null||action||section==='catalog')||action==='decide')invalid();
     if(section==='catalog')return reply(response,catalog??=workflowCatalog());
     if(section==='suggest'||section==='save')invalid();
+    if(kit)return downloadKit(response,production.open(p,section,outputId),check);
     const pitch=query.get('idea'),member=query.get('person');
     if((pitch!==null||member!==null)&&query.size!==1)invalid();
     const idea=pitch==='1'?store.studioIdea(p)?.body:null;
