@@ -8,6 +8,9 @@
 @media(max-width:900px) and (min-height:620px){
   .ac.sc-review .fs-screen canvas { max-height:30dvh }
 }
+.sc-review .sc-cues { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-block:12px }
+.sc-review .sc-cues span { width:100%; color:var(--quiet); font-size:.85rem }
+.sc-review .sc-cues button { padding-inline:.7em; font-size:.9rem }
 .sc-review .sc-switch { margin-block:14px }
 .sc-review .sc-switch button { flex:1; padding-inline:6px; font-size:.88rem }
 .sc-review [data-sc-people] section { margin-top:18px; border-top:1px solid var(--line); padding-top:16px }

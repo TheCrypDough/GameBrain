@@ -1,6 +1,7 @@
 import {defaultFigure} from '../src/figure/recipe.mjs';
 import {coverage,shot} from '../src/figure/stage.mjs';
 import {limitReason,proposal} from '../src/figure/stage-options.mjs';
+import {workDestination} from '../src/workspace/pulse.mjs';
 import {sourceKey} from '../src/workspace/handoff.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -373,6 +374,7 @@ test('a design crew previews the whole film without changing cameras or copying 
   assert.equal(review.team,'staging');
   assert.equal(review.link.scene,scene);
   assert.equal(review.runs[0].people.length,6);
+  assert.equal(s.stageDirection.destination(p,saved.id).link.scene,scene);
   assert.doesNotMatch(JSON.stringify(packets),/Private master|Studio partner|Studio lead/);
   const settings=review.runs[0].people.flatMap(r=>r.settings);
   assert.equal(settings.length,9);
@@ -394,6 +396,10 @@ test('a design crew previews the whole film without changing cameras or copying 
   assert.equal(await at('off').isVisible(),false);
   await at('all').tap();
   assert.equal(await at('people').locator('button[aria-pressed=true]').count(),9);
+  await at('cue="b"').tap();
+  assert.equal(await at('time').inputValue(),'1');
+  await at('start').tap();
+  assert.equal(await at('time').inputValue(),'37');
   await at('time').fill('39');
   const current=()=>at('monitor').evaluate(c=>c.toDataURL());
   const after=await current();
@@ -415,6 +421,27 @@ test('a design crew previews the whole film without changing cameras or copying 
   await page.waitForURL('**/workspace/*');
   const next=page.url().split('/').at(-1);
   assert.equal(s.workflows.open(p,next).plan.key,'staging');
+  const project=s.project(p),base=new URL('/studio/projects/'+p,page.url()).href;
+  const link=id=>base+workDestination(project,'staging',id).path;
+  await page.goto(link(saved.id));
+  await page.waitForURL(base+'/actors/'+lead+'/stage/'+scene+'/crew/'+saved.id);
+  await at('cue="b"').tap();
+  assert.equal(await at('time').inputValue(),'37');
+  const {key,goal,lead:head,jobs,test}=saved.plan;
+  const unbound=s.workflows.save(p,{request:randomUUID(),parent:saved.id,
+    plan:{key,lead:head,goal,jobs,test,brief:'Develop a separate scene.'}});
+  assert.equal(s.stageDirection.destination(p,unbound.id).link,undefined);
+  await page.goto(link(unbound.id));
+  const work=page.locator('[data-fs-work]');
+  await work.getByRole('link',{name:/latest scene/}).tap();
+  await page.waitForURL(base+'/actors/'+lead+'/stage/'+copy+'/crew/'+unbound.id);
+  await page.goto(link(unbound.id));
+  await page.locator('[data-fs-name]').fill('Try it here');
+  await page.locator('[data-fs-save]').tap();
+  await page.waitForURL('**/crew/'+unbound.id);
+  assert.ok(!page.url().includes(copy));
+  assert.equal(s.filmStage.history(p,null).rows[0].title,'Try it here');
+  assert.equal(s.stageDirection.destination(p,unbound.id).link,undefined);
   assert.equal(s.workflows.details(p,next).threads.length,0);
   assert.deepEqual(errors,[]);
 });

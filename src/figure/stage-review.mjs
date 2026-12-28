@@ -66,6 +66,17 @@ function refresh(){
   el('all').disabled=!valid().length;
   el('compare').disabled=el('save').disabled=!selected.size;
   if(el('clear'))el('clear').disabled=!selected.size;
+  if(design){
+    for(const btn of el('cues').querySelectorAll('[data-sc-cue]')){
+      const key=btn.dataset.scCue,offset=display()[key].delay;
+      const inside=offset<clock.frames;
+      btn.textContent=key.toUpperCase()+' · '+(inside?'frame '+(offset+1):'after scene');
+      btn.disabled=!inside;
+      btn.onclick=()=>seek(offset);
+    }
+    el('start').textContent='Shot '+(index+1)+' · frame '+(clock.shots[index].start+1);
+    el('start').onclick=()=>seek(clock.shots[index].start);
+  }
   const names=new Set([...selected.values()].map(x=>x.held?'Creator':x.name));
   const change=timingChange(original,index,alternate.shots[index].frames);
   el('change').hidden=!change;
@@ -83,7 +94,7 @@ function refresh(){
   let note=selected.has('light')&&alternate.light!==original.light?'The lighting changes throughout the scene. ':'';
   if(change)note+='The actors keep their timing. ';
   if(design){
-    note='Choices affect the whole scene. Every cut stays in place. ';
+    note='Choices affect the whole scene. The first frame is 1. A delay of 0 starts there. ';
     if(!original.style&&!selected.has('finish')&&(selected.has('mix')||selected.has('texture')))
       note+='The preview uses Feature animation as its base color. ';
     if(alternate.style?.mix===0&&(selected.has('finish')||selected.has('texture')))note+='Choose a strength to see the color. ';

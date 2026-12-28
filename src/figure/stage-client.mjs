@@ -446,7 +446,7 @@ el('older').onclick=async e=>{
       const item=document.createElement('li'),a=document.createElement('a');
       a.textContent=(r.title?r.title+' · ':'')+'Scene '+r.number+' · '+r.shots+' shot'+(r.shots===1?'':'s')+' · '+(r.printed?'Movie ready':'Saved');
       if(!lead.id)a.textContent+=' · '+r.lead;
-      a.href=base+'/actors/'+r.take+'/stage/'+r.id;item.append(a);el('history').append(item);
+      a.href=base+'/actors/'+r.take+'/stage/'+r.id+setup.review;item.append(a);el('history').append(item);
     }
     node.hidden=!list.before;node.dataset.fsOlder=list.before;
   }catch(err){fail(err.message);}
@@ -493,7 +493,7 @@ el('save').onclick=async()=>{
     const body=settings(),key=JSON.stringify(body);
     if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
     const saved=await request(url,{data:JSON.stringify({id:pending.id,...body})});
-    leaving=true;location.assign(base+'/actors/'+(saved.take??lead.id)+'/stage/'+saved.id);
+    leaving=true;location.assign(base+'/actors/'+(saved.take??lead.id)+'/stage/'+saved.id+setup.review);
   }catch(err){fail(err.message);busy='';root.inert=false;availability();}
 };
 async function finish(action){
