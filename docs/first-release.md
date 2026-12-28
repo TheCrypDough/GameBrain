@@ -232,6 +232,14 @@ If a guard was attempted by the selected tick, the Studio repeats the press acro
 
 Compare each prediction with **Game** and the control. These are separate outcomes. A match on one round does not prove a fix. Press times refer to the original window even when the duration changes. **Try … ticks in play** opens the source. Press **Try** to audition the window and **Save as new** to keep a copy. The audition is a manual change, so the original credit for that setting stays on the source.
 
+### Edit a highlight
+
+In **Encounter Studio**, open a saved run and pause on a move. **Make a highlight** keeps that exact tick in a 30 fps movie. Choose a whole run or just that round. Set the first, highlighted and last source ticks, or use the three buttons below the preview. Use **Go to highlight** to inspect it. A hold repeats the picture while the original effects decay. Clips can last up to 32 seconds. A very short selection holds its last tick for a minimum of three frames.
+
+Use Wide for a view across the lanes. Vertical split follows the opponent above and the player below. Choose clean picture, game meters or a timing explanation. Preview the local effects mix with **Play**, jump to an effect, or download the WAV or paused PNG. No microphone, private notes, input list or project titles enter the movie.
+
+**Save clip** stores editable timing and camera choices. On a host with local film rendering enabled, **Render MP4** pins the exact movie in the project Library. Download it or choose **Start rough cut** to edit from that original. Save another clip for different timing. Neither action publishes anything.
+
 ### Make sprites
 
 From a saved performance choose **Make sprites**. Use **All six moves** facing right or left for a side-scroller. Use **Eight directions** for a single action seen from eight angles. Try a raised camera for an overhead view. Each row samples eight poses, with a shared floor pivot. Playback uses a rounded rate. The timing JSON records both that rate and the source duration. Pixel art renders at 64 pixels before nearest-neighbor enlargement.

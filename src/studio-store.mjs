@@ -353,9 +353,10 @@ import {lineupSchema} from './workspace/lineup-store.mjs';
 import {producerSchema,producerDesk} from './workspace/producer-store.mjs';
 import {figureSchema,actorCreditSchema,actorStudio} from './figure/store.mjs';
 import {actorFilmSchema,actorShots} from './figure/shot-store.mjs';
+import {highlightSchema,highlights} from './encounter/clip-store.mjs';
 import {replaySchema,playtestReplays} from './encounter/replay-store.mjs';
 import {encounterSchema,encounterStudio} from './encounter/store.mjs';
-export const studioSchemaVersion = 190;
+export const studioSchemaVersion = 191;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -588,6 +589,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 187) db.exec(encounterSchema);
       if (version <= 188) db.exec(actorAtlasSchema);
       if (version <= 189) db.exec(replaySchema);
+      if (version <= 190) db.exec(highlightSchema);
     });
   } catch (error) {
     db.close();
@@ -909,6 +911,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const workflows=projectWorkflows(db,write,project,revision);
   const actors=actorStudio(db,write,project,workflows);
   const encounters=encounterStudio(db,write,project,workflows,actors,insertRevision);
+  const replays=playtestReplays(db,write,project,encounters,workflows);
   const cels=projectCels(db,write,project,workflows);
   const systems=projectSystems(db,write,project,workflows,insertRevision);
   const systemFilms=systemReels(db,write,systems);
@@ -1424,7 +1427,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     looks:projectLooks(db,write,project),
     cels,celMovies:celMovies(db,write,cels,library),
     actors,actorShots:actorShots(db,write,actors,library),
-    encounters,replays:playtestReplays(db,write,project,encounters,workflows),
+    encounters,replays,highlights:highlights(db,write,replays,actors,library),
     systems,systemReels:systemFilms,systemMovies:playthroughMovies(db,write,systemFilms,library),
     workflows,
     producer:producerDesk(db,write,project,workflows,missions),

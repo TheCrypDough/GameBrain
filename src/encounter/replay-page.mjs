@@ -15,6 +15,7 @@ export function replayContent({project,summary,data,game,player,reviews,tick},e)
       </div>
       <div class="ac-links">
         <a data-er-link href="${url}?tick=${tick}">Link to tick ${tick}</a>
+        <a data-er-highlight href="${url}/clips?tick=${tick}">Make a highlight →</a>
         <a data-er-image hidden download="playtest-frame.png">Frame PNG ↓</a>
       </div>
     </header>

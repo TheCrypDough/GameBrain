@@ -34,7 +34,8 @@ export async function printDrawings(job,host,sequence){
         }
       }
     }
-    const output=await encode({work,executable,probe,frames,fps,width,height,stream:stream(),timeout:budget,silentDrawing:true});
+    const output=await encode({work,executable,probe,frames,fps,width,height,stream:stream(),timeout:budget,
+      silentDrawing:!sequence.pcm,png:true,pcm:sequence.pcm});
     const runtime='Chromium '+engine.version().replace(/[^0-9.]/gu,'').slice(0,28);
     clearTimeout(timer);
     await engine.close();engine=null;

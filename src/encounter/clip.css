@@ -1,0 +1,34 @@
+.hl .hl-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(322px,32%); gap:22px; align-items:start }
+.hl .hl-view { min-width:0; position:sticky; top:10px }
+.hl .hl-screen { display:grid; place-items:center; background:#050806; border-radius:9px; border:1px solid var(--line); overflow:hidden }
+.hl .hl-screen p { max-width:32rem; padding:34px; margin:0 }
+.hl .hl-screen canvas { display:block; width:100%; height:auto; max-height:57dvh; position:static; object-fit:contain; cursor:auto; touch-action:pan-y }
+.hl .hl-scrub { display:grid; grid-template-columns:78px minmax(50px,1fr) auto auto; align-items:center; gap:8px; margin-top:10px }
+.hl .hl-scrub input { width:100%; min-width:0 }
+.hl .ac-under { margin:8px 0; font-variant-numeric:tabular-nums }
+.hl .hl-view>.ac-links { gap:6px }
+.hl .hl-sounds { margin:10px 0 }
+.hl .hl-sounds div { margin-top:8px; max-height:180px; overflow:auto }
+.hl summary { cursor:pointer; color:var(--mint); font-size:.94rem }
+.hl video { display:block; max-height:50vh; width:100%; background:#050806 }
+.hl .hl-grid aside { display:grid; gap:14px; min-width:0 }
+.hl fieldset { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; margin:0; padding:0; border:0; min-width:0 }
+.hl legend { font-weight:700; margin-bottom:10px }
+.hl .hl-range { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px }
+.hl fieldset label { display:grid; gap:4px; font-size:.91rem; min-width:0 }
+.hl fieldset input,.hl fieldset select { width:100%; min-width:0 }
+.hl fieldset .ac-links { gap:6px }
+.hl fieldset button { padding-inline:8px }
+.hl .hl-export { display:grid; gap:8px; border-bottom:1px solid var(--line); padding-bottom:14px }
+.hl .hl-export progress { width:100%; accent-color:var(--mint) }
+.hl [data-hl-error] { color:#ffbfa7 }
+.hl li { margin-top:6px; list-style:none; font-size:.9rem }
+@media(max-width:850px) {
+  .hl .hl-grid { grid-template-columns:minmax(0,1fr); gap:14px }
+  .hl .hl-view { position:static }
+  .hl .hl-screen canvas { max-height:42dvh }
+  .hl .hl-scrub { grid-template-columns:63px minmax(48px,1fr) auto auto; gap:5px }
+  .hl .hl-scrub button,.hl .hl-view>.ac-links button,.hl .ac-under button { padding-inline:8px; font-size:.86rem }
+  .hl .ac-head .ac-links { gap:7px }
+  .hl .ac-head button { padding-inline:7px }
+}
