@@ -1,3 +1,4 @@
+import {targetLine,matched} from './target.mjs';
 import {layout,deliver,readFile} from './export.mjs';
 import {readClip,addTiming,timingPlan,exposures} from './model.mjs';
 
@@ -123,16 +124,18 @@ export function projectPanel({root,get,info,state,apply,importClip,notice,stop,d
   };
   function inspect(){
     const text=get('plan').value;
-    if(!text.trim()){get('timing').textContent='';return;}
+    const t=info.crew?.timing;
+    if(!text.trim()){get('timing').textContent=targetLine(t);return;}
     try{
       const plan=timingPlan(text);
       const {frames,poses}=exposures(plan);
       get('timing').textContent=`${poses.length} drawings · ${frames} frames · ${plan.fps} fps · ${(frames/plan.fps).toFixed(2)} s. `+
         (plan.ranges?'Read as consecutive ranges from frame 1. ':'Read as hold lengths. ')+
-        'Check this count against the brief. Only these timings set the poses.';
+        (t?(matched(t,plan)?'Matches the drawing plan.':'Different from your plan. '+targetLine(t)):'Check this count against the brief. Only these timings set the poses.');
     }catch(err){get('timing').textContent=err.message;}
   }
   get('plan').oninput=inspect;
+  inspect();
   const proposals=info.crew?.suggestions??[];
   if(proposals.length){
     get('take').onchange=()=>{

@@ -1,3 +1,4 @@
+import {targetLine} from '../cels/target.mjs';
 import {panorama} from './panorama.mjs';
 import {makeLink,outputHistory,outputContent} from './output-page.mjs';
 import {critiqueForm,critiqueShelf} from './critique-page.mjs';
@@ -54,7 +55,7 @@ function council({room},base,e){
       `<a href="${base}">Add a revision for the councils →</a>`}</div>`;
 }
 
-function editor(){
+function editor(e){
   return `<section class="ws-editor" data-ws-editor hidden>
     <div class="ws-line ws-between">
       <div><span class="ws-kicker" data-ws-label></span><h2 data-ws-title tabindex="-1"></h2></div>
@@ -78,6 +79,18 @@ function editor(){
         </section>
         <section class="ws-exit">
           <h3>What the team will deliver</h3>
+          <div class="ws-cel" data-ws-timing="${e(new Map(workflows.get('cel').jobs).get('cel-animator'))}" hidden>
+            <label class="ws-select"><input type="checkbox" data-ws-fixed> Set the drawing count and rate</label>
+            <div data-ws-target hidden>
+              <div class="ws-cel-numbers">
+                <label>Poses<input type="number" data-ws-poses min="2" max="12" required disabled></label>
+                <label>FPS<input type="number" data-ws-rate min="1" max="60" required disabled></label>
+                <label>Total frames<input type="number" data-ws-frames min="2" max="1440" placeholder="Auto" disabled></label>
+                <label>Last hold<input type="number" data-ws-last min="1" max="240" placeholder="Auto" disabled></label>
+              </div>
+              <p class="ws-caption">Use 2–12 poses. Studio fits the animator’s rhythm to a total if you set one. Count the last hold in that total. Each pose needs 1–240 frames. Keep the standard assignment and Canvas message to use these settings.</p>
+            </div>
+          </div>
           <label>Goal<textarea rows="3" data-ws-goal required maxlength="240"></textarea></label>
           <label>How to check it<textarea rows="4" data-ws-test required maxlength="240"></textarea></label>
           <details><summary>Preview the Canvas message</summary><p class="ws-pre" dir="auto" data-ws-question></p></details>
@@ -127,7 +140,7 @@ function composer(view,base,e){
     ${panorama()}
   </section>
   <noscript>Use JavaScript to edit a workflow. The project tools, team directory and saved work are available below.</noscript>
-  ${editor()}
+  ${editor(e)}
   <dialog class="ws-picker" data-ws-dialog aria-labelledby="ws-dialog-title">
     <header class="ws-line ws-between"><h2 id="ws-dialog-title">Choose a workflow</h2><button data-ws-close>Close</button></header>
     ${view.member?`<div class="ws-line" data-ws-with="${e(view.member)}">With ${e(findSpecialist(view.member).name)}
@@ -185,6 +198,7 @@ function detail(view,base,e){
     <span class="ws-kicker">Workflow ${pad(version)} · ${status[latest?.state]??'Planned'}</span>
     <h1>${e(title)}</h1>
     ${brief?`<p class="ws-pre" dir="auto">${e(brief)}</p>`:''}
+    ${plan.timing?`<p>${e(targetLine(plan.timing))}</p>`:''}
     <div class="ws-line">
       <a class="ws-main" data-ws-canvas href="${base}/canvas?studioWork=workflow.${id}#handoff">${capabilities.chat?'Prepare ordered handoff':'Draft a direction note'} →</a>
       ${capabilities.chat?`<a class="ws-run" data-ws-parallel href="${base}/canvas?studioWork=workflow.${id}#independent">Ask separately</a>`:

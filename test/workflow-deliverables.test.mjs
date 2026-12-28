@@ -15,6 +15,8 @@ import {createProductionRunner} from '../src/production-runner.mjs';
 import {studioWorkReview} from '../src/creative-review.mjs';
 import {findSpecialist,specialistConsultant} from '../src/specialist-roster.mjs';
 import {roleSkill} from '../src/role-skills.mjs';
+import {targetLine} from '../src/cels/target.mjs';
+import {timingPlan} from '../src/cels/model.mjs';
 import {credits} from '../src/workspace/output-store.mjs';
 import {editionFor} from '../src/workspace/workbench.mjs';
 import {revisionTargets} from '../src/workspace/redraft.mjs';
@@ -33,7 +35,7 @@ const textFor=id=>({
   check:'Ask again after leaving the counter.',handoff:'Give the receiver a different reply for a broken promise.'
 })[id]??'Proposal for '+id+'.';
 
-async function exercise(t,{key='characters',ordered=false,live=false,replace=false,brief,limit=2}={}){
+async function exercise(t,{key='characters',ordered=false,live=false,replace=false,brief,limit=2,timing}={}){
   const root=await mkdtemp(join(tmpdir(),'gb-workflow-'));
   const s=openStudio(':memory:');
   const p=s.createProject({media:key==='board'?'film':'game',title:'Private title',creator:'Studio',description:'Hidden context'});
@@ -44,6 +46,10 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
     if(packet.sources)return answers(format,packet);
     const data=Object.fromEntries(format.required.map((id,i)=>[id,packet.crew?
       ['Propose one motive for the clerk.','Write a response grounded in that motive.'][i]:textFor(id)]));
+    if(Object.hasOwn(data,'pose1')){
+      Object.assign(data,{pose1:'Ready',hold1:2,pose2:'Reach',hold2:1,pose3:'Contact',hold3:3,pose4:'Lift'});
+      assert.ok(!Object.hasOwn(format.properties,'hold4'));
+    }
     if(packet.assignment?.includes('Proposed change ·')&&Object.hasOwn(data,'loop'))data.loop='Release once to land.';
     return respond(data);
   });
@@ -55,7 +61,7 @@ async function exercise(t,{key='characters',ordered=false,live=false,replace=fal
   t.after(async()=>{await worker.stop();await runner.stop();s.close();await rm(root,{recursive:true,force:true,maxRetries:3});});
   const scopeId=s.missions.saveScope(p,{workspace:root,mode:'mission',actions:['plan'],agentIds:[specialistConsultant.id,councilSpecialist.id]});
   const {lead,goal,test,jobs}=workflows.get(key);
-  const plan={key,lead,goal,test,brief:brief??'A station clerk promised to hold a parcel until midnight. A stranger wants it.',
+  const plan={key,lead,goal,test,...(timing&&{timing}),brief:brief??'A station clerk promised to hold a parcel until midnight. A stranger wants it.',
     jobs:structuredClone(jobs.slice(0,limit))};
   if(replace)plan.jobs[0][1]='Propose an alternate cost for this promise.';
   const saved=s.workflows.save(p,{plan,request:randomUUID(),parent:null});
@@ -99,6 +105,77 @@ test('independent specialists receive only shared facts and their assigned quest
     assert.ok(!JSON.stringify(packet).includes(plan.jobs[1-i][1]));
     assert.ok(!packet.handoff);
   }
+});
+
+test('the animator receives one slot per pose with fixed timing and the other specialists see the same plan',async t=>{
+  const timing={count:4,fps:24,last:6};
+  const {s,p,plan,saved,packets,results}=await exercise(t,{key:'cel',limit:3,timing,brief:'Animate a lift.'});
+  assert.ok(packets.every(x=>x.brief.includes('Drawing plan · 4 poses at 24 fps · hold the last for 6 frames.')));
+  assert.equal(results.at(-1).contribution.fields.timing,'24 fps | 2: Ready | 1: Reach | 3: Contact | 6: Lift');
+  const {crew}=s.cels.view(p,null,saved.id);
+  assert.deepEqual(crew.timing,timing);
+  assert.equal(crew.suggestions[0].timing,results.at(-1).contribution.fields.timing);
+  const save=changes=>s.workflows.save(p,{parent:null,request:randomUUID(),plan:{...plan,...changes}});
+  assert.throws(()=>save({jobs:plan.jobs.slice(0,2)}),/Cel Animator/);
+  for(const patch of [{fps:0},{fps:'24'},{count:1},{count:13},{last:-1},{last:2.5},{extra:'unrequested'},{frames:8},{frames:800}])
+    assert.throws(()=>save({timing:{...timing,...patch}}),/Cel Animator/);
+});
+
+test('a bounded animation can fill its whole budget or fit a reserved ending without another request',async()=>{
+  const role=findSpecialist('cel-animator'),skill=roleSkill(role.id).pin;
+  async function propose(timing,length){
+    let calls=0;
+    const approved={shape:'animation',role:role.id,ask:'Name poses.',shared:targetLine(timing),timing};
+    const response=await produceContribution({approved,role,skill,work:{roleId:role.id},guides:[],digest:fingerprint,connected:true,
+      model:fixture(async({format})=>{
+        calls++;
+        return respond(Object.fromEntries(format.required.map(id=>[id,
+          id.startsWith('pose')?id.padEnd(length,'x'):id.startsWith('hold')?100:textFor(id)])));
+      })});
+    assert.equal(calls,1);
+    return response.data.contribution.fields.timing;
+  }
+  const full=await propose({count:9,fps:24,last:null},18);
+  assert.equal(full.length,240);
+  const limited=await propose({count:4,fps:24,last:6,frames:24},12);
+  assert.deepEqual(timingPlan(limited).poses.map(x=>x.hold),[6,6,6,6]);
+  const short=await propose({count:4,fps:12,last:3,frames:7},12);
+  assert.deepEqual(timingPlan(short).poses.map(x=>x.hold),[2,1,1,3]);
+});
+
+test('a phone creator sets the drawing plan before sending the work and can edit the proposed sheet',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:25000},async t=>{
+  const timing={count:4,fps:24,last:6};
+  const {s,p,saved}=await exercise(t,{key:'cel',limit:3,timing,brief:'Animate a lift.'});
+  const {page,errors}=await visit(t,s,p,saved.id);
+  const url=page.url();
+  await page.getByRole('link',{name:'Open Cel Studio'}).click();
+  const el=k=>page.locator('[data-cel="'+k+'"]');
+  await page.getByText(/Matches the drawing plan/).waitFor();
+  await el('plan').fill('24 fps | 3: Raise | 6: Settle');
+  assert.match(await el('timing').innerText(),/Different from your plan/);
+  await el('apply').click();
+  assert.equal(await el('strip').locator('button').count(),2);
+  await el('undo').click();
+  await page.goto(url);
+  await page.getByRole('link',{name:'Edit a copy'}).click();
+  const ws=k=>page.locator('[data-ws-'+k+']');
+  await ws('last').waitFor();
+  assert.equal(await ws('last').inputValue(),'6');
+  await ws('last').fill('8');
+  await ws('rate').fill('12');
+  await ws('poses').fill('5');
+  await ws('frames').fill('10');assert.ok(await ws('save').isDisabled());
+  await ws('frames').fill('24');
+  await page.getByText('Preview the Canvas message').click();
+  assert.match(await ws('question').innerText(),/5 poses at 12 fps · 24 frames total · hold the last for 8 frames/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  await ws('save').click();
+  await page.waitForURL(u=>u.href!==url&&/workspace\/[^/]{36}$/u.test(u.pathname));
+  const copy=s.workflows.open(p,page.url().split('/').at(-1));
+  assert.deepEqual(copy.plan.timing,{fps:12,count:5,last:8,frames:24});
+  assert.equal(copy.parent,saved.id);
+  assert.deepEqual(errors,[]);
 });
 
 test('an ordered mission preserves the saved assignment above lead advice and passes the exact prior draft',async t=>{

@@ -6,6 +6,7 @@ import {specialistMessageLimit} from '../specialist-conversations.mjs';
 import {reviewQuestions} from '../review-questions.mjs';
 import {briefLimit,leads} from './suggest.mjs';
 import {workflows} from './workflows.mjs';
+import {earlierCelJob,targetLine,validTarget} from '../cels/target.mjs';
 import {returnSource} from './redraft.mjs';
 import {readContribution,workShape} from './contribution.mjs';
 
@@ -44,12 +45,13 @@ function clean(raw,label,limit){
 
 function draft(plan){
   const {goal,brief,test,jobs}=plan;
-  return reviewQuestions([brief,goal,test].filter(Boolean),
+  return reviewQuestions([brief,targetLine(plan.timing),goal,test].filter(Boolean),
     Object.fromEntries(jobs.map(([id,work])=>[id,findSpecialist(id).name+' · '+work])));
 }
 
 function definition(data){
-  fields(data,'key','lead','brief','goal','test','jobs');
+  const timed=data&&Object.hasOwn(data,'timing');
+  fields(data,'key','lead','brief','goal','test','jobs',...(timed?['timing']:[]));
   const {key,lead,jobs}=data;
   check(workflows.has(key)&&leads.has(lead),'Select a workflow and lead.');
   check(Array.isArray(jobs)&&jobs.length>=2&&jobs.length<=guidedCrewLimit,'Assign two to six people plus a lead.');
@@ -63,6 +65,14 @@ function definition(data){
   const plan={key,title:workflows.get(key).title,lead,jobs:tasks,
     brief:data.brief===''?'':clean(data.brief,'Request',briefLimit),
     goal:clean(data.goal,'Goal',240),test:clean(data.test,'Check',240)};
+  if(timed){
+    const accepted=new Map(workflows.get('cel').jobs).get('cel-animator');
+    check(key==='cel'&&validTarget(data.timing)&&tasks.some(([id,job])=>
+      id==='cel-animator'&&(job===accepted||job===earlierCelJob)),
+      'Use the Cel Animator’s standard assignment or switch to free timing.');
+    const {count,fps,last}=data.timing;
+    plan.timing={count,fps,last,...(data.timing.frames&&{frames:data.timing.frames})};
+  }
   check(draft(plan).question.length<=specialistMessageLimit,
     'Shorten the request or assignments to fit one Canvas message.');
   return plan;
@@ -172,11 +182,10 @@ export const workflowReview={
     // Earlier untouched assignments still need their native delivery form.
     // A creator's custom wording keeps its open-ended shape.
     const shapes=Object.fromEntries(plan.jobs.map(([role,job])=>{
-      const earlier=plan.key==='cel'&&role==='cel-animator'&&
-        job==='Number key drawings, breakdowns and holds. Specify the total frames and contact drawing.';
+      const earlier=plan.key==='cel'&&role==='cel-animator'&&job===earlierCelJob;
       return [role,workShape(plan.key,role,earlier||defaults.get(role)===job)];
     }));
-    return {title,version,lead,...review,shapes,
+    return {title,version,lead,...review,shapes,...(plan.timing&&{timing:plan.timing}),
       link:'/workspace/'+id,reopen:'Return to this workflow',
       assembly:[goal,[lead,...review.crew].map(r=>findSpecialist(r).name).join(' → '),test],
       disclosure:'Check the request and assignments before sending. Ordered handoffs share the whole message. Private results, linked revisions and earlier workflows stay here.'};
