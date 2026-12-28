@@ -84,6 +84,19 @@ function editor(e){
     <p class="ws-caption" data-ws-why></p>
     <form method="post" data-ws-plan>
       ${fixedPanel()}
+      <section class="ws-connect-start" data-ws-connect-start hidden>
+        <label class="ws-select"><input type="checkbox" data-link-crew>
+          <strong>Connect specialists in order</strong></label>
+        <p data-link-status role="status"></p>
+        <details>
+          <summary data-link-summary>Review handoffs</summary>
+          <p>Everyone gets the brief. The lead sees all assignments. Select the proposal fields each person can use.
+            Clear a recipient’s boxes to give them an independent reading. A field can repeat another detail.</p>
+          <div data-link-list></div>
+          <div class="ws-line"><button type="button" data-link-all>Use all suggestions</button>
+            <button type="button" data-link-none>Clear fields</button></div>
+        </details>
+      </section>
     <div class="ws-route" data-ws-route hidden>
       <div>
         <h3>Plan the steps before and after</h3>

@@ -1,3 +1,4 @@
+import {connectionPicker} from './connections/picker.mjs';
 import {invite,carryMeeting} from './meeting-client.mjs';
 import {choiceEditor} from './choice-client.mjs';
 import {combineReplies} from './collect-client.mjs';
@@ -341,6 +342,7 @@ async function compose(){
   const parent=$('parent')?.dataset.wsParent??null;
   // Keep edited lineups local to this tab. Refinding a crew for the same
   // brief, even after exploring another workflow, must not erase them.
+  const connections=connectionPicker($('connect-start'));
   const kept=choiceEditor($('keep'),changed);
   const drafts=new Map();
   const draftId=key=>JSON.stringify([key,field.value.trim()]);
@@ -399,7 +401,7 @@ async function compose(){
     return '';
   }
   function values(){
-    return {...drawingPlan(),...kept.selection(),...handoff(),key:current.key,lead:lead.value,brief:field.value.trim(),goal:$('goal').value.trim(),test:$('test').value.trim(),
+    return {...drawingPlan(),...kept.selection(),...handoff(),...connections.selection(),key:current.key,lead:lead.value,brief:field.value.trim(),goal:$('goal').value.trim(),test:$('test').value.trim(),
       jobs:[...list.children].map(row=>[row.querySelector('select').value,row.querySelector('textarea').value.trim()])};
   }
   function message(p){
@@ -413,6 +415,7 @@ async function compose(){
     for(const k of ['poses','rate','frames','last'])$(k).disabled=!data.timing;
     const ids=[data.lead,...data.jobs.map(([id])=>id)];
     const queue=current.requested.filter(id=>!ids.includes(id));
+    connections.refresh(data);
     const invalidChoice=kept.refresh(data.brief,data.jobs);
     const preview=message(data);
     const space=current.space;
@@ -536,6 +539,7 @@ async function compose(){
       const review=$('council').firstElementChild.cloneNode(true);
       $('alert').append(review);
     }
+    connections.mount(choice,data);
     kept.mount(choice.settings,choice.lockLimit,data.keep);
     lead.value=data.lead;
     $('fixed').checked=!!data.timing;

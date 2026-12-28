@@ -33,6 +33,22 @@ export function sequencePlan(plan,passes){
   return {...plan,sequence};
 }
 
+export function connectionFields(sequence){
+  return sequence.flatMap(({id,read})=>read.map(({from,key})=>[from,key,id]));
+}
+
+// A three-step run makes a new workflow version when upstream work arrives.
+// Old assignments may now refer to different forms. Never silently reinterpret
+// their saved fields, even when the same labels still exist.
+export function canReconnect(plan){
+  if(!plan.sequence)return true;
+  const {sequence,locks,...rest}=plan;
+  try{
+    const checked=sequencePlan(rest,connectionFields(sequence));
+    return JSON.stringify(checked.sequence)===JSON.stringify(sequence);
+  }catch{return false;}
+}
+
 export function incoming(seat){
   return seat.read.map(r=>findSpecialist(r.from).name+' · '+r.label).join(', ')||'No earlier draft fields';
 }

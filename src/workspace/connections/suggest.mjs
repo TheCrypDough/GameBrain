@@ -1,5 +1,6 @@
 import {workflows} from '../workflows.mjs';
 import {seats} from '../sequence.mjs';
+export {connectionFields as suggestedPasses} from '../sequence.mjs';
 import {specialistMessageLimit} from '../../specialist-conversations.mjs';
 import {story} from './story.mjs';
 import {play} from './play.mjs';
@@ -37,8 +38,4 @@ export function suggestConnections(plan,order=seats(plan)){
     prior.set(id,seat);
   }
   return advice;
-}
-
-export function suggestedPasses(advice){
-  return advice.flatMap(row=>row.read.map(({from,key})=>[from,key,row.id]));
 }

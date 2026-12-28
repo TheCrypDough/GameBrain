@@ -7,6 +7,7 @@ import {expectedShape} from './deliverable.mjs';
 import {fieldList} from './contribution.mjs';
 import {sourceKey,sourceParts} from './handoff.mjs';
 import {inLineup} from './lineup-transaction.mjs';
+import {canReconnect} from './sequence.mjs';
 import {canCarry} from './decisions.mjs';
 import {productionRoute,routeSteps} from './production-route.mjs';
 import {standard,prepared,workflowMessage} from './store.mjs';
@@ -70,8 +71,8 @@ function offered(source,fields){
 // detach fixed fields, a source, a decision or an ordered exchange.
 export function canReceive(row){
   if(!row.work)return true;
-  return !row.work.decision&&!row.work.mission&&canCarry(row.plan)&&Object.keys(row.plan).every(key=>
-    ['key','brief','title','lead','goal','test','jobs','timing','locks'].includes(key));
+  return !row.work.decision&&!row.work.mission&&canCarry(row.plan)&&canReconnect(row.plan)&&Object.keys(row.plan).every(key=>
+    ['key','brief','title','lead','goal','test','jobs','timing','locks','sequence'].includes(key));
 }
 
 // Count the full upstream answer and its attribution, even when a

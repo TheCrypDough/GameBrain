@@ -117,12 +117,15 @@ async function producer(t,mode='yolo',live=false){
   return {s,p,scopeId,packets,worker,room,run,submit,control,request};
 }
 
-async function directProduction(t,key='animate',live=false,{brief,keep,followup}={}){
+import {suggestConnections,suggestedPasses} from '../src/workspace/connections/suggest.mjs';
+
+async function directProduction(t,key='animate',live=false,{brief,keep,followup,connected}={}){
   const {s,p,runner,worker,packets}=await localCrewHost(t,key,live,'yolo');
   const {lead,goal,test:check,jobs}=workflows.get(key);
   const plan={key,lead,goal,test:check,jobs,brief:'A courier gives a silent signal for help. The camera must see the gesture, then the hesitation.'};
   if(brief)plan.brief=brief;
   if(keep)plan.keep=keep;
+  if(connected)plan.passes=suggestedPasses(suggestConnections(plan));
   plan.goal+=' Show the change in posture.';
   const prepared={request:randomUUID(),plan};
   const {id,workflow}=s.producer.prepare(p,prepared);
@@ -2185,6 +2188,19 @@ test('bring a saved performer to another crew, carry only matching credits and k
   assert.throws(()=>s.actors.save(p,{...bad,fittedFrom:foreign.id}),{status:404});
   assert.throws(()=>s.actors.save(p,{...bad,previous:first.id}));
   assert.deepEqual(errors,[]);
+});
+
+test('a connected crew receives work, preserves its selected fields and passes a fixed value to the last step',async t=>{
+  const keep=[['cloth-and-deformation-specialist','weight','Twill']];
+  const {saved,reply,packets}=await directProduction(t,'drape',false,{keep,connected:true});
+  const crew=saved.plan.sequence;
+  assert.deepEqual(crew.map(seat=>seat.read.length),[0,2,3,3,3]);
+  assert.equal(saved.plan.inputs[0].field,'intent');
+  assert.equal(reply.plan.inputs[0].value,'Twill');
+  assert.equal(reply.plan.inputs[0].fixed,true);
+  const animator=packets.find(packet=>packet.fields?.timingNote);
+  assert.equal(animator.handoff.read.length,3);
+  assert.equal(animator.handoff.read[0].proposal,'Twill');
 });
 
 test('a linked team keeps creator choices through the first handoff, flags differences and preserves attribution',async t=>{
