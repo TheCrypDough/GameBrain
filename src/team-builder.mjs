@@ -1,4 +1,5 @@
 import { situations } from './crew-situations.mjs';
+import { jobPicker } from './crew-jobs.mjs';
 import { crewWalk } from './crew-walk.mjs';
 import { roleSearch } from './crew-search.mjs';
 import { lineupFiles } from './crew-file.mjs';
@@ -141,6 +142,20 @@ export function buildTeam(groups,{canEdit=()=>true,updated=()=>{}}={}) {
   let chosen=[];
   let wasSearching=false;
   let open=[];
+  jobPicker(members,name,job=>{
+    if(!canEdit())return;
+    lead.value=job.lead;
+    chosen=job.tasks.map(([id])=>id);
+    preset.value='';
+    updatePreset();
+    starter={key:job.key,lead:job.lead,goal:job.goal,checks:job.test,tasks:new Map(job.tasks)};
+    byId('team-example').hidden=false;
+    byId('team-sample').textContent=job.goal+' '+job.test;
+    paint(name(job.lead)+' will lead '+chosen.length+' people. Change the order or follow the handoff.');
+    byId('team-tour').open=true;
+    byId('team-brief').scrollIntoView({block:'start'});
+    lead.focus({preventScroll:true});
+  });
   const fileCount=lineupFiles({
     people:members, leaders, name, limit,
     current:()=>canEdit()?{lead:lead.value,members:chosen}:null,

@@ -4452,6 +4452,36 @@ test('time notes reopen the exact preview frame or captured gameplay clip, inclu
   }
 });
 
+test('Studio opens independent workflow tasks and can put the crew into a discussion without sending a draft',
+  {skip:!chrome},async t=>{
+  const {origin,base,page}=await fixture(t);
+  const tab=await page(375);
+  let posts=0;
+  tab.on('request',req=>{if(req.method()==='POST')posts++;});
+  const at=id=>tab.locator('#team-'+id);
+  await tab.goto(origin+base+'/team?q=voxel#workflow-voxel');
+  await at('job-body').waitFor();
+  await at('question').fill('Keep this question and the order separate.');
+  await at('split').check();
+  await at('cues').locator('[name="filmCue"]').fill('At the bridge');
+  await at('cues').locator('[name="playCue"]').fill('After I turn around');
+  assert.equal(await at('job-list').inputValue(),'voxel');
+  await at('job-use').click();
+  assert.equal(await at('lead').inputValue(),'environment-simulation-lead');
+  assert.equal(await at('order').locator('li').count(),4);
+  assert.equal(await at('question').inputValue(),'Keep this question and the order separate.');
+  assert.equal(await at('cues').locator('[name="filmCue"]').inputValue(),'At the bridge');
+  assert.equal(await at('cues').locator('[name="playCue"]').inputValue(),'After I turn around');
+  const [work]=await Promise.all([tab.context().waitForEvent('page'),at('job-open').click()]);
+  await work.waitForLoadState('domcontentloaded');
+  assert.equal(work.url(),origin+base+'/workspace?job=voxel');
+  assert.match(await work.locator('body').innerText(),/Make an editable voxel world/);
+  await work.close();
+  assert.equal(await at('question').inputValue(),'Keep this question and the order separate.');
+  assert.equal(posts,0);
+  await tab.close();
+});
+
 test('Team downloads a project-free planner, previews a lineup and keeps the current brief, cues and permission',
   {skip:!chrome},async t=>{
   const {store,project,root,origin,base,request,page}=await fixture(t);

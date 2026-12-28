@@ -5,7 +5,7 @@ import { e } from './studio-pages.mjs';
 
 // The download contains the shipped roster and its editor only. Keep
 // project requests, briefs and permission handling out of the bundle.
-const modules = new Set(['team-builder.mjs', 'crew-situations.mjs', 'crew-search.mjs', 'crew-file.mjs', 'crew-walk.mjs']);
+const modules = new Set(['team-builder.mjs', 'crew-situations.mjs', 'crew-search.mjs', 'crew-file.mjs', 'crew-walk.mjs', 'crew-jobs.mjs']);
 const read = async path => (await readFile(new URL(path,import.meta.url),'utf8')).replaceAll('\r\n','\n');
 const digest = text => "'sha256-" + createHash('sha256').update(text).digest('base64') + "'";
 
@@ -29,7 +29,7 @@ async function plannerScript() {
     }]
   });
   try {
-    const {output} = await bundle.generate({format:'iife',indent:false});
+    const {output} = await bundle.generate({format:'iife',indent:false,compact:true});
     if (output.length !== 1 || output[0].type !== 'chunk') throw new Error('The crew planner needs one local script.');
     return output[0].code.replace(/<\/script/giu, '<\\/script');
   } finally {
