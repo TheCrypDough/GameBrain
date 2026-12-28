@@ -1,3 +1,4 @@
+import {connectLevel} from './files.mjs';
 import * as scroll from './track.mjs';
 import * as range from '../range/track.mjs';
 import {paint as paintRange} from '../range/art.mjs';
@@ -12,7 +13,7 @@ import {paint as paintPatrol} from '../patrol/art.mjs';
 import {playtest as runPatrol} from '../patrol/play.mjs';
 import {directTeam} from '../figure/crew-client.mjs';
 
-const root=document.querySelector('[data-lv-game]'),path=root.dataset.project+'/levels';
+const root=document.querySelector('[data-lv-game]');
 const setup=JSON.parse(root.dataset.lvGame),data=structuredClone(setup.data);
 const stealth=data.genre==='stealth',shooter=data.genre==='shooter';
 const {options,brushes,columns,visible,height,mark,layout,blank,readLevel,pack,unpack,problem}=shooter?range:stealth?patrol:scroll;
@@ -24,7 +25,7 @@ const screen=el('screen'),strip=el('map'),issue=el('issue'),status=el('status'),
 const undo=[],redo=[],fields=[...nodes('setting')];
 const {previous,credits,offers,workflow}=setup;
 const idle=status.textContent;
-let world=layout(data),brush='#',camera=0,cursor={x:2,y:10},stroke=null,busy=false,dirty=false,pending;
+let world=layout(data),brush='#',camera=0,cursor={x:2,y:10},stroke=null,dirty=false;
 const game=playtest(root,data,leave);
 const team=directTeam({root,data,saved:credits,offers,refresh(){change(false);}});
 const snapshot=()=>JSON.stringify([data,team.selected()]);
@@ -271,97 +272,11 @@ function leave(){
   game.stop();mode(false);sync();screen.focus({preventScroll:true});
 }
 
-async function request(url,body){
-  const res=await fetch(url,{redirect:'error',headers:{accept:'application/json'},
-    ...(body&&{method:'POST',body:new URLSearchParams({data:JSON.stringify(body)})})});
-  const result=await res.json();
-  if(!res.ok)throw new Error(result.error||'Reopen this project.');
-  return result;
-}
-async function save(fork){
-  if(busy)return;
-  endStroke();
-  try{
-    const draft={previous:fork?null:previous,copied:fork?previous:null,workflow,sources:team.selected(),data:readLevel(data)};
-    const key=JSON.stringify(draft);
-    if(key!==pending?.key)pending={key,id:crypto.randomUUID()};
-    busy=true;root.inert=true;game.pause();
-    status.textContent='Saving…';error.textContent='';
-    const result=await request(path,{id:pending.id,...draft});
-    dirty=false;
-    location.assign(path+'/'+result.id);
-  }catch(e){busy=false;root.inert=false;sync();fail(e.message);}
-}
-if(el('save'))el('save').onclick=()=>save(false);
-if(el('fork'))el('fork').onclick=()=>save(true);
-if(el('pin'))el('pin').onclick=async()=>{
-  if(busy||dirty||!previous)return;
-  busy=true;root.inert=true;game.pause();
-  const note=el('set-status');
-  note.textContent='Keeping the 3D set in the private Library…';
-  try{
-    await request(path+'/'+previous+'/set',{level:previous});
-    el('pin').remove();el('stage').hidden=false;
-    note.textContent='Set pinned. Start a film with the saved geometry and a stand-in.';
-  }catch(error){note.textContent=error.message;}
-  finally{busy=false;root.inert=false;if(!el('stage').hidden)el('stage').focus();}
-};
-if(el('build'))el('build').onsubmit=async event=>{
-  event.preventDefault();
-  if(busy||dirty||!previous)return;
-  root.inert=true;busy=true;game.pause();
-  el('delivery').textContent='Making a private revision…';
-  try{
-    const result=await request(path+'/'+previous+'/build',{label:el('label').value});
-    el('canvas').href=root.dataset.project+'/canvas?revision='+result.id;
-    el('revision').href=root.dataset.project+'#revision-'+result.id;
-    el('build').remove();el('review').hidden=false;
-    el('delivery').textContent='Ready for your review.';
-  }catch(e){el('delivery').textContent=e.message;}
-  finally{busy=false;root.inert=false;if(!el('review').hidden)el('canvas').focus();}
-};
-el('versions').onclick=()=>{document.getElementById('level-versions').open=true;};
-const more=el('more');
-if(more)more.onclick=async()=>{
-  more.disabled=true;
-  try{
-    const result=await request(path+'/history/'+more.dataset.lvMore);
-    for(const item of result.rows){
-      const a=document.createElement('a'),li=document.createElement('li');
-      a.textContent=item.title+' · v'+item.version+' · '+(item.genre==='shooter'?'First person':item.genre==='stealth'?'Stealth':'Platformer');a.href=path+'/'+item.id;
-      li.append(a);el('history').append(li);
-    }
-    if(result.before)more.dataset.lvMore=result.before;
-    else more.hidden=true;
-  }catch(e){fail(e.message);}
-  finally{more.disabled=false;}
-};
-el('export').onclick=()=>{
-  try{
-    const url=URL.createObjectURL(new Blob([JSON.stringify(pack(data),null,2)],{type:'application/json'}));
-    const link=document.createElement('a');link.href=url;link.download=shooter?'GameBrain-beacons.json':stealth?'GameBrain-patrol.json':'GameBrain-level.json';link.click();
-    setTimeout(()=>URL.revokeObjectURL(url),10000);
-  }catch(e){fail(e.message);}
-};
-el('import').onclick=()=>el('file').click();
-el('file').onchange=async()=>{
-  const file=el('file').files[0];
-  if(!file||busy)return;
-  el('file').value='';busy=true;root.inert=true;
-  try{
-    if(file.size>16384)throw new Error('size');
-    const raw=JSON.parse(await file.text());
-    Object.assign(data,unpack(raw,data.title));
-    change(true,true);
-    scrollToTile(0);
-  }catch{fail('Choose a valid GameBrain '+(shooter?'first-person':stealth?'patrol':'platformer')+' JSON up to 16 KiB. Your draft is unchanged.');}
-  finally{busy=false;root.inert=false;}
-};
-window.addEventListener('pagehide',()=>{if(active)cancelSearch();});
-window.addEventListener('beforeunload',event=>{
-  if(dirty||stroke){event.preventDefault();event.returnValue=true;}
+connectLevel(root,{data,team,previous,workflow,readLevel,pack,unpack,sync,fail,
+  dirty:()=>dirty||!!stroke,before:endStroke,pause:game.pause,
+  imported(){change(true,true);scrollToTile(0);}
 });
-window.addEventListener('pageshow',event=>{if(event.persisted&&busy)location.reload();});
+window.addEventListener('pagehide',()=>{if(active)cancelSearch();});
 select(brush);
 sync();
 root.inert=false;

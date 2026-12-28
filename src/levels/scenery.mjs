@@ -1,3 +1,4 @@
+import {household} from '../life/home.mjs';
 import {sculpt} from './sculpt.mjs';
 import {levelKind} from './kinds.mjs';
 import {architecture} from '../range/architecture.mjs';
@@ -79,6 +80,12 @@ function scroll(add,w,d){
 }
 export function scenery({data,genre},{live=false}={}){
   const world=levelKind(genre).layout(data);
+  if(genre==='life'){
+    const model=sculpt(1,0,0);
+    household(model.add,data);
+    const {bytes,height:cm,floor}=model.finish();
+    return {bytes,placement:{x:0,y:floor+3,z:0,height:cm}};
+  }
   if(genre==='scroll'){
     const model=sculpt(1,32,0);
     scroll(model.add,world,data);
