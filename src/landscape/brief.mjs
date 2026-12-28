@@ -8,11 +8,11 @@ export function newRequest(){
 }
 export function briefCrew(form){
   if(!form)return;
-  const menus=JSON.parse(form.dataset.lsBrief);
+  const menus=JSON.parse(form.dataset.lsBrief??form.dataset.lsCameraBrief);
   const items=menus.map(item=>({...item,input:form.elements.namedItem('keep-'+item.key)}));
   const limit=Number(form.dataset.limit);
   const hints=form.querySelector('.ls-hints');
-  const tally=form.querySelector('[data-ls-kept]');
+  const tally=form.querySelector('[data-ls-kept],[data-ls-camera-kept]');
   const prompt=form.elements.namedItem('brief');
   const submit=form.querySelector('[type=submit]');
   function refresh(){
@@ -53,7 +53,7 @@ export function briefCrew(form){
   form.addEventListener('submit',event=>{
     if(!prompt.value.trim()){
       event.preventDefault();
-      prompt.setCustomValidity('Describe your landscape.');
+      prompt.setCustomValidity('Describe what you want to see.');
       prompt.reportValidity();
     }
   });

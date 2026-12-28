@@ -1,5 +1,5 @@
-export function directTeam({root,data,saved,offers,refresh,usable=()=>true,describe=(_,value)=>String(value)}){
-  const el=name=>root.querySelector('[data-ac-'+name+']');
+export function directTeam({root,scope=root,data,saved,offers,refresh,usable=()=>true,describe=(_,value)=>String(value)}){
+  const el=name=>(name==='canvas'?root:scope)?.querySelector('[data-ac-'+name+']');
   const panel=el('team');
   if(!panel)return {selected:()=>[],changed(){},dirty:()=>false};
   const catalog=new Map([...saved,...offers].map(item=>[item.token,item]));

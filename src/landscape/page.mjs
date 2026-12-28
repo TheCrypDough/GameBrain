@@ -1,29 +1,30 @@
 import {randomUUID} from 'node:crypto';
 import {totalFrames} from './shots.mjs';
 import {tripPanel} from './trip-page.mjs';
-import {landMenus} from './crew.mjs';
+import {landMenus,cameraMenus} from './crew.mjs';
 import {lockLimit} from '../workspace/decisions.mjs';
 import {briefLimit} from '../workspace/suggest.mjs';
 import {crewPanel} from '../figure/crew-page.mjs';
 import {landGroups,landFields,originalLand,span,duration} from './plan.mjs';
 
-function brief(base,e){
+function brief(base,e,film=false){
+  const menus=film?cameraMenus:landMenus;
   return `<details class="ls-ask">
-    <summary>Direct five specialists</summary>
-    <form method="post" action="${base}/landscape" target="_blank" rel="noopener" data-ls-brief="${e(JSON.stringify(landMenus))}" data-limit="${lockLimit}">
+    <summary>${film?'Direct a five-person camera crew':'Direct five specialists'}</summary>
+    <form method="post" action="${base}/landscape${film?'/cameras':''}" target="_blank" rel="noopener" data-ls-${film?'camera-':''}brief="${e(JSON.stringify(menus))}" data-limit="${lockLimit}">
       <input type="hidden" name="request" value="${randomUUID()}">
       <label>What should we see?<textarea required rows="3" maxlength="${briefLimit}" name="brief"
-        placeholder="A storm clears over a pine forest. Catch breaking waves at sunrise."></textarea></label>
-      <p>Terrain → Weather → Wind → Water → Foliage</p>
+        placeholder="${film?'Glide low over the shoreline and hold the horizon as we turn.':'A storm clears over a pine forest. Catch breaking waves at sunrise.'}"></textarea></label>
+      <p>${film?'Direction → Storyboard → Lenses → Camera move → Editing':'Terrain → Weather → Wind → Water → Foliage'}</p>
       <div class="ls-hints"></div>
-      <details><summary>Keep exact settings · <span data-ls-kept>0</span> of ${lockLimit}</summary>
-        ${landMenus.map(({key,label,options})=>`<label>${e(label)}
+      <details><summary>Keep exact settings · <span data-ls-${film?'camera-':''}kept>0</span> of ${lockLimit}</summary>
+        ${menus.map(({key,label,options})=>`<label>${e(label)}
           <select name="keep-${key}"><option value="">Let the team decide</option>
             ${options.map(v=>`<option>${e(v)}</option>`).join('')}</select></label>`).join('')}
       </details>
-      <p>Everyone receives the brief and fixed settings. Review the proposed handoffs before sending. Your current view stays here.</p>
+      <p>Everyone receives the brief and fixed settings. Review the proposed handoffs before sending. ${film?'No image or landscape data is sent. Open a saved version with this crew when the replies are ready.':'Your current view stays here.'}</p>
       <button type="submit" class="action">Save and review crew ↗</button>
-      <a href="${base}/workspace?job=habitat" target="_blank" rel="noopener">Customize assignments ↗</a>
+      <a href="${base}/workspace?job=${film?'flyover':'habitat'}" target="_blank" rel="noopener">Customize assignments ↗</a>
     </form>
   </details>`;
 }
@@ -46,7 +47,7 @@ function versions(saved,history,apply,base,e){
       ${saved.credits.length?`<span>${saved.credits.length} credited ${saved.credits.length===1?'setting':'settings'}</span>`:''}
       ${saved.previous?link(saved.previous,'Previous'):saved.copied?link(saved.copied,'Copied from'):''}
       ${latest?'Earlier version. Save a copy to branch. '+link(saved.latest,'Latest'):''}
-      ${apply&&apply!==saved.workflow?link(saved.id,'Original crew'):''}
+      ${apply&&apply!==saved.workflow&&apply!==saved.camera?.workflow?link(saved.id,'Original crew'):''}
     </p>`:''}
     ${history.rows.length?`<details class="ls-versions">
       <summary>Project versions · ${total}</summary>
@@ -100,8 +101,23 @@ function moviePanel(saved,printing,film,e){
   </section>`;
 }
 
-export function landscapeContent({project,crew,saved,history,apply,built,canBuild,printing,film},e){
-  const source={id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[]};
+function cameraDirections(moves,saved,base,e){
+  if(!moves)return '';
+  const items=moves.runs.flatMap(row=>row.people.flatMap(person=>person.settings));
+  return `<section class="ac ls-crew" data-ls-camera-team="${e(JSON.stringify(items))}" data-project="${base}" aria-label="Camera crew">
+    <h2>Camera plan</h2>
+    <p class="ac-hint">Try one suggestion or the group. You can bring this plan to another landscape through Project versions.</p>
+    ${crewPanel(moves,saved?.camera,base,e,{object:'camera plan',back:'See camera settings'})||
+      `<p>Waiting for camera choices. <a href="${base}/workspace/${moves.id}">Review camera assignments →</a></p>`}
+    <p data-ls-camera-settings aria-live="polite"></p>
+    <button type="button" class="action" data-ls-try-move data-ac-canvas>Frame this move</button>
+    <p class="ac-hint">Change the plan or add the move in the preview. Credits stay with this setup. Each recorded shot keeps its own camera marks.</p>
+  </section>`;
+}
+
+export function landscapeContent({project,crew,moves,saved,history,apply,built,canBuild,printing,film},e){
+  const source={id:saved?.id,workflow:crew?.id,apply,data:saved?.data,credits:saved?.credits??[],
+    ...(moves&&{moves:{workflow:moves.id,choices:saved?.camera?.choices,credits:saved?.camera?.credits??[]}})};
   const base='/studio/projects/'+e(project.id);
   const offers=crew?.runs.flatMap(run=>run.people.flatMap(person=>person.settings))??[];
   const field=key=>{
@@ -149,12 +165,14 @@ export function landscapeContent({project,crew,saved,history,apply,built,canBuil
         <p class="muted" id="ls-help">Drag or use arrow keys to orbit. Pinch or press + / − to zoom. Above shows the export boundary.</p>
       </div>
       <div class="ls-desk">
-        ${crew?`<div class="ac ls-crew">
+        ${cameraDirections(moves,saved,base,e)}
+        ${crew?`<div class="ac ls-crew" data-ls-land-team>
           ${crewPanel(crew,saved,base,e,{object:'landscape',back:'See landscape'})||
             `<p>Waiting for landscape directions. <a href="${base}/workspace/${crew.id}">Review this workflow →</a></p>`}
           ${offers.length?'<p class="ac-hint">Recipe files contain settings, a camera position and shots. Credits stay here.</p>':''}
         </div>`:''}
         ${brief(base,e)}
+        ${brief(base,e,true)}
         <div class="ls-tabs" role="group" aria-label="Edit landscape">
           ${landGroups.map(([name],i)=>`<button class="quiet" type="button" data-ls-tab="${name}" aria-controls="ls-${name}" aria-pressed="${i===0}">${name}</button>`).join('')}
         </div>

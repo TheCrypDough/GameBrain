@@ -1,6 +1,7 @@
 import {StudioError,required} from '../studio-fields.mjs';
 import {validSelection,verifyChoices} from '../figure/proposals.mjs';
 import {landKind,readLand,readView} from './plan.mjs';
+import {readMove} from './move-design.mjs';
 import {shotData} from './shots.mjs';
 import {landscapeCrew} from './crew.mjs';
 
@@ -61,24 +62,39 @@ export function landscapeStudio(db,write,project,workflows,insertRevision){
     check(row,'Open a saved landscape in this project.',404);
     const {settings,credits,...meta}=row;
     const latest=db.prepare('SELECT id FROM landscape_take WHERE project_id=? AND series=? ORDER BY version DESC LIMIT 1').get(p,row.series);
-    return {...meta,latest:latest.id,data:frameOf(JSON.parse(settings)),credits:JSON.parse(credits)};
+    const file=JSON.parse(settings);
+    return {...meta,latest:latest.id,data:frameOf(file),credits:JSON.parse(credits),...(file.camera&&{camera:file.camera})};
   }
-  const source=(p,id)=>landscapeCrew(workflows,p,new URLSearchParams({from:id}));
+  const source=(p,id,key='habitat')=>landscapeCrew(workflows,p,new URLSearchParams({from:id}),key);
+  function cameraSetup(input){
+    if(!Object.hasOwn(input,'camera'))return;
+    const {workflow,choices,sources}=input.camera??{};
+    check(uuid(workflow),'Choose a camera team from this project.');
+    validSelection(sources,8);
+    try{return {workflow,choices:readMove(choices),sources};}
+    catch(error){throw new StudioError(error.message);}
+  }
   function save(p,input){
-    check(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).length===7);
+    check(input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).length===(Object.hasOwn(input,'camera')?8:7));
     const {id,previous,copied,workflow,data,sources}=input;
     check(uuid(id)&&(previous===null||uuid(previous))&&(copied===null||previous===null&&uuid(copied))
       &&(workflow===null||uuid(workflow)));
     const title=required(input.title,'Landscape title',84);
     const state=frameOf(data);
     validSelection(sources,11);
-    const settings=JSON.stringify(state);
+    const camera=cameraSetup(input);
     return write(()=>{
       project(p);
       const same=db.prepare('SELECT * FROM landscape_take WHERE id=?').get(id);
       if(same){
+        const stored=JSON.parse(same.settings);
+        const previousSetup=stored.camera;
+        delete stored.camera;
+        const match=previousSetup?{workflow:previousSetup.workflow,choices:previousSetup.choices,
+          sources:previousSetup.credits.map(v=>v.token)}:undefined;
+        check(JSON.stringify(camera)===JSON.stringify(match),'These changes need their own version.',409);
         check(same.project_id===p&&same.previous===previous&&same.copied===copied&&same.title===title&&
-          same.workflow===workflow&&same.settings===settings&&
+          same.workflow===workflow&&JSON.stringify(stored)===JSON.stringify(state)&&
           JSON.stringify(JSON.parse(same.credits).map(item=>item.token))===JSON.stringify(sources),
           'These changes need their own version.',409);
         return open(p,id);
@@ -86,6 +102,16 @@ export function landscapeStudio(db,write,project,workflows,insertRevision){
       const parent=previous||copied?open(p,previous||copied):null;
       if(previous)check(previous===parent.latest,'A newer version exists. Save a copy to keep your changes.',409);
       if(parent?.workflow)check(workflow!==null,'Keep the link to a landscape workflow.');
+      if(parent?.camera)check(camera,'Keep the link to a camera crew.');
+      if(camera){
+        const {workflow,choices,sources}=camera;
+        const moves=source(p,workflow,'flyover');
+        const credits=verifyChoices(moves.runs,parent?.camera?.credits??[],sources,choices);
+        // Authoritative credits refer to the proposed setup only. Camera marks
+        // already in the timeline remain independent and freely editable.
+        state.camera={workflow,choices,credits};
+      }
+      const settings=JSON.stringify(state);
       const crew=workflow?source(p,workflow):null;
       const credits=verifyChoices(crew?.runs??[],parent?.credits??[],sources,state.land);
       db.prepare('INSERT INTO landscape_take VALUES (?,?,?,?,?,?,?,?,?,?,?)')
@@ -96,8 +122,10 @@ export function landscapeStudio(db,write,project,workflows,insertRevision){
   }
   function view(p,id,query){
     const saved=id?open(p,id):null;
-    const crew=query.size?landscapeCrew(workflows,p,query):saved?.workflow?source(p,saved.workflow):null;
-    return {saved,crew,history:history(p),apply:query.get('from')};
+    const proposed=query.size?landscapeCrew(workflows,p,query):null;
+    const crew=proposed?.key==='habitat'?proposed:saved?.workflow?source(p,saved.workflow):null;
+    const moves=proposed?.key==='flyover'?proposed:saved?.camera?source(p,saved.camera.workflow,'flyover'):null;
+    return {saved,crew,moves,history:history(p),apply:query.get('from')};
   }
   function original(p,revision){
     return Boolean(db.prepare(`SELECT 1 FROM landscape_build b JOIN landscape_take t ON t.id=b.take

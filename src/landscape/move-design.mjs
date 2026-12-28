@@ -96,9 +96,17 @@ function planFrom(site,setup,aim,degrees){
   return {score,start:mark(start),end:mark(end)};
 }
 
-export function planMove(site,setup){
-  for(const [key,[,options]] of Object.entries(moveFields))
+export function readMove(setup){
+  const choices={};
+  for(const [key,[,options]] of Object.entries(moveFields)){
     if(typeof setup?.[key]!=='string'||!Object.hasOwn(options,setup[key]))throw new Error('Check the camera choices.');
+    choices[key]=setup[key];
+  }
+  return choices;
+}
+
+export function planMove(site,setup){
+  readMove(setup);
   const target=[site.start,...site.route][['start','first','second','third'].indexOf(setup.subject)];
   const aim={east:target.east,north:target.north,up:Math.max(target.z,site.water)+1.6};
   const headings=setup.direction==='auto'?Array.from({length:12},(_,i)=>30*i):[

@@ -117,6 +117,8 @@ const plans={
     'Test a turn, a reach and a seated pose for clipping while preserving the silhouette.'),
   narrative:via('storyline-specialist','causality','storyboard-artist','turn exit','playable-film-assembly-specialist',
     'Try both watching and skipping the scene. Which clue must survive the transition?'),
+  flyover:via('concept-artist','frame','blender-camera-and-shots-specialist','travel speed clearance','continuity-editor',
+    'Watch the move without sound. Which visual cue makes the next action or cut clear?'),
   habitat:via('concept-artist','frame','terrain-generation-specialist','landform footing','cinematographer',
     'Place one camera above the route and one close to the waterline. Which view carries the idea?'),
   world:via('worldbuilding-specialist','law','wind-systems-specialist','field coupling','environment-simulation-lead',
