@@ -344,7 +344,9 @@ import {critiqueSchema} from './workspace/critique-store.mjs';
 
 import {celSchema,projectCels} from './cels/store.mjs';
 
-export const studioSchemaVersion = 176;
+import {movieSchema as celMovieSchema,celMovies} from './cels/movie-store.mjs';
+
+export const studioSchemaVersion = 177;
 
 export function openStudio(filename, { spotlightClock = Date.now, stateDirectory } = {}) {
   const db = new DatabaseSync(filename);
@@ -565,6 +567,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
       if (version <= 173) db.exec(workSchema);
       if (version <= 174) db.exec(critiqueSchema);
       if (version <= 175) db.exec(celSchema);
+      if (version <= 176) db.exec(celMovieSchema);
     });
   } catch (error) {
     db.close();
@@ -884,6 +887,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
   const releaseGuide = createReleaseGuide(db, listingPreview, listingDraft, workbench, teaserKits);
   const npcCards = createNpcStore(db, write, project);
   const workflows=projectWorkflows(db,write,project,revision);
+  const cels=projectCels(db,write,project,workflows);
   const firstReaders=createFirstReaders(db,write,storyPaths,webBuild,npcCards,storyLab);
   const designs = characterDesigns(db, write, { library, npcCards, content });
   const missions = createMissionStore(db, write, project, projectBrief, workbench, library, browserBuilds, comparisons, portableResults, godotBuilds,
@@ -1394,7 +1398,7 @@ export function openStudio(filename, { spotlightClock = Date.now, stateDirectory
     blocks:blockStore(db,write,library),
     roomMovies,
     looks:projectLooks(db,write,project),
-    cels:projectCels(db,write,project,workflows),
+    cels,celMovies:celMovies(db,write,cels,library),
     workflows,
     workflowOutputs:workflowOutputs(db,write,{project,workflows,storyboards,manuscript,npcCards,gameDesign}),
     coverTrials:coverTrials(db,write,artDirection),

@@ -360,7 +360,7 @@ const stageScripts = new Map(await Promise.all(['stage-scene.js', 'stage-sound.m
   'moves/editor.js','moves/path.mjs','moves/stage.mjs','moves/still.js',
   'references/editor.js','references/plan.mjs',
   'workspace/client.mjs','workspace/deliveries.mjs','workspace/write-copy.mjs','workspace/reading.js','workspace/critique-client.mjs',
-  'cels/client.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
+  'cels/client.mjs','cels/movie.mjs','cels/target.mjs','cels/model.mjs','cels/paint.mjs','cels/draw.mjs','cels/project.mjs','cels/timeline.mjs','cels/export.mjs',
   'look/client.mjs','look/profiles.mjs','look/grade.mjs','look/monitor.mjs','look/study.mjs','look/artwork.mjs','look/passes.mjs','look/direct.mjs',
   'covers/client.mjs','covers/model.mjs','covers/picture.mjs','covers/feedback.mjs','covers/feedback-client.mjs','covers/compose-feedback.mjs',
   'frame-notes/client.mjs','frame-notes/notes.mjs','frame-notes/draw.mjs','frame-notes/transport.mjs','frame-notes/exchange.mjs','frame-notes/cover-still.mjs','frame-notes/match.mjs',
@@ -491,7 +491,7 @@ const libraryAssetRoute = new RegExp(`^/studio/library/assets/(${uuid})(?:/(vers
 const iconRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/icons(?:/(image))?$`);
 const openProjectRoute = new RegExp(`^/studio/projects/(${uuid})(?:/|$)`);
 const workspaceRoute = new RegExp(`^/studio/projects/(${uuid})/workspace(?:/(catalog|suggest|save|${uuid})(?:/(decide|make|review|output/(${uuid})(?:/(kit))?))?)?$`);
-const celRoute = new RegExp(`^/studio/projects/(${uuid})/cels(?:/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
+const celRoute = new RegExp(`^/studio/projects/(${uuid})/cels(?:/(${uuid})(?:/(movie))?|/history/([1-9][0-9]{0,15}))?$`);
 const lookRoute = new RegExp(`^/studio/projects/(${uuid})/look(?:/(${uuid})|/version/(${uuid})|/history/([1-9][0-9]{0,15}))?$`);
 const artDirectionRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction(?:/(${uuid})(?:/(draft|inspect|replace))?)?$`);
 const artGenerationRoute = new RegExp(`^/studio/projects/(${uuid})/art-direction/generate(?:/([a-f0-9]{64})/(preview|library))?$`);
@@ -2221,7 +2221,7 @@ export function createStudioServer({ store, accessKey, runner = createOpenBotCli
         const cels=path.match(celRoute);
         if(cels){
           back='/studio/projects/'+cels[1]+'/cels';
-          return await serveCels(cels,{request,response,store,query:url.searchParams,formData,page,
+          return await serveCels(cels,{request,response,store,filmPrinter,libraryFiles,query:url.searchParams,formData,page,
             render:celPage,reply:canvasReply,check(){
               if(sessions.find(origin,request.headers.cookie)?.id!==session.id)throw new StudioError('Sign in again.',401);
             }});

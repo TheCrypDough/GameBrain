@@ -9,6 +9,7 @@ import {encode} from './encode.mjs';
 import {printOpening} from './opening.mjs';
 import {printEnding} from './ending.mjs';
 import {printLabels,printMotion} from '../motion/printer.mjs';
+import {printCels} from '../cels/print.mjs';
 import {printReel} from '../manuscript/reel-print.mjs';
 import {importTake} from '../manuscript/reel-intake.mjs';
 import {acceptPlan} from '../scout/delivery.mjs';
@@ -59,7 +60,7 @@ function checkBrowserEnvironment(){
   const names=/^(?:HOME|USERPROFILE|USER|LOGNAME|TMPDIR|TEMP|TMP|PATH|SystemDrive|SystemRoot|ComSpec|LOCALAPPDATA|APPDATA|ProgramFiles|ProgramData|WINDIR|XDG_RUNTIME_DIR|LANG|LC_ALL|DISPLAY|WAYLAND_DISPLAY)$/i;
   return Object.fromEntries(Object.entries(process.env).filter(([k])=>names.test(k)));
 }
-async function pageFor(browser,plan,modules){
+async function pageFor(browser,plan,modules,mime='image/jpeg'){
   const page=await browser.newPage({viewport:{width:1280,height:720},deviceScaleFactor:1,offline:true,serviceWorkers:'block'});
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url());
@@ -72,11 +73,11 @@ async function pageFor(browser,plan,modules){
     return route.fulfill({contentType:'text/javascript',body:await readFile(file)});
   });
   await page.goto(origin+'/',{timeout:10000});
-  await page.evaluate(async plan=>{
+  await page.evaluate(async({plan,mime})=>{
     const {setup}=await import('/frame.mjs');
     const picture=setup(plan);
-    window.studioFrame=n=>picture(n).toDataURL('image/jpeg',.94).split(',')[1];
-  },plan);
+    window.studioFrame=n=>picture(n).toDataURL(mime,.94).split(',')[1];
+  },{plan,mime});
   return page;
 }
 
@@ -141,6 +142,14 @@ export function createFilmPrinter({scratchRoot,enabled,browser,
       current={key:job.key,done:0,total:1};
       try{
         return await importTake(job,{scratchRoot,executable,probe});
+      }finally{current=null}
+    },
+    async cels(job){
+      if(!ready)throw new StudioError('Enable local film rendering on the Studio host.',409);
+      if(current)throw new StudioError('Another film is rendering. Try again when it finishes.',409);
+      current={key:job.key,done:0,total:job.record.frames};
+      try{
+        return await printCels(job,{progress:current,scratchRoot,browser,executable,probe,pageFor,env:checkBrowserEnvironment()});
       }finally{current=null}
     },
     async chapter(request){

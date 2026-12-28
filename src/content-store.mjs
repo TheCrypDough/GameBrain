@@ -225,11 +225,12 @@ export function createContentStore(db, write, project, storyboards, library, can
     // Fresh cuts can inherit a rate from pinned Studio renders. Leave
     // mixed or unmeasured sources at the standard preview setting.
     const rates = db.prepare(`SELECT DISTINCT COALESCE(j.result ->> '$.frameRate', j.result ->> '$.blender.fps',
-        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps', s.settings ->> '$.plan.fps') AS rate
+        j.result ->> '$.shotPreview.rate', p.receipt ->> '$.fps', s.settings ->> '$.plan.fps', m.report ->> '$.fps') AS rate
       FROM content_clip c LEFT JOIN library_render r ON r.version_id = c.version_id
       LEFT JOIN recording_print p ON p.version_id = c.version_id
       LEFT JOIN frame_output o ON o.version_id = c.version_id
       LEFT JOIN frame_sheet s ON s.id = o.sheet_id
+      LEFT JOIN cel_movie m ON m.version_id = c.version_id
       LEFT JOIN local_job j ON j.id = r.render_id AND j.status = 'completed'
       WHERE c.cut_id = ?`).all(id);
     if (rates.length === 1 && [24, 30].includes(rates[0].rate)) return rates[0].rate;
@@ -581,6 +582,23 @@ export function createContentStore(db, write, project, storyboards, library, can
         ORDER BY c.created_at DESC, c.rowid DESC`).all(projectId);
     },
     create,
+    fromCel(projectId, source) {
+      return write(() => {
+        const movie = db.prepare(`SELECT m.version_id, m.cut_id, s.name, s.frames, s.fps,
+          m.report ->> '$.width' AS width, m.report ->> '$.height' AS height
+          FROM cel_movie m JOIN cel_version s ON s.id=m.source
+          JOIN project_library_version p ON p.version_id=m.version_id AND s.project_id=p.project_id
+          WHERE s.project_id=? AND s.id=?`).get(projectId, source);
+        if (!movie) throw new StudioError('Pin the exact Cel Studio movie first.', 409);
+        if (movie.cut_id) return movie.cut_id;
+        if (movie.frames * 10 < movie.fps || movie.frames > 1200 * movie.fps)
+          throw new StudioError('Keep a local cut between a tenth of a second and 20 minutes.', 409);
+        const id = create(projectId, { title: movie.name, format: movie.height > movie.width ? 'portrait' : 'landscape' });
+        insertClip(id, movie.version_id, 1, 0, Math.round(movie.frames * 1000 / movie.fps));
+        db.prepare('UPDATE cel_movie SET cut_id=? WHERE source=?').run(id, source);
+        return id;
+      });
+    },
     fromFrameSheet(projectId, sheetId, stamp, selection, audio) {
       return write(() => {
         const saved = library.sheets.ready(projectId, sheetId, stamp);

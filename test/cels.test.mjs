@@ -3,9 +3,14 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {once} from 'node:events';
-import {mkdtemp,mkdir,rm,readFile} from 'node:fs/promises';
+import {mkdtemp,mkdir,rm,readFile,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {createFilmPrinter} from '../src/film-print/printer.mjs';
+import {createLibraryFiles} from '../src/library-files.mjs';
+import {inspectMedia} from '../src/inspect-media.mjs';
 import {createStudioServer} from '../src/studio-server.mjs';
 import {openStudio,studioSchemaVersion} from '../src/studio-store.mjs';
 import {backupStudio,restoreStudioBackup} from '../src/studio-recovery.mjs';
@@ -84,7 +89,7 @@ test('an upgraded and relocated project keeps drawings, version parents and the 
   const workflow=savePlan(old,p,'cel'),another=savePlan(old,other,'cel');
   old.close();
   const prior=new DatabaseSync(path);
-  prior.exec('DROP TABLE cel_version; PRAGMA user_version=175;');prior.close();
+  prior.exec('DROP TABLE cel_movie; DROP TABLE cel_version; PRAGMA user_version=175;');prior.close();
   const studio=openStudio(path);
   const {cels}=studio;
   const first=payload({...newClip(),poses:[pose()]},null,workflow);
@@ -111,9 +116,9 @@ test('an upgraded and relocated project keeps drawings, version parents and the 
   }finally{copy.close();}
 });
 
-async function host(t){
+async function host(t,options={}){
   const s=openStudio(':memory:'),p=project(s,'game'),q=project(s,'film'),key=randomUUID();
-  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false}).listen(0,'127.0.0.1');
+  const server=createStudioServer({store:s,accessKey:key,missionDispatch:false,...options}).listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(()=>{server.closeAllConnections();server.close();s.close();});
   const origin='http://127.0.0.1:'+server.address().port;
@@ -151,6 +156,89 @@ test('the desk accepts only private same-origin, bounded drawing versions linked
 });
 
 const browser=process.env.GAMEBRAIN_TEST_CHROMIUM;
+
+test('only the exact pinned movie can start a cut, with its own time and version identity',async t=>{
+  const {s,p,q,send,path}=await host(t);
+  const one=s.cels.save(p,payload());
+  const file={id:randomUUID(),kind:'video',preview:'video/mp4',filename:'animation.mp4',size:321,sha256:'a'.repeat(64)};
+  const report={id:one.id,frames:2,fps:24,width:1280,height:720,bytes:321};
+  assert.equal((await send(path+'/'+one.id+'/movie',{action:'print'})).status,409);
+  assert.throws(()=>s.celMovies.keep(p,one.id,file,{...report,frames:9}),{status:409});
+  assert.equal(s.library.projectAssets(p).length,0);
+  s.celMovies.keep(p,one.id,file,report);
+  assert.equal(s.celMovies.find(q,one.id),null);
+  assert.throws(()=>s.content.fromCel(p,one.id),/tenth/);
+  assert.throws(()=>s.content.fromCel(q,one.id),/Pin/);
+  assert.equal(s.celMovies.find(p,one.id).cut,null);
+});
+
+test('print the saved exposures to MP4, verify frame transitions and open the same private cut after editing',
+  {skip:!browser||process.env.GAMEBRAIN_TEST_FFMPEG!=='1',timeout:60000},async t=>{
+  const temp=await mkdtemp(join(tmpdir(),'gb-cel-print-'));
+  t.after(()=>rm(temp,{recursive:true,force:true,maxRetries:3}));
+  const storageDirectory=join(temp,'library'),scratchRoot=join(temp,'work');
+  const libraryFiles=createLibraryFiles({storageDirectory});
+  const filmPrinter=createFilmPrinter({browser,scratchRoot,enabled:true});
+  const {s,p,q,cookie,origin,path,send}=await host(t,{libraryFiles,filmPrinter});
+  const clip={...newClip(),size:'portrait',paper:'#ffffff',poses:[freshPose(3),{...freshPose(9),
+    ink:[{tool:'fillBox',color:'#000000',xy:[0,0,10000,10000],width:5}]}]};
+  const saved=s.cels.save(p,payload(clip));
+  const url=path+'/'+saved.id,print=action=>send(url+'/movie',{action});
+  assert.equal((await send(url+'/movie')).status,405);
+  assert.equal((await send(url.replace(p,q)+'/movie',{action:'print'})).status,404);
+  assert.equal((await send(url+'/movie',{action:'print'},'https://example.org')).status,403);
+  assert.equal((await print('cut')).status,409);
+  const {chromium}=await import('playwright-core');
+  const app=await chromium.launch({executablePath:browser,chromiumSandbox:true});t.after(()=>app.close());
+  const page=await app.newPage({viewport:{width:375,height:812},hasTouch:true,acceptDownloads:true});
+  page.setDefaultTimeout(14000);
+  const [name,value]=cookie.split('=');
+  await page.context().addCookies([{url:origin,name,value}]);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+url);
+  const el=k=>page.locator('[data-cel="'+k+'"]');
+  await page.locator('#export summary').click();
+  await el('print').click();
+  try{await el('mp4').waitFor();}catch(err){t.diagnostic(await el('film-status').innerText());throw err;}
+  const movie=s.celMovies.find(p,saved.id);
+  const file=join(storageDirectory,movie.id);
+  await libraryFiles.verify(movie);
+  assert.equal(movie.pinned,1);
+  const {streams:[video]}=await inspectMedia(file,{formatWhitelist:'mov'});
+  assert.deepEqual([video.width,video.height,video.frameCount,video.frameRate],[720,1280,12,'24/1']);
+  const {stdout}=await promisify(execFile)(process.env.GAMEBRAIN_FFMPEG??'ffmpeg',
+    ['-nostdin','-v','error','-i',file,'-vf','scale=1:1','-f','rawvideo','-pix_fmt','gray','pipe:1'],
+    {encoding:'buffer',timeout:10000,windowsHide:true});
+  assert.equal(stdout.length,12);
+  assert.deepEqual([...stdout].map(x=>x>128),Array.from({length:12},(_,i)=>i<3));
+  assert.equal((await (await print('print')).json()).id,movie.id);
+  assert.equal(s.library.projectAssets(p).length,1);
+  await el('film-cut').click();
+  await el('cut-link').waitFor();
+  const cut=s.celMovies.find(p,saved.id).cut;
+  assert.equal((await (await print('cut')).json()).cut,cut);
+  const detail=s.content.details(p,cut);
+  assert.equal(detail.clips[0].end_ms,500);
+  assert.equal(detail.clips[0].version_id,movie.id);
+  assert.equal(detail.sourceFrameRate,24);
+  await el('cut-link').click();
+  await page.waitForURL(origin+path.replace('/cels','/content/cuts/'+cut));
+  assert.equal((await send(path.replace('/cels','/content/cuts/'+cut))).status,200);
+  s.library.unpin(p,movie.id);
+  assert.equal((await print('cut')).status,409);
+  assert.equal((await (await print('pin')).json()).pinned,1);
+  const two=s.cels.save(p,payload({...clip,fps:23},saved.id));
+  assert.equal(s.celMovies.find(p,two.id),null);
+  const other=await send(path+'/'+two.id+'/movie',{action:'print'});
+  assert.equal(other.status,200);
+  const copy=await other.json();
+  assert.notEqual(copy.id,movie.id);assert.equal(copy.cut,null);
+  assert.equal(s.celMovies.find(p,saved.id).cut,cut);
+  assert.deepEqual(await readdir(scratchRoot),[]);
+  assert.deepEqual(errors,[]);
+});
+
 test('draw, duplicate, animate, reopen and export exact transparent pixels and timing across desktop and phone',
   {skip:!browser,timeout:36000},async t=>{
   const {s,p,cookie,origin,path}=await host(t);
