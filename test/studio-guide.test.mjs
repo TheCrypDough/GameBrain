@@ -133,6 +133,57 @@ test('the floating guide moves a private question into a separate role or crew d
   assert.deepEqual(errors,[]);
 });
 
+test('a game specialist can receive a selected play result without the names in the rule book',
+  {skip:!process.env.GAMEBRAIN_TEST_CHROMIUM,timeout:35000},async t=>{
+  const {origin,accessKey:key,projects:[project]}=await instance(t);
+  const login=await fetch(origin+'/studio/sign-in',{redirect:'manual',method:'POST',headers:{origin},body:new URLSearchParams({key})});
+  const [name,value]=login.headers.get('set-cookie').split(';')[0].split('=');
+  const {chromium}=await import('playwright-core');
+  const browser=await chromium.launch({executablePath:process.env.GAMEBRAIN_TEST_CHROMIUM,chromiumSandbox:true});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:375,height:812},hasTouch:true});
+  await context.addCookies([{url:origin,name,value}]);
+  const page=await context.newPage();
+  page.setDefaultTimeout(7000);
+  await page.goto(origin+project+'/systems');
+  const box=page.locator('.gb-specialist'),draft=box.locator('textarea');
+  const pick=async()=>{
+    await page.locator('.gb-coach').tap();
+    await box.locator(':scope > summary').tap();
+    await box.locator('.gb-editor summary').tap();
+    await box.locator('.gb-editor button').first().waitFor();
+  };
+  await page.locator('[data-sy="actions"] button').nth(1).tap();
+  await pick();
+  const choices=box.locator('.gb-editor button');
+  assert.doesNotMatch((await choices.allTextContents()).join(' '),/Workshop|Ore|Alloy|Refine|Core|undefined|NaN/);
+  assert.match(await choices.first().textContent(),/Turn 1 after action 2, stock \[0, 1, 0\], 5 XP/);
+  await draft.fill('Check the reward.');
+  await choices.first().tap();
+  assert.match(await draft.inputValue(),/^Check the reward\.\nPlaytest .*5 XP$/);
+  assert.doesNotMatch(await draft.inputValue(),/Starting stock|Pay|Goal/);
+  await page.goto(origin+project+'/levels?genre=stealth');
+  await page.locator('[data-lv-watch]').tap();
+  await page.locator('[data-lv-seek]').fill('84');
+  await pick();
+  assert.match(await choices.first().textContent(),/^Route replay .*1\.4 s/);
+  assert.doesNotMatch((await choices.allTextContents()).join(' '),/stock|undefined/);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-lv-take]').tap();
+  await page.locator('[data-lv-pause]').tap();
+  await page.locator('.gb-coach').tap();
+  if(!await box.evaluate(b=>b.open))await box.locator(':scope > summary').tap();
+  const settings=box.locator('.gb-editor');
+  if(await settings.evaluate(el=>el.open))await settings.locator('summary').tap();
+  await settings.locator('summary').tap();
+  await page.getByText(/^Assisted playtest .*First 84 ticks replayed/).waitFor();
+  await page.goto(origin+project+'/encounters');
+  await page.locator('[data-ec-step]').tap();
+  await page.locator('[data-ec-play="guard"]').tap();
+  await pick();
+  assert.match(await choices.first().textContent(),/Round 1.*Guard once on warning frames 80 to 101 .*early guard at 0/);
+});
+
 test('the shared shell permits the exact guide script on otherwise script-free pages', async t => {
   const {origin} = await instance(t);
   const script = await fetch(origin + '/studio-guide.js');

@@ -7,7 +7,12 @@ const setup=JSON.parse(root.dataset.encounter),data=structuredClone(setup.data);
 const get=key=>root.querySelector('[data-ec-'+key+']');
 const player=()=>setup.cast?.find(entry=>entry.id===get('actor')?.value)?.data??setup.player;
 import {capture} from './capture.mjs';
+import {playSettings} from '../workspace/guide-settings.mjs';
 const hooks={},game=play(root,data,player,hooks);
+playSettings(root,data,options,[
+  ['Tell','creature glow pose'],['60 fps (+30 warning frames in round 1)','warning impact guard recovery'],
+  ['Challenge','pattern goal']
+],()=>game.readout());
 
 function editor(){
   let busy=false,dirty=false,pending;

@@ -10,7 +10,7 @@ export function playtest(root,data,leave){
   const screen=el('screen'),view=root.querySelector('[data-rg-view]'),hud=screen.getContext('2d');
   const active=()=>!!run,ended=()=>run?.won||demo&&run.tick>=demo.length;
   const write=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
-  let state,run=null,running=false,frame=null,last=null,lag=0,demo=null;
+  let replayTicks=0,latest,state,run=null,running=false,frame=null,last=null,lag=0,demo=null;
   const driver=inputs({root,screen,data,active,canPlay:()=>!!run&&running&&!demo,toggle,pause,leave});
   function display(){
     if(!run)return;
@@ -18,8 +18,9 @@ export function playtest(root,data,leave){
     const status=run.won?'Course complete':ended()?'End of attempt':!running?'Paused':
       demo?'Practice run':run.lit.size===run.world.total?'Reach the green exit':run.cool?'Charging':'Ready';
     write(el('signal'),status);
-    write(el('stats'),run.lit.size+' / '+run.world.total+' lit · '+run.shots+' pulses · '+
-      accuracy(run)+'% · '+(run.tick/hz).toFixed(1)+' s');
+    latest=run.lit.size+' / '+run.world.total+' lit · '+run.shots+' pulses · '+
+      accuracy(run)+'% · '+(run.tick/hz).toFixed(1)+' s';
+    write(el('stats'),latest);
     write(el('pause'),ended()?demo?'Watch again':'Play again':running?'Pause':'Resume');
     driver.track.disabled=!running;
     if(!demo)return;
@@ -79,7 +80,7 @@ export function playtest(root,data,leave){
       return false;
     }
     issue.textContent='';
-    trial(list);view.hidden=false;el('input').hidden=false;
+    replayTicks=0;trial(list);view.hidden=false;el('input').hidden=false;
     resume();return true;
   }
   function stop(){
@@ -100,7 +101,7 @@ export function playtest(root,data,leave){
     };
     el('take').onclick=()=>{
       if(!demo||run.won)return;
-      pause();trial(null);resume();
+      pause();replayTicks=run.tick;trial(null);resume();
     };
   }
   view.addEventListener('webglcontextlost',event=>{
@@ -116,5 +117,11 @@ export function playtest(root,data,leave){
   });
   root.addEventListener('focusout',e=>{if(running&&e.relatedTarget&&!root.contains(e.relatedTarget))pause();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
-  return {active,start,stop,pause};
+  function readout(){
+    if(!run)return null;
+    const label=demo?'Route replay':replayTicks?'Assisted playtest':'Playtest';
+    const prefix=replayTicks?'First '+replayTicks+' ticks replayed · ':'';
+    return [label,prefix+latest+(run.won?' · Exit reached':'')];
+  }
+  return {active,start,stop,pause,readout};
 }

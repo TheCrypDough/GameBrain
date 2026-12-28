@@ -14,7 +14,7 @@ export function island(root,data,edit=null){
   const drawMap=mapPanel(map,pick);
   let idle=0;
   let world=layout(data),state=start(world),mode=!edit,angle=0,selected=summit(world.volume,16,16);
-  let pending=[],jump=false,facing=0,step=null,after=0,frame=0,scene,clock=0,issue='';
+  let guided=0,pending=[],jump=false,facing=0,step=null,after=0,frame=0,scene,clock=0,issue='';
   const current=()=>mode?state.at:selected;
   const point=()=>world.points[state.next];
   const label=at=>Object.keys(ink).find(key=>ink[key]===world.volume.data[at]);
@@ -72,7 +72,7 @@ export function island(root,data,edit=null){
     frame=0;
     if(screening())return;
     clock=now/1000;
-    if(pending.length&&clock>=after)advance(pending.shift());
+    if(pending.length&&clock>=after)advance(pending.shift(),true);
     if(draw()||step||pending.length)schedule();
     else if(valid()&&!reduced&&!idle)idle=setTimeout(()=>{idle=0;schedule();},65);
   }
@@ -101,13 +101,14 @@ export function island(root,data,edit=null){
     const way=(v,i)=>v?viewDirection(v>0?i:i+2)+Math.abs(v)+'NESW'[(v>0?i:i+2)%4]:'';
     note.textContent=goal.label+' · '+[way(dx,1),way(dz,2)].filter(Boolean).join(' ')+' · '+(state.next-1)+'/3';
   }
-  function advance(action){
+  function advance(action,automatic=false){
     if(screening())return;
     const before=state.next;
     const from=location(state.at);
     if(!walk(world,state,action)){
       pending=[];note.textContent='Blocked · try another direction or use Next step.';
     }else{
+      if(automatic)guided++;
       facing=action%4;
       const duration=action>=4?.32:.18;
       step=valid()&&!reduced?{start:clock,from,duration,leap:action>=4}:null;
@@ -122,7 +123,7 @@ export function island(root,data,edit=null){
     if(pending.length){pending=[];prompt();update();}
   }
   function reset(play){
-    pending=[];jump=false;step=null;state=start(world);mode=play;facing=angle=0;
+    guided=0;pending=[];jump=false;step=null;state=start(world);mode=play;facing=angle=0;
     if(scene)view.value=mode?'Close':'Island';
     shell.classList.toggle('vx-play',mode);
     if(edit){
@@ -234,7 +235,13 @@ export function island(root,data,edit=null){
     issue=route(world).issue;
   }
   reset(mode);
-  return {pause:cancel,volume:()=>world.volume,sync(){
+  function readout(){
+    if(!state.steps)return null;
+    const label=guided===state.steps?'Auto walk':guided?'Assisted playtest':'Playtest';
+    const help=guided&&guided!==state.steps?', '+guided+' automatic':'';
+    return [label,progress()+help+', '+Math.min(3,state.next-1)+'/3 lights'+(point()?'':', gate reached')];
+  }
+  return {pause:cancel,readout,volume:()=>world.volume,sync(){
     world=layout({...data,title:'Island'});issue=route(world).issue;
     if(mode)reset(false);
     else select(selected);

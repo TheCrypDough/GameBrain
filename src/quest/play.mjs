@@ -107,5 +107,9 @@ export function questGame(root,data){
     finally{busy=false;root.inert=false;}
   };
   paint();
-  return {revise,resume,position,moves:()=>[...moves],pause(){}};
+  function readout(){
+    return m.steps?['Playtest','Turn '+m.steps+', '+m.xp+' XP, stock '+m.stock+
+      (m.friend?', recruited':'')+(m.key?', tool crafted':'')+(m.finished?', complete':'')]:null;
+  }
+  return {revise,resume,position,readout,moves:()=>[...moves],pause(){}};
 }

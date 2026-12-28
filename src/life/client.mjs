@@ -6,7 +6,12 @@ import {connectLevel} from '../levels/files.mjs';
 const root=document.querySelector('[data-lv-game]');
 const {data,previous,credits,offers,workflow}=JSON.parse(root.dataset.lvGame);
 const fields=[...root.querySelectorAll('[data-life-key]')];
+import {playSettings} from '../workspace/guide-settings.mjs';
 const game=household(root,data);
+playSettings(root,data,options,[
+  ['Day','home hour supply goal'],['Residents','first second moodA moodB'],
+  ['Routine','priority retry outage interval']
+],()=>game.readout());
 const el=key=>root.querySelector('[data-lv-'+key+']');
 const status=el('status'),idle=status.textContent;
 const team=directTeam({root,data,saved:credits,offers,refresh:sync});

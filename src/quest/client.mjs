@@ -1,5 +1,5 @@
 import {questGame} from './play.mjs';
-import {readLevel,pack,unpack,places,initial,road,problem} from './track.mjs';
+import {readLevel,pack,unpack,places,initial,road,problem,options} from './track.mjs';
 import {rehearse} from './rehearse.mjs';
 import {directTeam} from '../figure/crew-client.mjs';
 import {connectLevel} from '../levels/files.mjs';
@@ -7,7 +7,11 @@ import {connectLevel} from '../levels/files.mjs';
 const root=document.querySelector('[data-lv-game]');
 const {data,previous,credits,offers,workflow}=JSON.parse(root.dataset.lvGame);
 const fields=[...root.querySelectorAll('[data-q-field]')];
+import {playSettings} from '../workspace/guide-settings.mjs';
 const game=questGame(root,data);
+playSettings(root,data,options,[
+  ['World','theme memory'],['Trade','cost favor yield'],['Progression','xpA xpB gateXP']
+],()=>game.readout());
 const el=key=>root.querySelector('[data-lv-'+key+']');
 const q=k=>root.querySelector('[data-q-'+k+']');
 const status=el('status'),idle=status.textContent;

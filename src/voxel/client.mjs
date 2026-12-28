@@ -50,7 +50,12 @@ const game=island(root,data,{changed(edits){
   remember();data.edits=edits;
   team.changed();display();
 }});
+import {playSettings} from '../workspace/guide-settings.mjs';
 box('undo').onclick=()=>back(undo,redo);
+playSettings(root,data,options,[
+  ['Island','seed biome relief canopy'],['Materials','paving masonry'],
+  ['Streaming','horizon budget'],['Traversal','rise drop']
+],()=>game.readout());
 box('redo').onclick=()=>back(redo,undo);
 for(const field of fields){
   const key=field.dataset.vxOption;

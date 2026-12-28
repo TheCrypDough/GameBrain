@@ -161,7 +161,11 @@ export function household(root,d){
   window.addEventListener('blur',pause);
   root.closest('main')?.addEventListener('gamebrain:guide',pause);
   update();
-  return {pause,moves:()=>log.slice(),resume(moves){
+  function readout(){
+    return log.length?['Playtest',stamp(run.hour)+', supplies '+run.stock+
+      ', trust '+run.trust+'/6, made '+run.made+'/'+d.goal]:null;
+  }
+  return {pause,readout,moves:()=>log.slice(),resume(moves){
     replay(d,moves);
     log=moves;forward=[];refresh();
     el('note').textContent='Continued at '+stamp(run.hour)+'. Save progress to keep this playthrough.';
